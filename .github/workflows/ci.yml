@@ -122,13 +122,13 @@ jobs:
         run: docker compose down -v --remove-orphans
 
   publish:
-    name: Publish tested edge image
+    name: Publish tested edge image and archive
     needs: [go, web, image]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      contents: read
+      contents: write
       packages: write
     steps:
       - uses: actions/checkout@v7.0.1
@@ -140,7 +140,27 @@ jobs:
           docker build --platform linux/amd64 \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             -t "$image:sha-$GITHUB_SHA" -t "$image:edge" .
-      - name: Authenticate and publish image
+      - name: Publish checksummed Unraid archive
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tag="edge-${GITHUB_SHA:0:12}"
+          docker tag "$image:edge" cask:edge
+          docker save cask:edge | gzip -1 > cask-linux-amd64.tar.gz
+          sha256sum cask-linux-amd64.tar.gz > cask-linux-amd64.tar.gz.sha256
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" cask-linux-amd64.tar.gz cask-linux-amd64.tar.gz.sha256 --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$tag" cask-linux-amd64.tar.gz cask-linux-amd64.tar.gz.sha256 \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+              --title "Cask edge ${GITHUB_SHA:0:12}" \
+              --notes "Tested edge preview for Unraid (linux/amd64). Verify the SHA256 file, then run docker load -i cask-linux-amd64.tar.gz. Local tag: cask:edge."
+          fi
+          echo "Archive: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
+      - name: Authenticate and publish registry image
+        id: registry
+        continue-on-error: true
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -148,6 +168,11 @@ jobs:
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$image:sha-$GITHUB_SHA"
           docker push "$image:edge"
+      - name: Report unavailable registry publication
+        if: steps.registry.outcome == 'failure'
+        run: |
+          echo "::warning::GHCR image publication failed. The verified release archive is available; review organization package permissions."
+          echo "GHCR push failed. Install via the checksummed release archive above." >> "$GITHUB_STEP_SUMMARY"
       - name: Log out
         if: always()
         run: docker logout ghcr.io
