@@ -10,7 +10,11 @@ import (
 )
 
 func TestGatewayHealth(t *testing.T) {
-	upstream := httptest.NewServer(catalog.Handler())
+	library, err := catalog.New(catalog.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	upstream := httptest.NewServer(library.Handler("test-service-token-that-is-long-enough"))
 	defer upstream.Close()
 	handler, err := Handler(Config{CatalogURL: upstream.URL})
 	if err != nil {

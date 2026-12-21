@@ -1,0 +1,11 @@
+services:
+  arr-fixture:
+    image: cask:local
+    entrypoint: ["node", "/fixture/arr-fixture.mjs"]
+    volumes:
+      - "./tests/arr-fixture.mjs:/fixture/arr-fixture.mjs:ro"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:7878/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 15

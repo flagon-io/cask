@@ -35,10 +35,12 @@ assert.equal((await request("/api/v1/status")).name,"Cask");
 assert.match(await request("/"), /Cask/);
 const spec = await request("/api/v1/openapi.json");
 assert.ok(spec.paths["/api/v1/me"]);
+assert.ok(spec.paths["/api/v1/catalog/inventory"]);
 assert.equal(spec.components.securitySchemes.bearerAuth.scheme,"bearer");
 await request("/api/v1/docs");
 await request("/api/v1/not-a-route",{expected:404});
 await request("/api/v1/me",{expected:401});
+await request("/api/v1/catalog/inventory",{expected:401});
 await request("/api/v1/me",{token:"invalid.token.value",expected:401});
 await request("/api/auth/sign-up/email", {method:"POST",body:{name:"Cask smoke test",email,password}});
 const session = await request("/api/auth/get-session");
@@ -46,6 +48,19 @@ assert.equal(session.user.email,email);
 const {token} = await request("/api/auth/token");
 assert.ok(token);
 assert.equal((await request("/api/v1/me",{token})).subject,session.user.id);
+if (process.env.CASK_SMOKE_FIXTURE === "true") {
+  const inventory = await request("/api/v1/catalog/inventory",{token});
+  assert.equal(inventory.total,3);
+  assert.equal(inventory.sources.filter(s=>s.status==="connected").length,2);
+  assert.equal(inventory.sources.filter(s=>s.status==="unavailable").length,1);
+  assert.equal(inventory.items.find(i=>i.id==="shows:1")?.fileCount,12);
+  const filtered = await request("/api/v1/catalog/inventory?kind=movie&query=Missing&limit=1",{token});
+  assert.equal(filtered.total,1);
+  assert.equal(filtered.items[0].fileState,"no_files");
+  assert.ok(!JSON.stringify(inventory).includes("fixture-only-not-a-real-secret"));
+} else {
+  await request("/api/v1/catalog/inventory",{token,expected:403});
+}
 const parts = token.split(".");
 const signature = parts[2];
 parts[2] = (signature[0] === "A" ? "B" : "A") + signature.slice(1);
@@ -54,4 +69,4 @@ await request("/api/auth/sign-out",{method:"POST"});
 assert.equal(await request("/api/auth/get-session"),null);
 await request("/api/auth/sign-in/email",{method:"POST",body:{email,password}});
 assert.equal((await request("/api/auth/get-session")).user.id,session.user.id);
-console.log("PASS: gateway, catalog, web, OpenAPI, sign-up, session, JWT verification, tamper rejection, sign-out and sign-in");
+console.log("PASS: gateway, catalog, web, OpenAPI, sign-up, session, JWT verification, tamper rejection, inventory authorization, sign-out and sign-in");

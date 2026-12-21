@@ -24,4 +24,8 @@ Cask is a native media control plane, not a permanent wrapper around other appli
 
 A dedicated integrations/reconciliation module maintains connection records, capability snapshots and external identity mappings. The durable workflow layer owns adoption plans, write claims, approvals and transitions. Domain services own policy and data, with HTTP contracts in both combined and split deployments. The UI presents a migration inventory, per-resource action preview, conflicts and ownership status. Every migration adapter must pass fixture-based, read-only, idempotency, partial failure and rollback-planning tests before enabling writes.
 
-All of these capabilities are planned; the initial bootstrap does not implement external adapters or media operations yet.
+## Implemented first slice
+
+Radarr and Sonarr inventory adapters support operator-configured instances and only make GET requests to each source's v3 API. Users with explicit catalog-view access can browse read-only source records in the dashboard. A source can fail independently, and the UI reports that failure rather than presenting it as a healthy empty library. A 30-second in-memory snapshot prevents repeated refreshes from hammering the source. No records are written to disk, no source configurations are changed, and no ownership transfers occur yet.
+
+The remaining adoption workflow (persistent identity reconciliation, shadow policy evaluation, hybrid ownership, cutover and rollback) remains planned. See the README for the supported configuration.

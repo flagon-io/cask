@@ -2,34 +2,42 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/flagon-io/cask/pkg/auth"
 	"github.com/flagon-io/cask/pkg/config"
+	"github.com/flagon-io/cask/services/catalog/contract"
 )
 
 const audience = "cask-api"
 
 type Config struct {
-	CatalogURL string
-	WebURL     string
-	Issuer     string
-	JWKSURL    string
+	CatalogURL     string
+	WebURL         string
+	Issuer         string
+	JWKSURL        string
+	InternalToken  string
+	CatalogViewers string
 }
 
 func ConfigFromEnv() Config {
 	web := config.Env("CASK_WEB_URL", "http://127.0.0.1:3000")
 	return Config{
-		CatalogURL: config.Env("CASK_CATALOG_URL", "http://127.0.0.1:8081"),
-		WebURL:     web,
-		Issuer:     config.Env("CASK_BASE_URL", "http://localhost:8080"),
-		JWKSURL:    config.Env("CASK_JWKS_URL", web+"/api/auth/jwks"),
+		CatalogURL:     config.Env("CASK_CATALOG_URL", "http://127.0.0.1:8081"),
+		WebURL:         web,
+		Issuer:         config.Env("CASK_BASE_URL", "http://localhost:8080"),
+		JWKSURL:        config.Env("CASK_JWKS_URL", web+"/api/auth/jwks"),
+		CatalogViewers: config.Env("CASK_CATALOG_VIEWERS", ""),
 	}
 }
 
@@ -53,6 +61,28 @@ type IdentityBody struct {
 	Subject string `json:"subject" doc:"Authenticated Better Auth user ID"`
 }
 type IdentityOutput struct{ Body IdentityBody }
+
+type InventoryInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Query         string `query:"query" maxLength:"200" doc:"Case-insensitive title search"`
+	Kind          string `query:"kind" enum:"movie,series"`
+	Offset        int    `query:"offset" minimum:"0" default:"0"`
+	Limit         int    `query:"limit" minimum:"1" maximum:"100" default:"50"`
+}
+type InventoryOutput struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         contract.Inventory
+}
+
+func canViewCatalog(subject, allowed string) bool {
+	for _, permission := range strings.Split(allowed, ",") {
+		permission = strings.TrimSpace(permission)
+		if permission == "*" || (permission != "" && permission == subject) {
+			return true
+		}
+	}
+	return false
+}
 
 func validURL(raw, label string) (*url.URL, error) {
 	u, err := url.Parse(raw)
@@ -130,6 +160,59 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 			return nil, huma.Error401Unauthorized("Valid bearer token required")
 		}
 		return &IdentityOutput{Body: IdentityBody{Subject: principal.Subject}}, nil
+	})
+
+	inventoryClient := &http.Client{
+		Timeout:       18 * time.Second,
+		Transport:     &http.Transport{MaxIdleConnsPerHost: 4, IdleConnTimeout: 60 * time.Second},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	huma.Register(hapi, huma.Operation{
+		OperationID: "get-catalog-inventory", Method: http.MethodGet, Path: "/api/v1/catalog/inventory",
+		Summary: "Browse read-only inventory from connected media managers", Tags: []string{"Catalog"},
+		Security: []map[string][]string{{"bearerAuth": {}}},
+		Errors:   []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusServiceUnavailable},
+	}, func(ctx context.Context, input *InventoryInput) (*InventoryOutput, error) {
+		principal, err := verifier.Verify(ctx, input.Authorization)
+		if err != nil {
+			return nil, huma.Error401Unauthorized("Valid bearer token required")
+		}
+		if !canViewCatalog(principal.Subject, cfg.CatalogViewers) {
+			return nil, huma.Error403Forbidden("Catalog access is not enabled for this account")
+		}
+		if cfg.InternalToken == "" {
+			return nil, huma.Error503ServiceUnavailable("Catalog service is not configured")
+		}
+		target := catalog.JoinPath("v1", "inventory")
+		values := target.Query()
+		values.Set("query", input.Query)
+		values.Set("kind", input.Kind)
+		values.Set("offset", strconv.Itoa(input.Offset))
+		values.Set("limit", strconv.Itoa(input.Limit))
+		target.RawQuery = values.Encode()
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
+		if err != nil {
+			return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
+		}
+		req.Header.Set("Authorization", "Bearer "+cfg.InternalToken)
+		res, err := inventoryClient.Do(req)
+		if err != nil {
+			return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
+		}
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
+		}
+		const maxInventoryBytes = 2 << 20
+		data, err := io.ReadAll(io.LimitReader(res.Body, maxInventoryBytes+1))
+		if err != nil || len(data) > maxInventoryBytes {
+			return nil, huma.Error503ServiceUnavailable("Catalog response too large")
+		}
+		var body contract.Inventory
+		if err := json.Unmarshal(data, &body); err != nil || body.Items == nil || body.Sources == nil {
+			return nil, huma.Error503ServiceUnavailable("Invalid catalog response")
+		}
+		return &InventoryOutput{CacheControl: "no-store", Body: body}, nil
 	})
 
 	// The public API namespace never falls through to Next.js.

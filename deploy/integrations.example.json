@@ -1,0 +1,18 @@
+{
+  "sources": [
+    {
+      "id": "movies",
+      "name": "Movies",
+      "kind": "radarr",
+      "url": "http://radarr:7878",
+      "apiKey": "REPLACE_WITH_RADARR_API_KEY"
+    },
+    {
+      "id": "television",
+      "name": "Television",
+      "kind": "sonarr",
+      "url": "http://sonarr:8989",
+      "apiKey": "REPLACE_WITH_SONARR_API_KEY"
+    }
+  ]
+}

@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/v1/catalog/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Browse read-only inventory from connected media managers */
+        get: operations["get-catalog-inventory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -132,6 +149,58 @@ export interface components {
             /** @description Authenticated Better Auth user ID */
             subject: string;
         };
+        Inventory: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/Inventory.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["Item"][] | null;
+            /** Format: int64 */
+            limit: number;
+            /** Format: int64 */
+            offset: number;
+            /** Format: date-time */
+            refreshedAt: string;
+            sources: components["schemas"]["Source"][] | null;
+            /**
+             * Format: int64
+             * @description Matching source records, not deduplicated titles
+             */
+            total: number;
+        };
+        Item: {
+            /** Format: int64 */
+            externalId: number;
+            /** Format: int64 */
+            fileCount?: number;
+            /** @enum {string} */
+            fileState: "has_files" | "no_files" | "unknown";
+            id: string;
+            /** @enum {string} */
+            kind: "movie" | "series";
+            monitored: boolean;
+            sourceId: string;
+            title: string;
+            /** Format: int64 */
+            tmdbId?: number;
+            /** Format: int64 */
+            tvdbId?: number;
+            /** Format: int64 */
+            year?: number;
+        };
+        Source: {
+            id: string;
+            /** @enum {string} */
+            kind: "radarr" | "sonarr";
+            message?: string;
+            name: string;
+            /** Format: int64 */
+            records: number;
+            /** @enum {string} */
+            status: "connected" | "unavailable";
+        };
         StatusBody: {
             /**
              * Format: uri
@@ -152,6 +221,78 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "get-catalog-inventory": {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive title search */
+                query?: string;
+                kind?: "movie" | "series";
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inventory"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "get-identity": {
         parameters: {
             query?: never;

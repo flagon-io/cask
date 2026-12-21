@@ -17,4 +17,5 @@
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Numeric UID" Type="Variable" Display="always" Required="true" Mask="false">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Numeric GID" Type="Variable" Display="always" Required="true" Mask="false">100</Config>
   <Config Name="UMASK" Target="UMASK" Default="002" Mode="" Description="File creation mask" Type="Variable" Display="advanced" Required="false" Mask="false">002</Config>
+  <Config Name="Catalog viewers" Target="CASK_CATALOG_VIEWERS" Default="" Mode="" Description="Comma-separated authorized account IDs; * allows all signed-in accounts" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
 </Container>

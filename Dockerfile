@@ -20,6 +20,7 @@ FROM node:26.15.1-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends gosu tini ca-certificates && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production PORT=3000 NEXT_TELEMETRY_DISABLED=1 CASK_CONFIG_DIR=/config PUID=1000 PGID=1000 UMASK=002
 WORKDIR /opt/cask
+COPY LICENSE /opt/cask/LICENSE
 COPY --from=go-build /out/ /usr/local/bin/
 COPY --from=web-build /src/.next/standalone/ ./web/
 COPY --from=web-build /src/.next/static/ ./web/.next/static/

@@ -1,12 +1,140 @@
 "use client";
+
 import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
 import { apiClient, authenticatedApiClient } from "@/lib/api-client";
+import type { components } from "@/lib/generated/api";
+
+type Inventory = components["schemas"]["Inventory"];
+type MediaKind = "movie" | "series" | "";
+const pageSize = 25;
+
+function Library({ subject, email }: { subject: string; email: string }) {
+  const [inventory, setInventory] = useState<Inventory>();
+  const [error, setError] = useState("");
+  const [forbidden, setForbidden] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [draft, setDraft] = useState("");
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<MediaKind>("");
+  const [offset, setOffset] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError("");
+    setForbidden(false);
+    void (async () => {
+      try {
+        const client = await authenticatedApiClient();
+        const { data, response } = await client.GET("/api/v1/catalog/inventory", {
+          params: { query: { query: query || undefined, kind: kind || undefined, limit: pageSize, offset } },
+          cache: "no-store", signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (response.status === 403) setForbidden(true);
+        else if (!response.ok || !data) setError("Could not load the inventory. Check the catalog service and try again.");
+        else { setInventory(data); if (offset > 0 && offset >= data.total) setOffset(Math.max(0, Math.floor((data.total - 1) / pageSize) * pageSize)); }
+      } catch {
+        if (!controller.signal.aborted) setError("The catalog could not be reached. Try again.");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    })();
+    return () => controller.abort();
+  }, [query, kind, offset, revision]);
+
+  const sources = inventory?.sources ?? [];
+  const items = inventory?.items ?? [];
+  const connected = sources.filter(s => s.status === "connected");
+  const totalRecords = connected.reduce((total, source) => total + source.records, 0);
+  const sourceNames = new Map(sources.map(s => [s.id, s.name]));
+  const updateKind = (next: MediaKind) => { setKind(next); setOffset(0); };
+  const reload = () => setRevision(value => value + 1);
+
+  return (
+    <div className="workspace">
+      <aside className="sidebar">
+        <div className="brand"><span className="brand-symbol" aria-hidden="true">C</span>Cask</div>
+        <span className="nav-item current" aria-current="page">Library</span>
+        <a className="nav-item" href="/api/v1/docs" target="_blank" rel="noreferrer">API reference ↗</a>
+        <div className="sidebar-account">
+          <p className="muted">Signed in as</p><p className="account-email">{email}</p>
+          <button className="secondary" onClick={() => void authClient.signOut()}>Sign out</button>
+        </div>
+      </aside>
+      <main className="library">
+        <div className="heading-row">
+          <div><h1>Library</h1><p className="muted">Observe your existing media stack. Cask does not modify connected libraries.</p></div>
+          <button className="secondary" onClick={reload} disabled={loading}>{loading ? "Checking…" : "Check inventory"}</button>
+        </div>
+        {forbidden ? (
+          <section className="surface access">
+            <h2>Catalog access required</h2>
+            <p className="muted">Ask your Cask administrator to add your account ID to <code>CASK_CATALOG_VIEWERS</code> and recreate the API container.</p>
+            <div className="copy-row"><code>{subject}</code><button className="secondary" onClick={async () => { try { await navigator.clipboard.writeText(subject); setCopied(true); } catch { setCopied(false); } }}>{copied ? "Copied" : "Copy ID"}</button></div>
+            <button onClick={reload}>Check access</button>
+          </section>
+        ) : error ? (
+          <section className="surface access" role="alert"><h2>Inventory unavailable</h2><p>{error}</p><button onClick={reload}>Try again</button></section>
+        ) : loading && !inventory ? (
+          <section className="surface access" role="status"><p>Loading inventory…</p></section>
+        ) : inventory ? (
+          <>
+            <div className="metrics">
+              <div className="surface metric"><span>Source records</span><strong>{totalRecords.toLocaleString()}</strong><small>Across connected libraries</small></div>
+              <div className="surface metric"><span>Connected sources</span><strong>{connected.length}<em> / {sources.length}</em></strong><small>{sources.length - connected.length} unavailable</small></div>
+              <div className="surface metric"><span>Last checked</span><strong className="metric-time">{new Date(inventory.refreshedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</strong><small>Snapshots cached for 30 seconds</small></div>
+            </div>
+            <section className="source-section">
+              <div className="section-title"><h2>Connections</h2><span className="muted">Read-only</span></div>
+              {sources.length === 0 ? (
+                <div className="surface access"><h3>No sources configured</h3><p className="muted">Add Radarr or Sonarr connections to <code>/config/integrations/sources.json</code> and restart the catalog. See the <a href="https://github.com/flagon-io/cask#observe-your-existing-stack" target="_blank" rel="noreferrer">setup guide</a>.</p></div>
+              ) : <div className="sources">{sources.map(source => (
+                <article className="surface source" key={source.id}>
+                  <div className="source-heading"><div className="source-icon" aria-hidden="true">{source.kind === "radarr" ? "R" : "S"}</div><div><h3>{source.name}</h3><small>{source.kind === "radarr" ? "Radarr · Movies" : "Sonarr · Series"}</small></div></div>
+                  <div className="source-details"><span className={`pill ${source.status === "connected" ? "good" : "warn"}`}>{source.status === "connected" ? "Connected" : "Unavailable"}</span><span>{source.status === "connected" ? `${source.records.toLocaleString()} records` : source.message}</span></div>
+                </article>
+              ))}</div>}
+            </section>
+            <section className="table-section surface" aria-busy={loading}>
+              <div className="table-toolbar">
+                <div className="section-title"><h2>Inventory</h2><span className="muted">{loading ? "Updating…" : `${inventory.total.toLocaleString()} matching`}</span></div>
+                <div className="filters">
+                  <div className="tabs" aria-label="Media type">{([["", "All"], ["movie", "Movies"], ["series", "Series"]] as const).map(([value, name]) => <button key={name} className={kind === value ? "selected" : ""} aria-pressed={kind === value} onClick={() => updateKind(value)}>{name}</button>)}</div>
+                  <form className="search" onSubmit={event => { event.preventDefault(); setQuery(draft.trim()); setOffset(0); }}>
+                    <input aria-label="Search titles" placeholder="Search titles" value={draft} maxLength={200} onChange={e => setDraft(e.target.value)} />
+                    <button className="secondary">Search</button>
+                  </form>
+                </div>
+              </div>
+              {items.length ? <div className="table-scroll"><table>
+                <thead><tr><th>Title</th><th>Source</th><th>Monitoring</th><th>Files</th></tr></thead>
+                <tbody>{items.map(item => (
+                  <tr key={item.id}>
+                    <td><strong>{item.title}</strong><small>{item.kind === "movie" ? "Movie" : "Series"}{item.year ? ` · ${item.year}` : ""}{item.tmdbId ? ` · TMDB ${item.tmdbId}` : item.tvdbId ? ` · TVDB ${item.tvdbId}` : ""}</small></td>
+                    <td>{sourceNames.get(item.sourceId) ?? item.sourceId}</td>
+                    <td><span className={`pill ${item.monitored ? "good" : ""}`}>{item.monitored ? "Monitored" : "Unmonitored"}</span></td>
+                    <td><span className={`pill ${item.fileState === "has_files" ? "good" : item.fileState === "no_files" ? "warn" : ""}`}>{item.fileState === "has_files" ? (item.kind === "series" ? `${item.fileCount ?? 0} episodes` : "Has file") : item.fileState === "no_files" ? "No files" : "Unknown"}</span></td>
+                  </tr>
+                ))}</tbody>
+              </table></div> : <div className="empty"><strong>{sources.length === 0 ? "No connected inventory" : connected.length === 0 ? "Sources are unavailable" : "No matching records"}</strong><p className="muted">{sources.length === 0 ? "Configure a source to start observing your library." : connected.length === 0 ? "Resolve connection errors and check inventory again." : "Try a different title or media type."}</p></div>}
+              <div className="pagination"><span className="muted">{items.length ? `${inventory.offset + 1}–${Math.min(inventory.offset + items.length, inventory.total)} of ${inventory.total}` : "0 records"}</span><div><button className="secondary" disabled={loading || offset === 0} onClick={() => setOffset(Math.max(0, offset - pageSize))}>Previous</button><button className="secondary" disabled={loading || offset + pageSize >= inventory.total} onClick={() => setOffset(offset + pageSize)}>Next</button></div></div>
+            </section>
+            <p className="footnote">Records retain source identity; the same title across sources may appear more than once. File counts are reported by the source, not verified on disk.</p>
+          </>
+        ) : null}
+      </main>
+    </div>
+  );
+}
 
 export default function Home() {
   const { data: session, isPending } = authClient.useSession();
   const [apiStatus, setApiStatus] = useState("Checking");
-  const [identity, setIdentity] = useState<string | null>(null);
   const [signUp, setSignUp] = useState(false);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
@@ -17,16 +145,7 @@ export default function Home() {
       .catch(() => setApiStatus("Unavailable"));
   }, []);
 
-  useEffect(() => {
-    if (!session) { setIdentity(null); return; }
-    let active = true;
-    authenticatedApiClient().then(client => client.GET("/api/v1/me"))
-      .then(({data}) => { if (active) setIdentity(data?.subject ?? null); })
-      .catch(() => { if (active) setIdentity(null); });
-    return () => { active = false; };
-  }, [session?.user.id]);
-
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPending(true);
     setMessage("");
@@ -43,30 +162,28 @@ export default function Home() {
     } finally { setPending(false); }
   }
 
+  if (session) return <Library key={session.user.id} subject={session.user.id} email={session.user.email} />;
+
   return (
-    <main>
-      <header><strong className="brand">Cask</strong><span className="status">API · {apiStatus}</span></header>
-      <section className="hero">
-        <p className="eyebrow">Media management</p>
-        <h1>Your media, on your terms.</h1>
-        <p className="muted">The Cask application foundation is running. Catalog and acquisition features are not yet implemented.</p>
-        <div className="panel">
-          {isPending ? <p>Loading session…</p> : session ? (
-            <><h2>Signed in</h2><p>{session.user.email}</p><p className="muted">{identity ? "API identity verified" : "API identity verification pending"}</p>
-            <button onClick={() => authClient.signOut()}>Sign out</button></>
-          ) : (
+    <main className="login">
+      <header className="login-header"><div className="brand"><span className="brand-symbol" aria-hidden="true">C</span>Cask</div><span className="muted"><span className={`dot ${apiStatus === "Connected" ? "online" : ""}`} /> API · {apiStatus}</span></header>
+      <div className="login-layout">
+        <div className="intro"><h1>Your media,<br />on your terms.</h1><p className="muted">A single place to understand your media library and take control of your existing stack.</p></div>
+        <section className="surface login-panel">
+          {isPending ? <p role="status">Loading session…</p> : (
             <form onSubmit={submit}>
               <h2>{signUp ? "Create an account" : "Sign in"}</h2>
               {signUp && <label>Name<input name="name" autoComplete="name" required /></label>}
               <label>Email<input name="email" type="email" autoComplete="email" required /></label>
               <label>Password<input name="password" type="password" autoComplete={signUp ? "new-password" : "current-password"} required minLength={8} /></label>
-              {message && <p role="alert">{message}</p>}
-              <button disabled={pending}>{pending ? "Please wait…" : signUp ? "Create account" : "Sign in"}</button>
-              <button type="button" className="secondary" onClick={() => { setSignUp(!signUp); setMessage(""); }}>{signUp ? "Back to sign in" : "Create account"}</button>
+              {message && <p role="alert" className="error">{message}</p>}
+              <button className="full" disabled={pending}>{pending ? "Please wait…" : signUp ? "Create account" : "Sign in"}</button>
+              <button type="button" className="secondary full" onClick={() => { setSignUp(!signUp); setMessage(""); }}>{signUp ? "Back to sign in" : "Create account"}</button>
             </form>
           )}
-        </div>
-      </section>
+        </section>
+      </div>
+      <footer>Open source by Flagon, Inc. · <a href="https://github.com/flagon-io/cask" target="_blank" rel="noreferrer">GitHub ↗</a></footer>
     </main>
   );
 }
