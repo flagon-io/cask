@@ -24,7 +24,8 @@ async function initializeAuth() {
       disableSignUp: process.env.CASK_ALLOW_SIGNUP !== "true",
     },
     plugins: [jwt({
-      jwt: { issuer: baseURL, audience: "cask-api", expirationTime: "5m" },
+      jwks: { keyPairConfig: { alg: "EdDSA", crv: "Ed25519" } },
+      jwt: { issuer: baseURL, audience: "cask-api", expirationTime: "5m", definePayload: () => ({}) },
     })],
   });
   const migration = await getMigrations(auth.options);

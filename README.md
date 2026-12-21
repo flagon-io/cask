@@ -27,6 +27,22 @@ Build the same image on the target host with `docker build -t cask:local .`, use
 - `web/cask`: Next.js server and Better Auth session handling.
 - `deploy/docker`: combined image startup and optional service modes.
 
-HTTP boundaries are preserved in the monolith. The gateway's only implemented public endpoints are `/healthz` and `/api/v1/status`; the frontend uses Better Auth for sessions. JWT issuance is configured, **but authenticated domain endpoints and gateway JWT verification are not implemented yet**. No domain endpoint should be added until the gateway's token verification and service authorization are implemented.
+HTTP boundaries are preserved in the monolith. The public Go API is defined through Huma and serves interactive documentation at [`/api/v1/docs`](http://localhost:8080/api/v1/docs) and OpenAPI 3.1 at `/api/v1/openapi.json`. Better Auth owns sessions; Go verifies short-lived Ed25519 access tokens using its JWKS endpoint. `/api/v1/me` demonstrates the authenticated boundary. Domain-specific permissions and internal service authentication must be implemented before adding protected media operations.
+
+## Development
+
+Go 1.27.5, Node.js 26.15.1 (LTS), Next.js 16.5.3, TypeScript 7.1.2. The standalone OpenAPI code generator has its own pinned TypeScript 5.9.3 dependency to satisfy its peer dependency without downgrading the application.
+
+- `make install`: install both npm lockfiles.
+- `make generate`: regenerate the checked-in API specification and typed client.
+- `make test`: Go vet/race tests and TypeScript checks.
+- `make build`: compile Go and build Next.js.
+- `make up`: start the combined image.
+- `make split`: start independently deployed HTTP services using `compose.split.yml`. Stop the combined deployment before switching, since both bind port 8080 and use the same configuration mount.
+- `make smoke`: exercise the full gateway/web/auth stack on a **disposable** instance with registration enabled.
+
+The browser accesses Go and Better Auth on a single origin; domain requests go directly to the Go gateway. Do not expose the internal catalog or Next.js ports publicly. CI validates both deployment modes, the generated contract and authentication smoke tests.
 
 Read [architecture](docs/architecture.md) for the agreed product direction and boundaries.
+
+Read [progressive migration and coexistence](docs/coexistence.md) for the planned incremental adoption of existing media stacks.

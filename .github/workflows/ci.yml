@@ -2,32 +2,98 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+
 jobs:
   go:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.0.0
         with:
           go-version-file: go.mod
-      - run: go test ./...
+          cache-dependency-path: go.sum
+      - name: Check formatting and module lock
+        run: |
+          test -z "$(gofmt -l cmd pkg services)"
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+          go mod verify
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: go build ./cmd/...
+      - name: Verify checked-in OpenAPI contract
+        run: |
+          go run ./cmd/openapi > docs/openapi.json
+          git diff --exit-code -- docs/openapi.json
+
   web:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web/cask
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7.0.1
         with:
-          node-version: '24'
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: web/cask/package-lock.json
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run build
+          cache-dependency-path: |
+            web/cask/package-lock.json
+            tools/openapi/package-lock.json
+      - run: npm ci --prefix tools/openapi
+      - run: npm run --prefix tools/openapi generate
+      - run: git diff --exit-code -- web/cask/lib/generated
+      - run: npm ci --prefix web/cask
+      - run: npm run --prefix web/cask typecheck
+      - run: npm run --prefix web/cask build
+
   image:
+    name: Container smoke (${{ matrix.deployment }})
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - deployment: combined
+            compose: compose.yml
+          - deployment: split
+            compose: compose.split.yml
+    env:
+      COMPOSE_FILE: ${{ matrix.compose }}
+      CASK_ALLOW_SIGNUP: 'true'
+      CASK_BASE_URL: http://127.0.0.1:8080
+      CASK_SMOKE_URL: http://127.0.0.1:8080
+      CASK_CONFIG_PATH: ./config
+      CASK_DATA_PATH: ./data
     steps:
-      - uses: actions/checkout@v4
-      - run: docker build -t cask:ci .
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: docker compose config --quiet
+      - run: docker build -t cask:local .
+      - run: docker compose up -d --no-build --wait --wait-timeout 120
+      - run: node tests/smoke.mjs
+      - name: Collect logs on failure
+        if: failure()
+        run: docker compose ps -a && docker compose logs --no-color
+      - name: Clean up
+        if: always()
+        run: docker compose down -v --remove-orphans

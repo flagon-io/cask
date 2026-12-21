@@ -8,3 +8,7 @@
 config
 data
 bin
+
+.env.*
+**/*.sqlite*
+**/auth-secret

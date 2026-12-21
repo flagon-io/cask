@@ -19,4 +19,4 @@ A unified self-hosted control plane for the media lifecycle: discovery, requests
 
 ## Bootstrap scope
 
-Go gateway and catalog health contract, Next.js shell, Better Auth identity/session configuration, Docker build, Compose, and Unraid template. Later milestones implement JWT verification at the API boundary, service authentication, catalog persistence, typed API clients/OpenAPI, metadata adapters, requests, acquisition and safe processing. Each feature should ship with contract and integration tests. Auth and deployment must be validated before public exposure.
+Go gateway and catalog health contract, Next.js shell, Better Auth sessions and JWT verification at the Go gateway, Huma-generated OpenAPI and typed web client, Docker build, combined/split Compose, and Unraid template. Later milestones implement service authentication and domain authorization, catalog persistence, metadata adapters, requests, acquisition and safe processing. Incremental adoption of existing stacks is a first-class requirement; see [coexistence](coexistence.md). Each feature should ship with contract and integration tests. Auth and deployment must be validated before public exposure.

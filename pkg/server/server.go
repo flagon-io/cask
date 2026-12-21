@@ -22,9 +22,9 @@ func Run(ctx context.Context, name, address string, handler http.Handler) error 
 		return err
 	}
 	srv := &http.Server{
-		Handler: handler,
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
-		IdleTimeout: 60 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 	slog.Info("listening", "service", name, "address", listener.Addr())
 	done := make(chan error, 1)

@@ -1,19 +1,30 @@
 "use client";
 import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
+import { apiClient, authenticatedApiClient } from "@/lib/api-client";
 
 export default function Home() {
   const { data: session, isPending } = authClient.useSession();
   const [apiStatus, setApiStatus] = useState("Checking");
+  const [identity, setIdentity] = useState<string | null>(null);
   const [signUp, setSignUp] = useState(false);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
-    fetch("/healthz", { cache: "no-store" })
-      .then((response) => setApiStatus(response.ok ? "Connected" : "Unavailable"))
+    apiClient.GET("/healthz", { cache: "no-store" })
+      .then(({data}) => setApiStatus(data?.status === "ok" ? "Connected" : "Unavailable"))
       .catch(() => setApiStatus("Unavailable"));
   }, []);
+
+  useEffect(() => {
+    if (!session) { setIdentity(null); return; }
+    let active = true;
+    authenticatedApiClient().then(client => client.GET("/api/v1/me"))
+      .then(({data}) => { if (active) setIdentity(data?.subject ?? null); })
+      .catch(() => { if (active) setIdentity(null); });
+    return () => { active = false; };
+  }, [session?.user.id]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -41,7 +52,7 @@ export default function Home() {
         <p className="muted">The Cask application foundation is running. Catalog and acquisition features are not yet implemented.</p>
         <div className="panel">
           {isPending ? <p>Loading session…</p> : session ? (
-            <><h2>Signed in</h2><p>{session.user.email}</p>
+            <><h2>Signed in</h2><p>{session.user.email}</p><p className="muted">{identity ? "API identity verified" : "API identity verification pending"}</p>
             <button onClick={() => authClient.signOut()}>Sign out</button></>
           ) : (
             <form onSubmit={submit}>

@@ -1,0 +1,39 @@
+x-cask: &cask
+  build:
+    context: .
+  image: cask:local
+  restart: unless-stopped
+
+services:
+  api:
+    <<: *cask
+    ports:
+      - "${CASK_BIND_ADDRESS:-127.0.0.1}:${CASK_PORT:-8080}:8080"
+    environment:
+      CASK_MODE: api
+      CASK_WEB_URL: http://web:3000
+      CASK_CATALOG_URL: http://catalog:8081
+      CASK_BASE_URL: "${CASK_BASE_URL:-http://localhost:8080}"
+    depends_on:
+      web:
+        condition: service_healthy
+      catalog:
+        condition: service_healthy
+  web:
+    <<: *cask
+    environment:
+      CASK_MODE: web
+      CASK_BASE_URL: "${CASK_BASE_URL:-http://localhost:8080}"
+      CASK_ALLOW_SIGNUP: "${CASK_ALLOW_SIGNUP:-true}"
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      UMASK: "${UMASK:-002}"
+    volumes:
+      - "${CASK_CONFIG_PATH:-./config}:/config"
+  catalog:
+    <<: *cask
+    environment:
+      CASK_MODE: catalog
+      CASK_CATALOG_ADDR: ":8081"
+    volumes:
+      - "${CASK_DATA_PATH:-./data}:/data"
