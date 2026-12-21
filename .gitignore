@@ -1,0 +1,13 @@
+node_modules/
+.next/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.cask/
+/config/
+/data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+bin/

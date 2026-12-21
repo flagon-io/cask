@@ -1,0 +1,22 @@
+# Cask architecture
+
+## Product direction
+
+A unified self-hosted control plane for the media lifecycle: discovery, requests, acquisition, validation, processing, organization, publication, observation, retention, and reconciliation. Movie, television, anime, music, books, audiobooks, comics and other domains share infrastructure without flattening their distinct identity models. Plex, Jellyfin, Emby and other playback applications remain separate integration targets.
+
+## Decisions
+
+- Go by default, Next.js and TypeScript for the web client. Better Auth supplies browser sessions, local identity and short-lived JWTs for Go endpoints.
+- Modular monorepo with cmd/{service}/main.go, services/{service}/ and web/{application}/. Service boundaries are HTTP contracts in every deployment mode.
+- One image and local SQLite by default; optional remote workers, PostgreSQL and independently deployed services when warranted.
+- The Go API gateway owns public routes, validation and authentication; domain services own domain logic, persistence and migrations. No direct cross-service table reads.
+- Language-independent HTTP contracts permit rewriting individual services in Rust or another language after profiling proves a benefit.
+- Durable jobs and event delivery for all asynchronous work; no long-running synchronous request chains.
+- One source configuration surface: TMDB and other metadata providers, user-configured Torznab/Newznab/RSS search sources, and transfer clients such as qBittorrent, Transmission, SABnzbd and NZBGet.
+- Plex/Jellyfin/Emby availability, request approvals, subtitles, release quality, policy reconciliation, safe processing, CPU/GPU workers, storage, analytics and retention are first-class product capabilities.
+- Notifications: Discord, SMTP, Slack, Telegram, ntfy, webhooks, browser and in-app channels with subscription rules, retries, delivery logs and deduplication.
+- Unraid and Compose are first-class. Keep a shared data mount for efficient imports where supported, persistent config, PUID/PGID/UMASK, optional hardware access, and reversible media operations.
+
+## Bootstrap scope
+
+Go gateway and catalog health contract, Next.js shell, Better Auth identity/session configuration, Docker build, Compose, and Unraid template. Later milestones implement JWT verification at the API boundary, service authentication, catalog persistence, typed API clients/OpenAPI, metadata adapters, requests, acquisition and safe processing. Each feature should ship with contract and integration tests. Auth and deployment must be validated before public exposure.

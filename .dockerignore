@@ -1,0 +1,10 @@
+.git
+.codex
+**/node_modules
+**/.next
+**/.cask
+**/*.tsbuildinfo
+.env
+config
+data
+bin
