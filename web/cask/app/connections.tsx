@@ -94,19 +94,19 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
   return (
     <main className="library">
       <div className="heading-row">
-        <div><h1>Connections</h1><p className="muted">Connect your existing Radarr and Sonarr instances. Cask observes their libraries without changing them.</p></div>
+        <div><h1>Connections</h1><p className="muted">Connect Radarr, Sonarr, Plex, and Jellyfin. Cask observes their libraries without changing them.</p></div>
         <button onClick={() => openEditor()} disabled={busy || connections.length >= 8}>Add connection</button>
       </div>
       {formOpen && <section className="surface editor">
         <div className="section-title"><h2>{editing ? "Edit connection" : "Add connection"}</h2><button className="secondary" onClick={closeEditor} disabled={busy}>Cancel</button></div>
         <form onSubmit={submit}>
           <div className="form-grid">
-            <label>Integration<select value={form.kind} onChange={e => change("kind", e.target.value as ConnectionInput["kind"])}><option value="radarr">Radarr — Movies</option><option value="sonarr">Sonarr — Series</option></select></label>
+            <label>Integration<select value={form.kind} onChange={e => change("kind", e.target.value as ConnectionInput["kind"])}><option value="radarr">Radarr — Movies</option><option value="sonarr">Sonarr — Series</option><option value="plex">Plex — Media server</option><option value="jellyfin">Jellyfin — Media server</option></select></label>
             <label>Name<input value={form.name} maxLength={100} onChange={e => change("name", e.target.value)} placeholder="Movies" required /></label>
-            <label className="span-two">Base URL<input type="url" value={form.url} onChange={e => change("url", e.target.value)} placeholder={form.kind === "radarr" ? "http://192.168.1.10:7878" : "http://192.168.1.10:8989"} required maxLength={2048} /></label>
-            <label className="span-two">API key<input type="password" autoComplete="off" value={form.apiKey ?? ""} onChange={e => change("apiKey", e.target.value)} required={keyRequired} placeholder={keyRequired ? "Enter API key" : "Leave blank to keep saved key"} maxLength={1024} /></label>
+            <label className="span-two">Base URL<input type="url" value={form.url} onChange={e => change("url", e.target.value)} placeholder={`http://192.168.1.10:${{radarr:7878,sonarr:8989,plex:32400,jellyfin:8096}[form.kind]}`} required maxLength={2048} /></label>
+            <label className="span-two">{form.kind === "plex" ? "Plex token" : "API key"}<input type="password" autoComplete="off" value={form.apiKey ?? ""} onChange={e => change("apiKey", e.target.value)} required={keyRequired} placeholder={keyRequired ? "Enter API key" : "Leave blank to keep saved key"} maxLength={1024} /></label>
           </div>
-          <p className="muted">Use an address reachable from the Cask container. Find the API key in your source’s settings. Credentials are stored locally and never shown again.</p>
+          <p className="muted">Use an address reachable from the Cask container. {form.kind === "plex" ? "Use a Plex access token for the server’s libraries." : form.kind === "jellyfin" ? "Create an API key in the Jellyfin dashboard." : "Find the API key in your source’s settings."} Credentials are stored locally and never shown again.</p>
           {error && <p className="error notice" role="alert">{error}</p>}
           {result && <p className={`notice ${result.connected ? "success" : "error"}`} role="status">{result.connected ? `Connected successfully · ${result.records} records` : result.message ?? "Connection unsuccessful"}</p>}
           <div className="actions"><button type="button" className="secondary" disabled={busy || !form.apiKey || !form.name.trim() || !form.url.trim()} onClick={() => void test()}>{busy ? "Working…" : "Test connection"}</button><button disabled={busy}>{editing ? "Save changes" : "Save connection"}</button></div>
@@ -116,7 +116,7 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
       {loading ? <p role="status" className="muted">Loading connections…</p> : !listError && connections.length === 0 ? <section className="surface access"><h2>No connections yet</h2><p className="muted">Add an instance to start importing read-only inventory records.</p><button onClick={() => openEditor()}>Add your first connection</button></section> : (
         <div className="connection-grid">
           {connections.map(connection => <article className="surface source connection-card" key={connection.id}>
-            <div className="source-heading"><div className="source-icon" aria-hidden="true">{connection.kind === "radarr" ? "R" : "S"}</div><div><h3>{connection.name}</h3><small>{connection.kind === "radarr" ? "Radarr · Movies" : "Sonarr · Series"}</small></div></div>
+            <div className="source-heading"><div className="source-icon" aria-hidden="true">{connection.kind[0].toUpperCase()}</div><div><h3>{connection.name}</h3><small>{{radarr:"Radarr · Movies",sonarr:"Sonarr · Series",plex:"Plex · Media server",jellyfin:"Jellyfin · Media server"}[connection.kind]}</small></div></div>
             <p className="connection-url">{connection.url}</p>
             <span className="pill good">{connection.hasApiKey ? "API key saved" : "No API key"}</span>
             {removeId === connection.id ? <div className="notice"><p>Remove this connection from Cask? The external library and media files will not change.</p><div className="actions"><button className="secondary" onClick={() => setRemoveId(undefined)} disabled={busy}>Cancel</button><button className="danger" disabled={busy} onClick={() => void remove(connection.id)}>Remove</button></div></div>

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { authenticatedApiClient } from "@/lib/api-client";
+import type { RequestMode } from "./permissions";
 import type { components } from "@/lib/generated/api";
 
 type Media = components["schemas"]["Media"];
@@ -29,6 +30,11 @@ function Poster({ media }: { media: Media }) {
   </div>;
 }
 
+function Availability({media}: {media:Media}) {
+  if(!media.availability)return null;
+  return <span className={`pill ${media.availability==="on_server"?"good":media.availability==="unknown"?"warn":""}`}>{{on_server:"On media server",managed:"Managed by existing stack",no_match:"No matching record",unknown:"Availability unknown"}[media.availability]}</span>;
+}
+const mediaKey=(media:Media)=>`${media.kind}:${media.tmdbId}`;
 export default function Discovery({ admin, onRequests }: { admin: boolean; onRequests: () => void }) {
   const [configured, setConfigured] = useState<boolean>();
   const [settingsError, setSettingsError] = useState("");
@@ -44,13 +50,36 @@ export default function Discovery({ admin, onRequests }: { admin: boolean; onReq
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState<number>();
-  const [requested, setRequested] = useState<Set<string>>(new Set());
+  const [requested, setRequested] = useState<Record<string,string>>({});
+  const [policy,setPolicy]=useState<RequestMode>();
+  const [selected,setSelected]=useState<Media>();
+  const [detail,setDetail]=useState<Media>();
+  const [detailError,setDetailError]=useState("");
+  const [detailLoading,setDetailLoading]=useState(false);
+  const dialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{
+    if(!selected)return;
+    const node=dialog.current;
+    if(node&&!node.open)node.showModal();
+    const controller=new AbortController();
+    setDetail(selected);setDetailLoading(true);setDetailError("");
+    void (async()=>{
+      try {
+        const c=await authenticatedApiClient();
+        const {data,error}=await c.GET("/api/v1/discovery/media/{kind}/{id}",{params:{path:{kind:selected.kind,id:selected.tmdbId}},signal:controller.signal,cache:"no-store"});
+        if(controller.signal.aborted)return;
+        if(data)setDetail(data);else setDetailError(error?.detail??"Could not load title details.");
+      } catch {if(!controller.signal.aborted)setDetailError("Could not load title details.");}
+      finally {if(!controller.signal.aborted)setDetailLoading(false);}
+    })();
+    return ()=>{controller.abort();if(node?.open)node.close();};
+  },[selected]);
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     let active = true;
     authenticatedApiClient().then(c => c.GET("/api/v1/discovery/settings",{cache:"no-store"}))
-      .then(({data}) => { if(active) {if(data) setConfigured(data.configured); else setSettingsError("Could not load metadata settings.");} })
+      .then(({data}) => { if(active) {if(data) {setConfigured(data.configured);setPolicy(data.requestPolicy);} else setSettingsError("Could not load metadata settings.");} })
       .catch(()=>{if(active)setSettingsError("Could not reach discovery.");});
     return ()=>{active=false;};
   },[]);
@@ -76,20 +105,22 @@ export default function Discovery({ admin, onRequests }: { admin: boolean; onReq
       const c=await authenticatedApiClient();
       const {data,error}=await c.PUT("/api/v1/discovery/settings",{body:{token:value}});
       if(!data){setSettingsError(error?.detail??"Could not save metadata settings.");return;}
-      setConfigured(data.configured);setEditing(false);setToken("");setRevision(v=>v+1);
+      setConfigured(data.configured);setPolicy(data.requestPolicy);setEditing(false);setToken("");setRevision(v=>v+1);
     } catch {setSettingsError("Could not reach discovery.");}
     finally {setSaving(false);}
   }
   async function request(media:Media) {
-    setPending(media.tmdbId);setNotice("");setError("");
+    if(!policy||policy==="disabled"||pending!==undefined)return;
+    setPending(media.tmdbId);setNotice("");setDetailError("");
     try {
       const c=await authenticatedApiClient();
       const {data,error,response}=await c.POST("/api/v1/requests",{body:{kind:media.kind,tmdbId:media.tmdbId}});
-      if(data || response.status===409){
-        if(data){setRequested(prev=>new Set(prev).add(`${media.kind}:${media.tmdbId}`));setNotice(`Requested ${media.title}.`);}
-        else setNotice(error?.detail??"A request already exists for this title.");
-      } else setNotice(error?.detail??"Could not create request.");
-    } catch {setNotice("Could not reach the request service.");}
+      if(data){
+        setRequested(prev=>({...prev,[mediaKey(media)]:data.status}));
+        setNotice(data.status==="approved"?`${media.title} was automatically approved.`:`Requested ${media.title}.`);
+        setSelected(undefined);
+      } else setDetailError(error?.detail??(response.status===409?"This title is already requested or available.":"Could not create request."));
+    } catch {setDetailError("Could not reach the request service.");}
     finally {setPending(undefined);}
   }
 
@@ -113,26 +144,43 @@ export default function Discovery({ admin, onRequests }: { admin: boolean; onReq
           {query && <button type="button" className="secondary" onClick={()=>{setDraft("");setQuery("");setPage(1);}}>Clear</button>}
         </form>
       </div>
+      {policy==="disabled"&&<p className="notice">Your account can browse titles but cannot submit requests.</p>}
       <div className="section-title discovery-title"><h2>{query?`Results for “${query}”`:`Popular ${kind==="movie"?"movies":"series"}`}</h2><button className="secondary" onClick={onRequests}>View requests</button></div>
       {notice && <p role="status" className="notice">{notice}</p>}
       {error && <section className="surface access" role="alert"><p>{error}</p><button onClick={()=>setRevision(v=>v+1)}>Try again</button></section>}
       {loading && <p role="status">Loading titles…</p>}
       {result && !result.items?.length && <div className="surface empty">No titles found.</div>}
       {result && <><div className="media-grid">{(result.items ?? []).map(media=><article className="surface media-card" key={`${media.kind}:${media.tmdbId}`}>
-        <Poster media={media}/><div className="media-body"><h3>{media.title}</h3><small>{media.year ?? "Release date unknown"}</small>
+        <button className="poster-button" aria-label={`Details for ${media.title}`} onClick={()=>setSelected(media)}><Poster media={media}/></button><div className="media-body"><h3>{media.title}</h3><small>{media.year ?? "Release date unknown"}</small><Availability media={media}/>
           {media.overview && <p className="synopsis" title={media.overview}>{media.overview}</p>}
-          <button disabled={pending!==undefined||!!media.requestStatus||requested.has(`${media.kind}:${media.tmdbId}`)} onClick={()=>void request(media)}>{media.requestStatus==="approved"?"Approved":media.requestStatus==="pending"||requested.has(`${media.kind}:${media.tmdbId}`)?"Requested":pending===media.tmdbId?"Requesting…":"Request"}</button>
+          <button className="secondary" onClick={()=>setSelected(media)}>{(requested[mediaKey(media)]??media.requestStatus)==="approved"?"Approved":(requested[mediaKey(media)]??media.requestStatus)==="pending"?"Requested":media.kind==="movie"&&media.availability==="on_server"?"Available":policy==="disabled"?"Details":"Request"}</button>
         </div></article>)}</div>
         <div className="pagination"><span className="muted">Page {result.page} of {Math.max(result.totalPages,1)}</span><div><button className="secondary" disabled={page===1||pending!==undefined} onClick={()=>setPage(v=>v-1)}>Previous</button><button className="secondary" disabled={page>=result.totalPages||pending!==undefined} onClick={()=>setPage(v=>v+1)}>Next</button></div></div>
       </>}
     </>}
+    {selected&&<dialog ref={dialog} className="title-dialog" aria-labelledby="detail-title" onCancel={e=>{e.preventDefault();if(pending===undefined)setSelected(undefined);}}>
+      <div className="dialog-top"><small>{selected.kind==="movie"?"Movie":"Series"}</small><button className="secondary" disabled={pending!==undefined} onClick={()=>setSelected(undefined)} aria-label="Close details">Close</button></div>
+      <div className="detail-grid"><Poster media={detail??selected}/><div className="detail-info">
+        <h2 id="detail-title">{selected.title}</h2>
+        <p className="muted">{[detail?.year??selected.year,detail?.runtimeMinutes?`${detail.runtimeMinutes} min`:undefined,detail?.seasonCount?`${detail.seasonCount} seasons`:undefined,detail?.rating?`TMDB ${detail.rating.toFixed(1)}/10`:undefined].filter(Boolean).join(" · ")}</p>
+        <Availability media={detail??selected}/>
+        {detail?.genres?.length?<p className="muted">{detail.genres.join(" · ")}</p>:null}
+        {detailLoading&&<p role="status" className="muted">Loading title details…</p>}
+        <p>{detail?.overview??selected.overview??"No synopsis available."}</p>
+        {detailError&&<p role="alert" className="notice error">{detailError}</p>}
+        {selected.kind==="series"&&<p className="muted">Requests are for the series as a whole. A server match does not confirm that every season is available.</p>}
+        <p className="muted">{policy==="auto_approve"?"Your requests are automatically approved.":policy==="approval_required"?"An administrator will review your request.":"Requests are not enabled for this account."}</p>
+        <button disabled={detailLoading||pending!==undefined||!policy||policy==="disabled"||!!(requested[mediaKey(selected)]??detail?.requestStatus??selected.requestStatus)||(selected.kind==="movie"&&(detail??selected).availability==="on_server")} onClick={()=>void request(detail??selected)}>{pending!==undefined?"Requesting…":(requested[mediaKey(selected)]??detail?.requestStatus??selected.requestStatus)==="approved"?"Approved":(requested[mediaKey(selected)]??detail?.requestStatus??selected.requestStatus)==="pending"?"Requested":selected.kind==="movie"&&(detail??selected).availability==="on_server"?"Already available":selected.kind==="movie"?"Request movie":"Request series"}</button>
+      </div></div>
+    </dialog>}
     <Credits/>
   </main>;
 }
 
-export function Requests({ admin }: { admin:boolean }) {
+export function Requests({ admin,subject,onManagePermissions }: { admin:boolean;subject:string;onManagePermissions:(id:string)=>void }) {
   const [list,setList]=useState<RequestList>();
   const [offset,setOffset]=useState(0);
+  const [status,setStatus]=useState<Request["status"]|"">("");
   const [revision,setRevision]=useState(0);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState("");
@@ -143,14 +191,14 @@ export function Requests({ admin }: { admin:boolean }) {
     void (async()=>{
       try {
         const c=await authenticatedApiClient();
-        const {data,error}=await c.GET("/api/v1/requests",{params:{query:{offset,limit:25}},cache:"no-store",signal:controller.signal});
+        const {data,error}=await c.GET("/api/v1/requests",{params:{query:{offset,limit:25,status:status||undefined}},cache:"no-store",signal:controller.signal});
         if(controller.signal.aborted)return;
         if(data)setList(data);else setError(error?.detail??"Could not load requests.");
       } catch {if(!controller.signal.aborted)setError("Could not reach the request service.");}
       finally{if(!controller.signal.aborted)setLoading(false);}
     })();
     return()=>controller.abort();
-  },[offset,revision]);
+  },[offset,revision,status]);
   async function decide(item:Request,status:Decision){
     setPending(item.id);setError("");
     try {
@@ -162,14 +210,15 @@ export function Requests({ admin }: { admin:boolean }) {
   }
   return <main className="library">
     <div className="heading-row"><div><h1>Requests</h1><p className="muted">{admin?"Review requests for your library.":"Track your media requests."} Approval records a decision; it does not start a download.</p></div><button className="secondary" disabled={loading} onClick={()=>setRevision(v=>v+1)}>Refresh</button></div>
+    <details className="account-id"><summary>Your account ID</summary><code>{subject}</code></details>
     {error && <p role="alert" className="notice error">{error}</p>}
     {loading && !list && <p role="status">Loading requests…</p>}
-    {list && <section className="surface table-section"><div className="table-toolbar"><h2>{admin?"All requests":"Your requests"}</h2></div>
+    {list && <section className="surface table-section"><div className="table-toolbar"><h2>{admin?"All requests":"Your requests"}</h2><label className="status-filter">Status<select value={status} onChange={e=>{setStatus(e.target.value as Request["status"]|"");setOffset(0);}}><option value="">All</option><option value="pending">Pending review</option><option value="approved">Approved</option><option value="declined">Declined</option><option value="cancelled">Cancelled</option></select></label></div>
       {list.items?.length?<div className="request-list">{(list.items ?? []).map(item=><article key={item.id} className="request-row">
-        <div className="request-info"><Poster media={item.media}/><div><h3>{item.media.title}</h3><small>{item.media.kind==="movie"?"Movie":"Series"} · {item.media.year ?? "Unknown year"} · {new Date(item.createdAt).toLocaleDateString()}</small>{admin&&<small className="requester">Requested by {item.requestedBy}</small>}</div></div>
-        <div className="request-controls"><span className={`pill ${item.status==="approved"?"good":item.status==="pending"?"warn":""}`}>{item.status}</span>
+        <div className="request-info"><Poster media={item.media}/><div><h3>{item.media.title}</h3><small>{item.media.kind==="movie"?"Movie":"Series"} · {item.media.year ?? "Unknown year"} · {new Date(item.createdAt).toLocaleDateString()}</small>{admin&&<small className="requester">Requested by {item.requestedBy}</small>}<Availability media={item.media}/>{item.approvalMode==="automatic"&&<small className="requester">Automatically approved</small>}</div></div>
+        <div className="request-controls">{admin&&<button className="secondary" onClick={()=>onManagePermissions(item.requestedBy)}>Set permission</button>}<span className={`pill ${item.status==="approved"?"good":item.status==="pending"?"warn":""}`}>{item.status}</span>
         {(item.status==="pending" || (admin && item.status==="approved")) && <div className="actions">{admin&&item.status==="pending"&&<><button disabled={pending!==undefined} onClick={()=>void decide(item,"approved")}>Approve</button><button className="secondary" disabled={pending!==undefined} onClick={()=>void decide(item,"declined")}>Decline</button></>}<button className="secondary" disabled={pending!==undefined} onClick={()=>void decide(item,"cancelled")}>Cancel request</button></div>}</div>
-      </article>)}</div>:<div className="empty"><strong>No requests yet</strong><p className="muted">Find something to watch in Discover.</p></div>}
+      </article>)}</div>:<div className="empty"><strong>{status?"No matching requests":"No requests yet"}</strong><p className="muted">Find something to watch in Discover.</p></div>}
       <div className="pagination"><span className="muted">{list.total} requests</span><div><button className="secondary" disabled={loading||offset===0} onClick={()=>setOffset(v=>Math.max(0,v-25))}>Previous</button><button className="secondary" disabled={loading||offset+25>=list.total} onClick={()=>setOffset(v=>v+25)}>Next</button></div></div>
     </section>}
     <Credits/>

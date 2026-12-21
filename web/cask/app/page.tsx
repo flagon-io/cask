@@ -6,6 +6,7 @@ import { authClient } from "@/lib/auth-client";
 import { apiClient, authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
 import Connections from "./connections";
+import Permissions from "./permissions";
 import Discovery, { Requests } from "./discovery";
 
 type Inventory = components["schemas"]["Inventory"];
@@ -24,7 +25,8 @@ function Library({ subject, email }: { subject: string; email: string }) {
   const [revision, setRevision] = useState(0);
   const [copied, setCopied] = useState(false);
   const [admin, setAdmin] = useState(false);
-  const [view, setView] = useState<"library" | "connections" | "discover" | "requests">("library");
+  const [view, setView] = useState<"library" | "connections" | "discover" | "requests" | "permissions">("library");
+  const [permissionSubject,setPermissionSubject]=useState("");
   useEffect(() => {
     let active = true;
     authenticatedApiClient().then(client => client.GET("/api/v1/me", {cache:"no-store"}))
@@ -75,13 +77,14 @@ function Library({ subject, email }: { subject: string; email: string }) {
         <button className={`nav-item ${view === "discover" ? "current" : ""}`} aria-current={view === "discover" ? "page" : undefined} onClick={() => setView("discover")}>Discover</button>
         <button className={`nav-item ${view === "requests" ? "current" : ""}`} aria-current={view === "requests" ? "page" : undefined} onClick={() => setView("requests")}>Requests</button>
         {admin && <button className={`nav-item ${view === "connections" ? "current" : ""}`} aria-current={view === "connections" ? "page" : undefined} onClick={() => setView("connections")}>Connections</button>}
+        {admin && <button className={`nav-item ${view === "permissions" ? "current" : ""}`} aria-current={view === "permissions" ? "page" : undefined} onClick={()=>{setPermissionSubject("");setView("permissions");}}>Permissions</button>}
         <a className="nav-item" href="/api/v1/docs" target="_blank" rel="noreferrer">API reference</a>
         <div className="sidebar-account">
           <p className="muted">Signed in as</p><p className="account-email" title={email}>{email}</p>
           <button className="secondary" onClick={() => void authClient.signOut()}>Sign out</button>
         </div>
       </aside>
-      {view === "discover" ? <Discovery admin={admin} onRequests={()=>setView("requests")} /> : view === "requests" ? <Requests admin={admin} /> : view === "connections" && admin ? <Connections onChanged={reload} /> : <main className="library">
+      {view === "discover" ? <Discovery admin={admin} onRequests={()=>setView("requests")} /> : view === "requests" ? <Requests admin={admin} subject={subject} onManagePermissions={id=>{setPermissionSubject(id);setView("permissions");}} /> : view === "permissions" && admin ? <Permissions initialSubject={permissionSubject}/> : view === "connections" && admin ? <Connections onChanged={reload} /> : <main className="library">
         <div className="heading-row">
           <div><h1>Library</h1><p className="muted">Observe your existing media stack. Cask does not modify connected libraries.</p></div>
           <button className="secondary" onClick={reload} disabled={loading}>{loading ? "Checking…" : "Check inventory"}</button>
@@ -107,10 +110,10 @@ function Library({ subject, email }: { subject: string; email: string }) {
             <section className="source-section">
               <div className="section-title"><h2>Connections</h2><span className="muted">Read-only</span></div>
               {sources.length === 0 ? (
-                <div className="surface access"><h3>No sources configured</h3><p className="muted">{admin ? "Add your first Radarr or Sonarr connection to start observing your library." : "Ask a Cask administrator to configure a media source."}</p>{admin && <button onClick={() => setView("connections")}>Manage connections</button>}</div>
+                <div className="surface access"><h3>No sources configured</h3><p className="muted">{admin ? "Add your first media server or automation connection to start observing your library." : "Ask a Cask administrator to configure a media source."}</p>{admin && <button onClick={() => setView("connections")}>Manage connections</button>}</div>
               ) : <div className="sources">{sources.map(source => (
                 <article className="surface source" key={source.id}>
-                  <div className="source-heading"><div className="source-icon" aria-hidden="true">{source.kind === "radarr" ? "R" : "S"}</div><div><h3>{source.name}</h3><small>{source.kind === "radarr" ? "Radarr · Movies" : "Sonarr · Series"}</small></div></div>
+                  <div className="source-heading"><div className="source-icon" aria-hidden="true">{source.kind[0].toUpperCase()}</div><div><h3>{source.name}</h3><small>{{radarr:"Radarr · Movies",sonarr:"Sonarr · Series",plex:"Plex · Media server",jellyfin:"Jellyfin · Media server"}[source.kind]}</small></div></div>
                   <div className="source-details"><span className={`pill ${source.status === "connected" ? "good" : "warn"}`}>{source.status === "connected" ? "Connected" : "Unavailable"}</span><span>{source.status === "connected" ? `${source.records.toLocaleString()} ${source.records === 1 ? "record" : "records"}` : source.message}</span></div>
                 </article>
               ))}</div>}
@@ -132,7 +135,7 @@ function Library({ subject, email }: { subject: string; email: string }) {
                   <tr key={item.id}>
                     <td><strong>{item.title}</strong><small>{item.kind === "movie" ? "Movie" : "Series"}{item.year ? ` · ${item.year}` : ""}{item.tmdbId ? ` · TMDB ${item.tmdbId}` : item.tvdbId ? ` · TVDB ${item.tvdbId}` : ""}</small></td>
                     <td data-label="Source">{sourceNames.get(item.sourceId) ?? item.sourceId}</td>
-                    <td data-label="Monitoring"><span className={`pill ${item.monitored ? "good" : ""}`}>{item.monitored ? "Monitored" : "Unmonitored"}</span></td>
+                    <td data-label="Monitoring"><span className={`pill ${item.monitored ? "good" : ""}`}>{sources.some(s=>s.id===item.sourceId&&(s.kind==="plex"||s.kind==="jellyfin")) ? "Not applicable" : item.monitored ? "Monitored" : "Unmonitored"}</span></td>
                     <td data-label="Files"><span className={`pill ${item.fileState === "has_files" ? "good" : item.fileState === "no_files" ? "warn" : ""}`}>{item.fileState === "has_files" ? (item.kind === "series" ? `${item.fileCount ?? 0} episodes` : "Has file") : item.fileState === "no_files" ? "No files" : "Unknown"}</span></td>
                   </tr>
                 ))}</tbody>

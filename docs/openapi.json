@@ -22,7 +22,9 @@
           "kind": {
             "enum": [
               "radarr",
-              "sonarr"
+              "sonarr",
+              "plex",
+              "jellyfin"
             ],
             "type": "string"
           },
@@ -62,7 +64,9 @@
           "kind": {
             "enum": [
               "radarr",
-              "sonarr"
+              "sonarr",
+              "plex",
+              "jellyfin"
             ],
             "type": "string"
           },
@@ -425,6 +429,10 @@
           "sourceId": {
             "type": "string"
           },
+          "sourceRecordId": {
+            "description": "Opaque ID from media-server adapters",
+            "type": "string"
+          },
           "title": {
             "type": "string"
           },
@@ -444,7 +452,6 @@
         "required": [
           "id",
           "sourceId",
-          "externalId",
           "kind",
           "title",
           "monitored",
@@ -455,6 +462,34 @@
       "Media": {
         "additionalProperties": false,
         "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/Media.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "availability": {
+            "description": "Observed identity match, visible only to authorized catalog viewers",
+            "enum": [
+              "on_server",
+              "managed",
+              "no_match",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "kind": {
             "enum": [
               "movie",
@@ -468,6 +503,12 @@
           "posterUrl": {
             "type": "string"
           },
+          "rating": {
+            "format": "double",
+            "maximum": 10,
+            "minimum": 0,
+            "type": "number"
+          },
           "requestStatus": {
             "description": "Active Cask request status, without requester identity",
             "enum": [
@@ -476,12 +517,24 @@
             ],
             "type": "string"
           },
+          "runtimeMinutes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "seasonCount": {
+            "format": "int64",
+            "type": "integer"
+          },
           "title": {
             "type": "string"
           },
           "tmdbId": {
             "format": "int64",
             "minimum": 1,
+            "type": "integer"
+          },
+          "tvdbId": {
+            "format": "int64",
             "type": "integer"
           },
           "year": {
@@ -505,6 +558,13 @@
             ],
             "format": "uri",
             "readOnly": true,
+            "type": "string"
+          },
+          "approvalMode": {
+            "enum": [
+              "manual",
+              "automatic"
+            ],
             "type": "string"
           },
           "createdAt": {
@@ -541,6 +601,29 @@
           "status",
           "createdAt",
           "updatedAt"
+        ],
+        "type": "object"
+      },
+      "RequestGrant": {
+        "additionalProperties": false,
+        "properties": {
+          "policy": {
+            "enum": [
+              "approval_required",
+              "auto_approve",
+              "disabled"
+            ],
+            "type": "string"
+          },
+          "subject": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "policy"
         ],
         "type": "object"
       },
@@ -618,6 +701,47 @@
         ],
         "type": "object"
       },
+      "RequestPolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/RequestPolicy.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "adminAutoApprove": {
+            "type": "boolean"
+          },
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/RequestGrant"
+            },
+            "maxItems": 100,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "memberDefault": {
+            "enum": [
+              "approval_required",
+              "auto_approve",
+              "disabled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "memberDefault",
+          "adminAutoApprove",
+          "grants"
+        ],
+        "type": "object"
+      },
       "SearchResult": {
         "additionalProperties": false,
         "properties": {
@@ -669,6 +793,14 @@
           },
           "configured": {
             "type": "boolean"
+          },
+          "requestPolicy": {
+            "enum": [
+              "approval_required",
+              "auto_approve",
+              "disabled"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -709,7 +841,9 @@
           "kind": {
             "enum": [
               "radarr",
-              "sonarr"
+              "sonarr",
+              "plex",
+              "jellyfin"
             ],
             "type": "string"
           },
@@ -1479,6 +1613,144 @@
         ]
       }
     },
+    "/api/v1/discovery/media/{kind}/{id}": {
+      "get": {
+        "operationId": "get-discovery-media",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "movie",
+                "series"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Media"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get canonical movie or series details and availability",
+        "tags": [
+          "Discovery"
+        ]
+      }
+    },
     "/api/v1/discovery/search": {
       "get": {
         "operationId": "search-discovery",
@@ -1945,6 +2217,20 @@
               "minimum": 1,
               "type": "integer"
             }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "enum": [
+                "pending",
+                "approved",
+                "declined",
+                "cancelled"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2172,7 +2458,241 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create a pending media request",
+        "summary": "Create a media request under the account approval policy",
+        "tags": [
+          "Requests"
+        ]
+      }
+    },
+    "/api/v1/requests/policy": {
+      "get": {
+        "operationId": "get-request-policy",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestPolicy"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read administrator request permissions",
+        "tags": [
+          "Requests"
+        ]
+      },
+      "put": {
+        "operationId": "update-request-policy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestPolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestPolicy"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Configure default and per-account request permissions",
         "tags": [
           "Requests"
         ]

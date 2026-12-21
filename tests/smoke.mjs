@@ -10,8 +10,8 @@ const state = restarting ? JSON.parse(await readFile(statePath,"utf8")) : {email
 const {email,password}=state;
 const jar = new Map();
 
-async function request(path, {method = "GET", body, token, setupCode, expected = 200} = {}) {
-  const headers = { Origin: origin };
+async function request(path, {method = "GET", body, token, setupCode, extraHeaders = {}, expected = 200} = {}) {
+  const headers = { Origin: origin, ...extraHeaders };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (jar.size) headers.Cookie = [...jar].map(([k,v]) => `${k}=${v}`).join("; ");
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -60,6 +60,11 @@ if(restarting) {
     assert.equal((await request("/api/v1/discovery/settings",{token})).configured,true);
     const savedRequests=await request("/api/v1/requests",{token});
     assert.equal(savedRequests.items.find(r=>r.id===state.requestId)?.status,"approved");
+    const policy=await request("/api/v1/requests/policy",{token});
+    assert.equal(policy.memberDefault,"approval_required");
+    assert.equal(policy.grants[0].subject,"fixture-override");
+    assert.equal((await request("/api/v1/discovery/media/movie/1002",{token})).availability,"on_server");
+    assert.equal((await request("/api/v1/discovery/media/series/2001",{token})).availability,"on_server");
   }
   await request("/api/v1/catalog/connections/"+state.connectionId,{method:"DELETE",token});
   if(process.env.CASK_SMOKE_MEMBERS==="true"){
@@ -75,9 +80,22 @@ if(restarting) {
       assert.equal((await request("/api/v1/requests",{token:memberToken})).total,0);
       await request("/api/v1/discovery/settings",{method:"PUT",token:memberToken,body:{token:"forbidden"},expected:403});
       await request("/api/v1/requests/"+state.requestId,{method:"PATCH",token:memberToken,body:{status:"cancelled"},expected:404});
+      await request("/api/v1/requests/policy",{token:memberToken,expected:403});
+      await request("/api/v1/requests/policy",{method:"PUT",token:memberToken,body:{memberDefault:"auto_approve",adminAutoApprove:true,grants:[]},expected:403});
+      const privateDetail=await request("/api/v1/discovery/media/movie/1002",{token:memberToken,extraHeaders:{"X-Cask-Catalog-Access":"true","X-Cask-Admin":"true"}});
+      assert.equal(privateDetail.availability,undefined);
       const own=await request("/api/v1/requests",{method:"POST",token:memberToken,body:{kind:"series",tmdbId:2000}});
       await request("/api/v1/requests/"+own.id,{method:"PATCH",token:memberToken,body:{status:"approved"},expected:403});
       assert.equal((await request("/api/v1/requests/"+own.id,{method:"PATCH",token:memberToken,body:{status:"cancelled"}})).status,"cancelled");
+      const updatePolicy=mode=>request("/api/v1/requests/policy",{method:"PUT",token,body:{memberDefault:"approval_required",adminAutoApprove:false,grants:[{subject:member.subject,policy:mode}]}});
+      await updatePolicy("disabled");
+      assert.equal((await request("/api/v1/discovery/settings",{token:memberToken})).requestPolicy,"disabled");
+      await request("/api/v1/requests",{method:"POST",token:memberToken,body:{kind:"movie",tmdbId:1003},expected:403});
+      await updatePolicy("auto_approve");
+      const approved=await request("/api/v1/requests",{method:"POST",token:memberToken,body:{kind:"movie",tmdbId:1003}});
+      assert.equal(approved.status,"approved");assert.equal(approved.approvalMode,"automatic");
+      const filtered=await request("/api/v1/requests?status=approved",{token:memberToken});
+      assert.equal(filtered.total,1);assert.equal(filtered.items[0].id,approved.id);
     }
     await request("/api/v1/catalog/connections",{method:"POST",token:memberToken,body:{kind:"radarr",name:"Forbidden",url:"http://localhost",apiKey:"not-a-secret"},expected:403});
   }
@@ -134,6 +152,16 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
   await request("/api/v1/catalog/connections/"+saved.id,{method:"PUT",token,body:{kind:"radarr",name:"Renamed fixture",url:fixtureBase+"/radarr"}});
   await request("/api/v1/catalog/connections/"+saved.id,{method:"PUT",token,body:{kind:"radarr",name:"Wrong destination",url:fixtureBase+"/other"},expected:400});
   if (statePath){
+    for(const [kind,name,apiKey] of [["plex","Plex fixture","fixture-plex-token"],["jellyfin","Jellyfin fixture","fixture-jellyfin-token"]]){
+      const body={kind,name,apiKey,url:fixtureBase+"/"+kind};
+      assert.equal((await request("/api/v1/catalog/connections/test",{method:"POST",token,body})).connected,true);
+      await request("/api/v1/catalog/connections",{method:"POST",token,body});
+    }
+    const detail=await request("/api/v1/discovery/media/movie/1002",{token});
+    assert.equal(detail.availability,"on_server");
+    await request("/api/v1/requests",{method:"POST",token,body:{kind:"movie",tmdbId:1002},expected:409});
+    assert.equal((await request("/api/v1/discovery/media/series/2001",{token})).seasonCount,3);
+    await request("/api/v1/requests/policy",{method:"PUT",token,body:{memberDefault:"approval_required",adminAutoApprove:false,grants:[{subject:"fixture-override",policy:"disabled"}]}});
     await writeFile(statePath,JSON.stringify({...state,connectionId:saved.id,requestId:mediaRequest.id}),{mode:0o600});
   } else {
     assert.equal((await request("/api/v1/catalog/connections/"+saved.id,{method:"DELETE",token})).removed,true);

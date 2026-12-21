@@ -175,5 +175,6 @@ func (s *Service) Handler(token string) http.Handler {
 		_ = json.NewEncoder(w).Encode(page)
 	})))
 	s.registerConnections(mux, token)
+	s.registerAvailability(mux, token)
 	return mux
 }

@@ -1,0 +1,122 @@
+package catalog
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+
+	"github.com/flagon-io/cask/pkg/auth"
+	"github.com/flagon-io/cask/services/catalog/contract"
+)
+
+const maxAvailabilityItems = 100
+
+func validLookup(q contract.AvailabilityQuery) bool {
+	if len(q.Items) == 0 || len(q.Items) > maxAvailabilityItems {
+		return false
+	}
+	for _, item := range q.Items {
+		if (item.Kind != "movie" && item.Kind != "series") || item.TMDBID < 1 || item.TMDBID > 2147483647 || item.TVDBID < 0 || item.TVDBID > 2147483647 {
+			return false
+		}
+	}
+	return true
+}
+func sourceRelevant(kind string, s contract.Source) bool {
+	return s.Kind == "plex" || s.Kind == "jellyfin" || (kind == "movie" && s.Kind == "radarr") || (kind == "series" && s.Kind == "sonarr")
+}
+func (s *Service) Availability(ctx context.Context, q contract.AvailabilityQuery) (contract.AvailabilityResult, error) {
+	data, err := s.inventory(ctx)
+	if err != nil {
+		return contract.AvailabilityResult{}, err
+	}
+	type key struct {
+		kind string
+		id   int
+	}
+	tmdb := map[key]string{}
+	// TVDB fallback is accepted only when the upstream has no TMDB identity
+	// or has the SAME TMDB identity. Conflicting IDs must never match.
+	tvdb := map[key][]contract.Item{}
+	sources := map[string]contract.Source{}
+	complete := map[string]bool{}
+	for _, kind := range []string{"movie", "series"} {
+		relevant, healthy := 0, 0
+		for _, src := range data.sources {
+			sources[src.ID] = src
+			if sourceRelevant(kind, src) {
+				relevant++
+				if src.Status == "connected" {
+					healthy++
+				}
+			}
+		}
+		complete[kind] = relevant > 0 && relevant == healthy
+	}
+	rank := func(item contract.Item) string {
+		src := sources[item.SourceID]
+		if src.Kind == "plex" || src.Kind == "jellyfin" {
+			return "on_server"
+		}
+		return "managed"
+	}
+	merge := func(a, b string) string {
+		if a == "on_server" || b == "on_server" {
+			return "on_server"
+		}
+		if a == "managed" || b == "managed" {
+			return "managed"
+		}
+		return ""
+	}
+	for _, item := range data.items {
+		if item.TMDBID > 0 {
+			k := key{item.Kind, item.TMDBID}
+			tmdb[k] = merge(tmdb[k], rank(item))
+		}
+		if item.TVDBID > 0 && item.Kind == "series" {
+			k := key{item.Kind, item.TVDBID}
+			tvdb[k] = append(tvdb[k], item)
+		}
+	}
+	out := contract.AvailabilityResult{Items: make([]contract.AvailabilityMatch, 0, len(q.Items))}
+	for _, item := range q.Items {
+		match := tmdb[key{item.Kind, item.TMDBID}]
+		if item.Kind == "series" && item.TVDBID > 0 {
+			for _, v := range tvdb[key{item.Kind, item.TVDBID}] {
+				if v.TMDBID == 0 || v.TMDBID == item.TMDBID {
+					match = merge(match, rank(v))
+				}
+			}
+		}
+		if match == "" {
+			if complete[item.Kind] {
+				match = "no_match"
+			} else {
+				match = "unknown"
+			}
+		}
+		out.Items = append(out.Items, contract.AvailabilityMatch{MediaIdentity: item, State: match})
+	}
+	return out, nil
+}
+func (s *Service) registerAvailability(mux *http.ServeMux, token string) {
+	mux.Handle("POST /v1/availability", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var q contract.AvailabilityQuery
+		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384))
+		d.DisallowUnknownFields()
+		if d.Decode(&q) != nil || d.Decode(new(any)) != io.EOF || !validLookup(q) {
+			http.Error(w, "invalid availability query", 400)
+			return
+		}
+		v, err := s.Availability(r.Context(), q)
+		if err != nil {
+			http.Error(w, "inventory unavailable", 503)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		_ = json.NewEncoder(w).Encode(v)
+	})))
+}

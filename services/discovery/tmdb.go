@@ -25,14 +25,24 @@ type tmdb struct {
 }
 
 type tmdbMedia struct {
-	ID           int    `json:"id"`
-	Title        string `json:"title"`
-	Name         string `json:"name"`
-	ReleaseDate  string `json:"release_date"`
-	FirstAirDate string `json:"first_air_date"`
-	Overview     string `json:"overview"`
-	Poster       string `json:"poster_path"`
-	Adult        bool   `json:"adult"`
+	ID              int     `json:"id"`
+	Title           string  `json:"title"`
+	Name            string  `json:"name"`
+	ReleaseDate     string  `json:"release_date"`
+	FirstAirDate    string  `json:"first_air_date"`
+	Overview        string  `json:"overview"`
+	Poster          string  `json:"poster_path"`
+	Adult           bool    `json:"adult"`
+	VoteAverage     float64 `json:"vote_average"`
+	Runtime         int     `json:"runtime"`
+	NumberOfSeasons int     `json:"number_of_seasons"`
+	Genres          []struct {
+		Name string `json:"name"`
+	} `json:"genres"`
+
+	ExternalIDs *struct {
+		TVDBID int `json:"tvdb_id"`
+	} `json:"external_ids"`
 }
 
 func newTMDB(raw string) (tmdb, error) {
@@ -108,6 +118,26 @@ func (m tmdbMedia) media(kind string) (contract.Media, bool) {
 			v.Year = date[:4]
 		}
 	}
+	if m.VoteAverage > 0 && m.VoteAverage <= 10 {
+		v.Rating = m.VoteAverage
+	}
+	if kind == "movie" && m.Runtime > 0 && m.Runtime < 10000 {
+		v.RuntimeMinutes = m.Runtime
+	}
+	if kind == "series" && m.NumberOfSeasons > 0 && m.NumberOfSeasons < 1000 {
+		v.SeasonCount = m.NumberOfSeasons
+	}
+	for _, genre := range m.Genres {
+		if len(v.Genres) >= 20 {
+			break
+		}
+		if genre.Name != "" {
+			v.Genres = append(v.Genres, shorten(genre.Name, 60))
+		}
+	}
+	if kind == "series" && m.ExternalIDs != nil && m.ExternalIDs.TVDBID > 0 && m.ExternalIDs.TVDBID <= 2147483647 {
+		v.TVDBID = m.ExternalIDs.TVDBID
+	}
 	if posterPath.MatchString(m.Poster) {
 		v.PosterURL = "https://image.tmdb.org/t/p/w342" + m.Poster
 	}
@@ -152,7 +182,13 @@ func (t tmdb) detail(ctx context.Context, token, kind string, id int) (contract.
 		return contract.Media{}, failure(400, "Invalid title")
 	}
 	var raw tmdbMedia
-	if err := t.get(ctx, token, t.base.JoinPath(providerKind(kind), strconv.Itoa(id)), &raw); err != nil {
+	target := t.base.JoinPath(providerKind(kind), strconv.Itoa(id))
+	if kind == "series" {
+		q := target.Query()
+		q.Set("append_to_response", "external_ids")
+		target.RawQuery = q.Encode()
+	}
+	if err := t.get(ctx, token, target, &raw); err != nil {
 		return contract.Media{}, err
 	}
 	if media, ok := raw.media(kind); ok && media.TMDBID == id {

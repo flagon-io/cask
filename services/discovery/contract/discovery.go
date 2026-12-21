@@ -2,13 +2,19 @@
 package contract
 
 type Media struct {
-	Kind          string `json:"kind" enum:"movie,series"`
-	TMDBID        int    `json:"tmdbId" minimum:"1"`
-	Title         string `json:"title"`
-	Year          string `json:"year,omitempty"`
-	Overview      string `json:"overview,omitempty"`
-	PosterURL     string `json:"posterUrl,omitempty"`
-	RequestStatus string `json:"requestStatus,omitempty" enum:"pending,approved" doc:"Active Cask request status, without requester identity"`
+	Kind           string   `json:"kind" enum:"movie,series"`
+	TMDBID         int      `json:"tmdbId" minimum:"1"`
+	TVDBID         int      `json:"tvdbId,omitempty"`
+	Availability   string   `json:"availability,omitempty" enum:"on_server,managed,no_match,unknown" doc:"Observed identity match, visible only to authorized catalog viewers"`
+	Title          string   `json:"title"`
+	Year           string   `json:"year,omitempty"`
+	Overview       string   `json:"overview,omitempty"`
+	PosterURL      string   `json:"posterUrl,omitempty"`
+	Genres         []string `json:"genres,omitempty"`
+	Rating         float64  `json:"rating,omitempty" minimum:"0" maximum:"10"`
+	RuntimeMinutes int      `json:"runtimeMinutes,omitempty"`
+	SeasonCount    int      `json:"seasonCount,omitempty"`
+	RequestStatus  string   `json:"requestStatus,omitempty" enum:"pending,approved" doc:"Active Cask request status, without requester identity"`
 }
 type SearchResult struct {
 	Items      []Media `json:"items"`
@@ -16,7 +22,8 @@ type SearchResult struct {
 	TotalPages int     `json:"totalPages"`
 }
 type Settings struct {
-	Configured bool `json:"configured"`
+	Configured    bool   `json:"configured"`
+	RequestPolicy string `json:"requestPolicy,omitempty" enum:"approval_required,auto_approve,disabled"`
 }
 type SettingsInput struct {
 	Token string `json:"token" maxLength:"4096" writeOnly:"true" doc:"TMDB API Read Access Token; empty clears the saved token"`
@@ -26,12 +33,13 @@ type RequestInput struct {
 	TMDBID int    `json:"tmdbId" minimum:"1" maximum:"2147483647"`
 }
 type Request struct {
-	ID          string `json:"id"`
-	Media       Media  `json:"media"`
-	RequestedBy string `json:"requestedBy"`
-	Status      string `json:"status" enum:"pending,approved,declined,cancelled"`
-	CreatedAt   string `json:"createdAt" format:"date-time"`
-	UpdatedAt   string `json:"updatedAt" format:"date-time"`
+	ID           string `json:"id"`
+	Media        Media  `json:"media"`
+	RequestedBy  string `json:"requestedBy"`
+	Status       string `json:"status" enum:"pending,approved,declined,cancelled"`
+	CreatedAt    string `json:"createdAt" format:"date-time"`
+	UpdatedAt    string `json:"updatedAt" format:"date-time"`
+	ApprovalMode string `json:"approvalMode,omitempty" enum:"manual,automatic"`
 }
 type RequestList struct {
 	Items  []Request `json:"items"`
@@ -41,4 +49,14 @@ type RequestList struct {
 }
 type Decision struct {
 	Status string `json:"status" enum:"approved,declined,cancelled"`
+}
+
+type RequestGrant struct {
+	Subject string `json:"subject" minLength:"1" maxLength:"256"`
+	Policy  string `json:"policy" enum:"approval_required,auto_approve,disabled"`
+}
+type RequestPolicy struct {
+	MemberDefault    string         `json:"memberDefault" enum:"approval_required,auto_approve,disabled"`
+	AdminAutoApprove bool           `json:"adminAutoApprove"`
+	Grants           []RequestGrant `json:"grants" maxItems:"100"`
 }

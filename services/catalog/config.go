@@ -67,7 +67,7 @@ func (c Config) Validate() error {
 		if strings.TrimSpace(source.Name) == "" || len(source.Name) > 100 {
 			return fmt.Errorf("%s: invalid name", label)
 		}
-		if source.Kind != "radarr" && source.Kind != "sonarr" {
+		if source.Kind != "radarr" && source.Kind != "sonarr" && source.Kind != "plex" && source.Kind != "jellyfin" {
 			return fmt.Errorf("%s: unsupported kind", label)
 		}
 		if len(source.URL) > 2048 {
@@ -77,7 +77,7 @@ func (c Config) Validate() error {
 		if err != nil || u == nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery {
 			return fmt.Errorf("%s: invalid base URL", label)
 		}
-		if strings.TrimSpace(source.APIKey) == "" || len(source.APIKey) > 1024 || strings.ContainsAny(source.APIKey, "\r\n\x00") {
+		if strings.TrimSpace(source.APIKey) == "" || len(source.APIKey) > 1024 || strings.ContainsAny(source.APIKey, "\r\n\x00") || (source.Kind == "jellyfin" && strings.ContainsAny(source.APIKey, "\"\\, ")) {
 			return fmt.Errorf("%s: invalid API key", label)
 		}
 	}

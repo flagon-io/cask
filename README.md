@@ -2,7 +2,7 @@
 
 Your media, on your terms.
 
-Cask is an early, self-hosted media automation platform with a Go modular backend, HTTP service boundaries, and a Next.js frontend. Cask can observe existing Radarr and Sonarr inventories without modifying them, discover movies and series with TMDB, and manage media requests and approvals. Native acquisition, processing and active ownership transfer are still under development.
+Cask is a self-hosted media discovery, requests, automation, and library management platform with a Go modular backend, HTTP service boundaries, and a Next.js frontend. The edge preview observes existing Radarr, Sonarr, Plex, and Jellyfin inventories without modifying them, discovers movies and series with TMDB, and manages media requests and approvals. Native acquisition, processing and active ownership transfer are still under development.
 
 ## Quick start
 
@@ -79,13 +79,13 @@ Only the public HTTP port is needed; don't forward internal ports. Use an HTTPS 
 ## Observe your existing stack
 
 1. Sign in as owner and open **Connections**.
-2. Add a Radarr or Sonarr instance with a friendly name, reachable base URL, and its API key.
+2. Add a Radarr, Sonarr, Plex, or Jellyfin instance with a friendly name and reachable base URL. For Plex, supply a server access token; for Jellyfin, create an API key in the administration dashboard. These credentials may be privileged, so keep Cask and its configuration private.
 3. Click **Test connection**, then **Save connection**. You can edit and remove connections without restarting Cask or changing the external applications.
 4. Browse **Library** for search, media-type filters, source provenance, tracking state and reported file counts.
 
 Connections are persisted under `/config/integrations/sources.json` (mode 0600). Credentials are never returned in API responses. The file can also be provisioned manually using [the example](deploy/integrations.example.json) before first startup. Use trusted networks or HTTPS for API credentials, and ensure Cask can reach the chosen source URLs from its container. A Docker service name requires a shared network; a LAN address is often simpler on Unraid.
 
-The dashboard shows 30-second cached source inventories and independently reports failed sources. Up to eight connections are supported. Files are not scanned or changed, and every request to Radarr/Sonarr uses GET. Source records are not yet deduplicated into a persistent native catalog; file presence is not a completeness guarantee.
+The dashboard shows 30-second cached source inventories and independently reports failed sources. Up to eight connections are supported. Files are not scanned or changed, and every inventory request to Radarr, Sonarr, Plex and Jellyfin uses GET. Source records are not yet deduplicated into a persistent native catalog; file presence is not a completeness guarantee.
 
 ### Upgrading from the original bootstrap
 
@@ -96,11 +96,17 @@ See [progressive migration](docs/coexistence.md) for the adoption roadmap.
 ## Discover and request media
 
 1. Open **Discover** as the owner and paste your own TMDB API Read Access Token from [TMDB API settings](https://www.themoviedb.org/settings/api). Cask tests the token before saving it; no rebuild or restart is necessary.
-2. Browse popular movies or series, or search by title. Select **Request** to create a pending request using the provider's canonical title and ID.
-3. Open **Requests** to review and approve, decline or cancel. Signed-in members can submit requests, view only their own and cancel pending requests; administrators see all requests and decide them. Administrators can also cancel an approved request.
+2. Browse popular movies or series, or search by title. Select a title to see details, synopsis, rating, genres, runtime or season count when provided by TMDB, and confirm a request using the canonical provider ID.
+3. Open **Requests** to review and approve, decline or cancel. Eligible members can submit requests, view only their own and cancel pending requests; administrators see all requests and decide them. Administrators can also cancel an approved request.
 4. A title can have at most one active request (pending or approved), across accounts. Movie and TV IDs are distinct. Declined or cancelled titles can be requested again.
 
-Approval is explicitly **not fulfillment**: no download, indexer search, file operation, or external manager mutation happens. Discovery does not yet reconcile TMDB results with existing library availability. Use the Library view to check connected records. TMDB credentials and request history persist in `/config/discovery/state.json` (0600, atomic writes; single service instance, up to 5,000 requests). Keep backups of the config mount. Split mode mounts the same directory exclusively into the discovery service. Search requests and poster URLs go to TMDB; posters load from TMDB's image CDN. For self-hosted non-commercial use supply your own token and comply with [TMDB terms and attribution](https://developer.themoviedb.org/docs/faq); commercial use requires the appropriate license. The TMDB API base URL defaults to the official HTTPS endpoint; `CASK_TMDB_URL` is an operator-only override for trusted integration fixtures.
+Approval is explicitly **not fulfillment**: no download, indexer search, file operation, or external manager mutation happens. Discovery reconciles title identities against connected Plex, Jellyfin, Radarr, and Sonarr inventories for authorized catalog viewers. Exact TMDB IDs (or compatible TVDB IDs on series details) determine matches; titles are never fuzzy-matched. A movie already observed on a media server cannot be requested by an authorized catalog viewer. Server presence does not independently prove playback or file integrity. A series may be incomplete, so series requests remain possible; season-level selection and reconciliation are not implemented yet. If a source is unavailable, a missing match is reported as unknown rather than absent. Availability is hidden from members without catalog access. TMDB credentials, request permissions and request history persist in `/config/discovery/state.json` (0600, atomic writes; single service instance, up to 5,000 requests). Keep backups of the config mount. Split mode mounts the same directory exclusively into the discovery service. Search requests and poster URLs go to TMDB; posters load from TMDB's image CDN. For self-hosted non-commercial use supply your own token and comply with [TMDB terms and attribution](https://developer.themoviedb.org/docs/faq); commercial use requires the appropriate license. The TMDB API base URL defaults to the official HTTPS endpoint; `CASK_TMDB_URL` is an operator-only override for trusted integration fixtures.
+
+### Request permissions
+
+Open **Permissions** as an administrator. New members require approval by default. Set the member default to **Approval required**, **Automatic approval**, or **Requests disabled**. Administrators may enable automatic approval for their own requests independently.
+
+Use exact Better Auth account IDs to add member-specific overrides, either from the member's Requests page or directly from the administrator review queue. Overrides do not grant administrator or catalog access. Changes are enforced by Go on every request and affect new submissions, not existing request decisions. Review the queue by status; automatic approvals are explicitly labeled.
 
 ## Architecture
 

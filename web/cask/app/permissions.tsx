@@ -1,0 +1,68 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { authenticatedApiClient } from "@/lib/api-client";
+import type { components } from "@/lib/generated/api";
+
+type Policy = components["schemas"]["RequestPolicy"];
+type Grant = components["schemas"]["RequestGrant"];
+export type RequestMode = Grant["policy"];
+const choices: { value: RequestMode; label: string }[] = [
+  {value:"approval_required",label:"Approval required"},
+  {value:"auto_approve",label:"Automatic approval"},
+  {value:"disabled",label:"Requests disabled"},
+];
+function Mode({value,onChange,label}: {value:RequestMode;onChange:(value:RequestMode)=>void;label:string}) {
+  return <select aria-label={label} value={value} onChange={e=>onChange(e.target.value as RequestMode)}>{choices.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select>;
+}
+export default function Permissions({initialSubject}: {initialSubject:string}) {
+  const [policy,setPolicy]=useState<Policy>();
+  const [subject,setSubject]=useState(initialSubject);
+  const [error,setError]=useState("");
+  const [notice,setNotice]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [dirty,setDirty]=useState(false);
+  useEffect(()=>{
+    let active=true;
+    authenticatedApiClient().then(c=>c.GET("/api/v1/requests/policy",{cache:"no-store"})).then(({data,error})=>{
+      if(!active)return;
+      if(data)setPolicy({...data,grants:data.grants??[]});else setError(error?.detail??"Could not load request permissions.");
+    }).catch(()=>{if(active)setError("Could not reach the request service.");});
+    return ()=>{active=false;};
+  },[]);
+  function change(next:Policy) {setPolicy(next);setDirty(true);setNotice("");setError("");}
+  async function save() {
+    if(!policy)return;
+    setBusy(true);setError("");setNotice("");
+    try {
+      const c=await authenticatedApiClient();
+      const {data,error}=await c.PUT("/api/v1/requests/policy",{body:{memberDefault:policy.memberDefault,adminAutoApprove:policy.adminAutoApprove,grants:(policy.grants??[]).map(({subject,policy})=>({subject,policy}))}});
+      if(data){setPolicy({...data,grants:data.grants??[]});setDirty(false);setNotice("Request permissions saved.");}
+      else setError(error?.detail??"Could not save request permissions.");
+    } catch {setError("Could not reach the request service.");}
+    finally {setBusy(false);}
+  }
+  const grants=policy?.grants??[];
+  return <main className="library">
+    <div className="heading-row"><div><h1>Permissions</h1><p className="muted">Choose who can request media and who needs approval.</p></div></div>
+    {error && <p className="notice error" role="alert">{error}</p>}
+    {!policy&&!error&&<p role="status">Loading permissions…</p>}
+    {policy&&<fieldset disabled={busy} className="permission-form">
+      <section className="surface editor"><h2>Default request permissions</h2>
+        <label>Members<Mode label="Default member permissions" value={policy.memberDefault} onChange={memberDefault=>change({...policy,memberDefault})}/></label>
+        <label className="check-label"><input type="checkbox" checked={policy.adminAutoApprove} onChange={e=>change({...policy,adminAutoApprove:e.target.checked})}/> Automatically approve administrator requests</label>
+        <p className="muted">Administrators can always review requests and manage these permissions. Member permissions do not grant administrative or library access.</p>
+      </section>
+      <section className="surface editor"><h2>Account overrides</h2><p className="muted">Override the member default for a specific account. Copy the account ID from the user's Requests page or choose an account from the review queue.</p>
+        {grants.map((grant,i)=><div className="permission-row" key={grant.subject}><code>{grant.subject}</code><Mode label={`Request permissions for ${grant.subject}`} value={grant.policy} onChange={mode=>change({...policy,grants:grants.map((g,j)=>j===i?{...g,policy:mode}:g)})}/><button className="secondary" onClick={()=>change({...policy,grants:grants.filter((_,j)=>i!==j)})}>Remove</button></div>)}
+        <form className="actions override-add" onSubmit={e=>{e.preventDefault();const id=subject.trim();if(!id||grants.some(g=>g.subject===id))return;change({...policy,grants:[...grants,{subject:id,policy:policy.memberDefault}]});setSubject("");}}>
+          <input aria-label="Account ID" placeholder="Account ID" value={subject} onChange={e=>setSubject(e.target.value)} maxLength={256} required/>
+          <button className="secondary" disabled={!subject.trim()||grants.length>=100||grants.some(g=>g.subject===subject.trim())}>Add override</button>
+        </form>
+        <p className="muted">Changes affect new requests only; existing approved or pending requests retain their status.</p>
+      </section>
+      <button disabled={!dirty||busy} onClick={()=>void save()}>{busy?"Saving…":"Save permissions"}</button>
+      {notice&&<p className="notice success" role="status">{notice}</p>}
+    </fieldset>}
+  </main>;
+}

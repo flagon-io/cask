@@ -2,23 +2,24 @@
 package contract
 
 type Item struct {
-	ID         string `json:"id"`
-	SourceID   string `json:"sourceId"`
-	ExternalID int    `json:"externalId"`
-	Kind       string `json:"kind" enum:"movie,series"`
-	Title      string `json:"title"`
-	Year       int    `json:"year,omitempty"`
-	TMDBID     int    `json:"tmdbId,omitempty"`
-	TVDBID     int    `json:"tvdbId,omitempty"`
-	Monitored  bool   `json:"monitored"`
-	FileState  string `json:"fileState" enum:"has_files,no_files,unknown"`
-	FileCount  *int   `json:"fileCount,omitempty"`
+	ID             string `json:"id"`
+	SourceID       string `json:"sourceId"`
+	ExternalID     int    `json:"externalId,omitempty"`
+	SourceRecordID string `json:"sourceRecordId,omitempty" doc:"Opaque ID from media-server adapters"`
+	Kind           string `json:"kind" enum:"movie,series"`
+	Title          string `json:"title"`
+	Year           int    `json:"year,omitempty"`
+	TMDBID         int    `json:"tmdbId,omitempty"`
+	TVDBID         int    `json:"tvdbId,omitempty"`
+	Monitored      bool   `json:"monitored"`
+	FileState      string `json:"fileState" enum:"has_files,no_files,unknown"`
+	FileCount      *int   `json:"fileCount,omitempty"`
 }
 
 type Source struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
-	Kind    string `json:"kind" enum:"radarr,sonarr"`
+	Kind    string `json:"kind" enum:"radarr,sonarr,plex,jellyfin"`
 	Status  string `json:"status" enum:"connected,unavailable"`
 	Records int    `json:"records"`
 	Message string `json:"message,omitempty"`
@@ -44,7 +45,7 @@ type Filter struct {
 type Connection struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
-	Kind      string `json:"kind" enum:"radarr,sonarr"`
+	Kind      string `json:"kind" enum:"radarr,sonarr,plex,jellyfin"`
 	URL       string `json:"url"`
 	HasAPIKey bool   `json:"hasApiKey"`
 }
@@ -53,7 +54,7 @@ type ConnectionList struct {
 }
 type ConnectionInput struct {
 	Name   string `json:"name"`
-	Kind   string `json:"kind" enum:"radarr,sonarr"`
+	Kind   string `json:"kind" enum:"radarr,sonarr,plex,jellyfin"`
 	URL    string `json:"url"`
 	APIKey string `json:"apiKey,omitempty" writeOnly:"true" doc:"Required for new connections; omit to retain the saved key"`
 }

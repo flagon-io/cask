@@ -74,6 +74,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/discovery/media/{kind}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get canonical movie or series details and availability */
+        get: operations["get-discovery-media"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/discovery/search": {
         parameters: {
             query?: never;
@@ -136,8 +153,26 @@ export interface paths {
         /** List own requests, or all requests as administrator */
         get: operations["list-media-requests"];
         put?: never;
-        /** Create a pending media request */
+        /** Create a media request under the account approval policy */
         post: operations["create-media-request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read administrator request permissions */
+        get: operations["get-request-policy"];
+        /** Configure default and per-account request permissions */
+        put: operations["update-request-policy"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -209,7 +244,7 @@ export interface components {
             hasApiKey: boolean;
             id: string;
             /** @enum {string} */
-            kind: "radarr" | "sonarr";
+            kind: "radarr" | "sonarr" | "plex" | "jellyfin";
             name: string;
             url: string;
         };
@@ -223,7 +258,7 @@ export interface components {
             /** @description Required for new connections; omit to retain the saved key */
             apiKey?: string;
             /** @enum {string} */
-            kind: "radarr" | "sonarr";
+            kind: "radarr" | "sonarr" | "plex" | "jellyfin";
             name: string;
             url: string;
         };
@@ -366,7 +401,7 @@ export interface components {
         };
         Item: {
             /** Format: int64 */
-            externalId: number;
+            externalId?: number;
             /** Format: int64 */
             fileCount?: number;
             /** @enum {string} */
@@ -376,6 +411,8 @@ export interface components {
             kind: "movie" | "series";
             monitored: boolean;
             sourceId: string;
+            /** @description Opaque ID from media-server adapters */
+            sourceRecordId?: string;
             title: string;
             /** Format: int64 */
             tmdbId?: number;
@@ -385,18 +422,38 @@ export interface components {
             year?: number;
         };
         Media: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/Media.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description Observed identity match, visible only to authorized catalog viewers
+             * @enum {string}
+             */
+            availability?: "on_server" | "managed" | "no_match" | "unknown";
+            genres?: string[] | null;
             /** @enum {string} */
             kind: "movie" | "series";
             overview?: string;
             posterUrl?: string;
+            /** Format: double */
+            rating?: number;
             /**
              * @description Active Cask request status, without requester identity
              * @enum {string}
              */
             requestStatus?: "pending" | "approved";
+            /** Format: int64 */
+            runtimeMinutes?: number;
+            /** Format: int64 */
+            seasonCount?: number;
             title: string;
             /** Format: int64 */
             tmdbId: number;
+            /** Format: int64 */
+            tvdbId?: number;
             year?: string;
         };
         Request: {
@@ -406,6 +463,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/Request.json
              */
             readonly $schema?: string;
+            /** @enum {string} */
+            approvalMode?: "manual" | "automatic";
             /** Format: date-time */
             createdAt: string;
             id: string;
@@ -415,6 +474,11 @@ export interface components {
             status: "pending" | "approved" | "declined" | "cancelled";
             /** Format: date-time */
             updatedAt: string;
+        };
+        RequestGrant: {
+            /** @enum {string} */
+            policy: "approval_required" | "auto_approve" | "disabled";
+            subject: string;
         };
         RequestInput: {
             /**
@@ -443,6 +507,18 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        RequestPolicy: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/RequestPolicy.json
+             */
+            readonly $schema?: string;
+            adminAutoApprove: boolean;
+            grants: components["schemas"]["RequestGrant"][] | null;
+            /** @enum {string} */
+            memberDefault: "approval_required" | "auto_approve" | "disabled";
+        };
         SearchResult: {
             /**
              * Format: uri
@@ -464,6 +540,8 @@ export interface components {
              */
             readonly $schema?: string;
             configured: boolean;
+            /** @enum {string} */
+            requestPolicy?: "approval_required" | "auto_approve" | "disabled";
         };
         SettingsInput: {
             /**
@@ -478,7 +556,7 @@ export interface components {
         Source: {
             id: string;
             /** @enum {string} */
-            kind: "radarr" | "sonarr";
+            kind: "radarr" | "sonarr" | "plex" | "jellyfin";
             message?: string;
             name: string;
             /** Format: int64 */
@@ -1014,6 +1092,102 @@ export interface operations {
             };
         };
     };
+    "get-discovery-media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "movie" | "series";
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Media"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "search-discovery": {
         parameters: {
             query?: {
@@ -1353,6 +1527,7 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                status?: "pending" | "approved" | "declined" | "cancelled";
             };
             header?: never;
             path?: never;
@@ -1465,6 +1640,196 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Request"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-request-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestPolicy"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "update-request-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestPolicy"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestPolicy"];
                 };
             };
             /** @description Bad Request */

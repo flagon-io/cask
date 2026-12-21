@@ -19,7 +19,7 @@ RUN npm run typecheck && npm run build
 FROM node:26.15.1-bookworm-slim
 LABEL org.opencontainers.image.source="https://github.com/flagon-io/cask" \
       org.opencontainers.image.title="Cask" \
-      org.opencontainers.image.description="Self-hosted media automation and read-only media stack adoption" \
+      org.opencontainers.image.description="Self-hosted media discovery, requests, automation, and library management" \
       org.opencontainers.image.licenses="MIT"
 RUN apt-get update && apt-get install -y --no-install-recommends gosu tini ca-certificates && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production PORT=3000 NEXT_TELEMETRY_DISABLED=1 CASK_CONFIG_DIR=/config PUID=1000 PGID=1000 UMASK=002

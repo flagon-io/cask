@@ -58,6 +58,7 @@ services:
     <<: *cask
     environment:
       CASK_MODE: discovery
+      CASK_CATALOG_URL: http://catalog:8081
       CASK_DISCOVERY_ADDR: ":8082"
       CASK_DISCOVERY_FILE: /discovery/state.json
       CASK_TMDB_URL: "${CASK_TMDB_URL:-https://api.themoviedb.org/3}"

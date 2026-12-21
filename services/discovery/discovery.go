@@ -31,8 +31,9 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
-	Token    string             `json:"token"`
-	Requests []contract.Request `json:"requests"`
+	Token    string                 `json:"token"`
+	Requests []contract.Request     `json:"requests"`
+	Policy   contract.RequestPolicy `json:"policy"`
 }
 
 type Service struct {
@@ -40,6 +41,7 @@ type Service struct {
 	state    state
 	path     string
 	provider tmdb
+	catalog  *catalogClient
 }
 
 func Open(path, providerURL string) (*Service, error) {
@@ -47,7 +49,7 @@ func Open(path, providerURL string) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Service{path: path, provider: p, state: state{Requests: []contract.Request{}}}
+	s := &Service{path: path, provider: p, state: state{Requests: []contract.Request{}, Policy: defaultPolicy()}}
 	if path == "" {
 		return s, nil
 	}
@@ -60,7 +62,7 @@ func Open(path, providerURL string) (*Service, error) {
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
-	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests {
+	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || !validRequestPolicy(s.state.Policy) {
 		return nil, errors.New("invalid discovery state")
 	}
 	return s, nil
@@ -150,12 +152,26 @@ func (s *Service) Search(ctx context.Context, kind, query string, page int) (con
 }
 
 func (s *Service) create(ctx context.Context, a actor, input contract.RequestInput) (contract.Request, error) {
+	if s.policy(a) == requestsDisabled {
+		return contract.Request{}, failure(403, "This account is not permitted to request media")
+	}
 	media, err := s.provider.detail(ctx, s.token(), input.Kind, input.TMDBID)
 	if err != nil {
 		return contract.Request{}, err
 	}
+	if canViewCatalog(ctx) && media.Kind == "movie" {
+		list := []contract.Media{media}
+		s.enrich(ctx, list)
+		if list[0].Availability == "on_server" {
+			return contract.Request{}, failure(409, "This movie is already on a connected media server")
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	policy := s.policyLocked(a)
+	if policy == requestsDisabled {
+		return contract.Request{}, failure(403, "This account is not permitted to request media")
+	}
 	for _, item := range s.state.Requests {
 		if item.Media.Kind == media.Kind && item.Media.TMDBID == media.TMDBID && (item.Status == "pending" || item.Status == "approved") {
 			return contract.Request{}, failure(409, "An active request already exists for this title")
@@ -172,6 +188,10 @@ func (s *Service) create(ctx context.Context, a actor, input contract.RequestInp
 	// Keep the canonical title and image, not the full provider synopsis.
 	media.Overview = ""
 	item := contract.Request{ID: hex.EncodeToString(raw[:]), Media: media, RequestedBy: a.subject, Status: "pending", CreatedAt: now, UpdatedAt: now}
+	if policy == autoApprove {
+		item.Status = "approved"
+		item.ApprovalMode = "automatic"
+	}
 	next := s.state
 	next.Requests = append(append([]contract.Request{}, next.Requests...), item)
 	if err := s.commit(next); err != nil {
@@ -180,12 +200,15 @@ func (s *Service) create(ctx context.Context, a actor, input contract.RequestInp
 	return item, nil
 }
 func (s *Service) list(a actor, offset, limit int) contract.RequestList {
+	return s.listFiltered(a, offset, limit, "")
+}
+func (s *Service) listFiltered(a actor, offset, limit int, status string) contract.RequestList {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := contract.RequestList{Items: []contract.Request{}, Offset: offset, Limit: limit}
 	for i := len(s.state.Requests) - 1; i >= 0; i-- {
 		r := s.state.Requests[i]
-		if !a.admin && r.RequestedBy != a.subject {
+		if (!a.admin && r.RequestedBy != a.subject) || (status != "" && r.Status != status) {
 			continue
 		}
 		if out.Total >= offset && len(out.Items) < limit {
@@ -223,6 +246,9 @@ func (s *Service) decide(a actor, id, decision string) (contract.Request, error)
 			return contract.Request{}, failure(409, "This request cannot be changed")
 		}
 		r.Status = decision
+		if decision == "approved" {
+			r.ApprovalMode = "manual"
+		}
 		r.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
 		next.Requests[i] = r
 		if err := s.commit(next); err != nil {
@@ -247,7 +273,10 @@ func response(w http.ResponseWriter, value any, err error) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 func decode(w http.ResponseWriter, r *http.Request, out any) error {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	return decodeLimit(w, r, out, 8192)
+}
+func decodeLimit(w http.ResponseWriter, r *http.Request, out any, limit int64) error {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	d.DisallowUnknownFields()
 	if d.Decode(out) != nil || d.Decode(new(any)) != io.EOF {
 		return failure(400, "Invalid input")
@@ -265,6 +294,11 @@ func param(r *http.Request, name string, defaultValue, minValue, maxValue int) (
 	}
 	return n, nil
 }
+
+type catalogScopeKey struct{}
+
+func canViewCatalog(ctx context.Context) bool { v, _ := ctx.Value(catalogScopeKey{}).(bool); return v }
+
 func (s *Service) Handler(token string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -281,10 +315,14 @@ func (s *Service) Handler(token string) http.Handler {
 				response(w, nil, failure(403, "Administrator access required"))
 				return
 			}
-			h(w, r, a)
+			h(w, r.WithContext(context.WithValue(r.Context(), catalogScopeKey{}, r.Header.Get("X-Cask-Catalog-Access") == "true")), a)
 		})))
 	}
-	register("GET /v1/settings", false, func(w http.ResponseWriter, r *http.Request, a actor) { response(w, s.Settings(), nil) })
+	register("GET /v1/settings", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		v := s.Settings()
+		v.RequestPolicy = s.policy(a)
+		response(w, v, nil)
+	})
 	register("PUT /v1/settings", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.SettingsInput
 		if err := decode(w, r, &in); err != nil {
@@ -292,6 +330,7 @@ func (s *Service) Handler(token string) http.Handler {
 			return
 		}
 		v, err := s.configure(r.Context(), in.Token)
+		v.RequestPolicy = s.policy(a)
 		response(w, v, err)
 	})
 	register("GET /v1/search", false, func(w http.ResponseWriter, r *http.Request, a actor) {
@@ -301,7 +340,36 @@ func (s *Service) Handler(token string) http.Handler {
 			return
 		}
 		v, err := s.Search(r.Context(), r.URL.Query().Get("kind"), r.URL.Query().Get("query"), page)
+		if err == nil && canViewCatalog(r.Context()) {
+			s.enrich(r.Context(), v.Items)
+		}
 		response(w, v, err)
+	})
+	register("GET /v1/media/{kind}/{id}", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		id, err := strconv.Atoi(r.PathValue("id"))
+		if err != nil {
+			response(w, nil, failure(400, "Invalid title"))
+			return
+		}
+		media, err := s.provider.detail(r.Context(), s.token(), r.PathValue("kind"), id)
+		if err != nil {
+			response(w, nil, err)
+			return
+		}
+		s.mu.Lock()
+		for _, item := range s.state.Requests {
+			if item.Media.Kind == media.Kind && item.Media.TMDBID == media.TMDBID && (item.Status == "pending" || item.Status == "approved") {
+				media.RequestStatus = item.Status
+				break
+			}
+		}
+		s.mu.Unlock()
+		if canViewCatalog(r.Context()) {
+			items := []contract.Media{media}
+			s.enrich(r.Context(), items)
+			media = items[0]
+		}
+		response(w, media, nil)
 	})
 	register("GET /v1/requests", false, func(w http.ResponseWriter, r *http.Request, a actor) {
 		offset, err := param(r, "offset", 0, 0, maxRequests)
@@ -314,7 +382,25 @@ func (s *Service) Handler(token string) http.Handler {
 			response(w, nil, err)
 			return
 		}
-		response(w, s.list(a, offset, limit), nil)
+		status := r.URL.Query().Get("status")
+		switch status {
+		case "", "pending", "approved", "declined", "cancelled":
+		default:
+			response(w, nil, failure(400, "Invalid status filter"))
+			return
+		}
+		v := s.listFiltered(a, offset, limit, status)
+		if canViewCatalog(r.Context()) {
+			media := make([]contract.Media, 0, len(v.Items))
+			for _, item := range v.Items {
+				media = append(media, item.Media)
+			}
+			s.enrich(r.Context(), media)
+			for i := range v.Items {
+				v.Items[i].Media = media[i]
+			}
+		}
+		response(w, v, nil)
 	})
 	register("POST /v1/requests", false, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.RequestInput
@@ -332,6 +418,16 @@ func (s *Service) Handler(token string) http.Handler {
 			return
 		}
 		v, err := s.decide(a, r.PathValue("id"), in.Status)
+		response(w, v, err)
+	})
+	register("GET /v1/request-policy", true, func(w http.ResponseWriter, r *http.Request, a actor) { response(w, s.requestPolicy(), nil) })
+	register("PUT /v1/request-policy", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var p contract.RequestPolicy
+		if err := decodeLimit(w, r, &p, 65536); err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.setRequestPolicy(p)
 		response(w, v, err)
 	})
 	return mux

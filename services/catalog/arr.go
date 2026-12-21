@@ -41,6 +41,16 @@ func newSourceClient() *http.Client {
 }
 
 func inventoryFromSource(ctx context.Context, client *http.Client, source SourceConfig) ([]contract.Item, error) {
+	switch source.Kind {
+	case "plex":
+		return plexInventory(ctx, client, source)
+	case "jellyfin":
+		return jellyfinInventory(ctx, client, source)
+	default:
+		return arrInventory(ctx, client, source)
+	}
+}
+func arrInventory(ctx context.Context, client *http.Client, source SourceConfig) ([]contract.Item, error) {
 	base, err := url.Parse(source.URL)
 	if err != nil {
 		return nil, errors.New("invalid configured endpoint")
