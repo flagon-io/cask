@@ -2,11 +2,11 @@
 
 Your media, on your terms.
 
-Cask is an early, self-hosted media automation platform with a Go modular backend, HTTP service boundaries, and a Next.js frontend. Cask can now observe existing Radarr and Sonarr inventories without modifying them. Native acquisition, processing and active ownership transfer are still under development.
+Cask is an early, self-hosted media automation platform with a Go modular backend, HTTP service boundaries, and a Next.js frontend. Cask can observe existing Radarr and Sonarr inventories without modifying them, discover movies and series with TMDB, and manage media requests and approvals. Native acquisition, processing and active ownership transfer are still under development.
 
 ## Quick start
 
-> **Edge preview:** connect and inspect existing libraries. Cask does not replace acquisition or processing tools yet. Keep access on your trusted local network.
+> **Edge preview:** connect and inspect existing libraries, discover titles and manage requests. Cask does not replace acquisition or processing tools yet. Keep access on your trusted local network.
 
 Use the included [published-image Compose file](compose.image.yml):
 
@@ -93,12 +93,22 @@ Existing Better Auth users are never silently promoted to owner. To recover or d
 
 See [progressive migration](docs/coexistence.md) for the adoption roadmap.
 
+## Discover and request media
+
+1. Open **Discover** as the owner and paste your own TMDB API Read Access Token from [TMDB API settings](https://www.themoviedb.org/settings/api). Cask tests the token before saving it; no rebuild or restart is necessary.
+2. Browse popular movies or series, or search by title. Select **Request** to create a pending request using the provider's canonical title and ID.
+3. Open **Requests** to review and approve, decline or cancel. Signed-in members can submit requests, view only their own and cancel pending requests; administrators see all requests and decide them. Administrators can also cancel an approved request.
+4. A title can have at most one active request (pending or approved), across accounts. Movie and TV IDs are distinct. Declined or cancelled titles can be requested again.
+
+Approval is explicitly **not fulfillment**: no download, indexer search, file operation, or external manager mutation happens. Discovery does not yet reconcile TMDB results with existing library availability. Use the Library view to check connected records. TMDB credentials and request history persist in `/config/discovery/state.json` (0600, atomic writes; single service instance, up to 5,000 requests). Keep backups of the config mount. Split mode mounts the same directory exclusively into the discovery service. Search requests and poster URLs go to TMDB; posters load from TMDB's image CDN. For self-hosted non-commercial use supply your own token and comply with [TMDB terms and attribution](https://developer.themoviedb.org/docs/faq); commercial use requires the appropriate license. The TMDB API base URL defaults to the official HTTPS endpoint; `CASK_TMDB_URL` is an operator-only override for trusted integration fixtures.
+
 ## Architecture
 
 - `cmd/cask`: default composition root; starts Go HTTP services together.
-- `cmd/api`, `cmd/catalog`: separately runnable service entrypoints.
+- `cmd/api`, `cmd/catalog`, `cmd/discovery`: separately runnable service entrypoints.
 - `services/api`: authoritative public HTTP gateway, not application business logic.
 - `services/catalog`: internal catalog HTTP service.
+- `services/discovery`: metadata and request workflow, private state, internal HTTP contract.
 - `web/cask`: Next.js server and Better Auth session handling.
 - `deploy/docker`: combined image startup and optional service modes.
 
@@ -116,7 +126,7 @@ Go 1.27.5, Node.js 26.15.1 (LTS), Next.js 16.5.3, TypeScript 7.1.2. The standalo
 - `make split`: start independently deployed HTTP services using `compose.split.yml`. Stop the combined deployment before switching, since both bind port 8080 and use the same configuration mount.
 - `make smoke`: exercise the full gateway/web/auth stack on a **fresh disposable** instance, with its setup token readable from the configured host path.
 
-The browser accesses Go and Better Auth on a single origin; domain requests go directly to the Go gateway. Do not expose the internal catalog or Next.js ports publicly. CI is configured to exercise both deployment modes, the generated contract, authentication, connection operations, restart persistence, fixture-backed inventory smoke tests and a Chromium browser smoke test.
+The browser accesses Go and Better Auth on a single origin; domain requests go directly to the Go gateway. Do not expose the internal catalog, discovery or Next.js ports publicly. CI is configured to exercise both deployment modes, the generated contract, authentication, connection operations, restart persistence, fixture-backed inventory, discovery and request smoke tests and a Chromium browser smoke test.
 
 Read [architecture](docs/architecture.md) for the agreed product direction and boundaries.
 

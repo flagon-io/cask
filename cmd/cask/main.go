@@ -6,6 +6,7 @@ import (
 	"github.com/flagon-io/cask/pkg/server"
 	"github.com/flagon-io/cask/services/api"
 	"github.com/flagon-io/cask/services/catalog"
+	"github.com/flagon-io/cask/services/discovery"
 	"log"
 	"path/filepath"
 )
@@ -21,24 +22,32 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	discoveryService, err := discovery.Open(config.Env("CASK_DISCOVERY_FILE", filepath.Join(config.Env("CASK_CONFIG_DIR", "./config"), "discovery", "state.json")), config.Env("CASK_TMDB_URL", discovery.DefaultTMDBURL))
+	if err != nil {
+		log.Fatal(err)
+	}
 	apiConfig := api.ConfigFromEnv()
 	apiConfig.InternalToken = token
 	handler, err := api.Handler(apiConfig)
 	if err != nil {
 		log.Fatal(err)
 	}
-	errs := make(chan error, 2)
+	errs := make(chan error, 3)
+	go func() {
+		errs <- server.Run(ctx, "discovery", config.Env("CASK_DISCOVERY_ADDR", "127.0.0.1:8082"), discoveryService.Handler(token))
+	}()
 	go func() {
 		errs <- server.Run(ctx, "catalog", config.Env("CASK_CATALOG_ADDR", "127.0.0.1:8081"), library.Handler(token))
 	}()
 	go func() { errs <- server.Run(ctx, "api", config.Env("CASK_API_ADDR", ":8080"), handler) }()
 	err = <-errs
 	cancel()
-	second := <-errs
+	for range 2 {
+		if next := <-errs; err == nil {
+			err = next
+		}
+	}
 	if err != nil {
 		log.Fatal(err)
-	}
-	if second != nil {
-		log.Fatal(second)
 	}
 }

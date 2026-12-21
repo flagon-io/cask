@@ -6,6 +6,7 @@ import { authClient } from "@/lib/auth-client";
 import { apiClient, authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
 import Connections from "./connections";
+import Discovery, { Requests } from "./discovery";
 
 type Inventory = components["schemas"]["Inventory"];
 type MediaKind = "movie" | "series" | "";
@@ -23,7 +24,7 @@ function Library({ subject, email }: { subject: string; email: string }) {
   const [revision, setRevision] = useState(0);
   const [copied, setCopied] = useState(false);
   const [admin, setAdmin] = useState(false);
-  const [view, setView] = useState<"library" | "connections">("library");
+  const [view, setView] = useState<"library" | "connections" | "discover" | "requests">("library");
   useEffect(() => {
     let active = true;
     authenticatedApiClient().then(client => client.GET("/api/v1/me", {cache:"no-store"}))
@@ -71,6 +72,8 @@ function Library({ subject, email }: { subject: string; email: string }) {
       <aside className="sidebar">
         <div className="brand"><span className="brand-symbol" aria-hidden="true">C</span>Cask</div>
         <button className={`nav-item ${view === "library" ? "current" : ""}`} aria-current={view === "library" ? "page" : undefined} onClick={() => setView("library")}>Library</button>
+        <button className={`nav-item ${view === "discover" ? "current" : ""}`} aria-current={view === "discover" ? "page" : undefined} onClick={() => setView("discover")}>Discover</button>
+        <button className={`nav-item ${view === "requests" ? "current" : ""}`} aria-current={view === "requests" ? "page" : undefined} onClick={() => setView("requests")}>Requests</button>
         {admin && <button className={`nav-item ${view === "connections" ? "current" : ""}`} aria-current={view === "connections" ? "page" : undefined} onClick={() => setView("connections")}>Connections</button>}
         <a className="nav-item" href="/api/v1/docs" target="_blank" rel="noreferrer">API reference</a>
         <div className="sidebar-account">
@@ -78,7 +81,7 @@ function Library({ subject, email }: { subject: string; email: string }) {
           <button className="secondary" onClick={() => void authClient.signOut()}>Sign out</button>
         </div>
       </aside>
-      {view === "connections" && admin ? <Connections onChanged={reload} /> : <main className="library">
+      {view === "discover" ? <Discovery admin={admin} onRequests={()=>setView("requests")} /> : view === "requests" ? <Requests admin={admin} /> : view === "connections" && admin ? <Connections onChanged={reload} /> : <main className="library">
         <div className="heading-row">
           <div><h1>Library</h1><p className="muted">Observe your existing media stack. Cask does not modify connected libraries.</p></div>
           <button className="secondary" onClick={reload} disabled={loading}>{loading ? "Checking…" : "Check inventory"}</button>

@@ -45,8 +45,11 @@ func authorizeAdmin(ctx context.Context, cfg Config, verifier *auth.Verifier, au
 	return nil
 }
 func requestCatalog[T any](ctx context.Context, client *http.Client, cfg Config, target *url.URL, method string, input any) (*connectionOutput[T], error) {
+	return requestService[T](ctx, client, cfg, target, method, input, nil, "Catalog")
+}
+func requestService[T any](ctx context.Context, client *http.Client, cfg Config, target *url.URL, method string, input any, headers http.Header, service string) (*connectionOutput[T], error) {
 	if cfg.InternalToken == "" {
-		return nil, huma.Error503ServiceUnavailable("Catalog service is not configured")
+		return nil, huma.Error503ServiceUnavailable(service + " service is not configured")
 	}
 	var body io.Reader
 	if input != nil {
@@ -58,7 +61,12 @@ func requestCatalog[T any](ctx context.Context, client *http.Client, cfg Config,
 	}
 	req, err := http.NewRequestWithContext(ctx, method, target.String(), body)
 	if err != nil {
-		return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
+		return nil, huma.Error503ServiceUnavailable(service + " unavailable")
+	}
+	for name, values := range headers {
+		for _, value := range values {
+			req.Header.Add(name, value)
+		}
 	}
 	req.Header.Set("Authorization", "Bearer "+cfg.InternalToken)
 	if input != nil {
@@ -66,13 +74,13 @@ func requestCatalog[T any](ctx context.Context, client *http.Client, cfg Config,
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
+		return nil, huma.Error503ServiceUnavailable(service + " unavailable")
 	}
 	defer res.Body.Close()
-	const limit = 64 << 10
+	const limit = 2 << 20
 	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
 	if err != nil || len(data) > limit {
-		return nil, huma.Error503ServiceUnavailable("Invalid catalog response")
+		return nil, huma.Error503ServiceUnavailable("Invalid " + service + " response")
 	}
 	if res.StatusCode != http.StatusOK {
 		// Errors from our catalog contract are sanitized and never include input values.
@@ -80,20 +88,24 @@ func requestCatalog[T any](ctx context.Context, client *http.Client, cfg Config,
 			Message string `json:"message"`
 		}
 		if json.Unmarshal(data, &detail) != nil || detail.Message == "" {
-			detail.Message = "Catalog request failed"
+			detail.Message = service + " request failed"
 		}
 		switch res.StatusCode {
 		case 400:
 			return nil, huma.Error400BadRequest(detail.Message)
+		case 403:
+			return nil, huma.Error403Forbidden(detail.Message)
+		case 409:
+			return nil, huma.Error409Conflict(detail.Message)
 		case 404:
 			return nil, huma.Error404NotFound(detail.Message)
 		default:
-			return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
+			return nil, huma.Error503ServiceUnavailable(service + " unavailable")
 		}
 	}
 	var output T
 	if err := json.Unmarshal(data, &output); err != nil {
-		return nil, huma.Error503ServiceUnavailable("Invalid catalog response")
+		return nil, huma.Error503ServiceUnavailable("Invalid " + service + " response")
 	}
 	return &connectionOutput[T]{CacheControl: "no-store", Body: output}, nil
 }

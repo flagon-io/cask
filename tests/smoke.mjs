@@ -35,6 +35,7 @@ async function request(path, {method = "GET", body, token, setupCode, expected =
 const health = await request("/healthz");
 assert.equal(health.status,"ok");
 assert.equal(health.services.catalog,"ok");
+assert.equal(health.services.discovery,"ok");
 assert.equal((await request("/api/v1/status")).name,"Cask");
 assert.match(await request("/"), /Cask/);
 const spec = await request("/api/v1/openapi.json");
@@ -45,6 +46,8 @@ await request("/api/v1/docs");
 await request("/api/v1/not-a-route",{expected:404});
 await request("/api/v1/me",{expected:401});
 await request("/api/v1/catalog/inventory",{expected:401});
+await request("/api/v1/requests",{expected:401});
+await request("/api/v1/discovery/search?kind=movie",{expected:401});
 await request("/api/v1/me",{token:"invalid.token.value",expected:401});
 if(restarting) {
   assert.equal((await request("/api/auth/cask/setup")).setupRequired,false);
@@ -53,6 +56,11 @@ if(restarting) {
   assert.equal((await request("/api/v1/me",{token})).admin,true);
   const list=await request("/api/v1/catalog/connections",{token});
   assert.ok(list.connections.some(c=>c.id===state.connectionId && c.name==="Renamed fixture" && c.hasApiKey));
+  if(process.env.CASK_SMOKE_FIXTURE==="true"){
+    assert.equal((await request("/api/v1/discovery/settings",{token})).configured,true);
+    const savedRequests=await request("/api/v1/requests",{token});
+    assert.equal(savedRequests.items.find(r=>r.id===state.requestId)?.status,"approved");
+  }
   await request("/api/v1/catalog/connections/"+state.connectionId,{method:"DELETE",token});
   if(process.env.CASK_SMOKE_MEMBERS==="true"){
     await request("/api/auth/sign-out",{method:"POST"});
@@ -63,6 +71,14 @@ if(restarting) {
     assert.equal(member.catalogAccess,false);
     await request("/api/v1/catalog/connections",{token:memberToken,expected:403});
     await request("/api/v1/catalog/inventory",{token:memberToken,expected:403});
+    if(process.env.CASK_SMOKE_FIXTURE==="true"){
+      assert.equal((await request("/api/v1/requests",{token:memberToken})).total,0);
+      await request("/api/v1/discovery/settings",{method:"PUT",token:memberToken,body:{token:"forbidden"},expected:403});
+      await request("/api/v1/requests/"+state.requestId,{method:"PATCH",token:memberToken,body:{status:"cancelled"},expected:404});
+      const own=await request("/api/v1/requests",{method:"POST",token:memberToken,body:{kind:"series",tmdbId:2000}});
+      await request("/api/v1/requests/"+own.id,{method:"PATCH",token:memberToken,body:{status:"approved"},expected:403});
+      assert.equal((await request("/api/v1/requests/"+own.id,{method:"PATCH",token:memberToken,body:{status:"cancelled"}})).status,"cancelled");
+    }
     await request("/api/v1/catalog/connections",{method:"POST",token:memberToken,body:{kind:"radarr",name:"Forbidden",url:"http://localhost",apiKey:"not-a-secret"},expected:403});
   }
   console.log("PASS: owner, session signing keys and connections persisted across restart");
@@ -84,6 +100,16 @@ assert.equal(me.admin,true);
 assert.equal(me.catalogAccess,true);
 await request("/api/v1/catalog/connections",{expected:401});
 if (process.env.CASK_SMOKE_FIXTURE === "true") {
+  assert.equal((await request("/api/v1/discovery/settings",{token})).configured,false);
+  await request("/api/v1/discovery/search?kind=movie",{token,expected:503});
+  const settings=await request("/api/v1/discovery/settings",{method:"PUT",token,body:{token:"fixture-tmdb-token"}});
+  assert.equal(settings.configured,true);assert.ok(!JSON.stringify(settings).includes("fixture-tmdb-token"));
+  const search=await request("/api/v1/discovery/search?kind=movie&query=Discovery",{token});
+  assert.equal(search.items[0].title,"Fixture Discovery Movie");
+  const mediaRequest=await request("/api/v1/requests",{method:"POST",token,body:{kind:"movie",tmdbId:1000}});
+  assert.equal(mediaRequest.status,"pending");
+  await request("/api/v1/requests",{method:"POST",token,body:{kind:"movie",tmdbId:1000},expected:409});
+  assert.equal((await request("/api/v1/requests/"+mediaRequest.id,{method:"PATCH",token,body:{status:"approved"}})).status,"approved");
   const inventory = await request("/api/v1/catalog/inventory",{token});
   assert.equal(inventory.total,3);
   assert.equal(inventory.sources.filter(s=>s.status==="connected").length,2);
@@ -108,7 +134,7 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
   await request("/api/v1/catalog/connections/"+saved.id,{method:"PUT",token,body:{kind:"radarr",name:"Renamed fixture",url:fixtureBase+"/radarr"}});
   await request("/api/v1/catalog/connections/"+saved.id,{method:"PUT",token,body:{kind:"radarr",name:"Wrong destination",url:fixtureBase+"/other"},expected:400});
   if (statePath){
-    await writeFile(statePath,JSON.stringify({...state,connectionId:saved.id}),{mode:0o600});
+    await writeFile(statePath,JSON.stringify({...state,connectionId:saved.id,requestId:mediaRequest.id}),{mode:0o600});
   } else {
     assert.equal((await request("/api/v1/catalog/connections/"+saved.id,{method:"DELETE",token})).removed,true);
     assert.equal((await request("/api/v1/catalog/inventory",{token})).total,3);

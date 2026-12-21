@@ -1,0 +1,338 @@
+package discovery
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/flagon-io/cask/pkg/auth"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+type serviceError struct {
+	status  int
+	message string
+}
+
+func (e serviceError) Error() string           { return e.message }
+func failure(status int, message string) error { return serviceError{status, message} }
+
+const maxRequests = 5000
+const maxStateBytes = 64 << 20
+
+type state struct {
+	Token    string             `json:"token"`
+	Requests []contract.Request `json:"requests"`
+}
+
+type Service struct {
+	mu       sync.Mutex
+	state    state
+	path     string
+	provider tmdb
+}
+
+func Open(path, providerURL string) (*Service, error) {
+	p, err := newTMDB(providerURL)
+	if err != nil {
+		return nil, err
+	}
+	s := &Service{path: path, provider: p, state: state{Requests: []contract.Request{}}}
+	if path == "" {
+		return s, nil
+	}
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return s, nil
+	}
+	if err != nil {
+		return nil, errors.New("cannot read discovery state")
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
+	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests {
+		return nil, errors.New("invalid discovery state")
+	}
+	return s, nil
+}
+func validToken(token string) bool {
+	return len(token) <= 4096 && !strings.ContainsAny(token, " \t\r\n\x00")
+}
+func (s *Service) commit(next state) error {
+	if s.path != "" {
+		data, err := json.Marshal(next)
+		if err != nil || len(data) > maxStateBytes {
+			return failure(503, "Could not persist discovery state")
+		}
+		dir := filepath.Dir(s.path)
+		if os.MkdirAll(dir, 0700) != nil {
+			return failure(503, "Could not persist discovery state")
+		}
+		f, err := os.CreateTemp(dir, ".discovery-*")
+		if err != nil {
+			return failure(503, "Could not persist discovery state")
+		}
+		defer os.Remove(f.Name())
+		_, err = f.Write(data)
+		if err == nil {
+			err = f.Sync()
+		}
+		closeErr := f.Close()
+		if err != nil || closeErr != nil || os.Rename(f.Name(), s.path) != nil {
+			return failure(503, "Could not persist discovery state")
+		}
+	}
+	s.state = next
+	return nil
+}
+func (s *Service) token() string               { s.mu.Lock(); defer s.mu.Unlock(); return s.state.Token }
+func (s *Service) Settings() contract.Settings { return contract.Settings{Configured: s.token() != ""} }
+func (s *Service) configure(ctx context.Context, token string) (contract.Settings, error) {
+	token = strings.TrimSpace(token)
+	if !validToken(token) {
+		return contract.Settings{}, failure(400, "Invalid TMDB token")
+	}
+	if token != "" {
+		var out struct {
+			Images json.RawMessage `json:"images"`
+		}
+		if err := s.provider.get(ctx, token, s.provider.base.JoinPath("configuration"), &out); err != nil {
+			return contract.Settings{}, err
+		}
+		if len(out.Images) == 0 {
+			return contract.Settings{}, failure(503, "Invalid metadata provider response")
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.state
+	next.Token = token
+	if err := s.commit(next); err != nil {
+		return contract.Settings{}, err
+	}
+	return contract.Settings{Configured: token != ""}, nil
+}
+
+type actor struct {
+	subject string
+	admin   bool
+}
+
+// Search enriches provider results with active local request state. No
+// requester identity or disconnected library metadata is exposed by discovery.
+func (s *Service) Search(ctx context.Context, kind, query string, page int) (contract.SearchResult, error) {
+	out, err := s.provider.search(ctx, s.token(), kind, query, page)
+	if err != nil {
+		return out, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	active := make(map[int]string)
+	for _, item := range s.state.Requests {
+		if item.Media.Kind == kind && (item.Status == "pending" || item.Status == "approved") {
+			active[item.Media.TMDBID] = item.Status
+		}
+	}
+	for i := range out.Items {
+		out.Items[i].RequestStatus = active[out.Items[i].TMDBID]
+	}
+	return out, nil
+}
+
+func (s *Service) create(ctx context.Context, a actor, input contract.RequestInput) (contract.Request, error) {
+	media, err := s.provider.detail(ctx, s.token(), input.Kind, input.TMDBID)
+	if err != nil {
+		return contract.Request{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, item := range s.state.Requests {
+		if item.Media.Kind == media.Kind && item.Media.TMDBID == media.TMDBID && (item.Status == "pending" || item.Status == "approved") {
+			return contract.Request{}, failure(409, "An active request already exists for this title")
+		}
+	}
+	if len(s.state.Requests) >= maxRequests {
+		return contract.Request{}, failure(409, "Request history is full")
+	}
+	var raw [16]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return contract.Request{}, failure(503, "Could not create request")
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	// Keep the canonical title and image, not the full provider synopsis.
+	media.Overview = ""
+	item := contract.Request{ID: hex.EncodeToString(raw[:]), Media: media, RequestedBy: a.subject, Status: "pending", CreatedAt: now, UpdatedAt: now}
+	next := s.state
+	next.Requests = append(append([]contract.Request{}, next.Requests...), item)
+	if err := s.commit(next); err != nil {
+		return contract.Request{}, err
+	}
+	return item, nil
+}
+func (s *Service) list(a actor, offset, limit int) contract.RequestList {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := contract.RequestList{Items: []contract.Request{}, Offset: offset, Limit: limit}
+	for i := len(s.state.Requests) - 1; i >= 0; i-- {
+		r := s.state.Requests[i]
+		if !a.admin && r.RequestedBy != a.subject {
+			continue
+		}
+		if out.Total >= offset && len(out.Items) < limit {
+			out.Items = append(out.Items, r)
+		}
+		out.Total++
+	}
+	return out
+}
+func (s *Service) decide(a actor, id, decision string) (contract.Request, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.state
+	next.Requests = append([]contract.Request{}, next.Requests...)
+	for i, r := range next.Requests {
+		if r.ID != id || (!a.admin && r.RequestedBy != a.subject) {
+			continue
+		}
+		switch decision {
+		case "approved", "declined":
+			if !a.admin {
+				return contract.Request{}, failure(403, "Administrator access required")
+			}
+		case "cancelled":
+			if a.subject != r.RequestedBy && !a.admin {
+				return contract.Request{}, failure(403, "Request owner access required")
+			}
+		default:
+			return contract.Request{}, failure(400, "Invalid decision")
+		}
+		if r.Status == decision {
+			return r, nil
+		}
+		if r.Status != "pending" && !(a.admin && r.Status == "approved" && decision == "cancelled") {
+			return contract.Request{}, failure(409, "This request cannot be changed")
+		}
+		r.Status = decision
+		r.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+		next.Requests[i] = r
+		if err := s.commit(next); err != nil {
+			return contract.Request{}, err
+		}
+		return r, nil
+	}
+	return contract.Request{}, failure(404, "Request not found")
+}
+
+func response(w http.ResponseWriter, value any, err error) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	if err != nil {
+		var e serviceError
+		if !errors.As(err, &e) {
+			e = serviceError{503, "Discovery unavailable"}
+		}
+		w.WriteHeader(e.status)
+		value = map[string]string{"message": e.message}
+	}
+	_ = json.NewEncoder(w).Encode(value)
+}
+func decode(w http.ResponseWriter, r *http.Request, out any) error {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	d.DisallowUnknownFields()
+	if d.Decode(out) != nil || d.Decode(new(any)) != io.EOF {
+		return failure(400, "Invalid input")
+	}
+	return nil
+}
+func param(r *http.Request, name string, defaultValue, minValue, maxValue int) (int, error) {
+	v := r.URL.Query().Get(name)
+	if v == "" {
+		return defaultValue, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < minValue || n > maxValue {
+		return 0, failure(400, "Invalid pagination")
+	}
+	return n, nil
+}
+func (s *Service) Handler(token string) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		response(w, map[string]string{"service": "discovery", "status": "ok"}, nil)
+	})
+	register := func(pattern string, admin bool, h func(http.ResponseWriter, *http.Request, actor)) {
+		mux.Handle(pattern, auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			a := actor{r.Header.Get("X-Cask-Subject"), r.Header.Get("X-Cask-Admin") == "true"}
+			if a.subject == "" || len(a.subject) > 256 {
+				response(w, nil, failure(401, "Authenticated actor required"))
+				return
+			}
+			if admin && !a.admin {
+				response(w, nil, failure(403, "Administrator access required"))
+				return
+			}
+			h(w, r, a)
+		})))
+	}
+	register("GET /v1/settings", false, func(w http.ResponseWriter, r *http.Request, a actor) { response(w, s.Settings(), nil) })
+	register("PUT /v1/settings", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.SettingsInput
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.configure(r.Context(), in.Token)
+		response(w, v, err)
+	})
+	register("GET /v1/search", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		page, err := param(r, "page", 1, 1, 500)
+		if err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.Search(r.Context(), r.URL.Query().Get("kind"), r.URL.Query().Get("query"), page)
+		response(w, v, err)
+	})
+	register("GET /v1/requests", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		offset, err := param(r, "offset", 0, 0, maxRequests)
+		if err != nil {
+			response(w, nil, err)
+			return
+		}
+		limit, err := param(r, "limit", 25, 1, 50)
+		if err != nil {
+			response(w, nil, err)
+			return
+		}
+		response(w, s.list(a, offset, limit), nil)
+	})
+	register("POST /v1/requests", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.RequestInput
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.create(r.Context(), a, in)
+		response(w, v, err)
+	})
+	register("PATCH /v1/requests/{id}", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.Decision
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.decide(a, r.PathValue("id"), in.Status)
+		response(w, v, err)
+	})
+	return mux
+}

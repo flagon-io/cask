@@ -9,7 +9,7 @@
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
-  <Overview>Self-hosted media management and read-only Radarr/Sonarr adoption. Edge preview; retrieve the initial setup code from the container console using cat /config/setup-token.</Overview>
+  <Overview>Self-hosted media discovery, requests and read-only Radarr/Sonarr adoption. Edge preview; retrieve the initial setup code from the container console using cat /config/setup-token.</Overview>
   <Category>MediaApp:Other</Category>
   <Config Name="WebUI" Target="8080" Default="8788" Mode="tcp" Description="Host HTTP port" Type="Port" Display="always" Required="true" Mask="false">8788</Config>
   <Config Name="Configuration" Target="/config" Default="/mnt/user/appdata/cask" Mode="rw" Description="Persistent identity and application data" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/cask</Config>

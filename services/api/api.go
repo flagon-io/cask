@@ -23,6 +23,7 @@ const audience = "cask-api"
 
 type Config struct {
 	CatalogURL     string
+	DiscoveryURL   string
 	WebURL         string
 	Issuer         string
 	JWKSURL        string
@@ -35,6 +36,7 @@ func ConfigFromEnv() Config {
 	web := config.Env("CASK_WEB_URL", "http://127.0.0.1:3000")
 	return Config{
 		CatalogURL:     config.Env("CASK_CATALOG_URL", "http://127.0.0.1:8081"),
+		DiscoveryURL:   config.Env("CASK_DISCOVERY_URL", "http://127.0.0.1:8082"),
 		WebURL:         web,
 		Issuer:         config.Env("CASK_BASE_URL", "http://localhost:8080"),
 		JWKSURL:        config.Env("CASK_JWKS_URL", web+"/api/auth/jwks"),
@@ -119,6 +121,14 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	discoveryEnabled := cfg.DiscoveryURL != ""
+	if !discoveryEnabled {
+		cfg.DiscoveryURL = "http://127.0.0.1:8082"
+	}
+	discovery, err := validURL(cfg.DiscoveryURL, "discovery URL")
+	if err != nil {
+		return nil, nil, err
+	}
 	if cfg.Issuer == "" {
 		cfg.Issuer = "http://localhost:8080"
 	}
@@ -159,7 +169,23 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 		if res.StatusCode != http.StatusOK {
 			return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
 		}
-		return &HealthOutput{Body: HealthBody{Service: "api", Status: "ok", Services: map[string]string{"catalog": "ok"}}}, nil
+		services := map[string]string{"catalog": "ok"}
+		if discoveryEnabled {
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, discovery.JoinPath("healthz").String(), nil)
+			if err != nil {
+				return nil, huma.Error503ServiceUnavailable("Discovery unavailable")
+			}
+			res, err := client.Do(req)
+			if err != nil {
+				return nil, huma.Error503ServiceUnavailable("Discovery unavailable")
+			}
+			res.Body.Close()
+			if res.StatusCode != http.StatusOK {
+				return nil, huma.Error503ServiceUnavailable("Discovery unavailable")
+			}
+			services["discovery"] = "ok"
+		}
+		return &HealthOutput{Body: HealthBody{Service: "api", Status: "ok", Services: services}}, nil
 	})
 
 	huma.Register(hapi, huma.Operation{
@@ -236,6 +262,7 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 	})
 
 	registerConnections(hapi, cfg, catalog, verifier, inventoryClient)
+	registerDiscovery(hapi, cfg, discovery, verifier, inventoryClient)
 
 	// The public API namespace never falls through to Next.js.
 	mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })

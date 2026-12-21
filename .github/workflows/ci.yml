@@ -80,6 +80,7 @@ jobs:
       CASK_SMOKE_MEMBERS: 'true'
       CASK_SMOKE_STATE_FILE: /tmp/cask-smoke-state.json
       CASK_SMOKE_FIXTURE: 'true'
+      CASK_TMDB_URL: http://arr-fixture:7878/tmdb
       CASK_BASE_URL: http://127.0.0.1:8080
       CASK_SMOKE_URL: http://127.0.0.1:8080
       CASK_CONFIG_PATH: ./config

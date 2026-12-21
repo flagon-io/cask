@@ -13,6 +13,7 @@ services:
       CASK_MODE: api
       CASK_WEB_URL: http://web:3000
       CASK_CATALOG_URL: http://catalog:8081
+      CASK_DISCOVERY_URL: http://discovery:8082
       CASK_BASE_URL: "${CASK_BASE_URL:-http://localhost:8080}"
       CASK_INTERNAL_TOKEN_FILE: /internal/token
       CASK_CATALOG_VIEWERS: "${CASK_CATALOG_VIEWERS:-}"
@@ -25,6 +26,8 @@ services:
       web:
         condition: service_healthy
       catalog:
+        condition: service_healthy
+      discovery:
         condition: service_healthy
   web:
     <<: *cask
@@ -51,5 +54,21 @@ services:
       - "${CASK_DATA_PATH:-./data}:/data:ro"
       - "${CASK_CONFIG_PATH:-./config}/integrations:/integrations"
       - internal-token:/internal
+  discovery:
+    <<: *cask
+    environment:
+      CASK_MODE: discovery
+      CASK_DISCOVERY_ADDR: ":8082"
+      CASK_DISCOVERY_FILE: /discovery/state.json
+      CASK_TMDB_URL: "${CASK_TMDB_URL:-https://api.themoviedb.org/3}"
+      CASK_INTERNAL_TOKEN_FILE: /internal/token
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+    volumes:
+      - "${CASK_CONFIG_PATH:-./config}/discovery:/discovery"
+      - internal-token:/internal:ro
+    depends_on:
+      catalog:
+        condition: service_healthy
 volumes:
   internal-token:

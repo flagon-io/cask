@@ -1,0 +1,87 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strconv"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/flagon-io/cask/pkg/auth"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+type DiscoverySearchInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Kind          string `query:"kind" enum:"movie,series" default:"movie"`
+	Query         string `query:"query" maxLength:"200"`
+	Page          int    `query:"page" minimum:"1" maximum:"500" default:"1"`
+}
+type DiscoverySettingsInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.SettingsInput
+}
+type MediaRequestInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.RequestInput
+}
+type MediaRequestListInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Offset        int    `query:"offset" minimum:"0" maximum:"5000" default:"0"`
+	Limit         int    `query:"limit" minimum:"1" maximum:"50" default:"25"`
+}
+type MediaDecisionInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	ID            string `path:"id" pattern:"^[a-f0-9]{32}$"`
+	Body          contract.Decision
+}
+
+func discoveryCall[T any](ctx context.Context, cfg Config, verifier *auth.Verifier, client *http.Client, target *url.URL, method, authorization string, body any, admin bool) (*connectionOutput[T], error) {
+	principal, err := verifier.Verify(ctx, authorization)
+	if err != nil {
+		return nil, huma.Error401Unauthorized("Valid bearer token required")
+	}
+	isAdmin := cfg.isAdmin(principal)
+	if admin && !isAdmin {
+		return nil, huma.Error403Forbidden("Cask administrator access required")
+	}
+	// Construct these trusted headers from the verified JWT, never from public request headers.
+	h := http.Header{}
+	h.Set("X-Cask-Subject", principal.Subject)
+	h.Set("X-Cask-Admin", strconv.FormatBool(isAdmin))
+	return requestService[T](ctx, client, cfg, target, method, body, h, "Discovery")
+}
+func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.Verifier, client *http.Client) {
+	op := func(id, method, path, summary, tag string) huma.Operation {
+		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{tag}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 503}, MaxBodyBytes: 8192}
+	}
+	huma.Register(hapi, op("get-discovery-settings", "GET", "/api/v1/discovery/settings", "Check metadata provider configuration", "Discovery"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.Settings], error) {
+		return discoveryCall[contract.Settings](ctx, cfg, verifier, client, base.JoinPath("v1", "settings"), "GET", i.Authorization, nil, false)
+	})
+	huma.Register(hapi, op("update-discovery-settings", "PUT", "/api/v1/discovery/settings", "Test and save or clear the TMDB access token", "Discovery"), func(ctx context.Context, i *DiscoverySettingsInput) (*connectionOutput[contract.Settings], error) {
+		return discoveryCall[contract.Settings](ctx, cfg, verifier, client, base.JoinPath("v1", "settings"), "PUT", i.Authorization, i.Body, true)
+	})
+	huma.Register(hapi, op("search-discovery", "GET", "/api/v1/discovery/search", "Search or browse popular movies and series", "Discovery"), func(ctx context.Context, i *DiscoverySearchInput) (*connectionOutput[contract.SearchResult], error) {
+		target := base.JoinPath("v1", "search")
+		q := target.Query()
+		q.Set("kind", i.Kind)
+		q.Set("query", i.Query)
+		q.Set("page", strconv.Itoa(i.Page))
+		target.RawQuery = q.Encode()
+		return discoveryCall[contract.SearchResult](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, false)
+	})
+	huma.Register(hapi, op("list-media-requests", "GET", "/api/v1/requests", "List own requests, or all requests as administrator", "Requests"), func(ctx context.Context, i *MediaRequestListInput) (*connectionOutput[contract.RequestList], error) {
+		target := base.JoinPath("v1", "requests")
+		q := target.Query()
+		q.Set("offset", strconv.Itoa(i.Offset))
+		q.Set("limit", strconv.Itoa(i.Limit))
+		target.RawQuery = q.Encode()
+		return discoveryCall[contract.RequestList](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, false)
+	})
+	huma.Register(hapi, op("create-media-request", "POST", "/api/v1/requests", "Create a pending media request", "Requests"), func(ctx context.Context, i *MediaRequestInput) (*connectionOutput[contract.Request], error) {
+		return discoveryCall[contract.Request](ctx, cfg, verifier, client, base.JoinPath("v1", "requests"), "POST", i.Authorization, i.Body, false)
+	})
+	huma.Register(hapi, op("decide-media-request", "PATCH", "/api/v1/requests/{id}", "Approve or decline a pending request, or cancel an eligible request without modifying connected services", "Requests"), func(ctx context.Context, i *MediaDecisionInput) (*connectionOutput[contract.Request], error) {
+		return discoveryCall[contract.Request](ctx, cfg, verifier, client, base.JoinPath("v1", "requests", i.ID), "PATCH", i.Authorization, i.Body, false)
+	})
+}

@@ -1,0 +1,177 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { authenticatedApiClient } from "@/lib/api-client";
+import type { components } from "@/lib/generated/api";
+
+type Media = components["schemas"]["Media"];
+type Result = components["schemas"]["SearchResult"];
+type RequestList = components["schemas"]["RequestList"];
+type Request = components["schemas"]["Request"];
+type Kind = Media["kind"];
+type Decision = components["schemas"]["Decision"]["status"];
+
+function Credits() {
+  const [failed,setFailed]=useState(false);
+  return <footer className="credits" aria-label="Credits">
+    <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer">
+      {failed ? "TMDB" : <img src="https://www.themoviedb.org/assets/2/v4/logos/v2/blue_square_2-d537fb228cf3ded904ef09b136fe3fec72548ebc1fea3fbbd1ad9e36364db38b.svg" alt="TMDB" width="55" height="40" referrerPolicy="no-referrer" onError={()=>setFailed(true)} />}
+    </a>
+    <small>This product uses the TMDB API but is not endorsed or certified by TMDB.</small>
+  </footer>;
+}
+
+function Poster({ media }: { media: Media }) {
+  const [failed, setFailed] = useState(false);
+  return <div className="poster">
+    <span aria-hidden="true">{media.kind === "movie" ? "MOVIE" : "SERIES"}</span>
+    {media.posterUrl && !failed && <img src={media.posterUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />}
+  </div>;
+}
+
+export default function Discovery({ admin, onRequests }: { admin: boolean; onRequests: () => void }) {
+  const [configured, setConfigured] = useState<boolean>();
+  const [settingsError, setSettingsError] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [token, setToken] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [kind, setKind] = useState<Kind>("movie");
+  const [draft, setDraft] = useState("");
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState<Result>();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [pending, setPending] = useState<number>();
+  const [requested, setRequested] = useState<Set<string>>(new Set());
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    authenticatedApiClient().then(c => c.GET("/api/v1/discovery/settings",{cache:"no-store"}))
+      .then(({data}) => { if(active) {if(data) setConfigured(data.configured); else setSettingsError("Could not load metadata settings.");} })
+      .catch(()=>{if(active)setSettingsError("Could not reach discovery.");});
+    return ()=>{active=false;};
+  },[]);
+  useEffect(()=>{
+    if(!configured)return;
+    const controller=new AbortController();
+    setLoading(true);setError("");setResult(undefined);
+    void (async()=>{
+      try {
+        const c=await authenticatedApiClient();
+        const {data,error}=await c.GET("/api/v1/discovery/search",{params:{query:{kind,query,page}},cache:"no-store",signal:controller.signal});
+        if(controller.signal.aborted)return;
+        if(data)setResult(data);else setError(error?.detail ?? "Could not load titles.");
+      } catch {if(!controller.signal.aborted)setError("Could not reach the metadata provider.");}
+      finally {if(!controller.signal.aborted)setLoading(false);}
+    })();
+    return ()=>controller.abort();
+  },[configured,kind,query,page,revision]);
+
+  async function save(value:string) {
+    setSaving(true);setSettingsError("");
+    try {
+      const c=await authenticatedApiClient();
+      const {data,error}=await c.PUT("/api/v1/discovery/settings",{body:{token:value}});
+      if(!data){setSettingsError(error?.detail??"Could not save metadata settings.");return;}
+      setConfigured(data.configured);setEditing(false);setToken("");setRevision(v=>v+1);
+    } catch {setSettingsError("Could not reach discovery.");}
+    finally {setSaving(false);}
+  }
+  async function request(media:Media) {
+    setPending(media.tmdbId);setNotice("");setError("");
+    try {
+      const c=await authenticatedApiClient();
+      const {data,error,response}=await c.POST("/api/v1/requests",{body:{kind:media.kind,tmdbId:media.tmdbId}});
+      if(data || response.status===409){
+        if(data){setRequested(prev=>new Set(prev).add(`${media.kind}:${media.tmdbId}`));setNotice(`Requested ${media.title}.`);}
+        else setNotice(error?.detail??"A request already exists for this title.");
+      } else setNotice(error?.detail??"Could not create request.");
+    } catch {setNotice("Could not reach the request service.");}
+    finally {setPending(undefined);}
+  }
+
+  return <main className="library">
+    <div className="heading-row"><div><h1>Discover</h1><p className="muted">Find movies and series, then request them for your library.</p></div>{admin && configured && <button className="secondary" onClick={()=>setEditing(v=>!v)}>{editing?"Close settings":"Metadata settings"}</button>}</div>
+    {settingsError && <p className="notice error" role="alert">{settingsError}</p>}
+    {configured===undefined && !settingsError && <p role="status">Checking metadata provider…</p>}
+    {(configured===false || editing) && <section className="surface editor">
+      <h2>TMDB metadata provider</h2>
+      {admin ? <form onSubmit={e=>{e.preventDefault();void save(token);}}>
+        <p className="muted">Get your API Read Access Token from <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">TMDB API settings</a>. Cask verifies the token before storing it. It is never returned to your browser.</p>
+        <label>TMDB read access token<input type="password" value={token} onChange={e=>setToken(e.target.value)} autoComplete="off" maxLength={4096} required /></label>
+        <div className="actions"><button disabled={saving}>{saving?"Checking…":"Test and save"}</button>{configured && <button type="button" className="secondary" disabled={saving} onClick={()=>{if(window.confirm("Disconnect TMDB? Existing requests will be retained."))void save("");}}>Disconnect TMDB</button>}</div>
+      </form> : <p className="muted">Ask your Cask administrator to configure TMDB.</p>}
+    </section>}
+    {configured && <>
+      <div className="surface discovery-toolbar">
+        <div className="tabs" aria-label="Media type">{(["movie","series"] as const).map(k=><button key={k} className={kind===k?"selected":""} aria-pressed={kind===k} disabled={pending!==undefined} onClick={()=>{setKind(k);setPage(1);setNotice("");}}>{k==="movie"?"Movies":"Series"}</button>)}</div>
+        <form className="search" onSubmit={e=>{e.preventDefault();setQuery(draft.trim());setPage(1);setRevision(v=>v+1);setNotice("");}}>
+          <input aria-label="Find movies and series" placeholder="Find a title" value={draft} onChange={e=>setDraft(e.target.value)} maxLength={200}/><button className="secondary">Search</button>
+          {query && <button type="button" className="secondary" onClick={()=>{setDraft("");setQuery("");setPage(1);}}>Clear</button>}
+        </form>
+      </div>
+      <div className="section-title discovery-title"><h2>{query?`Results for “${query}”`:`Popular ${kind==="movie"?"movies":"series"}`}</h2><button className="secondary" onClick={onRequests}>View requests</button></div>
+      {notice && <p role="status" className="notice">{notice}</p>}
+      {error && <section className="surface access" role="alert"><p>{error}</p><button onClick={()=>setRevision(v=>v+1)}>Try again</button></section>}
+      {loading && <p role="status">Loading titles…</p>}
+      {result && !result.items?.length && <div className="surface empty">No titles found.</div>}
+      {result && <><div className="media-grid">{(result.items ?? []).map(media=><article className="surface media-card" key={`${media.kind}:${media.tmdbId}`}>
+        <Poster media={media}/><div className="media-body"><h3>{media.title}</h3><small>{media.year ?? "Release date unknown"}</small>
+          {media.overview && <p className="synopsis" title={media.overview}>{media.overview}</p>}
+          <button disabled={pending!==undefined||!!media.requestStatus||requested.has(`${media.kind}:${media.tmdbId}`)} onClick={()=>void request(media)}>{media.requestStatus==="approved"?"Approved":media.requestStatus==="pending"||requested.has(`${media.kind}:${media.tmdbId}`)?"Requested":pending===media.tmdbId?"Requesting…":"Request"}</button>
+        </div></article>)}</div>
+        <div className="pagination"><span className="muted">Page {result.page} of {Math.max(result.totalPages,1)}</span><div><button className="secondary" disabled={page===1||pending!==undefined} onClick={()=>setPage(v=>v-1)}>Previous</button><button className="secondary" disabled={page>=result.totalPages||pending!==undefined} onClick={()=>setPage(v=>v+1)}>Next</button></div></div>
+      </>}
+    </>}
+    <Credits/>
+  </main>;
+}
+
+export function Requests({ admin }: { admin:boolean }) {
+  const [list,setList]=useState<RequestList>();
+  const [offset,setOffset]=useState(0);
+  const [revision,setRevision]=useState(0);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState("");
+  const [pending,setPending]=useState<string>();
+  useEffect(()=>{
+    const controller=new AbortController();
+    setLoading(true);setError("");
+    void (async()=>{
+      try {
+        const c=await authenticatedApiClient();
+        const {data,error}=await c.GET("/api/v1/requests",{params:{query:{offset,limit:25}},cache:"no-store",signal:controller.signal});
+        if(controller.signal.aborted)return;
+        if(data)setList(data);else setError(error?.detail??"Could not load requests.");
+      } catch {if(!controller.signal.aborted)setError("Could not reach the request service.");}
+      finally{if(!controller.signal.aborted)setLoading(false);}
+    })();
+    return()=>controller.abort();
+  },[offset,revision]);
+  async function decide(item:Request,status:Decision){
+    setPending(item.id);setError("");
+    try {
+      const c=await authenticatedApiClient();
+      const {data,error}=await c.PATCH("/api/v1/requests/{id}",{params:{path:{id:item.id}},body:{status}});
+      if(data)setRevision(v=>v+1);else setError(error?.detail??"Could not update request.");
+    } catch {setError("Could not reach the request service.");}
+    finally {setPending(undefined);}
+  }
+  return <main className="library">
+    <div className="heading-row"><div><h1>Requests</h1><p className="muted">{admin?"Review requests for your library.":"Track your media requests."} Approval records a decision; it does not start a download.</p></div><button className="secondary" disabled={loading} onClick={()=>setRevision(v=>v+1)}>Refresh</button></div>
+    {error && <p role="alert" className="notice error">{error}</p>}
+    {loading && !list && <p role="status">Loading requests…</p>}
+    {list && <section className="surface table-section"><div className="table-toolbar"><h2>{admin?"All requests":"Your requests"}</h2></div>
+      {list.items?.length?<div className="request-list">{(list.items ?? []).map(item=><article key={item.id} className="request-row">
+        <div className="request-info"><Poster media={item.media}/><div><h3>{item.media.title}</h3><small>{item.media.kind==="movie"?"Movie":"Series"} · {item.media.year ?? "Unknown year"} · {new Date(item.createdAt).toLocaleDateString()}</small>{admin&&<small className="requester">Requested by {item.requestedBy}</small>}</div></div>
+        <div className="request-controls"><span className={`pill ${item.status==="approved"?"good":item.status==="pending"?"warn":""}`}>{item.status}</span>
+        {(item.status==="pending" || (admin && item.status==="approved")) && <div className="actions">{admin&&item.status==="pending"&&<><button disabled={pending!==undefined} onClick={()=>void decide(item,"approved")}>Approve</button><button className="secondary" disabled={pending!==undefined} onClick={()=>void decide(item,"declined")}>Decline</button></>}<button className="secondary" disabled={pending!==undefined} onClick={()=>void decide(item,"cancelled")}>Cancel request</button></div>}</div>
+      </article>)}</div>:<div className="empty"><strong>No requests yet</strong><p className="muted">Find something to watch in Discover.</p></div>}
+      <div className="pagination"><span className="muted">{list.total} requests</span><div><button className="secondary" disabled={loading||offset===0} onClick={()=>setOffset(v=>Math.max(0,v-25))}>Previous</button><button className="secondary" disabled={loading||offset+25>=list.total} onClick={()=>setOffset(v=>v+25)}>Next</button></div></div>
+    </section>}
+    <Credits/>
+  </main>;
+}
