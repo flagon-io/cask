@@ -1,0 +1,129 @@
+"use client";
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import type { components } from "@/lib/generated/api";
+import { authenticatedApiClient } from "@/lib/api-client";
+
+type Connection = components["schemas"]["Connection"];
+type ConnectionInput = components["schemas"]["ConnectionInput"];
+type ConnectionTest = components["schemas"]["ConnectionTest"];
+const empty: ConnectionInput = { name: "", kind: "radarr", url: "", apiKey: "" };
+
+export default function Connections({ onChanged }: { onChanged: () => void }) {
+  const [connections, setConnections] = useState<Connection[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [form, setForm] = useState<ConnectionInput>(empty);
+  const [editing, setEditing] = useState<Connection | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<ConnectionTest>();
+  const [removeId, setRemoveId] = useState<string>();
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setListError("");
+    void (async () => {
+      try {
+        const client = await authenticatedApiClient();
+        const res = await client.GET("/api/v1/catalog/connections", { signal: controller.signal, cache: "no-store" });
+        if (controller.signal.aborted) return;
+        if (res.response.ok && res.data) setConnections(res.data.connections ?? []);
+        else setListError(res.error?.detail ?? "Connections could not be loaded.");
+      } catch {
+        if (!controller.signal.aborted) setListError("Connections could not be loaded.");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    })();
+    return () => controller.abort();
+  }, [revision]);
+
+  function openEditor(connection?: Connection) {
+    setEditing(connection ?? null);
+    setForm(connection ? { name: connection.name, kind: connection.kind, url: connection.url, apiKey: "" } : empty);
+    setError("");
+    setResult(undefined);
+    setFormOpen(true);
+  }
+  function change<K extends keyof ConnectionInput>(key: K, value: ConnectionInput[K]) {
+    setForm(previous => ({ ...previous, [key]: value }));
+    setResult(undefined);
+  }
+  function closeEditor() {
+    setFormOpen(false); setForm(empty); setEditing(null); setError(""); setResult(undefined);
+  }
+  function refresh() { setRevision(v => v + 1); onChanged(); }
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true); setError("");
+    try {
+      const client = await authenticatedApiClient();
+      const body = { ...form, apiKey: form.apiKey || undefined };
+      const res = editing
+        ? await client.PUT("/api/v1/catalog/connections/{id}", { params: { path: { id: editing.id } }, body })
+        : await client.POST("/api/v1/catalog/connections", { body });
+      if (!res.response.ok) setError(res.error?.detail ?? "Could not save connection.");
+      else { closeEditor(); refresh(); }
+    } catch { setError("Could not save connection."); }
+    finally { setBusy(false); }
+  }
+  async function test() {
+    setBusy(true); setError(""); setResult(undefined);
+    try {
+      const client = await authenticatedApiClient();
+      const res = await client.POST("/api/v1/catalog/connections/test", { body: form });
+      if (res.response.ok && res.data) setResult(res.data);
+      else setError(res.error?.detail ?? "Could not test connection.");
+    } catch { setError("Could not test connection."); }
+    finally { setBusy(false); }
+  }
+  async function remove(id: string) {
+    setBusy(true); setListError("");
+    try {
+      const client = await authenticatedApiClient();
+      const res = await client.DELETE("/api/v1/catalog/connections/{id}", { params: { path: { id } } });
+      if (!res.response.ok) setListError(res.error?.detail ?? "Could not remove connection.");
+      else { if (editing?.id === id) closeEditor(); setRemoveId(undefined); refresh(); }
+    } catch { setListError("Could not remove connection."); }
+    finally { setBusy(false); }
+  }
+  const keyRequired = !editing || form.kind !== editing.kind || form.url.trim() !== editing.url;
+  return (
+    <main className="library">
+      <div className="heading-row">
+        <div><h1>Connections</h1><p className="muted">Connect your existing Radarr and Sonarr instances. Cask observes their libraries without changing them.</p></div>
+        <button onClick={() => openEditor()} disabled={busy || connections.length >= 8}>Add connection</button>
+      </div>
+      {formOpen && <section className="surface editor">
+        <div className="section-title"><h2>{editing ? "Edit connection" : "Add connection"}</h2><button className="secondary" onClick={closeEditor} disabled={busy}>Cancel</button></div>
+        <form onSubmit={submit}>
+          <div className="form-grid">
+            <label>Integration<select value={form.kind} onChange={e => change("kind", e.target.value as ConnectionInput["kind"])}><option value="radarr">Radarr — Movies</option><option value="sonarr">Sonarr — Series</option></select></label>
+            <label>Name<input value={form.name} maxLength={100} onChange={e => change("name", e.target.value)} placeholder="Movies" required /></label>
+            <label className="span-two">Base URL<input type="url" value={form.url} onChange={e => change("url", e.target.value)} placeholder={form.kind === "radarr" ? "http://192.168.1.10:7878" : "http://192.168.1.10:8989"} required maxLength={2048} /></label>
+            <label className="span-two">API key<input type="password" autoComplete="off" value={form.apiKey ?? ""} onChange={e => change("apiKey", e.target.value)} required={keyRequired} placeholder={keyRequired ? "Enter API key" : "Leave blank to keep saved key"} maxLength={1024} /></label>
+          </div>
+          <p className="muted">Use an address reachable from the Cask container. Find the API key in your source’s settings. Credentials are stored locally and never shown again.</p>
+          {error && <p className="error notice" role="alert">{error}</p>}
+          {result && <p className={`notice ${result.connected ? "success" : "error"}`} role="status">{result.connected ? `Connected successfully · ${result.records} records` : result.message ?? "Connection unsuccessful"}</p>}
+          <div className="actions"><button type="button" className="secondary" disabled={busy || !form.apiKey || !form.name.trim() || !form.url.trim()} onClick={() => void test()}>{busy ? "Working…" : "Test connection"}</button><button disabled={busy}>{editing ? "Save changes" : "Save connection"}</button></div>
+        </form>
+      </section>}
+      {listError && <section className="surface access" role="alert"><p className="error">{listError}</p><button className="secondary" onClick={() => setRevision(v => v + 1)}>Retry</button></section>}
+      {loading ? <p role="status" className="muted">Loading connections…</p> : !listError && connections.length === 0 ? <section className="surface access"><h2>No connections yet</h2><p className="muted">Add an instance to start importing read-only inventory records.</p><button onClick={() => openEditor()}>Add your first connection</button></section> : (
+        <div className="connection-grid">
+          {connections.map(connection => <article className="surface source connection-card" key={connection.id}>
+            <div className="source-heading"><div className="source-icon" aria-hidden="true">{connection.kind === "radarr" ? "R" : "S"}</div><div><h3>{connection.name}</h3><small>{connection.kind === "radarr" ? "Radarr · Movies" : "Sonarr · Series"}</small></div></div>
+            <p className="connection-url">{connection.url}</p>
+            <span className="pill good">{connection.hasApiKey ? "API key saved" : "No API key"}</span>
+            {removeId === connection.id ? <div className="notice"><p>Remove this connection from Cask? The external library and media files will not change.</p><div className="actions"><button className="secondary" onClick={() => setRemoveId(undefined)} disabled={busy}>Cancel</button><button className="danger" disabled={busy} onClick={() => void remove(connection.id)}>Remove</button></div></div>
+            : <div className="actions"><button className="secondary" onClick={() => openEditor(connection)} disabled={busy}>Edit</button><button className="secondary" onClick={() => setRemoveId(connection.id)} disabled={busy}>Remove</button></div>}
+          </article>)}
+        </div>
+      )}
+    </main>
+  );
+}

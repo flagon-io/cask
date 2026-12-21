@@ -1,20 +1,24 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
 
 const base = process.env.CASK_SMOKE_URL ?? "http://localhost:8080";
 const origin = new URL(base).origin;
-const email = `smoke-${randomUUID()}@example.test`;
-const password = randomUUID();
+const statePath = process.env.CASK_SMOKE_STATE_FILE;
+const restarting = process.env.CASK_SMOKE_RESTART === "true";
+const state = restarting ? JSON.parse(await readFile(statePath,"utf8")) : {email:`smoke-${randomUUID()}@example.test`,password:randomUUID()};
+const {email,password}=state;
 const jar = new Map();
 
-async function request(path, {method = "GET", body, token, expected = 200} = {}) {
+async function request(path, {method = "GET", body, token, setupCode, expected = 200} = {}) {
   const headers = { Origin: origin };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (jar.size) headers.Cookie = [...jar].map(([k,v]) => `${k}=${v}`).join("; ");
   if (token) headers.Authorization = `Bearer ${token}`;
+  if (setupCode) headers["X-Cask-Setup-Token"]=setupCode;
   const response = await fetch(new URL(path,base), {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(10000), redirect: "error",
+    signal: AbortSignal.timeout(25000), redirect: "error",
   });
   for (const cookie of response.headers.getSetCookie()) {
     const [pair] = cookie.split(";");
@@ -42,12 +46,43 @@ await request("/api/v1/not-a-route",{expected:404});
 await request("/api/v1/me",{expected:401});
 await request("/api/v1/catalog/inventory",{expected:401});
 await request("/api/v1/me",{token:"invalid.token.value",expected:401});
-await request("/api/auth/sign-up/email", {method:"POST",body:{name:"Cask smoke test",email,password}});
+if(restarting) {
+  assert.equal((await request("/api/auth/cask/setup")).setupRequired,false);
+  await request("/api/auth/sign-in/email",{method:"POST",body:{email,password}});
+  const {token}=await request("/api/auth/token");
+  assert.equal((await request("/api/v1/me",{token})).admin,true);
+  const list=await request("/api/v1/catalog/connections",{token});
+  assert.ok(list.connections.some(c=>c.id===state.connectionId && c.name==="Renamed fixture" && c.hasApiKey));
+  await request("/api/v1/catalog/connections/"+state.connectionId,{method:"DELETE",token});
+  if(process.env.CASK_SMOKE_MEMBERS==="true"){
+    await request("/api/auth/sign-out",{method:"POST"});
+    await request("/api/auth/sign-up/email",{method:"POST",body:{name:"Member",email:`member-${randomUUID()}@example.test`,password}});
+    const {token:memberToken}=await request("/api/auth/token");
+    const member=await request("/api/v1/me",{token:memberToken});
+    assert.equal(member.admin,false);
+    assert.equal(member.catalogAccess,false);
+    await request("/api/v1/catalog/connections",{token:memberToken,expected:403});
+    await request("/api/v1/catalog/inventory",{token:memberToken,expected:403});
+    await request("/api/v1/catalog/connections",{method:"POST",token:memberToken,body:{kind:"radarr",name:"Forbidden",url:"http://localhost",apiKey:"not-a-secret"},expected:403});
+  }
+  console.log("PASS: owner, session signing keys and connections persisted across restart");
+  process.exit(0);
+}
+assert.equal((await request("/api/auth/cask/setup")).setupRequired,true);
+await request("/api/auth/sign-up/email", {method:"POST",body:{name:"Cask smoke test",email,password},expected:403});
+const setupCode=(await readFile(process.env.CASK_SMOKE_SETUP_TOKEN_FILE ?? "./config/setup-token","utf8")).trim();
+await request("/api/auth/sign-up/email", {method:"POST",body:{name:"Cask smoke test",email,password},setupCode});
+assert.equal((await request("/api/auth/cask/setup")).setupRequired,false);
+await request("/api/auth/sign-up/email", {method:"POST",body:{name:"Replay",email:`replay-${randomUUID()}@example.test`,password},setupCode,expected:403});
 const session = await request("/api/auth/get-session");
 assert.equal(session.user.email,email);
 const {token} = await request("/api/auth/token");
 assert.ok(token);
-assert.equal((await request("/api/v1/me",{token})).subject,session.user.id);
+const me=await request("/api/v1/me",{token});
+assert.equal(me.subject,session.user.id);
+assert.equal(me.admin,true);
+assert.equal(me.catalogAccess,true);
+await request("/api/v1/catalog/connections",{expected:401});
 if (process.env.CASK_SMOKE_FIXTURE === "true") {
   const inventory = await request("/api/v1/catalog/inventory",{token});
   assert.equal(inventory.total,3);
@@ -58,8 +93,28 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
   assert.equal(filtered.total,1);
   assert.equal(filtered.items[0].fileState,"no_files");
   assert.ok(!JSON.stringify(inventory).includes("fixture-only-not-a-real-secret"));
+  const fixtureBase=process.env.CASK_FIXTURE_BASE ?? "http://arr-fixture:7878";
+  const body={kind:"radarr",name:"New fixture",url:fixtureBase+"/radarr",apiKey:"fixture-only-not-a-real-secret"};
+  const tested=await request("/api/v1/catalog/connections/test",{method:"POST",token,body});
+  assert.equal(tested.connected,true);
+  assert.equal(tested.records,2);
+  const saved=await request("/api/v1/catalog/connections",{method:"POST",token,body});
+  assert.equal(saved.hasApiKey,true);
+  assert.ok(!JSON.stringify(saved).includes(body.apiKey));
+  let list=await request("/api/v1/catalog/connections",{token});
+  assert.ok(list.connections.some(c=>c.id===saved.id));
+  assert.ok(!JSON.stringify(list).includes(body.apiKey));
+  assert.equal((await request("/api/v1/catalog/inventory",{token})).total,5);
+  await request("/api/v1/catalog/connections/"+saved.id,{method:"PUT",token,body:{kind:"radarr",name:"Renamed fixture",url:fixtureBase+"/radarr"}});
+  await request("/api/v1/catalog/connections/"+saved.id,{method:"PUT",token,body:{kind:"radarr",name:"Wrong destination",url:fixtureBase+"/other"},expected:400});
+  if (statePath){
+    await writeFile(statePath,JSON.stringify({...state,connectionId:saved.id}),{mode:0o600});
+  } else {
+    assert.equal((await request("/api/v1/catalog/connections/"+saved.id,{method:"DELETE",token})).removed,true);
+    assert.equal((await request("/api/v1/catalog/inventory",{token})).total,3);
+  }
 } else {
-  await request("/api/v1/catalog/inventory",{token,expected:403});
+  assert.ok((await request("/api/v1/catalog/inventory",{token})).items);
 }
 const parts = token.split(".");
 const signature = parts[2];
@@ -69,4 +124,5 @@ await request("/api/auth/sign-out",{method:"POST"});
 assert.equal(await request("/api/auth/get-session"),null);
 await request("/api/auth/sign-in/email",{method:"POST",body:{email,password}});
 assert.equal((await request("/api/auth/get-session")).user.id,session.user.id);
-console.log("PASS: gateway, catalog, web, OpenAPI, sign-up, session, JWT verification, tamper rejection, inventory authorization, sign-out and sign-in");
+
+console.log("PASS: owner bootstrap, setup-token replay rejection, JWT, read-only inventory, connection management, access controls and sessions");

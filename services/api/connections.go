@@ -1,0 +1,134 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/flagon-io/cask/pkg/auth"
+	"github.com/flagon-io/cask/services/catalog/contract"
+)
+
+type ConnectionListInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+}
+type ConnectionWriteInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.ConnectionInput
+}
+type ConnectionUpdateInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	ID            string `path:"id" pattern:"^[a-z0-9][a-z0-9_-]{0,47}$"`
+	Body          contract.ConnectionInput
+}
+type ConnectionDeleteInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	ID            string `path:"id" pattern:"^[a-z0-9][a-z0-9_-]{0,47}$"`
+}
+type connectionOutput[T any] struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         T
+}
+
+func authorizeAdmin(ctx context.Context, cfg Config, verifier *auth.Verifier, authorization string) error {
+	principal, err := verifier.Verify(ctx, authorization)
+	if err != nil {
+		return huma.Error401Unauthorized("Valid bearer token required")
+	}
+	if !cfg.isAdmin(principal) {
+		return huma.Error403Forbidden("Cask administrator access required")
+	}
+	return nil
+}
+func requestCatalog[T any](ctx context.Context, client *http.Client, cfg Config, target *url.URL, method string, input any) (*connectionOutput[T], error) {
+	if cfg.InternalToken == "" {
+		return nil, huma.Error503ServiceUnavailable("Catalog service is not configured")
+	}
+	var body io.Reader
+	if input != nil {
+		b, err := json.Marshal(input)
+		if err != nil {
+			return nil, huma.Error400BadRequest("Invalid input")
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target.String(), body)
+	if err != nil {
+		return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
+	}
+	req.Header.Set("Authorization", "Bearer "+cfg.InternalToken)
+	if input != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
+	}
+	defer res.Body.Close()
+	const limit = 64 << 10
+	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	if err != nil || len(data) > limit {
+		return nil, huma.Error503ServiceUnavailable("Invalid catalog response")
+	}
+	if res.StatusCode != http.StatusOK {
+		// Errors from our catalog contract are sanitized and never include input values.
+		var detail struct {
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(data, &detail) != nil || detail.Message == "" {
+			detail.Message = "Catalog request failed"
+		}
+		switch res.StatusCode {
+		case 400:
+			return nil, huma.Error400BadRequest(detail.Message)
+		case 404:
+			return nil, huma.Error404NotFound(detail.Message)
+		default:
+			return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
+		}
+	}
+	var output T
+	if err := json.Unmarshal(data, &output); err != nil {
+		return nil, huma.Error503ServiceUnavailable("Invalid catalog response")
+	}
+	return &connectionOutput[T]{CacheControl: "no-store", Body: output}, nil
+}
+func registerConnections(hapi huma.API, cfg Config, catalog *url.URL, verifier *auth.Verifier, client *http.Client) {
+	op := func(id, method, path, summary string) huma.Operation {
+		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{"Connections"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 503}, MaxBodyBytes: 8192}
+	}
+	huma.Register(hapi, op("list-connections", "GET", "/api/v1/catalog/connections", "List configured read-only integrations"), func(ctx context.Context, i *ConnectionListInput) (*connectionOutput[contract.ConnectionList], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		return requestCatalog[contract.ConnectionList](ctx, client, cfg, catalog.JoinPath("v1", "connections"), "GET", nil)
+	})
+	huma.Register(hapi, op("add-connection", "POST", "/api/v1/catalog/connections", "Save a read-only integration"), func(ctx context.Context, i *ConnectionWriteInput) (*connectionOutput[contract.Connection], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		return requestCatalog[contract.Connection](ctx, client, cfg, catalog.JoinPath("v1", "connections"), "POST", i.Body)
+	})
+	huma.Register(hapi, op("update-connection", "PUT", "/api/v1/catalog/connections/{id}", "Update a saved integration"), func(ctx context.Context, i *ConnectionUpdateInput) (*connectionOutput[contract.Connection], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		return requestCatalog[contract.Connection](ctx, client, cfg, catalog.JoinPath("v1", "connections", i.ID), "PUT", i.Body)
+	})
+	huma.Register(hapi, op("remove-connection", "DELETE", "/api/v1/catalog/connections/{id}", "Remove an integration from Cask without changing the source"), func(ctx context.Context, i *ConnectionDeleteInput) (*connectionOutput[contract.ConnectionRemoval], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		return requestCatalog[contract.ConnectionRemoval](ctx, client, cfg, catalog.JoinPath("v1", "connections", i.ID), "DELETE", nil)
+	})
+	huma.Register(hapi, op("test-connection", "POST", "/api/v1/catalog/connections/test", "Test candidate integration credentials without saving or writing to the source"), func(ctx context.Context, i *ConnectionWriteInput) (*connectionOutput[contract.ConnectionTest], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		return requestCatalog[contract.ConnectionTest](ctx, client, cfg, catalog.JoinPath("v1", "connections", "test"), "POST", i.Body)
+	})
+}

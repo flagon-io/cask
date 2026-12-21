@@ -1,21 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Container version="2">
   <Name>cask</Name>
-  <Repository>cask:local</Repository>
-  <Registry>https://github.com/flagon-io/cask</Registry>
+  <Repository>ghcr.io/flagon-io/cask:edge</Repository>
+  <Registry>https://github.com/flagon-io/cask/pkgs/container/cask</Registry>
+  <Project>https://github.com/flagon-io/cask</Project>
+  <Support>https://github.com/flagon-io/cask/issues</Support>
   <Network>bridge</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
-  <Overview>Self-hosted media management platform. Development bootstrap; build cask:local before installing.</Overview>
+  <Overview>Self-hosted media management and read-only Radarr/Sonarr adoption. Edge preview; retrieve the initial setup code from the container console using cat /config/setup-token.</Overview>
   <Category>MediaApp:Other</Category>
-  <Config Name="WebUI" Target="8080" Default="8080" Mode="tcp" Description="Host HTTP port" Type="Port" Display="always" Required="true" Mask="false">8080</Config>
+  <Config Name="WebUI" Target="8080" Default="8788" Mode="tcp" Description="Host HTTP port" Type="Port" Display="always" Required="true" Mask="false">8788</Config>
   <Config Name="Configuration" Target="/config" Default="/mnt/user/appdata/cask" Mode="rw" Description="Persistent identity and application data" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/cask</Config>
-  <Config Name="Media and downloads" Target="/data" Default="/mnt/user/data" Mode="rw" Description="Unified media and downloads mount" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/data</Config>
+  <Config Name="Media and downloads" Target="/data" Default="/mnt/user/data" Mode="ro" Description="Unified media and downloads mount" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/data</Config>
   <Config Name="Public base URL" Target="CASK_BASE_URL" Default="" Mode="" Description="Set to the actual LAN or HTTPS URL users open (including port)" Type="Variable" Display="always" Required="true" Mask="false"></Config>
-  <Config Name="Allow signups" Target="CASK_ALLOW_SIGNUP" Default="true" Mode="" Description="Enable temporarily to create your account, then disable" Type="Variable" Display="always" Required="true" Mask="false">true</Config>
+  <Config Name="Allow signups" Target="CASK_ALLOW_SIGNUP" Default="false" Mode="" Description="Allow additional non-owner registrations; first-run owner setup always requires the setup code" Type="Variable" Display="always" Required="true" Mask="false">false</Config>
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Numeric UID" Type="Variable" Display="always" Required="true" Mask="false">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Numeric GID" Type="Variable" Display="always" Required="true" Mask="false">100</Config>
   <Config Name="UMASK" Target="UMASK" Default="002" Mode="" Description="File creation mask" Type="Variable" Display="advanced" Required="false" Mask="false">002</Config>
   <Config Name="Catalog viewers" Target="CASK_CATALOG_VIEWERS" Default="" Mode="" Description="Comma-separated authorized account IDs; * allows all signed-in accounts" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Administrator subjects" Target="CASK_ADMIN_SUBJECTS" Default="" Mode="" Description="Explicit existing account IDs for administrator recovery or delegation; no wildcard" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
 </Container>

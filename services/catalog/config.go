@@ -70,11 +70,14 @@ func (c Config) Validate() error {
 		if source.Kind != "radarr" && source.Kind != "sonarr" {
 			return fmt.Errorf("%s: unsupported kind", label)
 		}
+		if len(source.URL) > 2048 {
+			return fmt.Errorf("%s: invalid base URL", label)
+		}
 		u, err := url.Parse(source.URL)
 		if err != nil || u == nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery {
 			return fmt.Errorf("%s: invalid base URL", label)
 		}
-		if strings.TrimSpace(source.APIKey) == "" || len(source.APIKey) > 1024 || strings.ContainsAny(source.APIKey, "\r\n") {
+		if strings.TrimSpace(source.APIKey) == "" || len(source.APIKey) > 1024 || strings.ContainsAny(source.APIKey, "\r\n\x00") {
 			return fmt.Errorf("%s: invalid API key", label)
 		}
 	}

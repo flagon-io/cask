@@ -40,6 +40,7 @@ type Verifier struct {
 // Principal contains the authenticated identity, not authorization decisions.
 type Principal struct {
 	Subject string
+	Role    string
 }
 
 func NewVerifier(issuer, audience, jwksURL string) (*Verifier, error) {
@@ -66,7 +67,10 @@ func (v *Verifier) Verify(ctx context.Context, authorization string) (Principal,
 	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || len(parts[1]) > maxTokenBytes {
 		return Principal{}, errors.New("invalid bearer authorization")
 	}
-	claims := &jwt.RegisteredClaims{}
+	claims := &struct {
+		jwt.RegisteredClaims
+		Role string `json:"caskRole"`
+	}{}
 	token, err := jwt.ParseWithClaims(parts[1], claims, func(token *jwt.Token) (any, error) {
 		kid, ok := token.Header["kid"].(string)
 		if !ok || kid == "" || len(kid) > 256 {
@@ -79,7 +83,7 @@ func (v *Verifier) Verify(ctx context.Context, authorization string) (Principal,
 	if err != nil || !token.Valid || claims.Subject == "" {
 		return Principal{}, errors.New("invalid or expired bearer token")
 	}
-	return Principal{Subject: claims.Subject}, nil
+	return Principal{Subject: claims.Subject, Role: claims.Role}, nil
 }
 
 type jwk struct {

@@ -39,3 +39,29 @@ type Filter struct {
 	Offset int
 	Limit  int
 }
+
+// Connection is an operator's saved source. Credentials are write-only.
+type Connection struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Kind      string `json:"kind" enum:"radarr,sonarr"`
+	URL       string `json:"url"`
+	HasAPIKey bool   `json:"hasApiKey"`
+}
+type ConnectionList struct {
+	Connections []Connection `json:"connections"`
+}
+type ConnectionInput struct {
+	Name   string `json:"name"`
+	Kind   string `json:"kind" enum:"radarr,sonarr"`
+	URL    string `json:"url"`
+	APIKey string `json:"apiKey,omitempty" writeOnly:"true" doc:"Required for new connections; omit to retain the saved key"`
+}
+type ConnectionTest struct {
+	Connected bool   `json:"connected"`
+	Records   int    `json:"records"`
+	Message   string `json:"message,omitempty"`
+}
+type ConnectionRemoval struct {
+	Removed bool `json:"removed"`
+}

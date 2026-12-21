@@ -1,9 +1,11 @@
 import { betterAuth } from "better-auth";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { getMigrations } from "better-auth/db/migration";
 import { jwt } from "better-auth/plugins";
 import { DatabaseSync } from "node:sqlite";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, chmodSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 
 async function initializeAuth() {
   const dataDir = process.env.CASK_CONFIG_DIR ?? "./.cask";
@@ -12,28 +14,96 @@ async function initializeAuth() {
     throw new Error("BETTER_AUTH_SECRET must contain at least 32 characters");
   }
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  const database = new DatabaseSync(join(dataDir, "auth.sqlite"));
+  const dbPath=join(dataDir,"auth.sqlite");
+  const database = new DatabaseSync(dbPath);
+  chmodSync(dbPath,0o600);
   database.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;");
   const baseURL = process.env.CASK_BASE_URL ?? "http://localhost:8080";
+  const setupPath = join(dataDir, "setup-token");
+  const registrationAllowed = process.env.CASK_ALLOW_SIGNUP === "true";
+  function setupRequired() {
+    return !database.prepare('SELECT 1 FROM "user" LIMIT 1').get();
+  }
+  function validSetupToken(headers?: Headers) {
+    const supplied = headers?.get("x-cask-setup-token") ?? "";
+    if (supplied.length > 256) return false;
+    try {
+      const expected = readFileSync(setupPath, "utf8").trim();
+      const a = Buffer.from(supplied);
+      const b = Buffer.from(expected);
+      return b.length >= 32 && a.length === b.length && timingSafeEqual(a, b);
+    } catch {
+      return false;
+    }
+  }
   const auth = betterAuth({
     database,
     secret,
     baseURL,
-    emailAndPassword: {
-      enabled: true,
-      disableSignUp: process.env.CASK_ALLOW_SIGNUP !== "true",
+    emailAndPassword: { enabled: true },
+    user: {
+      additionalFields: {
+        caskRole: { type: "string", required: false, defaultValue: "member", input: false, returned: false },
+      },
+    },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/sign-up/email") return;
+        if (setupRequired()) {
+          if (!validSetupToken(ctx.headers)) throw new APIError("FORBIDDEN", { message: "A valid setup code is required." });
+        } else if (!registrationAllowed || ctx.headers?.has("x-cask-setup-token")) {
+          throw new APIError("FORBIDDEN", { message: "Account registration is disabled or setup has already completed." });
+        }
+      }),
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          // This second check is made at creation time, not just at HTTP entry.
+          // The unique partial index below is the final concurrency guard.
+          before: async (user, ctx) => {
+            if (setupRequired()) {
+              if (!validSetupToken(ctx?.headers)) throw new APIError("FORBIDDEN", { message: "A valid setup code is required." });
+              return { data: { ...user, caskRole: "owner" } };
+            }
+            if (!registrationAllowed || ctx?.headers?.has("x-cask-setup-token")) throw new APIError("FORBIDDEN", { message: "Account registration is disabled or setup has already completed." });
+            return { data: { ...user, caskRole: "member" } };
+          },
+          after: async (user) => {
+            if (user.caskRole === "owner") {
+              try { unlinkSync(setupPath); } catch { /* The used token cannot create another owner. */ }
+            }
+          },
+        },
+      },
     },
     plugins: [jwt({
       jwks: { keyPairConfig: { alg: "EdDSA", crv: "Ed25519" } },
-      jwt: { issuer: baseURL, audience: "cask-api", expirationTime: "5m", definePayload: () => ({}) },
+      jwt: {
+        issuer: baseURL, audience: "cask-api", expirationTime: "5m",
+        definePayload: ({ user }) => {
+          const row = database.prepare('SELECT "caskRole" FROM "user" WHERE "id" = ?').get(user.id);
+          return { caskRole: row?.caskRole === "owner" ? "owner" : "member" };
+        },
+      },
     })],
   });
   const migration = await getMigrations(auth.options);
   await migration.runMigrations();
-  return auth;
+  database.exec('CREATE UNIQUE INDEX IF NOT EXISTS cask_single_owner ON "user" ("caskRole") WHERE "caskRole" = \'owner\'');
+  // Existing databases are intentionally not silently promoted. Operators can
+  // explicitly delegate administration to their existing subject ID.
+  if (setupRequired()) {
+    try {
+      writeFileSync(setupPath, randomBytes(32).toString("base64url"), { mode: 0o600, flag: "wx" });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+  }
+  return { auth, setupStatus: () => ({ setupRequired: setupRequired(), registrationAllowed }) };
 }
 
 let instance: ReturnType<typeof initializeAuth> | undefined;
-export function getAuth() {
-  return instance ??= initializeAuth();
-}
+function getContext() { return instance ??= initializeAuth(); }
+export async function getAuth() { return (await getContext()).auth; }
+export async function getSetupStatus() { return (await getContext()).setupStatus(); }

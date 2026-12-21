@@ -28,6 +28,7 @@ type Config struct {
 	JWKSURL        string
 	InternalToken  string
 	CatalogViewers string
+	AdminSubjects  string
 }
 
 func ConfigFromEnv() Config {
@@ -38,6 +39,7 @@ func ConfigFromEnv() Config {
 		Issuer:         config.Env("CASK_BASE_URL", "http://localhost:8080"),
 		JWKSURL:        config.Env("CASK_JWKS_URL", web+"/api/auth/jwks"),
 		CatalogViewers: config.Env("CASK_CATALOG_VIEWERS", ""),
+		AdminSubjects:  config.Env("CASK_ADMIN_SUBJECTS", ""),
 	}
 }
 
@@ -58,7 +60,9 @@ type IdentityInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 }
 type IdentityBody struct {
-	Subject string `json:"subject" doc:"Authenticated Better Auth user ID"`
+	Subject       string `json:"subject" doc:"Authenticated Better Auth user ID"`
+	Admin         bool   `json:"admin" doc:"Can manage Cask integration configuration"`
+	CatalogAccess bool   `json:"catalogAccess"`
 }
 type IdentityOutput struct{ Body IdentityBody }
 
@@ -82,6 +86,22 @@ func canViewCatalog(subject, allowed string) bool {
 		}
 	}
 	return false
+}
+
+func (cfg Config) isAdmin(principal auth.Principal) bool {
+	if principal.Role == "owner" {
+		return true
+	}
+	// Explicit subjects only: never allow an administration wildcard.
+	for _, subject := range strings.Split(cfg.AdminSubjects, ",") {
+		if subject = strings.TrimSpace(subject); subject != "" && subject != "*" && subject == principal.Subject {
+			return true
+		}
+	}
+	return false
+}
+func (cfg Config) canView(principal auth.Principal) bool {
+	return cfg.isAdmin(principal) || canViewCatalog(principal.Subject, cfg.CatalogViewers)
 }
 
 func validURL(raw, label string) (*url.URL, error) {
@@ -159,7 +179,7 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 		if err != nil {
 			return nil, huma.Error401Unauthorized("Valid bearer token required")
 		}
-		return &IdentityOutput{Body: IdentityBody{Subject: principal.Subject}}, nil
+		return &IdentityOutput{Body: IdentityBody{Subject: principal.Subject, Admin: cfg.isAdmin(principal), CatalogAccess: cfg.canView(principal)}}, nil
 	})
 
 	inventoryClient := &http.Client{
@@ -177,7 +197,7 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 		if err != nil {
 			return nil, huma.Error401Unauthorized("Valid bearer token required")
 		}
-		if !canViewCatalog(principal.Subject, cfg.CatalogViewers) {
+		if !cfg.canView(principal) {
 			return nil, huma.Error403Forbidden("Catalog access is not enabled for this account")
 		}
 		if cfg.InternalToken == "" {
@@ -214,6 +234,8 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 		}
 		return &InventoryOutput{CacheControl: "no-store", Body: body}, nil
 	})
+
+	registerConnections(hapi, cfg, catalog, verifier, inventoryClient)
 
 	// The public API namespace never falls through to Next.js.
 	mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })

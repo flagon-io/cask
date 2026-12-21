@@ -17,11 +17,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	cfg, err := catalog.LoadConfig(config.Env("CASK_INTEGRATIONS_FILE", filepath.Join(config.Env("CASK_CONFIG_DIR", "./config"), "integrations", "sources.json")))
-	if err != nil {
-		log.Fatal(err)
-	}
-	library, err := catalog.New(cfg)
+	library, err := catalog.Open(config.Env("CASK_INTEGRATIONS_FILE", filepath.Join(config.Env("CASK_CONFIG_DIR", "./config"), "integrations", "sources.json")))
 	if err != nil {
 		log.Fatal(err)
 	}

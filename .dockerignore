@@ -12,3 +12,5 @@ bin
 .env.*
 **/*.sqlite*
 **/auth-secret
+
+**/setup-token

@@ -5,6 +5,7 @@ import type { FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
 import { apiClient, authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
+import Connections from "./connections";
 
 type Inventory = components["schemas"]["Inventory"];
 type MediaKind = "movie" | "series" | "";
@@ -21,6 +22,16 @@ function Library({ subject, email }: { subject: string; email: string }) {
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [admin, setAdmin] = useState(false);
+  const [view, setView] = useState<"library" | "connections">("library");
+  useEffect(() => {
+    let active = true;
+    authenticatedApiClient().then(client => client.GET("/api/v1/me", {cache:"no-store"}))
+      .then(({data}) => { if (active) setAdmin(data?.admin === true); })
+      .catch(() => { if (active) setAdmin(false); });
+    return () => { active = false; };
+  }, []);
+
 
   useEffect(() => {
     const controller = new AbortController();
@@ -59,14 +70,15 @@ function Library({ subject, email }: { subject: string; email: string }) {
     <div className="workspace">
       <aside className="sidebar">
         <div className="brand"><span className="brand-symbol" aria-hidden="true">C</span>Cask</div>
-        <span className="nav-item current" aria-current="page">Library</span>
-        <a className="nav-item" href="/api/v1/docs" target="_blank" rel="noreferrer">API reference ↗</a>
+        <button className={`nav-item ${view === "library" ? "current" : ""}`} aria-current={view === "library" ? "page" : undefined} onClick={() => setView("library")}>Library</button>
+        {admin && <button className={`nav-item ${view === "connections" ? "current" : ""}`} aria-current={view === "connections" ? "page" : undefined} onClick={() => setView("connections")}>Connections</button>}
+        <a className="nav-item" href="/api/v1/docs" target="_blank" rel="noreferrer">API reference</a>
         <div className="sidebar-account">
-          <p className="muted">Signed in as</p><p className="account-email">{email}</p>
+          <p className="muted">Signed in as</p><p className="account-email" title={email}>{email}</p>
           <button className="secondary" onClick={() => void authClient.signOut()}>Sign out</button>
         </div>
       </aside>
-      <main className="library">
+      {view === "connections" && admin ? <Connections onChanged={reload} /> : <main className="library">
         <div className="heading-row">
           <div><h1>Library</h1><p className="muted">Observe your existing media stack. Cask does not modify connected libraries.</p></div>
           <button className="secondary" onClick={reload} disabled={loading}>{loading ? "Checking…" : "Check inventory"}</button>
@@ -92,11 +104,11 @@ function Library({ subject, email }: { subject: string; email: string }) {
             <section className="source-section">
               <div className="section-title"><h2>Connections</h2><span className="muted">Read-only</span></div>
               {sources.length === 0 ? (
-                <div className="surface access"><h3>No sources configured</h3><p className="muted">Add Radarr or Sonarr connections to <code>/config/integrations/sources.json</code> and restart the catalog. See the <a href="https://github.com/flagon-io/cask#observe-your-existing-stack" target="_blank" rel="noreferrer">setup guide</a>.</p></div>
+                <div className="surface access"><h3>No sources configured</h3><p className="muted">{admin ? "Add your first Radarr or Sonarr connection to start observing your library." : "Ask a Cask administrator to configure a media source."}</p>{admin && <button onClick={() => setView("connections")}>Manage connections</button>}</div>
               ) : <div className="sources">{sources.map(source => (
                 <article className="surface source" key={source.id}>
                   <div className="source-heading"><div className="source-icon" aria-hidden="true">{source.kind === "radarr" ? "R" : "S"}</div><div><h3>{source.name}</h3><small>{source.kind === "radarr" ? "Radarr · Movies" : "Sonarr · Series"}</small></div></div>
-                  <div className="source-details"><span className={`pill ${source.status === "connected" ? "good" : "warn"}`}>{source.status === "connected" ? "Connected" : "Unavailable"}</span><span>{source.status === "connected" ? `${source.records.toLocaleString()} records` : source.message}</span></div>
+                  <div className="source-details"><span className={`pill ${source.status === "connected" ? "good" : "warn"}`}>{source.status === "connected" ? "Connected" : "Unavailable"}</span><span>{source.status === "connected" ? `${source.records.toLocaleString()} ${source.records === 1 ? "record" : "records"}` : source.message}</span></div>
                 </article>
               ))}</div>}
             </section>
@@ -116,9 +128,9 @@ function Library({ subject, email }: { subject: string; email: string }) {
                 <tbody>{items.map(item => (
                   <tr key={item.id}>
                     <td><strong>{item.title}</strong><small>{item.kind === "movie" ? "Movie" : "Series"}{item.year ? ` · ${item.year}` : ""}{item.tmdbId ? ` · TMDB ${item.tmdbId}` : item.tvdbId ? ` · TVDB ${item.tvdbId}` : ""}</small></td>
-                    <td>{sourceNames.get(item.sourceId) ?? item.sourceId}</td>
-                    <td><span className={`pill ${item.monitored ? "good" : ""}`}>{item.monitored ? "Monitored" : "Unmonitored"}</span></td>
-                    <td><span className={`pill ${item.fileState === "has_files" ? "good" : item.fileState === "no_files" ? "warn" : ""}`}>{item.fileState === "has_files" ? (item.kind === "series" ? `${item.fileCount ?? 0} episodes` : "Has file") : item.fileState === "no_files" ? "No files" : "Unknown"}</span></td>
+                    <td data-label="Source">{sourceNames.get(item.sourceId) ?? item.sourceId}</td>
+                    <td data-label="Monitoring"><span className={`pill ${item.monitored ? "good" : ""}`}>{item.monitored ? "Monitored" : "Unmonitored"}</span></td>
+                    <td data-label="Files"><span className={`pill ${item.fileState === "has_files" ? "good" : item.fileState === "no_files" ? "warn" : ""}`}>{item.fileState === "has_files" ? (item.kind === "series" ? `${item.fileCount ?? 0} episodes` : "Has file") : item.fileState === "no_files" ? "No files" : "Unknown"}</span></td>
                   </tr>
                 ))}</tbody>
               </table></div> : <div className="empty"><strong>{sources.length === 0 ? "No connected inventory" : connected.length === 0 ? "Sources are unavailable" : "No matching records"}</strong><p className="muted">{sources.length === 0 ? "Configure a source to start observing your library." : connected.length === 0 ? "Resolve connection errors and check inventory again." : "Try a different title or media type."}</p></div>}
@@ -127,7 +139,7 @@ function Library({ subject, email }: { subject: string; email: string }) {
             <p className="footnote">Records retain source identity; the same title across sources may appear more than once. File counts are reported by the source, not verified on disk.</p>
           </>
         ) : null}
-      </main>
+      </main>}
     </div>
   );
 }
@@ -138,6 +150,23 @@ export default function Home() {
   const [signUp, setSignUp] = useState(false);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
+  const [setup, setSetup] = useState<{setupRequired:boolean; registrationAllowed:boolean}>();
+  const [setupError,setSetupError] = useState(false);
+  const [setupRevision,setSetupRevision] = useState(0);
+  const initialSetup = setup?.setupRequired === true;
+  const creating = initialSetup || signUp;
+  useEffect(() => {
+    if(session) return;
+    const controller = new AbortController();
+    setSetup(undefined);
+    setSetupError(false);
+    fetch("/api/auth/cask/setup", {cache:"no-store",signal:controller.signal})
+      .then(async response => { if(!response.ok) throw new Error("Setup status unavailable"); return await response.json() as {setupRequired:boolean; registrationAllowed:boolean}; })
+      .then(data => {if (!controller.signal.aborted) {setSetup(data);setSignUp(false);}})
+      .catch(() => {if(!controller.signal.aborted) setSetupError(true);});
+    return () => controller.abort();
+  }, [session?.user.id,setupRevision]);
+
 
   useEffect(() => {
     apiClient.GET("/healthz", { cache: "no-store" })
@@ -153,8 +182,8 @@ export default function Home() {
     try {
       const email = String(data.get("email"));
       const password = String(data.get("password"));
-      const result = signUp
-        ? await authClient.signUp.email({ email, password, name: String(data.get("name")) })
+      const result = creating
+        ? await authClient.signUp.email({ email, password, name: String(data.get("name")) }, initialSetup ? { headers: {"x-cask-setup-token": String(data.get("setupCode")).trim()} } : undefined)
         : await authClient.signIn.email({ email, password });
       if (result.error) setMessage(result.error.message ?? "Authentication failed.");
     } catch {
@@ -170,20 +199,22 @@ export default function Home() {
       <div className="login-layout">
         <div className="intro"><h1>Your media,<br />on your terms.</h1><p className="muted">A single place to understand your media library and take control of your existing stack.</p></div>
         <section className="surface login-panel">
-          {isPending ? <p role="status">Loading session…</p> : (
+          {isPending || (!setup && !setupError) ? <p role="status">Checking setup…</p> : setupError ? <><p role="alert">Unable to check the setup status.</p><button onClick={() => setSetupRevision(v => v+1)}>Retry</button></> : (
             <form onSubmit={submit}>
-              <h2>{signUp ? "Create an account" : "Sign in"}</h2>
-              {signUp && <label>Name<input name="name" autoComplete="name" required /></label>}
+              <h2>{initialSetup ? "Set up Cask" : signUp ? "Create an account" : "Sign in"}</h2>
+              {initialSetup && <div className="setup-help"><p>Create your owner account. Retrieve the one-time setup code from your server’s Cask container console:</p><code>cat /config/setup-token</code></div>}
+              {creating && <label>Name<input name="name" autoComplete="name" required /></label>}
               <label>Email<input name="email" type="email" autoComplete="email" required /></label>
-              <label>Password<input name="password" type="password" autoComplete={signUp ? "new-password" : "current-password"} required minLength={8} /></label>
+              <label>Password<input name="password" type="password" autoComplete={creating ? "new-password" : "current-password"} required minLength={8} /></label>
+              {initialSetup && <label>Setup code<input name="setupCode" type="password" autoComplete="off" required /></label>}
               {message && <p role="alert" className="error">{message}</p>}
-              <button className="full" disabled={pending}>{pending ? "Please wait…" : signUp ? "Create account" : "Sign in"}</button>
-              <button type="button" className="secondary full" onClick={() => { setSignUp(!signUp); setMessage(""); }}>{signUp ? "Back to sign in" : "Create account"}</button>
+              <button className="full" disabled={pending}>{pending ? "Please wait…" : initialSetup ? "Create owner account" : signUp ? "Create account" : "Sign in"}</button>
+              {!initialSetup && setup?.registrationAllowed && <button type="button" className="secondary full" onClick={() => { setSignUp(!signUp); setMessage(""); }}>{signUp ? "Back to sign in" : "Create account"}</button>}
             </form>
           )}
         </section>
       </div>
-      <footer>Open source by Flagon, Inc. · <a href="https://github.com/flagon-io/cask" target="_blank" rel="noreferrer">GitHub ↗</a></footer>
+      <footer>Open source by Flagon, Inc. · <a href="https://github.com/flagon-io/cask" target="_blank" rel="noreferrer">GitHub</a></footer>
     </main>
   );
 }

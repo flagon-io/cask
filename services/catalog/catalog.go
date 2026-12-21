@@ -23,6 +23,8 @@ type snapshot struct {
 }
 type Service struct {
 	config     Config
+	configPath string
+	generation uint64
 	client     *http.Client
 	mu         sync.Mutex
 	cache      snapshot
@@ -49,7 +51,7 @@ func (s *Service) inventory(ctx context.Context) (snapshot, error) {
 		}
 		if s.refreshing == nil {
 			s.refreshing = make(chan struct{})
-			go s.refresh()
+			go s.refresh(s.config, s.generation)
 		}
 		ready := s.refreshing
 		s.mu.Unlock()
@@ -61,16 +63,16 @@ func (s *Service) inventory(ctx context.Context) (snapshot, error) {
 	}
 }
 
-func (s *Service) refresh() {
+func (s *Service) refresh(cfg Config, generation uint64) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	type result struct {
 		source contract.Source
 		items  []contract.Item
 	}
-	results := make([]result, len(s.config.Sources))
+	results := make([]result, len(cfg.Sources))
 	var wg sync.WaitGroup
-	for i, source := range s.config.Sources {
+	for i, source := range cfg.Sources {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -97,7 +99,9 @@ func (s *Service) refresh() {
 		return a < b
 	})
 	s.mu.Lock()
-	s.cache = fresh
+	if s.generation == generation {
+		s.cache = fresh
+	}
 	close(s.refreshing)
 	s.refreshing = nil
 	s.mu.Unlock()
@@ -170,5 +174,6 @@ func (s *Service) Handler(token string) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(page)
 	})))
+	s.registerConnections(mux, token)
 	return mux
 }

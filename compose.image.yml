@@ -1,0 +1,20 @@
+# Install the published edge image without cloning or building the source tree.
+services:
+  cask:
+    image: ghcr.io/flagon-io/cask:edge
+    container_name: cask
+    restart: unless-stopped
+    ports:
+      - "${CASK_BIND_ADDRESS:-127.0.0.1}:${CASK_PORT:-8080}:8080"
+    environment:
+      CASK_BASE_URL: "${CASK_BASE_URL:-http://localhost:8080}"
+      CASK_ALLOW_SIGNUP: "${CASK_ALLOW_SIGNUP:-false}"
+      CASK_CATALOG_VIEWERS: "${CASK_CATALOG_VIEWERS:-}"
+      CASK_ADMIN_SUBJECTS: "${CASK_ADMIN_SUBJECTS:-}"
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      UMASK: "${UMASK:-002}"
+      TZ: "${TZ:-UTC}"
+    volumes:
+      - "${CASK_CONFIG_PATH:-./config}:/config"
+      - "${CASK_DATA_PATH:-./data}:/data:ro"

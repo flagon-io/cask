@@ -7,7 +7,9 @@ mkdir -p /config /data
 if [ "$(id -u)" -eq 0 ]; then
   case "${CASK_MODE:-all}" in
     all|web) chown "$PUID:$PGID" /config ;;
-    catalog) if [ "${CASK_INTERNAL_TOKEN_FILE:-}" = "/internal/token" ]; then chown "$PUID:$PGID" /internal; fi ;;
+    catalog)
+      if [ "${CASK_INTERNAL_TOKEN_FILE:-}" = "/internal/token" ]; then chown "$PUID:$PGID" /internal; fi
+      if [ "${CASK_INTEGRATIONS_FILE:-}" = "/integrations/sources.json" ]; then chown "$PUID:$PGID" /integrations; fi ;;
   esac
   exec gosu "$PUID:$PGID" node /opt/cask/supervisor.mjs
 fi
