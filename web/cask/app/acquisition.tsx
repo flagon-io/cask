@@ -67,7 +67,7 @@ function Editor({existing,adapters,onSaved,onCancel}: {existing?:Connection;adap
       {mode==="username_password"&&<label className="span-two">Username<input value={body.username??""} required maxLength={256} autoComplete="off" onChange={e=>setBody({...body,username:e.target.value})}/></label>}
       {mode!=="none"&&<label className="span-two">{mode==="api_key"?"API key":"Password"}<input type="password" autoComplete="new-password" value={body.secret??""} required={!retain} maxLength={4096} placeholder={retain?"Stored · leave blank to retain":""} onChange={e=>setBody({...body,secret:e.target.value})}/></label>}
       {mode==="none"&&existing?.has_secret&&<p className="notice span-two">Saving will remove the stored credential.</p>}
-      <label className="check-label span-two"><input type="checkbox" checked={body.is_enabled} onChange={e=>setBody({...body,is_enabled:e.target.checked})}/> Include in searches or transfer observation</label>
+      <label className="check-label span-two"><input type="checkbox" checked={body.is_enabled} onChange={e=>setBody({...body,is_enabled:e.target.checked})}/> {adapter.capabilities.includes("submit_magnet")?"Enable queue monitoring and manual movie submissions":"Include in searches or transfer observation"}</label>
     </div>
     {credentialsChanged&&mode!=="none"&&<p className="notice">Changing an endpoint or authentication identity requires a replacement credential.</p>}
     {error&&<p className="notice error" role="alert">{error}</p>}

@@ -1,0 +1,120 @@
+package discovery
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/flagon-io/cask/pkg/ident"
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+func TestDownloadPathMapping(t *testing.T) {
+	for _, v := range []struct{ dir, file, want string }{
+		{"/done", "Film.mkv", "Film.mkv"},
+		{"/done/sub", "Film/Film.mkv", "sub/Film/Film.mkv"},
+		{"/done-next", "Film.mkv", ""},
+		{"/done", "/etc/secret.mkv", ""},
+		{"/done", "dir/../film.mkv", ""},
+		{"/done", "../film.mkv", ""},
+		{"/done", "dir\\file.mkv", ""},
+	} {
+		got, ok := relativeDownload("/done", acquisition.TransferFile{Directory: v.dir, Path: v.file})
+		if ok != (v.want != "") || got != v.want {
+			t.Fatalf("unexpected mapping %q %q => %q", v.dir, v.file, got)
+		}
+	}
+}
+
+func TestImportAfterRestart(t *testing.T) {
+	src, dst := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "video.mkv"), []byte("test"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	statePath := filepath.Join(t.TempDir(), "state.json")
+	var polls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var lookup acquisition.TransferLookup
+		if r.URL.Path != "/v1/movie/completion" || r.Header.Get("Authorization") != "Bearer internal" || json.NewDecoder(r.Body).Decode(&lookup) != nil || lookup.ClientRevision != 2 || lookup.Hash != strings.Repeat("b", 40) {
+			t.Error("bad lookup")
+			w.WriteHeader(400)
+			return
+		}
+		if polls.Add(1) == 1 {
+			_, _ = w.Write([]byte(`{"status":"waiting"}`))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(acquisition.TransferFile{Status: "ready", Directory: "/done", Path: "video.mkv", Size: 4})
+	}))
+	defer srv.Close()
+	open := func() *Service {
+		s, err := Open(statePath, DefaultTMDBURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.ConnectCatalog(srv.URL, "internal") != nil || s.ConnectAcquisition(srv.URL) != nil {
+			t.Fatal("connect")
+		}
+		return s
+	}
+	s := open()
+	id := strings.Repeat("a", 32)
+	r := contract.Request{ID: id, Status: "approved", Media: contract.Media{Kind: "movie", Title: "Test", TMDBID: 9, Year: "2026"}}
+	s.state.Requests = []contract.Request{r}
+	clientID, _ := ident.NewV7()
+	j, _ := newJob(contract.FulfillmentRoute{Kind: "movie"})
+	j.Selection = &acquisition.MovieSelection{Quality: "1080p", ClientID: clientID, ClientRevision: 2, ReleaseID: strings.Repeat("1", 64)}
+	j.Hash = strings.Repeat("b", 40)
+	j.Display.Native = true
+	updateJob(&j, "submitted", "submitted")
+	putJob(&s.state, id, j)
+	action := contract.ImportAction{Revision: j.Display.Revision, ImportConfig: contract.ImportConfig{Mode: "copy"}}
+	if _, err := s.queueImport(id, action); err == nil {
+		t.Fatal("disabled")
+	}
+	if s.ConfigureImports("/done", src, dst) != nil {
+		t.Fatal("setup")
+	}
+	for range 2 {
+		item, err := s.queueImport(id, action)
+		if err != nil || item.Fulfillment.Revision != action.Revision+1 {
+			t.Fatal("idempotency")
+		}
+	}
+	if ok, err := s.importOne(t.Context()); !ok || err != nil || s.state.Jobs[id].Display.Status != "waiting" {
+		t.Fatal("incomplete file")
+	}
+	if ok, _ := s.importOne(t.Context()); ok {
+		t.Fatal("expected backoff")
+	}
+	s = open()
+	if s.ConfigureImports("/done", src, dst) != nil {
+		t.Fatal("setup")
+	}
+	j = s.state.Jobs[id]
+	j.NextAttempt = time.Time{}
+	putJob(&s.state, id, j)
+	if ok, err := s.importOne(t.Context()); !ok || err != nil || s.state.Jobs[id].Display.Status != "imported" {
+		t.Fatal("import failed")
+	}
+	if ok, _ := open().importOne(t.Context()); ok || polls.Load() != 2 {
+		t.Fatal("replayed import")
+	}
+	j = s.state.Jobs[id]
+	updateJob(&j, "importing", "interrupted write")
+	putJob(&s.state, id, j)
+	if err := s.commit(s.state); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	if ok, err := s.importOne(t.Context()); !ok || err != nil || s.state.Jobs[id].Display.Status != "import_failed" || polls.Load() != 2 {
+		t.Fatal("interrupted write was replayed")
+	}
+}

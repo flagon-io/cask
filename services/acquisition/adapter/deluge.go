@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"path"
 	"sort"
 	"strings"
+
+	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
 type delugeAdapter struct{ baseAdapter }
@@ -127,4 +130,55 @@ func (s *delugeAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, 
 		}
 	}
 	return items, len(records) > maxTransfers, nil
+}
+
+type CompletedFileReader interface {
+	CompletedFile(context.Context, Connection, string) contract.TransferFile
+}
+
+func (s *delugeAdapter) CompletedFile(ctx context.Context, c Connection, hash string) contract.TransferFile {
+	unknown := contract.TransferFile{Status: "unavailable"}
+	if hash == "" || MagnetHash("magnet:?xt=urn:btih:"+hash) != hash {
+		return unknown
+	}
+	call, err := s.session(ctx, c)
+	if err != nil {
+		return unknown
+	}
+	var info struct {
+		Finished  *bool   `json:"is_finished"`
+		Progress  float64 `json:"progress"`
+		Directory string  `json:"save_path"`
+		State     string  `json:"state"`
+		Files     []struct {
+			Path  string `json:"path"`
+			Size  int64  `json:"size"`
+			Index int    `json:"index"`
+		} `json:"files"`
+		FileProgress []float64 `json:"file_progress"`
+	}
+	keys := []string{"is_finished", "progress", "save_path", "state", "files", "file_progress"}
+	if call("core.get_torrent_status", []any{hash, keys}, &info) != nil || info.Finished == nil || info.State == "" {
+		return unknown
+	}
+	if info.State == "Error" {
+		return contract.TransferFile{Status: "failed"}
+	}
+	if !*info.Finished || info.Progress != 100 || (info.State != "Seeding" && info.State != "Paused") {
+		return contract.TransferFile{Status: "waiting"}
+	}
+	var selected contract.TransferFile
+	for _, file := range info.Files {
+		switch strings.ToLower(path.Ext(file.Path)) {
+		case ".mkv", ".mp4", ".m4v", ".webm":
+			if selected.Path != "" || file.Size <= 0 || file.Index < 0 || file.Index >= len(info.FileProgress) || info.FileProgress[file.Index] != 1 {
+				return contract.TransferFile{Status: "ambiguous"}
+			}
+			selected = contract.TransferFile{Status: "ready", Directory: info.Directory, Path: file.Path, Size: file.Size}
+		}
+	}
+	if selected.Path == "" {
+		return contract.TransferFile{Status: "ambiguous"}
+	}
+	return selected
 }

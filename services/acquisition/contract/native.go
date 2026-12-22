@@ -44,3 +44,17 @@ type MovieResult struct {
 	Message string `json:"message"`
 	Hash    string `json:"hash,omitempty"`
 }
+
+// TransferLookup and TransferFile are private service messages. Never expose
+// hashes or download paths in browser responses or job status.
+type TransferLookup struct {
+	ClientID       string `json:"client_id"`
+	ClientRevision int    `json:"client_revision"`
+	Hash           string `json:"hash"`
+}
+type TransferFile struct {
+	Status    string `json:"status"`
+	Directory string `json:"directory,omitempty"`
+	Path      string `json:"path,omitempty"`
+	Size      int64  `json:"size,omitempty"`
+}

@@ -123,6 +123,14 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 	return target.SubmitMagnet(ctx, c.driverConnection(), hash)
 }
 func (s *Service) registerNative(mux *http.ServeMux, token string) {
+	mux.Handle("POST /v1/movie/completion", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in contract.TransferLookup
+		if err := decode(w, r, &in); err != nil {
+			respond(w, nil, err)
+			return
+		}
+		respond(w, s.transferFile(r.Context(), in), nil)
+	})))
 	for _, action := range []string{"preview", "submit"} {
 		mux.Handle("POST /v1/movie/"+action, auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var in contract.MovieDispatch
@@ -138,4 +146,16 @@ func (s *Service) registerNative(mux *http.ServeMux, token string) {
 			respond(w, opts, nil)
 		})))
 	}
+}
+
+func (s *Service) transferFile(ctx context.Context, in contract.TransferLookup) contract.TransferFile {
+	c, ok := s.connection(in.ClientID)
+	driver, _, _ := s.registry.Get(c.Kind)
+	reader, canRead := driver.(adapter.CompletedFileReader)
+	if !ok || !c.Enabled || c.Revision != in.ClientRevision || !canRead {
+		return contract.TransferFile{Status: "changed"}
+	}
+	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
+	defer cancel()
+	return reader.CompletedFile(ctx, c.driverConnection(), in.Hash)
 }

@@ -1,0 +1,58 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { authenticatedApiClient } from "@/lib/api-client";
+import type { components } from "@/lib/generated/api";
+
+type Request = components["schemas"]["Request"];
+type Mode = components["schemas"]["ImportConfig"]["mode"];
+
+export function MovieImport({ item, onQueued }: { item: Request; onQueued: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [mode, setMode] = useState<Mode>("copy");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => { setError(""); }, [item.fulfillment?.revision]);
+
+  async function submit() {
+    if (busy || !item.fulfillment) return;
+    setBusy(true);
+    setError("");
+    try {
+      const api = await authenticatedApiClient();
+      const {data, error} = await api.PUT("/api/v1/requests/{id}/import", {
+        params: {path: {id: item.id}, header: {"If-Match": `"rev-${item.fulfillment.revision}"`}},
+        body: {mode},
+      });
+      if (data) {
+        dialog.current?.close();
+        onQueued();
+      } else setError(error?.detail ?? "Could not queue the import.");
+    } catch {
+      setError("Refresh Requests to check whether the import was queued.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <>
+    <button onClick={() => dialog.current?.showModal()}>{item.fulfillment?.status === "import_failed" ? "Retry import" : "Import movie"}</button>
+    <dialog ref={dialog} aria-label="Import movie" className="title-dialog release-picker" onCancel={e => {if (busy) e.preventDefault();}}>
+      <small className="muted">Import movie</small>
+      <h2>{item.media.title} <span className="muted">{item.media.year}</span></h2>
+      <p>Once Deluge finishes, Cask will save a new file in your Movies folder and leave the original available for seeding.</p>
+      <label>Video format
+        <select value={mode} disabled={busy} onChange={e => setMode(e.target.value as Mode)}>
+          <option value="copy">Keep original quality</option>
+          <option value="transcode">Convert to H.264 and AAC (MKV)</option>
+        </select>
+      </label>
+      {mode === "transcode" && <p className="notice">CPU conversion can take hours. It keeps one video and audio tracks. Subtitles, extra video and HDR fidelity are not preserved.</p>}
+      {error && <p className="notice error" role="alert">{error}</p>}
+      <div className="actions">
+        <button className="secondary" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button>
+        <button disabled={busy} onClick={submit}>{busy ? "Queuing…" : "Queue import"}</button>
+      </div>
+    </dialog>
+  </>;
+}

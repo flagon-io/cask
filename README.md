@@ -194,3 +194,21 @@ Search exposes metadata and opaque observation IDs, not download URLs. Transfer 
 Cask checks fresh library and manager identities, searches again for the exact selection and checks the Deluge session for duplicates. Unavailable libraries block submission. An ambiguous submission requires a manual check in Deluge and is never automatically replayed. Only v1 magnet hashes are forwarded. Deluge needs DHT enabled and a public swarm. Tracker-only releases, torrent files, TV packs, NZB submission and unattended selection are unsupported here. The release match uses title, year and resolution, so review it before sending.
 
 TMDB is optional for startup. Cask intentionally does not bundle a shared application credential. Follow the supplied steps in Setup or Discover to obtain and verify your own TMDB Read Access Token; it persists across upgrades. Alternatively provide `CASK_TMDB_READ_TOKEN` through Unraid or Compose (for example via a local, gitignored `.env`). When supplied, the deployment credential takes precedence and cannot be edited in the browser. Removing the environment variable restores any saved credential. Docker administrators can inspect environment variables; protect access to the host. Never commit an API credential. An environment-supplied token is not verified until the first metadata request.
+
+### Optional movie imports and transcoding
+
+Imports are disabled by default. To try them with Compose, point two dedicated host directories at the same completed files that Deluge sees and a separate, writable library. For example, add these values to your local `.env` and run `docker compose up -d --build` again.
+
+```dotenv
+CASK_DOWNLOAD_PATH=/mnt/user/data/downloads
+CASK_DELUGE_DOWNLOAD_ROOT=/downloads
+CASK_LIBRARY_PATH=/mnt/user/data/cask-library
+```
+
+In Unraid, the corresponding advanced settings are **Completed downloads**, **Deluge download root** and **Cask library**. The second value is the path *inside Deluge*. If Deluge saves to `/downloads/complete`, the matching file must be under `complete` in the first directory. Give Cask's PUID and PGID read access to downloads and write access to the library. Use a destination that supports hard links within a directory. Keep both mounts separate from configuration and from each other.
+
+1. On a movie submitted by Cask, open **Requests → Import movie**. Choose **Keep original quality** to copy the file, or convert it to H.264/AAC in an MKV container. Conversion is CPU-only, can take hours and discards subtitles, extra video streams and HDR metadata. Copy to retain all original tracks.
+2. Choose **Queue import**. Cask waits for Deluge to report completion, verifies the selected file size and processes one movie at a time. Each download must contain exactly one supported video (MKV, MP4, M4V or WebM). Cask leaves downloads and existing library files untouched.
+3. Point your media server at the library's `Movies` directory. The layout is `Movies/Title (Year) {tmdb-123}/Title (Year) {tmdb-123}.mkv` with the original extension for copies. Imported means the file is saved. Your media server controls its own scan.
+
+A pending import can be cancelled with the request. Once writing starts, wait for it to finish. After interruption, inspect the destination before retrying. A forced shutdown can leave a hidden `.cask-*.partial` file. Remove stale partials only while processing is stopped. The original download remains available throughout.
