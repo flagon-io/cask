@@ -17,6 +17,7 @@ import (
 
 	"github.com/flagon-io/cask/pkg/auth"
 	"github.com/flagon-io/cask/services/discovery/contract"
+	notifications "github.com/flagon-io/cask/services/notifications/contract"
 )
 
 type serviceError struct {
@@ -34,6 +35,7 @@ type state struct {
 	Token    string                 `json:"token"`
 	Requests []contract.Request     `json:"requests"`
 	Policy   contract.RequestPolicy `json:"policy"`
+	Outbox   []notifications.Event  `json:"outbox,omitempty"`
 }
 
 type Service struct {
@@ -42,6 +44,7 @@ type Service struct {
 	path     string
 	provider tmdb
 	catalog  *catalogClient
+	relay    *notificationRelay
 }
 
 func Open(path, providerURL string) (*Service, error) {
@@ -62,7 +65,7 @@ func Open(path, providerURL string) (*Service, error) {
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
-	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || !validRequestPolicy(s.state.Policy) {
+	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) {
 		return nil, errors.New("invalid discovery state")
 	}
 	return s, nil
@@ -194,6 +197,9 @@ func (s *Service) create(ctx context.Context, a actor, input contract.RequestInp
 	}
 	next := s.state
 	next.Requests = append(append([]contract.Request{}, next.Requests...), item)
+	if err := appendEvent(&next, item); err != nil {
+		return contract.Request{}, err
+	}
 	if err := s.commit(next); err != nil {
 		return contract.Request{}, err
 	}
@@ -251,6 +257,9 @@ func (s *Service) decide(a actor, id, decision string) (contract.Request, error)
 		}
 		r.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
 		next.Requests[i] = r
+		if err := appendEvent(&next, r); err != nil {
+			return contract.Request{}, err
+		}
 		if err := s.commit(next); err != nil {
 			return contract.Request{}, err
 		}
@@ -321,6 +330,10 @@ func (s *Service) Handler(token string) http.Handler {
 	register("GET /v1/settings", false, func(w http.ResponseWriter, r *http.Request, a actor) {
 		v := s.Settings()
 		v.RequestPolicy = s.policy(a)
+		if a.admin {
+			n := s.notificationBacklog()
+			v.NotificationBacklog = &n
+		}
 		response(w, v, nil)
 	})
 	register("PUT /v1/settings", true, func(w http.ResponseWriter, r *http.Request, a actor) {

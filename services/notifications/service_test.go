@@ -1,0 +1,258 @@
+package notifications
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/flagon-io/cask/pkg/ident"
+	"github.com/flagon-io/cask/services/notifications/contract"
+)
+
+const webhook = "https://discord.com/api/webhooks/123456789012345678/fixture-secret-not-a-real-token"
+
+func uuid(t *testing.T) string {
+	t.Helper()
+	v, err := ident.NewV7()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+func requestEvent(t *testing.T, at time.Time) contract.Event {
+	return contract.Event{ID: uuid(t), Type: "request.submitted", Subject: "0123456789abcdef0123456789abcdef", Time: at, Data: contract.MediaEvent{ID: "0123456789abcdef0123456789abcdef", Kind: "movie", TMDBID: 42, Title: "Movie @everyone", Status: "pending", Version: 1}}
+}
+func TestWebhookValidation(t *testing.T) {
+	if !validWebhook(webhook) {
+		t.Fatal("canonical URL rejected")
+	}
+	for _, url := range []string{"http://discord.com/api/webhooks/123456789012345678/fixture-secret-not-a-real-token", strings.Replace(webhook, "discord.com", "discord.com.evil.test", 1), strings.Replace(webhook, "discord.com", "discord.com:443", 1), strings.Replace(webhook, "discord.com", "u@discord.com", 1), webhook + "?wait=true", webhook + "#fragment", strings.Replace(webhook, "api/", "%61pi/", 1), "http://127.0.0.1/private"} {
+		if validWebhook(url) {
+			t.Error("unexpected URL accepted")
+		}
+	}
+}
+func TestDurableDeliveryAndRetries(t *testing.T) {
+	var calls atomic.Int32
+	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		call := calls.Add(1)
+		if r.Method != "POST" || r.URL.Query().Get("wait") != "true" || !strings.HasPrefix(r.URL.Path, "/api/webhooks/") {
+			t.Error("unexpected Discord call")
+		}
+		var body struct {
+			Allowed struct {
+				Parse []string `json:"parse"`
+			} `json:"allowed_mentions"`
+			Embeds []map[string]any `json:"embeds"`
+		}
+		if json.NewDecoder(r.Body).Decode(&body) != nil || body.Allowed.Parse == nil || len(body.Allowed.Parse) != 0 || len(body.Embeds) != 1 {
+			t.Error("unsafe mention settings or invalid payload")
+		}
+		if call == 1 {
+			w.Header().Set("Retry-After", "30")
+			w.WriteHeader(429)
+			w.Write([]byte(`{"retry_after":30}`))
+			return
+		}
+		if call == 2 {
+			w.WriteHeader(200)
+			w.Write([]byte(`{"id":"1"}`))
+			return
+		}
+		w.WriteHeader(404)
+		w.Write([]byte(webhook))
+	}))
+	defer fixture.Close()
+	path := filepath.Join(t.TempDir(), "notifications", "state.json")
+	now := time.Now().UTC()
+	s, err := Open(path, fixture.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.now = func() time.Time { return now }
+	input := contract.DestinationInput{DestinationConfig: contract.DestinationConfig{Name: "Family", Enabled: true, WebhookURL: webhook, Events: []string{"request.submitted"}}}
+	id := uuid(t)
+	d, err := s.Save(id, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Save(id, input); err == nil {
+		t.Fatal("duplicate creation precondition accepted")
+	}
+	input.Revision = 1
+	if _, err := s.Save(id, input); err != nil {
+		t.Fatal("idempotent update", err)
+	}
+	event := requestEvent(t, now.Add(time.Second))
+	if err := s.Ingest(event); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Ingest(event); err != nil || s.Overview().QueuedCount != 1 {
+		t.Fatal("receipt dedup", err)
+	}
+	conflict := event
+	conflict.Data.Title = "Other"
+	if err := s.Ingest(conflict); err == nil {
+		t.Fatal("conflicting receipt")
+	}
+	// A subscription never backfills past events.
+	if err := s.Ingest(requestEvent(t, now.Add(-time.Second))); err != nil || s.Overview().QueuedCount != 1 {
+		t.Fatal("backfill", err)
+	}
+	now = now.Add(time.Second)
+	if err := s.deliver(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 1 || s.Overview().QueuedCount != 1 {
+		t.Fatal("rate limit not retried")
+	}
+	reopened, err := Open(path, fixture.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reopened.now = func() time.Time { return now }
+	if err := reopened.Ingest(event); err != nil || reopened.Overview().QueuedCount != 1 {
+		t.Fatal("receipt lost", err)
+	}
+	now = now.Add(29 * time.Second)
+	if err := reopened.deliver(context.Background()); err != nil || calls.Load() != 1 {
+		t.Fatal("retried early", err)
+	}
+	now = now.Add(time.Minute)
+	if err := reopened.deliver(context.Background()); err != nil || calls.Load() != 2 {
+		t.Fatal(err, calls.Load())
+	}
+	if reopened.Overview().Deliveries[0].Status != "delivered" {
+		t.Fatal("not delivered")
+	}
+	testID := uuid(t)
+	if err := reopened.Test(testID, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := reopened.Test(testID, id); err != nil || reopened.Overview().QueuedCount != 1 {
+		t.Fatal("test dedup", err)
+	}
+	if err := reopened.deliver(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	overview := reopened.Overview()
+	if overview.Destinations[0].Enabled || overview.Deliveries[0].Status != "failed" || overview.Deliveries[0].CanRetry {
+		t.Fatal("invalid credential remained enabled")
+	}
+	data, _ := json.Marshal(overview)
+	if strings.Contains(string(data), webhook) || strings.Contains(string(data), "fixture-secret") {
+		t.Fatal("credential leaked")
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0600 {
+		t.Fatal("state permissions", err)
+	}
+	stale := input
+	stale.Name = "New name"
+	stale.Revision = d.Revision
+	if _, err := reopened.Save(id, stale); err == nil {
+		t.Fatal("stale configuration overwrite")
+	}
+}
+func TestDestinationChangeCancelsAndAccess(t *testing.T) {
+	s, _ := Open("", "")
+	id := uuid(t)
+	input := contract.DestinationInput{DestinationConfig: contract.DestinationConfig{Name: "Family", Enabled: true, WebhookURL: webhook, Events: []string{"request.approved"}}}
+	if _, err := s.Save(id, input); err != nil {
+		t.Fatal(err)
+	}
+	testID := uuid(t)
+	if err := s.Test(testID, id); err != nil {
+		t.Fatal(err)
+	}
+	input.Name = "Different"
+	input.Revision = 1
+	if _, err := s.Save(id, input); err != nil {
+		t.Fatal(err)
+	}
+	if v := s.Overview(); v.QueuedCount != 0 || v.Deliveries[0].Status != "cancelled" {
+		t.Fatal(v)
+	}
+	if err := s.Remove(id); err != nil {
+		t.Fatal(err)
+	}
+	h := s.Handler("service-token-at-least-32-characters")
+	for _, auth := range []string{"", "Bearer bad", "Bearer service-token-at-least-32-characters"} {
+		r := httptest.NewRequest("GET", "/v1/overview", nil)
+		r.Header.Set("Authorization", auth)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		want := 401
+		if strings.Contains(auth, "32-characters") {
+			want = 200
+		}
+		if w.Code != want {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+}
+func TestExternalRedirectNotFollowed(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Error("redirect followed") }))
+	defer target.Close()
+	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, target.URL, 307) }))
+	defer fixture.Close()
+	d, err := newDiscordClient(fixture.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := d.send(context.Background(), webhook, requestEvent(t, time.Now())); out.message == "" || out.retry {
+		t.Fatal("redirect accepted", out)
+	}
+}
+
+func TestDeadLetterAndDeliberateReplay(t *testing.T) {
+	var calls atomic.Int32
+	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) <= maxAttempts {
+			w.WriteHeader(503)
+			return
+		}
+		w.WriteHeader(200)
+	}))
+	defer fixture.Close()
+	s, err := Open("", fixture.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	s.now = func() time.Time { return now }
+	id := uuid(t)
+	_, err = s.Save(id, contract.DestinationInput{DestinationConfig: contract.DestinationConfig{Name: "Family", Enabled: true, WebhookURL: webhook, Events: []string{"request.submitted"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Test(uuid(t), id); err != nil {
+		t.Fatal(err)
+	}
+	for range maxAttempts {
+		if err := s.deliver(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		now = now.Add(31 * time.Minute)
+	}
+	view := s.Overview()
+	if view.FailedCount != 1 || view.QueuedCount != 0 || !view.Deliveries[0].CanRetry || view.Deliveries[0].Attempts != maxAttempts {
+		t.Fatal(view)
+	}
+	j := view.Deliveries[0]
+	if err := s.Retry(j.ID, j.Revision); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Retry(j.ID, j.Revision); err != nil || s.Overview().QueuedCount != 1 {
+		t.Fatal("duplicate retry queued", err)
+	}
+	if err := s.deliver(context.Background()); err != nil || s.Overview().Deliveries[0].Status != "delivered" {
+		t.Fatal(err, s.Overview())
+	}
+}

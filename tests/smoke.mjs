@@ -9,6 +9,22 @@ const restarting = process.env.CASK_SMOKE_RESTART === "true";
 const state = restarting ? JSON.parse(await readFile(statePath,"utf8")) : {email:`smoke-${randomUUID()}@example.test`,password:randomUUID()};
 const {email,password}=state;
 const jar = new Map();
+function uuidV7(){
+ const bytes=crypto.getRandomValues(new Uint8Array(16));let ts=Date.now();
+ for(let i=5;i>=0;i--){bytes[i]=ts%256;ts=Math.floor(ts/256);}
+ bytes[6]=(bytes[6]&15)|112;bytes[8]=(bytes[8]&63)|128;
+ const h=Buffer.from(bytes).toString("hex");return h.slice(0,8)+"-"+h.slice(8,12)+"-"+h.slice(12,16)+"-"+h.slice(16,20)+"-"+h.slice(20);
+}
+async function waitNotifications(token, predicate){
+ for(let attempt=0;attempt<40;attempt++){
+  const overview=await request("/api/v1/notifications",{token});
+  if(predicate(overview))return overview;
+  if(overview.deliveries.some(d=>d.status==="failed"))throw Error("Unexpected failed fixture delivery");
+  await new Promise(resolve=>setTimeout(resolve,500));
+ }
+ throw Error("Notification delivery did not complete");
+}
+
 
 async function request(path, {method = "GET", body, token, setupCode, extraHeaders = {}, expected = 200} = {}) {
   const headers = { Origin: origin, ...extraHeaders };
@@ -36,17 +52,20 @@ const health = await request("/healthz");
 assert.equal(health.status,"ok");
 assert.equal(health.services.catalog,"ok");
 assert.equal(health.services.discovery,"ok");
+assert.equal(health.services.notifications,"ok");
 assert.equal((await request("/api/v1/status")).name,"Cask");
 assert.match(await request("/"), /Cask/);
 const spec = await request("/api/v1/openapi.json");
 assert.ok(spec.paths["/api/v1/me"]);
 assert.ok(spec.paths["/api/v1/catalog/inventory"]);
+assert.ok(spec.paths["/api/v1/notifications"]);
 assert.equal(spec.components.securitySchemes.bearerAuth.scheme,"bearer");
 await request("/api/v1/docs");
 await request("/api/v1/not-a-route",{expected:404});
 await request("/api/v1/me",{expected:401});
 await request("/api/v1/catalog/inventory",{expected:401});
 await request("/api/v1/requests",{expected:401});
+await request("/api/v1/notifications",{expected:401});
 await request("/api/v1/discovery/search?kind=movie",{expected:401});
 await request("/api/v1/me",{token:"invalid.token.value",expected:401});
 if(restarting) {
@@ -63,6 +82,9 @@ if(restarting) {
     const policy=await request("/api/v1/requests/policy",{token});
     assert.equal(policy.memberDefault,"approval_required");
     assert.equal(policy.grants[0].subject,"fixture-override");
+    const notifications=await request("/api/v1/notifications",{token});
+    assert.ok(notifications.destinations.some(d=>d.id===state.destinationId&&d.has_webhook));
+    assert.ok(notifications.deliveries.some(d=>d.event_type==="request.approved"&&d.status==="delivered"));
     assert.equal((await request("/api/v1/discovery/media/movie/1002",{token})).availability,"on_server");
     assert.equal((await request("/api/v1/discovery/media/series/2001",{token})).availability,"on_server");
   }
@@ -81,6 +103,9 @@ if(restarting) {
       await request("/api/v1/discovery/settings",{method:"PUT",token:memberToken,body:{token:"forbidden"},expected:403});
       await request("/api/v1/requests/"+state.requestId,{method:"PATCH",token:memberToken,body:{status:"cancelled"},expected:404});
       await request("/api/v1/requests/policy",{token:memberToken,expected:403});
+      await request("/api/v1/notifications",{token:memberToken,extraHeaders:{"X-Cask-Admin":"true"},expected:403});
+      await request("/api/v1/notification-tests/"+uuidV7(),{method:"PUT",token:memberToken,body:{destination_id:state.destinationId},expected:403});
+      await request("/api/v1/notification-destinations/"+state.destinationId,{method:"DELETE",token:memberToken,expected:403});
       await request("/api/v1/requests/policy",{method:"PUT",token:memberToken,body:{memberDefault:"auto_approve",adminAutoApprove:true,grants:[]},expected:403});
       const privateDetail=await request("/api/v1/discovery/media/movie/1002",{token:memberToken,extraHeaders:{"X-Cask-Catalog-Access":"true","X-Cask-Admin":"true"}});
       assert.equal(privateDetail.availability,undefined);
@@ -96,6 +121,7 @@ if(restarting) {
       assert.equal(approved.status,"approved");assert.equal(approved.approvalMode,"automatic");
       const filtered=await request("/api/v1/requests?status=approved",{token:memberToken});
       assert.equal(filtered.total,1);assert.equal(filtered.items[0].id,approved.id);
+      await waitNotifications(token,v=>v.deliveries.some(d=>d.event_type==="request.approved"&&d.title==="Fixture Automatic Movie"&&d.status==="delivered"));
     }
     await request("/api/v1/catalog/connections",{method:"POST",token:memberToken,body:{kind:"radarr",name:"Forbidden",url:"http://localhost",apiKey:"not-a-secret"},expected:403});
   }
@@ -124,10 +150,26 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
   assert.equal(settings.configured,true);assert.ok(!JSON.stringify(settings).includes("fixture-tmdb-token"));
   const search=await request("/api/v1/discovery/search?kind=movie&query=Discovery",{token});
   assert.equal(search.items[0].title,"Fixture Discovery Movie");
+  const destinationId=uuidV7();
+  const webhook="https://discord.com/api/webhooks/123456789012345678/fixture-secret-not-a-real-token";
+  const destinationBody={name:"Fixture Discord",is_enabled:true,webhook_url:webhook,events:["request.submitted","request.approved","request.cancelled"]};
+  const destination=await request("/api/v1/notification-destinations/"+destinationId,{method:"PUT",token,body:destinationBody,extraHeaders:{"If-None-Match":"*"}});
+  assert.equal(destination.has_webhook,true);assert.ok(!JSON.stringify(destination).includes("fixture-secret"));
+  await request("/api/v1/notification-destinations/"+destinationId,{method:"PUT",token,body:destinationBody,extraHeaders:{"If-None-Match":"*"},expected:412});
+  assert.equal((await request("/api/v1/notification-destinations/"+destinationId,{method:"PUT",token,body:{...destinationBody,webhook_url:""},extraHeaders:{"If-Match":'"rev-1"'}})).revision,1);
+  await request("/api/v1/notification-destinations/"+destinationId,{method:"PUT",token,body:{...destinationBody,name:"Stale edit"},extraHeaders:{"If-Match":'"rev-2"'},expected:412});
+  await request("/api/v1/notification-destinations/"+uuidV7(),{method:"PUT",token,body:{...destinationBody,webhook_url:"http://127.0.0.1/internal"},extraHeaders:{"If-None-Match":"*"},expected:422});
+  const testId=uuidV7();
+  for(let i=0;i<2;i++)await request("/api/v1/notification-tests/"+testId,{method:"PUT",token,body:{destination_id:destinationId},expected:202});
   const mediaRequest=await request("/api/v1/requests",{method:"POST",token,body:{kind:"movie",tmdbId:1000}});
   assert.equal(mediaRequest.status,"pending");
   await request("/api/v1/requests",{method:"POST",token,body:{kind:"movie",tmdbId:1000},expected:409});
   assert.equal((await request("/api/v1/requests/"+mediaRequest.id,{method:"PATCH",token,body:{status:"approved"}})).status,"approved");
+  const deliveries=await waitNotifications(token,v=>v.deliveries.filter(d=>d.status==="delivered").length>=3);
+  assert.equal(deliveries.deliveries.filter(d=>d.event_type==="notification.test").length,1);
+  assert.equal(deliveries.deliveries.filter(d=>d.event_type==="request.submitted").length,1);
+  assert.equal(deliveries.deliveries.filter(d=>d.event_type==="request.approved").length,1);
+  assert.ok(!JSON.stringify(deliveries).includes("fixture-secret"));
   const inventory = await request("/api/v1/catalog/inventory",{token});
   assert.equal(inventory.total,3);
   assert.equal(inventory.sources.filter(s=>s.status==="connected").length,2);
@@ -162,7 +204,7 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
     await request("/api/v1/requests",{method:"POST",token,body:{kind:"movie",tmdbId:1002},expected:409});
     assert.equal((await request("/api/v1/discovery/media/series/2001",{token})).seasonCount,3);
     await request("/api/v1/requests/policy",{method:"PUT",token,body:{memberDefault:"approval_required",adminAutoApprove:false,grants:[{subject:"fixture-override",policy:"disabled"}]}});
-    await writeFile(statePath,JSON.stringify({...state,connectionId:saved.id,requestId:mediaRequest.id}),{mode:0o600});
+    await writeFile(statePath,JSON.stringify({...state,connectionId:saved.id,requestId:mediaRequest.id,destinationId}),{mode:0o600});
   } else {
     assert.equal((await request("/api/v1/catalog/connections/"+saved.id,{method:"DELETE",token})).removed,true);
     assert.equal((await request("/api/v1/catalog/inventory",{token})).total,3);

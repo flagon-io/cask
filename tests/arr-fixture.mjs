@@ -9,8 +9,18 @@ const routes = {
     {id: 1, title: "Fixture Series", year: 2023, tvdbId: 200, monitored: true, statistics: {episodeFileCount: 12}},
   ],
 };
-createServer((req,res) => {
+createServer(async (req,res) => {
   if (req.url === "/healthz") { res.writeHead(200); return res.end("ok"); }
+  if (req.url.startsWith("/discord/api/webhooks/")) {
+    const url=new URL(req.url,"http://fixture");
+    if(req.method!=="POST"||url.searchParams.get("wait")!=="true"||!url.pathname.includes("fixture-secret")){res.writeHead(400);return res.end();}
+    try{
+      let raw="";for await(const chunk of req){raw+=chunk;if(raw.length>8192){res.writeHead(413);return res.end();}}
+      const message=JSON.parse(raw);
+      if(message.username!=="Cask"||message.allowed_mentions?.parse?.length!==0||message.embeds?.length!==1||!message.embeds[0].footer.text.startsWith("Event ")){res.writeHead(400);return res.end();}
+      res.writeHead(200,{"Content-Type":"application/json"});return res.end(JSON.stringify({id:"fixture-message"}));
+    }catch{res.writeHead(400);return res.end();}
+  }
   if (req.method !== "GET") { res.writeHead(405); return res.end(); }
   const url = new URL(req.url, "http://fixture");
   if (url.pathname.startsWith("/plex/") || url.pathname.startsWith("/jellyfin/")) {

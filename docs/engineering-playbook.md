@@ -1,0 +1,23 @@
+# Engineering playbook alignment
+
+Cask adopts the [syntaqx engineering playbook](https://www.syntaqx.com/docs) as the default for new design and code. The project remains an edge preview; this page records implemented standards and intentional compatibility constraints rather than claiming certification.
+
+## Implemented in the notifications milestone
+
+| Practice | Cask implementation |
+| --- | --- |
+| [Service boundaries](https://www.syntaqx.com/docs/architecture/service-boundaries) | One deployment by default; explicit HTTP contracts, no cross-domain persistence access, independently deployable composition roots. CI rejects cross-domain implementation imports. |
+| [Events](https://www.syntaqx.com/docs/architecture/events) | Atomic request/outbox commit, CloudEvents binary HTTP, UUIDv7 event IDs, RFC 3339 UTC times, durable receipt deduplication, acknowledgements only after persistence; checked-in generated event schema. |
+| [Background jobs](https://www.syntaqx.com/docs/architecture/background-jobs) | One independently retryable destination delivery per event; bounded queue, single worker, status/history, dead letters, deliberate retry. Preserve the event-time media title as an intentionally immutable, minimal snapshot. |
+| [Retries](https://www.syntaqx.com/docs/architecture/retries-and-timeouts) | Explicit connect and total timeouts; jittered backoff and capped delivery attempts; honor Discord rate-limit delays; invalid webhook credentials disable a destination. Internal outbox handoff retains unacknowledged facts and keeps retrying with a capped interval. |
+| [API principles](https://www.syntaqx.com/docs/api-design/principles) and [JSON fields](https://www.syntaqx.com/docs/requests/json-conventions) | Huma-generated OpenAPI, typed client, snake_case new notification fields, UUIDv7 resource IDs, bare resource representations, 202 asynchronous actions, 204 deletion, conditional PUT with ETag and 412/428, correlation Request-Id header and internal propagation. |
+| [Commits and review](https://www.syntaqx.com/docs/development/commits-and-reviews) | Conventional Commits, check-generated artifacts, short-lived feature branches/PRs, test evidence, green CI gating images and archives. Human maintainers retain ownership of every change. |
+
+## Deliberate constraints and follow-up
+
+- The existing public gateway and clients use `/api/v1`, camelCase legacy fields, and some legacy opaque identifiers. Keep existing consumers and files functional. Migrate to header-selected API versions and a consistent snake_case surface through explicit compatibility adapters, not a flag-day change. New notification resources use snake_case and UUIDv7; the legacy discovery settings response adds its backlog field in the existing style.
+- The notifications overview is a bounded dashboard projection, not a generic collection endpoint. Delivery history currently retains the latest 250 terminal records, with pending work preserved. Expand to cursor-paginated operational history before longer retention or very large libraries.
+- Notification and discovery state are atomic single-writer files for the single-instance edge preview. This avoids introducing a database server just to stand Cask up. Move each domain independently to a durable transactional database with migrations and retention policy before supporting replicas or unlimited history.
+- Discord's ordinary incoming webhook API does not supply a caller-controlled idempotency key. Cask deduplicates its internal handoff and queue creation, but external duplicate messages are possible after an ambiguous response or crash. No exact-once claim.
+- Request IDs are generated at the gateway and propagated on internal synchronous calls. Event IDs correlate the asynchronous handoff. Full distributed tracing, alerting, audit retention, API-wide idempotency keys and version negotiation remain tracked hardening work.
+- Release remains an edge preview until validation against live media servers and a real Unraid installation. Native acquisition, library ownership transfer and destructive actions require their own review and safe migration tests.

@@ -10,6 +10,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/flagon-io/cask/pkg/auth"
+	"github.com/flagon-io/cask/pkg/requestid"
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
 
@@ -72,6 +73,7 @@ func requestService[T any](ctx context.Context, client *http.Client, cfg Config,
 	if input != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	requestid.Propagate(req)
 	res, err := client.Do(req)
 	if err != nil {
 		return nil, huma.Error503ServiceUnavailable(service + " unavailable")
@@ -95,6 +97,10 @@ func requestService[T any](ctx context.Context, client *http.Client, cfg Config,
 			return nil, huma.Error400BadRequest(detail.Message)
 		case 403:
 			return nil, huma.Error403Forbidden(detail.Message)
+		case 412:
+			return nil, huma.Error412PreconditionFailed(detail.Message)
+		case 422:
+			return nil, huma.Error422UnprocessableEntity(detail.Message)
 		case 409:
 			return nil, huma.Error409Conflict(detail.Message)
 		case 404:

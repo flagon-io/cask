@@ -7,6 +7,7 @@ import (
 	"github.com/flagon-io/cask/services/api"
 	"github.com/flagon-io/cask/services/catalog"
 	"github.com/flagon-io/cask/services/discovery"
+	"github.com/flagon-io/cask/services/notifications"
 	"log"
 	"path/filepath"
 )
@@ -29,23 +30,35 @@ func main() {
 	if err := discoveryService.ConnectCatalog(config.Env("CASK_CATALOG_URL", "http://127.0.0.1:8081"), token); err != nil {
 		log.Fatal(err)
 	}
+	notify, err := notifications.Open(config.Env("CASK_NOTIFICATIONS_FILE", filepath.Join(config.Env("CASK_CONFIG_DIR", "./config"), "notifications", "state.json")), config.Env("CASK_DISCORD_FIXTURE_URL", ""))
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := discoveryService.ConnectNotifications(config.Env("CASK_NOTIFICATIONS_URL", "http://127.0.0.1:8083"), token); err != nil {
+		log.Fatal(err)
+	}
+	go notify.Run(ctx)
+	go discoveryService.RunRelay(ctx)
 	apiConfig := api.ConfigFromEnv()
 	apiConfig.InternalToken = token
 	handler, err := api.Handler(apiConfig)
 	if err != nil {
 		log.Fatal(err)
 	}
-	errs := make(chan error, 3)
+	errs := make(chan error, 4)
 	go func() {
 		errs <- server.Run(ctx, "discovery", config.Env("CASK_DISCOVERY_ADDR", "127.0.0.1:8082"), discoveryService.Handler(token))
 	}()
 	go func() {
 		errs <- server.Run(ctx, "catalog", config.Env("CASK_CATALOG_ADDR", "127.0.0.1:8081"), library.Handler(token))
 	}()
+	go func() {
+		errs <- server.Run(ctx, "notifications", config.Env("CASK_NOTIFICATIONS_ADDR", "127.0.0.1:8083"), notify.Handler(token))
+	}()
 	go func() { errs <- server.Run(ctx, "api", config.Env("CASK_API_ADDR", ":8080"), handler) }()
 	err = <-errs
 	cancel()
-	for range 2 {
+	for range 3 {
 		if next := <-errs; err == nil {
 			err = next
 		}

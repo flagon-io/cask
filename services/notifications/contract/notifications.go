@@ -1,0 +1,77 @@
+// Package contract describes the private event boundary and public notification resources.
+package contract
+
+import "time"
+
+// MediaEvent is the CloudEvents binary-mode data payload. It intentionally
+// contains no user identifiers, emails, tokens, paths, or other private fields.
+type MediaEvent struct {
+	ID           string `json:"id" pattern:"^[a-f0-9]{32}$"`
+	Title        string `json:"title" minLength:"1" maxLength:"1024"`
+	Kind         string `json:"kind" enum:"movie,series"`
+	TMDBID       int    `json:"tmdb_id" minimum:"1" maximum:"2147483647"`
+	Status       string `json:"status" enum:"pending,approved,declined,cancelled"`
+	ApprovalMode string `json:"approval_mode,omitempty" enum:"manual,automatic"`
+	Version      int    `json:"version" minimum:"1" maximum:"3"`
+}
+
+// Event is the durable outbox representation; metadata travels as ce-* headers.
+type Event struct {
+	ID      string     `json:"id"`
+	Type    string     `json:"type"`
+	Subject string     `json:"subject"`
+	Time    time.Time  `json:"time"`
+	Data    MediaEvent `json:"data"`
+}
+type DestinationConfig struct {
+	Name       string   `json:"name" minLength:"1" maxLength:"100"`
+	Enabled    bool     `json:"is_enabled"`
+	WebhookURL string   `json:"webhook_url,omitempty" maxLength:"512" writeOnly:"true" doc:"Discord HTTPS webhook; required on creation, empty retains stored credential"`
+	Events     []string `json:"events" minItems:"1" maxItems:"4"`
+}
+
+// DestinationInput is the internal mutation contract; the gateway translates HTTP preconditions.
+type DestinationInput struct {
+	DestinationConfig
+	Revision int `json:"revision"`
+}
+type Destination struct {
+	ID         string   `json:"id" format:"uuid"`
+	Name       string   `json:"name"`
+	Enabled    bool     `json:"is_enabled"`
+	Events     []string `json:"events"`
+	HasWebhook bool     `json:"has_webhook"`
+	Revision   int      `json:"revision"`
+	CreatedAt  string   `json:"created_at" format:"date-time"`
+}
+type Delivery struct {
+	ID              string `json:"id" format:"uuid"`
+	DestinationID   string `json:"destination_id" format:"uuid"`
+	DestinationName string `json:"destination_name"`
+	EventID         string `json:"event_id" format:"uuid"`
+	EventType       string `json:"event_type"`
+	Title           string `json:"title"`
+	Status          string `json:"status" enum:"queued,delivered,failed,cancelled"`
+	Attempts        int    `json:"attempts"`
+	Revision        int    `json:"revision"`
+	CreatedAt       string `json:"created_at" format:"date-time"`
+	UpdatedAt       string `json:"updated_at" format:"date-time"`
+	NextAttemptAt   string `json:"next_attempt_at,omitempty" format:"date-time"`
+	Error           string `json:"error,omitempty"`
+	CanRetry        bool   `json:"can_retry"`
+}
+type NotificationOverview struct {
+	Destinations []Destination `json:"destinations"`
+	Deliveries   []Delivery    `json:"deliveries"`
+	QueuedCount  int           `json:"queued_count"`
+	FailedCount  int           `json:"failed_count"`
+}
+type TestInput struct {
+	DestinationID string `json:"destination_id" format:"uuid"`
+}
+type RetryInput struct {
+	Revision int `json:"revision" minimum:"1"`
+}
+type Ack struct {
+	Accepted bool `json:"accepted"`
+}
