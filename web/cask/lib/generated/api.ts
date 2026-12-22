@@ -1125,6 +1125,8 @@ export interface components {
             posterUrl?: string;
             /** Format: double */
             rating?: number;
+            /** @description Movie premiere or series first air date (YYYY-MM-DD) */
+            release_date?: string;
             /**
              * @description Active Cask request status, without requester identity
              * @enum {string}
@@ -3148,7 +3150,18 @@ export interface operations {
     "search-discovery": {
         parameters: {
             query?: {
-                kind?: "movie" | "series";
+                /** @description All searches movies and series together by title */
+                kind?: "movie" | "series" | "all";
+                /** @description Released requires a known premiere on or before today UTC. All includes undated titles. */
+                release?: "released" | "upcoming" | "all";
+                /** @description Premiere year, zero for any */
+                year?: number;
+                /** @description TMDB genre ID */
+                genre?: number;
+                /** @description Minimum TMDB rating. Title search filters each provider page. */
+                min_rating?: number;
+                /** @description Browse order. Title searches use relevance. */
+                sort?: "popular" | "newest" | "rating";
                 query?: string;
                 page?: number;
                 region?: string;

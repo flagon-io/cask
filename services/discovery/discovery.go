@@ -166,10 +166,10 @@ type actor struct {
 // Search enriches provider results with active local request state. No
 // requester identity or disconnected library metadata is exposed by discovery.
 func (s *Service) Search(ctx context.Context, kind, query string, page int) (contract.SearchResult, error) {
-	return s.browse(ctx, kind, query, page, "", 0)
+	return s.browse(ctx, kind, query, page, "", 0, filters{})
 }
-func (s *Service) browse(ctx context.Context, kind, query string, page int, region string, provider int) (contract.SearchResult, error) {
-	out, err := s.provider.browse(ctx, s.token(), kind, query, page, region, provider)
+func (s *Service) browse(ctx context.Context, kind, query string, page int, region string, provider int, f filters) (contract.SearchResult, error) {
+	out, err := s.provider.browse(ctx, s.token(), kind, query, page, region, provider, f)
 	if err != nil {
 		return out, err
 	}
@@ -437,7 +437,16 @@ func (s *Service) Handler(token string) http.Handler {
 			response(w, nil, err)
 			return
 		}
-		v, err := s.browse(r.Context(), r.URL.Query().Get("kind"), r.URL.Query().Get("query"), page, r.URL.Query().Get("region"), provider)
+		q := r.URL.Query()
+		year, e1 := param(r, "year", 0, 0, 9999)
+		genre, e2 := param(r, "genre", 0, 0, 2147483647)
+		rating, e3 := param(r, "min_rating", 0, 0, 10)
+		if e1 != nil || e2 != nil || e3 != nil {
+			response(w, nil, failure(400, "Invalid discovery filters"))
+			return
+		}
+		f := filters{release: q.Get("release"), sort: q.Get("sort"), year: year, genre: genre, rating: rating}
+		v, err := s.browse(r.Context(), q.Get("kind"), q.Get("query"), page, q.Get("region"), provider, f)
 		if err == nil && canViewCatalog(r.Context()) {
 			s.enrich(r.Context(), v.Items)
 		}

@@ -13,7 +13,12 @@ import (
 
 type DiscoverySearchInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
-	Kind          string `query:"kind" enum:"movie,series" default:"movie"`
+	Kind          string `query:"kind" enum:"movie,series,all" default:"movie" doc:"All searches movies and series together by title"`
+	Release       string `query:"release" enum:"released,upcoming,all" default:"all" doc:"Released requires a known premiere on or before today UTC. All includes undated titles."`
+	Year          int    `query:"year" minimum:"0" maximum:"9999" doc:"Premiere year, zero for any"`
+	Genre         int    `query:"genre" minimum:"0" maximum:"2147483647" doc:"TMDB genre ID"`
+	Rating        int    `query:"min_rating" minimum:"0" maximum:"10" doc:"Minimum TMDB rating. Title search filters each provider page."`
+	Sort          string `query:"sort" enum:"popular,newest,rating" default:"popular" doc:"Browse order. Title searches use relevance."`
 	Query         string `query:"query" maxLength:"200"`
 	Page          int    `query:"page" minimum:"1" maximum:"500" default:"1"`
 	Region        string `query:"region" maxLength:"2"`
@@ -100,6 +105,11 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 		q.Set("page", strconv.Itoa(i.Page))
 		q.Set("region", i.Region)
 		q.Set("provider_id", strconv.Itoa(i.Provider))
+		q.Set("release", i.Release)
+		q.Set("year", strconv.Itoa(i.Year))
+		q.Set("genre", strconv.Itoa(i.Genre))
+		q.Set("min_rating", strconv.Itoa(i.Rating))
+		q.Set("sort", i.Sort)
 		target.RawQuery = q.Encode()
 		return discoveryCall[contract.SearchResult](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, false)
 	})

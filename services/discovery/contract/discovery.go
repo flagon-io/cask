@@ -7,6 +7,7 @@ type Media struct {
 	TVDBID         int      `json:"tvdbId,omitempty"`
 	Availability   string   `json:"availability,omitempty" enum:"on_server,managed,no_match,unknown" doc:"Observed identity match, visible only to authorized catalog viewers"`
 	Title          string   `json:"title"`
+	ReleaseDate    string   `json:"release_date,omitempty" doc:"Movie premiere or series first air date (YYYY-MM-DD)"`
 	Year           string   `json:"year,omitempty"`
 	Overview       string   `json:"overview,omitempty"`
 	PosterURL      string   `json:"posterUrl,omitempty"`

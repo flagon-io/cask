@@ -86,19 +86,21 @@ createServer(async (req,res) => {
   }
   if (url.pathname.startsWith("/tmdb/")) {
     if (req.headers.authorization !== "Bearer fixture-tmdb-token") { res.writeHead(401); return res.end(); }
-    const movie = {id:1000,title:"Fixture Discovery Movie",release_date:"2025-01-01",overview:"A fictional movie for automated testing.",vote_average:8.2,runtime:103,genres:[{name:"Drama"}]};
+    const movie = {id:1000,title:"Fixture Discovery Movie",release_date:"2025-01-01",overview:"A fictional movie for automated testing.",genre_ids:[18],vote_average:8.2,runtime:103,genres:[{name:"Drama"}]};
     const series = {id:2000,name:"Fixture Discovery Series",first_air_date:"2024-01-01",external_ids:{tvdb_id:202},number_of_seasons:2};
     const other = {id:1001,title:"Fixture Second Movie",release_date:"2026-01-01"};
     const available={id:1002,title:"Fixture Already Available",release_date:"2024-01-01"};
     const automated={id:1003,title:"Fixture Automatic Movie",release_date:"2024-01-01"};
-    const newSeries={id:2002,name:"Fixture Delegated Series",external_ids:{tvdb_id:203},number_of_seasons:2};
-    const librarySeries={id:2001,name:"Fixture Library Series",external_ids:{tvdb_id:201},number_of_seasons:3};
+    const newSeries={id:2002,name:"Fixture Delegated Series",first_air_date:"2024-01-01",external_ids:{tvdb_id:203},number_of_seasons:2};
+    const librarySeries={id:2001,name:"Fixture Library Series",first_air_date:"2024-01-01",external_ids:{tvdb_id:201},number_of_seasons:3};
     const items = url.pathname.includes("/tv") ? [series,librarySeries,newSeries] : [movie,other,available,automated];
     const path = url.pathname.slice(5);
     let body;
     if (path === "/configuration") body={images:{}};
     else if (path.startsWith("/watch/providers/") && url.searchParams.get("watch_region")==="US") body={results:[{provider_id:8,provider_name:"Netflix"},{provider_id:350,provider_name:"Apple TV+"}]};
     else if (path.startsWith("/discover/") && url.searchParams.get("watch_region")==="US" && url.searchParams.get("with_watch_providers")==="8" && url.searchParams.get("with_watch_monetization_types")==="flatrate") body={results:[items[0]],total_pages:1};
+    else if(path==="/search/multi")body={results:[...[movie,other,available,automated].map(m=>({...m,media_type:"movie"})),{...series,media_type:"tv"}].filter(v=>(v.title??v.name).toLowerCase().includes(url.searchParams.get("query").toLowerCase())),total_pages:1};
+    else if(path.startsWith("/discover/")&&!url.searchParams.has("with_watch_providers"))body={results:[...items,{id:4001,title:"Fixture Upcoming Movie",release_date:"2099-02-01"}],total_pages:1};
     else if (path.startsWith("/search/") || path.endsWith("/popular")) body={results:items.filter(v=>!url.searchParams.get("query") || (v.title ?? v.name).toLowerCase().includes(url.searchParams.get("query").toLowerCase())),total_pages:1};
     else if (path === "/movie/1000") body=movie;
     else if (path === "/movie/1001") body=other;
