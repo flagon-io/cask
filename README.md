@@ -2,7 +2,7 @@
 
 Your media, on your terms.
 
-Cask is a self-hosted media discovery, requests, automation, and library management platform with a Go modular backend, HTTP service boundaries, and a Next.js frontend. The edge preview observes existing Radarr, Sonarr, Plex, and Jellyfin inventories, discovers movies and series with TMDB, manages requests, approvals and Discord notifications, and optionally delegates approved titles to your existing media managers. Native acquisition, processing and active ownership transfer are still under development.
+Cask is a self-hosted media discovery, requests, automation, and library management platform with a Go modular backend, HTTP service boundaries, and a Next.js frontend. The edge preview observes existing Radarr, Sonarr, Plex, and Jellyfin inventories, discovers movies and series with TMDB, manages requests, approvals and Discord notifications, and optionally delegates approved titles to your existing media managers. Cask can also search configured indexers and observe transfer clients. Native download submission, processing and active ownership transfer are still under development.
 
 ## Quick start
 
@@ -96,7 +96,7 @@ See [progressive migration](docs/coexistence.md) for the adoption roadmap.
 ## Discover and request media
 
 1. Open **Discover** as the owner and paste your own TMDB API Read Access Token from [TMDB API settings](https://www.themoviedb.org/settings/api). Cask tests the token before saving it; no rebuild or restart is necessary.
-2. Browse popular movies or series, or search by title. Select a title to see details, synopsis, rating, genres, runtime or season count when provided by TMDB, and confirm a request using the canonical provider ID.
+2. Browse popular movies or series, search by title, or browse a regional subscription streaming catalog (e.g. Netflix or Apple TV+). Select a two-letter region such as US or GB and choose a provider. Streaming metadata comes from JustWatch via TMDB; it is not playback access. Select a title to see details, synopsis, rating, genres, runtime or season count when provided by TMDB, and confirm a request using the canonical provider ID.
 3. Open **Requests** to review and approve, decline or cancel. Eligible members can submit requests, view only their own and cancel pending requests; administrators see all requests and decide them. Administrators can also cancel an approved request.
 4. A title can have at most one active request (pending or approved), across accounts. Movie and TV IDs are distinct. Declined or cancelled titles can be requested again.
 
@@ -163,3 +163,20 @@ Read [architecture](docs/architecture.md), [engineering playbook alignment](docs
 ## License
 
 [MIT](LICENSE) · Copyright © 2026 Flagon, Inc.
+
+## Acquisition sources and transfer observation
+
+Administrators can use **Acquisition → Sources & clients** to configure Torznab and Newznab indexers, qBittorrent, Transmission and SABnzbd. No additional container is needed. Use only sources and media you are authorized to access.
+
+| Adapter | Endpoint example | Authentication |
+| --- | --- | --- |
+| Torznab / Newznab | `http://indexer:9696/1/api` (full feed API) | Source API key, if required |
+| qBittorrent | `http://qbittorrent:8080` (WebUI base) | qBittorrent API key or WebUI username/password |
+| Transmission | `http://transmission:9091/transmission/rpc` | Optional HTTP Basic credentials |
+| SABnzbd | `http://sabnzbd:8080` (WebUI base) | Full API key |
+
+Save a connection, then test it. Indexer capabilities are not proof that search credentials work; perform a release search to verify. Search optionally filters one source or category ID and displays up to 25 results per source per page. Transfer observation shows up to 100 records per client, with a ten-second cache. Unavailable sources are reported separately. Credentials are write-only and persisted in `/config/acquisition/state.json` (mode 0600); configure trusted endpoints only. Deleting a connection never deletes upstream jobs.
+
+Search exposes metadata and opaque observation IDs, not download URLs. Transfer observation does not pause, delete or add jobs. This is safe to run next to active Arr automation; native scheduling, import and transcoding remain future work. The default root Compose file starts the gateway and all service modules automatically; split deployment also includes an independently runnable acquisition service.
+
+TMDB is optional for startup. The edge image does not include a default provider credential yet. Add your own read access token in Discover once, then it persists through upgrades.

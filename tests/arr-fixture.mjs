@@ -22,6 +22,30 @@ createServer(async (req,res) => {
     }catch{res.writeHead(400);return res.end();}
   }
   const url = new URL(req.url, "http://fixture");
+  if (["/torznab/api","/newznab/api"].includes(url.pathname)) {
+    if(req.method!=="GET"||url.searchParams.get("apikey")!=="fixture-indexer-key"){res.writeHead(403);return res.end();}
+    res.setHeader("Content-Type","application/xml");
+    if(url.searchParams.get("t")==="caps")return res.end('<caps><limits max="100"/><searching><search available="yes"/></searching><categories><category id="2000" name="Movies"/></categories></caps>');
+    if(url.searchParams.get("t")==="search"&&url.searchParams.get("q")==="Fixture Linux"){
+      return res.end('<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><torznab:response total="1" offset="0"/><item><title>Fixture Linux ISO</title><guid>https://fixture.invalid/private?key=fixture-indexer-key</guid><pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate><torznab:attr name="size" value="1000000"/><torznab:attr name="seeders" value="10"/></item></channel></rss>');
+    }
+    return res.end("<rss><channel/></rss>");
+  }
+  if(url.pathname==="/qbittorrent/api/v2/torrents/info"){
+    if(req.method!=="GET"||req.headers.authorization!=="Bearer qbt_1234567890123456789012345678"){res.writeHead(403);return res.end();}
+    res.setHeader("Content-Type","application/json");return res.end(JSON.stringify([{hash:"fixture-hash",name:"Fixture Torrent",state:"downloading",progress:0.5,size:1000000,dlspeed:1000,eta:500}]));
+  }
+  if(url.pathname==="/transmission/rpc"){
+    if(req.method!=="POST"){res.writeHead(405);return res.end();}
+    if(req.headers["x-transmission-session-id"]!=="fixture-session"){res.writeHead(409,{"X-Transmission-Session-Id":"fixture-session"});return res.end();}
+    let raw="";for await(const chunk of req)raw+=chunk;
+    if(JSON.parse(raw).method!=="torrent_get"){res.writeHead(400);return res.end();}
+    res.setHeader("Content-Type","application/json");return res.end(JSON.stringify({jsonrpc:"2.0",id:1,result:{torrents:[{hash_string:"fixture-hash",name:"Fixture Transmission",status:6,percent_done:1}]}}));
+  }
+  if(url.pathname==="/sabnzbd/api"){
+    if(req.method!=="GET"||url.searchParams.get("mode")!=="queue"||url.searchParams.get("apikey")!=="fixture-sab-key"){res.writeHead(403);return res.end();}
+    res.setHeader("Content-Type","application/json");return res.end(JSON.stringify({queue:{paused:false,slots:[{nzo_id:"fixture-id",filename:"Fixture Usenet",status:"Downloading",percentage:"25",mb:"100",timeleft:"0:01:20"}]}}));
+  }
   if (req.method !== "GET" && !(req.method==="POST" && ["/radarr/api/v3/movie","/sonarr/api/v3/series"].includes(url.pathname))) { res.writeHead(405); return res.end(); }
   if (url.pathname.startsWith("/plex/") || url.pathname.startsWith("/jellyfin/")) {
     let body;
@@ -46,6 +70,8 @@ createServer(async (req,res) => {
     const path = url.pathname.slice(5);
     let body;
     if (path === "/configuration") body={images:{}};
+    else if (path.startsWith("/watch/providers/") && url.searchParams.get("watch_region")==="US") body={results:[{provider_id:8,provider_name:"Netflix"},{provider_id:350,provider_name:"Apple TV+"}]};
+    else if (path.startsWith("/discover/") && url.searchParams.get("watch_region")==="US" && url.searchParams.get("with_watch_providers")==="8" && url.searchParams.get("with_watch_monetization_types")==="flatrate") body={results:[items[0]],total_pages:1};
     else if (path.startsWith("/search/") || path.endsWith("/popular")) body={results:items.filter(v=>!url.searchParams.get("query") || (v.title ?? v.name).toLowerCase().includes(url.searchParams.get("query").toLowerCase())),total_pages:1};
     else if (path === "/movie/1000") body=movie;
     else if (path === "/movie/1001") body=other;

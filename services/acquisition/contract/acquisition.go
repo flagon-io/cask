@@ -1,0 +1,90 @@
+// Package contract defines acquisition's HTTP boundary.
+package contract
+
+type AcquisitionConnectionConfig struct {
+	Name        string `json:"name" minLength:"1" maxLength:"100"`
+	Kind        string `json:"kind" enum:"torznab,newznab,qbittorrent,transmission,sabnzbd"`
+	URL         string `json:"url" minLength:"1" maxLength:"2048"`
+	Enabled     bool   `json:"is_enabled"`
+	Username    string `json:"username,omitempty" maxLength:"256"`
+	Secret      string `json:"secret,omitempty" maxLength:"4096" writeOnly:"true" doc:"API key or password; omit on edit to retain existing credentials"`
+	ClearSecret bool   `json:"clear_secret,omitempty" doc:"Explicitly remove a saved credential"`
+}
+type AcquisitionConnectionWrite struct {
+	AcquisitionConnectionConfig
+	Revision int `json:"revision"`
+}
+type AcquisitionConnection struct {
+	ID        string `json:"id" format:"uuid"`
+	Name      string `json:"name"`
+	Kind      string `json:"kind" enum:"torznab,newznab,qbittorrent,transmission,sabnzbd"`
+	URL       string `json:"url"`
+	Enabled   bool   `json:"is_enabled"`
+	Username  string `json:"username,omitempty"`
+	HasSecret bool   `json:"has_secret"`
+	Revision  int    `json:"revision"`
+}
+type AcquisitionConnections struct {
+	Items []AcquisitionConnection `json:"items"`
+}
+type AcquisitionCategory struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+type AcquisitionCapabilities struct {
+	Search      bool                  `json:"search"`
+	MovieSearch bool                  `json:"movie_search"`
+	TVSearch    bool                  `json:"tv_search"`
+	MaxResults  int                   `json:"max_results,omitempty"`
+	Categories  []AcquisitionCategory `json:"categories"`
+}
+type AcquisitionProbe struct {
+	Reachable         bool                     `json:"reachable"`
+	Message           string                   `json:"message"`
+	Capabilities      *AcquisitionCapabilities `json:"capabilities,omitempty"`
+	ObservedTransfers *int                     `json:"observed_transfers,omitempty"`
+}
+type AcquisitionSourceStatus struct {
+	ConnectionID string `json:"connection_id" format:"uuid"`
+	Name         string `json:"name"`
+	Status       string `json:"status" enum:"connected,unavailable"`
+	Message      string `json:"message,omitempty"`
+	Count        int    `json:"count"`
+	Truncated    bool   `json:"is_truncated"`
+}
+type AcquisitionRelease struct {
+	ID           string `json:"id" doc:"Opaque observation ID, not an acquisition command or download URL"`
+	ConnectionID string `json:"connection_id" format:"uuid"`
+	SourceName   string `json:"source_name"`
+	Protocol     string `json:"protocol" enum:"torrent,usenet"`
+	Title        string `json:"title"`
+	SizeBytes    *int64 `json:"size_bytes,omitempty"`
+	PublishedAt  string `json:"published_at,omitempty" format:"date-time"`
+	Seeders      *int   `json:"seeders,omitempty"`
+	Categories   []int  `json:"categories"`
+}
+type AcquisitionSearchResult struct {
+	Items      []AcquisitionRelease      `json:"items"`
+	Sources    []AcquisitionSourceStatus `json:"sources"`
+	ObservedAt string                    `json:"observed_at" format:"date-time"`
+}
+type AcquisitionTransfer struct {
+	ID                     string   `json:"id"`
+	ConnectionID           string   `json:"connection_id" format:"uuid"`
+	SourceName             string   `json:"source_name"`
+	Protocol               string   `json:"protocol" enum:"torrent,usenet"`
+	Title                  string   `json:"title"`
+	Status                 string   `json:"status" enum:"queued,downloading,paused,checking,seeding,completed,failed,unknown"`
+	Progress               *float64 `json:"progress,omitempty" minimum:"0" maximum:"1"`
+	SizeBytes              *int64   `json:"size_bytes,omitempty"`
+	DownloadBytesPerSecond *int64   `json:"download_bytes_per_second,omitempty"`
+	ETASeconds             *int64   `json:"eta_seconds,omitempty"`
+}
+type AcquisitionTransferOverview struct {
+	Items      []AcquisitionTransfer     `json:"items"`
+	Sources    []AcquisitionSourceStatus `json:"sources"`
+	ObservedAt string                    `json:"observed_at" format:"date-time"`
+}
+type AcquisitionAck struct {
+	Accepted bool `json:"accepted"`
+}

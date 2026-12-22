@@ -10,6 +10,7 @@ type Result = components["schemas"]["SearchResult"];
 type RequestList = components["schemas"]["RequestList"];
 type Request = components["schemas"]["Request"];
 type Kind = Media["kind"];
+type WatchProvider = components["schemas"]["WatchProvider"];
 type Decision = components["schemas"]["Decision"]["status"];
 
 function Credits() {
@@ -45,6 +46,11 @@ export default function Discovery({ admin, onRequests }: { admin: boolean; onReq
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [region,setRegion]=useState("US");
+  const [regionDraft,setRegionDraft]=useState("US");
+  const [provider,setProvider]=useState(0);
+  const [providers,setProviders]=useState<WatchProvider[]>([]);
+  const [providerError,setProviderError]=useState("");
   const [result, setResult] = useState<Result>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -85,19 +91,25 @@ export default function Discovery({ admin, onRequests }: { admin: boolean; onReq
   },[]);
   useEffect(()=>{
     if(!configured)return;
+    const controller=new AbortController();setProviders([]);setProviderError("");
+    void(async()=>{try{const c=await authenticatedApiClient();const {data,error}=await c.GET("/api/v1/discovery/watch-providers",{params:{query:{kind,region}},cache:"no-store",signal:controller.signal});if(controller.signal.aborted)return;if(data)setProviders(data.items??[]);else setProviderError(error?.detail??"Could not load streaming providers.");}catch{if(!controller.signal.aborted)setProviderError("Could not load streaming providers.");}})();
+    return()=>controller.abort();
+  },[configured,kind,region]);
+  useEffect(()=>{
+    if(!configured)return;
     const controller=new AbortController();
     setLoading(true);setError("");setResult(undefined);
     void (async()=>{
       try {
         const c=await authenticatedApiClient();
-        const {data,error}=await c.GET("/api/v1/discovery/search",{params:{query:{kind,query,page}},cache:"no-store",signal:controller.signal});
+        const {data,error}=await c.GET("/api/v1/discovery/search",{params:{query:{kind,query,page,region:provider?region:undefined,provider_id:provider||undefined}},cache:"no-store",signal:controller.signal});
         if(controller.signal.aborted)return;
         if(data)setResult(data);else setError(error?.detail ?? "Could not load titles.");
       } catch {if(!controller.signal.aborted)setError("Could not reach the metadata provider.");}
       finally {if(!controller.signal.aborted)setLoading(false);}
     })();
     return ()=>controller.abort();
-  },[configured,kind,query,page,revision]);
+  },[configured,kind,query,page,revision,provider,region]);
 
   async function save(value:string) {
     setSaving(true);setSettingsError("");
@@ -138,14 +150,23 @@ export default function Discovery({ admin, onRequests }: { admin: boolean; onReq
     </section>}
     {configured && <>
       <div className="surface discovery-toolbar">
-        <div className="tabs" aria-label="Media type">{(["movie","series"] as const).map(k=><button key={k} className={kind===k?"selected":""} aria-pressed={kind===k} disabled={pending!==undefined} onClick={()=>{setKind(k);setPage(1);setNotice("");}}>{k==="movie"?"Movies":"Series"}</button>)}</div>
-        <form className="search" onSubmit={e=>{e.preventDefault();setQuery(draft.trim());setPage(1);setRevision(v=>v+1);setNotice("");}}>
+        <div className="tabs" aria-label="Media type">{(["movie","series"] as const).map(k=><button key={k} className={kind===k?"selected":""} aria-pressed={kind===k} disabled={pending!==undefined} onClick={()=>{setKind(k);setProvider(0);setPage(1);setNotice("");}}>{k==="movie"?"Movies":"Series"}</button>)}</div>
+        <form className="search" onSubmit={e=>{e.preventDefault();setQuery(draft.trim());setProvider(0);setPage(1);setRevision(v=>v+1);setNotice("");}}>
           <input aria-label="Find movies and series" placeholder="Find a title" value={draft} onChange={e=>setDraft(e.target.value)} maxLength={200}/><button className="secondary">Search</button>
           {query && <button type="button" className="secondary" onClick={()=>{setDraft("");setQuery("");setPage(1);}}>Clear</button>}
         </form>
       </div>
+      <div className="surface streaming-filters">
+        <form onSubmit={e=>{e.preventDefault();setProvider(0);setPage(1);setRegion(regionDraft.toUpperCase());}}>
+          <label>Streaming region<input aria-label="Streaming region" value={regionDraft} maxLength={2} pattern="[A-Za-z]{2}" required onChange={e=>setRegionDraft(e.target.value.toUpperCase())} /></label>
+          <button className="secondary">Apply region</button>
+        </form>
+        <label>Streaming service<select value={provider} onChange={e=>{setProvider(Number(e.target.value));setQuery("");setDraft("");setPage(1);}}><option value={0}>All services</option>{providers.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <small className="muted">Subscription catalog for {region}. Availability supplied by <a href="https://www.justwatch.com" target="_blank" rel="noreferrer">JustWatch</a> via TMDB.</small>
+        {providerError&&<p className="notice error" role="status">{providerError}</p>}
+      </div>
       {policy==="disabled"&&<p className="notice">Your account can browse titles but cannot submit requests.</p>}
-      <div className="section-title discovery-title"><h2>{query?`Results for “${query}”`:`Popular ${kind==="movie"?"movies":"series"}`}</h2><button className="secondary" onClick={onRequests}>View requests</button></div>
+      <div className="section-title discovery-title"><h2>{query?`Results for “${query}”`:provider?`Popular on ${providers.find(p=>p.id===provider)?.name??"selected service"}`:`Popular ${kind==="movie"?"movies":"series"}`}</h2><button className="secondary" onClick={onRequests}>View requests</button></div>
       {notice && <p role="status" className="notice">{notice}</p>}
       {error && <section className="surface access" role="alert"><p>{error}</p><button onClick={()=>setRevision(v=>v+1)}>Try again</button></section>}
       {loading && <p role="status">Loading titles…</p>}

@@ -1,0 +1,358 @@
+package acquisition
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/flagon-io/cask/pkg/ident"
+	"github.com/flagon-io/cask/services/acquisition/contract"
+)
+
+const maxConnections = 12
+const maxStateBytes = 128 << 10
+const sourceTimeout = 12 * time.Second
+
+type serviceError struct {
+	status  int
+	message string
+}
+
+func (e serviceError) Error() string        { return e.message }
+func fail(status int, message string) error { return serviceError{status, message} }
+
+type savedConnection struct {
+	contract.AcquisitionConnection
+	Secret string `json:"secret,omitempty"`
+}
+type state struct {
+	Connections []savedConnection `json:"connections"`
+}
+type session struct {
+	revision int
+	cookie   string
+}
+type Service struct {
+	mu       sync.Mutex
+	path     string
+	state    state
+	client   *http.Client
+	sessions map[string]session
+	// Serialize queue refreshes so polling clients cannot multiply legacy login attempts.
+	queueMu         sync.Mutex
+	queueCache      contract.AcquisitionTransferOverview
+	queueAt         time.Time
+	generation      uint64
+	queueGeneration uint64
+}
+
+func Open(path string) (*Service, error) {
+	s := &Service{path: path, state: state{Connections: []savedConnection{}}, client: newClient(), sessions: map[string]session{}}
+	if path == "" {
+		return s, nil
+	}
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return s, nil
+	}
+	if err != nil {
+		return nil, errors.New("cannot read acquisition configuration")
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
+	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || len(s.state.Connections) > maxConnections {
+		return nil, errors.New("invalid acquisition configuration")
+	}
+	seen := map[string]bool{}
+	for _, c := range s.state.Connections {
+		if !ident.ValidV7(c.ID) || c.Revision < 1 || seen[c.ID] || validate(c) != nil || c.HasSecret != (c.Secret != "") {
+			return nil, errors.New("invalid acquisition connection")
+		}
+		seen[c.ID] = true
+	}
+	return s, nil
+}
+func indexer(kind string) bool { return kind == "torznab" || kind == "newznab" }
+func downloader(kind string) bool {
+	return kind == "qbittorrent" || kind == "transmission" || kind == "sabnzbd"
+}
+
+var qbKey = regexp.MustCompile(`^qbt_[A-Za-z0-9]{28}$`)
+
+func validate(c savedConnection) error {
+	if strings.TrimSpace(c.Name) == "" || len(c.Name) > 100 || strings.ContainsAny(c.Name, "\x00\r\n") || (!indexer(c.Kind) && !downloader(c.Kind)) {
+		return fail(400, "Invalid connection name or kind")
+	}
+	u, err := url.Parse(c.URL)
+	if err != nil || u == nil || len(c.URL) > 2048 || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery || strings.ContainsAny(c.URL, "\x00\r\n") {
+		return fail(400, "Use a complete HTTP(S) endpoint without credentials, query or fragment")
+	}
+	if len(c.Secret) > 4096 || len(c.Username) > 256 || strings.ContainsAny(c.Secret, "\x00\r\n") || strings.ContainsAny(c.Username, "\x00\r\n") {
+		return fail(400, "Invalid credentials")
+	}
+	switch c.Kind {
+	case "torznab", "newznab", "sabnzbd":
+		if c.Username != "" {
+			return fail(400, "This connection uses an API key, not a username")
+		}
+		if c.Kind == "sabnzbd" && c.Secret == "" {
+			return fail(400, "SABnzbd requires its full API key")
+		}
+	case "qbittorrent":
+		if c.Username == "" && !qbKey.MatchString(c.Secret) {
+			return fail(400, "Supply a qBittorrent API key or username and password")
+		}
+		if c.Username != "" && c.Secret == "" {
+			return fail(400, "Supply the qBittorrent password")
+		}
+	case "transmission":
+		if (c.Username == "") != (c.Secret == "") {
+			return fail(400, "Supply both Transmission username and password, or neither")
+		}
+	}
+	return nil
+}
+func (s *Service) commit(next state) error {
+	if s.path != "" {
+		data, err := json.Marshal(next)
+		if err != nil || len(data) > maxStateBytes {
+			return fail(503, "Could not persist acquisition configuration")
+		}
+		dir := filepath.Dir(s.path)
+		if os.MkdirAll(dir, 0700) != nil {
+			return fail(503, "Could not persist acquisition configuration")
+		}
+		f, err := os.CreateTemp(dir, ".acquisition-*")
+		if err != nil {
+			return fail(503, "Could not persist acquisition configuration")
+		}
+		defer os.Remove(f.Name())
+		_, err = f.Write(data)
+		if err == nil {
+			err = f.Sync()
+		}
+		closeErr := f.Close()
+		if err != nil || closeErr != nil || os.Rename(f.Name(), s.path) != nil {
+			return fail(503, "Could not persist acquisition configuration")
+		}
+	}
+	s.state = next
+	s.generation++
+	return nil
+}
+func (s *Service) Connections() contract.AcquisitionConnections {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := contract.AcquisitionConnections{Items: make([]contract.AcquisitionConnection, 0, len(s.state.Connections))}
+	for _, c := range s.state.Connections {
+		out.Items = append(out.Items, c.AcquisitionConnection)
+	}
+	return out
+}
+func (s *Service) connection(id string) (savedConnection, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, c := range s.state.Connections {
+		if c.ID == id {
+			return c, true
+		}
+	}
+	return savedConnection{}, false
+}
+func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contract.AcquisitionConnection, error) {
+	if !ident.ValidV7(id) || in.Revision < 0 || in.ClearSecret && in.Secret != "" {
+		return contract.AcquisitionConnection{}, fail(400, "Invalid connection update")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := state{Connections: append([]savedConnection{}, s.state.Connections...)}
+	pos := -1
+	var old savedConnection
+	for i, c := range next.Connections {
+		if c.ID == id {
+			pos = i
+			old = c
+			break
+		}
+	}
+	if old.Revision != in.Revision {
+		return contract.AcquisitionConnection{}, fail(412, "Connection changed; reload before saving")
+	}
+	secret := in.Secret
+	if secret == "" && !in.ClearSecret && pos >= 0 {
+		if strings.TrimSpace(in.URL) != old.URL || in.Kind != old.Kind || in.Username != old.Username {
+			return contract.AcquisitionConnection{}, fail(400, "Supply new credentials or explicitly clear credentials when changing the endpoint, type or username")
+		}
+		secret = old.Secret
+	}
+	c := savedConnection{AcquisitionConnection: contract.AcquisitionConnection{ID: id, Name: strings.TrimSpace(in.Name), Kind: in.Kind, URL: strings.TrimSpace(in.URL), Enabled: in.Enabled, Username: in.Username, HasSecret: secret != "", Revision: old.Revision + 1}, Secret: secret}
+	if err := validate(c); err != nil {
+		return contract.AcquisitionConnection{}, err
+	}
+	for _, other := range next.Connections {
+		if other.ID != id && other.Kind == c.Kind && strings.TrimRight(other.URL, "/") == strings.TrimRight(c.URL, "/") {
+			return contract.AcquisitionConnection{}, fail(409, "This endpoint is already configured for that adapter")
+		}
+	}
+	if pos < 0 {
+		if len(next.Connections) >= maxConnections {
+			return contract.AcquisitionConnection{}, fail(409, "Acquisition connection limit reached")
+		}
+		next.Connections = append(next.Connections, c)
+	} else {
+		comparison := c
+		comparison.Revision = old.Revision
+		if comparison == old {
+			return old.AcquisitionConnection, nil
+		}
+		next.Connections[pos] = c
+	}
+	if err := s.commit(next); err != nil {
+		return contract.AcquisitionConnection{}, err
+	}
+	delete(s.sessions, id)
+	return c.AcquisitionConnection, nil
+}
+func (s *Service) Delete(id string, revision int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := state{Connections: make([]savedConnection, 0, len(s.state.Connections))}
+	for _, c := range s.state.Connections {
+		if c.ID == id {
+			if c.Revision != revision {
+				return fail(412, "Connection changed; reload before removing")
+			}
+			continue
+		}
+		next.Connections = append(next.Connections, c)
+	}
+	if len(next.Connections) == len(s.state.Connections) {
+		return fail(404, "Connection not found")
+	}
+	if err := s.commit(next); err != nil {
+		return err
+	}
+	delete(s.sessions, id)
+	return nil
+}
+func (s *Service) selectConnections(predicate func(savedConnection) bool) ([]savedConnection, uint64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []savedConnection{}
+	for _, c := range s.state.Connections {
+		if c.Enabled && predicate(c) {
+			out = append(out, c)
+		}
+	}
+	return out, s.generation
+}
+func status(c savedConnection, count int, truncated bool, err error) contract.AcquisitionSourceStatus {
+	st := contract.AcquisitionSourceStatus{ConnectionID: c.ID, Name: c.Name, Status: "connected", Count: count, Truncated: truncated}
+	if err != nil {
+		st.Status = "unavailable"
+		st.Message = err.Error()
+	}
+	return st
+}
+func (s *Service) Probe(ctx context.Context, id string) (contract.AcquisitionProbe, error) {
+	c, ok := s.connection(id)
+	if !ok {
+		return contract.AcquisitionProbe{}, fail(404, "Connection not found")
+	}
+	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
+	defer cancel()
+	if indexer(c.Kind) {
+		caps, err := s.capabilities(ctx, c)
+		if err != nil {
+			return contract.AcquisitionProbe{Message: err.Error()}, nil
+		}
+		return contract.AcquisitionProbe{Reachable: true, Message: "Capabilities reachable; search is required to verify search credentials.", Capabilities: &caps}, nil
+	}
+	items, _, err := s.transfers(ctx, c)
+	if err != nil {
+		return contract.AcquisitionProbe{Message: err.Error()}, nil
+	}
+	n := len(items)
+	return contract.AcquisitionProbe{Reachable: true, Message: "Transfer queue reachable", ObservedTransfers: &n}, nil
+}
+func (s *Service) Search(ctx context.Context, q string, source string, category, limit, offset int) (contract.AcquisitionSearchResult, error) {
+	q = strings.TrimSpace(q)
+	if q == "" || len(q) > 200 || strings.ContainsAny(q, "\x00\r\n") || category < 0 || category > 9999999 || limit < 1 || limit > 50 || offset < 0 || offset > 5000 {
+		return contract.AcquisitionSearchResult{}, fail(400, "Invalid release search")
+	}
+	if source != "" && !ident.ValidV7(source) {
+		return contract.AcquisitionSearchResult{}, fail(400, "Invalid source")
+	}
+	cs, _ := s.selectConnections(func(c savedConnection) bool { return indexer(c.Kind) && (source == "" || c.ID == source) })
+	if source != "" && len(cs) == 0 {
+		return contract.AcquisitionSearchResult{}, fail(404, "Enabled indexer not found")
+	}
+	out := contract.AcquisitionSearchResult{Items: []contract.AcquisitionRelease{}, Sources: []contract.AcquisitionSourceStatus{}, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano)}
+	type result struct {
+		items  []contract.AcquisitionRelease
+		status contract.AcquisitionSourceStatus
+	}
+	results := make([]result, len(cs))
+	var wg sync.WaitGroup
+	for i, c := range cs {
+		wg.Go(func() {
+			ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
+			defer cancel()
+			items, truncated, err := s.search(ctx, c, q, category, limit, offset)
+			results[i] = result{items, status(c, len(items), truncated, err)}
+		})
+	}
+	wg.Wait()
+	for _, r := range results {
+		out.Items = append(out.Items, r.items...)
+		out.Sources = append(out.Sources, r.status)
+	}
+	sort.SliceStable(out.Items, func(i, j int) bool { return out.Items[i].PublishedAt > out.Items[j].PublishedAt })
+	return out, nil
+}
+func (s *Service) Queue(ctx context.Context) (contract.AcquisitionTransferOverview, error) {
+	// A nonblocking cache hit keeps simultaneous clients from opening many
+	// sessions. A slow refresh never holds the configuration mutex.
+	if !s.queueMu.TryLock() {
+		return contract.AcquisitionTransferOverview{}, fail(503, "Queue refresh in progress; try again shortly")
+	}
+	defer s.queueMu.Unlock()
+	cs, generation := s.selectConnections(func(c savedConnection) bool { return downloader(c.Kind) })
+	if s.queueGeneration == generation && !s.queueAt.IsZero() && time.Since(s.queueAt) < 10*time.Second {
+		return s.queueCache, nil
+	}
+	out := contract.AcquisitionTransferOverview{Items: []contract.AcquisitionTransfer{}, Sources: []contract.AcquisitionSourceStatus{}, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano)}
+	type result struct {
+		items  []contract.AcquisitionTransfer
+		status contract.AcquisitionSourceStatus
+	}
+	results := make([]result, len(cs))
+	var wg sync.WaitGroup
+	for i, c := range cs {
+		wg.Go(func() {
+			ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
+			defer cancel()
+			items, truncated, err := s.transfers(ctx, c)
+			results[i] = result{items, status(c, len(items), truncated, err)}
+		})
+	}
+	wg.Wait()
+	for _, r := range results {
+		out.Items = append(out.Items, r.items...)
+		out.Sources = append(out.Sources, r.status)
+	}
+	s.queueCache = out
+	s.queueAt = time.Now()
+	s.queueGeneration = generation
+	return out, nil
+}

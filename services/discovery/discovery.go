@@ -138,7 +138,10 @@ type actor struct {
 // Search enriches provider results with active local request state. No
 // requester identity or disconnected library metadata is exposed by discovery.
 func (s *Service) Search(ctx context.Context, kind, query string, page int) (contract.SearchResult, error) {
-	out, err := s.provider.search(ctx, s.token(), kind, query, page)
+	return s.browse(ctx, kind, query, page, "", 0)
+}
+func (s *Service) browse(ctx context.Context, kind, query string, page int, region string, provider int) (contract.SearchResult, error) {
+	out, err := s.provider.browse(ctx, s.token(), kind, query, page, region, provider)
 	if err != nil {
 		return out, err
 	}
@@ -367,13 +370,22 @@ func (s *Service) Handler(token string) http.Handler {
 		v.RequestPolicy = s.policy(a)
 		response(w, v, err)
 	})
+	register("GET /v1/watch-providers", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		v, err := s.provider.watchProviders(r.Context(), s.token(), r.URL.Query().Get("kind"), r.URL.Query().Get("region"))
+		response(w, v, err)
+	})
 	register("GET /v1/search", false, func(w http.ResponseWriter, r *http.Request, a actor) {
 		page, err := param(r, "page", 1, 1, 500)
 		if err != nil {
 			response(w, nil, err)
 			return
 		}
-		v, err := s.Search(r.Context(), r.URL.Query().Get("kind"), r.URL.Query().Get("query"), page)
+		provider, err := param(r, "provider_id", 0, 0, 2147483647)
+		if err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.browse(r.Context(), r.URL.Query().Get("kind"), r.URL.Query().Get("query"), page, r.URL.Query().Get("region"), provider)
 		if err == nil && canViewCatalog(r.Context()) {
 			s.enrich(r.Context(), v.Items)
 		}

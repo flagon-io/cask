@@ -9,6 +9,7 @@ import Connections from "./connections";
 import Permissions from "./permissions";
 import Notifications from "./notifications";
 import Automation from "./automation";
+import Acquisition from "./acquisition";
 import Discovery, { Requests } from "./discovery";
 
 type Inventory = components["schemas"]["Inventory"];
@@ -27,7 +28,7 @@ function Library({ subject, email }: { subject: string; email: string }) {
   const [revision, setRevision] = useState(0);
   const [copied, setCopied] = useState(false);
   const [admin, setAdmin] = useState(false);
-  const [view, setView] = useState<"library" | "connections" | "discover" | "requests" | "permissions" | "notifications" | "automation">("library");
+  const [view, setView] = useState<"library" | "connections" | "discover" | "requests" | "permissions" | "notifications" | "automation" | "acquisition">("library");
   const [permissionSubject,setPermissionSubject]=useState("");
   useEffect(() => {
     let active = true;
@@ -81,6 +82,7 @@ function Library({ subject, email }: { subject: string; email: string }) {
         {admin && <button className={`nav-item ${view === "connections" ? "current" : ""}`} aria-current={view === "connections" ? "page" : undefined} onClick={() => setView("connections")}>Connections</button>}
         {admin && <button className={`nav-item ${view === "permissions" ? "current" : ""}`} aria-current={view === "permissions" ? "page" : undefined} onClick={()=>{setPermissionSubject("");setView("permissions");}}>Permissions</button>}
         {admin && <button className={`nav-item ${view === "automation" ? "current" : ""}`} aria-current={view === "automation" ? "page" : undefined} onClick={()=>setView("automation")}>Automation</button>}
+        {admin && <button className={`nav-item ${view === "acquisition" ? "current" : ""}`} aria-current={view === "acquisition" ? "page" : undefined} onClick={()=>setView("acquisition")}>Acquisition</button>}
         {admin && <button className={`nav-item ${view === "notifications" ? "current" : ""}`} aria-current={view === "notifications" ? "page" : undefined} onClick={()=>setView("notifications")}>Notifications</button>}
         <a className="nav-item" href="/api/v1/docs" target="_blank" rel="noreferrer">API reference</a>
         <div className="sidebar-account">
@@ -88,7 +90,7 @@ function Library({ subject, email }: { subject: string; email: string }) {
           <button className="secondary" onClick={() => void authClient.signOut()}>Sign out</button>
         </div>
       </aside>
-      {view === "discover" ? <Discovery admin={admin} onRequests={()=>setView("requests")} /> : view === "requests" ? <Requests admin={admin} subject={subject} onManagePermissions={id=>{setPermissionSubject(id);setView("permissions");}} /> : view === "permissions" && admin ? <Permissions initialSubject={permissionSubject}/> : view === "automation" && admin ? <Automation onConnections={()=>setView("connections")} onRequests={()=>setView("requests")}/> : view === "notifications" && admin ? <Notifications/> : view === "connections" && admin ? <Connections onChanged={reload} /> : <main className="library">
+      {view === "discover" ? <Discovery admin={admin} onRequests={()=>setView("requests")} /> : view === "requests" ? <Requests admin={admin} subject={subject} onManagePermissions={id=>{setPermissionSubject(id);setView("permissions");}} /> : view === "permissions" && admin ? <Permissions initialSubject={permissionSubject}/> : view === "automation" && admin ? <Automation onConnections={()=>setView("connections")} onRequests={()=>setView("requests")}/> : view === "acquisition" && admin ? <Acquisition/> : view === "notifications" && admin ? <Notifications/> : view === "connections" && admin ? <Connections onChanged={reload} /> : <main className="library">
         <div className="heading-row">
           <div><h1>Library</h1><p className="muted">Observe your existing media stack. Cask does not modify connected libraries.</p></div>
           <button className="secondary" onClick={reload} disabled={loading}>{loading ? "Checking…" : "Check inventory"}</button>

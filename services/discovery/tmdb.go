@@ -144,17 +144,69 @@ func (m tmdbMedia) media(kind string) (contract.Media, bool) {
 	return v, true
 }
 func (t tmdb) search(ctx context.Context, token, kind, query string, page int) (contract.SearchResult, error) {
+	return t.browse(ctx, token, kind, query, page, "", 0)
+}
+
+var watchRegionPattern = regexp.MustCompile(`^[A-Z]{2}$`)
+
+func (t tmdb) watchProviders(ctx context.Context, token, kind, region string) (contract.WatchProviders, error) {
+	if !validKind(kind) || !watchRegionPattern.MatchString(region) {
+		return contract.WatchProviders{}, failure(400, "Invalid media type or region")
+	}
+	target := t.base.JoinPath("watch", "providers", providerKind(kind))
+	target.RawQuery = url.Values{"watch_region": {region}}.Encode()
+	var raw struct {
+		Results []struct {
+			ID   int    `json:"provider_id"`
+			Name string `json:"provider_name"`
+			Logo string `json:"logo_path"`
+		} `json:"results"`
+	}
+	if err := t.get(ctx, token, target, &raw); err != nil {
+		return contract.WatchProviders{}, err
+	}
+	if raw.Results == nil || len(raw.Results) > 2000 {
+		return contract.WatchProviders{}, failure(503, "Invalid streaming provider response")
+	}
+	out := contract.WatchProviders{Region: region, Items: []contract.WatchProvider{}}
+	seen := map[int]bool{}
+	for _, p := range raw.Results {
+		if p.ID <= 0 || p.ID > 2147483647 || strings.TrimSpace(p.Name) == "" || seen[p.ID] {
+			continue
+		}
+		seen[p.ID] = true
+		v := contract.WatchProvider{ID: p.ID, Name: shorten(p.Name, 100)}
+		if posterPath.MatchString(p.Logo) {
+			v.LogoURL = "https://image.tmdb.org/t/p/w92" + p.Logo
+		}
+		out.Items = append(out.Items, v)
+	}
+	return out, nil
+}
+func (t tmdb) browse(ctx context.Context, token, kind, query string, page int, region string, provider int) (contract.SearchResult, error) {
 	if !validKind(kind) || len(query) > 200 || page < 1 || page > 500 {
 		return contract.SearchResult{}, failure(400, "Invalid search")
+	}
+	if provider < 0 || provider > 2147483647 || (provider > 0 && (!watchRegionPattern.MatchString(region) || strings.TrimSpace(query) != "")) {
+		return contract.SearchResult{}, failure(400, "Choose a streaming region and provider, or search by title")
 	}
 	path := []string{"search", providerKind(kind)}
 	if strings.TrimSpace(query) == "" {
 		path = []string{providerKind(kind), "popular"}
 	}
+	if provider > 0 {
+		path = []string{"discover", providerKind(kind)}
+	}
 	target := t.base.JoinPath(path...)
 	q := target.Query()
 	q.Set("page", strconv.Itoa(page))
 	q.Set("include_adult", "false")
+	if provider > 0 {
+		q.Set("watch_region", region)
+		q.Set("with_watch_providers", strconv.Itoa(provider))
+		q.Set("with_watch_monetization_types", "flatrate")
+		q.Set("sort_by", "popularity.desc")
+	}
 	if strings.TrimSpace(query) != "" {
 		q.Set("query", strings.TrimSpace(query))
 	}
