@@ -58,6 +58,7 @@ services:
       UMASK: "${UMASK:-002}"
     volumes:
       - "${CASK_DATA_PATH:-./data}:/data:ro"
+      - "${CASK_LIBRARY_PATH:-./library}:/library:ro"
       - "${CASK_CONFIG_PATH:-./config}/integrations:/integrations"
       - internal-token:/internal
   discovery:

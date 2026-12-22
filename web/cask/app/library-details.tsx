@@ -44,7 +44,7 @@ export function LibraryDetails({item,source,onClose}:{item:Item;source?:Source;o
         {media?.genres?.length?<p className="muted">{media.genres.join(" · ")}</p>:null}
         <dl className="library-facts">
           <dt>Library source</dt><dd>{source?.name??item.sourceId}</dd>
-          {item.kind==="series"&&item.fileCount!==undefined&&<><dt>Episodes reported</dt><dd>{item.fileCount}</dd></>}
+          {item.kind==="series"&&item.fileCount!==undefined&&<><dt>{source?.kind==="local"?"Video files":"Episodes reported"}</dt><dd>{item.fileCount}</dd></>}
           {item.tmdbId&&<><dt>TMDB</dt><dd><a href={`https://www.themoviedb.org/${item.kind==="movie"?"movie":"tv"}/${item.tmdbId}`} target="_blank" rel="noreferrer">{item.tmdbId}</a></dd></>}
           {item.tvdbId&&<><dt>TVDB</dt><dd>{item.tvdbId}</dd></>}
         </dl>

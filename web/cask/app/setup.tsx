@@ -76,7 +76,7 @@ export default function Setup({onFinish,onChanged}:{onFinish:()=>void;onChanged:
     {step===4&&<section className="surface editor">
       <h2>Configuration review</h2>
       <div className="setup-review"><strong>Owner account</strong><span className="pill good">Ready</span><strong>Metadata</strong><span className={`pill ${settings?.configured?"good":""}`}>{settings?.configured?"Configured":settings?"Skipped":"Unknown"}</span><strong>Media connections</strong><span>{summary?summary.catalog+" configured":"Unknown"}</span><strong>Acquisition connections</strong><span>{summary?summary.acquisition+" configured":"Unknown"}</span></div>
-      <p className="muted">You can discover and request titles without any existing media manager. Download clients and playback servers are optional. Direct download scheduling and file import are not yet available; existing-manager delegation can be enabled separately under Automation.</p>
+      <p className="muted">Cask scans your library automatically. For hands-free movie imports, configure a source and Deluge, then enable a movie rule in Settings → Automation.</p>
     </section>}
     <div className="setup-footer">
       <button className="secondary" disabled={step===0||busy} onClick={()=>move(step-1)}>Back</button>

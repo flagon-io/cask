@@ -1,0 +1,58 @@
+package catalog
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/flagon-io/cask/services/catalog/contract"
+)
+
+func TestLocalOnly(t *testing.T) {
+	root := t.TempDir()
+	for _, file := range []string{
+		"Movies/Arrival (2016) {tmdb-329865}/Arrival (2016) {tmdb-329865}.mkv",
+		"Movies/Untitled (1999).mp4",
+		"Movies/.cask-hidden.mkv",
+		"Movies/Unknown/Extras/outtake.mkv",
+		"TV/Example (2018) {tmdb-10}/Season 01/Example.S01E02.mkv",
+		"TV/Example (2018) {tmdb-10}/Season 02/Example.S02E01.mp4",
+		"TV/Example (2018) {tmdb-10}/Season 02/trailer.mkv",
+		"private/movie.mkv",
+	} {
+		path := filepath.Join(root, file)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("example"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(filepath.Join(root, "private"), filepath.Join(root, "Movies", "linked")); err != nil {
+		t.Fatal(err)
+	}
+	s, _ := New(Config{})
+	s.WithLibrary(root)
+	page, err := s.Page(t.Context(), contract.Filter{})
+	if err != nil || page.Total != 3 || len(page.Sources) != 1 || page.Sources[0].Kind != "local" {
+		t.Fatalf("%+v %v", page, err)
+	}
+	a, b, c := page.Items[0], page.Items[1], page.Items[2]
+	if a.Title != "Arrival" || a.TMDBID != 329865 || a.Year != 2016 || b.Title != "Example" || b.Kind != "series" || *b.FileCount != 2 || c.Title != "Untitled" || c.TMDBID != 0 {
+		t.Fatalf("%+v", page)
+	}
+	result, err := s.Availability(t.Context(), contract.AvailabilityQuery{Items: []contract.MediaIdentity{{Kind: "movie", TMDBID: 329865}, {Kind: "movie", TMDBID: 10}}})
+	if err != nil || result.Items[0].State != "on_server" || result.Items[1].State != "no_match" {
+		t.Fatalf("%+v, %v", result, err)
+	}
+}
+
+func TestBrokenMountIsNotEmpty(t *testing.T) {
+	s, _ := New(Config{})
+	s.WithLibrary(filepath.Join(t.TempDir(), "missing"))
+	data := s.scan(t.Context(), Config{})
+	matches := matchAvailability(data, contract.AvailabilityQuery{Items: []contract.MediaIdentity{{Kind: "movie", TMDBID: 42}}}, true)
+	if matches.Items[0].State != "unknown" {
+		t.Fatal("unreadable root was treated as clear for acquisition")
+	}
+}

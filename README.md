@@ -1,12 +1,10 @@
 # Cask
 
-Your media, on your terms.
+Cask is a self-hosted media manager. Browse movies and series, review household requests, index local files, and automate movie downloads through your own sources and Deluge. Run it without Radarr, Sonarr, Seerr or a playback server.
 
-Cask is a self-hosted media discovery, requests, automation, and library management platform with a Go modular backend, HTTP service boundaries, and a Next.js frontend. The edge preview observes existing Radarr, Sonarr, Plex, and Jellyfin inventories, discovers movies and series with TMDB, manages requests, approvals and Discord notifications, and optionally delegates approved titles to your existing media managers. Cask can also search configured indexers and observe transfer clients. Administrators can send approved movies to Deluge manually or enable a quality rule to find releases and copy completed movies automatically.
+**Edge preview.** See the [replacement audit](docs/replacement.md) before switching off another manager. Episode automation, automatic upgrades and Usenet submission are still outstanding. Keep access on your trusted local network.
 
 ## Quick start
-
-> **Edge preview:** connect and inspect existing libraries, discover titles and manage requests. Cask does not replace acquisition or processing tools yet. Keep access on your trusted local network.
 
 Use the included [published-image Compose file](compose.image.yml):
 
@@ -31,6 +29,17 @@ Create the owner account using the setup code. Local account passwords need at l
 ### Your Cask workspace
 
 Cask opens to Discover after sign-in. Browse movies and series, explore regional streaming catalogs, and create requests. Library presents connected titles and availability; Requests tracks approvals and fulfillment; Activity shows release search and external transfer queues. Administrators configure optional media servers, download clients, sources, request permissions, delegation, and notifications in Settings. Arr applications are **not required** for discovery, requests, transfer observation or manual movie downloads.
+
+### Local library
+
+The default Compose mount maps `./library` to `/library`. Use `CASK_LIBRARY_PATH` to select another host directory. Cask reads files under `Movies`, `TV`, `TV Shows` and `Series` on inventory refresh, with a 30-second cache. Only optional imports write to the destination. A separate read-only `/data` mount is not scanned.
+
+- `Movies/Arrival (2016) {tmdb-329865}/Arrival.mkv`
+- `TV/Example (2020) {tmdb-123}/Season 01/Example.S01E01.mkv`
+
+Use a folder per title. Movie files directly under `Movies` are also recognized. Series need episode filenames containing `S01E01` or similar. Counts represent files, not episode completeness. Untagged titles appear in Library but cannot participate in exact identity checks. Symlinks, hidden files, empty files and common extras folders are skipped. An unreadable directory, a scan deeper than eight levels or over 250,000 entries reports an unavailable source and blocks automatic acquisition.
+
+Discover defaults to titles with a known premiere on or before today UTC. Choose **Upcoming** for future premieres or **All dates** to include undated titles. Press `/` to search across both media types. Genre, rating and release filters apply to each search result page. A premiere does not guarantee a matching release on your sources.
 
 ## Unraid
 

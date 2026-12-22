@@ -19,7 +19,7 @@ type Item struct {
 type Source struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
-	Kind    string `json:"kind" enum:"radarr,sonarr,plex,jellyfin"`
+	Kind    string `json:"kind" enum:"radarr,sonarr,plex,jellyfin,local"`
 	Status  string `json:"status" enum:"connected,unavailable"`
 	Records int    `json:"records"`
 	Message string `json:"message,omitempty"`

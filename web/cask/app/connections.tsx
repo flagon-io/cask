@@ -95,14 +95,14 @@ export default function Connections({ onChanged, embedded=false }: { onChanged: 
   return (
     <Root className={embedded?"setup-module":"library"}>
       <div className="heading-row">
-        <div><h1>{embedded?"Library":"Media connections"}</h1><p className="muted">Connect media servers such as Plex or Jellyfin, or optionally bring over an existing Radarr or Sonarr library.</p></div>
+        <div><h1>{embedded?"Library":"Media connections"}</h1><p className="muted">{embedded?"Cask reads your Movies and TV folders under /library. Connect a playback server here or continue with your local library.":"Add a playback server or opt into an existing media manager."}</p></div>
         <button onClick={() => openEditor()} disabled={busy || connections.length >= 8}>Add connection</button>
       </div>
       {formOpen && <section className="surface editor">
         <div className="section-title"><h2>{editing ? "Edit connection" : "Add connection"}</h2><button className="secondary" onClick={closeEditor} disabled={busy}>Cancel</button></div>
         <form onSubmit={submit}>
           <div className="form-grid">
-            <label>Service<select aria-label="Service" value={form.kind} onChange={e => change("kind", e.target.value as ConnectionInput["kind"])}><optgroup label="Media servers"><option value="plex">Plex</option><option value="jellyfin">Jellyfin</option></optgroup><optgroup label="Optional media managers"><option value="radarr">Radarr</option><option value="sonarr">Sonarr</option></optgroup></select></label>
+            <label>Service<select aria-label="Service" value={form.kind} onChange={e => change("kind", e.target.value as ConnectionInput["kind"])}><optgroup label="Media servers"><option value="plex">Plex</option><option value="jellyfin">Jellyfin</option></optgroup>{(!embedded||!!editing)&&<optgroup label="Optional media managers"><option value="radarr">Radarr</option><option value="sonarr">Sonarr</option></optgroup>}</select></label>
             <label>Name<input value={form.name} maxLength={100} onChange={e => change("name", e.target.value)} placeholder={{plex:"Plex",jellyfin:"Jellyfin",radarr:"Movies",sonarr:"Series"}[form.kind]} required /></label>
             <label className="span-two">Base URL<input type="url" value={form.url} onChange={e => change("url", e.target.value)} placeholder={`http://192.168.1.10:${{radarr:7878,sonarr:8989,plex:32400,jellyfin:8096}[form.kind]}`} required maxLength={2048} /></label>
             <label className="span-two">{form.kind === "plex" ? "Plex token" : "API key"}<input type="password" autoComplete="off" value={form.apiKey ?? ""} onChange={e => change("apiKey", e.target.value)} required={keyRequired} placeholder={keyRequired ? "Enter API key" : "Leave blank to keep saved key"} maxLength={1024} /></label>
@@ -114,7 +114,7 @@ export default function Connections({ onChanged, embedded=false }: { onChanged: 
         </form>
       </section>}
       {listError && <section className="surface access" role="alert"><p className="error">{listError}</p><button className="secondary" onClick={() => setRevision(v => v + 1)}>Retry</button></section>}
-      {loading ? <p role="status" className="muted">Loading connections…</p> : !listError && connections.length === 0 ? <section className="surface access"><h2>No connections yet</h2><p className="muted">Add an instance to start importing read-only inventory records.</p><button onClick={() => openEditor()}>Add your first connection</button></section> : (
+      {loading ? <p role="status" className="muted">Loading connections…</p> : !listError && connections.length === 0 ? <section className="surface access"><h2>{embedded?"Local library":"No connections yet"}</h2><p className="muted">{embedded?"Use a folder per movie or show. Add {tmdb-123} after the year to match a title in Discover.":"Playback servers and existing media managers are optional."}</p><button onClick={() => openEditor()}>Add your first connection</button></section> : (
         <div className="connection-grid">
           {connections.map(connection => <article className="surface source connection-card" key={connection.id}>
             <div className="source-heading"><div className="source-icon" aria-hidden="true">{connection.kind[0].toUpperCase()}</div><div><h3>{connection.name}</h3><small>{{radarr:"Radarr · Movies",sonarr:"Sonarr · Series",plex:"Plex · Media server",jellyfin:"Jellyfin · Media server"}[connection.kind]}</small></div></div>

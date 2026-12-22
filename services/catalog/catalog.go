@@ -22,6 +22,7 @@ type snapshot struct {
 	at      time.Time
 }
 type Service struct {
+	library      string
 	config       Config
 	configPath   string
 	generation   uint64
@@ -172,6 +173,13 @@ func (s *Service) scan(ctx context.Context, cfg Config) snapshot {
 	}
 	wg.Wait()
 	fresh := snapshot{sources: make([]contract.Source, 0, len(results)), items: []contract.Item{}, at: time.Now().UTC()}
+	if s.library != "" {
+		src, local := localScan(ctx, s.library)
+		if len(local) > 0 || src.Status != "connected" {
+			fresh.sources = append(fresh.sources, src)
+		}
+		fresh.items = append(fresh.items, local...)
+	}
 	for _, r := range results {
 		fresh.sources = append(fresh.sources, r.source)
 		fresh.items = append(fresh.items, r.items...)
