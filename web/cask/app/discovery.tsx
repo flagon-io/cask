@@ -199,6 +199,22 @@ export function Requests({ admin,subject,onManagePermissions }: { admin:boolean;
     })();
     return()=>controller.abort();
   },[offset,revision,status]);
+  const hasActive = list?.items?.some(item=>item.fulfillment && ["queued","dispatching","retrying","reconciling"].includes(item.fulfillment.status)) ?? false;
+  useEffect(()=>{
+    if(!hasActive)return;
+    const timer=window.setInterval(()=>setRevision(v=>v+1),3000);
+    return ()=>window.clearInterval(timer);
+  },[hasActive]);
+  async function queue(item:Request){
+    if(!window.confirm(item.fulfillment?.status==="needs_review"?"Check the manager for the previous operation without adding a title?":"Queue this approved request through the configured manager route?"))return;
+    setPending(item.id);setError("");
+    try{
+      const c=await authenticatedApiClient();
+      const {data,error}=await c.PUT("/api/v1/requests/{id}/fulfillment",{params:{path:{id:item.id},header:{"If-Match":`"rev-${item.fulfillment?.revision??0}"`}}});
+      if(data)setRevision(v=>v+1);else setError(error?.detail??"Could not queue fulfillment.");
+    }catch{setError("Could not reach fulfillment.");}
+    finally{setPending(undefined);}
+  }
   async function decide(item:Request,status:Decision){
     setPending(item.id);setError("");
     try {
@@ -209,15 +225,18 @@ export function Requests({ admin,subject,onManagePermissions }: { admin:boolean;
     finally {setPending(undefined);}
   }
   return <main className="library">
-    <div className="heading-row"><div><h1>Requests</h1><p className="muted">{admin?"Review requests for your library.":"Track your media requests."} Approval records a decision; it does not start a download.</p></div><button className="secondary" disabled={loading} onClick={()=>setRevision(v=>v+1)}>Refresh</button></div>
+    <div className="heading-row"><div><h1>Requests</h1><p className="muted">{admin?"Review requests for your library.":"Track your media requests."} Approved titles are delegated when an administrator has enabled an automation route.</p></div><button className="secondary" disabled={loading} onClick={()=>setRevision(v=>v+1)}>Refresh</button></div>
     <details className="account-id"><summary>Your account ID</summary><code>{subject}</code></details>
     {error && <p role="alert" className="notice error">{error}</p>}
     {loading && !list && <p role="status">Loading requests…</p>}
     {list && <section className="surface table-section"><div className="table-toolbar"><h2>{admin?"All requests":"Your requests"}</h2><label className="status-filter">Status<select value={status} onChange={e=>{setStatus(e.target.value as Request["status"]|"");setOffset(0);}}><option value="">All</option><option value="pending">Pending review</option><option value="approved">Approved</option><option value="declined">Declined</option><option value="cancelled">Cancelled</option></select></label></div>
       {list.items?.length?<div className="request-list">{(list.items ?? []).map(item=><article key={item.id} className="request-row">
-        <div className="request-info"><Poster media={item.media}/><div><h3>{item.media.title}</h3><small>{item.media.kind==="movie"?"Movie":"Series"} · {item.media.year ?? "Unknown year"} · {new Date(item.createdAt).toLocaleDateString()}</small>{admin&&<small className="requester">Requested by {item.requestedBy}</small>}<Availability media={item.media}/>{item.approvalMode==="automatic"&&<small className="requester">Automatically approved</small>}</div></div>
+        <div className="request-info"><Poster media={item.media}/><div><h3>{item.media.title}</h3><small>{item.media.kind==="movie"?"Movie":"Series"} · {item.media.year ?? "Unknown year"} · {new Date(item.createdAt).toLocaleDateString()}</small>{admin&&<small className="requester">Requested by {item.requestedBy}</small>}<Availability media={item.media}/>{item.approvalMode==="automatic"&&<small className="requester">Automatically approved</small>}
+          {item.fulfillment&&<div className="fulfillment-state"><span className={`pill ${["delegated","already_managed"].includes(item.fulfillment.status)?"good":["blocked","needs_review"].includes(item.fulfillment.status)?"warn":""}`}>{({queued:"Queued",dispatching:"Checking managers",retrying:"Retry scheduled",reconciling:"Reconciling",delegated:"Delegated",already_managed:"Already managed",blocked:"Blocked",needs_review:"Needs review",cancelled:"Delegation cancelled"})[item.fulfillment.status]}</span><small>{item.fulfillment.message}</small></div>}
+          {item.status==="approved"&&!item.fulfillment&&<small className="muted">Not yet delegated</small>}</div></div>
         <div className="request-controls">{admin&&<button className="secondary" onClick={()=>onManagePermissions(item.requestedBy)}>Set permission</button>}<span className={`pill ${item.status==="approved"?"good":item.status==="pending"?"warn":""}`}>{item.status}</span>
-        {(item.status==="pending" || (admin && item.status==="approved")) && <div className="actions">{admin&&item.status==="pending"&&<><button disabled={pending!==undefined} onClick={()=>void decide(item,"approved")}>Approve</button><button className="secondary" disabled={pending!==undefined} onClick={()=>void decide(item,"declined")}>Decline</button></>}<button className="secondary" disabled={pending!==undefined} onClick={()=>void decide(item,"cancelled")}>Cancel request</button></div>}</div>
+        {admin&&item.status==="approved"&&(!item.fulfillment||["blocked","needs_review"].includes(item.fulfillment.status))&&<button className="secondary" disabled={pending!==undefined} onClick={()=>void queue(item)}>{item.fulfillment?.status==="needs_review"?"Check manager":item.fulfillment?"Retry delegation":"Queue delegation"}</button>}
+        {(item.status==="pending" || (admin && item.status==="approved")) && <div className="actions">{admin&&item.status==="pending"&&<><button disabled={pending!==undefined} onClick={()=>void decide(item,"approved")}>Approve</button><button className="secondary" disabled={pending!==undefined} onClick={()=>void decide(item,"declined")}>Decline</button></>}<button className="secondary" disabled={pending!==undefined||item.fulfillment?.status==="dispatching"} onClick={()=>void decide(item,"cancelled")}>Cancel request</button></div>}</div>
       </article>)}</div>:<div className="empty"><strong>{status?"No matching requests":"No requests yet"}</strong><p className="muted">Find something to watch in Discover.</p></div>}
       <div className="pagination"><span className="muted">{list.total} requests</span><div><button className="secondary" disabled={loading||offset===0} onClick={()=>setOffset(v=>Math.max(0,v-25))}>Previous</button><button className="secondary" disabled={loading||offset+25>=list.total} onClick={()=>setOffset(v=>v+25)}>Next</button></div></div>
     </section>}

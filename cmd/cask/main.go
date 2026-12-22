@@ -39,6 +39,7 @@ func main() {
 	}
 	go notify.Run(ctx)
 	go discoveryService.RunRelay(ctx)
+	go discoveryService.RunFulfillment(ctx)
 	apiConfig := api.ConfigFromEnv()
 	apiConfig.InternalToken = token
 	handler, err := api.Handler(apiConfig)

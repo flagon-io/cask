@@ -18,6 +18,7 @@ import (
 
 var errNotFound = errors.New("connection not found")
 var errPersistence = errors.New("could not persist connection configuration")
+var errDelegationBusy = errors.New("a manager operation is in progress; try again shortly")
 
 // Open loads the catalog's private configuration and enables durable writes.
 // New remains the in-memory constructor used in isolated tests.
@@ -101,6 +102,10 @@ func sourceFromInput(id string, input contract.ConnectionInput, key string) Sour
 	return SourceConfig{ID: id, Name: strings.TrimSpace(input.Name), Kind: input.Kind, URL: strings.TrimSpace(input.URL), APIKey: key}
 }
 func (s *Service) AddConnection(input contract.ConnectionInput) (contract.Connection, error) {
+	if !s.delegationMu.TryLock() {
+		return contract.Connection{}, errDelegationBusy
+	}
+	defer s.delegationMu.Unlock()
 	var id [8]byte
 	if _, err := rand.Read(id[:]); err != nil {
 		return contract.Connection{}, errPersistence
@@ -115,6 +120,10 @@ func (s *Service) AddConnection(input contract.ConnectionInput) (contract.Connec
 	return connection(src), nil
 }
 func (s *Service) UpdateConnection(id string, input contract.ConnectionInput) (contract.Connection, error) {
+	if !s.delegationMu.TryLock() {
+		return contract.Connection{}, errDelegationBusy
+	}
+	defer s.delegationMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := Config{Sources: append([]SourceConfig{}, s.config.Sources...)}
@@ -137,6 +146,10 @@ func (s *Service) UpdateConnection(id string, input contract.ConnectionInput) (c
 	return contract.Connection{}, errNotFound
 }
 func (s *Service) RemoveConnection(id string) error {
+	if !s.delegationMu.TryLock() {
+		return errDelegationBusy
+	}
+	defer s.delegationMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := Config{Sources: make([]SourceConfig, 0, len(s.config.Sources))}
@@ -188,7 +201,10 @@ func connectionResponse(w http.ResponseWriter, value any, err error) {
 		if errors.Is(err, errNotFound) {
 			status = 404
 		}
-		if errors.Is(err, errPersistence) {
+		if errors.Is(err, errDelegationBusy) {
+			status = 409
+		}
+		if errors.Is(err, errPersistence) || errors.Is(err, errOptionsUnavailable) {
 			status = 503
 		}
 		w.WriteHeader(status)

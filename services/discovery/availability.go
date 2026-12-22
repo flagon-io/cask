@@ -15,9 +15,10 @@ import (
 )
 
 type catalogClient struct {
-	target *url.URL
-	token  string
-	client *http.Client
+	target           *url.URL
+	token            string
+	client           *http.Client
+	delegationClient *http.Client
 }
 
 // ConnectCatalog configures an authenticated HTTP boundary, even when both
@@ -27,10 +28,10 @@ func (s *Service) ConnectCatalog(base, token string) error {
 	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.RawQuery != "" || u.Fragment != "" || token == "" {
 		return errors.New("invalid catalog connection")
 	}
-	s.catalog = &catalogClient{u.JoinPath("v1", "availability"), token, &http.Client{
+	s.catalog = &catalogClient{target: u.JoinPath("v1", "availability"), token: token, client: &http.Client{
 		Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Transport: &http.Transport{MaxIdleConnsPerHost: 4, IdleConnTimeout: 60 * time.Second},
-	}}
+	}, delegationClient: &http.Client{Timeout: 50 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Transport: &http.Transport{MaxIdleConnsPerHost: 2, IdleConnTimeout: 60 * time.Second}}}
 	return nil
 }
 

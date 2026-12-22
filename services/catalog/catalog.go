@@ -22,13 +22,14 @@ type snapshot struct {
 	at      time.Time
 }
 type Service struct {
-	config     Config
-	configPath string
-	generation uint64
-	client     *http.Client
-	mu         sync.Mutex
-	cache      snapshot
-	refreshing chan struct{}
+	config       Config
+	configPath   string
+	generation   uint64
+	client       *http.Client
+	mu           sync.Mutex
+	delegationMu sync.Mutex
+	cache        snapshot
+	refreshing   chan struct{}
 }
 
 func New(cfg Config) (*Service, error) {
@@ -176,5 +177,6 @@ func (s *Service) Handler(token string) http.Handler {
 	})))
 	s.registerConnections(mux, token)
 	s.registerAvailability(mux, token)
+	s.registerDelegation(mux, token)
 	return mux
 }

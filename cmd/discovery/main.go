@@ -28,6 +28,7 @@ func main() {
 		log.Fatal(err)
 	}
 	go s.RunRelay(ctx)
+	go s.RunFulfillment(ctx)
 	if err := server.Run(ctx, "discovery", config.Env("CASK_DISCOVERY_ADDR", "127.0.0.1:8082"), s.Handler(token)); err != nil {
 		log.Fatal(err)
 	}

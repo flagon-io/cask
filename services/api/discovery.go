@@ -104,7 +104,7 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 	huma.Register(hapi, op("create-media-request", "POST", "/api/v1/requests", "Create a media request under the account approval policy", "Requests"), func(ctx context.Context, i *MediaRequestInput) (*connectionOutput[contract.Request], error) {
 		return discoveryCall[contract.Request](ctx, cfg, verifier, client, base.JoinPath("v1", "requests"), "POST", i.Authorization, i.Body, false)
 	})
-	huma.Register(hapi, op("decide-media-request", "PATCH", "/api/v1/requests/{id}", "Approve or decline a pending request, or cancel an eligible request without modifying connected services", "Requests"), func(ctx context.Context, i *MediaDecisionInput) (*connectionOutput[contract.Request], error) {
+	huma.Register(hapi, op("decide-media-request", "PATCH", "/api/v1/requests/{id}", "Approve or decline a pending request, or cancel an eligible request; enabled routes queue approved titles", "Requests"), func(ctx context.Context, i *MediaDecisionInput) (*connectionOutput[contract.Request], error) {
 		return discoveryCall[contract.Request](ctx, cfg, verifier, client, base.JoinPath("v1", "requests", i.ID), "PATCH", i.Authorization, i.Body, false)
 	})
 }

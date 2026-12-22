@@ -26,6 +26,29 @@ async function waitNotifications(token, predicate){
 }
 
 
+async function waitFulfillment(token,id,predicate){
+ for(let attempt=0;attempt<60;attempt++){
+   const list=await request("/api/v1/requests",{token});
+   const job=list.items.find(r=>r.id===id)?.fulfillment;
+   if(job&&predicate(job))return job;
+   if(job&&["blocked","needs_review"].includes(job.status))throw Error("Unexpected fulfillment status: "+JSON.stringify(job));
+   await new Promise(resolve=>setTimeout(resolve,500));
+ }
+ throw Error("Fulfillment did not reach expected state: "+id);
+}
+async function enableRoute(token,kind,id,search=false){
+ const options=await request("/api/v1/catalog/connections/"+id+"/delegation-options",{token});
+ const root=options.root_folders[0], profile=options.quality_profiles[0];
+ const body={is_enabled:true,target:{source_id:id,binding:options.binding,quality_profile_id:profile.id,root_folder_id:root.id,root_folder_path:root.path,search_on_add:search}};
+ const path="/api/v1/fulfillment-routes/"+kind;
+ await request(path,{method:"PUT",token,body,expected:428});
+ await request(path,{method:"PUT",token,body:{...body,target:{...body.target,root_folder_path:"/not-a-real-root"}},extraHeaders:{"If-Match":'"rev-0"'},expected:409});
+ const saved=await request(path,{method:"PUT",token,body,extraHeaders:{"If-Match":'"rev-0"'}});
+ assert.equal(saved.is_enabled,true);assert.equal(saved.revision,1);
+ await request(path,{method:"PUT",token,body,extraHeaders:{"If-Match":'"rev-0"'},expected:412});
+ return saved;
+}
+
 async function request(path, {method = "GET", body, token, setupCode, extraHeaders = {}, expected = 200} = {}) {
   const headers = { Origin: origin, ...extraHeaders };
   if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -59,6 +82,7 @@ const spec = await request("/api/v1/openapi.json");
 assert.ok(spec.paths["/api/v1/me"]);
 assert.ok(spec.paths["/api/v1/catalog/inventory"]);
 assert.ok(spec.paths["/api/v1/notifications"]);
+assert.ok(spec.paths["/api/v1/fulfillment-routes/{kind}"]);
 assert.equal(spec.components.securitySchemes.bearerAuth.scheme,"bearer");
 await request("/api/v1/docs");
 await request("/api/v1/not-a-route",{expected:404});
@@ -66,6 +90,7 @@ await request("/api/v1/me",{expected:401});
 await request("/api/v1/catalog/inventory",{expected:401});
 await request("/api/v1/requests",{expected:401});
 await request("/api/v1/notifications",{expected:401});
+await request("/api/v1/fulfillment-routes",{expected:401});
 await request("/api/v1/discovery/search?kind=movie",{expected:401});
 await request("/api/v1/me",{token:"invalid.token.value",expected:401});
 if(restarting) {
@@ -79,6 +104,8 @@ if(restarting) {
     assert.equal((await request("/api/v1/discovery/settings",{token})).configured,true);
     const savedRequests=await request("/api/v1/requests",{token});
     assert.equal(savedRequests.items.find(r=>r.id===state.requestId)?.status,"approved");
+    assert.equal(savedRequests.items.find(r=>r.id===state.requestId)?.fulfillment?.status,"delegated");
+    assert.equal((await request("/api/v1/fulfillment-routes/movie",{token})).is_enabled,true);
     const policy=await request("/api/v1/requests/policy",{token});
     assert.equal(policy.memberDefault,"approval_required");
     assert.equal(policy.grants[0].subject,"fixture-override");
@@ -104,6 +131,9 @@ if(restarting) {
       await request("/api/v1/requests/"+state.requestId,{method:"PATCH",token:memberToken,body:{status:"cancelled"},expected:404});
       await request("/api/v1/requests/policy",{token:memberToken,expected:403});
       await request("/api/v1/notifications",{token:memberToken,extraHeaders:{"X-Cask-Admin":"true"},expected:403});
+      await request("/api/v1/fulfillment-routes",{token:memberToken,extraHeaders:{"X-Cask-Admin":"true"},expected:403});
+      await request("/api/v1/catalog/connections/movies/delegation-options",{token:memberToken,expected:403});
+      await request("/api/v1/requests/"+state.requestId+"/fulfillment",{method:"PUT",token:memberToken,extraHeaders:{"If-Match":'"rev-0"',"X-Cask-Admin":"true"},expected:403});
       await request("/api/v1/notification-tests/"+uuidV7(),{method:"PUT",token:memberToken,body:{destination_id:state.destinationId},expected:403});
       await request("/api/v1/notification-destinations/"+state.destinationId,{method:"DELETE",token:memberToken,expected:403});
       await request("/api/v1/requests/policy",{method:"PUT",token:memberToken,body:{memberDefault:"auto_approve",adminAutoApprove:true,grants:[]},expected:403});
@@ -118,14 +148,15 @@ if(restarting) {
       await request("/api/v1/requests",{method:"POST",token:memberToken,body:{kind:"movie",tmdbId:1003},expected:403});
       await updatePolicy("auto_approve");
       const approved=await request("/api/v1/requests",{method:"POST",token:memberToken,body:{kind:"movie",tmdbId:1003}});
-      assert.equal(approved.status,"approved");assert.equal(approved.approvalMode,"automatic");
+      assert.equal(approved.status,"approved");assert.equal(approved.approvalMode,"automatic");assert.equal(approved.fulfillment.status,"queued");
+      await waitFulfillment(memberToken,approved.id,j=>j.status==="delegated");
       const filtered=await request("/api/v1/requests?status=approved",{token:memberToken});
       assert.equal(filtered.total,1);assert.equal(filtered.items[0].id,approved.id);
       await waitNotifications(token,v=>v.deliveries.some(d=>d.event_type==="request.approved"&&d.title==="Fixture Automatic Movie"&&d.status==="delivered"));
     }
     await request("/api/v1/catalog/connections",{method:"POST",token:memberToken,body:{kind:"radarr",name:"Forbidden",url:"http://localhost",apiKey:"not-a-secret"},expected:403});
   }
-  console.log("PASS: owner, session signing keys and connections persisted across restart");
+  console.log("PASS: persisted sessions, connections, routes, fulfillment and notifications; member auto-approval delegation");
   process.exit(0);
 }
 assert.equal((await request("/api/auth/cask/setup")).setupRequired,true);
@@ -204,6 +235,21 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
     await request("/api/v1/requests",{method:"POST",token,body:{kind:"movie",tmdbId:1002},expected:409});
     assert.equal((await request("/api/v1/discovery/media/series/2001",{token})).seasonCount,3);
     await request("/api/v1/requests/policy",{method:"PUT",token,body:{memberDefault:"approval_required",adminAutoApprove:false,grants:[{subject:"fixture-override",policy:"disabled"}]}});
+    // Enable delegation only after the passive inventory assertions.
+    assert.ok((await request("/api/v1/fulfillment-routes",{token})).routes.every(r=>!r.is_enabled));
+    await enableRoute(token,"movie","movies");
+    assert.equal((await request("/api/v1/requests",{token})).items.find(r=>r.id===mediaRequest.id).fulfillment,undefined);
+    await request("/api/v1/requests/"+mediaRequest.id+"/fulfillment",{method:"PUT",token,extraHeaders:{"If-Match":'"rev-0"'},expected:202});
+    await waitFulfillment(token,mediaRequest.id,j=>j.status==="retrying");
+    // The unavailable peer must block writes until the operator resolves it.
+    assert.equal((await request("/api/v1/catalog/connections/unavailable",{method:"DELETE",token})).removed,true);
+    await waitFulfillment(token,mediaRequest.id,j=>j.status==="delegated");
+    await enableRoute(token,"series","shows",true);
+    const tv=await request("/api/v1/requests",{method:"POST",token,body:{kind:"series",tmdbId:2002}});
+    assert.equal(tv.fulfillment,undefined);
+    const approvedTV=await request("/api/v1/requests/"+tv.id,{method:"PATCH",token,body:{status:"approved"}});
+    assert.equal(approvedTV.fulfillment.status,"queued");
+    await waitFulfillment(token,tv.id,j=>j.status==="delegated");
     await writeFile(statePath,JSON.stringify({...state,connectionId:saved.id,requestId:mediaRequest.id,destinationId}),{mode:0o600});
   } else {
     assert.equal((await request("/api/v1/catalog/connections/"+saved.id,{method:"DELETE",token})).removed,true);
@@ -221,4 +267,4 @@ assert.equal(await request("/api/auth/get-session"),null);
 await request("/api/auth/sign-in/email",{method:"POST",body:{email,password}});
 assert.equal((await request("/api/auth/get-session")).user.id,session.user.id);
 
-console.log("PASS: owner bootstrap, setup-token replay rejection, JWT, read-only inventory, connection management, access controls and sessions");
+console.log("PASS: owner bootstrap, JWT, inventory, access controls, notifications, movie and series delegation");

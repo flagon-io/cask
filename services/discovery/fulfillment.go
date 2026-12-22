@@ -1,0 +1,418 @@
+package discovery
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"maps"
+	"math/rand/v2"
+	"net/http"
+	"net/url"
+	"regexp"
+	"time"
+
+	"github.com/flagon-io/cask/pkg/ident"
+	"github.com/flagon-io/cask/pkg/requestid"
+	catalog "github.com/flagon-io/cask/services/catalog/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+var validSourceID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,47}$`)
+var validBinding = regexp.MustCompile(`^[a-f0-9]{64}$`)
+
+const maxDispatchAttempts = 5
+const maxReconcileAttempts = 3
+
+type fulfillmentJob struct {
+	Route             contract.FulfillmentRoute `json:"route"`
+	Display           contract.Fulfillment      `json:"display"`
+	NextAttempt       time.Time                 `json:"next_attempt"`
+	Reconcile         bool                      `json:"reconcile"`
+	ReconcileAttempts int                       `json:"reconcile_attempts"`
+}
+
+func getRoute(st state, kind string) contract.FulfillmentRoute {
+	if r, ok := st.Routes[kind]; ok {
+		return r
+	}
+	return contract.FulfillmentRoute{Kind: kind}
+}
+func (s *Service) routes() contract.FulfillmentRoutes {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return contract.FulfillmentRoutes{Routes: []contract.FulfillmentRoute{getRoute(s.state, "movie"), getRoute(s.state, "series")}}
+}
+func (s *Service) route(kind string) contract.FulfillmentRoute {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return getRoute(s.state, kind)
+}
+func (c *catalogClient) callDelegation(ctx context.Context, client *http.Client, target *url.URL, method string, input, out any) error {
+	if c == nil {
+		return errors.New("Catalog unavailable")
+	}
+	var b io.Reader
+	if input != nil {
+		data, err := json.Marshal(input)
+		if err != nil {
+			return err
+		}
+		b = bytes.NewReader(data)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target.String(), b)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	if input != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	requestid.Propagate(req)
+	res, err := client.Do(req)
+	if err != nil {
+		return errors.New("Catalog unavailable")
+	}
+	defer res.Body.Close()
+	const limit = 2 << 20
+	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	if res.StatusCode != 200 || err != nil || len(data) > limit || json.Unmarshal(data, out) != nil {
+		return errors.New("Catalog unavailable or returned an invalid delegation response")
+	}
+	return nil
+}
+func (s *Service) setRoute(ctx context.Context, kind string, in contract.FulfillmentRouteWrite) (contract.FulfillmentRoute, error) {
+	if !validKind(kind) || in.Revision < 0 {
+		return contract.FulfillmentRoute{}, failure(400, "Invalid fulfillment route")
+	}
+	if in.Enabled {
+		t := in.Target
+		if t == nil || !validSourceID.MatchString(t.SourceID) || !validBinding.MatchString(t.Binding) || t.QualityProfileID <= 0 || t.RootFolderID <= 0 || t.RootFolderPath == "" || len(t.RootFolderPath) > 2048 {
+			return contract.FulfillmentRoute{}, failure(400, "Select a manager, quality profile and root folder")
+		}
+		if s.catalog == nil {
+			return contract.FulfillmentRoute{}, failure(503, "Catalog unavailable")
+		}
+		var opts catalog.DelegationOptions
+		if err := s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.catalog.target.JoinPath("..", "delegation-options", t.SourceID), "GET", nil, &opts); err != nil {
+			return contract.FulfillmentRoute{}, failure(503, "Could not validate the selected manager")
+		}
+		profile, root := false, false
+		for _, p := range opts.QualityProfiles {
+			if p.ID == t.QualityProfileID {
+				profile = true
+			}
+		}
+		for _, r := range opts.RootFolders {
+			if r.ID == t.RootFolderID && r.Path == t.RootFolderPath {
+				root = true
+			}
+		}
+		if opts.SourceID != t.SourceID || opts.Kind != kind || opts.Binding != t.Binding || !profile || !root {
+			return contract.FulfillmentRoute{}, failure(409, "Selected manager settings have changed; refresh the options")
+		}
+	} else {
+		in.Target = nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current := getRoute(s.state, kind)
+	if current.Revision != in.Revision {
+		return contract.FulfillmentRoute{}, failure(412, "Fulfillment route changed; reload before saving")
+	}
+	if current.Enabled == in.Enabled && equalTarget(current.Target, in.Target) {
+		return current, nil
+	}
+	// A route cannot be changed during an outstanding write. Queued work
+	// is pinned to the previous revision and will require deliberate retry.
+	for _, j := range s.state.Jobs {
+		if j.Route.Kind == kind && j.Display.Status == "dispatching" {
+			return contract.FulfillmentRoute{}, failure(409, "A manager operation is in progress; wait for its result")
+		}
+	}
+	next := s.state
+	next.Routes = maps.Clone(next.Routes)
+	if next.Routes == nil {
+		next.Routes = map[string]contract.FulfillmentRoute{}
+	}
+	route := contract.FulfillmentRoute{Kind: kind, Revision: current.Revision + 1, FulfillmentRouteConfig: in.FulfillmentRouteConfig}
+	next.Routes[kind] = route
+	// Immediately pause queued writes bound to the previous route. A
+	// read-only reconciliation is allowed to finish against its pinned route.
+	next.Jobs = maps.Clone(next.Jobs)
+	for id, j := range next.Jobs {
+		if j.Route.Kind == kind && pendingJob(j) && !j.Reconcile {
+			updateJob(&j, "blocked", "Fulfillment route changed; review and queue again")
+			next.Jobs[id] = j
+		}
+	}
+	if err := s.commit(next); err != nil {
+		return contract.FulfillmentRoute{}, err
+	}
+	return route, nil
+}
+func equalTarget(a, b *catalog.DelegationTarget) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
+}
+func putJob(st *state, key string, j fulfillmentJob) {
+	st.Jobs = maps.Clone(st.Jobs)
+	if st.Jobs == nil {
+		st.Jobs = map[string]fulfillmentJob{}
+	}
+	st.Jobs[key] = j
+}
+func newJob(route contract.FulfillmentRoute) (fulfillmentJob, error) {
+	id, err := ident.NewV7()
+	if err != nil {
+		return fulfillmentJob{}, failure(503, "Could not create fulfillment job")
+	}
+	return fulfillmentJob{Route: route, Display: contract.Fulfillment{ID: id, Status: "queued", Revision: 1, Message: "Waiting for manager delegation", UpdatedAt: time.Now().UTC().Format(time.RFC3339Nano)}}, nil
+}
+func attachJob(st *state, r *contract.Request) error {
+	if r.Status != "approved" {
+		return nil
+	}
+	route := getRoute(*st, r.Media.Kind)
+	if !route.Enabled || route.Target == nil {
+		return nil
+	}
+	j, err := newJob(route)
+	if err != nil {
+		return err
+	}
+	putJob(st, r.ID, j)
+	r.Fulfillment = &j.Display
+	return nil
+}
+func (s *Service) withFulfillmentLocked(r contract.Request) contract.Request {
+	if j, ok := s.state.Jobs[r.ID]; ok {
+		r.Fulfillment = &j.Display
+	} else {
+		r.Fulfillment = nil
+	}
+	return r
+}
+func updateJob(j *fulfillmentJob, status, message string) {
+	j.Display.Status = status
+	j.Display.Message = message
+	j.Display.Revision++
+	j.Display.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+}
+func pendingJob(j fulfillmentJob) bool {
+	switch j.Display.Status {
+	case "queued", "retrying", "reconciling", "dispatching":
+		return true
+	}
+	return false
+}
+func (s *Service) queueFulfillment(id string, revision int) (contract.Request, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.state.Requests {
+		if r.ID != id {
+			continue
+		}
+		if r.Status != "approved" {
+			return contract.Request{}, failure(409, "Only approved requests may be delegated")
+		}
+		j, exists := s.state.Jobs[id]
+		if exists {
+			if j.Display.Revision != revision {
+				return contract.Request{}, failure(412, "Fulfillment changed; reload the request")
+			}
+			if pendingJob(j) || j.Display.Status == "delegated" || j.Display.Status == "already_managed" {
+				return s.withFulfillmentLocked(r), nil
+			}
+		} else if revision != 0 {
+			return contract.Request{}, failure(412, "Fulfillment changed; reload the request")
+		}
+		route := getRoute(s.state, r.Media.Kind)
+		if exists && j.Display.Status == "needs_review" {
+			// This action can only reconcile an ambiguous POST. Never send
+			// a second create automatically, even after a route change.
+			j.Reconcile = true
+			j.ReconcileAttempts = 0
+			j.NextAttempt = time.Time{}
+			updateJob(&j, "reconciling", "Checking the previous manager operation without adding")
+		} else {
+			if !route.Enabled || route.Target == nil {
+				return contract.Request{}, failure(409, "Configure an enabled fulfillment route for this media type first")
+			}
+			if !exists {
+				var err error
+				j, err = newJob(route)
+				if err != nil {
+					return contract.Request{}, err
+				}
+			} else {
+				j.Route = route
+				j.Reconcile = false
+				j.ReconcileAttempts = 0
+				j.NextAttempt = time.Time{}
+				j.Display.Attempts = 0
+				updateJob(&j, "queued", "Waiting for manager delegation")
+			}
+		}
+		next := s.state
+		putJob(&next, id, j)
+		if err := s.commit(next); err != nil {
+			return contract.Request{}, err
+		}
+		return s.withFulfillmentLocked(r), nil
+	}
+	return contract.Request{}, failure(404, "Request not found")
+}
+func (s *Service) claimFulfillment(now time.Time) (contract.Request, fulfillmentJob, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.state.Requests {
+		j, ok := s.state.Jobs[r.ID]
+		if !ok || !pendingJob(j) || j.NextAttempt.After(now) {
+			continue
+		}
+		next := s.state
+		if r.Status != "approved" {
+			updateJob(&j, "cancelled", "Request cancelled; no further manager actions")
+			putJob(&next, r.ID, j)
+			return r, j, false, s.commit(next)
+		}
+		if j.Display.Status == "dispatching" {
+			// Crash/restart after claim: the manager may already have
+			// accepted a POST. Only read-only reconciliation is safe.
+			j.Reconcile = true
+		}
+		current := getRoute(s.state, r.Media.Kind)
+		if !j.Reconcile && (!current.Enabled || current.Revision != j.Route.Revision || !equalTarget(current.Target, j.Route.Target)) {
+			updateJob(&j, "blocked", "Fulfillment route changed; review and queue again")
+			putJob(&next, r.ID, j)
+			return r, j, false, s.commit(next)
+		}
+		if j.Reconcile {
+			j.ReconcileAttempts++
+		} else {
+			j.Display.Attempts++
+		}
+		updateJob(&j, "dispatching", "Checking connected managers")
+		putJob(&next, r.ID, j)
+		if err := s.commit(next); err != nil {
+			return r, j, false, err
+		}
+		return r, j, true, nil
+	}
+	return contract.Request{}, fulfillmentJob{}, false, nil
+}
+func (s *Service) finishFulfillment(r contract.Request, j fulfillmentJob, out catalog.DelegationResult) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current, ok := s.state.Jobs[r.ID]
+	if !ok || current.Display.Revision != j.Display.Revision {
+		return nil
+	}
+	delay := time.Duration(1<<min(j.Display.Attempts, 6))*time.Second + time.Duration(rand.Int64N(int64(time.Second)))
+	switch out.Status {
+	case "delegated", "already_managed":
+		updateJob(&j, out.Status, out.Message)
+	case "blocked":
+		if j.Reconcile {
+			updateJob(&j, "needs_review", out.Message)
+		} else {
+			updateJob(&j, "blocked", out.Message)
+		}
+	case "retryable":
+		if j.Reconcile {
+			if j.ReconcileAttempts >= maxReconcileAttempts {
+				updateJob(&j, "needs_review", "Could not confirm the previous operation; review the manager")
+			} else {
+				updateJob(&j, "reconciling", out.Message)
+				j.NextAttempt = time.Now().Add(delay)
+			}
+		} else if j.Display.Attempts >= maxDispatchAttempts {
+			updateJob(&j, "blocked", "Manager checks failed repeatedly; review and retry")
+		} else {
+			updateJob(&j, "retrying", out.Message)
+			j.NextAttempt = time.Now().Add(delay)
+		}
+	case "not_found":
+		if j.ReconcileAttempts >= maxReconcileAttempts {
+			updateJob(&j, "needs_review", out.Message)
+		} else {
+			updateJob(&j, "reconciling", "No match yet; waiting for the manager")
+			j.NextAttempt = time.Now().Add(delay)
+		}
+	default:
+		j.Reconcile = true
+		if j.ReconcileAttempts >= maxReconcileAttempts {
+			updateJob(&j, "needs_review", "Manager operation could not be confirmed; review before retrying")
+		} else {
+			updateJob(&j, "reconciling", "The previous operation was not confirmed; checking without adding")
+			j.NextAttempt = time.Now().Add(delay)
+		}
+	}
+	next := s.state
+	putJob(&next, r.ID, j)
+	return s.commit(next)
+}
+func (s *Service) fulfillOne(ctx context.Context) (bool, error) {
+	r, j, ok, err := s.claimFulfillment(time.Now())
+	if err != nil || !ok {
+		return false, err
+	}
+	var out catalog.DelegationResult
+	if s.catalog == nil || j.Route.Target == nil {
+		out = catalog.DelegationResult{Status: "retryable", Message: "Catalog or target unavailable"}
+	} else {
+		in := catalog.DelegationInput{Target: *j.Route.Target, Kind: r.Media.Kind, TMDBID: r.Media.TMDBID, TVDBID: r.Media.TVDBID, ReconcileOnly: j.Reconcile}
+		err := s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.catalog.target.JoinPath("..", "delegation"), "PUT", in, &out)
+		if err != nil {
+			out = catalog.DelegationResult{Status: "uncertain"}
+		}
+	}
+	return true, s.finishFulfillment(r, j, out)
+}
+func (s *Service) RunFulfillment(ctx context.Context) {
+	for ctx.Err() == nil {
+		ok, err := s.fulfillOne(ctx)
+		if err == nil && ok {
+			continue
+		}
+		delay := time.Second
+		if err != nil {
+			slog.Warn("fulfillment state write failed")
+			delay = 5 * time.Second
+		}
+		t := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return
+		case <-t.C:
+		}
+	}
+}
+func validFulfillmentState(st state) bool {
+	if len(st.Routes) > 2 || len(st.Jobs) > maxRequests {
+		return false
+	}
+	for key, r := range st.Routes {
+		if !validKind(key) || r.Kind != key || r.Revision < 1 || (r.Enabled != (r.Target != nil)) {
+			return false
+		}
+	}
+	requests := make(map[string]string, len(st.Requests))
+	for _, r := range st.Requests {
+		requests[r.ID] = r.Media.Kind
+	}
+	for id, j := range st.Jobs {
+		if requests[id] != j.Route.Kind || !validKind(j.Route.Kind) || !ident.ValidV7(j.Display.ID) || j.Display.Revision < 1 || j.Route.Target == nil || j.Display.Attempts < 0 || j.ReconcileAttempts < 0 {
+			return false
+		}
+		switch j.Display.Status {
+		case "queued", "dispatching", "retrying", "reconciling", "delegated", "already_managed", "blocked", "needs_review", "cancelled":
+		default:
+			return false
+		}
+	}
+	return true
+}

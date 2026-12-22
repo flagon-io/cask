@@ -117,7 +117,7 @@ func requestService[T any](ctx context.Context, client *http.Client, cfg Config,
 }
 func registerConnections(hapi huma.API, cfg Config, catalog *url.URL, verifier *auth.Verifier, client *http.Client) {
 	op := func(id, method, path, summary string) huma.Operation {
-		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{"Connections"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 503}, MaxBodyBytes: 8192}
+		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{"Connections"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 503}, MaxBodyBytes: 8192}
 	}
 	huma.Register(hapi, op("list-connections", "GET", "/api/v1/catalog/connections", "List configured read-only integrations"), func(ctx context.Context, i *ConnectionListInput) (*connectionOutput[contract.ConnectionList], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
