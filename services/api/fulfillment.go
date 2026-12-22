@@ -1,0 +1,93 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/flagon-io/cask/pkg/auth"
+	catalog "github.com/flagon-io/cask/services/catalog/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+type FulfillmentRouteKindInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Kind          string `path:"kind" enum:"movie,series"`
+}
+type FulfillmentRouteInput struct {
+	FulfillmentRouteKindInput
+	IfMatch string `header:"If-Match" required:"false"`
+	Body    contract.FulfillmentRouteConfig
+}
+type FulfillmentRequestInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	ID            string `path:"id" pattern:"^[a-f0-9]{32}$"`
+	IfMatch       string `header:"If-Match" required:"false"`
+}
+type routeOutput struct {
+	CacheControl string `header:"Cache-Control"`
+	ETag         string `header:"ETag"`
+	Body         contract.FulfillmentRoute
+}
+
+func fulfillmentRevision(value string) (int, error) {
+	if value == "" {
+		return 0, huma.Error428PreconditionRequired("Use If-Match: \"rev-N\" (rev-0 for a new route or job)")
+	}
+	if !strings.HasPrefix(value, `"rev-`) || !strings.HasSuffix(value, `"`) {
+		return 0, huma.Error400BadRequest("Invalid If-Match validator")
+	}
+	n, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(value, `"rev-`), `"`))
+	if err != nil || n < 0 {
+		return 0, huma.Error400BadRequest("Invalid If-Match validator")
+	}
+	return n, nil
+}
+func routeResult(v *connectionOutput[contract.FulfillmentRoute], err error) (*routeOutput, error) {
+	if err != nil {
+		return nil, err
+	}
+	return &routeOutput{CacheControl: "no-store", ETag: `"rev-` + strconv.Itoa(v.Body.Revision) + `"`, Body: v.Body}, nil
+}
+func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *url.URL, verifier *auth.Verifier, client *http.Client) {
+	op := func(id, method, path, summary string) huma.Operation {
+		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{"Fulfillment"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 412, 422, 428, 503}, MaxBodyBytes: 8192}
+	}
+	huma.Register(hapi, op("get-delegation-options", "GET", "/api/v1/catalog/connections/{id}/delegation-options", "List actual quality profiles and accessible root folders from a saved manager"), func(ctx context.Context, i *ConnectionDeleteInput) (*connectionOutput[catalog.DelegationOptions], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		return requestCatalog[catalog.DelegationOptions](ctx, client, cfg, catalogBase.JoinPath("v1", "delegation-options", i.ID), "GET", nil)
+	})
+	huma.Register(hapi, op("list-fulfillment-routes", "GET", "/api/v1/fulfillment-routes", "List opt-in request delegation routes"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.FulfillmentRoutes], error) {
+		return discoveryCall[contract.FulfillmentRoutes](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "fulfillment-routes"), "GET", i.Authorization, nil, true)
+	})
+	huma.Register(hapi, op("get-fulfillment-route", "GET", "/api/v1/fulfillment-routes/{kind}", "Get a delegation route and revision"), func(ctx context.Context, i *FulfillmentRouteKindInput) (*routeOutput, error) {
+		return routeResult(discoveryCall[contract.FulfillmentRoute](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "fulfillment-routes", i.Kind), "GET", i.Authorization, nil, true))
+	})
+	huma.Register(hapi, op("put-fulfillment-route", "PUT", "/api/v1/fulfillment-routes/{kind}", "Conditionally enable or disable delegation for future approvals"), func(ctx context.Context, i *FulfillmentRouteInput) (*routeOutput, error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		revision, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return routeResult(discoveryCall[contract.FulfillmentRoute](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "fulfillment-routes", i.Kind), "PUT", i.Authorization, contract.FulfillmentRouteWrite{FulfillmentRouteConfig: i.Body, Revision: revision}, true))
+	})
+	action := op("queue-request-fulfillment", "PUT", "/api/v1/requests/{id}/fulfillment", "Queue an approved request or safely retry/reconcile its fulfillment")
+	action.DefaultStatus = 202
+	huma.Register(hapi, action, func(ctx context.Context, i *FulfillmentRequestInput) (*connectionOutput[contract.Request], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		revision, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.Request](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "requests", i.ID, "fulfillment"), "PUT", i.Authorization, contract.FulfillmentAction{Revision: revision}, true)
+	})
+}

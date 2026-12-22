@@ -186,3 +186,14 @@ select:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 .event-list label { margin:8px 0; }
 .delivery-details { min-width:0; overflow-wrap:anywhere; }
 .delivery-details small { display:block; }
+
+.automation-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1rem 0;align-items:start; }
+.automation-route {margin-bottom:0;}
+.automation-route .heading-row {align-items:flex-start;margin-bottom:16px;}
+.automation-route form {display:grid;gap:.85rem;}
+.automation-route form label {margin:0;}
+.automation-check {display:flex!important;align-items:center;gap:.6rem;}
+.automation-check input {width:auto!important;margin:0;accent-color:var(--accent);}
+.fulfillment-state {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-top:.45rem;}
+.fulfillment-state small {overflow-wrap:anywhere;}
+@media(max-width:800px){.automation-grid{grid-template-columns:1fr;}}

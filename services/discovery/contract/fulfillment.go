@@ -1,0 +1,33 @@
+package contract
+
+import catalog "github.com/flagon-io/cask/services/catalog/contract"
+
+type FulfillmentRouteConfig struct {
+	Enabled bool                      `json:"is_enabled"`
+	Target  *catalog.DelegationTarget `json:"target,omitempty"`
+}
+type FulfillmentRoute struct {
+	FulfillmentRouteConfig
+	Kind     string `json:"kind" enum:"movie,series"`
+	Revision int    `json:"revision" minimum:"0"`
+}
+type FulfillmentRoutes struct {
+	Routes []FulfillmentRoute `json:"routes"`
+}
+type FulfillmentRouteWrite struct {
+	FulfillmentRouteConfig
+	Revision int `json:"revision"`
+}
+type FulfillmentAction struct {
+	Revision int `json:"revision"`
+}
+
+// Fulfillment is independent of request approval and never asserts playback.
+type Fulfillment struct {
+	ID        string `json:"id"`
+	Status    string `json:"status" enum:"queued,dispatching,retrying,reconciling,delegated,already_managed,blocked,needs_review,cancelled"`
+	Revision  int    `json:"revision"`
+	Attempts  int    `json:"attempts"`
+	Message   string `json:"message"`
+	UpdatedAt string `json:"updated_at" format:"date-time"`
+}

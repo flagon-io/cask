@@ -21,8 +21,8 @@ createServer(async (req,res) => {
       res.writeHead(200,{"Content-Type":"application/json"});return res.end(JSON.stringify({id:"fixture-message"}));
     }catch{res.writeHead(400);return res.end();}
   }
-  if (req.method !== "GET") { res.writeHead(405); return res.end(); }
   const url = new URL(req.url, "http://fixture");
+  if (req.method !== "GET" && !(req.method==="POST" && ["/radarr/api/v3/movie","/sonarr/api/v3/series"].includes(url.pathname))) { res.writeHead(405); return res.end(); }
   if (url.pathname.startsWith("/plex/") || url.pathname.startsWith("/jellyfin/")) {
     let body;
     if(url.pathname.startsWith("/plex/") && req.headers["x-plex-token"]==="fixture-plex-token"){
@@ -36,12 +36,13 @@ createServer(async (req,res) => {
   if (url.pathname.startsWith("/tmdb/")) {
     if (req.headers.authorization !== "Bearer fixture-tmdb-token") { res.writeHead(401); return res.end(); }
     const movie = {id:1000,title:"Fixture Discovery Movie",release_date:"2025-01-01",overview:"A fictional movie for automated testing.",vote_average:8.2,runtime:103,genres:[{name:"Drama"}]};
-    const series = {id:2000,name:"Fixture Discovery Series",first_air_date:"2024-01-01"};
+    const series = {id:2000,name:"Fixture Discovery Series",first_air_date:"2024-01-01",external_ids:{tvdb_id:202},number_of_seasons:2};
     const other = {id:1001,title:"Fixture Second Movie",release_date:"2026-01-01"};
     const available={id:1002,title:"Fixture Already Available",release_date:"2024-01-01"};
     const automated={id:1003,title:"Fixture Automatic Movie",release_date:"2024-01-01"};
+    const newSeries={id:2002,name:"Fixture Delegated Series",external_ids:{tvdb_id:203},number_of_seasons:2};
     const librarySeries={id:2001,name:"Fixture Library Series",external_ids:{tvdb_id:201},number_of_seasons:3};
-    const items = url.pathname.includes("/tv") ? [series,librarySeries] : [movie,other,available,automated];
+    const items = url.pathname.includes("/tv") ? [series,librarySeries,newSeries] : [movie,other,available,automated];
     const path = url.pathname.slice(5);
     let body;
     if (path === "/configuration") body={images:{}};
@@ -52,11 +53,38 @@ createServer(async (req,res) => {
     else if (path === "/movie/1003") body=automated;
     else if (path === "/tv/2000") body=series;
     else if (path === "/tv/2001") body=librarySeries;
+    else if (path === "/tv/2002") body=newSeries;
     if(!body){res.writeHead(404);return res.end();}
     res.writeHead(200,{"Content-Type":"application/json"});return res.end(JSON.stringify(body));
   }
   if (req.headers["x-api-key"] !== "fixture-only-not-a-real-secret") { res.writeHead(403); return res.end(); }
-  if (!routes[req.url]) {res.writeHead(503); return res.end();}
-  res.writeHead(200, {"Content-Type":"application/json"});
-  res.end(JSON.stringify(routes[req.url]));
+  const json=(body,status=200)=>{res.writeHead(status,{"Content-Type":"application/json"});res.end(JSON.stringify(body));};
+  const radarr=url.pathname.startsWith("/radarr/"),sonarr=url.pathname.startsWith("/sonarr/");
+  if (radarr||sonarr) {
+    if(url.pathname.endsWith("/qualityprofile"))return json([{id:1,name:"Fixture HD"}]);
+    if(url.pathname.endsWith("/rootfolder"))return json([{id:2,path:radarr?"/movies":"/series",freeSpace:500000000000,accessible:true}]);
+    if(radarr&&url.pathname.endsWith("/movie/lookup/tmdb")){
+      const id=Number(url.searchParams.get("tmdbId"));
+      if(![1000,1001,1003].includes(id))return json({},404);
+      return json({tmdbId:id,title:({1000:"Fixture Discovery Movie",1001:"Fixture Second Movie",1003:"Fixture Automatic Movie"})[id],titleSlug:"fixture-"+id,year:2025,images:[]});
+    }
+    if(sonarr&&url.pathname.endsWith("/series/lookup")){
+      const id=Number(url.searchParams.get("term")?.split(":")[1]);
+      if(![202,203].includes(id))return json([]);
+      return json([{tvdbId:id,title:id===203?"Fixture Delegated Series":"Fixture Discovery Series",titleSlug:"fixture-series-"+id,seriesType:"standard",seasons:[{seasonNumber:0},{seasonNumber:1},{seasonNumber:2}]}]);
+    }
+    if(req.method==="POST"&&routes[url.pathname]){
+      try{
+        let raw="";for await(const chunk of req){raw+=chunk;if(raw.length>65536)return json({},413);}
+        const p=JSON.parse(raw), identity=radarr?"tmdbId":"tvdbId";
+        if(p.id||p.path||p.qualityProfileId!==1||p.rootFolderPath!==(radarr?"/movies":"/series")||p.monitored!==true||!p.titleSlug||typeof p.addOptions?.[radarr?"searchForMovie":"searchForMissingEpisodes"]!=="boolean")return json({},400);
+        if(routes[url.pathname].some(r=>r[identity]===p[identity]))return json({},409);
+        const created={id:routes[url.pathname].length+1,[identity]:p[identity],title:p.title,monitored:true, ...(radarr?{hasFile:false}:{statistics:{episodeFileCount:0}})};
+        routes[url.pathname].push(created);
+        return json(created,201);
+      }catch{return json({},400);}
+    }
+  }
+  if (!routes[url.pathname]) {res.writeHead(503); return res.end();}
+  return json(routes[url.pathname]);
 }).listen(Number(process.env.FIXTURE_PORT ?? 7878), "0.0.0.0");

@@ -293,6 +293,7 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 
 	registerConnections(hapi, cfg, catalog, verifier, inventoryClient)
 	registerDiscovery(hapi, cfg, discovery, verifier, inventoryClient)
+	registerFulfillment(hapi, cfg, discovery, catalog, verifier, inventoryClient)
 	registerNotifications(hapi, cfg, notifications, verifier, inventoryClient)
 
 	// The public API namespace never falls through to Next.js.

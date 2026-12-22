@@ -32,10 +32,12 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
-	Token    string                 `json:"token"`
-	Requests []contract.Request     `json:"requests"`
-	Policy   contract.RequestPolicy `json:"policy"`
-	Outbox   []notifications.Event  `json:"outbox,omitempty"`
+	Token    string                               `json:"token"`
+	Requests []contract.Request                   `json:"requests"`
+	Policy   contract.RequestPolicy               `json:"policy"`
+	Outbox   []notifications.Event                `json:"outbox,omitempty"`
+	Routes   map[string]contract.FulfillmentRoute `json:"fulfillment_routes,omitempty"`
+	Jobs     map[string]fulfillmentJob            `json:"fulfillment_jobs,omitempty"`
 }
 
 type Service struct {
@@ -65,7 +67,7 @@ func Open(path, providerURL string) (*Service, error) {
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
-	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) {
+	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validFulfillmentState(s.state) {
 		return nil, errors.New("invalid discovery state")
 	}
 	return s, nil
@@ -196,7 +198,12 @@ func (s *Service) create(ctx context.Context, a actor, input contract.RequestInp
 		item.ApprovalMode = "automatic"
 	}
 	next := s.state
-	next.Requests = append(append([]contract.Request{}, next.Requests...), item)
+	if err := attachJob(&next, &item); err != nil {
+		return contract.Request{}, err
+	}
+	stored := item
+	stored.Fulfillment = nil
+	next.Requests = append(append([]contract.Request{}, next.Requests...), stored)
 	if err := appendEvent(&next, item); err != nil {
 		return contract.Request{}, err
 	}
@@ -218,7 +225,7 @@ func (s *Service) listFiltered(a actor, offset, limit int, status string) contra
 			continue
 		}
 		if out.Total >= offset && len(out.Items) < limit {
-			out.Items = append(out.Items, r)
+			out.Items = append(out.Items, s.withFulfillmentLocked(r))
 		}
 		out.Total++
 	}
@@ -246,24 +253,38 @@ func (s *Service) decide(a actor, id, decision string) (contract.Request, error)
 			return contract.Request{}, failure(400, "Invalid decision")
 		}
 		if r.Status == decision {
-			return r, nil
+			return s.withFulfillmentLocked(r), nil
 		}
 		if r.Status != "pending" && !(a.admin && r.Status == "approved" && decision == "cancelled") {
 			return contract.Request{}, failure(409, "This request cannot be changed")
+		}
+		if j, ok := next.Jobs[r.ID]; ok && decision == "cancelled" {
+			if j.Display.Status == "dispatching" {
+				return contract.Request{}, failure(409, "Wait for the in-progress manager operation before cancelling")
+			}
+			if pendingJob(j) {
+				updateJob(&j, "cancelled", "Request cancelled; no further manager actions")
+				putJob(&next, r.ID, j)
+			}
 		}
 		r.Status = decision
 		if decision == "approved" {
 			r.ApprovalMode = "manual"
 		}
 		r.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
-		next.Requests[i] = r
+		if err := attachJob(&next, &r); err != nil {
+			return contract.Request{}, err
+		}
+		stored := r
+		stored.Fulfillment = nil
+		next.Requests[i] = stored
 		if err := appendEvent(&next, r); err != nil {
 			return contract.Request{}, err
 		}
 		if err := s.commit(next); err != nil {
 			return contract.Request{}, err
 		}
-		return r, nil
+		return s.withFulfillmentLocked(r), nil
 	}
 	return contract.Request{}, failure(404, "Request not found")
 }
@@ -441,6 +462,33 @@ func (s *Service) Handler(token string) http.Handler {
 			return
 		}
 		v, err := s.setRequestPolicy(p)
+		response(w, v, err)
+	})
+	register("GET /v1/fulfillment-routes", true, func(w http.ResponseWriter, r *http.Request, a actor) { response(w, s.routes(), nil) })
+	register("GET /v1/fulfillment-routes/{kind}", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		kind := r.PathValue("kind")
+		if !validKind(kind) {
+			response(w, nil, failure(400, "Invalid media kind"))
+			return
+		}
+		response(w, s.route(kind), nil)
+	})
+	register("PUT /v1/fulfillment-routes/{kind}", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.FulfillmentRouteWrite
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.setRoute(r.Context(), r.PathValue("kind"), in)
+		response(w, v, err)
+	})
+	register("PUT /v1/requests/{id}/fulfillment", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.FulfillmentAction
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.queueFulfillment(r.PathValue("id"), in.Revision)
 		response(w, v, err)
 	})
 	return mux

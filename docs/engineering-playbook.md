@@ -13,6 +13,11 @@ Cask adopts the [syntaqx engineering playbook](https://www.syntaqx.com/docs) as 
 | [API principles](https://www.syntaqx.com/docs/api-design/principles) and [JSON fields](https://www.syntaqx.com/docs/requests/json-conventions) | Huma-generated OpenAPI, typed client, snake_case new notification fields, UUIDv7 resource IDs, bare resource representations, 202 asynchronous actions, 204 deletion, conditional PUT with ETag and 412/428, correlation Request-Id header and internal propagation. |
 | [Commits and review](https://www.syntaqx.com/docs/development/commits-and-reviews) | Conventional Commits, check-generated artifacts, short-lived feature branches/PRs, test evidence, green CI gating images and archives. Human maintainers retain ownership of every change. |
 
+## Hybrid fulfillment
+
+- New fulfillment jobs have UUIDv7 identities, revisioned state, snake_case public fields, conditional PUT commands, bounded retries and terminal status visible to the request owner. Approval and its job are atomic; no downstream availability is needed to approve. Catalog is the only domain that holds manager credentials and performs external writes, through a private HTTP contract.
+- Jobs pin the route revision and connection binding. A persisted in-flight claim transitions to read-only reconciliation following a crash; unknown external outcomes never automatically trigger another create. Admin-only route selection and queued historical fulfillment are enforced at both the gateway and domain boundary.
+
 ## Deliberate constraints and follow-up
 
 - The existing public gateway and clients use `/api/v1`, camelCase legacy fields, and some legacy opaque identifiers. Keep existing consumers and files functional. Migrate to header-selected API versions and a consistent snake_case surface through explicit compatibility adapters, not a flag-day change. New notification resources use snake_case and UUIDv7; the legacy discovery settings response adds its backlog field in the existing style.

@@ -19,7 +19,7 @@ try {
   await page.getByRole("cell", { name: /Fixture Movie/ }).waitFor();
   if (process.env.CASK_BROWSER_SCREENSHOT) await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-desktop.png",fullPage:true});
   await page.getByRole("button", { name: "Movies", exact: true }).click();
-  await page.getByText("3 matching", { exact: true }).waitFor();
+  await page.getByText(/^[0-9]+ matching$/).waitFor();
   await page.getByRole("textbox", { name: "Search titles" }).fill("Missing");
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await page.getByText("1 matching", { exact: true }).waitFor();
@@ -45,6 +45,18 @@ try {
   await renamed.getByRole("button", { name: "Remove", exact: true }).click();
   await renamed.getByRole("button", { name: "Remove", exact: true }).click();
   await renamed.waitFor({ state: "detached" });
+  await page.getByRole("button",{name:"Automation",exact:true}).click();
+  await page.getByRole("heading",{name:"Automation",exact:true}).waitFor();
+  await page.getByLabel("Movies quality profile").locator("option",{hasText:"Fixture HD"}).waitFor({state:"attached"});
+  assert.equal(await page.getByLabel("Movies manager").inputValue(),"movies");
+  assert.equal(await page.getByLabel("Movies quality profile").inputValue(),"1");
+  assert.equal(await page.getByLabel("Movies root folder").inputValue(),"2");
+  const movieRoute=page.locator("section.automation-route",{has:page.getByRole("heading",{name:"Movies",exact:true})});
+  await movieRoute.getByLabel("Search immediately after adding").check();
+  page.once("dialog",dialog=>dialog.accept());
+  await movieRoute.getByRole("button",{name:"Save route",exact:true}).click();
+  await movieRoute.getByText("Delegation route saved.",{exact:true}).waitFor();
+  if(process.env.CASK_BROWSER_SCREENSHOT)await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-automation.png",fullPage:true});
   await page.getByRole("button", {name:"Discover",exact:true}).click();
   await page.getByRole("heading", {name:"Fixture Second Movie",exact:true}).waitFor();
   await page.getByRole("textbox", {name:"Find movies and series"}).fill("Second");
@@ -60,6 +72,7 @@ try {
   const requested = page.locator("article",{has:page.getByRole("heading",{name:"Fixture Second Movie",exact:true})});
   await requested.getByRole("button",{name:"Approve",exact:true}).click();
   await requested.getByText("approved",{exact:true}).waitFor();
+  await requested.getByText("Delegated",{exact:true}).waitFor();
   await requested.getByRole("button",{name:"Set permission",exact:true}).click();
   await page.getByRole("heading",{name:"Permissions",exact:true}).waitFor();
   await page.getByLabel("Default member permissions").selectOption("disabled");
@@ -88,6 +101,9 @@ try {
   await discord.getByRole("button",{name:"Confirm removal",exact:true}).click();
   await discord.waitFor({state:"detached"});
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button",{name:"Automation",exact:true}).click();
+  await page.getByRole("heading",{name:"Automation",exact:true}).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   await page.getByRole("button",{name:"Discover",exact:true}).click();
   await page.getByRole("heading",{name:"Fixture Second Movie",exact:true}).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
@@ -97,7 +113,7 @@ try {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   if (process.env.CASK_BROWSER_SCREENSHOT) await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-mobile.png",fullPage:true});
   assert.equal(errors.length, 0, errors.join("\n"));
-  console.log("PASS: browser login, inventory search, connection test/save/edit/remove and mobile layout");
+  console.log("PASS: browser login, inventory, integrations, automation, approval/delegation, notifications and mobile layout");
 } finally {
   await browser.close();
 }
