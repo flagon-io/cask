@@ -15,7 +15,7 @@ const choices: { value: RequestMode; label: string }[] = [
 function Mode({value,onChange,label}: {value:RequestMode;onChange:(value:RequestMode)=>void;label:string}) {
   return <select aria-label={label} value={value} onChange={e=>onChange(e.target.value as RequestMode)}>{choices.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select>;
 }
-export default function Permissions({initialSubject}: {initialSubject:string}) {
+export default function Permissions({initialSubject,embedded=false}: {initialSubject:string;embedded?:boolean}) {
   const [policy,setPolicy]=useState<Policy>();
   const [subject,setSubject]=useState(initialSubject);
   const [error,setError]=useState("");
@@ -43,7 +43,8 @@ export default function Permissions({initialSubject}: {initialSubject:string}) {
     finally {setBusy(false);}
   }
   const grants=policy?.grants??[];
-  return <main className="library">
+  const Root=embedded?"section":"main";
+  return <Root className={embedded?"setup-module":"library"}>
     <div className="heading-row"><div><h1>Permissions</h1><p className="muted">Choose who can request media and who needs approval.</p></div></div>
     {error && <p className="notice error" role="alert">{error}</p>}
     {!policy&&!error&&<p role="status">Loading permissions…</p>}
@@ -64,5 +65,5 @@ export default function Permissions({initialSubject}: {initialSubject:string}) {
       <button disabled={!dirty||busy} onClick={()=>void save()}>{busy?"Saving…":"Save permissions"}</button>
       {notice&&<p className="notice success" role="status">{notice}</p>}
     </fieldset>}
-  </main>;
+  </Root>;
 }

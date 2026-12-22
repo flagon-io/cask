@@ -22,9 +22,10 @@ type SearchResult struct {
 	TotalPages int     `json:"totalPages"`
 }
 type Settings struct {
-	Configured          bool   `json:"configured"`
-	RequestPolicy       string `json:"requestPolicy,omitempty" enum:"approval_required,auto_approve,disabled"`
-	NotificationBacklog *int   `json:"notificationBacklog,omitempty" doc:"Unacknowledged request events, visible to administrators"`
+	ManagedByEnvironment bool   `json:"managed_by_environment,omitempty"`
+	Configured           bool   `json:"configured"`
+	RequestPolicy        string `json:"requestPolicy,omitempty" enum:"approval_required,auto_approve,disabled"`
+	NotificationBacklog  *int   `json:"notificationBacklog,omitempty" doc:"Unacknowledged request events, visible to administrators"`
 }
 type SettingsInput struct {
 	Token string `json:"token" maxLength:"4096" writeOnly:"true" doc:"TMDB API Read Access Token; empty clears the saved token"`

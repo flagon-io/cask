@@ -9,7 +9,7 @@ type ConnectionInput = components["schemas"]["ConnectionInput"];
 type ConnectionTest = components["schemas"]["ConnectionTest"];
 const empty: ConnectionInput = { name: "", kind: "radarr", url: "", apiKey: "" };
 
-export default function Connections({ onChanged }: { onChanged: () => void }) {
+export default function Connections({ onChanged, embedded=false }: { onChanged: () => void; embedded?:boolean }) {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState("");
@@ -91,8 +91,9 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
     finally { setBusy(false); }
   }
   const keyRequired = !editing || form.kind !== editing.kind || form.url.trim() !== editing.url;
+  const Root=embedded?"section":"main";
   return (
-    <main className="library">
+    <Root className={embedded?"setup-module":"library"}>
       <div className="heading-row">
         <div><h1>Connections</h1><p className="muted">Connect Radarr, Sonarr, Plex, and Jellyfin. Cask observes their libraries without changing them.</p></div>
         <button onClick={() => openEditor()} disabled={busy || connections.length >= 8}>Add connection</button>
@@ -124,6 +125,6 @@ export default function Connections({ onChanged }: { onChanged: () => void }) {
           </article>)}
         </div>
       )}
-    </main>
+    </Root>
   );
 }

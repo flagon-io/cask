@@ -1088,6 +1088,7 @@ export interface components {
              */
             readonly $schema?: string;
             configured: boolean;
+            managed_by_environment?: boolean;
             /**
              * Format: int64
              * @description Unacknowledged request events, visible to administrators

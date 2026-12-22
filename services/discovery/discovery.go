@@ -41,12 +41,13 @@ type state struct {
 }
 
 type Service struct {
-	mu       sync.Mutex
-	state    state
-	path     string
-	provider tmdb
-	catalog  *catalogClient
-	relay    *notificationRelay
+	mu               sync.Mutex
+	state            state
+	path             string
+	provider         tmdb
+	environmentToken string
+	catalog          *catalogClient
+	relay            *notificationRelay
 }
 
 func Open(path, providerURL string) (*Service, error) {
@@ -102,9 +103,31 @@ func (s *Service) commit(next state) error {
 	s.state = next
 	return nil
 }
-func (s *Service) token() string               { s.mu.Lock(); defer s.mu.Unlock(); return s.state.Token }
-func (s *Service) Settings() contract.Settings { return contract.Settings{Configured: s.token() != ""} }
+
+// SetEnvironmentToken is called before the HTTP service starts. An explicitly
+// provisioned credential is managed by the deployment, not the browser.
+func (s *Service) SetEnvironmentToken(token string) error {
+	if !validToken(token) {
+		return errors.New("invalid CASK_TMDB_READ_TOKEN")
+	}
+	s.environmentToken = token
+	return nil
+}
+func (s *Service) token() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.environmentToken != "" {
+		return s.environmentToken
+	}
+	return s.state.Token
+}
+func (s *Service) Settings() contract.Settings {
+	return contract.Settings{Configured: s.token() != "", ManagedByEnvironment: s.environmentToken != ""}
+}
 func (s *Service) configure(ctx context.Context, token string) (contract.Settings, error) {
+	if s.environmentToken != "" {
+		return contract.Settings{}, failure(409, "TMDB credential is managed by the deployment; update CASK_TMDB_READ_TOKEN")
+	}
 	token = strings.TrimSpace(token)
 	if !validToken(token) {
 		return contract.Settings{}, failure(400, "Invalid TMDB token")
