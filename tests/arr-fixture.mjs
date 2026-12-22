@@ -64,7 +64,7 @@ createServer(async (req,res) => {
       res.setHeader("Set-Cookie","_session_id=fixture-deluge-session; Path=/deluge");result=true;
     }else if(req.headers.cookie?.includes("_session_id=fixture-deluge-session")){
       if(rpc.method==="web.connected")result=true;
-      if(rpc.method==="core.get_torrent_status"&&[movieHash,autoHash,episodeHash].includes(rpc.params[0]))result={is_finished:true,state:"Seeding",progress:100,save_path:"/completed",files:[{path:"fixture.mkv",size:7,index:0}],file_progress:[1]};
+      if(rpc.method==="core.get_torrent_status"&&[movieHash,autoHash,episodeHash].includes(rpc.params[0]))result={is_finished:true,state:"Seeding",progress:100,save_path:"/completed",files:[{path:rpc.params[0]===episodeHash?"fixture.S01E01.mkv":"fixture.mkv",size:7,index:0}],file_progress:[1]};
       if(rpc.method==="core.get_session_state")result=[];
       if(rpc.method==="core.add_torrent_magnet"&&rpc.params[0]==="magnet:?xt=urn:btih:"+movieHash)result=movieHash;
       if(rpc.method==="core.add_torrent_magnet"&&rpc.params[0]==="magnet:?xt=urn:btih:"+episodeHash)result=episodeHash;

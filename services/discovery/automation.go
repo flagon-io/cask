@@ -222,10 +222,16 @@ func (s *Service) RunMovieSearches(ctx context.Context) {
 	// A single poller limits indexer load even after an extended outage.
 	tick := time.NewTicker(3 * time.Second)
 	defer tick.Stop()
+	seasons := time.NewTicker(30 * time.Second)
+	defer seasons.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case now := <-seasons.C:
+			if err := s.refreshSeason(ctx, now.UTC()); err != nil {
+				slog.Warn("could not persist season update")
+			}
 		case now := <-tick.C:
 			if err := s.searchOne(ctx, now.UTC()); err != nil {
 				slog.Warn("could not persist movie search")

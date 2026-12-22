@@ -133,6 +133,9 @@ func (s *Service) setRoute(ctx context.Context, kind string, in contract.Fulfill
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if in.Enabled && kind == "series" && len(s.state.Following) > 0 {
+		return contract.FulfillmentRoute{}, failure(409, "Stop following seasons before enabling series delegation")
+	}
 	if in.Enabled && slices.ContainsFunc(s.state.Monitors, func(m monitorRecord) bool { return m.Media.Kind == kind }) {
 		return contract.FulfillmentRoute{}, failure(409, "Remove direct monitors for this media type before enabling delegation")
 	}
@@ -465,7 +468,7 @@ func validFulfillmentState(st state) bool {
 	if st.Automation.Revision < 0 || st.Automation.Rule != nil && (st.Automation.Revision == 0 || !validRule(st.Automation.Rule) || getRoute(st, "movie").Enabled) {
 		return false
 	}
-	if len(st.Routes) > 2 || len(st.Monitors) > maxRequests || len(st.Jobs) > 2*maxRequests {
+	if !validFollows(st) || len(st.Routes) > 2 || len(st.Monitors) > maxRequests || len(st.Jobs) > 2*maxRequests {
 		return false
 	}
 	for key, r := range st.Routes {

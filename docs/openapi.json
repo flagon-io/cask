@@ -1615,7 +1615,8 @@
               "pause",
               "resume",
               "retry",
-              "remove"
+              "remove",
+              "unfollow"
             ],
             "type": "string"
           }
@@ -1647,6 +1648,10 @@
               "array",
               "null"
             ]
+          },
+          "follow_season": {
+            "description": "Follow new episodes in this season. Requires selecting all announced episodes.",
+            "type": "boolean"
           },
           "kind": {
             "enum": [
@@ -1711,6 +1716,15 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "following": {
+            "items": {
+              "$ref": "#/components/schemas/SeasonFollow"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "items": {
             "items": {
@@ -2466,6 +2480,45 @@
         "required": [
           "number",
           "episodes"
+        ],
+        "type": "object"
+      },
+      "SeasonFollow": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "next_check": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "problem": {
+            "type": "string"
+          },
+          "quality": {
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "season": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "title",
+          "season",
+          "quality",
+          "next_check"
         ],
         "type": "object"
       },
@@ -6511,7 +6564,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Monitor a movie or selected episodes without a household request",
+        "summary": "Monitor a movie, select episodes or follow a season",
         "tags": [
           "Monitoring"
         ]
@@ -6672,7 +6725,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Pause, resume, retry or remove one direct monitor",
+        "summary": "Pause, resume, retry or remove a monitor, or stop following a season",
         "tags": [
           "Monitoring"
         ]

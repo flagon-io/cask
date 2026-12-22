@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flagon-io/cask/pkg/medianame"
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 	"github.com/flagon-io/cask/services/discovery/processing"
@@ -160,6 +161,12 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 	relative, valid := relativeDownload(s.roots.remote, file)
 	if !valid {
 		return fail("The download is outside the configured Deluge root. Check the path mapping.")
+	}
+	if r.Media.Kind == "series" {
+		season, episode, _, exact := medianame.Episode(path.Base(relative))
+		if !exact || season != r.Media.SeasonNumber || episode != r.Media.EpisodeNumber {
+			return fail("The video filename does not identify the selected episode. Review the download manually.")
+		}
 	}
 	m := processing.Movie{Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.ImportMode == "transcode"}
 	message := "Copying video to the library"

@@ -241,10 +241,7 @@ func mediaBrowserInventory(ctx context.Context, client *http.Client, source Sour
 	seen := map[string]bool{}
 	offset := 0
 	for page := 0; page < maxServerPages; page++ {
-		if source.Kind == "emby" && !strings.HasSuffix(strings.ToLower(strings.TrimRight(base.Path, "/")), "/emby") {
-			base = base.JoinPath("emby")
-		}
-		target := base.JoinPath("Items")
+		target := mediaBrowserBase(base, source.Kind).JoinPath("Items")
 		q := target.Query()
 		q.Set("Recursive", "true")
 		q.Set("IncludeItemTypes", "Movie,Series")

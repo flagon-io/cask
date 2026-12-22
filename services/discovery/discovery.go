@@ -34,6 +34,7 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
+	Following  []seasonFollow                       `json:"following,omitempty"`
 	Monitors   []monitorRecord                      `json:"monitors,omitempty"`
 	Automation contract.MovieAutomation             `json:"movie_automation"`
 	Token      string                               `json:"token"`

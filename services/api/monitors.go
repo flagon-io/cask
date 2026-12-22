@@ -45,10 +45,10 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		u.RawQuery = url.Values{"limit": {strconv.Itoa(i.Limit)}, "offset": {strconv.Itoa(i.Offset)}}.Encode()
 		return discoveryCall[contract.Monitors](ctx, cfg, verifier, client, &u, "GET", i.Authorization, nil, true)
 	})
-	huma.Register(hapi, op("add-monitors", "POST", "monitors", "Monitor a movie or selected episodes without a household request"), func(ctx context.Context, i *MonitorAddInput) (*connectionOutput[contract.MonitorResult], error) {
+	huma.Register(hapi, op("add-monitors", "POST", "monitors", "Monitor a movie, select episodes or follow a season"), func(ctx context.Context, i *MonitorAddInput) (*connectionOutput[contract.MonitorResult], error) {
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors, "POST", i.Authorization, i.Body, true)
 	})
-	huma.Register(hapi, op("change-monitor", "PUT", "monitors/{id}", "Pause, resume, retry or remove one direct monitor"), func(ctx context.Context, i *MonitorChangeInput) (*connectionOutput[contract.MonitorResult], error) {
+	huma.Register(hapi, op("change-monitor", "PUT", "monitors/{id}", "Pause, resume, retry or remove a monitor, or stop following a season"), func(ctx context.Context, i *MonitorChangeInput) (*connectionOutput[contract.MonitorResult], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
 			return nil, err
 		}

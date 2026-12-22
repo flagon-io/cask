@@ -438,6 +438,10 @@ button.account-avatar {padding:0}
 .rule-fields :is(input,select){width:100%;min-width:0;padding:9px}
 .monitor-check {display:flex;align-items:center;gap:10px;cursor:pointer}
 .monitor-dialog p.muted {font-size:.86rem;margin:12px 0 6px}
+.following {margin:0 0 20px;padding:13px 16px;border:1px solid var(--border);border-radius:10px}
+.following summary {cursor:pointer;font-weight:550}
+.follow-row {display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:12px;margin:12px 0;border-top:1px solid var(--border);padding-top:12px}
+.follow-row button {padding:7px 11px;font-size:.88rem}
 .wanted-tools {justify-content:space-between;margin-bottom:20px}
 .wanted-tools .tabs {max-width:100%;overflow:auto}
 .day-label {font-size:1.02rem;margin:27px 0 5px;color:var(--accent)}

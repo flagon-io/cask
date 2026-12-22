@@ -81,6 +81,9 @@ func (s *Service) monitors(offset, limit int) contract.Monitors {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := contract.Monitors{Total: len(s.state.Monitors)}
+	for _, f := range s.state.Following {
+		out.Following = append(out.Following, contract.SeasonFollow{ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
+	}
 	for _, m := range s.state.Monitors[min(offset, out.Total):min(offset+limit, out.Total)] {
 		j := s.state.Jobs[m.ID]
 		state := s.withFulfillmentLocked(contract.Request{ID: m.ID})
@@ -92,7 +95,7 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if !validKind(in.Kind) || in.TMDBID <= 0 || in.TMDBID > 2147483647 || !validRule(&in.Rule) {
 		return nil, failure(400, "Select a title, source, client and valid quality limits")
 	}
-	if in.Kind == "series" && (in.Season < 1 || in.Season > 999 || len(in.Episodes) < 1 || len(in.Episodes) > 250) || in.Kind == "movie" && (in.Season != 0 || len(in.Episodes) != 0) {
+	if in.Kind == "series" && (in.Season < 1 || in.Season > 999 || len(in.Episodes) < 1 || len(in.Episodes) > 250) || in.Kind == "movie" && (in.FollowSeason || in.Season != 0 || len(in.Episodes) != 0) {
 		return nil, failure(400, "Select one movie or up to 250 episodes")
 	}
 	settings := s.movieSettings(ctx)
@@ -121,6 +124,9 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	season, err := s.season(ctx, in.TMDBID, in.Season)
 	if err != nil {
 		return nil, err
+	}
+	if in.FollowSeason && len(season.Episodes) != len(in.Episodes) {
+		return nil, failure(409, "Select all announced episodes to follow this season. Refresh if the season has changed.")
 	}
 	records := []monitorRecord{}
 	for _, ep := range season.Episodes {
@@ -169,6 +175,20 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 		}
 	}
 	next := s.state
+	if in.FollowSeason {
+		if err := followSeason(&next, targets[0].Media, in); err != nil {
+			return result, err
+		}
+	}
+	result, err = appendMonitors(&next, targets, in.Rule)
+	if err != nil || result.Count == 0 && len(next.Following) == len(s.state.Following) {
+		return result, err
+	}
+	return result, s.commit(next)
+}
+
+func appendMonitors(next *state, targets []monitorRecord, rule acquisition.MovieRule) (contract.MonitorResult, error) {
+	var result contract.MonitorResult
 	next.Monitors = slices.Clone(next.Monitors)
 	next.Jobs = maps.Clone(next.Jobs)
 	if next.Jobs == nil {
@@ -183,33 +203,34 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 		if len(next.Monitors) >= maxRequests {
 			return contract.MonitorResult{}, failure(409, "The monitor list is full")
 		}
+		var err error
 		m.ID, err = ident.NewV7()
 		if err != nil {
 			return contract.MonitorResult{}, failure(503, "Could not assign a monitor ID")
 		}
-		j, err := newJob(contract.FulfillmentRoute{Kind: in.Kind, Revision: 1})
+		j, err := newJob(contract.FulfillmentRoute{Kind: m.Media.Kind, Revision: 1})
 		if err != nil {
 			return contract.MonitorResult{}, err
 		}
 		j.Independent = true
-		j.Rule = &in.Rule
+		j.Rule = &rule
 		j.Display.Native = true
 		schedule(&j, m.Media, time.Now())
 		next.Monitors = append(next.Monitors, m)
 		next.Jobs[m.ID] = j
 		result.Count++
 	}
-	if result.Count == 0 {
-		return result, nil
-	}
 	slices.SortStableFunc(next.Monitors, func(a, b monitorRecord) int { return strings.Compare(a.Media.ReleaseDate, b.Media.ReleaseDate) })
-	return result, s.commit(next)
+	return result, nil
 }
 
 func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.MonitorResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var none contract.MonitorResult
+	if in.Action == "unfollow" {
+		return s.stopFollowingLocked(id, in.Revision)
+	}
 	i := slices.IndexFunc(s.state.Monitors, func(m monitorRecord) bool { return m.ID == id })
 	if i < 0 {
 		return none, failure(404, "Monitor not found")

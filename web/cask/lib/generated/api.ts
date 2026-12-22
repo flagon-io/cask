@@ -343,7 +343,7 @@ export interface paths {
         /** List direct movie and episode monitors in calendar order */
         get: operations["list-monitors"];
         put?: never;
-        /** Monitor a movie or selected episodes without a household request */
+        /** Monitor a movie, select episodes or follow a season */
         post: operations["add-monitors"];
         delete?: never;
         options?: never;
@@ -359,7 +359,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Pause, resume, retry or remove one direct monitor */
+        /** Pause, resume, retry or remove a monitor, or stop following a season */
         put: operations["change-monitor"];
         post?: never;
         delete?: never;
@@ -1221,7 +1221,7 @@ export interface components {
              */
             readonly $schema?: string;
             /** @enum {string} */
-            action: "pause" | "resume" | "retry" | "remove";
+            action: "pause" | "resume" | "retry" | "remove" | "unfollow";
         };
         MonitorInput: {
             /**
@@ -1231,6 +1231,8 @@ export interface components {
              */
             readonly $schema?: string;
             episodes?: number[] | null;
+            /** @description Follow new episodes in this season. Requires selecting all announced episodes. */
+            follow_season?: boolean;
             /** @enum {string} */
             kind: "movie" | "series";
             rule: components["schemas"]["MovieRule"];
@@ -1256,6 +1258,7 @@ export interface components {
              * @example https://example.com/api/v1/schemas/Monitors.json
              */
             readonly $schema?: string;
+            following?: components["schemas"]["SeasonFollow"][] | null;
             items: components["schemas"]["Monitor"][];
             /** Format: int64 */
             total: number;
@@ -1506,6 +1509,19 @@ export interface components {
             episodes: components["schemas"]["Episode"][];
             /** Format: int64 */
             number: number;
+        };
+        SeasonFollow: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            next_check: string;
+            problem?: string;
+            quality: string;
+            /** Format: int64 */
+            revision: number;
+            /** Format: int64 */
+            season: number;
+            title: string;
         };
         Settings: {
             /**

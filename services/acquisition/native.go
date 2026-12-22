@@ -16,9 +16,9 @@ import (
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
-var unsafeRelease = regexp.MustCompile(`\b(cam|hdcam|camrip|telesync|ts|s[0-9]{1,3}(e[0-9]+)?|season|sample)\b`)
+var unsafeRelease = regexp.MustCompile(`\b(cam|hdcam|camrip|telesync|ts|s[0-9]{1,4}(e[0-9]+)*|season|sample)\b`)
 var numericRange = regexp.MustCompile(`^[0-9]{1,4}(?: |$)`)
-var episodeExtra = regexp.MustCompile(`\b(?:e[0-9]+|episodes?|pack|complete|specials?|extras?)\b`)
+var episodeExtra = regexp.MustCompile(`\b(?:(?:e[0-9]+)+|[0-9]+x[0-9]+|episodes?|pack|complete|specials?|extras?)\b`)
 
 func releaseQuery(q contract.MovieSearch) string {
 	if q.Episode > 0 {

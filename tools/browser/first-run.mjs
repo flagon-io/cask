@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {readFile} from "node:fs/promises";
+import {readFile,copyFile,constants} from "node:fs/promises";
 import {randomUUID} from "node:crypto";
 import {chromium} from "playwright";
 
@@ -140,10 +140,17 @@ try{
   const monitors=page.getByRole("dialog");
   await monitors.getByText("Tomorrow",{exact:true}).waitFor();
   await monitors.getByRole("button",{name:"Select all"}).click();
-  if(process.env.CASK_SMOKE_IMPORT==="true")await monitors.getByLabel("Copy completed videos into the library").check();
+  await monitors.getByLabel("Follow new episodes announced for season 1").check();
+  if(process.env.CASK_SMOKE_IMPORT==="true"){
+    await copyFile(process.env.CASK_DOWNLOAD_DIR+"/fixture.mkv",process.env.CASK_DOWNLOAD_DIR+"/fixture.S01E01.mkv",constants.COPYFILE_EXCL);
+    await monitors.getByLabel("Copy completed videos into the library").check();
+  }
   assert.ok(await monitors.evaluate(el=>el.scrollWidth<=el.clientWidth),"episode form fits mobile");
   await monitors.getByRole("button",{name:"Start monitoring"}).click();
   await page.getByRole("heading",{name:"Wanted",exact:true}).waitFor();
+  await page.getByText("Following 1 season",{exact:true}).click();
+  await page.getByRole("button",{name:"Stop following"}).click();
+  await page.getByText("Following 1 season",{exact:true}).waitFor({state:"detached"});
   const future=page.locator("article").filter({hasText:"Tomorrow"});
   await future.getByText("Scheduled",{exact:true}).waitFor();
   await future.getByRole("button",{name:"Pause"}).click();
@@ -153,6 +160,7 @@ try{
   if(process.env.CASK_SMOKE_IMPORT==="true"){
     const relative="/TV/Fixture Discovery Series (2024) {tmdb-2000}/Season 01/Fixture Discovery Series (2024) {tmdb-2000} - S01E01.mkv";
     assert.equal(await readFile(process.env.CASK_LIBRARY_DIR+relative,"utf8"),"fixture");
+    assert.equal(await readFile(process.env.CASK_DOWNLOAD_DIR+"/fixture.S01E01.mkv","utf8"),"fixture");
   }
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"wanted fits mobile");
   console.log("PASS: standalone episode selection, pause/resume, scheduled future episode and aired episode transfer");

@@ -2,7 +2,7 @@
 package contract
 
 type Item struct {
-	LocalEpisodes     map[[2]int]bool `json:"-"`
+	IndexedEpisodes   map[[2]int]bool `json:"-"`
 	AmbiguousEpisodes bool            `json:"-"`
 	ID                string          `json:"id"`
 	SourceID          string          `json:"sourceId"`

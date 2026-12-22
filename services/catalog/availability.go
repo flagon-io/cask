@@ -129,6 +129,7 @@ func (s *Service) registerAvailability(mux *http.ServeMux, token string) {
 			cfg, generation := s.config, s.generation
 			s.mu.Unlock()
 			data := s.scan(ctx, cfg)
+			s.probeEpisodes(ctx, cfg, data, q)
 			s.mu.Lock()
 			changed := generation != s.generation
 			s.mu.Unlock()
@@ -159,8 +160,12 @@ func episodeState(data snapshot, q contract.MediaIdentity, sources map[string]co
 			continue
 		}
 		switch sources[record.SourceID].Kind {
-		case "local":
-			if record.LocalEpisodes[[2]int{q.Season, q.Episode}] {
+		case "local", "plex", "jellyfin", "emby":
+			if record.IndexedEpisodes == nil || record.TMDBID != 0 && record.TMDBID != q.TMDBID || q.TVDBID != 0 && record.TVDBID != 0 && record.TVDBID != q.TVDBID {
+				state = "unknown"
+				continue
+			}
+			if record.IndexedEpisodes[[2]int{q.Season, q.Episode}] {
 				return "on_server"
 			}
 			if record.AmbiguousEpisodes {

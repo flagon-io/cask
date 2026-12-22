@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/flagon-io/cask/pkg/medianame"
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
 
@@ -20,8 +21,6 @@ import (
 const localID = "cask:library"
 
 var localName = regexp.MustCompile(`(?i)^(.+?)(?:\s+\(([0-9]{4})\))?(?:\s+\{tmdb-([1-9][0-9]{0,9})\})?$`)
-var complexEpisode = regexp.MustCompile(`(?i)^(?:e[0-9]|[ ._-]+(?:e[0-9]|[0-9]{1,3}(?:[^0-9]|$)))`)
-var episodeLabel = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])S([0-9]{1,4})E([0-9]{1,5})`)
 
 // WithLibrary enables read-only inventory at construction, before serving traffic.
 func (s *Service) WithLibrary(path string) *Service {
@@ -118,7 +117,8 @@ func readLibrary(ctx context.Context, root *os.Root) ([]contract.Item, error) {
 				default:
 					continue
 				}
-				if kind == "series" && (group == "" || !episodeLabel.MatchString(name)) {
+				season, episode, labelled, exact := medianame.Episode(name)
+				if kind == "series" && (group == "" || !labelled) {
 					continue
 				}
 				info, e := entry.Info()
@@ -151,18 +151,14 @@ func readLibrary(ctx context.Context, root *os.Root) ([]contract.Item, error) {
 				record := &items[idx]
 				(*record.FileCount)++
 				if kind == "series" {
-					matches := episodeLabel.FindAllStringSubmatchIndex(name, -1)
-					match := matches[0]
-					if len(matches) != 1 || complexEpisode.MatchString(name[match[1]:]) {
+					if !exact {
 						record.AmbiguousEpisodes = true
 						continue
 					}
-					season, _ := strconv.Atoi(name[match[2]:match[3]])
-					episode, _ := strconv.Atoi(name[match[4]:match[5]])
-					if record.LocalEpisodes == nil {
-						record.LocalEpisodes = map[[2]int]bool{}
+					if record.IndexedEpisodes == nil {
+						record.IndexedEpisodes = map[[2]int]bool{}
 					}
-					record.LocalEpisodes[[2]int{season, episode}] = true
+					record.IndexedEpisodes[[2]int{season, episode}] = true
 				}
 			}
 		}
