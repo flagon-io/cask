@@ -42,6 +42,20 @@ createServer(async (req,res) => {
     if(JSON.parse(raw).method!=="torrent_get"){res.writeHead(400);return res.end();}
     res.setHeader("Content-Type","application/json");return res.end(JSON.stringify({jsonrpc:"2.0",id:1,result:{torrents:[{hash_string:"fixture-hash",name:"Fixture Transmission",status:6,percent_done:1}]}}));
   }
+  if(url.pathname==="/deluge/json"){
+    if(req.method!=="POST"){res.writeHead(405);return res.end();}
+    let raw="";for await(const chunk of req)raw+=chunk;
+    const rpc=JSON.parse(raw);
+    let result;
+    if(rpc.method==="auth.login"&&rpc.params[0]==="deluge"){
+      res.setHeader("Set-Cookie","_session_id=fixture-deluge-session; Path=/deluge");result=true;
+    }else if(req.headers.cookie?.includes("_session_id=fixture-deluge-session")){
+      if(rpc.method==="web.connected")result=true;
+      if(rpc.method==="core.get_torrents_status")result={"fixture-deluge-hash":{name:"Fixture Deluge",state:"Downloading",progress:37.5,total_size:1000000}};
+    }
+    if(result===undefined){res.writeHead(403);return res.end();}
+    res.setHeader("Content-Type","application/json");return res.end(JSON.stringify({id:rpc.id,result,error:null}));
+  }
   if(url.pathname==="/sabnzbd/api"){
     if(req.method!=="GET"||url.searchParams.get("mode")!=="queue"||url.searchParams.get("apikey")!=="fixture-sab-key"){res.writeHead(403);return res.end();}
     res.setHeader("Content-Type","application/json");return res.end(JSON.stringify({queue:{paused:false,slots:[{nzo_id:"fixture-id",filename:"Fixture Usenet",status:"Downloading",percentage:"25",mb:"100",timeleft:"0:01:20"}]}}));

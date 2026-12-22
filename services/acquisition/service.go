@@ -5,17 +5,17 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/flagon-io/cask/pkg/ident"
+	"github.com/flagon-io/cask/services/acquisition/adapter"
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
@@ -38,16 +38,11 @@ type savedConnection struct {
 type state struct {
 	Connections []savedConnection `json:"connections"`
 }
-type session struct {
-	revision int
-	cookie   string
-}
 type Service struct {
 	mu       sync.Mutex
 	path     string
 	state    state
-	client   *http.Client
-	sessions map[string]session
+	registry *adapter.Registry
 	// Serialize queue refreshes so polling clients cannot multiply legacy login attempts.
 	queueMu         sync.Mutex
 	queueCache      contract.AcquisitionTransferOverview
@@ -57,7 +52,15 @@ type Service struct {
 }
 
 func Open(path string) (*Service, error) {
-	s := &Service{path: path, state: state{Connections: []savedConnection{}}, client: newClient(), sessions: map[string]session{}}
+	return OpenWithAdapters(path, adapter.Builtins()...)
+}
+
+func OpenWithAdapters(path string, drivers ...adapter.Adapter) (*Service, error) {
+	registry, err := adapter.NewRegistry(drivers...)
+	if err != nil {
+		return nil, err
+	}
+	s := &Service{path: path, state: state{Connections: []savedConnection{}}, registry: registry}
 	if path == "" {
 		return s, nil
 	}
@@ -75,50 +78,44 @@ func Open(path string) (*Service, error) {
 	}
 	seen := map[string]bool{}
 	for _, c := range s.state.Connections {
-		if !ident.ValidV7(c.ID) || c.Revision < 1 || seen[c.ID] || validate(c) != nil || c.HasSecret != (c.Secret != "") {
+		if !ident.ValidV7(c.ID) || c.Revision < 1 || seen[c.ID] || s.validate(c) != nil || c.HasSecret != (c.Secret != "") {
 			return nil, errors.New("invalid acquisition connection")
 		}
 		seen[c.ID] = true
 	}
 	return s, nil
 }
-func indexer(kind string) bool { return kind == "torznab" || kind == "newznab" }
-func downloader(kind string) bool {
-	return kind == "qbittorrent" || kind == "transmission" || kind == "sabnzbd"
+func (s *Service) Adapters() contract.AcquisitionAdapters { return s.registry.List() }
+func (c savedConnection) driverConnection() adapter.Connection {
+	return adapter.Connection{ID: c.ID, Revision: c.Revision, URL: c.URL, Username: c.Username, Secret: c.Secret}
 }
-
-var qbKey = regexp.MustCompile(`^qbt_[A-Za-z0-9]{28}$`)
-
-func validate(c savedConnection) error {
-	if strings.TrimSpace(c.Name) == "" || len(c.Name) > 100 || strings.ContainsAny(c.Name, "\x00\r\n") || (!indexer(c.Kind) && !downloader(c.Kind)) {
+func (s *Service) validate(c savedConnection) error {
+	driver, definition, ok := s.registry.Get(c.Kind)
+	if strings.TrimSpace(c.Name) == "" || len(c.Name) > 100 || strings.ContainsAny(c.Name, "\x00\r\n") || !ok {
 		return fail(400, "Invalid connection name or kind")
 	}
 	u, err := url.Parse(c.URL)
-	if err != nil || u == nil || len(c.URL) > 2048 || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery || strings.ContainsAny(c.URL, "\x00\r\n") {
-		return fail(400, "Use a complete HTTP(S) endpoint without credentials, query or fragment")
+	if err != nil || u == nil || len(c.URL) > 2048 || !slices.Contains(definition.EndpointSchemes, u.Scheme) || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery || strings.ContainsAny(c.URL, "\x00\r\n") {
+		return fail(400, "Use a complete supported endpoint without credentials, query or fragment")
 	}
 	if len(c.Secret) > 4096 || len(c.Username) > 256 || strings.ContainsAny(c.Secret, "\x00\r\n") || strings.ContainsAny(c.Username, "\x00\r\n") {
 		return fail(400, "Invalid credentials")
 	}
-	switch c.Kind {
-	case "torznab", "newznab", "sabnzbd":
-		if c.Username != "" {
-			return fail(400, "This connection uses an API key, not a username")
-		}
-		if c.Kind == "sabnzbd" && c.Secret == "" {
-			return fail(400, "SABnzbd requires its full API key")
-		}
-	case "qbittorrent":
-		if c.Username == "" && !qbKey.MatchString(c.Secret) {
-			return fail(400, "Supply a qBittorrent API key or username and password")
-		}
-		if c.Username != "" && c.Secret == "" {
-			return fail(400, "Supply the qBittorrent password")
-		}
-	case "transmission":
-		if (c.Username == "") != (c.Secret == "") {
-			return fail(400, "Supply both Transmission username and password, or neither")
-		}
+	auth := definition.Authentication
+	valid := false
+	switch {
+	case c.Username == "" && c.Secret == "":
+		valid = slices.Contains(auth, "none")
+	case c.Username == "" && c.Secret != "":
+		valid = slices.Contains(auth, "api_key") || slices.Contains(auth, "password")
+	case c.Username != "" && c.Secret != "":
+		valid = slices.Contains(auth, "username_password")
+	}
+	if !valid {
+		return fail(400, "Supply the credentials required by this adapter")
+	}
+	if err := driver.Validate(c.driverConnection()); err != nil {
+		return fail(400, adapter.CleanTitle(c.driverConnection(), err.Error()))
 	}
 	return nil
 }
@@ -196,7 +193,7 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 		secret = old.Secret
 	}
 	c := savedConnection{AcquisitionConnection: contract.AcquisitionConnection{ID: id, Name: strings.TrimSpace(in.Name), Kind: in.Kind, URL: strings.TrimSpace(in.URL), Enabled: in.Enabled, Username: in.Username, HasSecret: secret != "", Revision: old.Revision + 1}, Secret: secret}
-	if err := validate(c); err != nil {
+	if err := s.validate(c); err != nil {
 		return contract.AcquisitionConnection{}, err
 	}
 	for _, other := range next.Connections {
@@ -220,7 +217,6 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 	if err := s.commit(next); err != nil {
 		return contract.AcquisitionConnection{}, err
 	}
-	delete(s.sessions, id)
 	return c.AcquisitionConnection, nil
 }
 func (s *Service) Delete(id string, revision int) error {
@@ -242,7 +238,6 @@ func (s *Service) Delete(id string, revision int) error {
 	if err := s.commit(next); err != nil {
 		return err
 	}
-	delete(s.sessions, id)
 	return nil
 }
 func (s *Service) selectConnections(predicate func(savedConnection) bool) ([]savedConnection, uint64) {
@@ -260,7 +255,7 @@ func status(c savedConnection, count int, truncated bool, err error) contract.Ac
 	st := contract.AcquisitionSourceStatus{ConnectionID: c.ID, Name: c.Name, Status: "connected", Count: count, Truncated: truncated}
 	if err != nil {
 		st.Status = "unavailable"
-		st.Message = err.Error()
+		st.Message = adapter.CleanTitle(c.driverConnection(), err.Error())
 	}
 	return st
 }
@@ -271,19 +266,30 @@ func (s *Service) Probe(ctx context.Context, id string) (contract.AcquisitionPro
 	}
 	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
 	defer cancel()
-	if indexer(c.Kind) {
-		caps, err := s.capabilities(ctx, c)
+	driver, _, _ := s.registry.Get(c.Kind)
+	out := contract.AcquisitionProbe{Reachable: true}
+	if d, ok := driver.(adapter.Searcher); ok {
+		caps, err := d.Capabilities(ctx, c.driverConnection())
 		if err != nil {
-			return contract.AcquisitionProbe{Message: err.Error()}, nil
+			return contract.AcquisitionProbe{Message: adapter.CleanTitle(c.driverConnection(), err.Error())}, nil
 		}
-		return contract.AcquisitionProbe{Reachable: true, Message: "Capabilities reachable; search is required to verify search credentials.", Capabilities: &caps}, nil
+		out.Capabilities = &caps
+		out.Message = "Capabilities reachable; search is required to verify search credentials."
 	}
-	items, _, err := s.transfers(ctx, c)
-	if err != nil {
-		return contract.AcquisitionProbe{Message: err.Error()}, nil
+	if _, ok := driver.(adapter.Observer); ok {
+		items, _, err := s.transfers(ctx, c)
+		if err != nil {
+			return contract.AcquisitionProbe{Message: adapter.CleanTitle(c.driverConnection(), err.Error())}, nil
+		}
+		n := len(items)
+		out.ObservedTransfers = &n
+		if out.Message != "" {
+			out.Message += " Transfer queue reachable"
+		} else {
+			out.Message = "Transfer queue reachable"
+		}
 	}
-	n := len(items)
-	return contract.AcquisitionProbe{Reachable: true, Message: "Transfer queue reachable", ObservedTransfers: &n}, nil
+	return out, nil
 }
 func (s *Service) Search(ctx context.Context, q string, source string, category, limit, offset int) (contract.AcquisitionSearchResult, error) {
 	q = strings.TrimSpace(q)
@@ -293,7 +299,9 @@ func (s *Service) Search(ctx context.Context, q string, source string, category,
 	if source != "" && !ident.ValidV7(source) {
 		return contract.AcquisitionSearchResult{}, fail(400, "Invalid source")
 	}
-	cs, _ := s.selectConnections(func(c savedConnection) bool { return indexer(c.Kind) && (source == "" || c.ID == source) })
+	cs, _ := s.selectConnections(func(c savedConnection) bool {
+		return s.registry.Supports(c.Kind, adapter.SearchCapability) && (source == "" || c.ID == source)
+	})
 	if source != "" && len(cs) == 0 {
 		return contract.AcquisitionSearchResult{}, fail(404, "Enabled indexer not found")
 	}
@@ -327,7 +335,7 @@ func (s *Service) Queue(ctx context.Context) (contract.AcquisitionTransferOvervi
 		return contract.AcquisitionTransferOverview{}, fail(503, "Queue refresh in progress; try again shortly")
 	}
 	defer s.queueMu.Unlock()
-	cs, generation := s.selectConnections(func(c savedConnection) bool { return downloader(c.Kind) })
+	cs, generation := s.selectConnections(func(c savedConnection) bool { return s.registry.Supports(c.Kind, adapter.ObserveCapability) })
 	if s.queueGeneration == generation && !s.queueAt.IsZero() && time.Since(s.queueAt) < 10*time.Second {
 		return s.queueCache, nil
 	}

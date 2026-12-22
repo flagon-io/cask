@@ -3,7 +3,7 @@ package contract
 
 type AcquisitionConnectionConfig struct {
 	Name        string `json:"name" minLength:"1" maxLength:"100"`
-	Kind        string `json:"kind" enum:"torznab,newznab,qbittorrent,transmission,sabnzbd"`
+	Kind        string `json:"kind" pattern:"^[a-z][a-z0-9_-]{0,63}$" doc:"Registered acquisition adapter ID; list available adapters to discover supported kinds"`
 	URL         string `json:"url" minLength:"1" maxLength:"2048"`
 	Enabled     bool   `json:"is_enabled"`
 	Username    string `json:"username,omitempty" maxLength:"256"`
@@ -17,7 +17,7 @@ type AcquisitionConnectionWrite struct {
 type AcquisitionConnection struct {
 	ID        string `json:"id" format:"uuid"`
 	Name      string `json:"name"`
-	Kind      string `json:"kind" enum:"torznab,newznab,qbittorrent,transmission,sabnzbd"`
+	Kind      string `json:"kind" pattern:"^[a-z][a-z0-9_-]{0,63}$" doc:"Registered acquisition adapter ID; list available adapters to discover supported kinds"`
 	URL       string `json:"url"`
 	Enabled   bool   `json:"is_enabled"`
 	Username  string `json:"username,omitempty"`
@@ -56,7 +56,7 @@ type AcquisitionRelease struct {
 	ID           string `json:"id" doc:"Opaque observation ID, not an acquisition command or download URL"`
 	ConnectionID string `json:"connection_id" format:"uuid"`
 	SourceName   string `json:"source_name"`
-	Protocol     string `json:"protocol" enum:"torrent,usenet"`
+	Protocol     string `json:"protocol" pattern:"^[a-z][a-z0-9_-]{0,63}$" doc:"Adapter-reported protocol identifier"`
 	Title        string `json:"title"`
 	SizeBytes    *int64 `json:"size_bytes,omitempty"`
 	PublishedAt  string `json:"published_at,omitempty" format:"date-time"`
@@ -72,7 +72,7 @@ type AcquisitionTransfer struct {
 	ID                     string   `json:"id"`
 	ConnectionID           string   `json:"connection_id" format:"uuid"`
 	SourceName             string   `json:"source_name"`
-	Protocol               string   `json:"protocol" enum:"torrent,usenet"`
+	Protocol               string   `json:"protocol" pattern:"^[a-z][a-z0-9_-]{0,63}$" doc:"Adapter-reported protocol identifier"`
 	Title                  string   `json:"title"`
 	Status                 string   `json:"status" enum:"queued,downloading,paused,checking,seeding,completed,failed,unknown"`
 	Progress               *float64 `json:"progress,omitempty" minimum:"0" maximum:"1"`
@@ -87,4 +87,20 @@ type AcquisitionTransferOverview struct {
 }
 type AcquisitionAck struct {
 	Accepted bool `json:"accepted"`
+}
+
+// AcquisitionAdapter is the public configuration manifest for an installed
+// adapter. Protocol and capability identifiers are deliberately open strings.
+type AcquisitionAdapter struct {
+	ID              string   `json:"id" pattern:"^[a-z][a-z0-9_-]{0,63}$"`
+	Name            string   `json:"name"`
+	Protocols       []string `json:"protocols" nullable:"false"`
+	Capabilities    []string `json:"capabilities" nullable:"false"`
+	EndpointExample string   `json:"endpoint_example"`
+	EndpointHelp    string   `json:"endpoint_help"`
+	EndpointSchemes []string `json:"endpoint_schemes" nullable:"false"`
+	Authentication  []string `json:"authentication" nullable:"false" doc:"Supported credential shapes: none, api_key, password, username_password"`
+}
+type AcquisitionAdapters struct {
+	Items []AcquisitionAdapter `json:"items" nullable:"false"`
 }

@@ -1,4 +1,4 @@
-package acquisition
+package adapter
 
 import (
 	"crypto/sha256"
@@ -15,6 +15,9 @@ import (
 )
 
 const maxBodyBytes = 8 << 20
+const sourceTimeout = 12 * time.Second
+
+type httpDriver struct{ client *http.Client }
 
 var errUpstream = errors.New("Upstream connection failed or returned invalid data")
 var errCredentials = errors.New("Upstream credentials were rejected")
@@ -22,14 +25,14 @@ var errCredentials = errors.New("Upstream credentials were rejected")
 func newClient() *http.Client {
 	return &http.Client{Timeout: sourceTimeout, Transport: &http.Transport{DialContext: (&net.Dialer{Timeout: 3 * time.Second, KeepAlive: 30 * time.Second}).DialContext, MaxIdleConns: 24, MaxIdleConnsPerHost: 2, IdleConnTimeout: 60 * time.Second, TLSHandshakeTimeout: 4 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
-func endpoint(c savedConnection, path ...string) *url.URL {
+func endpoint(c Connection, path ...string) *url.URL {
 	u, _ := url.Parse(c.URL)
 	if len(path) > 0 {
 		return u.JoinPath(path...)
 	}
 	return u
 }
-func (s *Service) read(req *http.Request) ([]byte, *http.Response, error) {
+func (s *httpDriver) read(req *http.Request) ([]byte, *http.Response, error) {
 	res, err := s.client.Do(req)
 	if err != nil {
 		return nil, nil, errUpstream
@@ -47,11 +50,11 @@ func (s *Service) read(req *http.Request) ([]byte, *http.Response, error) {
 	}
 	return data, res, nil
 }
-func opaqueID(source, identity string) string {
+func OpaqueID(source, identity string) string {
 	sum := sha256.Sum256([]byte(source + "\x00" + identity))
 	return hex.EncodeToString(sum[:])
 }
-func cleanTitle(c savedConnection, v string) string {
+func CleanTitle(c Connection, v string) string {
 	// Redact known credentials and bound untrusted title metadata. The UI
 	// renders plain text; provider links and paths are not mapped into results.
 	if c.Secret != "" {
@@ -71,10 +74,4 @@ func cleanTitle(c savedConnection, v string) string {
 		v = string(r[:300])
 	}
 	return v
-}
-func protocol(c savedConnection) string {
-	if c.Kind == "newznab" || c.Kind == "sabnzbd" {
-		return "usenet"
-	}
-	return "torrent"
 }

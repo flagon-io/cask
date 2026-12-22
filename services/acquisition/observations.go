@@ -1,0 +1,112 @@
+package acquisition
+
+import (
+	"context"
+	"math"
+	"slices"
+	"time"
+
+	"github.com/flagon-io/cask/services/acquisition/adapter"
+	"github.com/flagon-io/cask/services/acquisition/contract"
+)
+
+func nonnegative(n *int64) *int64 {
+	if n == nil || *n < 0 {
+		return nil
+	}
+	v := *n
+	return &v
+}
+
+func (s *Service) search(ctx context.Context, c savedConnection, q string, category, limit, offset int) ([]contract.AcquisitionRelease, bool, error) {
+	d, def, _ := s.registry.Get(c.Kind)
+	driver, ok := d.(adapter.Searcher)
+	if !ok {
+		return nil, false, fail(400, "Adapter does not support search")
+	}
+	rows, truncated, err := driver.Search(ctx, c.driverConnection(), q, category, limit, offset)
+	if err != nil {
+		return nil, false, err
+	}
+	items := make([]contract.AcquisitionRelease, 0, min(limit, len(rows)))
+	seen := map[string]bool{}
+	for _, r := range rows {
+		if r.Identity == "" || len(r.Identity) > 16384 || !slices.Contains(def.Protocols, r.Protocol) {
+			continue
+		}
+		id := adapter.OpaqueID(c.ID, r.Identity)
+		title := adapter.CleanTitle(c.driverConnection(), r.Title)
+		if title == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		categories := []int{}
+		for _, v := range r.Categories {
+			if v > 0 && v <= 9999999 && !slices.Contains(categories, v) {
+				categories = append(categories, v)
+				if len(categories) == 32 {
+					break
+				}
+			}
+		}
+		published := ""
+		if t, err := time.Parse(time.RFC3339Nano, r.PublishedAt); err == nil {
+			published = t.UTC().Format(time.RFC3339)
+		}
+		var seeders *int
+		if r.Seeders != nil && *r.Seeders >= 0 && *r.Seeders <= 2147483647 {
+			v := *r.Seeders
+			seeders = &v
+		}
+		items = append(items, contract.AcquisitionRelease{ID: id, ConnectionID: c.ID, SourceName: c.Name, Protocol: r.Protocol, Title: title, SizeBytes: nonnegative(r.SizeBytes), Seeders: seeders, PublishedAt: published, Categories: categories})
+		if len(items) == limit {
+			break
+		}
+	}
+	return items, truncated || len(rows) > limit, nil
+}
+func (s *Service) transfers(ctx context.Context, c savedConnection) ([]contract.AcquisitionTransfer, bool, error) {
+	d, def, _ := s.registry.Get(c.Kind)
+	driver, ok := d.(adapter.Observer)
+	if !ok {
+		return nil, false, fail(400, "Adapter does not support transfer observation")
+	}
+	rows, truncated, err := driver.Observe(ctx, c.driverConnection())
+	if err != nil {
+		return nil, false, err
+	}
+	const limit = 100
+	items := make([]contract.AcquisitionTransfer, 0, min(limit, len(rows)))
+	seen := map[string]bool{}
+	for _, r := range rows {
+		if r.Identity == "" || len(r.Identity) > 16384 || !slices.Contains(def.Protocols, r.Protocol) {
+			continue
+		}
+		id := adapter.OpaqueID(c.ID, r.Identity)
+		title := adapter.CleanTitle(c.driverConnection(), r.Title)
+		if title == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		state := r.Status
+		switch state {
+		case "queued", "downloading", "paused", "checking", "seeding", "completed", "failed":
+		default:
+			state = "unknown"
+		}
+		var progress *float64
+		if r.Progress != nil && !math.IsNaN(*r.Progress) && *r.Progress >= 0 && *r.Progress <= 1 {
+			v := *r.Progress
+			progress = &v
+		}
+		eta := nonnegative(r.ETASeconds)
+		if eta != nil && *eta >= 8640000 {
+			eta = nil
+		}
+		items = append(items, contract.AcquisitionTransfer{ID: id, ConnectionID: c.ID, SourceName: c.Name, Protocol: r.Protocol, Title: title, Status: state, Progress: progress, SizeBytes: nonnegative(r.SizeBytes), DownloadBytesPerSecond: nonnegative(r.DownloadBytesPerSecond), ETASeconds: eta})
+		if len(items) == limit {
+			break
+		}
+	}
+	return items, truncated || len(rows) > limit, nil
+}

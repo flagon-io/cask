@@ -92,6 +92,7 @@ await request("/api/v1/catalog/inventory",{expected:401});
 await request("/api/v1/requests",{expected:401});
 await request("/api/v1/notifications",{expected:401});
 await request("/api/v1/acquisition/connections",{expected:401});
+await request("/api/v1/acquisition/adapters",{expected:401});
 await request("/api/v1/fulfillment-routes",{expected:401});
 await request("/api/v1/discovery/search?kind=movie",{expected:401});
 await request("/api/v1/me",{token:"invalid.token.value",expected:401});
@@ -105,9 +106,9 @@ if(restarting) {
   if(process.env.CASK_SMOKE_FIXTURE==="true"){
     assert.equal((await request("/api/v1/discovery/settings",{token})).configured,true);
     const acquisition=await request("/api/v1/acquisition/connections",{token});
-    assert.equal(acquisition.items.length,5);assert.ok(acquisition.items.some(c=>c.kind==="torznab"&&c.has_secret));
+    assert.equal(acquisition.items.length,6);assert.ok(acquisition.items.some(c=>c.kind==="torznab"&&c.has_secret));
     assert.ok(!JSON.stringify(acquisition).includes("fixture-indexer-key"));
-    assert.equal((await request("/api/v1/acquisition/transfers",{token})).items.length,3);
+    assert.equal((await request("/api/v1/acquisition/transfers",{token})).items.length,4);
     const savedRequests=await request("/api/v1/requests",{token});
     assert.equal(savedRequests.items.find(r=>r.id===state.requestId)?.status,"approved");
     assert.equal(savedRequests.items.find(r=>r.id===state.requestId)?.fulfillment?.status,"delegated");
@@ -131,6 +132,7 @@ if(restarting) {
     assert.equal(member.catalogAccess,false);
     await request("/api/v1/catalog/connections",{token:memberToken,expected:403});
     await request("/api/v1/acquisition/connections",{token:memberToken,extraHeaders:{"X-Cask-Admin":"true"},expected:403});
+    await request("/api/v1/acquisition/adapters",{token:memberToken,expected:403});
     await request("/api/v1/catalog/inventory",{token:memberToken,expected:403});
     if(process.env.CASK_SMOKE_FIXTURE==="true"){
       assert.equal((await request("/api/v1/requests",{token:memberToken})).total,0);
@@ -169,6 +171,7 @@ if(restarting) {
 assert.equal((await request("/api/auth/cask/setup")).setupRequired,true);
 await request("/api/auth/sign-up/email", {method:"POST",body:{name:"Cask smoke test",email,password},expected:403});
 const setupCode=(await readFile(process.env.CASK_SMOKE_SETUP_TOKEN_FILE ?? "./config/setup-token","utf8")).trim();
+await request("/api/auth/sign-up/email", {method:"POST",body:{name:"Cask smoke test",email,password:"short"},setupCode,expected:400});
 await request("/api/auth/sign-up/email", {method:"POST",body:{name:"Cask smoke test",email,password},setupCode});
 assert.equal((await request("/api/auth/cask/setup")).setupRequired,false);
 await request("/api/auth/sign-up/email", {method:"POST",body:{name:"Replay",email:`replay-${randomUUID()}@example.test`,password},setupCode,expected:403});
@@ -192,11 +195,15 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
   assert.deepEqual(streaming.items.map(m=>m.tmdbId),[1000]);
   await request("/api/v1/discovery/search?kind=movie&region=US&provider_id=8&query=Fixture",{token,expected:400});
   const acquisitionBase=process.env.CASK_FIXTURE_BASE??"http://arr-fixture:7878";
-  for(const [kind,path,secret] of [["torznab","/torznab/api","fixture-indexer-key"],["newznab","/newznab/api","fixture-indexer-key"],["qbittorrent","/qbittorrent","qbt_1234567890123456789012345678"],["transmission","/transmission/rpc",""],["sabnzbd","/sabnzbd","fixture-sab-key"]]){
+  const adapters=await request("/api/v1/acquisition/adapters",{token});
+  assert.ok(adapters.items.some(a=>a.id==="deluge"&&a.authentication.includes("password")&&a.capabilities.includes("observe_transfers")));
+  assert.ok(adapters.items.some(a=>a.id==="torznab"&&a.capabilities.includes("search")));
+  for(const [kind,path,secret] of [["torznab","/torznab/api","fixture-indexer-key"],["newznab","/newznab/api","fixture-indexer-key"],["qbittorrent","/qbittorrent","qbt_1234567890123456789012345678"],["transmission","/transmission/rpc",""],["sabnzbd","/sabnzbd","fixture-sab-key"],["deluge","/deluge","deluge"]]){
     const id=uuidV7(),pathAPI="/api/v1/acquisition/connections/"+id;
     const body={kind,name:"Fixture "+kind,url:acquisitionBase+path,is_enabled:true,secret};
     const saved=await request(pathAPI,{method:"PUT",body,token,extraHeaders:{"If-None-Match":"*"}});
-    assert.equal(saved.revision,1);assert.equal(saved.has_secret,!!secret);if(secret)assert.ok(!JSON.stringify(saved).includes(secret));
+    assert.equal(saved.revision,1);assert.equal(saved.has_secret,!!secret);if(secret&&kind!=="deluge")assert.ok(!JSON.stringify(saved).includes(secret));
+    assert.equal("secret" in saved,false);
     await request(pathAPI,{method:"PUT",body,token,extraHeaders:{"If-None-Match":"*"},expected:412});
     const probe=await request(pathAPI+"/probe",{token});
     assert.equal(probe.reachable,true,JSON.stringify(probe));
@@ -205,8 +212,9 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
   assert.equal(releases.items.length,2);assert.ok(releases.items.every(r=>r.title==="Fixture Linux ISO"));
   assert.ok(!JSON.stringify(releases).includes("fixture-indexer-key"));
   const queue=await request("/api/v1/acquisition/transfers",{token});
-  assert.equal(queue.items.length,3);assert.ok(queue.items.some(r=>r.title==="Fixture Transmission"&&r.status==="seeding"));
+  assert.equal(queue.items.length,4);assert.ok(queue.items.some(r=>r.title==="Fixture Transmission"&&r.status==="seeding"));
   assert.ok(queue.items.some(r=>r.title==="Fixture Usenet"&&r.progress===0.25));
+  assert.ok(queue.items.some(r=>r.title==="Fixture Deluge"&&r.progress===0.375));
   const search=await request("/api/v1/discovery/search?kind=movie&query=Discovery",{token});
   assert.equal(search.items[0].title,"Fixture Discovery Movie");
   const destinationId=uuidV7();

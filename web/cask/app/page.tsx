@@ -221,7 +221,7 @@ export default function Home() {
               {initialSetup && <p className="login-description">Create your owner account to get started.</p>}
               {creating && <label>Name<input name="name" autoComplete="name" required /></label>}
               <label>Email<input name="email" type="email" autoComplete="email" required /></label>
-              <label>Password<input name="password" type="password" autoComplete={creating ? "new-password" : "current-password"} required minLength={creating ? MIN_PASSWORD_LENGTH : undefined} aria-describedby={creating ? "password-hint" : undefined} />{creating && <small id="password-hint">At least {MIN_PASSWORD_LENGTH} characters.</small>}</label>
+              <label>Password<input name="password" type="password" autoComplete={creating ? "new-password" : "current-password"} required minLength={creating ? MIN_PASSWORD_LENGTH : undefined} aria-describedby={creating ? "password-hint" : undefined} /></label>{creating && <small className="password-hint" id="password-hint">At least {MIN_PASSWORD_LENGTH} characters.</small>}
               {initialSetup && <>
                 <label>Setup code<input name="setupCode" type="password" autoComplete="off" aria-describedby="setup-code-help" required /></label>
                 <details className="setup-help" id="setup-code-help">

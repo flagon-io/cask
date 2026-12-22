@@ -75,6 +75,17 @@ try {
   const indexer=page.locator("article",{has:page.getByRole("heading",{name:"Fixture torznab",exact:true})});
   await indexer.getByRole("button",{name:"Test connection",exact:true}).click();
   await indexer.getByText(/Capabilities reachable/).waitFor();
+  const deluge=page.locator("article",{has:page.getByRole("heading",{name:"Fixture deluge",exact:true})});
+  await deluge.getByRole("button",{name:"Edit",exact:true}).click();
+  assert.equal(await page.getByLabel("Type",{exact:true}).inputValue(),"deluge");
+  assert.equal(await page.getByLabel("Username",{exact:true}).count(),0);
+  const delugePassword=page.getByLabel("Password",{exact:true});
+  await delugePassword.fill("deluge");
+  assert.ok(await delugePassword.evaluate(input=>input.validity.valid));
+  await page.getByRole("button",{name:"Save connection",exact:true}).click();
+  await page.getByRole("heading",{name:"Edit connection",exact:true}).waitFor({state:"detached"});
+  await deluge.getByRole("button",{name:"Test connection",exact:true}).click();
+  await deluge.getByText("Transfer queue reachable",{exact:true}).waitFor();
   await page.getByRole("button",{name:"Release search",exact:true}).click();
   await page.getByLabel("Search releases",{exact:true}).fill("Fixture Linux");
   await page.getByRole("button",{name:"Search releases",exact:true}).click();
@@ -82,6 +93,7 @@ try {
   await page.getByRole("button",{name:"Transfers",exact:true}).click();
   await page.getByRole("cell",{name:/Fixture Torrent/}).waitFor();
   await page.getByRole("cell",{name:/Fixture Usenet/}).waitFor();
+  await page.getByRole("cell",{name:/Fixture Deluge/}).waitFor();
   await page.getByRole("button", {name:"Discover",exact:true}).click();
   await page.getByRole("heading", {name:"Fixture Second Movie",exact:true}).waitFor();
   await page.getByLabel("Streaming service").locator("option",{hasText:"Netflix"}).waitFor({state:"attached"});

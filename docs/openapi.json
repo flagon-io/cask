@@ -1,6 +1,84 @@
 {
   "components": {
     "schemas": {
+      "AcquisitionAdapter": {
+        "additionalProperties": false,
+        "properties": {
+          "authentication": {
+            "description": "Supported credential shapes: none, api_key, password, username_password",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "endpoint_example": {
+            "type": "string"
+          },
+          "endpoint_help": {
+            "type": "string"
+          },
+          "endpoint_schemes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "protocols": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "protocols",
+          "capabilities",
+          "endpoint_example",
+          "endpoint_help",
+          "endpoint_schemes",
+          "authentication"
+        ],
+        "type": "object"
+      },
+      "AcquisitionAdapters": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/AcquisitionAdapters.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AcquisitionAdapter"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "AcquisitionCapabilities": {
         "additionalProperties": false,
         "properties": {
@@ -75,13 +153,8 @@
             "type": "boolean"
           },
           "kind": {
-            "enum": [
-              "torznab",
-              "newznab",
-              "qbittorrent",
-              "transmission",
-              "sabnzbd"
-            ],
+            "description": "Registered acquisition adapter ID; list available adapters to discover supported kinds",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
             "type": "string"
           },
           "name": {
@@ -129,13 +202,8 @@
             "type": "boolean"
           },
           "kind": {
-            "enum": [
-              "torznab",
-              "newznab",
-              "qbittorrent",
-              "transmission",
-              "sabnzbd"
-            ],
+            "description": "Registered acquisition adapter ID; list available adapters to discover supported kinds",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
             "type": "string"
           },
           "name": {
@@ -248,10 +316,8 @@
             "type": "string"
           },
           "protocol": {
-            "enum": [
-              "torrent",
-              "usenet"
-            ],
+            "description": "Adapter-reported protocol identifier",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
             "type": "string"
           },
           "published_at": {
@@ -387,10 +453,8 @@
             "type": "number"
           },
           "protocol": {
-            "enum": [
-              "torrent",
-              "usenet"
-            ],
+            "description": "Adapter-reported protocol identifier",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
             "type": "string"
           },
           "size_bytes": {
@@ -1986,6 +2050,139 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/acquisition/adapters": {
+      "get": {
+        "operationId": "list-acquisition-adapters",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcquisitionAdapters"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Discover installed acquisition adapters, protocols and authentication",
+        "tags": [
+          "Acquisition"
+        ]
+      }
+    },
     "/api/v1/acquisition/connections": {
       "get": {
         "operationId": "list-acquisition-connections",
