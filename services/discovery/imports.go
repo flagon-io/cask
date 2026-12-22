@@ -1,0 +1,197 @@
+package discovery
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"math/rand/v2"
+	"path"
+	"path/filepath"
+	"strings"
+	"time"
+
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+	"github.com/flagon-io/cask/services/discovery/processing"
+)
+
+type importRoots struct {
+	remote, downloads, library string
+}
+
+// ConfigureImports is called once before serving. An empty remote path disables imports.
+func (s *Service) ConfigureImports(remote, downloads, library string) error {
+	if remote == "" {
+		return nil
+	}
+	if !path.IsAbs(remote) || path.Clean(remote) == "/" || downloads == "" || library == "" || filepath.Clean(downloads) == filepath.Clean(library) {
+		return errors.New("configure a dedicated absolute Deluge download directory and separate library")
+	}
+	s.roots = importRoots{path.Clean(remote), downloads, library}
+	return nil
+}
+
+func (s *Service) queueImport(id string, in contract.ImportAction) (contract.Request, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.roots.remote == "" {
+		return contract.Request{}, failure(409, "Configure the Deluge download root and library mounts before importing")
+	}
+	if in.Mode != "copy" && in.Mode != "transcode" {
+		return contract.Request{}, failure(400, "Choose a processing mode")
+	}
+	for _, r := range s.state.Requests {
+		if r.ID != id {
+			continue
+		}
+		j := s.state.Jobs[id]
+		if r.Status != "approved" || j.Selection == nil || j.Hash == "" {
+			return contract.Request{}, failure(409, "A confirmed native movie download is required")
+		}
+		if j.Display.Revision != in.Revision {
+			if in.Revision > 0 && in.Revision < j.Display.Revision && j.ImportMode == in.Mode {
+				return s.withFulfillmentLocked(r), nil
+			}
+			return contract.Request{}, failure(412, "Refresh this request before importing")
+		}
+		if j.Display.Status != "submitted" && j.Display.Status != "import_failed" {
+			return contract.Request{}, failure(409, "This download already has an import job")
+		}
+		j.ImportMode = in.Mode
+		j.PollErrors = 0
+		j.NextAttempt = time.Time{}
+		updateJob(&j, "waiting", "Waiting for Deluge to finish downloading")
+		next := s.state
+		putJob(&next, id, j)
+		if err := s.commit(next); err != nil {
+			return contract.Request{}, err
+		}
+		return s.withFulfillmentLocked(r), nil
+	}
+	return contract.Request{}, failure(404, "Request not found")
+}
+
+// Only the remote prefix maps to the dedicated, read-only downloads mount.
+// Never accept a browser-supplied path, or an absolute path inside the torrent.
+func relativeDownload(remote string, file acquisition.TransferFile) (string, bool) {
+	if remote == "" || !path.IsAbs(file.Directory) || path.Clean(file.Path) != file.Path || strings.Contains(file.Path, "\\") || !filepath.IsLocal(file.Path) || file.Path == "." {
+		return "", false
+	}
+	dir := path.Clean(file.Directory)
+	if dir != remote && !strings.HasPrefix(dir, remote+"/") {
+		return "", false
+	}
+	rel := path.Join(strings.TrimPrefix(strings.TrimPrefix(dir, remote), "/"), file.Path)
+	return rel, filepath.IsLocal(rel)
+}
+
+func (s *Service) nextImport(now time.Time) (contract.Request, fulfillmentJob, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.state.Requests {
+		j := s.state.Jobs[r.ID]
+		if r.Status == "approved" && (j.Display.Status == "importing" || j.Display.Status == "waiting" && !j.NextAttempt.After(now)) {
+			return r, j, true
+		}
+	}
+	return contract.Request{}, fulfillmentJob{}, false
+}
+
+// Never hold the state lock during RPC, copying or encoding. Cancellation
+// during a poll invalidates its revision before it can start processing.
+func (s *Service) saveImport(id string, j *fulfillmentJob, status, message string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state.Jobs[id].Display.Revision != j.Display.Revision {
+		return false, nil
+	}
+	updateJob(j, status, message)
+	next := s.state
+	putJob(&next, id, *j)
+	if err := s.commit(next); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (s *Service) importOne(ctx context.Context) (bool, error) {
+	r, j, ok := s.nextImport(time.Now())
+	if !ok {
+		return false, nil
+	}
+	fail := func(message string) (bool, error) { return s.saveImport(r.ID, &j, "import_failed", message) }
+	if j.Display.Status == "importing" {
+		return fail("Processing was interrupted. Check the library before retrying.")
+	}
+	if s.roots.remote == "" || j.Selection == nil || s.catalog == nil || s.acquisition == nil {
+		return fail("Check the download and library configuration.")
+	}
+	lookup := acquisition.TransferLookup{Hash: j.Hash, ClientID: j.Selection.ClientID, ClientRevision: j.Selection.ClientRevision}
+	var file acquisition.TransferFile
+	if err := s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("completion"), "POST", lookup, &file); err != nil {
+		file.Status = "unavailable"
+	}
+	switch file.Status {
+	case "unavailable", "waiting":
+		message := "Waiting for Deluge to finish downloading"
+		if file.Status == "unavailable" {
+			j.PollErrors++
+			if j.PollErrors >= 5 {
+				return fail("Deluge did not return this transfer. Check the client and retry.")
+			}
+			message = "Deluge is unavailable. Checking again shortly."
+		} else {
+			j.PollErrors = 0
+		}
+		j.NextAttempt = time.Now().Add(30*time.Second + time.Duration(rand.IntN(10))*time.Second)
+		return s.saveImport(r.ID, &j, "waiting", message)
+	case "changed":
+		return fail("The download client has changed. Check the transfer manually.")
+	case "failed":
+		return fail("Deluge reports a download error. Check the transfer and retry.")
+	case "ready":
+	default:
+		return fail("Expected one complete MKV, MP4, M4V or WebM video. Review the download manually.")
+	}
+	relative, valid := relativeDownload(s.roots.remote, file)
+	if !valid {
+		return fail("The download is outside the configured Deluge root. Check the path mapping.")
+	}
+	m := processing.Movie{Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.ImportMode == "transcode"}
+	message := "Copying movie to the library"
+	if m.Transcode {
+		message = "Converting movie to H.264 and AAC"
+	}
+	if saved, err := s.saveImport(r.ID, &j, "importing", message); err != nil || !saved {
+		return saved, err
+	}
+	switch err := processing.Import(ctx, s.roots.downloads, s.roots.library, m); err {
+	case nil:
+		return s.saveImport(r.ID, &j, "imported", "Movie saved in the library. The download was preserved.")
+	case processing.ErrExists:
+		return fail("The destination already exists. No file was replaced.")
+	case processing.ErrSource:
+		return fail("Source missing or changed. Check the downloads mount and file size.")
+	case processing.ErrEncode:
+		return fail("FFmpeg could not convert this video. Try copying the original.")
+	default:
+		return fail("Could not publish this file. Check available space, permissions and hard link support.")
+	}
+}
+
+// One local worker bounds disk and CPU usage independently of fulfillment.
+func (s *Service) RunImports(ctx context.Context) {
+	for ctx.Err() == nil {
+		processed, err := s.importOne(ctx)
+		if err != nil {
+			slog.Warn("could not save import state")
+		} else if processed {
+			continue
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(3 * time.Second):
+		}
+	}
+}

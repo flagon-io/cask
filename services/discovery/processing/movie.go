@@ -1,0 +1,154 @@
+// Package processing performs create-only movie imports into a confined root.
+package processing
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/flagon-io/cask/pkg/ident"
+)
+
+type Movie struct {
+	Title, Year, Path string
+	TMDBID            int
+	Size              int64
+	Transcode         bool
+}
+
+func (m Movie) name() string {
+	var name strings.Builder
+	for _, r := range m.Title {
+		if name.Len() >= 120 {
+			break
+		}
+		if unicode.IsControl(r) || strings.ContainsRune(`<>:"/\|?*`, r) {
+			r = ' '
+		}
+		name.WriteRune(r)
+	}
+	title := strings.Trim(strings.Join(strings.Fields(name.String()), " "), " .")
+	return fmt.Sprintf("%s (%s) {tmdb-%d}", title, m.Year, m.TMDBID)
+}
+
+var ErrExists = errors.New("destination exists")
+var ErrSource = errors.New("invalid or incomplete source")
+var ErrOutput = errors.New("library write failed")
+var ErrEncode = errors.New("video conversion failed")
+
+// Import never removes a download. Publish only a complete, synced output via
+// a same-directory no-replace link. Unsupported filesystems fail closed.
+func Import(ctx context.Context, downloads, library string, m Movie) error {
+	if m.Size <= 0 || m.TMDBID <= 0 || len(m.Year) != 4 || strings.Trim(m.Year, "0123456789") != "" || !filepath.IsLocal(m.Path) {
+		return ErrSource
+	}
+	ext := strings.ToLower(filepath.Ext(m.Path))
+	format := map[string]string{".mkv": "matroska", ".mp4": "mov", ".m4v": "mov", ".webm": "matroska"}[ext]
+	if format == "" {
+		return ErrSource
+	}
+	src, err := os.OpenRoot(downloads)
+	if err != nil {
+		return ErrSource
+	}
+	defer src.Close()
+	before, err := src.Lstat(m.Path)
+	if err != nil || !before.Mode().IsRegular() || before.Size() != m.Size {
+		return ErrSource
+	}
+	file, err := src.Open(m.Path)
+	if err != nil {
+		return ErrSource
+	}
+	defer file.Close()
+	stat, err := file.Stat()
+	if err != nil || !os.SameFile(before, stat) {
+		return ErrSource
+	}
+	dst, err := os.OpenRoot(library)
+	if err != nil {
+		return ErrOutput
+	}
+	defer dst.Close()
+	if m.Transcode {
+		ext = ".mkv"
+	}
+	dir := filepath.Join("Movies", m.name())
+	if dst.MkdirAll(dir, 0755) != nil {
+		return ErrOutput
+	}
+	root, err := dst.OpenRoot(dir)
+	if err != nil {
+		return ErrOutput
+	}
+	defer root.Close()
+	final := m.name() + ext
+	if _, err := root.Lstat(final); err == nil {
+		return ErrExists
+	} else if !os.IsNotExist(err) {
+		return ErrOutput
+	}
+	id, err := ident.NewV7()
+	if err != nil {
+		return ErrOutput
+	}
+	temp := ".cask-" + id + ".partial"
+	out, err := root.OpenFile(temp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+	if err != nil {
+		return ErrOutput
+	}
+	defer root.Remove(temp)
+	defer out.Close()
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Hour)
+	defer cancel()
+	if m.Transcode {
+		// An inherited seekable input descriptor supports MP4 files with trailing
+		// metadata. Restrict demuxers and protocols to prevent network/file fetches.
+		cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file", "-f", format, "-i", "/proc/self/fd/3", "-map", "0:V:0", "-map", "0:a?", "-map_metadata", "-1", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-threads", "2", "-c:a", "aac", "-f", "matroska", "pipe:1")
+		cmd.ExtraFiles = []*os.File{file}
+		cmd.Stdout = out
+		cmd.Env = []string{"LANG=C"}
+		if cmd.Run() != nil {
+			return ErrEncode
+		}
+	} else {
+		buf := make([]byte, 1024*1024)
+		for left := m.Size; left > 0; {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			n, err := io.ReadFull(file, buf[:min(int64(len(buf)), left)])
+			if err != nil {
+				return ErrSource
+			}
+			if _, err := out.Write(buf[:n]); err != nil {
+				return ErrOutput
+			}
+			left -= int64(n)
+		}
+	}
+	after, err := file.Stat()
+	if err != nil || after.Size() != m.Size || !after.ModTime().Equal(before.ModTime()) {
+		return ErrSource
+	}
+	info, err := out.Stat()
+	if err != nil || info.Size() == 0 || out.Sync() != nil || out.Close() != nil {
+		return ErrOutput
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err := root.Link(temp, final); os.IsExist(err) {
+		return ErrExists
+	} else if err != nil {
+		return ErrOutput
+	}
+	return nil
+}

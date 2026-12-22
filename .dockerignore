@@ -14,3 +14,6 @@ bin
 **/auth-secret
 
 **/setup-token
+
+downloads/
+library/

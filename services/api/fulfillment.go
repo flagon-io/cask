@@ -19,6 +19,10 @@ type ReleaseSearchInput struct {
 	ID            string `path:"id" pattern:"^[a-f0-9]{32}$"`
 	Quality       string `query:"quality" enum:"720p,1080p,2160p" default:"1080p"`
 }
+type MovieImportInput struct {
+	FulfillmentRequestInput
+	Body contract.ImportConfig
+}
 type DownloadInput struct {
 	FulfillmentRequestInput
 	Body acquisition.MovieSelection
@@ -92,6 +96,18 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 		target := discoveryBase.JoinPath("v1", "requests", i.ID, "releases")
 		target.RawQuery = "quality=" + url.QueryEscape(i.Quality)
 		return discoveryCall[acquisition.MovieOptions](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, true)
+	})
+	importOp := op("queue-movie-import", "PUT", "/api/v1/requests/{id}/import", "Copy or transcode a Cask movie download after it finishes")
+	importOp.DefaultStatus = 202
+	huma.Register(hapi, importOp, func(ctx context.Context, i *MovieImportInput) (*connectionOutput[contract.Request], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		revision, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.Request](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "requests", i.ID, "import"), "PUT", i.Authorization, contract.ImportAction{ImportConfig: i.Body, Revision: revision}, true)
 	})
 	download := op("queue-movie-download", "PUT", "/api/v1/requests/{id}/download", "Queue an explicit create-only movie download")
 	download.DefaultStatus = 202

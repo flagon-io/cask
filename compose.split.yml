@@ -70,12 +70,15 @@ services:
       CASK_DISCOVERY_FILE: /discovery/state.json
       CASK_TMDB_READ_TOKEN: "${CASK_TMDB_READ_TOKEN:-}"
       CASK_ACQUISITION_URL: http://acquisition:8084
+      CASK_DELUGE_DOWNLOAD_ROOT: "${CASK_DELUGE_DOWNLOAD_ROOT:-}"
       CASK_TMDB_URL: "${CASK_TMDB_URL:-https://api.themoviedb.org/3}"
       CASK_INTERNAL_TOKEN_FILE: /internal/token
       PUID: "${PUID:-1000}"
       PGID: "${PGID:-1000}"
     volumes:
       - "${CASK_CONFIG_PATH:-./config}/discovery:/discovery"
+      - "${CASK_DOWNLOAD_PATH:-./downloads}:/downloads:ro"
+      - "${CASK_LIBRARY_PATH:-./library}:/library:rw"
       - internal-token:/internal:ro
     depends_on:
       catalog:

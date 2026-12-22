@@ -29,6 +29,8 @@ const maxDispatchAttempts = 5
 const maxReconcileAttempts = 3
 
 type fulfillmentJob struct {
+	ImportMode        string                      `json:"import_mode,omitempty"`
+	PollErrors        int                         `json:"poll_errors,omitempty"`
 	Selection         *acquisition.MovieSelection `json:"selection,omitempty"`
 	Hash              string                      `json:"hash,omitempty"`
 	Route             contract.FulfillmentRoute   `json:"route"`
@@ -192,6 +194,7 @@ func attachJob(st *state, r *contract.Request) error {
 }
 func (s *Service) withFulfillmentLocked(r contract.Request) contract.Request {
 	if j, ok := s.state.Jobs[r.ID]; ok {
+		j.Display.CanImport = s.roots.remote != "" && j.Selection != nil && j.Hash != "" && (j.Display.Status == "submitted" || j.Display.Status == "import_failed")
 		r.Fulfillment = &j.Display
 	} else {
 		r.Fulfillment = nil
@@ -435,7 +438,10 @@ func validFulfillmentState(st state) bool {
 			return false
 		}
 		if j.Selection != nil {
-			if !j.Display.Native || j.Route.Kind != "movie" || j.Route.Target != nil || !validSelection(*j.Selection) || !slices.Contains([]string{"queued", "dispatching", "blocked", "needs_review", "submitted", "cancelled"}, j.Display.Status) {
+			if slices.Contains([]string{"waiting", "importing", "imported", "import_failed"}, j.Display.Status) && (j.Hash == "" || j.ImportMode != "copy" && j.ImportMode != "transcode") {
+				return false
+			}
+			if !j.Display.Native || j.Route.Kind != "movie" || j.Route.Target != nil || !validSelection(*j.Selection) || !slices.Contains([]string{"queued", "dispatching", "blocked", "needs_review", "submitted", "cancelled", "waiting", "importing", "imported", "import_failed"}, j.Display.Status) {
 				return false
 			}
 			continue

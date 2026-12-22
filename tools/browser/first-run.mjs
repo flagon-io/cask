@@ -85,5 +85,13 @@ try{
   await picker.getByRole("button",{name:"Queue download"}).click();
   await request.getByText("Submitted",{exact:true}).waitFor();
   assert.equal(await request.getByRole("button",{name:"Find releases"}).count(),0);
+  if(process.env.CASK_SMOKE_IMPORT==="true"){
+    await request.getByRole("button",{name:"Import movie"}).click();
+    await page.getByRole("dialog").getByRole("button",{name:"Queue import"}).click();
+    await request.getByText("Imported",{exact:true}).waitFor();
+    const relative="/Movies/Fixture Second Movie (2026) {tmdb-1001}/Fixture Second Movie (2026) {tmdb-1001}.mkv";
+    assert.equal(await readFile(process.env.CASK_LIBRARY_DIR+relative,"utf8"),"fixture");
+    assert.equal(await readFile(process.env.CASK_DOWNLOAD_DIR+"/fixture.mkv","utf8"),"fixture");
+  }else assert.equal(await request.getByRole("button",{name:"Import movie"}).count(),0);
   console.log("PASS: Torznab selection and Deluge submission, new owner, metadata provisioning, Deluge without Arr, mobile, skip and resume, standalone request approval");
 }finally{await browser.close();}

@@ -18,15 +18,23 @@ type FulfillmentRouteWrite struct {
 	FulfillmentRouteConfig
 	Revision int `json:"revision"`
 }
+type ImportConfig struct {
+	Mode string `json:"mode" enum:"copy,transcode"`
+}
+type ImportAction struct {
+	ImportConfig
+	Revision int `json:"revision"`
+}
 type FulfillmentAction struct {
 	Revision int `json:"revision"`
 }
 
 // Fulfillment is independent of request approval and never asserts playback.
 type Fulfillment struct {
+	CanImport bool   `json:"can_import,omitempty"`
 	Native    bool   `json:"is_native,omitempty"`
 	ID        string `json:"id"`
-	Status    string `json:"status" enum:"submitted,queued,dispatching,retrying,reconciling,delegated,already_managed,blocked,needs_review,cancelled"`
+	Status    string `json:"status" enum:"waiting,importing,imported,import_failed,submitted,queued,dispatching,retrying,reconciling,delegated,already_managed,blocked,needs_review,cancelled"`
 	Revision  int    `json:"revision"`
 	Attempts  int    `json:"attempts"`
 	Message   string `json:"message"`

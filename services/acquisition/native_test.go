@@ -107,3 +107,62 @@ func TestMovieSelectionAndSubmission(t *testing.T) {
 		t.Fatal("ambiguous response")
 	}
 }
+
+func TestCompletionRequiresExactClientAndCompleteVideo(t *testing.T) {
+	var state atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var rpc struct {
+			Method string
+			Params []any
+		}
+		if json.NewDecoder(r.Body).Decode(&rpc) != nil {
+			t.Error("invalid request")
+			return
+		}
+		var result any = true
+		switch rpc.Method {
+		case "auth.login":
+			w.Header().Set("Set-Cookie", "_session_id=test")
+		case "web.connected":
+		case "core.get_torrent_status":
+			if rpc.Params[0] != strings.Repeat("a", 40) {
+				t.Error("wrong torrent")
+			}
+			result = state.Load()
+		default:
+			t.Error("unexpected RPC")
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": 1, "result": result})
+	}))
+	defer srv.Close()
+	s, _ := Open("")
+	client, _ := ident.NewV7()
+	_, err := s.Put(client, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Name: "Deluge", Kind: "deluge", URL: srv.URL, Secret: "pass", Enabled: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lookup := contract.TransferLookup{ClientID: client, ClientRevision: 2, Hash: strings.Repeat("a", 40)}
+	if s.transferFile(t.Context(), lookup).Status != "changed" {
+		t.Fatal("stale revision")
+	}
+	lookup.ClientRevision = 1
+	for _, tc := range []struct {
+		progress int
+		files    []string
+		status   string
+	}{
+		{30, []string{"film.mkv"}, "waiting"},
+		{100, []string{"film.mkv", "trailer.mp4"}, "ambiguous"},
+		{100, []string{"notes.txt"}, "ambiguous"},
+		{100, []string{"movie.MP4", "notes.txt"}, "ready"},
+	} {
+		files := []map[string]any{}
+		for i, name := range tc.files {
+			files = append(files, map[string]any{"index": i, "path": name, "size": 24})
+		}
+		state.Store(map[string]any{"is_finished": tc.progress == 100, "state": "Seeding", "progress": tc.progress, "save_path": "/done", "files": files, "file_progress": []float64{1, 1}})
+		if got := s.transferFile(t.Context(), lookup); got.Status != tc.status {
+			t.Fatalf("got %s want %s", got.Status, tc.status)
+		}
+	}
+}

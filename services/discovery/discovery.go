@@ -43,6 +43,7 @@ type state struct {
 }
 
 type Service struct {
+	roots            importRoots
 	acquisition      *url.URL
 	mu               sync.Mutex
 	state            state
@@ -288,10 +289,13 @@ func (s *Service) decide(a actor, id, decision string) (contract.Request, error)
 			return contract.Request{}, failure(409, "This request cannot be changed")
 		}
 		if j, ok := next.Jobs[r.ID]; ok && decision == "cancelled" {
-			if j.Display.Status == "dispatching" {
+			if j.Display.Status == "dispatching" || j.Display.Status == "importing" {
 				return contract.Request{}, failure(409, "Wait for the current operation before cancelling")
 			}
-			if pendingJob(j) {
+			if j.Display.Status == "waiting" {
+				updateJob(&j, "cancelled", "Import cancelled. The download was left in the client.")
+				putJob(&next, r.ID, j)
+			} else if pendingJob(j) {
 				updateJob(&j, "cancelled", "Request cancelled before submission")
 				putJob(&next, r.ID, j)
 			}
@@ -519,6 +523,15 @@ func (s *Service) Handler(token string) http.Handler {
 		}
 		v, err := s.setRoute(r.Context(), r.PathValue("kind"), in)
 		response(w, v, err)
+	})
+	register("PUT /v1/requests/{id}/import", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.ImportAction
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		out, err := s.queueImport(r.PathValue("id"), in)
+		response(w, out, err)
 	})
 	register("GET /v1/requests/{id}/releases", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		out, err := s.previewMovie(r.Context(), r.PathValue("id"), r.URL.Query().Get("quality"))

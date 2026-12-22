@@ -33,6 +33,10 @@ func main() {
 	if err := s.ConnectNotifications(config.Env("CASK_NOTIFICATIONS_URL", "http://127.0.0.1:8083"), token); err != nil {
 		log.Fatal(err)
 	}
+	if err := s.ConfigureImports(config.Env("CASK_DELUGE_DOWNLOAD_ROOT", ""), config.Env("CASK_DOWNLOAD_DIR", "/downloads"), config.Env("CASK_LIBRARY_DIR", "/library")); err != nil {
+		log.Fatal(err)
+	}
+	go s.RunImports(ctx)
 	go s.RunRelay(ctx)
 	go s.RunFulfillment(ctx)
 	if err := server.Run(ctx, "discovery", config.Env("CASK_DISCOVERY_ADDR", "127.0.0.1:8082"), s.Handler(token)); err != nil {
