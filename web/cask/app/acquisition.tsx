@@ -22,7 +22,12 @@ function authenticationMode(adapter:Adapter,connection?:Connection) {
 const size = (bytes?: number) => bytes == null ? "—" : bytes >= 1e9 ? (bytes/1e9).toFixed(2)+" GB" : bytes >= 1e6 ? (bytes/1e6).toFixed(1)+" MB" : (bytes/1e3).toFixed(1)+" KB";
 const eta = (seconds?: number) => seconds == null ? "—" : seconds < 60 ? seconds+" s" : seconds < 3600 ? Math.ceil(seconds/60)+" min" : Math.ceil(seconds/3600)+" hr";
 function SourceStatus({sources}: {sources:S["AcquisitionSourceStatus"][]}) {
-  return <div className="connection-grid acquisition-status">{sources.map(s=><article className="surface" key={s.connection_id}><div className="heading-row"><strong>{s.name}</strong><span className={`pill ${s.status==="connected"?"good":"warn"}`}>{s.status==="connected"?"Connected":"Unavailable"}</span></div><small>{s.message ?? `${s.count} results${s.is_truncated?" · More available":""}`}</small></article>)}</div>;
+  if(!sources.length)return null;
+  const connected=sources.filter(source=>source.status==="connected").length;
+  return <details className="activity-sources">
+    <summary><span className={`dot ${connected===sources.length?"online":""}`}/>{connected} of {sources.length} sources connected{connected<sources.length?" · Connection issues":""}</summary>
+    <div className="connection-grid acquisition-status">{sources.map(s=><article className="surface" key={s.connection_id}><div className="heading-row"><strong>{s.name}</strong><span className={`pill ${s.status==="connected"?"good":"warn"}`}>{s.status==="connected"?"Connected":"Unavailable"}</span></div><small>{s.message ?? `${s.count} results${s.is_truncated?" · More available":""}`}</small></article>)}</div>
+  </details>;
 }
 function Editor({existing,adapters,onSaved,onCancel}: {existing?:Connection;adapters:Adapter[];onSaved:(connection:Connection)=>void;onCancel:()=>void}) {
   const initialAdapter=adapters.find(a=>a.id===existing?.kind)??adapters[0];

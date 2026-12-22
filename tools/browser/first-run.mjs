@@ -61,5 +61,15 @@ try{
   await page.getByRole("button",{name:"Settings",exact:true}).click();
   await page.getByRole("button",{name:/^Setup Metadata/}).click();
   await page.getByText(process.env.CASK_TMDB_READ_TOKEN?"Your TMDB credential was supplied by your deployment.":"Your TMDB credential is saved.",{exact:true}).waitFor();
-  console.log("PASS: new owner, metadata provisioning, Deluge without Arr, mobile, skip and resume");
+  await page.getByRole("button",{name:"Discover",exact:true}).click();
+  const movie=page.locator("article",{has:page.getByRole("heading",{name:"Fixture Second Movie",exact:true})});
+  await movie.getByRole("button",{name:"Request",exact:true}).click();
+  await page.getByRole("dialog").getByRole("button",{name:"Request movie",exact:true}).click();
+  await page.getByRole("dialog").waitFor({state:"detached"});
+  await page.getByRole("button",{name:"View requests",exact:true}).click();
+  const request=page.locator("article",{has:page.getByRole("heading",{name:"Fixture Second Movie",exact:true})});
+  await request.getByRole("button",{name:"Approve",exact:true}).click();
+  await request.getByText("Awaiting fulfillment",{exact:true}).waitFor();
+  assert.equal(await request.getByRole("button",{name:"Queue delegation",exact:true}).count(),0);
+  console.log("PASS: new owner, metadata provisioning, Deluge without Arr, mobile, skip and resume, standalone request approval");
 }finally{await browser.close();}

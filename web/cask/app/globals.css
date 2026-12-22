@@ -343,3 +343,7 @@ progress {width:100%;min-width:70px;accent-color:var(--accent);height:8px;}
 .library-facts { margin:4px 0 0; display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px 14px; font-size:.85rem; width:100%; }
 .library-facts dt { color:var(--muted); }
 .library-facts dd { margin:0; overflow-wrap:anywhere; }
+
+.activity-sources { margin:12px 0 16px; font-size:.82rem; color:var(--muted); }
+.activity-sources summary { cursor:pointer; }
+.activity-sources summary:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
