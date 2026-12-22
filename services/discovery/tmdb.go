@@ -32,6 +32,7 @@ type tmdbMedia struct {
 	FirstAirDate    string  `json:"first_air_date"`
 	Overview        string  `json:"overview"`
 	Poster          string  `json:"poster_path"`
+	Backdrop        string  `json:"backdrop_path"`
 	Adult           bool    `json:"adult"`
 	VoteAverage     float64 `json:"vote_average"`
 	Runtime         int     `json:"runtime"`
@@ -140,6 +141,9 @@ func (m tmdbMedia) media(kind string) (contract.Media, bool) {
 	}
 	if posterPath.MatchString(m.Poster) {
 		v.PosterURL = "https://image.tmdb.org/t/p/w342" + m.Poster
+	}
+	if posterPath.MatchString(m.Backdrop) {
+		v.BackdropURL = "https://image.tmdb.org/t/p/w1280" + m.Backdrop
 	}
 	return v, true
 }

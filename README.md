@@ -26,7 +26,11 @@ Open http://localhost:8080. Retrieve your one-time setup code from the running c
 docker exec cask sh -c "cat /config/setup-token"
 ```
 
-Create the owner account using the setup code. Local account passwords need at least six characters with no complexity rules. Use a longer, unique password and HTTPS for remotely accessible installations. Integration credentials follow their upstream service requirements, not the Cask account policy. The browser then opens a guided setup wizard for your TMDB credential, media servers, acquisition connections and request permissions. Skip optional steps and return to **Setup** from the admin navigation whenever needed. Additional registrations are disabled by default. The owner has administrative and catalog access automatically; the code is consumed during initial setup. Never share the code or your configuration directory. To allow additional users explicitly, set `CASK_ALLOW_SIGNUP=true`; by default new accounts are members with no catalog access. Use `CASK_CATALOG_VIEWERS` to grant read-only access by account ID, or `*` to allow all authenticated accounts.
+Create the owner account using the setup code. Local account passwords need at least six characters with no complexity rules. Use a longer, unique password and HTTPS for remotely accessible installations. Integration credentials follow their upstream service requirements, not the Cask account policy. The browser then opens a guided setup wizard for your TMDB credential, media servers, acquisition connections and request permissions. Skip optional steps and return to **Settings → Setup** whenever needed. Additional registrations are disabled by default. The owner has administrative and catalog access automatically; the code is consumed during initial setup. Never share the code or your configuration directory. To allow additional users explicitly, set `CASK_ALLOW_SIGNUP=true`; by default new accounts are members with no catalog access. Use `CASK_CATALOG_VIEWERS` to grant read-only access by account ID, or `*` to allow all authenticated accounts.
+
+### Your Cask workspace
+
+Cask opens to Discover after sign-in. Browse movies and series, explore regional streaming catalogs, and create requests. Library presents connected titles and availability; Requests tracks approvals and fulfillment; Activity shows release search and external transfer queues. Administrators configure optional media servers, download clients, sources, request permissions, delegation, and notifications in Settings. Arr applications are **not required** for discovery, requests, or transfer observation. Native scheduling, file import and library organization are not implemented yet.
 
 ## Unraid
 
@@ -167,7 +171,7 @@ Read [architecture](docs/architecture.md), [engineering playbook alignment](docs
 
 ## Acquisition sources and transfer observation
 
-Administrators can use **Acquisition → Sources & clients** to configure Torznab and Newznab indexers, qBittorrent, Transmission, SABnzbd and Deluge. Cask does not embed or install transfer clients; connect the separately managed clients you already use. Use only sources and media you are authorized to access.
+Administrators can use **Settings → Sources & clients** to configure Torznab and Newznab indexers, qBittorrent, Transmission, SABnzbd and Deluge. Cask does not embed or install transfer clients; connect the separately managed clients you already use. Use only sources and media you are authorized to access.
 
 | Adapter | Endpoint example | Authentication |
 | --- | --- | --- |
@@ -177,7 +181,7 @@ Administrators can use **Acquisition → Sources & clients** to configure Torzna
 | SABnzbd | `http://sabnzbd:8080` (WebUI base) | Full API key |
 | Deluge | `http://deluge:8112` (WebUI base) | Existing WebUI password; connect the WebUI to its daemon first |
 
-The adapter list, supported protocols, authentication forms and search/observation capabilities are discovered via the authenticated API. Save a connection, then test it. Indexer capabilities are not proof that search credentials work; perform a release search to verify. Search optionally filters one source or category ID and displays up to 25 results per source per page. Transfer observation shows up to 100 records per client, with a ten-second cache. Unavailable sources are reported separately. Credentials are write-only and persisted in `/config/acquisition/state.json` (mode 0600); configure trusted endpoints only. Deleting a connection never deletes upstream jobs.
+The adapter list, supported protocols, authentication forms and search/observation capabilities are discovered via the authenticated API. Save a connection, then test it. Indexer capabilities are not proof that search credentials work; perform a release search to verify. In **Activity**, release search optionally filters one source or category ID and displays up to 25 results per source per page. **Activity → Transfers** shows up to 100 records per client, with a ten-second cache. Unavailable sources are reported separately. Credentials are write-only and persisted in `/config/acquisition/state.json` (mode 0600); configure trusted endpoints only. Deleting a connection never deletes upstream jobs.
 
 Search exposes metadata and opaque observation IDs, not download URLs. Transfer observation does not pause, delete or add jobs. This is safe to run next to active Arr automation; native scheduling, import and transcoding remain future work. The default root Compose file starts the gateway and all service modules automatically; split deployment also includes an independently runnable acquisition service.
 

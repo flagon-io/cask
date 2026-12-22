@@ -94,7 +94,7 @@ export default function Automation({ onConnections, onRequests }: { onConnection
   }, [revision]);
   function onSaved(route: Route) { setRoutes(old => old?.map(r => r.kind===route.kind?route:r)); }
   return <main className="library">
-    <div className="heading-row"><div><h1>Automation</h1><p className="muted">Hand approved requests to your existing media managers.</p></div><div className="actions"><button className="secondary" onClick={onConnections}>Connections</button><button className="secondary" onClick={onRequests}>Requests</button></div></div>
+    <div className="heading-row"><div><h1>Automation</h1><p className="muted">Configure optional fulfillment through existing media managers. Native download scheduling is not yet available.</p></div><div className="actions"><button className="secondary" onClick={onConnections}>Connections</button><button className="secondary" onClick={onRequests}>Requests</button></div></div>
     <p className="notice">Delegation is disabled until you enable a route. Cask only adds missing titles; existing titles, downloads, profiles and files remain under the manager's control.</p>
     {error && <div className="surface access" role="alert"><p>{error}</p><button onClick={()=>setRevision(v=>v+1)}>Try again</button></div>}
     {!routes && !error && <p role="status">Loading routes…</p>}

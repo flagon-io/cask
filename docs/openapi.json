@@ -1420,6 +1420,9 @@
             ],
             "type": "string"
           },
+          "backdropUrl": {
+            "type": "string"
+          },
           "genres": {
             "items": {
               "type": "string"

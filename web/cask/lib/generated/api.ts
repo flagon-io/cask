@@ -981,6 +981,7 @@ export interface components {
              * @enum {string}
              */
             availability?: "on_server" | "managed" | "no_match" | "unknown";
+            backdropUrl?: string;
             genres?: string[] | null;
             /** @enum {string} */
             kind: "movie" | "series";

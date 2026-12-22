@@ -7,7 +7,7 @@ import { authenticatedApiClient } from "@/lib/api-client";
 type Connection = components["schemas"]["Connection"];
 type ConnectionInput = components["schemas"]["ConnectionInput"];
 type ConnectionTest = components["schemas"]["ConnectionTest"];
-const empty: ConnectionInput = { name: "", kind: "radarr", url: "", apiKey: "" };
+const empty: ConnectionInput = { name: "", kind: "plex", url: "", apiKey: "" };
 
 export default function Connections({ onChanged, embedded=false }: { onChanged: () => void; embedded?:boolean }) {
   const [connections, setConnections] = useState<Connection[]>([]);
@@ -49,7 +49,7 @@ export default function Connections({ onChanged, embedded=false }: { onChanged: 
     setFormOpen(true);
   }
   function change<K extends keyof ConnectionInput>(key: K, value: ConnectionInput[K]) {
-    setForm(previous => ({ ...previous, [key]: value }));
+    setForm(previous => ({ ...previous, [key]: value, ...(key==="kind"?{apiKey:"",url:""}:{}) }));
     setResult(undefined);
   }
   function closeEditor() {
@@ -95,15 +95,15 @@ export default function Connections({ onChanged, embedded=false }: { onChanged: 
   return (
     <Root className={embedded?"setup-module":"library"}>
       <div className="heading-row">
-        <div><h1>Connections</h1><p className="muted">Connect Radarr, Sonarr, Plex, and Jellyfin. Cask observes their libraries without changing them.</p></div>
+        <div><h1>{embedded?"Library":"Media connections"}</h1><p className="muted">Connect media servers such as Plex or Jellyfin, or optionally bring over an existing Radarr or Sonarr library.</p></div>
         <button onClick={() => openEditor()} disabled={busy || connections.length >= 8}>Add connection</button>
       </div>
       {formOpen && <section className="surface editor">
         <div className="section-title"><h2>{editing ? "Edit connection" : "Add connection"}</h2><button className="secondary" onClick={closeEditor} disabled={busy}>Cancel</button></div>
         <form onSubmit={submit}>
           <div className="form-grid">
-            <label>Integration<select value={form.kind} onChange={e => change("kind", e.target.value as ConnectionInput["kind"])}><option value="radarr">Radarr — Movies</option><option value="sonarr">Sonarr — Series</option><option value="plex">Plex — Media server</option><option value="jellyfin">Jellyfin — Media server</option></select></label>
-            <label>Name<input value={form.name} maxLength={100} onChange={e => change("name", e.target.value)} placeholder="Movies" required /></label>
+            <label>Service<select aria-label="Service" value={form.kind} onChange={e => change("kind", e.target.value as ConnectionInput["kind"])}><optgroup label="Media servers"><option value="plex">Plex</option><option value="jellyfin">Jellyfin</option></optgroup><optgroup label="Optional media managers"><option value="radarr">Radarr</option><option value="sonarr">Sonarr</option></optgroup></select></label>
+            <label>Name<input value={form.name} maxLength={100} onChange={e => change("name", e.target.value)} placeholder={{plex:"Plex",jellyfin:"Jellyfin",radarr:"Movies",sonarr:"Series"}[form.kind]} required /></label>
             <label className="span-two">Base URL<input type="url" value={form.url} onChange={e => change("url", e.target.value)} placeholder={`http://192.168.1.10:${{radarr:7878,sonarr:8989,plex:32400,jellyfin:8096}[form.kind]}`} required maxLength={2048} /></label>
             <label className="span-two">{form.kind === "plex" ? "Plex token" : "API key"}<input type="password" autoComplete="off" value={form.apiKey ?? ""} onChange={e => change("apiKey", e.target.value)} required={keyRequired} placeholder={keyRequired ? "Enter API key" : "Leave blank to keep saved key"} maxLength={1024} /></label>
           </div>

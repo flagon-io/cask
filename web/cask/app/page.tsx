@@ -13,6 +13,9 @@ import Automation from "./automation";
 import Acquisition from "./acquisition";
 import Setup from "./setup";
 import Discovery, { Requests } from "./discovery";
+import { LibraryDetails } from "./library-details";
+import { Brand, Sidebar, SettingsHome, isSettings, type View } from "./shell";
+import { Film, RefreshCw, Search, AlertCircle } from "lucide-react";
 
 type Inventory = components["schemas"]["Inventory"];
 type MediaKind = "movie" | "series" | "";
@@ -20,6 +23,7 @@ const pageSize = 25;
 
 function Library({ subject, email, firstRun }: { subject: string; email: string;firstRun:boolean }) {
   const [inventory, setInventory] = useState<Inventory>();
+  const [selectedItem,setSelectedItem]=useState<components["schemas"]["Item"]>();
   const [error, setError] = useState("");
   const [forbidden, setForbidden] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -30,18 +34,21 @@ function Library({ subject, email, firstRun }: { subject: string; email: string;
   const [revision, setRevision] = useState(0);
   const [copied, setCopied] = useState(false);
   const [admin, setAdmin] = useState(false);
-  const [view, setView] = useState<"library" | "connections" | "discover" | "requests" | "permissions" | "notifications" | "automation" | "acquisition" | "setup">(firstRun?"setup":"library");
+  const [view, setView] = useState<View>("discover");
+  const [onboarding,setOnboarding]=useState(firstRun);
+  const [identityLoaded,setIdentityLoaded]=useState(false);
   const [permissionSubject,setPermissionSubject]=useState("");
   useEffect(() => {
     let active = true;
     authenticatedApiClient().then(client => client.GET("/api/v1/me", {cache:"no-store"}))
       .then(({data}) => { if (active) setAdmin(data?.admin === true); })
-      .catch(() => { if (active) setAdmin(false); });
+      .catch(() => { if (active) setAdmin(false); }).finally(()=>{if(active)setIdentityLoaded(true);});
     return () => { active = false; };
   }, []);
 
 
   useEffect(() => {
+    if(view!=="library")return;
     const controller = new AbortController();
     setLoading(true);
     setError("");
@@ -64,39 +71,45 @@ function Library({ subject, email, firstRun }: { subject: string; email: string;
       }
     })();
     return () => controller.abort();
-  }, [query, kind, offset, revision]);
+  }, [view, query, kind, offset, revision]);
+
+  useEffect(()=>{
+    if(!identityLoaded||onboarding)return;
+    const views:View[]=["discover","library","requests","activity","settings","connections","acquisition","permissions","automation","notifications","setup"];
+    function sync(){
+      const candidate=window.location.hash.slice(1) as View;
+      const next=views.includes(candidate)&&(admin||(!isSettings(candidate)&&candidate!=="activity"))?candidate:"discover";
+      setView(next);
+    }
+    sync();
+    window.addEventListener("hashchange",sync);
+    window.addEventListener("popstate",sync);
+    return ()=>{window.removeEventListener("hashchange",sync);window.removeEventListener("popstate",sync);};
+  },[identityLoaded,admin,onboarding]);
 
   const sources = inventory?.sources ?? [];
   const items = inventory?.items ?? [];
   const connected = sources.filter(s => s.status === "connected");
-  const totalRecords = connected.reduce((total, source) => total + source.records, 0);
   const sourceNames = new Map(sources.map(s => [s.id, s.name]));
+  const mediaServer=(sourceId:string)=>sources.some(s=>s.id===sourceId&&(s.kind==="plex"||s.kind==="jellyfin"));
   const updateKind = (next: MediaKind) => { setKind(next); setOffset(0); };
   const reload = () => setRevision(value => value + 1);
 
+  function navigate(next:View){
+    if(next==="permissions")setPermissionSubject("");
+    setView(next);
+    if(window.location.hash!==`#${next}`)window.history.pushState(null,"",`#${next}`);
+    window.scrollTo({top:0,behavior:"instant"});
+  }
+  if(onboarding&&!identityLoaded)return <main className="login"><div className="login-layout"><Brand/><p role="status" className="muted">Preparing your account…</p></div></main>;
+  if(onboarding&&admin)return <div className="onboarding-shell"><div className="onboarding-brand"><Brand/></div><Setup onFinish={()=>{setOnboarding(false);navigate("discover");}} onChanged={reload}/></div>;
   return (
     <div className="workspace">
-      <aside className="sidebar">
-        <div className="brand"><span className="brand-symbol" aria-hidden="true">C</span>Cask</div>
-        <button className={`nav-item ${view === "library" ? "current" : ""}`} aria-current={view === "library" ? "page" : undefined} onClick={() => setView("library")}>Library</button>
-        <button className={`nav-item ${view === "discover" ? "current" : ""}`} aria-current={view === "discover" ? "page" : undefined} onClick={() => setView("discover")}>Discover</button>
-        <button className={`nav-item ${view === "requests" ? "current" : ""}`} aria-current={view === "requests" ? "page" : undefined} onClick={() => setView("requests")}>Requests</button>
-        {admin && <button className={`nav-item ${view === "connections" ? "current" : ""}`} aria-current={view === "connections" ? "page" : undefined} onClick={() => setView("connections")}>Connections</button>}
-        {admin && <button className={`nav-item ${view === "permissions" ? "current" : ""}`} aria-current={view === "permissions" ? "page" : undefined} onClick={()=>{setPermissionSubject("");setView("permissions");}}>Permissions</button>}
-        {admin && <button className={`nav-item ${view === "automation" ? "current" : ""}`} aria-current={view === "automation" ? "page" : undefined} onClick={()=>setView("automation")}>Automation</button>}
-        {admin && <button className={`nav-item ${view === "acquisition" ? "current" : ""}`} aria-current={view === "acquisition" ? "page" : undefined} onClick={()=>setView("acquisition")}>Acquisition</button>}
-        {admin && <button className={`nav-item ${view === "notifications" ? "current" : ""}`} aria-current={view === "notifications" ? "page" : undefined} onClick={()=>setView("notifications")}>Notifications</button>}
-        {admin && <button className={`nav-item ${view==="setup"?"current":""}`} aria-current={view==="setup"?"page":undefined} onClick={()=>setView("setup")}>Setup</button>}
-        <a className="nav-item" href="/api/v1/docs" target="_blank" rel="noreferrer">API reference</a>
-        <div className="sidebar-account">
-          <p className="muted">Signed in as</p><p className="account-email" title={email}>{email}</p>
-          <button className="secondary" onClick={() => void authClient.signOut()}>Sign out</button>
-        </div>
-      </aside>
-      {view === "setup" && admin ? <Setup onFinish={()=>setView("library")} onChanged={reload}/> : view === "discover" ? <Discovery admin={admin} onRequests={()=>setView("requests")} /> : view === "requests" ? <Requests admin={admin} subject={subject} onManagePermissions={id=>{setPermissionSubject(id);setView("permissions");}} /> : view === "permissions" && admin ? <Permissions initialSubject={permissionSubject}/> : view === "automation" && admin ? <Automation onConnections={()=>setView("connections")} onRequests={()=>setView("requests")}/> : view === "acquisition" && admin ? <Acquisition/> : view === "notifications" && admin ? <Notifications/> : view === "connections" && admin ? <Connections onChanged={reload} /> : <main className="library">
+      <Sidebar view={view} admin={admin} email={email} onNavigate={navigate} onSignOut={()=>void authClient.signOut()}/>
+      {view === "settings" && admin ? <SettingsHome onNavigate={navigate}/> : view === "setup" && admin ? <Setup onFinish={()=>navigate("settings")} onChanged={reload}/> : view === "discover" ? <Discovery admin={admin} onRequests={()=>navigate("requests")} /> : view === "requests" ? <Requests admin={admin} subject={subject} onManagePermissions={id=>{setPermissionSubject(id);setView("permissions");window.history.pushState(null,"","#permissions");}} /> : view === "permissions" && admin ? <Permissions initialSubject={permissionSubject}/> : view === "automation" && admin ? <Automation onConnections={()=>navigate("connections")} onRequests={()=>navigate("requests")}/> : view === "activity" && admin ? <Acquisition mode="activity" onSettings={()=>navigate("acquisition")}/> : view === "acquisition" && admin ? <Acquisition mode="settings"/> : view === "notifications" && admin ? <Notifications/> : view === "connections" && admin ? <Connections onChanged={reload} /> : <main className="library">
         <div className="heading-row">
-          <div><h1>Library</h1><p className="muted">Observe your existing media stack. Cask does not modify connected libraries.</p></div>
-          <button className="secondary" onClick={reload} disabled={loading}>{loading ? "Checking…" : "Check inventory"}</button>
+          <div><h1>Library</h1><p className="muted">Your movies and series.</p></div>
+          <button className="secondary" onClick={reload} disabled={loading}><RefreshCw size={16}/>{loading ? "Refreshing…" : "Refresh"}</button>
         </div>
         {forbidden ? (
           <section className="surface access">
@@ -111,49 +124,34 @@ function Library({ subject, email, firstRun }: { subject: string; email: string;
           <section className="surface access" role="status"><p>Loading inventory…</p></section>
         ) : inventory ? (
           <>
-            <div className="metrics">
-              <div className="surface metric"><span>Source records</span><strong>{totalRecords.toLocaleString()}</strong><small>Across connected libraries</small></div>
-              <div className="surface metric"><span>Connected sources</span><strong>{connected.length}<em> / {sources.length}</em></strong><small>{sources.length - connected.length} unavailable</small></div>
-              <div className="surface metric"><span>Last checked</span><strong className="metric-time">{new Date(inventory.refreshedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</strong><small>Snapshots cached for 30 seconds</small></div>
-            </div>
-            <section className="source-section">
-              <div className="section-title"><h2>Connections</h2><span className="muted">Inventory observation</span></div>
-              {sources.length === 0 ? (
-                <div className="surface access"><h3>No sources configured</h3><p className="muted">{admin ? "Add your first media server or automation connection to start observing your library." : "Ask a Cask administrator to configure a media source."}</p>{admin && <button onClick={() => setView("connections")}>Manage connections</button>}</div>
-              ) : <div className="sources">{sources.map(source => (
-                <article className="surface source" key={source.id}>
-                  <div className="source-heading"><div className="source-icon" aria-hidden="true">{source.kind[0].toUpperCase()}</div><div><h3>{source.name}</h3><small>{{radarr:"Radarr · Movies",sonarr:"Sonarr · Series",plex:"Plex · Media server",jellyfin:"Jellyfin · Media server"}[source.kind]}</small></div></div>
-                  <div className="source-details"><span className={`pill ${source.status === "connected" ? "good" : "warn"}`}>{source.status === "connected" ? "Connected" : "Unavailable"}</span><span>{source.status === "connected" ? `${source.records.toLocaleString()} ${source.records === 1 ? "record" : "records"}` : source.message}</span></div>
-                </article>
-              ))}</div>}
-            </section>
+            {sources.length>connected.length&&<div className="library-warning"><AlertCircle size={18}/><span>Some sources are unavailable. Titles may be missing from your library.</span>{admin&&<button className="secondary" onClick={()=>navigate("connections")}>Review connections</button>}</div>}
             <section className="table-section surface" aria-busy={loading}>
               <div className="table-toolbar">
-                <div className="section-title"><h2>Inventory</h2><span className="muted">{loading ? "Updating…" : `${inventory.total.toLocaleString()} matching`}</span></div>
+                <div className="section-title"><h2>Titles</h2><span className="muted">{loading ? "Updating…" : `${inventory.total.toLocaleString()} matching`}</span></div>
                 <div className="filters">
                   <div className="tabs" aria-label="Media type">{([["", "All"], ["movie", "Movies"], ["series", "Series"]] as const).map(([value, name]) => <button key={name} className={kind === value ? "selected" : ""} aria-pressed={kind === value} onClick={() => updateKind(value)}>{name}</button>)}</div>
                   <form className="search" onSubmit={event => { event.preventDefault(); setQuery(draft.trim()); setOffset(0); }}>
-                    <input aria-label="Search titles" placeholder="Search titles" value={draft} maxLength={200} onChange={e => setDraft(e.target.value)} />
+                    <div className="search-field"><Search size={18} aria-hidden="true"/><input aria-label="Search titles" placeholder="Search titles" value={draft} maxLength={200} onChange={e => setDraft(e.target.value)} /></div>
                     <button className="secondary">Search</button>
                   </form>
                 </div>
               </div>
               {items.length ? <div className="table-scroll"><table>
-                <thead><tr><th>Title</th><th>Source</th><th>Monitoring</th><th>Files</th></tr></thead>
+                <thead><tr><th>Title</th><th>Availability</th><th>Source</th></tr></thead>
                 <tbody>{items.map(item => (
                   <tr key={item.id}>
-                    <td><strong>{item.title}</strong><small>{item.kind === "movie" ? "Movie" : "Series"}{item.year ? ` · ${item.year}` : ""}{item.tmdbId ? ` · TMDB ${item.tmdbId}` : item.tvdbId ? ` · TVDB ${item.tvdbId}` : ""}</small></td>
+                    <td><button className="title-link" onClick={()=>setSelectedItem(item)}>{item.title}</button><small>{item.kind === "movie" ? "Movie" : "Series"}{item.year ? ` · ${item.year}` : ""}</small></td>
+                    <td data-label="Availability"><span className={`pill ${mediaServer(item.sourceId)||item.fileState === "has_files" ? "good" : item.fileState === "no_files" ? "warn" : ""}`}>{mediaServer(item.sourceId)?"On server":item.fileState === "has_files" ? (item.kind === "series" ? `${item.fileCount ?? 0} episodes` : "Available") : item.fileState === "no_files" ? "Missing" : "Unknown"}</span></td>
                     <td data-label="Source">{sourceNames.get(item.sourceId) ?? item.sourceId}</td>
-                    <td data-label="Monitoring"><span className={`pill ${item.monitored ? "good" : ""}`}>{sources.some(s=>s.id===item.sourceId&&(s.kind==="plex"||s.kind==="jellyfin")) ? "Not applicable" : item.monitored ? "Monitored" : "Unmonitored"}</span></td>
-                    <td data-label="Files"><span className={`pill ${item.fileState === "has_files" ? "good" : item.fileState === "no_files" ? "warn" : ""}`}>{item.fileState === "has_files" ? (item.kind === "series" ? `${item.fileCount ?? 0} episodes` : "Has file") : item.fileState === "no_files" ? "No files" : "Unknown"}</span></td>
                   </tr>
                 ))}</tbody>
-              </table></div> : <div className="empty"><strong>{sources.length === 0 ? "No connected inventory" : connected.length === 0 ? "Sources are unavailable" : "No matching records"}</strong><p className="muted">{sources.length === 0 ? "Configure a source to start observing your library." : connected.length === 0 ? "Resolve connection errors and check inventory again." : "Try a different title or media type."}</p></div>}
+              </table></div> : <div className="empty"><Film className="empty-icon" size={30}/><strong>{sources.length === 0 ? "Your library is empty" : connected.length === 0 ? "Library temporarily unavailable" : "No matching titles"}</strong><p className="muted">{sources.length === 0 ? "Discover something to watch or connect an existing library." : connected.length === 0 ? "Check your media connections and refresh." : "Try a different title or media type."}</p><div className="actions empty-actions"><button onClick={()=>navigate("discover")}>Discover media</button>{admin&&<button className="secondary" onClick={()=>navigate("connections")}>Manage connections</button>}</div></div>}
               <div className="pagination"><span className="muted">{items.length ? `${inventory.offset + 1}–${Math.min(inventory.offset + items.length, inventory.total)} of ${inventory.total}` : "0 records"}</span><div><button className="secondary" disabled={loading || offset === 0} onClick={() => setOffset(Math.max(0, offset - pageSize))}>Previous</button><button className="secondary" disabled={loading || offset + pageSize >= inventory.total} onClick={() => setOffset(offset + pageSize)}>Next</button></div></div>
             </section>
-            <p className="footnote">Records retain source identity; the same title across sources may appear more than once. File counts are reported by the source, not verified on disk.</p>
+            <p className="footnote">Connected library records can include duplicate titles. Availability is reported by each source.</p>
           </>
         ) : null}
+      {selectedItem&&<LibraryDetails key={selectedItem.id} item={selectedItem} source={sources.find(s=>s.id===selectedItem.sourceId)} onClose={()=>setSelectedItem(undefined)}/>}
       </main>}
     </div>
   );
@@ -213,7 +211,7 @@ export default function Home() {
   return (
     <main className="login">
       <div className="login-layout">
-        <div className="brand login-brand"><span className="brand-symbol" aria-hidden="true">C</span>Cask</div>
+        <div className="login-brand"><Brand/></div>
         <section className="surface login-panel">
           {isPending || (!setup && !setupError) ? <p role="status">Checking setup…</p> : setupError ? <><p role="alert">Unable to check the setup status.</p><button onClick={() => setSetupRevision(v => v+1)}>Retry</button></> : (
             <form onSubmit={submit}>

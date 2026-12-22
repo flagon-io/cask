@@ -10,6 +10,7 @@ type Media struct {
 	Year           string   `json:"year,omitempty"`
 	Overview       string   `json:"overview,omitempty"`
 	PosterURL      string   `json:"posterUrl,omitempty"`
+	BackdropURL    string   `json:"backdropUrl,omitempty"`
 	Genres         []string `json:"genres,omitempty"`
 	Rating         float64  `json:"rating,omitempty" minimum:"0" maximum:"10"`
 	RuntimeMinutes int      `json:"runtimeMinutes,omitempty"`
