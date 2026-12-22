@@ -14,6 +14,7 @@ import Automation from "./automation";
 import Acquisition from "./acquisition";
 import Setup from "./setup";
 import Discovery, { Requests } from "./discovery";
+import {Wanted} from "./monitors";
 import { LibraryDetails } from "./library-details";
 import { Brand, Sidebar, SettingsHome, isSettings, type View } from "./shell";
 import { Film, RefreshCw, Search, AlertCircle } from "lucide-react";
@@ -76,10 +77,10 @@ function Library({ subject, email, firstRun }: { subject: string; email: string;
 
   useEffect(()=>{
     if(!identityLoaded||onboarding)return;
-    const views:View[]=["discover","library","requests","activity","settings","connections","acquisition","permissions","automation","notifications","setup"];
+    const views:View[]=["discover","library","requests","wanted","activity","settings","connections","acquisition","permissions","automation","notifications","setup"];
     function sync(){
       const candidate=window.location.hash.slice(1) as View;
-      const next=views.includes(candidate)&&(admin||(!isSettings(candidate)&&candidate!=="activity"))?candidate:"discover";
+      const next=views.includes(candidate)&&(admin||(!isSettings(candidate)&&candidate!=="activity"&&candidate!=="wanted"))?candidate:"discover";
       setView(next);
     }
     sync();
@@ -107,7 +108,7 @@ function Library({ subject, email, firstRun }: { subject: string; email: string;
   return (
     <div className="workspace">
       <Sidebar view={view} admin={admin} email={email} onNavigate={navigate} onSignOut={()=>void authClient.signOut()}/>
-      {view === "settings" && admin ? <SettingsHome onNavigate={navigate}/> : view === "setup" && admin ? <Setup onFinish={()=>navigate("settings")} onChanged={reload}/> : view === "discover" ? <Discovery admin={admin} onRequests={()=>navigate("requests")} /> : view === "requests" ? <Requests admin={admin} subject={subject} onManagePermissions={id=>{setPermissionSubject(id);setView("permissions");window.history.pushState(null,"","#permissions");}} /> : view === "permissions" && admin ? <Permissions initialSubject={permissionSubject}/> : view === "automation" && admin ? <Automation onSources={()=>navigate("acquisition")} onConnections={()=>navigate("connections")} onRequests={()=>navigate("requests")}/> : view === "activity" && admin ? <Acquisition mode="activity" onSettings={()=>navigate("acquisition")}/> : view === "acquisition" && admin ? <Acquisition mode="settings"/> : view === "notifications" && admin ? <Notifications/> : view === "connections" && admin ? <Connections onChanged={reload} /> : <main className="library">
+      {view === "settings" && admin ? <SettingsHome onNavigate={navigate}/> : view === "setup" && admin ? <Setup onFinish={()=>navigate("settings")} onChanged={reload}/> : view==="wanted"&&admin?<Wanted onDiscover={()=>navigate("discover")}/>:view === "discover" ? <Discovery onWanted={()=>navigate("wanted")} onSources={()=>navigate("acquisition")} admin={admin} onRequests={()=>navigate("requests")} /> : view === "requests" ? <Requests onWanted={()=>navigate("wanted")} onSources={()=>navigate("acquisition")} admin={admin} subject={subject} onManagePermissions={id=>{setPermissionSubject(id);setView("permissions");window.history.pushState(null,"","#permissions");}} /> : view === "permissions" && admin ? <Permissions initialSubject={permissionSubject}/> : view === "automation" && admin ? <Automation onSources={()=>navigate("acquisition")} onConnections={()=>navigate("connections")} onRequests={()=>navigate("requests")}/> : view === "activity" && admin ? <Acquisition mode="activity" onSettings={()=>navigate("acquisition")}/> : view === "acquisition" && admin ? <Acquisition mode="settings"/> : view === "notifications" && admin ? <Notifications/> : view === "connections" && admin ? <Connections onChanged={reload} /> : <main className="library">
         <div className="heading-row">
           <div><h1>Library</h1><p className="muted">Your movies and series.</p></div>
           <button className="secondary" onClick={reload} disabled={loading}><RefreshCw size={16}/>{loading ? "Refreshing…" : "Refresh"}</button>

@@ -2,18 +2,20 @@
 package contract
 
 type Item struct {
-	ID             string `json:"id"`
-	SourceID       string `json:"sourceId"`
-	ExternalID     int    `json:"externalId,omitempty"`
-	SourceRecordID string `json:"sourceRecordId,omitempty" doc:"Opaque ID from media-server adapters"`
-	Kind           string `json:"kind" enum:"movie,series"`
-	Title          string `json:"title"`
-	Year           int    `json:"year,omitempty"`
-	TMDBID         int    `json:"tmdbId,omitempty"`
-	TVDBID         int    `json:"tvdbId,omitempty"`
-	Monitored      bool   `json:"monitored"`
-	FileState      string `json:"fileState" enum:"has_files,no_files,unknown"`
-	FileCount      *int   `json:"fileCount,omitempty"`
+	LocalEpisodes     map[[2]int]bool `json:"-"`
+	AmbiguousEpisodes bool            `json:"-"`
+	ID                string          `json:"id"`
+	SourceID          string          `json:"sourceId"`
+	ExternalID        int             `json:"externalId,omitempty"`
+	SourceRecordID    string          `json:"sourceRecordId,omitempty" doc:"Opaque ID from media-server adapters"`
+	Kind              string          `json:"kind" enum:"movie,series"`
+	Title             string          `json:"title"`
+	Year              int             `json:"year,omitempty"`
+	TMDBID            int             `json:"tmdbId,omitempty"`
+	TVDBID            int             `json:"tvdbId,omitempty"`
+	Monitored         bool            `json:"monitored"`
+	FileState         string          `json:"fileState" enum:"has_files,no_files,unknown"`
+	FileCount         *int            `json:"fileCount,omitempty"`
 }
 
 type Source struct {

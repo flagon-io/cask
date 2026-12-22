@@ -2,6 +2,8 @@
 package contract
 
 type Media struct {
+	SeasonNumber   int      `json:"season_number,omitempty"`
+	EpisodeNumber  int      `json:"episode_number,omitempty"`
 	Kind           string   `json:"kind" enum:"movie,series"`
 	TMDBID         int      `json:"tmdbId" minimum:"1"`
 	TVDBID         int      `json:"tvdbId,omitempty"`

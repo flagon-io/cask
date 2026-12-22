@@ -2,6 +2,8 @@ package contract
 
 // MovieSearch is constructed by discovery from a saved, approved request.
 type MovieSearch struct {
+	Season    int        `json:"season,omitempty"`
+	Episode   int        `json:"episode,omitempty"`
 	TMDBID    int        `json:"tmdb_id"`
 	Rule      *MovieRule `json:"rule,omitempty"`
 	Title     string     `json:"title"`

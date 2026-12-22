@@ -36,7 +36,7 @@ type Fulfillment struct {
 	CanImport    bool   `json:"can_import,omitempty"`
 	Native       bool   `json:"is_native,omitempty"`
 	ID           string `json:"id"`
-	Status       string `json:"status" enum:"monitoring,waiting,importing,imported,import_failed,submitted,queued,dispatching,retrying,reconciling,delegated,already_managed,blocked,needs_review,cancelled"`
+	Status       string `json:"status" enum:"available,monitoring,waiting,importing,imported,import_failed,submitted,queued,dispatching,retrying,reconciling,delegated,already_managed,blocked,needs_review,cancelled"`
 	Revision     int    `json:"revision"`
 	Attempts     int    `json:"attempts"`
 	Message      string `json:"message"`

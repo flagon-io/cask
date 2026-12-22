@@ -89,7 +89,7 @@ func relativeDownload(remote string, file acquisition.TransferFile) (string, boo
 func (s *Service) nextImport(now time.Time) (contract.Request, fulfillmentJob, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, r := range s.state.Requests {
+	for r := range s.state.work() {
 		j := s.state.Jobs[r.ID]
 		if r.Status == "approved" && (j.Display.Status == "importing" || j.Display.Status == "waiting" && !j.NextAttempt.After(now)) {
 			return r, j, true
@@ -161,8 +161,8 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 	if !valid {
 		return fail("The download is outside the configured Deluge root. Check the path mapping.")
 	}
-	m := processing.Movie{Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.ImportMode == "transcode"}
-	message := "Copying movie to the library"
+	m := processing.Movie{Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.ImportMode == "transcode"}
+	message := "Copying video to the library"
 	if m.Transcode {
 		message = "Converting movie to H.264 and AAC"
 	}
@@ -171,7 +171,7 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 	}
 	switch err := processing.Import(ctx, s.roots.downloads, s.roots.library, m); err {
 	case nil:
-		return s.saveImport(r.ID, &j, "imported", "Movie saved in the library. The download was preserved.")
+		return s.saveImport(r.ID, &j, "imported", "Video saved in the library. The download was preserved.")
 	case processing.ErrExists:
 		return fail("The destination already exists. No file was replaced.")
 	case processing.ErrSource:

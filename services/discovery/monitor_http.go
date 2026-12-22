@@ -1,0 +1,44 @@
+package discovery
+
+import (
+	"net/http"
+	"strconv"
+
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+func (s *Service) registerMonitors(register func(string, bool, func(http.ResponseWriter, *http.Request, actor))) {
+	register("GET /v1/series/{id}/seasons/{season}", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		id, _ := strconv.Atoi(r.PathValue("id"))
+		number, _ := strconv.Atoi(r.PathValue("season"))
+		data, err := s.season(r.Context(), id, number)
+		response(w, data, err)
+	})
+	register("GET /v1/monitors", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		offset, e := param(r, "offset", 0, 0, maxRequests)
+		limit, e2 := param(r, "limit", 50, 1, 100)
+		if e != nil || e2 != nil {
+			response(w, nil, failure(400, "Invalid page"))
+			return
+		}
+		response(w, s.monitors(offset, limit), nil)
+	})
+	register("POST /v1/monitors", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.MonitorInput
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		data, err := s.addMonitors(r.Context(), in)
+		response(w, data, err)
+	})
+	register("PUT /v1/monitors/{id}", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.MonitorWrite
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		data, err := s.changeMonitor(r.PathValue("id"), in)
+		response(w, data, err)
+	})
+}

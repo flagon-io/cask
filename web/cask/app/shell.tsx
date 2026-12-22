@@ -2,13 +2,14 @@
 import {useRef,useState} from "react";
 import {PlexButton} from "./plex-button";
 
-import { Activity, Bell, Compass, Film, Clapperboard, ListVideo, LogOut, Settings2, SlidersHorizontal, Plug, ShieldCheck, WandSparkles, ArrowUpRight, ChevronRight, Download, type LucideIcon } from "lucide-react";
+import { CalendarDays,Activity, Bell, Compass, Film, Clapperboard, ListVideo, LogOut, Settings2, SlidersHorizontal, Plug, ShieldCheck, WandSparkles, ArrowUpRight, ChevronRight, Download, type LucideIcon } from "lucide-react";
 
-export type View = "discover"|"library"|"requests"|"activity"|"settings"|"connections"|"acquisition"|"permissions"|"automation"|"notifications"|"setup";
+export type View = "discover"|"library"|"wanted"|"requests"|"activity"|"settings"|"connections"|"acquisition"|"permissions"|"automation"|"notifications"|"setup";
 const primary: {id:View;label:string;icon:LucideIcon}[] = [
   {id:"discover",label:"Discover",icon:Compass},
   {id:"library",label:"Library",icon:Film},
   {id:"requests",label:"Requests",icon:ListVideo},
+  {id:"wanted",label:"Wanted",icon:CalendarDays},
   {id:"activity",label:"Activity",icon:Activity},
 ];
 export const settingsItems: {id:View;label:string;description:string;icon:LucideIcon}[] = [
@@ -34,7 +35,7 @@ export function Sidebar({view,admin,email,onNavigate,onSignOut}:{view:View;admin
   return <aside className="sidebar">
     <button className="brand-link" aria-label="Cask home" onClick={()=>onNavigate("discover")}><Brand/></button>
     <nav className="sidebar-nav" aria-label="Main navigation">
-      {primary.filter(item=>item.id!=="activity"||admin).map(item=>nav(item.id,item.label,item.icon,view===item.id))}
+      {primary.filter(item=>(item.id!=="activity"&&item.id!=="wanted")||admin).map(item=>nav(item.id,item.label,item.icon,view===item.id))}
       {admin&&<div className="settings-nav">
         {nav("settings","Settings",Settings2,isSettings(view))}
         {isSettings(view)&&view!=="settings"&&<div className="settings-subnav" aria-label="Settings navigation">{settingsItems.map(item=>nav(item.id,item.label,item.icon,view===item.id))}</div>}

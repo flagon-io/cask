@@ -67,7 +67,7 @@ func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomation
 	next := s.state
 	next.Jobs = maps.Clone(next.Jobs)
 	for id, j := range next.Jobs {
-		if j.Rule == nil {
+		if j.Rule == nil || j.Independent {
 			continue
 		}
 		switch j.Display.Status {
@@ -153,7 +153,7 @@ func (s *Service) dueSearch(now time.Time) (contract.Request, fulfillmentJob, bo
 	defer s.mu.Unlock()
 	var request contract.Request
 	var job fulfillmentJob
-	for _, r := range s.state.Requests {
+	for r := range s.state.work() {
 		j := s.state.Jobs[r.ID]
 		if j.Display.Status != "monitoring" || j.NextAttempt.After(now) || r.Status != "approved" {
 			continue
@@ -169,6 +169,11 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 	if !ok {
 		return nil
 	}
+	if j.Independent {
+		if waiting, err := s.checkMonitor(ctx, &r, j, now); waiting || err != nil {
+			return err
+		}
+	}
 	preview, selection, err := s.matchRule(ctx, r, j.Rule)
 	if ctx.Err() != nil {
 		return nil
@@ -178,7 +183,7 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 	// Cancellation or an administrator changing the rule during a slow search
 	// invalidates the result. Never promote a stale preview to a write.
 	current := s.state.Jobs[r.ID]
-	if current.Display.ID != j.Display.ID || current.Display.Revision != j.Display.Revision || s.state.Automation.Revision != j.Route.Revision {
+	if current.Display.ID != j.Display.ID || current.Display.Revision != j.Display.Revision || (!j.Independent && s.state.Automation.Revision != j.Route.Revision) {
 		return nil
 	}
 	j.Searches++

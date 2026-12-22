@@ -133,6 +133,29 @@ try{
   await waiting.getByRole("button",{name:"Stop search"}).click();
   await waiting.getByRole("button",{name:"Apply movie rule"}).click();
   await waiting.getByRole("button",{name:"Stop search"}).waitFor();
+  await page.getByRole("button",{name:"Discover",exact:true}).click();
+  await page.getByRole("button",{name:"Series",exact:true}).click();
+  await page.getByRole("button",{name:"Details for Fixture Discovery Series",exact:true}).click();
+  await page.getByRole("button",{name:"Monitor episodes"}).click();
+  const monitors=page.getByRole("dialog");
+  await monitors.getByText("Tomorrow",{exact:true}).waitFor();
+  await monitors.getByRole("button",{name:"Select all"}).click();
+  if(process.env.CASK_SMOKE_IMPORT==="true")await monitors.getByLabel("Copy completed videos into the library").check();
+  assert.ok(await monitors.evaluate(el=>el.scrollWidth<=el.clientWidth),"episode form fits mobile");
+  await monitors.getByRole("button",{name:"Start monitoring"}).click();
+  await page.getByRole("heading",{name:"Wanted",exact:true}).waitFor();
+  const future=page.locator("article").filter({hasText:"Tomorrow"});
+  await future.getByText("Scheduled",{exact:true}).waitFor();
+  await future.getByRole("button",{name:"Pause"}).click();
+  await future.getByRole("button",{name:"Resume"}).click();
+  await future.getByText("Scheduled",{exact:true}).waitFor();
+  await page.locator("article").filter({hasText:"Pilot"}).getByText(process.env.CASK_SMOKE_IMPORT==="true"?"Imported":"Submitted",{exact:true}).waitFor({timeout:45000});
+  if(process.env.CASK_SMOKE_IMPORT==="true"){
+    const relative="/TV/Fixture Discovery Series (2024) {tmdb-2000}/Season 01/Fixture Discovery Series (2024) {tmdb-2000} - S01E01.mkv";
+    assert.equal(await readFile(process.env.CASK_LIBRARY_DIR+relative,"utf8"),"fixture");
+  }
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"wanted fits mobile");
+  console.log("PASS: standalone episode selection, pause/resume, scheduled future episode and aired episode transfer");
   console.log("PASS: automatic approval workflow, ranking preview and mobile movie settings");
   console.log("PASS: Torznab selection and Deluge submission, new owner, metadata provisioning, Deluge without Arr, mobile, skip and resume, standalone request approval");
 }finally{await browser.close();}

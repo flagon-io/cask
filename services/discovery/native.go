@@ -30,7 +30,7 @@ func validSelection(v acquisition.MovieSelection) bool {
 	return validQuality(v.Quality) && ident.ValidV7(v.ClientID) && v.ClientRevision > 0 && validBinding.MatchString(v.ReleaseID)
 }
 func movieSearch(r contract.Request, quality string) acquisition.MovieSearch {
-	return acquisition.MovieSearch{TMDBID: r.Media.TMDBID, Title: r.Media.Title, Year: r.Media.Year, Quality: quality, RequestID: r.ID}
+	return acquisition.MovieSearch{Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, TMDBID: r.Media.TMDBID, Title: r.Media.Title, Year: r.Media.Year, Quality: quality, RequestID: r.ID}
 }
 func (s *Service) movieLocked(id string) (contract.Request, error) {
 	for _, r := range s.state.Requests {
@@ -42,6 +42,9 @@ func (s *Service) movieLocked(id string) (contract.Request, error) {
 		}
 		if j, ok := s.state.Jobs[id]; ok && (!j.Display.Native || j.Display.Status != "blocked") {
 			return contract.Request{}, failure(409, "This request already has a fulfillment job")
+		}
+		if monitorsTitle(s.state, r.Media) {
+			return contract.Request{}, failure(409, "This title is managed in Monitored")
 		}
 		if getRoute(s.state, "movie").Enabled {
 			return contract.Request{}, failure(409, "Movie delegation is enabled")
@@ -110,7 +113,7 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 	if s.catalog != nil && s.acquisition != nil {
 		target := *s.catalog.target
 		target.RawQuery = "fresh=true"
-		identity := catalog.MediaIdentity{Kind: "movie", TMDBID: r.Media.TMDBID}
+		identity := mediaIdentity(r.Media)
 		q := catalog.AvailabilityQuery{Items: []catalog.MediaIdentity{identity}}
 		var matches catalog.AvailabilityResult
 		call := s.catalog.callDelegation
@@ -118,7 +121,7 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 		if call(ctx, client, &target, "POST", q, &matches) == nil && len(matches.Items) == 1 && matches.Items[0].MediaIdentity == identity {
 			switch matches.Items[0].State {
 			case "managed", "on_server":
-				out.Message = "A connected library or manager already has this movie."
+				out.Message = "A connected library or manager already has this title."
 			case "no_match":
 				in := acquisition.MovieDispatch{Search: movieSearch(r, j.Selection.Quality), Selection: *j.Selection}
 				in.Search.Rule = j.Rule

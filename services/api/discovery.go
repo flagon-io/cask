@@ -77,6 +77,7 @@ type RequestPolicyInput struct {
 }
 
 func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.Verifier, client *http.Client) {
+	registerMonitors(hapi, cfg, base, verifier, client)
 	op := func(id, method, path, summary, tag string) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{tag}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 503}, MaxBodyBytes: 65536}
 	}

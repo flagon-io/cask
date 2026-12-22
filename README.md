@@ -1,8 +1,8 @@
 # Cask
 
-Cask is a self-hosted media manager. Browse movies and series, review household requests, index local files, and automate movie downloads through your own sources and Deluge. Run it without Radarr, Sonarr, Seerr or a playback server.
+Cask is a self-hosted media manager. Browse movies and series, review household requests, index local files, and automate movie and episode downloads through your own sources and Deluge. Run it without Radarr, Sonarr, Seerr or a playback server.
 
-**Edge preview.** See the [replacement audit](docs/replacement.md) before switching off another manager. Episode automation, automatic upgrades and Usenet submission are still outstanding. Keep access on your trusted local network.
+**Edge preview.** See the [replacement audit](docs/replacement.md) before switching off another manager. Season packs, automatic upgrades and Usenet submission are still outstanding. Keep access on your trusted local network.
 
 ## Quick start
 
@@ -29,6 +29,17 @@ Create the owner account using the setup code. Local account passwords need at l
 ### Your Cask workspace
 
 Cask opens to Discover after sign-in. Browse movies and series, explore regional streaming catalogs, and create requests. Library presents connected titles and availability; Requests tracks approvals and fulfillment; Activity shows release search and external transfer queues. Administrators configure optional media servers, download clients, sources, request permissions, delegation, and notifications in Settings. Arr applications are **not required** for discovery, requests, transfer observation or manual movie downloads.
+
+### Monitor a movie or selected episodes
+
+1. In **Settings → Sources & clients**, configure a Torznab source that returns magnets and a Deluge Web connection. Use sources you are authorized to access. Leave manager delegation off for the title type.
+2. Open a title in **Discover** as an administrator. Choose **Monitor movie** or **Monitor episodes**. For a series, select a season and up to 250 announced episodes. You can also select episodes on an approved series request. Each monitor runs independently of the request and stays active if the request is later cancelled.
+3. Choose a source, client, resolution, seed and size limits. Verify the optional copy setting before selecting **Start monitoring**. This allows Cask to submit matching releases automatically. Enabling the separate movie approval rule is unnecessary. Re-adding an existing monitor leaves its rule unchanged.
+4. Open **Wanted** to review the release calendar, pause or resume searches, retry blocked jobs and inspect transfers. Stop a pending search before removing its monitor. Removing a monitor keeps existing files and client jobs.
+
+Cask checks the premiere or air date in UTC before the first search. It waits for a known date, rejects compound episode releases and skips local episodes already indexed under the same TMDB identity. An unavailable library or a playback server reporting only series-level presence prevents automatic episode submission when Cask cannot establish which files are missing. Only explicitly selected episodes are tracked. Ongoing season subscriptions, specials, absolute numbering, packs, quality upgrades and automatic replacement of files are outstanding. Movie rules for household approvals are separate.
+
+Direct monitors use the same single-writer discovery state file as requests, with up to 5,000 additional monitors. A search that finds no eligible release retries roughly every 30 minutes for up to 336 searches. Connection changes can invalidate a rule. Remove the stopped monitor and create it again to choose another source or client. Configure import mounts below to copy eligible completed videos. Series imports use `TV/Title (year) {tmdb-id}/Season 01/Title (year) {tmdb-id} - S01E01.mkv` with the actual file extension.
 
 ### Local library
 
@@ -110,7 +121,7 @@ Plex sign-in and server discovery use separate five-minute browser-bound attempt
 
 Connections are persisted under `/config/integrations/sources.json` (mode 0600). Credentials are never returned in API responses. The file can also be provisioned manually using [the example](deploy/integrations.example.json) before first startup. Use trusted networks or HTTPS for API credentials, and ensure Cask can reach the chosen source URLs from its container. A Docker service name requires a shared network; a LAN address is often simpler on Unraid.
 
-The dashboard shows 30-second cached source inventories and independently reports failed sources. Up to eight connections are supported. Files are not scanned or changed, and every inventory request to Radarr, Sonarr, Plex and Jellyfin uses GET. Source records are not yet deduplicated into a persistent native catalog; file presence is not a completeness guarantee.
+The dashboard shows 30-second cached source inventories and independently reports failed sources. Up to eight connections are supported. Remote inventory requests use GET. The local library scan reads filenames and file metadata. Source records are not yet deduplicated into a persistent native catalog; file presence is not a completeness guarantee.
 
 ### Upgrading from the original bootstrap
 
@@ -125,7 +136,7 @@ See [progressive migration](docs/coexistence.md) for the adoption roadmap.
 3. Open **Requests** to review and approve, decline or cancel. Eligible members can submit requests, view only their own and cancel pending requests; administrators see all requests and decide them. Administrators can also cancel an approved request.
 4. A title can have at most one active request (pending or approved), across accounts. Movie and TV IDs are distinct. Declined or cancelled titles can be requested again.
 
-Approval is a decision, not proof of fulfillment. With no enabled automation route, approval records only the decision. When automatic downloads or manager delegation are enabled, Cask queues the matching workflow in the same atomic commit. Discovery reconciles title identities against connected Plex, Jellyfin, Radarr, and Sonarr inventories for authorized catalog viewers. Exact TMDB IDs (or compatible TVDB IDs on series details) determine matches; titles are never fuzzy-matched. A movie already observed on a media server cannot be requested by an authorized catalog viewer. Server presence does not independently prove playback or file integrity. A series may be incomplete, so series requests remain possible; season-level selection and reconciliation are not implemented yet. If a source is unavailable, a missing match is reported as unknown rather than absent. Availability is hidden from members without catalog access. TMDB credentials, request permissions and request history persist in `/config/discovery/state.json` (0600, atomic writes; single service instance, up to 5,000 requests). Keep backups of the config mount. Split mode mounts the same directory exclusively into the discovery service. Search requests and poster URLs go to TMDB; posters load from TMDB's image CDN. For self-hosted non-commercial use supply your own token and comply with [TMDB terms and attribution](https://developer.themoviedb.org/docs/faq); commercial use requires the appropriate license. The TMDB API base URL defaults to the official HTTPS endpoint; `CASK_TMDB_URL` is an operator-only override for trusted integration fixtures.
+Approval is a decision, not proof of fulfillment. With no enabled automation route, approval records only the decision. When automatic downloads or manager delegation are enabled, Cask queues the matching workflow in the same atomic commit. Discovery reconciles title identities against local files and connected Plex, Jellyfin, Emby, Radarr and Sonarr inventories for authorized catalog viewers. Exact TMDB IDs (or compatible TVDB IDs on series details) determine matches; titles are never fuzzy-matched. A movie already observed on a media server cannot be requested by an authorized catalog viewer. Server presence does not independently prove playback or file integrity. A series may be incomplete, so series requests remain possible; an administrator can select individual episodes for direct monitoring after approval. If a source is unavailable, a missing match is reported as unknown rather than absent. Availability is hidden from members without catalog access. TMDB credentials, request permissions and request history persist in `/config/discovery/state.json` (0600, atomic writes; single service instance, up to 5,000 requests). Keep backups of the config mount. Split mode mounts the same directory exclusively into the discovery service. Search requests and poster URLs go to TMDB; posters load from TMDB's image CDN. For self-hosted non-commercial use supply your own token and comply with [TMDB terms and attribution](https://developer.themoviedb.org/docs/faq); commercial use requires the appropriate license. The TMDB API base URL defaults to the official HTTPS endpoint; `CASK_TMDB_URL` is an operator-only override for trusted integration fixtures.
 
 ### Request permissions
 

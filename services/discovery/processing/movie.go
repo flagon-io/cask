@@ -17,6 +17,7 @@ import (
 )
 
 type Movie struct {
+	Season, Episode   int
 	Title, Year, Path string
 	TMDBID            int
 	Size              int64
@@ -81,6 +82,14 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		ext = ".mkv"
 	}
 	dir := filepath.Join("Movies", m.name())
+	name := m.name()
+	if m.Season != 0 || m.Episode != 0 {
+		if m.Season < 1 || m.Season > 999 || m.Episode < 1 || m.Episode > 9999 {
+			return ErrSource
+		}
+		dir = filepath.Join("TV", name, fmt.Sprintf("Season %02d", m.Season))
+		name += fmt.Sprintf(" - S%02dE%02d", m.Season, m.Episode)
+	}
 	if dst.MkdirAll(dir, 0755) != nil {
 		return ErrOutput
 	}
@@ -89,7 +98,7 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		return ErrOutput
 	}
 	defer root.Close()
-	final := m.name() + ext
+	final := name + ext
 	if _, err := root.Lstat(final); err == nil {
 		return ErrExists
 	} else if !os.IsNotExist(err) {
