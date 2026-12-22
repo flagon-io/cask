@@ -8,7 +8,7 @@ import {
   X,
 } from "lucide-react";
 import { authenticatedApiClient } from "@/lib/api-client";
-import type { components } from "@/lib/generated/api";
+import type { components, operations } from "@/lib/generated/api";
 import { Poster } from "./explore";
 
 type Schema = components["schemas"];
@@ -397,10 +397,27 @@ function controls(item: Monitor): Action[] {
       return [];
   }
 }
+type WantedQuery = NonNullable<
+  operations["list-monitors"]["parameters"]["query"]
+>;
+const statuses: Record<NonNullable<WantedQuery["status"]>, string> = {
+  searching: "Searching",
+  upcoming: "Upcoming",
+  active: "In progress",
+  submitted: "Submitted",
+  available: "In library",
+  attention: "Needs attention",
+  paused: "Paused",
+};
+
 export function Wanted({ onDiscover }: { onDiscover: () => void }) {
   const [items, setItems] = useState<Monitor[]>();
   const [following, setFollowing] = useState<Schema["SeasonFollow"][]>([]);
-  const [filter, setFilter] = useState("All");
+  const [kind, setKind] = useState<WantedQuery["kind"]>();
+  const [status, setStatus] = useState<WantedQuery["status"]>();
+  const [count, setCount] = useState<number>();
+  const [loadError, setLoadError] = useState("");
+
   const [query, setQuery] = useState("");
   const [revision, reload] = useState(0);
   const [error, setError] = useState("");
@@ -417,29 +434,58 @@ export function Wanted({ onDiscover }: { onDiscover: () => void }) {
       try {
         const c = await authenticatedApiClient();
         const { data, error } = await c.GET("/api/v1/monitors", {
-          params: { query: { offset, limit } },
+          params: {
+            query: {
+              offset,
+              limit,
+              kind,
+              status,
+              query: query.trim() || undefined,
+            },
+          },
           signal,
           cache: "no-store",
         });
         if (signal.aborted) return;
         if (data) {
+          setLoadError("");
+          setCount(data.monitor_count);
           setItems(data.items ?? []);
           setTotal(data.total);
           setFollowing(data.following ?? []);
-          if (data.total <= offset && offset > 0) setOffset(offset - limit);
-        } else setError(error?.detail ?? "Could not load monitors.");
+          if (data.total <= offset && offset > 0)
+            setOffset(
+              Math.max(0, Math.floor((data.total - 1) / limit) * limit),
+            );
+        } else setLoadError(error?.detail ?? "Could not load monitors.");
       } catch {
-        if (!signal.aborted) setError("Could not load monitors.");
+        if (!signal.aborted) setLoadError("Could not load monitors.");
       } finally {
         if (!signal.aborted) timer = setTimeout(fetchPage, 8000);
       }
     }
-    void fetchPage();
+    timer = setTimeout(fetchPage, query.trim() ? 200 : 0);
     return () => {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [revision, offset]);
+  }, [revision, offset, query, kind, status]);
+  function resetPage() {
+    setItems(undefined);
+    setTotal(0);
+    setOffset(0);
+    setRemove("");
+    setLoadError("");
+    setError("");
+  }
+  function clearFilters() {
+    setQuery("");
+    setKind(undefined);
+    setStatus(undefined);
+    resetPage();
+  }
+  const filtered = !!(query.trim() || kind || status);
+
   async function change(m: Monitor | Schema["SeasonFollow"], action: Action) {
     if (action === "remove" && remove !== m.id) {
       setRemove(m.id);
@@ -470,26 +516,22 @@ export function Wanted({ onDiscover }: { onDiscover: () => void }) {
       setRemove("");
     }
   }
-  const shown = items?.filter(
-    (m) =>
-      (filter === "All" ||
-        (filter === "Movies" && m.media.kind === "movie") ||
-        (filter === "Series" && m.media.kind === "series") ||
-        (filter === "Upcoming" && stateLabel(m) === "Scheduled") ||
-        (filter === "Attention" &&
-          ["blocked", "import_failed", "needs_review"].includes(
-            m.fulfillment.status,
-          ))) &&
-      (m.media.title + " " + (m.episode_name ?? ""))
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
+
   return (
     <main className="library wanted">
       <div className="heading-row">
         <div>
           <h1>Wanted</h1>
-          <p className="muted">Monitored movies and episodes · {total} total</p>
+          <p className="muted" aria-live="polite">
+            {count === undefined ? (
+              "Monitored movies and episodes"
+            ) : (
+              <>
+                {filtered && items ? total + " of " : null}
+                {count} {count === 1 ? "monitor" : "monitors"}
+              </>
+            )}
+          </p>
         </div>
         <div className="actions">
           <button
@@ -542,39 +584,67 @@ export function Wanted({ onDiscover }: { onDiscover: () => void }) {
         </p>
       )}
       <div className="wanted-tools">
-        <div className="tabs">
-          {["All", "Movies", "Series", "Upcoming", "Attention"].map((name) => (
-            <button
-              key={name}
-              aria-pressed={filter === name}
-              className={filter === name ? "selected" : ""}
-              onClick={() => setFilter(name)}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
         <input
+          type="search"
+          maxLength={120}
           aria-label="Filter monitored titles"
-          placeholder={
-            total > limit ? "Filter this page" : "Filter titles or episodes"
-          }
+          placeholder="Search titles, episodes or S01E02"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            resetPage();
+            setQuery(e.target.value);
+          }}
         />
+        <select
+          aria-label="Media type"
+          value={kind ?? ""}
+          onChange={(e) => {
+            resetPage();
+            setKind((e.target.value || undefined) as WantedQuery["kind"]);
+          }}
+        >
+          <option value="">All media</option>
+          <option value="movie">Movies</option>
+          <option value="series">Series</option>
+        </select>
+        <select
+          aria-label="Monitor status"
+          value={status ?? ""}
+          onChange={(e) => {
+            resetPage();
+            setStatus((e.target.value || undefined) as WantedQuery["status"]);
+          }}
+        >
+          <option value="">All statuses</option>
+          {Object.entries(statuses).map(([value, name]) => (
+            <option key={value} value={value}>
+              {name}
+            </option>
+          ))}
+        </select>
+        {filtered && (
+          <button type="button" className="secondary" onClick={clearFilters}>
+            Clear filters
+          </button>
+        )}
       </div>
+      {loadError && (
+        <p className="notice error" role="alert">
+          {loadError}
+        </p>
+      )}
       {error && (
         <p className="notice error" role="alert">
           {error}
         </p>
       )}
-      {!items && !error ? (
+      {!items && loadError ? null : !items ? (
         <p role="status">Loading monitors…</p>
-      ) : shown?.length ? (
-        shown.map((m, i) => (
+      ) : items?.length ? (
+        items.map((m, i) => (
           <div key={m.id}>
             {(i === 0 ||
-              shown[i - 1].media.release_date !== m.media.release_date) && (
+              items[i - 1].media.release_date !== m.media.release_date) && (
               <h2 className="day-label">
                 <CalendarDays size={17} />
                 {m.media.release_date
@@ -642,10 +712,10 @@ export function Wanted({ onDiscover }: { onDiscover: () => void }) {
         ))
       ) : (
         <section className="surface empty">
-          <h2>{total ? "No matches on this page" : "Nothing monitored yet"}</h2>
+          <h2>{filtered ? "No matching monitors" : "Nothing monitored yet"}</h2>
           <p className="muted">
-            {total
-              ? "Try another filter."
+            {filtered
+              ? "Try another search or clear the filters."
               : "Open a title in Discover to monitor a movie or choose episodes."}
           </p>
         </section>

@@ -94,7 +94,7 @@ func TestDirectMonitoring(t *testing.T) {
 		t.Fatal(err)
 	}
 	s = open()
-	monitors := s.monitors(0, 100)
+	monitors := s.monitors(0, 100, monitorFilter{})
 	if len(monitors.Following) != 1 || monitors.Total != 4 || len(s.state.Requests) != 0 || len(s.state.Outbox) != 0 {
 		t.Fatal("monitor created a request")
 	}
@@ -124,7 +124,7 @@ func TestDirectMonitoring(t *testing.T) {
 	if searches.Load() != 2 || submits.Load() != 2 {
 		t.Fatalf("searches %d, submissions %d", searches.Load(), submits.Load())
 	}
-	got := s.monitors(0, 100).Items
+	got := s.monitors(0, 100, monitorFilter{}).Items
 	if got[0].Fulfillment.Status != "available" || got[3].Fulfillment.NextSearchAt != "2099-03-10T00:00:00Z" {
 		t.Fatal(got)
 	}

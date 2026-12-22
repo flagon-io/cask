@@ -442,8 +442,10 @@ button.account-avatar {padding:0}
 .following summary {cursor:pointer;font-weight:550}
 .follow-row {display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:12px;margin:12px 0;border-top:1px solid var(--border);padding-top:12px}
 .follow-row button {padding:7px 11px;font-size:.88rem}
-.wanted-tools {justify-content:space-between;margin-bottom:20px}
-.wanted-tools .tabs {max-width:100%;overflow:auto}
+.wanted-tools {margin-bottom:20px}
+.wanted-tools input {flex:1 1 280px;min-width:0}
+.wanted-tools select {width:auto;min-width:130px}
+.wanted-tools button {white-space:nowrap}
 .day-label {font-size:1.02rem;margin:27px 0 5px;color:var(--accent)}
 .monitor-row {display:grid;grid-template-columns:54px minmax(0,1fr) auto auto;align-items:center;gap:17px;border-bottom:1px solid var(--border);padding:16px 0}
 .monitor-row .poster {border-radius:6px}
@@ -455,8 +457,9 @@ button.account-avatar {padding:0}
 .monitor-row {grid-template-columns:42px minmax(0,1fr) auto;gap:10px}
 .monitor-row .actions{grid-column:2/-1;flex-wrap:wrap}
 .rule-fields.limits {grid-template-columns:repeat(2,minmax(0,1fr))}
-.wanted-tools input {width:100%}
-.wanted-tools .tabs button{padding:7px;font-size:.81rem}
+.wanted-tools {display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1.3fr)}
+.wanted-tools input,.wanted-tools button {width:100%;grid-column:1/-1}
+.wanted-tools select {min-width:0;width:100%;padding-inline:8px}
 }
 @media(max-width:460px){
 .sidebar-nav:has(.nav-item:nth-child(5)){gap:0;padding-inline:1px}

@@ -17,11 +17,17 @@ func (s *Service) registerMonitors(register func(string, bool, func(http.Respons
 	register("GET /v1/monitors", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		offset, e := param(r, "offset", 0, 0, maxRequests)
 		limit, e2 := param(r, "limit", 50, 1, 100)
+		q := r.URL.Query()
+		filters := monitorFilter{kind: q.Get("kind"), status: q.Get("status"), query: q.Get("query")}
+		if !filters.valid() {
+			response(w, nil, failure(400, "Invalid monitor filter"))
+			return
+		}
 		if e != nil || e2 != nil {
 			response(w, nil, failure(400, "Invalid page"))
 			return
 		}
-		response(w, s.monitors(offset, limit), nil)
+		response(w, s.monitors(offset, limit, filters), nil)
 	})
 	register("POST /v1/monitors", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.MonitorInput

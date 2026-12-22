@@ -36,9 +36,10 @@ type SeasonFollow struct {
 	Problem   string `json:"problem,omitempty"`
 }
 type Monitors struct {
-	Following []SeasonFollow `json:"following,omitempty"`
-	Items     []Monitor      `json:"items" nullable:"false"`
-	Total     int            `json:"total"`
+	MonitorCount int            `json:"monitor_count" doc:"All monitors before filtering"`
+	Following    []SeasonFollow `json:"following,omitempty"`
+	Items        []Monitor      `json:"items" nullable:"false"`
+	Total        int            `json:"total"`
 }
 type MonitorAction struct {
 	Action string `json:"action" enum:"pause,resume,retry,remove,unfollow"`

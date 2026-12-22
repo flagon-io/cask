@@ -77,15 +77,27 @@ func sameTitle(a, b contract.Media) bool { return a.Kind == b.Kind && a.TMDBID =
 func monitorsTitle(st state, m contract.Media) bool {
 	return slices.ContainsFunc(st.Monitors, func(v monitorRecord) bool { return sameTitle(v.Media, m) })
 }
-func (s *Service) monitors(offset, limit int) contract.Monitors {
+func (s *Service) monitors(offset, limit int, filter monitorFilter) contract.Monitors {
+	search := parseMonitorSearch(filter.query)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := contract.Monitors{Total: len(s.state.Monitors)}
+	out := contract.Monitors{MonitorCount: len(s.state.Monitors), Items: []contract.Monitor{}}
+	today := time.Now().UTC().Format(time.DateOnly)
 	for _, f := range s.state.Following {
 		out.Following = append(out.Following, contract.SeasonFollow{ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
-	for _, m := range s.state.Monitors[min(offset, out.Total):min(offset+limit, out.Total)] {
+	for _, m := range s.state.Monitors {
 		j := s.state.Jobs[m.ID]
+		if filter.kind != "" && m.Media.Kind != filter.kind || filter.status != "" && monitorStatus(m.Media.ReleaseDate, j.Display.Status, today) != filter.status {
+			continue
+		}
+		if !search.matches(m, j.Rule.Quality) {
+			continue
+		}
+		out.Total++
+		if out.Total <= offset || len(out.Items) >= limit {
+			continue
+		}
 		state := s.withFulfillmentLocked(contract.Request{ID: m.ID})
 		out.Items = append(out.Items, contract.Monitor{ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Fulfillment: *state.Fulfillment})
 	}

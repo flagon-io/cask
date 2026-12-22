@@ -17,6 +17,9 @@ type SeasonInput struct {
 	Season        int    `path:"season" minimum:"1" maximum:"999"`
 }
 type MonitorListInput struct {
+	Kind          string `query:"kind" enum:"movie,series"`
+	Status        string `query:"status" enum:"searching,upcoming,active,submitted,available,attention,paused"`
+	Query         string `query:"query" maxLength:"120" doc:"Match title, episode name, year, quality or episode code across all monitors before pagination"`
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Offset        int    `query:"offset" minimum:"0" maximum:"5000" default:"0"`
 	Limit         int    `query:"limit" minimum:"1" maximum:"100" default:"50"`
@@ -42,7 +45,7 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	})
 	huma.Register(hapi, op("list-monitors", "GET", "monitors", "List direct movie and episode monitors in calendar order"), func(ctx context.Context, i *MonitorListInput) (*connectionOutput[contract.Monitors], error) {
 		u := *monitors
-		u.RawQuery = url.Values{"limit": {strconv.Itoa(i.Limit)}, "offset": {strconv.Itoa(i.Offset)}}.Encode()
+		u.RawQuery = url.Values{"kind": {i.Kind}, "status": {i.Status}, "query": {i.Query}, "limit": {strconv.Itoa(i.Limit)}, "offset": {strconv.Itoa(i.Offset)}}.Encode()
 		return discoveryCall[contract.Monitors](ctx, cfg, verifier, client, &u, "GET", i.Authorization, nil, true)
 	})
 	huma.Register(hapi, op("add-monitors", "POST", "monitors", "Monitor a movie, select episodes or follow a season"), func(ctx context.Context, i *MonitorAddInput) (*connectionOutput[contract.MonitorResult], error) {

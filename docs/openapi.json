@@ -1770,12 +1770,18 @@
             },
             "type": "array"
           },
+          "monitor_count": {
+            "description": "All monitors before filtering",
+            "format": "int64",
+            "type": "integer"
+          },
           "total": {
             "format": "int64",
             "type": "integer"
           }
         },
         "required": [
+          "monitor_count",
           "items",
           "total"
         ],
@@ -6312,6 +6318,46 @@
       "get": {
         "operationId": "list-monitors",
         "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "enum": [
+                "movie",
+                "series"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "enum": [
+                "searching",
+                "upcoming",
+                "active",
+                "submitted",
+                "available",
+                "attention",
+                "paused"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Match title, episode name, year, quality or episode code across all monitors before pagination",
+            "explode": false,
+            "in": "query",
+            "name": "query",
+            "schema": {
+              "description": "Match title, episode name, year, quality or episode code across all monitors before pagination",
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
           {
             "explode": false,
             "in": "query",

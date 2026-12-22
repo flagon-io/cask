@@ -1284,6 +1284,11 @@ export interface components {
             readonly $schema?: string;
             following?: components["schemas"]["SeasonFollow"][] | null;
             items: components["schemas"]["Monitor"][];
+            /**
+             * Format: int64
+             * @description All monitors before filtering
+             */
+            monitor_count: number;
             /** Format: int64 */
             total: number;
         };
@@ -4221,6 +4226,10 @@ export interface operations {
     "list-monitors": {
         parameters: {
             query?: {
+                kind?: "movie" | "series";
+                status?: "searching" | "upcoming" | "active" | "submitted" | "available" | "attention" | "paused";
+                /** @description Match title, episode name, year, quality or episode code across all monitors before pagination */
+                query?: string;
                 offset?: number;
                 limit?: number;
             };
