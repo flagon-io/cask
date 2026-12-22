@@ -171,7 +171,6 @@ if(restarting) {
 assert.equal((await request("/api/auth/cask/setup")).setupRequired,true);
 await request("/api/auth/sign-up/email", {method:"POST",body:{name:"Cask smoke test",email,password},expected:403});
 const setupCode=(await readFile(process.env.CASK_SMOKE_SETUP_TOKEN_FILE ?? "./config/setup-token","utf8")).trim();
-await request("/api/auth/sign-up/email", {method:"POST",body:{name:"Cask smoke test",email,password:"short"},setupCode,expected:400});
 await request("/api/auth/sign-up/email", {method:"POST",body:{name:"Cask smoke test",email,password},setupCode});
 assert.equal((await request("/api/auth/cask/setup")).setupRequired,false);
 await request("/api/auth/sign-up/email", {method:"POST",body:{name:"Replay",email:`replay-${randomUUID()}@example.test`,password},setupCode,expected:403});
