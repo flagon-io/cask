@@ -2322,7 +2322,8 @@
               "radarr",
               "sonarr",
               "plex",
-              "jellyfin"
+              "jellyfin",
+              "local"
             ],
             "type": "string"
           },

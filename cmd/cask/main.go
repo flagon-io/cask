@@ -24,6 +24,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	library.WithLibrary(config.Env("CASK_LIBRARY_DIR", "/library"))
 	discoveryService, err := discovery.Open(config.Env("CASK_DISCOVERY_FILE", filepath.Join(config.Env("CASK_CONFIG_DIR", "./config"), "discovery", "state.json")), config.Env("CASK_TMDB_URL", discovery.DefaultTMDBURL))
 	if err != nil {
 		log.Fatal(err)

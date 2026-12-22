@@ -1409,7 +1409,7 @@ export interface components {
         Source: {
             id: string;
             /** @enum {string} */
-            kind: "radarr" | "sonarr" | "plex" | "jellyfin";
+            kind: "radarr" | "sonarr" | "plex" | "jellyfin" | "local";
             message?: string;
             name: string;
             /** Format: int64 */

@@ -224,6 +224,17 @@ func (s *Service) delegate(ctx context.Context, in contract.DelegationInput) con
 	if unknown {
 		return result("retryable", "A configured manager is unavailable; conflict checks must succeed before adding")
 	}
+	if s.library != "" {
+		source, items := localScan(ctx, s.library)
+		if source.Status != "connected" {
+			return result("retryable", "Could not verify the local library")
+		}
+		for _, item := range items {
+			if item.Kind == in.Kind && item.TMDBID > 0 && item.TMDBID == in.TMDBID {
+				return result("blocked", "A matching local title exists. Review it before delegating.")
+			}
+		}
+	}
 	if in.ReconcileOnly {
 		return result("not_found", "No matching managed title was found; verify the manager before any new attempt")
 	}

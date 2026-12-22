@@ -25,7 +25,7 @@ func validLookup(q contract.AvailabilityQuery) bool {
 	return true
 }
 func sourceRelevant(kind string, s contract.Source) bool {
-	return s.Kind == "plex" || s.Kind == "jellyfin" || (kind == "movie" && s.Kind == "radarr") || (kind == "series" && s.Kind == "sonarr")
+	return s.Kind == "local" || s.Kind == "plex" || s.Kind == "jellyfin" || (kind == "movie" && s.Kind == "radarr") || (kind == "series" && s.Kind == "sonarr")
 }
 func (s *Service) Availability(ctx context.Context, q contract.AvailabilityQuery) (contract.AvailabilityResult, error) {
 	data, err := s.inventory(ctx)
@@ -60,7 +60,7 @@ func matchAvailability(data snapshot, q contract.AvailabilityQuery, standalone b
 	}
 	rank := func(item contract.Item) string {
 		src := sources[item.SourceID]
-		if src.Kind == "plex" || src.Kind == "jellyfin" {
+		if src.Kind == "local" || src.Kind == "plex" || src.Kind == "jellyfin" {
 			return "on_server"
 		}
 		return "managed"
