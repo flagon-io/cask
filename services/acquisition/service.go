@@ -89,7 +89,7 @@ func OpenWithAdapters(path string, drivers ...adapter.Adapter) (*Service, error)
 }
 func (s *Service) Adapters() contract.AcquisitionAdapters { return s.registry.List() }
 func (c savedConnection) driverConnection() adapter.Connection {
-	return adapter.Connection{ID: c.ID, Revision: c.Revision, URL: c.URL, Username: c.Username, Secret: c.Secret}
+	return adapter.Connection{FlareSolverrURL: c.FlareSolverrURL, ID: c.ID, Revision: c.Revision, URL: c.URL, Username: c.Username, Secret: c.Secret}
 }
 func (s *Service) validate(c savedConnection) error {
 	driver, definition, ok := s.registry.Get(c.Kind)
@@ -99,6 +99,14 @@ func (s *Service) validate(c savedConnection) error {
 	u, err := url.Parse(c.URL)
 	if err != nil || u == nil || len(c.URL) > 2048 || !slices.Contains(definition.EndpointSchemes, u.Scheme) || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery || strings.ContainsAny(c.URL, "\x00\r\n") {
 		return fail(400, "Use a complete supported endpoint without credentials, query or fragment")
+	}
+	if c.FlareSolverrURL != "" && !slices.Contains(definition.Capabilities, "flaresolverr") {
+		return fail(400, "This connection cannot use FlareSolverr")
+	}
+	if c.MovieCategory != 0 || c.SeriesCategory != 0 {
+		if !slices.Contains(definition.Capabilities, "media_categories") || c.MovieCategory < 0 || c.MovieCategory > 9999999 || c.SeriesCategory < 0 || c.SeriesCategory > 9999999 {
+			return fail(400, "Choose valid movie and episode categories for a supported source")
+		}
 	}
 	if len(c.Secret) > 4096 || len(c.Username) > 256 || strings.ContainsAny(c.Secret, "\x00\r\n") || strings.ContainsAny(c.Username, "\x00\r\n") {
 		return fail(400, "Invalid credentials")
@@ -189,14 +197,25 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 	if old.Revision != in.Revision {
 		return contract.AcquisitionConnection{}, fail(412, "Connection changed; reload before saving")
 	}
+	in.FlareSolverrURL = strings.TrimSpace(in.FlareSolverrURL)
 	secret := in.Secret
 	if secret == "" && !in.ClearSecret && pos >= 0 {
+		if old.HasSecret && in.FlareSolverrURL != old.FlareSolverrURL {
+			return contract.AcquisitionConnection{}, fail(400, "Re-enter or clear the source API key when changing FlareSolverr")
+		}
 		if strings.TrimSpace(in.URL) != old.URL || in.Kind != old.Kind || in.Username != old.Username {
 			return contract.AcquisitionConnection{}, fail(400, "Supply new credentials or explicitly clear credentials when changing the endpoint, type or username")
 		}
 		secret = old.Secret
 	}
-	c := savedConnection{AcquisitionConnection: contract.AcquisitionConnection{ID: id, Name: strings.TrimSpace(in.Name), Kind: in.Kind, URL: strings.TrimSpace(in.URL), Enabled: in.Enabled, Username: in.Username, HasSecret: secret != "", Revision: old.Revision + 1}, Secret: secret}
+	c := savedConnection{
+		AcquisitionConnection: contract.AcquisitionConnection{
+			ID: id, Name: strings.TrimSpace(in.Name), Kind: in.Kind, URL: strings.TrimSpace(in.URL),
+			Enabled: in.Enabled, Username: in.Username, HasSecret: secret != "", Revision: old.Revision + 1,
+			FlareSolverrURL: in.FlareSolverrURL, MovieCategory: in.MovieCategory, SeriesCategory: in.SeriesCategory,
+		},
+		Secret: secret,
+	}
 	c.Instance = old.Instance
 	if pos < 0 {
 		instance, err := ident.NewV7()
@@ -273,12 +292,18 @@ func status(c savedConnection, count int, truncated bool, err error) contract.Ac
 	}
 	return st
 }
+func (c savedConnection) readTimeout() time.Duration {
+	if c.FlareSolverrURL != "" {
+		return 35 * time.Second
+	}
+	return sourceTimeout
+}
 func (s *Service) Probe(ctx context.Context, id string) (contract.AcquisitionProbe, error) {
 	c, ok := s.connection(id)
 	if !ok {
 		return contract.AcquisitionProbe{}, fail(404, "Connection not found")
 	}
-	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
+	ctx, cancel := context.WithTimeout(ctx, c.readTimeout())
 	defer cancel()
 	driver, _, _ := s.registry.Get(c.Kind)
 	out := contract.AcquisitionProbe{Reachable: true}
@@ -289,6 +314,9 @@ func (s *Service) Probe(ctx context.Context, id string) (contract.AcquisitionPro
 		}
 		out.Capabilities = &caps
 		out.Message = "Capabilities reachable; search is required to verify search credentials."
+		if c.FlareSolverrURL != "" {
+			out.Message = "Capabilities reached through FlareSolverr. Run a search to verify source credentials."
+		}
 	}
 	if _, ok := driver.(adapter.Observer); ok {
 		items, _, err := s.transfers(ctx, c)
@@ -328,7 +356,7 @@ func (s *Service) Search(ctx context.Context, q string, source string, category,
 	var wg sync.WaitGroup
 	for i, c := range cs {
 		wg.Go(func() {
-			ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
+			ctx, cancel := context.WithTimeout(ctx, c.readTimeout())
 			defer cancel()
 			items, truncated, err := s.search(ctx, c, q, category, limit, offset)
 			results[i] = result{items, status(c, len(items), truncated, err)}

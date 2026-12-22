@@ -98,7 +98,7 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 		return discoveryCall[contract.MovieAutomation](ctx, cfg, verifier, client, automation, "PUT", i.Authorization, contract.MovieAutomationWrite{MovieAutomationConfig: i.Body, Revision: revision}, true)
 	})
 	huma.Register(hapi, op("preview-movie-automation", "POST", "/api/v1/movie-automation/preview", "Rank releases for one movie without queuing a transfer"), func(ctx context.Context, i *AutomationPreviewInput) (*connectionOutput[contract.MoviePreview], error) {
-		return discoveryCall[contract.MoviePreview](ctx, cfg, verifier, client, automation.JoinPath("preview"), "POST", i.Authorization, i.Body, true)
+		return discoveryCall[contract.MoviePreview](ctx, cfg, verifier, sourceReadClient(client), automation.JoinPath("preview"), "POST", i.Authorization, i.Body, true)
 	})
 	huma.Register(hapi, op("start-movie-search", "PUT", "/api/v1/requests/{id}/start-search", "Apply the current movie rule to one previously approved request"), func(ctx context.Context, i *StartSearchInput) (*connectionOutput[contract.Request], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
@@ -145,7 +145,7 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 	huma.Register(hapi, op("list-movie-releases", "GET", "/api/v1/requests/{id}/releases", "Find matching magnet releases for an approved movie"), func(ctx context.Context, i *ReleaseSearchInput) (*connectionOutput[acquisition.MovieOptions], error) {
 		target := discoveryBase.JoinPath("v1", "requests", i.ID, "releases")
 		target.RawQuery = "quality=" + url.QueryEscape(i.Quality)
-		return discoveryCall[acquisition.MovieOptions](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, true)
+		return discoveryCall[acquisition.MovieOptions](ctx, cfg, verifier, sourceReadClient(client), target, "GET", i.Authorization, nil, true)
 	})
 	importOp := op("queue-movie-import", "PUT", "/api/v1/requests/{id}/import", "Copy or transcode a Cask movie download after it finishes")
 	importOp.DefaultStatus = 202

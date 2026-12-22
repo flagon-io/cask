@@ -464,3 +464,9 @@ button.account-avatar {padding:0}
 .sidebar-nav .settings-nav {min-width:0}
 .episode-list label {font-size:.85rem;gap:5px;padding:9px}
 }
+.source-options {min-width:0}
+.source-options details {margin:10px 0 14px;padding:12px 14px;border:1px solid var(--border);border-radius:10px}
+.source-options summary {cursor:pointer;font-size:.9rem;font-weight:550}
+.source-options small {display:block;margin-top:7px;color:var(--muted);line-height:1.45}
+.source-options .form-grid {margin-top:10px}
+.source-options .form-grid label {margin-bottom:0;min-width:0}

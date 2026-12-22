@@ -45,7 +45,11 @@ func indexerURL(c Connection, params url.Values) *url.URL {
 	return u
 }
 func (s *indexerAdapter) indexerGET(ctx context.Context, c Connection, params url.Values) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, indexerURL(c, params).String(), nil)
+	target := indexerURL(c, params)
+	if c.FlareSolverrURL != "" {
+		return s.readFeed(ctx, c.FlareSolverrURL, target)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
 	if err != nil {
 		return nil, errUpstream
 	}

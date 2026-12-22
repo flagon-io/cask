@@ -16,6 +16,7 @@ import (
 // Connection is an internal credential-bearing snapshot, never a public DTO.
 type Connection struct {
 	ID, URL, Username, Secret string
+	FlareSolverrURL           string
 	Revision                  int
 }
 
@@ -110,6 +111,12 @@ func NewRegistry(drivers ...Adapter) (*Registry, error) {
 		if _, ok := a.(Searcher); ok {
 			d.Capabilities = append(d.Capabilities, SearchCapability)
 		}
+		if _, ok := a.(*indexerAdapter); ok {
+			d.Capabilities = append(d.Capabilities, "flaresolverr")
+			if slices.Contains(d.Protocols, "torrent") {
+				d.Capabilities = append(d.Capabilities, "media_categories")
+			}
+		}
 		if _, ok := a.(MagnetClient); ok {
 			d.Capabilities = append(d.Capabilities, "submit_magnet")
 		}
@@ -160,7 +167,7 @@ func Builtins() []Adapter {
 		return baseAdapter{contract.AcquisitionAdapter{ID: id, Name: name, Protocols: []string{protocol}, EndpointExample: example, EndpointHelp: help, EndpointSchemes: []string{"http", "https"}, Authentication: auth}, driver}
 	}
 	return []Adapter{
-		&indexerAdapter{base("torznab", "Torznab", "torrent", "http://prowlarr:9696/1/api", "Full Torznab API endpoint.", "api_key", "none"), "torrent"},
+		&indexerAdapter{base("torznab", "Torznab", "torrent", "https://indexer.example/api", "Full Torznab API endpoint.", "api_key", "none"), "torrent"},
 		&indexerAdapter{base("newznab", "Newznab", "usenet", "http://indexer:8080/api", "Full Newznab API endpoint.", "api_key", "none"), "usenet"},
 		&qbitAdapter{baseAdapter: base("qbittorrent", "qBittorrent", "torrent", "http://qbittorrent:8080", "Web UI base URL.", "api_key", "username_password"), sessions: map[sessionKey]session{}},
 		&transmissionAdapter{base("transmission", "Transmission", "torrent", "http://transmission:9091/transmission/rpc", "Full RPC endpoint.", "none", "username_password")},
