@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
@@ -25,6 +27,8 @@ type tmdb struct {
 }
 
 type tmdbMedia struct {
+	MediaType       string  `json:"media_type"`
+	GenreIDs        []int   `json:"genre_ids"`
 	ID              int     `json:"id"`
 	Title           string  `json:"title"`
 	Name            string  `json:"name"`
@@ -114,6 +118,9 @@ func (m tmdbMedia) media(kind string) (contract.Media, bool) {
 		return contract.Media{}, false
 	}
 	v := contract.Media{Kind: kind, TMDBID: m.ID, Title: shorten(title, 250), Overview: shorten(m.Overview, 1600)}
+	if _, err := time.Parse(time.DateOnly, date); err == nil {
+		v.ReleaseDate = date
+	}
 	if len(date) >= 4 {
 		if year, e := strconv.Atoi(date[:4]); e == nil && year >= 1000 && year <= 9999 {
 			v.Year = date[:4]
@@ -148,7 +155,7 @@ func (m tmdbMedia) media(kind string) (contract.Media, bool) {
 	return v, true
 }
 func (t tmdb) search(ctx context.Context, token, kind, query string, page int) (contract.SearchResult, error) {
-	return t.browse(ctx, token, kind, query, page, "", 0)
+	return t.browse(ctx, token, kind, query, page, "", 0, filters{})
 }
 
 var watchRegionPattern = regexp.MustCompile(`^[A-Z]{2}$`)
@@ -187,8 +194,9 @@ func (t tmdb) watchProviders(ctx context.Context, token, kind, region string) (c
 	}
 	return out, nil
 }
-func (t tmdb) browse(ctx context.Context, token, kind, query string, page int, region string, provider int) (contract.SearchResult, error) {
-	if !validKind(kind) || len(query) > 200 || page < 1 || page > 500 {
+func (t tmdb) browse(ctx context.Context, token, kind, query string, page int, region string, provider int, f filters) (contract.SearchResult, error) {
+	query = strings.TrimSpace(query)
+	if (!validKind(kind) && !(kind == "all" && query != "")) || !f.valid() || utf8.RuneCountInString(query) > 200 || page < 1 || page > 500 {
 		return contract.SearchResult{}, failure(400, "Invalid search")
 	}
 	if provider < 0 || provider > 2147483647 || (provider > 0 && (!watchRegionPattern.MatchString(region) || strings.TrimSpace(query) != "")) {
@@ -198,7 +206,10 @@ func (t tmdb) browse(ctx context.Context, token, kind, query string, page int, r
 	if strings.TrimSpace(query) == "" {
 		path = []string{providerKind(kind), "popular"}
 	}
-	if provider > 0 {
+	if kind == "all" {
+		path = []string{"search", "multi"}
+	}
+	if query == "" && (provider > 0 || f.filtered()) {
 		path = []string{"discover", providerKind(kind)}
 	}
 	target := t.base.JoinPath(path...)
@@ -209,11 +220,13 @@ func (t tmdb) browse(ctx context.Context, token, kind, query string, page int, r
 		q.Set("watch_region", region)
 		q.Set("with_watch_providers", strconv.Itoa(provider))
 		q.Set("with_watch_monetization_types", "flatrate")
-		q.Set("sort_by", "popularity.desc")
+
 	}
 	if strings.TrimSpace(query) != "" {
 		q.Set("query", strings.TrimSpace(query))
 	}
+	today := time.Now().UTC()
+	f.apply(q, kind, path[0] == "discover", today)
 	target.RawQuery = q.Encode()
 	var raw struct {
 		Results    []tmdbMedia `json:"results"`
@@ -227,9 +240,36 @@ func (t tmdb) browse(ctx context.Context, token, kind, query string, page int, r
 	}
 	out := contract.SearchResult{Items: []contract.Media{}, Page: page, TotalPages: min(max(raw.TotalPages, 0), 500)}
 	for _, item := range raw.Results {
-		if media, ok := item.media(kind); ok {
+		k := kind
+		if kind == "all" {
+			switch item.MediaType {
+			case "movie":
+				k = "movie"
+			case "tv":
+				k = "series"
+			default:
+				continue
+			}
+		}
+		if media, ok := item.media(k); ok && f.matches(media, item.GenreIDs, today.Format(time.DateOnly)) {
 			out.Items = append(out.Items, media)
 		}
+	}
+	if query != "" {
+		// Preserve upstream relevance within each rank.
+		term := strings.ToLower(query)
+		rank := func(title string) int {
+			title = strings.ToLower(title)
+			switch {
+			case title == term:
+				return 0
+			case strings.HasPrefix(title, term):
+				return 1
+			default:
+				return 2
+			}
+		}
+		slices.SortStableFunc(out.Items, func(a, b contract.Media) int { return rank(a.Title) - rank(b.Title) })
 	}
 	return out, nil
 }

@@ -1496,6 +1496,10 @@
             "minimum": 0,
             "type": "number"
           },
+          "release_date": {
+            "description": "Movie premiere or series first air date (YYYY-MM-DD)",
+            "type": "string"
+          },
           "requestStatus": {
             "description": "Active Cask request status, without requester identity",
             "enum": [
@@ -4714,14 +4718,88 @@
         "operationId": "search-discovery",
         "parameters": [
           {
+            "description": "All searches movies and series together by title",
             "explode": false,
             "in": "query",
             "name": "kind",
             "schema": {
               "default": "movie",
+              "description": "All searches movies and series together by title",
               "enum": [
                 "movie",
-                "series"
+                "series",
+                "all"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Released requires a known premiere on or before today UTC. All includes undated titles.",
+            "explode": false,
+            "in": "query",
+            "name": "release",
+            "schema": {
+              "default": "all",
+              "description": "Released requires a known premiere on or before today UTC. All includes undated titles.",
+              "enum": [
+                "released",
+                "upcoming",
+                "all"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Premiere year, zero for any",
+            "explode": false,
+            "in": "query",
+            "name": "year",
+            "schema": {
+              "description": "Premiere year, zero for any",
+              "format": "int64",
+              "maximum": 9999,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "TMDB genre ID",
+            "explode": false,
+            "in": "query",
+            "name": "genre",
+            "schema": {
+              "description": "TMDB genre ID",
+              "format": "int64",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Minimum TMDB rating. Title search filters each provider page.",
+            "explode": false,
+            "in": "query",
+            "name": "min_rating",
+            "schema": {
+              "description": "Minimum TMDB rating. Title search filters each provider page.",
+              "format": "int64",
+              "maximum": 10,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Browse order. Title searches use relevance.",
+            "explode": false,
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "popular",
+              "description": "Browse order. Title searches use relevance.",
+              "enum": [
+                "popular",
+                "newest",
+                "rating"
               ],
               "type": "string"
             }
