@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { RequestMode } from "./permissions";
+import { MonitorDialog } from "./monitors";
 import { MovieImport } from "./movie-import";
 import { ReleasePicker } from "./release-picker";
 import { TMDBHelp } from "./setup";
@@ -33,7 +34,8 @@ function Availability({media}: {media:Media}) {
   return <span className={`pill ${media.availability==="on_server"?"good":media.availability==="unknown"?"warn":""}`}>{{on_server:"Available",managed:"Tracked",no_match:"Not in library",unknown:"Availability unknown"}[media.availability]}</span>;
 }
 const mediaKey=(media:Media)=>`${media.kind}:${media.tmdbId}`;
-export default function Discovery({ admin, onRequests }: { admin: boolean; onRequests: () => void }) {
+export default function Discovery({ admin, onRequests,onWanted,onSources }: { admin: boolean; onRequests: () => void;onWanted:()=>void;onSources:()=>void }) {
+ const [monitor,setMonitor]=useState<Media>();
   const [configured, setConfigured] = useState<boolean>();
   const [settingsError, setSettingsError] = useState("");
   const [token, setToken] = useState("");
@@ -110,6 +112,7 @@ export default function Discovery({ admin, onRequests }: { admin: boolean; onReq
     </section>}
 
     {configured && <Explore policy={policy} requested={requested} onOpen={m=>{setDetail(m);setSelected(m);setNotice("")}} notice={notice} onRequests={onRequests}/>}
+    {monitor&&<MonitorDialog media={monitor} onSaved={onWanted} onSources={onSources} onClose={()=>setMonitor(undefined)}/>}
     {selected&&<dialog ref={dialog} className="title-dialog" aria-labelledby="detail-title" onCancel={e=>{e.preventDefault();if(pending===undefined)setSelected(undefined);}}>
       {(detail??selected).backdropUrl&&<img className="detail-art" src={(detail??selected).backdropUrl} alt="" referrerPolicy="no-referrer"/>}
       <div className="dialog-top"><small>{selected.kind==="movie"?"Movie":"Series"}</small><button className="secondary" disabled={pending!==undefined} onClick={()=>setSelected(undefined)} aria-label="Close details"><X size={18}/>Close</button></div>
@@ -124,13 +127,15 @@ export default function Discovery({ admin, onRequests }: { admin: boolean; onReq
         {selected.kind==="series"&&<p className="muted">Requests are for the series as a whole. A server match does not confirm that every season is available.</p>}
         <p className="muted">{policy==="auto_approve"?"Your requests are automatically approved.":policy==="approval_required"?"An administrator will review your request.":"Requests are not enabled for this account."}</p>
         <button disabled={detailLoading||pending!==undefined||!policy||policy==="disabled"||!!(requested[mediaKey(selected)]??detail?.requestStatus??selected.requestStatus)||(selected.kind==="movie"&&(detail??selected).availability==="on_server")} onClick={()=>void request(detail??selected)}>{pending!==undefined?"Requesting…":(requested[mediaKey(selected)]??detail?.requestStatus??selected.requestStatus)==="approved"?"Approved":(requested[mediaKey(selected)]??detail?.requestStatus??selected.requestStatus)==="pending"?"Requested":selected.kind==="movie"&&(detail??selected).availability==="on_server"?"Already available":selected.kind==="movie"?"Request movie":"Request series"}</button>
+        {admin&&<button className="secondary" disabled={detailLoading||pending!==undefined} onClick={()=>{setMonitor(detail??selected);setSelected(undefined)}}>{selected.kind==="movie"?"Monitor movie":"Monitor episodes"}</button>}
       </div></div>
     </dialog>}
     <Credits/>
   </main>;
 }
 
-export function Requests({ admin,subject,onManagePermissions }: { admin:boolean;subject:string;onManagePermissions:(id:string)=>void }) {
+export function Requests({ admin,subject,onManagePermissions,onWanted,onSources }: { admin:boolean;subject:string;onManagePermissions:(id:string)=>void;onWanted:()=>void;onSources:()=>void }) {
+ const [monitor,setMonitor]=useState<Media>();
   const [list,setList]=useState<RequestList>();
   const [offset,setOffset]=useState(0);
   const [status,setStatus]=useState<Request["status"]|"">("");
@@ -213,6 +218,7 @@ export function Requests({ admin,subject,onManagePermissions }: { admin:boolean;
   }
   return <main className="library">
     <div className="heading-row"><div><h1>Requests</h1><p className="muted">{admin?"Review and track media requests.":"Track your media requests."}</p></div><button className="secondary" disabled={loading} onClick={()=>setRevision(v=>v+1)}>Refresh</button></div>
+    {monitor&&<MonitorDialog media={monitor} onSaved={onWanted} onSources={onSources} onClose={()=>setMonitor(undefined)}/>}
     {picker&&<ReleasePicker item={picker} close={refresh=>{setPicker(undefined);if(refresh)setRevision(v=>v+1);}}/>}
     <details className="account-id"><summary>Your account ID</summary><code>{subject}</code></details>
     {error && <p role="alert" className="notice error">{error}</p>}
@@ -220,9 +226,10 @@ export function Requests({ admin,subject,onManagePermissions }: { admin:boolean;
     {list && <section className="surface table-section"><div className="table-toolbar"><h2>{admin?"All requests":"Your requests"}</h2><label className="status-filter">Status<select value={status} onChange={e=>{setStatus(e.target.value as Request["status"]|"");setOffset(0);}}><option value="">All</option><option value="pending">Pending review</option><option value="approved">Approved</option><option value="declined">Declined</option><option value="cancelled">Cancelled</option></select></label></div>
       {list.items?.length?<div className="request-list">{(list.items ?? []).map(item=><article key={item.id} className="request-row">
         <div className="request-info"><Poster media={item.media}/><div><h3>{item.media.title}</h3><small>{item.media.kind==="movie"?"Movie":"Series"} · {item.media.year ?? "Unknown year"} · {new Date(item.createdAt).toLocaleDateString()}</small>{admin&&<small className="requester">Requested by {item.requestedBy}</small>}<Availability media={item.media}/>{item.approvalMode==="automatic"&&<small className="requester">Automatically approved</small>}
-          {item.fulfillment&&<div className="fulfillment-state"><span className={`pill ${["delegated","already_managed","imported"].includes(item.fulfillment.status)?"good":["blocked","needs_review","import_failed"].includes(item.fulfillment.status)?"warn":""}`}>{({monitoring:"Searching",waiting:"Waiting for download",importing:"Importing",imported:"Imported",import_failed:"Import failed",queued:"Queued",submitted:"Submitted",dispatching:item.fulfillment.is_native?"Checking release":"Checking managers",retrying:"Retry scheduled",reconciling:"Reconciling",delegated:"Delegated",already_managed:"Already managed",blocked:"Blocked",needs_review:"Needs review",cancelled:"Cancelled"})[item.fulfillment.status]}</span><small>{item.fulfillment.message}</small>{item.fulfillment.next_search_at&&<small className="muted">Next check {new Date(item.fulfillment.next_search_at).toLocaleString()}</small>}</div>}
+          {item.fulfillment&&<div className="fulfillment-state"><span className={`pill ${["delegated","already_managed","imported"].includes(item.fulfillment.status)?"good":["blocked","needs_review","import_failed"].includes(item.fulfillment.status)?"warn":""}`}>{({available:"Available",monitoring:"Searching",waiting:"Waiting for download",importing:"Importing",imported:"Imported",import_failed:"Import failed",queued:"Queued",submitted:"Submitted",dispatching:item.fulfillment.is_native?"Checking release":"Checking managers",retrying:"Retry scheduled",reconciling:"Reconciling",delegated:"Delegated",already_managed:"Already managed",blocked:"Blocked",needs_review:"Needs review",cancelled:"Cancelled"})[item.fulfillment.status]}</span><small>{item.fulfillment.message}</small>{item.fulfillment.next_search_at&&<small className="muted">Next check {new Date(item.fulfillment.next_search_at).toLocaleString()}</small>}</div>}
           {item.status==="approved"&&!item.fulfillment&&<small className="muted">Awaiting fulfillment</small>}</div></div>
         <div className="request-controls">{admin&&<button className="secondary" onClick={()=>onManagePermissions(item.requestedBy)}>Set permission</button>}<span className={`pill ${item.status==="approved"?"good":item.status==="pending"?"warn":""}`}>{item.status}</span>
+        {admin&&item.status==="approved"&&!item.fulfillment&&item.media.kind==="series"&&enabledRoutes&&!enabledRoutes.includes("series")&&<button onClick={()=>setMonitor(item.media)}>Monitor episodes</button>}
         {admin&&item.fulfillment?.status==="monitoring"&&<button className="secondary" disabled={pending!==undefined} onClick={()=>void changeSearch(item,false)}>Stop search</button>}
         {admin&&item.status==="approved"&&item.fulfillment?.can_import&&<MovieImport item={item} onQueued={()=>setRevision(v=>v+1)}/>}
         {admin&&item.status==="approved"&&item.media.kind==="movie"&&item.media.year&&enabledRoutes&&!enabledRoutes.includes("movie")&&(!item.fulfillment||(item.fulfillment.is_native&&item.fulfillment.status==="blocked"))&&<>

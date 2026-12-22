@@ -18,6 +18,9 @@ func validLookup(q contract.AvailabilityQuery) bool {
 		return false
 	}
 	for _, item := range q.Items {
+		if (item.Season != 0 || item.Episode != 0) && (item.Kind != "series" || item.Season < 1 || item.Season > 999 || item.Episode < 1 || item.Episode > 9999) {
+			return false
+		}
 		if (item.Kind != "movie" && item.Kind != "series") || item.TMDBID < 1 || item.TMDBID > 2147483647 || item.TVDBID < 0 || item.TVDBID > 2147483647 {
 			return false
 		}
@@ -94,6 +97,9 @@ func matchAvailability(data snapshot, q contract.AvailabilityQuery, standalone b
 				}
 			}
 		}
+		if item.Episode > 0 {
+			match = episodeState(data, item, sources)
+		}
 		if match == "" {
 			if complete[item.Kind] {
 				match = "no_match"
@@ -142,4 +148,29 @@ func (s *Service) registerAvailability(mux *http.ServeMux, token string) {
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(v)
 	})))
+}
+
+// A series record alone never establishes that a particular episode exists.
+// Unresolved server inventories and ambiguous compound files block a grab.
+func episodeState(data snapshot, q contract.MediaIdentity, sources map[string]contract.Source) string {
+	state := ""
+	for _, record := range data.items {
+		if record.Kind != "series" || !(record.TMDBID == q.TMDBID || q.TVDBID > 0 && record.TVDBID == q.TVDBID) {
+			continue
+		}
+		switch sources[record.SourceID].Kind {
+		case "local":
+			if record.LocalEpisodes[[2]int{q.Season, q.Episode}] {
+				return "on_server"
+			}
+			if record.AmbiguousEpisodes {
+				state = "unknown"
+			}
+		case "sonarr":
+			return "managed"
+		default:
+			state = "unknown"
+		}
+	}
+	return state
 }

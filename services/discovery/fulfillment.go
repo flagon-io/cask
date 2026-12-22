@@ -29,6 +29,7 @@ const maxDispatchAttempts = 5
 const maxReconcileAttempts = 3
 
 type fulfillmentJob struct {
+	Independent       bool                        `json:"independent,omitempty"`
 	AutoCopy          bool                        `json:"auto_copy,omitempty"`
 	Rule              *acquisition.MovieRule      `json:"rule,omitempty"`
 	Searches          int                         `json:"searches,omitempty"`
@@ -132,6 +133,9 @@ func (s *Service) setRoute(ctx context.Context, kind string, in contract.Fulfill
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if in.Enabled && slices.ContainsFunc(s.state.Monitors, func(m monitorRecord) bool { return m.Media.Kind == kind }) {
+		return contract.FulfillmentRoute{}, failure(409, "Remove direct monitors for this media type before enabling delegation")
+	}
 	if kind == "movie" && in.Enabled && s.state.Automation.Rule != nil {
 		return contract.FulfillmentRoute{}, failure(409, "Disable automatic movie downloads before enabling movie delegation")
 	}
@@ -189,6 +193,9 @@ func newJob(route contract.FulfillmentRoute) (fulfillmentJob, error) {
 }
 func attachJob(st *state, r *contract.Request) error {
 	if r.Status != "approved" {
+		return nil
+	}
+	if monitorsTitle(*st, r.Media) {
 		return nil
 	}
 	if r.Media.Kind == "movie" && st.Automation.Rule != nil {
@@ -309,7 +316,7 @@ func (s *Service) queueFulfillment(id string, revision int) (contract.Request, e
 func (s *Service) claimFulfillment(now time.Time) (contract.Request, fulfillmentJob, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, r := range s.state.Requests {
+	for r := range s.state.work() {
 		j, ok := s.state.Jobs[r.ID]
 		if !ok || j.Display.Status == "monitoring" || !pendingJob(j) || j.NextAttempt.After(now) {
 			continue
@@ -324,10 +331,10 @@ func (s *Service) claimFulfillment(now time.Time) (contract.Request, fulfillment
 			switch {
 			case j.Display.Status == "dispatching":
 				updateJob(&j, "needs_review", "Submission interrupted. Check the download client before taking further action.")
-			case j.Rule != nil && (j.Route.Revision != s.state.Automation.Revision || !sameRule(j.Rule, s.state.Automation.Rule) || j.Rule.CopyToLibrary && s.roots.remote == ""):
+			case j.Rule != nil && ((!j.Independent && (j.Route.Revision != s.state.Automation.Revision || !sameRule(j.Rule, s.state.Automation.Rule))) || j.Rule.CopyToLibrary && s.roots.remote == ""):
 				updateJob(&j, "blocked", "Automation settings changed. Review the request.")
-			case getRoute(s.state, "movie").Enabled:
-				updateJob(&j, "blocked", "Movie delegation is now enabled.")
+			case getRoute(s.state, r.Media.Kind).Enabled:
+				updateJob(&j, "blocked", "Delegation is now enabled.")
 			default:
 				j.Display.Attempts++
 				updateJob(&j, "dispatching", "Checking libraries and the selected release")
@@ -458,7 +465,7 @@ func validFulfillmentState(st state) bool {
 	if st.Automation.Revision < 0 || st.Automation.Rule != nil && (st.Automation.Revision == 0 || !validRule(st.Automation.Rule) || getRoute(st, "movie").Enabled) {
 		return false
 	}
-	if len(st.Routes) > 2 || len(st.Jobs) > maxRequests {
+	if len(st.Routes) > 2 || len(st.Monitors) > maxRequests || len(st.Jobs) > 2*maxRequests {
 		return false
 	}
 	for key, r := range st.Routes {
@@ -470,19 +477,31 @@ func validFulfillmentState(st state) bool {
 	for _, r := range st.Requests {
 		requests[r.ID] = r.Media.Kind
 	}
+	monitored := map[string]bool{}
+	for _, m := range st.Monitors {
+		j, ok := st.Jobs[m.ID]
+		if !ok || !j.Independent || j.Rule == nil || !ident.ValidV7(m.ID) || requests[m.ID] != "" || !validMonitor(m) || getRoute(st, m.Media.Kind).Enabled {
+			return false
+		}
+		requests[m.ID] = m.Media.Kind
+		monitored[m.ID] = true
+	}
 	for id, j := range st.Jobs {
+		if j.Independent != monitored[id] {
+			return false
+		}
 		if requests[id] != j.Route.Kind || !validKind(j.Route.Kind) || !ident.ValidV7(j.Display.ID) || j.Display.Revision < 1 || j.Display.Attempts < 0 || j.ReconcileAttempts < 0 {
 			return false
 		}
 		if j.Rule != nil {
-			if !validRule(j.Rule) || !j.Display.Native || j.Route.Kind != "movie" || j.Route.Target != nil || j.Route.Revision < 1 || j.Searches < 0 || j.SearchFailures < 0 || j.SearchFailures > 5 {
+			if !validRule(j.Rule) || !j.Display.Native || (!j.Independent && j.Route.Kind != "movie") || j.Route.Target != nil || j.Route.Revision < 1 || j.Searches < 0 || j.SearchFailures < 0 || j.SearchFailures > 5 {
 				return false
 			}
-			if pendingJob(j) && (j.Route.Revision != st.Automation.Revision || !sameRule(j.Rule, st.Automation.Rule)) {
+			if !j.Independent && pendingJob(j) && (j.Route.Revision != st.Automation.Revision || !sameRule(j.Rule, st.Automation.Rule)) {
 				return false
 			}
 			if j.Selection == nil {
-				if !slices.Contains([]string{"monitoring", "blocked", "cancelled"}, j.Display.Status) {
+				if !(j.Independent && j.Display.Status == "available") && !slices.Contains([]string{"monitoring", "blocked", "cancelled"}, j.Display.Status) {
 					return false
 				}
 				continue
@@ -492,7 +511,7 @@ func validFulfillmentState(st state) bool {
 			if slices.Contains([]string{"waiting", "importing", "imported", "import_failed"}, j.Display.Status) && (j.Hash == "" || j.ImportMode != "copy" && j.ImportMode != "transcode") {
 				return false
 			}
-			if !j.Display.Native || j.Route.Kind != "movie" || j.Route.Target != nil || !validSelection(*j.Selection) || !slices.Contains([]string{"queued", "dispatching", "blocked", "needs_review", "submitted", "cancelled", "waiting", "importing", "imported", "import_failed"}, j.Display.Status) {
+			if !j.Display.Native || (!j.Independent && j.Route.Kind != "movie") || j.Route.Target != nil || !validSelection(*j.Selection) || !slices.Contains([]string{"queued", "dispatching", "blocked", "needs_review", "submitted", "cancelled", "waiting", "importing", "imported", "import_failed"}, j.Display.Status) {
 				return false
 			}
 			continue

@@ -417,3 +417,46 @@ button.account-avatar {padding:0}
 .server-choices small {flex-basis:100%}
 .server-choices .plex-flow {max-width:100%}
 @media(max-width:620px){.server-choices>*{flex:1 1 150px}}
+.monitor-dialog {width:min(655px,calc(100% - 28px))}
+.monitor-dialog fieldset {padding:0;margin:0;border:0;min-width:0}
+.monitor-dialog .dialog-top {align-items:start;gap:12px;overflow-wrap:anywhere}
+.monitor-dialog h2 {font-size:1.45rem}
+.season-tools,.wanted-tools,.day-label {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.season-tools select {width:auto;flex:1;min-width:98px}
+.season-tools button,.monitor-row button {padding:7px 11px;font-size:.88rem}
+.episode-list {border:1px solid var(--border);border-radius:10px;overflow-y:auto;max-height:215px;margin:10px 0 5px;background:#14151a}
+.episode-list p {padding:14px}
+.episode-list label {display:grid;grid-template-columns:18px 31px 1fr auto;align-items:center;gap:9px;padding:11px;margin:0;cursor:pointer}
+.episode-list label+label {border-top:1px solid var(--border)}
+.episode-list label:has(:checked){background:#202333}
+.episode-list strong {overflow-wrap:anywhere;font-weight:550}
+.episode-list span {font-variant-numeric:tabular-nums;color:var(--muted)}
+.monitor-dialog input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent);margin:0;flex-shrink:0}
+.rule-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0 10px}
+.rule-fields.limits {grid-template-columns:repeat(4,minmax(0,1fr))}
+.rule-fields label {margin:0;min-width:0;font-size:.85rem}
+.rule-fields :is(input,select){width:100%;min-width:0;padding:9px}
+.monitor-check {display:flex;align-items:center;gap:10px;cursor:pointer}
+.monitor-dialog p.muted {font-size:.86rem;margin:12px 0 6px}
+.wanted-tools {justify-content:space-between;margin-bottom:20px}
+.wanted-tools .tabs {max-width:100%;overflow:auto}
+.day-label {font-size:1.02rem;margin:27px 0 5px;color:var(--accent)}
+.monitor-row {display:grid;grid-template-columns:54px minmax(0,1fr) auto auto;align-items:center;gap:17px;border-bottom:1px solid var(--border);padding:16px 0}
+.monitor-row .poster {border-radius:6px}
+.monitor-info {overflow-wrap:anywhere;display:grid;gap:4px}
+.monitor-info h3 {font-size:1.1rem}
+.monitor-info p {font-size:.9rem;color:#c2c4d0}
+.monitor-row .actions {margin:0}
+@media(max-width:730px){
+.monitor-row {grid-template-columns:42px minmax(0,1fr) auto;gap:10px}
+.monitor-row .actions{grid-column:2/-1;flex-wrap:wrap}
+.rule-fields.limits {grid-template-columns:repeat(2,minmax(0,1fr))}
+.wanted-tools input {width:100%}
+.wanted-tools .tabs button{padding:7px;font-size:.81rem}
+}
+@media(max-width:460px){
+.sidebar-nav:has(.nav-item:nth-child(5)){gap:0;padding-inline:1px}
+.sidebar-nav>.nav-item,.sidebar-nav .settings-nav>.nav-item {min-width:0;padding-inline:1px;font-size:.7rem}
+.sidebar-nav .settings-nav {min-width:0}
+.episode-list label {font-size:.85rem;gap:5px;padding:9px}
+}

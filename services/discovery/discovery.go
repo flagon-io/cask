@@ -34,6 +34,7 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
+	Monitors   []monitorRecord                      `json:"monitors,omitempty"`
 	Automation contract.MovieAutomation             `json:"movie_automation"`
 	Token      string                               `json:"token"`
 	Requests   []contract.Request                   `json:"requests"`
@@ -175,14 +176,18 @@ func (s *Service) browse(ctx context.Context, kind, query string, page int, regi
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	active := make(map[int]string)
+	type identity struct {
+		kind string
+		id   int
+	}
+	active := make(map[identity]string)
 	for _, item := range s.state.Requests {
-		if item.Media.Kind == kind && (item.Status == "pending" || item.Status == "approved") {
-			active[item.Media.TMDBID] = item.Status
+		if (item.Media.Kind == kind || kind == "all") && (item.Status == "pending" || item.Status == "approved") {
+			active[identity{item.Media.Kind, item.Media.TMDBID}] = item.Status
 		}
 	}
 	for i := range out.Items {
-		out.Items[i].RequestStatus = active[out.Items[i].TMDBID]
+		out.Items[i].RequestStatus = active[identity{out.Items[i].Kind, out.Items[i].TMDBID}]
 	}
 	return out, nil
 }
@@ -212,6 +217,9 @@ func (s *Service) create(ctx context.Context, a actor, input contract.RequestInp
 		if item.Media.Kind == media.Kind && item.Media.TMDBID == media.TMDBID && (item.Status == "pending" || item.Status == "approved") {
 			return contract.Request{}, failure(409, "An active request already exists for this title")
 		}
+	}
+	if media.Kind == "movie" && monitorsTitle(s.state, media) {
+		return contract.Request{}, failure(409, "This movie is already monitored")
 	}
 	if len(s.state.Requests) >= maxRequests {
 		return contract.Request{}, failure(409, "Request history is full")
@@ -382,6 +390,7 @@ func (s *Service) Handler(token string) http.Handler {
 			h(w, r.WithContext(context.WithValue(r.Context(), catalogScopeKey{}, r.Header.Get("X-Cask-Catalog-Access") == "true")), a)
 		})))
 	}
+	s.registerMonitors(register)
 	register("GET /v1/movie-automation", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		response(w, s.movieSettings(r.Context()), nil)
 	})

@@ -139,6 +139,7 @@ if(restarting) {
     await request("/api/v1/acquisition/connections",{token:memberToken,extraHeaders:{"X-Cask-Admin":"true"},expected:403});
     await request("/api/v1/acquisition/adapters",{token:memberToken,expected:403});
     await request("/api/v1/catalog/inventory",{token:memberToken,expected:403});
+    await request("/api/v1/monitors",{token:memberToken,expected:403});
     if(process.env.CASK_SMOKE_FIXTURE==="true"){
       assert.equal((await request("/api/v1/requests",{token:memberToken})).total,0);
       await request("/api/v1/discovery/settings",{method:"PUT",token:memberToken,body:{token:"forbidden"},expected:403});

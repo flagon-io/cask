@@ -20,7 +20,8 @@ import (
 const localID = "cask:library"
 
 var localName = regexp.MustCompile(`(?i)^(.+?)(?:\s+\(([0-9]{4})\))?(?:\s+\{tmdb-([1-9][0-9]{0,9})\})?$`)
-var episodeLabel = regexp.MustCompile(`(?i)\bS[0-9]{1,4}E[0-9]{1,5}\b`)
+var complexEpisode = regexp.MustCompile(`(?i)^(?:e[0-9]|[ ._-]+(?:e[0-9]|[0-9]{1,3}(?:[^0-9]|$)))`)
+var episodeLabel = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])S([0-9]{1,4})E([0-9]{1,5})`)
 
 // WithLibrary enables read-only inventory at construction, before serving traffic.
 func (s *Service) WithLibrary(path string) *Service {
@@ -46,7 +47,7 @@ func localScan(ctx context.Context, dir string) (contract.Source, []contract.Ite
 
 func readLibrary(ctx context.Context, root *os.Root) ([]contract.Item, error) {
 	items := []contract.Item{}
-	counts := map[string]*int{}
+	indices := map[string]int{}
 	// Read in bounded batches rather than allocating a directory's entire contents.
 	remaining := 250000
 	var scan func(string, string, string, int) error
@@ -141,13 +142,28 @@ func readLibrary(ctx context.Context, root *os.Root) ([]contract.Item, error) {
 				}
 				year, _ := strconv.Atoi(parts[2])
 				key := fmt.Sprintf("%s:%x", localID, sha256.Sum256([]byte(kind+"/"+folderRoot(folder)+"/"+label)))
-				if total := counts[key]; total != nil {
-					(*total)++
-					continue
+				idx, exists := indices[key]
+				if !exists {
+					idx = len(items)
+					indices[key] = idx
+					items = append(items, contract.Item{ID: key, SourceID: localID, Kind: kind, Title: strings.TrimSpace(parts[1]), Year: year, TMDBID: int(id), FileState: "has_files", FileCount: new(int)})
 				}
-				count := 1
-				counts[key] = &count
-				items = append(items, contract.Item{ID: key, SourceID: localID, Kind: kind, Title: strings.TrimSpace(parts[1]), Year: year, TMDBID: int(id), FileState: "has_files", FileCount: &count})
+				record := &items[idx]
+				(*record.FileCount)++
+				if kind == "series" {
+					matches := episodeLabel.FindAllStringSubmatchIndex(name, -1)
+					match := matches[0]
+					if len(matches) != 1 || complexEpisode.MatchString(name[match[1]:]) {
+						record.AmbiguousEpisodes = true
+						continue
+					}
+					season, _ := strconv.Atoi(name[match[2]:match[3]])
+					episode, _ := strconv.Atoi(name[match[4]:match[5]])
+					if record.LocalEpisodes == nil {
+						record.LocalEpisodes = map[[2]int]bool{}
+					}
+					record.LocalEpisodes[[2]int{season, episode}] = true
+				}
 			}
 		}
 	}

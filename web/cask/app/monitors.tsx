@@ -1,0 +1,629 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  RefreshCw,
+  X,
+} from "lucide-react";
+import { authenticatedApiClient } from "@/lib/api-client";
+import type { components } from "@/lib/generated/api";
+import { Poster } from "./explore";
+
+type Schema = components["schemas"];
+type Media = Schema["Media"];
+type Monitor = Schema["Monitor"];
+type Action = Schema["MonitorAction"]["action"];
+const two = (n: number) => String(n).padStart(2, "0");
+const today = () => new Date().toISOString().slice(0, 10);
+
+export function MonitorDialog({
+  media,
+  onClose,
+  onSaved,
+  onSources,
+}: {
+  media: Media;
+  onClose: () => void;
+  onSaved: () => void;
+  onSources: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const series = media.kind === "series";
+  const [settings, setSettings] = useState<Schema["MovieAutomationSettings"]>();
+  const [season, setSeason] = useState(1);
+  const [episodes, setEpisodes] = useState<Schema["Episode"][]>();
+  const [chosen, choose] = useState<number[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const node = ref.current;
+    node?.showModal();
+    const controller = new AbortController();
+    authenticatedApiClient()
+      .then((c) =>
+        c.GET("/api/v1/movie-automation", {
+          signal: controller.signal,
+          cache: "no-store",
+        }),
+      )
+      .then(({ data }) => {
+        if (!controller.signal.aborted) {
+          if (data) setSettings(data);
+          else setError("Could not load sources and clients.");
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setError("Could not load monitoring settings.");
+      });
+    return () => {
+      controller.abort();
+      node?.close();
+    };
+  }, []);
+  useEffect(() => {
+    if (!series) return;
+    const controller = new AbortController();
+    setEpisodes(undefined);
+    choose([]);
+    setError("");
+    authenticatedApiClient()
+      .then((c) =>
+        c.GET("/api/v1/discovery/series/{id}/seasons/{season}", {
+          params: { path: { id: media.tmdbId, season } },
+          signal: controller.signal,
+          cache: "no-store",
+        }),
+      )
+      .then(({ data, error }) => {
+        if (!controller.signal.aborted) {
+          setEpisodes(data?.episodes ?? []);
+          if (!data) setError(error?.detail ?? "Could not load episodes.");
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setError("Could not load this season.");
+          setEpisodes([]);
+        }
+      });
+    return () => controller.abort();
+  }, [season, series, media.tmdbId]);
+  const ready =
+    settings?.endpoints_available &&
+    settings.endpoints.sources.length &&
+    settings.endpoints.clients.length;
+  async function save(form: HTMLFormElement) {
+    const f = new FormData(form);
+    setBusy(true);
+    setError("");
+    try {
+      const c = await authenticatedApiClient();
+      const { data, error } = await c.POST("/api/v1/monitors", {
+        body: {
+          tmdb_id: media.tmdbId,
+          kind: media.kind,
+          season: series ? season : undefined,
+          episodes: series ? chosen : undefined,
+          rule: {
+            source_binding: String(f.get("source")),
+            client_binding: String(f.get("client")),
+            quality: f.get("quality") as Schema["MovieRule"]["quality"],
+            min_seeders: Number(f.get("seeders")),
+            min_mib: Number(f.get("min")),
+            max_gib: Number(f.get("max")),
+            require_tmdb: f.has("strict"),
+            copy_to_library: f.has("copy"),
+          },
+        },
+      });
+      if (data) onSaved();
+      else setError(error?.detail ?? "Could not start monitoring.");
+    } catch {
+      setError("Could not reach the monitoring service.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <dialog
+      ref={ref}
+      className="title-dialog monitor-dialog"
+      aria-labelledby="monitor-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!busy) onClose();
+      }}
+    >
+      <div className="dialog-top">
+        <div>
+          <small>
+            {series ? "Monitor episodes" : "Monitor movie"} · {media.year}
+          </small>
+          <h2 id="monitor-title">{media.title}</h2>
+        </div>
+        <button
+          className="icon-button"
+          aria-label="Close monitor"
+          disabled={busy}
+          onClick={onClose}
+        >
+          <X size={19} />
+        </button>
+      </div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save(e.currentTarget);
+        }}
+      >
+        <fieldset disabled={busy}>
+          {series && (
+            <>
+              <div className="season-tools">
+                <select
+                  aria-label="Season"
+                  value={season}
+                  onChange={(e) => setSeason(+e.target.value)}
+                >
+                  {Array.from(
+                    { length: Math.min(media.seasonCount || 1, 999) },
+                    (_, i) => (
+                      <option value={i + 1} key={i}>
+                        Season {i + 1}
+                      </option>
+                    ),
+                  )}
+                </select>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() =>
+                    choose(
+                      (episodes ?? []).slice(0, 250).map((ep) => ep.number),
+                    )
+                  }
+                >
+                  Select all
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => choose([])}
+                >
+                  Clear
+                </button>
+              </div>
+              <div className="episode-list">
+                {!episodes ? (
+                  <p>Loading episodes…</p>
+                ) : !episodes.length ? (
+                  <p>No episodes announced.</p>
+                ) : (
+                  episodes.map((ep) => (
+                    <label key={ep.number}>
+                      <input
+                        type="checkbox"
+                        checked={chosen.includes(ep.number)}
+                        onChange={(e) =>
+                          choose(
+                            e.target.checked
+                              ? [...chosen, ep.number]
+                              : chosen.filter((n) => n !== ep.number),
+                          )
+                        }
+                      />
+                      <span>E{two(ep.number)}</span>
+                      <strong>{ep.name || "Untitled episode"}</strong>
+                      <small>{ep.air_date ?? "Unscheduled"}</small>
+                    </label>
+                  ))
+                )}
+              </div>
+              <small>
+                {chosen.length} selected · Only selected episodes will be
+                monitored. Maximum 250 at a time.
+              </small>
+            </>
+          )}
+          {!settings && !error ? (
+            <p>Checking connections…</p>
+          ) : !ready ? (
+            <div className="notice">
+              <p>
+                Connect a Torznab source and a Deluge client to search and
+                download automatically.
+              </p>
+              <button type="button" className="secondary" onClick={onSources}>
+                Set up sources & clients
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="rule-fields">
+                <label>
+                  Search source
+                  <select name="source" required>
+                    {settings.endpoints.sources.map((x) => (
+                      <option key={x.binding} value={x.binding}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Download client
+                  <select name="client" required>
+                    {settings.endpoints.clients.map((x) => (
+                      <option key={x.binding} value={x.binding}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="rule-fields limits">
+                <label>
+                  Quality
+                  <select name="quality" defaultValue="1080p">
+                    {["720p", "1080p", "2160p"].map((q) => (
+                      <option key={q}>{q}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Min seeders
+                  <input
+                    type="number"
+                    name="seeders"
+                    min={1}
+                    max={10000}
+                    defaultValue={5}
+                    required
+                  />
+                </label>
+                <label>
+                  Min MiB
+                  <input
+                    type="number"
+                    name="min"
+                    min={1}
+                    max={524288}
+                    defaultValue={series ? 100 : 500}
+                    required
+                  />
+                </label>
+                <label>
+                  Max GiB
+                  <input
+                    type="number"
+                    name="max"
+                    min={1}
+                    max={512}
+                    defaultValue={series ? 8 : 20}
+                    required
+                  />
+                </label>
+              </div>
+              <label className="monitor-check">
+                <input type="checkbox" name="strict" defaultChecked />
+                Require a matching TMDB ID from the source
+              </label>
+              {settings.can_import ? (
+                <label className="monitor-check">
+                  <input type="checkbox" name="copy" />
+                  Copy completed videos into the library
+                </label>
+              ) : (
+                <small>
+                  Downloads stay in Deluge. Configure the completed download
+                  path to enable imports.
+                </small>
+              )}
+              <p className="muted">
+                Cask will send matching releases to your client after the
+                release date and library check. Existing monitors keep their
+                settings.
+              </p>
+              <button
+                className="full"
+                disabled={series && (!chosen.length || chosen.length > 250)}
+              >
+                {busy ? "Saving…" : "Start monitoring"}
+              </button>
+            </>
+          )}
+        </fieldset>
+      </form>
+      {error && (
+        <p className="notice error" role="alert">
+          {error}
+        </p>
+      )}
+    </dialog>
+  );
+}
+
+function stateLabel(item: Monitor) {
+  const s = item.fulfillment.status;
+  if (s === "monitoring")
+    return !item.media.release_date || item.media.release_date > today()
+      ? "Scheduled"
+      : "Searching";
+  return (
+    (
+      {
+        cancelled: "Paused",
+        available: "Available",
+        submitted: "Submitted",
+        waiting: "Downloading",
+        importing: "Importing",
+        imported: "Imported",
+        import_failed: "Import failed",
+        needs_review: "Needs review",
+        blocked: "Blocked",
+        queued: "Queued",
+        dispatching: "Submitting",
+      } as Record<string, string>
+    )[s] ?? s
+  );
+}
+function controls(item: Monitor): Action[] {
+  switch (item.fulfillment.status) {
+    case "monitoring":
+    case "queued":
+      return ["pause"];
+    case "cancelled":
+      return ["resume", "remove"];
+    case "available":
+    case "blocked":
+    case "import_failed":
+      return ["retry", "remove"];
+    case "submitted":
+    case "needs_review":
+    case "imported":
+      return ["remove"];
+    default:
+      return [];
+  }
+}
+export function Wanted({ onDiscover }: { onDiscover: () => void }) {
+  const [items, setItems] = useState<Monitor[]>();
+  const [filter, setFilter] = useState("All");
+  const [query, setQuery] = useState("");
+  const [revision, reload] = useState(0);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  const [remove, setRemove] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [total, setTotal] = useState(0);
+  const limit = 50;
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer: ReturnType<typeof setTimeout>;
+    async function fetchPage() {
+      try {
+        const c = await authenticatedApiClient();
+        const { data, error } = await c.GET("/api/v1/monitors", {
+          params: { query: { offset, limit } },
+          signal,
+          cache: "no-store",
+        });
+        if (signal.aborted) return;
+        if (data) {
+          setItems(data.items ?? []);
+          setTotal(data.total);
+          if (data.total <= offset && offset > 0) setOffset(offset - limit);
+        } else setError(error?.detail ?? "Could not load monitors.");
+      } catch {
+        if (!signal.aborted) setError("Could not load monitors.");
+      } finally {
+        if (!signal.aborted) timer = setTimeout(fetchPage, 8000);
+      }
+    }
+    void fetchPage();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [revision, offset]);
+  async function change(m: Monitor, action: Action) {
+    if (action === "remove" && remove !== m.id) {
+      setRemove(m.id);
+      return;
+    }
+    setError("");
+    setBusy(m.id);
+    try {
+      const c = await authenticatedApiClient();
+      const { error } = await c.PUT("/api/v1/monitors/{id}", {
+        params: {
+          path: { id: m.id },
+          header: { "If-Match": '"rev-' + m.fulfillment.revision + '"' },
+        },
+        body: { action },
+      });
+      if (error) setError(error.detail ?? "Could not change this monitor.");
+      reload((v) => v + 1);
+    } catch {
+      setError("Could not reach monitoring.");
+    } finally {
+      setBusy("");
+      setRemove("");
+    }
+  }
+  const shown = items?.filter(
+    (m) =>
+      (filter === "All" ||
+        (filter === "Movies" && m.media.kind === "movie") ||
+        (filter === "Series" && m.media.kind === "series") ||
+        (filter === "Upcoming" && stateLabel(m) === "Scheduled") ||
+        (filter === "Attention" &&
+          ["blocked", "import_failed", "needs_review"].includes(
+            m.fulfillment.status,
+          ))) &&
+      (m.media.title + " " + (m.episode_name ?? ""))
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+  );
+  return (
+    <main className="library wanted">
+      <div className="heading-row">
+        <div>
+          <h1>Wanted</h1>
+          <p className="muted">Monitored movies and episodes · {total} total</p>
+        </div>
+        <div className="actions">
+          <button
+            className="secondary"
+            aria-label="Refresh monitors"
+            onClick={() => {
+              setError("");
+              reload((v) => v + 1);
+            }}
+          >
+            <RefreshCw size={16} />
+          </button>
+          <button onClick={onDiscover}>Discover titles</button>
+        </div>
+      </div>
+      <div className="wanted-tools">
+        <div className="tabs">
+          {["All", "Movies", "Series", "Upcoming", "Attention"].map((name) => (
+            <button
+              key={name}
+              aria-pressed={filter === name}
+              className={filter === name ? "selected" : ""}
+              onClick={() => setFilter(name)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <input
+          aria-label="Filter monitored titles"
+          placeholder={
+            total > limit ? "Filter this page" : "Filter titles or episodes"
+          }
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </div>
+      {error && (
+        <p className="notice error" role="alert">
+          {error}
+        </p>
+      )}
+      {!items && !error ? (
+        <p role="status">Loading monitors…</p>
+      ) : shown?.length ? (
+        shown.map((m, i) => (
+          <div key={m.id}>
+            {(i === 0 ||
+              shown[i - 1].media.release_date !== m.media.release_date) && (
+              <h2 className="day-label">
+                <CalendarDays size={17} />
+                {m.media.release_date
+                  ? new Date(m.media.release_date).toLocaleDateString(
+                      undefined,
+                      {
+                        year: "numeric",
+                        month: "long",
+                        day: "numeric",
+                        timeZone: "UTC",
+                      },
+                    )
+                  : "Date to be announced"}
+              </h2>
+            )}
+            <article className="monitor-row">
+              <Poster media={m.media} />
+              <div className="monitor-info">
+                <h3>{m.media.title}</h3>
+                <p>
+                  {m.media.episode_number
+                    ? "S" +
+                      two(m.media.season_number!) +
+                      "E" +
+                      two(m.media.episode_number) +
+                      " · " +
+                      m.episode_name
+                    : m.media.year}{" "}
+                  · {m.quality}
+                </p>
+                <small>{m.fulfillment.message}</small>
+              </div>
+              <span className="pill">{stateLabel(m)}</span>
+              <div className="actions">
+                {remove === m.id ? (
+                  <>
+                    <small>Keep files and transfers. Remove tracking?</small>
+                    <button
+                      disabled={!!busy}
+                      onClick={() => void change(m, "remove")}
+                    >
+                      Remove monitor
+                    </button>
+                    <button className="secondary" onClick={() => setRemove("")}>
+                      Cancel
+                    </button>
+                  </>
+                ) : (
+                  controls(m).map((a) => (
+                    <button
+                      key={a}
+                      className="secondary"
+                      disabled={!!busy}
+                      onClick={() => void change(m, a)}
+                    >
+                      {a === "retry" && m.fulfillment.status === "available"
+                        ? "Check again"
+                        : a[0].toUpperCase() + a.slice(1)}
+                    </button>
+                  ))
+                )}
+              </div>
+            </article>
+          </div>
+        ))
+      ) : (
+        <section className="surface empty">
+          <h2>{total ? "No matches on this page" : "Nothing monitored yet"}</h2>
+          <p className="muted">
+            {total
+              ? "Try another filter."
+              : "Open a title in Discover to monitor a movie or choose episodes."}
+          </p>
+        </section>
+      )}
+      {total > limit && (
+        <div className="pagination">
+          <span>
+            {offset + 1}–{Math.min(offset + limit, total)} of {total}
+          </span>
+          <div>
+            <button
+              className="secondary"
+              disabled={offset === 0}
+              onClick={() => setOffset(offset - limit)}
+            >
+              <ChevronLeft size={15} />
+              Previous
+            </button>
+            <button
+              className="secondary"
+              disabled={offset + limit >= total}
+              onClick={() => setOffset(offset + limit)}
+            >
+              Next
+              <ChevronRight size={15} />
+            </button>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

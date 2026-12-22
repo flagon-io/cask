@@ -17,6 +17,19 @@ import (
 )
 
 var unsafeRelease = regexp.MustCompile(`\b(cam|hdcam|camrip|telesync|ts|s[0-9]{1,3}(e[0-9]+)?|season|sample)\b`)
+var numericRange = regexp.MustCompile(`^[0-9]{1,4}(?: |$)`)
+var episodeExtra = regexp.MustCompile(`\b(?:e[0-9]+|episodes?|pack|complete|specials?|extras?)\b`)
+
+func releaseQuery(q contract.MovieSearch) string {
+	if q.Episode > 0 {
+		return fmt.Sprintf("%s S%02dE%02d", q.Title, q.Season, q.Episode)
+	}
+	return q.Title + " " + q.Year
+}
+func validTarget(q contract.MovieSearch) bool {
+	return yearPattern.MatchString(q.Year) && ((q.Season == 0 && q.Episode == 0) || (q.Season >= 1 && q.Season <= 999 && q.Episode >= 1 && q.Episode <= 9999 && q.TMDBID > 0))
+}
+
 var yearPattern = regexp.MustCompile(`^[12][0-9]{3}$`)
 var resolutions = regexp.MustCompile(`\b(480|720|1080|2160|4320)[pi]\b`)
 
@@ -35,7 +48,18 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 		return candidate{}, false
 	}
 	title := adapter.CleanTitle(c.driverConnection(), r.Title)
-	suffix, ok := strings.CutPrefix(words(title), words(q.Title)+" "+q.Year+" ")
+	if !validTarget(q) {
+		return candidate{}, false
+	}
+	suffix, ok := strings.CutPrefix(words(title), words(releaseQuery(q))+" ")
+	if q.Episode > 0 {
+		if !ok {
+			suffix, ok = strings.CutPrefix(words(title), fmt.Sprintf("%s %s s%02de%02d ", words(q.Title), q.Year, q.Season, q.Episode))
+		}
+		if episodeExtra.MatchString(suffix) || numericRange.MatchString(suffix) {
+			return candidate{}, false
+		}
+	}
 	if !ok || unsafeRelease.MatchString(suffix) || !slices.Equal(resolutions.FindAllString(suffix, -1), []string{q.Quality}) {
 		return candidate{}, false
 	}
@@ -63,7 +87,7 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 		}
 		out.Sources++
 		wg.Go(func() {
-			items, _, err := searcher.Search(ctx, c.driverConnection(), q.Title+" "+q.Year, 0, 50, 0)
+			items, _, err := searcher.Search(ctx, c.driverConnection(), releaseQuery(q), 0, 50, 0)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -138,7 +162,7 @@ func (s *Service) registerNative(mux *http.ServeMux, token string) {
 	for _, action := range []string{"preview", "submit"} {
 		mux.Handle("POST /v1/movie/"+action, auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var in contract.MovieDispatch
-			if decode(w, r, &in) != nil || words(in.Search.Title) == "" || len(in.Search.Title) > 512 || !yearPattern.MatchString(in.Search.Year) || in.Search.RequestID == "" || !slices.Contains([]string{"720p", "1080p", "2160p"}, in.Search.Quality) {
+			if decode(w, r, &in) != nil || words(in.Search.Title) == "" || len(in.Search.Title) > 512 || !validTarget(in.Search) || in.Search.RequestID == "" || !slices.Contains([]string{"720p", "1080p", "2160p"}, in.Search.Quality) {
 				respond(w, nil, fail(400, "Invalid movie search"))
 				return
 			}

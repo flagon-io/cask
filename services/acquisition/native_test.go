@@ -166,3 +166,31 @@ func TestCompletionRequiresExactClientAndCompleteVideo(t *testing.T) {
 		}
 	}
 }
+
+func TestEpisodeMatching(t *testing.T) {
+	q := contract.MovieSearch{TMDBID: 9, Title: "A Show", Year: "2024", Season: 2, Episode: 7, Quality: "1080p", RequestID: "test"}
+	size, seeds := int64(500<<20), 10
+	r := adapter.Release{TMDBID: 9, Protocol: "torrent", Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("e", 40), SizeBytes: &size, Seeders: &seeds}
+	if releaseQuery(q) != "A Show S02E07" {
+		t.Fatal("wrong search")
+	}
+	for name, want := range map[string]bool{
+		"A.Show.S02E07.1080p.WEB":          true,
+		"A Show (2024) S02E07 Pilot 1080p": true,
+		"A.Show.2023.S02E07.1080p":         false,
+		"A.Show.S02E08.1080p":              false,
+		"A.Show.S02E07E08.1080p":           false,
+		"A.Show.S02E07-E08.1080p":          false,
+		"A.Show.S02E07-08.1080p":           false,
+		"A.Show.S02E07.S02E08.1080p":       false,
+		"A.Show.S02E07.Sample.1080p":       false,
+		"A.Show.S02E07.720p":               false,
+		"A.Show.S02.COMPLETE.1080p":        false,
+		"Another.Show.S02E07.1080p":        false,
+	} {
+		r.Title = name
+		if _, got := matchMovie(q, savedConnection{}, r); got != want {
+			t.Errorf("%s matched=%t", name, got)
+		}
+	}
+}

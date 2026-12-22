@@ -1,0 +1,61 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strconv"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/flagon-io/cask/pkg/auth"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+type SeasonInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	ID            int    `path:"id" minimum:"1" maximum:"2147483647"`
+	Season        int    `path:"season" minimum:"1" maximum:"999"`
+}
+type MonitorListInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Offset        int    `query:"offset" minimum:"0" maximum:"5000" default:"0"`
+	Limit         int    `query:"limit" minimum:"1" maximum:"100" default:"50"`
+}
+type MonitorAddInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.MonitorInput
+}
+type MonitorChangeInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	ID            string `path:"id" format:"uuid"`
+	IfMatch       string `header:"If-Match" required:"false"`
+	Body          contract.MonitorAction
+}
+
+func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.Verifier, client *http.Client) {
+	op := func(id, method, path, summary string) huma.Operation {
+		return huma.Operation{OperationID: id, Method: method, Path: "/api/v1/" + path, Summary: summary, Tags: []string{"Monitoring"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 412, 422, 428, 503}, MaxBodyBytes: 8192}
+	}
+	monitors := base.JoinPath("v1", "monitors")
+	huma.Register(hapi, op("get-series-season", "GET", "discovery/series/{id}/seasons/{season}", "List a season's episodes and announced air dates"), func(ctx context.Context, i *SeasonInput) (*connectionOutput[contract.Season], error) {
+		return discoveryCall[contract.Season](ctx, cfg, verifier, client, base.JoinPath("v1", "series", strconv.Itoa(i.ID), "seasons", strconv.Itoa(i.Season)), "GET", i.Authorization, nil, false)
+	})
+	huma.Register(hapi, op("list-monitors", "GET", "monitors", "List direct movie and episode monitors in calendar order"), func(ctx context.Context, i *MonitorListInput) (*connectionOutput[contract.Monitors], error) {
+		u := *monitors
+		u.RawQuery = url.Values{"limit": {strconv.Itoa(i.Limit)}, "offset": {strconv.Itoa(i.Offset)}}.Encode()
+		return discoveryCall[contract.Monitors](ctx, cfg, verifier, client, &u, "GET", i.Authorization, nil, true)
+	})
+	huma.Register(hapi, op("add-monitors", "POST", "monitors", "Monitor a movie or selected episodes without a household request"), func(ctx context.Context, i *MonitorAddInput) (*connectionOutput[contract.MonitorResult], error) {
+		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors, "POST", i.Authorization, i.Body, true)
+	})
+	huma.Register(hapi, op("change-monitor", "PUT", "monitors/{id}", "Pause, resume, retry or remove one direct monitor"), func(ctx context.Context, i *MonitorChangeInput) (*connectionOutput[contract.MonitorResult], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		rev, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath(i.ID), "PUT", i.Authorization, contract.MonitorWrite{MonitorAction: i.Body, Revision: rev}, true)
+	})
+}

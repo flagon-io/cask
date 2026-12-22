@@ -1,0 +1,345 @@
+package discovery
+
+import (
+	"context"
+	"iter"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/flagon-io/cask/pkg/ident"
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	catalog "github.com/flagon-io/cask/services/catalog/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+type monitorRecord struct {
+	ID          string         `json:"id"`
+	Media       contract.Media `json:"media"`
+	EpisodeName string         `json:"episode_name,omitempty"`
+}
+
+func (s *Service) season(ctx context.Context, id, number int) (contract.Season, error) {
+	var out contract.Season
+	if id < 1 || id > 2147483647 || number < 1 || number > 999 {
+		return out, failure(400, "Invalid series or season")
+	}
+	var raw struct {
+		Season   int `json:"season_number"`
+		Episodes []struct {
+			Number  int    `json:"episode_number"`
+			Season  int    `json:"season_number"`
+			Name    string `json:"name"`
+			AirDate string `json:"air_date"`
+		} `json:"episodes"`
+	}
+	target := s.provider.base.JoinPath("tv", strconv.Itoa(id), "season", strconv.Itoa(number))
+	if err := s.provider.get(ctx, s.token(), target, &raw); err != nil {
+		return out, err
+	}
+	if raw.Season != number || raw.Episodes == nil || len(raw.Episodes) > 2000 {
+		return out, failure(503, "Invalid season response")
+	}
+	out.Number = number
+	seen := map[int]bool{}
+	for _, ep := range raw.Episodes {
+		if ep.Season != number || ep.Number < 1 || ep.Number > 9999 || seen[ep.Number] {
+			return contract.Season{}, failure(503, "Invalid episode identity")
+		}
+		seen[ep.Number] = true
+		if _, err := time.Parse(time.DateOnly, ep.AirDate); err != nil {
+			ep.AirDate = ""
+		}
+		out.Episodes = append(out.Episodes, contract.Episode{Number: ep.Number, Name: shorten(ep.Name, 160), AirDate: ep.AirDate})
+	}
+	return out, nil
+}
+
+// Both approval jobs and direct monitors share one durable scheduler.
+// Monitors never enter the household request history or emit fake approvals.
+func (st state) work() iter.Seq[contract.Request] {
+	return func(yield func(contract.Request) bool) {
+		for _, r := range st.Requests {
+			if !yield(r) {
+				return
+			}
+		}
+		for _, m := range st.Monitors {
+			if !yield(contract.Request{ID: m.ID, Media: m.Media, Status: "approved"}) {
+				return
+			}
+		}
+	}
+}
+func sameTitle(a, b contract.Media) bool { return a.Kind == b.Kind && a.TMDBID == b.TMDBID }
+func monitorsTitle(st state, m contract.Media) bool {
+	return slices.ContainsFunc(st.Monitors, func(v monitorRecord) bool { return sameTitle(v.Media, m) })
+}
+func (s *Service) monitors(offset, limit int) contract.Monitors {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := contract.Monitors{Total: len(s.state.Monitors)}
+	for _, m := range s.state.Monitors[min(offset, out.Total):min(offset+limit, out.Total)] {
+		j := s.state.Jobs[m.ID]
+		state := s.withFulfillmentLocked(contract.Request{ID: m.ID})
+		out.Items = append(out.Items, contract.Monitor{ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Fulfillment: *state.Fulfillment})
+	}
+	return out
+}
+func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
+	if !validKind(in.Kind) || in.TMDBID <= 0 || in.TMDBID > 2147483647 || !validRule(&in.Rule) {
+		return nil, failure(400, "Select a title, source, client and valid quality limits")
+	}
+	if in.Kind == "series" && (in.Season < 1 || in.Season > 999 || len(in.Episodes) < 1 || len(in.Episodes) > 250) || in.Kind == "movie" && (in.Season != 0 || len(in.Episodes) != 0) {
+		return nil, failure(400, "Select one movie or up to 250 episodes")
+	}
+	settings := s.movieSettings(ctx)
+	if !settings.EndpointsAvailable {
+		return nil, failure(503, "Could not verify transfer settings")
+	}
+	if !slices.ContainsFunc(settings.Endpoints.Sources, func(v acquisition.MovieEndpoint) bool { return v.Binding == in.Rule.SourceBinding }) || !slices.ContainsFunc(settings.Endpoints.Clients, func(v acquisition.MovieEndpoint) bool { return v.Binding == in.Rule.ClientBinding }) {
+		return nil, failure(409, "Source or client changed. Refresh your settings.")
+	}
+	if in.Rule.CopyToLibrary && !settings.CanImport {
+		return nil, failure(409, "Configure the download and library folders before enabling imports")
+	}
+	media, err := s.provider.detail(ctx, s.token(), in.Kind, in.TMDBID)
+	if err != nil {
+		return nil, err
+	}
+	if !movieYear.MatchString(media.Year) {
+		return nil, failure(409, "A premiere year is required for matching releases")
+	}
+	media.Overview = ""
+	media.Genres = nil
+	media.BackdropURL = ""
+	if in.Kind == "movie" {
+		return []monitorRecord{{Media: media}}, nil
+	}
+	season, err := s.season(ctx, in.TMDBID, in.Season)
+	if err != nil {
+		return nil, err
+	}
+	records := []monitorRecord{}
+	for _, ep := range season.Episodes {
+		if !slices.Contains(in.Episodes, ep.Number) {
+			continue
+		}
+		m := media
+		m.SeasonNumber = in.Season
+		m.EpisodeNumber = ep.Number
+		m.ReleaseDate = ep.AirDate
+		records = append(records, monitorRecord{Media: m, EpisodeName: ep.Name})
+	}
+	if len(records) != len(in.Episodes) {
+		return nil, failure(409, "Season changed or selection includes duplicate episodes. Refresh the season.")
+	}
+	return records, nil
+}
+func schedule(j *fulfillmentJob, m contract.Media, now time.Time) {
+	j.NextAttempt = time.Time{}
+	updateJob(j, "monitoring", "Checking the library before searching")
+	if m.ReleaseDate == "" || m.ReleaseDate > now.UTC().Format(time.DateOnly) {
+		updateJob(j, "monitoring", "Waiting for a confirmed release date")
+		if m.ReleaseDate != "" {
+			date, _ := time.Parse(time.DateOnly, m.ReleaseDate)
+			j.NextAttempt = date
+			j.Display.Message = "Scheduled for " + m.ReleaseDate
+		}
+	}
+}
+func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (contract.MonitorResult, error) {
+	var result contract.MonitorResult
+	targets, err := s.monitorTargets(ctx, in)
+	if err != nil {
+		return result, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if getRoute(s.state, in.Kind).Enabled {
+		return result, failure(409, "Disable delegation for this media type first")
+	}
+	for _, r := range s.state.Requests {
+		if sameTitle(r.Media, targets[0].Media) && (r.Status == "approved" || r.Status == "pending") {
+			if r.Status == "pending" || s.state.Jobs[r.ID].Display.ID != "" {
+				return result, failure(409, "Review the active request or fulfillment job first")
+			}
+		}
+	}
+	next := s.state
+	next.Monitors = slices.Clone(next.Monitors)
+	next.Jobs = maps.Clone(next.Jobs)
+	if next.Jobs == nil {
+		next.Jobs = map[string]fulfillmentJob{}
+	}
+	for _, m := range targets {
+		if slices.ContainsFunc(next.Monitors, func(old monitorRecord) bool {
+			return sameTitle(m.Media, old.Media) && m.Media.SeasonNumber == old.Media.SeasonNumber && m.Media.EpisodeNumber == old.Media.EpisodeNumber
+		}) {
+			continue
+		}
+		if len(next.Monitors) >= maxRequests {
+			return contract.MonitorResult{}, failure(409, "The monitor list is full")
+		}
+		m.ID, err = ident.NewV7()
+		if err != nil {
+			return contract.MonitorResult{}, failure(503, "Could not assign a monitor ID")
+		}
+		j, err := newJob(contract.FulfillmentRoute{Kind: in.Kind, Revision: 1})
+		if err != nil {
+			return contract.MonitorResult{}, err
+		}
+		j.Independent = true
+		j.Rule = &in.Rule
+		j.Display.Native = true
+		schedule(&j, m.Media, time.Now())
+		next.Monitors = append(next.Monitors, m)
+		next.Jobs[m.ID] = j
+		result.Count++
+	}
+	if result.Count == 0 {
+		return result, nil
+	}
+	slices.SortStableFunc(next.Monitors, func(a, b monitorRecord) int { return strings.Compare(a.Media.ReleaseDate, b.Media.ReleaseDate) })
+	return result, s.commit(next)
+}
+
+func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.MonitorResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var none contract.MonitorResult
+	i := slices.IndexFunc(s.state.Monitors, func(m monitorRecord) bool { return m.ID == id })
+	if i < 0 {
+		return none, failure(404, "Monitor not found")
+	}
+	j := s.state.Jobs[id]
+	m := s.state.Monitors[i]
+	if in.Revision != j.Display.Revision {
+		return none, failure(412, "Monitor changed. Refresh before continuing.")
+	}
+	status := j.Display.Status
+	next := s.state
+	switch {
+	case in.Action == "remove" && slices.Contains([]string{"blocked", "cancelled", "available", "imported", "submitted", "import_failed", "needs_review"}, status):
+		next.Monitors = slices.Delete(slices.Clone(next.Monitors), i, i+1)
+		next.Jobs = maps.Clone(next.Jobs)
+		delete(next.Jobs, id)
+		return contract.MonitorResult{Count: 1}, s.commit(next)
+	case in.Action == "pause" && (status == "monitoring" || status == "queued"):
+		updateJob(&j, "cancelled", "Monitoring paused")
+	case in.Action == "resume" && status == "cancelled", in.Action == "retry" && (status == "blocked" || status == "available"):
+		j.Searches = 0
+		j.SearchFailures = 0
+		j.Selection = nil
+		schedule(&j, m.Media, time.Now())
+	case in.Action == "retry" && status == "import_failed":
+		j.PollErrors = 0
+		j.NextAttempt = time.Time{}
+		updateJob(&j, "waiting", "Checking the original transfer")
+	default:
+		return none, failure(409, "That action is unavailable for the current state")
+	}
+	putJob(&next, id, j)
+	return contract.MonitorResult{Count: 1}, s.commit(next)
+}
+func mediaIdentity(m contract.Media) catalog.MediaIdentity {
+	return catalog.MediaIdentity{Kind: m.Kind, TMDBID: m.TMDBID, TVDBID: m.TVDBID, Season: m.SeasonNumber, Episode: m.EpisodeNumber}
+}
+
+func (s *Service) monitorAvailability(ctx context.Context, m contract.Media) string {
+	if s.catalog == nil {
+		return "unknown"
+	}
+	target := *s.catalog.target
+	target.RawQuery = "fresh=true"
+	identity := mediaIdentity(m)
+	q := catalog.AvailabilityQuery{Items: []catalog.MediaIdentity{identity}}
+	var matches catalog.AvailabilityResult
+	if s.catalog.callDelegation(ctx, s.catalog.delegationClient, &target, "POST", q, &matches) != nil || len(matches.Items) != 1 || matches.Items[0].MediaIdentity != identity {
+		return "unknown"
+	}
+	return matches.Items[0].State
+}
+
+func validMonitor(m monitorRecord) bool {
+	v := m.Media
+	if v.ReleaseDate != "" {
+		if _, err := time.Parse(time.DateOnly, v.ReleaseDate); err != nil {
+			return false
+		}
+	}
+	return movieYear.MatchString(v.Year) && v.TMDBID > 0 && v.Title != "" && ((v.Kind == "movie" && v.SeasonNumber == 0 && v.EpisodeNumber == 0) || (v.Kind == "series" && v.SeasonNumber > 0 && v.SeasonNumber <= 999 && v.EpisodeNumber > 0 && v.EpisodeNumber <= 9999))
+}
+
+// Confirm scheduled dates again before first acquisition. A metadata outage
+// or an unverified inventory must never be treated as permission to download.
+func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfillmentJob, now time.Time) (bool, error) {
+	m := r.Media
+	deferJob := func(status, message string, delay time.Duration) (bool, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		current := s.state.Jobs[r.ID]
+		if current.Display.ID != j.Display.ID || current.Display.Revision != j.Display.Revision {
+			return true, nil
+		}
+		updateJob(&j, status, message)
+		j.NextAttempt = time.Time{}
+		if delay > 0 {
+			j.NextAttempt = now.UTC().Add(delay)
+		}
+		next := s.state
+		next.Monitors = slices.Clone(next.Monitors)
+		for i := range next.Monitors {
+			if next.Monitors[i].ID == r.ID {
+				next.Monitors[i].Media = m
+			}
+		}
+		putJob(&next, r.ID, j)
+		return true, s.commit(next)
+	}
+	if j.Searches == 0 {
+		if m.Kind == "series" {
+			season, err := s.season(ctx, m.TMDBID, m.SeasonNumber)
+			if err != nil {
+				return deferJob("monitoring", "Cannot verify the air date. Retrying in one hour.", time.Hour)
+			}
+			m.ReleaseDate = ""
+			for _, ep := range season.Episodes {
+				if ep.Number == m.EpisodeNumber {
+					m.ReleaseDate = ep.AirDate
+				}
+			}
+		} else {
+			details, err := s.provider.detail(ctx, s.token(), m.Kind, m.TMDBID)
+			if err != nil {
+				return deferJob("monitoring", "Cannot verify the premiere. Retrying in one hour.", time.Hour)
+			}
+			m.ReleaseDate = details.ReleaseDate
+			if details.Year != m.Year && details.Year != "" {
+				m.Year = details.Year
+			}
+		}
+		if m.ReleaseDate == "" {
+			return deferJob("monitoring", "Waiting for a confirmed date", 24*time.Hour)
+		}
+		if m.ReleaseDate > now.UTC().Format(time.DateOnly) {
+			date, _ := time.Parse(time.DateOnly, m.ReleaseDate)
+			return deferJob("monitoring", "Scheduled for "+m.ReleaseDate, date.Sub(now))
+		}
+		if m.ReleaseDate != r.Media.ReleaseDate || m.Year != r.Media.Year {
+			return deferJob("monitoring", "Updated premiere information", time.Second)
+		}
+	}
+	switch s.monitorAvailability(ctx, m) {
+	case "no_match":
+		return false, nil
+	case "on_server":
+		return deferJob("available", "Already in the library", 0)
+	case "managed":
+		return deferJob("blocked", "An external manager already tracks this title.", 0)
+	default:
+		return deferJob("monitoring", "Unable to confirm a missing file. Checking again in 30 minutes.", 30*time.Minute)
+	}
+}

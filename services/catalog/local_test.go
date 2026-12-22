@@ -56,3 +56,33 @@ func TestBrokenMountIsNotEmpty(t *testing.T) {
 		t.Fatal("unreadable root was treated as clear for acquisition")
 	}
 }
+
+func TestMissingEpisodeInPartialSeason(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "TV", "A Show (2024) {tmdb-123}", "Season 01")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Show.S01E01.mkv", "Show.S01E03.mkv"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("video"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, _ := New(Config{})
+	s.WithLibrary(root)
+	q := contract.AvailabilityQuery{}
+	for i := 1; i <= 3; i++ {
+		q.Items = append(q.Items, contract.MediaIdentity{Kind: "series", TMDBID: 123, Season: 1, Episode: i})
+	}
+	got, err := s.Availability(t.Context(), q)
+	if err != nil || got.Items[0].State != "on_server" || got.Items[1].State != "no_match" || got.Items[2].State != "on_server" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Show.S01E04E05.mkv"), []byte("video"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got = matchAvailability(s.scan(t.Context(), Config{}), q, true)
+	if got.Items[1].State != "unknown" {
+		t.Fatal("ambiguous episode file must prevent automated grabs")
+	}
+}
