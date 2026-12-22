@@ -78,7 +78,12 @@ func TestDirectMonitoring(t *testing.T) {
 		return s
 	}
 	s := open()
-	batch := contract.MonitorInput{Kind: "series", TMDBID: 43, Season: 1, Episodes: []int{1, 2, 3}, Rule: *rule}
+	batch := contract.MonitorInput{FollowSeason: true, Kind: "series", TMDBID: 43, Season: 1, Episodes: []int{1, 2, 3}, Rule: *rule}
+	partial := batch
+	partial.Episodes = []int{1}
+	if _, err := s.addMonitors(ctx, partial); err == nil {
+		t.Fatal("follow accepted a partial season")
+	}
 	if got, err := s.addMonitors(ctx, batch); err != nil || got.Count != 3 {
 		t.Fatal(got, err)
 	}
@@ -90,7 +95,7 @@ func TestDirectMonitoring(t *testing.T) {
 	}
 	s = open()
 	monitors := s.monitors(0, 100)
-	if monitors.Total != 4 || len(s.state.Requests) != 0 || len(s.state.Outbox) != 0 {
+	if len(monitors.Following) != 1 || monitors.Total != 4 || len(s.state.Requests) != 0 || len(s.state.Outbox) != 0 {
 		t.Fatal("monitor created a request")
 	}
 	first := monitors.Items[0]

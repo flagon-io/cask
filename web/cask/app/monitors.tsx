@@ -107,6 +107,7 @@ export function MonitorDialog({
           kind: media.kind,
           season: series ? season : undefined,
           episodes: series ? chosen : undefined,
+          follow_season: series && f.has("follow"),
           rule: {
             source_binding: String(f.get("source")),
             client_binding: String(f.get("client")),
@@ -222,10 +223,17 @@ export function MonitorDialog({
                   ))
                 )}
               </div>
-              <small>
-                {chosen.length} selected · Only selected episodes will be
-                monitored. Maximum 250 at a time.
-              </small>
+              <small>{chosen.length} selected · Maximum 250 at a time</small>
+              {episodes?.length &&
+              chosen.length === episodes.length &&
+              chosen.length <= 250 ? (
+                <label className="monitor-check" key={season}>
+                  <input type="checkbox" name="follow" />
+                  Follow new episodes announced for season {season}
+                </label>
+              ) : (
+                <small> · Select all to follow new episodes</small>
+              )}
             </>
           )}
           {!settings && !error ? (
@@ -391,6 +399,7 @@ function controls(item: Monitor): Action[] {
 }
 export function Wanted({ onDiscover }: { onDiscover: () => void }) {
   const [items, setItems] = useState<Monitor[]>();
+  const [following, setFollowing] = useState<Schema["SeasonFollow"][]>([]);
   const [filter, setFilter] = useState("All");
   const [query, setQuery] = useState("");
   const [revision, reload] = useState(0);
@@ -416,6 +425,7 @@ export function Wanted({ onDiscover }: { onDiscover: () => void }) {
         if (data) {
           setItems(data.items ?? []);
           setTotal(data.total);
+          setFollowing(data.following ?? []);
           if (data.total <= offset && offset > 0) setOffset(offset - limit);
         } else setError(error?.detail ?? "Could not load monitors.");
       } catch {
@@ -430,7 +440,7 @@ export function Wanted({ onDiscover }: { onDiscover: () => void }) {
       clearTimeout(timer);
     };
   }, [revision, offset]);
-  async function change(m: Monitor, action: Action) {
+  async function change(m: Monitor | Schema["SeasonFollow"], action: Action) {
     if (action === "remove" && remove !== m.id) {
       setRemove(m.id);
       return;
@@ -442,7 +452,12 @@ export function Wanted({ onDiscover }: { onDiscover: () => void }) {
       const { error } = await c.PUT("/api/v1/monitors/{id}", {
         params: {
           path: { id: m.id },
-          header: { "If-Match": '"rev-' + m.fulfillment.revision + '"' },
+          header: {
+            "If-Match":
+              '"rev-' +
+              ("fulfillment" in m ? m.fulfillment.revision : m.revision) +
+              '"',
+          },
         },
         body: { action },
       });
@@ -490,6 +505,42 @@ export function Wanted({ onDiscover }: { onDiscover: () => void }) {
           <button onClick={onDiscover}>Discover titles</button>
         </div>
       </div>
+      {following.length > 0 && (
+        <details className="following">
+          <summary>
+            Following {following.length}{" "}
+            {following.length === 1 ? "season" : "seasons"}
+          </summary>
+          {following.map((f) => (
+            <div key={f.id} className="follow-row">
+              <div className="monitor-info">
+                <strong>
+                  {f.title} · Season {f.season} · {f.quality}
+                </strong>
+                <small>
+                  {f.problem ||
+                    "Next check " + new Date(f.next_check).toLocaleString()}
+                </small>
+              </div>
+              <button
+                className="secondary"
+                disabled={!!busy}
+                onClick={() => void change(f, "unfollow")}
+              >
+                Stop following
+              </button>
+            </div>
+          ))}
+          <small>
+            Stopping keeps existing episode monitors, files and transfers.
+          </small>
+        </details>
+      )}
+      {following.some((f) => f.problem) && (
+        <p role="status" className="notice">
+          Check your followed seasons for refresh errors.
+        </p>
+      )}
       <div className="wanted-tools">
         <div className="tabs">
           {["All", "Movies", "Series", "Upcoming", "Attention"].map((name) => (

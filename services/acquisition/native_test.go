@@ -183,6 +183,8 @@ func TestEpisodeMatching(t *testing.T) {
 		"A.Show.S02E07-E08.1080p":          false,
 		"A.Show.S02E07-08.1080p":           false,
 		"A.Show.S02E07.S02E08.1080p":       false,
+		"A.Show.S02E07.S02E08E09.1080p":    false,
+		"A.Show.S02E07.2x08.1080p":         false,
 		"A.Show.S02E07.Sample.1080p":       false,
 		"A.Show.S02E07.720p":               false,
 		"A.Show.S02.COMPLETE.1080p":        false,

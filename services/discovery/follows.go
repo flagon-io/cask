@@ -1,0 +1,148 @@
+package discovery
+
+import (
+	"context"
+	"math/rand/v2"
+	"slices"
+	"time"
+
+	"github.com/flagon-io/cask/pkg/ident"
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+const maxFollows = 250
+
+// Remember the announced numbers separately from active jobs. Removing a
+// monitor is deliberate and a later metadata refresh must not recreate it.
+type seasonFollow struct {
+	ID       string                `json:"id"`
+	Revision int                   `json:"revision"`
+	Series   contract.Media        `json:"series"`
+	Rule     acquisition.MovieRule `json:"rule"`
+	Known    []int                 `json:"known"`
+	Next     time.Time             `json:"next"`
+	Problem  string                `json:"problem,omitempty"`
+}
+
+func validFollows(st state) bool {
+	if len(st.Following) > maxFollows || len(st.Following) > 0 && getRoute(st, "series").Enabled {
+		return false
+	}
+	ids := map[string]bool{}
+	seasons := map[[2]int]bool{}
+	for _, f := range st.Following {
+		m := f.Series
+		k := [2]int{m.TMDBID, m.SeasonNumber}
+		if !ident.ValidV7(f.ID) || ids[f.ID] || seasons[k] || f.Revision < 1 || f.Next.IsZero() || !validRule(&f.Rule) || m.Kind != "series" || m.TMDBID < 1 || m.TMDBID > 2147483647 || m.SeasonNumber < 1 || m.SeasonNumber > 999 || m.EpisodeNumber != 0 || !movieYear.MatchString(m.Year) || m.Title == "" || len(f.Known) == 0 || len(f.Known) > 2000 {
+			return false
+		}
+		ids[f.ID], seasons[k] = true, true
+		seen := map[int]bool{}
+		for _, n := range f.Known {
+			if n < 1 || n > 9999 || seen[n] {
+				return false
+			}
+			seen[n] = true
+		}
+	}
+	return true
+}
+
+func seasonCheck(now time.Time) time.Time {
+	return now.UTC().Add(6*time.Hour + time.Duration(rand.IntN(300))*time.Second)
+}
+
+func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
+	for _, f := range st.Following {
+		if sameTitle(f.Series, m) && f.Series.SeasonNumber == m.SeasonNumber {
+			if f.Rule != in.Rule {
+				return failure(409, "Already following with different settings. Stop following in Wanted before changing the rule.")
+			}
+			return nil
+		}
+	}
+	if len(st.Following) >= maxFollows {
+		return failure(409, "Already following 250 seasons")
+	}
+	id, err := ident.NewV7()
+	if err != nil {
+		return failure(503, "Could not create season subscription")
+	}
+	m.EpisodeNumber = 0
+	m.ReleaseDate = ""
+	st.Following = append(slices.Clone(st.Following), seasonFollow{ID: id, Revision: 1, Series: m, Rule: in.Rule, Known: slices.Clone(in.Episodes), Next: seasonCheck(time.Now())})
+	return nil
+}
+func (s *Service) stopFollowingLocked(id string, revision int) (contract.MonitorResult, error) {
+	i := slices.IndexFunc(s.state.Following, func(f seasonFollow) bool { return f.ID == id })
+	if i < 0 {
+		return contract.MonitorResult{}, failure(404, "Season subscription not found")
+	}
+	if s.state.Following[i].Revision != revision {
+		return contract.MonitorResult{}, failure(412, "Season changed. Refresh before continuing.")
+	}
+	next := s.state
+	next.Following = slices.Delete(slices.Clone(next.Following), i, i+1)
+	return contract.MonitorResult{Count: 1}, s.commit(next)
+}
+
+// Poll at most one due season per tick. Fetch metadata outside the lock and
+// discard the response if the owner stopped following during the request.
+func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
+	s.mu.Lock()
+	var f seasonFollow
+	for _, v := range s.state.Following {
+		if !v.Next.After(now) && (f.ID == "" || v.Next.Before(f.Next)) {
+			f = v
+		}
+	}
+	s.mu.Unlock()
+	if f.ID == "" {
+		return nil
+	}
+	season, err := s.season(ctx, f.Series.TMDBID, f.Series.SeasonNumber)
+	if ctx.Err() != nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := slices.IndexFunc(s.state.Following, func(v seasonFollow) bool { return f.ID == v.ID && v.Revision == f.Revision })
+	if i < 0 {
+		return nil
+	}
+	next := s.state
+	next.Following = slices.Clone(next.Following)
+	f.Next = seasonCheck(now)
+	f.Revision++
+	f.Problem = ""
+	var targets []monitorRecord
+	for _, ep := range season.Episodes {
+		if slices.Contains(f.Known, ep.Number) {
+			continue
+		}
+		m := f.Series
+		m.EpisodeNumber, m.ReleaseDate = ep.Number, ep.AirDate
+		targets = append(targets, monitorRecord{Media: m, EpisodeName: ep.Name})
+	}
+	switch {
+	case err != nil || len(season.Episodes) == 0:
+		f.Problem = "Could not refresh episode metadata. Retrying in an hour."
+		f.Next = now.UTC().Add(time.Hour + time.Duration(rand.IntN(90))*time.Second)
+	case len(targets) > 250 || len(f.Known)+len(targets) > 2000:
+		f.Problem = "Too many new episodes. Review the season manually."
+	case len(targets) > 0:
+		candidate := next
+		if _, err := appendMonitors(&candidate, targets, f.Rule); err != nil {
+			f.Problem = "Could not add episodes. Check the monitor limit."
+		} else {
+			next = candidate
+			f.Known = slices.Clone(f.Known)
+			for _, m := range targets {
+				f.Known = append(f.Known, m.Media.EpisodeNumber)
+			}
+		}
+	}
+	next.Following[i] = f
+	return s.commit(next)
+}
