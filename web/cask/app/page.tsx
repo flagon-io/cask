@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
+import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
 import { apiClient, authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
 import Connections from "./connections";
@@ -211,26 +212,32 @@ export default function Home() {
 
   return (
     <main className="login">
-      <header className="login-header"><div className="brand"><span className="brand-symbol" aria-hidden="true">C</span>Cask</div><span className="muted"><span className={`dot ${apiStatus === "Connected" ? "online" : ""}`} /> API · {apiStatus}</span></header>
       <div className="login-layout">
-        <div className="intro"><h1>Your media,<br />on your terms.</h1><p className="muted">A single place to understand your media library and take control of your existing stack.</p></div>
+        <div className="brand login-brand"><span className="brand-symbol" aria-hidden="true">C</span>Cask</div>
         <section className="surface login-panel">
           {isPending || (!setup && !setupError) ? <p role="status">Checking setup…</p> : setupError ? <><p role="alert">Unable to check the setup status.</p><button onClick={() => setSetupRevision(v => v+1)}>Retry</button></> : (
             <form onSubmit={submit}>
-              <h2>{initialSetup ? "Set up Cask" : signUp ? "Create an account" : "Sign in"}</h2>
-              {initialSetup && <div className="setup-help"><p>Create your owner account. Retrieve the one-time setup code from your server’s Cask container console:</p><code>cat /config/setup-token</code></div>}
+              <h1>{initialSetup ? "Set up Cask" : signUp ? "Create an account" : "Sign in"}</h1>
+              {initialSetup && <p className="login-description">Create your owner account to get started.</p>}
               {creating && <label>Name<input name="name" autoComplete="name" required /></label>}
               <label>Email<input name="email" type="email" autoComplete="email" required /></label>
-              <label>Password<input name="password" type="password" autoComplete={creating ? "new-password" : "current-password"} required minLength={8} /></label>
-              {initialSetup && <label>Setup code<input name="setupCode" type="password" autoComplete="off" required /></label>}
+              <label>Password<input name="password" type="password" autoComplete={creating ? "new-password" : "current-password"} required minLength={creating ? MIN_PASSWORD_LENGTH : undefined} aria-describedby={creating ? "password-hint" : undefined} />{creating && <small id="password-hint">At least {MIN_PASSWORD_LENGTH} characters.</small>}</label>
+              {initialSetup && <>
+                <label>Setup code<input name="setupCode" type="password" autoComplete="off" aria-describedby="setup-code-help" required /></label>
+                <details className="setup-help" id="setup-code-help">
+                  <summary>Where do I find my setup code?</summary>
+                  <p>Run in your Docker host terminal:</p><code>docker exec cask sh -c &quot;cat /config/setup-token&quot;</code>
+                  <p>Or in the Unraid container console:</p><code>cat /config/setup-token</code>
+                </details>
+              </>}
               {message && <p role="alert" className="error">{message}</p>}
               <button className="full" disabled={pending}>{pending ? "Please wait…" : initialSetup ? "Create owner account" : signUp ? "Create account" : "Sign in"}</button>
               {!initialSetup && setup?.registrationAllowed && <button type="button" className="secondary full" onClick={() => { setSignUp(!signUp); setMessage(""); }}>{signUp ? "Back to sign in" : "Create account"}</button>}
             </form>
           )}
         </section>
+        <footer className="login-meta"><span><span className={`dot ${apiStatus === "Connected" ? "online" : ""}`} /> API · {apiStatus}</span><a href="https://github.com/flagon-io/cask" target="_blank" rel="noreferrer">GitHub</a></footer>
       </div>
-      <footer>Open source by Flagon, Inc. · <a href="https://github.com/flagon-io/cask" target="_blank" rel="noreferrer">GitHub</a></footer>
     </main>
   );
 }

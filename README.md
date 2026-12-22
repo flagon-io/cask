@@ -20,13 +20,13 @@ Or build from the source repository:
 docker compose up -d --build
 ```
 
-Open http://localhost:8080. Retrieve your one-time setup code from the running container:
+Open http://localhost:8080. Retrieve your one-time setup code from the running container (Linux, macOS, Windows PowerShell or Git Bash):
 
 ```sh
-docker exec cask cat /config/setup-token
+docker exec cask sh -c "cat /config/setup-token"
 ```
 
-Create the owner account using the setup code. The browser then opens a guided setup wizard for your TMDB credential, media servers, acquisition connections and request permissions. Skip optional steps and return to **Setup** from the admin navigation whenever needed. Additional registrations are disabled by default. The owner has administrative and catalog access automatically; the code is consumed during initial setup. Never share the code or your configuration directory. To allow additional users explicitly, set `CASK_ALLOW_SIGNUP=true`; by default new accounts are members with no catalog access. Use `CASK_CATALOG_VIEWERS` to grant read-only access by account ID, or `*` to allow all authenticated accounts.
+Create the owner account using the setup code. Local account passwords need at least six characters with no complexity rules. Use a longer, unique password and HTTPS for remotely accessible installations. Integration credentials follow their upstream service requirements, not the Cask account policy. The browser then opens a guided setup wizard for your TMDB credential, media servers, acquisition connections and request permissions. Skip optional steps and return to **Setup** from the admin navigation whenever needed. Additional registrations are disabled by default. The owner has administrative and catalog access automatically; the code is consumed during initial setup. Never share the code or your configuration directory. To allow additional users explicitly, set `CASK_ALLOW_SIGNUP=true`; by default new accounts are members with no catalog access. Use `CASK_CATALOG_VIEWERS` to grant read-only access by account ID, or `*` to allow all authenticated accounts.
 
 ## Unraid
 

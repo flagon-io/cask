@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { MIN_PASSWORD_LENGTH } from "./password-policy";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { getMigrations } from "better-auth/db/migration";
 import { jwt } from "better-auth/plugins";
@@ -40,7 +41,7 @@ async function initializeAuth() {
     database,
     secret,
     baseURL,
-    emailAndPassword: { enabled: true },
+    emailAndPassword: { enabled: true, minPasswordLength: MIN_PASSWORD_LENGTH },
     user: {
       additionalFields: {
         caskRole: { type: "string", required: false, defaultValue: "member", input: false, returned: false },
