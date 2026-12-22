@@ -26,7 +26,7 @@ Open http://localhost:8080. Retrieve your one-time setup code from the running c
 docker exec cask cat /config/setup-token
 ```
 
-Create the owner account using the setup code. Additional registrations are disabled by default. The owner has administrative and catalog access automatically; the code is consumed during initial setup. Never share the code or your configuration directory. To allow additional users explicitly, set `CASK_ALLOW_SIGNUP=true`; by default new accounts are members with no catalog access. Use `CASK_CATALOG_VIEWERS` to grant read-only access by account ID, or `*` to allow all authenticated accounts.
+Create the owner account using the setup code. The browser then opens a guided setup wizard for your TMDB credential, media servers, acquisition connections and request permissions. Skip optional steps and return to **Setup** from the admin navigation whenever needed. Additional registrations are disabled by default. The owner has administrative and catalog access automatically; the code is consumed during initial setup. Never share the code or your configuration directory. To allow additional users explicitly, set `CASK_ALLOW_SIGNUP=true`; by default new accounts are members with no catalog access. Use `CASK_CATALOG_VIEWERS` to grant read-only access by account ID, or `*` to allow all authenticated accounts.
 
 ## Unraid
 
@@ -44,6 +44,7 @@ Open **Docker → Add Container**, enable Advanced View if needed, and configure
 | Host port → container port | `8788 → 8080/tcp` |
 | Host appdata → container path | `/mnt/user/appdata/cask → /config` (read/write) |
 | Host media → container path | your media root → `/data` (read-only in the preview) |
+| `CASK_TMDB_READ_TOKEN` (optional) | your own TMDB Read Access Token, masked in the template; otherwise use the wizard |
 | `CASK_BASE_URL` | exact browser origin, e.g. `http://192.168.1.50:8788` |
 | `PUID` | `99` (or the account owning your appdata) |
 | `PGID` | `100` (or the appropriate group) |
@@ -179,4 +180,4 @@ Save a connection, then test it. Indexer capabilities are not proof that search 
 
 Search exposes metadata and opaque observation IDs, not download URLs. Transfer observation does not pause, delete or add jobs. This is safe to run next to active Arr automation; native scheduling, import and transcoding remain future work. The default root Compose file starts the gateway and all service modules automatically; split deployment also includes an independently runnable acquisition service.
 
-TMDB is optional for startup. The edge image does not include a default provider credential yet. Add your own read access token in Discover once, then it persists through upgrades.
+TMDB is optional for startup. Cask intentionally does not bundle a shared application credential. Follow the supplied steps in Setup or Discover to obtain and verify your own TMDB Read Access Token; it persists across upgrades. Alternatively provide `CASK_TMDB_READ_TOKEN` through Unraid or Compose (for example via a local, gitignored `.env`). When supplied, the deployment credential takes precedence and cannot be edited in the browser. Removing the environment variable restores any saved credential. Docker administrators can inspect environment variables; protect access to the host. Never commit an API credential. An environment-supplied token is not verified until the first metadata request.

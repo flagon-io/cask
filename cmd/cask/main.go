@@ -28,6 +28,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if err := discoveryService.SetEnvironmentToken(config.Env("CASK_TMDB_READ_TOKEN", "")); err != nil {
+		log.Fatal(err)
+	}
 	if err := discoveryService.ConnectCatalog(config.Env("CASK_CATALOG_URL", "http://127.0.0.1:8081"), token); err != nil {
 		log.Fatal(err)
 	}

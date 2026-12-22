@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {randomUUID} from "node:crypto";
+import {chromium} from "playwright";
+
+// Run only against a fresh disposable installation and a TMDB fixture.
+const base=process.env.CASK_SMOKE_URL??"http://127.0.0.1:8080";
+const tokenFile=process.env.CASK_SMOKE_SETUP_TOKEN_FILE??"./config/setup-token";
+const browser=await chromium.launch({headless:true,executablePath:process.env.CASK_BROWSER_EXECUTABLE||undefined});
+try{
+  const page=await browser.newPage({viewport:{width:1280,height:900}});
+  await page.goto(base);
+  await page.getByRole("heading",{name:"Set up Cask",exact:true}).waitFor();
+  const code=(await readFile(tokenFile,"utf8")).trim();
+  await page.getByLabel("Name",{exact:true}).fill("Fixture owner");
+  await page.getByLabel("Email",{exact:true}).fill(`setup-${randomUUID()}@example.test`);
+  await page.getByLabel("Password",{exact:true}).fill(randomUUID());
+  await page.getByLabel("Setup code",{exact:true}).fill(code);
+  await page.getByRole("button",{name:"Create owner account"}).click();
+  await page.getByRole("heading",{name:"Make Cask yours",exact:true}).waitFor();
+  if(process.env.CASK_TMDB_READ_TOKEN){
+    await page.getByText("Your TMDB credential was supplied by your deployment.",{exact:true}).waitFor();
+    assert.equal(await page.getByLabel("TMDB read access token").count(),0);
+  }else{
+    await page.getByLabel("TMDB read access token",{exact:true}).fill("fixture-tmdb-token");
+    await page.getByRole("button",{name:"Verify and save token",exact:true}).click();
+    await page.getByText("Your TMDB credential is saved.",{exact:true}).waitFor();
+  }
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+  await page.getByRole("button",{name:"Continue",exact:true}).click();
+  await page.getByRole("heading",{name:"Connections",exact:true}).waitFor();
+  await page.getByRole("button",{name:"Finish later",exact:true}).click();
+  await page.getByRole("heading",{name:"Library",exact:true}).waitFor();
+  await page.getByRole("button",{name:"Setup",exact:true}).click();
+  await page.getByText(process.env.CASK_TMDB_READ_TOKEN?"Your TMDB credential was supplied by your deployment.":"Your TMDB credential is saved.",{exact:true}).waitFor();
+  console.log("PASS: new owner guided setup, metadata provisioning, mobile, skip and resume");
+}finally{await browser.close();}

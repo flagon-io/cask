@@ -10,13 +10,14 @@ import Permissions from "./permissions";
 import Notifications from "./notifications";
 import Automation from "./automation";
 import Acquisition from "./acquisition";
+import Setup from "./setup";
 import Discovery, { Requests } from "./discovery";
 
 type Inventory = components["schemas"]["Inventory"];
 type MediaKind = "movie" | "series" | "";
 const pageSize = 25;
 
-function Library({ subject, email }: { subject: string; email: string }) {
+function Library({ subject, email, firstRun }: { subject: string; email: string;firstRun:boolean }) {
   const [inventory, setInventory] = useState<Inventory>();
   const [error, setError] = useState("");
   const [forbidden, setForbidden] = useState(false);
@@ -28,7 +29,7 @@ function Library({ subject, email }: { subject: string; email: string }) {
   const [revision, setRevision] = useState(0);
   const [copied, setCopied] = useState(false);
   const [admin, setAdmin] = useState(false);
-  const [view, setView] = useState<"library" | "connections" | "discover" | "requests" | "permissions" | "notifications" | "automation" | "acquisition">("library");
+  const [view, setView] = useState<"library" | "connections" | "discover" | "requests" | "permissions" | "notifications" | "automation" | "acquisition" | "setup">(firstRun?"setup":"library");
   const [permissionSubject,setPermissionSubject]=useState("");
   useEffect(() => {
     let active = true;
@@ -84,13 +85,14 @@ function Library({ subject, email }: { subject: string; email: string }) {
         {admin && <button className={`nav-item ${view === "automation" ? "current" : ""}`} aria-current={view === "automation" ? "page" : undefined} onClick={()=>setView("automation")}>Automation</button>}
         {admin && <button className={`nav-item ${view === "acquisition" ? "current" : ""}`} aria-current={view === "acquisition" ? "page" : undefined} onClick={()=>setView("acquisition")}>Acquisition</button>}
         {admin && <button className={`nav-item ${view === "notifications" ? "current" : ""}`} aria-current={view === "notifications" ? "page" : undefined} onClick={()=>setView("notifications")}>Notifications</button>}
+        {admin && <button className={`nav-item ${view==="setup"?"current":""}`} aria-current={view==="setup"?"page":undefined} onClick={()=>setView("setup")}>Setup</button>}
         <a className="nav-item" href="/api/v1/docs" target="_blank" rel="noreferrer">API reference</a>
         <div className="sidebar-account">
           <p className="muted">Signed in as</p><p className="account-email" title={email}>{email}</p>
           <button className="secondary" onClick={() => void authClient.signOut()}>Sign out</button>
         </div>
       </aside>
-      {view === "discover" ? <Discovery admin={admin} onRequests={()=>setView("requests")} /> : view === "requests" ? <Requests admin={admin} subject={subject} onManagePermissions={id=>{setPermissionSubject(id);setView("permissions");}} /> : view === "permissions" && admin ? <Permissions initialSubject={permissionSubject}/> : view === "automation" && admin ? <Automation onConnections={()=>setView("connections")} onRequests={()=>setView("requests")}/> : view === "acquisition" && admin ? <Acquisition/> : view === "notifications" && admin ? <Notifications/> : view === "connections" && admin ? <Connections onChanged={reload} /> : <main className="library">
+      {view === "setup" && admin ? <Setup onFinish={()=>setView("library")} onChanged={reload}/> : view === "discover" ? <Discovery admin={admin} onRequests={()=>setView("requests")} /> : view === "requests" ? <Requests admin={admin} subject={subject} onManagePermissions={id=>{setPermissionSubject(id);setView("permissions");}} /> : view === "permissions" && admin ? <Permissions initialSubject={permissionSubject}/> : view === "automation" && admin ? <Automation onConnections={()=>setView("connections")} onRequests={()=>setView("requests")}/> : view === "acquisition" && admin ? <Acquisition/> : view === "notifications" && admin ? <Notifications/> : view === "connections" && admin ? <Connections onChanged={reload} /> : <main className="library">
         <div className="heading-row">
           <div><h1>Library</h1><p className="muted">Observe your existing media stack. Cask does not modify connected libraries.</p></div>
           <button className="secondary" onClick={reload} disabled={loading}>{loading ? "Checking…" : "Check inventory"}</button>
@@ -159,6 +161,7 @@ function Library({ subject, email }: { subject: string; email: string }) {
 export default function Home() {
   const { data: session, isPending } = authClient.useSession();
   const [apiStatus, setApiStatus] = useState("Checking");
+  const [firstRun,setFirstRun]=useState(false);
   const [signUp, setSignUp] = useState(false);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
@@ -194,6 +197,7 @@ export default function Home() {
     try {
       const email = String(data.get("email"));
       const password = String(data.get("password"));
+      setFirstRun(initialSetup);
       const result = creating
         ? await authClient.signUp.email({ email, password, name: String(data.get("name")) }, initialSetup ? { headers: {"x-cask-setup-token": String(data.get("setupCode")).trim()} } : undefined)
         : await authClient.signIn.email({ email, password });
@@ -203,7 +207,7 @@ export default function Home() {
     } finally { setPending(false); }
   }
 
-  if (session) return <Library key={session.user.id} subject={session.user.id} email={session.user.email} />;
+  if (session) return <Library key={session.user.id} subject={session.user.id} email={session.user.email} firstRun={firstRun} />;
 
   return (
     <main className="login">

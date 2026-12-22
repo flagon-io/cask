@@ -215,3 +215,30 @@ func TestProviderRedirectAndFailedWrite(t *testing.T) {
 		t.Fatal("failed write changed memory")
 	}
 }
+
+func TestEnvironmentManagedTMDB(t *testing.T) {
+	s, err := Open("", DefaultTMDBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.SetEnvironmentToken("bad token"); err == nil {
+		t.Fatal("invalid deployment token accepted")
+	}
+	if err = s.SetEnvironmentToken("fixture-env-token"); err != nil {
+		t.Fatal(err)
+	}
+	settings := s.Settings()
+	if !settings.Configured || !settings.ManagedByEnvironment || s.token() != "fixture-env-token" {
+		t.Fatal("deployment credential not active")
+	}
+	if _, err = s.configure(context.Background(), "replacement"); err == nil {
+		t.Fatal("deployment credential editable")
+	}
+	if _, err = s.configure(context.Background(), ""); err == nil {
+		t.Fatal("deployment credential removable")
+	}
+	data, _ := json.Marshal(settings)
+	if strings.Contains(string(data), "fixture-env-token") {
+		t.Fatal("credential leaked")
+	}
+}

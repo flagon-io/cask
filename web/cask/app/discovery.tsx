@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { RequestMode } from "./permissions";
+import { TMDBHelp } from "./setup";
 import type { components } from "@/lib/generated/api";
 
 type Media = components["schemas"]["Media"];
@@ -38,6 +39,7 @@ function Availability({media}: {media:Media}) {
 const mediaKey=(media:Media)=>`${media.kind}:${media.tmdbId}`;
 export default function Discovery({ admin, onRequests }: { admin: boolean; onRequests: () => void }) {
   const [configured, setConfigured] = useState<boolean>();
+  const [managed,setManaged]=useState(false);
   const [settingsError, setSettingsError] = useState("");
   const [editing, setEditing] = useState(false);
   const [token, setToken] = useState("");
@@ -85,7 +87,7 @@ export default function Discovery({ admin, onRequests }: { admin: boolean; onReq
   useEffect(() => {
     let active = true;
     authenticatedApiClient().then(c => c.GET("/api/v1/discovery/settings",{cache:"no-store"}))
-      .then(({data}) => { if(active) {if(data) {setConfigured(data.configured);setPolicy(data.requestPolicy);} else setSettingsError("Could not load metadata settings.");} })
+      .then(({data}) => { if(active) {if(data) {setConfigured(data.configured);setManaged(data.managed_by_environment===true);setPolicy(data.requestPolicy);} else setSettingsError("Could not load metadata settings.");} })
       .catch(()=>{if(active)setSettingsError("Could not reach discovery.");});
     return ()=>{active=false;};
   },[]);
@@ -117,7 +119,7 @@ export default function Discovery({ admin, onRequests }: { admin: boolean; onReq
       const c=await authenticatedApiClient();
       const {data,error}=await c.PUT("/api/v1/discovery/settings",{body:{token:value}});
       if(!data){setSettingsError(error?.detail??"Could not save metadata settings.");return;}
-      setConfigured(data.configured);setPolicy(data.requestPolicy);setEditing(false);setToken("");setRevision(v=>v+1);
+      setConfigured(data.configured);setManaged(data.managed_by_environment===true);setPolicy(data.requestPolicy);setEditing(false);setToken("");setRevision(v=>v+1);
     } catch {setSettingsError("Could not reach discovery.");}
     finally {setSaving(false);}
   }
@@ -137,7 +139,7 @@ export default function Discovery({ admin, onRequests }: { admin: boolean; onReq
   }
 
   return <main className="library">
-    <div className="heading-row"><div><h1>Discover</h1><p className="muted">Find movies and series, then request them for your library.</p></div>{admin && configured && <button className="secondary" onClick={()=>setEditing(v=>!v)}>{editing?"Close settings":"Metadata settings"}</button>}</div>
+    <div className="heading-row"><div><h1>Discover</h1><p className="muted">Find movies and series, then request them for your library.</p></div>{admin && configured && !managed && <button className="secondary" onClick={()=>setEditing(v=>!v)}>{editing?"Close settings":"Metadata settings"}</button>}</div>
     {settingsError && <p className="notice error" role="alert">{settingsError}</p>}
     {configured===undefined && !settingsError && <p role="status">Checking metadata provider…</p>}
     {(configured===false || editing) && <section className="surface editor">
@@ -148,6 +150,7 @@ export default function Discovery({ admin, onRequests }: { admin: boolean; onReq
         <div className="actions"><button disabled={saving}>{saving?"Checking…":"Test and save"}</button>{configured && <button type="button" className="secondary" disabled={saving} onClick={()=>{if(window.confirm("Disconnect TMDB? Existing requests will be retained."))void save("");}}>Disconnect TMDB</button>}</div>
       </form> : <p className="muted">Ask your Cask administrator to configure TMDB.</p>}
     </section>}
+    {managed&&<p className="notice">TMDB credentials are managed by your deployment.</p>}
     {configured && <>
       <div className="surface discovery-toolbar">
         <div className="tabs" aria-label="Media type">{(["movie","series"] as const).map(k=><button key={k} className={kind===k?"selected":""} aria-pressed={kind===k} disabled={pending!==undefined} onClick={()=>{setKind(k);setProvider(0);setPage(1);setNotice("");}}>{k==="movie"?"Movies":"Series"}</button>)}</div>

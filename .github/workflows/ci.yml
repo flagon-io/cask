@@ -119,6 +119,22 @@ jobs:
       - name: Exercise the browser UI
         if: matrix.deployment == 'combined'
         run: npm run --prefix tools/browser smoke
+      - name: Exercise clean-install guided setup (manual and provisioned metadata)
+        if: matrix.deployment == 'combined'
+        run: |
+          docker compose down -v --remove-orphans
+          for mode in manual provisioned; do
+            export CASK_CONFIG_PATH="./setup-$mode"
+            export CASK_SMOKE_SETUP_TOKEN_FILE="$CASK_CONFIG_PATH/setup-token"
+            if [ "$mode" = provisioned ]; then
+              export CASK_TMDB_READ_TOKEN=fixture-tmdb-token
+            else
+              unset CASK_TMDB_READ_TOKEN
+            fi
+            docker compose up -d --no-build --wait --wait-timeout 120
+            node tools/browser/first-run.mjs
+            docker compose down -v --remove-orphans
+          done
       - name: Collect logs on failure
         if: failure()
         run: docker compose ps -a && docker compose logs --no-color
