@@ -186,6 +186,24 @@ try{
     assert.equal(await readFile(process.env.CASK_DOWNLOAD_DIR+"/fixture.S01E01.mkv","utf8"),"fixture");
   }
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"wanted fits mobile");
+  const filter=page.getByRole("searchbox",{name:"Filter monitored titles"});
+  await filter.fill("S01E02");
+  await page.getByText("1 of 2 monitors",{exact:true}).waitFor();
+  await future.waitFor();
+  await page.getByRole("combobox",{name:"Media type"}).selectOption("movie");
+  await page.getByText("No matching monitors").waitFor();
+  await page.getByRole("combobox",{name:"Media type"}).selectOption("series");
+  await page.getByRole("combobox",{name:"Monitor status"}).selectOption("upcoming");
+  await filter.fill("1x02 tomorrow");
+  await future.waitFor();
+  await page.getByText("1 of 2 monitors",{exact:true}).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"Wanted filters fit mobile");
+  if(process.env.CASK_BROWSER_SCREENSHOT) await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-wanted.png",fullPage:true});
+  await page.getByRole("button",{name:"Clear filters"}).click();
+  await page.getByText("2 monitors",{exact:true}).waitFor();
+  await page.locator("article.monitor-row").filter({hasText:"Pilot"}).waitFor();
+  assert.equal(await page.locator("article.monitor-row").count(),2);
+  console.log("PASS: episode code, combined media and status filters, reset and counts");
   console.log("PASS: standalone episode selection, pause/resume, scheduled future episode and aired episode transfer");
   console.log("PASS: automatic approval workflow, ranking preview and mobile movie settings");
   console.log("PASS: Torznab selection and Deluge submission, new owner, metadata provisioning, Deluge without Arr, mobile, skip and resume, standalone request approval");

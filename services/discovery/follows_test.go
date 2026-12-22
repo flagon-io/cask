@@ -66,7 +66,7 @@ func TestSeasonRefresh(t *testing.T) {
 		t.Fatal("outage must be visible")
 	}
 	refresh()
-	out := s.monitors(0, 50)
+	out := s.monitors(0, 50, monitorFilter{})
 	if out.Total != 1 || out.Items[0].Media.EpisodeNumber != 3 || out.Following[0].Problem != "" || out.Items[0].Fulfillment.NextSearchAt != "2099-01-01T00:00:00Z" {
 		t.Fatal(out)
 	}
@@ -75,7 +75,7 @@ func TestSeasonRefresh(t *testing.T) {
 		t.Fatal("lost pinned selection")
 	}
 	for _, a := range []string{"pause", "remove"} {
-		item := s.monitors(0, 50).Items[0]
+		item := s.monitors(0, 50, monitorFilter{}).Items[0]
 		if _, err := s.changeMonitor(item.ID, contract.MonitorWrite{Revision: item.Fulfillment.Revision, MonitorAction: contract.MonitorAction{Action: a}}); err != nil {
 			t.Fatal(err)
 		}

@@ -1,0 +1,84 @@
+package discovery
+
+import (
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+type monitorFilter struct{ kind, status, query string }
+
+func (f monitorFilter) valid() bool {
+	return (f.kind == "" || validKind(f.kind)) && slices.Contains([]string{"", "searching", "upcoming", "active", "submitted", "available", "attention", "paused"}, f.status) &&
+		utf8.ValidString(f.query) && utf8.RuneCountInString(f.query) <= 120 && !strings.ContainsAny(f.query, "\x00\r\n")
+}
+
+func monitorStatus(date, status, today string) string {
+	switch status {
+	case "monitoring":
+		if date == "" || date > today {
+			return "upcoming"
+		}
+		return "searching"
+	case "available", "imported":
+		return "available"
+	case "blocked", "needs_review", "import_failed":
+		return "attention"
+	case "cancelled":
+		return "paused"
+	case "submitted":
+		return "submitted"
+	default:
+		return "active"
+	}
+}
+
+var episodeCode = regexp.MustCompile(`^(?:s([0-9]{1,3})e([0-9]{1,4})|([0-9]{1,3})x([0-9]{1,4}))$`)
+
+func monitorTerms(raw string) []string {
+	return strings.FieldsFunc(strings.ToLower(raw), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+}
+
+type episodeNumber struct{ season, episode int }
+
+type monitorSearch struct {
+	words    []string
+	episodes []episodeNumber
+}
+
+// Parse only once per request, before acquiring the state lock.
+func parseMonitorSearch(raw string) monitorSearch {
+	var search monitorSearch
+	for _, term := range monitorTerms(raw) {
+		if code := episodeCode.FindStringSubmatch(term); code != nil {
+			season, _ := strconv.Atoi(code[1] + code[3])
+			episode, _ := strconv.Atoi(code[2] + code[4])
+			search.episodes = append(search.episodes, episodeNumber{season, episode})
+		} else {
+			search.words = append(search.words, term)
+		}
+	}
+	return search
+}
+
+// Episode codes match the canonical numbers, never a substring of a title.
+func (q monitorSearch) matches(m monitorRecord, quality string) bool {
+	for _, code := range q.episodes {
+		if m.Media.Kind != "series" || code.season != m.Media.SeasonNumber || code.episode != m.Media.EpisodeNumber {
+			return false
+		}
+	}
+	if len(q.words) == 0 {
+		return true
+	}
+	text := strings.Join(monitorTerms(m.Media.Title+" "+m.EpisodeName+" "+m.Media.Year+" "+quality), " ")
+	for _, term := range q.words {
+		if !strings.Contains(text, term) {
+			return false
+		}
+	}
+	return true
+}

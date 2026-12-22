@@ -55,8 +55,8 @@ export function SourceOptions({
             }
           />
           <small>
-            Use a service you trust. It receives this source’s full search URL,
-            including the API key if set. Other sources stay separate.
+            Use a trusted private service. FlareSolverr can log this source’s
+            search terms and API key. Protect its logs.
           </small>
         </label>
       )}
