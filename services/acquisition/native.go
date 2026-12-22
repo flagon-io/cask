@@ -69,8 +69,6 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 	return candidate{contract.MovieCandidate{ID: id, Title: title, Source: c.Name, SizeBytes: *r.SizeBytes, Seeders: *r.Seeders}, hash}, true
 }
 func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (contract.MovieOptions, map[string]string, uint64) {
-	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
-	defer cancel()
 	out := contract.MovieOptions{Items: []contract.MovieCandidate{}, Clients: []contract.MovieClient{}}
 	hashes := map[string]string{}
 	connections, generation := s.selectConnections(func(savedConnection) bool { return true })
@@ -87,7 +85,13 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 		}
 		out.Sources++
 		wg.Go(func() {
-			items, _, err := searcher.Search(ctx, c.driverConnection(), releaseQuery(q), 0, 50, 0)
+			ctx, cancel := context.WithTimeout(ctx, c.readTimeout())
+			defer cancel()
+			category := c.MovieCategory
+			if q.Episode > 0 {
+				category = c.SeriesCategory
+			}
+			items, _, err := searcher.Search(ctx, c.driverConnection(), releaseQuery(q), category, 50, 0)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {

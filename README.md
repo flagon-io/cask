@@ -218,6 +218,18 @@ The adapter list, supported protocols, authentication forms and search/observati
 
 Search exposes metadata and opaque observation IDs, not download URLs. Transfer observation does not pause, delete or add jobs. An administrator can submit a release in Requests or enable an automatic movie rule. The default root Compose file starts the gateway and all service modules automatically; split deployment also includes an independently runnable acquisition service.
 
+### Source routing and categories
+
+Direct access is the default. For an authorized Torznab or Newznab feed that needs a browser, select **Settings → Sources & clients → Edit → Connection method → FlareSolverr**. Enter the address of your existing [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) service, including any reverse proxy prefix. Both `http://flaresolverr:8191` and `http://flaresolverr:8191/v1` work on a shared Docker network with that service name. On Unraid use the address reachable from Cask. The source endpoint must also be reachable from FlareSolverr. Cask does not start a browser service by default.
+
+**The browser service receives the full source URL, search terms and any indexer API key.** Its logs may contain those values. Only use a trusted private instance, protect its logs and restrict its network access. Re-enter or clear the key when changing the route. Cask requests only the selected feed, discards cookies, and rejects results from a different URL. It cannot prevent the external browser from following redirects. Configure the final feed URL directly.
+
+1. Save the source and choose **Test connection** to read its categories. Verify the credentials with **Activity → Release search**.
+2. For Torznab, edit the source and expand **Movie and TV categories**. Pick the source’s own IDs or leave them blank for unrestricted searches. The settings apply to movie previews, monitored titles and the final release check. Activity searches retain their own category filter.
+3. Set routing and categories before creating monitors. Editing a source revises its connection identity. Review rules and monitors pinned to the old revision.
+
+The browser route accepts XML feeds only. A login page, invalid response, timeout or unreachable service reports an unavailable source. Cask never silently retries that source directly. Each acquisition process permits two simultaneous browser reads with up to 30 seconds of browser time each. Download clients and metadata requests remain independent.
+
 ### Download an approved movie
 
 1. Enable a Torznab source that returns magnets and a Deluge Web UI connected to its daemon. Leave movie delegation off.

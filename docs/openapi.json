@@ -142,6 +142,11 @@
             "readOnly": true,
             "type": "string"
           },
+          "flaresolverr_url": {
+            "description": "Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key.",
+            "maxLength": 2048,
+            "type": "string"
+          },
           "has_secret": {
             "type": "boolean"
           },
@@ -157,11 +162,25 @@
             "pattern": "^[a-z][a-z0-9_-]{0,63}$",
             "type": "string"
           },
+          "movie_category": {
+            "description": "Category ID sent on native movie searches. Zero leaves the search unfiltered.",
+            "format": "int64",
+            "maximum": 9999999,
+            "minimum": 0,
+            "type": "integer"
+          },
           "name": {
             "type": "string"
           },
           "revision": {
             "format": "int64",
+            "type": "integer"
+          },
+          "series_category": {
+            "description": "Category ID sent on native episode searches. Zero leaves the search unfiltered.",
+            "format": "int64",
+            "maximum": 9999999,
+            "minimum": 0,
             "type": "integer"
           },
           "url": {
@@ -198,6 +217,11 @@
             "description": "Explicitly remove a saved credential",
             "type": "boolean"
           },
+          "flaresolverr_url": {
+            "description": "Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key.",
+            "maxLength": 2048,
+            "type": "string"
+          },
           "is_enabled": {
             "type": "boolean"
           },
@@ -205,6 +229,13 @@
             "description": "Registered acquisition adapter ID; list available adapters to discover supported kinds",
             "pattern": "^[a-z][a-z0-9_-]{0,63}$",
             "type": "string"
+          },
+          "movie_category": {
+            "description": "Category ID sent on native movie searches. Zero leaves the search unfiltered.",
+            "format": "int64",
+            "maximum": 9999999,
+            "minimum": 0,
+            "type": "integer"
           },
           "name": {
             "maxLength": 100,
@@ -216,6 +247,13 @@
             "maxLength": 4096,
             "type": "string",
             "writeOnly": true
+          },
+          "series_category": {
+            "description": "Category ID sent on native episode searches. Zero leaves the search unfiltered.",
+            "format": "int64",
+            "maximum": 9999999,
+            "minimum": 0,
+            "type": "integer"
           },
           "url": {
             "maxLength": 2048,

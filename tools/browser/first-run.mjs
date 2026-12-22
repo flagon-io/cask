@@ -60,8 +60,31 @@ try{
   await page.getByLabel("Name",{exact:true}).fill("Movie source");
   await page.getByLabel("Endpoint URL").fill((process.env.CASK_FIXTURE_BASE??"http://arr-fixture:7878")+"/torznab/api");
   await page.getByLabel("API key",{exact:true}).fill("fixture-indexer-key");
+  const proxied=!!process.env.CASK_TMDB_READ_TOKEN;
+  assert.equal(await page.getByLabel("Connection method").inputValue(),"direct");
+  if(proxied){
+    await page.getByLabel("Connection method").selectOption("proxy");
+    await page.getByLabel("FlareSolverr URL",{exact:true}).fill((process.env.CASK_FIXTURE_BASE??"http://arr-fixture:7878")+"/browser");
+    await page.getByText("Movie and TV categories",{exact:true}).click();
+    await page.getByLabel("Movie category").fill("2000");
+    await page.getByLabel("TV category").fill("5000");
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"source options fit mobile");
+    if(process.env.CASK_BROWSER_SCREENSHOT)await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-source.png",fullPage:true});
+  }
   await page.getByRole("button",{name:"Save connection",exact:true}).click();
   await page.getByRole("heading",{name:"Movie source",exact:true}).waitFor();
+  if(proxied){
+    const card=page.locator("article",{has:page.getByRole("heading",{name:"Movie source",exact:true})});
+    await card.getByRole("button",{name:"Test connection",exact:true}).click();
+    await card.getByText(/Capabilities reached through FlareSolverr/).waitFor();
+    await card.getByRole("button",{name:"Edit",exact:true}).click();
+    assert.equal(await page.getByLabel("API key",{exact:true}).inputValue(),"");
+    assert.equal(await page.getByLabel("TV category").inputValue(),"5000");
+    await page.getByLabel("Connection method").selectOption("direct");
+    assert.ok(await page.getByLabel("API key",{exact:true}).evaluate(input=>input.required));
+    await page.getByRole("button",{name:"Cancel",exact:true}).click();
+    console.log("PASS: FlareSolverr setup, feed probe, category persistence and credential boundaries");
+  }
   await page.getByRole("button",{name:"Finish later",exact:true}).click();
   await page.getByRole("heading",{name:"Discover",exact:true}).waitFor();
   assert.ok(await page.getByRole("button",{name:"Activity",exact:true}).isVisible());

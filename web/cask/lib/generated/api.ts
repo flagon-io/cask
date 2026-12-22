@@ -705,15 +705,27 @@ export interface components {
              * @example https://example.com/api/v1/schemas/AcquisitionConnection.json
              */
             readonly $schema?: string;
+            /** @description Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key. */
+            flaresolverr_url?: string;
             has_secret: boolean;
             /** Format: uuid */
             id: string;
             is_enabled: boolean;
             /** @description Registered acquisition adapter ID; list available adapters to discover supported kinds */
             kind: string;
+            /**
+             * Format: int64
+             * @description Category ID sent on native movie searches. Zero leaves the search unfiltered.
+             */
+            movie_category?: number;
             name: string;
             /** Format: int64 */
             revision: number;
+            /**
+             * Format: int64
+             * @description Category ID sent on native episode searches. Zero leaves the search unfiltered.
+             */
+            series_category?: number;
             url: string;
             username?: string;
         };
@@ -726,12 +738,24 @@ export interface components {
             readonly $schema?: string;
             /** @description Explicitly remove a saved credential */
             clear_secret?: boolean;
+            /** @description Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key. */
+            flaresolverr_url?: string;
             is_enabled: boolean;
             /** @description Registered acquisition adapter ID; list available adapters to discover supported kinds */
             kind: string;
+            /**
+             * Format: int64
+             * @description Category ID sent on native movie searches. Zero leaves the search unfiltered.
+             */
+            movie_category?: number;
             name: string;
             /** @description API key or password; omit on edit to retain existing credentials */
             secret?: string;
+            /**
+             * Format: int64
+             * @description Category ID sent on native episode searches. Zero leaves the search unfiltered.
+             */
+            series_category?: number;
             url: string;
             username?: string;
         };

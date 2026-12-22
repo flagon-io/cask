@@ -12,7 +12,41 @@ const routes = {
     {id: 1, title: "Fixture Series", year: 2023, tvdbId: 200, monitored: true, statistics: {episodeFileCount: 12}},
   ],
 };
+function feed(url) {
+    if(url.searchParams.get("t")==="caps")return ('<caps><limits max="100"/><searching><search available="yes"/></searching><categories><category id="2000" name="Movies"/></categories></caps>');
+    if(url.searchParams.get("t")==="search"&&url.searchParams.get("q")==="Fixture Linux"){
+      return ('<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><torznab:response total="1" offset="0"/><item><title>Fixture Linux ISO</title><guid>https://fixture.invalid/private?key=fixture-indexer-key</guid><pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate><torznab:attr name="size" value="1000000"/><torznab:attr name="seeders" value="10"/></item></channel></rss>');
+    }
+    if(url.searchParams.get("q")==="Fixture Discovery Series S01E01"){
+      return (`<rss xmlns:torznab="urn:test"><channel><item><title>Fixture.Discovery.Series.S01E01.1080p.WEB</title><link>magnet:?xt=urn:btih:${episodeHash}</link><size>750000000</size><torznab:attr name="seeders" value="12"/><torznab:attr name="tmdbid" value="2000"/></item></channel></rss>`);
+    }
+    if(url.searchParams.get("q")==="Fixture Second Movie 2026"){
+      return (`<rss xmlns:torznab="urn:test"><channel><item><title>Fixture.Second.Movie.2026.1080p</title><link>magnet:?xt=urn:btih:${movieHash}&amp;tr=https://fixture.invalid/private</link><size>2147483648</size><torznab:attr name="seeders" value="14"/></item></channel></rss>`);
+    }
+    if(url.searchParams.get("q")==="Fixture Automatic Movie 2024"){
+      const item=(hash,tag,seeders,size,tmdb)=>`<item><title>Fixture.Automatic.Movie.2024.1080p.${tag}</title><link>magnet:?xt=urn:btih:${hash}</link><size>${size}</size><torznab:attr name="seeders" value="${seeders}"/><torznab:attr name="tmdbid" value="${tmdb}"/></item>`;
+      return (`<rss xmlns:torznab="urn:test"><channel>${item(movieHash,"Wrong",220,2000000000,999)}${item(movieHash,"Large",100,30000000000,1003)}${item(autoHash,"WEB",14,2147483648,1003)}</channel></rss>`);
+    }
+    return ("<rss><channel/></rss>");
+}
+
 createServer(async (req,res) => {
+  // Fixed fixture responses only. Never fetch a supplied URL.
+  if (req.url === "/browser/v1") {
+    try {
+      let raw="";
+      for await(const chunk of req){raw+=chunk;if(raw.length>16384)throw Error();}
+      const input=JSON.parse(raw);
+      const target=new URL(input.url);
+      const q=target.searchParams;
+      const category=q.get("q")?.includes("S01E01")?"5000":"2000";
+      if(req.method!=="POST"||input.cmd!=="request.get"||target.pathname!=="/torznab/api"||
+        q.get("apikey")!=="fixture-indexer-key"||q.get("t")==="search"&&q.get("cat")!==category)throw Error();
+      const response='<html><body><div id="webkit-xml-viewer-source-xml">'+feed(target)+'</div></body></html>';
+      res.setHeader("Content-Type","application/json");
+      return res.end(JSON.stringify({status:"ok",solution:{status:200,url:input.url,response}}));
+    }catch{res.writeHead(400);return res.end();}
+  }
   if (req.url === "/healthz") { res.writeHead(200); return res.end("ok"); }
   if (req.url.startsWith("/discord/api/webhooks/")) {
     const url=new URL(req.url,"http://fixture");
@@ -28,21 +62,7 @@ createServer(async (req,res) => {
   if (["/torznab/api","/newznab/api"].includes(url.pathname)) {
     if(req.method!=="GET"||url.searchParams.get("apikey")!=="fixture-indexer-key"){res.writeHead(403);return res.end();}
     res.setHeader("Content-Type","application/xml");
-    if(url.searchParams.get("t")==="caps")return res.end('<caps><limits max="100"/><searching><search available="yes"/></searching><categories><category id="2000" name="Movies"/></categories></caps>');
-    if(url.searchParams.get("t")==="search"&&url.searchParams.get("q")==="Fixture Linux"){
-      return res.end('<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><torznab:response total="1" offset="0"/><item><title>Fixture Linux ISO</title><guid>https://fixture.invalid/private?key=fixture-indexer-key</guid><pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate><torznab:attr name="size" value="1000000"/><torznab:attr name="seeders" value="10"/></item></channel></rss>');
-    }
-    if(url.searchParams.get("q")==="Fixture Discovery Series S01E01"){
-      return res.end(`<rss xmlns:torznab="urn:test"><channel><item><title>Fixture.Discovery.Series.S01E01.1080p.WEB</title><link>magnet:?xt=urn:btih:${episodeHash}</link><size>750000000</size><torznab:attr name="seeders" value="12"/><torznab:attr name="tmdbid" value="2000"/></item></channel></rss>`);
-    }
-    if(url.searchParams.get("q")==="Fixture Second Movie 2026"){
-      return res.end(`<rss xmlns:torznab="urn:test"><channel><item><title>Fixture.Second.Movie.2026.1080p</title><link>magnet:?xt=urn:btih:${movieHash}&amp;tr=https://fixture.invalid/private</link><size>2147483648</size><torznab:attr name="seeders" value="14"/></item></channel></rss>`);
-    }
-    if(url.searchParams.get("q")==="Fixture Automatic Movie 2024"){
-      const item=(hash,tag,seeders,size,tmdb)=>`<item><title>Fixture.Automatic.Movie.2024.1080p.${tag}</title><link>magnet:?xt=urn:btih:${hash}</link><size>${size}</size><torznab:attr name="seeders" value="${seeders}"/><torznab:attr name="tmdbid" value="${tmdb}"/></item>`;
-      return res.end(`<rss xmlns:torznab="urn:test"><channel>${item(movieHash,"Wrong",220,2000000000,999)}${item(movieHash,"Large",100,30000000000,1003)}${item(autoHash,"WEB",14,2147483648,1003)}</channel></rss>`);
-    }
-    return res.end("<rss><channel/></rss>");
+    return res.end(feed(url));
   }
   if(url.pathname==="/qbittorrent/api/v2/torrents/info"){
     if(req.method!=="GET"||req.headers.authorization!=="Bearer qbt_1234567890123456789012345678"){res.writeHead(403);return res.end();}

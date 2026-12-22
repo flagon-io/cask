@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { authenticatedApiClient } from "@/lib/api-client";
+import { SourceOptions } from "./source-options";
 import { uuidV7 } from "@/lib/uuid";
 import type { components } from "@/lib/generated/api";
 
@@ -29,15 +30,15 @@ function SourceStatus({sources}: {sources:S["AcquisitionSourceStatus"][]}) {
     <div className="connection-grid acquisition-status">{sources.map(s=><article className="surface" key={s.connection_id}><div className="heading-row"><strong>{s.name}</strong><span className={`pill ${s.status==="connected"?"good":"warn"}`}>{s.status==="connected"?"Connected":"Unavailable"}</span></div><small>{s.message ?? `${s.count} results${s.is_truncated?" · More available":""}`}</small></article>)}</div>
   </details>;
 }
-function Editor({existing,adapters,onSaved,onCancel}: {existing?:Connection;adapters:Adapter[];onSaved:(connection:Connection)=>void;onCancel:()=>void}) {
+function Editor({existing,adapters,onSaved,onCancel,categories}: {categories:S["AcquisitionCategory"][];existing?:Connection;adapters:Adapter[];onSaved:(connection:Connection)=>void;onCancel:()=>void}) {
   const initialAdapter=adapters.find(a=>a.id===existing?.kind)??adapters[0];
-  const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true});
+  const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username,flaresolverr_url:existing.flaresolverr_url,movie_category:existing.movie_category,series_category:existing.series_category}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true});
   const adapter=adapters.find(a=>a.id===body.kind)??initialAdapter;
   const [mode,setMode]=useState(()=>authenticationMode(initialAdapter,existing));
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [id]=useState(()=>existing?.id??uuidV7());
-  const credentialsChanged=!!existing&&(existing.url!==body.url||existing.kind!==body.kind||(existing.username??"")!==(body.username??"")||mode!==authenticationMode(initialAdapter,existing));
+  const credentialsChanged=!!existing&&(existing.url!==body.url||existing.flaresolverr_url!==body.flaresolverr_url||existing.kind!==body.kind||(existing.username??"")!==(body.username??"")||mode!==authenticationMode(initialAdapter,existing));
   const retain=!!existing?.has_secret&&!credentialsChanged&&mode!=="none";
   function changeMode(next:string) {
     setMode(next);
@@ -48,7 +49,7 @@ function Editor({existing,adapters,onSaved,onCancel}: {existing?:Connection;adap
     if(!next)return;
     const nextMode=authenticationMode(next);
     setMode(nextMode);
-    setBody({...body,kind,secret:"",username:"",clear_secret:nextMode==="none"&&!!existing});
+    setBody({...body,kind,flaresolverr_url:undefined,movie_category:undefined,series_category:undefined,secret:"",username:"",clear_secret:nextMode==="none"&&!!existing});
   }
   async function save() {
     setBusy(true);setError("");
@@ -67,14 +68,16 @@ function Editor({existing,adapters,onSaved,onCancel}: {existing?:Connection;adap
       {mode==="username_password"&&<label className="span-two">Username<input value={body.username??""} required maxLength={256} autoComplete="off" onChange={e=>setBody({...body,username:e.target.value})}/></label>}
       {mode!=="none"&&<label className="span-two">{mode==="api_key"?"API key":"Password"}<input type="password" autoComplete="new-password" value={body.secret??""} required={!retain} maxLength={4096} placeholder={retain?"Stored · leave blank to retain":""} onChange={e=>setBody({...body,secret:e.target.value})}/></label>}
       {mode==="none"&&existing?.has_secret&&<p className="notice span-two">Saving will remove the stored credential.</p>}
-      <label className="check-label span-two"><input type="checkbox" checked={body.is_enabled} onChange={e=>setBody({...body,is_enabled:e.target.checked})}/> {adapter.capabilities.includes("submit_magnet")?"Enable queue monitoring and manual movie submissions":"Include in searches or transfer observation"}</label>
+      <SourceOptions adapter={adapter} config={body} update={setBody}
+        categories={existing?.url===body.url&&!credentialsChanged?categories:[]}/>
+      <label className="check-label span-two"><input type="checkbox" checked={body.is_enabled} onChange={e=>setBody({...body,is_enabled:e.target.checked})}/> {adapter.capabilities.includes("submit_magnet")?"Enable queue monitoring and download submissions":"Include in searches or transfer observation"}</label>
     </div>
-    {credentialsChanged&&mode!=="none"&&<p className="notice">Changing an endpoint or authentication identity requires a replacement credential.</p>}
+    {credentialsChanged&&mode!=="none"&&<p className="notice">Re-enter the credential after changing the endpoint, connection method or account.</p>}
     {error&&<p className="notice error" role="alert">{error}</p>}
     <div className="actions"><button disabled={busy}>{busy?"Saving…":"Save connection"}</button><button className="secondary" type="button" disabled={busy} onClick={onCancel}>Cancel</button></div>
   </form></section>;
 }
-function ConnectionCard({connection,adapter,onEdit,onRemove}: {connection:Connection;adapter?:Adapter;onEdit:()=>void;onRemove:()=>void}) {
+function ConnectionCard({connection,adapter,onEdit,onRemove}: {connection:Connection;adapter?:Adapter;onEdit:(categories:S["AcquisitionCategory"][])=>void;onRemove:()=>void}) {
   const [probe,setProbe]=useState<Probe>();const [busy,setBusy]=useState(false);const [error,setError]=useState("");
   async function test() {
     setBusy(true);setError("");setProbe(undefined);
@@ -82,9 +85,10 @@ function ConnectionCard({connection,adapter,onEdit,onRemove}: {connection:Connec
     catch{setError("Could not reach acquisition.");}finally{setBusy(false);}
   }
   return <article className="surface acquisition-card"><div className="heading-row"><h3>{connection.name}</h3><span className={`pill ${connection.is_enabled?"good":""}`}>{connection.is_enabled?"Enabled":"Disabled"}</span></div><p className="muted">{adapter?.name??connection.kind} · {connection.has_secret?"Credential stored":"No credential"}</p><p className="connection-url">{connection.url}</p>
+    {(connection.flaresolverr_url||connection.movie_category||connection.series_category)?<p className="muted">{[connection.flaresolverr_url?"Via FlareSolverr":"Direct",connection.movie_category&&`Movies #${connection.movie_category}`,connection.series_category&&`TV #${connection.series_category}`].filter(Boolean).join(" · ")}</p>:null}
     {probe&&<><p className={`notice ${probe.reachable?"success":"error"}`} role="status">{probe.message}</p>{probe.capabilities&&<details><summary>Capabilities and categories</summary><p>{[probe.capabilities.search?"Search":"",probe.capabilities.movie_search?"Movies":"",probe.capabilities.tv_search?"TV":""].filter(Boolean).join(" · ") || "No advertised search types"}</p><ul>{probe.capabilities.categories?.map(v=><li key={v.id}>{v.id} · {v.name}</li>)}</ul></details>}{probe.observed_transfers!==undefined&&<p>{probe.observed_transfers} observed transfers</p>}</>}
     {error&&<p role="alert" className="notice error">{error}</p>}
-    <div className="actions"><button className="secondary" disabled={busy} onClick={()=>void test()}>{busy?"Testing…":"Test connection"}</button><button className="secondary" onClick={onEdit}>Edit</button><button className="secondary" onClick={onRemove}>Remove</button></div>
+    <div className="actions"><button className="secondary" disabled={busy} onClick={()=>void test()}>{busy?"Testing…":"Test connection"}</button><button className="secondary" onClick={()=>onEdit(probe?.capabilities?.categories??[])}>Edit</button><button className="secondary" onClick={onRemove}>Remove</button></div>
   </article>;
 }
 function ReleaseSearch({connections,adapters}:{connections:Connection[];adapters:Adapter[]}) {
@@ -108,6 +112,7 @@ export default function Acquisition({embedded=false,mode="settings",onSettings}:
   const [tab,setTab]=useState<"connections"|"search"|"transfers">(mode==="activity"?"transfers":"connections");const [connections,setConnections]=useState<Connection[]>();const [adapters,setAdapters]=useState<Adapter[]>([]);const [error,setError]=useState("");const [revision,setRevision]=useState(0);const [editing,setEditing]=useState<Connection|"new-client"|"new-source">();
   useEffect(()=>{const controller=new AbortController();void(async()=>{try{const c=await authenticatedApiClient();const [connectionsResult,adapterResult]=await Promise.all([c.GET("/api/v1/acquisition/connections",{cache:"no-store",signal:controller.signal}),c.GET("/api/v1/acquisition/adapters",{cache:"no-store",signal:controller.signal})]);if(controller.signal.aborted)return;if(connectionsResult.data&&adapterResult.data){setConnections(connectionsResult.data.items??[]);setAdapters(adapterResult.data.items??[]);}else setError(connectionsResult.error?.detail??adapterResult.error?.detail??"Could not load acquisition adapters and connections.");}catch{if(!controller.signal.aborted)setError("Could not reach acquisition.");}})();return()=>controller.abort();},[revision]);
   async function remove(cn:Connection){if(!window.confirm(`Remove Cask's connection to ${cn.name}? The upstream client and its data will not change.`))return;setError("");try{const c=await authenticatedApiClient();const {error,response}=await c.DELETE("/api/v1/acquisition/connections/{id}",{params:{path:{id:cn.id},header:{"If-Match":`"rev-${cn.revision}"`}}});if(response.ok)setRevision(v=>v+1);else setError(error?.detail??"Could not remove connection.");}catch{setError("Could not reach acquisition.");}}
+  const [categories,setCategories]=useState<S["AcquisitionCategory"][]>([]);
   const Root=embedded?"section":"main";
   const availableAdapters=editing==="new-client"?adapters.filter(a=>a.capabilities.includes("observe_transfers")):editing==="new-source"?adapters.filter(a=>a.capabilities.includes("search")):adapters;
   const tabs=mode==="activity"?(["transfers","search"] as const):(["connections"] as const);
@@ -117,7 +122,7 @@ export default function Acquisition({embedded=false,mode="settings",onSettings}:
     </div>
     {mode==="activity"&&<div className="tabs acquisition-tabs">{tabs.map(t=><button key={t} className={tab===t?"selected":""} aria-pressed={tab===t} onClick={()=>{setTab(t);setEditing(undefined);}}>{{connections:"Sources & clients",search:"Release search",transfers:"Transfers"}[t]}</button>)}</div>}
     {error&&<p role="alert" className="notice error">{error} <button className="secondary" onClick={()=>{setError("");setRevision(v=>v+1);}}>Reload</button></p>}
-    {mode==="settings"&&<>{editing&&availableAdapters.length>0&&<Editor adapters={availableAdapters} key={typeof editing==="string"?editing:editing.id} existing={typeof editing==="string"?undefined:editing} onCancel={()=>setEditing(undefined)} onSaved={()=>{setEditing(undefined);setRevision(v=>v+1);}}/>}{!connections&&!error&&<p role="status">Loading connections…</p>}{connections?.length?<div className="connection-grid">{connections.map(c=><ConnectionCard key={c.id+":"+c.revision} connection={c} adapter={adapters.find(a=>a.id===c.kind)} onEdit={()=>setEditing(c)} onRemove={()=>void remove(c)}/>)}</div>:connections&&<div className="surface empty">No sources or download clients configured.</div>}</>}
+    {mode==="settings"&&<>{editing&&availableAdapters.length>0&&<Editor categories={categories} adapters={availableAdapters} key={typeof editing==="string"?editing:editing.id} existing={typeof editing==="string"?undefined:editing} onCancel={()=>setEditing(undefined)} onSaved={()=>{setEditing(undefined);setRevision(v=>v+1);}}/>}{!connections&&!error&&<p role="status">Loading connections…</p>}{connections?.length?<div className="connection-grid">{connections.map(c=><ConnectionCard key={c.id+":"+c.revision} connection={c} adapter={adapters.find(a=>a.id===c.kind)} onEdit={(values)=>{setCategories(values);setEditing(c);}} onRemove={()=>void remove(c)}/>)}</div>:connections&&<div className="surface empty">No sources or download clients configured.</div>}</>}
     {mode==="activity"&&tab==="search"&&<ReleaseSearch connections={connections??[]} adapters={adapters}/>}
     {mode==="activity"&&tab==="transfers"&&<Transfers/>}
   </Root>;
