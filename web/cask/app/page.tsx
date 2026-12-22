@@ -218,7 +218,7 @@ export default function Home() {
           {isPending || (!setup && !setupError) ? <p role="status">Checking setup…</p> : setupError ? <><p role="alert">Unable to check the setup status.</p><button onClick={() => setSetupRevision(v => v+1)}>Retry</button></> : (
             <form onSubmit={submit}>
               <h2>{initialSetup ? "Set up Cask" : signUp ? "Create an account" : "Sign in"}</h2>
-              {initialSetup && <div className="setup-help"><p>Create your owner account. Retrieve the one-time setup code from your server’s Cask container console:</p><code>cat /config/setup-token</code></div>}
+              {initialSetup && <div className="setup-help"><p>Create your owner account. Retrieve the one-time setup code from your host terminal (including Windows Git Bash):</p><code>docker exec cask sh -c &quot;cat /config/setup-token&quot;</code><p>Inside the Unraid container console, run <code>cat /config/setup-token</code> instead.</p></div>}
               {creating && <label>Name<input name="name" autoComplete="name" required /></label>}
               <label>Email<input name="email" type="email" autoComplete="email" required /></label>
               <label>Password<input name="password" type="password" autoComplete={creating ? "new-password" : "current-password"} required minLength={8} /></label>
