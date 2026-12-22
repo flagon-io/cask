@@ -197,3 +197,19 @@ select:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 .fulfillment-state {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-top:.45rem;}
 .fulfillment-state small {overflow-wrap:anywhere;}
 @media(max-width:800px){.automation-grid{grid-template-columns:1fr;}}
+
+.acquisition-tabs {margin:16px 0 24px;flex-wrap:wrap;}
+.acquisition-card,.acquisition-status article {padding:16px;min-width:0;overflow-wrap:anywhere;}
+.acquisition-card .heading-row,.acquisition-status .heading-row {margin-bottom:10px;align-items:flex-start;}
+.acquisition-status {margin:16px 0;}
+.acquisition-status .pill {white-space:nowrap;}
+.acquisition-summary {padding:16px;}
+.acquisition-card details ul {max-height:220px;overflow:auto;padding-left:20px;}
+.acquisition-card details summary {cursor:pointer;}
+progress {width:100%;min-width:70px;accent-color:var(--accent);height:8px;}
+.streaming-filters {display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;padding:14px;margin:-14px 0 24px;}
+.streaming-filters form {display:flex;align-items:flex-end;gap:8px;}
+.streaming-filters form label {width:90px;}
+.streaming-filters label {margin:0;min-width:0;}
+.streaming-filters > label {flex:1;min-width:180px;}
+.streaming-filters small {flex-basis:100%;}

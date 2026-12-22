@@ -1,0 +1,117 @@
+package acquisition
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+
+	"github.com/flagon-io/cask/pkg/auth"
+	"github.com/flagon-io/cask/pkg/ident"
+	"github.com/flagon-io/cask/services/acquisition/contract"
+)
+
+func respond(w http.ResponseWriter, value any, err error) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	if err != nil {
+		var e serviceError
+		if !errors.As(err, &e) {
+			e = serviceError{503, "Acquisition unavailable"}
+		}
+		w.WriteHeader(e.status)
+		value = map[string]string{"message": e.message}
+	}
+	_ = json.NewEncoder(w).Encode(value)
+}
+func decode(w http.ResponseWriter, r *http.Request, out any) error {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384))
+	d.DisallowUnknownFields()
+	if d.Decode(out) != nil || d.Decode(new(any)) != io.EOF {
+		return fail(400, "Invalid acquisition request")
+	}
+	return nil
+}
+func queryInt(r *http.Request, key string, fallback, minValue, maxValue int) (int, error) {
+	v := r.URL.Query().Get(key)
+	if v == "" {
+		return fallback, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < minValue || n > maxValue {
+		return 0, fail(400, "Invalid query parameter")
+	}
+	return n, nil
+}
+func (s *Service) Handler(token string) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		respond(w, map[string]string{"service": "acquisition", "status": "ok"}, nil)
+	})
+	register := func(pattern string, h http.HandlerFunc) {
+		mux.Handle(pattern, auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("X-Cask-Admin") != "true" {
+				respond(w, nil, fail(403, "Administrator access required"))
+				return
+			}
+			if id := r.PathValue("id"); id != "" && !ident.ValidV7(id) {
+				respond(w, nil, fail(400, "Invalid connection ID"))
+				return
+			}
+			h(w, r)
+		})))
+	}
+	register("GET /v1/connections", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Connections(), nil) })
+	register("GET /v1/connections/{id}", func(w http.ResponseWriter, r *http.Request) {
+		c, ok := s.connection(r.PathValue("id"))
+		if !ok {
+			respond(w, nil, fail(404, "Connection not found"))
+			return
+		}
+		respond(w, c.AcquisitionConnection, nil)
+	})
+	register("PUT /v1/connections/{id}", func(w http.ResponseWriter, r *http.Request) {
+		var in contract.AcquisitionConnectionWrite
+		if err := decode(w, r, &in); err != nil {
+			respond(w, nil, err)
+			return
+		}
+		v, err := s.Put(r.PathValue("id"), in)
+		respond(w, v, err)
+	})
+	register("DELETE /v1/connections/{id}", func(w http.ResponseWriter, r *http.Request) {
+		revision, err := queryInt(r, "revision", 0, 1, 2147483647)
+		if err != nil || revision == 0 {
+			respond(w, nil, fail(400, "Required connection revision"))
+			return
+		}
+		err = s.Delete(r.PathValue("id"), revision)
+		respond(w, contract.AcquisitionAck{Accepted: err == nil}, err)
+	})
+	register("GET /v1/connections/{id}/probe", func(w http.ResponseWriter, r *http.Request) {
+		v, err := s.Probe(r.Context(), r.PathValue("id"))
+		respond(w, v, err)
+	})
+	register("GET /v1/releases", func(w http.ResponseWriter, r *http.Request) {
+		limit, err := queryInt(r, "limit", 25, 1, 50)
+		if err != nil {
+			respond(w, nil, err)
+			return
+		}
+		offset, err := queryInt(r, "offset", 0, 0, 5000)
+		if err != nil {
+			respond(w, nil, err)
+			return
+		}
+		category, err := queryInt(r, "category", 0, 0, 9999999)
+		if err != nil {
+			respond(w, nil, err)
+			return
+		}
+		v, err := s.Search(r.Context(), r.URL.Query().Get("query"), r.URL.Query().Get("source_id"), category, limit, offset)
+		respond(w, v, err)
+	})
+	register("GET /v1/transfers", func(w http.ResponseWriter, r *http.Request) { v, err := s.Queue(r.Context()); respond(w, v, err) })
+	return mux
+}

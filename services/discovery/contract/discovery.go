@@ -62,3 +62,14 @@ type RequestPolicy struct {
 	AdminAutoApprove bool           `json:"adminAutoApprove"`
 	Grants           []RequestGrant `json:"grants" maxItems:"100"`
 }
+
+// WatchProvider describes a regional streaming catalog, not a playback source.
+type WatchProvider struct {
+	ID      int    `json:"id"`
+	Name    string `json:"name"`
+	LogoURL string `json:"logo_url,omitempty"`
+}
+type WatchProviders struct {
+	Region string          `json:"region"`
+	Items  []WatchProvider `json:"items"`
+}

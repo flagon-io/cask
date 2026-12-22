@@ -1,0 +1,233 @@
+package acquisition
+
+import (
+	"bytes"
+	"context"
+	"encoding/xml"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/flagon-io/cask/services/acquisition/contract"
+)
+
+type xmlCategory struct {
+	ID       string        `xml:"id,attr"`
+	Name     string        `xml:"name,attr"`
+	Children []xmlCategory `xml:"subcat"`
+}
+type xmlCapability struct {
+	Available string `xml:"available,attr"`
+}
+type xmlCaps struct {
+	XMLName xml.Name `xml:"caps"`
+	Limits  struct {
+		Max string `xml:"max,attr"`
+	} `xml:"limits"`
+	Searching struct {
+		Search xmlCapability `xml:"search"`
+		Movie  xmlCapability `xml:"movie-search"`
+		TV     xmlCapability `xml:"tv-search"`
+	} `xml:"searching"`
+	Categories []xmlCategory `xml:"categories>category"`
+}
+
+func indexerURL(c savedConnection, params url.Values) *url.URL {
+	u := endpoint(c)
+	if c.Secret != "" {
+		params.Set("apikey", c.Secret)
+	}
+	u.RawQuery = params.Encode()
+	return u
+}
+func (s *Service) indexerGET(ctx context.Context, c savedConnection, params url.Values) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, indexerURL(c, params).String(), nil)
+	if err != nil {
+		return nil, errUpstream
+	}
+	req.Header.Set("Accept", "application/xml, text/xml, application/rss+xml")
+	b, _, err := s.read(req)
+	return b, err
+}
+
+// Strict decoding and bounded response sizes keep malformed RSS from being
+// mistaken for a successful empty search. External entities are not resolved.
+func parseXML(data []byte, out any) error {
+	decoder := xml.NewDecoder(bytes.NewReader(data))
+	if err := decoder.Decode(out); err != nil {
+		return errUpstream
+	}
+	for {
+		t, err := decoder.Token()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return errUpstream
+		}
+		if _, ok := t.(xml.Comment); ok {
+			continue
+		}
+		if text, ok := t.(xml.CharData); !ok || strings.TrimSpace(string(text)) != "" {
+			return errUpstream
+		}
+	}
+}
+func (s *Service) capabilities(ctx context.Context, c savedConnection) (contract.AcquisitionCapabilities, error) {
+	b, err := s.indexerGET(ctx, c, url.Values{"t": {"caps"}, "o": {"xml"}})
+	if err != nil {
+		return contract.AcquisitionCapabilities{}, err
+	}
+	var caps xmlCaps
+	if parseXML(b, &caps) != nil {
+		return contract.AcquisitionCapabilities{}, errors.New("Indexer did not return valid capabilities")
+	}
+	out := contract.AcquisitionCapabilities{Search: caps.Searching.Search.Available == "yes", MovieSearch: caps.Searching.Movie.Available == "yes", TVSearch: caps.Searching.TV.Available == "yes", Categories: []contract.AcquisitionCategory{}}
+	if n, err := strconv.Atoi(caps.Limits.Max); err == nil && n > 0 {
+		out.MaxResults = min(n, 10000)
+	}
+	seen := map[int]bool{}
+	appendCategory := func(cat xmlCategory) {
+		id, err := strconv.Atoi(cat.ID)
+		name := cleanTitle(c, cat.Name)
+		if err == nil && id > 0 && id <= 9999999 && name != "" && !seen[id] && len(out.Categories) < 500 {
+			out.Categories = append(out.Categories, contract.AcquisitionCategory{ID: id, Name: name})
+			seen[id] = true
+		}
+	}
+	for _, cat := range caps.Categories {
+		appendCategory(cat)
+		for _, child := range cat.Children {
+			appendCategory(child)
+		}
+	}
+	return out, nil
+}
+
+type xmlAttr struct {
+	Name  string `xml:"name,attr"`
+	Value string `xml:"value,attr"`
+}
+type xmlRelease struct {
+	Title     string `xml:"title"`
+	GUID      string `xml:"guid"`
+	Published string `xml:"pubDate"`
+	Size      string `xml:"size"`
+	Enclosure struct {
+		Length string `xml:"length,attr"`
+	} `xml:"enclosure"`
+	Attrs      []xmlAttr `xml:"attr"`
+	Categories []string  `xml:"category"`
+}
+type xmlRSS struct {
+	XMLName xml.Name `xml:"rss"`
+	Channel *struct {
+		Items    []xmlRelease `xml:"item"`
+		Response *struct {
+			Total  string `xml:"total,attr"`
+			Offset string `xml:"offset,attr"`
+		} `xml:"response"`
+	} `xml:"channel"`
+}
+
+func number(v string) *int64 {
+	n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+	if err != nil || n < 0 {
+		return nil
+	}
+	return &n
+}
+func positiveSize(v string) *int64 {
+	n := number(v)
+	if n == nil || *n == 0 {
+		return nil
+	}
+	return n
+}
+func publishTime(v string) string {
+	for _, layout := range []string{time.RFC1123Z, time.RFC1123, time.RFC822Z, time.RFC3339Nano, "Mon, 2 Jan 2006 15:04:05 -0700"} {
+		if t, err := time.Parse(layout, strings.TrimSpace(v)); err == nil {
+			return t.UTC().Format(time.RFC3339)
+		}
+	}
+	return ""
+}
+func (s *Service) search(ctx context.Context, c savedConnection, q string, category, limit, offset int) ([]contract.AcquisitionRelease, bool, error) {
+	params := url.Values{"t": {"search"}, "o": {"xml"}, "q": {q}, "limit": {strconv.Itoa(limit)}, "offset": {strconv.Itoa(offset)}}
+	if category > 0 {
+		params.Set("cat", strconv.Itoa(category))
+	}
+	b, err := s.indexerGET(ctx, c, params)
+	if err != nil {
+		return nil, false, err
+	}
+	var rss xmlRSS
+	if parseXML(b, &rss) != nil || rss.Channel == nil {
+		return nil, false, errors.New("Indexer rejected search or returned invalid RSS; check credentials and capabilities")
+	}
+	items := make([]contract.AcquisitionRelease, 0, min(limit, len(rss.Channel.Items)))
+	seen := map[string]bool{}
+	for _, r := range rss.Channel.Items {
+		title := cleanTitle(c, r.Title)
+		if title == "" {
+			continue
+		}
+		var size *int64
+		var seeders *int
+		categories := []int{}
+		cats := map[int]bool{}
+		addCategory := func(v string) {
+			n, err := strconv.Atoi(v)
+			if err == nil && n > 0 && n <= 9999999 && !cats[n] && len(categories) < 32 {
+				cats[n] = true
+				categories = append(categories, n)
+			}
+		}
+		size = positiveSize(r.Size)
+		if size == nil {
+			size = positiveSize(r.Enclosure.Length)
+		}
+		for _, a := range r.Attrs {
+			switch strings.ToLower(a.Name) {
+			case "size":
+				if v := positiveSize(a.Value); v != nil {
+					size = v
+				}
+			case "seeders":
+				if v := number(a.Value); v != nil && *v <= 2147483647 && c.Kind == "torznab" {
+					n := int(*v)
+					seeders = &n
+				}
+			case "category":
+				addCategory(a.Value)
+			}
+		}
+		for _, v := range r.Categories {
+			addCategory(v)
+		}
+		identity := r.GUID
+		if identity == "" {
+			identity = r.Title + "\x00" + r.Published + "\x00" + r.Enclosure.Length
+		}
+		id := opaqueID(c.ID, identity)
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		items = append(items, contract.AcquisitionRelease{ID: id, ConnectionID: c.ID, SourceName: c.Name, Protocol: protocol(c), Title: title, SizeBytes: size, Seeders: seeders, PublishedAt: publishTime(r.Published), Categories: categories})
+		if len(items) == limit {
+			break
+		}
+	}
+	truncated := len(rss.Channel.Items) >= limit
+	if rss.Channel.Response != nil {
+		if n := number(rss.Channel.Response.Total); n != nil {
+			truncated = len(rss.Channel.Items) > limit || *n > int64(offset+len(rss.Channel.Items))
+		}
+	}
+	return items, truncated, nil
+}

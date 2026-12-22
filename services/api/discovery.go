@@ -16,6 +16,13 @@ type DiscoverySearchInput struct {
 	Kind          string `query:"kind" enum:"movie,series" default:"movie"`
 	Query         string `query:"query" maxLength:"200"`
 	Page          int    `query:"page" minimum:"1" maximum:"500" default:"1"`
+	Region        string `query:"region" maxLength:"2"`
+	Provider      int    `query:"provider_id" minimum:"0" maximum:"2147483647" default:"0" doc:"Filter subscription streaming catalog; cannot combine with title search"`
+}
+type WatchProvidersInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Kind          string `query:"kind" enum:"movie,series" default:"movie"`
+	Region        string `query:"region" pattern:"^[A-Z]{2}$" default:"US"`
 }
 type DiscoverySettingsInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
@@ -80,12 +87,19 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 	huma.Register(hapi, op("update-discovery-settings", "PUT", "/api/v1/discovery/settings", "Test and save or clear the TMDB access token", "Discovery"), func(ctx context.Context, i *DiscoverySettingsInput) (*connectionOutput[contract.Settings], error) {
 		return discoveryCall[contract.Settings](ctx, cfg, verifier, client, base.JoinPath("v1", "settings"), "PUT", i.Authorization, i.Body, true)
 	})
+	huma.Register(hapi, op("list-watch-providers", "GET", "/api/v1/discovery/watch-providers", "List streaming providers in a selected region", "Discovery"), func(ctx context.Context, i *WatchProvidersInput) (*connectionOutput[contract.WatchProviders], error) {
+		target := base.JoinPath("v1", "watch-providers")
+		target.RawQuery = url.Values{"kind": {i.Kind}, "region": {i.Region}}.Encode()
+		return discoveryCall[contract.WatchProviders](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, false)
+	})
 	huma.Register(hapi, op("search-discovery", "GET", "/api/v1/discovery/search", "Search or browse popular movies and series", "Discovery"), func(ctx context.Context, i *DiscoverySearchInput) (*connectionOutput[contract.SearchResult], error) {
 		target := base.JoinPath("v1", "search")
 		q := target.Query()
 		q.Set("kind", i.Kind)
 		q.Set("query", i.Query)
 		q.Set("page", strconv.Itoa(i.Page))
+		q.Set("region", i.Region)
+		q.Set("provider_id", strconv.Itoa(i.Provider))
 		target.RawQuery = q.Encode()
 		return discoveryCall[contract.SearchResult](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, false)
 	})

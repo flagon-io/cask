@@ -1,0 +1,216 @@
+package acquisition
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/flagon-io/cask/pkg/ident"
+	"github.com/flagon-io/cask/services/acquisition/contract"
+)
+
+func put(t *testing.T, s *Service, kind, endpoint, username, secret string) contract.AcquisitionConnection {
+	t.Helper()
+	id, err := ident.NewV7()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Name: kind, Kind: kind, URL: endpoint, Enabled: true, Username: username, Secret: secret}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+func TestPersistenceAndCredentials(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "acquisition", "state.json")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := put(t, s, "torznab", "http://fixture/api", "", "private-token")
+	b, _ := json.Marshal(s.Connections())
+	if strings.Contains(string(b), "private-token") || !c.HasSecret || c.Revision != 1 {
+		t.Fatal("credential leaked or bad revision")
+	}
+	st, err := os.Stat(path)
+	if err != nil || st.Mode().Perm() != 0600 {
+		t.Fatalf("unsafe state file: %v %v", st, err)
+	}
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Name: "renamed", Kind: c.Kind, URL: c.URL, Enabled: true}, Revision: 1}
+	edited, err := s.Put(c.ID, in)
+	if err != nil || edited.Revision != 2 || !edited.HasSecret {
+		t.Fatalf("update: %+v %v", edited, err)
+	}
+	if _, err = s.Put(c.ID, in); err == nil {
+		t.Fatal("stale edit accepted")
+	}
+	in.Revision = 2
+	in.URL = "http://other/api"
+	if _, err = s.Put(c.ID, in); err == nil {
+		t.Fatal("credential transferred to new endpoint")
+	}
+	in.ClearSecret = true
+	edited, err = s.Put(c.ID, in)
+	if err != nil || edited.HasSecret {
+		t.Fatal("clear failed", err)
+	}
+	if err = s.Delete(c.ID, 2); err == nil {
+		t.Fatal("stale delete accepted")
+	}
+	if err = s.Delete(c.ID, 3); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Connections().Items) != 0 {
+		t.Fatal("delete failed")
+	}
+	for _, case_ := range []struct {
+		token, admin string
+		code         int
+	}{{"", "true", 401}, {"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "false", 403}, {"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "true", 200}} {
+		r := httptest.NewRequest("GET", "/v1/connections", nil)
+		r.Header.Set("Authorization", "Bearer "+case_.token)
+		r.Header.Set("X-Cask-Admin", case_.admin)
+		w := httptest.NewRecorder()
+		s.Handler("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").ServeHTTP(w, r)
+		if w.Code != case_.code {
+			t.Fatalf("access %d want %d", w.Code, case_.code)
+		}
+	}
+}
+func TestIndexersAndPartialFailure(t *testing.T) {
+	var redirects atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { redirects.Add(1) }))
+	defer target.Close()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" {
+			t.Error("mutation")
+		}
+		if r.URL.Path == "/bad" {
+			http.Redirect(w, r, target.URL, http.StatusFound)
+			return
+		}
+		q := r.URL.Query()
+		if q.Get("apikey") != "private-token" {
+			t.Error("missing key")
+		}
+		if q.Get("t") == "caps" {
+			fmt.Fprint(w, `<caps><limits max="100"/><searching><search available="yes"/></searching><categories><category id="2000" name="Movies"><subcat id="2040" name="HD"/></category></categories></caps><!-- trailer -->`)
+			return
+		}
+		if q.Get("t") != "search" || q.Get("q") != "Linux ISO" || q.Get("cat") != "2000" || q.Get("limit") != "25" || q.Get("offset") != "0" {
+			t.Error("bad search parameters")
+		}
+		fmt.Fprint(w, `<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><torznab:response total="1" offset="0"/><item><title>Linux ISO</title><guid>https://private/path?key=private-token</guid><link>https://private/key</link><pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate><torznab:attr name="size" value="1000"/><torznab:attr name="seeders" value="7"/><torznab:attr name="category" value="2000"/></item></channel></rss>`)
+	}))
+	defer upstream.Close()
+	s, _ := Open("")
+	c := put(t, s, "torznab", upstream.URL+"/torznab", "", "private-token")
+	put(t, s, "newznab", upstream.URL+"/newznab", "", "private-token")
+	put(t, s, "torznab", upstream.URL+"/bad", "", "private-token")
+	probe, err := s.Probe(context.Background(), c.ID)
+	if err != nil || !probe.Reachable || len(probe.Capabilities.Categories) != 2 {
+		t.Fatal(probe, err)
+	}
+	out, err := s.Search(context.Background(), "Linux ISO", "", 2000, 25, 0)
+	if err != nil || len(out.Items) != 2 || len(out.Sources) != 3 || out.Sources[2].Status != "unavailable" || redirects.Load() != 0 {
+		t.Fatalf("bad search %+v %v", out, err)
+	}
+	b, _ := json.Marshal(out)
+	if strings.Contains(string(b), "private-token") || strings.Contains(string(b), "https://private/") {
+		t.Fatal("secret leaked")
+	}
+	if out.Items[0].Seeders == nil || *out.Items[0].Seeders != 7 || out.Items[1].Seeders != nil || out.Items[0].Protocol != "torrent" || out.Items[1].Protocol != "usenet" {
+		t.Fatal("normalization failed")
+	}
+}
+func TestTransfers(t *testing.T) {
+	var logins atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/qb/api/v2/torrents/info":
+			if r.Method != "GET" || r.Header.Get("Authorization") != "Bearer qbt_1234567890123456789012345678" {
+				t.Error("invalid qbit auth")
+			}
+			fmt.Fprint(w, `[{"hash":"private-hash","name":"ISO torrent","state":"downloading","progress":0.5,"size":1000,"dlspeed":20,"eta":50}]`)
+		case "/legacy/api/v2/auth/login":
+			logins.Add(1)
+			if r.Method != "POST" || r.ParseForm() != nil || r.Form.Get("password") != "private-token" {
+				t.Error("invalid login")
+			}
+			http.SetCookie(w, &http.Cookie{Name: "SID", Value: "private-cookie"})
+			fmt.Fprint(w, "Ok.")
+		case "/legacy/api/v2/torrents/info":
+			if c, e := r.Cookie("SID"); e != nil || c.Value != "private-cookie" {
+				w.WriteHeader(403)
+				return
+			}
+			fmt.Fprint(w, `[{"hash":"legacy","name":"Legacy torrent","state":"uploading","progress":1}]`)
+		case "/transmission/rpc", "/legacy-transmission/rpc":
+			if r.Header.Get("X-Transmission-Session-Id") != "fixture-session" {
+				w.Header().Set("X-Transmission-Session-Id", "fixture-session")
+				w.WriteHeader(409)
+				return
+			}
+			var payload struct {
+				Method string `json:"method"`
+			}
+			if json.NewDecoder(r.Body).Decode(&payload) != nil {
+				t.Error("invalid RPC")
+			}
+			if r.URL.Path == "/legacy-transmission/rpc" {
+				if payload.Method == "torrent_get" {
+					fmt.Fprint(w, `{"result":"method name not recognized"}`)
+					return
+				}
+				if payload.Method != "torrent-get" {
+					t.Error("mutation")
+				}
+				fmt.Fprint(w, `{"result":"success","arguments":{"torrents":[{"hashString":"hash","name":"Legacy Transmission","status":6,"percentDone":1}]}}`)
+				return
+			}
+			if payload.Method != "torrent_get" {
+				t.Error("mutation")
+			}
+			fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":{"torrents":[{"hash_string":"hash","name":"Transmission ISO","status":4,"percent_done":0.2,"total_size":1000,"rate_download":10,"eta":90}]}}`)
+		case "/sab/api":
+			if r.Method != "GET" || r.URL.Query().Get("mode") != "queue" || r.URL.Query().Get("apikey") != "private-token" {
+				t.Error("invalid SAB request")
+			}
+			fmt.Fprint(w, `{"queue":{"paused":false,"slots":[{"nzo_id":"private-id","filename":"SAB ISO","status":"Downloading","percentage":"25","mb":"100","timeleft":"0:01:20"}]}}`)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer upstream.Close()
+	s, _ := Open("")
+	put(t, s, "qbittorrent", upstream.URL+"/qb", "", "qbt_1234567890123456789012345678")
+	legacy := put(t, s, "qbittorrent", upstream.URL+"/legacy", "user", "private-token")
+	put(t, s, "transmission", upstream.URL+"/transmission/rpc", "", "")
+	put(t, s, "transmission", upstream.URL+"/legacy-transmission/rpc", "", "")
+	put(t, s, "sabnzbd", upstream.URL+"/sab", "", "private-token")
+	q, err := s.Queue(context.Background())
+	if err != nil || len(q.Items) != 5 {
+		t.Fatalf("queue %+v %v", q, err)
+	}
+	if *q.Items[0].Progress != 0.5 || q.Items[1].Status != "seeding" || *q.Items[2].Progress != 0.2 || q.Items[3].Status != "seeding" || *q.Items[4].Progress != 0.25 || q.Items[4].DownloadBytesPerSecond != nil {
+		t.Fatal("invalid transfer normalization")
+	}
+	if _, err = s.Probe(context.Background(), legacy.ID); err != nil || logins.Load() != 1 {
+		t.Fatal("session not reused", err, logins.Load())
+	}
+	b, _ := json.Marshal(q)
+	if strings.Contains(string(b), "private-") {
+		t.Fatal("raw identity or credential leaked")
+	}
+}
