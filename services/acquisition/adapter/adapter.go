@@ -1,4 +1,4 @@
-// Package adapter defines the trusted, read-only integration boundary.
+// Package adapter defines the trusted integration boundary.
 // Transfer engines remain external. New adapters are registered at composition
 // time, not loaded from untrusted executable plugins.
 package adapter
@@ -23,6 +23,7 @@ type Connection struct {
 // The service assigns public opaque IDs and normalizes observations.
 type Release struct {
 	Identity, Protocol, Title, PublishedAt string
+	Magnet                                 string `json:"-"`
 	SizeBytes                              *int64
 	Seeders                                *int
 	Categories                             []int
@@ -43,6 +44,12 @@ type Searcher interface {
 	Adapter
 	Capabilities(context.Context, Connection) (contract.AcquisitionCapabilities, error)
 	Search(context.Context, Connection, string, int, int, int) ([]Release, bool, error)
+}
+
+// MagnetClient is opt-in and can only create a new transfer.
+type MagnetClient interface {
+	Adapter
+	SubmitMagnet(context.Context, Connection, string) contract.MovieResult
 }
 type Observer interface {
 	Adapter
@@ -101,6 +108,9 @@ func NewRegistry(drivers ...Adapter) (*Registry, error) {
 		d.Capabilities = []string{}
 		if _, ok := a.(Searcher); ok {
 			d.Capabilities = append(d.Capabilities, SearchCapability)
+		}
+		if _, ok := a.(MagnetClient); ok {
+			d.Capabilities = append(d.Capabilities, "submit_magnet")
 		}
 		if _, ok := a.(Observer); ok {
 			d.Capabilities = append(d.Capabilities, ObserveCapability)

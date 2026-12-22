@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/flagon-io/cask/pkg/auth"
 	"github.com/flagon-io/cask/services/catalog/contract"
@@ -31,6 +32,9 @@ func (s *Service) Availability(ctx context.Context, q contract.AvailabilityQuery
 	if err != nil {
 		return contract.AvailabilityResult{}, err
 	}
+	return matchAvailability(data, q, false), nil
+}
+func matchAvailability(data snapshot, q contract.AvailabilityQuery, standalone bool) contract.AvailabilityResult {
 	type key struct {
 		kind string
 		id   int
@@ -52,7 +56,7 @@ func (s *Service) Availability(ctx context.Context, q contract.AvailabilityQuery
 				}
 			}
 		}
-		complete[kind] = relevant > 0 && relevant == healthy
+		complete[kind] = (relevant > 0 || standalone) && relevant == healthy
 	}
 	rank := func(item contract.Item) string {
 		src := sources[item.SourceID]
@@ -99,7 +103,7 @@ func (s *Service) Availability(ctx context.Context, q contract.AvailabilityQuery
 		}
 		out.Items = append(out.Items, contract.AvailabilityMatch{MediaIdentity: item, State: match})
 	}
-	return out, nil
+	return out
 }
 func (s *Service) registerAvailability(mux *http.ServeMux, token string) {
 	mux.Handle("POST /v1/availability", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -110,7 +114,26 @@ func (s *Service) registerAvailability(mux *http.ServeMux, token string) {
 			http.Error(w, "invalid availability query", 400)
 			return
 		}
-		v, err := s.Availability(r.Context(), q)
+		var v contract.AvailabilityResult
+		var err error
+		if r.URL.Query().Get("fresh") == "true" {
+			ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+			defer cancel()
+			s.mu.Lock()
+			cfg, generation := s.config, s.generation
+			s.mu.Unlock()
+			data := s.scan(ctx, cfg)
+			s.mu.Lock()
+			changed := generation != s.generation
+			s.mu.Unlock()
+			if changed || ctx.Err() != nil {
+				http.Error(w, "inventory changed or timed out", 503)
+				return
+			}
+			v = matchAvailability(data, q, true)
+		} else {
+			v, err = s.Availability(r.Context(), q)
+		}
 		if err != nil {
 			http.Error(w, "inventory unavailable", 503)
 			return

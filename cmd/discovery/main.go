@@ -24,6 +24,9 @@ func main() {
 	if err := s.SetEnvironmentToken(config.Env("CASK_TMDB_READ_TOKEN", "")); err != nil {
 		log.Fatal(err)
 	}
+	if err := s.ConnectAcquisition(config.Env("CASK_ACQUISITION_URL", "http://127.0.0.1:8084")); err != nil {
+		log.Fatal(err)
+	}
 	if err := s.ConnectCatalog(config.Env("CASK_CATALOG_URL", "http://127.0.0.1:8081"), token); err != nil {
 		log.Fatal(err)
 	}

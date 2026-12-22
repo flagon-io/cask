@@ -1,0 +1,46 @@
+package contract
+
+// MovieSearch is constructed by discovery from a saved, approved request.
+type MovieSearch struct {
+	Title     string `json:"title"`
+	Year      string `json:"year"`
+	Quality   string `json:"quality"`
+	RequestID string `json:"request_id"`
+}
+type MovieSelection struct {
+	Quality        string `json:"quality" enum:"720p,1080p,2160p"`
+	ReleaseID      string `json:"release_id" pattern:"^[a-f0-9]{64}$"`
+	ClientID       string `json:"client_id" format:"uuid"`
+	ClientRevision int    `json:"client_revision" minimum:"1"`
+}
+type MovieWrite struct {
+	MovieSelection
+	Revision int `json:"revision"`
+}
+type MovieDispatch struct {
+	Search    MovieSearch    `json:"search"`
+	Selection MovieSelection `json:"selection"`
+}
+type MovieCandidate struct {
+	ID        string `json:"id"`
+	Source    string `json:"source"`
+	Title     string `json:"title"`
+	SizeBytes int64  `json:"size_bytes"`
+	Seeders   int    `json:"seeders"`
+}
+type MovieClient struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Revision int    `json:"revision"`
+}
+type MovieOptions struct {
+	Items       []MovieCandidate `json:"items" nullable:"false"`
+	Clients     []MovieClient    `json:"clients" nullable:"false"`
+	Sources     int              `json:"sources"`
+	Unavailable int              `json:"unavailable"`
+}
+type MovieResult struct {
+	Status  string `json:"status"`
+	Message string `json:"message"`
+	Hash    string `json:"hash,omitempty"`
+}

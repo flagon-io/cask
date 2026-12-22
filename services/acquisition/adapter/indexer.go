@@ -114,10 +114,12 @@ type xmlAttr struct {
 }
 type xmlRelease struct {
 	Title     string `xml:"title"`
+	Link      string `xml:"link"`
 	GUID      string `xml:"guid"`
 	Published string `xml:"pubDate"`
 	Size      string `xml:"size"`
 	Enclosure struct {
+		URL    string `xml:"url,attr"`
 		Length string `xml:"length,attr"`
 	} `xml:"enclosure"`
 	Attrs      []xmlAttr `xml:"attr"`
@@ -178,6 +180,10 @@ func (s *indexerAdapter) Search(ctx context.Context, c Connection, q string, cat
 		}
 		var size *int64
 		var seeders *int
+		magnet := r.Link
+		if strings.HasPrefix(r.Enclosure.URL, "magnet:?") {
+			magnet = r.Enclosure.URL
+		}
 		categories := []int{}
 		cats := map[int]bool{}
 		addCategory := func(v string) {
@@ -193,6 +199,8 @@ func (s *indexerAdapter) Search(ctx context.Context, c Connection, q string, cat
 		}
 		for _, a := range r.Attrs {
 			switch strings.ToLower(a.Name) {
+			case "magneturl":
+				magnet = a.Value
 			case "size":
 				if v := positiveSize(a.Value); v != nil {
 					size = v
@@ -218,7 +226,7 @@ func (s *indexerAdapter) Search(ctx context.Context, c Connection, q string, cat
 			continue
 		}
 		seen[id] = true
-		items = append(items, Release{Identity: id, Protocol: s.protocol, Title: title, SizeBytes: size, Seeders: seeders, PublishedAt: publishTime(r.Published), Categories: categories})
+		items = append(items, Release{Identity: id, Magnet: magnet, Protocol: s.protocol, Title: title, SizeBytes: size, Seeders: seeders, PublishedAt: publishTime(r.Published), Categories: categories})
 		if len(items) == limit {
 			break
 		}

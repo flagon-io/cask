@@ -347,3 +347,13 @@ progress {width:100%;min-width:70px;accent-color:var(--accent);height:8px;}
 .activity-sources { margin:12px 0 16px; font-size:.82rem; color:var(--muted); }
 .activity-sources summary { cursor:pointer; }
 .activity-sources summary:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+
+.release-picker { width:min(570px,calc(100% - 24px)); }
+.release-picker h2 { margin:3px 0 0; overflow-wrap:anywhere; }
+.release-picker .actions { justify-content:flex-end; }
+.release-list { padding:0; margin:20px 0 12px; border:0; max-height:35dvh; overflow:auto; min-width:0; }
+.release-list legend { font-size:.85rem; padding:0 0 8px; }
+.release-list label { display:flex; gap:12px; align-items:center; border-top:1px solid var(--border); padding:12px 8px; cursor:pointer; overflow-wrap:anywhere; }
+.release-list label:has(:checked) { background:#282c3b; color:var(--accent); }
+.release-list input { width:16px; height:16px; margin:0; flex:none; accent-color:var(--accent); }
+.release-list small { display:block; color:var(--muted); margin-top:3px; }
