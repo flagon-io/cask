@@ -62,6 +62,7 @@ func (s *Service) Handler(token string) http.Handler {
 			h(w, r)
 		})))
 	}
+	register("GET /v1/adapters", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Adapters(), nil) })
 	register("GET /v1/connections", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Connections(), nil) })
 	register("GET /v1/connections/{id}", func(w http.ResponseWriter, r *http.Request) {
 		c, ok := s.connection(r.PathValue("id"))

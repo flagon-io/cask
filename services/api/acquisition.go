@@ -57,6 +57,9 @@ func registerAcquisition(hapi huma.API, cfg Config, base *url.URL, verifier *aut
 	op := func(id, method, path, summary string) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{"Acquisition"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 412, 422, 428, 503}, MaxBodyBytes: 16384}
 	}
+	huma.Register(hapi, op("list-acquisition-adapters", "GET", "/api/v1/acquisition/adapters", "Discover installed acquisition adapters, protocols and authentication"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.AcquisitionAdapters], error) {
+		return acquisitionCall[contract.AcquisitionAdapters](ctx, cfg, verifier, client, base.JoinPath("v1", "adapters"), "GET", i.Authorization, nil)
+	})
 	huma.Register(hapi, op("list-acquisition-connections", "GET", "/api/v1/acquisition/connections", "List indexers and transfer clients; credentials are write-only"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.AcquisitionConnections], error) {
 		return acquisitionCall[contract.AcquisitionConnections](ctx, cfg, verifier, client, base.JoinPath("v1", "connections"), "GET", i.Authorization, nil)
 	})

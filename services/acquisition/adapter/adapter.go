@@ -1,0 +1,159 @@
+// Package adapter defines the trusted, read-only integration boundary.
+// Transfer engines remain external. New adapters are registered at composition
+// time, not loaded from untrusted executable plugins.
+package adapter
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+
+	"github.com/flagon-io/cask/services/acquisition/contract"
+)
+
+// Connection is an internal credential-bearing snapshot, never a public DTO.
+type Connection struct {
+	ID, URL, Username, Secret string
+	Revision                  int
+}
+
+// Release and Transfer retain upstream identity only inside acquisition.
+// The service assigns public opaque IDs and normalizes observations.
+type Release struct {
+	Identity, Protocol, Title, PublishedAt string
+	SizeBytes                              *int64
+	Seeders                                *int
+	Categories                             []int
+}
+type Transfer struct {
+	Identity, Protocol, Title, Status             string
+	Progress                                      *float64
+	SizeBytes, DownloadBytesPerSecond, ETASeconds *int64
+}
+
+type Adapter interface {
+	Definition() contract.AcquisitionAdapter
+	// Validate may enforce upstream-specific credential formats; passwords
+	// are never subject to Cask's account policy. Errors must not include secrets.
+	Validate(Connection) error
+}
+type Searcher interface {
+	Adapter
+	Capabilities(context.Context, Connection) (contract.AcquisitionCapabilities, error)
+	Search(context.Context, Connection, string, int, int, int) ([]Release, bool, error)
+}
+type Observer interface {
+	Adapter
+	Observe(context.Context, Connection) ([]Transfer, bool, error)
+}
+
+const SearchCapability = "search"
+const ObserveCapability = "observe_transfers"
+
+var identifier = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
+
+type entry struct {
+	driver     Adapter
+	definition contract.AcquisitionAdapter
+}
+type Registry struct {
+	entries map[string]entry
+	order   []string
+}
+
+func clone(d contract.AcquisitionAdapter) contract.AcquisitionAdapter {
+	d.Protocols = slices.Clone(d.Protocols)
+	d.Capabilities = slices.Clone(d.Capabilities)
+	d.EndpointSchemes = slices.Clone(d.EndpointSchemes)
+	d.Authentication = slices.Clone(d.Authentication)
+	return d
+}
+func validList(values []string) bool {
+	seen := map[string]bool{}
+	for _, v := range values {
+		if !identifier.MatchString(v) || seen[v] {
+			return false
+		}
+		seen[v] = true
+	}
+	return len(values) > 0
+}
+func NewRegistry(drivers ...Adapter) (*Registry, error) {
+	r := &Registry{entries: map[string]entry{}}
+	for _, a := range drivers {
+		if a == nil {
+			return nil, errors.New("nil acquisition adapter")
+		}
+		d := clone(a.Definition())
+		if !identifier.MatchString(d.ID) || d.Name == "" || !validList(d.Protocols) || !validList(d.EndpointSchemes) || !validList(d.Authentication) {
+			return nil, errors.New("invalid acquisition adapter definition")
+		}
+		if _, exists := r.entries[d.ID]; exists {
+			return nil, fmt.Errorf("duplicate acquisition adapter %s", d.ID)
+		}
+		for _, mode := range d.Authentication {
+			if !slices.Contains([]string{"none", "api_key", "password", "username_password"}, mode) {
+				return nil, errors.New("invalid authentication mode")
+			}
+		}
+		d.Capabilities = []string{}
+		if _, ok := a.(Searcher); ok {
+			d.Capabilities = append(d.Capabilities, SearchCapability)
+		}
+		if _, ok := a.(Observer); ok {
+			d.Capabilities = append(d.Capabilities, ObserveCapability)
+		}
+		if len(d.Capabilities) == 0 {
+			return nil, errors.New("acquisition adapter implements no capability")
+		}
+		r.entries[d.ID] = entry{a, d}
+		r.order = append(r.order, d.ID)
+	}
+	return r, nil
+}
+func (r *Registry) Get(id string) (Adapter, contract.AcquisitionAdapter, bool) {
+	e, ok := r.entries[id]
+	return e.driver, clone(e.definition), ok
+}
+func (r *Registry) Supports(id, capability string) bool {
+	return slices.Contains(r.entries[id].definition.Capabilities, capability)
+}
+func (r *Registry) List() contract.AcquisitionAdapters {
+	out := contract.AcquisitionAdapters{Items: make([]contract.AcquisitionAdapter, 0, len(r.order))}
+	for _, id := range r.order {
+		out.Items = append(out.Items, clone(r.entries[id].definition))
+	}
+	return out
+}
+
+type baseAdapter struct {
+	definition contract.AcquisitionAdapter
+	httpDriver
+}
+
+func (a *baseAdapter) Definition() contract.AcquisitionAdapter { return clone(a.definition) }
+func (a *baseAdapter) Validate(Connection) error               { return nil }
+
+type indexerAdapter struct {
+	baseAdapter
+	protocol string
+}
+type transmissionAdapter struct{ baseAdapter }
+type sabAdapter struct{ baseAdapter }
+
+func Builtins() []Adapter {
+	driver := httpDriver{client: newClient()}
+	base := func(id, name, protocol, example, help string, auth ...string) baseAdapter {
+		return baseAdapter{contract.AcquisitionAdapter{ID: id, Name: name, Protocols: []string{protocol}, EndpointExample: example, EndpointHelp: help, EndpointSchemes: []string{"http", "https"}, Authentication: auth}, driver}
+	}
+	return []Adapter{
+		&indexerAdapter{base("torznab", "Torznab", "torrent", "http://prowlarr:9696/1/api", "Full Torznab API endpoint.", "api_key", "none"), "torrent"},
+		&indexerAdapter{base("newznab", "Newznab", "usenet", "http://indexer:8080/api", "Full Newznab API endpoint.", "api_key", "none"), "usenet"},
+		&qbitAdapter{baseAdapter: base("qbittorrent", "qBittorrent", "torrent", "http://qbittorrent:8080", "Web UI base URL.", "api_key", "username_password"), sessions: map[sessionKey]session{}},
+		&transmissionAdapter{base("transmission", "Transmission", "torrent", "http://transmission:9091/transmission/rpc", "Full RPC endpoint.", "none", "username_password")},
+		&sabAdapter{base("sabnzbd", "SABnzbd", "usenet", "http://sabnzbd:8080", "Web UI base URL or full API endpoint.", "api_key")},
+		&delugeAdapter{base("deluge", "Deluge", "torrent", "http://deluge:8112", "Web UI base URL. Connect the Web UI to your existing daemon first.", "password")},
+	}
+}

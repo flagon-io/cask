@@ -167,7 +167,7 @@ Read [architecture](docs/architecture.md), [engineering playbook alignment](docs
 
 ## Acquisition sources and transfer observation
 
-Administrators can use **Acquisition → Sources & clients** to configure Torznab and Newznab indexers, qBittorrent, Transmission and SABnzbd. No additional container is needed. Use only sources and media you are authorized to access.
+Administrators can use **Acquisition → Sources & clients** to configure Torznab and Newznab indexers, qBittorrent, Transmission, SABnzbd and Deluge. Cask does not embed or install transfer clients; connect the separately managed clients you already use. Use only sources and media you are authorized to access.
 
 | Adapter | Endpoint example | Authentication |
 | --- | --- | --- |
@@ -175,8 +175,9 @@ Administrators can use **Acquisition → Sources & clients** to configure Torzna
 | qBittorrent | `http://qbittorrent:8080` (WebUI base) | qBittorrent API key or WebUI username/password |
 | Transmission | `http://transmission:9091/transmission/rpc` | Optional HTTP Basic credentials |
 | SABnzbd | `http://sabnzbd:8080` (WebUI base) | Full API key |
+| Deluge | `http://deluge:8112` (WebUI base) | Existing WebUI password; connect the WebUI to its daemon first |
 
-Save a connection, then test it. Indexer capabilities are not proof that search credentials work; perform a release search to verify. Search optionally filters one source or category ID and displays up to 25 results per source per page. Transfer observation shows up to 100 records per client, with a ten-second cache. Unavailable sources are reported separately. Credentials are write-only and persisted in `/config/acquisition/state.json` (mode 0600); configure trusted endpoints only. Deleting a connection never deletes upstream jobs.
+The adapter list, supported protocols, authentication forms and search/observation capabilities are discovered via the authenticated API. Save a connection, then test it. Indexer capabilities are not proof that search credentials work; perform a release search to verify. Search optionally filters one source or category ID and displays up to 25 results per source per page. Transfer observation shows up to 100 records per client, with a ten-second cache. Unavailable sources are reported separately. Credentials are write-only and persisted in `/config/acquisition/state.json` (mode 0600); configure trusted endpoints only. Deleting a connection never deletes upstream jobs.
 
 Search exposes metadata and opaque observation IDs, not download URLs. Transfer observation does not pause, delete or add jobs. This is safe to run next to active Arr automation; native scheduling, import and transcoding remain future work. The default root Compose file starts the gateway and all service modules automatically; split deployment also includes an independently runnable acquisition service.
 

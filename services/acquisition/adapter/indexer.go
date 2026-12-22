@@ -1,4 +1,4 @@
-package acquisition
+package adapter
 
 import (
 	"bytes"
@@ -36,7 +36,7 @@ type xmlCaps struct {
 	Categories []xmlCategory `xml:"categories>category"`
 }
 
-func indexerURL(c savedConnection, params url.Values) *url.URL {
+func indexerURL(c Connection, params url.Values) *url.URL {
 	u := endpoint(c)
 	if c.Secret != "" {
 		params.Set("apikey", c.Secret)
@@ -44,7 +44,7 @@ func indexerURL(c savedConnection, params url.Values) *url.URL {
 	u.RawQuery = params.Encode()
 	return u
 }
-func (s *Service) indexerGET(ctx context.Context, c savedConnection, params url.Values) ([]byte, error) {
+func (s *indexerAdapter) indexerGET(ctx context.Context, c Connection, params url.Values) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, indexerURL(c, params).String(), nil)
 	if err != nil {
 		return nil, errUpstream
@@ -77,7 +77,7 @@ func parseXML(data []byte, out any) error {
 		}
 	}
 }
-func (s *Service) capabilities(ctx context.Context, c savedConnection) (contract.AcquisitionCapabilities, error) {
+func (s *indexerAdapter) Capabilities(ctx context.Context, c Connection) (contract.AcquisitionCapabilities, error) {
 	b, err := s.indexerGET(ctx, c, url.Values{"t": {"caps"}, "o": {"xml"}})
 	if err != nil {
 		return contract.AcquisitionCapabilities{}, err
@@ -93,7 +93,7 @@ func (s *Service) capabilities(ctx context.Context, c savedConnection) (contract
 	seen := map[int]bool{}
 	appendCategory := func(cat xmlCategory) {
 		id, err := strconv.Atoi(cat.ID)
-		name := cleanTitle(c, cat.Name)
+		name := CleanTitle(c, cat.Name)
 		if err == nil && id > 0 && id <= 9999999 && name != "" && !seen[id] && len(out.Categories) < 500 {
 			out.Categories = append(out.Categories, contract.AcquisitionCategory{ID: id, Name: name})
 			seen[id] = true
@@ -156,7 +156,7 @@ func publishTime(v string) string {
 	}
 	return ""
 }
-func (s *Service) search(ctx context.Context, c savedConnection, q string, category, limit, offset int) ([]contract.AcquisitionRelease, bool, error) {
+func (s *indexerAdapter) Search(ctx context.Context, c Connection, q string, category, limit, offset int) ([]Release, bool, error) {
 	params := url.Values{"t": {"search"}, "o": {"xml"}, "q": {q}, "limit": {strconv.Itoa(limit)}, "offset": {strconv.Itoa(offset)}}
 	if category > 0 {
 		params.Set("cat", strconv.Itoa(category))
@@ -169,10 +169,10 @@ func (s *Service) search(ctx context.Context, c savedConnection, q string, categ
 	if parseXML(b, &rss) != nil || rss.Channel == nil {
 		return nil, false, errors.New("Indexer rejected search or returned invalid RSS; check credentials and capabilities")
 	}
-	items := make([]contract.AcquisitionRelease, 0, min(limit, len(rss.Channel.Items)))
+	items := make([]Release, 0, min(limit, len(rss.Channel.Items)))
 	seen := map[string]bool{}
 	for _, r := range rss.Channel.Items {
-		title := cleanTitle(c, r.Title)
+		title := r.Title
 		if title == "" {
 			continue
 		}
@@ -198,7 +198,7 @@ func (s *Service) search(ctx context.Context, c savedConnection, q string, categ
 					size = v
 				}
 			case "seeders":
-				if v := number(a.Value); v != nil && *v <= 2147483647 && c.Kind == "torznab" {
+				if v := number(a.Value); v != nil && *v <= 2147483647 && s.protocol == "torrent" {
 					n := int(*v)
 					seeders = &n
 				}
@@ -213,12 +213,12 @@ func (s *Service) search(ctx context.Context, c savedConnection, q string, categ
 		if identity == "" {
 			identity = r.Title + "\x00" + r.Published + "\x00" + r.Enclosure.Length
 		}
-		id := opaqueID(c.ID, identity)
+		id := identity
 		if seen[id] {
 			continue
 		}
 		seen[id] = true
-		items = append(items, contract.AcquisitionRelease{ID: id, ConnectionID: c.ID, SourceName: c.Name, Protocol: protocol(c), Title: title, SizeBytes: size, Seeders: seeders, PublishedAt: publishTime(r.Published), Categories: categories})
+		items = append(items, Release{Identity: id, Protocol: s.protocol, Title: title, SizeBytes: size, Seeders: seeders, PublishedAt: publishTime(r.Published), Categories: categories})
 		if len(items) == limit {
 			break
 		}
