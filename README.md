@@ -2,7 +2,7 @@
 
 Your media, on your terms.
 
-Cask is a self-hosted media discovery, requests, automation, and library management platform with a Go modular backend, HTTP service boundaries, and a Next.js frontend. The edge preview observes existing Radarr, Sonarr, Plex, and Jellyfin inventories without modifying them, discovers movies and series with TMDB, and manages media requests and approvals. Native acquisition, processing and active ownership transfer are still under development.
+Cask is a self-hosted media discovery, requests, automation, and library management platform with a Go modular backend, HTTP service boundaries, and a Next.js frontend. The edge preview observes existing Radarr, Sonarr, Plex, and Jellyfin inventories without modifying them, discovers movies and series with TMDB, and manages media requests, approvals, and Discord notifications. Native acquisition, processing and active ownership transfer are still under development.
 
 ## Quick start
 
@@ -108,13 +108,24 @@ Open **Permissions** as an administrator. New members require approval by defaul
 
 Use exact Better Auth account IDs to add member-specific overrides, either from the member's Requests page or directly from the administrator review queue. Overrides do not grant administrator or catalog access. Changes are enforced by Go on every request and affect new submissions, not existing request decisions. Review the queue by status; automatic approvals are explicitly labeled.
 
+## Notifications
+
+Open **Notifications** as an administrator. In your Discord channel settings, create an incoming webhook, copy its HTTPS URL, and add a destination in Cask. Choose the request events to subscribe to: pending review, approved (manual or automatic), declined, or cancelled. Click **Send test** and check the delivery history for confirmation. A test is queued, not sent synchronously. Up to eight distinct destinations are supported.
+
+Request decisions and the event outbox commit together; notifications are dispatched asynchronously. Temporary failures retry with exponential backoff and jitter, and Discord rate limits are respected. Failed deliveries appear in the history and can be retried when the destination is unchanged. Invalidated Discord webhooks disable their destination, avoiding repeated unauthorized calls. Editing or removing a destination cancels queued deliveries; an already-started network call may still complete. New subscriptions do not backfill historic requests.
+
+Cask transmits the media title, event type, time and event ID to Discord, not account IDs, emails, local paths, or account tokens. Webhook URLs are write-only and persisted with mode 0600 in `/config/notifications/state.json`. Protect and back up the configuration directory. Only canonical Discord HTTPS webhook URLs are accepted; redirects are not followed. Delivery is **at least once**: if Discord accepts a message before Cask can persist its acknowledgement, a repeated message is possible. Discord does not offer an idempotency key for ordinary incoming webhooks.
+
+The queue is bounded to 2,000 pending deliveries, with 250 retained terminal records and 20,000 deduplication receipts. If the delivery queue is full, request events remain in discovery's durable outbox; its count is shown independently in Notifications. The service is single-instance per state directory. The Discord transport fixture override is for trusted operators running tests only; leave `CASK_DISCORD_FIXTURE_URL` unset in real deployments.
+
 ## Architecture
 
 - `cmd/cask`: default composition root; starts Go HTTP services together.
-- `cmd/api`, `cmd/catalog`, `cmd/discovery`: separately runnable service entrypoints.
+- `cmd/api`, `cmd/catalog`, `cmd/discovery`, `cmd/notifications`: separately runnable service entrypoints.
 - `services/api`: authoritative public HTTP gateway, not application business logic.
 - `services/catalog`: internal catalog HTTP service.
 - `services/discovery`: metadata and request workflow, private state, internal HTTP contract.
+- `services/notifications`: Discord subscriptions, durable delivery queue, retry policies and delivery history.
 - `web/cask`: Next.js server and Better Auth session handling.
 - `deploy/docker`: combined image startup and optional service modes.
 
@@ -132,9 +143,9 @@ Go 1.27.5, Node.js 26.15.1 (LTS), Next.js 16.5.3, TypeScript 7.1.2. The standalo
 - `make split`: start independently deployed HTTP services using `compose.split.yml`. Stop the combined deployment before switching, since both bind port 8080 and use the same configuration mount.
 - `make smoke`: exercise the full gateway/web/auth stack on a **fresh disposable** instance, with its setup token readable from the configured host path.
 
-The browser accesses Go and Better Auth on a single origin; domain requests go directly to the Go gateway. Do not expose the internal catalog, discovery or Next.js ports publicly. CI is configured to exercise both deployment modes, the generated contract, authentication, connection operations, restart persistence, fixture-backed inventory, discovery and request smoke tests and a Chromium browser smoke test.
+The browser accesses Go and Better Auth on a single origin; domain requests go directly to the Go gateway. Do not expose the internal catalog, discovery, notifications, or Next.js ports publicly. CI is configured to exercise both deployment modes, the generated contract, authentication, connection operations, restart persistence, fixture-backed inventory, discovery and request smoke tests and a Chromium browser smoke test.
 
-Read [architecture](docs/architecture.md) for the agreed product direction and boundaries.
+Read [architecture](docs/architecture.md), [engineering playbook alignment](docs/engineering-playbook.md), and [request-event contract](docs/events/README.md) for the agreed product direction and boundaries.
 
 ## License
 

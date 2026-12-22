@@ -5,9 +5,11 @@ install:
 
 generate:
 	go run ./cmd/openapi > docs/openapi.json
+	go run ./cmd/event-schema > docs/events/request.v1.json
 	npm run --prefix tools/openapi generate
 
 test:
+	./tools/architecture/check.sh
 	go vet ./...
 	go test -race ./...
 	npm run --prefix web/cask typecheck
@@ -17,7 +19,7 @@ build:
 	npm run --prefix web/cask build
 
 verify: generate test build
-	git diff --exit-code -- docs/openapi.json web/cask/lib/generated go.mod go.sum
+	git diff --exit-code -- docs/openapi.json docs/events/request.v1.json web/cask/lib/generated go.mod go.sum
 
 up:
 	docker compose up -d --build --wait

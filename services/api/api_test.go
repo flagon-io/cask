@@ -1,11 +1,14 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/flagon-io/cask/pkg/ident"
 	"github.com/flagon-io/cask/services/catalog"
 )
 
@@ -24,6 +27,9 @@ func TestGatewayHealth(t *testing.T) {
 	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 	if w.Code != http.StatusOK {
 		t.Fatalf("got %d: %s", w.Code, w.Body.String())
+	}
+	if !ident.ValidV7(w.Header().Get("Request-Id")) {
+		t.Fatal("missing request correlation ID")
 	}
 	upstream.Close()
 	w = httptest.NewRecorder()
@@ -75,5 +81,21 @@ func TestOpenAPIAndAuthentication(t *testing.T) {
 	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/me", nil))
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("anonymous request returned %d", w.Code)
+	}
+}
+
+func TestValidationDoesNotEchoSecrets(t *testing.T) {
+	handler, err := Handler(Config{CatalogURL: "http://127.0.0.1:8081"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret := strings.Repeat("fixture-secret-", 40)
+	body, _ := json.Marshal(map[string]any{"name": "Test", "is_enabled": true, "events": []string{"request.approved"}, "webhook_url": secret})
+	r := httptest.NewRequest("PUT", "/api/v1/notification-destinations/01900000-0000-7000-8000-000000000000", bytes.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+	if w.Code != 422 || strings.Contains(w.Body.String(), "fixture-secret") {
+		t.Fatal("secret echoed by validation or incorrect status", w.Code)
 	}
 }

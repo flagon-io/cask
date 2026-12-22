@@ -1,0 +1,61 @@
+{
+  "$id": "https://github.com/flagon-io/cask/blob/main/docs/events/request.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "approval_mode": {
+      "enum": [
+        "manual",
+        "automatic"
+      ],
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^[a-f0-9]{32}$",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "movie",
+        "series"
+      ],
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "pending",
+        "approved",
+        "declined",
+        "cancelled"
+      ],
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+    },
+    "tmdb_id": {
+      "format": "int64",
+      "maximum": 2147483647,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "version": {
+      "format": "int64",
+      "maximum": 3,
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "kind",
+    "tmdb_id",
+    "status",
+    "version"
+  ],
+  "title": "Discovery request lifecycle event v1",
+  "type": "object"
+}

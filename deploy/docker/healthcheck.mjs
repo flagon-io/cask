@@ -1,5 +1,7 @@
 const mode = process.env.CASK_MODE ?? "all";
-const checks = mode === "discovery"
+const checks = mode === "notifications"
+  ? ["http://127.0.0.1:8083/healthz"]
+  : mode === "discovery"
   ? ["http://127.0.0.1:8082/healthz"]
   : mode === "catalog"
   ? ["http://127.0.0.1:8081/healthz"]

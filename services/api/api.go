@@ -16,32 +16,35 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/flagon-io/cask/pkg/auth"
 	"github.com/flagon-io/cask/pkg/config"
+	"github.com/flagon-io/cask/pkg/requestid"
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
 
 const audience = "cask-api"
 
 type Config struct {
-	CatalogURL     string
-	DiscoveryURL   string
-	WebURL         string
-	Issuer         string
-	JWKSURL        string
-	InternalToken  string
-	CatalogViewers string
-	AdminSubjects  string
+	CatalogURL       string
+	DiscoveryURL     string
+	NotificationsURL string
+	WebURL           string
+	Issuer           string
+	JWKSURL          string
+	InternalToken    string
+	CatalogViewers   string
+	AdminSubjects    string
 }
 
 func ConfigFromEnv() Config {
 	web := config.Env("CASK_WEB_URL", "http://127.0.0.1:3000")
 	return Config{
-		CatalogURL:     config.Env("CASK_CATALOG_URL", "http://127.0.0.1:8081"),
-		DiscoveryURL:   config.Env("CASK_DISCOVERY_URL", "http://127.0.0.1:8082"),
-		WebURL:         web,
-		Issuer:         config.Env("CASK_BASE_URL", "http://localhost:8080"),
-		JWKSURL:        config.Env("CASK_JWKS_URL", web+"/api/auth/jwks"),
-		CatalogViewers: config.Env("CASK_CATALOG_VIEWERS", ""),
-		AdminSubjects:  config.Env("CASK_ADMIN_SUBJECTS", ""),
+		CatalogURL:       config.Env("CASK_CATALOG_URL", "http://127.0.0.1:8081"),
+		DiscoveryURL:     config.Env("CASK_DISCOVERY_URL", "http://127.0.0.1:8082"),
+		NotificationsURL: config.Env("CASK_NOTIFICATIONS_URL", "http://127.0.0.1:8083"),
+		WebURL:           web,
+		Issuer:           config.Env("CASK_BASE_URL", "http://localhost:8080"),
+		JWKSURL:          config.Env("CASK_JWKS_URL", web+"/api/auth/jwks"),
+		CatalogViewers:   config.Env("CASK_CATALOG_VIEWERS", ""),
+		AdminSubjects:    config.Env("CASK_ADMIN_SUBJECTS", ""),
 	}
 }
 
@@ -129,6 +132,14 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	notificationsEnabled := cfg.NotificationsURL != ""
+	if !notificationsEnabled {
+		cfg.NotificationsURL = "http://127.0.0.1:8083"
+	}
+	notifications, err := validURL(cfg.NotificationsURL, "notifications URL")
+	if err != nil {
+		return nil, nil, err
+	}
 	if cfg.Issuer == "" {
 		cfg.Issuer = "http://localhost:8080"
 	}
@@ -161,6 +172,7 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 		if err != nil {
 			return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
 		}
+		requestid.Propagate(req)
 		res, err := client.Do(req)
 		if err != nil {
 			return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
@@ -175,6 +187,7 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 			if err != nil {
 				return nil, huma.Error503ServiceUnavailable("Discovery unavailable")
 			}
+			requestid.Propagate(req)
 			res, err := client.Do(req)
 			if err != nil {
 				return nil, huma.Error503ServiceUnavailable("Discovery unavailable")
@@ -184,6 +197,22 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 				return nil, huma.Error503ServiceUnavailable("Discovery unavailable")
 			}
 			services["discovery"] = "ok"
+		}
+		if notificationsEnabled {
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, notifications.JoinPath("healthz").String(), nil)
+			if err != nil {
+				return nil, huma.Error503ServiceUnavailable("Notifications unavailable")
+			}
+			requestid.Propagate(req)
+			res, err := client.Do(req)
+			if err != nil {
+				return nil, huma.Error503ServiceUnavailable("Notifications unavailable")
+			}
+			res.Body.Close()
+			if res.StatusCode != 200 {
+				return nil, huma.Error503ServiceUnavailable("Notifications unavailable")
+			}
+			services["notifications"] = "ok"
 		}
 		return &HealthOutput{Body: HealthBody{Service: "api", Status: "ok", Services: services}}, nil
 	})
@@ -241,6 +270,7 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 			return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
 		}
 		req.Header.Set("Authorization", "Bearer "+cfg.InternalToken)
+		requestid.Propagate(req)
 		res, err := inventoryClient.Do(req)
 		if err != nil {
 			return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
@@ -263,6 +293,7 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 
 	registerConnections(hapi, cfg, catalog, verifier, inventoryClient)
 	registerDiscovery(hapi, cfg, discovery, verifier, inventoryClient)
+	registerNotifications(hapi, cfg, notifications, verifier, inventoryClient)
 
 	// The public API namespace never falls through to Next.js.
 	mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
@@ -280,7 +311,7 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 		}
 		mux.Handle("/", proxy)
 	}
-	return mux, hapi, nil
+	return requestid.Middleware(mux), hapi, nil
 }
 
 func Handler(cfg Config) (http.Handler, error) {

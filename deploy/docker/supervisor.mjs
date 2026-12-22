@@ -35,6 +35,7 @@ if (mode === "api") start("/usr/local/bin/cask-api");
 if (mode === "catalog") start("/usr/local/bin/cask-catalog", [], {
   CASK_CATALOG_ADDR: process.env.CASK_CATALOG_ADDR ?? ":8081",
 });
+if (mode === "notifications") start("/usr/local/bin/cask-notifications", [], { CASK_NOTIFICATIONS_ADDR: process.env.CASK_NOTIFICATIONS_ADDR ?? ":8083" });
 if (mode === "discovery") start("/usr/local/bin/cask-discovery", [], { CASK_DISCOVERY_ADDR: process.env.CASK_DISCOVERY_ADDR ?? ":8082" });
 if (children.length === 0) throw new Error(`Unsupported CASK_MODE: ${mode}`);
 

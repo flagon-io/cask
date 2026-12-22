@@ -1,6 +1,7 @@
 name: CI
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -32,13 +33,15 @@ jobs:
           go mod tidy
           git diff --exit-code -- go.mod go.sum
           go mod verify
+      - run: ./tools/architecture/check.sh
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build ./cmd/...
       - name: Verify checked-in OpenAPI contract
         run: |
           go run ./cmd/openapi > docs/openapi.json
-          git diff --exit-code -- docs/openapi.json
+          go run ./cmd/event-schema > docs/events/request.v1.json
+          git diff --exit-code -- docs/openapi.json docs/events/request.v1.json
 
   web:
     runs-on: ubuntu-latest
@@ -81,6 +84,7 @@ jobs:
       CASK_SMOKE_STATE_FILE: /tmp/cask-smoke-state.json
       CASK_SMOKE_FIXTURE: 'true'
       CASK_TMDB_URL: http://arr-fixture:7878/tmdb
+      CASK_DISCORD_FIXTURE_URL: http://arr-fixture:7878/discord
       CASK_BASE_URL: http://127.0.0.1:8080
       CASK_SMOKE_URL: http://127.0.0.1:8080
       CASK_CONFIG_PATH: ./config

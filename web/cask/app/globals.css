@@ -180,3 +180,9 @@ select:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 .account-id code { display:block; margin-top:8px; }
 .status-filter { display:flex; gap:8px; align-items:center; margin:12px 0 0; max-width:300px; }
 @media(max-width:560px) { .title-dialog { padding:16px; }.detail-grid { grid-template-columns:1fr; gap:16px; }.detail-grid .poster { width:110px; }.permission-row { grid-template-columns:1fr auto; }.permission-row code { grid-column:span 2; } }
+
+.event-list { border:1px solid var(--border); border-radius:8px; margin:16px 0; padding:12px 16px; }
+.event-list legend { color:var(--muted); font-size:.9rem; padding:0 6px; }
+.event-list label { margin:8px 0; }
+.delivery-details { min-width:0; overflow-wrap:anywhere; }
+.delivery-details small { display:block; }

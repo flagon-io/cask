@@ -24,6 +24,10 @@ func main() {
 	if err := s.ConnectCatalog(config.Env("CASK_CATALOG_URL", "http://127.0.0.1:8081"), token); err != nil {
 		log.Fatal(err)
 	}
+	if err := s.ConnectNotifications(config.Env("CASK_NOTIFICATIONS_URL", "http://127.0.0.1:8083"), token); err != nil {
+		log.Fatal(err)
+	}
+	go s.RunRelay(ctx)
 	if err := server.Run(ctx, "discovery", config.Env("CASK_DISCOVERY_ADDR", "127.0.0.1:8082"), s.Handler(token)); err != nil {
 		log.Fatal(err)
 	}

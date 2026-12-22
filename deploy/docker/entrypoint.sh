@@ -8,6 +8,7 @@ if [ "$(id -u)" -eq 0 ]; then
   case "${CASK_MODE:-all}" in
     all|web) chown "$PUID:$PGID" /config ;;
     discovery) chown "$PUID:$PGID" /discovery ;;
+    notifications) chown "$PUID:$PGID" /notifications ;;
     catalog)
       if [ "${CASK_INTERNAL_TOKEN_FILE:-}" = "/internal/token" ]; then chown "$PUID:$PGID" /internal; fi
       if [ "${CASK_INTEGRATIONS_FILE:-}" = "/integrations/sources.json" ]; then chown "$PUID:$PGID" /integrations; fi ;;
