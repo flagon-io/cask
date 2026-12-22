@@ -1,3 +1,4 @@
+import {plexAuth} from "./plex";
 import { betterAuth } from "better-auth";
 import { MIN_PASSWORD_LENGTH } from "./password-policy";
 import { APIError, createAuthMiddleware } from "better-auth/api";
@@ -37,6 +38,16 @@ async function initializeAuth() {
       return false;
     }
   }
+  const tokens=jwt({
+      jwks: { keyPairConfig: { alg: "EdDSA", crv: "Ed25519" } },
+      jwt: {
+        issuer: baseURL, audience: "cask-api", expirationTime: "5m",
+        definePayload: ({ user }) => {
+          const row = database.prepare('SELECT "caskRole" FROM "user" WHERE "id" = ?').get(user.id);
+          return { caskRole: row?.caskRole === "owner" ? "owner" : "member" };
+        },
+      },
+    });
   const auth = betterAuth({
     database,
     secret,
@@ -78,20 +89,13 @@ async function initializeAuth() {
         },
       },
     },
-    plugins: [jwt({
-      jwks: { keyPairConfig: { alg: "EdDSA", crv: "Ed25519" } },
-      jwt: {
-        issuer: baseURL, audience: "cask-api", expirationTime: "5m",
-        definePayload: ({ user }) => {
-          const row = database.prepare('SELECT "caskRole" FROM "user" WHERE "id" = ?').get(user.id);
-          return { caskRole: row?.caskRole === "owner" ? "owner" : "member" };
-        },
-      },
-    })],
+    plugins: [tokens,plexAuth({baseURL,secret,registrationAllowed,setupRequired,validSetupToken,jwt:tokens.options})],
   });
   const migration = await getMigrations(auth.options);
   await migration.runMigrations();
   database.exec('CREATE UNIQUE INDEX IF NOT EXISTS cask_single_owner ON "user" ("caskRole") WHERE "caskRole" = \'owner\'');
+  database.exec("CREATE UNIQUE INDEX IF NOT EXISTS cask_plex_identity ON account(accountId) WHERE providerId='plex'");
+  database.exec("CREATE UNIQUE INDEX IF NOT EXISTS cask_plex_user ON account(userId) WHERE providerId='plex'");
   // Existing databases are intentionally not silently promoted. Operators can
   // explicitly delegate administration to their existing subject ID.
   if (setupRequired()) {

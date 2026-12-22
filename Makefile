@@ -19,6 +19,7 @@ build:
 	npm run --prefix web/cask build
 
 verify: generate test build
+	node tests/plex-auth.mjs
 	git diff --exit-code -- docs/openapi.json docs/events/request.v1.json web/cask/lib/generated go.mod go.sum
 
 up:

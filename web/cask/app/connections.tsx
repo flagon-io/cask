@@ -1,4 +1,5 @@
 "use client";
+import {PlexButton} from "./plex-button";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { components } from "@/lib/generated/api";
@@ -98,6 +99,7 @@ export default function Connections({ onChanged, embedded=false }: { onChanged: 
         <div><h1>{embedded?"Library":"Media connections"}</h1><p className="muted">{embedded?"Cask reads your Movies and TV folders under /library. Connect a playback server here or continue with your local library.":"Add a playback server or opt into an existing media manager."}</p></div>
         <button onClick={() => openEditor()} disabled={busy || connections.length >= 8}>Add connection</button>
       </div>
+      {!formOpen&&connections.length<8&&<div className="plex-connect"><PlexButton purpose="servers" onDone={()=>{setRevision(v=>v+1);onChanged()}}/><small>Sign in to choose an owned server. For Jellyfin or a custom address, use Add connection.</small></div>}
       {formOpen && <section className="surface editor">
         <div className="section-title"><h2>{editing ? "Edit connection" : "Add connection"}</h2><button className="secondary" onClick={closeEditor} disabled={busy}>Cancel</button></div>
         <form onSubmit={submit}>
@@ -107,7 +109,7 @@ export default function Connections({ onChanged, embedded=false }: { onChanged: 
             <label className="span-two">Base URL<input type="url" value={form.url} onChange={e => change("url", e.target.value)} placeholder={`http://192.168.1.10:${{radarr:7878,sonarr:8989,plex:32400,jellyfin:8096}[form.kind]}`} required maxLength={2048} /></label>
             <label className="span-two">{form.kind === "plex" ? "Plex token" : "API key"}<input type="password" autoComplete="off" value={form.apiKey ?? ""} onChange={e => change("apiKey", e.target.value)} required={keyRequired} placeholder={keyRequired ? "Enter API key" : "Leave blank to keep saved key"} maxLength={1024} /></label>
           </div>
-          <p className="muted">Use an address reachable from the Cask container. {form.kind === "plex" ? "Use a Plex access token for the server’s libraries." : form.kind === "jellyfin" ? "Create an API key in the Jellyfin dashboard." : "Find the API key in your source’s settings."} Credentials are stored locally and never shown again.</p>
+          <p className="muted">Use an address reachable from the Cask container. {form.kind === "plex" ? "For automatic setup, cancel and choose Connect Plex. Manual connections require a Plex token." : form.kind === "jellyfin" ? "Create an API key in the Jellyfin dashboard." : "Find the API key in your source’s settings."} Credentials are stored locally and never shown again.</p>
           {error && <p className="error notice" role="alert">{error}</p>}
           {result && <p className={`notice ${result.connected ? "success" : "error"}`} role="status">{result.connected ? `Connected successfully · ${result.records} records` : result.message ?? "Connection unsuccessful"}</p>}
           <div className="actions"><button type="button" className="secondary" disabled={busy || !form.apiKey || !form.name.trim() || !form.url.trim()} onClick={() => void test()}>{busy ? "Working…" : "Test connection"}</button><button disabled={busy}>{editing ? "Save changes" : "Save connection"}</button></div>
