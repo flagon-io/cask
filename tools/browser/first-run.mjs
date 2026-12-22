@@ -30,7 +30,7 @@ try{
   assert.equal(await password.evaluate(input=>input.validity.valid),true);
   await page.getByLabel("Setup code",{exact:true}).fill(code);
   await page.getByRole("button",{name:"Create owner account"}).click();
-  await page.getByRole("heading",{name:"Make Cask yours",exact:true}).waitFor();
+  await page.getByRole("heading",{name:"Configure Cask",exact:true}).waitFor();
   if(process.env.CASK_TMDB_READ_TOKEN){
     await page.getByText("Your TMDB credential was supplied by your deployment.",{exact:true}).waitFor();
     assert.equal(await page.getByLabel("TMDB read access token").count(),0);
@@ -42,10 +42,24 @@ try{
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   await page.getByRole("button",{name:"Continue",exact:true}).click();
-  await page.getByRole("heading",{name:"Connections",exact:true}).waitFor();
+  await page.getByRole("heading",{name:"Acquisition",exact:true}).waitFor();
+  assert.equal(await page.getByRole("navigation",{name:"Main navigation"}).count(),0,"setup is a standalone flow");
+  await page.getByRole("button",{name:"Add download client",exact:true}).click();
+  await page.getByLabel("Type",{exact:true}).selectOption("deluge");
+  await page.getByLabel("Name",{exact:true}).fill("My Deluge");
+  await page.getByLabel("Endpoint URL").fill((process.env.CASK_FIXTURE_BASE??"http://arr-fixture:7878")+"/deluge");
+  await page.getByLabel("Password",{exact:true}).fill("deluge");
+  assert.equal(await page.getByLabel("Username",{exact:true}).count(),0);
+  await page.getByRole("button",{name:"Save connection",exact:true}).click();
+  const deluge=page.locator("article",{has:page.getByRole("heading",{name:"My Deluge",exact:true})});
+  await deluge.getByRole("button",{name:"Test connection",exact:true}).click();
+  await deluge.getByText("Transfer queue reachable",{exact:true}).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"download client form fits mobile viewport");
   await page.getByRole("button",{name:"Finish later",exact:true}).click();
-  await page.getByRole("heading",{name:"Library",exact:true}).waitFor();
-  await page.getByRole("button",{name:"Setup",exact:true}).click();
+  await page.getByRole("heading",{name:"Discover",exact:true}).waitFor();
+  assert.ok(await page.getByRole("button",{name:"Activity",exact:true}).isVisible());
+  await page.getByRole("button",{name:"Settings",exact:true}).click();
+  await page.getByRole("button",{name:/^Setup Metadata/}).click();
   await page.getByText(process.env.CASK_TMDB_READ_TOKEN?"Your TMDB credential was supplied by your deployment.":"Your TMDB credential is saved.",{exact:true}).waitFor();
-  console.log("PASS: new owner guided setup, metadata provisioning, mobile, skip and resume");
+  console.log("PASS: new owner, metadata provisioning, Deluge without Arr, mobile, skip and resume");
 }finally{await browser.close();}

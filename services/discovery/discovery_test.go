@@ -33,7 +33,7 @@ func fixture(t *testing.T) *httptest.Server {
 			if r.URL.Query().Get("query") != "movie & more" || r.URL.Query().Get("include_adult") != "false" {
 				t.Error("incorrect search parameters")
 			}
-			_, _ = w.Write([]byte(`{"results":[{"id":1,"title":"Movie","release_date":"2024-01-01","poster_path":"/poster.jpg"},{"id":2,"title":"Adult","adult":true},{"id":3,"title":"Unsafe image","poster_path":"//host/a.jpg"}],"total_pages":1000}`))
+			_, _ = w.Write([]byte(`{"results":[{"id":1,"title":"Movie","release_date":"2024-01-01","poster_path":"/poster.jpg","backdrop_path":"/backdrop.jpg"},{"id":2,"title":"Adult","adult":true},{"id":3,"title":"Unsafe image","poster_path":"//host/a.jpg","backdrop_path":"//evil.example/a.jpg"}],"total_pages":1000}`))
 		case "/tv/popular":
 			_, _ = w.Write([]byte(`{"results":[{"id":1,"name":"Series","first_air_date":"2025-01-01"}],"total_pages":1}`))
 		case "/movie/1":
@@ -77,7 +77,7 @@ func TestDiscoveryWorkflow(t *testing.T) {
 		t.Fatal("token exposed")
 	}
 	result, err := s.provider.search(ctx, s.token(), "movie", "movie & more", 1)
-	if err != nil || len(result.Items) != 2 || result.TotalPages != 500 || result.Items[0].Year != "2024" || result.Items[1].PosterURL != "" {
+	if err != nil || len(result.Items) != 2 || result.TotalPages != 500 || result.Items[0].Year != "2024" || result.Items[1].PosterURL != "" || result.Items[0].BackdropURL != "https://image.tmdb.org/t/p/w1280/backdrop.jpg" || result.Items[1].BackdropURL != "" {
 		t.Fatal(result, err)
 	}
 	tv, err := s.provider.search(ctx, s.token(), "series", "", 1)

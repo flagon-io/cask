@@ -8,7 +8,7 @@ import Acquisition from "./acquisition";
 import Permissions from "./permissions";
 
 type Settings=components["schemas"]["Settings"];
-const steps=["Metadata","Media servers","Sources & clients","Permissions","Review"] as const;
+const steps=["Metadata","Downloads","Library","Permissions","Review"] as const;
 
 export function TMDBHelp(){
   return <ol className="setup-instructions">
@@ -21,6 +21,7 @@ export default function Setup({onFinish,onChanged}:{onFinish:()=>void;onChanged:
   const [step,setStep]=useState(0);
   const [settings,setSettings]=useState<Settings>();
   const [token,setToken]=useState("");
+  const [editingToken,setEditingToken]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [summary,setSummary]=useState<{catalog:number;acquisition:number}>();
@@ -43,39 +44,39 @@ export default function Setup({onFinish,onChanged}:{onFinish:()=>void;onChanged:
     })();
     return()=>controller.abort();
   },[step,refresh]);
-  async function save(){
+  async function save(value=token){
     setBusy(true);setError("");
     try{
       const c=await authenticatedApiClient();
-      const {data,error}=await c.PUT("/api/v1/discovery/settings",{body:{token}});
-      if(data){setSettings(data);setToken("");}
+      const {data,error}=await c.PUT("/api/v1/discovery/settings",{body:{token:value}});
+      if(data){setSettings(data);setToken("");setEditingToken(false);}
       else setError(error?.detail??"Could not verify your token.");
     }catch{setError("Could not reach the metadata service.");}finally{setBusy(false);}
   }
-  function move(next:number){setToken("");setStep(next);}
+  function move(next:number){setToken("");setEditingToken(false);setStep(next);}
   return <main className="library setup-wizard">
-    <div className="heading-row"><div><h1>Make Cask yours</h1><p className="muted">Your owner account is ready. Configure what you need and skip what you don’t.</p></div><button className="secondary" onClick={onFinish}>Finish later</button></div>
+    <div className="heading-row"><div><h1>Configure Cask</h1><p className="muted">Connect the services you need. Everything here is optional and can be changed later.</p></div><button className="secondary" onClick={onFinish}>Finish later</button></div>
     <nav aria-label="Setup steps" className="setup-steps">
       {steps.map((name,i)=><button type="button" key={name} className={step===i?"selected":""} aria-current={step===i?"step":undefined} disabled={busy} onClick={()=>move(i)}><span>{i+1}</span>{name}</button>)}
     </nav>
     {error&&<div className="notice error" role="alert">{error} <button className="secondary" disabled={busy} onClick={()=>setRefresh(v=>v+1)}>Retry</button></div>}
     {step===0&&<section className="surface editor setup-meta">
-      <h2>Discover movies and series</h2>
-      <p className="muted">Cask uses TMDB for artwork, release details and streaming information. Your own token keeps you in control.</p>
-      {!settings?<p role="status">Checking metadata configuration…</p>:settings.configured?<div className="setup-ready"><span className="pill good">Configured</span><p>{settings.managed_by_environment?"Your TMDB credential was supplied by your deployment.":"Your TMDB credential is saved."}</p><p className="muted">You can browse Discover after setup.</p></div>:<form onSubmit={e=>{e.preventDefault();void save();}}>
+      <h2>Media metadata</h2>
+      <p className="muted">Connect TMDB to browse movies, series, artwork, and streaming services.</p>
+      {!settings?<p role="status">Checking metadata configuration…</p>:settings.configured&&!editingToken?<div className="setup-ready"><p>{settings.managed_by_environment?"Your TMDB credential was supplied by your deployment.":"Your TMDB credential is saved."}</p>{!settings.managed_by_environment&&<div className="actions"><button className="secondary" onClick={()=>setEditingToken(true)}>Change token</button><button className="secondary" onClick={()=>{if(window.confirm("Disconnect TMDB? Existing requests will be retained."))void save("");}}>Disconnect</button></div>}</div>:<form onSubmit={e=>{e.preventDefault();void save();}}>
         <TMDBHelp/>
         <label>TMDB read access token<input type="password" value={token} onChange={e=>setToken(e.target.value)} autoComplete="off" required maxLength={4096} /></label>
-        <button disabled={busy}>{busy?"Verifying…":"Verify and save token"}</button>
+        <div className="actions"><button disabled={busy}>{busy?"Verifying…":"Verify and save token"}</button>{editingToken&&<button type="button" className="secondary" disabled={busy} onClick={()=>{setEditingToken(false);setToken("");}}>Cancel</button>}</div>
         <p className="muted">Saved locally. Never returned to the browser or embedded in Cask’s image.</p>
       </form>}
     </section>}
-    {step===1&&<Connections embedded onChanged={()=>{onChanged();setRefresh(v=>v+1);}}/>}
-    {step===2&&<Acquisition embedded/>}
+    {step===1&&<Acquisition embedded/>}
+    {step===2&&<Connections embedded onChanged={()=>{onChanged();setRefresh(v=>v+1);}}/>}
     {step===3&&<Permissions embedded initialSubject=""/>}
     {step===4&&<section className="surface editor">
-      <h2>Ready to explore</h2>
+      <h2>Configuration review</h2>
       <div className="setup-review"><strong>Owner account</strong><span className="pill good">Ready</span><strong>Metadata</strong><span className={`pill ${settings?.configured?"good":""}`}>{settings?.configured?"Configured":settings?"Skipped":"Unknown"}</span><strong>Media connections</strong><span>{summary?summary.catalog+" configured":"Unknown"}</span><strong>Acquisition connections</strong><span>{summary?summary.acquisition+" configured":"Unknown"}</span></div>
-      <p className="muted">All connections are optional. Existing media managers remain in control unless you explicitly enable delegation in Automation. Return to Setup any time.</p>
+      <p className="muted">You can discover and request titles without any existing media manager. Download clients and playback servers are optional. Direct download scheduling and file import are not yet available; existing-manager delegation can be enabled separately under Automation.</p>
     </section>}
     <div className="setup-footer">
       <button className="secondary" disabled={step===0||busy} onClick={()=>move(step-1)}>Back</button>
