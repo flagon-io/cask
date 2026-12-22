@@ -118,8 +118,8 @@ try {
   await upcoming.waitFor();
   await page.getByLabel("Release status").selectOption("released");
   await page.getByRole("button",{name:"Filters",exact:true}).click();
-  await page.getByLabel("Genre",{exact:true}).selectOption("18");
-  await page.getByLabel("TMDB rating").selectOption("8");
+  await page.getByRole("combobox",{name:"Genre",exact:true}).selectOption("18");
+  await page.getByRole("combobox",{name:"TMDB rating",exact:true}).selectOption("8");
   await page.getByRole("heading",{name:"Fixture Discovery Movie",exact:true}).waitFor();
   await page.getByRole("heading",{name:"Fixture Second Movie",exact:true}).waitFor({state:"detached"});
   await page.getByRole("button",{name:"Reset",exact:true}).click();
