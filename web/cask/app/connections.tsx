@@ -42,9 +42,9 @@ export default function Connections({ onChanged, embedded=false }: { onChanged: 
     return () => controller.abort();
   }, [revision]);
 
-  function openEditor(connection?: Connection) {
+  function openEditor(connection?: Connection, kind:ConnectionInput["kind"]="jellyfin") {
     setEditing(connection ?? null);
-    setForm(connection ? { name: connection.name, kind: connection.kind, url: connection.url, apiKey: "" } : empty);
+    setForm(connection ? { name: connection.name, kind: connection.kind, url: connection.url, apiKey: "" } : {...empty,kind});
     setError("");
     setResult(undefined);
     setFormOpen(true);
@@ -99,27 +99,27 @@ export default function Connections({ onChanged, embedded=false }: { onChanged: 
         <div><h1>{embedded?"Library":"Media connections"}</h1><p className="muted">{embedded?"Cask reads your Movies and TV folders under /library. Connect a playback server here or continue with your local library.":"Add a playback server or opt into an existing media manager."}</p></div>
         <button onClick={() => openEditor()} disabled={busy || connections.length >= 8}>Add connection</button>
       </div>
-      {!formOpen&&connections.length<8&&<div className="plex-connect"><PlexButton purpose="servers" onDone={()=>{setRevision(v=>v+1);onChanged()}}/><small>Sign in to choose an owned server. For Jellyfin or a custom address, use Add connection.</small></div>}
+      {!formOpen&&connections.length<8&&<div className="server-choices"><PlexButton purpose="servers" onDone={refresh}/><button className="secondary" onClick={()=>openEditor(undefined,"jellyfin")}>Connect Jellyfin</button><button className="secondary" onClick={()=>openEditor(undefined,"emby")}>Connect Emby</button><small>Connect any combination of servers or use only your local files.</small></div>}
       {formOpen && <section className="surface editor">
         <div className="section-title"><h2>{editing ? "Edit connection" : "Add connection"}</h2><button className="secondary" onClick={closeEditor} disabled={busy}>Cancel</button></div>
         <form onSubmit={submit}>
           <div className="form-grid">
-            <label>Service<select aria-label="Service" value={form.kind} onChange={e => change("kind", e.target.value as ConnectionInput["kind"])}><optgroup label="Media servers"><option value="plex">Plex</option><option value="jellyfin">Jellyfin</option></optgroup>{(!embedded||!!editing)&&<optgroup label="Optional media managers"><option value="radarr">Radarr</option><option value="sonarr">Sonarr</option></optgroup>}</select></label>
-            <label>Name<input value={form.name} maxLength={100} onChange={e => change("name", e.target.value)} placeholder={{plex:"Plex",jellyfin:"Jellyfin",radarr:"Movies",sonarr:"Series"}[form.kind]} required /></label>
-            <label className="span-two">Base URL<input type="url" value={form.url} onChange={e => change("url", e.target.value)} placeholder={`http://192.168.1.10:${{radarr:7878,sonarr:8989,plex:32400,jellyfin:8096}[form.kind]}`} required maxLength={2048} /></label>
+            <label>Service<select aria-label="Service" value={form.kind} onChange={e => change("kind", e.target.value as ConnectionInput["kind"])}><optgroup label="Media servers"><option value="plex">Plex</option><option value="jellyfin">Jellyfin</option><option value="emby">Emby</option></optgroup>{(!embedded||!!editing)&&<optgroup label="Optional media managers"><option value="radarr">Radarr</option><option value="sonarr">Sonarr</option></optgroup>}</select></label>
+            <label>Name<input value={form.name} maxLength={100} onChange={e => change("name", e.target.value)} placeholder={{plex:"Plex",jellyfin:"Jellyfin",emby:"Emby",radarr:"Movies",sonarr:"Series"}[form.kind]} required /></label>
+            <label className="span-two">Base URL<input type="url" value={form.url} onChange={e => change("url", e.target.value)} placeholder={`http://192.168.1.10:${{radarr:7878,sonarr:8989,plex:32400,jellyfin:8096,emby:8096}[form.kind]}`} required maxLength={2048} /></label>
             <label className="span-two">{form.kind === "plex" ? "Plex token" : "API key"}<input type="password" autoComplete="off" value={form.apiKey ?? ""} onChange={e => change("apiKey", e.target.value)} required={keyRequired} placeholder={keyRequired ? "Enter API key" : "Leave blank to keep saved key"} maxLength={1024} /></label>
           </div>
-          <p className="muted">Use an address reachable from the Cask container. {form.kind === "plex" ? "For automatic setup, cancel and choose Connect Plex. Manual connections require a Plex token." : form.kind === "jellyfin" ? "Create an API key in the Jellyfin dashboard." : "Find the API key in your source’s settings."} Credentials are stored locally and never shown again.</p>
+          <p className="muted">Use an address reachable from the Cask container. {form.kind === "plex" ? "For automatic setup, cancel and choose Connect Plex. Manual connections require a Plex token." : form.kind === "jellyfin" ? "Create an API key in the Jellyfin dashboard." : form.kind==="emby"?"Use an Emby server API key. Cask adds /emby to the server address if needed." : "Find the API key in your source’s settings."} Credentials are stored locally and never shown again.</p>
           {error && <p className="error notice" role="alert">{error}</p>}
           {result && <p className={`notice ${result.connected ? "success" : "error"}`} role="status">{result.connected ? `Connected successfully · ${result.records} records` : result.message ?? "Connection unsuccessful"}</p>}
           <div className="actions"><button type="button" className="secondary" disabled={busy || !form.apiKey || !form.name.trim() || !form.url.trim()} onClick={() => void test()}>{busy ? "Working…" : "Test connection"}</button><button disabled={busy}>{editing ? "Save changes" : "Save connection"}</button></div>
         </form>
       </section>}
       {listError && <section className="surface access" role="alert"><p className="error">{listError}</p><button className="secondary" onClick={() => setRevision(v => v + 1)}>Retry</button></section>}
-      {loading ? <p role="status" className="muted">Loading connections…</p> : !listError && connections.length === 0 ? <section className="surface access"><h2>{embedded?"Local library":"No connections yet"}</h2><p className="muted">{embedded?"Use a folder per movie or show. Add {tmdb-123} after the year to match a title in Discover.":"Playback servers and existing media managers are optional."}</p><button onClick={() => openEditor()}>Add your first connection</button></section> : (
+      {loading ? <p role="status" className="muted">Loading connections…</p> : !listError && connections.length === 0 ? <section className="surface access"><h2>{embedded?"Local library":"No connections yet"}</h2><p className="muted">{embedded?"Use a folder per movie or show. Add {tmdb-123} after the year to match a title in Discover.":"Playback servers and existing media managers are optional."}</p></section> : (
         <div className="connection-grid">
           {connections.map(connection => <article className="surface source connection-card" key={connection.id}>
-            <div className="source-heading"><div className="source-icon" aria-hidden="true">{connection.kind[0].toUpperCase()}</div><div><h3>{connection.name}</h3><small>{{radarr:"Radarr · Movies",sonarr:"Sonarr · Series",plex:"Plex · Media server",jellyfin:"Jellyfin · Media server"}[connection.kind]}</small></div></div>
+            <div className="source-heading"><div className="source-icon" aria-hidden="true">{connection.kind[0].toUpperCase()}</div><div><h3>{connection.name}</h3><small>{{radarr:"Radarr · Movies",sonarr:"Sonarr · Series",plex:"Plex · Media server",jellyfin:"Jellyfin · Media server",emby:"Emby · Media server"}[connection.kind]}</small></div></div>
             <p className="connection-url">{connection.url}</p>
             <span className="pill good">{connection.hasApiKey ? "API key saved" : "No API key"}</span>
             {removeId === connection.id ? <div className="notice"><p>Remove this connection from Cask? The external library and media files will not change.</p><div className="actions"><button className="secondary" onClick={() => setRemoveId(undefined)} disabled={busy}>Cancel</button><button className="danger" disabled={busy} onClick={() => void remove(connection.id)}>Remove</button></div></div>

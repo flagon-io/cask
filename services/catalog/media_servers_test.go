@@ -97,3 +97,34 @@ func TestPlexDuplicatePagination(t *testing.T) {
 		t.Fatal("repeated page accepted")
 	}
 }
+
+func TestEmbyIndependentConnections(t *testing.T) {
+	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/prefix/emby/Items" || r.Header.Get("X-Emby-Token") != "emby-secret" || r.Header.Get("Authorization") != "" || r.URL.Query().Has("api_key") {
+			t.Error("wrong route or credentials")
+			w.WriteHeader(401)
+			return
+		}
+		if r.URL.Query().Get("StartIndex") == "0" {
+			w.Write([]byte(`{"Items":[{"Id":"42","Type":"Movie","Name":"Local film","ProviderIds":{"Tmdb":"992"}}],"TotalRecordCount":2}`))
+		} else {
+			w.Write([]byte(`{"Items":[{"Id":"43","Type":"Series","Name":"Remote show","ProviderIds":{"Tmdb":"993"},"IsPlaceHolder":true}],"TotalRecordCount":2}`))
+		}
+	}))
+	defer fixture.Close()
+	s, err := New(Config{Sources: []SourceConfig{
+		{ID: "one", Name: "Emby", Kind: "emby", URL: fixture.URL + "/prefix", APIKey: "emby-secret"},
+		{ID: "two", Name: "Emby 2", Kind: "emby", URL: fixture.URL + "/prefix/emby/", APIKey: "emby-secret"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.Page(t.Context(), contract.Filter{})
+	if err != nil || p.Total != 2 || p.Items[0].ID == p.Items[1].ID {
+		t.Fatalf("%+v %v", p, err)
+	}
+	got, err := s.Availability(t.Context(), contract.AvailabilityQuery{Items: []contract.MediaIdentity{{Kind: "movie", TMDBID: 992}, {Kind: "series", TMDBID: 993}}})
+	if err != nil || got.Items[0].State != "on_server" || got.Items[1].State != "no_match" {
+		t.Fatalf("%+v %v", got, err)
+	}
+}

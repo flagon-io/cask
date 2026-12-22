@@ -104,7 +104,7 @@ Plex sign-in and server discovery use separate five-minute browser-bound attempt
 ## Observe your existing stack
 
 1. Sign in as owner and open **Settings → Media connections**.
-2. Add a Radarr, Sonarr, Plex, or Jellyfin instance with a friendly name and reachable base URL. For Plex, use **Connect Plex**. For Jellyfin, create an API key in the administration dashboard. These credentials may be privileged, so keep Cask and its configuration private.
+2. Add any combination of Plex, Jellyfin, Emby, Radarr and Sonarr instances with a friendly name and reachable base URL. For Plex, use **Connect Plex**. For Jellyfin or Emby, create a server API key in the administration dashboard. Enter the server base URL including any reverse proxy prefix. Cask adds the standard /emby suffix for Emby if needed. These two connections sync inventory only. Local and Plex sign-in work independently of server inventory. These credentials may be privileged, so keep Cask and its configuration private.
 3. Click **Test connection**, then **Save connection**. You can edit and remove connections without restarting Cask or changing the external applications.
 4. Browse **Library** for search, media-type filters, source provenance, tracking state and reported file counts.
 

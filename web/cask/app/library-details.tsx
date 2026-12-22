@@ -28,7 +28,7 @@ export function LibraryDetails({item,source,onClose}:{item:Item;source?:Source;o
     })();
     return ()=>{controller.abort();if(node?.open)node.close();};
   },[item]);
-  const onServer=source?.kind==="plex"||source?.kind==="jellyfin";
+  const onServer=source?.kind==="plex"||source?.kind==="jellyfin"||source?.kind==="emby";
   const availability=onServer?"On media server":item.fileState==="has_files"?"Available":item.fileState==="no_files"?"Missing":"Unknown";
   return <dialog ref={dialog} className="title-dialog" aria-labelledby="library-detail-title" onCancel={e=>{e.preventDefault();onClose();}}>
     <div className="dialog-top"><small>{item.kind==="movie"?"Movie":"Series"}</small><button className="icon-button" aria-label="Close details" onClick={onClose}><X size={20}/></button></div>

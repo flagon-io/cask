@@ -786,7 +786,7 @@ export interface components {
             hasApiKey: boolean;
             id: string;
             /** @enum {string} */
-            kind: "radarr" | "sonarr" | "plex" | "jellyfin";
+            kind: "radarr" | "sonarr" | "plex" | "jellyfin" | "emby";
             name: string;
             url: string;
         };
@@ -800,7 +800,7 @@ export interface components {
             /** @description Required for new connections; omit to retain the saved key */
             apiKey?: string;
             /** @enum {string} */
-            kind: "radarr" | "sonarr" | "plex" | "jellyfin";
+            kind: "radarr" | "sonarr" | "plex" | "jellyfin" | "emby";
             name: string;
             url: string;
         };
@@ -1409,7 +1409,7 @@ export interface components {
         Source: {
             id: string;
             /** @enum {string} */
-            kind: "radarr" | "sonarr" | "plex" | "jellyfin" | "local";
+            kind: "radarr" | "sonarr" | "plex" | "jellyfin" | "emby" | "local";
             message?: string;
             name: string;
             /** Format: int64 */

@@ -44,8 +44,8 @@ func inventoryFromSource(ctx context.Context, client *http.Client, source Source
 	switch source.Kind {
 	case "plex":
 		return plexInventory(ctx, client, source)
-	case "jellyfin":
-		return jellyfinInventory(ctx, client, source)
+	case "jellyfin", "emby":
+		return mediaBrowserInventory(ctx, client, source)
 	default:
 		return arrInventory(ctx, client, source)
 	}

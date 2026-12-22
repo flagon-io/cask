@@ -67,7 +67,7 @@ func (c Config) Validate() error {
 		if strings.TrimSpace(source.Name) == "" || len(source.Name) > 100 {
 			return fmt.Errorf("%s: invalid name", label)
 		}
-		if source.Kind != "radarr" && source.Kind != "sonarr" && source.Kind != "plex" && source.Kind != "jellyfin" {
+		if source.Kind != "radarr" && source.Kind != "sonarr" && source.Kind != "plex" && source.Kind != "jellyfin" && source.Kind != "emby" {
 			return fmt.Errorf("%s: unsupported kind", label)
 		}
 		if len(source.URL) > 2048 {
