@@ -77,7 +77,7 @@ try {
   await indexer.getByText(/Capabilities reachable/).waitFor();
   const deluge=page.locator("article",{has:page.getByRole("heading",{name:"Fixture deluge",exact:true})});
   await deluge.getByRole("button",{name:"Edit",exact:true}).click();
-  assert.equal(await page.getByLabel("Type",{exact:true}).inputValue(),"deluge");
+  assert.equal(await page.locator("section.editor select").first().inputValue(),"deluge");
   assert.equal(await page.getByLabel("Username",{exact:true}).count(),0);
   const delugePassword=page.getByLabel("Password",{exact:true});
   await delugePassword.fill("deluge");
