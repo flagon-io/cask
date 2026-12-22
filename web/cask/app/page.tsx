@@ -92,7 +92,7 @@ function Library({ subject, email, firstRun }: { subject: string; email: string;
   const items = inventory?.items ?? [];
   const connected = sources.filter(s => s.status === "connected");
   const sourceNames = new Map(sources.map(s => [s.id, s.name]));
-  const mediaServer=(sourceId:string)=>sources.some(s=>s.id===sourceId&&(s.kind==="plex"||s.kind==="jellyfin"));
+  const mediaServer=(sourceId:string)=>sources.some(s=>s.id===sourceId&&(s.kind==="plex"||s.kind==="jellyfin"||s.kind==="emby"));
   const updateKind = (next: MediaKind) => { setKind(next); setOffset(0); };
   const reload = () => setRevision(value => value + 1);
 

@@ -102,6 +102,11 @@ if(restarting) {
   const {token}=await request("/api/auth/token");
   assert.equal((await request("/api/v1/me",{token})).admin,true);
   const list=await request("/api/v1/catalog/connections",{token});
+  for(const kind of ["plex","jellyfin","emby"])assert.ok(list.connections.some(c=>c.kind===kind&&c.hasApiKey));
+  const combined=await request("/api/v1/catalog/inventory",{token});
+  for(const kind of ["plex","jellyfin","emby"])assert.ok(combined.sources.some(s=>s.kind===kind&&s.status==="connected"));
+  assert.ok(combined.items.some(i=>i.tmdbId===2222&&i.sourceRecordId==="42"));
+  assert.ok(!JSON.stringify(list).includes("fixture-emby-token"));
   assert.ok(list.connections.some(c=>c.id===state.connectionId && c.name==="Renamed fixture" && c.hasApiKey));
   if(process.env.CASK_SMOKE_FIXTURE==="true"){
     assert.equal((await request("/api/v1/discovery/settings",{token})).configured,true);
@@ -267,7 +272,7 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
   await request("/api/v1/catalog/connections/"+saved.id,{method:"PUT",token,body:{kind:"radarr",name:"Renamed fixture",url:fixtureBase+"/radarr"}});
   await request("/api/v1/catalog/connections/"+saved.id,{method:"PUT",token,body:{kind:"radarr",name:"Wrong destination",url:fixtureBase+"/other"},expected:400});
   if (statePath){
-    for(const [kind,name,apiKey] of [["plex","Plex fixture","fixture-plex-token"],["jellyfin","Jellyfin fixture","fixture-jellyfin-token"]]){
+    for(const [kind,name,apiKey] of [["plex","Plex fixture","fixture-plex-token"],["jellyfin","Jellyfin fixture","fixture-jellyfin-token"],["emby","Emby fixture","fixture-emby-token"]]){
       const body={kind,name,apiKey,url:fixtureBase+"/"+kind};
       assert.equal((await request("/api/v1/catalog/connections/test",{method:"POST",token,body})).connected,true);
       await request("/api/v1/catalog/connections",{method:"POST",token,body});

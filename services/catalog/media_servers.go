@@ -39,6 +39,8 @@ func serverGET(ctx context.Context, client *http.Client, source SourceConfig, ta
 			req.Header.Set("X-Plex-Container-Start", strconv.Itoa(*offset))
 			req.Header.Set("X-Plex-Container-Size", strconv.Itoa(serverPageSize))
 		}
+	case "emby":
+		req.Header.Set("X-Emby-Token", source.APIKey)
 	case "jellyfin":
 		req.Header.Set("Authorization", `MediaBrowser Token="`+source.APIKey+`"`)
 	}
@@ -220,7 +222,7 @@ func plexInventory(ctx context.Context, client *http.Client, source SourceConfig
 	return result, nil
 }
 
-type jellyfinRecord struct {
+type mediaBrowserRecord struct {
 	ID          string            `json:"Id"`
 	Type        string            `json:"Type"`
 	Name        string            `json:"Name"`
@@ -230,7 +232,7 @@ type jellyfinRecord struct {
 	ProviderIDs map[string]string `json:"ProviderIds"`
 }
 
-func jellyfinInventory(ctx context.Context, client *http.Client, source SourceConfig) ([]contract.Item, error) {
+func mediaBrowserInventory(ctx context.Context, client *http.Client, source SourceConfig) ([]contract.Item, error) {
 	base, err := url.Parse(source.URL)
 	if err != nil {
 		return nil, errors.New("invalid configured endpoint")
@@ -239,6 +241,9 @@ func jellyfinInventory(ctx context.Context, client *http.Client, source SourceCo
 	seen := map[string]bool{}
 	offset := 0
 	for page := 0; page < maxServerPages; page++ {
+		if source.Kind == "emby" && !strings.HasSuffix(strings.ToLower(strings.TrimRight(base.Path, "/")), "/emby") {
+			base = base.JoinPath("emby")
+		}
 		target := base.JoinPath("Items")
 		q := target.Query()
 		q.Set("Recursive", "true")
@@ -253,23 +258,27 @@ func jellyfinInventory(ctx context.Context, client *http.Client, source SourceCo
 		q.Set("Limit", strconv.Itoa(serverPageSize))
 		target.RawQuery = q.Encode()
 		var raw struct {
-			Items []jellyfinRecord `json:"Items"`
-			Total *int             `json:"TotalRecordCount"`
-			Start *int             `json:"StartIndex"`
+			Items []mediaBrowserRecord `json:"Items"`
+			Total *int                 `json:"TotalRecordCount"`
+			Start *int                 `json:"StartIndex"`
 		}
 		if err := serverGET(ctx, client, source, target, nil, &raw); err != nil {
 			return nil, err
 		}
 		if raw.Total == nil || raw.Items == nil || *raw.Total < offset+len(raw.Items) || *raw.Total > maxRecords || (raw.Start != nil && *raw.Start != offset) {
-			return nil, errors.New("invalid or oversized Jellyfin inventory")
+			return nil, errors.New("invalid or oversized media server inventory")
 		}
 		for _, r := range raw.Items {
-			if !jellyfinID.MatchString(r.ID) || !validTitle(r.Name) || (r.Type != "Movie" && r.Type != "Series") {
-				return nil, errors.New("invalid Jellyfin record")
+			validID := jellyfinID.MatchString(r.ID)
+			if source.Kind == "emby" {
+				validID = plexKey.MatchString(r.ID) && r.ID != "0"
+			}
+			if !validID || !validTitle(r.Name) || (r.Type != "Movie" && r.Type != "Series") {
+				return nil, errors.New("invalid media server record")
 			}
 			id := strings.ToLower(strings.ReplaceAll(r.ID, "-", ""))
 			if seen[id] {
-				return nil, errors.New("duplicate Jellyfin record")
+				return nil, errors.New("duplicate media server record")
 			}
 			seen[id] = true
 			if strings.EqualFold(r.Location, "Virtual") || r.Placeholder {
@@ -295,8 +304,8 @@ func jellyfinInventory(ctx context.Context, client *http.Client, source SourceCo
 			return result, nil
 		}
 		if len(raw.Items) == 0 {
-			return nil, errors.New("incomplete Jellyfin pagination")
+			return nil, errors.New("incomplete media server pagination")
 		}
 	}
-	return nil, errors.New("Jellyfin pagination limit exceeded")
+	return nil, errors.New("media server pagination limit exceeded")
 }

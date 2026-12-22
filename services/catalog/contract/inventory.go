@@ -19,7 +19,7 @@ type Item struct {
 type Source struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
-	Kind    string `json:"kind" enum:"radarr,sonarr,plex,jellyfin,local"`
+	Kind    string `json:"kind" enum:"radarr,sonarr,plex,jellyfin,emby,local"`
 	Status  string `json:"status" enum:"connected,unavailable"`
 	Records int    `json:"records"`
 	Message string `json:"message,omitempty"`
@@ -45,7 +45,7 @@ type Filter struct {
 type Connection struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
-	Kind      string `json:"kind" enum:"radarr,sonarr,plex,jellyfin"`
+	Kind      string `json:"kind" enum:"radarr,sonarr,plex,jellyfin,emby"`
 	URL       string `json:"url"`
 	HasAPIKey bool   `json:"hasApiKey"`
 }
@@ -54,7 +54,7 @@ type ConnectionList struct {
 }
 type ConnectionInput struct {
 	Name   string `json:"name"`
-	Kind   string `json:"kind" enum:"radarr,sonarr,plex,jellyfin"`
+	Kind   string `json:"kind" enum:"radarr,sonarr,plex,jellyfin,emby"`
 	URL    string `json:"url"`
 	APIKey string `json:"apiKey,omitempty" writeOnly:"true" doc:"Required for new connections; omit to retain the saved key"`
 }

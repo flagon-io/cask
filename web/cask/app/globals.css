@@ -413,3 +413,7 @@ progress {width:100%;min-width:70px;accent-color:var(--accent);height:8px;}
 button.account-avatar {padding:0}
 .account-dialog {width:min(420px,92vw);overflow-wrap:anywhere}
 .account-dialog p {margin-bottom:18px}
+.server-choices {display:flex;align-items:stretch;gap:10px;flex-wrap:wrap;margin-bottom:24px}
+.server-choices small {flex-basis:100%}
+.server-choices .plex-flow {max-width:100%}
+@media(max-width:620px){.server-choices>*{flex:1 1 150px}}
