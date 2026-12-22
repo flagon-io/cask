@@ -31,7 +31,7 @@ type candidate struct {
 
 func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (candidate, bool) {
 	hash := adapter.MagnetHash(r.Magnet)
-	if r.Protocol != "torrent" || hash == "" || r.SizeBytes == nil || *r.SizeBytes <= 0 || r.Seeders == nil || *r.Seeders < 1 {
+	if r.Protocol != "torrent" || hash == "" || r.SizeBytes == nil || *r.SizeBytes <= 0 || r.Seeders == nil || *r.Seeders < 1 || !eligible(q, r) {
 		return candidate{}, false
 	}
 	title := adapter.CleanTitle(c.driverConnection(), r.Title)
@@ -54,11 +54,11 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 	var mu sync.Mutex
 	for _, c := range connections {
 		driver, def, _ := s.registry.Get(c.Kind)
-		if _, ok := driver.(adapter.MagnetClient); ok {
+		if _, ok := driver.(adapter.MagnetClient); ok && (q.Rule == nil || c.binding() == q.Rule.ClientBinding) {
 			out.Clients = append(out.Clients, contract.MovieClient{ID: c.ID, Revision: c.Revision, Name: c.Name})
 		}
 		searcher, ok := driver.(adapter.Searcher)
-		if !ok || !slices.Contains(def.Protocols, "torrent") {
+		if !ok || !slices.Contains(def.Protocols, "torrent") || (q.Rule != nil && c.binding() != q.Rule.SourceBinding) {
 			continue
 		}
 		out.Sources++
@@ -113,6 +113,9 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 		return blocked
 	}
 	c := connections[0]
+	if in.Search.Rule != nil && c.binding() != in.Search.Rule.ClientBinding {
+		return blocked
+	}
 	driver, _, _ := s.registry.Get(c.Kind)
 	target, ok := driver.(adapter.MagnetClient)
 	if !ok {
@@ -123,6 +126,7 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 	return target.SubmitMagnet(ctx, c.driverConnection(), hash)
 }
 func (s *Service) registerNative(mux *http.ServeMux, token string) {
+	mux.Handle("GET /v1/movie/endpoints", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { respond(w, s.movieEndpoints(), nil) })))
 	mux.Handle("POST /v1/movie/completion", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var in contract.TransferLookup
 		if err := decode(w, r, &in); err != nil {
@@ -152,7 +156,7 @@ func (s *Service) transferFile(ctx context.Context, in contract.TransferLookup) 
 	c, ok := s.connection(in.ClientID)
 	driver, _, _ := s.registry.Get(c.Kind)
 	reader, canRead := driver.(adapter.CompletedFileReader)
-	if !ok || !c.Enabled || c.Revision != in.ClientRevision || !canRead {
+	if !ok || !c.Enabled || c.Revision != in.ClientRevision || !canRead || in.ClientBinding != "" && c.binding() != in.ClientBinding {
 		return contract.TransferFile{Status: "changed"}
 	}
 	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)

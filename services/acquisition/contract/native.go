@@ -2,10 +2,12 @@ package contract
 
 // MovieSearch is constructed by discovery from a saved, approved request.
 type MovieSearch struct {
-	Title     string `json:"title"`
-	Year      string `json:"year"`
-	Quality   string `json:"quality"`
-	RequestID string `json:"request_id"`
+	TMDBID    int        `json:"tmdb_id"`
+	Rule      *MovieRule `json:"rule,omitempty"`
+	Title     string     `json:"title"`
+	Year      string     `json:"year"`
+	Quality   string     `json:"quality"`
+	RequestID string     `json:"request_id"`
 }
 type MovieSelection struct {
 	Quality        string `json:"quality" enum:"720p,1080p,2160p"`
@@ -48,6 +50,7 @@ type MovieResult struct {
 // TransferLookup and TransferFile are private service messages. Never expose
 // hashes or download paths in browser responses or job status.
 type TransferLookup struct {
+	ClientBinding  string `json:"client_binding,omitempty"`
 	ClientID       string `json:"client_id"`
 	ClientRevision int    `json:"client_revision"`
 	Hash           string `json:"hash"`

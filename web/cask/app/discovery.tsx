@@ -235,6 +235,7 @@ export function Requests({ admin,subject,onManagePermissions }: { admin:boolean;
   const [error,setError]=useState("");
   const [pending,setPending]=useState<string>();
   const [enabledRoutes,setEnabledRoutes]=useState<Kind[]>();
+  const [movieRule,setMovieRule]=useState<number>();
   const [picker,setPicker]=useState<Request>();
   useEffect(()=>{
     if(!admin)return;
@@ -243,7 +244,10 @@ export function Requests({ admin,subject,onManagePermissions }: { admin:boolean;
       try{
         const client=await authenticatedApiClient();
         const {data}=await client.GET("/api/v1/fulfillment-routes",{cache:"no-store",signal:controller.signal});
-        if(data&&!controller.signal.aborted)setEnabledRoutes((data.routes??[]).filter(route=>route.is_enabled).map(route=>route.kind));
+        if(data&&!controller.signal.aborted){
+          setEnabledRoutes((data.routes??[]).filter(route=>route.is_enabled).map(route=>route.kind));
+          setMovieRule(data.movie_rule_revision);
+        }
       }catch{/* Hide new delegation actions when route availability is unknown. */}
     })();
     return ()=>controller.abort();
@@ -263,12 +267,27 @@ export function Requests({ admin,subject,onManagePermissions }: { admin:boolean;
     return()=>controller.abort();
   },[offset,revision,status]);
   const hasImports = list?.items?.some(item=>item.fulfillment && ["waiting","importing"].includes(item.fulfillment.status)) ?? false;
-  const hasActive = list?.items?.some(item=>item.fulfillment && ["queued","dispatching","retrying","reconciling"].includes(item.fulfillment.status)) ?? false;
+  const hasSearches = list?.items?.some(item=>item.fulfillment?.status==="monitoring") ?? false;
+  const hasActive = list?.items?.some(item=>item.fulfillment && (["queued","dispatching","retrying","reconciling"].includes(item.fulfillment.status)||(item.fulfillment.status==="monitoring"&&!item.fulfillment.next_search_at))) ?? false;
   useEffect(()=>{
-    if(!hasActive&&!hasImports)return;
-    const timer=window.setInterval(()=>setRevision(v=>v+1),hasActive?3000:10000);
+    if(!hasActive&&!hasImports&&!hasSearches)return;
+    const timer=window.setInterval(()=>setRevision(v=>v+1),hasActive?3000:hasImports?10000:60000);
     return ()=>window.clearInterval(timer);
-  },[hasActive,hasImports]);
+  },[hasActive,hasImports,hasSearches]);
+  async function changeSearch(item: Request, start: boolean) {
+    if (start && !movieRule) return;
+    setPending(item.id); setError("");
+    try {
+      const c = await authenticatedApiClient();
+      const params = {path:{id:item.id},header:{"If-Match":`"rev-${item.fulfillment?.revision??0}"`}};
+      const {data,error} = start && movieRule
+        ? await c.PUT("/api/v1/requests/{id}/start-search", {params,body:{rule_revision:movieRule}})
+        : await c.PUT("/api/v1/requests/{id}/stop-search", {params});
+      if(!data) setError(error?.detail ?? "Could not change the search.");
+      else setRevision(v=>v+1);
+    } catch { setError("Could not reach automation."); }
+    finally { setPending(undefined); }
+  }
   async function queue(item:Request){
     if(!window.confirm(item.fulfillment?.status==="needs_review"?"Check the manager for the previous operation without adding a title?":"Queue this approved request through the configured manager route?"))return;
     setPending(item.id);setError("");
@@ -297,12 +316,16 @@ export function Requests({ admin,subject,onManagePermissions }: { admin:boolean;
     {list && <section className="surface table-section"><div className="table-toolbar"><h2>{admin?"All requests":"Your requests"}</h2><label className="status-filter">Status<select value={status} onChange={e=>{setStatus(e.target.value as Request["status"]|"");setOffset(0);}}><option value="">All</option><option value="pending">Pending review</option><option value="approved">Approved</option><option value="declined">Declined</option><option value="cancelled">Cancelled</option></select></label></div>
       {list.items?.length?<div className="request-list">{(list.items ?? []).map(item=><article key={item.id} className="request-row">
         <div className="request-info"><Poster media={item.media}/><div><h3>{item.media.title}</h3><small>{item.media.kind==="movie"?"Movie":"Series"} · {item.media.year ?? "Unknown year"} · {new Date(item.createdAt).toLocaleDateString()}</small>{admin&&<small className="requester">Requested by {item.requestedBy}</small>}<Availability media={item.media}/>{item.approvalMode==="automatic"&&<small className="requester">Automatically approved</small>}
-          {item.fulfillment&&<div className="fulfillment-state"><span className={`pill ${["delegated","already_managed","imported"].includes(item.fulfillment.status)?"good":["blocked","needs_review","import_failed"].includes(item.fulfillment.status)?"warn":""}`}>{({waiting:"Waiting for download",importing:"Importing",imported:"Imported",import_failed:"Import failed",queued:"Queued",submitted:"Submitted",dispatching:item.fulfillment.is_native?"Checking release":"Checking managers",retrying:"Retry scheduled",reconciling:"Reconciling",delegated:"Delegated",already_managed:"Already managed",blocked:"Blocked",needs_review:"Needs review",cancelled:"Cancelled"})[item.fulfillment.status]}</span><small>{item.fulfillment.message}</small></div>}
+          {item.fulfillment&&<div className="fulfillment-state"><span className={`pill ${["delegated","already_managed","imported"].includes(item.fulfillment.status)?"good":["blocked","needs_review","import_failed"].includes(item.fulfillment.status)?"warn":""}`}>{({monitoring:"Searching",waiting:"Waiting for download",importing:"Importing",imported:"Imported",import_failed:"Import failed",queued:"Queued",submitted:"Submitted",dispatching:item.fulfillment.is_native?"Checking release":"Checking managers",retrying:"Retry scheduled",reconciling:"Reconciling",delegated:"Delegated",already_managed:"Already managed",blocked:"Blocked",needs_review:"Needs review",cancelled:"Cancelled"})[item.fulfillment.status]}</span><small>{item.fulfillment.message}</small>{item.fulfillment.next_search_at&&<small className="muted">Next check {new Date(item.fulfillment.next_search_at).toLocaleString()}</small>}</div>}
           {item.status==="approved"&&!item.fulfillment&&<small className="muted">Awaiting fulfillment</small>}</div></div>
         <div className="request-controls">{admin&&<button className="secondary" onClick={()=>onManagePermissions(item.requestedBy)}>Set permission</button>}<span className={`pill ${item.status==="approved"?"good":item.status==="pending"?"warn":""}`}>{item.status}</span>
+        {admin&&item.fulfillment?.status==="monitoring"&&<button className="secondary" disabled={pending!==undefined} onClick={()=>void changeSearch(item,false)}>Stop search</button>}
         {admin&&item.status==="approved"&&item.fulfillment?.can_import&&<MovieImport item={item} onQueued={()=>setRevision(v=>v+1)}/>}
-        {admin&&item.status==="approved"&&item.media.kind==="movie"&&item.media.year&&enabledRoutes&&!enabledRoutes.includes("movie")&&(!item.fulfillment||(item.fulfillment.is_native&&item.fulfillment.status==="blocked"))&&<button disabled={pending!==undefined} onClick={()=>setPicker(item)}>Find releases</button>}
-        {admin&&item.status==="approved"&&!item.fulfillment?.is_native&&((!item.fulfillment&&enabledRoutes?.includes(item.media.kind))||(item.fulfillment&&["blocked","needs_review"].includes(item.fulfillment.status)))&&<button className="secondary" disabled={pending!==undefined} onClick={()=>void queue(item)}>{item.fulfillment?.status==="needs_review"?"Check manager":item.fulfillment?"Retry delegation":"Queue delegation"}</button>}
+        {admin&&item.status==="approved"&&item.media.kind==="movie"&&item.media.year&&enabledRoutes&&!enabledRoutes.includes("movie")&&(!item.fulfillment||(item.fulfillment.is_native&&item.fulfillment.status==="blocked"))&&<>
+          {movieRule && <button disabled={pending!==undefined} onClick={()=>void changeSearch(item,true)}>Apply movie rule</button>}
+          <button className={movieRule?"secondary":undefined} disabled={pending!==undefined} onClick={()=>setPicker(item)}>Find releases</button>
+        </>}
+        {admin&&item.status==="approved"&&(!item.fulfillment?.is_native||(item.fulfillment.status==="blocked"&&enabledRoutes?.includes("movie")))&&((!item.fulfillment&&enabledRoutes?.includes(item.media.kind))||(item.fulfillment&&["blocked","needs_review"].includes(item.fulfillment.status)))&&<button className="secondary" disabled={pending!==undefined} onClick={()=>void queue(item)}>{item.fulfillment?.status==="needs_review"?"Check manager":item.fulfillment&&!item.fulfillment.is_native?"Retry delegation":"Queue delegation"}</button>}
         {(item.status==="pending" || (admin && item.status==="approved")) && <div className="actions">{admin&&item.status==="pending"&&<><button disabled={pending!==undefined} onClick={()=>void decide(item,"approved")}>Approve</button><button className="secondary" disabled={pending!==undefined} onClick={()=>void decide(item,"declined")}>Decline</button></>}<button className="secondary" disabled={pending!==undefined||item.fulfillment?.status==="dispatching"||item.fulfillment?.status==="importing"} onClick={()=>void decide(item,"cancelled")}>Cancel request</button></div>}</div>
       </article>)}</div>:<div className="empty"><strong>{status?"No matching requests":"No requests yet"}</strong><p className="muted">Find something to watch in Discover.</p></div>}
       <div className="pagination"><span className="muted">{list.total} requests</span><div><button className="secondary" disabled={loading||offset===0} onClick={()=>setOffset(v=>Math.max(0,v-25))}>Previous</button><button className="secondary" disabled={loading||offset+25>=list.total} onClick={()=>setOffset(v=>v+25)}>Next</button></div></div>

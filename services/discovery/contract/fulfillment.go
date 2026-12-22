@@ -12,7 +12,8 @@ type FulfillmentRoute struct {
 	Revision int    `json:"revision" minimum:"0"`
 }
 type FulfillmentRoutes struct {
-	Routes []FulfillmentRoute `json:"routes"`
+	MovieRuleRevision int                `json:"movie_rule_revision,omitempty"`
+	Routes            []FulfillmentRoute `json:"routes"`
 }
 type FulfillmentRouteWrite struct {
 	FulfillmentRouteConfig
@@ -31,12 +32,13 @@ type FulfillmentAction struct {
 
 // Fulfillment is independent of request approval and never asserts playback.
 type Fulfillment struct {
-	CanImport bool   `json:"can_import,omitempty"`
-	Native    bool   `json:"is_native,omitempty"`
-	ID        string `json:"id"`
-	Status    string `json:"status" enum:"waiting,importing,imported,import_failed,submitted,queued,dispatching,retrying,reconciling,delegated,already_managed,blocked,needs_review,cancelled"`
-	Revision  int    `json:"revision"`
-	Attempts  int    `json:"attempts"`
-	Message   string `json:"message"`
-	UpdatedAt string `json:"updated_at" format:"date-time"`
+	NextSearchAt string `json:"next_search_at,omitempty" format:"date-time"`
+	CanImport    bool   `json:"can_import,omitempty"`
+	Native       bool   `json:"is_native,omitempty"`
+	ID           string `json:"id"`
+	Status       string `json:"status" enum:"monitoring,waiting,importing,imported,import_failed,submitted,queued,dispatching,retrying,reconciling,delegated,already_managed,blocked,needs_review,cancelled"`
+	Revision     int    `json:"revision"`
+	Attempts     int    `json:"attempts"`
+	Message      string `json:"message"`
+	UpdatedAt    string `json:"updated_at" format:"date-time"`
 }

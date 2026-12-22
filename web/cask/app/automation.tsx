@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { MovieRuleEditor } from "./movie-rule";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
 
@@ -9,7 +10,7 @@ type Connection = components["schemas"]["Connection"];
 type Options = components["schemas"]["DelegationOptions"];
 type Kind = Route["kind"];
 
-function RouteEditor({ route, connections, onSaved }: { route: Route; connections: Connection[]; onSaved: (route: Route) => void }) {
+function RouteEditor({ route, connections, onSaved, automatic }: { automatic: boolean; route: Route; connections: Connection[]; onSaved: (route: Route) => void }) {
   const [source, setSource] = useState(route.target?.source_id ?? "");
   const [profile, setProfile] = useState(route.target?.quality_profile_id ?? 0);
   const [root, setRoot] = useState(route.target?.root_folder_id ?? 0);
@@ -68,12 +69,13 @@ function RouteEditor({ route, connections, onSaved }: { route: Route; connection
       <label className="automation-check"><input type="checkbox" checked={search} onChange={e => setSearch(e.target.checked)} disabled={busy}/> Search immediately after adding</label>
       {error && <p role="alert" className="notice error">{error}</p>}
       {notice && <p role="status" className="notice">{notice}</p>}
-      <div className="actions"><button disabled={busy || loading || !selectedProfile || !selectedRoot}>{busy ? "Saving…" : route.is_enabled ? "Save route" : "Enable route"}</button>{source && <button type="button" className="secondary" disabled={loading || busy} onClick={() => setRefresh(v=>v+1)}>Refresh options</button>}{route.is_enabled && <button type="button" className="secondary" disabled={busy} onClick={() => { if (window.confirm("Disable this route? New approvals will stay unqueued, and outstanding jobs will not adopt another route automatically.")) void save(false); }}>Disable route</button>}</div>
+      <div className="actions"><button disabled={(automatic && route.kind==="movie") || busy || loading || !selectedProfile || !selectedRoot}>{busy ? "Saving…" : route.is_enabled ? "Save route" : "Enable route"}</button>{source && <button type="button" className="secondary" disabled={loading || busy} onClick={() => setRefresh(v=>v+1)}>Refresh options</button>}{route.is_enabled && <button type="button" className="secondary" disabled={busy} onClick={() => { if (window.confirm("Disable this route? New approvals will stay unqueued, and outstanding jobs will not adopt another route automatically.")) void save(false); }}>Disable route</button>}</div>
     </form>
   </section>;
 }
 
-export default function Automation({ onConnections, onRequests }: { onConnections: () => void; onRequests: () => void }) {
+export default function Automation({ onConnections, onRequests, onSources }: { onSources: () => void; onConnections: () => void; onRequests: () => void }) {
+  const [settings,setSettings] = useState<components["schemas"]["MovieAutomationSettings"]>();
   const [routes, setRoutes] = useState<Route[]>();
   const [connections,setConnections] = useState<Connection[]>([]);
   const [error,setError] = useState("");
@@ -84,21 +86,30 @@ export default function Automation({ onConnections, onRequests }: { onConnection
     void (async () => {
       try {
         const c = await authenticatedApiClient();
-        const [a,b] = await Promise.all([c.GET("/api/v1/fulfillment-routes", { cache: "no-store",signal:controller.signal }), c.GET("/api/v1/catalog/connections", { cache:"no-store",signal:controller.signal })]);
+        const [a,b,rule] = await Promise.all([c.GET("/api/v1/fulfillment-routes", { cache: "no-store",signal:controller.signal }), c.GET("/api/v1/catalog/connections", { cache:"no-store",signal:controller.signal }), c.GET("/api/v1/movie-automation", {cache:"no-store",signal:controller.signal})]);
         if (controller.signal.aborted) return;
-        if (a.data && b.data) {setRoutes(a.data.routes ?? []); setConnections(b.data.connections ?? []);}
-        else setError(a.error?.detail ?? b.error?.detail ?? "Could not load automation settings.");
+        if (a.data && b.data && rule.data) {setSettings(rule.data);setRoutes(a.data.routes ?? []); setConnections(b.data.connections ?? []);}
+        else setError(a.error?.detail ?? b.error?.detail ?? rule.error?.detail ?? "Could not load automation settings.");
       } catch { if(!controller.signal.aborted) setError("Could not reach automation settings."); }
     })();
     return () => controller.abort();
   }, [revision]);
   function onSaved(route: Route) { setRoutes(old => old?.map(r => r.kind===route.kind?route:r)); }
+  const managers=routes?.filter(r=>r.is_enabled||connections.some(c=>c.kind===(r.kind==="movie"?"radarr":"sonarr")));
+  function reload(){setSettings(undefined);setRoutes(undefined);setRevision(v=>v+1);}
   return <main className="library">
-    <div className="heading-row"><div><h1>Automation</h1><p className="muted">Configure optional fulfillment through existing media managers. Native download scheduling is not yet available.</p></div><div className="actions"><button className="secondary" onClick={onConnections}>Connections</button><button className="secondary" onClick={onRequests}>Requests</button></div></div>
-    <p className="notice">Delegation is disabled until you enable a route. Cask only adds missing titles; existing titles, downloads, profiles and files remain under the manager's control.</p>
-    {error && <div className="surface access" role="alert"><p>{error}</p><button onClick={()=>setRevision(v=>v+1)}>Try again</button></div>}
-    {!routes && !error && <p role="status">Loading routes…</p>}
-    <div className="automation-grid">{routes?.map(r=><RouteEditor key={r.kind} route={r} connections={connections} onSaved={onSaved}/>)}</div>
-    <section className="surface editor"><h2>What happens after approval?</h2><p className="muted">Cask checks every configured manager of that type before adding. If a title already exists, Cask leaves it untouched. Previously approved requests are never silently backfilled; queue them from Requests. An unavailable manager or changed route blocks delegation until it can be safely retried.</p><button className="secondary" onClick={onRequests}>View request fulfillment</button></section>
+    <div className="heading-row">
+      <div><h1>Automation</h1><p className="muted">Manage downloads for approved requests.</p></div>
+      <div className="actions heading-actions"><button className="secondary" onClick={onSources}>Manage sources</button><button className="secondary" onClick={onRequests}>View requests</button></div>
+    </div>
+    {error && <div className="surface access" role="alert"><p>{error}</p><button onClick={reload}>Try again</button></div>}
+    {!routes && !error && <p role="status">Loading settings…</p>}
+    {settings && <MovieRuleEditor settings={settings} delegated={!!routes?.some(r=>r.kind==="movie"&&r.is_enabled)} configure={onSources} reload={reload} onChange={setSettings}/>}
+    {managers && managers.length>0 && <>
+      <div className="heading-row"><div><h2>Manager delegation</h2>
+        <p className="muted">{settings?.rule ? "Disable automatic downloads to delegate movies." : "Optionally send new approvals to an existing manager."}</p>
+      </div><button className="secondary" onClick={onConnections}>Manage connections</button></div>
+      <div className="automation-grid">{managers.map(r=><RouteEditor key={r.kind} route={r} connections={connections} automatic={!!settings?.rule} onSaved={onSaved}/>)}</div>
+    </>}
   </main>;
 }

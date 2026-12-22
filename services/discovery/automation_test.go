@@ -1,0 +1,232 @@
+package discovery
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/flagon-io/cask/pkg/ident"
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+func testMovieRule() *acquisition.MovieRule {
+	return &acquisition.MovieRule{SourceBinding: strings.Repeat("a", 64), ClientBinding: strings.Repeat("b", 64), Quality: "1080p", MinSeeders: 5, MinMiB: 500, MaxGiB: 20, RequireTMDB: true}
+}
+func movieApproval(id string) contract.Request {
+	return contract.Request{ID: id, Status: "approved", Media: contract.Media{Kind: "movie", TMDBID: 123, Title: "Test", Year: "2026"}}
+}
+
+func TestMovieRuleScheduleAndRestart(t *testing.T) {
+	rule := testMovieRule()
+	client, _ := ident.NewV7()
+	var calls, submits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer test" {
+			t.Error("missing authentication")
+			w.WriteHeader(403)
+			return
+		}
+		switch r.URL.Path {
+		case "/v1/movie/endpoints":
+			_ = json.NewEncoder(w).Encode(acquisition.MovieEndpoints{Sources: []acquisition.MovieEndpoint{{Name: "Source", Binding: rule.SourceBinding}}, Clients: []acquisition.MovieEndpoint{{Name: "Client", Binding: rule.ClientBinding}}})
+		case "/v1/movie/preview":
+			var input acquisition.MovieDispatch
+			if json.NewDecoder(r.Body).Decode(&input) != nil || !sameRule(rule, input.Search.Rule) || input.Search.TMDBID != 123 {
+				t.Error("wrong preview")
+			}
+			opts := acquisition.MovieOptions{Sources: 1, Clients: []acquisition.MovieClient{{ID: client, Revision: 4}}}
+			if calls.Add(1) > 1 {
+				opts.Items = []acquisition.MovieCandidate{{ID: strings.Repeat("e", 64)}}
+			}
+			_ = json.NewEncoder(w).Encode(opts)
+		case "/v1/availability":
+			if r.URL.Query().Get("fresh") != "true" {
+				t.Error("stale inventory")
+			}
+			_, _ = w.Write([]byte(`{"items":[{"kind":"movie","tmdbId":123,"state":"no_match"}]}`))
+		case "/v1/movie/submit":
+			var input acquisition.MovieDispatch
+			if json.NewDecoder(r.Body).Decode(&input) != nil || !sameRule(rule, input.Search.Rule) || input.Selection.ClientID != client || input.Selection.ClientRevision != 4 {
+				t.Error("wrong submission")
+			}
+			submits.Add(1)
+			_ = json.NewEncoder(w).Encode(acquisition.MovieResult{Status: "submitted", Hash: strings.Repeat("f", 40)})
+		default:
+			t.Error("unexpected path", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	path := filepath.Join(t.TempDir(), "state.json")
+	open := func() *Service {
+		s, err := Open(path, DefaultTMDBURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil {
+			t.Fatal("clients")
+		}
+		return s
+	}
+	ctx := t.Context()
+	s := open()
+	old := movieApproval(strings.Repeat("a", 32))
+	s.state.Requests = []contract.Request{old}
+	config := contract.MovieAutomationWrite{MovieAutomationConfig: contract.MovieAutomationConfig{Enabled: true, Rule: rule}}
+	if _, err := s.setAutomation(ctx, config); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.setAutomation(ctx, config); err == nil {
+		t.Fatal("stale save")
+	}
+	if len(s.state.Jobs) != 0 {
+		t.Fatal("silently backfilled existing approvals")
+	}
+	id := strings.Repeat("b", 32)
+	req := movieApproval(id)
+	req.Status = "pending"
+	s.state.Requests = append(s.state.Requests, req)
+	if _, err := s.decide(actor{"admin", true}, id, "approved"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.fulfillOne(ctx); err != nil || ok {
+		t.Fatal("dispatcher claimed a search")
+	}
+	now := time.Now().UTC()
+	if err := s.searchOne(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	job := s.state.Jobs[id]
+	if job.Display.Status != "monitoring" || job.NextAttempt.Before(now.Add(30*time.Minute)) || job.NextAttempt.After(now.Add(32*time.Minute)) || s.withFulfillmentLocked(req).Fulfillment.NextSearchAt == "" {
+		t.Fatal("missing next search")
+	}
+	if err := s.searchOne(ctx, now); err != nil || calls.Load() != 1 {
+		t.Fatal("early polling")
+	}
+	if err := s.searchOne(ctx, job.NextAttempt); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	if s.state.Jobs[id].Display.Status != "queued" || submits.Load() != 0 {
+		t.Fatal("durable selection missing")
+	}
+	if ok, err := s.fulfillOne(ctx); !ok || err != nil {
+		t.Fatal("submission", err)
+	}
+	s = open()
+	if ok, err := s.fulfillOne(ctx); ok || err != nil || submits.Load() != 1 || s.state.Jobs[id].Display.Status != "submitted" {
+		t.Fatal("duplicate after restart")
+	}
+}
+
+func TestStopSearchDuringLookup(t *testing.T) {
+	for _, action := range []string{"stop", "disable", "cancel"} {
+		t.Run(action, func(t *testing.T) {
+			started, finish := make(chan struct{}), make(chan struct{})
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				close(started)
+				<-finish
+				_, _ = w.Write([]byte(`{"sources":1,"clients":[]}`))
+			}))
+			defer srv.Close()
+			s, _ := Open("", DefaultTMDBURL)
+			_ = s.ConnectCatalog(srv.URL, "internal")
+			_ = s.ConnectAcquisition(srv.URL)
+			r := movieApproval(strings.Repeat("a", 32))
+			s.state.Automation = contract.MovieAutomation{Rule: testMovieRule(), Revision: 1}
+			s.state.Requests = []contract.Request{r}
+			if err := attachJob(&s.state, &r); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- s.searchOne(t.Context(), time.Now()) }()
+			<-started
+			var err error
+			switch action {
+			case "stop":
+				_, err = s.stopSearch(r.ID, 1)
+			case "disable":
+				_, err = s.setAutomation(t.Context(), contract.MovieAutomationWrite{Revision: 1})
+			case "cancel":
+				_, err = s.decide(actor{"admin", true}, r.ID, "cancelled")
+			}
+			close(finish)
+			if searchErr := <-done; err != nil || searchErr != nil {
+				t.Fatal(err, searchErr)
+			}
+			job := s.state.Jobs[r.ID]
+			if job.Display.Revision != 2 || pendingJob(job) || job.Searches != 0 || !validFulfillmentState(s.state) {
+				t.Fatal("stale result replaced operator decision")
+			}
+		})
+	}
+}
+
+func TestMovieAutomationFailureLimits(t *testing.T) {
+	s, _ := Open("", DefaultTMDBURL)
+	rule := testMovieRule()
+	rule.MinMiB = 30000
+	if validRule(rule) {
+		t.Fatal("invalid bounds")
+	}
+	s.state.Automation = contract.MovieAutomation{Rule: testMovieRule(), Revision: 1}
+	r := movieApproval(strings.Repeat("a", 32))
+	s.state.Requests = []contract.Request{r}
+	if err := attachJob(&s.state, &r); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	for range 5 {
+		if err := s.searchOne(t.Context(), now); err != nil {
+			t.Fatal(err)
+		}
+		now = s.state.Jobs[r.ID].NextAttempt
+	}
+	if j := s.state.Jobs[r.ID]; j.Display.Status != "blocked" || !validFulfillmentState(s.state) {
+		t.Fatal("unbounded retries")
+	}
+	s.state.Routes = map[string]contract.FulfillmentRoute{"movie": {Kind: "movie", Revision: 1, FulfillmentRouteConfig: contract.FulfillmentRouteConfig{Enabled: true}}}
+	if validFulfillmentState(s.state) {
+		t.Fatal("conflicting automation accepted")
+	}
+}
+
+func TestApplyMovieRuleChecksBothRevisions(t *testing.T) {
+	s, _ := Open("", DefaultTMDBURL)
+	s.state.Automation = contract.MovieAutomation{Rule: testMovieRule(), Revision: 2}
+	r := movieApproval(strings.Repeat("a", 32))
+	s.state.Requests = []contract.Request{r}
+	in := contract.StartSearchWrite{StartSearch: contract.StartSearch{RuleRevision: 1}}
+	if _, err := s.startSearch(r.ID, in); err == nil {
+		t.Fatal("applied stale rule")
+	}
+	in.RuleRevision = 2
+	if _, err := s.startSearch(r.ID, in); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.startSearch(r.ID, in); err == nil {
+		t.Fatal("applied twice")
+	}
+	if _, err := s.stopSearch(r.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	in.Revision = 2
+	outcome, err := s.startSearch(r.ID, in)
+	if err != nil || outcome.Fulfillment.Revision != 3 {
+		t.Fatal("lost revision on retry")
+	}
+	j := s.state.Jobs[r.ID]
+	j.Selection = &acquisition.MovieSelection{Quality: "1080p", ClientID: "client", ClientRevision: 1, ReleaseID: strings.Repeat("f", 64)}
+	updateJob(&j, "needs_review", "Unknown")
+	putJob(&s.state, r.ID, j)
+	in.Revision = j.Display.Revision
+	if _, err := s.startSearch(r.ID, in); err == nil {
+		t.Fatal("overwrote ambiguous submission")
+	}
+}

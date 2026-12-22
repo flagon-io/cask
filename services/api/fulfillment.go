@@ -14,6 +14,19 @@ import (
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
+type StartSearchInput struct {
+	FulfillmentRequestInput
+	Body contract.StartSearch
+}
+type AutomationWriteInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	IfMatch       string `header:"If-Match" required:"false"`
+	Body          contract.MovieAutomationConfig
+}
+type AutomationPreviewInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.MoviePreviewInput
+}
 type ReleaseSearchInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            string `path:"id" pattern:"^[a-f0-9]{32}$"`
@@ -70,6 +83,43 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 	op := func(id, method, path, summary string) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{"Fulfillment"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 412, 422, 428, 503}, MaxBodyBytes: 8192}
 	}
+	automation := discoveryBase.JoinPath("v1", "movie-automation")
+	huma.Register(hapi, op("get-movie-automation", "GET", "/api/v1/movie-automation", "Get automatic movie download settings and eligible connections"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.MovieAutomationSettings], error) {
+		return discoveryCall[contract.MovieAutomationSettings](ctx, cfg, verifier, client, automation, "GET", i.Authorization, nil, true)
+	})
+	huma.Register(hapi, op("save-movie-automation", "PUT", "/api/v1/movie-automation", "Set a download rule for future movie approvals"), func(ctx context.Context, i *AutomationWriteInput) (*connectionOutput[contract.MovieAutomation], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		revision, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.MovieAutomation](ctx, cfg, verifier, client, automation, "PUT", i.Authorization, contract.MovieAutomationWrite{MovieAutomationConfig: i.Body, Revision: revision}, true)
+	})
+	huma.Register(hapi, op("preview-movie-automation", "POST", "/api/v1/movie-automation/preview", "Rank releases for one movie without queuing a transfer"), func(ctx context.Context, i *AutomationPreviewInput) (*connectionOutput[contract.MoviePreview], error) {
+		return discoveryCall[contract.MoviePreview](ctx, cfg, verifier, client, automation.JoinPath("preview"), "POST", i.Authorization, i.Body, true)
+	})
+	huma.Register(hapi, op("start-movie-search", "PUT", "/api/v1/requests/{id}/start-search", "Apply the current movie rule to one previously approved request"), func(ctx context.Context, i *StartSearchInput) (*connectionOutput[contract.Request], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		revision, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.Request](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "requests", i.ID, "start-search"), "PUT", i.Authorization, contract.StartSearchWrite{StartSearch: i.Body, Revision: revision}, true)
+	})
+	huma.Register(hapi, op("stop-movie-search", "PUT", "/api/v1/requests/{id}/stop-search", "Stop one automatic release search and keep the approval"), func(ctx context.Context, i *FulfillmentRequestInput) (*connectionOutput[contract.Request], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		revision, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.Request](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "requests", i.ID, "stop-search"), "PUT", i.Authorization, contract.FulfillmentAction{Revision: revision}, true)
+	})
 	huma.Register(hapi, op("get-delegation-options", "GET", "/api/v1/catalog/connections/{id}/delegation-options", "List actual quality profiles and accessible root folders from a saved manager"), func(ctx context.Context, i *ConnectionDeleteInput) (*connectionOutput[catalog.DelegationOptions], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
 			return nil, err

@@ -34,12 +34,13 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
-	Token    string                               `json:"token"`
-	Requests []contract.Request                   `json:"requests"`
-	Policy   contract.RequestPolicy               `json:"policy"`
-	Outbox   []notifications.Event                `json:"outbox,omitempty"`
-	Routes   map[string]contract.FulfillmentRoute `json:"fulfillment_routes,omitempty"`
-	Jobs     map[string]fulfillmentJob            `json:"fulfillment_jobs,omitempty"`
+	Automation contract.MovieAutomation             `json:"movie_automation"`
+	Token      string                               `json:"token"`
+	Requests   []contract.Request                   `json:"requests"`
+	Policy     contract.RequestPolicy               `json:"policy"`
+	Outbox     []notifications.Event                `json:"outbox,omitempty"`
+	Routes     map[string]contract.FulfillmentRoute `json:"fulfillment_routes,omitempty"`
+	Jobs       map[string]fulfillmentJob            `json:"fulfillment_jobs,omitempty"`
 }
 
 type Service struct {
@@ -381,6 +382,27 @@ func (s *Service) Handler(token string) http.Handler {
 			h(w, r.WithContext(context.WithValue(r.Context(), catalogScopeKey{}, r.Header.Get("X-Cask-Catalog-Access") == "true")), a)
 		})))
 	}
+	register("GET /v1/movie-automation", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		response(w, s.movieSettings(r.Context()), nil)
+	})
+	register("PUT /v1/movie-automation", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.MovieAutomationWrite
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.setAutomation(r.Context(), in)
+		response(w, v, err)
+	})
+	register("POST /v1/movie-automation/preview", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.MoviePreviewInput
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.previewRule(r.Context(), in)
+		response(w, v, err)
+	})
 	register("GET /v1/settings", false, func(w http.ResponseWriter, r *http.Request, a actor) {
 		v := s.Settings()
 		v.RequestPolicy = s.policy(a)
@@ -522,6 +544,24 @@ func (s *Service) Handler(token string) http.Handler {
 			return
 		}
 		v, err := s.setRoute(r.Context(), r.PathValue("kind"), in)
+		response(w, v, err)
+	})
+	register("PUT /v1/requests/{id}/start-search", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.StartSearchWrite
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.startSearch(r.PathValue("id"), in)
+		response(w, v, err)
+	})
+	register("PUT /v1/requests/{id}/stop-search", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.FulfillmentAction
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.stopSearch(r.PathValue("id"), in.Revision)
 		response(w, v, err)
 	})
 	register("PUT /v1/requests/{id}/import", true, func(w http.ResponseWriter, r *http.Request, a actor) {

@@ -32,6 +32,7 @@ func (e serviceError) Error() string        { return e.message }
 func fail(status int, message string) error { return serviceError{status, message} }
 
 type savedConnection struct {
+	Instance string `json:"instance,omitempty"`
 	contract.AcquisitionConnection
 	Secret string `json:"secret,omitempty"`
 }
@@ -196,6 +197,14 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 		secret = old.Secret
 	}
 	c := savedConnection{AcquisitionConnection: contract.AcquisitionConnection{ID: id, Name: strings.TrimSpace(in.Name), Kind: in.Kind, URL: strings.TrimSpace(in.URL), Enabled: in.Enabled, Username: in.Username, HasSecret: secret != "", Revision: old.Revision + 1}, Secret: secret}
+	c.Instance = old.Instance
+	if pos < 0 {
+		instance, err := ident.NewV7()
+		if err != nil {
+			return contract.AcquisitionConnection{}, fail(503, "Could not allocate connection identity")
+		}
+		c.Instance = instance
+	}
 	if err := s.validate(c); err != nil {
 		return contract.AcquisitionConnection{}, err
 	}

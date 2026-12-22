@@ -22,6 +22,7 @@ type Connection struct {
 // Release and Transfer retain upstream identity only inside acquisition.
 // The service assigns public opaque IDs and normalizes observations.
 type Release struct {
+	TMDBID                                 int
 	Identity, Protocol, Title, PublishedAt string
 	Magnet                                 string `json:"-"`
 	SizeBytes                              *int64

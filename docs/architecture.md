@@ -39,3 +39,11 @@ Acquisition adapters implement capability interfaces in `services/acquisition/ad
 Discovery owns the import state on native movie jobs. A separate worker processes one file at a time so that fulfillment stays responsive. The admin-only import action requires a conditional revision and an explicit copy or transcode choice. Acquisition checks the pinned client revision and retrieves completion metadata only for the exact torrent returned by the original submission. The browser supplies neither a path nor a hash.
 
 Configure the remote Deluge prefix to enable imports. A confined read-only download root and a separate library root limit file access. Publishing uses a synced temporary file and a no-replace hard link in the destination directory. A job interrupted while waiting can resume polling. A job interrupted while writing requires review, preventing silent replay. The saved status describes the file operation only. The library server owns indexing and availability.
+
+### Automatic movie selection
+
+The discovery service owns the optional movie rule, conditional revisions and search schedule. A movie approval and its initial search persist together. Radarr movie delegation and this rule are mutually exclusive. The administrator preview and scheduled search share one read-only acquisition path. Each rule pins opaque source and client bindings. An acquisition connection created after this change receives an instance UUID so reusing a deleted connection ID cannot silently reactivate its binding. Existing connection files load without migration.
+
+A single poller checks at most one due job every three seconds. On restart, read-only searches can resume. A revision check discards results from a cancelled search or replaced rule. A match becomes a durable selection for the existing fulfillment worker, which checks library identity and requests a fresh release and client validation before submission. A lost acknowledgement requires review. Completion lookups use the pinned client binding and returned torrent identity. Only explicitly enabled automatic copies enter the import queue.
+
+Deploy acquisition, discovery, the gateway and web from the same release. Back up the configuration before upgrading. Older builds cannot interpret active monitoring jobs. Restore the matching backup if rolling back.

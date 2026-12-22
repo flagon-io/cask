@@ -1,0 +1,37 @@
+package contract
+
+import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+
+type MovieAutomation struct {
+	Revision int                    `json:"revision" minimum:"0"`
+	Rule     *acquisition.MovieRule `json:"rule,omitempty"`
+}
+type MovieAutomationSettings struct {
+	MovieAutomation
+	Endpoints          acquisition.MovieEndpoints `json:"endpoints"`
+	CanImport          bool                       `json:"can_import"`
+	EndpointsAvailable bool                       `json:"endpoints_available"`
+}
+type MovieAutomationConfig struct {
+	Enabled bool                   `json:"is_enabled"`
+	Rule    *acquisition.MovieRule `json:"rule,omitempty"`
+}
+type MovieAutomationWrite struct {
+	MovieAutomationConfig
+	Revision int `json:"revision"`
+}
+type StartSearch struct {
+	RuleRevision int `json:"rule_revision" minimum:"1"`
+}
+type StartSearchWrite struct {
+	StartSearch
+	Revision int `json:"revision"`
+}
+type MoviePreviewInput struct {
+	TMDBID int                   `json:"tmdb_id" minimum:"1" maximum:"2147483647"`
+	Rule   acquisition.MovieRule `json:"rule"`
+}
+type MoviePreview struct {
+	Count int                         `json:"count"`
+	Best  *acquisition.MovieCandidate `json:"best,omitempty"`
+}
