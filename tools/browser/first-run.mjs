@@ -93,5 +93,46 @@ try{
     assert.equal(await readFile(process.env.CASK_LIBRARY_DIR+relative,"utf8"),"fixture");
     assert.equal(await readFile(process.env.CASK_DOWNLOAD_DIR+"/fixture.mkv","utf8"),"fixture");
   }else assert.equal(await request.getByRole("button",{name:"Import movie"}).count(),0);
+  await page.getByRole("button",{name:"Settings",exact:true}).click();
+  await page.getByRole("button",{name:/^Automation Fulfillment/}).click();
+  await page.getByLabel("Test movie title").fill("Fixture Automatic");
+  await page.getByRole("button",{name:/Fixture Automatic Movie 2024/}).click();
+  await page.getByText("Top match",{exact:true}).waitFor();
+  await page.getByText("Fixture.Automatic.Movie.2024.1080p.WEB",{exact:true}).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"automation fits mobile");
+  if(process.env.CASK_BROWSER_SCREENSHOT){
+    await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-mobile.png",fullPage:true});
+    await page.setViewportSize({width:1350,height:850});
+    await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-desktop.png",fullPage:true});
+    await page.setViewportSize({width:390,height:844});
+  }
+  await page.getByLabel("Min seeders").fill("99");
+  await page.getByText(/No matching magnet/).waitFor();
+  await page.getByLabel("Min seeders").fill("8");
+  await page.getByText("Top match",{exact:true}).waitFor();
+  if(process.env.CASK_SMOKE_IMPORT==="true")await page.getByLabel("Copy completed movies to the library").check();
+  await page.getByRole("button",{name:"Enable automatic downloads"}).click();
+  await page.getByRole("button",{name:"Confirm",exact:true}).click();
+  await page.getByText("Automatic downloads enabled for new movie approvals.",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Discover",exact:true}).click();
+  const automatic=page.locator("article",{has:page.getByRole("heading",{name:"Fixture Automatic Movie",exact:true})});
+  await automatic.getByRole("button",{name:"Request",exact:true}).click();
+  await page.getByRole("dialog").getByRole("button",{name:"Request movie",exact:true}).click();
+  await page.getByRole("dialog").waitFor({state:"detached"});
+  await page.getByRole("button",{name:"View requests",exact:true}).click();
+  await automatic.getByRole("button",{name:"Approve",exact:true}).click();
+  await automatic.getByText(process.env.CASK_SMOKE_IMPORT==="true"?"Imported":"Submitted",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Discover",exact:true}).click();
+  const waiting=page.locator("article",{has:page.getByRole("heading",{name:"Fixture Discovery Movie",exact:true})});
+  await waiting.getByRole("button",{name:"Request",exact:true}).click();
+  await page.getByRole("dialog").getByRole("button",{name:"Request movie",exact:true}).click();
+  await page.getByRole("dialog").waitFor({state:"detached"});
+  await page.getByRole("button",{name:"View requests",exact:true}).click();
+  await waiting.getByRole("button",{name:"Approve",exact:true}).click();
+  await waiting.getByText(/^Next check/).waitFor();
+  await waiting.getByRole("button",{name:"Stop search"}).click();
+  await waiting.getByRole("button",{name:"Apply movie rule"}).click();
+  await waiting.getByRole("button",{name:"Stop search"}).waitFor();
+  console.log("PASS: automatic approval workflow, ranking preview and mobile movie settings");
   console.log("PASS: Torznab selection and Deluge submission, new owner, metadata provisioning, Deluge without Arr, mobile, skip and resume, standalone request approval");
 }finally{await browser.close();}

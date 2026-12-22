@@ -140,6 +140,13 @@ if(restarting) {
       await request("/api/v1/requests/"+state.requestId,{method:"PATCH",token:memberToken,body:{status:"cancelled"},expected:404});
       await request("/api/v1/requests/policy",{token:memberToken,expected:403});
       await request("/api/v1/notifications",{token:memberToken,extraHeaders:{"X-Cask-Admin":"true"},expected:403});
+      const forgedHeaders={"If-Match":'"rev-0"',"X-Cask-Admin":"true"};
+      await request("/api/v1/movie-automation",{token:memberToken,extraHeaders:forgedHeaders,expected:403});
+      await request("/api/v1/movie-automation",{method:"PUT",token:memberToken,extraHeaders:forgedHeaders,body:{is_enabled:false},expected:403});
+      for(const action of ["start-search","stop-search","import","download"]){
+        const body=action==="start-search"?{rule_revision:1}:action==="import"?{mode:"transcode"}:action==="download"?{quality:"1080p",client_id:uuidV7(),client_revision:1,release_id:"1".repeat(64)}:undefined;
+        await request("/api/v1/requests/"+state.requestId+"/"+action,{method:"PUT",token:memberToken,body,extraHeaders:forgedHeaders,expected:403});
+      }
       await request("/api/v1/fulfillment-routes",{token:memberToken,extraHeaders:{"X-Cask-Admin":"true"},expected:403});
       await request("/api/v1/catalog/connections/movies/delegation-options",{token:memberToken,expected:403});
       await request("/api/v1/requests/"+state.requestId+"/fulfillment",{method:"PUT",token:memberToken,extraHeaders:{"If-Match":'"rev-0"',"X-Cask-Admin":"true"},expected:403});

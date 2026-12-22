@@ -180,6 +180,7 @@ func (s *indexerAdapter) Search(ctx context.Context, c Connection, q string, cat
 		}
 		var size *int64
 		var seeders *int
+		tmdbID := 0
 		magnet := r.Link
 		if strings.HasPrefix(r.Enclosure.URL, "magnet:?") {
 			magnet = r.Enclosure.URL
@@ -199,6 +200,13 @@ func (s *indexerAdapter) Search(ctx context.Context, c Connection, q string, cat
 		}
 		for _, a := range r.Attrs {
 			switch strings.ToLower(a.Name) {
+			case "tmdbid":
+				id, err := strconv.Atoi(a.Value)
+				if err != nil || id <= 0 || tmdbID != 0 && tmdbID != id {
+					tmdbID = -1
+				} else {
+					tmdbID = id
+				}
 			case "magneturl":
 				magnet = a.Value
 			case "size":
@@ -226,7 +234,7 @@ func (s *indexerAdapter) Search(ctx context.Context, c Connection, q string, cat
 			continue
 		}
 		seen[id] = true
-		items = append(items, Release{Identity: id, Magnet: magnet, Protocol: s.protocol, Title: title, SizeBytes: size, Seeders: seeders, PublishedAt: publishTime(r.Published), Categories: categories})
+		items = append(items, Release{TMDBID: tmdbID, Identity: id, Magnet: magnet, Protocol: s.protocol, Title: title, SizeBytes: size, Seeders: seeders, PublishedAt: publishTime(r.Published), Categories: categories})
 		if len(items) == limit {
 			break
 		}

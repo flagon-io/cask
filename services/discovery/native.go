@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"time"
 
 	"github.com/flagon-io/cask/pkg/ident"
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
@@ -29,7 +30,7 @@ func validSelection(v acquisition.MovieSelection) bool {
 	return validQuality(v.Quality) && ident.ValidV7(v.ClientID) && v.ClientRevision > 0 && validBinding.MatchString(v.ReleaseID)
 }
 func movieSearch(r contract.Request, quality string) acquisition.MovieSearch {
-	return acquisition.MovieSearch{Title: r.Media.Title, Year: r.Media.Year, Quality: quality, RequestID: r.ID}
+	return acquisition.MovieSearch{TMDBID: r.Media.TMDBID, Title: r.Media.Title, Year: r.Media.Year, Quality: quality, RequestID: r.ID}
 }
 func (s *Service) movieLocked(id string) (contract.Request, error) {
 	for _, r := range s.state.Requests {
@@ -39,7 +40,7 @@ func (s *Service) movieLocked(id string) (contract.Request, error) {
 		if r.Status != "approved" || r.Media.Kind != "movie" || !movieYear.MatchString(r.Media.Year) {
 			return contract.Request{}, failure(409, "Choose an approved movie with a known release year")
 		}
-		if j, ok := s.state.Jobs[id]; ok && (j.Selection == nil || j.Display.Status != "blocked") {
+		if j, ok := s.state.Jobs[id]; ok && (!j.Display.Native || j.Display.Status != "blocked") {
 			return contract.Request{}, failure(409, "This request already has a fulfillment job")
 		}
 		if getRoute(s.state, "movie").Enabled {
@@ -120,6 +121,7 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 				out.Message = "A connected library or manager already has this movie."
 			case "no_match":
 				in := acquisition.MovieDispatch{Search: movieSearch(r, j.Selection.Quality), Selection: *j.Selection}
+				in.Search.Rule = j.Rule
 				var result acquisition.MovieResult
 				if call(ctx, client, s.acquisition.JoinPath("submit"), "POST", in, &result) != nil || (result.Status != "blocked" && result.Status != "submitted" && result.Status != "needs_review") {
 					result = acquisition.MovieResult{Status: "needs_review", Message: "Submission could not be confirmed. Check the download client."}
@@ -135,6 +137,12 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 	}
 	updateJob(&j, out.Status, out.Message)
 	j.Hash = out.Hash
+	if out.Status == "submitted" && j.Rule != nil && j.Rule.CopyToLibrary && out.Hash != "" {
+		j.ImportMode = "copy"
+		j.AutoCopy = true
+		j.NextAttempt = time.Time{}
+		updateJob(&j, "waiting", "Waiting for Deluge to finish downloading")
+	}
 	next := s.state
 	putJob(&next, r.ID, j)
 	return s.commit(next)

@@ -58,6 +58,7 @@ func (s *Service) queueImport(id string, in contract.ImportAction) (contract.Req
 			return contract.Request{}, failure(409, "This download already has an import job")
 		}
 		j.ImportMode = in.Mode
+		j.AutoCopy = false
 		j.PollErrors = 0
 		j.NextAttempt = time.Time{}
 		updateJob(&j, "waiting", "Waiting for Deluge to finish downloading")
@@ -127,6 +128,9 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 		return fail("Check the download and library configuration.")
 	}
 	lookup := acquisition.TransferLookup{Hash: j.Hash, ClientID: j.Selection.ClientID, ClientRevision: j.Selection.ClientRevision}
+	if j.Rule != nil {
+		lookup.ClientBinding = j.Rule.ClientBinding
+	}
 	var file acquisition.TransferFile
 	if err := s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("completion"), "POST", lookup, &file); err != nil {
 		file.Status = "unavailable"

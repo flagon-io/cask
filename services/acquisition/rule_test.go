@@ -1,0 +1,89 @@
+package acquisition
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/flagon-io/cask/pkg/ident"
+	"github.com/flagon-io/cask/services/acquisition/contract"
+)
+
+func TestMovieRuleBoundariesAndBindings(t *testing.T) {
+	var unexpected atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/source" {
+			unexpected.Add(1)
+			return
+		}
+		fmt.Fprint(w, `<rss><channel>`)
+		item := func(name string, size int64, seeds int, id string) {
+			fmt.Fprintf(w, `<item><title>Film.2026.1080p.%s</title><link>magnet:?xt=urn:btih:%s</link><size>%d</size><attr name="seeders" value="%d"/>%s</item>`, name, strings.Repeat("e", 40), size, seeds, id)
+		}
+		match := `<attr name="tmdbid" value="1"/>`
+		item("Missing", 1<<30, 10, "")
+		item("Bad", 1<<30, 99, `<attr name="tmdbid" value="oops"/>`)
+		item("Wrong", 1<<30, 90, `<attr name="tmdbid" value="2"/>`)
+		item("Duplicate", 1<<30, 80, match+`<attr name="tmdbid" value="2"/>`)
+		item("Small", 500<<20-1, 70, match)
+		item("Large", 20<<30+1, 60, match)
+		item("Unseeded", 1<<30, 4, match)
+		item("Best", 500<<20, 5, match)
+		item("Second", 20<<30, 5, match)
+		fmt.Fprint(w, "</channel></rss>")
+	}))
+	defer server.Close()
+	file := filepath.Join(t.TempDir(), "state.json")
+	s, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, _ := ident.NewV7()
+	client, _ := ident.NewV7()
+	src := contract.AcquisitionConnectionConfig{Name: "A", URL: server.URL + "/source", Kind: "torznab", Enabled: true}
+	put := func(id string, c contract.AcquisitionConnectionConfig) {
+		t.Helper()
+		if _, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: c}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(source, src)
+	other, _ := ident.NewV7()
+	put(other, contract.AcquisitionConnectionConfig{Name: "B", URL: server.URL + "/other", Kind: "torznab", Enabled: true})
+	put(client, contract.AcquisitionConnectionConfig{Name: "Client", URL: server.URL, Kind: "deluge", Secret: "test", Enabled: true})
+	endpoints := s.movieEndpoints()
+	rule := &contract.MovieRule{SourceBinding: endpoints.Sources[0].Binding, ClientBinding: endpoints.Clients[0].Binding, Quality: "1080p", MinSeeders: 5, MinMiB: 500, MaxGiB: 20, RequireTMDB: true}
+	q := contract.MovieSearch{RequestID: "1", TMDBID: 1, Title: "Film", Year: "2026", Quality: rule.Quality, Rule: rule}
+	s, err = Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts, _, _ := s.movieOptions(t.Context(), q)
+	if opts.Sources != 1 || len(opts.Clients) != 1 || len(opts.Items) != 2 || opts.Items[0].Title != "Film.2026.1080p.Best" {
+		t.Fatalf("wrong strict matches %#v", opts)
+	}
+	rule.RequireTMDB = false
+	opts, _, _ = s.movieOptions(t.Context(), q)
+	if len(opts.Items) != 3 || opts.Items[0].Title != "Film.2026.1080p.Missing" {
+		t.Fatal("only missing IDs should use title fallback")
+	}
+	selectBest := contract.MovieDispatch{Search: q, Selection: contract.MovieSelection{Quality: rule.Quality, ReleaseID: opts.Items[0].ID, ClientID: client, ClientRevision: 1}}
+	rule.MinSeeders = 11
+	if got := s.dispatch(t.Context(), selectBest); got.Status != "blocked" {
+		t.Fatal("failed recheck")
+	}
+	if err := s.Delete(source, 1); err != nil {
+		t.Fatal(err)
+	}
+	put(source, src)
+	if opts, _, _ := s.movieOptions(t.Context(), q); opts.Sources != 0 {
+		t.Fatal("reused connection ID inherited trust")
+	}
+	if unexpected.Load() != 0 {
+		t.Fatal("contacted unrelated source or client")
+	}
+}

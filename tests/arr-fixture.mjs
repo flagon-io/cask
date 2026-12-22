@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 
 const movieHash="0123456789abcdef0123456789abcdef01234567";
+const autoHash="a".repeat(40);
 const routes = {
   "/radarr/api/v3/movie": [
     {id: 1, title: "Fixture Movie", year: 2024, tmdbId: 100, monitored: true, hasFile: true},
@@ -33,6 +34,10 @@ createServer(async (req,res) => {
     if(url.searchParams.get("q")==="Fixture Second Movie 2026"){
       return res.end(`<rss xmlns:torznab="urn:test"><channel><item><title>Fixture.Second.Movie.2026.1080p</title><link>magnet:?xt=urn:btih:${movieHash}&amp;tr=https://fixture.invalid/private</link><size>2147483648</size><torznab:attr name="seeders" value="14"/></item></channel></rss>`);
     }
+    if(url.searchParams.get("q")==="Fixture Automatic Movie 2024"){
+      const item=(hash,tag,seeders,size,tmdb)=>`<item><title>Fixture.Automatic.Movie.2024.1080p.${tag}</title><link>magnet:?xt=urn:btih:${hash}</link><size>${size}</size><torznab:attr name="seeders" value="${seeders}"/><torznab:attr name="tmdbid" value="${tmdb}"/></item>`;
+      return res.end(`<rss xmlns:torznab="urn:test"><channel>${item(movieHash,"Wrong",220,2000000000,999)}${item(movieHash,"Large",100,30000000000,1003)}${item(autoHash,"WEB",14,2147483648,1003)}</channel></rss>`);
+    }
     return res.end("<rss><channel/></rss>");
   }
   if(url.pathname==="/qbittorrent/api/v2/torrents/info"){
@@ -55,9 +60,10 @@ createServer(async (req,res) => {
       res.setHeader("Set-Cookie","_session_id=fixture-deluge-session; Path=/deluge");result=true;
     }else if(req.headers.cookie?.includes("_session_id=fixture-deluge-session")){
       if(rpc.method==="web.connected")result=true;
-      if(rpc.method==="core.get_torrent_status"&&rpc.params[0]===movieHash)result={is_finished:true,state:"Seeding",progress:100,save_path:"/completed",files:[{path:"fixture.mkv",size:7,index:0}],file_progress:[1]};
+      if(rpc.method==="core.get_torrent_status"&&[movieHash,autoHash].includes(rpc.params[0]))result={is_finished:true,state:"Seeding",progress:100,save_path:"/completed",files:[{path:"fixture.mkv",size:7,index:0}],file_progress:[1]};
       if(rpc.method==="core.get_session_state")result=[];
       if(rpc.method==="core.add_torrent_magnet"&&rpc.params[0]==="magnet:?xt=urn:btih:"+movieHash)result=movieHash;
+      if(rpc.method==="core.add_torrent_magnet"&&rpc.params[0]==="magnet:?xt=urn:btih:"+autoHash)result=autoHash;
       if(rpc.method==="core.get_torrents_status")result={"fixture-deluge-hash":{name:"Fixture Deluge",state:"Downloading",progress:37.5,total_size:1000000}};
     }
     if(result===undefined){res.writeHead(403);return res.end();}

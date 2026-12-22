@@ -1,0 +1,285 @@
+package discovery
+
+import (
+	"context"
+	"log/slog"
+	"maps"
+	"math/rand/v2"
+	"slices"
+	"time"
+
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+func validRule(r *acquisition.MovieRule) bool {
+	return r != nil && validQuality(r.Quality) && validBinding.MatchString(r.SourceBinding) && validBinding.MatchString(r.ClientBinding) &&
+		r.MinSeeders >= 1 && r.MinSeeders <= 10000 && r.MinMiB >= 1 && r.MaxGiB >= 1 && r.MaxGiB <= 512 && r.MinMiB <= 1024*r.MaxGiB
+}
+func sameRule(a, b *acquisition.MovieRule) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
+}
+
+func (s *Service) movieSettings(ctx context.Context) contract.MovieAutomationSettings {
+	out := contract.MovieAutomationSettings{CanImport: s.roots.remote != ""}
+	if s.catalog != nil && s.acquisition != nil {
+		out.EndpointsAvailable = s.catalog.callDelegation(ctx, s.catalog.client, s.acquisition.JoinPath("endpoints"), "GET", nil, &out.Endpoints) == nil
+	}
+	if !out.EndpointsAvailable {
+		out.Endpoints = acquisition.MovieEndpoints{Sources: []acquisition.MovieEndpoint{}, Clients: []acquisition.MovieEndpoint{}}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out.MovieAutomation = s.state.Automation
+	return out
+}
+
+func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomationWrite) (contract.MovieAutomation, error) {
+	var empty contract.MovieAutomation
+	if in.Enabled != (in.Rule != nil) || in.Enabled && !validRule(in.Rule) {
+		return empty, failure(400, "Choose a source, client and valid quality limits")
+	}
+	if in.Enabled {
+		settings := s.movieSettings(ctx)
+		if !settings.EndpointsAvailable {
+			return empty, failure(503, "Could not check acquisition settings")
+		}
+		if !slices.ContainsFunc(settings.Endpoints.Sources, func(e acquisition.MovieEndpoint) bool { return e.Binding == in.Rule.SourceBinding }) ||
+			!slices.ContainsFunc(settings.Endpoints.Clients, func(e acquisition.MovieEndpoint) bool { return e.Binding == in.Rule.ClientBinding }) {
+			return empty, failure(409, "Source or client changed. Refresh before saving.")
+		}
+		if in.Rule.CopyToLibrary && !settings.CanImport {
+			return empty, failure(409, "Configure movie imports before enabling automatic copies")
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current := s.state.Automation
+	if in.Revision != current.Revision {
+		return empty, failure(412, "The movie rule changed. Refresh before saving.")
+	}
+	if in.Enabled && getRoute(s.state, "movie").Enabled {
+		return empty, failure(409, "Disable movie delegation before enabling automatic downloads")
+	}
+	if sameRule(current.Rule, in.Rule) {
+		return current, nil
+	}
+	next := s.state
+	next.Jobs = maps.Clone(next.Jobs)
+	for id, j := range next.Jobs {
+		if j.Rule == nil {
+			continue
+		}
+		switch j.Display.Status {
+		case "dispatching":
+			return empty, failure(409, "Wait for the current download submission to finish")
+		case "monitoring", "queued":
+			updateJob(&j, "blocked", "Movie rule changed. Choose a release manually.")
+			next.Jobs[id] = j
+		case "waiting":
+			if !j.AutoCopy {
+				continue
+			}
+			j.AutoCopy = false
+			updateJob(&j, "submitted", "Automatic copy stopped after a rule change. The download is still in Deluge.")
+			next.Jobs[id] = j
+		}
+	}
+	next.Automation = contract.MovieAutomation{Rule: in.Rule, Revision: current.Revision + 1}
+	if err := s.commit(next); err != nil {
+		return empty, err
+	}
+	return next.Automation, nil
+}
+
+// A preview uses the same selection algorithm as the scheduler. Neither path
+// sends an add request. Only the durable fulfillment worker can submit.
+func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acquisition.MovieRule) (contract.MoviePreview, acquisition.MovieSelection, error) {
+	var preview contract.MoviePreview
+	var selection acquisition.MovieSelection
+	q := movieSearch(r, rule.Quality)
+	q.Rule = rule
+	var opts acquisition.MovieOptions
+	if s.catalog == nil || s.acquisition == nil || s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("preview"), "POST", acquisition.MovieDispatch{Search: q}, &opts) != nil || opts.Unavailable != 0 {
+		return preview, selection, failure(503, "Could not reach the selected source")
+	}
+	if opts.Sources != 1 || len(opts.Clients) != 1 {
+		return preview, selection, failure(409, "Source or client changed. Review the movie rule.")
+	}
+	preview.Count = len(opts.Items)
+	if preview.Count > 0 {
+		preview.Best = &opts.Items[0]
+		selection = acquisition.MovieSelection{ReleaseID: preview.Best.ID, Quality: q.Quality, ClientID: opts.Clients[0].ID, ClientRevision: opts.Clients[0].Revision}
+		if !validSelection(selection) {
+			return contract.MoviePreview{}, selection, failure(503, "Invalid release response")
+		}
+	}
+	return preview, selection, nil
+}
+func (s *Service) previewRule(ctx context.Context, in contract.MoviePreviewInput) (contract.MoviePreview, error) {
+	if !validRule(&in.Rule) || in.TMDBID <= 0 {
+		return contract.MoviePreview{}, failure(400, "Select a movie and valid quality limits")
+	}
+	media, err := s.provider.detail(ctx, s.token(), "movie", in.TMDBID)
+	if err != nil {
+		return contract.MoviePreview{}, err
+	}
+	if !movieYear.MatchString(media.Year) {
+		return contract.MoviePreview{}, failure(409, "Choose a movie with a known release year")
+	}
+	preview, _, err := s.matchRule(ctx, contract.Request{ID: "preview", Media: media}, &in.Rule)
+	return preview, err
+}
+
+func attachSearch(st *state, r *contract.Request) error {
+	j, err := newJob(contract.FulfillmentRoute{Kind: "movie", Revision: st.Automation.Revision})
+	if err != nil {
+		return err
+	}
+	j.Rule = st.Automation.Rule
+	j.Display.Revision = st.Jobs[r.ID].Display.Revision + 1
+	j.Display.Native = true
+	j.Display.Status = "monitoring"
+	j.Display.Message = "Looking for a " + j.Rule.Quality + " release"
+	if !movieYear.MatchString(r.Media.Year) {
+		updateJob(&j, "blocked", "A release year is required for automatic matching.")
+	}
+	putJob(st, r.ID, j)
+	r.Fulfillment = &j.Display
+	return nil
+}
+func (s *Service) dueSearch(now time.Time) (contract.Request, fulfillmentJob, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var request contract.Request
+	var job fulfillmentJob
+	for _, r := range s.state.Requests {
+		j := s.state.Jobs[r.ID]
+		if j.Display.Status != "monitoring" || j.NextAttempt.After(now) || r.Status != "approved" {
+			continue
+		}
+		if request.ID == "" || j.NextAttempt.Before(job.NextAttempt) {
+			request, job = r, j
+		}
+	}
+	return request, job, request.ID != ""
+}
+func (s *Service) searchOne(ctx context.Context, now time.Time) error {
+	r, j, ok := s.dueSearch(now)
+	if !ok {
+		return nil
+	}
+	preview, selection, err := s.matchRule(ctx, r, j.Rule)
+	if ctx.Err() != nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// Cancellation or an administrator changing the rule during a slow search
+	// invalidates the result. Never promote a stale preview to a write.
+	current := s.state.Jobs[r.ID]
+	if current.Display.ID != j.Display.ID || current.Display.Revision != j.Display.Revision || s.state.Automation.Revision != j.Route.Revision {
+		return nil
+	}
+	j.Searches++
+	j.NextAttempt = time.Time{}
+	switch {
+	case err != nil:
+		j.SearchFailures++
+		if e, ok := err.(serviceError); ok && e.status == 409 {
+			updateJob(&j, "blocked", e.message)
+		} else if j.SearchFailures >= 5 {
+			updateJob(&j, "blocked", "Source unavailable after five checks. Test the connection and choose a release.")
+		} else {
+			updateJob(&j, "monitoring", "Source unavailable. Will check again.")
+			j.NextAttempt = now.Add(time.Minute << j.SearchFailures)
+		}
+	case preview.Best == nil:
+		j.SearchFailures = 0
+		updateJob(&j, "monitoring", "Waiting for a matching "+j.Rule.Quality+" release")
+		j.NextAttempt = now.Add(30 * time.Minute)
+	default:
+		j.Selection = &selection
+		updateJob(&j, "queued", "Found a matching "+j.Rule.Quality+" release")
+	}
+	if j.Display.Status == "monitoring" {
+		if j.Searches >= 336 {
+			updateJob(&j, "blocked", "Search limit reached. Choose a release manually.")
+		} else {
+			j.NextAttempt = j.NextAttempt.Add(time.Duration(rand.IntN(90)) * time.Second)
+		}
+	}
+	next := s.state
+	putJob(&next, r.ID, j)
+	return s.commit(next)
+}
+func (s *Service) RunMovieSearches(ctx context.Context) {
+	// A single poller limits indexer load even after an extended outage.
+	tick := time.NewTicker(3 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-tick.C:
+			if err := s.searchOne(ctx, now.UTC()); err != nil {
+				slog.Warn("could not persist movie search")
+			}
+		}
+	}
+}
+
+// stopSearch releases one approval for manual selection without cancelling
+// the request itself. A write already in flight cannot be interrupted.
+func (s *Service) stopSearch(id string, revision int) (contract.Request, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.state.Requests {
+		if r.ID != id {
+			continue
+		}
+		j := s.state.Jobs[id]
+		if j.Rule == nil || r.Status != "approved" {
+			return contract.Request{}, failure(409, "No automatic search is active")
+		}
+		if j.Display.Revision != revision {
+			return contract.Request{}, failure(412, "Refresh the request before stopping this search")
+		}
+		if j.Display.Status != "monitoring" && j.Display.Status != "queued" {
+			return contract.Request{}, failure(409, "The search has already finished")
+		}
+		updateJob(&j, "blocked", "Automatic search stopped. Choose a release manually.")
+		next := s.state
+		putJob(&next, id, j)
+		if err := s.commit(next); err != nil {
+			return contract.Request{}, err
+		}
+		return s.withFulfillmentLocked(r), nil
+	}
+	return contract.Request{}, failure(404, "Request not found")
+}
+
+// startSearch applies the exact displayed rule to one earlier approval. Never
+// silently adopt an edited rule or overwrite an ambiguous submission.
+func (s *Service) startSearch(id string, in contract.StartSearchWrite) (contract.Request, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state.Automation.Rule == nil || in.RuleRevision != s.state.Automation.Revision {
+		return contract.Request{}, failure(412, "Movie rule changed. Reload before applying it.")
+	}
+	if s.state.Jobs[id].Display.Revision != in.Revision {
+		return contract.Request{}, failure(412, "Request changed. Reload before applying the movie rule.")
+	}
+	r, err := s.movieLocked(id)
+	if err != nil {
+		return contract.Request{}, err
+	}
+	next := s.state
+	if err := attachSearch(&next, &r); err != nil {
+		return contract.Request{}, err
+	}
+	if err := s.commit(next); err != nil {
+		return contract.Request{}, err
+	}
+	return s.withFulfillmentLocked(r), nil
+}
