@@ -1,0 +1,197 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { authClient } from "@/lib/auth-client";
+
+type Option = { id: string; name: string; url: string; local: boolean };
+type Props = {
+  purpose: "login" | "link" | "servers";
+  setup?: boolean;
+  onDone?: () => void;
+  disabled?: boolean;
+};
+
+async function send(body: object, signal: AbortSignal, code?: string) {
+  const response = await fetch("/api/auth/plex", {
+    method: "POST",
+    cache: "no-store",
+    headers: {
+      "Content-Type": "application/json",
+      ...(code ? { "x-cask-setup-token": code } : {}),
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(40000)]),
+  });
+  const value = await response.json();
+  if (!response.ok)
+    throw new Error(value.message ?? "Plex authorization failed.");
+  return value;
+}
+
+export function PlexButton({ purpose, setup, onDone, disabled }: Props) {
+  const [waiting, setWaiting] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [link, setLink] = useState("");
+  const [servers, setServers] = useState<Option[]>([]);
+  const popup = useRef<Window | null>(null);
+  const attempt = useRef<AbortController | null>(null);
+  function stop() {
+    attempt.current?.abort();
+    attempt.current = null;
+    popup.current?.close();
+    popup.current = null;
+  }
+  useEffect(() => stop, []);
+  function finish() {
+    stop();
+    setLink("");
+    setServers([]);
+    setWaiting(false);
+  }
+  function cancel() {
+    finish();
+    void send({ action: "cancel" }, AbortSignal.timeout(3000)).catch(() => {});
+  }
+  async function start(button: HTMLButtonElement) {
+    const field = button.form?.elements.namedItem("setupCode");
+    const code = field instanceof HTMLInputElement ? field.value.trim() : "";
+    if (setup && !code) {
+      setError("Enter the Cask setup code first.");
+      if (field instanceof HTMLInputElement) field.focus();
+      return;
+    }
+    const controller = new AbortController();
+    attempt.current = controller;
+    const { signal } = controller;
+    setError("");
+    setSuccess("");
+    setWaiting(true);
+    try {
+      const win = window.open(
+        "about:blank",
+        "_blank",
+        "popup,width=760,height=710",
+      );
+      popup.current = win;
+      if (win) win.opener = null;
+      const { auth_url } = await send(
+        { action: "start", purpose },
+        signal,
+        code,
+      );
+      if (signal.aborted) return;
+      if (!auth_url?.startsWith("https://app.plex.tv/auth#?"))
+        throw new Error("Plex sign-in is unavailable.");
+      setLink(auth_url);
+      if (win) win.location.replace(auth_url);
+      const deadline = Date.now() + 300000;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        if (signal.aborted) return;
+        const result = await send({ action: "poll" }, signal, code);
+        if (signal.aborted) return;
+        if (result.pending) continue;
+        popup.current?.close();
+        popup.current = null;
+        setLink("");
+        if (result.servers) {
+          setServers(result.servers);
+          return;
+        }
+        if (result.signed_in) {
+          onDone?.();
+          await authClient.getSession();
+          await authClient.$store.notify("$sessionSignal");
+        } else if (result.linked)
+          setSuccess(
+            "Plex linked. You can sign in with Plex on this Cask server.",
+          );
+        else throw new Error("Plex did not confirm this authorization.");
+        finish();
+        return;
+      }
+      throw new Error("Plex sign-in expired. Please try again.");
+    } catch (e) {
+      if (signal.aborted) return;
+      finish();
+      setError(e instanceof Error ? e.message : "Unable to connect to Plex.");
+    }
+  }
+  async function connect(choice: string) {
+    const signal = attempt.current?.signal;
+    if (!signal) return;
+    setServers([]);
+    try {
+      await send({ action: "connect", choice }, signal);
+      if (signal.aborted) return;
+      finish();
+      setSuccess("Plex server connected.");
+      onDone?.();
+    } catch (e) {
+      if (!signal.aborted) {
+        finish();
+        setError(e instanceof Error ? e.message : "Unable to connect.");
+      }
+    }
+  }
+  const text = {
+    login: "Sign in with Plex",
+    link: "Link Plex account",
+    servers: "Connect Plex",
+  }[purpose];
+  return (
+    <div className="plex-flow">
+      {!waiting && (
+        <button
+          className="plex-button"
+          disabled={disabled}
+          type="button"
+          onClick={(e) => void start(e.currentTarget)}
+        >
+          <span aria-hidden />
+          {text}
+        </button>
+      )}
+      {waiting && (
+        <div className="plex-pending" role="status">
+          {servers.length ? (
+            <>
+              <strong>Choose your Plex server</strong>
+              {servers.map((server) => (
+                <button
+                  type="button"
+                  key={server.id}
+                  onClick={() => void connect(server.id)}
+                  className="secondary"
+                >
+                  <span>
+                    {server.name} · {server.local ? "Local" : "Remote"}
+                  </span>
+                  <small>{server.url}</small>
+                </button>
+              ))}
+            </>
+          ) : link ? (
+            <>
+              <strong>Approve access on Plex</strong>
+              <a href={link} target="_blank" rel="noopener noreferrer">
+                Open Plex sign-in ↗
+              </a>
+            </>
+          ) : (
+            <span>Connecting to Plex…</span>
+          )}
+          <button className="secondary" type="button" onClick={cancel}>
+            Cancel
+          </button>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      {success && <p role="status">{success}</p>}
+    </div>
+  );
+}

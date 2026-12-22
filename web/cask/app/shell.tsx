@@ -1,4 +1,6 @@
 "use client";
+import {useRef,useState} from "react";
+import {PlexButton} from "./plex-button";
 
 import { Activity, Bell, Compass, Film, Clapperboard, ListVideo, LogOut, Settings2, SlidersHorizontal, Plug, ShieldCheck, WandSparkles, ArrowUpRight, ChevronRight, Download, type LucideIcon } from "lucide-react";
 
@@ -24,6 +26,8 @@ export function Brand() {
 }
 
 export function Sidebar({view,admin,email,onNavigate,onSignOut}:{view:View;admin:boolean;email:string;onNavigate:(v:View)=>void;onSignOut:()=>void}) {
+  const account=useRef<HTMLDialogElement>(null);
+  const [open,setOpen]=useState(false);
   const nav=(id:View,label:string,Icon:LucideIcon,current:boolean)=>(
     <button key={id} type="button" className={`nav-item ${current?"current":""}`} aria-current={view===id?"page":undefined} onClick={()=>onNavigate(id)}><Icon size={19} aria-hidden="true"/><span>{label}</span></button>
   );
@@ -37,7 +41,12 @@ export function Sidebar({view,admin,email,onNavigate,onSignOut}:{view:View;admin
       </div>}
     </nav>
     <div className="sidebar-account">
-      <div className="account-avatar" aria-hidden="true">{email[0]?.toUpperCase()??"C"}</div>
+      <button type="button" className="account-avatar" aria-label="Account settings" title="Account settings" onClick={()=>{setOpen(true);account.current?.showModal()}}>{email[0]?.toUpperCase()??"C"}</button>
+      <dialog ref={account} className="title-dialog account-dialog" onClose={()=>setOpen(false)} aria-labelledby="account-title">
+        <div className="dialog-top"><h2 id="account-title">Account</h2><button className="secondary" type="button" onClick={()=>account.current?.close()}>Close</button></div>
+        <p>{email}</p><p className="muted">Link your own Plex identity to sign in to this account. Your Cask permissions stay the same.</p>
+        {open&&<PlexButton purpose="link"/>}
+      </dialog>
       <div className="account-info"><p className="account-email" title={email}>{email}</p><small>{admin?"Administrator":"Member"}</small></div>
       <button className="icon-button" aria-label="Sign out" title="Sign out" onClick={onSignOut}><LogOut size={18}/></button>
     </div>

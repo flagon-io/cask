@@ -1,4 +1,5 @@
 "use client";
+import {PlexButton} from "./plex-button";
 
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
@@ -217,9 +218,6 @@ export default function Home() {
             <form onSubmit={submit}>
               <h1>{initialSetup ? "Set up Cask" : signUp ? "Create an account" : "Sign in"}</h1>
               {initialSetup && <p className="login-description">Create your owner account to get started.</p>}
-              {creating && <label>Name<input name="name" autoComplete="name" required /></label>}
-              <label>Email<input name="email" type="email" autoComplete="email" required /></label>
-              <label>Password<input name="password" type="password" autoComplete={creating ? "new-password" : "current-password"} required minLength={creating ? MIN_PASSWORD_LENGTH : undefined} aria-describedby={creating ? "password-hint" : undefined} /></label>{creating && <small className="password-hint" id="password-hint">At least {MIN_PASSWORD_LENGTH} characters.</small>}
               {initialSetup && <>
                 <label>Setup code<input name="setupCode" type="password" autoComplete="off" aria-describedby="setup-code-help" required /></label>
                 <details className="setup-help" id="setup-code-help">
@@ -228,6 +226,10 @@ export default function Home() {
                   <p>Or in the Unraid container console:</p><code>cat /config/setup-token</code>
                 </details>
               </>}
+              {!signUp&&<><PlexButton purpose="login" setup={initialSetup} disabled={pending} onDone={()=>setFirstRun(initialSetup)}/><div className="login-divider">or use email</div></>}
+              {creating && <label>Name<input name="name" autoComplete="name" required /></label>}
+              <label>Email<input name="email" type="email" autoComplete="email" required /></label>
+              <label>Password<input name="password" type="password" autoComplete={creating ? "new-password" : "current-password"} required minLength={creating ? MIN_PASSWORD_LENGTH : undefined} aria-describedby={creating ? "password-hint" : undefined} /></label>{creating && <small className="password-hint" id="password-hint">At least {MIN_PASSWORD_LENGTH} characters.</small>}
               {message && <p role="alert" className="error">{message}</p>}
               <button className="full" disabled={pending}>{pending ? "Please wait…" : initialSetup ? "Create owner account" : signUp ? "Create account" : "Sign in"}</button>
               {!initialSetup && setup?.registrationAllowed && <button type="button" className="secondary full" onClick={() => { setSignUp(!signUp); setMessage(""); }}>{signUp ? "Back to sign in" : "Create account"}</button>}

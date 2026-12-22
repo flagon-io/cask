@@ -398,3 +398,18 @@ progress {width:100%;min-width:70px;accent-color:var(--accent);height:8px;}
  .rule-fields,.rule-test,.movie-rule header,.movie-rule footer,.rule-setup { padding:16px; }
  .rule-bounds,.resolution { gap:7px; }
 }
+.plex-button {width:100%;color:#181716;background:#eeb35a;min-height:43px}
+.plex-button span {background:currentColor;clip-path:polygon(0 0,55% 0,100% 50%,55% 100%,0 100%,45% 50%);width:12px;height:19px}
+.plex-flow {min-width:0;display:grid;gap:12px}
+.plex-connect {display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:20px}
+.plex-connect small {flex:1 0 180px}
+.plex-connect .plex-flow {max-width:100%}
+.plex-pending {display:grid;gap:10px;min-width:0}
+.plex-pending button {display:grid;justify-content:start;white-space:normal;word-break:break-word;text-align:left;min-width:0}
+.plex-pending button small {overflow-wrap:anywhere}
+.login-panel .plex-flow {margin-top:18px}
+.login-divider {display:flex;align-items:center;gap:14px;margin:18px 0 8px;color:var(--muted);font-size:.86rem}
+.login-divider::before,.login-divider::after {content:"";height:1px;background:var(--border);flex:1}
+button.account-avatar {padding:0}
+.account-dialog {width:min(420px,92vw);overflow-wrap:anywhere}
+.account-dialog p {margin-bottom:18px}

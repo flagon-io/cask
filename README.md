@@ -83,6 +83,7 @@ docker run -d --name cask --pull=never --restart unless-stopped \
   -e PUID=99 -e PGID=100 -e UMASK=002 \
   -v /mnt/user/appdata/cask:/config \
   -v /mnt/user/data:/data:ro \
+  -v /mnt/user/data/cask-library:/library \
   cask:edge
 ```
 
@@ -90,10 +91,20 @@ The new container appears in the Unraid Docker tab. Open its console as above fo
 
 Only the public HTTP port is needed; don't forward internal ports. Use an HTTPS reverse proxy if traversing an untrusted network, and keep `CASK_BASE_URL` equal to the browser origin. If your port changes, change the base URL as well. Preserve `/config` across container upgrades, and back it up with Cask stopped before moving versions. The image never recursively changes ownership of media.
 
+## Plex sign-in and server setup
+
+No Plex developer registration, OAuth client secret or pasted token is needed for the hosted flow. Use the same browser origin as `CASK_BASE_URL`.
+
+- **New installation** — enter the Cask setup code, then select **Sign in with Plex**. Approve Cask on Plex and return to the original tab. The owner signs in through Plex on future visits. If you want an independent local password, create the owner with email first and then link Plex.
+- **Existing account** — sign in locally, select your avatar and choose **Link Plex account**. Cask remembers the Plex user ID and keeps the same roles and approvals. Email matches never link automatically. With registration disabled, an unlinked Plex user cannot join after setup.
+- **Playback server** — as an administrator, open **Settings → Media connections → Connect Plex**. Authorize server discovery separately and choose an owned server. Cask tests the secure address before saving the server credential. If your network blocks `plex.direct` DNS or you need a custom address, use **Add connection** and supply a server token manually.
+
+Plex sign-in and server discovery use separate five-minute browser-bound attempts. Keep the original tab open. Restarting Cask cancels pending attempts. Login tokens are discarded after identity verification. Protect `/config` and use HTTPS on untrusted networks. The TMDB read token is still needed for discovery.
+
 ## Observe your existing stack
 
-1. Sign in as owner and open **Connections**.
-2. Add a Radarr, Sonarr, Plex, or Jellyfin instance with a friendly name and reachable base URL. For Plex, supply a server access token; for Jellyfin, create an API key in the administration dashboard. These credentials may be privileged, so keep Cask and its configuration private.
+1. Sign in as owner and open **Settings → Media connections**.
+2. Add a Radarr, Sonarr, Plex, or Jellyfin instance with a friendly name and reachable base URL. For Plex, use **Connect Plex**. For Jellyfin, create an API key in the administration dashboard. These credentials may be privileged, so keep Cask and its configuration private.
 3. Click **Test connection**, then **Save connection**. You can edit and remove connections without restarting Cask or changing the external applications.
 4. Browse **Library** for search, media-type filters, source provenance, tracking state and reported file counts.
 
