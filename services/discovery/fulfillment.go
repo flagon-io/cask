@@ -12,10 +12,12 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/flagon-io/cask/pkg/ident"
 	"github.com/flagon-io/cask/pkg/requestid"
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	catalog "github.com/flagon-io/cask/services/catalog/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
@@ -27,11 +29,13 @@ const maxDispatchAttempts = 5
 const maxReconcileAttempts = 3
 
 type fulfillmentJob struct {
-	Route             contract.FulfillmentRoute `json:"route"`
-	Display           contract.Fulfillment      `json:"display"`
-	NextAttempt       time.Time                 `json:"next_attempt"`
-	Reconcile         bool                      `json:"reconcile"`
-	ReconcileAttempts int                       `json:"reconcile_attempts"`
+	Selection         *acquisition.MovieSelection `json:"selection,omitempty"`
+	Hash              string                      `json:"hash,omitempty"`
+	Route             contract.FulfillmentRoute   `json:"route"`
+	Display           contract.Fulfillment        `json:"display"`
+	NextAttempt       time.Time                   `json:"next_attempt"`
+	Reconcile         bool                        `json:"reconcile"`
+	ReconcileAttempts int                         `json:"reconcile_attempts"`
 }
 
 func getRoute(st state, kind string) contract.FulfillmentRoute {
@@ -218,6 +222,9 @@ func (s *Service) queueFulfillment(id string, revision int) (contract.Request, e
 			return contract.Request{}, failure(409, "Only approved requests may be delegated")
 		}
 		j, exists := s.state.Jobs[id]
+		if j.Selection != nil {
+			return contract.Request{}, failure(409, "This request has a native download job")
+		}
 		if exists {
 			if j.Display.Revision != revision {
 				return contract.Request{}, failure(412, "Fulfillment changed; reload the request")
@@ -277,6 +284,22 @@ func (s *Service) claimFulfillment(now time.Time) (contract.Request, fulfillment
 			updateJob(&j, "cancelled", "Request cancelled; no further manager actions")
 			putJob(&next, r.ID, j)
 			return r, j, false, s.commit(next)
+		}
+		if j.Selection != nil {
+			switch {
+			case j.Display.Status == "dispatching":
+				updateJob(&j, "needs_review", "Submission interrupted. Check the download client before taking further action.")
+			case getRoute(s.state, "movie").Enabled:
+				updateJob(&j, "blocked", "Movie delegation is now enabled.")
+			default:
+				j.Display.Attempts++
+				updateJob(&j, "dispatching", "Checking libraries and the selected release")
+			}
+			putJob(&next, r.ID, j)
+			if err := s.commit(next); err != nil {
+				return r, j, false, err
+			}
+			return r, j, j.Display.Status == "dispatching", nil
 		}
 		if j.Display.Status == "dispatching" {
 			// Crash/restart after claim: the manager may already have
@@ -359,6 +382,9 @@ func (s *Service) fulfillOne(ctx context.Context) (bool, error) {
 	if err != nil || !ok {
 		return false, err
 	}
+	if j.Selection != nil {
+		return true, s.dispatchMovie(ctx, r, j)
+	}
 	var out catalog.DelegationResult
 	if s.catalog == nil || j.Route.Target == nil {
 		out = catalog.DelegationResult{Status: "retryable", Message: "Catalog or target unavailable"}
@@ -405,7 +431,16 @@ func validFulfillmentState(st state) bool {
 		requests[r.ID] = r.Media.Kind
 	}
 	for id, j := range st.Jobs {
-		if requests[id] != j.Route.Kind || !validKind(j.Route.Kind) || !ident.ValidV7(j.Display.ID) || j.Display.Revision < 1 || j.Route.Target == nil || j.Display.Attempts < 0 || j.ReconcileAttempts < 0 {
+		if requests[id] != j.Route.Kind || !validKind(j.Route.Kind) || !ident.ValidV7(j.Display.ID) || j.Display.Revision < 1 || j.Display.Attempts < 0 || j.ReconcileAttempts < 0 {
+			return false
+		}
+		if j.Selection != nil {
+			if !j.Display.Native || j.Route.Kind != "movie" || j.Route.Target != nil || !validSelection(*j.Selection) || !slices.Contains([]string{"queued", "dispatching", "blocked", "needs_review", "submitted", "cancelled"}, j.Display.Status) {
+				return false
+			}
+			continue
+		}
+		if j.Route.Target == nil || j.Display.Native {
 			return false
 		}
 		switch j.Display.Status {

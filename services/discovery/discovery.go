@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/flagon-io/cask/pkg/auth"
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 	notifications "github.com/flagon-io/cask/services/notifications/contract"
 )
@@ -41,6 +43,7 @@ type state struct {
 }
 
 type Service struct {
+	acquisition      *url.URL
 	mu               sync.Mutex
 	state            state
 	path             string
@@ -286,10 +289,10 @@ func (s *Service) decide(a actor, id, decision string) (contract.Request, error)
 		}
 		if j, ok := next.Jobs[r.ID]; ok && decision == "cancelled" {
 			if j.Display.Status == "dispatching" {
-				return contract.Request{}, failure(409, "Wait for the in-progress manager operation before cancelling")
+				return contract.Request{}, failure(409, "Wait for the current operation before cancelling")
 			}
 			if pendingJob(j) {
-				updateJob(&j, "cancelled", "Request cancelled; no further manager actions")
+				updateJob(&j, "cancelled", "Request cancelled before submission")
 				putJob(&next, r.ID, j)
 			}
 		}
@@ -516,6 +519,19 @@ func (s *Service) Handler(token string) http.Handler {
 		}
 		v, err := s.setRoute(r.Context(), r.PathValue("kind"), in)
 		response(w, v, err)
+	})
+	register("GET /v1/requests/{id}/releases", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		out, err := s.previewMovie(r.Context(), r.PathValue("id"), r.URL.Query().Get("quality"))
+		response(w, out, err)
+	})
+	register("PUT /v1/requests/{id}/download", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in acquisition.MovieWrite
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		out, err := s.queueMovie(r.PathValue("id"), in.MovieSelection, in.Revision)
+		response(w, out, err)
 	})
 	register("PUT /v1/requests/{id}/fulfillment", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.FulfillmentAction

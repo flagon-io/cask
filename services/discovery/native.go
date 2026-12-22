@@ -1,0 +1,141 @@
+package discovery
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"regexp"
+	"slices"
+
+	"github.com/flagon-io/cask/pkg/ident"
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	catalog "github.com/flagon-io/cask/services/catalog/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+func (s *Service) ConnectAcquisition(base string) error {
+	u, err := url.Parse(base)
+	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return errors.New("invalid acquisition connection")
+	}
+	s.acquisition = u.JoinPath("v1", "movie")
+	return nil
+}
+
+var movieYear = regexp.MustCompile(`^[12][0-9]{3}$`)
+
+func validQuality(q string) bool { return slices.Contains([]string{"720p", "1080p", "2160p"}, q) }
+func validSelection(v acquisition.MovieSelection) bool {
+	return validQuality(v.Quality) && ident.ValidV7(v.ClientID) && v.ClientRevision > 0 && validBinding.MatchString(v.ReleaseID)
+}
+func movieSearch(r contract.Request, quality string) acquisition.MovieSearch {
+	return acquisition.MovieSearch{Title: r.Media.Title, Year: r.Media.Year, Quality: quality, RequestID: r.ID}
+}
+func (s *Service) movieLocked(id string) (contract.Request, error) {
+	for _, r := range s.state.Requests {
+		if r.ID != id {
+			continue
+		}
+		if r.Status != "approved" || r.Media.Kind != "movie" || !movieYear.MatchString(r.Media.Year) {
+			return contract.Request{}, failure(409, "Choose an approved movie with a known release year")
+		}
+		if j, ok := s.state.Jobs[id]; ok && (j.Selection == nil || j.Display.Status != "blocked") {
+			return contract.Request{}, failure(409, "This request already has a fulfillment job")
+		}
+		if getRoute(s.state, "movie").Enabled {
+			return contract.Request{}, failure(409, "Movie delegation is enabled")
+		}
+		return r, nil
+	}
+	return contract.Request{}, failure(404, "Request not found")
+}
+func (s *Service) previewMovie(ctx context.Context, id, quality string) (acquisition.MovieOptions, error) {
+	var opts acquisition.MovieOptions
+	if !validQuality(quality) {
+		return opts, failure(400, "Choose a valid resolution")
+	}
+	s.mu.Lock()
+	r, err := s.movieLocked(id)
+	s.mu.Unlock()
+	if err != nil {
+		return opts, err
+	}
+	in := acquisition.MovieDispatch{Search: movieSearch(r, quality)}
+	if s.catalog == nil || s.acquisition == nil || s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("preview"), "POST", in, &opts) != nil {
+		return opts, failure(503, "Could not search for releases")
+	}
+	return opts, nil
+}
+
+func (s *Service) queueMovie(id string, selection acquisition.MovieSelection, revision int) (contract.Request, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !validSelection(selection) {
+		return contract.Request{}, failure(400, "Select a release and download client")
+	}
+	old := s.state.Jobs[id]
+	if old.Selection != nil && *old.Selection == selection && revision < old.Display.Revision {
+		for _, r := range s.state.Requests {
+			if r.ID == id && r.Status == "approved" {
+				return s.withFulfillmentLocked(r), nil
+			}
+		}
+	}
+	if old.Display.Revision != revision {
+		return contract.Request{}, failure(412, "Refresh the request before choosing a release")
+	}
+	r, err := s.movieLocked(id)
+	if err != nil {
+		return contract.Request{}, err
+	}
+	j, err := newJob(contract.FulfillmentRoute{Kind: "movie"})
+	if err != nil {
+		return contract.Request{}, err
+	}
+	j.Selection = &selection
+	j.Display.Native = true
+	j.Display.Revision = revision + 1
+	j.Display.Message = "Waiting to check the selected " + selection.Quality + " release"
+	next := s.state
+	putJob(&next, id, j)
+	if err := s.commit(next); err != nil {
+		return contract.Request{}, err
+	}
+	return s.withFulfillmentLocked(r), nil
+}
+
+func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfillmentJob) error {
+	out := acquisition.MovieResult{Status: "blocked", Message: "Could not verify connected libraries. Check connections and try again."}
+	if s.catalog != nil && s.acquisition != nil {
+		target := *s.catalog.target
+		target.RawQuery = "fresh=true"
+		identity := catalog.MediaIdentity{Kind: "movie", TMDBID: r.Media.TMDBID}
+		q := catalog.AvailabilityQuery{Items: []catalog.MediaIdentity{identity}}
+		var matches catalog.AvailabilityResult
+		call := s.catalog.callDelegation
+		client := s.catalog.delegationClient
+		if call(ctx, client, &target, "POST", q, &matches) == nil && len(matches.Items) == 1 && matches.Items[0].MediaIdentity == identity {
+			switch matches.Items[0].State {
+			case "managed", "on_server":
+				out.Message = "A connected library or manager already has this movie."
+			case "no_match":
+				in := acquisition.MovieDispatch{Search: movieSearch(r, j.Selection.Quality), Selection: *j.Selection}
+				var result acquisition.MovieResult
+				if call(ctx, client, s.acquisition.JoinPath("submit"), "POST", in, &result) != nil || (result.Status != "blocked" && result.Status != "submitted" && result.Status != "needs_review") {
+					result = acquisition.MovieResult{Status: "needs_review", Message: "Submission could not be confirmed. Check the download client."}
+				}
+				out = result
+			}
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state.Jobs[r.ID].Display.Revision != j.Display.Revision {
+		return nil
+	}
+	updateJob(&j, out.Status, out.Message)
+	j.Hash = out.Hash
+	next := s.state
+	putJob(&next, r.ID, j)
+	return s.commit(next)
+}

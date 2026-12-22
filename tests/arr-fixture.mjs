@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 
+const movieHash="0123456789abcdef0123456789abcdef01234567";
 const routes = {
   "/radarr/api/v3/movie": [
     {id: 1, title: "Fixture Movie", year: 2024, tmdbId: 100, monitored: true, hasFile: true},
@@ -29,6 +30,9 @@ createServer(async (req,res) => {
     if(url.searchParams.get("t")==="search"&&url.searchParams.get("q")==="Fixture Linux"){
       return res.end('<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><torznab:response total="1" offset="0"/><item><title>Fixture Linux ISO</title><guid>https://fixture.invalid/private?key=fixture-indexer-key</guid><pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate><torznab:attr name="size" value="1000000"/><torznab:attr name="seeders" value="10"/></item></channel></rss>');
     }
+    if(url.searchParams.get("q")==="Fixture Second Movie 2026"){
+      return res.end(`<rss xmlns:torznab="urn:test"><channel><item><title>Fixture.Second.Movie.2026.1080p</title><link>magnet:?xt=urn:btih:${movieHash}&amp;tr=https://fixture.invalid/private</link><size>2147483648</size><torznab:attr name="seeders" value="14"/></item></channel></rss>`);
+    }
     return res.end("<rss><channel/></rss>");
   }
   if(url.pathname==="/qbittorrent/api/v2/torrents/info"){
@@ -51,6 +55,8 @@ createServer(async (req,res) => {
       res.setHeader("Set-Cookie","_session_id=fixture-deluge-session; Path=/deluge");result=true;
     }else if(req.headers.cookie?.includes("_session_id=fixture-deluge-session")){
       if(rpc.method==="web.connected")result=true;
+      if(rpc.method==="core.get_session_state")result=[];
+      if(rpc.method==="core.add_torrent_magnet"&&rpc.params[0]==="magnet:?xt=urn:btih:"+movieHash)result=movieHash;
       if(rpc.method==="core.get_torrents_status")result={"fixture-deluge-hash":{name:"Fixture Deluge",state:"Downloading",progress:37.5,total_size:1000000}};
     }
     if(result===undefined){res.writeHead(403);return res.end();}

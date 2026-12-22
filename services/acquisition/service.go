@@ -39,6 +39,7 @@ type state struct {
 	Connections []savedConnection `json:"connections"`
 }
 type Service struct {
+	writeMu  sync.Mutex
 	mu       sync.Mutex
 	path     string
 	state    state
@@ -167,6 +168,8 @@ func (s *Service) connection(id string) (savedConnection, bool) {
 	return savedConnection{}, false
 }
 func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contract.AcquisitionConnection, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	if !ident.ValidV7(id) || in.Revision < 0 || in.ClearSecret && in.Secret != "" {
 		return contract.AcquisitionConnection{}, fail(400, "Invalid connection update")
 	}
@@ -220,6 +223,8 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 	return c.AcquisitionConnection, nil
 }
 func (s *Service) Delete(id string, revision int) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := state{Connections: make([]savedConnection, 0, len(s.state.Connections))}

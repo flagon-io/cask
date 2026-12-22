@@ -1,0 +1,103 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { ArrowDownToLine, X } from "lucide-react";
+import { authenticatedApiClient } from "@/lib/api-client";
+import type { components } from "@/lib/generated/api";
+
+type Request = components["schemas"]["Request"];
+type Quality = components["schemas"]["MovieSelection"]["quality"];
+type Options = components["schemas"]["MovieOptions"];
+
+export function ReleasePicker({item, close}: {item: Request; close: (refresh: boolean) => void}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [quality, setQuality] = useState<Quality>("1080p");
+  const [options, setOptions] = useState<Options>();
+  const [destination, setDestination] = useState("");
+  const [release, setRelease] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const client = options?.clients.find(c => c.id === destination);
+
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    setRelease("");
+    setOptions(undefined);
+    setError("");
+    void (async () => {
+      try {
+        const api = await authenticatedApiClient();
+        const {data, error} = await api.GET("/api/v1/requests/{id}/releases", {
+          params: {path: {id: item.id}, query: {quality}},
+          cache: "no-store", signal: controller.signal
+        });
+        if (controller.signal.aborted) return;
+        if (!data) return setError(error?.detail ?? "Could not search for releases.");
+        setOptions(data);
+        setDestination(previous => data.clients.some(c => c.id === previous) ? previous : data.clients[0]?.id ?? "");
+      } catch {
+        if (!controller.signal.aborted) setError("Could not reach the search service.");
+      }
+    })();
+    return () => controller.abort();
+  }, [item.id, quality, attempt]);
+
+  async function submit() {
+    if (!client || !release || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const api = await authenticatedApiClient();
+      const {data, error} = await api.PUT("/api/v1/requests/{id}/download", {
+        params: {path: {id: item.id}, header: {"If-Match": `"rev-${item.fulfillment?.revision ?? 0}"`}},
+        body: {release_id: release, client_id: client.id, client_revision: client.revision, quality}
+      });
+      if (data) close(true);
+      else setError(error?.detail ?? "Could not queue this release.");
+    } catch {
+      setError("Could not confirm the submission. Refresh Requests to check its status.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <dialog className="title-dialog release-picker" ref={dialog} aria-labelledby="picker-heading"
+    onCancel={event => {event.preventDefault(); if (!busy) close(true);}}>
+    <div className="dialog-top">
+      <div><small className="muted">Select a release</small>
+        <h2 id="picker-heading">{item.media.title} <span className="muted">{item.media.year}</span></h2>
+      </div>
+      <button className="secondary" aria-label="Close" disabled={busy} onClick={() => close(true)}><X size={16}/></button>
+    </div>
+    <div className="form-grid">
+      <label>Resolution<select disabled={busy} value={quality} onChange={e => setQuality(e.target.value as Quality)}>
+        {["720p","1080p","2160p"].map(q => <option key={q}>{q}</option>)}
+      </select></label>
+      <label>Download client<select disabled={busy || !client} value={destination} onChange={e => setDestination(e.target.value)}>
+        {options?.clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select></label>
+    </div>
+    {error && <p role="alert" className="notice error">{error}</p>}
+    {!options && !error && <p role="status" className="muted">Searching for {quality} releases…</p>}
+    {options && <>
+      {(!options.sources || !client) && <p className="notice">Enable {!options.sources && !client ? "a Torznab source and Deluge" : !client ? "Deluge" : "a Torznab source"} in Settings → Sources &amp; clients.</p>}
+      {options.unavailable > 0 && <p className="notice">{options.unavailable} of {options.sources} sources unavailable.</p>}
+      {options.items.length > 0 ? <fieldset disabled={busy} className="release-list">
+        <legend className="muted">Magnet releases · most seeders first</legend>
+        {options.items.map(r => <label key={r.id}>
+          <input type="radio" name="release" checked={release === r.id} onChange={() => setRelease(r.id)}/>
+          <span>{r.title}<small>{r.source} · {(r.size_bytes / 2 ** 30).toFixed(2)} GiB · {r.seeders} seeders</small></span>
+        </label>)}
+      </fieldset> : options.sources > options.unavailable && <p>No seeded {quality} magnets matched this title and year. Try another resolution.</p>}
+      {client && options.items.length > 0 && <small className="muted">Uses DHT for peer discovery. Cancelling the request later leaves the transfer running.</small>}
+    </>}
+    <div className="actions">
+      <button className="secondary" disabled={busy || (!options && !error)} onClick={() => setAttempt(v => v + 1)}>Search again</button>
+      <button disabled={!release || !client || busy} onClick={submit}><ArrowDownToLine size={16}/>{busy ? "Queuing…" : "Queue download"}</button>
+    </div>
+  </dialog>;
+}

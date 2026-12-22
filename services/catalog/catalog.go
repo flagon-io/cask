@@ -67,38 +67,7 @@ func (s *Service) inventory(ctx context.Context) (snapshot, error) {
 func (s *Service) refresh(cfg Config, generation uint64) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	type result struct {
-		source contract.Source
-		items  []contract.Item
-	}
-	results := make([]result, len(cfg.Sources))
-	var wg sync.WaitGroup
-	for i, source := range cfg.Sources {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			items, err := inventoryFromSource(ctx, s.client, source)
-			status := contract.Source{ID: source.ID, Name: source.Name, Kind: source.Kind, Status: "connected", Records: len(items)}
-			if err != nil {
-				status.Status = "unavailable"
-				status.Message = err.Error()
-			}
-			results[i] = result{status, items}
-		}()
-	}
-	wg.Wait()
-	fresh := snapshot{sources: make([]contract.Source, 0, len(results)), items: []contract.Item{}, at: time.Now().UTC()}
-	for _, r := range results {
-		fresh.sources = append(fresh.sources, r.source)
-		fresh.items = append(fresh.items, r.items...)
-	}
-	sort.Slice(fresh.items, func(i, j int) bool {
-		a, b := strings.ToLower(fresh.items[i].Title), strings.ToLower(fresh.items[j].Title)
-		if a == b {
-			return fresh.items[i].ID < fresh.items[j].ID
-		}
-		return a < b
-	})
+	fresh := s.scan(ctx, cfg)
 	s.mu.Lock()
 	if s.generation == generation {
 		s.cache = fresh
@@ -179,4 +148,40 @@ func (s *Service) Handler(token string) http.Handler {
 	s.registerAvailability(mux, token)
 	s.registerDelegation(mux, token)
 	return mux
+}
+
+func (s *Service) scan(ctx context.Context, cfg Config) snapshot {
+	type result struct {
+		source contract.Source
+		items  []contract.Item
+	}
+	results := make([]result, len(cfg.Sources))
+	var wg sync.WaitGroup
+	for i, source := range cfg.Sources {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			items, err := inventoryFromSource(ctx, s.client, source)
+			status := contract.Source{ID: source.ID, Name: source.Name, Kind: source.Kind, Status: "connected", Records: len(items)}
+			if err != nil {
+				status.Status = "unavailable"
+				status.Message = err.Error()
+			}
+			results[i] = result{status, items}
+		}()
+	}
+	wg.Wait()
+	fresh := snapshot{sources: make([]contract.Source, 0, len(results)), items: []contract.Item{}, at: time.Now().UTC()}
+	for _, r := range results {
+		fresh.sources = append(fresh.sources, r.source)
+		fresh.items = append(fresh.items, r.items...)
+	}
+	sort.Slice(fresh.items, func(i, j int) bool {
+		a, b := strings.ToLower(fresh.items[i].Title), strings.ToLower(fresh.items[j].Title)
+		if a == b {
+			return fresh.items[i].ID < fresh.items[j].ID
+		}
+		return a < b
+	})
+	return fresh
 }

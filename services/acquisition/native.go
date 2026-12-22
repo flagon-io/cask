@@ -1,0 +1,141 @@
+package acquisition
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+	"unicode"
+
+	"github.com/flagon-io/cask/pkg/auth"
+	"github.com/flagon-io/cask/services/acquisition/adapter"
+	"github.com/flagon-io/cask/services/acquisition/contract"
+)
+
+var unsafeRelease = regexp.MustCompile(`\b(cam|hdcam|camrip|telesync|ts|s[0-9]{1,3}(e[0-9]+)?|season|sample)\b`)
+var yearPattern = regexp.MustCompile(`^[12][0-9]{3}$`)
+var resolutions = regexp.MustCompile(`\b(480|720|1080|2160|4320)[pi]\b`)
+
+func words(s string) string {
+	return strings.Join(strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }), " ")
+}
+
+type candidate struct {
+	contract.MovieCandidate
+	hash string
+}
+
+func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (candidate, bool) {
+	hash := adapter.MagnetHash(r.Magnet)
+	if r.Protocol != "torrent" || hash == "" || r.SizeBytes == nil || *r.SizeBytes <= 0 || r.Seeders == nil || *r.Seeders < 1 {
+		return candidate{}, false
+	}
+	title := adapter.CleanTitle(c.driverConnection(), r.Title)
+	suffix, ok := strings.CutPrefix(words(title), words(q.Title)+" "+q.Year+" ")
+	if !ok || unsafeRelease.MatchString(suffix) || !slices.Equal(resolutions.FindAllString(suffix, -1), []string{q.Quality}) {
+		return candidate{}, false
+	}
+	// A refreshed seeder count doesn't change the selection. Any change of
+	// endpoint, identity, info hash, release name or size invalidates it.
+	id := adapter.OpaqueID(c.ID, fmt.Sprintf("%s:%d:%s:%q:%q:%d", q.RequestID, c.Revision, hash, r.Identity, r.Title, *r.SizeBytes))
+	return candidate{contract.MovieCandidate{ID: id, Title: title, Source: c.Name, SizeBytes: *r.SizeBytes, Seeders: *r.Seeders}, hash}, true
+}
+func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (contract.MovieOptions, map[string]string, uint64) {
+	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
+	defer cancel()
+	out := contract.MovieOptions{Items: []contract.MovieCandidate{}, Clients: []contract.MovieClient{}}
+	hashes := map[string]string{}
+	connections, generation := s.selectConnections(func(savedConnection) bool { return true })
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	for _, c := range connections {
+		driver, def, _ := s.registry.Get(c.Kind)
+		if _, ok := driver.(adapter.MagnetClient); ok {
+			out.Clients = append(out.Clients, contract.MovieClient{ID: c.ID, Revision: c.Revision, Name: c.Name})
+		}
+		searcher, ok := driver.(adapter.Searcher)
+		if !ok || !slices.Contains(def.Protocols, "torrent") {
+			continue
+		}
+		out.Sources++
+		wg.Go(func() {
+			items, _, err := searcher.Search(ctx, c.driverConnection(), q.Title+" "+q.Year, 0, 50, 0)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				out.Unavailable++
+				return
+			}
+			for _, item := range items {
+				hit, ok := matchMovie(q, c, item)
+				if !ok {
+					continue
+				}
+				hashes[hit.ID] = hit.hash
+				out.Items = append(out.Items, hit.MovieCandidate)
+			}
+		})
+	}
+	wg.Wait()
+	sort.Slice(out.Items, func(i, j int) bool {
+		a, b := out.Items[i], out.Items[j]
+		if a.Seeders != b.Seeders {
+			return a.Seeders > b.Seeders
+		}
+		if a.SizeBytes != b.SizeBytes {
+			return a.SizeBytes < b.SizeBytes
+		}
+		return a.ID < b.ID
+	})
+	return out, hashes, generation
+}
+func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contract.MovieResult {
+	blocked := contract.MovieResult{Status: "blocked", Message: "Release or client changed. Find releases again."}
+	if in.Search.Quality != in.Selection.Quality {
+		return blocked
+	}
+	_, hashes, generation := s.movieOptions(ctx, in.Search)
+	hash := hashes[in.Selection.ReleaseID]
+	if hash == "" {
+		return blocked
+	}
+	// Serialize the final duplicate check and add against edits and other submissions.
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	connections, current := s.selectConnections(func(c savedConnection) bool {
+		return c.ID == in.Selection.ClientID && c.Revision == in.Selection.ClientRevision
+	})
+	if current != generation || len(connections) != 1 || ctx.Err() != nil {
+		return blocked
+	}
+	c := connections[0]
+	driver, _, _ := s.registry.Get(c.Kind)
+	target, ok := driver.(adapter.MagnetClient)
+	if !ok {
+		return blocked
+	}
+	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
+	defer cancel()
+	return target.SubmitMagnet(ctx, c.driverConnection(), hash)
+}
+func (s *Service) registerNative(mux *http.ServeMux, token string) {
+	for _, action := range []string{"preview", "submit"} {
+		mux.Handle("POST /v1/movie/"+action, auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var in contract.MovieDispatch
+			if decode(w, r, &in) != nil || words(in.Search.Title) == "" || len(in.Search.Title) > 512 || !yearPattern.MatchString(in.Search.Year) || in.Search.RequestID == "" || !slices.Contains([]string{"720p", "1080p", "2160p"}, in.Search.Quality) {
+				respond(w, nil, fail(400, "Invalid movie search"))
+				return
+			}
+			if action == "submit" {
+				respond(w, s.dispatch(r.Context(), in), nil)
+				return
+			}
+			opts, _, _ := s.movieOptions(r.Context(), in.Search)
+			respond(w, opts, nil)
+		})))
+	}
+}

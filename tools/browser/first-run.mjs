@@ -55,6 +55,13 @@ try{
   await deluge.getByRole("button",{name:"Test connection",exact:true}).click();
   await deluge.getByText("Transfer queue reachable",{exact:true}).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"download client form fits mobile viewport");
+  await page.getByRole("button",{name:"Add search source",exact:true}).click();
+  await page.getByLabel("Type",{exact:true}).selectOption("torznab");
+  await page.getByLabel("Name",{exact:true}).fill("Movie source");
+  await page.getByLabel("Endpoint URL").fill((process.env.CASK_FIXTURE_BASE??"http://arr-fixture:7878")+"/torznab/api");
+  await page.getByLabel("API key",{exact:true}).fill("fixture-indexer-key");
+  await page.getByRole("button",{name:"Save connection",exact:true}).click();
+  await page.getByRole("heading",{name:"Movie source",exact:true}).waitFor();
   await page.getByRole("button",{name:"Finish later",exact:true}).click();
   await page.getByRole("heading",{name:"Discover",exact:true}).waitFor();
   assert.ok(await page.getByRole("button",{name:"Activity",exact:true}).isVisible());
@@ -71,5 +78,12 @@ try{
   await request.getByRole("button",{name:"Approve",exact:true}).click();
   await request.getByText("Awaiting fulfillment",{exact:true}).waitFor();
   assert.equal(await request.getByRole("button",{name:"Queue delegation",exact:true}).count(),0);
-  console.log("PASS: new owner, metadata provisioning, Deluge without Arr, mobile, skip and resume, standalone request approval");
+  await request.getByRole("button",{name:"Find releases"}).click();
+  const picker=page.getByRole("dialog");
+  await picker.getByRole("radio",{name:/Fixture.Second.Movie/}).check();
+  assert.ok(await picker.evaluate(el=>el.scrollWidth<=el.clientWidth),"release picker fits mobile viewport");
+  await picker.getByRole("button",{name:"Queue download"}).click();
+  await request.getByText("Submitted",{exact:true}).waitFor();
+  assert.equal(await request.getByRole("button",{name:"Find releases"}).count(),0);
+  console.log("PASS: Torznab selection and Deluge submission, new owner, metadata provisioning, Deluge without Arr, mobile, skip and resume, standalone request approval");
 }finally{await browser.close();}

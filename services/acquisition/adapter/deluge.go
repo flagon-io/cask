@@ -40,8 +40,10 @@ func delugeState(raw string) string {
 }
 
 // Deluge Web JSON-RPC authentication creates a session, but Cask never
-// connects/disconnects the daemon or modifies its transfers.
-func (s *delugeAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, bool, error) {
+// connects/disconnects the daemon or changes existing transfers.
+type delugeCall func(string, []any, any) error
+
+func (s *delugeAdapter) session(ctx context.Context, c Connection) (delugeCall, error) {
 	var cookie *http.Cookie
 	call := func(method string, params []any, out any) error {
 		raw, _ := json.Marshal(map[string]any{"method": method, "params": params, "id": 1})
@@ -78,17 +80,24 @@ func (s *delugeAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, 
 	}
 	var ok bool
 	if err := call("auth.login", []any{c.Secret}, &ok); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if !ok || cookie == nil {
-		return nil, false, errCredentials
+		return nil, errCredentials
 	}
 	ok = false
 	if err := call("web.connected", []any{}, &ok); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if !ok {
-		return nil, false, errors.New("Connect Deluge Web UI to its existing daemon before testing")
+		return nil, errors.New("Connect Deluge Web UI to its existing daemon before testing")
+	}
+	return call, nil
+}
+func (s *delugeAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, bool, error) {
+	call, err := s.session(ctx, c)
+	if err != nil {
+		return nil, false, err
 	}
 	var records map[string]delugeRecord
 	if err := call("core.get_torrents_status", []any{map[string]any{}, []string{"name", "state", "progress", "total_size", "download_payload_rate", "eta"}}, &records); err != nil {

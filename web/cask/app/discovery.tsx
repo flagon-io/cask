@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { RequestMode } from "./permissions";
+import { ReleasePicker } from "./release-picker";
 import { TMDBHelp } from "./setup";
 import { Film, Tv, Search, Plus, Check, ArrowRight, X, Globe, Star } from "lucide-react";
 import type { components } from "@/lib/generated/api";
@@ -232,7 +233,8 @@ export function Requests({ admin,subject,onManagePermissions }: { admin:boolean;
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState("");
   const [pending,setPending]=useState<string>();
-  const [enabledRoutes,setEnabledRoutes]=useState<Kind[]>([]);
+  const [enabledRoutes,setEnabledRoutes]=useState<Kind[]>();
+  const [picker,setPicker]=useState<Request>();
   useEffect(()=>{
     if(!admin)return;
     const controller=new AbortController();
@@ -240,7 +242,7 @@ export function Requests({ admin,subject,onManagePermissions }: { admin:boolean;
       try{
         const client=await authenticatedApiClient();
         const {data}=await client.GET("/api/v1/fulfillment-routes",{cache:"no-store",signal:controller.signal});
-        if(!controller.signal.aborted)setEnabledRoutes((data?.routes??[]).filter(route=>route.is_enabled).map(route=>route.kind));
+        if(data&&!controller.signal.aborted)setEnabledRoutes((data.routes??[]).filter(route=>route.is_enabled).map(route=>route.kind));
       }catch{/* Hide new delegation actions when route availability is unknown. */}
     })();
     return ()=>controller.abort();
@@ -286,16 +288,18 @@ export function Requests({ admin,subject,onManagePermissions }: { admin:boolean;
   }
   return <main className="library">
     <div className="heading-row"><div><h1>Requests</h1><p className="muted">{admin?"Review and track media requests.":"Track your media requests."}</p></div><button className="secondary" disabled={loading} onClick={()=>setRevision(v=>v+1)}>Refresh</button></div>
+    {picker&&<ReleasePicker item={picker} close={refresh=>{setPicker(undefined);if(refresh)setRevision(v=>v+1);}}/>}
     <details className="account-id"><summary>Your account ID</summary><code>{subject}</code></details>
     {error && <p role="alert" className="notice error">{error}</p>}
     {loading && !list && <p role="status">Loading requests…</p>}
     {list && <section className="surface table-section"><div className="table-toolbar"><h2>{admin?"All requests":"Your requests"}</h2><label className="status-filter">Status<select value={status} onChange={e=>{setStatus(e.target.value as Request["status"]|"");setOffset(0);}}><option value="">All</option><option value="pending">Pending review</option><option value="approved">Approved</option><option value="declined">Declined</option><option value="cancelled">Cancelled</option></select></label></div>
       {list.items?.length?<div className="request-list">{(list.items ?? []).map(item=><article key={item.id} className="request-row">
         <div className="request-info"><Poster media={item.media}/><div><h3>{item.media.title}</h3><small>{item.media.kind==="movie"?"Movie":"Series"} · {item.media.year ?? "Unknown year"} · {new Date(item.createdAt).toLocaleDateString()}</small>{admin&&<small className="requester">Requested by {item.requestedBy}</small>}<Availability media={item.media}/>{item.approvalMode==="automatic"&&<small className="requester">Automatically approved</small>}
-          {item.fulfillment&&<div className="fulfillment-state"><span className={`pill ${["delegated","already_managed"].includes(item.fulfillment.status)?"good":["blocked","needs_review"].includes(item.fulfillment.status)?"warn":""}`}>{({queued:"Queued",dispatching:"Checking managers",retrying:"Retry scheduled",reconciling:"Reconciling",delegated:"Delegated",already_managed:"Already managed",blocked:"Blocked",needs_review:"Needs review",cancelled:"Delegation cancelled"})[item.fulfillment.status]}</span><small>{item.fulfillment.message}</small></div>}
+          {item.fulfillment&&<div className="fulfillment-state"><span className={`pill ${["delegated","already_managed"].includes(item.fulfillment.status)?"good":["blocked","needs_review"].includes(item.fulfillment.status)?"warn":""}`}>{({queued:"Queued",submitted:"Submitted",dispatching:item.fulfillment.is_native?"Checking release":"Checking managers",retrying:"Retry scheduled",reconciling:"Reconciling",delegated:"Delegated",already_managed:"Already managed",blocked:"Blocked",needs_review:"Needs review",cancelled:"Cancelled"})[item.fulfillment.status]}</span><small>{item.fulfillment.message}</small></div>}
           {item.status==="approved"&&!item.fulfillment&&<small className="muted">Awaiting fulfillment</small>}</div></div>
         <div className="request-controls">{admin&&<button className="secondary" onClick={()=>onManagePermissions(item.requestedBy)}>Set permission</button>}<span className={`pill ${item.status==="approved"?"good":item.status==="pending"?"warn":""}`}>{item.status}</span>
-        {admin&&item.status==="approved"&&((!item.fulfillment&&enabledRoutes.includes(item.media.kind))||(item.fulfillment&&["blocked","needs_review"].includes(item.fulfillment.status)))&&<button className="secondary" disabled={pending!==undefined} onClick={()=>void queue(item)}>{item.fulfillment?.status==="needs_review"?"Check manager":item.fulfillment?"Retry delegation":"Queue delegation"}</button>}
+        {admin&&item.status==="approved"&&item.media.kind==="movie"&&item.media.year&&enabledRoutes&&!enabledRoutes.includes("movie")&&(!item.fulfillment||(item.fulfillment.is_native&&item.fulfillment.status==="blocked"))&&<button disabled={pending!==undefined} onClick={()=>setPicker(item)}>Find releases</button>}
+        {admin&&item.status==="approved"&&!item.fulfillment?.is_native&&((!item.fulfillment&&enabledRoutes?.includes(item.media.kind))||(item.fulfillment&&["blocked","needs_review"].includes(item.fulfillment.status)))&&<button className="secondary" disabled={pending!==undefined} onClick={()=>void queue(item)}>{item.fulfillment?.status==="needs_review"?"Check manager":item.fulfillment?"Retry delegation":"Queue delegation"}</button>}
         {(item.status==="pending" || (admin && item.status==="approved")) && <div className="actions">{admin&&item.status==="pending"&&<><button disabled={pending!==undefined} onClick={()=>void decide(item,"approved")}>Approve</button><button className="secondary" disabled={pending!==undefined} onClick={()=>void decide(item,"declined")}>Decline</button></>}<button className="secondary" disabled={pending!==undefined||item.fulfillment?.status==="dispatching"} onClick={()=>void decide(item,"cancelled")}>Cancel request</button></div>}</div>
       </article>)}</div>:<div className="empty"><strong>{status?"No matching requests":"No requests yet"}</strong><p className="muted">Find something to watch in Discover.</p></div>}
       <div className="pagination"><span className="muted">{list.total} requests</span><div><button className="secondary" disabled={loading||offset===0} onClick={()=>setOffset(v=>Math.max(0,v-25))}>Previous</button><button className="secondary" disabled={loading||offset+25>=list.total} onClick={()=>setOffset(v=>v+25)}>Next</button></div></div>

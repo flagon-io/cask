@@ -9,10 +9,20 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/flagon-io/cask/pkg/auth"
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	catalog "github.com/flagon-io/cask/services/catalog/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
+type ReleaseSearchInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	ID            string `path:"id" pattern:"^[a-f0-9]{32}$"`
+	Quality       string `query:"quality" enum:"720p,1080p,2160p" default:"1080p"`
+}
+type DownloadInput struct {
+	FulfillmentRequestInput
+	Body acquisition.MovieSelection
+}
 type FulfillmentRouteKindInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Kind          string `path:"kind" enum:"movie,series"`
@@ -77,6 +87,23 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 			return nil, err
 		}
 		return routeResult(discoveryCall[contract.FulfillmentRoute](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "fulfillment-routes", i.Kind), "PUT", i.Authorization, contract.FulfillmentRouteWrite{FulfillmentRouteConfig: i.Body, Revision: revision}, true))
+	})
+	huma.Register(hapi, op("list-movie-releases", "GET", "/api/v1/requests/{id}/releases", "Find matching magnet releases for an approved movie"), func(ctx context.Context, i *ReleaseSearchInput) (*connectionOutput[acquisition.MovieOptions], error) {
+		target := discoveryBase.JoinPath("v1", "requests", i.ID, "releases")
+		target.RawQuery = "quality=" + url.QueryEscape(i.Quality)
+		return discoveryCall[acquisition.MovieOptions](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, true)
+	})
+	download := op("queue-movie-download", "PUT", "/api/v1/requests/{id}/download", "Queue an explicit create-only movie download")
+	download.DefaultStatus = 202
+	huma.Register(hapi, download, func(ctx context.Context, i *DownloadInput) (*connectionOutput[contract.Request], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		revision, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.Request](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "requests", i.ID, "download"), "PUT", i.Authorization, acquisition.MovieWrite{MovieSelection: i.Body, Revision: revision}, true)
 	})
 	action := op("queue-request-fulfillment", "PUT", "/api/v1/requests/{id}/fulfillment", "Queue an approved request or safely retry/reconcile its fulfillment")
 	action.DefaultStatus = 202

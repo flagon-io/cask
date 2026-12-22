@@ -2,7 +2,7 @@
 
 Your media, on your terms.
 
-Cask is a self-hosted media discovery, requests, automation, and library management platform with a Go modular backend, HTTP service boundaries, and a Next.js frontend. The edge preview observes existing Radarr, Sonarr, Plex, and Jellyfin inventories, discovers movies and series with TMDB, manages requests, approvals and Discord notifications, and optionally delegates approved titles to your existing media managers. Cask can also search configured indexers and observe transfer clients. Native download submission, processing and active ownership transfer are still under development.
+Cask is a self-hosted media discovery, requests, automation, and library management platform with a Go modular backend, HTTP service boundaries, and a Next.js frontend. The edge preview observes existing Radarr, Sonarr, Plex, and Jellyfin inventories, discovers movies and series with TMDB, manages requests, approvals and Discord notifications, and optionally delegates approved titles to your existing media managers. Cask can also search configured indexers and observe transfer clients. Administrators can send an approved movie to Deluge without an Arr manager.
 
 ## Quick start
 
@@ -30,7 +30,7 @@ Create the owner account using the setup code. Local account passwords need at l
 
 ### Your Cask workspace
 
-Cask opens to Discover after sign-in. Browse movies and series, explore regional streaming catalogs, and create requests. Library presents connected titles and availability; Requests tracks approvals and fulfillment; Activity shows release search and external transfer queues. Administrators configure optional media servers, download clients, sources, request permissions, delegation, and notifications in Settings. Arr applications are **not required** for discovery, requests, or transfer observation. Native scheduling, file import and library organization are not implemented yet.
+Cask opens to Discover after sign-in. Browse movies and series, explore regional streaming catalogs, and create requests. Library presents connected titles and availability; Requests tracks approvals and fulfillment; Activity shows release search and external transfer queues. Administrators configure optional media servers, download clients, sources, request permissions, delegation, and notifications in Settings. Arr applications are **not required** for discovery, requests, transfer observation or manual movie downloads.
 
 ## Unraid
 
@@ -183,6 +183,14 @@ Administrators can use **Settings → Sources & clients** to configure Torznab a
 
 The adapter list, supported protocols, authentication forms and search/observation capabilities are discovered via the authenticated API. Save a connection, then test it. Indexer capabilities are not proof that search credentials work; perform a release search to verify. In **Activity**, release search optionally filters one source or category ID and displays up to 25 results per source per page. **Activity → Transfers** shows up to 100 records per client, with a ten-second cache. Unavailable sources are reported separately. Credentials are write-only and persisted in `/config/acquisition/state.json` (mode 0600); configure trusted endpoints only. Deleting a connection never deletes upstream jobs.
 
-Search exposes metadata and opaque observation IDs, not download URLs. Transfer observation does not pause, delete or add jobs. This is safe to run next to active Arr automation; native scheduling, import and transcoding remain future work. The default root Compose file starts the gateway and all service modules automatically; split deployment also includes an independently runnable acquisition service.
+Search exposes metadata and opaque observation IDs, not download URLs. Transfer observation does not pause, delete or add jobs. Only an explicit administrator selection in Requests can submit a transfer. The default root Compose file starts the gateway and all service modules automatically; split deployment also includes an independently runnable acquisition service.
+
+### Download an approved movie
+
+1. Enable a Torznab source that returns magnets and a Deluge Web UI connected to its daemon. Leave movie delegation off.
+2. Open **Requests → Find releases** for an approved movie. Choose 720p, 1080p or 2160p. Cask ranks seeded magnets by seeder count, then smaller size, within the first 50 results per source.
+3. Check the title and destination, select a release and choose **Queue download**. Follow the transfer in **Activity**. Cancelling a request leaves any submitted transfer alone.
+
+Cask checks fresh library and manager identities, searches again for the exact selection and checks the Deluge session for duplicates. Unavailable libraries block submission. An ambiguous submission requires a manual check in Deluge and is never automatically replayed. Only v1 magnet hashes are forwarded. Deluge needs DHT enabled and a public swarm. Tracker-only releases, torrent files, TV packs, NZB submission and unattended selection are unsupported here. The release match uses title, year and resolution, so review it before sending.
 
 TMDB is optional for startup. Cask intentionally does not bundle a shared application credential. Follow the supplied steps in Setup or Discover to obtain and verify your own TMDB Read Access Token; it persists across upgrades. Alternatively provide `CASK_TMDB_READ_TOKEN` through Unraid or Compose (for example via a local, gitignored `.env`). When supplied, the deployment credential takes precedence and cannot be edited in the browser. Removing the environment variable restores any saved credential. Docker administrators can inspect environment variables; protect access to the host. Never commit an API credential. An environment-supplied token is not verified until the first metadata request.
