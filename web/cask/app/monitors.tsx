@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { FileSchedule, useMonitorBatch } from "./monitor-maintenance";
 import { Rows } from "./skeletons";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -792,6 +793,9 @@ const statuses: Record<NonNullable<WantedQuery["status"]>, string> = {
   available: "In library",
   attention: "Needs attention",
   paused: "Paused",
+  missing: "File missing",
+  changed: "File changed",
+  inaccessible: "Inaccessible",
 };
 
 export function Wanted({
@@ -819,11 +823,15 @@ export function Wanted({
   const busy = saving || loadedRevision !== revision;
   const [replace, setReplace] = useState("");
   const [restore, setRestore] = useState("");
-  const [report, setReport] = useState<Schema["FileReport"]>();
+  const [showReport, setShowReport] = useState(false);
   const [remove, setRemove] = useState("");
   const [page, setPage] = useState<string>();
   const [links, setLinks] = useState<PageLinks>({});
   const [total, setTotal] = useState(0);
+  const [checks, setChecks] = useState<Schema["FileChecks"]>();
+  const report = showReport ? checks?.report : undefined;
+  const refresh = () => reload((v) => v + 1);
+  const bulk = useMonitorBatch(items ?? [], busy, controls, refresh);
   const limit = 50;
   useEffect(() => {
     const controller = new AbortController();
@@ -850,6 +858,7 @@ export function Wanted({
           setLoadError("");
           setLoadedRevision(revision);
           setCount(data.monitor_count);
+          setChecks(data.file_checks);
           setItems(data.items ?? []);
           setTotal(data.total);
           setFeeds(data.feeds ?? []);
@@ -873,6 +882,8 @@ export function Wanted({
     };
   }, [revision, page, query, kind, status]);
   function resetPage() {
+    bulk.reset();
+    setRestore("");
     setItems(undefined);
     setTotal(0);
     setPage(undefined);
@@ -893,14 +904,14 @@ export function Wanted({
   async function verifyFiles() {
     setSaving(true);
     setError("");
-    setReport(undefined);
+    setShowReport(false);
     try {
       const c = await authenticatedApiClient();
       const { data, error } = await c.POST("/api/v1/monitors/check-files", {
         signal: AbortSignal.timeout(30000),
       });
       if (!data) setError(error?.detail ?? "Could not verify imports.");
-      else setReport(data);
+      else setShowReport(true);
     } catch {
       setError(
         "Could not finish checking imports. Check storage and try again.",
@@ -949,7 +960,7 @@ export function Wanted({
       setReplace("");
       setRemove("");
       setRestore("");
-      setReport(undefined);
+      setShowReport(false);
     }
   }
 
@@ -984,13 +995,14 @@ export function Wanted({
         <div className="actions">
           <Button
             variant="secondary"
-            disabled={busy || !count}
+            disabled={busy || !count || checks?.running || bulk.active}
             onClick={verifyFiles}
             title="Check completed monitor imports on disk"
           >
             <FileCheck2 size={16} />
             Check files
           </Button>
+          <FileSchedule checks={checks} busy={busy} refresh={refresh} />
           <Button
             variant="secondary"
             aria-label="Refresh monitors"
@@ -1004,6 +1016,17 @@ export function Wanted({
           <Button onClick={onDiscover}>Discover titles</Button>
         </div>
       </div>
+      {checks?.problem && <p className="notice error" role="alert">{checks.problem}</p>}
+      {checks && (checks.running || checks.next || checks.last) && (
+        <div className="maintenance-summary">
+          {checks.running ? "Checking files…" : checks.last && (
+            <Button variant="link" onClick={() => setShowReport(true)}>
+              Last check · {new Date(checks.last).toLocaleString()}
+            </Button>
+          )}
+          {checks.next && <span>Next file check · {new Date(checks.next).toLocaleString()}</span>}
+        </div>
+      )}
       {report && (
         <section className="surface file-report" aria-label="Last import check">
           <div role="status">
@@ -1038,7 +1061,7 @@ export function Wanted({
             variant="ghost"
             size="icon"
             aria-label="Dismiss file report"
-            onClick={() => setReport(undefined)}
+            onClick={() => setShowReport(false)}
           >
             <X />
           </Button>
@@ -1175,12 +1198,14 @@ export function Wanted({
             </SelectItem>
           ))}
         </SelectField>
+        {bulk.trigger}
         {filtered && (
           <Button type="button" variant="secondary" onClick={clearFilters}>
             Clear filters
           </Button>
         )}
       </div>
+      {bulk.toolbar}
       {loadError && (
         <p className="notice error" role="alert">
           {loadError}
@@ -1214,7 +1239,7 @@ export function Wanted({
               </h2>
             )}
             <article className="monitor-row">
-              <Poster media={m.media} />
+              {bulk.active ? bulk.checkbox(m) : <Poster media={m.media} />}
               <div className="monitor-info">
                 <h3>{m.media.title}</h3>
                 <p>
@@ -1270,7 +1295,7 @@ export function Wanted({
                 )}
               </div>
               <Badge>{stateLabel(m)}</Badge>
-              <div className="actions">
+              <div className="actions" hidden={bulk.active}>
                 {restore === m.id && m.can_restore ? (
                   <>
                     <small>
@@ -1382,6 +1407,7 @@ export function Wanted({
               variant="secondary"
               disabled={!links.prev || busy}
               onClick={() => {
+                setItems(undefined);
                 setPage(links.prev);
                 setLinks({});
                 window.scrollTo(0, 0);
@@ -1394,6 +1420,7 @@ export function Wanted({
               variant="secondary"
               disabled={!links.next || busy}
               onClick={() => {
+                setItems(undefined);
                 setPage(links.next);
                 setLinks({});
                 window.scrollTo(0, 0);

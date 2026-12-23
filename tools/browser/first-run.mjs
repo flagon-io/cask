@@ -421,6 +421,35 @@ try{
   await page.getByText("2 monitors",{exact:true}).waitFor();
   await page.locator("article.monitor-row").filter({hasText:"Pilot"}).waitFor();
   assert.equal(await page.locator("article.monitor-row").count(),2);
+  const scheduleButton=page.getByRole("button",{name:"File check schedule",exact:true});
+  const scheduleDialog=page.getByRole("dialog",{name:"File check schedule"});
+  await scheduleButton.click();
+  await choose(scheduleDialog.getByLabel("Frequency"),"weekly");
+  await choose(scheduleDialog.getByLabel("Day",{exact:true}),"2");
+  await choose(scheduleDialog.getByLabel("Hour (UTC)"),"7");
+  await scheduleDialog.getByRole("button",{name:"Save schedule"}).click();
+  await page.getByText(/Next file check/).waitFor();
+  await scheduleButton.click();
+  assert.equal(await scheduleDialog.getByLabel("Day",{exact:true}).getAttribute("data-value"),"2");
+  assert.equal(await scheduleDialog.getByLabel("Hour (UTC)").getAttribute("data-value"),"7");
+  await choose(scheduleDialog.getByLabel("Frequency"),"manual");
+  await scheduleDialog.getByRole("button",{name:"Save schedule"}).click();
+  await page.getByText(/Next file check/).waitFor({state:"detached"});
+  const bulkButton=page.getByRole("button",{name:"Bulk actions",exact:true});
+  for(const action of ["pause","resume"]){
+    await bulkButton.click();
+    if(action==="resume")await choose(page.getByRole("combobox",{name:"Bulk action"}),"resume");
+    await page.getByRole("button",{name:"Select page",exact:true}).click();
+    assert.equal(await future.getByRole("checkbox").isChecked(),true);
+    assert.equal(await page.locator(".monitor-pick input:checked").count(),1);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"bulk actions fit phone");
+    await page.getByRole("button",{name:"Review (1)",exact:true}).click();
+    const confirmation=page.getByRole("dialog",{name:/monitoring \(1\)/});
+    await confirmation.getByText(/S01E02/).waitFor();
+    await confirmation.getByRole("button",{name:action==="pause"?"Pause monitoring":"Resume monitoring"}).click();
+    await future.getByText(action==="pause"?"Paused":"Scheduled",{exact:true}).waitFor();
+  }
+  console.log("PASS: weekly checks persisted, manual mode restored, bulk actions skipped ineligible episodes");
   console.log("PASS: episode code, combined media and status filters, reset and counts");
   console.log("PASS: standalone episode selection, pause/resume, scheduled future episode and aired episode transfer");
   console.log("PASS: automatic approval workflow, ranking preview and mobile movie settings");
@@ -475,6 +504,11 @@ try{
     await rename(original,original+".test-backup");
     await page.getByRole("button",{name:"Check files",exact:true}).click();
     await combinedRow.getByText("File missing",{exact:true}).waitFor();
+    await choose(page.getByRole("combobox",{name:"Monitor status"}),"missing");
+    await combinedRow.waitFor();
+    assert.equal(await page.locator("article.monitor-row").count(),1);
+    await page.getByRole("button",{name:"Clear filters"}).click();
+    await combinedRow.waitFor();
     await combinedRow.getByRole("button",{name:"Restore file"}).click();
     await combinedRow.getByRole("button",{name:"Confirm restore"}).click();
     await combinedRow.getByText("Imported",{exact:true}).waitFor({timeout:45000});

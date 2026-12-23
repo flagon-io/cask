@@ -37,6 +37,7 @@ func main() {
 		log.Fatal(err)
 	}
 	go s.RunImports(ctx)
+	go s.RunFileChecks(ctx)
 	go s.RunRelay(ctx)
 	go s.RunFulfillment(ctx)
 	go s.RunMovieSearches(ctx)

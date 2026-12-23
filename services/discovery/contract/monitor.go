@@ -35,7 +35,7 @@ type MonitorRuleWrite struct {
 }
 
 type Monitor struct {
-	FileState        string                 `json:"file_state,omitempty" enum:"verified,changed,missing,unavailable" doc:"Last explicit check of the imported file"`
+	FileState        string                 `json:"file_state,omitempty" enum:"verified,changed,missing,unavailable" doc:"Last completed check of the imported file"`
 	CanRestore       bool                   `json:"can_restore,omitempty"`
 	AutoReplace      bool                   `json:"auto_replace,omitempty"`
 	BlockedReleases  int                    `json:"blocked_releases,omitempty"`
@@ -69,6 +69,7 @@ type SeasonFollow struct {
 	Problem      string `json:"problem,omitempty"`
 }
 type Monitors struct {
+	FileChecks   FileChecks     `json:"file_checks"`
 	Feeds        []FeedStatus   `json:"feeds,omitempty"`
 	MonitorCount int            `json:"monitor_count" doc:"All monitors before filtering"`
 	Following    []SeasonFollow `json:"following,omitempty"`

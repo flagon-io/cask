@@ -436,6 +436,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/monitors/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply one action to up to 100 reviewed monitors in a single state change */
+        post: operations["batch-monitors"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/monitors/check-files": {
         parameters: {
             query?: never;
@@ -447,6 +464,23 @@ export interface paths {
         put?: never;
         /** Check completed monitor imports for missing, changed or inaccessible files */
         post: operations["check-monitor-files"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/monitors/file-checks/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Schedule read-only checks of completed monitor imports in UTC */
+        put: operations["schedule-file-checks"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1146,6 +1180,26 @@ export interface components {
             observed_at: string;
             sources: components["schemas"]["AcquisitionSourceStatus"][] | null;
         };
+        CheckSchedule: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/CheckSchedule.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            frequency: "manual" | "daily" | "weekly";
+            /**
+             * Format: int64
+             * @description UTC hour, 0 when manual
+             */
+            hour: number;
+            /**
+             * Format: int64
+             * @description Sunday is 0. Use 0 unless weekly.
+             */
+            weekday: number;
+        };
         Collection: {
             /**
              * Format: uri
@@ -1409,6 +1463,24 @@ export interface components {
             /** Format: int64 */
             searches: number;
             source: string;
+        };
+        FileChecks: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/FileChecks.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            last?: string;
+            /** Format: date-time */
+            next?: string;
+            problem?: string;
+            report?: components["schemas"]["FileReport"];
+            /** Format: int64 */
+            revision: number;
+            running?: boolean;
+            schedule: components["schemas"]["CheckSchedule"];
         };
         FileReport: {
             /**
@@ -1688,7 +1760,7 @@ export interface components {
             can_restore?: boolean;
             episode_name?: string;
             /**
-             * @description Last explicit check of the imported file
+             * @description Last completed check of the imported file
              * @enum {string}
              */
             file_state?: "verified" | "changed" | "missing" | "unavailable";
@@ -1720,6 +1792,18 @@ export interface components {
              * @enum {string}
              */
             action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "replace" | "search" | "poll" | "restore";
+        };
+        MonitorBatch: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/MonitorBatch.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            action: "pause" | "resume" | "search" | "poll" | "restore";
+            /** @description Distinct monitor IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change. */
+            targets: components["schemas"]["MonitorTarget"][];
         };
         MonitorInput: {
             /**
@@ -1775,6 +1859,12 @@ export interface components {
             readonly $schema?: string;
             rule: components["schemas"]["MovieRule"];
         };
+        MonitorTarget: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            revision: number;
+        };
         Monitors: {
             /**
              * Format: uri
@@ -1783,6 +1873,7 @@ export interface components {
              */
             readonly $schema?: string;
             feeds?: components["schemas"]["FeedStatus"][] | null;
+            file_checks: components["schemas"]["FileChecks"];
             following?: components["schemas"]["SeasonFollow"][] | null;
             items: components["schemas"]["Monitor"][];
             /**
@@ -5583,7 +5674,7 @@ export interface operations {
                 /** @description Opaque cursor from Link. Omit offset. */
                 cursor?: string;
                 kind?: "movie" | "series";
-                status?: "searching" | "upcoming" | "active" | "submitted" | "available" | "attention" | "paused";
+                status?: "searching" | "upcoming" | "active" | "submitted" | "available" | "attention" | "paused" | "missing" | "changed" | "inaccessible";
                 /** @description Match title, episode name, year, quality or episode code across all monitors before pagination */
                 query?: string;
                 offset?: number;
@@ -5813,6 +5904,121 @@ export interface operations {
             };
         };
     };
+    "batch-monitors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MonitorBatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "check-monitor-files": {
         parameters: {
             query?: never;
@@ -5830,6 +6036,123 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FileReport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "schedule-file-checks": {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckSchedule"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileChecks"];
                 };
             };
             /** @description Bad Request */

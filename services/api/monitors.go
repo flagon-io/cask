@@ -28,11 +28,20 @@ type SeasonInput struct {
 type MonitorListInput struct {
 	Cursor        string `query:"cursor" maxLength:"8192" doc:"Opaque cursor from Link. Omit offset."`
 	Kind          string `query:"kind" enum:"movie,series"`
-	Status        string `query:"status" enum:"searching,upcoming,active,submitted,available,attention,paused"`
+	Status        string `query:"status" enum:"searching,upcoming,active,submitted,available,attention,paused,missing,changed,inaccessible"`
 	Query         string `query:"query" maxLength:"120" doc:"Match title, episode name, year, quality or episode code across all monitors before pagination"`
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Offset        int    `query:"offset" minimum:"0" maximum:"5000" default:"0"`
 	Limit         int    `query:"limit" minimum:"1" maximum:"100" default:"25"`
+}
+type MonitorBatchInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.MonitorBatch
+}
+type FileScheduleInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	IfMatch       string `header:"If-Match" required:"false"`
+	Body          contract.CheckSchedule
 }
 type MonitorAddInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
@@ -78,6 +87,19 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		}
 		u.RawQuery = q.Encode()
 		return paged(discoveryCall[contract.Monitors](ctx, cfg, verifier, client, &u, "GET", i.Authorization, nil, true))
+	})
+	huma.Register(hapi, op("schedule-file-checks", "PUT", "monitors/file-checks/schedule", "Schedule read-only checks of completed monitor imports in UTC"), func(ctx context.Context, i *FileScheduleInput) (*connectionOutput[contract.FileChecks], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		rev, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.FileChecks](ctx, cfg, verifier, client, monitors.JoinPath("file-checks", "schedule"), "PUT", i.Authorization, contract.ScheduleWrite{CheckSchedule: i.Body, Revision: rev}, true)
+	})
+	huma.Register(hapi, op("batch-monitors", "POST", "monitors/batch", "Apply one action to up to 100 reviewed monitors in a single state change"), func(ctx context.Context, i *MonitorBatchInput) (*connectionOutput[contract.MonitorResult], error) {
+		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath("batch"), "POST", i.Authorization, i.Body, true)
 	})
 	huma.Register(hapi, op("check-monitor-files", "POST", "monitors/check-files", "Check completed monitor imports for missing, changed or inaccessible files"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.FileReport], error) {
 		return discoveryCall[contract.FileReport](ctx, cfg, verifier, client, monitors.JoinPath("check-files"), "POST", i.Authorization, nil, true)

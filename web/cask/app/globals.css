@@ -440,8 +440,11 @@ button.account-avatar {padding:0}
 .monitor-row {grid-template-columns:42px minmax(0,1fr) auto;gap:10px}
 .monitor-row .actions{grid-column:2/-1;flex-wrap:wrap}
 .wanted-tools {display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1.3fr)}
-.wanted-tools input,.wanted-tools button {width:100%;grid-column:1/-1}
-.wanted-tools .cask-select {min-width:0;width:100%;padding-inline:8px}
+.wanted-tools input,.wanted-tools button:last-child:nth-child(4) {width:100%;grid-column:1/-1}
+.wanted-tools button {width:100%;min-width:0;padding-inline:8px}
+.wanted-tools .cask-select [data-slot=select-value],.wanted-tools .cask-select>span:first-child {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wanted .heading-row .actions {margin:0}
+.wanted .heading-row {margin-bottom:16px}
 }
 @media(max-width:460px){
 .sidebar-nav:has(.nav-item:nth-child(5)){gap:0;padding-inline:1px}
@@ -703,4 +706,33 @@ body:has(dialog[open]) {overflow:hidden}
 @media(max-width:580px){
  .wanted .heading-row{flex-wrap:wrap;gap:12px}
  .wanted .heading-row .actions{flex-wrap:wrap;justify-content:flex-start;max-width:100%}
+}
+
+/* Monitor maintenance */
+.maintenance-dialog {width:min(490px,calc(100% - 28px))}
+.maintenance-dialog .panel-body p {margin:0 0 16px;line-height:1.5;color:var(--muted);font-size:.9rem}
+.maintenance-dialog ul {list-style:none;padding:0;margin:0}
+.maintenance-dialog li {padding:11px 0;border-top:1px solid var(--border);font-size:.87rem;overflow-wrap:anywhere}
+.schedule-fields {display:flex;flex-wrap:wrap;gap:10px}
+.schedule-fields label {display:grid;gap:6px;flex:1 1 114px;min-width:0;margin:0;font-size:.82rem}
+.schedule-fields .cask-select {width:100%;min-width:0}
+.maintenance-summary,.batch-result,.batch-tools {display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 14px;font-size:.82rem}
+.maintenance-summary,.batch-tools span {color:var(--muted)}
+.maintenance-summary button {padding:0;background:none;color:inherit;min-height:26px;font-size:inherit;text-decoration:underline;text-underline-offset:4px}
+.maintenance-history {display:grid;gap:5px;font-size:.82rem;margin-top:18px;border-top:1px solid var(--border);padding-top:14px}
+.maintenance-history span {color:var(--muted)}
+.batch-tools {padding:10px 12px}
+.batch-tools > span {flex:1 1 auto;font-variant-numeric:tabular-nums}
+.batch-tools > button,.batch-tools>.cask-select {font-size:.84rem;width:auto}
+.monitor-row .actions[hidden] {display:none}
+.monitor-pick {display:grid;place-items:center;align-self:stretch;margin:0;min-height:44px;cursor:pointer}
+.monitor-pick input[type=checkbox] {width:18px;height:18px;accent-color:var(--accent);margin:0;cursor:pointer}
+.monitor-pick:has(:disabled) {opacity:.35;cursor:default}
+.monitor-row:has(.monitor-pick :checked) {background:color-mix(in srgb,var(--accent) 6%,transparent)}
+@media (max-width:600px) {
+ .batch-tools {gap:8px}
+ .batch-tools>.cask-select {flex:1 1 128px;min-width:0}
+ .batch-tools>span {flex-basis:100%}
+ .batch-tools>button:last-of-type {margin-left:auto}
+ .maintenance-summary {gap:2px 12px}
 }

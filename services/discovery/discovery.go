@@ -36,6 +36,7 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
+	Checks     contract.FileChecks                  `json:"file_checks"`
 	Feeds      map[string]feedCursor                `json:"feeds,omitempty"`
 	Profiles   contract.QualityProfiles             `json:"quality_profiles"`
 	Following  []seasonFollow                       `json:"following,omitempty"`
@@ -50,6 +51,7 @@ type state struct {
 }
 
 type Service struct {
+	checking         bool
 	roots            importRoots
 	acquisition      *url.URL
 	mu               sync.Mutex
@@ -79,7 +81,7 @@ func Open(path, providerURL string) (*Service, error) {
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
-	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validProfiles(s.state.Profiles) || !validFeedState(s.state.Feeds) || !validFulfillmentState(s.state) {
+	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validProfiles(s.state.Profiles) || !validFeedState(s.state.Feeds) || !validFulfillmentState(s.state) {
 		return nil, errors.New("invalid discovery state")
 	}
 	return s, nil

@@ -86,7 +86,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	search := parseMonitorSearch(filter.query)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := contract.Monitors{MonitorCount: len(s.state.Monitors), Items: []contract.Monitor{}}
+	out := contract.Monitors{FileChecks: s.fileChecksLocked(), MonitorCount: len(s.state.Monitors), Items: []contract.Monitor{}}
 	for key := range s.state.activeFeeds(time.Now()) {
 		if f, ok := s.state.Feeds[key]; ok {
 			out.Feeds = append(out.Feeds, f.Status)
@@ -104,7 +104,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		if j.fileProblem() || j.stalled() || j.Display.Status == "waiting" && j.PollErrors >= 5 {
 			status = "attention"
 		}
-		if filter.kind != "" && m.Media.Kind != filter.kind || filter.status != "" && status != filter.status {
+		if filter.kind != "" && m.Media.Kind != filter.kind || !filter.matchesStatus(status, j) {
 			continue
 		}
 		if !search.matches(m, qualityOrder(j.Rule)) {
@@ -466,55 +466,105 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 	if in.Revision != j.Display.Revision {
 		return none, failure(412, "Monitor changed. Refresh before continuing.")
 	}
-	status := j.Display.Status
 	next := s.state
+	if in.Action == "remove" && slices.Contains([]string{"blocked", "cancelled", "available", "imported", "submitted", "import_failed", "needs_review"}, j.Display.Status) {
+		next.Monitors = slices.Delete(slices.Clone(next.Monitors), i, i+1)
+		next.Jobs = maps.Clone(next.Jobs)
+		delete(next.Jobs, id)
+		return contract.MonitorResult{Count: 1}, s.commit(next)
+	}
+	if err := applyMonitor(m, &j, in.Action, time.Now().UTC()); err != nil {
+		return none, err
+	}
+	putJob(&next, id, j)
+	return contract.MonitorResult{Count: 1}, s.commit(next)
+}
+
+func applyMonitor(m monitorRecord, j *fulfillmentJob, action string, now time.Time) error {
+	status := j.Display.Status
 	switch {
-	case in.Action == "search" && status == "monitoring":
-		now := time.Now().UTC()
+	case action == "search" && status == "monitoring":
 		if m.Media.ReleaseDate == "" || m.Media.ReleaseDate > now.Format(time.DateOnly) || !j.NextAttempt.After(now) || j.Selection != nil {
-			return none, failure(409, "Only a released title waiting for its next search can be checked now.")
+			return failure(409, "Only a released title waiting for its next search can be checked now.")
 		}
 		// Reuse the single search worker. A revision change also invalidates
 		// any stale result without bypassing checks or clearing exclusions.
 		j.NextAttempt = time.Time{}
-		updateJob(&j, "monitoring", "Search requested")
-	case in.Action == "restore" && j.canRestore():
+		updateJob(j, "monitoring", "Search requested")
+	case action == "restore" && j.canRestore():
 		j.Restoring = true
 		j.Installed = nil
 		j.PollErrors = 0
 		j.Watch = nil
 		j.NextAttempt = time.Time{}
-		updateJob(&j, "waiting", "Checking the original download before restoring the file")
-	case in.Action == "poll" && status == "waiting" && j.PollErrors > 0 && j.NextAttempt.After(time.Now()):
+		updateJob(j, "waiting", "Checking the original download before restoring the file")
+	case action == "poll" && status == "waiting" && j.PollErrors > 0 && j.NextAttempt.After(now):
 		j.NextAttempt = time.Time{}
-		updateJob(&j, "waiting", "Checking the original transfer")
-	case in.Action == "replace" && j.canReplace():
+		updateJob(j, "waiting", "Checking the original transfer")
+	case action == "replace" && j.canReplace():
 		j.replace(false)
-	case in.Action == "remove" && slices.Contains([]string{"blocked", "cancelled", "available", "imported", "submitted", "import_failed", "needs_review"}, status):
-		next.Monitors = slices.Delete(slices.Clone(next.Monitors), i, i+1)
-		next.Jobs = maps.Clone(next.Jobs)
-		delete(next.Jobs, id)
-		return contract.MonitorResult{Count: 1}, s.commit(next)
-	case in.Action == "pause" && (status == "monitoring" || status == "queued"):
-		updateJob(&j, "cancelled", "Monitoring paused")
-	case in.Action == "retry" && status == "available" && j.PackGroup != "" && j.Selection != nil:
+	case action == "pause" && (status == "monitoring" || status == "queued"):
+		updateJob(j, "cancelled", "Monitoring paused")
+	case action == "retry" && status == "available" && j.PackGroup != "" && j.Selection != nil:
 		j.NextAttempt = time.Time{}
-		updateJob(&j, "waiting", "Checking the original season pack")
-	case in.Action == "resume" && status == "cancelled", in.Action == "retry" && (status == "blocked" || status == "available"):
+		updateJob(j, "waiting", "Checking the original season pack")
+	case action == "resume" && status == "cancelled", action == "retry" && (status == "blocked" || status == "available"):
 		j.Searches = 0
 		j.SearchFailures = 0
 		j.Selection = nil
-		schedule(&j, m.Media, time.Now())
-	case in.Action == "retry" && status == "import_failed":
+		schedule(j, m.Media, now)
+	case action == "retry" && status == "import_failed":
 		j.PollErrors = 0
 		j.Watch = nil
 		j.NextAttempt = time.Time{}
-		updateJob(&j, "waiting", "Checking the original transfer")
+		updateJob(j, "waiting", "Checking the original transfer")
 	default:
-		return none, failure(409, "That action is unavailable for the current state")
+		return failure(409, "That action is unavailable for the current state")
 	}
-	putJob(&next, id, j)
-	return contract.MonitorResult{Count: 1}, s.commit(next)
+	return nil
+}
+
+// Batch writes share the same state transitions as single writes. Stage the
+// reviewed revisions in one private map before committing any changes.
+func (s *Service) batchMonitors(in contract.MonitorBatch) (contract.MonitorResult, error) {
+	var none contract.MonitorResult
+	if len(in.Targets) < 1 || len(in.Targets) > 100 || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search"}, in.Action) {
+		return none, failure(400, "Select an action and 1 to 100 monitors")
+	}
+	ids := make(map[string]int, len(in.Targets))
+	for _, t := range in.Targets {
+		if t.ID == "" || t.Revision < 1 || ids[t.ID] != 0 {
+			return none, failure(400, "Choose each monitor just once with its current revision")
+		}
+		ids[t.ID] = t.Revision
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now().UTC()
+	next := s.state
+	next.Jobs = maps.Clone(next.Jobs)
+	for _, m := range next.Monitors {
+		rev, ok := ids[m.ID]
+		if !ok {
+			continue
+		}
+		j := next.Jobs[m.ID]
+		if rev != j.Display.Revision {
+			return none, failure(412, "A selected monitor changed. Refresh and review your selection.")
+		}
+		if err := applyMonitor(m, &j, in.Action, now); err != nil {
+			return none, err
+		}
+		next.Jobs[m.ID] = j
+		delete(ids, m.ID)
+	}
+	if len(ids) > 0 {
+		return none, failure(404, "A selected monitor no longer exists")
+	}
+	if err := s.commit(next); err != nil {
+		return none, err
+	}
+	return contract.MonitorResult{Count: len(in.Targets)}, nil
 }
 func mediaIdentity(m contract.Media) catalog.MediaIdentity {
 	return catalog.MediaIdentity{Kind: m.Kind, TMDBID: m.TMDBID, TVDBID: m.TVDBID, Season: m.SeasonNumber, Episode: m.EpisodeNumber}
