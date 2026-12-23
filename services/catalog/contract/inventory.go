@@ -1,7 +1,15 @@
 // Package contract defines the language-neutral catalog HTTP representation.
 package contract
 
+type PlayerLink struct {
+	SourceID string `json:"source_id"`
+	Name     string `json:"name"`
+	Kind     string `json:"kind" enum:"plex,jellyfin,emby"`
+	URL      string `json:"url"`
+}
+
 type Item struct {
+	Players           []PlayerLink    `json:"players,omitempty"`
 	IndexedEpisodes   map[[2]int]bool `json:"-"`
 	AmbiguousEpisodes bool            `json:"-"`
 	ID                string          `json:"id"`
@@ -49,16 +57,18 @@ type Connection struct {
 	Name      string `json:"name"`
 	Kind      string `json:"kind" enum:"radarr,sonarr,plex,jellyfin,emby"`
 	URL       string `json:"url"`
+	PlayerURL string `json:"player_url,omitempty"`
 	HasAPIKey bool   `json:"hasApiKey"`
 }
 type ConnectionList struct {
 	Connections []Connection `json:"connections"`
 }
 type ConnectionInput struct {
-	Name   string `json:"name"`
-	Kind   string `json:"kind" enum:"radarr,sonarr,plex,jellyfin,emby"`
-	URL    string `json:"url"`
-	APIKey string `json:"apiKey,omitempty" writeOnly:"true" doc:"Required for new connections; omit to retain the saved key"`
+	Name      string `json:"name"`
+	Kind      string `json:"kind" enum:"radarr,sonarr,plex,jellyfin,emby"`
+	URL       string `json:"url"`
+	PlayerURL string `json:"player_url,omitempty"`
+	APIKey    string `json:"apiKey,omitempty" writeOnly:"true" doc:"Required for new connections; omit to retain the saved key"`
 }
 type ConnectionTest struct {
 	Connected bool   `json:"connected"`

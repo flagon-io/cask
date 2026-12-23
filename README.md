@@ -323,3 +323,9 @@ In Unraid, the corresponding advanced settings are **Completed downloads**, **Cl
 3. Point your media server at the library's `Movies` directory. The layout is `Movies/Title (Year) {tmdb-123}/Title (Year) {tmdb-123}.mkv` with the original extension for copies. Imported means the file is saved. Your media server controls its own scan.
 
 A pending import can be cancelled with the request. Once writing starts, wait for it to finish. After interruption, inspect the destination before retrying. A forced shutdown can leave a hidden `.cask-*.partial` file. Remove stale partials only while processing is stopped. The original download remains available throughout.
+
+### Open a title in your player
+
+In **Library**, use **Watch** or **Choose player** to open the movie or series in a new tab. Discover also shows player links to viewers with library access. Plex opens its hosted web app. For Jellyfin or Emby, edit the connection and set **Player URL** to the base address viewers can reach, including any reverse proxy prefix. Leave it blank to hide that player. Keep credentials out of this public address.
+
+Each player checks the viewer’s own sign-in and permissions. Cask never forwards the library administrator’s token. Links across libraries require matching media type and TMDB ID. Local files alone do not create a player link.

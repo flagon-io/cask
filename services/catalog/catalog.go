@@ -69,6 +69,7 @@ func (s *Service) refresh(cfg Config, generation uint64) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	fresh := s.scan(ctx, cfg)
+	s.attachPlayers(ctx, cfg, fresh.items)
 	s.mu.Lock()
 	if s.generation == generation {
 		s.cache = fresh

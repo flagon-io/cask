@@ -17,11 +17,12 @@ const maxConfigBytes = 64 << 10
 var validID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,47}$`)
 
 type SourceConfig struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Kind   string `json:"kind"`
-	URL    string `json:"url"`
-	APIKey string `json:"apiKey"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Kind      string `json:"kind"`
+	URL       string `json:"url"`
+	PlayerURL string `json:"player_url,omitempty"`
+	APIKey    string `json:"apiKey"`
 }
 type Config struct {
 	Sources []SourceConfig `json:"sources"`
@@ -69,6 +70,12 @@ func (c Config) Validate() error {
 		}
 		if source.Kind != "radarr" && source.Kind != "sonarr" && source.Kind != "plex" && source.Kind != "jellyfin" && source.Kind != "emby" {
 			return fmt.Errorf("%s: unsupported kind", label)
+		}
+		if source.PlayerURL != "" {
+			p, err := url.Parse(source.PlayerURL)
+			if (source.Kind != "jellyfin" && source.Kind != "emby") || len(source.PlayerURL) > 2048 || err != nil || p.Hostname() == "" || (p.Scheme != "https" && p.Scheme != "http") || p.RawQuery != "" || p.Fragment != "" || p.User != nil || p.ForceQuery || strings.ContainsAny(p.Path, "\\?#") || strings.Contains(p.Path, "..") {
+				return fmt.Errorf("%s: invalid player URL", label)
+			}
 		}
 		if len(source.URL) > 2048 {
 			return fmt.Errorf("%s: invalid base URL", label)

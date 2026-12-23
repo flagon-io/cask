@@ -1,5 +1,6 @@
 "use client";
 
+import { Players } from "./library-details";
 import { useEffect, useRef, useState } from "react";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { RequestMode } from "./permissions";
@@ -120,6 +121,7 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
         <h2 id="detail-title">{selected.title}</h2>
         <p className="muted">{[detail?.release_date??selected.release_date??selected.year,detail?.runtimeMinutes?`${detail.runtimeMinutes} min`:undefined,detail?.seasonCount?`${detail.seasonCount} seasons`:undefined,detail?.rating?`TMDB ${detail.rating.toFixed(1)}/10`:undefined].filter(Boolean).join(" · ")}</p>
         <Availability media={detail??selected}/>
+        <Players links={detail?.players}/>
         {detail?.genres?.length?<p className="muted">{detail.genres.join(" · ")}</p>:null}
         {detailLoading&&<p role="status" className="muted">Loading title details…</p>}
         <p>{detail?.overview??selected.overview??"No synopsis available."}</p>

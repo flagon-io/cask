@@ -485,7 +485,7 @@ func (s *Service) Handler(token string) http.Handler {
 		s.mu.Unlock()
 		if canViewCatalog(r.Context()) {
 			items := []contract.Media{media}
-			s.enrich(r.Context(), items)
+			s.enrichMedia(r.Context(), items, true)
 			media = items[0]
 		}
 		response(w, media, nil)

@@ -15,7 +15,7 @@ import Acquisition from "./acquisition";
 import Setup from "./setup";
 import Discovery, { Requests } from "./discovery";
 import {Wanted} from "./monitors";
-import { LibraryDetails } from "./library-details";
+import { LibraryDetails, Players } from "./library-details";
 import { Brand, Sidebar, SettingsHome, isSettings, type View } from "./shell";
 import { Film, RefreshCw, Search, AlertCircle } from "lucide-react";
 
@@ -142,7 +142,7 @@ function Library({ subject, email, firstRun }: { subject: string; email: string;
                 <thead><tr><th>Title</th><th>Availability</th><th>Source</th></tr></thead>
                 <tbody>{items.map(item => (
                   <tr key={item.id}>
-                    <td><button className="title-link" onClick={()=>setSelectedItem(item)}>{item.title}</button><small>{item.kind === "movie" ? "Movie" : "Series"}{item.year ? ` · ${item.year}` : ""}</small></td>
+                    <td><button className="title-link" onClick={()=>setSelectedItem(item)}>{item.title}</button><small>{item.kind === "movie" ? "Movie" : "Series"}{item.year ? ` · ${item.year}` : ""}</small><Players links={item.players} choose={()=>setSelectedItem(item)}/></td>
                     <td data-label="Availability"><span className={`pill ${mediaServer(item.sourceId)||item.fileState === "has_files" ? "good" : item.fileState === "no_files" ? "warn" : ""}`}>{mediaServer(item.sourceId)?"On server":item.fileState === "has_files" ? (item.kind === "series" ? `${item.fileCount ?? 0} ${item.sourceId==="cask:library"?"files":"episodes"}` : "Available") : item.fileState === "no_files" ? "Missing" : "Unknown"}</span></td>
                     <td data-label="Source">{sourceNames.get(item.sourceId) ?? item.sourceId}</td>
                   </tr>

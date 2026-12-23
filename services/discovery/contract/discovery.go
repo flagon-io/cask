@@ -1,24 +1,27 @@
 // Package contract is the HTTP representation of media discovery and requests.
 package contract
 
+import catalog "github.com/flagon-io/cask/services/catalog/contract"
+
 type Media struct {
-	SeasonNumber   int      `json:"season_number,omitempty"`
-	EpisodeNumber  int      `json:"episode_number,omitempty"`
-	Kind           string   `json:"kind" enum:"movie,series"`
-	TMDBID         int      `json:"tmdbId" minimum:"1"`
-	TVDBID         int      `json:"tvdbId,omitempty"`
-	Availability   string   `json:"availability,omitempty" enum:"on_server,managed,no_match,unknown" doc:"Observed identity match, visible only to authorized catalog viewers"`
-	Title          string   `json:"title"`
-	ReleaseDate    string   `json:"release_date,omitempty" doc:"Movie premiere or series first air date (YYYY-MM-DD)"`
-	Year           string   `json:"year,omitempty"`
-	Overview       string   `json:"overview,omitempty"`
-	PosterURL      string   `json:"posterUrl,omitempty"`
-	BackdropURL    string   `json:"backdropUrl,omitempty"`
-	Genres         []string `json:"genres,omitempty"`
-	Rating         float64  `json:"rating,omitempty" minimum:"0" maximum:"10"`
-	RuntimeMinutes int      `json:"runtimeMinutes,omitempty"`
-	SeasonCount    int      `json:"seasonCount,omitempty"`
-	RequestStatus  string   `json:"requestStatus,omitempty" enum:"pending,approved" doc:"Active Cask request status, without requester identity"`
+	Players        []catalog.PlayerLink `json:"players,omitempty"`
+	SeasonNumber   int                  `json:"season_number,omitempty"`
+	EpisodeNumber  int                  `json:"episode_number,omitempty"`
+	Kind           string               `json:"kind" enum:"movie,series"`
+	TMDBID         int                  `json:"tmdbId" minimum:"1"`
+	TVDBID         int                  `json:"tvdbId,omitempty"`
+	Availability   string               `json:"availability,omitempty" enum:"on_server,managed,no_match,unknown" doc:"Observed identity match, visible only to authorized catalog viewers"`
+	Title          string               `json:"title"`
+	ReleaseDate    string               `json:"release_date,omitempty" doc:"Movie premiere or series first air date (YYYY-MM-DD)"`
+	Year           string               `json:"year,omitempty"`
+	Overview       string               `json:"overview,omitempty"`
+	PosterURL      string               `json:"posterUrl,omitempty"`
+	BackdropURL    string               `json:"backdropUrl,omitempty"`
+	Genres         []string             `json:"genres,omitempty"`
+	Rating         float64              `json:"rating,omitempty" minimum:"0" maximum:"10"`
+	RuntimeMinutes int                  `json:"runtimeMinutes,omitempty"`
+	SeasonCount    int                  `json:"seasonCount,omitempty"`
+	RequestStatus  string               `json:"requestStatus,omitempty" enum:"pending,approved" doc:"Active Cask request status, without requester identity"`
 }
 type SearchResult struct {
 	Items      []Media `json:"items"`
