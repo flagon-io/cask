@@ -162,8 +162,15 @@ func publishTime(v string) string {
 	}
 	return ""
 }
+func (s *indexerAdapter) Recent(ctx context.Context, c Connection, category, limit, offset int) ([]Release, bool, error) {
+	return s.Search(ctx, c, "", category, limit, offset)
+}
+
 func (s *indexerAdapter) Search(ctx context.Context, c Connection, q string, category, limit, offset int) ([]Release, bool, error) {
-	params := url.Values{"t": {"search"}, "o": {"xml"}, "q": {q}, "limit": {strconv.Itoa(limit)}, "offset": {strconv.Itoa(offset)}}
+	params := url.Values{"t": {"search"}, "o": {"xml"}, "limit": {strconv.Itoa(limit)}, "offset": {strconv.Itoa(offset)}}
+	if q != "" {
+		params.Set("q", q)
+	}
 	if category > 0 {
 		params.Set("cat", strconv.Itoa(category))
 	}

@@ -87,6 +87,12 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := contract.Monitors{MonitorCount: len(s.state.Monitors), Items: []contract.Monitor{}}
+	for key := range s.state.activeFeeds(time.Now()) {
+		if f, ok := s.state.Feeds[key]; ok {
+			out.Feeds = append(out.Feeds, f.Status)
+		}
+	}
+	slices.SortFunc(out.Feeds, func(a, b contract.FeedStatus) int { return strings.Compare(a.Source+"|"+a.Kind, b.Source+"|"+b.Kind) })
 	today := time.Now().UTC().Format(time.DateOnly)
 	for _, f := range s.state.Following {
 		out.Following = append(out.Following, contract.SeasonFollow{FollowSeries: f.All, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})

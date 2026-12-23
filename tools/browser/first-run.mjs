@@ -387,6 +387,13 @@ try{
     await checkImport(seriesDir+"/fixture.S01E01.mkv",relative);
   }
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"wanted fits mobile");
+  const feeds=page.locator("details.release-feeds");
+  await feeds.locator("summary").click({timeout:45000});
+  await feeds.getByText("Movie source · Movies",{exact:true}).waitFor();
+  await feeds.getByText("1 new · 1 search triggered",{exact:true}).waitFor();
+  assert.equal(await future.getByRole("button",{name:"Search now"}).count(),0);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"release feed fits phone");
+  console.log("PASS: new RSS release wakes the approved movie search and leaves future episodes scheduled");
   const filter=page.getByRole("searchbox",{name:"Filter monitored titles"});
   await filter.fill("S01E02");
   await page.getByText("1 of 2 monitors",{exact:true}).waitFor();

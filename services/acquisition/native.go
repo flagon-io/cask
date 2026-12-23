@@ -10,9 +10,9 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"unicode"
 
 	"github.com/flagon-io/cask/pkg/auth"
+	"github.com/flagon-io/cask/pkg/medianame"
 	"github.com/flagon-io/cask/services/acquisition/adapter"
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
@@ -38,9 +38,7 @@ func validTarget(q contract.MovieSearch) bool {
 var yearPattern = regexp.MustCompile(`^[12][0-9]{3}$`)
 var resolutions = regexp.MustCompile(`\b(480|720|1080|2160|4320)[pi]\b`)
 
-func words(s string) string {
-	return strings.Join(strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }), " ")
-}
+func words(s string) string { return medianame.Words(s) }
 
 type candidate struct {
 	contract.MovieCandidate

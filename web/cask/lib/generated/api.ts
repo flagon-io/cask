@@ -1339,6 +1339,20 @@ export interface components {
              */
             type: string;
         };
+        FeedStatus: {
+            /** Format: date-time */
+            checked_at: string;
+            /** @enum {string} */
+            kind: "movie" | "series";
+            /** Format: int64 */
+            new_releases: number;
+            /** Format: date-time */
+            next_check: string;
+            problem?: string;
+            /** Format: int64 */
+            searches: number;
+            source: string;
+        };
         Fulfillment: {
             /** Format: int64 */
             attempts: number;
@@ -1627,6 +1641,7 @@ export interface components {
              * @example https://example.com/api/v1/schemas/Monitors.json
              */
             readonly $schema?: string;
+            feeds?: components["schemas"]["FeedStatus"][] | null;
             following?: components["schemas"]["SeasonFollow"][] | null;
             items: components["schemas"]["Monitor"][];
             /**

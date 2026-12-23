@@ -57,6 +57,7 @@ func main() {
 	go discoveryService.RunRelay(ctx)
 	go discoveryService.RunFulfillment(ctx)
 	go discoveryService.RunMovieSearches(ctx)
+	go discoveryService.RunReleaseFeeds(ctx)
 	apiConfig := api.ConfigFromEnv()
 	apiConfig.InternalToken = token
 	handler, err := api.Handler(apiConfig)

@@ -16,6 +16,8 @@ const routes = {
   ],
 };
 function feed(url) {
+    if(url.searchParams.get("t")==="search" && !url.searchParams.has("q"))
+      return '<rss><channel><item><guid>fixture-announcement</guid><title>Fixture.Discovery.Movie.2025.1080p</title><attr name="tmdbid" value="1000"/></item></channel></rss>';
     if(url.searchParams.get("t")==="caps")return ('<caps><limits max="100"/><searching><search available="yes"/></searching><categories><category id="2000" name="Movies"/></categories></caps>');
     if (url.searchParams.get("q")==="Paged Linux") {
       const offset=Number(url.searchParams.get("offset")??0);

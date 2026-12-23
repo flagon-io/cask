@@ -738,6 +738,7 @@ export function Wanted({
 }) {
   const [editing, setEditing] = useState<Monitor>();
   const [items, setItems] = useState<Monitor[]>();
+  const [feeds, setFeeds] = useState<Schema["FeedStatus"][]>([]);
   const [following, setFollowing] = useState<Schema["SeasonFollow"][]>([]);
   const [kind, setKind] = useState<WantedQuery["kind"]>();
   const [status, setStatus] = useState<WantedQuery["status"]>();
@@ -784,6 +785,7 @@ export function Wanted({
           setCount(data.monitor_count);
           setItems(data.items ?? []);
           setTotal(data.total);
+          setFeeds(data.feeds ?? []);
           setFollowing(data.following ?? []);
           if (data.following?.some((f) => f.remaining)) wait = 2500;
           const navigation = pageLinks(response);
@@ -899,6 +901,37 @@ export function Wanted({
           <Button onClick={onDiscover}>Discover titles</Button>
         </div>
       </div>
+      {feeds.length > 0 && (
+        <details className="following release-feeds">
+          <summary>
+            Release feeds
+            <span className="muted">
+              {feeds.some((feed) => feed.problem)
+                ? " · Needs attention"
+                : " · " + feeds.length + " active"}
+            </span>
+          </summary>
+          {feeds.map((feed, index) => (
+            <div className="follow-row" key={index}>
+              <div className="monitor-info">
+                <strong>
+                  {feed.source || "Source unavailable"} ·{" "}
+                  {feed.kind === "movie" ? "Movies" : "Series"}
+                </strong>
+                <small>
+                  Checked {new Date(feed.checked_at).toLocaleString()} · Next{" "}
+                  {new Date(feed.next_check).toLocaleTimeString()}
+                </small>
+                {feed.problem && <small role="status">{feed.problem}</small>}
+              </div>
+              <small>
+                {feed.new_releases} new · {feed.searches}{" "}
+                {feed.searches === 1 ? "search" : "searches"} triggered
+              </small>
+            </div>
+          ))}
+        </details>
+      )}
       {following.length > 0 && (
         <details
           className="following"
