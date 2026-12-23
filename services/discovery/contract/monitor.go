@@ -63,6 +63,7 @@ type SeasonFollow struct {
 	Problem      string `json:"problem,omitempty"`
 }
 type Monitors struct {
+	Feeds        []FeedStatus   `json:"feeds,omitempty"`
 	MonitorCount int            `json:"monitor_count" doc:"All monitors before filtering"`
 	Following    []SeasonFollow `json:"following,omitempty"`
 	Items        []Monitor      `json:"items" nullable:"false"`
@@ -77,4 +78,15 @@ type MonitorWrite struct {
 }
 type MonitorResult struct {
 	Count int `json:"count"`
+}
+
+// FeedStatus is only returned to administrators. No feed URL or raw ID is public.
+type FeedStatus struct {
+	Source      string `json:"source"`
+	Kind        string `json:"kind" enum:"movie,series"`
+	CheckedAt   string `json:"checked_at" format:"date-time"`
+	NextCheck   string `json:"next_check" format:"date-time"`
+	NewReleases int    `json:"new_releases"`
+	Searches    int    `json:"searches"`
+	Problem     string `json:"problem,omitempty"`
 }

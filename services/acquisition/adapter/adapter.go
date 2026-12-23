@@ -43,6 +43,11 @@ type Adapter interface {
 	// are never subject to Cask's account policy. Errors must not include secrets.
 	Validate(Connection) error
 }
+type FeedReader interface {
+	Adapter
+	Recent(context.Context, Connection, int, int, int) ([]Release, bool, error)
+}
+
 type Searcher interface {
 	Adapter
 	Capabilities(context.Context, Connection) (contract.AcquisitionCapabilities, error)

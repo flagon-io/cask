@@ -47,6 +47,7 @@ func queryInt(r *http.Request, key string, fallback, minValue, maxValue int) (in
 func (s *Service) Handler(token string) http.Handler {
 	mux := http.NewServeMux()
 	s.registerNative(mux, token)
+	s.registerFeed(mux, token)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		respond(w, map[string]string{"service": "acquisition", "status": "ok"}, nil)
 	})

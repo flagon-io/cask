@@ -89,6 +89,14 @@ Cask checks the premiere or air date in UTC before the first search. It waits fo
 
 Direct monitors use the same single-writer discovery state file as requests, with up to 5,000 additional monitors. Unmatched searches stay active. The first 47 checks schedule another search in about 30 minutes, checks 48–119 in two hours, and later checks in six hours. **Wanted → Search now** advances a released title’s next check without changing the rule or its skipped releases. For jobs already stopped by the old search limit, use **Retry** in Wanted or **Apply movie rule** in Requests. Upgrading Cask never reactivates stopped jobs. Connection changes can invalidate a rule. Remove the stopped monitor and create it again to choose another source or client. Configure import mounts below to copy eligible completed videos. Episode imports require a single matching season and episode label in the completed video filename. Ambiguous files stay in downloads for review. Series imports use `TV/Title (year) {tmdb-id}/Season 01/Title (year) {tmdb-id} - S01E01.mkv` with the actual file extension.
 
+### Recent releases
+
+Cask automatically checks the Torznab and Newznab feeds used by active movie and series searches, including approved movies and upgrade monitors. The reader checks each source and media type about every 15 minutes after its first title search. It uses your configured categories and connection method. Pause the monitors or stop the searches to stop checking an unused feed.
+
+**Wanted → Release feeds** shows the last check, next check, new releases, triggered searches and connection problems. A matching title advances a normal search. Quality rules, skipped releases, exact identity checks and the final library check still apply. A feed entry alone cannot submit a download.
+
+The first check reads the latest 50 items. Later checks look back up to 200 entries for a previous checkpoint. Cask saves opaque release IDs with any newly scheduled checks. Incomplete reads keep the previous checkpoint. During outages, feed retries back off to an hour and ordinary title searches continue. Busy or unsupported feeds may miss announcements, so keep the title searches enabled.
+
 ### Quality profiles
 
 In **Settings → Automation** or the monitor dialog, set a preferred resolution and up to two different fallbacks. Choose **Save profile** to reuse these settings for movies and episodes. For example, choose 2160p first and 1080p as the fallback. Cask selects an eligible 1080p release immediately if no 2160p release qualifies. Leave both fallbacks empty for an exact match. Existing rules retain their original resolution.
