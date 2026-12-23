@@ -4,6 +4,7 @@ package contract
 import catalog "github.com/flagon-io/cask/services/catalog/contract"
 
 type Media struct {
+	HasSpecials    bool                 `json:"has_specials,omitempty"`
 	SeasonNumbers  []int                `json:"season_numbers,omitempty"`
 	CollectionID   int                  `json:"collection_id,omitempty"`
 	CollectionName string               `json:"collection_name,omitempty"`

@@ -288,6 +288,16 @@ try{
   await page.getByText(/Profile deleted/).waitFor();
   assert.equal(await page.getByRole("combobox",{name:"Fallback",exact:true}).inputValue(),"1080p");
   console.log("PASS: profile creation, fallback preview, update, episode reuse, copy isolation and deletion");
+  const seasonPicker=monitors.getByRole("combobox",{name:"Season",exact:true});
+  await seasonPicker.selectOption({label:"Specials"});
+  await monitors.getByText("Behind the scenes",{exact:true}).waitFor();
+  await monitors.getByRole("button",{name:"Select all"}).click();
+  assert.equal(await monitors.getByLabel(/Follow new episodes/).count(),0);
+  await monitors.getByRole("button",{name:"Preview S00E01"}).click();
+  await monitors.getByText("Fixture.Discovery.Series.S00E01.1080p.WEB",{exact:true}).waitFor();
+  await seasonPicker.selectOption("1");
+  await monitors.getByText("Tomorrow",{exact:true}).waitFor();
+  console.log("PASS: explicit specials selection and S00E01 release preview");
   await monitors.getByRole("button",{name:"Select all"}).click();
   await monitors.getByLabel("Follow new episodes announced for season 1").check();
   await monitors.getByRole("button",{name:"Preview S01E01"}).click();

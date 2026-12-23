@@ -97,7 +97,7 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	dir := filepath.Join("Movies", m.name())
 	name := m.name()
 	if m.Season != 0 || m.Episode != 0 {
-		if m.Season < 1 || m.Season > 999 || m.Episode < 1 || m.Episode > 9999 {
+		if m.Season < 0 || m.Season > 999 || m.Episode < 1 || m.Episode > 9999 {
 			return ErrSource
 		}
 		dir = filepath.Join("TV", name, fmt.Sprintf("Season %02d", m.Season))

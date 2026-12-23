@@ -77,7 +77,7 @@ func (s *Service) continueWatching(ctx context.Context, data snapshot, subject s
 			continue
 		}
 		t := v.track
-		if t.Season < last.track.Season || t.Season == last.track.Season && t.Episode <= last.track.Episode {
+		if (last.track.Season == 0 && t.Season != 0) || t.Season < last.track.Season || t.Season == last.track.Season && t.Episode <= last.track.Episode {
 			continue
 		}
 		if other, exists := following[v.titleID]; !exists || compareTracks(t, other) < 0 {
@@ -101,7 +101,7 @@ func (s *Service) continueWatching(ctx context.Context, data snapshot, subject s
 		t := last.track
 		if t.Progress.Completed {
 			n, ok := following[id]
-			if !ok || !((n.Season == t.Season && n.Episode == t.Episode+1) || (n.Season == t.Season+1 && n.Episode == 1)) || watched[episode{id, n.Season, n.Episode}] {
+			if !ok || !((n.Season == t.Season && n.Episode == t.Episode+1) || (t.Season > 0 && n.Season == t.Season+1 && n.Episode == 1)) || watched[episode{id, n.Season, n.Episode}] {
 				continue
 			}
 			t = n

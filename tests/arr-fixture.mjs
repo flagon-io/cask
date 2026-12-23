@@ -23,6 +23,9 @@ function feed(url) {
     if(url.searchParams.get("q")==="Fixture Discovery Series S02"){
       return `<rss><channel><item><title>Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB</title><link>magnet:?xt=urn:btih:${packHash}</link><size>1700000000</size><attr name="seeders" value="12"/><attr name="tmdbid" value="2000"/></item></channel></rss>`;
     }
+    if(url.searchParams.get("q")==="Fixture Discovery Series S00E01"){
+      return `<rss><channel><item><title>Fixture.Discovery.Series.S00E01.1080p.WEB</title><link>magnet:?xt=urn:btih:${"a".repeat(40)}</link><size>750000000</size><attr name="seeders" value="12"/><attr name="tmdbid" value="2000"/></item></channel></rss>`;
+    }
     if(url.searchParams.get("q")==="Fixture Discovery Series S01E01"){
       return (`<rss xmlns:torznab="urn:test"><channel><item><title>Fixture.Discovery.Series.S01E01.1080p.WEB</title><link>magnet:?xt=urn:btih:${episodeHash}</link><size>750000000</size><torznab:attr name="seeders" value="12"/><torznab:attr name="tmdbid" value="2000"/></item></channel></rss>`);
     }
@@ -196,7 +199,8 @@ createServer(async (req,res) => {
     else if (path === "/movie/1003") body=automated;
     else if(path==="/tv/2000/season/2")body={season_number:2,episodes:[{season_number:2,episode_number:1,name:"Return",air_date:"2025-01-01"},{season_number:2,episode_number:2,name:"Departure",air_date:"2025-01-08"},{season_number:2,episode_number:3,name:"Unselected",air_date:"2025-01-15"}]};
     else if(path==="/tv/2000/season/1")body={season_number:1,episodes:[{season_number:1,episode_number:1,name:"Pilot",air_date:"2024-01-01"},{season_number:1,episode_number:2,name:"Tomorrow",air_date:"2099-05-02"}]};
-    else if (path === "/tv/2000") body=series;
+    else if (path === "/tv/2000") body={...series,seasons:[{season_number:0},{season_number:1},{season_number:2}]};
+    else if (path === "/tv/2000/season/0") body={season_number:0,episodes:[{season_number:0,episode_number:1,name:"Behind the scenes",air_date:"2024-01-01"}]};
     else if (path === "/tv/2001") body=librarySeries;
     else if (path === "/tv/2002") body=newSeries;
     if(!body){res.writeHead(404);return res.end();}

@@ -35,7 +35,7 @@ function time(n: number) {
 }
 function code(t: Track) {
   return t.episode
-    ? `S${String(t.season).padStart(2, "0")}E${String(t.episode).padStart(2, "0")}`
+    ? `S${String(t.season ?? 0).padStart(2, "0")}E${String(t.episode).padStart(2, "0")}`
     : "Movie";
 }
 export { time as playbackTime, code as episodeCode };
@@ -49,7 +49,7 @@ function nextIndex(list: Track[], current: number) {
   if (!candidate) return -1;
   return (candidate.season === t.season &&
     candidate.episode === t.episode + 1) ||
-    (candidate.season === (t.season ?? 0) + 1 && candidate.episode === 1)
+    (!!t.season && candidate.season === t.season + 1 && candidate.episode === 1)
     ? next
     : -1;
 }
@@ -344,7 +344,7 @@ function Player({
     next &&
     track.episode &&
     ((track.season === next.season && next.episode === track.episode + 1) ||
-      (next.season === (track.season ?? 0) + 1 && next.episode === 1));
+      (!!track.season && next.season === track.season + 1 && next.episode === 1));
 
   function save(node: HTMLVideoElement, done = node.ended) {
     const duration = node.duration;

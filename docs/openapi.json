@@ -1760,6 +1760,9 @@
               "null"
             ]
           },
+          "has_specials": {
+            "type": "boolean"
+          },
           "kind": {
             "enum": [
               "movie",
@@ -1989,6 +1992,10 @@
           },
           "season_pack": {
             "description": "Download one complete aired season and import only selected missing episodes. Partial selection requires imports.",
+            "type": "boolean"
+          },
+          "specials": {
+            "description": "Select individual TMDB specials explicitly with season zero. Never included in regular season subscriptions.",
             "type": "boolean"
           },
           "tmdb_id": {
@@ -6634,7 +6641,7 @@
             "schema": {
               "format": "int64",
               "maximum": 999,
-              "minimum": 1,
+              "minimum": 0,
               "type": "integer"
             }
           }

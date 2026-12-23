@@ -23,14 +23,14 @@ type monitorRecord struct {
 
 func (s *Service) season(ctx context.Context, id, number int) (contract.Season, error) {
 	var out contract.Season
-	if id < 1 || id > 2147483647 || number < 1 || number > 999 {
+	if id < 1 || id > 2147483647 || number < 0 || number > 999 {
 		return out, failure(400, "Invalid series or season")
 	}
 	var raw struct {
-		Season   int `json:"season_number"`
+		Season   *int `json:"season_number"`
 		Episodes []struct {
 			Number  int    `json:"episode_number"`
-			Season  int    `json:"season_number"`
+			Season  *int   `json:"season_number"`
 			Name    string `json:"name"`
 			AirDate string `json:"air_date"`
 		} `json:"episodes"`
@@ -39,13 +39,13 @@ func (s *Service) season(ctx context.Context, id, number int) (contract.Season, 
 	if err := s.provider.get(ctx, s.token(), target, &raw); err != nil {
 		return out, err
 	}
-	if raw.Season != number || raw.Episodes == nil || len(raw.Episodes) > 2000 {
+	if raw.Season == nil || *raw.Season != number || raw.Episodes == nil || len(raw.Episodes) > 2000 {
 		return out, failure(503, "Invalid season response")
 	}
 	out.Number = number
 	seen := map[int]bool{}
 	for _, ep := range raw.Episodes {
-		if ep.Season != number || ep.Number < 1 || ep.Number > 9999 || seen[ep.Number] {
+		if ep.Season == nil || *ep.Season != number || ep.Number < 1 || ep.Number > 9999 || seen[ep.Number] {
 			return contract.Season{}, failure(503, "Invalid episode identity")
 		}
 		seen[ep.Number] = true
@@ -181,6 +181,9 @@ func (s *Service) editMonitor(ctx context.Context, id string, in contract.Monito
 }
 
 func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
+	if in.Specials && (in.Kind != "series" || in.Season != 0 || in.FollowSeries || in.FollowSeason || in.SeasonPack) {
+		return nil, failure(400, "Select specials individually without following a season or requesting a pack")
+	}
 	if in.AutoReplace && (in.FollowSeries || in.FollowSeason || in.SeasonPack || !in.Rule.CopyToLibrary) {
 		return nil, failure(400, "Automatic replacement requires an individual monitor with imports enabled")
 	}
@@ -196,7 +199,7 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if !validKind(in.Kind) || in.TMDBID <= 0 || in.TMDBID > 2147483647 {
 		return nil, failure(400, "Select a title, source, client and valid quality limits")
 	}
-	if in.Kind == "series" && !in.FollowSeries && (in.Season < 1 || in.Season > 999 || len(in.Episodes) < 1 || len(in.Episodes) > 250) || in.Kind == "movie" && (in.FollowSeason || in.Season != 0 || len(in.Episodes) != 0) {
+	if in.Kind == "series" && !in.FollowSeries && (in.Season < 0 || in.Season == 0 && !in.Specials || in.Season > 999 || len(in.Episodes) < 1 || len(in.Episodes) > 250) || in.Kind == "movie" && (in.FollowSeason || in.Season != 0 || len(in.Episodes) != 0) {
 		return nil, failure(400, "Select one movie or up to 250 episodes")
 	}
 	if err := s.checkMonitorRule(ctx, in.Rule); err != nil {
@@ -205,6 +208,9 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	media, err := s.provider.detail(ctx, s.token(), in.Kind, in.TMDBID)
 	if err != nil {
 		return nil, err
+	}
+	if in.Specials && !media.HasSpecials {
+		return nil, failure(409, "Specials are no longer listed. Refresh the series.")
 	}
 	if !movieYear.MatchString(media.Year) && !in.FollowSeries {
 		return nil, failure(409, "A premiere year is required for matching releases")
@@ -479,7 +485,7 @@ func validMonitor(m monitorRecord) bool {
 			return false
 		}
 	}
-	return movieYear.MatchString(v.Year) && v.TMDBID > 0 && v.Title != "" && ((v.Kind == "movie" && v.SeasonNumber == 0 && v.EpisodeNumber == 0) || (v.Kind == "series" && v.SeasonNumber > 0 && v.SeasonNumber <= 999 && v.EpisodeNumber > 0 && v.EpisodeNumber <= 9999))
+	return movieYear.MatchString(v.Year) && v.TMDBID > 0 && v.Title != "" && ((v.Kind == "movie" && v.SeasonNumber == 0 && v.EpisodeNumber == 0) || (v.Kind == "series" && v.SeasonNumber >= 0 && v.SeasonNumber <= 999 && v.EpisodeNumber > 0 && v.EpisodeNumber <= 9999))
 }
 
 // Confirm scheduled dates again before first acquisition. A metadata outage

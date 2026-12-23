@@ -24,7 +24,9 @@ func TestDirectMonitoring(t *testing.T) {
 		case "/movie/42":
 			w.Write([]byte(`{"id":42,"title":"A Film","release_date":"2005-02-03"}`))
 		case "/tv/43":
-			w.Write([]byte(`{"id":43,"name":"A Show","first_air_date":"2005-02-01","number_of_seasons":1}`))
+			w.Write([]byte(`{"id":43,"name":"A Show","first_air_date":"2005-02-01","number_of_seasons":1,"seasons":[{"season_number":0},{"season_number":1}]}`))
+		case "/tv/43/season/0":
+			w.Write([]byte(`{"season_number":0,"episodes":[{"season_number":0,"episode_number":2,"name":"Bonus","air_date":"2005-01-01"}]}`))
 		case "/tv/43/season/1":
 			w.Write([]byte(`{"season_number":1,"episodes":[{"season_number":1,"episode_number":1,"name":"Pilot","air_date":"2005-02-01"},{"season_number":1,"episode_number":2,"name":"Second","air_date":"2005-02-02"},{"season_number":1,"episode_number":3,"name":"Latest","air_date":"2099-03-10"}]}`))
 		case "/v1/movie/endpoints":
@@ -78,6 +80,24 @@ func TestDirectMonitoring(t *testing.T) {
 		return s
 	}
 	s := open()
+	special := contract.MonitorInput{Kind: "series", TMDBID: 43, Episodes: []int{2}, Rule: *rule}
+	if _, err := s.monitorTargets(ctx, special); err == nil {
+		t.Fatal("missing season selected specials implicitly")
+	}
+	special.Specials = true
+	targets, err := s.monitorTargets(ctx, special)
+	if err != nil || len(targets) != 1 || targets[0].Media.EpisodeNumber != 2 || targets[0].Media.SeasonNumber != 0 || !validMonitor(targets[0]) {
+		t.Fatal(targets, err)
+	}
+	special.FollowSeason = true
+	if _, err := s.monitorTargets(ctx, special); err == nil {
+		t.Fatal("followed specials")
+	}
+	special.FollowSeason = false
+	special.SeasonPack = true
+	if _, err := s.monitorTargets(ctx, special); err == nil {
+		t.Fatal("requested specials pack")
+	}
 	batch := contract.MonitorInput{FollowSeason: true, Kind: "series", TMDBID: 43, Season: 1, Episodes: []int{1, 2, 3}, Rule: *rule}
 	preview := batch
 	preview.FollowSeason = false
