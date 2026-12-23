@@ -3056,6 +3056,7 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control"?: string;
+                    Link?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -4345,6 +4346,7 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control"?: string;
+                    Link?: string;
                     [name: string]: unknown;
                 };
                 content: {

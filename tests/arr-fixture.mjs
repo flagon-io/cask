@@ -17,6 +17,13 @@ const routes = {
 };
 function feed(url) {
     if(url.searchParams.get("t")==="caps")return ('<caps><limits max="100"/><searching><search available="yes"/></searching><categories><category id="2000" name="Movies"/></categories></caps>');
+    if (url.searchParams.get("q")==="Paged Linux") {
+      const offset=Number(url.searchParams.get("offset")??0);
+      const limit=Number(url.searchParams.get("limit")??25);
+      const items=Array.from({length:Math.min(limit,26-offset)},(_,i)=>
+        `<item><title>Paged Linux ${offset+i+1}</title><guid>release-${offset+i}</guid><size>123456</size></item>`);
+      return `<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><torznab:response total="26" offset="${offset}"/>${items.join("")}</channel></rss>`;
+    }
     if(url.searchParams.get("t")==="search"&&url.searchParams.get("q")==="Fixture Linux"){
       return ('<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><torznab:response total="1" offset="0"/><item><title>Fixture Linux ISO</title><guid>https://fixture.invalid/private?key=fixture-indexer-key</guid><pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate><torznab:attr name="size" value="1000000"/><torznab:attr name="seeders" value="10"/></item></channel></rss>');
     }
@@ -188,7 +195,7 @@ createServer(async (req,res) => {
     let body;
     if (path === "/configuration") body={images:{}};
     else if (path.startsWith("/watch/providers/") && url.searchParams.get("watch_region")==="US") body={results:[{provider_id:8,provider_name:"Netflix"},{provider_id:350,provider_name:"Apple TV+"}]};
-    else if (path.startsWith("/discover/") && url.searchParams.get("watch_region")==="US" && url.searchParams.get("with_watch_providers")==="8" && url.searchParams.get("with_watch_monetization_types")==="flatrate") body={results:[items[0]],total_pages:1};
+    else if (path.startsWith("/discover/") && url.searchParams.get("watch_region")==="US" && url.searchParams.get("with_watch_providers")==="8" && url.searchParams.get("with_watch_monetization_types")==="flatrate") body={results:[items[url.searchParams.get("page")==="2"?1:0]],total_pages:2};
     else if(path==="/search/multi")body={results:[...[movie,other,available,automated].map(m=>({...m,media_type:"movie"})),{...series,media_type:"tv"},{...newSeries,media_type:"tv"}].filter(v=>(v.title??v.name).toLowerCase().includes(url.searchParams.get("query").toLowerCase())),total_pages:1};
     else if(path.startsWith("/discover/")&&!url.searchParams.has("with_watch_providers"))body={results:[...items,{id:4001,title:"Fixture Upcoming Movie",release_date:"2099-02-01"}],total_pages:1};
     else if (path.startsWith("/search/") || path.endsWith("/popular")) body={results:items.filter(v=>!url.searchParams.get("query") || (v.title ?? v.name).toLowerCase().includes(url.searchParams.get("query").toLowerCase())),total_pages:1};

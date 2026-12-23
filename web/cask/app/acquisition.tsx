@@ -1,4 +1,5 @@
 "use client";
+import { pageLinks, type PageLinks } from "@/lib/api-client";
 import { EditorSheet } from "@/components/ui/editor-sheet";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -117,17 +118,201 @@ function ConnectionCard({connection,adapter,onEdit,onRemove}: {connection:Connec
     <div className="actions"><Button variant="secondary" disabled={busy} onClick={()=>void test()}>{busy?"Testing…":"Test connection"}</Button><Button variant="secondary" onClick={()=>onEdit(probe?.capabilities?.categories??[])}>Edit</Button><Button variant="secondary" onClick={onRemove}>Remove</Button></div>
   </article>;
 }
-function ReleaseSearch({connections,adapters}:{connections:Connection[];adapters:Adapter[]}) {
-  const [query,setQuery]=useState("");const [source,setSource]=useState("");const [category,setCategory]=useState("");const [result,setResult]=useState<SearchResult>();const [offset,setOffset]=useState(0);const [busy,setBusy]=useState(false);const [error,setError]=useState("");
-  const [submitted,setSubmitted]=useState({query:"",source:"",category:""});
-  async function search(next:number, filters={query,source,category}) {
-    setBusy(true);setError("");setResult(undefined);setSubmitted(filters);setOffset(next);
-    try{const c=await authenticatedApiClient();const {data,error}=await c.GET("/api/v1/acquisition/releases",{params:{query:{query:filters.query,source_id:filters.source||undefined,category:filters.category?Number(filters.category):undefined,limit:25,offset:next}},cache:"no-store"});if(data)setResult(data);else setError(error?.detail??"Could not search sources.");}catch{setError("Could not reach acquisition.");}finally{setBusy(false);}
+function ReleaseSearch({
+  connections,
+  adapters,
+}: {
+  connections: Connection[];
+  adapters: Adapter[];
+}) {
+  const [query, setQuery] = useState("");
+  const [source, setSource] = useState("");
+  const [category, setCategory] = useState("");
+  const [result, setResult] = useState<SearchResult>();
+  const [links, setLinks] = useState<PageLinks>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [submitted, setSubmitted] = useState({
+    query: "",
+    source: "",
+    category: "",
+  });
+  const changed =
+    submitted.query !== query ||
+    submitted.source !== source ||
+    submitted.category !== category;
+  async function search(url?: string) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    if (!url) {
+      setResult(undefined);
+      setSubmitted({ query, source, category });
+    }
+    try {
+      const c = await authenticatedApiClient(url);
+      const { data, error, response } = await c.GET(
+        "/api/v1/acquisition/releases",
+        {
+          params: {
+            query: {
+              query,
+              source_id: source || undefined,
+              category: category ? Number(category) : undefined,
+              limit: 25,
+            },
+          },
+          cache: "no-store",
+        },
+      );
+      if (data) {
+        setLinks(pageLinks(response));
+        setResult(data);
+        if (url) window.scrollTo(0, 0);
+      } else setError(error?.detail ?? "Could not search sources.");
+    } catch {
+      setError("Could not reach acquisition.");
+    } finally {
+      setBusy(false);
+    }
   }
-  const sources=connections.filter(c=>c.is_enabled&&adapters.some(a=>a.id===c.kind&&a.capabilities.includes("search")));
-  return <><form className="surface editor" onSubmit={e=>{e.preventDefault();void search(0);}}><div className="form-grid"><Label className="span-two">Search releases<Input required value={query} maxLength={200} onChange={e=>setQuery(e.target.value)} placeholder="Search configured indexers" /></Label><Label>Indexer<SelectField value={source} onValueChange={next=>setSource(next)}><SelectItem value="">All enabled indexers</SelectItem>{sources.map(c=><SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectField></Label><Label>Category ID (optional)<Input type="number" min={1} max={9999999} value={category} onChange={e=>setCategory(e.target.value)}/></Label></div><Button disabled={busy||!sources.length}>{busy?"Searching…":"Search releases"}</Button>{!sources.length&&<p className="notice">Add and enable an indexer first.</p>}</form>
-    {error&&<p role="alert" className="notice error">{error}</p>}{!result&&!error&&<Rows label="Loading transfers"/>}{result&&<><SourceStatus sources={result.sources??[]}/><section className="surface"><div className="acquisition-summary"><h2>{result.items?.length??0} results</h2><small className="muted">Metadata only · 25 per source</small></div>{result.items?.length?<Table><TableHeader><TableRow><TableHead>Release</TableHead><TableHead>Source</TableHead><TableHead>Size</TableHead><TableHead>Seeders</TableHead><TableHead>Published</TableHead></TableRow></TableHeader><TableBody>{result.items.map(r=><TableRow key={r.id}><TableCell>{r.title}</TableCell><TableCell data-label="Source">{r.source_name}<br/><small>{r.protocol}</small></TableCell><TableCell data-label="Size">{size(r.size_bytes)}</TableCell><TableCell data-label="Seeders">{r.seeders??"—"}</TableCell><TableCell data-label="Published">{r.published_at?new Date(r.published_at).toLocaleDateString():"—"}</TableCell></TableRow>)}</TableBody></Table>:<p className="empty">No matching releases returned.</p>}</section><div className="pagination"><span>Offset {offset} per source</span><div><Button variant="secondary" disabled={busy||offset===0} onClick={()=>void search(Math.max(0,offset-25),submitted)}>Previous</Button><Button variant="secondary" disabled={busy||offset>=5000||!result.sources?.some(s=>s.is_truncated)} onClick={()=>void search(offset+25,submitted)}>Next</Button></div></div></>}
-  </>;
+  const sources = connections.filter(
+    (c) =>
+      c.is_enabled &&
+      adapters.some(
+        (a) => a.id === c.kind && a.capabilities.includes("search"),
+      ),
+  );
+  return (
+    <>
+      <form
+        className="surface editor"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void search();
+        }}
+      >
+        <div className="form-grid">
+          <Label className="span-two">
+            Search releases
+            <Input
+              required
+              value={query}
+              maxLength={200}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search configured indexers"
+            />
+          </Label>
+          <Label>
+            Indexer
+            <SelectField
+              value={source}
+              onValueChange={(next) => setSource(next)}
+            >
+              <SelectItem value="">All enabled indexers</SelectItem>
+              {sources.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.name}
+                </SelectItem>
+              ))}
+            </SelectField>
+          </Label>
+          <Label>
+            Category ID (optional)
+            <Input
+              type="number"
+              min={1}
+              max={9999999}
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            />
+          </Label>
+        </div>
+        <Button disabled={busy || !sources.length}>
+          {busy ? "Searching…" : "Search releases"}
+        </Button>
+        {!sources.length && (
+          <p className="notice">Add and enable an indexer first.</p>
+        )}
+      </form>
+      {error && (
+        <p role="alert" className="notice error">
+          {error}
+        </p>
+      )}
+      {busy && !result && <Rows label="Searching releases" />}
+      {result && !changed && (
+        <>
+          <SourceStatus sources={result.sources ?? []} />
+          <section className="surface">
+            <div className="acquisition-summary">
+              <h2>{result.items?.length ?? 0} results</h2>
+              <small className="muted">Metadata only · 25 per source</small>
+            </div>
+            {result.items?.length ? (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Release</TableHead>
+                    <TableHead>Source</TableHead>
+                    <TableHead>Size</TableHead>
+                    <TableHead>Seeders</TableHead>
+                    <TableHead>Published</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {result.items.map((r) => (
+                    <TableRow key={r.id}>
+                      <TableCell>{r.title}</TableCell>
+                      <TableCell data-label="Source">
+                        {r.source_name}
+                        <br />
+                        <small>{r.protocol}</small>
+                      </TableCell>
+                      <TableCell data-label="Size">
+                        {size(r.size_bytes)}
+                      </TableCell>
+                      <TableCell data-label="Seeders">
+                        {r.seeders ?? "—"}
+                      </TableCell>
+                      <TableCell data-label="Published">
+                        {r.published_at
+                          ? new Date(r.published_at).toLocaleDateString()
+                          : "—"}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ) : (
+              <p className="empty">No matching releases returned.</p>
+            )}
+          </section>
+          {(links.prev || links.next) && (
+            <nav className="pagination" aria-label="Release pages">
+              <span>{busy ? "Searching…" : "Release results"}</span>
+              <div>
+                <Button
+                  variant="secondary"
+                  disabled={busy || !links.prev}
+                  onClick={() => void search(links.prev)}
+                >
+                  Previous
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={busy || !links.next}
+                  onClick={() => void search(links.next)}
+                >
+                  Next
+                </Button>
+              </div>
+            </nav>
+          )}
+        </>
+      )}
+    </>
+  );
 }
 function Transfers() {
   const [result,setResult]=useState<Overview>();const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [revision,setRevision]=useState(0);

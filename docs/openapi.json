@@ -4997,6 +4997,12 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Link": {
+                "schema": {
+                  "description": "Follow prev and next URLs as supplied. Cursors expire after one hour.",
+                  "type": "string"
+                }
               }
             }
           },
@@ -6450,7 +6456,7 @@
               },
               "Link": {
                 "schema": {
-                  "description": "Follow prev and next URLs as supplied. Links expire after one hour.",
+                  "description": "Follow prev and next URLs as supplied. Cursors expire after one hour.",
                   "type": "string"
                 }
               }
@@ -6951,6 +6957,12 @@
             "headers": {
               "Cache-Control": {
                 "schema": {
+                  "type": "string"
+                }
+              },
+              "Link": {
+                "schema": {
+                  "description": "Follow prev and next URLs as supplied. Cursors expire after one hour.",
                   "type": "string"
                 }
               }
@@ -8183,7 +8195,7 @@
               },
               "Link": {
                 "schema": {
-                  "description": "Follow prev and next URLs as supplied. Links expire after one hour.",
+                  "description": "Follow prev and next URLs as supplied. Cursors expire after one hour.",
                   "type": "string"
                 }
               }
@@ -11199,7 +11211,7 @@
               },
               "Link": {
                 "schema": {
-                  "description": "Follow prev and next URLs as supplied. Links expire after one hour.",
+                  "description": "Follow prev and next URLs as supplied. Cursors expire after one hour.",
                   "type": "string"
                 }
               }
