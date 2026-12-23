@@ -33,7 +33,7 @@ Cask opens to Discover after sign-in. Browse movies and series, explore regional
 ### Monitor a movie or selected episodes
 
 1. In **Settings → Sources & clients**, configure a Torznab source that returns magnets and either Deluge Web or qBittorrent. For Usenet, pair Newznab and SABnzbd. For SABnzbd or qBittorrent, check **Allow new downloads**. Use sources you are authorized to access. Leave manager delegation off for the title type.
-2. Open a title in **Discover** as an administrator. Choose **Monitor movie** or **Monitor episodes**. For a series, select a season and up to 250 announced episodes. Select all to optionally follow newly announced episodes for that season. You can also select episodes on an approved series request. Each monitor runs independently of the request and stays active if the request is later cancelled.
+2. Open a title in **Discover** as an administrator. Choose **Monitor movie** or **Monitor series**. Keep **Entire series** to follow every regular season, or use **Select episodes** to choose up to 250 announced episodes in one season. Select all to optionally follow newly announced episodes for that season. You can also select episodes on an approved series request. Each monitor runs independently of the request and stays active if the request is later cancelled.
 3. Choose a source, client, resolution, seed and size limits. Verify the optional copy setting before selecting **Start monitoring**. This allows Cask to submit matching releases automatically. Enabling the separate movie approval rule is unnecessary. Re-adding an existing monitor leaves its rule unchanged.
 4. Open **Wanted** to review the release calendar, pause or resume searches, retry blocked jobs and inspect transfers. Stop a pending search before removing its monitor. Removing a monitor keeps existing files and client jobs.
 
@@ -47,7 +47,9 @@ Cask checks the premiere or air date in UTC before the first search. It waits fo
 
 **Season packs** are opt-in. Select every episode in a fully aired season with at least two episodes, then choose **Search for a season pack**. Preview the result first. Your size limits apply to the entire download. Cask looks for a season label like `S02` and sends one transfer to the client. It imports missing episodes only, matching a single video per episode by `S02E01` style filenames. Missing, duplicate or combined episodes require review. Use individual monitors instead for an ongoing season or to avoid downloading episodes you already have. Review any existing monitors before starting a pack.
 
-**Following a season** checks TMDB roughly every six hours for new episode numbers in that season only. New episodes inherit the source, client and quality rule you selected. Removed episodes stay removed. Under **Wanted → Following**, review refresh errors or stop following without cancelling any existing monitors, transfers or imports. You can follow up to 250 seasons. Cask pauses additions if more than 250 episodes appear in a single refresh.
+**Entire series** checks TMDB for new seasons and episodes about every six hours. Cask checks one regular season per scheduler tick and saves progress between restarts. It skips specials, waits for a premiere year, and checks air dates and library availability before searching. Existing monitors keep their rules. Removed episodes stay removed while the subscription is active. Each series remembers up to 5,000 episodes, subject to the shared monitor limit. Stop following under **Wanted → Following** to keep current monitors and stop adding new ones.
+
+**Following a season** checks TMDB roughly every six hours for new episode numbers in that season only. New episodes inherit the source, client and quality rule you selected. Removed episodes stay removed. Under **Wanted → Following**, review refresh errors or stop following without cancelling any existing monitors, transfers or imports. The combined limit is 250 season and series subscriptions. Cask pauses additions if more than 250 episodes appear in a single refresh.
 
 Direct monitors use the same single-writer discovery state file as requests, with up to 5,000 additional monitors. A search that finds no eligible release retries roughly every 30 minutes for up to 336 searches. Connection changes can invalidate a rule. Remove the stopped monitor and create it again to choose another source or client. Configure import mounts below to copy eligible completed videos. Episode imports require a single matching season and episode label in the completed video filename. Ambiguous files stay in downloads for review. Series imports use `TV/Title (year) {tmdb-id}/Season 01/Title (year) {tmdb-id} - S01E01.mkv` with the actual file extension.
 
@@ -63,7 +65,7 @@ Administrators can save up to 16 profiles. Selecting one copies its values into 
 
 ### Automatic upgrades
 
-In **Discover**, choose **Monitor movie** or **Monitor episodes**, enable library imports, then select **Automatically upgrade this monitor’s imports**. This is optional for new individual monitors. Season packs, season follows and household approval rules keep their current behavior. Existing library files are never adopted.
+In **Discover**, choose **Monitor movie** or **Monitor series → Select episodes**, enable library imports, then select **Automatically upgrade this monitor’s imports**. This is optional for new individual monitors. Season packs, season follows and household approval rules keep their current behavior. Existing library files are never adopted.
 
 - Choose a preferred resolution and a fallback. For example, use 1080p with 720p as a fallback. Cask can import 720p immediately and keep searching for 1080p.
 - Leave **Target score** empty to stop at the preferred resolution. To improve releases at the same resolution, assign format weights and set a positive target. A WEB weight of 40, Atmos weight of 10 and a target of 50 allow 1080p WEB to upgrade to 1080p WEB Atmos. Resolution order comes first. Equal scores at the same resolution never cause another transfer.
@@ -324,8 +326,12 @@ In Unraid, the corresponding advanced settings are **Completed downloads**, **Cl
 
 A pending import can be cancelled with the request. Once writing starts, wait for it to finish. After interruption, inspect the destination before retrying. A forced shutdown can leave a hidden `.cask-*.partial` file. Remove stale partials only while processing is stopped. The original download remains available throughout.
 
+### Request a movie collection
+
+Open a film in **Discover** and choose its collection name. Cask preselects released movies that have no visible library match, active request or monitor. Review the list and opt into upcoming films individually. Each film goes through the normal approval policy. A single submission records all new requests together and skips duplicates on retry. This is a snapshot of up to 100 films from TMDB. Future additions require a new selection.
+
 ### Open a title in your player
 
-In **Library**, use **Watch** or **Choose player** to open the movie or series in a new tab. Discover also shows player links to viewers with library access. Plex opens its hosted web app. For Jellyfin or Emby, edit the connection and set **Player URL** to the base address viewers can reach, including any reverse proxy prefix. Leave it blank to hide that player. Keep credentials out of this public address.
+In **Library**, choose a player from **All sources** to see titles that open on that server, or keep all sources visible. Use **Watch** or **Choose player** to open the movie or series in a new tab. Discover also shows player links to viewers with library access. Plex opens its hosted web app. For Jellyfin or Emby, edit the connection and set **Player URL** to the base address viewers can reach, including any reverse proxy prefix. Leave it blank to hide that player. Keep credentials out of this public address.
 
 Each player checks the viewer’s own sign-in and permissions. Cask never forwards the library administrator’s token. Links across libraries require matching media type and TMDB ID. Local files alone do not create a player link.

@@ -45,7 +45,9 @@ export function MonitorDialog({
     existing?.rule ? snapshot(existing.rule) : defaultLimits(series),
   );
   const [settings, setSettings] = useState<Schema["MovieAutomationSettings"]>();
-  const [season, setSeason] = useState(existing?.media.season_number ?? 1);
+  const [season, setSeason] = useState(
+    existing?.media.season_number ?? media.season_numbers?.[0] ?? 1,
+  );
   const [episodes, setEpisodes] = useState<Schema["Episode"][] | undefined>(
     existing && series
       ? [
@@ -63,6 +65,7 @@ export function MonitorDialog({
   const [copy, setCopy] = useState(!!existing?.rule?.copy_to_library);
   const [upgrade, setUpgrade] = useState(false);
   const [score, setScore] = useState("");
+  const [whole, setWhole] = useState(series && !existing);
   const [following, setFollowing] = useState(false);
   const [pack, setPack] = useState(false);
   const canPack =
@@ -73,9 +76,14 @@ export function MonitorDialog({
     episodes.length <= 250 &&
     chosen.length === episodes.length &&
     episodes.every((ep) => ep.air_date && ep.air_date <= today());
-  const usePack = canPack && pack;
+  const usePack = !whole && canPack && pack;
   const canUpgrade =
-    !existing && settings?.can_import && copy && !usePack && !following;
+    !whole &&
+    !existing &&
+    settings?.can_import &&
+    copy &&
+    !usePack &&
+    !following;
   const maxScore = Object.entries(limits).reduce(
     (sum, [key, value]) =>
       sum +
@@ -114,7 +122,9 @@ export function MonitorDialog({
       })
       .catch(() => {
         if (!controller.signal.aborted)
-          setError("Could not load monitoring settings.");
+          setError(
+            "Could not load monitoring settings. Reopen this dialog to retry.",
+          );
       });
     return () => {
       controller.abort();
@@ -122,7 +132,7 @@ export function MonitorDialog({
     };
   }, []);
   useEffect(() => {
-    if (!series || existing) return;
+    if (!series || existing || whole) return;
     const controller = new AbortController();
     setEpisodes(undefined);
     choose([]);
@@ -150,7 +160,7 @@ export function MonitorDialog({
         }
       });
     return () => controller.abort();
-  }, [season, series, media.tmdbId, existing]);
+  }, [season, series, media.tmdbId, existing, whole]);
   const [sourceID, setSourceID] = useState(existing?.rule?.source_binding);
   const currentSource = settings?.endpoints.sources.find(
     (x) => x.binding === (sourceID ?? settings?.endpoints.sources[0]?.binding),
@@ -172,8 +182,9 @@ export function MonitorDialog({
     return {
       tmdb_id: media.tmdbId,
       kind: media.kind,
-      season: series ? season : undefined,
-      episodes: series ? chosen : undefined,
+      follow_series: whole,
+      season: series && !whole ? season : undefined,
+      episodes: series && !whole ? chosen : undefined,
       follow_season: series && !usePack && f.has("follow"),
       season_pack: usePack,
       upgrade: enabled,
@@ -231,7 +242,7 @@ export function MonitorDialog({
                 ? "Edit S" + two(season) + "E" + two(media.episode_number!)
                 : "Edit movie"
               : series
-                ? "Monitor episodes"
+                ? "Monitor series"
                 : "Monitor movie"}{" "}
             · {media.year}
           </small>
@@ -254,6 +265,37 @@ export function MonitorDialog({
       >
         <fieldset disabled={busy}>
           {series && !existing && (
+            <div className="series-scope">
+              <div role="group" aria-label="Monitoring scope">
+                <button
+                  type="button"
+                  aria-pressed={whole}
+                  onClick={() => setWhole(true)}
+                >
+                  Entire series
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={!whole}
+                  onClick={() => setWhole(false)}
+                >
+                  Select episodes
+                </button>
+              </div>
+              {whole && (
+                <p>
+                  Monitor missing episodes across{" "}
+                  {media.seasonCount
+                    ? media.seasonCount +
+                      " current " +
+                      (media.seasonCount === 1 ? "season" : "seasons")
+                    : "all seasons"}{" "}
+                  and follow new seasons automatically. Specials are excluded.
+                </p>
+              )}
+            </div>
+          )}
+          {series && !existing && !whole && (
             <>
               <div className="season-tools">
                 <select
@@ -261,14 +303,17 @@ export function MonitorDialog({
                   value={season}
                   onChange={(e) => setSeason(+e.target.value)}
                 >
-                  {Array.from(
-                    { length: Math.min(media.seasonCount || 1, 999) },
-                    (_, i) => (
-                      <option value={i + 1} key={i}>
-                        Season {i + 1}
-                      </option>
-                    ),
-                  )}
+                  {(media.season_numbers?.length
+                    ? media.season_numbers
+                    : Array.from(
+                        { length: Math.min(media.seasonCount || 1, 999) },
+                        (_, i) => i + 1,
+                      )
+                  ).map((n) => (
+                    <option value={n} key={n}>
+                      Season {n}
+                    </option>
+                  ))}
                 </select>
                 <button
                   type="button"
@@ -366,8 +411,10 @@ export function MonitorDialog({
                 ))}
             </>
           )}
-          {!settings && !error ? (
-            <p>Checking connections…</p>
+          {!settings ? (
+            error ? null : (
+              <p>Checking connections…</p>
+            )
           ) : !ready ? (
             <div className="notice">
               <p>
@@ -498,7 +545,7 @@ export function MonitorDialog({
                   )}
                 </>
               )}
-              {!series || sample ? (
+              {whole ? null : !series || sample ? (
                 <MonitorPreview
                   key={JSON.stringify([
                     media.tmdbId,
@@ -548,7 +595,12 @@ export function MonitorDialog({
                   {series && (
                     <span>
                       {" "}
-                      · {usePack ? "Season pack" : chosen.length + " selected"}
+                      ·{" "}
+                      {whole
+                        ? "Entire series"
+                        : usePack
+                          ? "Season pack"
+                          : chosen.length + " selected"}
                     </span>
                   )}
                 </small>
@@ -557,7 +609,9 @@ export function MonitorDialog({
                   disabled={
                     !validLimits(limits) ||
                     !validTarget ||
-                    (series && (!chosen.length || chosen.length > 250))
+                    (series &&
+                      !whole &&
+                      (!chosen.length || chosen.length > 250))
                   }
                 >
                   {busy
@@ -668,6 +722,7 @@ export function Wanted({
     const { signal } = controller;
     let timer: ReturnType<typeof setTimeout>;
     async function fetchPage() {
+      let wait = 8000;
       try {
         const c = await authenticatedApiClient();
         const { data, error } = await c.GET("/api/v1/monitors", {
@@ -691,6 +746,7 @@ export function Wanted({
           setItems(data.items ?? []);
           setTotal(data.total);
           setFollowing(data.following ?? []);
+          if (data.following?.some((f) => f.remaining)) wait = 2500;
           if (data.total <= offset && offset > 0)
             setOffset(
               Math.max(0, Math.floor((data.total - 1) / limit) * limit),
@@ -699,7 +755,7 @@ export function Wanted({
       } catch {
         if (!signal.aborted) setLoadError("Could not load monitors.");
       } finally {
-        if (!signal.aborted) timer = setTimeout(fetchPage, 8000);
+        if (!signal.aborted) timer = setTimeout(fetchPage, wait);
       }
     }
     timer = setTimeout(fetchPage, query.trim() ? 200 : 0);
@@ -798,20 +854,35 @@ export function Wanted({
         </div>
       </div>
       {following.length > 0 && (
-        <details className="following">
+        <details
+          className="following"
+          open={following.some((f) => f.follow_series)}
+        >
           <summary>
             Following {following.length}{" "}
-            {following.length === 1 ? "season" : "seasons"}
+            {following.some((f) => f.follow_series)
+              ? following.length === 1
+                ? "series"
+                : "subscriptions"
+              : following.length === 1
+                ? "season"
+                : "seasons"}
           </summary>
           {following.map((f) => (
             <div key={f.id} className="follow-row">
               <div className="monitor-info">
                 <strong>
-                  {f.title} · Season {f.season} · {f.quality}
+                  {f.title} ·{" "}
+                  {f.follow_series ? "Entire series" : "Season " + f.season} ·{" "}
+                  {f.quality}
                 </strong>
                 <small>
-                  {f.problem ||
-                    "Next check " + new Date(f.next_check).toLocaleString()}
+                  {f.follow_series &&
+                    `${f.known_count ?? 0} episodes identified · `}
+                  {f.remaining
+                    ? `${f.remaining} ${f.remaining === 1 ? "season" : "seasons"} left to check`
+                    : f.problem ||
+                      "Next check " + new Date(f.next_check).toLocaleString()}
                 </small>
               </div>
               <button
@@ -830,7 +901,7 @@ export function Wanted({
       )}
       {following.some((f) => f.problem) && (
         <p role="status" className="notice">
-          Check your followed seasons for refresh errors.
+          Review the subscriptions above for updates.
         </p>
       )}
       <div className="wanted-tools">

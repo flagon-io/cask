@@ -12,6 +12,7 @@ type Season struct {
 	Episodes []Episode `json:"episodes" nullable:"false"`
 }
 type MonitorInput struct {
+	FollowSeries bool                  `json:"follow_series,omitempty" doc:"Monitor all regular seasons, including future seasons. Omit season and episode selectors."`
 	Upgrade      bool                  `json:"upgrade,omitempty" doc:"Watch this monitor’s own imports for a better resolution or score."`
 	UpgradeScore int                   `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"Stop at the preferred resolution and this minimum score. Zero targets resolution alone."`
 	SeasonPack   bool                  `json:"season_pack,omitempty" doc:"Search for one complete aired season and track imports by episode."`
@@ -44,13 +45,16 @@ type Monitor struct {
 	Fulfillment      Fulfillment            `json:"fulfillment"`
 }
 type SeasonFollow struct {
-	ID        string `json:"id" format:"uuid"`
-	Revision  int    `json:"revision"`
-	Title     string `json:"title"`
-	Season    int    `json:"season"`
-	Quality   string `json:"quality"`
-	NextCheck string `json:"next_check" format:"date-time"`
-	Problem   string `json:"problem,omitempty"`
+	FollowSeries bool   `json:"follow_series,omitempty"`
+	Remaining    int    `json:"remaining,omitempty"`
+	KnownCount   int    `json:"known_count,omitempty"`
+	ID           string `json:"id" format:"uuid"`
+	Revision     int    `json:"revision"`
+	Title        string `json:"title"`
+	Season       int    `json:"season"`
+	Quality      string `json:"quality"`
+	NextCheck    string `json:"next_check" format:"date-time"`
+	Problem      string `json:"problem,omitempty"`
 }
 type Monitors struct {
 	MonitorCount int            `json:"monitor_count" doc:"All monitors before filtering"`

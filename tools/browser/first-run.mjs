@@ -9,6 +9,13 @@ const tokenFile=process.env.CASK_SMOKE_SETUP_TOKEN_FILE??"./config/setup-token";
 const browser=await chromium.launch({headless:true,executablePath:process.env.CASK_BROWSER_EXECUTABLE||undefined});
 try{
   const page=await browser.newPage({viewport:{width:1280,height:900}});
+  let issued=0,limited=0;
+  page.on("response",response=>{
+    if(new URL(response.url()).pathname==="/api/auth/token"){
+      issued++;
+      if(response.status()===429)limited++;
+    }
+  });
   await page.goto(base);
   await page.getByRole("heading",{name:"Set up Cask",exact:true}).waitFor();
   const form=page.locator(".login-panel");
@@ -253,7 +260,8 @@ try{
   await page.getByRole("button",{name:"Discover",exact:true}).click();
   await page.getByRole("button",{name:"Series",exact:true}).click();
   await page.getByRole("button",{name:"Details for Fixture Discovery Series",exact:true}).click();
-  await page.getByRole("button",{name:"Monitor episodes"}).click();
+  await page.getByRole("button",{name:"Monitor series"}).click();
+  await page.getByRole("button",{name:"Select episodes",exact:true}).click();
   const monitors=page.getByRole("dialog");
   await monitors.getByText("Tomorrow",{exact:true}).waitFor();
   await profile.selectOption({label:"Living room"});
@@ -354,7 +362,8 @@ try{
     await page.getByRole("button",{name:"Discover",exact:true}).click();
     await page.getByRole("button",{name:"Series",exact:true}).click();
     await page.getByRole("button",{name:"Details for Fixture Discovery Series",exact:true}).click();
-    await page.getByRole("button",{name:"Monitor episodes"}).click();
+    await page.getByRole("button",{name:"Monitor series"}).click();
+  await page.getByRole("button",{name:"Select episodes",exact:true}).click();
     const pack=page.getByRole("dialog");
     await pack.getByLabel("Season",{exact:true}).selectOption("2");
     await pack.getByText("Departure",{exact:true}).waitFor();
@@ -411,4 +420,42 @@ try{
     await checkImport(complete+"/fixture.mkv","/movies/Fixture Already Available (2024) {tmdb-1002}/Fixture Already Available (2024) {tmdb-1002}.mkv");
     console.log("PASS: Newznab and opt-in SABnzbd through completion and shared import");
   }
+  await page.setViewportSize({width:360,height:740});
+  await page.getByRole("button",{name:"Discover",exact:true}).click();
+  await page.getByRole("button",{name:"Details for Fixture Discovery Movie",exact:true}).click();
+  await page.getByRole("button",{name:"Fixture Collection"}).click();
+  const collection=page.getByRole("dialog",{name:"Fixture Collection"});
+  await collection.getByText("Requested",{exact:true}).or(collection.getByText("Approved",{exact:true})).waitFor();
+  assert.ok(await collection.getByLabel("Fixture Prequel").isChecked());
+  assert.ok(!(await collection.getByLabel("Fixture Future").isChecked()));
+  await collection.getByRole("button",{name:"Clear selection"}).click();
+  await collection.getByRole("button",{name:"Select released"}).click();
+  assert.ok(await collection.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  const created=page.waitForResponse(r=>r.url().endsWith("/requests/collections/77")&&r.request().method()==="POST");
+  await collection.getByRole("button",{name:"Request 2 movies"}).click();
+  assert.equal((await (await created).json()).created.length,2);
+  await collection.waitFor({state:"detached"});
+  await page.getByText("2 movies requested.",{exact:false}).waitFor();
+  const beforeSearch=issued;
+  const seriesTitle="Fixture Delegated Series";
+  const searchResponse=page.waitForResponse(r=>{
+    const u=new URL(r.url());
+    return u.pathname==="/api/v1/discovery/search"&&u.searchParams.get("query")===seriesTitle;
+  });
+  await page.getByLabel("Find movies and series").fill(seriesTitle);
+  const result=await searchResponse;
+  assert.equal(result.status(),200,"series lookup after collection request");
+  assert.ok((await result.json()).items.some(v=>v.tmdbId===2002&&v.kind==="series"));
+  await page.getByRole("button",{name:"Details for "+seriesTitle,exact:true}).click();
+  await page.getByRole("button",{name:"Monitor series",exact:true}).click();
+  const entire=page.getByRole("dialog");
+  await entire.getByRole("button",{name:"Entire series",pressed:true}).waitFor();
+  assert.ok(await entire.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await entire.getByRole("button",{name:"Start monitoring"}).click();
+  await page.getByText(/2 episodes identified/).waitFor({timeout:30000});
+  await page.getByRole("button",{name:"Stop following"}).click();
+  await page.getByText(/2 episodes identified/).waitFor({state:"detached"});
+  assert.equal(limited,0,"interactive use should not hit the token rate limit");
+  assert.ok(issued-beforeSearch<6,"requests in one short interaction should share an access token");
+  console.log("PASS: mobile collection selection and monitoring a whole series");
 }finally{await browser.close();}

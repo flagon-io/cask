@@ -4,6 +4,9 @@ package contract
 import catalog "github.com/flagon-io/cask/services/catalog/contract"
 
 type Media struct {
+	SeasonNumbers  []int                `json:"season_numbers,omitempty"`
+	CollectionID   int                  `json:"collection_id,omitempty"`
+	CollectionName string               `json:"collection_name,omitempty"`
 	Players        []catalog.PlayerLink `json:"players,omitempty"`
 	SeasonNumber   int                  `json:"season_number,omitempty"`
 	EpisodeNumber  int                  `json:"episode_number,omitempty"`
@@ -80,4 +83,22 @@ type WatchProvider struct {
 type WatchProviders struct {
 	Region string          `json:"region"`
 	Items  []WatchProvider `json:"items"`
+}
+
+// Collection lists individual films in original release order.
+type Collection struct {
+	ID    int               `json:"id"`
+	Name  string            `json:"name"`
+	Items []CollectionMovie `json:"items" nullable:"false"`
+}
+type CollectionMovie struct {
+	Media     Media `json:"media"`
+	Monitored bool  `json:"monitored,omitempty"`
+}
+type CollectionSelection struct {
+	MovieIDs []int `json:"movie_ids" minItems:"1" maxItems:"100" uniqueItems:"true"`
+}
+type CollectionResult struct {
+	Created []Request `json:"created" nullable:"false"`
+	Skipped []int     `json:"skipped" nullable:"false"`
 }

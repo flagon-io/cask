@@ -27,6 +27,13 @@ type tmdb struct {
 }
 
 type tmdbMedia struct {
+	Seasons []struct {
+		Number int `json:"season_number"`
+	} `json:"seasons"`
+	Collection *struct {
+		ID   int
+		Name string
+	} `json:"belongs_to_collection"`
 	MediaType       string  `json:"media_type"`
 	GenreIDs        []int   `json:"genre_ids"`
 	ID              int     `json:"id"`
@@ -288,6 +295,23 @@ func (t tmdb) detail(ctx context.Context, token, kind string, id int) (contract.
 		return contract.Media{}, err
 	}
 	if media, ok := raw.media(kind); ok && media.TMDBID == id {
+		if kind == "series" {
+			for _, season := range raw.Seasons {
+				if season.Number > 0 && season.Number <= 999 {
+					media.SeasonNumbers = append(media.SeasonNumbers, season.Number)
+				}
+			}
+			slices.Sort(media.SeasonNumbers)
+			media.SeasonNumbers = slices.Compact(media.SeasonNumbers)
+			if raw.Seasons == nil {
+				for n := 1; n <= media.SeasonCount; n++ {
+					media.SeasonNumbers = append(media.SeasonNumbers, n)
+				}
+			}
+		} else if c := raw.Collection; c != nil && c.ID > 0 && c.ID <= 2147483647 {
+			media.CollectionID = c.ID
+			media.CollectionName = shorten(c.Name, 180)
+		}
 		return media, nil
 	}
 	return contract.Media{}, failure(404, "Title not found")

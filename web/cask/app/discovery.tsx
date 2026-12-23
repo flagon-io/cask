@@ -9,7 +9,8 @@ import { MovieImport } from "./movie-import";
 import { ReleasePicker } from "./release-picker";
 import { TMDBHelp } from "./setup";
 import { Explore, Poster } from "./explore";
-import { X } from "lucide-react";
+import { CollectionPicker } from "./collection";
+import { X, Layers, ChevronRight } from "lucide-react";
 import type { components } from "@/lib/generated/api";
 
 type Media = components["schemas"]["Media"];
@@ -45,6 +46,7 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
   const [pending, setPending] = useState<number>();
   const [requested, setRequested] = useState<Record<string,string>>({});
   const [policy,setPolicy]=useState<RequestMode>();
+  const [collection,setCollection]=useState<Media>();
   const [selected,setSelected]=useState<Media>();
   const [detail,setDetail]=useState<Media>();
   const [detailError,setDetailError]=useState("");
@@ -99,6 +101,8 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
     finally {setPending(undefined);}
   }
 
+  const movieAvailable=selected?.kind==="movie"&&(detail??selected).availability==="on_server";
+  const activeRequest=selected&&(requested[mediaKey(selected)]??detail?.requestStatus??selected.requestStatus);
   return <main className="library discovery-page">
     {!configured&&<h1>Discover</h1>}
     {settingsError && <p className="notice error" role="alert">{settingsError}</p>}
@@ -114,6 +118,14 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
 
     {configured && <Explore policy={policy} requested={requested} onOpen={m=>{setDetail(m);setSelected(m);setNotice("")}} notice={notice} onRequests={onRequests}/>}
     {monitor&&<MonitorDialog media={monitor} onSaved={onWanted} onSources={onSources} onClose={()=>setMonitor(undefined)}/>}
+    {collection?.collection_id&&<CollectionPicker id={collection.collection_id} name={collection.collection_name||"Movie collection"} policy={policy}
+      back={()=>{setSelected(collection);setCollection(undefined)}}
+      close={()=>setCollection(undefined)}
+      onRequested={({created,skipped})=>{
+        setRequested(prev=>({...prev,...Object.fromEntries(created.map(v=>[mediaKey(v.media),v.status]))}));
+        setNotice(`${created.length} ${created.length===1?"movie":"movies"} requested.${skipped.length?" "+skipped.length+" already covered.":""}`);
+        setCollection(undefined);
+      }}/>}
     {selected&&<dialog ref={dialog} className="title-dialog" aria-labelledby="detail-title" onCancel={e=>{e.preventDefault();if(pending===undefined)setSelected(undefined);}}>
       {(detail??selected).backdropUrl&&<img className="detail-art" src={(detail??selected).backdropUrl} alt="" referrerPolicy="no-referrer"/>}
       <div className="dialog-top"><small>{selected.kind==="movie"?"Movie":"Series"}</small><button className="secondary" disabled={pending!==undefined} onClick={()=>setSelected(undefined)} aria-label="Close details"><X size={18}/>Close</button></div>
@@ -122,14 +134,18 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
         <p className="muted">{[detail?.release_date??selected.release_date??selected.year,detail?.runtimeMinutes?`${detail.runtimeMinutes} min`:undefined,detail?.seasonCount?`${detail.seasonCount} seasons`:undefined,detail?.rating?`TMDB ${detail.rating.toFixed(1)}/10`:undefined].filter(Boolean).join(" · ")}</p>
         <Availability media={detail??selected}/>
         <Players links={detail?.players}/>
+        {detail?.collection_id&&<button className="open-collection" disabled={pending!==undefined} onClick={()=>{setCollection(detail);setSelected(undefined)}}><Layers size={18}/><span>{detail.collection_name||"Movie collection"}</span><ChevronRight size={17}/></button>}
         {detail?.genres?.length?<p className="muted">{detail.genres.join(" · ")}</p>:null}
         {detailLoading&&<p role="status" className="muted">Loading title details…</p>}
         <p>{detail?.overview??selected.overview??"No synopsis available."}</p>
         {detailError&&<p role="alert" className="notice error">{detailError}</p>}
-        {selected.kind==="series"&&<p className="muted">Requests are for the series as a whole. A server match does not confirm that every season is available.</p>}
-        <p className="muted">{policy==="auto_approve"?"Your requests are automatically approved.":policy==="approval_required"?"An administrator will review your request.":"Requests are not enabled for this account."}</p>
-        <button disabled={detailLoading||pending!==undefined||!policy||policy==="disabled"||!!(requested[mediaKey(selected)]??detail?.requestStatus??selected.requestStatus)||(selected.kind==="movie"&&(detail??selected).availability==="on_server")} onClick={()=>void request(detail??selected)}>{pending!==undefined?"Requesting…":(requested[mediaKey(selected)]??detail?.requestStatus??selected.requestStatus)==="approved"?"Approved":(requested[mediaKey(selected)]??detail?.requestStatus??selected.requestStatus)==="pending"?"Requested":selected.kind==="movie"&&(detail??selected).availability==="on_server"?"Already available":selected.kind==="movie"?"Request movie":"Request series"}</button>
-        {admin&&<button className="secondary" disabled={detailLoading||pending!==undefined} onClick={()=>{setMonitor(detail??selected);setSelected(undefined)}}>{selected.kind==="movie"?"Monitor movie":"Monitor episodes"}</button>}
+        {selected.kind==="series"&&<p className="muted">Requests cover the full series. Individual seasons may still be missing.</p>}
+        {!activeRequest&&!movieAvailable&&<p className="muted">{policy==="auto_approve"?"Your requests are automatically approved.":policy==="approval_required"?"An administrator will review your request.":"Requests are not enabled for this account."}</p>}
+        <div className="title-actions">
+          {!movieAvailable&&<button disabled={detailLoading||pending!==undefined||!policy||policy==="disabled"||!!activeRequest} onClick={()=>void request(detail??selected)}>
+            {pending!==undefined?"Requesting…":activeRequest==="approved"?"Approved":activeRequest==="pending"?"Requested":selected.kind==="movie"?"Request movie":"Request series"}
+          </button>}
+        {admin&&<button className="secondary" disabled={detailLoading||pending!==undefined} onClick={()=>{setMonitor(detail??selected);setSelected(undefined)}}>{selected.kind==="movie"?"Monitor movie":"Monitor series"}</button>}</div>
       </div></div>
     </dialog>}
     <Credits/>
@@ -231,7 +247,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
           {item.fulfillment&&<div className="fulfillment-state"><span className={`pill ${["delegated","already_managed","imported"].includes(item.fulfillment.status)?"good":["blocked","needs_review","import_failed"].includes(item.fulfillment.status)?"warn":""}`}>{({available:"Available",monitoring:"Searching",waiting:"Waiting for download",importing:"Importing",imported:"Imported",import_failed:"Import failed",queued:"Queued",submitted:"Submitted",dispatching:item.fulfillment.is_native?"Checking release":"Checking managers",retrying:"Retry scheduled",reconciling:"Reconciling",delegated:"Delegated",already_managed:"Already managed",blocked:"Blocked",needs_review:"Needs review",cancelled:"Cancelled"})[item.fulfillment.status]}</span><small>{item.fulfillment.message}</small>{item.fulfillment.next_search_at&&<small className="muted">Next check {new Date(item.fulfillment.next_search_at).toLocaleString()}</small>}</div>}
           {item.status==="approved"&&!item.fulfillment&&<small className="muted">Awaiting fulfillment</small>}</div></div>
         <div className="request-controls">{admin&&<button className="secondary" onClick={()=>onManagePermissions(item.requestedBy)}>Set permission</button>}<span className={`pill ${item.status==="approved"?"good":item.status==="pending"?"warn":""}`}>{item.status}</span>
-        {admin&&item.status==="approved"&&!item.fulfillment&&item.media.kind==="series"&&enabledRoutes&&!enabledRoutes.includes("series")&&<button onClick={()=>setMonitor(item.media)}>Monitor episodes</button>}
+        {admin&&item.status==="approved"&&!item.fulfillment&&item.media.kind==="series"&&enabledRoutes&&!enabledRoutes.includes("series")&&<button onClick={()=>setMonitor(item.media)}>Monitor series</button>}
         {admin&&item.fulfillment?.status==="monitoring"&&<button className="secondary" disabled={pending!==undefined} onClick={()=>void changeSearch(item,false)}>Stop search</button>}
         {admin&&item.status==="approved"&&item.fulfillment?.can_import&&<MovieImport item={item} onQueued={()=>setRevision(v=>v+1)}/>}
         {admin&&item.status==="approved"&&item.media.kind==="movie"&&item.media.year&&enabledRoutes&&!enabledRoutes.includes("movie")&&(!item.fulfillment||(item.fulfillment.is_native&&item.fulfillment.status==="blocked"))&&<>

@@ -8,6 +8,21 @@ import (
 )
 
 func (s *Service) registerMonitors(register func(string, bool, func(http.ResponseWriter, *http.Request, actor))) {
+	register("GET /v1/collections/{id}", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		id, _ := strconv.Atoi(r.PathValue("id"))
+		data, err := s.collection(r.Context(), id)
+		response(w, data, err)
+	})
+	register("POST /v1/collections/{id}/requests", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		id, _ := strconv.Atoi(r.PathValue("id"))
+		var in contract.CollectionSelection
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		data, err := s.requestCollection(r.Context(), a, id, in)
+		response(w, data, err)
+	})
 	register("GET /v1/series/{id}/seasons/{season}", false, func(w http.ResponseWriter, r *http.Request, a actor) {
 		id, _ := strconv.Atoi(r.PathValue("id"))
 		number, _ := strconv.Atoi(r.PathValue("season"))

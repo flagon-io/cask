@@ -33,10 +33,18 @@ try {
   await libraryDialog.getByRole("heading",{name:"Fixture Movie",exact:true}).waitFor();
   await libraryDialog.getByRole("button",{name:"Close details",exact:true}).click();
   await libraryDialog.waitFor({state:"detached"});
-  await page.getByRole("button",{name:"Fixture Already Available",exact:true}).first().click();
+  const playerFilter=page.getByLabel("Filter by player");
+  await playerFilter.selectOption({label:"Plex fixture"});
+  await page.getByText("1 matching",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Fixture Already Available",exact:true}).click();
   await libraryDialog.locator('a[target="_blank"][rel~="noreferrer"][href="https://app.plex.tv/desktop#!/server/cinema/details?key=%2Flibrary%2Fmetadata%2F42"]').getByText("Watch on Plex").waitFor();
   await libraryDialog.getByRole("button",{name:"Close details",exact:true}).click();
   await libraryDialog.waitFor({state:"detached"});
+  await playerFilter.selectOption({label:"Jellyfin fixture"});
+  await page.getByRole("link",{name:"Watch on Jellyfin"}).waitFor();
+  await playerFilter.selectOption({label:"Emby fixture"});
+  await page.getByRole("link",{name:"Watch on Emby"}).waitFor();
+  await playerFilter.selectOption({label:"All sources"});
   await page.getByRole("button",{name:"Settings",exact:true}).click();
   await page.getByRole("heading",{name:"Settings",exact:true}).waitFor();
   await page.getByRole("button",{name:/^Setup Metadata/}).click();
@@ -201,6 +209,15 @@ try {
   await page.getByRole("heading", { name: "Library", exact: true }).waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   if (process.env.CASK_BROWSER_SCREENSHOT) await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-mobile.png",fullPage:true});
+  // A new login must get a fresh credential even inside the reuse window.
+  await page.setViewportSize({width:1440,height:900});
+  await page.getByRole("button",{name:"Sign out",exact:true}).click();
+  await page.getByLabel("Email", {exact:true}).fill(email);
+  await page.getByLabel("Password", {exact:true}).fill(password);
+  const freshToken=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/auth/token"&&r.status()===200);
+  await page.getByRole("button",{name:"Sign in",exact:true}).click();
+  await freshToken;
+  await nav.getByRole("button",{name:"Library",exact:true}).waitFor();
   assert.equal(errors.length, 0, errors.join("\n"));
   console.log("PASS: browser login, inventory, integrations, automation, approval/delegation, notifications and mobile layout");
 } finally {

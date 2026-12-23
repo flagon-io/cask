@@ -16,6 +16,11 @@ const maxFollows = 250
 // Remember the announced numbers separately from active jobs. Removing a
 // monitor is deliberate and a later metadata refresh must not recreate it.
 type seasonFollow struct {
+	// Progress protects background writes without invalidating a viewer's stop action.
+	Progress uint64                `json:"progress,omitempty"`
+	All      bool                  `json:"all,omitempty"`
+	Pending  []int                 `json:"pending,omitempty"`
+	Seen     map[int][]int         `json:"seen,omitempty"`
 	ID       string                `json:"id"`
 	Revision int                   `json:"revision"`
 	Series   contract.Media        `json:"series"`
@@ -34,7 +39,7 @@ func validFollows(st state) bool {
 	for _, f := range st.Following {
 		m := f.Series
 		k := [2]int{m.TMDBID, m.SeasonNumber}
-		if !ident.ValidV7(f.ID) || ids[f.ID] || seasons[k] || f.Revision < 1 || f.Next.IsZero() || !validRule(&f.Rule) || m.Kind != "series" || m.TMDBID < 1 || m.TMDBID > 2147483647 || m.SeasonNumber < 1 || m.SeasonNumber > 999 || m.EpisodeNumber != 0 || !movieYear.MatchString(m.Year) || m.Title == "" || len(f.Known) == 0 || len(f.Known) > 2000 {
+		if !ident.ValidV7(f.ID) || ids[f.ID] || seasons[k] || f.Revision < 1 || f.Next.IsZero() || !validRule(&f.Rule) || m.Kind != "series" || m.TMDBID < 1 || m.TMDBID > 2147483647 || !f.validScope() || m.EpisodeNumber != 0 || !(f.All && m.Year == "") && !movieYear.MatchString(m.Year) || m.Title == "" {
 			return false
 		}
 		ids[f.ID], seasons[k] = true, true
@@ -55,6 +60,9 @@ func seasonCheck(now time.Time) time.Time {
 
 func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 	for _, f := range st.Following {
+		if sameTitle(f.Series, m) && f.All != in.FollowSeries {
+			return failure(409, "Stop the existing subscription in Wanted before changing its scope. Active monitors will stay in place.")
+		}
 		if sameTitle(f.Series, m) && f.Series.SeasonNumber == m.SeasonNumber {
 			if f.Rule != in.Rule {
 				return failure(409, "Already following with different settings. Stop following in Wanted before changing the rule.")
@@ -63,7 +71,7 @@ func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 		}
 	}
 	if len(st.Following) >= maxFollows {
-		return failure(409, "Already following 250 seasons")
+		return failure(409, "Already following 250 seasons or series")
 	}
 	id, err := ident.NewV7()
 	if err != nil {
@@ -71,16 +79,29 @@ func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 	}
 	m.EpisodeNumber = 0
 	m.ReleaseDate = ""
-	st.Following = append(slices.Clone(st.Following), seasonFollow{ID: id, Revision: 1, Series: m, Rule: in.Rule, Known: slices.Clone(in.Episodes), Next: seasonCheck(time.Now())})
+	f := seasonFollow{ID: id, Revision: 1, Series: m, Rule: in.Rule, Known: slices.Clone(in.Episodes), Next: seasonCheck(time.Now())}
+	if in.FollowSeries {
+		f.All = true
+		if m.Year != "" {
+			f.Pending = slices.Clone(m.SeasonNumbers)
+		} else {
+			f.Problem = "Waiting for a confirmed premiere year."
+		}
+		f.Series.SeasonNumbers = nil
+		if len(f.Pending) > 0 {
+			f.Next = time.Now().UTC()
+		}
+	}
+	st.Following = append(slices.Clone(st.Following), f)
 	return nil
 }
 func (s *Service) stopFollowingLocked(id string, revision int) (contract.MonitorResult, error) {
 	i := slices.IndexFunc(s.state.Following, func(f seasonFollow) bool { return f.ID == id })
 	if i < 0 {
-		return contract.MonitorResult{}, failure(404, "Season subscription not found")
+		return contract.MonitorResult{}, failure(404, "Subscription not found")
 	}
 	if s.state.Following[i].Revision != revision {
-		return contract.MonitorResult{}, failure(412, "Season changed. Refresh before continuing.")
+		return contract.MonitorResult{}, failure(412, "Subscription changed. Refresh before continuing.")
 	}
 	next := s.state
 	next.Following = slices.Delete(slices.Clone(next.Following), i, i+1)
@@ -100,6 +121,9 @@ func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
 	s.mu.Unlock()
 	if f.ID == "" {
 		return nil
+	}
+	if f.All {
+		return s.refreshSeries(ctx, now, f)
 	}
 	season, err := s.season(ctx, f.Series.TMDBID, f.Series.SeasonNumber)
 	if ctx.Err() != nil {

@@ -176,6 +176,9 @@ if(restarting) {
       await request("/api/v1/requests/policy",{method:"PUT",token:memberToken,body:{memberDefault:"auto_approve",adminAutoApprove:true,grants:[]},expected:403});
       const privateDetail=await request("/api/v1/discovery/media/movie/1002",{token:memberToken,extraHeaders:{"X-Cask-Catalog-Access":"true","X-Cask-Admin":"true"}});
       assert.equal(privateDetail.availability,undefined);
+      assert.equal(privateDetail.players,undefined);
+      const hidden=await request("/api/v1/discovery/collections/77",{token:memberToken});
+      assert.ok(hidden.items.every(v=>!v.media.players&&!v.media.availability));
       const own=await request("/api/v1/requests",{method:"POST",token:memberToken,body:{kind:"series",tmdbId:2000}});
       await request("/api/v1/requests/"+own.id,{method:"PATCH",token:memberToken,body:{status:"approved"},expected:403});
       assert.equal((await request("/api/v1/requests/"+own.id,{method:"PATCH",token:memberToken,body:{status:"cancelled"}})).status,"cancelled");

@@ -70,6 +70,15 @@ func (s *Service) refresh(cfg Config, generation uint64) {
 	defer cancel()
 	fresh := s.scan(ctx, cfg)
 	s.attachPlayers(ctx, cfg, fresh.items)
+	available := map[string]bool{}
+	for _, v := range fresh.items {
+		for _, link := range v.Players {
+			available[link.SourceID] = true
+		}
+	}
+	for i, src := range fresh.sources {
+		fresh.sources[i].HasPlayer = available[src.ID]
+	}
 	s.mu.Lock()
 	if s.generation == generation {
 		s.cache = fresh
@@ -94,6 +103,10 @@ func (s *Service) Page(ctx context.Context, filter contract.Filter) (contract.In
 	items := make([]contract.Item, 0, filter.Limit)
 	total := 0
 	for _, item := range data.items {
+		// Use the server's own row to avoid duplicates from managers and local scans.
+		if filter.Player != "" && (item.SourceID != filter.Player || len(item.Players) == 0 || item.Players[0].SourceID != filter.Player) {
+			continue
+		}
 		if filter.Kind != "" && item.Kind != filter.Kind {
 			continue
 		}
@@ -133,11 +146,11 @@ func (s *Service) Handler(token string) http.Handler {
 			}
 		}
 		kind := q.Get("kind")
-		if len(q.Get("query")) > 200 || (kind != "" && kind != "movie" && kind != "series") {
+		if q.Get("player") != "" && !validID.MatchString(q.Get("player")) || len(q.Get("query")) > 200 || (kind != "" && kind != "movie" && kind != "series") {
 			http.Error(w, "invalid filter", 400)
 			return
 		}
-		page, err := s.Page(r.Context(), contract.Filter{Query: q.Get("query"), Kind: kind, Offset: offset, Limit: limit})
+		page, err := s.Page(r.Context(), contract.Filter{Player: q.Get("player"), Query: q.Get("query"), Kind: kind, Offset: offset, Limit: limit})
 		if err != nil {
 			http.Error(w, "inventory unavailable", 503)
 			return

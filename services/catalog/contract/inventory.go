@@ -27,12 +27,13 @@ type Item struct {
 }
 
 type Source struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Kind    string `json:"kind" enum:"radarr,sonarr,plex,jellyfin,emby,local"`
-	Status  string `json:"status" enum:"connected,unavailable"`
-	Records int    `json:"records"`
-	Message string `json:"message,omitempty"`
+	HasPlayer bool   `json:"has_player,omitempty"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Kind      string `json:"kind" enum:"radarr,sonarr,plex,jellyfin,emby,local"`
+	Status    string `json:"status" enum:"connected,unavailable"`
+	Records   int    `json:"records"`
+	Message   string `json:"message,omitempty"`
 }
 
 type Inventory struct {
@@ -45,6 +46,7 @@ type Inventory struct {
 }
 
 type Filter struct {
+	Player string
 	Query  string
 	Kind   string
 	Offset int
