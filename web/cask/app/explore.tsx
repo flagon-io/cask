@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, type CSSProperties } from "react";
 import {
   Film,
   Tv,
@@ -89,22 +89,23 @@ function dateLabel(m: Media) {
   });
 }
 export function Poster({ media }: { media: Media }) {
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState("");
   return (
     <div className="poster">
-      {media.kind === "movie" ? (
-        <Film size={32} aria-hidden />
-      ) : (
-        <Tv size={32} aria-hidden />
-      )}
-      {media.posterUrl && !failed && (
+      {media.posterUrl && failed !== media.posterUrl ? (
         <img
           src={media.posterUrl}
           alt=""
           loading="lazy"
           referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
+          onError={() => setFailed(media.posterUrl!)}
         />
+      ) : (
+        <span className="print-cover" aria-hidden="true"
+          style={{"--tone": (media.tmdbId * 137) % 360, "--shift": (media.tmdbId % 4) * 18 + "%"} as CSSProperties}>
+          {media.kind === "movie" ? <Film/> : <Tv/>}
+          <span data-title={media.title}/>
+        </span>
       )}
     </div>
   );
