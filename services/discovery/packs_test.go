@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -21,6 +22,7 @@ func TestPackReusesTransferAfterRestart(t *testing.T) {
 	rule.CopyToLibrary = true
 	cid, _ := ident.NewV7()
 	var submits, searches atomic.Int32
+	var late atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		send := json.NewEncoder(w).Encode
 		switch r.URL.Path {
@@ -35,10 +37,14 @@ func TestPackReusesTransferAfterRestart(t *testing.T) {
 			json.NewDecoder(r.Body).Decode(&q)
 			m := q.Items[0]
 			state := "no_match"
-			if m.Episode == 1 {
+			if m.Episode == 1 || late.Load() {
 				state = "on_server"
 			}
 			send(catalog.AvailabilityResult{Items: []catalog.AvailabilityMatch{{MediaIdentity: m, State: state}}})
+		case "/v1/movie/completion":
+			var lookup acquisition.TransferLookup
+			json.NewDecoder(r.Body).Decode(&lookup)
+			send(acquisition.TransferFile{Status: "ready", Directory: "/downloads", Path: fmt.Sprintf("Show.S01E%02d.mkv", lookup.Episode), Size: 10})
 		case "/v1/movie/preview", "/v1/movie/submit":
 			var in acquisition.MovieDispatch
 			if json.NewDecoder(r.Body).Decode(&in) != nil || !in.Search.SeasonPack || in.Search.Episode == 1 {
@@ -106,5 +112,17 @@ func TestPackReusesTransferAfterRestart(t *testing.T) {
 	}
 	if searches.Load() != 1 || submits.Load() != 1 {
 		t.Fatal("duplicate pack")
+	}
+	late.Store(true)
+	for i := 0; i < 2; i++ {
+		if ok, err := s.importOne(ctx); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		s = open()
+	}
+	for _, j := range s.state.Jobs {
+		if j.Display.Status != "available" {
+			t.Fatal(j.Display)
+		}
 	}
 }

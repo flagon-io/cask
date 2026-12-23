@@ -364,6 +364,9 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 		return contract.MonitorResult{Count: 1}, s.commit(next)
 	case in.Action == "pause" && (status == "monitoring" || status == "queued"):
 		updateJob(&j, "cancelled", "Monitoring paused")
+	case in.Action == "retry" && status == "available" && j.PackGroup != "" && j.Selection != nil:
+		j.NextAttempt = time.Time{}
+		updateJob(&j, "waiting", "Checking the original season pack")
 	case in.Action == "resume" && status == "cancelled", in.Action == "retry" && (status == "blocked" || status == "available"):
 		j.Searches = 0
 		j.SearchFailures = 0

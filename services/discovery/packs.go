@@ -30,6 +30,11 @@ func (s *Service) reusePack(r contract.Request, j fulfillmentJob, now time.Time)
 			if peer.Searches > j.Searches && peer.NextAttempt.After(now) {
 				retry = peer.NextAttempt
 			}
+		case "available":
+			if peer.Selection == nil {
+				continue
+			}
+			fallthrough
 		case "submitted", "waiting", "importing", "imported", "import_failed":
 			if peer.Hash == "" || peer.Selection == nil || peer.ClientBinding != j.Rule.ClientBinding {
 				uncertain = true
