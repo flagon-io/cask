@@ -1,5 +1,6 @@
 "use client";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { EditorSheet } from "@/components/ui/editor-sheet";
+import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -110,7 +111,7 @@ export default function Notifications(){
   return <main className="library">
     <div className="heading-row"><div><h1>Notifications</h1><p className="muted">Send request updates to your Discord channels.</p></div><Button onClick={()=>open()} disabled={busy||!data||destinations.length>=8}>Add destination</Button></div>
     {loadError&&<p className="notice error" role="alert">{loadError}</p>}
-    {error&&<p className="notice error" role="alert">{error}</p>}
+    {!editor&&error&&<p className="notice error" role="alert">{error}</p>}
     {notice&&<p className="notice success" role="status">{notice}</p>}
     {loading&&!data&&<Rows label="Loading notifications"/>}
     {data&&<div className="metrics">
@@ -118,18 +119,22 @@ export default function Notifications(){
       <div className="surface metric"><span>Awaiting delivery</span><strong>{data.queued_count}</strong><small>{backlog} request events awaiting handoff</small></div>
       <div className="surface metric"><span>Failed deliveries</span><strong>{data.failed_count}</strong><small>In retained history</small></div>
     </div>}
-    {editor&&<section className="surface editor">
-      <div className="section-title"><h2>{editor.input.revision===0?"Add Discord destination":"Edit destination"}</h2><Button variant="secondary" onClick={()=>setEditor(undefined)} disabled={busy}>Cancel</Button></div>
-      <form onSubmit={e=>{e.preventDefault();void save();}}>
+    {editor&&<EditorSheet
+      kind="notifications"
+      title={editor.input.revision===0?"Add Discord destination":"Edit destination"}
+      onDismiss={()=>{setEditor(undefined);setError("")}}
+      busy={busy}
+      error={error}
+      onSubmit={e=>{e.preventDefault();void save();}}
+      actions={<Button disabled={busy||!editor.input.events.length}>{busy?"Saving…":"Save destination"}</Button>}
+    >
         <Label>Destination name<Input value={editor.input.name} maxLength={100} required onChange={e=>change({name:e.target.value})} placeholder="Family media requests"/></Label>
         <Label>Discord webhook URL<Input value={editor.input.webhook_url??""} onChange={e=>change({webhook_url:e.target.value})} maxLength={512} required={editor.input.revision===0} type="password" autoComplete="off" placeholder={editor.input.revision===0?"https://discord.com/api/webhooks/…":"Leave blank to keep the saved webhook"}/></Label>
         <p className="muted">Create a webhook in Discord's channel settings. Cask sends the media title and event status, never account IDs or emails. The secret URL is never displayed again.</p>
         <fieldset className="event-list"><legend>Request events</legend>{events.map(([id,label])=><Label key={id} className="check-label"><input type="checkbox" checked={editor.input.events.includes(id)} onChange={e=>change({events:e.target.checked?[...editor.input.events,id]:editor.input.events.filter(v=>v!==id)})}/>{label}</Label>)}</fieldset>
         <Label className="check-label"><input type="checkbox" checked={editor.input.is_enabled} onChange={e=>change({is_enabled:e.target.checked})}/> Enable destination</Label>
         <p className="muted">Changes cancel queued deliveries for this destination; only future matching events will be sent.</p>
-        <Button disabled={busy||!editor.input.events.length}>{busy?"Saving…":"Save destination"}</Button>
-      </form>
-    </section>}
+    </EditorSheet>}
     {data&&<section className="source-section">
       <div className="section-title"><h2>Destinations</h2></div>
       {!destinations.length?<div className="surface access"><h3>No destinations configured</h3><p className="muted">Connect Discord to receive notifications when someone requests or approves media.</p><Button onClick={()=>open()}>Connect Discord</Button></div>:<div className="connection-grid">{destinations.map(d=><article className="surface source connection-card" key={d.id}>
@@ -139,7 +144,7 @@ export default function Notifications(){
       </article>)}</div>}
     </section>}
     {data&&<section className="surface table-section">
-      <div className="table-toolbar"><div className="section-title"><h2>Delivery history</h2><Button variant="secondary" onClick={reload}>Refresh</Button></div><Label className="status-filter">Status<NativeSelect value={filter} onChange={e=>setFilter(e.target.value as Delivery["status"]|"")}><NativeSelectOption value="">All</NativeSelectOption><NativeSelectOption value="queued">Queued</NativeSelectOption><NativeSelectOption value="delivered">Delivered</NativeSelectOption><NativeSelectOption value="failed">Failed</NativeSelectOption><NativeSelectOption value="cancelled">Cancelled</NativeSelectOption></NativeSelect></Label></div>
+      <div className="table-toolbar"><div className="section-title"><h2>Delivery history</h2><Button variant="secondary" onClick={reload}>Refresh</Button></div><Label className="status-filter">Status<SelectField value={filter} onValueChange={next=>setFilter(next as Delivery["status"]|"")}><SelectItem value="">All</SelectItem><SelectItem value="queued">Queued</SelectItem><SelectItem value="delivered">Delivered</SelectItem><SelectItem value="failed">Failed</SelectItem><SelectItem value="cancelled">Cancelled</SelectItem></SelectField></Label></div>
       {deliveries.length?<div className="request-list">{deliveries.map(d=><article className="request-row" key={d.id}><div className="delivery-details"><h3>{d.title}</h3><small>{d.destination_name} · {eventLabel(d.event_type)} · {new Date(d.created_at).toLocaleString()}</small>{d.error&&<p className="notice error">{d.error}</p>}{d.status==="queued"&&d.next_attempt_at&&<small>Next attempt: {new Date(d.next_attempt_at).toLocaleString()}</small>}</div><div className="request-controls"><small>{d.attempts} {d.attempts===1?"attempt":"attempts"}</small><Badge className={`${d.status==="delivered"?"good":d.status==="failed"||d.status==="queued"?"warn":""}`}>{d.status}</Badge>{d.can_retry&&<Button variant="secondary" disabled={busy} onClick={()=>void retry(d)}>Retry delivery</Button>}</div></article>)}</div>:<div className="empty"><strong>No {filter||""} deliveries yet</strong><p className="muted">Send a test or submit a media request.</p></div>}
     </section>}
     <p className="footnote">History shows the latest 250 deliveries; transient errors retry automatically. Discord delivery is at least once, so a timeout may produce a duplicate.</p>

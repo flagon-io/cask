@@ -1,8 +1,8 @@
 "use client";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+  SelectField,
+  SelectItem,
+} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 
 import {
@@ -250,13 +250,13 @@ function LocalTitle({
   return (
     <div className="local-play">
       {tracks.length > 1 && (
-        <NativeSelect
+        <SelectField
           aria-label={t.episode ? "Episode to play" : "Version to play"}
           value={index}
-          onChange={(e) => select(Number(e.target.value))}
+          onValueChange={(next) => select(Number(next))}
         >
           {tracks.map((v, i) => (
-            <NativeSelectOption key={v.id} value={i}>
+            <SelectItem key={v.id} value={i}>
               {code(v)} · {v.container.toUpperCase()} ·{" "}
               {Math.max(1, Math.round(v.bytes / 1048576))} MB
               {v.progress?.completed
@@ -264,9 +264,9 @@ function LocalTitle({
                 : v.progress?.seconds
                   ? " · " + time(v.progress.seconds)
                   : ""}
-            </NativeSelectOption>
+            </SelectItem>
           ))}
-        </NativeSelect>
+        </SelectField>
       )}
       {format?.id !== t.id ? (
         <div

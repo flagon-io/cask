@@ -2,57 +2,28 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes, randomUUIDv7 } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { APIError } from "better-auth/api";
-import { SaxesParser } from "saxes";
+import { readPlexXML } from "./plex-xml";
 
 export type PlexPerson = { id: string; name: string };
 
 // Plex's shared-user endpoint, also used by Seerr, identifies a share by
 // numeric Plex ID. An email or display name never authorizes a sign-in.
 export async function sharedPeople(token: string, clientID: string) {
-  const res = await fetch("https://plex.tv/api/users", {
-    headers: {
-      "X-Plex-Product": "Cask",
-      "X-Plex-Client-Identifier": clientID,
-      "X-Plex-Token": token,
-      Accept: "application/xml",
-    },
-    cache: "no-store",
-    redirect: "error",
-    signal: AbortSignal.timeout(9000),
-  });
-  if (!res.ok || !res.body) throw Error();
   const people = new Map<string, PlexPerson>();
-  const parser = new SaxesParser({ xmlns: false });
-  parser.on("doctype", () => {
-    throw Error();
+  await readPlexXML("users", token, clientID, (parser) => {
+    parser.on("opentag", ({ name, attributes: a }) => {
+      if (
+        name !== "User" ||
+        !/^[1-9]\d{0,15}$/.test(a.id) ||
+        a.restricted === "1" ||
+        a.restricted === "true"
+      )
+        return;
+      const display = (a.username || a.title || "").trim();
+      if (display && people.size < 1000)
+        people.set(a.id, { id: a.id, name: display.slice(0, 128) });
+    });
   });
-  parser.on("opentag", ({ name, attributes: a }) => {
-    if (
-      name !== "User" ||
-      !/^[1-9]\d{0,15}$/.test(a.id) ||
-      a.restricted === "1" ||
-      a.restricted === "true"
-    )
-      return;
-    const display = (a.username || a.title || "").trim();
-    if (display && people.size < 1000)
-      people.set(a.id, { id: a.id, name: display.slice(0, 128) });
-  });
-  let total = 0;
-  const reader = res.body.getReader(),
-    decoder = new TextDecoder();
-  try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      total += value.length;
-      if (total > 2 * 1024 * 1024) throw Error();
-      parser.write(decoder.decode(value, { stream: true }));
-    }
-    parser.write(decoder.decode()).close();
-  } finally {
-    await reader.cancel().catch(() => {});
-  }
   return [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 

@@ -1,4 +1,5 @@
 "use client";
+import { Panel } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Rows } from "./skeletons";
@@ -109,13 +110,13 @@ export function CollectionPicker({
     (v) => chosen.includes(v.media.tmdbId) && !released(v),
   ).length;
   return (
-    <dialog
+    <Panel
       className="title-dialog collection"
       ref={ref}
       aria-labelledby="collection-title"
       onCancel={(e) => {
         e.preventDefault();
-        if (!busy) back();
+        if (!busy) close();
       }}
     >
       <header>
@@ -242,6 +243,6 @@ export function CollectionPicker({
           </div>
         )}
       </footer>
-    </dialog>
+    </Panel>
   );
 }

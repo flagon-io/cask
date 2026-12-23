@@ -1,5 +1,7 @@
 "use client";
-import { NativeSelect, NativeSelectOption, NativeSelectOptGroup } from "@/components/ui/native-select";
+import { Diamond, Triangle } from "lucide-react";
+import { EditorSheet } from "@/components/ui/editor-sheet";
+import { SelectField, SelectItem, SelectGroup } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -102,15 +104,31 @@ export default function Connections({ onChanged, embedded=false }: { onChanged: 
   return (
     <Root className={embedded?"setup-module":"library"}>
       <div className="heading-row">
-        <div><h1>{embedded?"Library":"Media connections"}</h1><p className="muted">{embedded?"Cask reads your Movies and TV folders under /library. Connect a playback server here or continue with your local library.":"Add a playback server or opt into an existing media manager."}</p></div>
+        <div><h1>{embedded?"Library":"Media connections"}</h1><p className="muted">{embedded?"Cask reads your Movies and TV folders under /library. Connect a playback server here or continue with your local library.":"Connect the servers you use for playback. Local files work without one."}</p></div>
         <Button onClick={() => openEditor()} disabled={busy || connections.length >= 8}>Add connection</Button>
       </div>
-      {!formOpen&&connections.length<8&&<div className="server-choices"><PlexButton purpose="servers" onDone={refresh}/><Button variant="secondary" onClick={()=>openEditor(undefined,"jellyfin")}>Connect Jellyfin</Button><Button variant="secondary" onClick={()=>openEditor(undefined,"emby")}>Connect Emby</Button><small>Connect any combination of servers or use only your local files.</small></div>}
-      {formOpen && <section className="surface editor">
-        <div className="section-title"><h2>{editing ? "Edit connection" : "Add connection"}</h2><Button variant="secondary" onClick={closeEditor} disabled={busy}>Cancel</Button></div>
-        <form onSubmit={submit}>
+      {connections.length < 8 && (
+        <div className="server-choices" role="group" aria-label="Connect a playback server">
+          <PlexButton purpose="servers" onDone={refresh} onManual={() => openEditor(undefined, "plex")} />
+          <Button variant="secondary" aria-label="Connect Jellyfin" onClick={() => openEditor(undefined, "jellyfin")}>
+            <Triangle aria-hidden size={16} color="#a39bff" strokeWidth={3} /> Jellyfin
+          </Button>
+          <Button variant="secondary" aria-label="Connect Emby" onClick={() => openEditor(undefined, "emby")}>
+            <Diamond aria-hidden size={16} color="#9dc976" strokeWidth={3} /> Emby
+          </Button>
+        </div>
+      )}
+      {formOpen && <EditorSheet
+        kind="server"
+        title={editing ? "Edit connection" : "Add connection"}
+        onDismiss={closeEditor}
+        busy={busy}
+        error={error}
+        onSubmit={submit}
+        actions={<><Button type="button" variant="secondary" disabled={busy || !form.apiKey || !form.name.trim() || !form.url.trim()} onClick={() => void test()}>{busy ? "Working…" : "Test connection"}</Button><Button disabled={busy}>{editing ? "Save changes" : "Save connection"}</Button></>}
+      >
           <div className="form-grid">
-            <Label>Service<NativeSelect aria-label="Service" value={form.kind} onChange={e => change("kind", e.target.value as ConnectionInput["kind"])}><NativeSelectOptGroup label="Media servers"><NativeSelectOption value="plex">Plex</NativeSelectOption><NativeSelectOption value="jellyfin">Jellyfin</NativeSelectOption><NativeSelectOption value="emby">Emby</NativeSelectOption></NativeSelectOptGroup>{(!embedded||!!editing)&&<NativeSelectOptGroup label="Optional media managers"><NativeSelectOption value="radarr">Radarr</NativeSelectOption><NativeSelectOption value="sonarr">Sonarr</NativeSelectOption></NativeSelectOptGroup>}</NativeSelect></Label>
+            <Label>Service<SelectField aria-label="Service" value={form.kind} onValueChange={next => change("kind", next as ConnectionInput["kind"])}><SelectGroup label="Media servers"><SelectItem value="plex">Plex</SelectItem><SelectItem value="jellyfin">Jellyfin</SelectItem><SelectItem value="emby">Emby</SelectItem></SelectGroup>{(!embedded||!!editing)&&<SelectGroup label="Optional media managers"><SelectItem value="radarr">Radarr</SelectItem><SelectItem value="sonarr">Sonarr</SelectItem></SelectGroup>}</SelectField></Label>
             <Label>Name<Input value={form.name} maxLength={100} onChange={e => change("name", e.target.value)} placeholder={{plex:"Plex",jellyfin:"Jellyfin",emby:"Emby",radarr:"Movies",sonarr:"Series"}[form.kind]} required /></Label>
             <Label className="span-two">Base URL<Input type="url" value={form.url} onChange={e => change("url", e.target.value)} placeholder={`http://192.168.1.10:${{radarr:7878,sonarr:8989,plex:32400,jellyfin:8096,emby:8096}[form.kind]}`} required maxLength={2048} /></Label>
             {(form.kind==="emby"||form.kind==="jellyfin")&&<div className="span-two">
@@ -118,16 +136,13 @@ export default function Connections({ onChanged, embedded=false }: { onChanged: 
               <small className="muted">Use the server address your viewers can open in a browser. Leave blank to hide Watch links. </small>
               <Button className="title-link" type="button" disabled={!form.url} onClick={()=>change("player_url",form.url)}>Use base URL</Button>
             </div>}
-            <Label className="span-two">{form.kind === "plex" ? "Plex token" : "API key"}<Input type="password" autoComplete="off" value={form.apiKey ?? ""} onChange={e => change("apiKey", e.target.value)} required={keyRequired} placeholder={keyRequired ? "Enter API key" : "Leave blank to keep saved key"} maxLength={1024} /></Label>
+            <Label className="span-two">{form.kind === "plex" ? "Plex token" : "API key"}<Input type="password" autoComplete="off" value={form.apiKey ?? ""} onChange={e => change("apiKey", e.target.value)} required={keyRequired} placeholder={keyRequired ? form.kind === "plex" ? "Enter Plex token" : "Enter API key" : "Leave blank to keep saved key"} maxLength={1024} /></Label>
           </div>
-          <p className="muted">Use an address reachable from the Cask container. {form.kind === "plex" ? "For automatic setup, cancel and choose Connect Plex. Manual connections require a Plex token." : form.kind === "jellyfin" ? "Create an API key in the Jellyfin dashboard." : form.kind==="emby"?"Use an Emby server API key. Cask adds /emby to the server address if needed." : "Find the API key in your source’s settings."} Credentials are stored locally and never shown again.</p>
-          {error && <p className="error notice" role="alert">{error}</p>}
+          <p className="muted">Use an address reachable from the Cask container. {form.kind === "plex" ? "For automatic setup, cancel and choose Plex. Manual connections require a Plex token." : form.kind === "jellyfin" ? "Create an API key in the Jellyfin dashboard." : form.kind==="emby"?"Use an Emby server API key. Cask adds /emby to the server address if needed." : "Find the API key in your source’s settings."} Credentials are stored locally and never shown again.</p>
           {result && <p className={`notice ${result.connected ? "success" : "error"}`} role="status">{result.connected ? `Connected successfully · ${result.records} records` : result.message ?? "Connection unsuccessful"}</p>}
-          <div className="actions"><Button type="button" variant="secondary" disabled={busy || !form.apiKey || !form.name.trim() || !form.url.trim()} onClick={() => void test()}>{busy ? "Working…" : "Test connection"}</Button><Button disabled={busy}>{editing ? "Save changes" : "Save connection"}</Button></div>
-        </form>
-      </section>}
+      </EditorSheet>}
       {listError && <section className="surface access" role="alert"><p className="error">{listError}</p><Button variant="secondary" onClick={() => setRevision(v => v + 1)}>Retry</Button></section>}
-      {loading ? <Cards label="Loading connections"/> : !listError && connections.length === 0 ? <section className="surface access"><h2>{embedded?"Local library":"No connections yet"}</h2><p className="muted">{embedded?"Use a folder per movie or show. Add {tmdb-123} after the year to match a title in Discover.":"Playback servers and existing media managers are optional."}</p></section> : (
+      {loading ? <Cards label="Loading connections"/> : !listError && connections.length === 0 ? embedded && <section className="surface access"><h2>Local library</h2><p className="muted">Use a folder per movie or show. Add {"{tmdb-123}"} after the year to match a title in Discover.</p></section> : (
         <div className="connection-grid">
           {connections.map(connection => <article className="surface source connection-card" key={connection.id}>
             <div className="source-heading"><div className="source-icon" aria-hidden="true">{connection.kind[0].toUpperCase()}</div><div><h3>{connection.name}</h3><small>{{radarr:"Radarr · Movies",sonarr:"Sonarr · Series",plex:"Plex · Media server",jellyfin:"Jellyfin · Media server",emby:"Emby · Media server"}[connection.kind]}</small></div></div>

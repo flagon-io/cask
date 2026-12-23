@@ -1,5 +1,6 @@
 "use client";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Panel } from "@/components/ui/panel";
+import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 
@@ -70,21 +71,22 @@ export function ReleasePicker({item, close}: {item: Request; close: (refresh: bo
     }
   }
 
-  return <dialog className="title-dialog release-picker" ref={dialog} aria-labelledby="picker-heading"
+  return <Panel className="title-dialog release-picker" ref={dialog} aria-labelledby="picker-heading"
     onCancel={event => {event.preventDefault(); if (!busy) close(true);}}>
     <div className="dialog-top">
       <div><small className="muted">Select a release</small>
         <h2 id="picker-heading">{item.media.title} <span className="muted">{item.media.year}</span></h2>
       </div>
-      <Button variant="secondary" aria-label="Close" disabled={busy} onClick={() => close(true)}><X size={16}/></Button>
+      <Button className="icon-button" aria-label="Close" disabled={busy} onClick={() => close(true)}><X size={16}/></Button>
     </div>
+    <div className="panel-body">
     <div className="form-grid">
-      <Label>Resolution<NativeSelect disabled={busy} value={quality} onChange={e => setQuality(e.target.value as Quality)}>
-        {["720p","1080p","2160p"].map(q => <NativeSelectOption key={q}>{q}</NativeSelectOption>)}
-      </NativeSelect></Label>
-      <Label>Download client<NativeSelect disabled={busy || !client} value={destination} onChange={e => {setRelease("");setDestination(e.target.value)}}>
-        {options?.clients.map(c => <NativeSelectOption key={c.id} value={c.id}>{c.name}</NativeSelectOption>)}
-      </NativeSelect></Label>
+      <Label>Resolution<SelectField disabled={busy} value={quality} onValueChange={next => setQuality(next as Quality)}>
+        {["720p","1080p","2160p"].map(q => <SelectItem key={q} value={q}>{q}</SelectItem>)}
+      </SelectField></Label>
+      <Label>Download client<SelectField disabled={busy || !client} value={destination} onValueChange={next => {setRelease("");setDestination(next)}}>
+        {options?.clients.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+      </SelectField></Label>
     </div>
     {error && <p role="alert" className="notice error">{error}</p>}
     {!options && !error && <p role="status" className="muted">Searching for {quality} releases…</p>}
@@ -100,9 +102,10 @@ export function ReleasePicker({item, close}: {item: Request; close: (refresh: bo
       </fieldset> : options.sources > options.unavailable && <p>No {quality} releases matched this title and client. Try another client or resolution.</p>}
       {client && results.length > 0 && <small className="muted">{nzb?"SABnzbd handles repair and unpacking.":"Uses DHT for peer discovery."} Cancelling the request later leaves the transfer running.</small>}
     </>}
-    <div className="actions">
+    </div>
+    <div className="actions panel-foot">
       <Button variant="secondary" disabled={busy || (!options && !error)} onClick={() => setAttempt(v => v + 1)}>Search again</Button>
       <Button disabled={!release || !client || busy} onClick={submit}><ArrowDownToLine size={16}/>{busy ? "Queuing…" : "Queue download"}</Button>
     </div>
-  </dialog>;
+  </Panel>;
 }

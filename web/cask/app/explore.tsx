@@ -1,8 +1,8 @@
 "use client";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+  SelectField,
+  SelectItem,
+} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -599,21 +599,21 @@ export function Explore({
             </Button>
           ))}
         </div>
-        <NativeSelect
+        <SelectField
           aria-label="Release status"
           value={release}
-          onChange={(e) => {
-            setRelease(e.target.value as Release);
+          onValueChange={(next) => {
+            setRelease(next as Release);
             setPage(1);
             expand(false);
           }}
         >
           {Object.entries(releaseNames).map(([k, v]) => (
-            <NativeSelectOption key={k} value={k}>
+            <SelectItem key={k} value={k}>
               {v}
-            </NativeSelectOption>
+            </SelectItem>
           ))}
-        </NativeSelect>
+        </SelectField>
         <Button
           variant="secondary"
           className="filter-trigger"
@@ -624,21 +624,21 @@ export function Explore({
           Filters{count ? " (" + count + ")" : ""}
         </Button>
         {!searching && (
-          <NativeSelect
+          <SelectField
             aria-label="Sort by"
             value={sort}
-            onChange={(e) => {
-              setSort(e.target.value as Sort);
+            onValueChange={(next) => {
+              setSort(next as Sort);
               setPage(1);
               expand(false);
             }}
           >
             {Object.entries(sortNames).map(([k, v]) => (
-              <NativeSelectOption key={k} value={k}>
+              <SelectItem key={k} value={k}>
                 {v}
-              </NativeSelectOption>
+              </SelectItem>
             ))}
-          </NativeSelect>
+          </SelectField>
         )}
         {!home &&
         (count ||
@@ -657,70 +657,70 @@ export function Explore({
         <div className="filter-panel surface">
           <Label>
             Genre
-            <NativeSelect
+            <SelectField
               value={genre}
-              onChange={(e) => {
-                setGenre(+e.target.value);
+              onValueChange={(next) => {
+                setGenre(+next);
                 setPage(1);
               }}
             >
-              <NativeSelectOption value={0}>All genres</NativeSelectOption>
+              <SelectItem value={0}>All genres</SelectItem>
               {choices.map(([k, v]) => (
-                <NativeSelectOption value={k} key={k}>
+                <SelectItem value={k} key={k}>
                   {v}
-                </NativeSelectOption>
+                </SelectItem>
               ))}
-            </NativeSelect>
+            </SelectField>
           </Label>
           <Label>
             Premiere year
-            <NativeSelect
+            <SelectField
               value={year}
-              onChange={(e) => {
-                setYear(+e.target.value);
+              onValueChange={(next) => {
+                setYear(+next);
                 setPage(1);
               }}
             >
-              <NativeSelectOption value={0}>Any year</NativeSelectOption>
+              <SelectItem value={0}>Any year</SelectItem>
               {Array.from(
                 { length: new Date().getUTCFullYear() - 1869 },
                 (_, i) => new Date().getUTCFullYear() + 5 - i,
               ).map((y) => (
-                <NativeSelectOption key={y}>{y}</NativeSelectOption>
+                <SelectItem key={y} value={y}>{y}</SelectItem>
               ))}
-            </NativeSelect>
+            </SelectField>
           </Label>
           <Label>
             TMDB rating
-            <NativeSelect
+            <SelectField
               value={rating}
-              onChange={(e) => {
-                setRating(+e.target.value);
+              onValueChange={(next) => {
+                setRating(+next);
                 setPage(1);
               }}
             >
-              <NativeSelectOption value={0}>Any rating</NativeSelectOption>
+              <SelectItem value={0}>Any rating</SelectItem>
               {[5, 6, 7, 8, 9].map((r) => (
-                <NativeSelectOption key={r} value={r}>
+                <SelectItem key={r} value={r}>
                   {r}+ / 10
-                </NativeSelectOption>
+                </SelectItem>
               ))}
-            </NativeSelect>
+            </SelectField>
           </Label>
           {!searching && (
             <Label>
               Streaming service
-              <NativeSelect
+              <SelectField
                 value={provider}
-                onChange={(e) => chooseProvider(+e.target.value)}
+                onValueChange={(next) => chooseProvider(+next)}
               >
-                <NativeSelectOption value={0}>Any service</NativeSelectOption>
+                <SelectItem value={0}>Any service</SelectItem>
                 {providers.map((p) => (
-                  <NativeSelectOption key={p.id} value={p.id}>
+                  <SelectItem key={p.id} value={p.id}>
                     {p.name}
-                  </NativeSelectOption>
+                  </SelectItem>
                 ))}
-              </NativeSelect>
+              </SelectField>
             </Label>
           )}
         </div>
@@ -876,7 +876,7 @@ export function Explore({
               </Button>
             ))}
             {providers.length > 10 && (
-              <NativeSelect
+              <SelectField
                 className="more-providers"
                 aria-label="More streaming services"
                 value={
@@ -884,15 +884,15 @@ export function Explore({
                     ? provider
                     : 0
                 }
-                onChange={(e) => chooseProvider(Number(e.target.value))}
+                onValueChange={(next) => chooseProvider(Number(next))}
               >
-                <NativeSelectOption value={0}>More services</NativeSelectOption>
+                <SelectItem value={0}>More services</SelectItem>
                 {providers.slice(10).map((p) => (
-                  <NativeSelectOption key={p.id} value={p.id}>
+                  <SelectItem key={p.id} value={p.id}>
                     {p.name}
-                  </NativeSelectOption>
+                  </SelectItem>
                 ))}
-              </NativeSelect>
+              </SelectField>
             )}
           </div>
           <small className="streaming-credit">

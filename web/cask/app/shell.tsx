@@ -68,8 +68,8 @@ export const settingsItems: {
 }[] = [
   {
     id: "setup",
-    label: "Setup",
-    description: "Metadata and initial configuration",
+    label: "Guided setup",
+    description: "Review metadata, downloads and household access",
     icon: WandSparkles,
   },
   {
@@ -209,7 +209,7 @@ export function Sidebar({
               {nav("settings", "Settings", Settings2)}
               <div className="settings-subnav">
                 {settingsItems
-                  .filter((i) => !["acquisition", "automation"].includes(i.id))
+                  .filter((i) => !["acquisition", "automation", "setup"].includes(i.id))
                   .map(({ id, label, icon }) => nav(id, label, icon))}
               </div>
             </>
@@ -239,10 +239,12 @@ export function Sidebar({
                   </Button>
                 </DialogClose>
               </div>
-              <DialogDescription>{email}</DialogDescription>
-              <Separator />
-              <SignInMethods />
-              {installAction}
+              <div className="panel-body">
+                <DialogDescription>{email}</DialogDescription>
+                <Separator />
+                <SignInMethods />
+                {installAction}
+              </div>
             </DialogContent>
           </Dialog>
           <div className="account-info">

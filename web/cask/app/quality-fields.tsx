@@ -1,5 +1,5 @@
 "use client";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -182,25 +182,25 @@ export function QualityFields({
       <div className="profile-bar">
         <Label>
           Quality profile
-          <NativeSelect
+          <SelectField
             value={selected}
-            onChange={(e) => {
+            onValueChange={(next) => {
               const choice = profiles?.items.find(
-                (p) => p.name === e.target.value,
+                (p) => p.name === next,
               );
               reset();
-              select(e.target.value);
+              select(next);
               change(choice ? snapshot(choice) : defaultLimits(series));
             }}
           >
-            <NativeSelectOption value="">Custom</NativeSelectOption>
+            <SelectItem value="">Custom</SelectItem>
             {profiles?.items.map((p) => (
-              <NativeSelectOption key={p.name} value={p.name}>
+              <SelectItem key={p.name} value={p.name}>
                 {p.name}
                 {p.name === selected && modified ? " (edited)" : ""}
-              </NativeSelectOption>
+              </SelectItem>
             ))}
-          </NativeSelect>
+          </SelectField>
         </Label>
         <div className="profile-actions">
           {modified && (
@@ -331,57 +331,57 @@ export function QualityFields({
       <div className="quality-grid">
         <Label>
           Fallback
-          <NativeSelect
+          <SelectField
             value={v.fallback ?? ""}
-            onChange={(e) =>
+            onValueChange={(next) =>
               edit({
-                fallback: (e.target.value || undefined) as Limits["fallback"],
+                fallback: (next || undefined) as Limits["fallback"],
                 last_choice: undefined,
               })
             }
           >
-            <NativeSelectOption value="">None</NativeSelectOption>
+            <SelectItem value="">None</SelectItem>
             {resolutions
               .filter((q) => q !== v.quality)
               .map((q) => (
-                <NativeSelectOption key={q}>{q}</NativeSelectOption>
+                <SelectItem key={q} value={q}>{q}</SelectItem>
               ))}
-          </NativeSelect>
+          </SelectField>
         </Label>
         {v.fallback && (
           <Label>
             Last choice
-            <NativeSelect
+            <SelectField
               value={v.last_choice ?? ""}
-              onChange={(e) =>
+              onValueChange={(next) =>
                 edit({
-                  last_choice: (e.target.value ||
+                  last_choice: (next ||
                     undefined) as Limits["last_choice"],
                 })
               }
             >
-              <NativeSelectOption value="">None</NativeSelectOption>
+              <SelectItem value="">None</SelectItem>
               {resolutions
                 .filter((q) => q !== v.quality && q !== v.fallback)
                 .map((q) => (
-                  <NativeSelectOption key={q}>{q}</NativeSelectOption>
+                  <SelectItem key={q} value={q}>{q}</SelectItem>
                 ))}
-            </NativeSelect>
+            </SelectField>
           </Label>
         )}
         <Label>
           Video codec
-          <NativeSelect
+          <SelectField
             value={v.codec ?? ""}
-            onChange={(e) =>
-              edit({ codec: (e.target.value || undefined) as Limits["codec"] })
+            onValueChange={(next) =>
+              edit({ codec: (next || undefined) as Limits["codec"] })
             }
           >
-            <NativeSelectOption value="">Any</NativeSelectOption>
-            <NativeSelectOption value="h264">H.264</NativeSelectOption>
-            <NativeSelectOption value="h265">HEVC</NativeSelectOption>
-            <NativeSelectOption value="av1">AV1</NativeSelectOption>
-          </NativeSelect>
+            <SelectItem value="">Any</SelectItem>
+            <SelectItem value="h264">H.264</SelectItem>
+            <SelectItem value="h265">HEVC</SelectItem>
+            <SelectItem value="av1">AV1</SelectItem>
+          </SelectField>
         </Label>
       </div>
       {(v.fallback || v.codec) && (

@@ -10,12 +10,12 @@
 .explore-head kbd {margin-right:14px; border:1px solid #3e4049;color:#b5b7c3;border-radius:5px;padding:0 6px}
 .explore-head .my-requests {padding:6px 0;color:var(--accent)}
 .browse-tools {flex-wrap:wrap;gap:10px;margin-bottom:20px}
-.explore select,.filter-trigger {background:var(--surface);font-size:.88rem;font-weight:550;min-height:34px;border:1px solid var(--border);border-radius:8px;padding:5px 9px;color:#d9dae1;cursor:pointer}
+.explore .cask-select,.filter-trigger {background:var(--surface);font-size:.88rem;font-weight:550;min-height:34px;border:1px solid var(--border);border-radius:8px;padding:5px 9px;color:#d9dae1;cursor:pointer}
 .browse-tools .tabs {margin-right:auto}
 .filter-trigger[aria-expanded=true]{background:#30271f;color:var(--accent);border-color:#805d41}
 .filter-panel {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px;padding:15px;margin-bottom:22px}
 .filter-panel label {margin:0;min-width:0}
-.filter-panel select {min-width:0;background:#131419}
+.filter-panel .cask-select {min-width:0;background:#131419}
 .explore .featured-title {min-height:clamp(310px,28vw,425px);border-radius:16px;margin-bottom:30px}
 .featured-content .spotlight-name {overflow-wrap:anywhere}
 .slides {position:absolute;bottom:22px;right:26px;background:#1011148c;border-radius:20px;padding-inline:6px;backdrop-filter:blur(12px)}
@@ -71,7 +71,7 @@
 .browse-tools{gap:7px}
 .browse-tools .tabs {width:100%}
 .browse-tools .tabs button {flex:1}
-.browse-tools :is(select,button){flex:1;padding:6px;font-size:.82rem}
+.browse-tools :is(.cask-select,button){flex:1;padding:6px;font-size:.82rem}
 .explore .featured-title{min-height:clamp(184px,50vw,236px);margin-bottom:20px}
 .explore .featured-content{padding:16px;gap:6px;min-width:0}
 .explore .featured-title:has(.slides) .featured-content{padding-bottom:42px}
@@ -88,7 +88,7 @@
 .title-dialog:has(.detail-art) .poster{display:none}
 }
 @media(max-width:500px){.covers{--n:2;--gap:11px}.rail.covers{--n:2.32}}
-.browse-tools select {width:auto}
+.browse-tools .cask-select {width:auto}
 
 .poster:has(.print-cover) {container-type:inline-size}
 .print-cover {
