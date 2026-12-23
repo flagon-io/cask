@@ -137,3 +137,18 @@ func TestSharedImports(t *testing.T) {
 		t.Fatal("removing seeding name affected library")
 	}
 }
+
+func TestSpecialImport(t *testing.T) {
+	src, dst := t.TempDir(), t.TempDir()
+	m := Movie{Title: "Show", TMDBID: 111, Year: "2026", Episode: 2, Path: "Show.S00E02.mkv", Size: 5}
+	if err := os.WriteFile(filepath.Join(src, m.Path), []byte("video"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Import(t.Context(), src, dst, m); err != nil {
+		t.Fatal(err)
+	}
+	name := "Show (2026) {tmdb-111}"
+	if data, err := os.ReadFile(filepath.Join(dst, "TV", name, "Season 00", name+" - S00E02.mkv")); err != nil || string(data) != "video" {
+		t.Fatal(err)
+	}
+}

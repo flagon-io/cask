@@ -167,7 +167,7 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 					if kind == "movie" {
 						season, episode = 0, 0
 					}
-					if kind == "movie" || (season > 0 && episode > 0) {
+					if kind == "movie" || (season >= 0 && episode > 0) {
 						indexVideo(files, *record, path, info, season, episode)
 					}
 				}

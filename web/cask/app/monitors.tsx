@@ -52,7 +52,7 @@ export function MonitorDialog({
   );
   const [settings, setSettings] = useState<Schema["MovieAutomationSettings"]>();
   const [season, setSeason] = useState(
-    existing?.media.season_number ?? media.season_numbers?.[0] ?? 1,
+    existing ? existing.media.season_number ?? 0 : media.season_numbers?.[0] ?? 1,
   );
   const [episodes, setEpisodes] = useState<Schema["Episode"][] | undefined>(
     existing && series
@@ -75,6 +75,7 @@ export function MonitorDialog({
   const [following, setFollowing] = useState(false);
   const [pack, setPack] = useState(false);
   const canPack =
+    season > 0 &&
     !!series &&
     !existing &&
     !!episodes &&
@@ -191,6 +192,7 @@ export function MonitorDialog({
       kind: media.kind,
       follow_series: whole,
       season: series && !whole ? season : undefined,
+      specials: series && !whole && season === 0,
       episodes: series && !whole ? chosen : undefined,
       follow_season: series && !usePack && f.has("follow"),
       season_pack: usePack,
@@ -322,6 +324,9 @@ export function MonitorDialog({
                       Season {n}
                     </NativeSelectOption>
                   ))}
+                  {media.has_specials && (
+                    <NativeSelectOption value={0}>Specials</NativeSelectOption>
+                  )}
                 </NativeSelect>
                 <Button
                   type="button"
@@ -399,7 +404,7 @@ export function MonitorDialog({
                   )}
                 </>
               )}
-              {!usePack &&
+              {season > 0 && !usePack &&
                 (episodes?.length &&
                 chosen.length === episodes.length &&
                 chosen.length <= 250 ? (
@@ -1015,7 +1020,7 @@ export function Wanted({
                 <p>
                   {m.media.episode_number
                     ? "S" +
-                      two(m.media.season_number!) +
+                      two(m.media.season_number ?? 0) +
                       "E" +
                       two(m.media.episode_number) +
                       " · " +

@@ -1446,6 +1446,7 @@ export interface components {
             /** Format: int64 */
             episode_number?: number;
             genres?: string[] | null;
+            has_specials?: boolean;
             /** @enum {string} */
             kind: "movie" | "series";
             overview?: string;
@@ -1527,6 +1528,8 @@ export interface components {
             season?: number;
             /** @description Download one complete aired season and import only selected missing episodes. Partial selection requires imports. */
             season_pack?: boolean;
+            /** @description Select individual TMDB specials explicitly with season zero. Never included in regular season subscriptions. */
+            specials?: boolean;
             /** Format: int64 */
             tmdb_id: number;
             /** @description Watch this monitor’s own imports for a better resolution or score. */

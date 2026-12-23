@@ -18,7 +18,7 @@ func validLookup(q contract.AvailabilityQuery) bool {
 		return false
 	}
 	for _, item := range q.Items {
-		if (item.Season != 0 || item.Episode != 0) && (item.Kind != "series" || item.Season < 1 || item.Season > 999 || item.Episode < 1 || item.Episode > 9999) {
+		if (item.Season != 0 || item.Episode != 0) && (item.Kind != "series" || item.Season < 0 || item.Season > 999 || item.Episode < 1 || item.Episode > 9999) {
 			return false
 		}
 		if (item.Kind != "movie" && item.Kind != "series") || item.TMDBID < 1 || item.TMDBID > 2147483647 || item.TVDBID < 0 || item.TVDBID > 2147483647 {

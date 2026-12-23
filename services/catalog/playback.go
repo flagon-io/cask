@@ -64,7 +64,14 @@ func (v *localVideo) open(library string) (*os.File, error) {
 }
 
 func compareTracks(a, b contract.PlaybackTrack) int {
-	return cmp.Or(cmp.Compare(a.Season, b.Season), cmp.Compare(a.Episode, b.Episode), cmp.Compare(b.Bytes, a.Bytes), cmp.Compare(a.ID, b.ID))
+	// Keep extras selectable after the regular run, never as the default premiere.
+	rank := func(t contract.PlaybackTrack) int {
+		if t.Episode > 0 && t.Season == 0 {
+			return 1
+		}
+		return 0
+	}
+	return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(a.Season, b.Season), cmp.Compare(a.Episode, b.Episode), cmp.Compare(b.Bytes, a.Bytes), cmp.Compare(a.ID, b.ID))
 }
 
 func (s *Service) playlist(files map[string]*localVideo, subject, key string) (contract.PlaybackList, error) {

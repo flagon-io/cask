@@ -43,7 +43,7 @@ func TestPlaybackIndexAndIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	list, err := s.playlist(data.files, "first", "series-1")
-	if err != nil || len(list.Tracks) != 2 || list.Tracks[0].Episode != 3 || list.Tracks[1].Season != 2 {
+	if err != nil || len(list.Tracks) != 3 || list.Tracks[0].Episode != 3 || list.Tracks[1].Season != 2 || list.Tracks[2].Season != 0 || list.Tracks[2].Episode != 2 {
 		t.Fatal("episode order or ambiguous items", err, list)
 	}
 	movies, err := s.playlist(data.files, "first", "movie-1")

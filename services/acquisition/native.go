@@ -32,7 +32,7 @@ func releaseQuery(q contract.MovieSearch) string {
 	return q.Title + " " + q.Year
 }
 func validTarget(q contract.MovieSearch) bool {
-	return (!q.SeasonPack || q.Episode > 0) && yearPattern.MatchString(q.Year) && ((q.Season == 0 && q.Episode == 0) || (q.Season >= 1 && q.Season <= 999 && q.Episode >= 1 && q.Episode <= 9999 && q.TMDBID > 0))
+	return (!q.SeasonPack || q.Season > 0 && q.Episode > 0) && yearPattern.MatchString(q.Year) && ((q.Season == 0 && q.Episode == 0) || (q.Season >= 0 && q.Season <= 999 && q.Episode >= 1 && q.Episode <= 9999 && q.TMDBID > 0))
 }
 
 var yearPattern = regexp.MustCompile(`^[12][0-9]{3}$`)

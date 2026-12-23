@@ -25,7 +25,11 @@ func (s *Service) registerMonitors(register func(string, bool, func(http.Respons
 	})
 	register("GET /v1/series/{id}/seasons/{season}", false, func(w http.ResponseWriter, r *http.Request, a actor) {
 		id, _ := strconv.Atoi(r.PathValue("id"))
-		number, _ := strconv.Atoi(r.PathValue("season"))
+		number, err := strconv.Atoi(r.PathValue("season"))
+		if err != nil {
+			response(w, nil, failure(400, "Invalid season"))
+			return
+		}
 		data, err := s.season(r.Context(), id, number)
 		response(w, data, err)
 	})

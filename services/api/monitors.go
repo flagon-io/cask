@@ -23,7 +23,7 @@ type RequestCollectionInput struct {
 type SeasonInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            int    `path:"id" minimum:"1" maximum:"2147483647"`
-	Season        int    `path:"season" minimum:"1" maximum:"999"`
+	Season        int    `path:"season" minimum:"0" maximum:"999"`
 }
 type MonitorListInput struct {
 	Kind          string `query:"kind" enum:"movie,series"`

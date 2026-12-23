@@ -28,7 +28,7 @@ type tmdb struct {
 
 type tmdbMedia struct {
 	Seasons []struct {
-		Number int `json:"season_number"`
+		Number *int `json:"season_number"`
 	} `json:"seasons"`
 	Collection *struct {
 		ID   int
@@ -297,8 +297,14 @@ func (t tmdb) detail(ctx context.Context, token, kind string, id int) (contract.
 	if media, ok := raw.media(kind); ok && media.TMDBID == id {
 		if kind == "series" {
 			for _, season := range raw.Seasons {
-				if season.Number > 0 && season.Number <= 999 {
-					media.SeasonNumbers = append(media.SeasonNumbers, season.Number)
+				if season.Number == nil {
+					continue
+				}
+				if *season.Number == 0 {
+					media.HasSpecials = true
+				}
+				if *season.Number > 0 && *season.Number <= 999 {
+					media.SeasonNumbers = append(media.SeasonNumbers, *season.Number)
 				}
 			}
 			slices.Sort(media.SeasonNumbers)
