@@ -19,7 +19,7 @@ import { ContinueWatching } from "./continue-watching";
 import { PlaybackAccess } from "./playback";
 import { PlexButton } from "./plex-button";
 
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
 import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
@@ -39,6 +39,11 @@ import Setup from "./setup";
 import Discovery, { Requests } from "./discovery";
 import { Wanted } from "./monitors";
 import { LibrarySkeleton, PosterGrid } from "./library-art";
+import {
+  useLibraryNavigation,
+  type Browse,
+  type LibrarySort,
+} from "./library-navigation";
 import { LibraryDetails, Players } from "./library-details";
 import { Brand, Sidebar, SettingsHome, isSettings, type View } from "./shell";
 import {
@@ -52,9 +57,7 @@ import {
 } from "lucide-react";
 
 type Inventory = components["schemas"]["Inventory"];
-type MediaKind = "movie" | "series" | "";
 const pageSize = 36;
-type LibrarySort = "" | "recent" | "year_asc" | "year_desc" | "title_desc";
 
 const views: View[] = [
   "discover",
@@ -139,20 +142,11 @@ function Library({
   firstRun: boolean;
 }) {
   const [inventory, setInventory] = useState<Inventory>();
-  const [resumeTrack, setResumeTrack] = useState<string>();
-  const [selectedItem, setSelectedItem] =
-    useState<components["schemas"]["Item"]>();
+  const [rendered, setRendered] = useState<Browse>();
   const [error, setError] = useState("");
   const [forbidden, setForbidden] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [draft, setDraft] = useState("");
-  const [query, setQuery] = useState("");
-  const [player, setPlayer] = useState("");
-  const [kind, setKind] = useState<MediaKind>("");
-  const [page, setPage] = useState<string>();
   const [links, setLinks] = useState<PageLinks>({});
-  const [genre, setGenre] = useState("");
-  const [sort, setSort] = useState<LibrarySort>("");
   const [grid, setGrid] = useState(true);
   useLayoutEffect(() => {
     try {
@@ -165,21 +159,6 @@ function Library({
       localStorage.setItem("cask.library.view", poster ? "posters" : "list");
     } catch {}
   }
-  function changePage(url?: string) {
-    setPage(url);
-    setLinks({});
-    window.scrollTo(0, 0);
-  }
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (query !== draft.trim()) {
-        setQuery(draft.trim());
-        setPage(undefined);
-        setLinks({});
-      }
-    }, 260);
-    return () => clearTimeout(timer);
-  }, [draft, query]);
   const [revision, setRevision] = useState(0);
   const [copied, setCopied] = useState(false);
   const [playback, allowPlayback] = useState(false);
@@ -187,6 +166,20 @@ function Library({
   const [view, setView] = useState<View>(() => currentView(true));
   const [onboarding, setOnboarding] = useState(firstRun);
   const [identityLoaded, setIdentityLoaded] = useState(false);
+  const navigation = useLibraryNavigation(
+    view === "library" && identityLoaded,
+    rendered,
+  );
+  const { browse, draft, setDraft, change, selectedItem, resumeTrack, open } =
+    navigation;
+  const { query, player, kind, genre, sort, page } = browse;
+  const stale = rendered !== browse;
+  const hadDetails = useRef(false);
+  useEffect(() => {
+    if (hadDetails.current && !selectedItem && playback && view === "library")
+      setRevision((value) => value + 1);
+    hadDetails.current = !!selectedItem;
+  }, [selectedItem, playback, view]);
   const [permissionSubject, setPermissionSubject] = useState("");
   useEffect(() => {
     let active = true;
@@ -243,16 +236,18 @@ function Library({
         );
         if (controller.signal.aborted) return;
         if (response.status === 403) setForbidden(true);
-        else if (page && response.status === 422) changePage();
+        else if (page && response.status === 422) change({}, "replace");
         else if (!response.ok || !data)
           setError(
             "Could not load the inventory. Check the catalog service and try again.",
           );
         else {
           setInventory(data);
+          setRendered(browse);
           const navigation = pageLinks(response);
           setLinks(navigation);
-          if (page && !data.items?.length) changePage(navigation.prev);
+          if (page && !data.items?.length)
+            change({ page: navigation.prev }, "replace");
         }
       } catch {
         if (!controller.signal.aborted)
@@ -262,7 +257,7 @@ function Library({
       }
     })();
     return () => controller.abort();
-  }, [view, query, kind, player, genre, sort, page, revision]);
+  }, [view, browse, revision, change]);
 
   useEffect(() => {
     if (!identityLoaded || onboarding) return;
@@ -289,19 +284,12 @@ function Library({
         s.id === sourceId &&
         (s.kind === "plex" || s.kind === "jellyfin" || s.kind === "emby"),
     );
-  const updateKind = (next: MediaKind) => {
-    setKind(next);
-    changePage();
-  };
-  function browseGenre(value: string) {
-    setGenre(value);
-    setKind("");
-    setDraft("");
-    setQuery("");
-    setPlayer("");
-    setSelectedItem(undefined);
-    setResumeTrack(undefined);
-    changePage();
+  const selectedIndex =
+    selectedItem && !navigation.parent
+      ? items.findIndex((entry) => entry.id === selectedItem.id)
+      : -1;
+  function browseGenre(genre: string) {
+    change({ genre, kind: "", query: "", player: "" });
   }
   const reload = () => setRevision((value) => value + 1);
 
@@ -500,15 +488,16 @@ function Library({
                     Watch history is unavailable. Refresh to try again.
                   </p>
                 )}
-                {playback && !!inventory.continue_watching?.length && (
-                  <ContinueWatching
-                    entries={inventory.continue_watching}
-                    onPlay={({ item, track }) => {
-                      setResumeTrack(track.id);
-                      setSelectedItem(item);
-                    }}
-                  />
-                )}
+                {!stale &&
+                  playback &&
+                  !!inventory.continue_watching?.length && (
+                    <ContinueWatching
+                      entries={inventory.continue_watching}
+                      onPlay={({ item, track }) => {
+                        open(item, track.id);
+                      }}
+                    />
+                  )}
                 <section aria-label="Library titles" aria-busy={loading}>
                   <div className="library-tools">
                     <div className="tabs" role="group" aria-label="Media type">
@@ -523,7 +512,7 @@ function Library({
                           key={name}
                           className={kind === value ? "selected" : ""}
                           aria-pressed={kind === value}
-                          onClick={() => updateKind(value)}
+                          onClick={() => change({ kind: value })}
                         >
                           {name}
                         </Button>
@@ -533,8 +522,7 @@ function Library({
                       className="search"
                       onSubmit={(event) => {
                         event.preventDefault();
-                        setQuery(draft.trim());
-                        changePage();
+                        change({ query: draft.trim() });
                       }}
                     >
                       <div className="search-field">
@@ -559,9 +547,7 @@ function Library({
                           variant="ghost"
                           aria-label="Clear title search"
                           onClick={() => {
-                            setDraft("");
-                            setQuery("");
-                            changePage();
+                            change({ query: "" });
                           }}
                         >
                           <X size={16} />
@@ -574,8 +560,7 @@ function Library({
                           aria-label="Filter by player"
                           value={player}
                           onValueChange={(next) => {
-                            setPlayer(next);
-                            changePage();
+                            change({ player: next });
                           }}
                         >
                           <SelectItem value="">All sources</SelectItem>
@@ -596,8 +581,7 @@ function Library({
                           aria-label="Library genre"
                           value={genre}
                           onValueChange={(v) => {
-                            setGenre(v);
-                            changePage();
+                            change({ genre: v });
                           }}
                         >
                           <SelectItem value="">All genres</SelectItem>
@@ -615,8 +599,7 @@ function Library({
                         aria-label="Sort library"
                         value={sort}
                         onValueChange={(v) => {
-                          setSort(v as LibrarySort);
-                          changePage();
+                          change({ sort: v as LibrarySort });
                         }}
                       >
                         <SelectItem value="">Title A–Z</SelectItem>
@@ -627,9 +610,15 @@ function Library({
                       </SelectField>
                     </div>
                   </div>
-                  {items.length ? (
+                  {stale ? (
                     grid ? (
-                      <PosterGrid items={items} open={setSelectedItem} />
+                      <LibrarySkeleton tools={false} />
+                    ) : (
+                      <Rows label="Loading titles" count={7} />
+                    )
+                  ) : items.length ? (
+                    grid ? (
+                      <PosterGrid items={items} open={open} />
                     ) : (
                       <div className="surface table-section">
                         <Table>
@@ -646,7 +635,7 @@ function Library({
                                 <TableCell>
                                   <Button
                                     className="title-link"
-                                    onClick={() => setSelectedItem(item)}
+                                    onClick={() => open(item)}
                                   >
                                     {item.title}
                                   </Button>
@@ -662,7 +651,7 @@ function Library({
                                           )
                                         : item.players
                                     }
-                                    choose={() => setSelectedItem(item)}
+                                    choose={() => open(item)}
                                   />
                                 </TableCell>
                                 <TableCell data-label="Availability">
@@ -686,7 +675,7 @@ function Library({
                                       className="library-sources"
                                       variant="ghost"
                                       aria-label={`Show all sources for ${item.title}`}
-                                      onClick={() => setSelectedItem(item)}
+                                      onClick={() => open(item)}
                                     >
                                       {sourceNames.get(item.sourceId) ??
                                         item.sourceId}
@@ -743,7 +732,7 @@ function Library({
                       </div>
                     </div>
                   )}
-                  {(links.prev || links.next) && (
+                  {!stale && (links.prev || links.next) && (
                     <nav className="pagination" aria-label="Library pages">
                       <span className="muted">
                         {inventory.offset + 1}–{inventory.offset + items.length}{" "}
@@ -752,15 +741,15 @@ function Library({
                       <div>
                         <Button
                           variant="secondary"
-                          disabled={loading || !links.prev}
-                          onClick={() => changePage(links.prev)}
+                          disabled={stale || loading || !links.prev}
+                          onClick={() => change({ page: links.prev })}
                         >
                           Previous
                         </Button>
                         <Button
                           variant="secondary"
-                          disabled={loading || !links.next}
-                          onClick={() => changePage(links.next)}
+                          disabled={stale || loading || !links.next}
+                          onClick={() => change({ page: links.next })}
                         >
                           Next
                         </Button>
@@ -770,23 +759,27 @@ function Library({
                 </section>
               </>
             ) : null}
-            {selectedItem && (
+            {selectedItem && !forbidden && !error && (
               <LibraryDetails
                 key={selectedItem.id}
                 item={selectedItem}
                 sourceNames={sourceNames}
                 source={sources.find((s) => s.id === selectedItem.sourceId)}
                 resumeTrack={resumeTrack}
-                onSelect={(item) => {
-                  setResumeTrack(undefined);
-                  setSelectedItem(item);
-                }}
+                onSelect={navigation.related}
                 onGenre={browseGenre}
-                onClose={() => {
-                  setSelectedItem(undefined);
-                  setResumeTrack(undefined);
-                  if (playback) reload();
-                }}
+                onClose={navigation.close}
+                onBack={navigation.parent ? navigation.back : undefined}
+                previous={
+                  selectedIndex > 0
+                    ? () => open(items[selectedIndex - 1])
+                    : undefined
+                }
+                next={
+                  selectedIndex >= 0 && selectedIndex + 1 < items.length
+                    ? () => open(items[selectedIndex + 1])
+                    : undefined
+                }
               />
             )}
           </main>

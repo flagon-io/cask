@@ -7,7 +7,14 @@ import { Lines } from "./skeletons";
 import { DirectPlay } from "./playback";
 import { useEffect, useRef, useState } from "react";
 import { LibraryArt, RelatedLibrary } from "./library-art";
-import { X, Play, ArrowUpRight } from "lucide-react";
+import {
+  X,
+  Play,
+  ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
+  ArrowLeft,
+} from "lucide-react";
 import type { components } from "@/lib/generated/api";
 import { authenticatedApiClient } from "@/lib/api-client";
 
@@ -69,6 +76,9 @@ export function LibraryDetails({
   onGenre,
   onSelect,
   onClose,
+  onBack,
+  previous,
+  next,
 }: {
   item: Item;
   source?: Source;
@@ -77,6 +87,9 @@ export function LibraryDetails({
   onGenre: (genre: string) => void;
   onSelect: (item: Item) => void;
   onClose: () => void;
+  onBack?: () => void;
+  previous?: () => void;
+  next?: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [media, setMedia] = useState<Media>();
@@ -126,6 +139,29 @@ export function LibraryDetails({
       ref={dialog}
       className="title-dialog library-detail"
       aria-labelledby="library-detail-title"
+      onKeyDown={(e) => {
+        if (
+          e.defaultPrevented ||
+          e.altKey ||
+          e.ctrlKey ||
+          e.metaKey ||
+          e.shiftKey ||
+          (e.target as HTMLElement).closest(
+            "input,textarea,select,video,[role=slider],.related-library,.cask-cinema,[role=combobox]",
+          )
+        )
+          return;
+        const move =
+          e.key === "ArrowLeft"
+            ? previous
+            : e.key === "ArrowRight"
+              ? next
+              : undefined;
+        if (move) {
+          e.preventDefault();
+          move();
+        }
+      }}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
@@ -141,7 +177,41 @@ export function LibraryDetails({
         />
       )}
       <div className="dialog-top">
-        <small>{item.kind === "movie" ? "Movie" : "Series"}</small>
+        {onBack ? (
+          <Button className="detail-back" variant="ghost" onClick={onBack}>
+            <ArrowLeft size={16} /> Back
+          </Button>
+        ) : (
+          <small>{item.kind === "movie" ? "Movie" : "Series"}</small>
+        )}
+        {(previous || next) && (
+          <div
+            className="title-stepper"
+            role="group"
+            aria-label="Browse titles on this page"
+          >
+            <Button
+              variant="ghost"
+              className="icon-button"
+              disabled={!previous}
+              aria-label="Previous title"
+              aria-keyshortcuts="ArrowLeft"
+              onClick={previous}
+            >
+              <ChevronLeft size={19} />
+            </Button>
+            <Button
+              variant="ghost"
+              className="icon-button"
+              disabled={!next}
+              aria-label="Next title"
+              aria-keyshortcuts="ArrowRight"
+              onClick={next}
+            >
+              <ChevronRight size={19} />
+            </Button>
+          </div>
+        )}
         <Button
           className="icon-button"
           aria-label="Close details"

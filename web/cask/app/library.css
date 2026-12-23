@@ -116,3 +116,14 @@
   .art-frame,.art-action {transition:none}
   .library-tile:hover .art-frame {transform:none}
 }
+.library-detail .title-stepper {display:flex;align-items:center;margin-left:auto;gap:4px}
+.library-detail .title-stepper .icon-button,.library-detail .detail-back {
+  min-height:36px;min-width:36px;border-radius:8px
+}
+.library-detail .title-stepper .icon-button:disabled {opacity:.3}
+.library-detail .detail-back {gap:6px;font-size:13px;padding:6px 10px}
+@media(pointer:coarse) {
+  .library-detail .title-stepper .icon-button,.library-detail .detail-back {
+    min-height:44px;min-width:44px
+  }
+}
