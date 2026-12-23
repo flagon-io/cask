@@ -12,7 +12,15 @@ import type { components } from "@/lib/generated/api";
 type Schema = components["schemas"];
 type Profiles = Schema["QualityProfiles"];
 export type Limits = Omit<Schema["ReleaseProfile"], "name">;
+const labels = [
+ ["language_labels","Language","English, ENG"],
+ ["audio_labels","Audio","Atmos, TrueHD, DTS-HD MA"],
+ ["edition_labels","Edition","Extended, Director's Cut"],
+ ["exclude_labels","Exclude","Dubbed, 3D"],
+ ["prefer_labels","Custom score matches","IMAX, Hybrid"],
+] as const;
 const weights = {
+  score_custom: "Custom labels",
   score_web: "WEB",
   score_bluray: "Blu-ray",
   score_remux: "Remux",
@@ -42,6 +50,7 @@ export function defaultLimits(series = false): Limits {
 export function snapshot(v: Limits): Limits {
   return {
     ...Object.fromEntries(weightKeys.map((k) => [k, v[k] || undefined])),
+    ...Object.fromEntries(labels.map(([k])=>[k,v[k]||undefined])),
     quality: v.quality,
     fallback: v.fallback,
     last_choice: v.last_choice,
@@ -58,6 +67,8 @@ export function order(v: Limits) {
 }
 export function validLimits(v: Limits) {
   return (
+    (!v.score_custom || !!v.prefer_labels) &&
+    labels.every(([k])=>!v[k] || (v[k].length<=100 && v[k].split(",").every(x=>/[\p{L}\p{N}]/u.test(x)))) &&
     weightKeys.every(
       (k) => Number.isInteger(v[k] ?? 0) && Math.abs(v[k] ?? 0) <= 1000,
     ) &&
@@ -401,6 +412,17 @@ export function QualityFields({
         ))}
       </div>
       <details className="score-editor">
+        <summary>Release labels <small>{labels.some(([key])=>v[key])?"Custom":"Any"}</small></summary>
+        <p>Match phrases in the release name after the title. Commas separate alternatives within each field. Every filled language, audio and edition field must match.</p>
+        <div className="quality-grid">
+          {labels.map(([key,label,placeholder])=>
+            <Label key={key}>{label}
+              <Input maxLength={100} value={v[key]??""} placeholder={placeholder} onChange={e=>edit({[key]:e.target.value||undefined})}/>
+            </Label>)}
+        </div>
+        <small>Exclusions always win. Set points for Custom labels under Release scoring. File contents can differ from release names.</small>
+      </details>
+      <details className="score-editor">
         <summary>
           Release scoring{" "}
           <small>{weightKeys.some((k) => v[k]) ? "Custom" : "Off"}</small>
@@ -445,8 +467,8 @@ export function QualityFields({
       </details>
       {!valid && (
         <p className="profile-error">
-          Check the size range, seeders, and whole-number scores (−1000 to
-          1000).
+          Check the size range, seeders and whole-number scores (−1000 to 1000).
+          Enter a phrase between commas and supply labels for any custom score.
         </p>
       )}
       <Label className="automation-check">

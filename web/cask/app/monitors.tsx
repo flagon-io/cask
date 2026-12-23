@@ -80,9 +80,10 @@ export function MonitorDialog({
     !!episodes &&
     episodes.length > 1 &&
     episodes.length <= 250 &&
-    chosen.length === episodes.length &&
+    chosen.length > 0 &&
     episodes.every((ep) => ep.air_date && ep.air_date <= today());
   const usePack = !whole && canPack && pack;
+  const needsImport = usePack && chosen.length !== episodes?.length && !copy;
   const canUpgrade =
     !whole &&
     !existing &&
@@ -390,9 +391,10 @@ export function MonitorDialog({
                   </Label>
                   {usePack && (
                     <p className="muted">
-                      Download the full season once. Import only missing
-                      episodes with individual SxxExx files. Size limits apply
-                      to the entire pack.
+                      Download all {episodes?.length} episodes once. Only the {chosen.length} selected
+                      will be checked for import. Existing episodes are skipped.
+                      Size limits apply to the whole pack.
+                      {needsImport && <strong> Enable library imports below to continue.</strong>}
                     </p>
                   )}
                 </>
@@ -565,12 +567,13 @@ export function MonitorDialog({
                     season,
                     sample?.number,
                     usePack,
+                    usePack && chosen,
                     enabled,
                     score,
                     limits,
                     connectionRevision,
                   ])}
-                  valid={validLimits(limits) && validTarget}
+                  valid={validLimits(limits) && validTarget && !needsImport}
                   label={
                     usePack
                       ? "Preview season pack"
@@ -620,6 +623,7 @@ export function MonitorDialog({
                 <Button
                   type="submit"
                   disabled={
+                    needsImport ||
                     !validLimits(limits) ||
                     !validTarget ||
                     (series &&

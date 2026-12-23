@@ -91,7 +91,7 @@ createServer(async (req,res) => {
     res.setHeader("Content-Type","application/json");
     if(url.pathname.endsWith("/files")){
       const hash=url.searchParams.get("hash");
-      if(hash===packHash&&queuedHashes.has(hash))return res.end(JSON.stringify(["fixture.S02E01.mkv","fixture.S02E02.mkv"].map(name=>({name,size:7,progress:1,priority:1}))));
+      if(hash===packHash&&queuedHashes.has(hash))return res.end(JSON.stringify(["fixture.S02E01.mkv","fixture.S02E02.mkv","fixture.S02E03.mkv"].map(name=>({name,size:7,progress:1,priority:1}))));
       return res.end(JSON.stringify(queuedHashes.has(hash)?[{name:hash===episodeHash?"fixture.S01E01.mkv":"fixture.mkv",size:7,progress:1,priority:1}]:[]));
     }
     if(!url.pathname.endsWith("/info")){res.writeHead(404);return res.end();}
@@ -116,10 +116,16 @@ createServer(async (req,res) => {
     }else if(req.headers.cookie?.includes("_session_id=fixture-deluge-session")){
       if(rpc.method==="web.connected")result=true;
       if(rpc.method==="core.get_torrent_status"&&[movieHash,autoHash,episodeHash].includes(rpc.params[0]))result={is_finished:true,state:"Seeding",progress:100,save_path:"/data/torrents/"+(rpc.params[0]===episodeHash?"tv":"movies"),files:[{path:rpc.params[0]===episodeHash?"fixture.S01E01.mkv":"fixture.mkv",size:7,index:0}],file_progress:[1]};
+      if(rpc.method==="core.get_torrent_status"&&rpc.params[0]===packHash && queuedHashes.has(packHash))
+        result={is_finished:true,state:"Seeding",progress:100,save_path:"/data/torrents/tv",files:["fixture.S02E01.mkv","fixture.S02E02.mkv","fixture.S02E03.mkv"].map((path,index)=>({path,index,size:7})),file_progress:[1,1,1]};
+      if(rpc.method==="core.add_torrent_magnet"&&rpc.params[0]==="magnet:?xt=urn:btih:"+packHash){
+        if(queuedHashes.has(packHash))throw Error("duplicate season pack");
+        queuedHashes.set(packHash,"/data/torrents/tv");result=packHash;
+      }
       if(rpc.method==="core.get_config_values"&&rpc.params[0].join(",")==="move_completed")result={move_completed:true};
       if(rpc.method==="core.get_session_state")result=[];
       if(rpc.method==="core.add_torrent_magnet"){
-        const destination="/data/torrents/"+(rpc.params[0].endsWith(episodeHash)?"tv":"movies");
+        const destination="/data/torrents/"+(rpc.params[0].endsWith(episodeHash)||rpc.params[0].endsWith(packHash)?"tv":"movies");
         if(rpc.params[1]?.move_completed_path!==destination||Object.keys(rpc.params[1]).length!==1){res.writeHead(400);return res.end();}
       }
       if(rpc.method==="core.add_torrent_magnet"&&rpc.params[0]==="magnet:?xt=urn:btih:"+movieHash)result=movieHash;
@@ -188,7 +194,7 @@ createServer(async (req,res) => {
     else if (path === "/movie/1001") body=other;
     else if (path === "/movie/1002") body=available;
     else if (path === "/movie/1003") body=automated;
-    else if(path==="/tv/2000/season/2")body={season_number:2,episodes:[{season_number:2,episode_number:1,name:"Return",air_date:"2025-01-01"},{season_number:2,episode_number:2,name:"Departure",air_date:"2025-01-08"}]};
+    else if(path==="/tv/2000/season/2")body={season_number:2,episodes:[{season_number:2,episode_number:1,name:"Return",air_date:"2025-01-01"},{season_number:2,episode_number:2,name:"Departure",air_date:"2025-01-08"},{season_number:2,episode_number:3,name:"Unselected",air_date:"2025-01-15"}]};
     else if(path==="/tv/2000/season/1")body={season_number:1,episodes:[{season_number:1,episode_number:1,name:"Pilot",air_date:"2024-01-01"},{season_number:1,episode_number:2,name:"Tomorrow",air_date:"2099-05-02"}]};
     else if (path === "/tv/2000") body=series;
     else if (path === "/tv/2001") body=librarySeries;

@@ -1,5 +1,11 @@
 package contract
 
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
 // MovieRule pins one source and one client to their exact saved configuration.
 type MovieRule struct {
 	SourceBinding string `json:"source_binding" pattern:"^[a-f0-9]{64}$"`
@@ -10,17 +16,23 @@ type MovieRule struct {
 
 // QualityLimits is a snapshot. A profile never grants a source, client or import permission.
 type QualityLimits struct {
-	ScoreWeb      int `json:"score_web,omitempty" minimum:"-1000" maximum:"1000" doc:"WEB points"`
-	ScoreBluray   int `json:"score_bluray,omitempty" minimum:"-1000" maximum:"1000" doc:"Blu-ray points"`
-	ScoreRemux    int `json:"score_remux,omitempty" minimum:"-1000" maximum:"1000" doc:"Remux points"`
-	ScoreHdr      int `json:"score_hdr,omitempty" minimum:"-1000" maximum:"1000" doc:"HDR points"`
-	ScoreDv       int `json:"score_dv,omitempty" minimum:"-1000" maximum:"1000" doc:"Dolby Vision points"`
-	ScoreAtmos    int `json:"score_atmos,omitempty" minimum:"-1000" maximum:"1000" doc:"Atmos points"`
-	ScoreLossless int `json:"score_lossless,omitempty" minimum:"-1000" maximum:"1000" doc:"Lossless audio points"`
-	ScoreRepack   int `json:"score_repack,omitempty" minimum:"-1000" maximum:"1000" doc:"Proper / repack points"`
-	ScoreHevc     int `json:"score_hevc,omitempty" minimum:"-1000" maximum:"1000" doc:"HEVC points"`
-	ScoreAv1      int `json:"score_av1,omitempty" minimum:"-1000" maximum:"1000" doc:"AV1 points"`
-	ScoreMinimum  int `json:"score_minimum,omitempty" minimum:"-1000" maximum:"1000" doc:"Minimum score points"`
+	LanguageLabels string `json:"language_labels,omitempty" maxLength:"100" doc:"Require any comma-separated language label after the title."`
+	AudioLabels    string `json:"audio_labels,omitempty" maxLength:"100" doc:"Require any comma-separated audio label after the title."`
+	EditionLabels  string `json:"edition_labels,omitempty" maxLength:"100" doc:"Require any comma-separated edition label after the title."`
+	ExcludeLabels  string `json:"exclude_labels,omitempty" maxLength:"100" doc:"Reject any matching comma-separated release phrase."`
+	PreferLabels   string `json:"prefer_labels,omitempty" maxLength:"100" doc:"Apply the custom score once if any phrase matches."`
+	ScoreCustom    int    `json:"score_custom,omitempty" minimum:"-1000" maximum:"1000"`
+	ScoreWeb       int    `json:"score_web,omitempty" minimum:"-1000" maximum:"1000" doc:"WEB points"`
+	ScoreBluray    int    `json:"score_bluray,omitempty" minimum:"-1000" maximum:"1000" doc:"Blu-ray points"`
+	ScoreRemux     int    `json:"score_remux,omitempty" minimum:"-1000" maximum:"1000" doc:"Remux points"`
+	ScoreHdr       int    `json:"score_hdr,omitempty" minimum:"-1000" maximum:"1000" doc:"HDR points"`
+	ScoreDv        int    `json:"score_dv,omitempty" minimum:"-1000" maximum:"1000" doc:"Dolby Vision points"`
+	ScoreAtmos     int    `json:"score_atmos,omitempty" minimum:"-1000" maximum:"1000" doc:"Atmos points"`
+	ScoreLossless  int    `json:"score_lossless,omitempty" minimum:"-1000" maximum:"1000" doc:"Lossless audio points"`
+	ScoreRepack    int    `json:"score_repack,omitempty" minimum:"-1000" maximum:"1000" doc:"Proper / repack points"`
+	ScoreHevc      int    `json:"score_hevc,omitempty" minimum:"-1000" maximum:"1000" doc:"HEVC points"`
+	ScoreAv1       int    `json:"score_av1,omitempty" minimum:"-1000" maximum:"1000" doc:"AV1 points"`
+	ScoreMinimum   int    `json:"score_minimum,omitempty" minimum:"-1000" maximum:"1000" doc:"Minimum score points"`
 
 	Quality     string `json:"quality" enum:"720p,1080p,2160p"`
 	MinSeeders  int    `json:"min_seeders" minimum:"1" maximum:"10000"`
@@ -47,8 +59,24 @@ func (l QualityLimits) Rank(quality string) int {
 }
 
 func (l QualityLimits) Valid() bool {
+	for _, raw := range []string{l.LanguageLabels, l.AudioLabels, l.EditionLabels, l.ExcludeLabels, l.PreferLabels} {
+		if raw == "" {
+			continue
+		}
+		if utf8.RuneCountInString(raw) > 100 || strings.IndexFunc(raw, unicode.IsControl) >= 0 {
+			return false
+		}
+		for label := range strings.SplitSeq(raw, ",") {
+			if strings.IndexFunc(label, func(r rune) bool { return unicode.IsDigit(r) || unicode.IsLetter(r) }) < 0 {
+				return false
+			}
+		}
+	}
+	if l.ScoreCustom != 0 && l.PreferLabels == "" {
+		return false
+	}
 	resolution := func(q string) bool { return q == "720p" || q == "1080p" || q == "2160p" }
-	for _, n := range []int{l.ScoreWeb, l.ScoreBluray, l.ScoreRemux, l.ScoreHdr, l.ScoreDv, l.ScoreAtmos, l.ScoreLossless, l.ScoreRepack, l.ScoreHevc, l.ScoreAv1, l.ScoreMinimum} {
+	for _, n := range []int{l.ScoreCustom, l.ScoreWeb, l.ScoreBluray, l.ScoreRemux, l.ScoreHdr, l.ScoreDv, l.ScoreAtmos, l.ScoreLossless, l.ScoreRepack, l.ScoreHevc, l.ScoreAv1, l.ScoreMinimum} {
 		if n < -1000 || n > 1000 {
 			return false
 		}

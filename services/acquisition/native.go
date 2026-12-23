@@ -118,6 +118,9 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 	if q.Rule != nil && !matchesCodec(suffix, q.Rule.Codec) {
 		return candidate{}, "codec"
 	}
+	if reason := rejectLabels(suffix, q.Rule); reason != "" {
+		return candidate{}, reason
+	}
 	// A refreshed seeder count doesn't change the selection. Any change of
 	// endpoint, identity, info hash, release name or size invalidates it.
 	id := adapter.OpaqueID(c.binding(), fmt.Sprintf("%s:%d:%s:%q:%q:%d", q.RequestID, c.Revision, hash, r.Identity, r.Title, *r.SizeBytes))

@@ -1508,7 +1508,7 @@ export interface components {
             rule: components["schemas"]["MovieRule"];
             /** Format: int64 */
             season?: number;
-            /** @description Search for one complete aired season and track imports by episode. */
+            /** @description Download one complete aired season and import only selected missing episodes. Partial selection requires imports. */
             season_pack?: boolean;
             /** Format: int64 */
             tmdb_id: number;
@@ -1670,6 +1670,8 @@ export interface components {
             tmdb_id: number;
         };
         MovieRule: {
+            /** @description Require any comma-separated audio label after the title. */
+            audio_labels?: string;
             client_binding: string;
             /**
              * @description Require an unambiguous codec label in the release title
@@ -1677,11 +1679,17 @@ export interface components {
              */
             codec?: "h264" | "h265" | "av1";
             copy_to_library: boolean;
+            /** @description Require any comma-separated edition label after the title. */
+            edition_labels?: string;
+            /** @description Reject any matching comma-separated release phrase. */
+            exclude_labels?: string;
             /**
              * @description Second choice when no eligible preferred release exists
              * @enum {string}
              */
             fallback?: "720p" | "1080p" | "2160p";
+            /** @description Require any comma-separated language label after the title. */
+            language_labels?: string;
             /**
              * @description Third choice, requires a distinct fallback
              * @enum {string}
@@ -1693,6 +1701,8 @@ export interface components {
             min_mib: number;
             /** Format: int64 */
             min_seeders: number;
+            /** @description Apply the custom score once if any phrase matches. */
+            prefer_labels?: string;
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
             require_tmdb: boolean;
@@ -1711,6 +1721,8 @@ export interface components {
              * @description Blu-ray points
              */
             score_bluray?: number;
+            /** Format: int64 */
+            score_custom?: number;
             /**
              * Format: int64
              * @description Dolby Vision points
@@ -1881,16 +1893,24 @@ export interface components {
             revision: number;
         };
         ReleaseProfile: {
+            /** @description Require any comma-separated audio label after the title. */
+            audio_labels?: string;
             /**
              * @description Require an unambiguous codec label in the release title
              * @enum {string}
              */
             codec?: "h264" | "h265" | "av1";
+            /** @description Require any comma-separated edition label after the title. */
+            edition_labels?: string;
+            /** @description Reject any matching comma-separated release phrase. */
+            exclude_labels?: string;
             /**
              * @description Second choice when no eligible preferred release exists
              * @enum {string}
              */
             fallback?: "720p" | "1080p" | "2160p";
+            /** @description Require any comma-separated language label after the title. */
+            language_labels?: string;
             /**
              * @description Third choice, requires a distinct fallback
              * @enum {string}
@@ -1903,6 +1923,8 @@ export interface components {
             /** Format: int64 */
             min_seeders: number;
             name: string;
+            /** @description Apply the custom score once if any phrase matches. */
+            prefer_labels?: string;
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
             require_tmdb: boolean;
@@ -1921,6 +1943,8 @@ export interface components {
              * @description Blu-ray points
              */
             score_bluray?: number;
+            /** Format: int64 */
+            score_custom?: number;
             /**
              * Format: int64
              * @description Dolby Vision points
@@ -1966,7 +1990,7 @@ export interface components {
             /** Format: int64 */
             count: number;
             /** @enum {string} */
-            reason: "protocol" | "identity" | "missing_id" | "size" | "seeders" | "title" | "format" | "resolution" | "codec" | "settings" | "score";
+            reason: "protocol" | "identity" | "missing_id" | "size" | "seeders" | "title" | "format" | "resolution" | "codec" | "settings" | "score" | "language" | "audio" | "edition" | "excluded";
         };
         Request: {
             /**

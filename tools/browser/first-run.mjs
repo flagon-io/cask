@@ -214,6 +214,11 @@ try{
   await page.getByText("Top match",{exact:true}).waitFor();
   await page.getByText("1080p fallback",{exact:true}).waitFor();
   await page.getByText("WEB +35",{exact:true}).waitFor();
+  await page.locator("summary").filter({hasText:"Release labels"}).click();
+  await page.getByLabel("Language",{exact:true}).fill("French, FRA");
+  await page.getByText("Required language label missing",{exact:true}).waitFor();
+  await page.getByLabel("Language",{exact:true}).fill("");
+  await page.locator("summary").filter({hasText:"Release labels"}).click();
   await page.getByLabel("Minimum score").fill("36");
   await page.getByText("Below minimum score",{exact:true}).waitFor();
   await page.getByLabel("Minimum score").fill("0");
@@ -360,7 +365,7 @@ try{
   console.log("PASS: automatic approval workflow, ranking preview and mobile movie settings");
   console.log("PASS: Torznab and "+clientKind+" submission, new owner, metadata provisioning, mobile, skip and resume, standalone request approval");
   if(shared){
-    for(const n of [1,2])await copyFile(movieDir+"/fixture.mkv",seriesDir+"/fixture.S02E0"+n+".mkv",constants.COPYFILE_EXCL);
+    for(const n of [1,2,3])await copyFile(movieDir+"/fixture.mkv",seriesDir+"/fixture.S02E0"+n+".mkv",constants.COPYFILE_EXCL);
     await page.getByRole("button",{name:"Discover",exact:true}).click();
     await page.getByRole("button",{name:"Series",exact:true}).click();
     await page.getByRole("button",{name:"Details for Fixture Discovery Series",exact:true}).click();
@@ -370,7 +375,9 @@ try{
     await pack.getByLabel("Season",{exact:true}).selectOption("2");
     await pack.getByText("Departure",{exact:true}).waitFor();
     await pack.getByRole("button",{name:"Select all"}).click();
+    await pack.getByRole("checkbox",{name:/Unselected/}).uncheck();
     await pack.getByLabel("Search for a season pack").check();
+    assert.ok(await pack.getByRole("button",{name:"Start monitoring"}).isDisabled());
     await pack.getByLabel("Hardlink completed videos into the library").check();
     await pack.getByRole("button",{name:"Preview season pack"}).click();
     await pack.getByText("Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB",{exact:true}).waitFor();
@@ -379,7 +386,10 @@ try{
       await page.locator("article.monitor-row").filter({hasText:"S02E0"+n}).getByText("Imported",{exact:true}).waitFor({timeout:45000});
       await checkImport(seriesDir+"/fixture.S02E0"+n+".mkv","/tv/Fixture Discovery Series (2024) {tmdb-2000}/Season 02/Fixture Discovery Series (2024) {tmdb-2000} - S02E0"+n+".mkv");
     }
-    console.log("PASS: two episode imports from one season pack");
+    assert.equal(await page.locator("article.monitor-row").filter({hasText:"S02E03"}).count(),0);
+    await assert.rejects(stat(process.env.CASK_LIBRARY_DIR+"/tv/Fixture Discovery Series (2024) {tmdb-2000}/Season 02/Fixture Discovery Series (2024) {tmdb-2000} - S02E03.mkv"),{code:"ENOENT"});
+    assert.equal(await readFile(seriesDir+"/fixture.S02E03.mkv","utf8"),"fixture");
+    console.log("PASS: imported two selected episodes from one pack and preserved the third");
     const complete=process.env.CASK_DOWNLOAD_DIR+"/../usenet/complete/job";
     await mkdir(complete,{recursive:true});
     await copyFile(movieDir+"/fixture.mkv",complete+"/fixture.mkv",constants.COPYFILE_EXCL);
