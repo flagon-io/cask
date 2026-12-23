@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useInstallAction } from "./install";
 import { useLayoutEffect, useState } from "react";
-import { PlexButton } from "./plex-button";
+import { SignInMethods } from "./sign-in-methods";
 
 import {
   CalendarDays,
@@ -241,11 +241,7 @@ export function Sidebar({
               </div>
               <DialogDescription>{email}</DialogDescription>
               <Separator />
-              <p className="muted">
-                Link your Plex account to sign in. Your Cask permissions stay
-                the same.
-              </p>
-              <PlexButton purpose="link" />
+              <SignInMethods />
               {installAction}
             </DialogContent>
           </Dialog>

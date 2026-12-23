@@ -27,6 +27,8 @@ try{
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"setup fits mobile viewport");
   await page.setViewportSize({width:1280,height:900});
+  assert.equal(await page.getByLabel("Password",{exact:true}).count(),0);
+  await page.getByRole("button",{name:"Use email and password"}).click();
   const code=(await readFile(tokenFile,"utf8")).trim();
   await page.getByLabel("Name",{exact:true}).fill("Fixture owner");
   await page.getByLabel("Email",{exact:true}).fill(`setup-${randomUUID()}@example.test`);

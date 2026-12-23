@@ -1,6 +1,7 @@
+import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -129,6 +130,126 @@ async function run(local) {
     jar.clear();
     assert.equal((await approve("login")).signed_in, true);
     assert([...jar.keys()].some((k) => k.includes("session_token")));
+    const admin = new Map(jar);
+    const restoreAdmin = () => {
+      jar.clear();
+      for (const [k, v] of admin) jar.set(k, v);
+    };
+    const password = randomBytes(12).toString("hex");
+    await call(
+      { newPassword: password },
+      403,
+      { Origin: "https://other.invalid" },
+      "cask/password",
+    );
+    if (!local) {
+      await call({ newPassword: password }, 200, {}, "cask/password");
+      await call({ newPassword: password + "x" }, 400, {}, "cask/password");
+      jar.clear();
+      await call(
+        { email: "fixture-plex@example.test", password },
+        200,
+        {},
+        "sign-in/email",
+      );
+      await call({ action: "household" });
+      restoreAdmin();
+    }
+    const roster = await approve("people");
+    assert.deepEqual(
+      roster.people.map((p) => p.name),
+      ["Sam & Co"],
+    );
+    const invited = await call({
+      action: "invite",
+      choice: roster.people[0].choice,
+    });
+    assert.equal(invited.link, base);
+    assert.equal(invited.pending[0].kind, "plex");
+    assert.equal(invited.members.length, 0);
+    await writeFile(join(dir, "guest"), "");
+    await writeFile(join(dir, "other"), "");
+    jar.clear();
+    await call(start);
+    await call(poll);
+    await call(poll, 403);
+    await rm(join(dir, "other"));
+    assert.equal((await approve("login")).signed_in, true);
+    await call({ action: "household" }, 403);
+    await call({ action: "issue", label: "No" }, 403);
+    await call({ ...start, purpose: "people" }, 403);
+    await call({ newPassword: password }, 200, {}, "cask/password");
+    jar.clear();
+    await call(
+      { email: "sam42@example.test", password },
+      200,
+      {},
+      "sign-in/email",
+    );
+    await call({ action: "household" }, 403);
+    jar.clear();
+    assert.equal((await approve("login")).signed_in, true);
+    restoreAdmin();
+    const members = await call({ action: "household" });
+    assert.equal(members.members.length, 1);
+    assert.equal(members.pending.length, 0);
+    const issue = async () => call({ action: "issue", label: "New member" });
+    const revoked = await issue();
+    await call({ action: "revoke", id: revoked.issued });
+    const valid = await issue();
+    const token = (inv) => ({
+      "x-cask-invitation": inv.link.split("#join/")[1],
+    });
+    const account = {
+      name: "New member",
+      email: "invited@example.test",
+      password,
+    };
+    assert.ok(
+      !JSON.stringify(await call({ action: "household" })).includes(
+        valid.link.split("#join/")[1],
+      ),
+    );
+    jar.clear();
+    await call(account, 403, token(revoked), "sign-up/email");
+    await call(account, 200, token(valid), "sign-up/email");
+    await call({ action: "household" }, 403);
+    jar.clear();
+    if (!local)
+      await call(
+        { ...account, email: "again@example.test" },
+        403,
+        token(valid),
+        "sign-up/email",
+      );
+    restoreAdmin();
+    const expired = await issue();
+    const db = new DatabaseSync(join(dir, "auth.sqlite"));
+    try {
+      db.prepare("UPDATE cask_invite SET expires=0 WHERE id=?").run(
+        expired.issued,
+      );
+    } finally {
+      db.close();
+    }
+    await writeFile(join(dir, "other"), "");
+    jar.clear();
+    await call(start, 200, token(expired));
+    await call(poll, 200, token(expired));
+    await call(poll, 403, token(expired));
+    restoreAdmin();
+    const guest = await issue();
+    await writeFile(join(dir, "other"), "");
+    jar.clear();
+    assert.equal((await approve("login", token(guest))).signed_in, true);
+    await call({ action: "household" }, 403);
+    restoreAdmin();
+    const final = await call({ action: "household" });
+    assert.equal(final.members.length, 3);
+    assert.equal(final.pending.length, 0);
+    console.log(
+      "PASS: Plex ID invitations, private links, member roles, optional passwords, subsequent Plex login, revocation and reuse rejection",
+    );
   } finally {
     child.kill();
     await exited;

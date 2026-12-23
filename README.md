@@ -155,11 +155,21 @@ Only the public HTTP port is needed; don't forward internal ports. Use an HTTPS 
 
 No Plex developer registration, OAuth client secret or pasted token is needed for the hosted flow. Use the same browser origin as `CASK_BASE_URL`.
 
-- **New installation** — enter the Cask setup code, then select **Sign in with Plex**. Approve Cask on Plex and return to the original tab. The owner signs in through Plex on future visits. If you want an independent local password, create the owner with email first and then link Plex.
-- **Existing account** — sign in locally, select your avatar and choose **Link Plex account**. Cask remembers the Plex user ID and keeps the same roles and approvals. Email matches never link automatically. With registration disabled, an unlinked Plex user cannot join after setup.
+- **New installation** — enter the setup code, select **Sign in with Plex** and approve in Plex. Cask creates the single owner automatically. No password, email form or Plex server connection is required. The setup code prevents a visitor claiming an unconfigured server. To start locally instead, choose **Use email and password**.
+- **Existing account** — sign in locally, select your avatar and choose **Link Plex account**. Email matches never link automatically. The same account keeps its request permissions and playback history.
+- **Optional password** — within 15 minutes of signing in with Plex, select your avatar → **Add a password**. Sign in with Plex again if needed. Your Plex email becomes your local login and Plex remains available.
 - **Playback server** — as an administrator, open **Settings → Media connections → Connect Plex**. Authorize server discovery separately and choose an owned server. Cask lists secure addresses first. If Plex advertises a private IPv4 address and permits HTTP, you can explicitly confirm that address on a trusted home network. Cask checks the server identity before sending the credential. HTTP is unencrypted. For custom addresses, use **Add connection** and supply a server token manually.
 
 Plex sign-in and server discovery use separate five-minute browser-bound attempts. Keep the original tab open. Restarting Cask cancels pending attempts. Login tokens are discarded after identity verification. Protect `/config` and use HTTPS on untrusted networks. The TMDB read token is still needed for discovery.
+
+### Invite your household
+
+Keep `CASK_ALLOW_SIGNUP=false` and set `CASK_BASE_URL` to a trusted HTTPS address your guests can reach. Open **Settings → Permissions → Household** as an administrator.
+
+- **Choose from Plex** asks Plex for a fresh authorization to list shared accounts. Select **Invite** beside the person. Send them the ordinary Cask address. They choose **Sign in with Plex** with that account. An invitation checks the numeric Plex ID returned by Plex, never a matching name or email. Managed profiles without independent sign-in are unsupported.
+- **Create invite link** makes a private single-use link. The label helps you identify the invitation. Anyone holding the link can accept it, so share it privately and copy it before leaving. The recipient can sign in with Plex or choose **Use email and password**. Cask does not send messages on your behalf.
+
+Both invitations expire after seven days. **Revoke** cancels an unused invitation. An accepted invitation creates a member under your default request policy. Select **Set permissions** to prepare an account override, then add and save the override. Local playback permissions remain separate. Removing a Plex share does not delete an existing Cask account. Jellyfin and Emby remain optional playback connections.
 
 ## Observe your existing stack
 

@@ -631,7 +631,31 @@ export default function Home({ returning }: { returning: boolean }) {
   const [setupError, setSetupError] = useState(false);
   const [setupRevision, setSetupRevision] = useState(0);
   const initialSetup = setup?.setupRequired === true;
-  const creating = initialSetup || signUp;
+  const [invite, setInvite] = useState("");
+  const [useEmail, setEmail] = useState(false);
+  useEffect(() => {
+    function acceptLink() {
+      const match = location.hash.match(/^#join\/([a-zA-Z0-9_-]{43})$/);
+      if (!match) return;
+      history.replaceState(null, "", location.pathname + location.search);
+      if (!session) {
+        setInvite(match[1]);
+        setEmail(false);
+        setSignUp(false);
+        setMessage("");
+      }
+    }
+    if (session) {
+      setInvite("");
+      setEmail(false);
+    }
+    acceptLink();
+    window.addEventListener("hashchange", acceptLink);
+    return () => window.removeEventListener("hashchange", acceptLink);
+  }, [session?.user.id]);
+  const joining = !initialSetup && !!invite;
+  const choosing = initialSetup || joining;
+  const creating = choosing || signUp;
   useEffect(() => {
     if (session) return;
     const controller = new AbortController();
@@ -687,7 +711,9 @@ export default function Home({ returning }: { returning: boolean }) {
                     "x-cask-setup-token": String(data.get("setupCode")).trim(),
                   },
                 }
-              : undefined,
+              : joining
+                ? { headers: { "x-cask-invitation": invite } }
+                : undefined,
           )
         : await authClient.signIn.email({ email, password });
       if (result.error)
@@ -731,13 +757,16 @@ export default function Home({ returning }: { returning: boolean }) {
               <h1>
                 {initialSetup
                   ? "Set up Cask"
-                  : signUp
-                    ? "Create an account"
-                    : "Sign in"}
+                  : joining
+                    ? "Join Cask"
+                    : signUp
+                      ? "Create an account"
+                      : "Sign in"}
               </h1>
               {initialSetup && (
                 <p className="login-description">
-                  Create your owner account to get started.
+                  Enter the setup code and sign in with Plex to become the
+                  owner. You can add a password later.
                 </p>
               )}
               {initialSetup && (
@@ -763,63 +792,104 @@ export default function Home({ returning }: { returning: boolean }) {
                   </details>
                 </>
               )}
+              {joining && (
+                <p className="login-description">
+                  Sign in with Plex to accept your invitation. No password
+                  required.
+                </p>
+              )}
               {!signUp && (
                 <>
                   <PlexButton
                     purpose="login"
                     setup={initialSetup}
+                    invitation={joining ? invite : undefined}
                     disabled={pending}
                     onDone={() => setFirstRun(initialSetup)}
                   />
-                  <div className="login-divider">or use email</div>
+                  {choosing ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="full"
+                      aria-expanded={useEmail}
+                      onClick={() => {
+                        setEmail(!useEmail);
+                        setMessage("");
+                      }}
+                    >
+                      {useEmail ? "Hide email form" : "Use email and password"}
+                    </Button>
+                  ) : (
+                    <div className="login-divider">or use email</div>
+                  )}
                 </>
               )}
-              {creating && (
-                <Label>
-                  Name
-                  <Input name="name" autoComplete="name" required />
-                </Label>
+              {(!choosing || useEmail) && (
+                <>
+                  {creating && (
+                    <Label>
+                      Name
+                      <Input name="name" autoComplete="name" required />
+                    </Label>
+                  )}
+                  <Label>
+                    Email
+                    <Input
+                      name="email"
+                      type="email"
+                      autoComplete="email"
+                      required
+                    />
+                  </Label>
+                  <Label>
+                    Password
+                    <Input
+                      name="password"
+                      type="password"
+                      autoComplete={
+                        creating ? "new-password" : "current-password"
+                      }
+                      required
+                      minLength={creating ? MIN_PASSWORD_LENGTH : undefined}
+                      aria-describedby={creating ? "password-hint" : undefined}
+                    />
+                  </Label>
+                  {creating && (
+                    <small className="password-hint" id="password-hint">
+                      At least {MIN_PASSWORD_LENGTH} characters.
+                    </small>
+                  )}
+                  {message && (
+                    <p role="alert" className="error">
+                      {message}
+                    </p>
+                  )}
+                  <Button className="full" disabled={pending}>
+                    {pending
+                      ? "Please wait…"
+                      : initialSetup
+                        ? "Create owner account"
+                        : creating
+                          ? "Create account"
+                          : "Sign in"}
+                  </Button>
+                </>
               )}
-              <Label>
-                Email
-                <Input
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                />
-              </Label>
-              <Label>
-                Password
-                <Input
-                  name="password"
-                  type="password"
-                  autoComplete={creating ? "new-password" : "current-password"}
-                  required
-                  minLength={creating ? MIN_PASSWORD_LENGTH : undefined}
-                  aria-describedby={creating ? "password-hint" : undefined}
-                />
-              </Label>
-              {creating && (
-                <small className="password-hint" id="password-hint">
-                  At least {MIN_PASSWORD_LENGTH} characters.
-                </small>
+              {joining && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="full"
+                  onClick={() => {
+                    setInvite("");
+                    setMessage("");
+                  }}
+                >
+                  Already a member? Sign in
+                </Button>
               )}
-              {message && (
-                <p role="alert" className="error">
-                  {message}
-                </p>
-              )}
-              <Button className="full" disabled={pending}>
-                {pending
-                  ? "Please wait…"
-                  : initialSetup
-                    ? "Create owner account"
-                    : signUp
-                      ? "Create account"
-                      : "Sign in"}
-              </Button>
-              {!initialSetup && setup?.registrationAllowed && (
+              {!choosing && setup?.registrationAllowed && (
                 <Button
                   type="button"
                   variant="secondary"

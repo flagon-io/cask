@@ -63,6 +63,8 @@ jobs:
       - run: npm ci --prefix web/cask
       - run: npm run --prefix web/cask typecheck
       - run: npm run --prefix web/cask build
+      - name: Verify Plex-first setup and household access
+        run: node tests/plex-auth.mjs
 
   image:
     name: Container smoke (${{ matrix.deployment }})

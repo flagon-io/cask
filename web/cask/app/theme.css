@@ -115,3 +115,103 @@
     font-size: 16px;
   }
 }
+
+.signin-methods,
+.household,
+.household form,
+.invite-result,
+.contact-picker {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.household h3,
+.signin-methods h3 {
+  font-size: 14px;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+.household label,
+.household p,
+.household .plex-flow,
+.household .plex-button {
+  margin: 0;
+}
+.household form button {
+  justify-self: start;
+}
+.people-heading,
+.person,
+.invite-actions,
+.method-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.people-heading,
+.person {
+  justify-content: space-between;
+}
+.method-row svg {
+  color: var(--accent);
+}
+.invite-actions {
+  flex-wrap: wrap;
+}
+.invite-actions input {
+  flex: 1;
+}
+.invite-actions > button,
+.invite-actions .plex-button {
+  min-height: 40px;
+}
+.invite-actions .plex-flow {
+  min-width: 0;
+  max-width: 100%;
+}
+.people-list {
+  max-height: 260px;
+  overflow: auto;
+}
+.person {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.person:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+.person span,
+.invite-result p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.person small,
+.household form small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.invite-result,
+.contact-picker {
+  background: #121317;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 14px;
+}
+.invite-result b {
+  color: var(--accent);
+}
+@media (max-width: 520px) {
+  .invite-actions > button,
+  .invite-actions .plex-flow {
+    width: 100%;
+  }
+  .person button {
+    min-height: 40px;
+  }
+  .household {
+    padding: 15px;
+  }
+}
