@@ -69,7 +69,7 @@ type Monitors struct {
 	Total        int            `json:"total"`
 }
 type MonitorAction struct {
-	Action string `json:"action" enum:"pause,resume,retry,remove,unfollow,replace"`
+	Action string `json:"action" enum:"pause,resume,retry,remove,unfollow,replace,search" doc:"Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply."`
 }
 type MonitorWrite struct {
 	MonitorAction

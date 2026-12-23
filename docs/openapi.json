@@ -1956,13 +1956,15 @@
             "type": "string"
           },
           "action": {
+            "description": "Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.",
             "enum": [
               "pause",
               "resume",
               "retry",
               "remove",
               "unfollow",
-              "replace"
+              "replace",
+              "search"
             ],
             "type": "string"
           }
@@ -8752,7 +8754,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Pause, resume, retry or remove a monitor, or stop following a season or series",
+        "summary": "Manage a monitor, search now, or stop following a season or series",
         "tags": [
           "Monitoring"
         ]

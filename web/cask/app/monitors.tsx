@@ -692,6 +692,12 @@ function stateLabel(item: Monitor) {
 function controls(item: Monitor): Action[] {
   switch (item.fulfillment.status) {
     case "monitoring":
+      return item.media.release_date &&
+        item.media.release_date <= today() &&
+        item.fulfillment.next_search_at &&
+        Date.parse(item.fulfillment.next_search_at) > Date.now()
+        ? ["search", "pause"]
+        : ["pause"];
     case "queued":
       return ["pause"];
     case "cancelled":
@@ -1051,7 +1057,15 @@ export function Wanted({
                     </>
                   )}
                 </p>
-                <small>{m.fulfillment.message}</small>
+                <small>
+                  {m.fulfillment.message}
+                  {m.fulfillment.next_search_at && m.media.release_date &&
+                    m.media.release_date <= today() && (
+                      <> · Next check <time dateTime={m.fulfillment.next_search_at}>
+                        {new Date(m.fulfillment.next_search_at).toLocaleString(undefined, {dateStyle:"medium",timeStyle:"short"})}
+                      </time></>
+                    )}
+                </small>
                 {!!m.blocked_releases && (
                   <small> · Skipped releases {m.blocked_releases}</small>
                 )}
@@ -1110,7 +1124,7 @@ export function Wanted({
                         disabled={busy}
                         onClick={() => void change(m, a)}
                       >
-                        {a === "replace"
+                        {a === "search" ? "Search now" : a === "replace"
                           ? "Skip release"
                           : a === "retry" &&
                               m.fulfillment.status === "available"

@@ -144,7 +144,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
           {source&&!clients.some(c=>c.protocol===source.protocol)&&<p>Enable a {source.protocol} client in Sources &amp; clients.</p>}
           <QualityFields usenet={source?.protocol==="usenet"} value={rule} change={change}/>
           {(settings.can_import || rule.copy_to_library) && <Label className="automation-check"><input type="checkbox" checked={rule.copy_to_library} onChange={e=>change({copy_to_library:e.target.checked})}/>{settings.hardlink_imports?"Hardlink":"Copy"} completed movies to the library</Label>}
-          <p className="rule-note">If nothing matches, Cask checks again about every 30 minutes for up to a week. {source?.protocol!=="usenet"&&"Enable DHT in your client for trackerless magnets."}</p>
+          <p className="rule-note">Cask keeps looking until a release matches or you stop the search. Older searches run less often. {source?.protocol!=="usenet"&&"Enable DHT in your client for trackerless magnets."}</p>
         </fieldset>
         <TestMovie rule={valid ? rule : undefined}/>
       </div>}

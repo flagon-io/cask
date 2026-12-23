@@ -222,6 +222,19 @@ func searchSummary(p contract.MoviePreview) string {
 	return fmt.Sprintf("%d skipped · %s (%d)", total, label, top.Count)
 }
 
+// Reduce traffic for long-missing titles without expiring the monitor.
+// The counter is persisted, so a restart cannot trigger a full backlog scan.
+func searchInterval(j fulfillmentJob) time.Duration {
+	switch {
+	case j.Installed != nil || j.Searches < 48:
+		return 30 * time.Minute
+	case j.Searches < 120:
+		return 2 * time.Hour
+	default:
+		return 6 * time.Hour
+	}
+}
+
 func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 	r, j, ok := s.dueSearch(now)
 	if !ok {
@@ -249,28 +262,34 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 	if current.Display.ID != j.Display.ID || current.Display.Revision != j.Display.Revision || (!j.Independent && s.state.Automation.Revision != j.Route.Revision) {
 		return nil
 	}
-	j.Searches++
+	if j.Searches < 1<<31-1 {
+		j.Searches++
+	}
 	j.NextAttempt = time.Time{}
 	switch {
 	case err != nil:
-		j.SearchFailures++
+		j.SearchFailures = min(5, j.SearchFailures+1)
 		if e, ok := err.(serviceError); ok && e.status == 409 {
 			updateJob(&j, "blocked", e.message)
-		} else if j.SearchFailures >= 5 {
-			updateJob(&j, "blocked", "Source unavailable after five checks. Test the connection and choose a release.")
 		} else {
-			updateJob(&j, "monitoring", "Source unavailable. Will check again.")
-			j.NextAttempt = now.Add(time.Minute << j.SearchFailures)
+			// Only a read failed. Never retry an ambiguous submission here.
+			delay := time.Minute << j.SearchFailures
+			if j.SearchFailures == 5 {
+				delay = time.Hour
+			}
+			updateJob(&j, "monitoring", "Source unavailable. Retrying automatically.")
+			j.NextAttempt = now.Add(delay)
 		}
 	case preview.Best == nil:
 		j.SearchFailures = 0
 		updateJob(&j, "monitoring", searchSummary(preview))
-		j.NextAttempt = now.Add(30 * time.Minute)
+		j.NextAttempt = now.Add(searchInterval(j))
 	case !j.improves(selection.Quality, preview.Best.Score):
 		j.SearchFailures = 0
 		updateJob(&j, "monitoring", "No better release yet")
-		j.NextAttempt = now.Add(30 * time.Minute)
+		j.NextAttempt = now.Add(searchInterval(j))
 	default:
+		j.SearchFailures = 0
 		if j.Upgrade {
 			j.SelectedScore = preview.Best.Score
 		}
@@ -279,11 +298,7 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 		updateJob(&j, "queued", "Found a matching "+selection.Quality+" release")
 	}
 	if j.Display.Status == "monitoring" {
-		if j.Installed == nil && j.Searches >= 336 {
-			updateJob(&j, "blocked", "Search limit reached. Choose a release manually.")
-		} else {
-			j.NextAttempt = j.NextAttempt.Add(time.Duration(rand.IntN(90)) * time.Second)
-		}
+		j.NextAttempt = j.NextAttempt.UTC().Add(time.Duration(rand.IntN(90)) * time.Second)
 	}
 	next := s.state
 	putJob(&next, r.ID, j)

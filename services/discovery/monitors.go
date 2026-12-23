@@ -428,6 +428,15 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 	status := j.Display.Status
 	next := s.state
 	switch {
+	case in.Action == "search" && status == "monitoring":
+		now := time.Now().UTC()
+		if m.Media.ReleaseDate == "" || m.Media.ReleaseDate > now.Format(time.DateOnly) || !j.NextAttempt.After(now) || j.Selection != nil {
+			return none, failure(409, "Only a released title waiting for its next search can be checked now.")
+		}
+		// Reuse the single search worker. A revision change also invalidates
+		// any stale result without bypassing checks or clearing exclusions.
+		j.NextAttempt = time.Time{}
+		updateJob(&j, "monitoring", "Search requested")
 	case in.Action == "replace" && j.canReplace():
 		j.replace(false)
 	case in.Action == "remove" && slices.Contains([]string{"blocked", "cancelled", "available", "imported", "submitted", "import_failed", "needs_review"}, status):

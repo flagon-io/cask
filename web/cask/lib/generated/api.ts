@@ -427,7 +427,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Pause, resume, retry or remove a monitor, or stop following a season or series */
+        /** Manage a monitor, search now, or stop following a season or series */
         put: operations["change-monitor"];
         post?: never;
         delete?: never;
@@ -1562,8 +1562,11 @@ export interface components {
              * @example https://example.com/api/v1/schemas/MonitorAction.json
              */
             readonly $schema?: string;
-            /** @enum {string} */
-            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "replace";
+            /**
+             * @description Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
+             * @enum {string}
+             */
+            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "replace" | "search";
         };
         MonitorInput: {
             /**
