@@ -24,9 +24,9 @@ type SubtitleFile struct {
 }
 type PlaybackFormat struct {
 	Subtitles []PlaybackSubtitle `json:"subtitles,omitempty"`
-	Video     string          `json:"video"`
-	Audio     string          `json:"audio,omitempty"`
-	MIME      string          `json:"mime"`
+	Video     string             `json:"video"`
+	Audio     string             `json:"audio,omitempty"`
+	MIME      string             `json:"mime"`
 }
 type PlaybackPosition struct {
 	Seconds   float64 `json:"seconds" minimum:"0" maximum:"604800"`
