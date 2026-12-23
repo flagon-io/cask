@@ -116,12 +116,14 @@ export function Brand() {
 }
 
 export function Sidebar({
+  openAccount,
   view,
   admin,
   email,
   onNavigate,
   onSignOut,
 }: {
+  openAccount: boolean;
   view: View;
   admin: boolean;
   email: string;
@@ -216,7 +218,7 @@ export function Sidebar({
           )}
         </nav>
         <div className="sidebar-account">
-          <Dialog>
+          <Dialog defaultOpen={openAccount}>
             <DialogTrigger asChild>
               <Button
                 type="button"

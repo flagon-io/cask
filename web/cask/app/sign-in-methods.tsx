@@ -9,7 +9,23 @@ import { Check, KeyRound } from "lucide-react";
 import { PlexButton } from "./plex-button";
 import { Lines } from "./skeletons";
 
-export function SignInMethods() {
+function PlexAccess({ linked }: { linked: boolean }) {
+  return (
+    <section aria-label="Plex sign-in" className="plex-access">
+      <div>
+        <h3>Plex sign-in {linked && <Check size={16} aria-hidden />}</h3>
+        <p>
+          {linked
+            ? "Enabled for your Cask account. Choose Sign in with Plex next time."
+            : "Your library is connected. Link your personal Plex account to sign in to Cask."}
+        </p>
+      </div>
+      {!linked && <PlexButton purpose="link" />}
+    </section>
+  );
+}
+
+export function SignInMethods({ plexOnly = false }: { plexOnly?: boolean }) {
   const [methods, setMethods] = useState<string[]>();
   const [editing, toggle] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -17,6 +33,12 @@ export function SignInMethods() {
   const [notice, setNotice] = useState("");
   useEffect(() => {
     let live = true;
+    const linked = () => {
+      live = false;
+      setError("");
+      setMethods((previous) => [...(previous ?? []), "plex"]);
+    };
+    window.addEventListener("cask:plex-linked", linked);
     authClient
       .listAccounts()
       .then(({ data }) => {
@@ -27,13 +49,16 @@ export function SignInMethods() {
       .catch(() => {
         if (live)
           setError(
-            "Could not load sign-in methods. Reopen your account to retry.",
+            plexOnly
+              ? "Could not check Plex sign-in. Open your avatar to try again."
+              : "Could not load sign-in methods. Reopen your account to retry.",
           );
       });
     return () => {
       live = false;
+      window.removeEventListener("cask:plex-linked", linked);
     };
-  }, []);
+  }, [plexOnly]);
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
@@ -64,6 +89,19 @@ export function SignInMethods() {
       setBusy(false);
     }
   }
+  if (plexOnly) {
+    if (error)
+      return (
+        <p className="muted" role="alert">
+          {error}
+        </p>
+      );
+    return methods ? (
+      <PlexAccess linked={methods.includes("plex")} />
+    ) : (
+      <Lines label="Checking Plex sign-in" />
+    );
+  }
   return (
     <section className="signin-methods">
       <h3>Sign-in methods</h3>
@@ -73,13 +111,16 @@ export function SignInMethods() {
           {methods.includes("plex") ? (
             <div className="method-row">
               <Check size={16} />
-              Plex connected
+              Plex sign-in enabled
             </div>
           ) : (
-            <PlexButton
-              purpose="link"
-              onDone={() => setMethods([...methods, "plex"])}
-            />
+            <>
+              <p className="muted">
+                Already connected a Plex server? Link your personal Plex account
+                here to use it for sign-in.
+              </p>
+              <PlexButton purpose="link" />
+            </>
           )}
           {methods.includes("credential") ? (
             <div className="method-row">

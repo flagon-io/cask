@@ -5,15 +5,21 @@ import { useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 
 type Option = { id: string; name: string; url: string; local: boolean };
+type ServerSignIn =
+  | { status: "available"; name: string; email: string }
+  | { status: "linked" | "unavailable" };
 type Props = {
   purpose: "login" | "link" | "servers" | "people";
   invitation?: string;
   onPeople?: (people: { choice: string; name: string }[]) => void;
   setup?: boolean;
   onManual?: () => void;
+  onLinkNeeded?: (needed: boolean) => void;
   onDone?: () => void;
   disabled?: boolean;
 };
+
+class LinkNeeded extends Error {}
 
 export async function plexRequest(
   body: object,
@@ -33,6 +39,8 @@ export async function plexRequest(
     signal: AbortSignal.any([signal, AbortSignal.timeout(40000)]),
   });
   const value = await response.json();
+  if (!response.ok && value.code === "PLEX_LINK_REQUIRED")
+    throw new LinkNeeded(value.message);
   if (!response.ok)
     throw new Error(value.message ?? "Plex authorization failed.");
   return value;
@@ -43,6 +51,7 @@ export function PlexButton({
   setup,
   onDone,
   onManual,
+  onLinkNeeded,
   disabled,
   invitation,
   onPeople,
@@ -52,6 +61,8 @@ export function PlexButton({
   const [success, setSuccess] = useState("");
   const [link, setLink] = useState("");
   const [lan, setLan] = useState<Option>();
+  const [signIn, setSignIn] = useState<ServerSignIn>();
+  const [enable, setEnable] = useState(false);
   const [servers, setServers] = useState<Option[]>([]);
   const trigger = useRef<HTMLButtonElement>(null);
   const popup = useRef<Window | null>(null);
@@ -62,11 +73,24 @@ export function PlexButton({
     popup.current?.close();
     popup.current = null;
   }
-  useEffect(() => stop, []);
+  useEffect(() => {
+    // One browser-bound PIN can be active at a time, even when the
+    // connection picker and personal sign-in action are both visible.
+    function supersede() {
+      if (attempt.current) finish();
+    }
+    window.addEventListener("cask:plex-start", supersede);
+    return () => {
+      window.removeEventListener("cask:plex-start", supersede);
+      stop();
+    };
+  }, []);
   function finish() {
     stop();
     setLink("");
     setServers([]);
+    setSignIn(undefined);
+    setEnable(false);
     setLan(undefined);
     setWaiting(false);
   }
@@ -77,6 +101,8 @@ export function PlexButton({
     );
   }
   async function start(button: HTMLButtonElement) {
+    onLinkNeeded?.(false);
+    const email = button.form?.elements.namedItem("email");
     const field = button.form?.elements.namedItem("setupCode");
     const code = field instanceof HTMLInputElement ? field.value.trim() : "";
     if (setup && !code) {
@@ -84,6 +110,7 @@ export function PlexButton({
       if (field instanceof HTMLInputElement) field.focus();
       return;
     }
+    window.dispatchEvent(new Event("cask:plex-start"));
     const controller = new AbortController();
     attempt.current = controller;
     const { signal } = controller;
@@ -130,6 +157,7 @@ export function PlexButton({
           return;
         }
         if (result.servers) {
+          setSignIn(result.sign_in);
           setServers(result.servers);
           return;
         }
@@ -138,6 +166,7 @@ export function PlexButton({
           await authClient.getSession();
           await authClient.$store.notify("$sessionSignal");
         } else if (result.linked) {
+          window.dispatchEvent(new Event("cask:plex-linked"));
           onDone?.();
           setSuccess(
             "Plex linked. You can sign in with Plex on this Cask server.",
@@ -150,6 +179,10 @@ export function PlexButton({
     } catch (e) {
       if (signal.aborted) return;
       finish();
+      if (e instanceof LinkNeeded) {
+        onLinkNeeded?.(true);
+        if (email instanceof HTMLInputElement) email.focus();
+      }
       setError(e instanceof Error ? e.message : "Unable to connect to Plex.");
     }
   }
@@ -162,7 +195,12 @@ export function PlexButton({
     setError("");
     try {
       const result = await plexRequest(
-        { action: "connect", choice, confirmLan },
+        {
+          action: "connect",
+          choice,
+          confirmLan,
+          linkSignIn: enable || undefined,
+        },
         signal,
       );
       if (result.retry && !signal.aborted) {
@@ -172,7 +210,14 @@ export function PlexButton({
       }
       if (signal.aborted) return;
       finish();
-      setSuccess("Plex server connected.");
+      if (result.linked) window.dispatchEvent(new Event("cask:plex-linked"));
+      setSuccess(
+        result.linked
+          ? "Server connected. You can now sign in with Plex."
+          : result.linked === false
+            ? "Server connected. Sign-in could not be enabled. Use Link Plex account below to try again."
+            : "Plex server connected.",
+      );
       onDone?.();
     } catch (e) {
       if (!signal.aborted) {
@@ -208,6 +253,12 @@ export function PlexButton({
             <>
               <strong>Connect to {lan.name} over HTTP?</strong>
               <small>{lan.url}</small>
+              {enable && signIn?.status === "available" && (
+                <small>
+                  This also enables {signIn.name} to sign in to Cask as{" "}
+                  {signIn.email}.
+                </small>
+              )}
               <p>
                 This sends your Plex credential and library data unencrypted.
                 Only continue on a trusted home network.
@@ -226,6 +277,28 @@ export function PlexButton({
           ) : servers.length ? (
             <>
               <strong>Choose your Plex server</strong>
+              {signIn?.status === "available" ? (
+                <label className="plex-consent">
+                  <input
+                    type="checkbox"
+                    checked={enable}
+                    onChange={(e) => setEnable(e.target.checked)}
+                  />
+                  <span>
+                    <strong>Also enable Plex sign-in</strong>
+                    <small>
+                      Use {signIn.name} to sign in to Cask as {signIn.email}.
+                      Leave unchecked to connect the library only.
+                    </small>
+                  </span>
+                </label>
+              ) : (
+                <small>
+                  {signIn?.status === "linked"
+                    ? "You already use this Plex account to sign in."
+                    : "This connects the library only. Manage Plex sign-in from your avatar."}
+                </small>
+              )}
               {servers.map((server) => (
                 <Button
                   type="button"
@@ -247,7 +320,13 @@ export function PlexButton({
             </>
           ) : link ? (
             <>
-              <strong>Approve access on Plex</strong>
+              <strong>
+                {purpose === "servers"
+                  ? "Approve library access on Plex"
+                  : purpose === "link"
+                    ? "Approve Plex sign-in for this Cask account"
+                    : "Approve access on Plex"}
+              </strong>
               <a href={link} target="_blank" rel="noopener noreferrer">
                 Open Plex sign-in ↗
               </a>
@@ -269,22 +348,37 @@ export function PlexButton({
               <p>{error}</p>
             </div>
             {!waiting && (
-              <Button variant="link" type="button" onClick={() => {
-                setError("");
-                trigger.current?.focus();
-                onManual();
-              }}>Enter server details manually</Button>
+              <Button
+                variant="link"
+                type="button"
+                onClick={() => {
+                  setError("");
+                  trigger.current?.focus();
+                  onManual();
+                }}
+              >
+                Enter server details manually
+              </Button>
             )}
           </div>
-          <Button className="icon-button" type="button" aria-label="Dismiss Plex error"
-            onClick={() => { setError(""); trigger.current?.focus(); }}>
+          <Button
+            className="icon-button"
+            type="button"
+            aria-label="Dismiss Plex error"
+            onClick={() => {
+              setError("");
+              trigger.current?.focus();
+            }}
+          >
             <X size={16} />
           </Button>
         </div>
-      ) : error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
+      ) : (
+        error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )
       )}
       {success && <p role="status">{success}</p>}
     </div>

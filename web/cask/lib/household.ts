@@ -4,6 +4,13 @@ import type { DatabaseSync } from "node:sqlite";
 import { APIError } from "better-auth/api";
 import { readPlexXML } from "./plex-xml";
 
+export function plexLinkRequired(): never {
+  throw new APIError("FORBIDDEN", {
+    code: "PLEX_LINK_REQUIRED",
+    message: "This Plex account isn’t linked. Sign in below to open Account settings and link Plex. New here? Ask for an invitation.",
+  });
+}
+
 export type PlexPerson = { id: string; name: string };
 
 // Plex's shared-user endpoint, also used by Seerr, identifies a share by
@@ -118,8 +125,8 @@ export class Household {
       this.linkKey(headers) ??
       (id ? fingerprint("plex", String(id)) : undefined);
     if (key && this.valid(key)) return this.grant.run(key, create);
-    if (!registrationAllowed || headers.has("x-cask-invitation"))
-      this.invalid();
+    if (headers.has("x-cask-invitation")) this.invalid();
+    if (!registrationAllowed) plexLinkRequired();
     return create();
   }
   // Consume at the final creation hook. The single conditional DELETE also

@@ -1,5 +1,10 @@
 import { xmlResources } from "./plex-xml";
-import { sharedPeople, type Household, type PlexPerson } from "./household";
+import {
+  plexLinkRequired,
+  sharedPeople,
+  type Household,
+  type PlexPerson,
+} from "./household";
 import {
   APIError,
   createAuthEndpoint,
@@ -36,6 +41,7 @@ const request = z.discriminatedUnion("action", [
       action: z.literal("connect"),
       choice: z.string().max(64),
       confirmLan: z.boolean().optional(),
+      linkSignIn: z.boolean().optional(),
     })
     .strict(),
 ]);
@@ -47,8 +53,9 @@ const pin = z.object({
 const identity = z.object({
   id: z.coerce.number().int().positive().optional(),
   uuid: z.string().min(1).max(128),
-  username: z.string().min(1).max(128),
-  email: z.email(),
+  username: z.string().trim().min(1).max(128).optional().catch(undefined),
+  title: z.string().trim().min(1).max(128).optional().catch(undefined),
+  email: z.email().optional().catch(undefined),
 });
 const flag = z
   .union([
@@ -91,6 +98,7 @@ type Attempt = {
   expires: number;
   pin: z.infer<typeof pin>;
   servers?: Server[];
+  signInUUID?: string;
   busy: boolean;
 };
 const random = () => randomBytes(24).toString("base64url");
@@ -112,7 +120,9 @@ function privateAddress(host: string) {
 function serversFor(data: unknown, accountToken: string) {
   if (!Array.isArray(data)) return unavailable();
   const servers: Server[] = [];
-  let owned = 0, shared = 0, unrecognized = 0;
+  let owned = 0,
+    shared = 0,
+    unrecognized = 0;
   const found = new Set<string>();
   for (const item of data) {
     const parsed = resource.safeParse(item);
@@ -121,9 +131,13 @@ function serversFor(data: unknown, accountToken: string) {
       continue;
     }
     const r = parsed.data;
-    const mediaServer = r.provides == null
-      ? r.product === "Plex Media Server"
-      : r.provides.toString().split(",").some((p) => p.trim().toLowerCase() === "server");
+    const mediaServer =
+      r.provides == null
+        ? r.product === "Plex Media Server"
+        : r.provides
+            .toString()
+            .split(",")
+            .some((p) => p.trim().toLowerCase() === "server");
     if (!mediaServer) continue;
     if (!r.owned) {
       shared++;
@@ -251,14 +265,21 @@ export function plexAuth(cfg: Config) {
       }
     }
     if (results.some((r) => r.owned))
-      deny("Plex found your server but provided no direct address Cask can use. Check Network settings in Plex or enter the server address manually.");
-    if (results.length < 2)
-      unavailable();
+      deny(
+        "Plex found your server but provided no direct address Cask can use. Check Network settings in Plex or enter the server address manually.",
+      );
+    if (results.length < 2) unavailable();
     if (results.some((r) => r.unrecognized))
-      deny("Cask couldn’t verify all of the devices Plex returned. Try again or enter your server details manually.");
+      deny(
+        "Cask couldn’t verify all of the devices Plex returned. Try again or enter your server details manually.",
+      );
     if (results.some((r) => r.shared))
-      deny("Plex only returned shared servers. Sign in with the account that owns your server.");
-    deny("Plex returned no media servers. Check that your server is signed in and visible in Plex Web, then try again.");
+      deny(
+        "Plex only returned shared servers. Sign in with the account that owns your server.",
+      );
+    deny(
+      "Plex returned no media servers. Check that your server is signed in and visible in Plex Web, then try again.",
+    );
   }
   async function api(path: string, bearer: string, body?: unknown) {
     try {
@@ -311,6 +332,36 @@ export function plexAuth(cfg: Config) {
             return ctx.json({ cancelled: true });
           }
           const current = await getSessionFromCtx(ctx);
+          const adapter = ctx.context.internalAdapter;
+          async function linkStatus(uuid: string) {
+            if (!current) deny("Sign in to continue.");
+            const existing = await adapter.findAccountByKey({
+              providerId: "plex",
+              accountId: uuid,
+            });
+            if (existing)
+              return existing.userId === current.user.id ? "linked" : "taken";
+            const methods = await adapter.findAccountByUserId(current.user.id);
+            return methods.some((m) => m.providerId === "plex")
+              ? "different"
+              : "available";
+          }
+          async function linkPlex(uuid: string) {
+            if (!current) deny("Sign in to continue.");
+            const status = await linkStatus(uuid);
+            if (status === "linked") return;
+            if (status === "taken")
+              deny("This Plex account is linked to another Cask user.");
+            if (status === "different")
+              deny(
+                "You already use a different Plex account to sign in to Cask.",
+              );
+            await adapter.linkAccount({
+              providerId: "plex",
+              accountId: uuid,
+              userId: current.user.id,
+            });
+          }
           async function adminToken() {
             if (!current) deny("Sign in to continue.");
             const jwt = await getJwtToken(ctx, cfg.jwt);
@@ -401,6 +452,8 @@ export function plexAuth(cfg: Config) {
               const server = a.servers?.find((s) => s.id === input.choice);
               if (a.purpose !== "servers" || !server)
                 deny("Select a server from this authorization.");
+              if (input.linkSignIn && !a.signInUUID)
+                deny("Authorize your Plex account again to enable sign-in.");
               const jwt = await adminToken();
               active();
               if (server.url.startsWith("http:") && !input.confirmLan)
@@ -430,6 +483,16 @@ export function plexAuth(cfg: Config) {
               active();
               attempts.delete(key);
               await api("catalog/connections", jwt, body);
+              // Saving the library and enabling personal sign-in are distinct
+              // writes. Never ask for another server save if linking fails.
+              if (input.linkSignIn && a.signInUUID) {
+                try {
+                  await linkPlex(a.signInUUID);
+                  return ctx.json({ connected: true, linked: true });
+                } catch {
+                  return ctx.json({ connected: true, linked: false });
+                }
+              }
               return ctx.json({ connected: true });
             }
             if (a.servers || a.people) deny("Choose a result to continue.");
@@ -456,10 +519,29 @@ export function plexAuth(cfg: Config) {
               });
             }
             if (a.purpose === "servers") {
-              const servers = await discoverServers(token);
+              const [servers, profile] = await Promise.all([
+                discoverServers(token),
+                plex("user", token)
+                  .then((data) => identity.safeParse(data))
+                  .catch(() => undefined),
+              ]);
               active();
+              // Only use the identity verified by this PIN. Never use the
+              // playback server credential or an email match as login proof.
+              const account = profile?.success ? profile.data : undefined;
+              const name =
+                account?.username ?? account?.title ?? account?.email;
+              const status = account
+                ? await linkStatus(account.uuid)
+                : "unavailable";
+              active();
+              if (account && name && status === "available")
+                a.signInUUID = account.uuid;
               a.servers = servers;
               return ctx.json({
+                sign_in: a.signInUUID
+                  ? { status: "available", name, email: current?.user.email }
+                  : { status: status === "linked" ? "linked" : "unavailable" },
                 servers: servers.map(({ id, name, url, local }) => ({
                   id,
                   name,
@@ -473,39 +555,36 @@ export function plexAuth(cfg: Config) {
             attempts.delete(key);
             ctx.setCookie(cookie, "", { ...attributes, maxAge: 0 });
             if (!profile.success)
-              deny("Plex did not return an account with an email address.");
-            const { uuid, username, email } = profile.data;
-            const adapter = ctx.context.internalAdapter;
-            const account = { providerId: "plex", accountId: uuid };
-            const linked = await adapter.findAccountByKey(account);
+              deny(
+                "Plex did not return a valid account. Approve access with your personal Plex account.",
+              );
+            const { uuid, username, title, email } = profile.data;
             if (a.purpose === "link") {
-              if (!current) deny("Sign in to continue.");
-              if (linked && linked.userId !== current.user.id)
-                deny("This Plex account is linked to another Cask user.");
-              if (!linked) {
-                const accounts = await adapter.findAccountByUserId(
-                  current.user.id,
-                );
-                if (accounts.some((a) => a.providerId === "plex"))
-                  deny("A Plex account is already linked.");
-                await adapter.linkAccount({
-                  ...account,
-                  userId: current.user.id,
-                });
-              }
+              await linkPlex(uuid);
               return ctx.json({ linked: true });
             }
+            const account = { providerId: "plex", accountId: uuid };
+            const linked = await adapter.findAccountByKey(account);
             validateLogin(ctx.headers);
             let user = linked
               ? await adapter.findUserById(linked.userId)
               : null;
             if (!user) {
               if (linked) deny("This Plex identity is unavailable.");
-              if (await adapter.findUserByEmail(email))
-                deny("Sign in locally to link Plex to your existing account.");
+              if (!email) {
+                if (!cfg.setupRequired()) plexLinkRequired();
+                deny(
+                  "Plex did not provide an email for the owner account. Use email and password to finish setup.",
+                );
+              }
+              if (await adapter.findUserByEmail(email)) plexLinkRequired();
               const create = () =>
                 adapter.createOAuthUser(
-                  { name: username, email, emailVerified: false },
+                  {
+                    name: username ?? title ?? email,
+                    email,
+                    emailVerified: false,
+                  },
                   account,
                 );
               user = (

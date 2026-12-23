@@ -16,9 +16,20 @@ page.on("pageerror", error => errors.push(error.message));
 
 try {
   await page.goto(base);
+  // Exercise recovery without sending the browser to Plex. The separate
+  // auth integration suite exercises the PIN exchange and login session.
+  await page.route("**/api/auth/plex", route=>route.fulfill({
+    status:403,json:{code:"PLEX_LINK_REQUIRED",message:"Plex account not linked."}
+  }),{times:1});
+  await page.getByRole("button",{name:"Sign in with Plex",exact:true}).click();
+  await page.getByText("Plex account not linked.",{exact:true}).waitFor();
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  const recovery=page.getByRole("dialog",{name:"Account",exact:true});
+  await recovery.getByRole("button",{name:"Link Plex account"}).waitFor();
+  await recovery.getByRole("button",{name:"Close",exact:true}).click();
+  await recovery.waitFor({state:"detached"});
   await page.getByRole("heading", {name:"Discover",exact:true}).waitFor();
   await mobileChecks(browser,page,base);
   const nav=page.getByRole("navigation",{name:"Main navigation"});
