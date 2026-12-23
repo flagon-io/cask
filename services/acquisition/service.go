@@ -100,6 +100,12 @@ func (s *Service) validate(c savedConnection) error {
 	if err != nil || u == nil || len(c.URL) > 2048 || !slices.Contains(definition.EndpointSchemes, u.Scheme) || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery || strings.ContainsAny(c.URL, "\x00\r\n") {
 		return fail(400, "Use a complete supported endpoint without credentials, query or fragment")
 	}
+	if c.DownloadFolders != (contract.DownloadFolders{}) && !slices.Contains(definition.Capabilities, "download_folders") {
+		return fail(400, "This client cannot set a folder for new downloads")
+	}
+	if !c.DownloadFolders.ValidFor(c.RemoteDownloadRoot) {
+		return fail(400, "Set the client folder first and use relative movie and TV folders without dot segments or trailing slashes")
+	}
 	if !c.DownloadMapping.Valid() {
 		return fail(400, "Use an absolute client directory and a relative downloads subfolder without dot segments or trailing slashes")
 	}
@@ -222,6 +228,7 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 			ID: id, Name: strings.TrimSpace(in.Name), Kind: in.Kind, URL: strings.TrimSpace(in.URL),
 			Enabled: in.Enabled, Username: in.Username, HasSecret: secret != "", Revision: old.Revision + 1,
 			DownloadMapping:  in.DownloadMapping,
+			DownloadFolders:  in.DownloadFolders,
 			AllowSubmissions: in.AllowSubmissions, FlareSolverrURL: in.FlareSolverrURL, MovieCategory: in.MovieCategory, SeriesCategory: in.SeriesCategory,
 		},
 		Secret: secret,

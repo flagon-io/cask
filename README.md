@@ -234,6 +234,10 @@ The adapter list, supported protocols, authentication forms and search/observati
 
 Search exposes metadata and opaque observation IDs, not download URLs. Transfer observation does not pause, delete or add jobs. An administrator can submit a release in Requests or enable an automatic movie rule. The default root Compose file starts the gateway and all service modules automatically; split deployment also includes an independently runnable acquisition service.
 
+### Sort new downloads by media type
+
+In **Settings → Sources & clients**, edit Deluge or qBittorrent and open **Download folders**. Choose **Use Unraid folders** for `/data/torrents/movies` and `/data/torrents/tv`, or supply your own client folder and relative subfolders. Leave a subfolder empty to use the client default. Existing transfers keep their locations. See [client path examples](docs/unraid.md#route-new-movie-and-tv-downloads) before changing existing rules.
+
 ### Enable qBittorrent downloads
 
 1. In **Settings → Sources & clients**, add a download client or edit your existing qBittorrent connection. Use its WebUI base URL and an API key if available, or choose **Username and password**.
@@ -287,7 +291,7 @@ CASK_DOWNLOAD_ROOT=/downloads
 CASK_LIBRARY_PATH=/mnt/user/data/cask-library
 ```
 
-Clients use the deployment path by default. To map a different Unix path into the mounted downloads directory, use **Settings → Sources & clients → Edit → Import paths**. The optional subfolder is relative to the downloads directory. Existing deployments can keep `CASK_DELUGE_DOWNLOAD_ROOT` as a fallback when `CASK_DOWNLOAD_ROOT` is empty.
+Clients use the deployment path by default. To map a different Unix path into the mounted downloads directory, use **Settings → Sources & clients → Edit → Download folders**. The optional subfolder is relative to the downloads directory. Existing deployments can keep `CASK_DELUGE_DOWNLOAD_ROOT` as a fallback when `CASK_DOWNLOAD_ROOT` is empty.
 
 In Unraid, the corresponding advanced settings are **Completed downloads**, **Client download root** and **Cask library**. The second value is the path *inside the download client*. If the client saves to `/downloads/complete`, the matching file must be under `complete` in the first directory. Give Cask's PUID and PGID read access to downloads and write access to the library. Use a destination that supports hard links within a directory. Keep both mounts separate from configuration and from each other.
 

@@ -25,3 +25,18 @@ func (m DownloadMapping) Valid() bool {
 	}
 	return path.IsAbs(root) && root != "/" && !path.IsAbs(folder) && folder != "." && folder != ".." && !strings.HasPrefix(folder, "../")
 }
+
+// DownloadFolders belongs to the saved connection, never an indexer response.
+type DownloadFolders struct {
+	MovieFolder  string `json:"movie_folder,omitempty" maxLength:"512" doc:"Optional relative directory for new movies under the configured client root."`
+	SeriesFolder string `json:"series_folder,omitempty" maxLength:"512" doc:"Optional relative directory for new TV episodes under the configured client root."`
+}
+
+func (f DownloadFolders) ValidFor(root string) bool {
+	for _, folder := range []string{f.MovieFolder, f.SeriesFolder} {
+		if folder != "" && (len(folder) > 512 || len(root)+1+len(folder) > 1024 || !(DownloadMapping{RemoteDownloadRoot: root, DownloadSubfolder: folder}).Valid()) {
+			return false
+		}
+	}
+	return true
+}

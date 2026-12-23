@@ -774,6 +774,8 @@ export interface components {
              * @description Category ID sent on native movie searches. Zero leaves the search unfiltered.
              */
             movie_category?: number;
+            /** @description Optional relative directory for new movies under the configured client root. */
+            movie_folder?: string;
             name: string;
             /** @description Absolute Unix path reported by this client. Omit to use the deployment default. */
             remote_download_root?: string;
@@ -784,6 +786,8 @@ export interface components {
              * @description Category ID sent on native episode searches. Zero leaves the search unfiltered.
              */
             series_category?: number;
+            /** @description Optional relative directory for new TV episodes under the configured client root. */
+            series_folder?: string;
             url: string;
             username?: string;
         };
@@ -810,6 +814,8 @@ export interface components {
              * @description Category ID sent on native movie searches. Zero leaves the search unfiltered.
              */
             movie_category?: number;
+            /** @description Optional relative directory for new movies under the configured client root. */
+            movie_folder?: string;
             name: string;
             /** @description Absolute Unix path reported by this client. Omit to use the deployment default. */
             remote_download_root?: string;
@@ -820,6 +826,8 @@ export interface components {
              * @description Category ID sent on native episode searches. Zero leaves the search unfiltered.
              */
             series_category?: number;
+            /** @description Optional relative directory for new TV episodes under the configured client root. */
+            series_folder?: string;
             url: string;
             username?: string;
         };

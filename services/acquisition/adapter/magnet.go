@@ -39,14 +39,33 @@ func MagnetHash(raw string) string {
 }
 
 func (s *delugeAdapter) SubmitMagnet(ctx context.Context, c Connection, hash string) contract.MovieResult {
+	return s.SubmitMagnetTo(ctx, c, hash, "")
+}
+
+func (s *delugeAdapter) SubmitMagnetTo(ctx context.Context, c Connection, hash, destination string) contract.MovieResult {
 	blocked := contract.MovieResult{Status: "blocked", Message: "Could not verify Deluge transfers. Test the connection and try again."}
 	magnet := "magnet:?xt=urn:btih:" + hash
-	if hash == "" || MagnetHash(magnet) != hash {
+	if !(contract.DownloadMapping{RemoteDownloadRoot: destination}).Valid() || hash == "" || MagnetHash(magnet) != hash {
 		return blocked
 	}
 	call, err := s.session(ctx, c)
 	if err != nil {
 		return blocked
+	}
+	options := map[string]any{}
+	if destination != "" {
+		// Preserve the daemon's incomplete folder if it moves completed files.
+		var settings struct {
+			Move *bool `json:"move_completed"`
+		}
+		if call("core.get_config_values", []any{[]string{"move_completed"}}, &settings) != nil || settings.Move == nil {
+			return blocked
+		}
+		if *settings.Move {
+			options["move_completed_path"] = destination
+		} else {
+			options["download_location"] = destination
+		}
 	}
 	var ids []string
 	if call("core.get_session_state", []any{}, &ids) != nil || ids == nil {
@@ -58,7 +77,7 @@ func (s *delugeAdapter) SubmitMagnet(ctx context.Context, c Connection, hash str
 		}
 	}
 	var added string
-	if call("core.add_torrent_magnet", []any{magnet, map[string]any{}}, &added) != nil || !strings.EqualFold(added, hash) {
+	if call("core.add_torrent_magnet", []any{magnet, options}, &added) != nil || !strings.EqualFold(added, hash) {
 		return contract.MovieResult{Status: "needs_review", Message: "Deluge did not confirm the transfer. Check the queue before taking further action."}
 	}
 	return contract.MovieResult{Status: "submitted", Message: "Sent to Deluge. Follow progress in Activity.", Hash: hash}

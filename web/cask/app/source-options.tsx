@@ -108,32 +108,48 @@ export function SourceOptions({
 }
 
 export function ClientPaths({
+  canRoute,
   config,
   update,
 }: {
+  canRoute: boolean;
   config: Config;
   update: (config: Config) => void;
 }) {
   const remote = config.remote_download_root ?? "";
   const folder = config.download_subfolder ?? "";
   const folderID = useId();
-  const example = folder ? `${folder}/Film.mkv` : "Film.mkv";
+  const movies = config.movie_folder ?? "";
+  const series = config.series_folder ?? "";
+  const sample = movies ? `${movies}/Film.mkv` : series ? `${series}/Show.S01E01.mkv` : "Film.mkv";
+  const example = folder ? `${folder}/${sample}` : sample;
   return (
     <div className="source-options span-two">
       <details>
-        <summary>Import paths{remote && " · Custom"}</summary>
-        <small>
-          Leave these blank to use the installation default. Map a folder only
-          if this client sees completed downloads at a different path.
-        </small>
+        <summary>Download folders{remote && " · Custom"}</summary>
+        {canRoute && !movies && !series && (
+          <button
+            type="button"
+            className="secondary folder-preset"
+            onClick={() => update({
+              ...config,
+              remote_download_root: remote || "/data/torrents",
+              movie_folder: "movies",
+              series_folder: "tv",
+            })}
+          >
+            {remote ? "Use movies and tv subfolders" : "Use Unraid folders"}
+          </button>
+        )}
+        <small>Client folder is the path inside the download client. Cask subfolder maps it into your downloads mount.</small>
         <div className="form-grid">
           <label>
             Client folder
             <input
               value={remote}
-              placeholder="/data/complete"
+              placeholder="/data/torrents"
               maxLength={1024}
-              required={!!folder}
+              required={!!folder || !!movies || !!series}
               onChange={(e) => update({ ...config, remote_download_root: e.target.value })}
             />
           </label>
@@ -141,23 +157,47 @@ export function ClientPaths({
             Cask subfolder
             <input
               value={folder}
-              placeholder="Optional, e.g. torrents"
+              placeholder="Optional"
               maxLength={1024}
               aria-describedby={folderID}
               onChange={(e) => update({ ...config, download_subfolder: e.target.value })}
             />
           </label>
         </div>
+        {canRoute && (
+          <>
+            <div className="form-grid">
+              <label>
+                Movie subfolder
+                <input
+                  value={movies}
+                  placeholder="Client default"
+                  maxLength={512}
+                  onChange={(e) => update({ ...config, movie_folder: e.target.value })}
+                />
+              </label>
+              <label>
+                TV subfolder
+                <input
+                  value={series}
+                  placeholder="Client default"
+                  maxLength={512}
+                  onChange={(e) => update({ ...config, series_folder: e.target.value })}
+                />
+              </label>
+            </div>
+            <small>Applies to new downloads only. Leave a subfolder blank to let the client choose.</small>
+          </>
+        )}
         <small id={folderID} className="mapping-example" aria-live="polite">
           {remote ? (
-            <>Cask reads <code>{remote}/Film.mkv</code> from <code>{example}</code> inside the downloads folder.</>
+            <>Cask reads <code>{remote}/{sample}</code> from <code>{example}</code> inside the downloads folder.</>
           ) : (
             "Use a relative subfolder inside the downloads folder."
           )}
         </small>
         <small>
-          Enable imports in Compose or Unraid first. Saving a change requires
-          reviewing existing rules and monitors.
+          Imports require storage setup in Compose or Unraid. Review rules and monitors after saving changes.
         </small>
       </details>
     </div>

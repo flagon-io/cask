@@ -178,6 +178,11 @@
             "minimum": 0,
             "type": "integer"
           },
+          "movie_folder": {
+            "description": "Optional relative directory for new movies under the configured client root.",
+            "maxLength": 512,
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -196,6 +201,11 @@
             "maximum": 9999999,
             "minimum": 0,
             "type": "integer"
+          },
+          "series_folder": {
+            "description": "Optional relative directory for new TV episodes under the configured client root.",
+            "maxLength": 512,
+            "type": "string"
           },
           "url": {
             "type": "string"
@@ -260,6 +270,11 @@
             "minimum": 0,
             "type": "integer"
           },
+          "movie_folder": {
+            "description": "Optional relative directory for new movies under the configured client root.",
+            "maxLength": 512,
+            "type": "string"
+          },
           "name": {
             "maxLength": 100,
             "minLength": 1,
@@ -282,6 +297,11 @@
             "maximum": 9999999,
             "minimum": 0,
             "type": "integer"
+          },
+          "series_folder": {
+            "description": "Optional relative directory for new TV episodes under the configured client root.",
+            "maxLength": 512,
+            "type": "string"
           },
           "url": {
             "maxLength": 2048,

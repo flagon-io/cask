@@ -3,6 +3,7 @@ package contract
 
 type AcquisitionConnectionConfig struct {
 	DownloadMapping
+	DownloadFolders
 	AllowSubmissions bool   `json:"allow_submissions,omitempty" doc:"Allow this opt-in client to receive new magnet downloads. Queue observation alone does not grant write access."`
 	FlareSolverrURL  string `json:"flaresolverr_url,omitempty" maxLength:"2048" doc:"Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key."`
 	MovieCategory    int    `json:"movie_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native movie searches. Zero leaves the search unfiltered."`
@@ -21,6 +22,7 @@ type AcquisitionConnectionWrite struct {
 }
 type AcquisitionConnection struct {
 	DownloadMapping
+	DownloadFolders
 	AllowSubmissions bool   `json:"allow_submissions,omitempty" doc:"Allow this opt-in client to receive new magnet downloads. Queue observation alone does not grant write access."`
 	FlareSolverrURL  string `json:"flaresolverr_url,omitempty" maxLength:"2048" doc:"Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key."`
 	MovieCategory    int    `json:"movie_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native movie searches. Zero leaves the search unfiltered."`
