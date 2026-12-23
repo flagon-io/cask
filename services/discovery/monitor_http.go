@@ -3,6 +3,7 @@ package discovery
 import (
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/flagon-io/cask/pkg/paging"
 	"github.com/flagon-io/cask/services/discovery/contract"
@@ -53,6 +54,24 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 			return
 		}
 		response(w, s.monitorWindow(offset, limit, filters, pager), nil)
+	})
+	register("PUT /v1/monitors/file-checks/schedule", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.ScheduleWrite
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		data, err := s.setSchedule(in, time.Now().UTC())
+		response(w, data, err)
+	})
+	register("POST /v1/monitors/batch", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.MonitorBatch
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		data, err := s.batchMonitors(in)
+		response(w, data, err)
 	})
 	register("POST /v1/monitors/check-files", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		data, err := s.checkFiles(r.Context())

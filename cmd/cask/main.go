@@ -54,6 +54,7 @@ func main() {
 		log.Fatal(err)
 	}
 	go discoveryService.RunImports(ctx)
+	go discoveryService.RunFileChecks(ctx)
 	go discoveryService.RunRelay(ctx)
 	go discoveryService.RunFulfillment(ctx)
 	go discoveryService.RunMovieSearches(ctx)
