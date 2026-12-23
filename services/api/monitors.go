@@ -95,7 +95,7 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		}
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath(i.ID, "rule"), "PUT", i.Authorization, contract.MonitorRuleWrite{MonitorRuleInput: i.Body, Revision: rev}, true)
 	})
-	huma.Register(hapi, op("change-monitor", "PUT", "monitors/{id}", "Pause, resume, retry or remove a monitor, or stop following a season or series"), func(ctx context.Context, i *MonitorChangeInput) (*connectionOutput[contract.MonitorResult], error) {
+	huma.Register(hapi, op("change-monitor", "PUT", "monitors/{id}", "Manage a monitor, search now, or stop following a season or series"), func(ctx context.Context, i *MonitorChangeInput) (*connectionOutput[contract.MonitorResult], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
 			return nil, err
 		}

@@ -168,7 +168,7 @@ func TestStopSearchDuringLookup(t *testing.T) {
 	}
 }
 
-func TestMovieAutomationFailureLimits(t *testing.T) {
+func TestMovieAutomationOutageBackoff(t *testing.T) {
 	s, _ := Open("", DefaultTMDBURL)
 	rule := testMovieRule()
 	rule.MinMiB = 30000
@@ -182,14 +182,16 @@ func TestMovieAutomationFailureLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	for range 5 {
+	for i, delay := range []time.Duration{2, 4, 8, 16, 60, 60, 60} {
 		if err := s.searchOne(t.Context(), now); err != nil {
 			t.Fatal(err)
 		}
-		now = s.state.Jobs[r.ID].NextAttempt
-	}
-	if j := s.state.Jobs[r.ID]; j.Display.Status != "blocked" || !validFulfillmentState(s.state) {
-		t.Fatal("unbounded retries")
+		j := s.state.Jobs[r.ID]
+		wait := j.NextAttempt.Sub(now)
+		if j.Display.Status != "monitoring" || !validFulfillmentState(s.state) || j.SearchFailures != min(5, i+1) || wait < delay*time.Minute || wait >= delay*time.Minute+90*time.Second {
+			t.Fatalf("attempt %d: status=%s delay=%s failures=%d", i+1, j.Display.Status, wait, j.SearchFailures)
+		}
+		now = j.NextAttempt
 	}
 	s.state.Routes = map[string]contract.FulfillmentRoute{"movie": {Kind: "movie", Revision: 1, FulfillmentRouteConfig: contract.FulfillmentRouteConfig{Enabled: true}}}
 	if validFulfillmentState(s.state) {
@@ -228,5 +230,111 @@ func TestApplyMovieRuleChecksBothRevisions(t *testing.T) {
 	in.Revision = j.Display.Revision
 	if _, err := s.startSearch(r.ID, in); err == nil {
 		t.Fatal("overwrote ambiguous submission")
+	}
+}
+
+func TestContinuousSearchAfterLongOutage(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	client, _ := ident.NewV7()
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/movie/preview" {
+			t.Error("unexpected write", r.URL.Path)
+			w.WriteHeader(400)
+			return
+		}
+		n := calls.Add(1)
+		opts := acquisition.MovieOptions{Sources: 1, Clients: []acquisition.MovieClient{{ID: client, Revision: 1}}}
+		if n > 1 {
+			opts.Items = []acquisition.MovieCandidate{{ID: strings.Repeat("d", 64)}}
+		}
+		_ = json.NewEncoder(w).Encode(opts)
+	}))
+	defer srv.Close()
+	open := func() *Service {
+		s, err := Open(path, DefaultTMDBURL)
+		if err != nil || s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil {
+			t.Fatal("open", err)
+		}
+		return s
+	}
+	s := open()
+	r := movieApproval(strings.Repeat("c", 32))
+	s.state.Automation = contract.MovieAutomation{Rule: testMovieRule(), Revision: 1}
+	s.state.Requests = []contract.Request{r}
+	if err := attachJob(&s.state, &r); err != nil {
+		t.Fatal(err)
+	}
+	j := s.state.Jobs[r.ID]
+	j.Searches, j.SearchFailures = 335, 5
+	s.state.Jobs[r.ID] = j
+	now := time.Now().UTC()
+	if err := s.searchOne(t.Context(), now); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	j = s.state.Jobs[r.ID]
+	if j.Display.Status != "monitoring" || j.Searches != 336 || j.SearchFailures != 0 || j.NextAttempt.Sub(now) < 6*time.Hour || j.NextAttempt.Sub(now) >= 6*time.Hour+90*time.Second {
+		t.Fatalf("lost monitor: %+v", j)
+	}
+	if err := s.searchOne(t.Context(), j.NextAttempt.Add(-time.Second)); err != nil || calls.Load() != 1 {
+		t.Fatal("early search")
+	}
+	if err := s.searchOne(t.Context(), j.NextAttempt); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	if err := s.searchOne(t.Context(), j.NextAttempt.Add(24*time.Hour)); err != nil || calls.Load() != 2 || s.state.Jobs[r.ID].Display.Status != "queued" {
+		t.Fatal("lost or repeated selection")
+	}
+}
+
+func TestSearchNowGuardsAndRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	s, _ := Open(path, DefaultTMDBURL)
+	id, _ := ident.NewV7()
+	j, _ := newJob(contract.FulfillmentRoute{Kind: "series", Revision: 1})
+	j.Independent, j.Display.Native, j.Rule = true, true, testMovieRule()
+	j.Searches = 901
+	j.Excluded = []string{strings.Repeat("a", 64)}
+	j.Display.Status = "monitoring"
+	j.NextAttempt = time.Now().UTC().Add(time.Hour)
+	m := monitorRecord{ID: id, Media: contract.Media{TMDBID: 42, Title: "Show", Year: "2001", SeasonNumber: 1, EpisodeNumber: 4, Kind: "series"}}
+	s.state.Monitors = []monitorRecord{m}
+	s.state.Jobs = map[string]fulfillmentJob{id: j}
+	in := contract.MonitorWrite{MonitorAction: contract.MonitorAction{Action: "search"}, Revision: j.Display.Revision}
+	for _, date := range []string{"", "2099-01-01"} {
+		s.state.Monitors[0].Media.ReleaseDate = date
+		if _, err := s.changeMonitor(id, in); err == nil {
+			t.Fatal("searched before release")
+		}
+	}
+	s.state.Monitors[0].Media.ReleaseDate = "2001-01-01"
+	for _, status := range []string{"cancelled", "blocked", "imported", "submitted", "needs_review", "queued"} {
+		bad := j
+		bad.Display.Status = status
+		s.state.Jobs[id] = bad
+		if _, err := s.changeMonitor(id, in); err == nil {
+			t.Fatal(status)
+		}
+	}
+	s.state.Jobs[id] = j
+	if _, err := s.changeMonitor(id, in); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(path, DefaultTMDBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.changeMonitor(id, in); err == nil {
+		t.Fatal("stale action")
+	}
+	in.Revision++
+	if _, err := s.changeMonitor(id, in); err == nil {
+		t.Fatal("duplicate search")
+	}
+	_, got, ok := s.dueSearch(time.Now())
+	if !ok || got.Searches != 901 || len(got.Excluded) != 1 || got.Excluded[0] != j.Excluded[0] || !sameRule(j.Rule, got.Rule) {
+		t.Fatal("lost search policy")
 	}
 }
