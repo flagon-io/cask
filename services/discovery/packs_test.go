@@ -63,8 +63,9 @@ func TestPackReusesTransferAfterRestart(t *testing.T) {
 	}))
 	defer srv.Close()
 	dir := t.TempDir()
+	stateFile := "subset.json"
 	open := func() *Service {
-		s, err := Open(filepath.Join(dir, "jobs.json"), srv.URL)
+		s, err := Open(filepath.Join(dir, stateFile), srv.URL)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -73,12 +74,25 @@ func TestPackReusesTransferAfterRestart(t *testing.T) {
 		}
 		return s
 	}
-	s := open()
 	batch := contract.MonitorInput{Kind: "series", TMDBID: 43, Season: 1, Episodes: []int{2, 3}, SeasonPack: true, Rule: *rule}
 	ctx := t.Context()
-	if _, err := s.addMonitors(ctx, batch); err == nil {
-		t.Fatal("partial season accepted")
+	batch.Rule.CopyToLibrary = false
+	if _, err := open().addMonitors(ctx, batch); err == nil {
+		t.Fatal("partial season without imports accepted")
 	}
+	batch.Rule.CopyToLibrary = true
+	subset := open()
+	if result, err := subset.addMonitors(ctx, batch); err != nil || result.Count != 2 {
+		t.Fatal("partial season", result, err)
+	}
+	for _, m := range subset.state.Monitors {
+		if m.Media.EpisodeNumber == 1 || subset.state.Jobs[m.ID].PackGroup == "" {
+			t.Fatal("incorrect pack scope")
+		}
+	}
+	// The full-season scenario below uses its own state.
+	stateFile = "full.json"
+	s := open()
 	batch.Episodes = []int{1, 2, 3}
 	if _, err := s.addMonitors(ctx, batch); err != nil {
 		t.Fatal(err)

@@ -190,8 +190,8 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if in.Upgrade && (in.SeasonPack || in.FollowSeason || !validUpgrade(&in.Rule, in.UpgradeScore)) || !in.Upgrade && in.UpgradeScore != 0 {
 		return nil, failure(400, "Enable imports and choose a fallback or an attainable score target for individual upgrades")
 	}
-	if in.SeasonPack && (in.Kind != "series" || in.FollowSeason || len(in.Episodes) < 2) {
-		return nil, failure(400, "Choose a whole season without following new episodes")
+	if in.SeasonPack && (in.Kind != "series" || in.FollowSeason || len(in.Episodes) < 1) {
+		return nil, failure(400, "Choose episodes from one fully aired season without following new episodes")
 	}
 	if !validKind(in.Kind) || in.TMDBID <= 0 || in.TMDBID > 2147483647 {
 		return nil, failure(400, "Select a title, source, client and valid quality limits")
@@ -223,8 +223,8 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 		return nil, err
 	}
 	if in.SeasonPack {
-		if len(in.Episodes) != len(season.Episodes) {
-			return nil, failure(409, "Select every episode for a season pack")
+		if len(season.Episodes) < 2 || len(in.Episodes) != len(season.Episodes) && !in.Rule.CopyToLibrary {
+			return nil, failure(409, "Enable library imports to select part of a season pack")
 		}
 		for _, ep := range season.Episodes {
 			if ep.AirDate == "" || ep.AirDate > time.Now().UTC().Format(time.DateOnly) {
@@ -337,8 +337,12 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 			if !sameTitle(monitor.Media, targets[0].Media) || monitor.Media.SeasonNumber != in.Season {
 				continue
 			}
-			if _, old := s.state.Jobs[monitor.ID]; old {
-				return contract.MonitorResult{}, failure(409, "Review existing monitors for this season before adding a pack")
+			if prior, old := s.state.Jobs[monitor.ID]; old {
+				// Never take over another monitor or submit a second pack.
+				if prior.PackGroup != "" || slices.Contains(in.Episodes, monitor.Media.EpisodeNumber) {
+					return contract.MonitorResult{}, failure(409, "A pack or selected episode is already monitored. Review Wanted first.")
+				}
+				continue
 			}
 			j := next.Jobs[monitor.ID]
 			j.PackGroup = group

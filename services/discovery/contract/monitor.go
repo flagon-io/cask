@@ -16,7 +16,7 @@ type MonitorInput struct {
 	FollowSeries bool                  `json:"follow_series,omitempty" doc:"Monitor all regular seasons, including future seasons. Omit season and episode selectors."`
 	Upgrade      bool                  `json:"upgrade,omitempty" doc:"Watch this monitor’s own imports for a better resolution or score."`
 	UpgradeScore int                   `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"Stop at the preferred resolution and this minimum score. Zero targets resolution alone."`
-	SeasonPack   bool                  `json:"season_pack,omitempty" doc:"Search for one complete aired season and track imports by episode."`
+	SeasonPack   bool                  `json:"season_pack,omitempty" doc:"Download one complete aired season and import only selected missing episodes. Partial selection requires imports."`
 	FollowSeason bool                  `json:"follow_season,omitempty" doc:"Follow new episodes in this season. Requires selecting all announced episodes."`
 	Kind         string                `json:"kind" enum:"movie,series"`
 	TMDBID       int                   `json:"tmdb_id" minimum:"1" maximum:"2147483647"`

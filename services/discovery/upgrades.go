@@ -23,7 +23,7 @@ func validUpgrade(rule *acquisition.MovieRule, score int) bool {
 	}
 	l := rule.QualityLimits
 	maxScore := 0
-	for _, w := range []int{l.ScoreWeb, l.ScoreBluray, l.ScoreRemux, l.ScoreHdr, l.ScoreDv, l.ScoreAtmos, l.ScoreLossless, l.ScoreRepack, l.ScoreHevc, l.ScoreAv1} {
+	for _, w := range []int{l.ScoreCustom, l.ScoreWeb, l.ScoreBluray, l.ScoreRemux, l.ScoreHdr, l.ScoreDv, l.ScoreAtmos, l.ScoreLossless, l.ScoreRepack, l.ScoreHevc, l.ScoreAv1} {
 		maxScore += max(0, w)
 	}
 	return score > l.ScoreMinimum && score <= maxScore

@@ -2,6 +2,7 @@ package acquisition
 
 import (
 	"regexp"
+	"strings"
 
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
@@ -25,6 +26,35 @@ var formatLabels = [...]struct {
 	{"AV1", regexp.MustCompile(`\b(?:av1)\b`), func(r *contract.MovieRule) int { return r.ScoreAv1 }},
 }
 
+// Look for complete normalized phrases, never substrings of title words.
+func matchesLabels(suffix, raw string) bool {
+	if raw == "" {
+		return false
+	}
+	text := " " + suffix + " "
+	for label := range strings.SplitSeq(raw, ",") {
+		if token := words(label); token != "" && strings.Contains(text, " "+token+" ") {
+			return true
+		}
+	}
+	return false
+}
+func rejectLabels(suffix string, rule *contract.MovieRule) string {
+	if rule == nil {
+		return ""
+	}
+	switch {
+	case matchesLabels(suffix, rule.ExcludeLabels):
+		return "excluded"
+	case rule.LanguageLabels != "" && !matchesLabels(suffix, rule.LanguageLabels):
+		return "language"
+	case rule.AudioLabels != "" && !matchesLabels(suffix, rule.AudioLabels):
+		return "audio"
+	case rule.EditionLabels != "" && !matchesLabels(suffix, rule.EditionLabels):
+		return "edition"
+	}
+	return ""
+}
 func scoreRelease(suffix string, rule *contract.MovieRule, hit *contract.MovieCandidate) bool {
 	if rule == nil {
 		return true
@@ -35,6 +65,10 @@ func scoreRelease(suffix string, rule *contract.MovieRule, hit *contract.MovieCa
 			hit.Score += n
 			hit.Breakdown = append(hit.Breakdown, contract.ScoreContribution{Label: format.label, Points: n})
 		}
+	}
+	if rule.ScoreCustom != 0 && matchesLabels(suffix, rule.PreferLabels) {
+		hit.Score += rule.ScoreCustom
+		hit.Breakdown = append(hit.Breakdown, contract.ScoreContribution{Label: "Custom labels", Points: rule.ScoreCustom})
 	}
 	return hit.Score >= rule.ScoreMinimum
 }

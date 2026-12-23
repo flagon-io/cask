@@ -1988,7 +1988,7 @@
             "type": "integer"
           },
           "season_pack": {
-            "description": "Search for one complete aired season and track imports by episode.",
+            "description": "Download one complete aired season and import only selected missing episodes. Partial selection requires imports.",
             "type": "boolean"
           },
           "tmdb_id": {
@@ -2444,6 +2444,11 @@
       "MovieRule": {
         "additionalProperties": false,
         "properties": {
+          "audio_labels": {
+            "description": "Require any comma-separated audio label after the title.",
+            "maxLength": 100,
+            "type": "string"
+          },
           "client_binding": {
             "pattern": "^[a-f0-9]{64}$",
             "type": "string"
@@ -2460,6 +2465,16 @@
           "copy_to_library": {
             "type": "boolean"
           },
+          "edition_labels": {
+            "description": "Require any comma-separated edition label after the title.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "exclude_labels": {
+            "description": "Reject any matching comma-separated release phrase.",
+            "maxLength": 100,
+            "type": "string"
+          },
           "fallback": {
             "description": "Second choice when no eligible preferred release exists",
             "enum": [
@@ -2467,6 +2482,11 @@
               "1080p",
               "2160p"
             ],
+            "type": "string"
+          },
+          "language_labels": {
+            "description": "Require any comma-separated language label after the title.",
+            "maxLength": 100,
             "type": "string"
           },
           "last_choice": {
@@ -2496,6 +2516,11 @@
             "minimum": 1,
             "type": "integer"
           },
+          "prefer_labels": {
+            "description": "Apply the custom score once if any phrase matches.",
+            "maxLength": 100,
+            "type": "string"
+          },
           "quality": {
             "enum": [
               "720p",
@@ -2523,6 +2548,12 @@
           },
           "score_bluray": {
             "description": "Blu-ray points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_custom": {
             "format": "int64",
             "maximum": 1000,
             "minimum": -1000,
@@ -3001,6 +3032,11 @@
       "ReleaseProfile": {
         "additionalProperties": false,
         "properties": {
+          "audio_labels": {
+            "description": "Require any comma-separated audio label after the title.",
+            "maxLength": 100,
+            "type": "string"
+          },
           "codec": {
             "description": "Require an unambiguous codec label in the release title",
             "enum": [
@@ -3010,6 +3046,16 @@
             ],
             "type": "string"
           },
+          "edition_labels": {
+            "description": "Require any comma-separated edition label after the title.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "exclude_labels": {
+            "description": "Reject any matching comma-separated release phrase.",
+            "maxLength": 100,
+            "type": "string"
+          },
           "fallback": {
             "description": "Second choice when no eligible preferred release exists",
             "enum": [
@@ -3017,6 +3063,11 @@
               "1080p",
               "2160p"
             ],
+            "type": "string"
+          },
+          "language_labels": {
+            "description": "Require any comma-separated language label after the title.",
+            "maxLength": 100,
             "type": "string"
           },
           "last_choice": {
@@ -3051,6 +3102,11 @@
             "minLength": 1,
             "type": "string"
           },
+          "prefer_labels": {
+            "description": "Apply the custom score once if any phrase matches.",
+            "maxLength": 100,
+            "type": "string"
+          },
           "quality": {
             "enum": [
               "720p",
@@ -3078,6 +3134,12 @@
           },
           "score_bluray": {
             "description": "Blu-ray points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_custom": {
             "format": "int64",
             "maximum": 1000,
             "minimum": -1000,
@@ -3170,7 +3232,11 @@
               "resolution",
               "codec",
               "settings",
-              "score"
+              "score",
+              "language",
+              "audio",
+              "edition",
+              "excluded"
             ],
             "type": "string"
           }

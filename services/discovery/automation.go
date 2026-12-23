@@ -215,7 +215,7 @@ func searchSummary(p contract.MoviePreview) string {
 		total += v.Count
 	}
 	top := p.Skipped[0]
-	label := map[string]string{"protocol": "unsupported download", "identity": "different TMDB ID", "missing_id": "missing TMDB ID", "size": "file size", "seeders": "seeder count", "title": "title or episode mismatch", "format": "unsupported release type", "resolution": "resolution", "score": "below minimum score", "codec": "video codec", "settings": "source settings"}[top.Reason]
+	label := map[string]string{"language": "language label", "audio": "audio label", "edition": "edition label", "excluded": "excluded label", "protocol": "unsupported download", "identity": "different TMDB ID", "missing_id": "missing TMDB ID", "size": "file size", "seeders": "seeder count", "title": "title or episode mismatch", "format": "unsupported release type", "resolution": "resolution", "score": "below minimum score", "codec": "video codec", "settings": "source settings"}[top.Reason]
 	if label == "" {
 		return "No matching release"
 	}

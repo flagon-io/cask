@@ -9,6 +9,10 @@ import type { components } from "@/lib/generated/api";
 type Schema = components["schemas"];
 type Preview = Schema["MoviePreview"];
 const reasons: Record<Schema["ReleaseRejection"]["reason"], string> = {
+  language:"Required language label missing",
+  audio:"Required audio label missing",
+  edition:"Required edition label missing",
+  excluded:"Excluded release label",
   score: "Below minimum score",
   protocol: "No supported download link",
   identity: "TMDB ID conflicts with the title",
