@@ -79,6 +79,10 @@ func (m Movie) publish(root *os.Root, dir, final string, info os.FileInfo, link 
 			}
 			return ErrChanged
 		}
+		if m.Backup != nil {
+			*m.Backup = *m.Previous
+			m.Backup.Path = filepath.Join(dir, backup)
+		}
 	}
 	if m.Receipt != nil {
 		*m.Receipt = next

@@ -416,6 +416,13 @@ try{
   if(process.env.CASK_SMOKE_IMPORT==="true"){
     const relative=(shared?"/tv/":"/TV/")+"Fixture Discovery Series (2024) {tmdb-2000}/Season 01/Fixture Discovery Series (2024) {tmdb-2000} - S01E01.mkv";
     await checkImport(seriesDir+"/fixture.S01E01.mkv",relative);
+    // This fixture is seven bytes. File naming alone cannot grant replacement.
+    await page.locator("article.monitor-row").filter({hasText:"Pilot"}).getByRole("button",{name:"Upgrade file"}).click();
+    const inspection=page.getByRole("dialog",{name:"Upgrade local file"});
+    await inspection.getByText(/Cannot verify a single/).waitFor();
+    assert.ok(await inspection.getByRole("button",{name:"Start upgrades"}).isDisabled());
+    await inspection.getByRole("button",{name:"Close",exact:true}).click();
+    console.log("PASS: invalid video cannot be adopted for upgrades");
   }
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"wanted fits mobile");
   const feeds=page.locator("details.release-feeds");

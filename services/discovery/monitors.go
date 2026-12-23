@@ -124,6 +124,10 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		j := s.state.Jobs[m.ID]
 		state := s.withFulfillmentLocked(contract.Request{ID: m.ID})
 		row := contract.Monitor{AutoReplace: j.AutoReplace, Stalled: j.stalled(), CanReplace: j.canReplace(), BlockedReleases: len(j.Excluded), Upgrade: j.Upgrade, UpgradeScore: j.UpgradeScore, SeasonPack: j.PackGroup != "", ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Rule: j.Rule, Fulfillment: *state.Fulfillment}
+		row.CanAdopt = j.canAdopt() && s.roots.library != ""
+		row.CanSwitch = j.canSwitch()
+		row.Switching = j.SwitchID != ""
+		row.Adopted = j.Adopted
 		if j.Published != nil && j.Display.Status == "imported" {
 			row.FileState = j.Published.Health
 			row.CanRestore = j.canRestore()
@@ -475,6 +479,9 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 		return none, failure(412, "Monitor changed. Refresh before continuing.")
 	}
 	next := s.state
+	if j.SwitchID != "" {
+		return none, failure(409, "A version change is in progress")
+	}
 	if in.Action == "remove" && slices.Contains([]string{"blocked", "cancelled", "available", "imported", "submitted", "import_failed", "needs_review"}, j.Display.Status) {
 		next.Monitors = slices.Delete(slices.Clone(next.Monitors), i, i+1)
 		next.Jobs = maps.Clone(next.Jobs)
@@ -489,6 +496,9 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 }
 
 func applyMonitor(m monitorRecord, j *fulfillmentJob, action string, now time.Time) error {
+	if j.SwitchID != "" {
+		return failure(409, "A version change is in progress")
+	}
 	status := j.Display.Status
 	switch {
 	case action == "search" && status == "monitoring":
@@ -637,7 +647,7 @@ func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j f
 	target := *s.catalog.target
 	target.RawQuery = "fresh=true"
 	if j.Installed != nil {
-		if !j.Upgrade || !j.Installed.File.Matches(s.roots.library) {
+		if !j.Upgrade || j.Installed.File.Health(s.roots.library) != "verified" {
 			return "changed"
 		}
 		target.RawQuery += "&upgrade=true"

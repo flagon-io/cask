@@ -29,6 +29,9 @@ const maxDispatchAttempts = 5
 const maxReconcileAttempts = 3
 
 type fulfillmentJob struct {
+	Adopted           bool                        `json:"adopted,omitempty"`
+	SwitchID          string                      `json:"switch_id,omitempty"`
+	Versions          []archivedRelease           `json:"versions,omitempty"`
 	Published         *publication                `json:"publication,omitempty"`
 	Restoring         bool                        `json:"restoring,omitempty"`
 	AutoReplace       bool                        `json:"auto_replace,omitempty"`
@@ -512,7 +515,7 @@ func validFulfillmentState(st state) bool {
 		monitored[m.ID] = true
 	}
 	for id, j := range st.Jobs {
-		if !j.validRecovery() {
+		if !j.validVersions() || !j.validRecovery() {
 			return false
 		}
 		if j.PackGroup != "" && (!ident.ValidV7(j.PackGroup) || !j.Independent || j.Route.Kind != "series") {

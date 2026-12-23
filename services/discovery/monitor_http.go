@@ -95,6 +95,19 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 		data, err := s.addMonitors(r.Context(), in)
 		response(w, data, err)
 	})
+	register("GET /v1/monitors/{id}/versions", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		data, err := s.versions(r.Context(), r.PathValue("id"))
+		response(w, data, err)
+	})
+	register("PUT /v1/monitors/{id}/versions", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.VersionWrite
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		data, err := s.changeVersion(r.Context(), r.PathValue("id"), in)
+		response(w, data, err)
+	})
 	register("PUT /v1/monitors/{id}/rule", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.MonitorRuleWrite
 		if err := decode(w, r, &in); err != nil {
