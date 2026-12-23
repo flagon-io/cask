@@ -46,6 +46,7 @@ var ErrLink = errors.New("hardlink unavailable")
 var ErrExists = errors.New("destination exists")
 var ErrSource = errors.New("invalid or incomplete source")
 var ErrOutput = errors.New("library write failed")
+var ErrSpace = errors.New("insufficient free space for copy")
 var ErrEncode = errors.New("video conversion failed")
 
 // Import never removes a download. Publish only a complete, synced output via
@@ -135,6 +136,11 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			return ErrSource
 		}
 		return m.publish(root, dir, final, current, func(name string) error { return hardlink(file, root, name) })
+	}
+	if !m.Transcode {
+		if free := freeBytes(root); free != nil && *free < uint64(m.Size) {
+			return ErrSpace
+		}
 	}
 	id, err := ident.NewV7()
 	if err != nil {

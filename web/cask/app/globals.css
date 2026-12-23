@@ -708,3 +708,10 @@ body:has(dialog[open]) {overflow:hidden}
 .continue-info small { font-variant-numeric:tabular-nums; font-weight:460; }
 .continue-info [data-slot=progress] { margin-top:5px; height:3px; background:#38383e; }
 .continue-info [data-slot=progress-indicator] { background:var(--accent); }
+
+.storage-heading,.storage-result { display:flex; gap:10px; align-items:center; }
+.storage-heading h2 { margin:0 auto 0 0; }
+.storage-check svg { color:var(--accent); flex-shrink:0; }
+.storage-check .muted { margin:8px 0 0; font-size:13px; }
+.storage-result { font-size:13px; padding-top:10px; }
+.storage-result small { display:block; }

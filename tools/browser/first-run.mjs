@@ -198,6 +198,13 @@ try{
   }else assert.equal(await request.getByRole("button",{name:"Import movie"}).count(),0);
   await page.getByRole("button",{name:"Settings",exact:true}).click();
   await page.getByRole("button",{name:/^Automation Fulfillment/}).click();
+  await page.getByRole("button",{name:"Check storage",exact:true}).click();
+  if(shared){
+    for(const name of ["Downloads","Library","Hardlinks","Atomic swaps","Cleanup"])
+      await page.locator(".storage-result").filter({hasText:name+" · Passed"}).waitFor();
+  }else{
+    await page.getByText(/Set the completed download path or use/).waitFor();
+  }
   const profile=page.getByRole("combobox",{name:"Quality profile",exact:true});
   await page.locator("label").filter({has:page.getByRole("radio",{name:"2160p"})}).click();
   await page.getByRole("combobox",{name:"Fallback",exact:true}).selectOption("1080p");

@@ -47,3 +47,17 @@ func exchange(root *os.Root, a, b string) error {
 	fd := int(dir.Fd())
 	return unix.Renameat2(fd, a, fd, b, unix.RENAME_EXCHANGE)
 }
+
+func freeBytes(root *os.Root) *uint64 {
+	d, err := root.Open(".")
+	if err != nil {
+		return nil
+	}
+	defer d.Close()
+	var fs unix.Statfs_t
+	if unix.Fstatfs(int(d.Fd()), &fs) != nil || fs.Bsize <= 0 {
+		return nil
+	}
+	free := uint64(fs.Bavail) * uint64(fs.Bsize)
+	return &free
+}

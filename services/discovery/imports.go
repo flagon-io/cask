@@ -252,6 +252,8 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 			return s.saveImport(r.ID, &j, "imported", "Hardlinked to the library. Both names share the same file.")
 		}
 		return s.saveImport(r.ID, &j, "imported", "Video saved in the library. The download was preserved.")
+	case processing.ErrSpace:
+		return fail("Not enough free space to copy the video. Free space and retry the original transfer.")
 	case processing.ErrLink:
 		return fail("Could not hardlink. Check the shared mount, hardlink support and permissions. No copy was made.")
 	case processing.ErrExists:
@@ -280,4 +282,14 @@ func (s *Service) RunImports(ctx context.Context) {
 		case <-time.After(3 * time.Second):
 		}
 	}
+}
+
+func (s *Service) checkStorage() contract.StorageCheck {
+	if s.roots.remote == "" {
+		return contract.StorageCheck{Cleanup: true}
+	}
+	return processing.CheckStorage(s.roots.downloads, s.roots.library, s.roots.shared)
+}
+func (s *Service) sharedOffline(j fulfillmentJob) bool {
+	return s.roots.shared && j.Rule != nil && j.Rule.CopyToLibrary && !processing.RootsAvailable(s.roots.downloads, s.roots.library)
 }

@@ -84,6 +84,9 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 	op := func(id, method, path, summary string) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{"Fulfillment"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 412, 422, 428, 503}, MaxBodyBytes: 8192}
 	}
+	huma.Register(hapi, op("check-storage", "POST", "/api/v1/storage/check", "Check import roots, free space, hardlinks and atomic swaps with temporary files"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.StorageCheck], error) {
+		return discoveryCall[contract.StorageCheck](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "storage", "check"), "POST", i.Authorization, nil, true)
+	})
 	automation := discoveryBase.JoinPath("v1", "movie-automation")
 	huma.Register(hapi, op("get-movie-automation", "GET", "/api/v1/movie-automation", "Get automatic movie download settings and eligible connections"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.MovieAutomationSettings], error) {
 		return discoveryCall[contract.MovieAutomationSettings](ctx, cfg, verifier, client, automation, "GET", i.Authorization, nil, true)
