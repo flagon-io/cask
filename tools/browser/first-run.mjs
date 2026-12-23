@@ -229,7 +229,22 @@ try{
   await page.getByText("Following 1 season",{exact:true}).waitFor({state:"detached"});
   const future=page.locator("article").filter({hasText:"Tomorrow"});
   await future.getByText("Scheduled",{exact:true}).waitFor();
+  // Keep the old list visible after the write. Edit must not open with its stale revision.
+  const refreshURL=/\/api\/v1\/monitors(?:\?|$)/;
+  const releaseRefresh=Promise.withResolvers();
+  const continued=Promise.withResolvers();
+  await page.route(refreshURL,async route=>{
+    await releaseRefresh.promise;
+    await route.continue();
+    continued.resolve();
+  },{times:1});
+  const refreshing=page.waitForRequest(refreshURL);
   await future.getByRole("button",{name:"Pause"}).click();
+  await refreshing;
+  const blockedWhileRefreshing=await future.getByRole("button",{name:"Edit",exact:true}).isDisabled();
+  releaseRefresh.resolve();
+  await continued.promise;
+  assert.ok(blockedWhileRefreshing,"cannot edit until the new revision arrives");
   await future.getByRole("button",{name:"Edit",exact:true}).click();
   const edit=page.getByRole("dialog");
   await edit.getByText("Preview available after the air date.").waitFor();

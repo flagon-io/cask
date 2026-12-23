@@ -492,7 +492,10 @@ export function Wanted({
   const [query, setQuery] = useState("");
   const [revision, reload] = useState(0);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [loadedRevision, setLoadedRevision] = useState(0);
+  // A successful write invalidates every action built from the previous list.
+  const busy = saving || loadedRevision !== revision;
   const [remove, setRemove] = useState("");
   const [offset, setOffset] = useState(0);
   const [total, setTotal] = useState(0);
@@ -520,6 +523,7 @@ export function Wanted({
         if (signal.aborted) return;
         if (data) {
           setLoadError("");
+          setLoadedRevision(revision);
           setCount(data.monitor_count);
           setItems(data.items ?? []);
           setTotal(data.total);
@@ -563,7 +567,7 @@ export function Wanted({
       return;
     }
     setError("");
-    setBusy(m.id);
+    setSaving(true);
     try {
       const c = await authenticatedApiClient();
       const { error } = await c.PUT("/api/v1/monitors/{id}", {
@@ -579,11 +583,11 @@ export function Wanted({
         body: { action },
       });
       if (error) setError(error.detail ?? "Could not change this monitor.");
-      reload((v) => v + 1);
     } catch {
       setError("Could not reach monitoring.");
     } finally {
-      setBusy("");
+      reload((v) => v + 1);
+      setSaving(false);
       setRemove("");
     }
   }
@@ -649,7 +653,7 @@ export function Wanted({
               </div>
               <button
                 className="secondary"
-                disabled={!!busy}
+                disabled={busy}
                 onClick={() => void change(f, "unfollow")}
               >
                 Stop following
@@ -766,7 +770,7 @@ export function Wanted({
                   <>
                     <small>Keep files and transfers. Remove tracking?</small>
                     <button
-                      disabled={!!busy}
+                      disabled={busy}
                       onClick={() => void change(m, "remove")}
                     >
                       Remove monitor
@@ -783,7 +787,7 @@ export function Wanted({
                       ) && (
                         <button
                           className="secondary"
-                          disabled={!!busy}
+                          disabled={busy}
                           onClick={() => setEditing(m)}
                         >
                           Edit
@@ -793,7 +797,7 @@ export function Wanted({
                       <button
                         key={a}
                         className="secondary"
-                        disabled={!!busy}
+                        disabled={busy}
                         onClick={() => void change(m, a)}
                       >
                         {a === "retry" && m.fulfillment.status === "available"
