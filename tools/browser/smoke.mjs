@@ -174,11 +174,20 @@ try {
   await requested.getByText("Delegated",{exact:true}).waitFor();
   await requested.getByRole("button",{name:"Set permission",exact:true}).click();
   await page.getByRole("heading",{name:"Permissions",exact:true}).waitFor();
+  const localInvites = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(process.env.CASK_BASE_URL ?? base).hostname);
+  if (localInvites) {
+    const guide = page.getByText("Invites only work on this device");
+    await guide.click();
+    await page.getByText("CASK_BASE_URL", {exact:true}).waitFor();
+    await guide.click();
+  }
   await page.getByRole("button",{name:"Create invite link"}).click();
   await page.getByLabel("Invitation name").fill("Test invite");
   await page.getByRole("button",{name:"Generate link"}).click();
   const address=page.getByLabel("Invitation address");
   await address.waitFor();
+  if (localInvites)
+    await page.getByText(/local testing only/).waitFor();
   const guest=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   await guest.goto(await address.inputValue());
   await guest.getByRole("heading",{name:"Join Cask"}).waitFor();

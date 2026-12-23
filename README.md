@@ -164,7 +164,7 @@ Plex sign-in and server discovery use separate five-minute browser-bound attempt
 
 ### Invite your household
 
-Keep `CASK_ALLOW_SIGNUP=false` and set `CASK_BASE_URL` to a trusted HTTPS address your guests can reach. Open **Settings → Permissions → Household** as an administrator.
+Keep `CASK_ALLOW_SIGNUP=false` and set `CASK_BASE_URL` to a trusted HTTPS address your guests can reach. In Unraid, this setting is **Public base URL**. In Compose, add it to `.env` and run `docker compose up -d`. Open **Settings → Permissions → Household** as an administrator. If you see **Invites only work on this device**, expand the notice before sharing. A guest opening a `localhost` link on their phone would connect to their own phone.
 
 - **Choose from Plex** asks Plex for a fresh authorization to list shared accounts. Select **Invite** beside the person. Send them the ordinary Cask address. They choose **Sign in with Plex** with that account. An invitation checks the numeric Plex ID returned by Plex, never a matching name or email. Managed profiles without independent sign-in are unsupported.
 - **Create invite link** makes a private single-use link. The label helps you identify the invitation. Anyone holding the link can accept it, so share it privately and copy it before leaving. The recipient can sign in with Plex or choose **Use email and password**. Cask does not send messages on your behalf.
