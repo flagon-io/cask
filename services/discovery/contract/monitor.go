@@ -81,7 +81,7 @@ type Monitors struct {
 	Total        int            `json:"total"`
 }
 type MonitorAction struct {
-	Action string `json:"action" enum:"pause,resume,retry,remove,unfollow,replace,search,poll,restore" doc:"Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply."`
+	Action string `json:"action" enum:"pause,resume,retry,remove,unfollow,replace,search,poll,restore,space" doc:"Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply."`
 }
 type MonitorWrite struct {
 	MonitorAction

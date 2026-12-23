@@ -260,6 +260,10 @@ const operations: Record<BatchAction, [string, string]> = {
     "Search now",
     "Starts the next search early. Library, release date and quality checks still apply.",
   ],
+  space: [
+    "Check space",
+    "Rechecks storage for the selected downloads and imports. Transfers already in the client keep their original IDs.",
+  ],
   poll: [
     "Check transfers",
     "Checks the original transfers with their download clients without submitting them again.",

@@ -26,6 +26,9 @@ func (s *Service) reusePack(r contract.Request, j fulfillmentJob, now time.Time)
 			uncertain = true
 		case "queued", "dispatching":
 			retry = now.Add(5 * time.Second)
+			if peer.SpaceHold && peer.NextAttempt.After(retry) {
+				retry = peer.NextAttempt
+			}
 		case "monitoring":
 			if peer.Searches > j.Searches && peer.NextAttempt.After(now) {
 				retry = peer.NextAttempt
@@ -40,6 +43,7 @@ func (s *Service) reusePack(r contract.Request, j fulfillmentJob, now time.Time)
 				uncertain = true
 				continue
 			}
+			j.ExpectedBytes, j.Usenet = peer.ExpectedBytes, peer.Usenet
 			j.Selection = peer.Selection
 			j.Hash = peer.Hash
 			j.ClientBinding = peer.ClientBinding

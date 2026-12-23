@@ -32,6 +32,7 @@ type FulfillmentAction struct {
 
 // Fulfillment is independent of request approval and never asserts playback.
 type Fulfillment struct {
+	SpaceHold       bool     `json:"space_hold,omitempty" doc:"Waiting for the configured storage reserve before submission or import"`
 	TransferChecks  int      `json:"transfer_checks_failed,omitempty" doc:"Consecutive unavailable reads, capped at eight for backoff"`
 	NextPoll        string   `json:"next_poll,omitempty" format:"date-time"`
 	Progress        *float64 `json:"progress,omitempty" minimum:"0" maximum:"1"`

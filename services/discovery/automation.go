@@ -294,6 +294,8 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 		if j.Upgrade {
 			j.SelectedScore = preview.Best.Score
 		}
+		j.ExpectedBytes = preview.Best.SizeBytes
+		j.Usenet = preview.Best.Protocol == "usenet"
 		j.ReleaseKey = preview.Best.ReleaseKey
 		j.Selection = &selection
 		updateJob(&j, "queued", "Found a matching "+selection.Quality+" release")

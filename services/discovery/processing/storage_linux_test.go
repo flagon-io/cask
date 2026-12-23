@@ -19,7 +19,7 @@ func TestStorageProbePreservesLibraryAndDownloads(t *testing.T) {
 			t.Fatal(err)
 		}
 		r := CheckStorage(src, dst, shared)
-		if !r.Configured || r.Shared != shared || !r.Downloads || !r.Library || !r.Writable || !r.Cleanup || !r.Exchange || r.Hardlink != shared || r.FreeBytes == nil {
+		if !r.Configured || r.Shared != shared || !r.Downloads || !r.Library || !r.Writable || !r.Cleanup || !r.Exchange || r.Hardlink != shared || r.FreeBytes == nil || r.DownloadFreeBytes == nil || r.SameFilesystem == nil || !*r.SameFilesystem {
 			t.Fatalf("check: %+v", r)
 		}
 		after, err := os.Stat(src)
@@ -54,5 +54,23 @@ func TestStorageProbeMissingAndSymlink(t *testing.T) {
 	}
 	if files, err := os.ReadDir(dir); err != nil || len(files) != 1 {
 		t.Fatal(files, err)
+	}
+}
+
+func TestLimitedOutputProtectsReserve(t *testing.T) {
+	out, err := os.CreateTemp(t.TempDir(), "video")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	writer := limitedOutput{file: out, remaining: 5}
+	if n, err := writer.Write([]byte("12345")); n != 5 || err != nil || writer.full {
+		t.Fatal(n, err)
+	}
+	if n, err := writer.Write([]byte("6")); n != 0 || err != ErrSpace || !writer.full {
+		t.Fatal(n, err)
+	}
+	if st, err := out.Stat(); err != nil || st.Size() != 5 {
+		t.Fatal(st, err)
 	}
 }

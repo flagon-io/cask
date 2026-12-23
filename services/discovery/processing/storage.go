@@ -35,6 +35,7 @@ func CheckStorage(downloads, library string, shared bool) (result contract.Stora
 	if src != nil {
 		defer src.Close()
 		result.Downloads = true
+		result.DownloadFreeBytes = freeBytes(src)
 	}
 	dst := probeRoot(library)
 	if dst == nil {
@@ -43,6 +44,18 @@ func CheckStorage(downloads, library string, shared bool) (result contract.Stora
 	defer dst.Close()
 	result.Library = true
 	result.FreeBytes = freeBytes(dst)
+	if src != nil {
+		a, errA := src.Stat(".")
+		b, errB := dst.Stat(".")
+		if errA == nil && errB == nil {
+			devA, inoA := identity(a)
+			devB, inoB := identity(b)
+			if inoA != 0 && inoB != 0 {
+				same := devA == devB
+				result.SameFilesystem = &same
+			}
+		}
+	}
 	id, err := ident.NewV7()
 	if err != nil {
 		return
@@ -127,4 +140,29 @@ func RootsAvailable(downloads, library string) bool {
 		r.Close()
 	}
 	return true
+}
+
+type Volume struct {
+	Device uint64
+	Free   uint64
+}
+
+// Observe available (non-reserved) blocks and filesystem identity through
+// the same pinned root, even when download and media paths are bind mounts.
+func Capacity(path string) (Volume, bool) {
+	root := probeRoot(path)
+	if root == nil {
+		return Volume{}, false
+	}
+	defer root.Close()
+	info, err := root.Stat(".")
+	if err != nil {
+		return Volume{}, false
+	}
+	device, inode := identity(info)
+	free := freeBytes(root)
+	if inode == 0 || free == nil {
+		return Volume{}, false
+	}
+	return Volume{device, *free}, true
 }
