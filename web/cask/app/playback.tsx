@@ -22,6 +22,19 @@ type Track = components["schemas"]["PlaybackTrack"];
 type Progress = components["schemas"]["PlaybackProgress"];
 type Format = components["schemas"]["PlaybackFormat"];
 
+function subtitleLabel(s: components["schemas"]["PlaybackSubtitle"]) {
+  let label = "Subtitles";
+  if (s.language !== "und") {
+    try {
+      label = new Intl.DisplayNames(navigator.languages, { type: "language" }).of(s.language) ?? s.language;
+    } catch {
+      label = s.language;
+    }
+  }
+  const variant = s.variant === "forced" ? "Forced" : s.variant?.toUpperCase();
+  return [label, variant, s.format.toUpperCase()].filter(Boolean).join(" · ");
+}
+
 function time(n: number) {
   const seconds = Math.floor(n);
   return [
@@ -140,6 +153,7 @@ function LocalTitle({
   const [format, setFormat] = useState<{
     id: string;
     available: boolean;
+    subtitles?: Format["subtitles"];
     message?: string;
   }>();
   const [error, setError] = useState("");
@@ -197,6 +211,7 @@ function LocalTitle({
         setFormat({
           id,
           available,
+          subtitles: data.subtitles,
           message: available
             ? undefined
             : `This browser can’t play ${[container, data.video, data.audio].filter(Boolean).join(" · ").toUpperCase()} directly.`,
@@ -290,6 +305,7 @@ function LocalTitle({
           track={t}
           start={restart ? 0 : resume}
           ready={!!ready}
+          subtitles={ready ? format?.subtitles : undefined}
           problem={format?.id === t.id ? format?.message : undefined}
           next={tracks[next]}
           advance={() => {
@@ -309,6 +325,7 @@ type Props = {
   track: Track;
   start: number;
   ready: boolean;
+  subtitles?: Format["subtitles"];
   problem?: string;
   next?: Track;
   advance: () => void;
@@ -321,6 +338,7 @@ function Player({
   track,
   start,
   ready,
+  subtitles,
   problem,
   next,
   advance,
@@ -522,7 +540,17 @@ function Player({
               finish(true);
               if (consecutive) setCount(8);
             }}
-          />
+          >
+            {subtitles?.map((s) => (
+              <track
+                key={s.id}
+                kind={s.variant === "sdh" || s.variant === "cc" ? "captions" : "subtitles"}
+                label={subtitleLabel(s)}
+                srcLang={s.language}
+                src={`/api/v1/playback/files/${track.id}/subtitles/${s.id}`}
+              />
+            ))}
+          </video>
         )}
       </div>
       <footer>

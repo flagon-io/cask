@@ -13,10 +13,20 @@ type PlaybackTrack struct {
 type PlaybackList struct {
 	Tracks []PlaybackTrack `json:"tracks" nullable:"false"`
 }
+type PlaybackSubtitle struct {
+	ID       string `json:"id"`
+	Language string `json:"language"`
+	Variant  string `json:"variant,omitempty"`
+	Format   string `json:"format"`
+}
+type SubtitleFile struct {
+	VTT string `json:"vtt"`
+}
 type PlaybackFormat struct {
-	Video string `json:"video"`
-	Audio string `json:"audio,omitempty"`
-	MIME  string `json:"mime"`
+	Subtitles []PlaybackSubtitle `json:"subtitles,omitempty"`
+	Video     string          `json:"video"`
+	Audio     string          `json:"audio,omitempty"`
+	MIME      string          `json:"mime"`
 }
 type PlaybackPosition struct {
 	Seconds   float64 `json:"seconds" minimum:"0" maximum:"604800"`

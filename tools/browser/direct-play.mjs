@@ -36,6 +36,13 @@ export async function testDirectPlay(page) {
   await button("Watch in Cask").click();
   await running(0);
   assert.ok(playback.includes(206));
+  assert.equal(await film.locator("track").count(), 1);
+  await film.evaluate((v) => { v.textTracks[0].mode = "showing"; });
+  await page.waitForFunction(() => {
+    const track = document.querySelector("video")?.textTracks[0];
+    return track?.language === "en" && track.kind === "captions" &&
+      track.activeCues?.[0]?.text === "[Music playing]";
+  }, null, { timeout: 8000 });
   await film.evaluate((v) => {
     v.currentTime = 6;
   });
@@ -55,6 +62,7 @@ export async function testDirectPlay(page) {
   await button("Next S01E02").click();
   await player.getByText("S01E02", { exact: true }).waitFor();
   await running(0);
+  assert.equal(await film.evaluate((v) => v.textTracks.length), 0);
   await film.evaluate((v) => {
     v.currentTime = v.duration - 0.4;
   });

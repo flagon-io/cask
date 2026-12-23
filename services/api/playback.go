@@ -27,6 +27,12 @@ type playbackProgressInput struct {
 	PlaybackFileInput
 	Body contract.PlaybackWrite
 }
+type playbackSubtitleInput struct {
+	PlaybackFileInput
+	Track  string `path:"track" pattern:"^[0-9a-f]{64}$"`
+	Cookie string `header:"Cookie" required:"false" hidden:"true"`
+	Site   string `header:"Sec-Fetch-Site" required:"false" hidden:"true"`
+}
 type playbackStreamInput struct {
 	PlaybackFileInput
 	Cookie  string `header:"Cookie" required:"false" hidden:"true"`
@@ -127,6 +133,36 @@ func registerPlayback(api huma.API, cfg Config, base *url.URL, verifier *auth.Ve
 	transport.DisableCompression = true
 	stream := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	session := &http.Client{Timeout: 5 * time.Second, CheckRedirect: stream.CheckRedirect}
+	mediaAccess := func(ctx context.Context, bearer, site, cookie string) (http.Header, error) {
+		if bearer == "" {
+			if site != "" && site != "same-origin" && site != "none" {
+				return nil, huma.Error403Forbidden("Open this video in Cask")
+			}
+			bearer = browserAuthorization(ctx, session, cfg.WebURL, cookie)
+		}
+		return authorize(ctx, bearer)
+	}
+	sub := op("playback-subtitle", "GET", "files/{id}/subtitles/{track}", "Read a local subtitle track as plain WebVTT cues")
+	sub.Security = append(sub.Security, map[string][]string{"browserSession": {}})
+	sub.Responses = map[string]*huma.Response{"200": {Description: "Subtitle cues", Content: map[string]*huma.MediaType{"text/vtt": {Schema: &huma.Schema{Type: "string"}}}}}
+	huma.Register(api, sub, func(ctx context.Context, i *playbackSubtitleInput) (*huma.StreamResponse, error) {
+		h, err := mediaAccess(ctx, i.Authorization, i.Site, i.Cookie)
+		if err != nil {
+			return nil, err
+		}
+		out, err := requestService[contract.SubtitleFile](ctx, client, cfg, target.JoinPath("files", i.ID, "subtitles", i.Track), "GET", nil, h, "Catalog")
+		if err != nil {
+			return nil, err
+		}
+		return &huma.StreamResponse{Body: func(c huma.Context) {
+			c.SetHeader("Cache-Control", "private, no-store")
+			c.SetHeader("Cross-Origin-Resource-Policy", "same-origin")
+			c.SetHeader("X-Content-Type-Options", "nosniff")
+			c.SetHeader("Content-Type", "text/vtt; charset=utf-8")
+			c.SetStatus(200)
+			_, _ = c.BodyWriter().Write([]byte(out.Body.VTT))
+		}}, nil
+	})
 	for _, method := range []string{"GET", "HEAD"} {
 		o := op("playback-stream-"+strings.ToLower(method), method, "files/{id}/stream", "Read local video using an access token or same-origin Better Auth session")
 		o.Security = append(o.Security, map[string][]string{"browserSession": {}})
@@ -136,14 +172,7 @@ func registerPlayback(api huma.API, cfg Config, base *url.URL, verifier *auth.Ve
 			"415": {Description: "No video stream"}, "416": {Description: "Unsatisfiable or multiple ranges"},
 		}
 		huma.Register(api, o, func(ctx context.Context, i *playbackStreamInput) (*huma.StreamResponse, error) {
-			bearer := i.Authorization
-			if bearer == "" {
-				if i.Site != "" && i.Site != "same-origin" && i.Site != "none" {
-					return nil, huma.Error403Forbidden("Open this video in Cask")
-				}
-				bearer = browserAuthorization(ctx, session, cfg.WebURL, i.Cookie)
-			}
-			h, err := authorize(ctx, bearer)
+			h, err := mediaAccess(ctx, i.Authorization, i.Site, i.Cookie)
 			if err != nil {
 				return nil, err
 			}

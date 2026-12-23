@@ -127,7 +127,7 @@ func (s *Service) registerPlayback(mux *http.ServeMux, token string) {
 		}
 		connectionResponse(w, p, err)
 	})
-	for _, operation := range []string{"format", "stream"} {
+	for _, operation := range []string{"format", "stream", "subtitles/{track}"} {
 		register("GET /v1/playback/files/{id}/"+operation, func(w http.ResponseWriter, r *http.Request, d snapshot, _ string) {
 			v := d.files[r.PathValue("id")]
 			if v == nil {
@@ -140,12 +140,22 @@ func (s *Service) registerPlayback(mux *http.ServeMux, token string) {
 				return
 			}
 			defer f.Close()
+			if track := r.PathValue("track"); track != "" {
+				_, body := v.subtitles(s.library, track)
+				if body == "" {
+					http.NotFound(w, r)
+					return
+				}
+				connectionResponse(w, contract.SubtitleFile{VTT: body}, nil)
+				return
+			}
 			format, err := v.probe(r.Context(), f)
 			if err != nil {
 				http.Error(w, "Cannot inspect local video", 503)
 				return
 			}
 			if operation == "format" {
+				format.Subtitles, _ = v.subtitles(s.library, "")
 				connectionResponse(w, format, nil)
 				return
 			}
