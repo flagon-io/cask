@@ -1,4 +1,7 @@
 "use client";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Rows } from "./skeletons";
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, X } from "lucide-react";
@@ -117,18 +120,18 @@ export function CollectionPicker({
     >
       <header>
         <div className="dialog-top">
-          <button className="back-film" disabled={busy} onClick={back}>
+          <Button className="back-film" disabled={busy} onClick={back}>
             <ArrowLeft size={16} />
             Movie details
-          </button>
-          <button
+          </Button>
+          <Button
             className="icon-button"
             disabled={busy}
             aria-label="Close collection"
             onClick={close}
           >
             <X size={19} />
-          </button>
+          </Button>
         </div>
         <h2 id="collection-title">{list?.name ?? name}</h2>
         {list && (
@@ -142,7 +145,7 @@ export function CollectionPicker({
               in library
             </small>
             {enabled && available.length > 0 && (
-              <button
+              <Button
                 disabled={busy}
                 onClick={() =>
                   choose(
@@ -153,20 +156,20 @@ export function CollectionPicker({
                 }
               >
                 {chosen.length ? "Clear selection" : "Select released"}
-              </button>
+              </Button>
             )}
           </div>
         )}
       </header>
       <div className="films">
-        {!list && !error && <p role="status">Loading movies…</p>}
+        {!list && !error && <Rows label="Loading movies" posters/>}
         {list && !count && <p>No movies listed yet.</p>}
         {list?.items.map((v) => {
           const { media } = v;
           const label = status(v);
           const checked = chosen.includes(media.tmdbId);
           return (
-            <label className="film-option" key={media.tmdbId}>
+            <Label className="film-option" key={media.tmdbId}>
               <Poster media={media} />
               <span>
                 <strong>{media.title}</strong>
@@ -198,7 +201,7 @@ export function CollectionPicker({
                   <Check size={14} strokeWidth={3} aria-hidden />
                 </span>
               ) : null}
-            </label>
+            </Label>
           );
         })}
       </div>
@@ -207,7 +210,7 @@ export function CollectionPicker({
           <div role="alert" className="notice error">
             {error}{" "}
             {!list && (
-              <button onClick={() => retry((n) => n + 1)}>Retry</button>
+              <Button onClick={() => retry((n) => n + 1)}>Retry</Button>
             )}
           </div>
         )}
@@ -225,7 +228,7 @@ export function CollectionPicker({
                       : "Requires approval"}
             </small>
             {enabled && available.length > 0 && (
-              <button
+              <Button
                 disabled={!chosen.length || busy}
                 onClick={() => void submit()}
               >
@@ -234,7 +237,7 @@ export function CollectionPicker({
                   : chosen.length
                     ? `Request ${chosen.length} ${chosen.length === 1 ? "movie" : "movies"}`
                     : "Select movies"}
-              </button>
+              </Button>
             )}
           </div>
         )}

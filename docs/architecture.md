@@ -61,3 +61,9 @@ Deploy acquisition, discovery, the gateway and web from the same release. Back u
 The [shared Unraid layout](unraid.md) opts into one data mount with separate torrent and media directories. The importer links the validated open input descriptor into the pinned library directory on Linux. A link failure is visible and never triggers an unplanned copy. Transcodes always create an independent output. The original isolated layout retains copy semantics. The existing `copy_to_library` API flag requests an original-quality import in either layout. The `hardlink_imports` response identifies shared mode.
 
 Acquisition stores optional per-client path mappings with the connection revision. Discovery validates the mapping again before resolving a relative input under its downloads root. Release previews bind the source and available destinations to their instance identities. New submissions retain the precise client binding through completion and restart. Older submitted jobs without a binding keep their existing revision checks.
+
+## Web interface
+
+Use the checked-in [shadcn/ui](https://ui.shadcn.com/) primitives in `web/cask/components/ui` and the `@/components/ui` alias. They are adapted from the New York registry with Radix, Tailwind v4 and Lucide. Keep the upstream license with the components. Review upstream updates against local variants before replacing files. Use `app/theme.css` for Cask design tokens and primitive styling. Keep page layouts and responsive rules with the application.
+
+Prefer shared inputs, labels, buttons, native selects, tables, badges and status indicators. Use Radix for focus handling, keyboard navigation and dismissal in new dialogs and tab panels. Preserve native media controls, form semantics and the browser top layer for nested playback. Keep the loading state in the same grid as its content. Exercise the production build with reduced motion and delayed requests on a touch viewport.

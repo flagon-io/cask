@@ -1,4 +1,9 @@
 "use client";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Button } from "@/components/ui/button";
 
 import {
   createContext,
@@ -199,13 +204,13 @@ function LocalTitle({ title, lookup }: { title: string; lookup: string }) {
   return (
     <div className="local-play">
       {tracks.length > 1 && (
-        <select
+        <NativeSelect
           aria-label={t.episode ? "Episode to play" : "Version to play"}
           value={index}
           onChange={(e) => select(Number(e.target.value))}
         >
           {tracks.map((v, i) => (
-            <option key={v.id} value={i}>
+            <NativeSelectOption key={v.id} value={i}>
               {code(v)} · {v.container.toUpperCase()} ·{" "}
               {Math.max(1, Math.round(v.bytes / 1048576))} MB
               {v.progress?.completed
@@ -213,9 +218,9 @@ function LocalTitle({ title, lookup }: { title: string; lookup: string }) {
                 : v.progress?.seconds
                   ? " · " + time(v.progress.seconds)
                   : ""}
-            </option>
+            </NativeSelectOption>
           ))}
-        </select>
+        </NativeSelect>
       )}
       {format?.id !== t.id ? (
         <div
@@ -225,23 +230,23 @@ function LocalTitle({ title, lookup }: { title: string; lookup: string }) {
         />
       ) : ready ? (
         <div className="watch-buttons">
-          <button type="button" onClick={() => play(false)}>
+          <Button type="button" onClick={() => play(false)}>
             <Play size={15} fill="currentColor" />
             {resume > 0
               ? "Resume at " + time(resume)
               : t.progress?.completed
                 ? "Watch again"
                 : "Watch in Cask"}
-          </button>
+          </Button>
           {resume > 0 && (
-            <button
+            <Button
               type="button"
-              className="secondary"
+              variant="secondary"
               onClick={() => play(true)}
             >
               <RotateCcw size={14} />
               Restart
-            </button>
+            </Button>
           )}
         </div>
       ) : (
@@ -421,7 +426,7 @@ function Player({
           <small>{track.episode ? code(track) : "Movie"}</small>
           <h2>{title}</h2>
         </div>
-        <button
+        <Button
           type="button"
           className="icon-button"
           aria-label="Close player"
@@ -429,7 +434,7 @@ function Player({
           onClick={() => void leave(close)}
         >
           <X />
-        </button>
+        </Button>
       </header>
       <div className="screen">
         {problem || failure ? (
@@ -438,9 +443,9 @@ function Player({
               {problem ||
                 "This browser couldn’t play the file. Try another available player."}
             </p>
-            <button type="button" onClick={() => void leave(close)}>
+            <Button type="button" onClick={() => void leave(close)}>
               Back to title
-            </button>
+            </Button>
           </div>
         ) : !ready ? (
           <div role="status">Opening video…</div>
@@ -499,16 +504,16 @@ function Player({
                 : "")}
         </span>
         {count !== undefined && (
-          <button
+          <Button
             type="button"
-            className="secondary"
+            variant="secondary"
             onClick={() => setCount(undefined)}
           >
             Cancel
-          </button>
+          </Button>
         )}
         {next && (
-          <button
+          <Button
             type="button"
             className={ended ? "" : "secondary"}
             disabled={busy}
@@ -516,7 +521,7 @@ function Player({
           >
             <SkipForward size={16} />
             Next {code(next)}
-          </button>
+          </Button>
         )}
       </footer>
     </dialog>

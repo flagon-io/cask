@@ -1,4 +1,8 @@
 "use client";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 import { useEffect, useState } from "react";
 import { BookmarkPlus, Trash2 } from "lucide-react";
@@ -165,9 +169,9 @@ export function QualityFields({
   return (
     <fieldset className="quality-fields" disabled={busy}>
       <div className="profile-bar">
-        <label>
+        <Label>
           Quality profile
-          <select
+          <NativeSelect
             value={selected}
             onChange={(e) => {
               const choice = profiles?.items.find(
@@ -178,32 +182,32 @@ export function QualityFields({
               change(choice ? snapshot(choice) : defaultLimits(series));
             }}
           >
-            <option value="">Custom</option>
+            <NativeSelectOption value="">Custom</NativeSelectOption>
             {profiles?.items.map((p) => (
-              <option key={p.name} value={p.name}>
+              <NativeSelectOption key={p.name} value={p.name}>
                 {p.name}
                 {p.name === selected && modified ? " (edited)" : ""}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
-        </label>
+          </NativeSelect>
+        </Label>
         <div className="profile-actions">
           {modified && (
-            <button
+            <Button
               type="button"
               disabled={!valid}
-              className="secondary"
+              variant="secondary"
               onClick={() => {
                 reset();
                 setAction("update");
               }}
             >
               Update
-            </button>
+            </Button>
           )}
-          <button
+          <Button
             type="button"
-            className="secondary"
+            variant="secondary"
             disabled={!profiles || !valid || profiles.items.length >= 16}
             onClick={() => {
               reset();
@@ -212,11 +216,11 @@ export function QualityFields({
           >
             <BookmarkPlus size={16} />
             {selected ? "Save as" : "Save profile"}
-          </button>
+          </Button>
           {current && (
-            <button
+            <Button
               type="button"
-              className="secondary"
+              variant="secondary"
               aria-label="Delete profile"
               onClick={() => {
                 reset();
@@ -224,16 +228,16 @@ export function QualityFields({
               }}
             >
               <Trash2 size={16} />
-            </button>
+            </Button>
           )}
         </div>
       </div>
       {action && (
         <div className="profile-prompt">
           {action === "save" ? (
-            <label>
+            <Label>
               Profile name
-              <input
+              <Input
                 autoFocus
                 maxLength={40}
                 value={name}
@@ -246,7 +250,7 @@ export function QualityFields({
                 }}
                 placeholder="Living room"
               />
-            </label>
+            </Label>
           ) : (
             <strong>
               {action === "update" ? "Update" : "Delete"} “{selected}”?
@@ -257,10 +261,10 @@ export function QualityFields({
             download rules stay unchanged.
           </p>
           <div className="profile-actions">
-            <button type="button" className="secondary" onClick={reset}>
+            <Button type="button" variant="secondary" onClick={reset}>
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               disabled={action === "save" && !name.trim()}
               onClick={() => void save()}
@@ -270,16 +274,16 @@ export function QualityFields({
                 : action === "update"
                   ? "Confirm update"
                   : "Save"}
-            </button>
+            </Button>
           </div>
         </div>
       )}
       {error && (
         <div role="alert" className="profile-error">
           {error}{" "}
-          <button
+          <Button
             type="button"
-            className="secondary"
+            variant="secondary"
             onClick={() => {
               reset();
               setError("");
@@ -289,14 +293,14 @@ export function QualityFields({
             }}
           >
             Reload profiles
-          </button>
+          </Button>
         </div>
       )}
       {notice && <p role="status">{notice}</p>}
       <fieldset className="resolution">
         <legend>Preferred resolution</legend>
         {resolutions.map((q) => (
-          <label key={q}>
+          <Label key={q}>
             <input
               type="radio"
               name="resolution"
@@ -310,13 +314,13 @@ export function QualityFields({
               }}
             />
             {q}
-          </label>
+          </Label>
         ))}
       </fieldset>
       <div className="quality-grid">
-        <label>
+        <Label>
           Fallback
-          <select
+          <NativeSelect
             value={v.fallback ?? ""}
             onChange={(e) =>
               edit({
@@ -325,18 +329,18 @@ export function QualityFields({
               })
             }
           >
-            <option value="">None</option>
+            <NativeSelectOption value="">None</NativeSelectOption>
             {resolutions
               .filter((q) => q !== v.quality)
               .map((q) => (
-                <option key={q}>{q}</option>
+                <NativeSelectOption key={q}>{q}</NativeSelectOption>
               ))}
-          </select>
-        </label>
+          </NativeSelect>
+        </Label>
         {v.fallback && (
-          <label>
+          <Label>
             Last choice
-            <select
+            <NativeSelect
               value={v.last_choice ?? ""}
               onChange={(e) =>
                 edit({
@@ -345,29 +349,29 @@ export function QualityFields({
                 })
               }
             >
-              <option value="">None</option>
+              <NativeSelectOption value="">None</NativeSelectOption>
               {resolutions
                 .filter((q) => q !== v.quality && q !== v.fallback)
                 .map((q) => (
-                  <option key={q}>{q}</option>
+                  <NativeSelectOption key={q}>{q}</NativeSelectOption>
                 ))}
-            </select>
-          </label>
+            </NativeSelect>
+          </Label>
         )}
-        <label>
+        <Label>
           Video codec
-          <select
+          <NativeSelect
             value={v.codec ?? ""}
             onChange={(e) =>
               edit({ codec: (e.target.value || undefined) as Limits["codec"] })
             }
           >
-            <option value="">Any</option>
-            <option value="h264">H.264</option>
-            <option value="h265">HEVC</option>
-            <option value="av1">AV1</option>
-          </select>
-        </label>
+            <NativeSelectOption value="">Any</NativeSelectOption>
+            <NativeSelectOption value="h264">H.264</NativeSelectOption>
+            <NativeSelectOption value="h265">HEVC</NativeSelectOption>
+            <NativeSelectOption value="av1">AV1</NativeSelectOption>
+          </NativeSelect>
+        </Label>
       </div>
       {(v.fallback || v.codec) && (
         <p>
@@ -383,9 +387,9 @@ export function QualityFields({
             ["max_gib", "Max GiB", 512],
           ] as const
         ).filter(([key])=>!usenet||key!=="min_seeders").map(([key, label, max]) => (
-          <label key={key}>
+          <Label key={key}>
             {label}
-            <input
+            <Input
               type="number"
               min={1}
               max={max}
@@ -393,7 +397,7 @@ export function QualityFields({
               value={v[key] || ""}
               onChange={(e) => edit({ [key]: Number(e.target.value) })}
             />
-          </label>
+          </Label>
         ))}
       </div>
       <details className="score-editor">
@@ -408,9 +412,9 @@ export function QualityFields({
         </p>
         <div className="score-grid">
           {weightKeys.map((key) => (
-            <label key={key}>
+            <Label key={key}>
               {weights[key]}
-              <input
+              <Input
                 type="number"
                 min={-1000}
                 max={1000}
@@ -426,18 +430,18 @@ export function QualityFields({
                   })
                 }
               />
-            </label>
+            </Label>
           ))}
         </div>
-        <button
+        <Button
           type="button"
-          className="secondary"
+          variant="secondary"
           onClick={() =>
             edit(Object.fromEntries(weightKeys.map((k) => [k, undefined])))
           }
         >
           Reset scoring
-        </button>
+        </Button>
       </details>
       {!valid && (
         <p className="profile-error">
@@ -445,14 +449,14 @@ export function QualityFields({
           1000).
         </p>
       )}
-      <label className="automation-check">
+      <Label className="automation-check">
         <input
           type="checkbox"
           checked={v.require_tmdb}
           onChange={(e) => edit({ require_tmdb: e.target.checked })}
         />
         Require an exact TMDB ID
-      </label>
+      </Label>
       {!v.require_tmdb && (
         <p>
           Allow missing IDs when the title and year match. Conflicting IDs are

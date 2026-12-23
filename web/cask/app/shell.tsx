@@ -1,5 +1,22 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import {
+  Dialog,
+  DialogDescription,
+  DialogContent,
+  DialogTitle,
+  DialogClose,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Tooltip,
+  TooltipProvider,
+  TooltipTrigger,
+  TooltipContent,
+} from "@/components/ui/tooltip";
+import { useInstallAction } from "./install";
+import { useLayoutEffect, useState } from "react";
 import { PlexButton } from "./plex-button";
 
 import {
@@ -111,11 +128,9 @@ export function Sidebar({
   onNavigate: (v: View) => void;
   onSignOut: () => void;
 }) {
-  const account = useRef<HTMLDialogElement>(null);
-  const [open, setOpen] = useState(false);
-
+  const installAction = useInstallAction();
   const [compact, setCompact] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     try {
       setCompact(localStorage.getItem("cask.sidebar") === "compact");
     } catch {}
@@ -127,117 +142,130 @@ export function Sidebar({
     } catch {}
   }
   const nav = (id: View, label: string, Icon: LucideIcon) => (
-    <button
-      key={id}
-      type="button"
-      className={`nav-item ` + (view === id ? "current" : "")}
-      title={label}
-      aria-label={label}
-      aria-current={view === id ? "page" : undefined}
-      onClick={() => onNavigate(id)}
-    >
-      <Icon size={17} strokeWidth={1.75} aria-hidden="true" />
-      <span>{label}</span>
-    </button>
+    <Tooltip key={id}>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          className={`nav-item ` + (view === id ? "current" : "")}
+          aria-label={label}
+          aria-current={view === id ? "page" : undefined}
+          onClick={() => onNavigate(id)}
+        >
+          <Icon size={17} strokeWidth={1.75} aria-hidden="true" />
+          <span>{label}</span>
+        </Button>
+      </TooltipTrigger>
+      {compact && (
+        <TooltipContent side="right" sideOffset={12}>
+          {label}
+        </TooltipContent>
+      )}
+    </Tooltip>
   );
   const toggleLabel = compact ? "Expand sidebar" : "Collapse sidebar";
   return (
-    <aside className="sidebar" data-compact={compact}>
-      <div className="sidebar-head">
-        <button
-          className="brand-link"
-          aria-label="Cask home"
-          onClick={() => onNavigate("discover")}
-        >
-          <Brand />
-        </button>
-        <button
-          className="icon-button rail-toggle"
-          type="button"
-          aria-label={toggleLabel}
-          title={toggleLabel}
-          onClick={toggle}
-        >
-          {compact ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-        </button>
-      </div>
-      <nav className="sidebar-nav" aria-label="Main navigation">
-        <span className="nav-caption">Browse</span>
-        {primary.slice(0, 2).map(({ id, label, icon }) => nav(id, label, icon))}
-        <span className="nav-caption">Manage</span>
-        {primary
-          .slice(2)
-          .filter(({ id }) => admin || id === "requests")
-          .map(({ id, label, icon }) => nav(id, label, icon))}
-        {admin && (
-          <>
-            <div className="settings-subnav">
-              {settingsItems
-                .filter((i) => ["acquisition", "automation"].includes(i.id))
-                .map(({ id, label, icon }) => nav(id, label, icon))}
-            </div>
-            <span className="nav-caption">System</span>
-            {nav("settings", "Settings", Settings2)}
-            <div className="settings-subnav">
-              {settingsItems
-                .filter((i) => !["acquisition", "automation"].includes(i.id))
-                .map(({ id, label, icon }) => nav(id, label, icon))}
-            </div>
-          </>
-        )}
-      </nav>
-      <div className="sidebar-account">
-        <button
-          type="button"
-          className="account-avatar"
-          aria-label="Account settings"
-          title="Account settings"
-          onClick={() => {
-            setOpen(true);
-            account.current?.showModal();
-          }}
-        >
-          {email[0]?.toUpperCase() ?? "C"}
-        </button>
-        <dialog
-          ref={account}
-          className="title-dialog account-dialog"
-          onClose={() => setOpen(false)}
-          aria-labelledby="account-title"
-        >
-          <div className="dialog-top">
-            <h2 id="account-title">Account</h2>
-            <button
-              className="secondary"
-              type="button"
-              onClick={() => account.current?.close()}
-            >
-              Close
-            </button>
-          </div>
-          <p>{email}</p>
-          <p className="muted">
-            Link your own Plex identity to sign in to this account. Your Cask
-            permissions stay the same.
-          </p>
-          {open && <PlexButton purpose="link" />}
-        </dialog>
-        <div className="account-info">
-          <p className="account-email" title={email}>
-            {email}
-          </p>
-          <small>{admin ? "Administrator" : "Member"}</small>
+    <TooltipProvider delayDuration={360}>
+      <aside className="sidebar" data-compact={compact}>
+        <div className="sidebar-head">
+          <Button
+            className="brand-link"
+            aria-label="Cask home"
+            onClick={() => onNavigate("discover")}
+          >
+            <Brand />
+          </Button>
+          <Button
+            className="icon-button rail-toggle"
+            type="button"
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            onClick={toggle}
+          >
+            {compact ? (
+              <PanelLeftOpen size={16} />
+            ) : (
+              <PanelLeftClose size={16} />
+            )}
+          </Button>
         </div>
-        <button
-          className="icon-button"
-          aria-label="Sign out"
-          title="Sign out"
-          onClick={onSignOut}
-        >
-          <LogOut size={18} />
-        </button>
-      </div>
-    </aside>
+        <nav className="sidebar-nav" aria-label="Main navigation">
+          <span className="nav-caption">Browse</span>
+          {primary
+            .slice(0, 2)
+            .map(({ id, label, icon }) => nav(id, label, icon))}
+          <span className="nav-caption">Manage</span>
+          {primary
+            .slice(2)
+            .filter(({ id }) => admin || id === "requests")
+            .map(({ id, label, icon }) => nav(id, label, icon))}
+          {admin && (
+            <>
+              <div className="settings-subnav">
+                {settingsItems
+                  .filter((i) => ["acquisition", "automation"].includes(i.id))
+                  .map(({ id, label, icon }) => nav(id, label, icon))}
+              </div>
+              <span className="nav-caption">System</span>
+              {nav("settings", "Settings", Settings2)}
+              <div className="settings-subnav">
+                {settingsItems
+                  .filter((i) => !["acquisition", "automation"].includes(i.id))
+                  .map(({ id, label, icon }) => nav(id, label, icon))}
+              </div>
+            </>
+          )}
+        </nav>
+        <div className="sidebar-account">
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button
+                type="button"
+                className="account-avatar"
+                aria-label="Account settings"
+                title="Account settings"
+              >
+                {email[0]?.toUpperCase() ?? "C"}
+              </Button>
+            </DialogTrigger>
+            <DialogContent
+              className="title-dialog account-dialog"
+              showCloseButton={false}
+            >
+              <div className="dialog-top">
+                <DialogTitle>Account</DialogTitle>
+                <DialogClose asChild>
+                  <Button type="button" variant="secondary">
+                    Close
+                  </Button>
+                </DialogClose>
+              </div>
+              <DialogDescription>{email}</DialogDescription>
+              <Separator />
+              <p className="muted">
+                Link your Plex account to sign in. Your Cask permissions stay
+                the same.
+              </p>
+              <PlexButton purpose="link" />
+              {installAction}
+            </DialogContent>
+          </Dialog>
+          <div className="account-info">
+            <p className="account-email" title={email}>
+              {email}
+            </p>
+            <small>{admin ? "Administrator" : "Member"}</small>
+          </div>
+          <Button
+            className="icon-button"
+            aria-label="Sign out"
+            title="Sign out"
+            onClick={onSignOut}
+          >
+            <LogOut size={18} />
+          </Button>
+        </div>
+      </aside>
+    </TooltipProvider>
   );
 }
 
@@ -271,7 +299,7 @@ export function SettingsHome({
                 icon: Icon,
               } = settingsItems.find((i) => i.id === id)!;
               return (
-                <button
+                <Button
                   key={id}
                   className="settings-tile"
                   onClick={() => onNavigate(view)}
@@ -282,7 +310,7 @@ export function SettingsHome({
                     <small>{description}</small>
                   </span>
                   <ChevronRight className="tile-arrow" size={15} />
-                </button>
+                </Button>
               );
             })}
           </div>

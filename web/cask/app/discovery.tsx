@@ -1,4 +1,10 @@
 "use client";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { ExploreSkeleton, Rows, Lines } from "./skeletons";
 
 import { DirectPlay } from "./playback";
 import { Players } from "./library-details";
@@ -34,7 +40,7 @@ function Credits() {
 
 function Availability({media}: {media:Media}) {
   if(!media.availability||media.availability==="no_match")return null;
-  return <span className={`pill ${media.availability==="on_server"?"good":media.availability==="unknown"?"warn":""}`}>{{on_server:"Available",managed:"Tracked",no_match:"Not in library",unknown:"Availability unknown"}[media.availability]}</span>;
+  return <Badge className={`${media.availability==="on_server"?"good":media.availability==="unknown"?"warn":""}`}>{{on_server:"Available",managed:"Tracked",no_match:"Not in library",unknown:"Availability unknown"}[media.availability]}</Badge>;
 }
 const mediaKey=(media:Media)=>`${media.kind}:${media.tmdbId}`;
 export default function Discovery({ admin, onRequests,onWanted,onSources }: { admin: boolean; onRequests: () => void;onWanted:()=>void;onSources:()=>void }) {
@@ -105,15 +111,15 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
   const movieAvailable=selected?.kind==="movie"&&(detail??selected).availability==="on_server";
   const activeRequest=selected&&(requested[mediaKey(selected)]??detail?.requestStatus??selected.requestStatus);
   return <main className="library discovery-page">
-    {!configured&&<h1>Discover</h1>}
+    {(configured===false||(!configured&&settingsError))&&<h1>Discover</h1>}
     {settingsError && <p className="notice error" role="alert">{settingsError}</p>}
-    {configured===undefined && !settingsError && <p role="status">Checking metadata provider…</p>}
+    {configured===undefined && !settingsError && <ExploreSkeleton/>}
     {configured===false && <section className="surface editor">
       <h2>Set up media discovery</h2>
       {admin ? <form onSubmit={e=>{e.preventDefault();void save(token);}}>
         <p className="muted">Connect your free TMDB account to browse movies, series, and streaming availability.</p><TMDBHelp/>
-        <label>TMDB read access token<input type="password" value={token} onChange={e=>setToken(e.target.value)} autoComplete="off" maxLength={4096} required /></label>
-        <div className="actions"><button disabled={saving}>{saving?"Checking…":"Test and save"}</button></div>
+        <Label>TMDB read access token<Input type="password" value={token} onChange={e=>setToken(e.target.value)} autoComplete="off" maxLength={4096} required /></Label>
+        <div className="actions"><Button disabled={saving}>{saving?"Checking…":"Test and save"}</Button></div>
       </form> : <p className="muted">Ask your Cask administrator to configure TMDB.</p>}
     </section>}
 
@@ -129,25 +135,25 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
       }}/>}
     {selected&&<dialog ref={dialog} className="title-dialog" aria-labelledby="detail-title" onCancel={e=>{e.preventDefault();if(pending===undefined)setSelected(undefined);}}>
       {(detail??selected).backdropUrl&&<img className="detail-art" src={(detail??selected).backdropUrl} alt="" referrerPolicy="no-referrer"/>}
-      <div className="dialog-top"><small>{selected.kind==="movie"?"Movie":"Series"}</small><button className="secondary" disabled={pending!==undefined} onClick={()=>setSelected(undefined)} aria-label="Close details"><X size={18}/>Close</button></div>
+      <div className="dialog-top"><small>{selected.kind==="movie"?"Movie":"Series"}</small><Button variant="secondary" disabled={pending!==undefined} onClick={()=>setSelected(undefined)} aria-label="Close details"><X size={18}/>Close</Button></div>
       <div className="detail-grid"><Poster media={detail??selected}/><div className="detail-info">
         <h2 id="detail-title">{selected.title}</h2>
         <p className="muted">{[detail?.release_date??selected.release_date??selected.year,detail?.runtimeMinutes?`${detail.runtimeMinutes} min`:undefined,detail?.seasonCount?`${detail.seasonCount} seasons`:undefined,detail?.rating?`TMDB ${detail.rating.toFixed(1)}/10`:undefined].filter(Boolean).join(" · ")}</p>
         <Availability media={detail??selected}/>
         <DirectPlay title={selected.title} lookup={`${selected.kind}-${selected.tmdbId}`}/>
         <Players links={detail?.players}/>
-        {detail?.collection_id&&<button className="open-collection" disabled={pending!==undefined} onClick={()=>{setCollection(detail);setSelected(undefined)}}><Layers size={18}/><span>{detail.collection_name||"Movie collection"}</span><ChevronRight size={17}/></button>}
+        {detail?.collection_id&&<Button className="open-collection" disabled={pending!==undefined} onClick={()=>{setCollection(detail);setSelected(undefined)}}><Layers size={18}/><span>{detail.collection_name||"Movie collection"}</span><ChevronRight size={17}/></Button>}
         {detail?.genres?.length?<p className="muted">{detail.genres.join(" · ")}</p>:null}
-        {detailLoading&&<p role="status" className="muted">Loading title details…</p>}
+        {detailLoading&&<Lines label="Loading title details"/>}
         <p>{detail?.overview??selected.overview??"No synopsis available."}</p>
         {detailError&&<p role="alert" className="notice error">{detailError}</p>}
         {selected.kind==="series"&&<p className="muted">Requests cover the full series. Individual seasons may still be missing.</p>}
         {!activeRequest&&!movieAvailable&&<p className="muted">{policy==="auto_approve"?"Your requests are automatically approved.":policy==="approval_required"?"An administrator will review your request.":"Requests are not enabled for this account."}</p>}
         <div className="title-actions">
-          {!movieAvailable&&<button disabled={detailLoading||pending!==undefined||!policy||policy==="disabled"||!!activeRequest} onClick={()=>void request(detail??selected)}>
+          {!movieAvailable&&<Button disabled={detailLoading||pending!==undefined||!policy||policy==="disabled"||!!activeRequest} onClick={()=>void request(detail??selected)}>
             {pending!==undefined?"Requesting…":activeRequest==="approved"?"Approved":activeRequest==="pending"?"Requested":selected.kind==="movie"?"Request movie":"Request series"}
-          </button>}
-        {admin&&<button className="secondary" disabled={detailLoading||pending!==undefined} onClick={()=>{setMonitor(detail??selected);setSelected(undefined)}}>{selected.kind==="movie"?"Monitor movie":"Monitor series"}</button>}</div>
+          </Button>}
+        {admin&&<Button variant="secondary" disabled={detailLoading||pending!==undefined} onClick={()=>{setMonitor(detail??selected);setSelected(undefined)}}>{selected.kind==="movie"?"Monitor movie":"Monitor series"}</Button>}</div>
       </div></div>
     </dialog>}
     <Credits/>
@@ -237,29 +243,29 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
     finally {setPending(undefined);}
   }
   return <main className="library">
-    <div className="heading-row"><div><h1>Requests</h1><p className="muted">{admin?"Review and track media requests.":"Track your media requests."}</p></div><button className="secondary" disabled={loading} onClick={()=>setRevision(v=>v+1)}>Refresh</button></div>
+    <div className="heading-row"><div><h1>Requests</h1><p className="muted">{admin?"Review and track media requests.":"Track your media requests."}</p></div><Button variant="secondary" disabled={loading} onClick={()=>setRevision(v=>v+1)}>Refresh</Button></div>
     {monitor&&<MonitorDialog media={monitor} onSaved={onWanted} onSources={onSources} onClose={()=>setMonitor(undefined)}/>}
     {picker&&<ReleasePicker item={picker} close={refresh=>{setPicker(undefined);if(refresh)setRevision(v=>v+1);}}/>}
     <details className="account-id"><summary>Your account ID</summary><code>{subject}</code></details>
     {error && <p role="alert" className="notice error">{error}</p>}
-    {loading && !list && <p role="status">Loading requests…</p>}
-    {list && <section className="surface table-section"><div className="table-toolbar"><h2>{admin?"All requests":"Your requests"}</h2><label className="status-filter">Status<select value={status} onChange={e=>{setStatus(e.target.value as Request["status"]|"");setOffset(0);}}><option value="">All</option><option value="pending">Pending review</option><option value="approved">Approved</option><option value="declined">Declined</option><option value="cancelled">Cancelled</option></select></label></div>
+    {loading && !list && <Rows label="Loading requests" posters/>}
+    {list && <section className="surface table-section"><div className="table-toolbar"><h2>{admin?"All requests":"Your requests"}</h2><Label className="status-filter">Status<NativeSelect value={status} onChange={e=>{setStatus(e.target.value as Request["status"]|"");setOffset(0);}}><NativeSelectOption value="">All</NativeSelectOption><NativeSelectOption value="pending">Pending review</NativeSelectOption><NativeSelectOption value="approved">Approved</NativeSelectOption><NativeSelectOption value="declined">Declined</NativeSelectOption><NativeSelectOption value="cancelled">Cancelled</NativeSelectOption></NativeSelect></Label></div>
       {list.items?.length?<div className="request-list">{(list.items ?? []).map(item=><article key={item.id} className="request-row">
         <div className="request-info"><Poster media={item.media}/><div><h3>{item.media.title}</h3><small>{item.media.kind==="movie"?"Movie":"Series"} · {item.media.year ?? "Unknown year"} · {new Date(item.createdAt).toLocaleDateString()}</small>{admin&&<small className="requester">Requested by {item.requestedBy === subject ? "you" : item.requestedBy}</small>}<Availability media={item.media}/>{item.approvalMode==="automatic"&&<small className="requester">Automatically approved</small>}
-          {item.fulfillment&&<div className="fulfillment-state"><span className={`pill ${["delegated","already_managed","imported"].includes(item.fulfillment.status)?"good":["blocked","needs_review","import_failed"].includes(item.fulfillment.status)?"warn":""}`}>{({available:"Available",monitoring:"Searching",waiting:"Waiting for download",importing:"Importing",imported:"Imported",import_failed:"Import failed",queued:"Queued",submitted:"Submitted",dispatching:item.fulfillment.is_native?"Checking release":"Checking managers",retrying:"Retry scheduled",reconciling:"Reconciling",delegated:"Delegated",already_managed:"Already managed",blocked:"Blocked",needs_review:"Needs review",cancelled:"Cancelled"})[item.fulfillment.status]}</span><small>{item.fulfillment.message}</small>{item.fulfillment.next_search_at&&<small className="muted">Next check {new Date(item.fulfillment.next_search_at).toLocaleString()}</small>}</div>}
+          {item.fulfillment&&<div className="fulfillment-state"><Badge className={`${["delegated","already_managed","imported"].includes(item.fulfillment.status)?"good":["blocked","needs_review","import_failed"].includes(item.fulfillment.status)?"warn":""}`}>{({available:"Available",monitoring:"Searching",waiting:"Waiting for download",importing:"Importing",imported:"Imported",import_failed:"Import failed",queued:"Queued",submitted:"Submitted",dispatching:item.fulfillment.is_native?"Checking release":"Checking managers",retrying:"Retry scheduled",reconciling:"Reconciling",delegated:"Delegated",already_managed:"Already managed",blocked:"Blocked",needs_review:"Needs review",cancelled:"Cancelled"})[item.fulfillment.status]}</Badge><small>{item.fulfillment.message}</small>{item.fulfillment.next_search_at&&<small className="muted">Next check {new Date(item.fulfillment.next_search_at).toLocaleString()}</small>}</div>}
           {item.status==="approved"&&!item.fulfillment&&<small className="muted">Awaiting fulfillment</small>}</div></div>
-        <div className="request-controls">{admin&&<button className="secondary" onClick={()=>onManagePermissions(item.requestedBy)}>Set permission</button>}<span className={`pill ${item.status==="approved"?"good":item.status==="pending"?"warn":""}`}>{item.status}</span>
-        {admin&&item.status==="approved"&&!item.fulfillment&&item.media.kind==="series"&&enabledRoutes&&!enabledRoutes.includes("series")&&<button onClick={()=>setMonitor(item.media)}>Monitor series</button>}
-        {admin&&item.fulfillment?.status==="monitoring"&&<button className="secondary" disabled={pending!==undefined} onClick={()=>void changeSearch(item,false)}>Stop search</button>}
+        <div className="request-controls">{admin&&<Button variant="secondary" onClick={()=>onManagePermissions(item.requestedBy)}>Set permission</Button>}<Badge className={`${item.status==="approved"?"good":item.status==="pending"?"warn":""}`}>{item.status}</Badge>
+        {admin&&item.status==="approved"&&!item.fulfillment&&item.media.kind==="series"&&enabledRoutes&&!enabledRoutes.includes("series")&&<Button onClick={()=>setMonitor(item.media)}>Monitor series</Button>}
+        {admin&&item.fulfillment?.status==="monitoring"&&<Button variant="secondary" disabled={pending!==undefined} onClick={()=>void changeSearch(item,false)}>Stop search</Button>}
         {admin&&item.status==="approved"&&item.fulfillment?.can_import&&<MovieImport item={item} onQueued={()=>setRevision(v=>v+1)}/>}
         {admin&&item.status==="approved"&&item.media.kind==="movie"&&item.media.year&&enabledRoutes&&!enabledRoutes.includes("movie")&&(!item.fulfillment||(item.fulfillment.is_native&&item.fulfillment.status==="blocked"))&&<>
-          {movieRule && <button disabled={pending!==undefined} onClick={()=>void changeSearch(item,true)}>Apply movie rule</button>}
-          <button className={movieRule?"secondary":undefined} disabled={pending!==undefined} onClick={()=>setPicker(item)}>Find releases</button>
+          {movieRule && <Button disabled={pending!==undefined} onClick={()=>void changeSearch(item,true)}>Apply movie rule</Button>}
+          <Button className={movieRule?"secondary":undefined} disabled={pending!==undefined} onClick={()=>setPicker(item)}>Find releases</Button>
         </>}
-        {admin&&item.status==="approved"&&(!item.fulfillment?.is_native||(item.fulfillment.status==="blocked"&&enabledRoutes?.includes("movie")))&&((!item.fulfillment&&enabledRoutes?.includes(item.media.kind))||(item.fulfillment&&["blocked","needs_review"].includes(item.fulfillment.status)))&&<button className="secondary" disabled={pending!==undefined} onClick={()=>void queue(item)}>{item.fulfillment?.status==="needs_review"?"Check manager":item.fulfillment&&!item.fulfillment.is_native?"Retry delegation":"Queue delegation"}</button>}
-        {(item.status==="pending" || (admin && item.status==="approved")) && <div className="actions">{admin&&item.status==="pending"&&<><button disabled={pending!==undefined} onClick={()=>void decide(item,"approved")}>Approve</button><button className="secondary" disabled={pending!==undefined} onClick={()=>void decide(item,"declined")}>Decline</button></>}<button className="secondary" disabled={pending!==undefined||item.fulfillment?.status==="dispatching"||item.fulfillment?.status==="importing"} onClick={()=>void decide(item,"cancelled")}>Cancel request</button></div>}</div>
+        {admin&&item.status==="approved"&&(!item.fulfillment?.is_native||(item.fulfillment.status==="blocked"&&enabledRoutes?.includes("movie")))&&((!item.fulfillment&&enabledRoutes?.includes(item.media.kind))||(item.fulfillment&&["blocked","needs_review"].includes(item.fulfillment.status)))&&<Button variant="secondary" disabled={pending!==undefined} onClick={()=>void queue(item)}>{item.fulfillment?.status==="needs_review"?"Check manager":item.fulfillment&&!item.fulfillment.is_native?"Retry delegation":"Queue delegation"}</Button>}
+        {(item.status==="pending" || (admin && item.status==="approved")) && <div className="actions">{admin&&item.status==="pending"&&<><Button disabled={pending!==undefined} onClick={()=>void decide(item,"approved")}>Approve</Button><Button variant="secondary" disabled={pending!==undefined} onClick={()=>void decide(item,"declined")}>Decline</Button></>}<Button variant="secondary" disabled={pending!==undefined||item.fulfillment?.status==="dispatching"||item.fulfillment?.status==="importing"} onClick={()=>void decide(item,"cancelled")}>Cancel request</Button></div>}</div>
       </article>)}</div>:<div className="empty"><strong>{status?"No matching requests":"No requests yet"}</strong><p className="muted">Find something to watch in Discover.</p></div>}
-      <div className="pagination"><span className="muted">{list.total} {list.total === 1 ? "request" : "requests"}</span><div><button className="secondary" disabled={loading||offset===0} onClick={()=>setOffset(v=>Math.max(0,v-25))}>Previous</button><button className="secondary" disabled={loading||offset+25>=list.total} onClick={()=>setOffset(v=>v+25)}>Next</button></div></div>
+      <div className="pagination"><span className="muted">{list.total} {list.total === 1 ? "request" : "requests"}</span><div><Button variant="secondary" disabled={loading||offset===0} onClick={()=>setOffset(v=>Math.max(0,v-25))}>Previous</Button><Button variant="secondary" disabled={loading||offset+25>=list.total} onClick={()=>setOffset(v=>v+25)}>Next</Button></div></div>
     </section>}
     <Credits/>
   </main>;

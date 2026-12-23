@@ -1,0 +1,117 @@
+/* Keep Cask's existing normalization. Only scan the UI, never generated clients. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "tw-animate-css";
+@source "../components/ui";
+@source "./*.tsx";
+
+@theme inline {
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--text);
+  --color-popover: #202126;
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--accent);
+  --color-primary-foreground: #1e1611;
+  --color-secondary: #26282e;
+  --color-secondary-foreground: var(--text);
+  --color-muted: #25272d;
+  --color-muted-foreground: var(--muted);
+  --color-accent: #2a2c32;
+  --color-accent-foreground: var(--text);
+  --color-destructive: #ec817a;
+  --color-input: #383a44;
+  --color-border: var(--border);
+  --color-ring: var(--accent);
+  --radius-sm: 5px;
+  --radius-md: 7px;
+  --radius-lg: 9px;
+  --radius-xl: 14px;
+}
+
+[data-slot="dialog-overlay"] {
+  background: #08090dcf;
+  backdrop-filter: blur(6px);
+}
+[data-slot="dialog-content"].account-dialog {
+  display: block;
+  max-width: 420px;
+  padding: 22px;
+  background: #191a1e;
+  box-shadow: 0 20px 72px #0008;
+}
+.account-dialog .dialog-top {
+  margin-bottom: 14px;
+}
+.account-dialog [data-slot="dialog-description"] {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.account-dialog [data-slot="separator"] {
+  height: 1px;
+  background: var(--border);
+  margin: 18px 0;
+}
+[data-slot="tooltip-content"] {
+  font-size: 12px;
+  font-weight: 540;
+  box-shadow: 0 4px 18px #0003;
+  padding: 6px 10px;
+}
+[data-slot="tabs-list"].acquisition-tabs {
+  width: fit-content;
+  height: auto;
+  max-width: 100%;
+}
+.acquisition-tabs [data-slot="tabs-trigger"] {
+  color: var(--muted);
+  background: none;
+  border-color: transparent;
+}
+.acquisition-tabs [data-state="active"][data-slot="tabs-trigger"] {
+  color: var(--accent);
+  background: #292b31;
+}
+[data-slot="progress"] {
+  height: 6px;
+  min-width: 70px;
+}
+[data-slot="button"][data-variant="secondary"]:hover:not(:disabled) {
+  background: #ffffff09;
+  border-color: #51545d;
+  filter: none;
+}
+[data-slot="button"]:active:not(:disabled) {
+  filter: brightness(0.92);
+}
+[data-slot="input"]:focus-visible {
+  outline: 0;
+  border-color: #ffa761aa;
+  box-shadow: 0 0 0 3px #ffa76118;
+}
+[data-slot="badge"].good {
+  background: #222a36;
+  color: #c0d6f4;
+  border-color: #334154;
+}
+[data-slot="table-cell"],
+[data-slot="table-head"] {
+  white-space: normal;
+}
+[data-slot="table-container"] {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (pointer: coarse) {
+  [data-slot="input"]:is(
+    [type="email"],
+    [type="password"],
+    [type="text"],
+    :not([type])
+  ) {
+    font-size: 16px;
+  }
+}
