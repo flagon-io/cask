@@ -168,6 +168,8 @@ try{
   await page.getByRole("dialog").waitFor({state:"detached"});
   await page.getByRole("button",{name:"View requests",exact:true}).click();
   const request=page.locator("article",{has:page.getByRole("heading",{name:"Fixture Second Movie",exact:true})});
+  await request.getByText("Requested by you",{exact:true}).waitFor();
+  await page.getByText("1 request",{exact:true}).waitFor();
   await request.getByRole("button",{name:"Approve",exact:true}).click();
   await request.getByText("Awaiting fulfillment",{exact:true}).waitFor();
   assert.equal(await request.getByRole("button",{name:"Queue delegation",exact:true}).count(),0);
