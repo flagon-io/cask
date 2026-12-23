@@ -93,6 +93,10 @@ func (s *Service) refresh(cfg Config, generation uint64) {
 }
 
 func (s *Service) Page(ctx context.Context, filter contract.Filter) (contract.Inventory, error) {
+	return s.pageFor(ctx, filter, "")
+}
+
+func (s *Service) pageFor(ctx context.Context, filter contract.Filter, subject string) (contract.Inventory, error) {
 	data, err := s.inventory(ctx)
 	if err != nil {
 		return contract.Inventory{}, err
@@ -122,7 +126,12 @@ func (s *Service) Page(ctx context.Context, filter contract.Filter) (contract.In
 		}
 		total++
 	}
-	return contract.Inventory{Sources: data.sources, Items: items, Total: total, Offset: filter.Offset, Limit: filter.Limit, RefreshedAt: data.at.Format(time.RFC3339)}, nil
+	page := contract.Inventory{Sources: data.sources, Items: items, Total: total, Offset: filter.Offset, Limit: filter.Limit, RefreshedAt: data.at.Format(time.RFC3339)}
+	if subject != "" && filter.Offset == 0 && q == "" && filter.Kind == "" && filter.Player == "" {
+		page.ContinueWatching, err = s.continueWatching(ctx, data, subject)
+		page.HistoryUnavailable = err != nil
+	}
+	return page, nil
 }
 
 func (s *Service) Handler(token string) http.Handler {
@@ -154,7 +163,7 @@ func (s *Service) Handler(token string) http.Handler {
 			http.Error(w, "invalid filter", 400)
 			return
 		}
-		page, err := s.Page(r.Context(), contract.Filter{Player: q.Get("player"), Query: q.Get("query"), Kind: kind, Offset: offset, Limit: limit})
+		page, err := s.pageFor(r.Context(), contract.Filter{Player: q.Get("player"), Query: q.Get("query"), Kind: kind, Offset: offset, Limit: limit}, r.Header.Get("X-Cask-Subject"))
 		if err != nil {
 			http.Error(w, "inventory unavailable", 503)
 			return

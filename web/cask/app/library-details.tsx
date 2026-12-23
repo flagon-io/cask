@@ -62,10 +62,12 @@ export function Players({
 export function LibraryDetails({
   item,
   source,
+  resumeTrack,
   onClose,
 }: {
   item: Item;
   source?: Source;
+  resumeTrack?: string;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -173,6 +175,7 @@ export function LibraryDetails({
             <small className="player-heading">Choose a player</small>
           )}
           <DirectPlay
+            resumeTrack={resumeTrack}
             title={item.title}
             lookup={
               item.sourceId === "cask:library"

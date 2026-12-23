@@ -898,6 +898,23 @@
         ],
         "type": "object"
       },
+      "ContinueItem": {
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/Item"
+          },
+          "track": {
+            "$ref": "#/components/schemas/PlaybackTrack",
+            "description": "Resume from progress, or start the next episode when progress is absent."
+          }
+        },
+        "required": [
+          "item",
+          "track"
+        ],
+        "type": "object"
+      },
       "Decision": {
         "additionalProperties": false,
         "properties": {
@@ -1564,6 +1581,19 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "continue_watching": {
+            "description": "Up to twelve local titles in last viewed order for the signed-in viewer.",
+            "items": {
+              "$ref": "#/components/schemas/ContinueItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "history_unavailable": {
+            "type": "boolean"
           },
           "items": {
             "items": {
@@ -5677,6 +5707,16 @@
       "get": {
         "operationId": "get-catalog-inventory",
         "parameters": [
+          {
+            "description": "Include your unfinished videos and next episodes on the unfiltered first page when playback access is granted.",
+            "explode": false,
+            "in": "query",
+            "name": "continue_watching",
+            "schema": {
+              "description": "Include your unfinished videos and next episodes on the unfiltered first page when playback access is granted.",
+              "type": "boolean"
+            }
+          },
           {
             "description": "Limit results to titles with an open link on this player source ID.",
             "explode": false,

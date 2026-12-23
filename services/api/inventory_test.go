@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -86,6 +87,36 @@ func TestCatalogAuthorizationAndForwarding(t *testing.T) {
 	if calls.Load() != 1 {
 		t.Fatalf("upstream calls %d", calls.Load())
 	}
+	t.Run("viewer history requires playback access and opt-in", func(t *testing.T) {
+		for _, tc := range []struct{ viewers, query, want string }{
+			{"", "?continue_watching=true", ""},
+			{"allowed", "", ""},
+			{"allowed", "?continue_watching=true", "allowed"},
+		} {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if got := r.Header.Get("X-Cask-Subject"); got != tc.want {
+					t.Errorf("subject %q, want %q", got, tc.want)
+				}
+				_, _ = w.Write([]byte(`{"items":[],"sources":[],"continue_watching":[{"item":{"title":"private"},"track":{"id":"test"}}]}`))
+			}))
+			defer upstream.Close()
+			c := cfg
+			c.CatalogURL = upstream.URL
+			c.PlaybackViewers = tc.viewers
+			h, err := Handler(c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest("GET", "/api/v1/catalog/inventory"+tc.query, nil)
+			req.Header.Set("Authorization", sign("allowed"))
+			req.Header.Set("X-Cask-Subject", "spoofed")
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			if w.Code != 200 || strings.Contains(w.Body.String(), "private") != (tc.want != "") || w.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("unexpected personalized response %d %s", w.Code, w.Body.String())
+			}
+		}
+	})
 	cfg.InternalToken = "wrong-token-but-long-enough-to-be-valid"
 	handler, err = Handler(cfg)
 	if err != nil {

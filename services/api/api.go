@@ -77,12 +77,13 @@ type IdentityBody struct {
 type IdentityOutput struct{ Body IdentityBody }
 
 type InventoryInput struct {
-	Player        string `query:"player" pattern:"^[a-z0-9][a-z0-9_-]{0,47}$" doc:"Limit results to titles with an open link on this player source ID."`
-	Authorization string `header:"Authorization" required:"false" hidden:"true"`
-	Query         string `query:"query" maxLength:"200" doc:"Case-insensitive title search"`
-	Kind          string `query:"kind" enum:"movie,series"`
-	Offset        int    `query:"offset" minimum:"0" default:"0"`
-	Limit         int    `query:"limit" minimum:"1" maximum:"100" default:"50"`
+	ContinueWatching bool   `query:"continue_watching" doc:"Include your unfinished videos and next episodes on the unfiltered first page when playback access is granted."`
+	Player           string `query:"player" pattern:"^[a-z0-9][a-z0-9_-]{0,47}$" doc:"Limit results to titles with an open link on this player source ID."`
+	Authorization    string `header:"Authorization" required:"false" hidden:"true"`
+	Query            string `query:"query" maxLength:"200" doc:"Case-insensitive title search"`
+	Kind             string `query:"kind" enum:"movie,series"`
+	Offset           int    `query:"offset" minimum:"0" default:"0"`
+	Limit            int    `query:"limit" minimum:"1" maximum:"100" default:"50"`
 }
 type InventoryOutput struct {
 	CacheControl string `header:"Cache-Control"`
@@ -304,6 +305,10 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 			return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
 		}
 		req.Header.Set("Authorization", "Bearer "+cfg.InternalToken)
+		personal := input.ContinueWatching && cfg.canPlay(principal)
+		if personal {
+			req.Header.Set("X-Cask-Subject", principal.Subject)
+		}
 		requestid.Propagate(req)
 		res, err := inventoryClient.Do(req)
 		if err != nil {
@@ -321,6 +326,10 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 		var body contract.Inventory
 		if err := json.Unmarshal(data, &body); err != nil || body.Items == nil || body.Sources == nil {
 			return nil, huma.Error503ServiceUnavailable("Invalid catalog response")
+		}
+		if !personal {
+			body.ContinueWatching = nil
+			body.HistoryUnavailable = false
 		}
 		return &InventoryOutput{CacheControl: "no-store", Body: body}, nil
 	})
