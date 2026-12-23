@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Copy, UserPlus } from "lucide-react";
+import { Copy, Monitor, UserPlus } from "lucide-react";
 import { plexRequest, PlexButton } from "./plex-button";
 import { Lines } from "./skeletons";
 
@@ -21,6 +21,20 @@ type Roster = {
   issued?: string;
   link?: string;
 };
+
+// Check the configured invitation origin. The browser host can differ
+// behind a reverse proxy and must never replace the trusted origin.
+function deviceOnly(address: string) {
+  const host = new URL(address).hostname.replace(/\.$/, "");
+  return (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    /^127\.\d+\.\d+\.\d+$/.test(host) ||
+    host === "[::1]" ||
+    host === "[::]" ||
+    host === "0.0.0.0"
+  );
+}
 
 export function Household({ choose }: { choose: (id: string) => void }) {
   const [list, setList] = useState<Roster>();
@@ -64,6 +78,7 @@ export function Household({ choose }: { choose: (id: string) => void }) {
     void update({ action: "household" }, c.signal);
     return () => c.abort();
   }, []);
+  const local = list && deviceOnly(list.address);
   const issued = list?.pending.find((i) => i.id === list.issued);
   const matches = people?.filter((p) =>
     p.name.toLowerCase().includes(query.toLowerCase()),
@@ -92,6 +107,24 @@ export function Household({ choose }: { choose: (id: string) => void }) {
       {!list && !error && <Lines label="Loading household" />}
       {list && (
         <>
+          {local && (
+            <details className="invite-guide">
+              <summary>
+                <Monitor size={16} aria-hidden />
+                <span>Invites only work on this device</span>
+              </summary>
+              <p>
+                Choose an HTTPS address your guests can open. Set it as
+                <strong> Public base URL</strong> in Unraid or set{" "}
+                <code>CASK_BASE_URL</code> in your Compose .env file.
+                Recreate the container and open Cask at that address.
+              </p>
+              <p>
+                Send Plex guests the new address. Revoke any unused private
+                links and create replacements.
+              </p>
+            </details>
+          )}
           <div className="invite-actions">
             <PlexButton
               purpose="people"
@@ -190,7 +223,12 @@ export function Household({ choose }: { choose: (id: string) => void }) {
           {issued && list.link && (
             <div className="invite-result">
               <p role="status">
-                {issued.kind === "plex" ? (
+                {local ? (
+                  <>
+                    Invitation ready for <b>{issued.label}</b>. Use this address
+                    for local testing only. Change the base URL before sharing.
+                  </>
+                ) : issued.kind === "plex" ? (
                   <>
                     Send <b>{issued.label}</b> your Cask address. They can sign
                     in directly with their Plex account.

@@ -215,3 +215,38 @@
     padding: 15px;
   }
 }
+
+.invite-guide {
+  background: #ffb57a0a;
+  border: 1px solid #ffb57a33;
+  border-radius: 8px;
+  padding: 0 12px;
+}
+.invite-guide summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 550;
+  list-style: none;
+}
+.invite-guide summary::-webkit-details-marker { display: none; }
+.invite-guide summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin: 0 3px 3px auto;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.invite-guide[open] summary::after { transform: rotate(225deg); }
+.invite-guide p {
+  font-size: 13px;
+  color: #c8c9d0;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
