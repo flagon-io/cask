@@ -34,7 +34,7 @@ type ConnectionDeleteInput struct {
 }
 type pageOutput[T any] struct {
 	CacheControl string `header:"Cache-Control"`
-	Link         string `header:"Link" doc:"Follow prev and next URLs as supplied. Links expire after one hour."`
+	Link         string `header:"Link" doc:"Follow prev and next URLs as supplied. Cursors expire after one hour."`
 	Body         T
 }
 

@@ -19,7 +19,7 @@ Follow the [pagination guide](https://www.syntaqx.com/docs/requests/pagination).
 
 - Library groups clear matches, filters the resulting titles and orders them before seeking by sort values and ID. Each catalog snapshot reuses up to four sorted index lists. A cold query still scans the snapshot. Cached page seeks use binary search. Inserts and deletions around a boundary do not shift an offset. A change to a title’s sort key or identity can move it across the boundary.
 - `/api/v1/catalog/inventory`, `/api/v1/requests` and `/api/v1/monitors` preserve their v1 response shapes, including inexpensive in-memory totals, and accept legacy offsets separately for existing consumers. These views include source status and playback history, quotas or follow state. Paging links always use cursors. Requests sort by creation time and ID. Monitors sort by air date, title, season, episode and ID.
-- TMDB search and indexer release search retain their upstream page or offset contracts. They cannot guarantee stable positions when the upstream feed changes.
+- Discover and release search also follow gateway-generated `Link` URLs. TMDB uses page numbers up to 500. Indexers use offsets up to 5,000 and return up to 50 results per source. They cannot guarantee stable positions when the upstream feed changes.
 
 ## Hybrid fulfillment
 

@@ -99,7 +99,7 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 		target.RawQuery = url.Values{"kind": {i.Kind}, "region": {i.Region}}.Encode()
 		return discoveryCall[contract.WatchProviders](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, false)
 	})
-	huma.Register(hapi, op("search-discovery", "GET", "/api/v1/discovery/search", "Search or browse popular movies and series", "Discovery"), func(ctx context.Context, i *DiscoverySearchInput) (*connectionOutput[contract.SearchResult], error) {
+	huma.Register(hapi, op("search-discovery", "GET", "/api/v1/discovery/search", "Search or browse popular movies and series", "Discovery"), func(ctx context.Context, i *DiscoverySearchInput) (*pageOutput[contract.SearchResult], error) {
 		target := base.JoinPath("v1", "search")
 		q := target.Query()
 		q.Set("kind", i.Kind)
@@ -113,7 +113,12 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 		q.Set("min_rating", strconv.Itoa(i.Rating))
 		q.Set("sort", i.Sort)
 		target.RawQuery = q.Encode()
-		return discoveryCall[contract.SearchResult](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, false)
+		out, err := paged(discoveryCall[contract.SearchResult](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, false))
+		if err != nil {
+			return nil, err
+		}
+		out.Link = providerLinks("/api/v1/discovery/search", q, "page", 1, i.Page, 1, 500, i.Page < out.Body.TotalPages)
+		return out, nil
 	})
 	huma.Register(hapi, op("get-discovery-media", "GET", "/api/v1/discovery/media/{kind}/{id}", "Get canonical movie or series details and availability", "Discovery"), func(ctx context.Context, i *MediaDetailInput) (*connectionOutput[contract.Media], error) {
 		return discoveryCall[contract.Media](ctx, cfg, verifier, client, base.JoinPath("v1", "media", i.Kind, strconv.Itoa(i.ID)), "GET", i.Authorization, nil, false)

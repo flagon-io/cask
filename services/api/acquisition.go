@@ -115,10 +115,22 @@ func registerAcquisition(hapi huma.API, cfg Config, base *url.URL, verifier *aut
 	huma.Register(hapi, op("probe-acquisition-connection", "GET", "/api/v1/acquisition/connections/{id}/probe", "Read indexer capabilities or the client transfer queue"), func(ctx context.Context, i *AcquisitionIDInput) (*connectionOutput[contract.AcquisitionProbe], error) {
 		return acquisitionCall[contract.AcquisitionProbe](ctx, cfg, verifier, sourceReadClient(client), base.JoinPath("v1", "connections", i.ID, "probe"), "GET", i.Authorization, nil)
 	})
-	huma.Register(hapi, op("search-acquisition-releases", "GET", "/api/v1/acquisition/releases", "Search enabled user-configured indexers for metadata only"), func(ctx context.Context, i *AcquisitionSearchInput) (*connectionOutput[contract.AcquisitionSearchResult], error) {
+	huma.Register(hapi, op("search-acquisition-releases", "GET", "/api/v1/acquisition/releases", "Search enabled user-configured indexers for metadata only"), func(ctx context.Context, i *AcquisitionSearchInput) (*pageOutput[contract.AcquisitionSearchResult], error) {
 		target := base.JoinPath("v1", "releases")
 		target.RawQuery = url.Values{"query": {i.Query}, "source_id": {i.SourceID}, "category": {strconv.Itoa(i.Category)}, "limit": {strconv.Itoa(i.Limit)}, "offset": {strconv.Itoa(i.Offset)}}.Encode()
-		return acquisitionCall[contract.AcquisitionSearchResult](ctx, cfg, verifier, sourceReadClient(client), target, "GET", i.Authorization, nil)
+		out, err := paged(acquisitionCall[contract.AcquisitionSearchResult](ctx, cfg, verifier, sourceReadClient(client), target, "GET", i.Authorization, nil))
+		if err != nil {
+			return nil, err
+		}
+		more := false
+		for _, source := range out.Body.Sources {
+			if source.Truncated {
+				more = true
+				break
+			}
+		}
+		out.Link = providerLinks("/api/v1/acquisition/releases", target.Query(), "offset", 0, i.Offset, i.Limit, 5000, more)
+		return out, nil
 	})
 	huma.Register(hapi, op("list-acquisition-transfers", "GET", "/api/v1/acquisition/transfers", "Observe existing client queues without controlling downloads"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.AcquisitionTransferOverview], error) {
 		return acquisitionCall[contract.AcquisitionTransferOverview](ctx, cfg, verifier, client, base.JoinPath("v1", "transfers"), "GET", i.Authorization, nil)

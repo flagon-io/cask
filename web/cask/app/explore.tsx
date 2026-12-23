@@ -1,4 +1,5 @@
 "use client";
+import { pageLinks, type PageLinks } from "@/lib/api-client";
 import {
   SelectField,
   SelectItem,
@@ -315,7 +316,8 @@ export function Explore({
   const [scope, setScope] = useState<Kind | "all">("all");
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState<string>();
+  const [links, setLinks] = useState<PageLinks>({});
   const [region, setRegion] = useState("US");
   const [regionDraft, setRegionDraft] = useState("US");
   const [provider, setProvider] = useState(0);
@@ -350,7 +352,7 @@ export function Explore({
   }).sort((a, b) => a[1].localeCompare(b[1]));
   function search(text: string) {
     setQuery(text.trim());
-    setPage(1);
+    setPage(undefined);
     expand(false);
     if (text.trim()) setProvider(0);
   }
@@ -360,7 +362,7 @@ export function Explore({
     input.current?.focus();
   }
   function reset() {
-    setPage(1);
+    setPage(undefined);
     expand(false);
     setYear(0);
     setGenre(0);
@@ -372,7 +374,7 @@ export function Explore({
   }
   function chooseProvider(id: number) {
     setProvider(id);
-    setPage(1);
+    setPage(undefined);
     expand(false);
   }
   useEffect(() => {
@@ -438,7 +440,7 @@ export function Explore({
     setExtra({});
     void (async () => {
       try {
-        const c = await authenticatedApiClient();
+        const c = await authenticatedApiClient(page);
         if (signal.aborted) return;
         const load = (order: Sort) =>
           c.GET("/api/v1/discovery/search", {
@@ -446,7 +448,6 @@ export function Explore({
               query: {
                 kind: type,
                 query,
-                page,
                 region: provider ? region : undefined,
                 provider_id: provider || undefined,
                 release,
@@ -459,12 +460,13 @@ export function Explore({
             cache: "no-store",
             signal,
           });
-        const { data, error } = await load(sort);
+        const { data, error, response } = await load(sort);
         if (signal.aborted) return;
         if (!data) {
           setError(error?.detail ?? "Could not load titles.");
           return;
         }
+        setLinks(pageLinks(response));
         setResult(data);
         if (home) {
           for (const order of ["newest", "rating"] as const) {
@@ -512,7 +514,7 @@ export function Explore({
           : " " + activeKind);
   const disabled = !result || draft.trim() !== query;
   const browse = (order: Sort) => {
-    setPage(1);
+    setPage(undefined);
     setSort(order);
     expand(true);
     root.current?.scrollIntoView();
@@ -591,7 +593,7 @@ export function Explore({
                 else if (k !== "all") setKind(k);
                 setGenre(0);
                 setProvider(0);
-                setPage(1);
+                setPage(undefined);
                 expand(false);
               }}
             >
@@ -604,7 +606,7 @@ export function Explore({
           value={release}
           onValueChange={(next) => {
             setRelease(next as Release);
-            setPage(1);
+            setPage(undefined);
             expand(false);
           }}
         >
@@ -629,7 +631,7 @@ export function Explore({
             value={sort}
             onValueChange={(next) => {
               setSort(next as Sort);
-              setPage(1);
+              setPage(undefined);
               expand(false);
             }}
           >
@@ -661,7 +663,7 @@ export function Explore({
               value={genre}
               onValueChange={(next) => {
                 setGenre(+next);
-                setPage(1);
+                setPage(undefined);
               }}
             >
               <SelectItem value={0}>All genres</SelectItem>
@@ -678,7 +680,7 @@ export function Explore({
               value={year}
               onValueChange={(next) => {
                 setYear(+next);
-                setPage(1);
+                setPage(undefined);
               }}
             >
               <SelectItem value={0}>Any year</SelectItem>
@@ -696,7 +698,7 @@ export function Explore({
               value={rating}
               onValueChange={(next) => {
                 setRating(+next);
-                setPage(1);
+                setPage(undefined);
               }}
             >
               <SelectItem value={0}>Any rating</SelectItem>
@@ -768,7 +770,7 @@ export function Explore({
                     variant="secondary"
                     onClick={() => {
                       setRelease("all");
-                      setPage(1);
+                      setPage(undefined);
                     }}
                   >
                     Include all dates
@@ -781,19 +783,19 @@ export function Explore({
               </div>
             )}
           </div>
-          {!home && result && (result.totalPages > 1 || page > 1) && (
+          {!home && result && (links.next || links.prev) && (
             <div className="pagination">
               <span className="muted">
-                Page {page} of {Math.max(result.totalPages, 1)}
+                Page {result.page} of {Math.max(result.totalPages, result.page)}
               </span>
               <div>
                 {[-1, 1].map((d) => (
                   <Button
                     key={d}
                     variant="secondary"
-                    disabled={d < 0 ? page === 1 : page >= result.totalPages}
+                    disabled={disabled || !(d < 0 ? links.prev : links.next)}
                     onClick={() => {
-                      setPage(page + d);
+                      setPage(d < 0 ? links.prev : links.next);
                       root.current?.scrollIntoView();
                     }}
                   >
@@ -819,7 +821,7 @@ export function Explore({
                 onSubmit={(e) => {
                   e.preventDefault();
                   setProvider(0);
-                  setPage(1);
+                  setPage(undefined);
                   setRegion(regionDraft.toUpperCase());
                   e.currentTarget.closest("details")?.removeAttribute("open");
                 }}
