@@ -136,11 +136,14 @@ function Library({
   subject,
   email,
   firstRun,
+  offerLink,
 }: {
   subject: string;
   email: string;
   firstRun: boolean;
+  offerLink: boolean;
 }) {
+  const [openAccount] = useState(offerLink);
   const [inventory, setInventory] = useState<Inventory>();
   const [rendered, setRendered] = useState<Browse>();
   const [error, setError] = useState("");
@@ -332,6 +335,7 @@ function Library({
     <PlaybackAccess.Provider value={playback}>
       <div className="workspace">
         <Sidebar
+          openAccount={openAccount}
           view={view}
           admin={admin}
           email={email}
@@ -804,6 +808,7 @@ export default function Home({ returning }: { returning: boolean }) {
   const [setupRevision, setSetupRevision] = useState(0);
   const initialSetup = setup?.setupRequired === true;
   const [invite, setInvite] = useState("");
+  const [offerLink, setOfferLink] = useState(false);
   const [useEmail, setEmail] = useState(false);
   useEffect(() => {
     function acceptLink() {
@@ -818,6 +823,7 @@ export default function Home({ returning }: { returning: boolean }) {
       }
     }
     if (session) {
+      setOfferLink(false);
       setInvite("");
       setEmail(false);
     }
@@ -905,6 +911,7 @@ export default function Home({ returning }: { returning: boolean }) {
         subject={session.user.id}
         email={session.user.email}
         firstRun={firstRun}
+        offerLink={offerLink && !creating}
       />
     );
 
@@ -974,6 +981,7 @@ export default function Home({ returning }: { returning: boolean }) {
                 <>
                   <PlexButton
                     purpose="login"
+                    onLinkNeeded={choosing ? undefined : setOfferLink}
                     setup={initialSetup}
                     invitation={joining ? invite : undefined}
                     disabled={pending}

@@ -9,7 +9,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { once } from "node:events";
 
 const base = "http://127.0.0.1:39147";
-async function run(local) {
+async function run(mode) {
   const dir = await mkdtemp(join(tmpdir(), "cask-auth-"));
   const child = spawn(
     process.execPath,
@@ -89,6 +89,7 @@ async function run(local) {
     await call(poll, 403, { Cookie: "" });
     await call({ action: "cancel" });
     await call(poll, 403, setup);
+    const local = mode !== "plex";
     if (local) {
       await call(
         {
@@ -100,18 +101,58 @@ async function run(local) {
         setup,
         "sign-up/email",
       );
+      if (mode === "servers") {
+        const first = await approve("servers");
+        assert.deepEqual(first.sign_in, {
+          status:"available", name:"Plex User", email:"fixture-plex@example.test",
+        });
+        assert.deepEqual(await call({action:"connect",choice:first.servers[0].id}),{connected:true});
+        await writeFile(join(dir,"offline"),"1");
+        const offline = await approve("servers");
+        assert.equal(offline.sign_in.status,"unavailable");
+        await call({action:"connect",choice:offline.servers[0].id,linkSignIn:true},403);
+        const fallback=await approve("servers");
+        assert.equal((await call({action:"connect",choice:fallback.servers[0].id})).connected,true);
+        await rm(join(dir,"offline"));
+        await writeFile(join(dir,"save-failed"),"1");
+        const failed=await approve("servers");
+        await call({action:"connect",choice:failed.servers[0].id,linkSignIn:true},403);
+        await rm(join(dir,"save-failed"));
+        const ownerCookies = new Map(jar);
+        jar.clear();
+        await call(start);
+        await call(poll);
+        assert.equal((await call(poll, 403)).code, "PLEX_LINK_REQUIRED");
+        for (const [k, v] of ownerCookies) jar.set(k, v);
+        const offered = await approve("servers");
+        assert.equal(offered.sign_in.status, "available");
+        const optIn = {action:"connect",choice:offered.servers[0].id,linkSignIn:true};
+        assert.deepEqual(await call(optIn),{connected:true,linked:true});
+        await call(optIn,403);
+        assert.equal((await approve("link")).linked, true);
+        await writeFile(join(dir,"guest"),"1");
+        const different=await approve("servers");
+        assert.equal(different.sign_in.status,"unavailable");
+        await call({action:"connect",choice:different.servers[0].id,linkSignIn:true},403);
+        await approve("link",{},403);
+        await rm(join(dir,"guest"));
+        console.log("PASS: server-only approval, optional sign-in, unavailable profile, failed save, explicit consent and conflicting identities");
+        jar.clear();
+        assert.equal((await approve("login")).signed_in,true);
+        await call({action:"household"});
+        return;
+      }
       const ownerCookies = new Map(jar);
       jar.clear();
-      await call(start);
-      await call(poll);
-      await call(poll, 403);
-      for (const [k, v] of ownerCookies) jar.set(k, v);
-      assert.equal((await approve("link")).linked, true);
+      assert.equal((await approve("login", {}, 403)).code,"PLEX_LINK_REQUIRED");
+      for(const [key,value] of ownerCookies)jar.set(key,value);
+      assert.equal((await approve("link")).linked,true);
     } else {
       assert.equal((await approve("login", setup)).signed_in, true);
     }
     await call(poll, 403);
-    const { servers } = await approve("servers");
+    const { servers, sign_in } = await approve("servers");
+    assert.equal(sign_in.status,"linked");
     assert.equal(servers.length, 2);
     assert.equal(servers[0].name, "Cinema");
     assert.equal(
@@ -142,7 +183,9 @@ async function run(local) {
     await rm(join(dir, "invalid"));
     console.log("PASS: Plex XML fallback, ownership, address scopes and invalid documents");
     jar.clear();
+    await writeFile(join(dir,"minimal"),"1");
     assert.equal((await approve("login")).signed_in, true);
+    await rm(join(dir,"minimal"));
     assert([...jar.keys()].some((k) => k.includes("session_token")));
     const admin = new Map(jar);
     const restoreAdmin = () => {
@@ -270,8 +313,9 @@ async function run(local) {
     await rm(dir, { recursive: true, force: true });
   }
 }
-await run(false);
-await run(true);
+await run("plex");
+await run("local");
+await run("servers");
 console.log(
   "PASS: Plex setup, explicit linking, closed registration, browser binding, replay rejection, secure server choice and returning login",
 );

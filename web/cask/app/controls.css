@@ -157,3 +157,26 @@ html:has(dialog[open]) {overflow:hidden}
   .server-choices>button,.server-choices .plex-button {padding:0 3px;gap:5px;font-size:13px;min-height:44px}
   .connection-failure .icon-button {min-height:40px;width:40px;margin:-10px -10px 0 0}
 }
+
+.plex-access p,.plex-consent small {
+  margin:6px 0 0;color:var(--muted);font-size:13px;line-height:1.5;overflow-wrap:anywhere
+}
+.plex-access {
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  gap:12px 22px;padding:14px 16px;margin:0 0 20px;border-radius:12px;
+  background:#ffffff04;border:1px solid var(--border)
+}
+.plex-access>div:first-child {min-width:0;flex:1 1 300px}
+.plex-access h3 {display:flex;align-items:center;gap:7px;font-size:14px;margin:0}
+.plex-access h3 svg {color:var(--accent)}
+.plex-access p {margin-top:2px}
+.plex-access .plex-flow {max-width:100%;overflow-wrap:anywhere}
+.plex-access .plex-button {min-height:36px;font-size:13px;background:#efad3910;color:#f5c173;border:1px solid #efad3936}
+.plex-access .plex-button:hover {background:#efad3920}
+.plex-consent {display:flex;gap:11px;align-items:start;padding:10px 0;border-block:1px solid var(--border);cursor:pointer;font-size:14px}
+.plex-consent input[type=checkbox] {height:17px;min-height:17px;width:17px;flex:none;margin:2px 0;accent-color:var(--accent)}
+.plex-consent small {display:block;margin-top:3px}
+@media(max-width:540px) {
+  .plex-access .plex-flow {width:100%}
+  .plex-access .plex-button {min-height:44px}
+}

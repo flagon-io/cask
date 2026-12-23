@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Cards } from "./skeletons";
+import { SignInMethods } from "./sign-in-methods";
 import {PlexButton} from "./plex-button";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
@@ -118,6 +119,7 @@ export default function Connections({ onChanged, embedded=false }: { onChanged: 
           </Button>
         </div>
       )}
+      {connections.some(c=>c.kind==="plex") && <SignInMethods plexOnly />}
       {formOpen && <EditorSheet
         kind="server"
         title={editing ? "Edit connection" : "Add connection"}
@@ -147,7 +149,7 @@ export default function Connections({ onChanged, embedded=false }: { onChanged: 
           {connections.map(connection => <article className="surface source connection-card" key={connection.id}>
             <div className="source-heading"><div className="source-icon" aria-hidden="true">{connection.kind[0].toUpperCase()}</div><div><h3>{connection.name}</h3><small>{{radarr:"Radarr · Movies",sonarr:"Sonarr · Series",plex:"Plex · Media server",jellyfin:"Jellyfin · Media server",emby:"Emby · Media server"}[connection.kind]}</small></div></div>
             <p className="connection-url">{connection.url}</p>
-            <Badge className="good">{connection.hasApiKey ? "API key saved" : "No API key"}</Badge>
+            <Badge className="good">{connection.hasApiKey ? connection.kind === "plex" ? "Server token saved" : "API key saved" : "No API key"}</Badge>
             {removeId === connection.id ? <div className="notice"><p>Remove this connection from Cask? The external library and media files will not change.</p><div className="actions"><Button variant="secondary" onClick={() => setRemoveId(undefined)} disabled={busy}>Cancel</Button><Button className="danger" disabled={busy} onClick={() => void remove(connection.id)}>Remove</Button></div></div>
             : <div className="actions"><Button variant="secondary" onClick={() => openEditor(connection)} disabled={busy}>Edit</Button><Button variant="secondary" onClick={() => setRemoveId(connection.id)} disabled={busy}>Remove</Button></div>}
           </article>)}

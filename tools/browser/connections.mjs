@@ -7,10 +7,13 @@ export async function checkConnections(page) {
   const viewport = page.viewportSize();
   const group = page.getByRole("group", { name:"Connect a playback server" });
   const buttons = ["Plex","Jellyfin","Emby"].map(name => group.getByRole("button", { name:"Connect " + name, exact:true }));
+  const personal = page.getByRole("region",{name:"Plex sign-in"});
+  await personal.getByRole("button",{name:"Link Plex account"}).waitFor();
   const geometry = () => Promise.all(buttons.map(button => button.boundingBox()));
   for (const width of [viewport.width,390,320]) {
     await page.setViewportSize({ width, height:760 });
     await buttons[0].scrollIntoViewIfNeeded();
+    assert.ok(await personal.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     const before = await geometry();
     await buttons[0].click();
     await group.getByRole("alert").getByText(message).waitFor();

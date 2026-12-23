@@ -46,6 +46,10 @@ globalThis.fetch = async (input, init) => {
         email: "sam" + id + "@example.test",
       });
     }
+    if (url.pathname === "/api/v2/user" && existsSync(process.env.CASK_CONFIG_DIR + "/minimal"))
+      return Response.json({uuid:"fixture-plex-id", username:null});
+    if (url.pathname === "/api/v2/user" && existsSync(process.env.CASK_CONFIG_DIR + "/offline"))
+      return new Response(null, {status:503});
     if (url.pathname === "/api/v2/user")
       return Response.json({
         uuid: "fixture-plex-id",
@@ -141,6 +145,9 @@ globalThis.fetch = async (input, init) => {
       body.kind !== "plex"
     )
       return new Response(null, { status: 400 });
+    if (url.pathname === "/api/v1/catalog/connections" &&
+        existsSync(process.env.CASK_CONFIG_DIR + "/save-failed"))
+      return new Response(null, {status:503});
     return Response.json({ connected: true });
   }
   return original(input, init);
