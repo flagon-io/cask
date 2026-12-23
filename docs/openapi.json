@@ -1672,6 +1672,13 @@
             "format": "uuid",
             "type": "string"
           },
+          "installed_quality": {
+            "type": "string"
+          },
+          "installed_score": {
+            "format": "int64",
+            "type": "integer"
+          },
           "media": {
             "$ref": "#/components/schemas/Media"
           },
@@ -1684,6 +1691,13 @@
           },
           "season_pack": {
             "type": "boolean"
+          },
+          "upgrade": {
+            "type": "boolean"
+          },
+          "upgrade_score": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -1773,6 +1787,17 @@
             "format": "int64",
             "maximum": 2147483647,
             "minimum": 1,
+            "type": "integer"
+          },
+          "upgrade": {
+            "description": "Watch this monitor’s own imports for a better resolution or score.",
+            "type": "boolean"
+          },
+          "upgrade_score": {
+            "description": "Stop at the preferred resolution and this minimum score. Zero targets resolution alone.",
+            "format": "int64",
+            "maximum": 10000,
+            "minimum": 0,
             "type": "integer"
           }
         },

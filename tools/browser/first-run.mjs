@@ -389,10 +389,15 @@ try{
     await nzb.getByLabel("Download client").selectOption({label:"SAB client"});
     assert.equal(await nzb.getByLabel("Min seeders").count(),0);
     await nzb.getByLabel("Hardlink completed videos into the library").check();
+    await nzb.getByLabel(/Automatically upgrade/).check();
+    assert.ok(await nzb.getByRole("button",{name:"Start monitoring"}).isDisabled());
+    await nzb.getByRole("combobox",{name:"Fallback",exact:true}).selectOption("720p");
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"upgrade controls fit mobile");
     await nzb.getByRole("button",{name:"Preview releases"}).click();
     await nzb.getByText("Top match",{exact:true}).waitFor();
     await nzb.getByRole("button",{name:"Start monitoring"}).click();
     await page.locator("article.monitor-row").filter({hasText:"Fixture Already Available"}).getByText("Imported",{exact:true}).waitFor({timeout:45000});
+    await page.getByText(/Imported 1080p .*Target reached/).waitFor();
     await checkImport(complete+"/fixture.mkv","/movies/Fixture Already Available (2024) {tmdb-1002}/Fixture Already Available (2024) {tmdb-1002}.mkv");
     console.log("PASS: Newznab and opt-in SABnzbd through completion and shared import");
   }

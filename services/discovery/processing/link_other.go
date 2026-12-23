@@ -5,3 +5,6 @@ package processing
 import "os"
 
 func hardlink(*os.File, *os.Root, string) error { return ErrLink }
+
+func identity(os.FileInfo) (uint64, uint64)   { return 0, 0 }
+func exchange(*os.Root, string, string) error { return ErrExchange }

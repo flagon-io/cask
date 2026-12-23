@@ -1,4 +1,4 @@
-// Package processing performs create-only movie imports into a confined root.
+// Package processing publishes verified imports into a confined root.
 package processing
 
 import (
@@ -17,6 +17,8 @@ import (
 )
 
 type Movie struct {
+	Previous          *Receipt
+	Receipt           *Receipt
 	Season, Episode   int
 	Title, Year, Path string
 	TMDBID            int
@@ -115,7 +117,11 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	}
 	defer root.Close()
 	final := name + ext
-	if _, err := root.Lstat(final); err == nil {
+	if m.Previous != nil {
+		if m.Previous.Path != filepath.Join(dir, final) || !m.Previous.matches(root, final) {
+			return ErrChanged
+		}
+	} else if _, err := root.Lstat(final); err == nil {
 		return ErrExists
 	} else if !os.IsNotExist(err) {
 		return ErrOutput
@@ -128,7 +134,7 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		if err != nil || current.Size() != m.Size || !current.ModTime().Equal(before.ModTime()) {
 			return ErrSource
 		}
-		return hardlink(file, root, final)
+		return m.publish(root, dir, final, current, func(name string) error { return hardlink(file, root, name) })
 	}
 	id, err := ident.NewV7()
 	if err != nil {
@@ -180,10 +186,12 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if err := root.Link(temp, final); os.IsExist(err) {
-		return ErrExists
-	} else if err != nil {
-		return ErrOutput
-	}
-	return nil
+	return m.publish(root, dir, final, info, func(name string) error {
+		if err := root.Link(temp, name); os.IsExist(err) {
+			return ErrExists
+		} else if err != nil {
+			return ErrOutput
+		}
+		return nil
+	})
 }

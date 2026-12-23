@@ -40,7 +40,13 @@ Discovery owns the import state on native movie jobs. A separate worker processe
 
 The registry advertises magnet submission separately from observation. qBittorrent requires an explicit per-connection grant. An absent grant keeps existing configurations read-only. Acquisition checks this policy for manual and automatic selection, dispatch and completion. Only reads can retry after WebUI session expiry. A qBittorrent add requires a fresh duplicate check, an acknowledgement and confirmation of the exact hash in the client queue.
 
-Configure the shared client prefix with `CASK_DOWNLOAD_ROOT` to enable imports. `CASK_DELUGE_DOWNLOAD_ROOT` remains a fallback. A confined read-only download root and a separate library root limit file access. Publishing uses a synced temporary file and a no-replace hard link in the destination directory. A job interrupted while waiting can resume polling. A job interrupted while writing requires review, preventing silent replay. The saved status describes the file operation only. The library server owns indexing and availability.
+Configure the shared client prefix with `CASK_DOWNLOAD_ROOT` to enable imports. `CASK_DELUGE_DOWNLOAD_ROOT` remains a fallback. A confined read-only download root and a separate library root limit file access. Initial imports use a no-replace hard link from the download or a synced temporary file. A job interrupted while waiting can resume polling. A job interrupted while writing requires review, preventing silent replay. The saved status describes the file operation only. The library server owns indexing and availability.
+
+### Monitored upgrades
+
+Discovery persists a private receipt for each opt-in import with its relative path, device, inode, size and modification time. Only the same monitor can use that receipt. The scheduler compares resolution rank first and optionally release score against the installed version. A fresh catalog request checks external managers separately so an existing local or playback copy cannot mask a manager conflict. Older catalog versions cannot issue the required upgrade clearance.
+
+Processing checks the receipt inside a pinned directory, prepares the new file under a unique hidden name and uses Linux `RENAME_EXCHANGE` for the swap. Both versions survive the swap. There is no delete-and-replace fallback. The worker verifies both identities after exchange. An interruption during publication requires review. The state writer stores the new receipt and the next search or final status together.
 
 ### Automatic movie selection
 

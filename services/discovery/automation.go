@@ -256,12 +256,19 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 		j.SearchFailures = 0
 		updateJob(&j, "monitoring", searchSummary(preview))
 		j.NextAttempt = now.Add(30 * time.Minute)
+	case !j.improves(selection.Quality, preview.Best.Score):
+		j.SearchFailures = 0
+		updateJob(&j, "monitoring", "No better release yet")
+		j.NextAttempt = now.Add(30 * time.Minute)
 	default:
+		if j.Upgrade {
+			j.SelectedScore = preview.Best.Score
+		}
 		j.Selection = &selection
 		updateJob(&j, "queued", "Found a matching "+selection.Quality+" release")
 	}
 	if j.Display.Status == "monitoring" {
-		if j.Searches >= 336 {
+		if j.Installed == nil && j.Searches >= 336 {
 			updateJob(&j, "blocked", "Search limit reached. Choose a release manually.")
 		} else {
 			j.NextAttempt = j.NextAttempt.Add(time.Duration(rand.IntN(90)) * time.Second)

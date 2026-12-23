@@ -1,0 +1,160 @@
+package discovery
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/flagon-io/cask/pkg/ident"
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	catalog "github.com/flagon-io/cask/services/catalog/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+func TestUpgradeLifecycle(t *testing.T) {
+	rule := testMovieRule()
+	rule.CopyToLibrary = true
+	rule.Fallback = "720p"
+	rule.ScoreWeb = 40
+	rule.ScoreAtmos = 10
+	cid, _ := ident.NewV7()
+	var phase, submits, searches atomic.Int32
+	var conflict atomic.Bool
+	dir, library := t.TempDir(), t.TempDir()
+	candidates := []struct {
+		quality string
+		score   int
+	}{
+		{"720p", 40}, {"720p", 40}, {"1080p", 10}, {"720p", 50}, {"1080p", 40}, {"1080p", 10}, {"1080p", 50},
+	}
+	for i := range candidates {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d.mkv", i)), []byte{byte(i)}, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		send := json.NewEncoder(w).Encode
+		i := phase.Load()
+		switch r.URL.Path {
+		case "/movie/42":
+			w.Write([]byte(`{"id":42,"title":"A Film","release_date":"2005-02-03"}`))
+		case "/v1/movie/endpoints":
+			send(acquisition.MovieEndpoints{Sources: []acquisition.MovieEndpoint{{Binding: rule.SourceBinding}}, Clients: []acquisition.MovieEndpoint{{Binding: rule.ClientBinding}}})
+		case "/v1/availability":
+			var q catalog.AvailabilityQuery
+			if json.NewDecoder(r.Body).Decode(&q) != nil || len(q.Items) != 1 || r.URL.Query().Get("fresh") != "true" {
+				t.Error("invalid lookup")
+				w.WriteHeader(400)
+				return
+			}
+			state := "no_match"
+			if i > 0 {
+				state = "on_server"
+				if r.URL.Query().Get("upgrade") == "true" {
+					state = "upgrade_clear"
+				}
+			}
+			if conflict.Load() {
+				state = "managed"
+			}
+			send(catalog.AvailabilityResult{Items: []catalog.AvailabilityMatch{{MediaIdentity: q.Items[0], State: state}}})
+		case "/v1/movie/preview":
+			searches.Add(1)
+			c := candidates[i]
+			send(acquisition.MovieOptions{Sources: 1, Clients: []acquisition.MovieClient{{ID: cid, Revision: 1}}, Items: []acquisition.MovieCandidate{{ID: fmt.Sprintf("%064x", i+1), Quality: c.quality, Score: c.score}}})
+		case "/v1/movie/submit":
+			submits.Add(1)
+			send(acquisition.MovieResult{Status: "submitted", Hash: fmt.Sprintf("%040x", i+1), ClientBinding: rule.ClientBinding})
+		case "/v1/movie/completion":
+			send(acquisition.TransferFile{Status: "ready", Directory: "/downloads", Path: fmt.Sprintf("%d.mkv", i), Size: 1})
+		default:
+			t.Error(r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	open := func() *Service {
+		s, err := Open(filepath.Join(dir, "state.json"), srv.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil || s.SetEnvironmentToken("test") != nil || s.ConfigureImports("/downloads", dir, library) != nil {
+			t.Fatal("configuration")
+		}
+		return s
+	}
+	s := open()
+	ctx := t.Context()
+	batch := contract.MonitorInput{Kind: "movie", TMDBID: 42, Upgrade: true, UpgradeScore: 51, Rule: *rule}
+	if _, err := s.addMonitors(ctx, batch); err == nil {
+		t.Fatal("unattainable target")
+	}
+	batch.UpgradeScore = 50
+	if _, err := s.addMonitors(ctx, batch); err != nil {
+		t.Fatal(err)
+	}
+	id := s.state.Monitors[0].ID
+	now := time.Now().UTC()
+	for i, c := range candidates {
+		phase.Store(int32(i))
+		now = now.Add(time.Hour)
+		if err := s.searchOne(ctx, now); err != nil {
+			t.Fatal(err)
+		}
+		r, j, ok, err := s.claimFulfillment(now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i%2 != 0 {
+			if ok || s.state.Jobs[id].Display.Status != "monitoring" {
+				t.Fatalf("repeated or worse release queued at %d", i)
+			}
+			continue
+		}
+		if !ok {
+			t.Fatalf("no upgrade at %d: %+v", i, s.state.Jobs[id].Display)
+		}
+		if i == 2 {
+			conflict.Store(true)
+			if err := s.dispatchMovie(ctx, r, j); err != nil || s.state.Jobs[id].Display.Status != "blocked" || submits.Load() != 1 {
+				t.Fatal("manager appeared during search", err)
+			}
+			conflict.Store(false)
+			if _, err := s.changeMonitor(id, contract.MonitorWrite{MonitorAction: contract.MonitorAction{Action: "retry"}, Revision: s.state.Jobs[id].Display.Revision}); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.searchOne(ctx, now); err != nil {
+				t.Fatal(err)
+			}
+			r, j, ok, err = s.claimFulfillment(now)
+			if !ok || err != nil {
+				t.Fatal("retry", err)
+			}
+		}
+		if err := s.dispatchMovie(ctx, r, j); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := s.importOne(ctx); !ok || err != nil {
+			t.Fatal("import", ok, err)
+		}
+		s = open()
+		job := s.state.Jobs[id]
+		if job.Installed == nil || job.Installed.Quality != c.quality || job.Installed.Score != c.score || !job.Installed.File.Matches(library) {
+			t.Fatalf("phase %d: %+v", i, job.Display)
+		}
+		data, err := os.ReadFile(filepath.Join(library, job.Installed.File.Path))
+		if err != nil || len(data) != 1 || int(data[0]) != i {
+			t.Fatal("wrong edition", err)
+		}
+	}
+	before := searches.Load()
+	if err := s.searchOne(ctx, now.Add(time.Hour)); err != nil || searches.Load() != before || submits.Load() != 4 || !strings.Contains(s.state.Jobs[id].Display.Message, "Target reached") {
+		t.Fatal("did not stop", s.state.Jobs[id].Display, err)
+	}
+}

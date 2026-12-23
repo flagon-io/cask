@@ -2,7 +2,7 @@
 
 Cask is a self-hosted media manager. Browse movies and series, review household requests, index local files, and automate movie and episode downloads through your own sources and an external client (Deluge, qBittorrent or SABnzbd). Run it without Radarr, Sonarr, Seerr or a playback server.
 
-**Edge preview.** See the [replacement audit](docs/replacement.md) before switching off another manager. Automatic upgrades are still outstanding. Keep access on your trusted local network.
+**Edge preview.** See the [replacement audit](docs/replacement.md) before switching off another manager. Keep access on your trusted local network.
 
 ## Quick start
 
@@ -43,7 +43,7 @@ In **Wanted**, use **Edit** to change a single searching, scheduled, paused or b
 
 In **Wanted**, search across every page by title, episode name, year or quality. Use `S02E04` or `2x04` to match one episode number exactly. Combine the search with media type and status filters. **Needs attention** includes blocked searches, items awaiting review and failed imports. **Upcoming** includes titles with no confirmed date.
 
-Cask checks the premiere or air date in UTC before the first search. It waits for a known date, rejects compound episode releases and skips local episodes already indexed under the same TMDB identity. When a series matches on Plex, Jellyfin or Emby, Cask checks its episode list before submitting a download. Virtual and missing episodes do not count as present. If a configured library is unavailable or Cask cannot verify a complete episode list, the download waits. Specials, absolute numbering, quality upgrades and automatic replacement of files are outstanding. Movie rules for household approvals are separate.
+Cask checks the premiere or air date in UTC before the first search. It waits for a known date, rejects compound episode releases and skips local episodes already indexed under the same TMDB identity. When a series matches on Plex, Jellyfin or Emby, Cask checks its episode list before submitting a download. Virtual and missing episodes do not count as present. If a configured library is unavailable or Cask cannot verify a complete episode list, the download waits. Specials, absolute numbering and takeover of existing library files are outstanding. Movie rules for household approvals are separate.
 
 **Season packs** are opt-in. Select every episode in a fully aired season with at least two episodes, then choose **Search for a season pack**. Preview the result first. Your size limits apply to the entire download. Cask looks for a season label like `S02` and sends one transfer to the client. It imports missing episodes only, matching a single video per episode by `S02E01` style filenames. Missing, duplicate or combined episodes require review. Use individual monitors instead for an ongoing season or to avoid downloading episodes you already have. Review any existing monitors before starting a pack.
 
@@ -59,7 +59,18 @@ In **Settings → Automation** or the monitor dialog, set a preferred resolution
 
 Profiles include the resolution order, optional codec, seeder and size limits, and TMDB ID requirement. Codec matching uses release names. A strict codec skips missing or conflicting labels. **Any** accepts unlabeled releases. Cask does not inspect the video stream before download.
 
-Administrators can save up to 16 profiles. Selecting one copies its values into the form. Check the source, client and library copy setting separately. Updating or deleting a profile leaves existing approvals, monitors and followed seasons unchanged. Cask does not automatically replace existing library files with higher quality releases.
+Administrators can save up to 16 profiles. Selecting one copies its values into the form. Check the source, client and library copy setting separately. Updating or deleting a profile leaves existing approvals, monitors and followed seasons unchanged.
+
+### Automatic upgrades
+
+In **Discover**, choose **Monitor movie** or **Monitor episodes**, enable library imports, then select **Automatically upgrade this monitor’s imports**. This is optional for new individual monitors. Season packs, season follows and household approval rules keep their current behavior. Existing library files are never adopted.
+
+- Choose a preferred resolution and a fallback. For example, use 1080p with 720p as a fallback. Cask can import 720p immediately and keep searching for 1080p.
+- Leave **Target score** empty to stop at the preferred resolution. To improve releases at the same resolution, assign format weights and set a positive target. A WEB weight of 40, Atmos weight of 10 and a target of 50 allow 1080p WEB to upgrade to 1080p WEB Atmos. Resolution order comes first. Equal scores at the same resolution never cause another transfer.
+- After the first import, **Wanted** shows the installed quality and score. Cask checks roughly every 30 minutes until it reaches the target or you pause it. Upgrade rules are fixed per monitor. Removing one stops tracking and keeps its files.
+
+**Storage and recovery.** The Linux container requires atomic file exchange on the library filesystem. The incoming file must use the same extension. Each successful change leaves a hidden `.cask-<id>.previous` beside the new file. These backups have no automatic expiry and can consume disk space. To restore, stop monitoring, move the current video aside, then rename the chosen backup to the original video filename. Never edit hardlinked video contents in place. A changed or missing original, a manager conflict or an unsupported swap stops automatic replacement. Check **Wanted** before retrying.
+
 
 ### Local library
 

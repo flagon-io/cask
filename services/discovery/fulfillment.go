@@ -29,6 +29,10 @@ const maxDispatchAttempts = 5
 const maxReconcileAttempts = 3
 
 type fulfillmentJob struct {
+	Upgrade           bool                        `json:"upgrade,omitempty"`
+	UpgradeScore      int                         `json:"upgrade_score,omitempty"`
+	SelectedScore     int                         `json:"selected_score,omitempty"`
+	Installed         *installedRelease           `json:"installed,omitempty"`
 	PackGroup         string                      `json:"pack_group,omitempty"`
 	ClientBinding     string                      `json:"client_binding,omitempty"`
 	Independent       bool                        `json:"independent,omitempty"`
@@ -494,6 +498,13 @@ func validFulfillmentState(st state) bool {
 	}
 	for id, j := range st.Jobs {
 		if j.PackGroup != "" && (!ident.ValidV7(j.PackGroup) || !j.Independent || j.Route.Kind != "series") {
+			return false
+		}
+		if j.Upgrade {
+			if !j.Independent || j.PackGroup != "" || !validUpgrade(j.Rule, j.UpgradeScore) || j.Installed != nil && j.Rule.Rank(j.Installed.Quality) < 0 {
+				return false
+			}
+		} else if j.Installed != nil || j.UpgradeScore != 0 {
 			return false
 		}
 		if j.Independent != monitored[id] {

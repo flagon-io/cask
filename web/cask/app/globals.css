@@ -524,3 +524,8 @@ button.account-avatar {padding:0}
 .points {display:flex;flex-wrap:wrap;gap:6px;font-size:12px;color:var(--muted)}
 .points b {color:var(--accent)}
 .runners>div {margin:9px 0;overflow-wrap:anywhere}
+
+.upgrade-options { display:grid; gap:8px; padding:0 0 4px 26px }
+.upgrade-options .quality-grid { align-items:center }
+.upgrade-options small { line-height:1.5 }
+.upgrade-options [role="alert"] { color:#f7b87e }
