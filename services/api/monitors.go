@@ -79,6 +79,9 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		u.RawQuery = q.Encode()
 		return paged(discoveryCall[contract.Monitors](ctx, cfg, verifier, client, &u, "GET", i.Authorization, nil, true))
 	})
+	huma.Register(hapi, op("check-monitor-files", "POST", "monitors/check-files", "Check completed monitor imports for missing, changed or inaccessible files"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.FileReport], error) {
+		return discoveryCall[contract.FileReport](ctx, cfg, verifier, client, monitors.JoinPath("check-files"), "POST", i.Authorization, nil, true)
+	})
 	huma.Register(hapi, op("preview-monitor", "POST", "monitors/preview", "Preview a released movie, episode or season pack without starting a monitor or transfer"), func(ctx context.Context, i *MonitorAddInput) (*connectionOutput[contract.MoviePreview], error) {
 		return discoveryCall[contract.MoviePreview](ctx, cfg, verifier, client, monitors.JoinPath("preview"), "POST", i.Authorization, i.Body, true)
 	})

@@ -28,7 +28,7 @@ type localVideo struct {
 	format                    *contract.PlaybackFormat
 }
 
-func indexVideo(files map[string]*localVideo, item contract.Item, path string, info fs.FileInfo, season, episode int) {
+func indexVideo(files map[string]*localVideo, item contract.Item, path string, info fs.FileInfo, season, episode, end int) {
 	ext := strings.ToLower(filepath.Ext(path))
 	switch ext {
 	case ".mp4", ".m4v", ".webm", ".mkv", ".mov":
@@ -36,7 +36,7 @@ func indexVideo(files map[string]*localVideo, item contract.Item, path string, i
 		return
 	}
 	id := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s\x00%d:%d", path, info.Size(), info.ModTime().UnixNano()))))
-	v := &localVideo{path: path, info: info, titleID: strings.TrimPrefix(item.ID, localID+":"), track: contract.PlaybackTrack{ID: id, Season: season, Episode: episode, Container: ext[1:], Bytes: info.Size()}}
+	v := &localVideo{path: path, info: info, titleID: strings.TrimPrefix(item.ID, localID+":"), track: contract.PlaybackTrack{ID: id, Season: season, Episode: episode, EpisodeEnd: end, Container: ext[1:], Bytes: info.Size()}}
 	if item.TMDBID > 0 {
 		v.providerID = fmt.Sprintf("%s-%d", item.Kind, item.TMDBID)
 	}

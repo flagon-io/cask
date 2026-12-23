@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 
 const movieHash="0123456789abcdef0123456789abcdef01234567";
+const combinedHash="d".repeat(40);
 const packHash="c".repeat(40);
 const episodeHash="b".repeat(40);
 let nzbQueued=false;
@@ -28,6 +29,9 @@ function feed(url) {
     }
     if(url.searchParams.get("t")==="search"&&url.searchParams.get("q")==="Fixture Linux"){
       return ('<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><torznab:response total="1" offset="0"/><item><title>Fixture Linux ISO</title><guid>https://fixture.invalid/private?key=fixture-indexer-key</guid><pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate><torznab:attr name="size" value="1000000"/><torznab:attr name="seeders" value="10"/></item></channel></rss>');
+    }
+    if(url.searchParams.get("q")==="Fixture Discovery Series S03E01"){
+      return `<rss><channel><item><title>Fixture.Discovery.Series.S03E01E02.1080p.WEB</title><link>magnet:?xt=urn:btih:${combinedHash}</link><size>1200000000</size><attr name="seeders" value="12"/><attr name="tmdbid" value="2000"/></item></channel></rss>`;
     }
     if(url.searchParams.get("q")==="Fixture Discovery Series S02"){
       return `<rss><channel><item><title>Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB</title><link>magnet:?xt=urn:btih:${packHash}</link><size>1700000000</size><attr name="seeders" value="12"/><attr name="tmdbid" value="2000"/></item></channel></rss>`;
@@ -95,7 +99,7 @@ createServer(async (req,res) => {
       const form=await new Response(req,{headers:{"Content-Type":req.headers["content-type"]}}).formData();
       const hash=String(form.get("urls")).split("magnet:?xt=urn:btih:")[1];
       const dest=form.get("savepath");
-      if(dest!=="/torrents/complete/"+([packHash,episodeHash].includes(hash)?"tv":"movies")||[...form].length!==2||![movieHash,autoHash,episodeHash,packHash].includes(hash)||queuedHashes.has(hash)){res.writeHead(409);return res.end();}
+      if(dest!=="/torrents/complete/"+([combinedHash,packHash,episodeHash].includes(hash)?"tv":"movies")||[...form].length!==2||![movieHash,autoHash,episodeHash,packHash,combinedHash].includes(hash)||queuedHashes.has(hash)){res.writeHead(409);return res.end();}
       queuedHashes.set(hash,dest);
       return res.end(JSON.stringify({success_count:1,failure_count:0,pending_count:0,added_torrent_ids:[hash]}));
     }
@@ -104,7 +108,7 @@ createServer(async (req,res) => {
     if(url.pathname.endsWith("/files")){
       const hash=url.searchParams.get("hash");
       if(hash===packHash&&queuedHashes.has(hash))return res.end(JSON.stringify(["fixture.S02E01.mkv","fixture.S02E02.mkv","fixture.S02E03.mkv"].map(name=>({name,size:7,progress:1,priority:1}))));
-      return res.end(JSON.stringify(queuedHashes.has(hash)?[{name:hash===episodeHash?"fixture.S01E01.mkv":"fixture.mkv",size:7,progress:1,priority:1}]:[]));
+      return res.end(JSON.stringify(queuedHashes.has(hash)?[{name:hash===combinedHash?"fixture.S03E01-E02.mkv":hash===episodeHash?"fixture.S01E01.mkv":"fixture.mkv",size:7,progress:1,priority:1}]:[]));
     }
     if(!url.pathname.endsWith("/info")){res.writeHead(404);return res.end();}
     const hash=url.searchParams.get("hashes");
@@ -128,6 +132,12 @@ createServer(async (req,res) => {
     }else if(req.headers.cookie?.includes("_session_id=fixture-deluge-session")){
       if(rpc.method==="web.connected")result=true;
       if(rpc.method==="core.get_torrent_status"&&[movieHash,autoHash,episodeHash].includes(rpc.params[0]))result={is_finished:true,state:"Seeding",progress:100,save_path:"/data/torrents/"+(rpc.params[0]===episodeHash?"tv":"movies"),files:[{path:rpc.params[0]===episodeHash?"fixture.S01E01.mkv":"fixture.mkv",size:7,index:0}],file_progress:[1]};
+      if(rpc.method==="core.get_torrent_status"&&rpc.params[0]===combinedHash&&queuedHashes.has(combinedHash))
+        result={is_finished:true,state:"Seeding",progress:100,save_path:"/data/torrents/tv",files:[{path:"fixture.S03E01-E02.mkv",index:0,size:7}],file_progress:[1]};
+      if(rpc.method==="core.add_torrent_magnet"&&rpc.params[0]==="magnet:?xt=urn:btih:"+combinedHash){
+        if(queuedHashes.has(combinedHash))throw Error("duplicate combined episode");
+        queuedHashes.set(combinedHash,"/data/torrents/tv");result=combinedHash;
+      }
       if(rpc.method==="core.get_torrent_status"&&rpc.params[0]===packHash && queuedHashes.has(packHash))
         result={is_finished:true,state:"Seeding",progress:100,save_path:"/data/torrents/tv",files:["fixture.S02E01.mkv","fixture.S02E02.mkv","fixture.S02E03.mkv"].map((path,index)=>({path,index,size:7})),file_progress:[1,1,1]};
       if(rpc.method==="core.add_torrent_magnet"&&rpc.params[0]==="magnet:?xt=urn:btih:"+packHash){
@@ -137,7 +147,7 @@ createServer(async (req,res) => {
       if(rpc.method==="core.get_config_values"&&rpc.params[0].join(",")==="move_completed")result={move_completed:true};
       if(rpc.method==="core.get_session_state")result=[];
       if(rpc.method==="core.add_torrent_magnet"){
-        const destination="/data/torrents/"+(rpc.params[0].endsWith(episodeHash)||rpc.params[0].endsWith(packHash)?"tv":"movies");
+        const destination="/data/torrents/"+(rpc.params[0].endsWith(episodeHash)||rpc.params[0].endsWith(combinedHash)||rpc.params[0].endsWith(packHash)?"tv":"movies");
         if(rpc.params[1]?.move_completed_path!==destination||Object.keys(rpc.params[1]).length!==1){res.writeHead(400);return res.end();}
       }
       if(rpc.method==="core.add_torrent_magnet"&&rpc.params[0]==="magnet:?xt=urn:btih:"+movieHash)result=movieHash;
@@ -186,7 +196,7 @@ createServer(async (req,res) => {
   if (url.pathname.startsWith("/tmdb/")) {
     if (req.headers.authorization !== "Bearer fixture-tmdb-token") { res.writeHead(401); return res.end(); }
     const movie = {id:1000,title:"Fixture Discovery Movie",release_date:"2025-01-01",overview:"A fictional movie for automated testing.",genre_ids:[18],vote_average:8.2,runtime:103,genres:[{name:"Drama"}]};
-    const series = {id:2000,name:"Fixture Discovery Series",first_air_date:"2024-01-01",external_ids:{tvdb_id:202},number_of_seasons:2};
+    const series = {id:2000,name:"Fixture Discovery Series",first_air_date:"2024-01-01",external_ids:{tvdb_id:202},number_of_seasons:3};
     const other = {id:1001,title:"Fixture Second Movie",release_date:"2026-01-01"};
     const available={id:1002,title:"Fixture Already Available",release_date:"2024-01-01"};
     const automated={id:1003,title:"Fixture Automatic Movie",release_date:"2024-01-01"};
@@ -210,9 +220,10 @@ createServer(async (req,res) => {
     else if (path === "/movie/1001") body=other;
     else if (path === "/movie/1002") body=available;
     else if (path === "/movie/1003") body=automated;
+    else if(path==="/tv/2000/season/3")body={season_number:3,episodes:[{season_number:3,episode_number:1,name:"Double feature",air_date:"2026-01-01"},{season_number:3,episode_number:2,name:"Finale",air_date:"2026-01-08"}]};
     else if(path==="/tv/2000/season/2")body={season_number:2,episodes:[{season_number:2,episode_number:1,name:"Return",air_date:"2025-01-01"},{season_number:2,episode_number:2,name:"Departure",air_date:"2025-01-08"},{season_number:2,episode_number:3,name:"Unselected",air_date:"2025-01-15"}]};
     else if(path==="/tv/2000/season/1")body={season_number:1,episodes:[{season_number:1,episode_number:1,name:"Pilot",air_date:"2024-01-01"},{season_number:1,episode_number:2,name:"Tomorrow",air_date:"2099-05-02"}]};
-    else if (path === "/tv/2000") body={...series,seasons:[{season_number:0},{season_number:1},{season_number:2}]};
+    else if (path === "/tv/2000") body={...series,seasons:[{season_number:0},{season_number:1},{season_number:2},{season_number:3}]};
     else if (path === "/tv/2000/season/0") body={season_number:0,episodes:[{season_number:0,episode_number:1,name:"Behind the scenes",air_date:"2024-01-01"}]};
     else if (path === "/tv/2001") body=librarySeries;
     else if (path === "/tv/2002") body=newSeries;

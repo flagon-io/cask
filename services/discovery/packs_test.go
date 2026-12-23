@@ -85,6 +85,9 @@ func TestPackReusesTransferAfterRestart(t *testing.T) {
 	if result, err := subset.addMonitors(ctx, batch); err != nil || result.Count != 2 {
 		t.Fatal("partial season", result, err)
 	}
+	if result, err := subset.addMonitors(ctx, batch); err != nil || result.Count != 0 {
+		t.Fatal("repeated pack created work", result, err)
+	}
 	for _, m := range subset.state.Monitors {
 		if m.Media.EpisodeNumber == 1 || subset.state.Jobs[m.ID].PackGroup == "" {
 			t.Fatal("incorrect pack scope")

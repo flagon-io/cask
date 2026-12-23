@@ -234,6 +234,7 @@ if(restarting) {
     await request("/api/v1/acquisition/adapters",{token:memberToken,expected:403});
     await request("/api/v1/catalog/inventory",{token:memberToken,expected:403});
     await request("/api/v1/monitors",{token:memberToken,expected:403});
+    await request("/api/v1/monitors/check-files",{method:"POST",token:memberToken,expected:403});
     await request("/api/v1/storage/check",{method:"POST",token:memberToken,expected:403});
     const previewRule={...limits,source_binding:"a".repeat(64),client_binding:"b".repeat(64),copy_to_library:false};
     delete previewRule.name;

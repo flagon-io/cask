@@ -54,6 +54,10 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 		}
 		response(w, s.monitorWindow(offset, limit, filters, pager), nil)
 	})
+	register("POST /v1/monitors/check-files", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		data, err := s.checkFiles(r.Context())
+		response(w, data, err)
+	})
 	register("POST /v1/monitors/preview", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.MonitorInput
 		if err := decode(w, r, &in); err != nil {

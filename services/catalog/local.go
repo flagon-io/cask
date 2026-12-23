@@ -132,6 +132,12 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 					continue
 				}
 				season, episode, labelled, exact := medianame.Episode(name)
+				end := 0
+				if kind == "series" && labelled && !exact {
+					if span, ok := medianame.Combined(name); ok {
+						season, episode, end, exact = span.Season, span.First, span.Last, true
+					}
+				}
 				if kind == "series" && (group == "" || !labelled) {
 					continue
 				}
@@ -176,14 +182,16 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 					if record.IndexedEpisodes == nil {
 						record.IndexedEpisodes = map[[2]int]bool{}
 					}
-					record.IndexedEpisodes[[2]int{season, episode}] = true
+					for n := episode; n <= max(episode, end); n++ {
+						record.IndexedEpisodes[[2]int{season, n}] = true
+					}
 				}
 				if files != nil {
 					if kind == "movie" {
 						season, episode = 0, 0
 					}
 					if kind == "movie" || (season >= 0 && episode > 0) {
-						indexVideo(files, *record, path, info, season, episode)
+						indexVideo(files, *record, path, info, season, episode, end)
 					}
 				}
 			}

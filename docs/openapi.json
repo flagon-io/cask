@@ -1381,6 +1381,55 @@
         ],
         "type": "object"
       },
+      "FileReport": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/FileReport.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "changed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "missing": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "Jobs changed during the check",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unavailable": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "untracked": {
+            "description": "Older imports without file identity evidence",
+            "format": "int64",
+            "type": "integer"
+          },
+          "verified": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "verified",
+          "missing",
+          "changed",
+          "unavailable",
+          "untracked",
+          "skipped"
+        ],
+        "type": "object"
+      },
       "FormatRule": {
         "additionalProperties": false,
         "properties": {
@@ -1909,6 +1958,11 @@
           "collection_name": {
             "type": "string"
           },
+          "episode_end": {
+            "description": "Inclusive last episode for a combined file",
+            "format": "int64",
+            "type": "integer"
+          },
           "episode_number": {
             "format": "int64",
             "type": "integer"
@@ -2081,7 +2135,20 @@
           "can_replace": {
             "type": "boolean"
           },
+          "can_restore": {
+            "type": "boolean"
+          },
           "episode_name": {
+            "type": "string"
+          },
+          "file_state": {
+            "description": "Last explicit check of the imported file",
+            "enum": [
+              "verified",
+              "changed",
+              "missing",
+              "unavailable"
+            ],
             "type": "string"
           },
           "fulfillment": {
@@ -2143,7 +2210,7 @@
             "type": "string"
           },
           "action": {
-            "description": "Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.",
+            "description": "Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.",
             "enum": [
               "pause",
               "resume",
@@ -2152,7 +2219,8 @@
               "unfollow",
               "replace",
               "search",
-              "poll"
+              "poll",
+              "restore"
             ],
             "type": "string"
           }
@@ -2176,6 +2244,10 @@
           },
           "auto_replace": {
             "description": "Try up to two alternate releases on confirmed client failures per movie or episode with imports enabled, including new episodes from a subscription.",
+            "type": "boolean"
+          },
+          "combined": {
+            "description": "Monitor one file covering exactly two to eight consecutive aired regular episodes",
             "type": "boolean"
           },
           "episodes": {
@@ -3118,6 +3190,11 @@
             "type": "string"
           },
           "episode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "episode_end": {
+            "description": "Inclusive last episode for a combined video",
             "format": "int64",
             "type": "integer"
           },
@@ -8928,6 +9005,139 @@
           }
         ],
         "summary": "Monitor a movie, select episodes, or follow a season or entire series",
+        "tags": [
+          "Monitoring"
+        ]
+      }
+    },
+    "/api/v1/monitors/check-files": {
+      "post": {
+        "operationId": "check-monitor-files",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileReport"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Check completed monitor imports for missing, changed or inaccessible files",
         "tags": [
           "Monitoring"
         ]

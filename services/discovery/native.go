@@ -29,7 +29,7 @@ func validSelection(v acquisition.MovieSelection) bool {
 	return validQuality(v.Quality) && ident.ValidV7(v.ClientID) && v.ClientRevision > 0 && validBinding.MatchString(v.ReleaseID)
 }
 func movieSearch(r contract.Request, quality string) acquisition.MovieSearch {
-	return acquisition.MovieSearch{Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, TMDBID: r.Media.TMDBID, Title: r.Media.Title, Year: r.Media.Year, Quality: quality, RequestID: r.ID}
+	return acquisition.MovieSearch{EpisodeEnd: r.Media.EpisodeEnd, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, TMDBID: r.Media.TMDBID, Title: r.Media.Title, Year: r.Media.Year, Quality: quality, RequestID: r.ID}
 }
 func (s *Service) movieLocked(id string) (contract.Request, error) {
 	for _, r := range s.state.Requests {

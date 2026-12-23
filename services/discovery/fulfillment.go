@@ -29,6 +29,8 @@ const maxDispatchAttempts = 5
 const maxReconcileAttempts = 3
 
 type fulfillmentJob struct {
+	Published         *publication                `json:"publication,omitempty"`
+	Restoring         bool                        `json:"restoring,omitempty"`
 	AutoReplace       bool                        `json:"auto_replace,omitempty"`
 	ReleaseKey        string                      `json:"release_key,omitempty"`
 	Excluded          []string                    `json:"excluded,omitempty"`

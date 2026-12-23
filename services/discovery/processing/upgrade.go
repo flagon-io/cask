@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/flagon-io/cask/pkg/ident"
 )
@@ -83,4 +84,44 @@ func (m Movie) publish(root *os.Root, dir, final string, info os.FileInfo, link 
 		*m.Receipt = next
 	}
 	return nil
+}
+
+// Health only reports a missing leaf under an accessible parent on the
+// original filesystem. Offline mounts, moved directories and symlinks
+// never authorize a repair.
+func (p Receipt) Health(library string) string {
+	if p.Inode == 0 || !filepath.IsLocal(p.Path) || filepath.Clean(p.Path) != p.Path {
+		return "unavailable"
+	}
+	info, err := os.Lstat(library)
+	if err != nil || !info.IsDir() {
+		return "unavailable"
+	}
+	root, err := os.OpenRoot(library)
+	if err != nil {
+		return "unavailable"
+	}
+	defer root.Close()
+	parent := "."
+	for _, component := range strings.Split(filepath.Dir(p.Path), string(filepath.Separator)) {
+		parent = filepath.Join(parent, component)
+		info, err = root.Lstat(parent)
+		if err != nil || !info.IsDir() {
+			return "unavailable"
+		}
+	}
+	if dev, _ := identity(info); dev != p.Device {
+		return "unavailable"
+	}
+	info, err = root.Lstat(p.Path)
+	if os.IsNotExist(err) {
+		return "missing"
+	}
+	if err != nil {
+		return "unavailable"
+	}
+	if !info.Mode().IsRegular() || p != receipt(p.Path, info) {
+		return "changed"
+	}
+	return "verified"
 }

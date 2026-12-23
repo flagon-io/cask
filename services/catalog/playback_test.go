@@ -22,7 +22,7 @@ func TestPlaybackIndexAndIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"TV/Series {tmdb-1}/S02E01.mp4", "TV/Series {tmdb-1}/S01E03.mp4", "TV/Series {tmdb-1}/S01E02E03.mp4", "TV/Series {tmdb-1}/S00E02.mp4", "Movies/Same ID {tmdb-1}/Main.mkv", "Movies/Same ID {tmdb-1}/Extras/Trailer.mp4", "other/private.mp4"} {
+	for _, name := range []string{"TV/Series {tmdb-1}/S02E01.mp4", "TV/Series {tmdb-1}/S01E03.mp4", "TV/Series {tmdb-1}/S01E02E04.mp4", "TV/Series {tmdb-1}/S00E02.mp4", "Movies/Same ID {tmdb-1}/Main.mkv", "Movies/Same ID {tmdb-1}/Extras/Trailer.mp4", "other/private.mp4"} {
 		makeFile(name)
 	}
 	open := func() *Service {

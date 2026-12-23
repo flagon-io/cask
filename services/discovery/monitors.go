@@ -101,7 +101,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	for idx, m := range s.state.Monitors {
 		j := s.state.Jobs[m.ID]
 		status := monitorStatus(m.Media.ReleaseDate, j.Display.Status, today)
-		if j.stalled() || j.Display.Status == "waiting" && j.PollErrors >= 5 {
+		if j.fileProblem() || j.stalled() || j.Display.Status == "waiting" && j.PollErrors >= 5 {
 			status = "attention"
 		}
 		if filter.kind != "" && m.Media.Kind != filter.kind || filter.status != "" && status != filter.status {
@@ -124,6 +124,10 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		j := s.state.Jobs[m.ID]
 		state := s.withFulfillmentLocked(contract.Request{ID: m.ID})
 		row := contract.Monitor{AutoReplace: j.AutoReplace, Stalled: j.stalled(), CanReplace: j.canReplace(), BlockedReleases: len(j.Excluded), Upgrade: j.Upgrade, UpgradeScore: j.UpgradeScore, SeasonPack: j.PackGroup != "", ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Rule: j.Rule, Fulfillment: *state.Fulfillment}
+		if j.Published != nil && j.Display.Status == "imported" {
+			row.FileState = j.Published.Health
+			row.CanRestore = j.canRestore()
+		}
 		if j.Installed != nil {
 			row.InstalledQuality = j.Installed.Quality
 			row.InstalledScore = j.Installed.Score
@@ -201,6 +205,9 @@ func (s *Service) editMonitor(ctx context.Context, id string, in contract.Monito
 }
 
 func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
+	if in.Combined && (in.Kind != "series" || in.Season < 1 || in.FollowSeason || in.FollowSeries || in.SeasonPack || in.Specials || len(in.Episodes) < 2 || len(in.Episodes) > 8) {
+		return nil, failure(400, "Select two to eight consecutive aired episodes from one regular season")
+	}
 	if in.Specials && (in.Kind != "series" || in.Season != 0 || in.FollowSeries || in.FollowSeason || in.SeasonPack) {
 		return nil, failure(400, "Select specials individually without following a season or requesting a pack")
 	}
@@ -275,12 +282,25 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if len(records) != len(in.Episodes) {
 		return nil, failure(409, "Season changed or selection includes duplicate episodes. Refresh the season.")
 	}
+	if in.Combined {
+		slices.SortFunc(records, func(a, b monitorRecord) int { return a.Media.EpisodeNumber - b.Media.EpisodeNumber })
+		first := records[0]
+		for i, record := range records {
+			if record.Media.EpisodeNumber != first.Media.EpisodeNumber+i || record.Media.ReleaseDate == "" || record.Media.ReleaseDate > time.Now().UTC().Format(time.DateOnly) {
+				return nil, failure(409, "Every episode in a combined release must be consecutive and aired")
+			}
+			first.Media.ReleaseDate = max(first.Media.ReleaseDate, record.Media.ReleaseDate)
+		}
+		first.Media.EpisodeEnd = records[len(records)-1].Media.EpisodeNumber
+		first.EpisodeName = fmt.Sprintf("%d episodes in one file", len(records))
+		return []monitorRecord{first}, nil
+	}
 	return records, nil
 }
 
 // Preview reads one canonical movie or episode and cannot create a job, follow or transfer.
 func (s *Service) previewMonitor(ctx context.Context, in contract.MonitorInput) (contract.MoviePreview, error) {
-	if in.FollowSeries || in.FollowSeason || in.Kind == "series" && !in.SeasonPack && len(in.Episodes) != 1 {
+	if in.FollowSeries || in.FollowSeason || in.Kind == "series" && !in.SeasonPack && !in.Combined && len(in.Episodes) != 1 {
 		return contract.MoviePreview{}, failure(400, "Preview one movie or episode at a time")
 	}
 	targets, err := s.monitorTargets(ctx, in)
@@ -322,6 +342,26 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 		if sameTitle(r.Media, targets[0].Media) && (r.Status == "approved" || r.Status == "pending") {
 			if r.Status == "pending" || s.state.Jobs[r.ID].Display.ID != "" {
 				return result, failure(409, "Review the active request or fulfillment job first")
+			}
+		}
+	}
+	// A combined file is a single monitor. Never add it over an existing
+	// episode or let a partial pack take over any part of a range.
+	if in.Combined || in.SeasonPack {
+		for _, m := range s.state.Monitors {
+			if !sameTitle(m.Media, targets[0].Media) || m.Media.SeasonNumber != in.Season {
+				continue
+			}
+			if in.SeasonPack && m.Media.EpisodeEnd == 0 {
+				// Existing pack validation below handles single episodes
+				// and preserves idempotent repeats of the same selection.
+				continue
+			}
+			if in.Combined && targets[0].Media.EpisodeNumber == m.Media.EpisodeNumber && targets[0].Media.EpisodeEnd == m.Media.EpisodeEnd {
+				continue
+			}
+			if slices.ContainsFunc(in.Episodes, func(n int) bool { return covers(m.Media, n) }) {
+				return result, failure(409, "An episode is already monitored. Review Wanted before combining releases.")
 			}
 		}
 	}
@@ -368,6 +408,10 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 	return result, s.commit(next)
 }
 
+func covers(m contract.Media, n int) bool {
+	return n >= m.EpisodeNumber && n <= max(m.EpisodeNumber, m.EpisodeEnd)
+}
+
 func appendMonitors(next *state, targets []monitorRecord, policy monitorPolicy) (contract.MonitorResult, error) {
 	var result contract.MonitorResult
 	next.Monitors = slices.Clone(next.Monitors)
@@ -377,7 +421,7 @@ func appendMonitors(next *state, targets []monitorRecord, policy monitorPolicy) 
 	}
 	for _, m := range targets {
 		if slices.ContainsFunc(next.Monitors, func(old monitorRecord) bool {
-			return sameTitle(m.Media, old.Media) && m.Media.SeasonNumber == old.Media.SeasonNumber && m.Media.EpisodeNumber == old.Media.EpisodeNumber
+			return sameTitle(m.Media, old.Media) && m.Media.SeasonNumber == old.Media.SeasonNumber && (covers(old.Media, m.Media.EpisodeNumber) || covers(m.Media, old.Media.EpisodeNumber))
 		}) {
 			continue
 		}
@@ -434,6 +478,13 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 		// any stale result without bypassing checks or clearing exclusions.
 		j.NextAttempt = time.Time{}
 		updateJob(&j, "monitoring", "Search requested")
+	case in.Action == "restore" && j.canRestore():
+		j.Restoring = true
+		j.Installed = nil
+		j.PollErrors = 0
+		j.Watch = nil
+		j.NextAttempt = time.Time{}
+		updateJob(&j, "waiting", "Checking the original download before restoring the file")
 	case in.Action == "poll" && status == "waiting" && j.PollErrors > 0 && j.NextAttempt.After(time.Now()):
 		j.NextAttempt = time.Time{}
 		updateJob(&j, "waiting", "Checking the original transfer")
@@ -483,11 +534,24 @@ func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j f
 	}
 	identity := mediaIdentity(m)
 	q := catalog.AvailabilityQuery{Items: []catalog.MediaIdentity{identity}}
+	for ep := m.EpisodeNumber + 1; ep <= m.EpisodeEnd; ep++ {
+		entry := identity
+		entry.Episode = ep
+		q.Items = append(q.Items, entry)
+	}
 	var matches catalog.AvailabilityResult
-	if s.catalog.callDelegation(ctx, s.catalog.delegationClient, &target, "POST", q, &matches) != nil || len(matches.Items) != 1 || matches.Items[0].MediaIdentity != identity {
+	if s.catalog.callDelegation(ctx, s.catalog.delegationClient, &target, "POST", q, &matches) != nil || len(matches.Items) != len(q.Items) {
 		return "unknown"
 	}
 	state := matches.Items[0].State
+	for i, match := range matches.Items {
+		if match.MediaIdentity != q.Items[i] || match.State == "unknown" {
+			return "unknown"
+		}
+		if match.State != state {
+			state = "partial"
+		}
+	}
 	if j.Installed != nil {
 		switch state {
 		case "upgrade_clear":
@@ -507,6 +571,9 @@ func validMonitor(m monitorRecord) bool {
 		if _, err := time.Parse(time.DateOnly, v.ReleaseDate); err != nil {
 			return false
 		}
+	}
+	if v.EpisodeEnd != 0 && (v.Kind != "series" || v.SeasonNumber <= 0 || v.EpisodeEnd <= v.EpisodeNumber || v.EpisodeEnd > 9999 || v.EpisodeEnd-v.EpisodeNumber >= 8) {
+		return false
 	}
 	return movieYear.MatchString(v.Year) && v.TMDBID > 0 && v.Title != "" && ((v.Kind == "movie" && v.SeasonNumber == 0 && v.EpisodeNumber == 0) || (v.Kind == "series" && v.SeasonNumber >= 0 && v.SeasonNumber <= 999 && v.EpisodeNumber > 0 && v.EpisodeNumber <= 9999))
 }
@@ -547,10 +614,15 @@ func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfi
 				return deferJob("monitoring", "Cannot verify the air date. Retrying in one hour.", time.Hour)
 			}
 			m.ReleaseDate = ""
+			confirmed := 0
 			for _, ep := range season.Episodes {
-				if ep.Number == m.EpisodeNumber {
-					m.ReleaseDate = ep.AirDate
+				if covers(m, ep.Number) && ep.AirDate != "" {
+					m.ReleaseDate = max(m.ReleaseDate, ep.AirDate)
+					confirmed++
 				}
+			}
+			if confirmed != max(m.EpisodeNumber, m.EpisodeEnd)-m.EpisodeNumber+1 {
+				m.ReleaseDate = ""
 			}
 		} else {
 			details, err := s.provider.detail(ctx, s.token(), m.Kind, m.TMDBID)
@@ -574,6 +646,8 @@ func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfi
 		}
 	}
 	switch s.monitorAvailability(ctx, m, j) {
+	case "partial":
+		return deferJob("blocked", "Only part of this range is missing. Check your library and select individual episodes.", 0)
 	case "changed":
 		return deferJob("blocked", "Original import changed or moved. Review the library before retrying.", 0)
 	case "no_match":
