@@ -1,0 +1,143 @@
+@media (min-width: 851px) {
+  html:has(.workspace) {
+    scrollbar-gutter: stable;
+  }
+}
+.bone,
+.cover .poster.bone,
+.watch-skeleton {
+  display: block;
+  max-width: 100%;
+  border-radius: 5px;
+  background: #ffffff10;
+}
+.bone-lines {
+  display: grid;
+  gap: 9px;
+  padding-block: 5px;
+  min-width: 0;
+}
+.bone-list {
+  overflow: hidden;
+}
+.bone-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 18px;
+}
+.bone-row + .bone-row,
+.table-toolbar + .bone-row {
+  border-top: 1px solid var(--border);
+}
+.bone-row .bone-lines {
+  flex: 1;
+  max-width: 540px;
+  margin-right: auto;
+}
+.bone-login {
+  display: grid;
+  gap: 18px;
+  padding-block: 5px;
+}
+.bone-card {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+}
+.bone-search {
+  flex: 1;
+  max-width: 630px;
+  margin-inline: auto;
+}
+.bone-covers .featured-title {
+  background: linear-gradient(115deg, #18191e, #24252c 75%, #1c1d22);
+}
+.bone-covers .featured-content {
+  width: 100%;
+}
+.bone-covers .featured-overview {
+  width: 100%;
+}
+.bone-covers .featured-overview .bone + .bone {
+  margin-top: 9px;
+}
+.bone-covers .rail {
+  overflow: hidden;
+}
+.bone-covers .poster.bone {
+  width: 100%;
+  border-radius: 10px;
+}
+.bone-covers .cover .bone:not(.poster) {
+  margin-top: 11px;
+}
+.bone-covers .cover .bone:not(.poster):last-child {
+  margin-bottom: 6px;
+}
+.loading-rail {
+  display: grid;
+  gap: 18px;
+  padding: 12px;
+}
+.loading-rail .bone:first-child {
+  margin-bottom: 14px;
+}
+@media (max-width: 940px) {
+  .bone-search {
+    order: 3;
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+@media (max-width: 690px) {
+  .bone-tools > .bone {
+    flex: 1;
+  }
+  .bone-search .bone {
+    height: 42px !important;
+  }
+  .bone-tools .tabs > .bone {
+    flex: 1;
+  }
+}
+@media (max-width: 850px) {
+  .loading-rail {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bone,
+  .watch-skeleton {
+    animation: breathe 1.9s ease-in-out infinite;
+  }
+  @keyframes breathe {
+    0%,
+    100% {
+      opacity: 0.6;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+}
+
+@media (min-width: 851px) {
+  .sidebar[data-compact="true"] .loading-rail {
+    padding: 6px;
+  }
+  .sidebar[data-compact="true"] .loading-rail .bone {
+    height: 20px !important;
+  }
+}
+@media (max-width: 690px) {
+  .browse-tools:not(:has(.reset)) :is(select, .filter-trigger) {
+    min-width: 0;
+  }
+  .browse-tools:not(:has(.reset)) select {
+    text-overflow: ellipsis;
+  }
+  .bone-tools .tabs {
+    height: 38px;
+  }
+}

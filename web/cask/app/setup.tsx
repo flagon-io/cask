@@ -1,4 +1,8 @@
 "use client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 
 import {useEffect,useState} from "react";
 import {authenticatedApiClient} from "@/lib/api-client";
@@ -55,18 +59,18 @@ export default function Setup({onFinish,onChanged}:{onFinish:()=>void;onChanged:
   }
   function move(next:number){setToken("");setEditingToken(false);setStep(next);}
   return <main className="library setup-wizard">
-    <div className="heading-row"><div><h1>Configure Cask</h1><p className="muted">Connect the services you need. Everything here is optional and can be changed later.</p></div><button className="secondary" onClick={onFinish}>Finish later</button></div>
+    <div className="heading-row"><div><h1>Configure Cask</h1><p className="muted">Connect the services you need. Everything here is optional and can be changed later.</p></div><Button variant="secondary" onClick={onFinish}>Finish later</Button></div>
     <nav aria-label="Setup steps" className="setup-steps">
-      {steps.map((name,i)=><button type="button" key={name} className={step===i?"selected":""} aria-current={step===i?"step":undefined} disabled={busy} onClick={()=>move(i)}><span>{i+1}</span>{name}</button>)}
+      {steps.map((name,i)=><Button type="button" key={name} className={step===i?"selected":""} aria-current={step===i?"step":undefined} disabled={busy} onClick={()=>move(i)}><span>{i+1}</span>{name}</Button>)}
     </nav>
-    {error&&<div className="notice error" role="alert">{error} <button className="secondary" disabled={busy} onClick={()=>setRefresh(v=>v+1)}>Retry</button></div>}
+    {error&&<div className="notice error" role="alert">{error} <Button variant="secondary" disabled={busy} onClick={()=>setRefresh(v=>v+1)}>Retry</Button></div>}
     {step===0&&<section className="surface editor setup-meta">
       <h2>Media metadata</h2>
       <p className="muted">Connect TMDB to browse movies, series, artwork, and streaming services.</p>
-      {!settings?<p role="status">Checking metadata configuration…</p>:settings.configured&&!editingToken?<div className="setup-ready"><p>{settings.managed_by_environment?"Your TMDB credential was supplied by your deployment.":"Your TMDB credential is saved."}</p>{!settings.managed_by_environment&&<div className="actions"><button className="secondary" disabled={busy} onClick={()=>setEditingToken(true)}>Change token</button><button className="secondary" disabled={busy} onClick={()=>{if(window.confirm("Disconnect TMDB? Existing requests will be retained."))void save("");}}>Disconnect</button></div>}</div>:<form onSubmit={e=>{e.preventDefault();void save();}}>
+      {!settings?<p role="status">Checking metadata configuration…</p>:settings.configured&&!editingToken?<div className="setup-ready"><p>{settings.managed_by_environment?"Your TMDB credential was supplied by your deployment.":"Your TMDB credential is saved."}</p>{!settings.managed_by_environment&&<div className="actions"><Button variant="secondary" disabled={busy} onClick={()=>setEditingToken(true)}>Change token</Button><Button variant="secondary" disabled={busy} onClick={()=>{if(window.confirm("Disconnect TMDB? Existing requests will be retained."))void save("");}}>Disconnect</Button></div>}</div>:<form onSubmit={e=>{e.preventDefault();void save();}}>
         <TMDBHelp/>
-        <label>TMDB read access token<input type="password" value={token} onChange={e=>setToken(e.target.value)} autoComplete="off" required maxLength={4096} /></label>
-        <div className="actions"><button disabled={busy}>{busy?"Verifying…":"Verify and save token"}</button>{editingToken&&<button type="button" className="secondary" disabled={busy} onClick={()=>{setEditingToken(false);setToken("");}}>Cancel</button>}</div>
+        <Label>TMDB read access token<Input type="password" value={token} onChange={e=>setToken(e.target.value)} autoComplete="off" required maxLength={4096} /></Label>
+        <div className="actions"><Button disabled={busy}>{busy?"Verifying…":"Verify and save token"}</Button>{editingToken&&<Button type="button" variant="secondary" disabled={busy} onClick={()=>{setEditingToken(false);setToken("");}}>Cancel</Button>}</div>
         <p className="muted">Saved locally. Never returned to the browser or embedded in Cask’s image.</p>
       </form>}
     </section>}
@@ -75,13 +79,13 @@ export default function Setup({onFinish,onChanged}:{onFinish:()=>void;onChanged:
     {step===3&&<Permissions embedded initialSubject=""/>}
     {step===4&&<section className="surface editor">
       <h2>Configuration review</h2>
-      <div className="setup-review"><strong>Owner account</strong><span className="pill good">Ready</span><strong>Metadata</strong><span className={`pill ${settings?.configured?"good":""}`}>{settings?.configured?"Configured":settings?"Skipped":"Unknown"}</span><strong>Media connections</strong><span>{summary?summary.catalog+" configured":"Unknown"}</span><strong>Acquisition connections</strong><span>{summary?summary.acquisition+" configured":"Unknown"}</span></div>
+      <div className="setup-review"><strong>Owner account</strong><Badge className="good">Ready</Badge><strong>Metadata</strong><Badge className={`${settings?.configured?"good":""}`}>{settings?.configured?"Configured":settings?"Skipped":"Unknown"}</Badge><strong>Media connections</strong><span>{summary?summary.catalog+" configured":"Unknown"}</span><strong>Acquisition connections</strong><span>{summary?summary.acquisition+" configured":"Unknown"}</span></div>
       <p className="muted">Cask scans your library automatically. For hands-free movie imports, configure a source and a download client, then enable a movie rule in Settings → Automation.</p>
     </section>}
     <div className="setup-footer">
-      <button className="secondary" disabled={step===0||busy} onClick={()=>move(step-1)}>Back</button>
+      <Button variant="secondary" disabled={step===0||busy} onClick={()=>move(step-1)}>Back</Button>
       <small className="muted">Step {step+1} of {steps.length}</small>
-      {step===steps.length-1?<button onClick={onFinish}>Open Cask</button>:<button disabled={busy} onClick={()=>move(step+1)}>{step===0&&!settings?.configured?"Skip for now":"Continue"}</button>}
+      {step===steps.length-1?<Button onClick={onFinish}>Open Cask</Button>:<Button disabled={busy} onClick={()=>move(step+1)}>{step===0&&!settings?.configured?"Skip for now":"Continue"}</Button>}
     </div>
   </main>;
 }

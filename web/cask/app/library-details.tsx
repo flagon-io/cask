@@ -1,4 +1,7 @@
 "use client";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Lines } from "./skeletons";
 
 import { DirectPlay } from "./playback";
 import { useEffect, useRef, useState } from "react";
@@ -20,10 +23,10 @@ export function Players({
   if (!links?.length) return null;
   if (choose && links.length > 1)
     return (
-      <button className="player-choice" onClick={choose}>
+      <Button className="player-choice" onClick={choose}>
         <Play size={13} fill="currentColor" />
         Choose player
-      </button>
+      </Button>
     );
   const names = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin" };
   return (
@@ -130,13 +133,13 @@ export function LibraryDetails({
       )}
       <div className="dialog-top">
         <small>{item.kind === "movie" ? "Movie" : "Series"}</small>
-        <button
+        <Button
           className="icon-button"
           aria-label="Close details"
           onClick={onClose}
         >
           <X size={20} />
-        </button>
+        </Button>
       </div>
       <div className="detail-grid">
         <div className="poster">
@@ -161,11 +164,11 @@ export function LibraryDetails({
               .filter(Boolean)
               .join(" · ")}
           </p>
-          <span
-            className={`pill ${onServer || item.fileState === "has_files" ? "good" : item.fileState === "no_files" ? "warn" : ""}`}
+          <Badge
+            className={`${onServer || item.fileState === "has_files" ? "good" : item.fileState === "no_files" ? "warn" : ""}`}
           >
             {availability}
-          </span>
+          </Badge>
           {item.players && item.players.length > 1 && (
             <small className="player-heading">Choose a player</small>
           )}
@@ -181,9 +184,7 @@ export function LibraryDetails({
           />
           <Players links={item.players} />
           {loading ? (
-            <p role="status" className="muted">
-              Loading title details…
-            </p>
+            <Lines label="Loading title details"/>
           ) : media?.overview ? (
             <p>{media.overview}</p>
           ) : null}

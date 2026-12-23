@@ -1,4 +1,8 @@
 "use client";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 import { useId } from "react";
 import type { components } from "@/lib/generated/api";
@@ -24,9 +28,9 @@ export function SourceOptions({
 
   return (
     <div className="source-options span-two">
-      <label>
+      <Label>
         Connection method
-        <select
+        <NativeSelect
           value={proxy ? "proxy" : "direct"}
           onChange={(e) =>
             update({
@@ -35,14 +39,14 @@ export function SourceOptions({
             })
           }
         >
-          <option value="direct">Direct</option>
-          <option value="proxy">FlareSolverr</option>
-        </select>
-      </label>
+          <NativeSelectOption value="direct">Direct</NativeSelectOption>
+          <NativeSelectOption value="proxy">FlareSolverr</NativeSelectOption>
+        </NativeSelect>
+      </Label>
       {proxy && (
-        <label>
+        <Label>
           FlareSolverr URL
-          <input
+          <Input
             type="url"
             aria-label="FlareSolverr URL"
             placeholder="http://flaresolverr:8191"
@@ -58,7 +62,7 @@ export function SourceOptions({
             Use a trusted private service. FlareSolverr can log this source’s
             search terms and API key. Protect its logs.
           </small>
-        </label>
+        </Label>
       )}
       {canFilter && (
         <details open={!!config.movie_category || !!config.series_category}>
@@ -71,16 +75,16 @@ export function SourceOptions({
           </small>
           <datalist id={list}>
             {categories.map((category) => (
-              <option key={category.id} value={category.id}>
+              <NativeSelectOption key={category.id} value={category.id}>
                 {category.name}
-              </option>
+              </NativeSelectOption>
             ))}
           </datalist>
           <div className="form-grid">
             {(["movie_category", "series_category"] as const).map((field) => (
-              <label key={field}>
+              <Label key={field}>
                 {field === "movie_category" ? "Movie category" : "TV category"}
-                <input
+                <Input
                   type="number"
                   inputMode="numeric"
                   list={list}
@@ -98,7 +102,7 @@ export function SourceOptions({
                     })
                   }
                 />
-              </label>
+              </Label>
             ))}
           </div>
         </details>
@@ -129,9 +133,9 @@ export function ClientPaths({
         <summary>Download folders{remote && " · Custom"}</summary>
         {config.kind==="sabnzbd"&&<small>Map the completed folder only. On shared installations, Cask looks in /data/usenet/complete. SABnzbd controls unpacking and categories.</small>}
         {canRoute && !movies && !series && (
-          <button
+          <Button
             type="button"
-            className="secondary folder-preset"
+            variant="secondary" className="folder-preset"
             onClick={() => update({
               ...config,
               remote_download_root: remote || "/data/torrents",
@@ -140,52 +144,52 @@ export function ClientPaths({
             })}
           >
             {remote ? "Use movies and tv subfolders" : "Use Unraid folders"}
-          </button>
+          </Button>
         )}
         <small>Client folder is the path inside the download client. Cask subfolder maps it into your downloads mount.</small>
         <div className="form-grid">
-          <label>
+          <Label>
             Client folder
-            <input
+            <Input
               value={remote}
               placeholder={config.kind==="sabnzbd"?"/data/usenet/complete":"/data/torrents"}
               maxLength={1024}
               required={!!folder || !!movies || !!series}
               onChange={(e) => update({ ...config, remote_download_root: e.target.value })}
             />
-          </label>
-          <label>
+          </Label>
+          <Label>
             Cask subfolder
-            <input
+            <Input
               value={folder}
               placeholder="Optional"
               maxLength={1024}
               aria-describedby={folderID}
               onChange={(e) => update({ ...config, download_subfolder: e.target.value })}
             />
-          </label>
+          </Label>
         </div>
         {canRoute && (
           <>
             <div className="form-grid">
-              <label>
+              <Label>
                 Movie subfolder
-                <input
+                <Input
                   value={movies}
                   placeholder="Client default"
                   maxLength={512}
                   onChange={(e) => update({ ...config, movie_folder: e.target.value })}
                 />
-              </label>
-              <label>
+              </Label>
+              <Label>
                 TV subfolder
-                <input
+                <Input
                   value={series}
                   placeholder="Client default"
                   maxLength={512}
                   onChange={(e) => update({ ...config, series_folder: e.target.value })}
                 />
-              </label>
+              </Label>
             </div>
             <small>Applies to new downloads only. Leave a subfolder blank to let the client choose.</small>
           </>

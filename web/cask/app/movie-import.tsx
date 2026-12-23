@@ -1,4 +1,7 @@
 "use client";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 
 import { useEffect, useRef, useState } from "react";
 import { authenticatedApiClient } from "@/lib/api-client";
@@ -37,24 +40,24 @@ export function MovieImport({ item, onQueued }: { item: Request; onQueued: () =>
   }
 
   return <>
-    <button onClick={() => dialog.current?.showModal()}>{item.fulfillment?.status === "import_failed" ? "Retry import" : "Import movie"}</button>
+    <Button onClick={() => dialog.current?.showModal()}>{item.fulfillment?.status === "import_failed" ? "Retry import" : "Import movie"}</Button>
     <dialog ref={dialog} aria-label="Import movie" className="title-dialog release-picker" onCancel={e => {if (busy) e.preventDefault();}}>
       <small className="muted">Import movie</small>
       <h2>{item.media.title} <span className="muted">{item.media.year}</span></h2>
       <p>{shared && mode === "copy"
         ? "Cask will hardlink the completed video. Both names share one file. Editing the contents of either changes both."
         : "Cask will save a separate file in the movie library and leave the download available for seeding."}</p>
-      <label>Video format
-        <select value={mode} disabled={busy} onChange={e => setMode(e.target.value as Mode)}>
-          <option value="copy">Keep original quality{shared ? " (hardlink)" : ""}</option>
-          <option value="transcode">Convert to H.264 and AAC (MKV)</option>
-        </select>
-      </label>
+      <Label>Video format
+        <NativeSelect value={mode} disabled={busy} onChange={e => setMode(e.target.value as Mode)}>
+          <NativeSelectOption value="copy">Keep original quality{shared ? " (hardlink)" : ""}</NativeSelectOption>
+          <NativeSelectOption value="transcode">Convert to H.264 and AAC (MKV)</NativeSelectOption>
+        </NativeSelect>
+      </Label>
       {mode === "transcode" && <p className="notice">CPU conversion can take hours. It keeps one video and audio tracks. Subtitles, extra video and HDR fidelity are not preserved.</p>}
       {error && <p className="notice error" role="alert">{error}</p>}
       <div className="actions">
-        <button className="secondary" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button>
-        <button disabled={busy} onClick={submit}>{busy ? "Queuing…" : "Queue import"}</button>
+        <Button variant="secondary" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</Button>
+        <Button disabled={busy} onClick={submit}>{busy ? "Queuing…" : "Queue import"}</Button>
       </div>
     </dialog>
   </>;

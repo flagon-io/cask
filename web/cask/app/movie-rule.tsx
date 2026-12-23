@@ -1,4 +1,8 @@
 "use client";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 import { useEffect, useState } from "react";
 import { ArrowRight, Film, Search, X } from "lucide-react";
@@ -61,22 +65,22 @@ function TestMovie({ rule }: { rule?: Rule }) {
     <h3 id="test-heading">Preview a match</h3>
     <p className="muted">Try the current settings with a movie. Nothing will download.</p>
     {!selected ? <>
-      <label className="rule-query"><Search size={16} aria-hidden="true"/>
-        <input type="search" aria-label="Test movie title" placeholder="Search movies" value={query}
+      <Label className="rule-query"><Search size={16} aria-hidden="true"/>
+        <Input type="search" aria-label="Test movie title" placeholder="Search movies" value={query}
           onChange={e => setQuery(e.target.value)} disabled={!rule}/>
-      </label>
-      {movies.map(movie => <button key={movie.tmdbId} className="rule-result secondary" disabled={!movie.year} onClick={() => setSelected(movie)}>
+      </Label>
+      {movies.map(movie => <Button key={movie.tmdbId} className="rule-result secondary" disabled={!movie.year} onClick={() => setSelected(movie)}>
         <span>{movie.title} <small>{movie.year ?? "Year unknown"}</small></span><ArrowRight size={15}/>
-      </button>)}
+      </Button>)}
       {!busy && rule && !error && movies.length === 0 && query.trim().length > 1 && <p>No movies found.</p>}
     </> : <div className="rule-selected">
       <Film size={18}/><strong>{selected.title} <small>{selected.year}</small></strong>
-      <button className="secondary" aria-label="Change movie" onClick={() => setSelected(undefined)}><X size={15}/></button>
+      <Button variant="secondary" aria-label="Change movie" onClick={() => setSelected(undefined)}><X size={15}/></Button>
     </div>}
     <div aria-live="polite">
       {!rule && <p className="muted">Complete the rule to run a preview.</p>}
       {busy && <p className="muted">{selected ? "Checking releases…" : "Searching movies…"}</p>}
-      {error && <><p className="notice error">{error}</p><button className="secondary" onClick={() => setAttempt(v => v + 1)}>Try again</button></>}
+      {error && <><p className="notice error">{error}</p><Button variant="secondary" onClick={() => setAttempt(v => v + 1)}>Try again</Button></>}
       {rule && preview && <ReleasePreview preview={preview} preferred={rule.quality}/>}
     </div>
     <p className="rule-note">Cask ranks by resolution preference, then format score, then seeders, then smaller size. It checks your libraries and download client for duplicates before sending a download.</p>
@@ -124,36 +128,36 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
       <span className={settings.rule ? "pill rule-live" : "pill"}>{settings.rule ? "Automatic" : delegated ? "Delegated" : "Manual"}</span>
     </header>
     {delegated ? <p className="rule-setup">Radarr handles approved movies. Disable movie delegation below to use Cask’s download rule.</p>
-      : !settings.endpoints_available ? <div className="rule-setup">Could not load sources and clients. <button className="secondary" onClick={reload}>Try again</button></div>
-      : missing ? <div className="rule-setup"><p>Pair Torznab with Deluge or qBittorrent, or Newznab with SABnzbd. Allow new downloads in the client settings.</p><button className="secondary" onClick={configure}>Set up sources &amp; clients <ArrowRight size={15}/></button></div>
+      : !settings.endpoints_available ? <div className="rule-setup">Could not load sources and clients. <Button variant="secondary" onClick={reload}>Try again</Button></div>
+      : missing ? <div className="rule-setup"><p>Pair Torznab with Deluge or qBittorrent, or Newznab with SABnzbd. Allow new downloads in the client settings.</p><Button variant="secondary" onClick={configure}>Set up sources &amp; clients <ArrowRight size={15}/></Button></div>
       : <div className="rule-columns">
         <fieldset className="rule-fields" disabled={busy}>
           <div className="form-grid">
-            <label>Search source<select value={source?.binding ?? ""} onChange={e => change({source_binding:e.target.value,client_binding:""})}>
-              {!source && <option value="">Select a source</option>}{sources.map(s => <option key={s.binding} value={s.binding}>{s.name}</option>)}
-            </select></label>
-            <label>Download client<select value={client?.binding ?? ""} onChange={e => change({client_binding:e.target.value})}>
-              {!client && <option value="">Select a client</option>}{clients.filter(c=>c.protocol===source?.protocol).map(c => <option key={c.binding} value={c.binding}>{c.name}</option>)}
-            </select></label>
+            <Label>Search source<NativeSelect value={source?.binding ?? ""} onChange={e => change({source_binding:e.target.value,client_binding:""})}>
+              {!source && <NativeSelectOption value="">Select a source</NativeSelectOption>}{sources.map(s => <NativeSelectOption key={s.binding} value={s.binding}>{s.name}</NativeSelectOption>)}
+            </NativeSelect></Label>
+            <Label>Download client<NativeSelect value={client?.binding ?? ""} onChange={e => change({client_binding:e.target.value})}>
+              {!client && <NativeSelectOption value="">Select a client</NativeSelectOption>}{clients.filter(c=>c.protocol===source?.protocol).map(c => <NativeSelectOption key={c.binding} value={c.binding}>{c.name}</NativeSelectOption>)}
+            </NativeSelect></Label>
           </div>
           {(!source || !client) && <p className="notice">A saved connection changed. Select it again to resume new approvals.</p>}
           {source&&!clients.some(c=>c.protocol===source.protocol)&&<p>Enable a {source.protocol} client in Sources &amp; clients.</p>}
           <QualityFields usenet={source?.protocol==="usenet"} value={rule} change={change}/>
-          {(settings.can_import || rule.copy_to_library) && <label className="automation-check"><input type="checkbox" checked={rule.copy_to_library} onChange={e=>change({copy_to_library:e.target.checked})}/>{settings.hardlink_imports?"Hardlink":"Copy"} completed movies to the library</label>}
+          {(settings.can_import || rule.copy_to_library) && <Label className="automation-check"><input type="checkbox" checked={rule.copy_to_library} onChange={e=>change({copy_to_library:e.target.checked})}/>{settings.hardlink_imports?"Hardlink":"Copy"} completed movies to the library</Label>}
           <p className="rule-note">If nothing matches, Cask checks again about every 30 minutes for up to a week. {source?.protocol!=="usenet"&&"Enable DHT in your client for trackerless magnets."}</p>
         </fieldset>
         <TestMovie rule={valid ? rule : undefined}/>
       </div>}
-    {error && <div role="alert" className="notice error">{error} <button className="secondary" onClick={reload}>Reload</button></div>}
+    {error && <div role="alert" className="notice error">{error} <Button variant="secondary" onClick={reload}>Reload</Button></div>}
     {notice && <div role="status" className="notice">{notice}</div>}
     {!delegated && (settings.rule || !missing) && <footer>
       {confirm ? <>
         <p>{confirm === "enable" ? `Send future approved ${order(rule)} movies to ${client?.name}, including automatic approvals?` : "Disable automatic downloads?"} {settings.rule && "Pending searches and automatic copies will stop. Active transfers stay in your client."}</p>
-        <div className="actions"><button className="secondary" disabled={busy} onClick={()=>setConfirm(undefined)}>Cancel</button>
-          <button disabled={busy} onClick={()=>void save(confirm==="enable")}>{busy ? "Saving…" : "Confirm"}</button></div>
+        <div className="actions"><Button variant="secondary" disabled={busy} onClick={()=>setConfirm(undefined)}>Cancel</Button>
+          <Button disabled={busy} onClick={()=>void save(confirm==="enable")}>{busy ? "Saving…" : "Confirm"}</Button></div>
       </> : <>
-        {settings.rule && <button className="secondary" onClick={()=>setConfirm("disable")}>Disable rule</button>}
-        {!missing && <button disabled={!valid || !dirty} onClick={()=>setConfirm("enable")}>{settings.rule ? "Save changes" : "Enable automatic downloads"}</button>}
+        {settings.rule && <Button variant="secondary" onClick={()=>setConfirm("disable")}>Disable rule</Button>}
+        {!missing && <Button disabled={!valid || !dirty} onClick={()=>setConfirm("enable")}>{settings.rule ? "Save changes" : "Enable automatic downloads"}</Button>}
       </>}
     </footer>}
   </section>;

@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "@/components/ui/button";
 
 import { Check, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -147,8 +148,8 @@ export function MonitorPreview({
   }
   return (
     <section className="monitor-preview">
-      <button
-        className="secondary"
+      <Button
+        variant="secondary"
         type="button"
         disabled={!valid || busy}
         onClick={(e) => {
@@ -157,7 +158,7 @@ export function MonitorPreview({
       >
         <Search size={15} />
         {busy ? "Checking releases…" : label}
-      </button>
+      </Button>
       <small>No downloads or changes to your library.</small>
       <div aria-live="polite">
         {error && <p role="alert">{error}</p>}

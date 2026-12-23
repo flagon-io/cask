@@ -1,4 +1,10 @@
 "use client";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Rows } from "./skeletons";
 import { useEffect, useRef, useState } from "react";
 import {
   CalendarDays,
@@ -248,14 +254,14 @@ export function MonitorDialog({
           </small>
           <h2 id="monitor-title">{media.title}</h2>
         </div>
-        <button
+        <Button
           className="icon-button"
           aria-label="Close monitor"
           disabled={busy}
           onClick={onClose}
         >
           <X size={19} />
-        </button>
+        </Button>
       </div>
       <form
         onSubmit={(e) => {
@@ -267,20 +273,20 @@ export function MonitorDialog({
           {series && !existing && (
             <div className="series-scope">
               <div role="group" aria-label="Monitoring scope">
-                <button
+                <Button
                   type="button"
                   aria-pressed={whole}
                   onClick={() => setWhole(true)}
                 >
                   Entire series
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
                   aria-pressed={!whole}
                   onClick={() => setWhole(false)}
                 >
                   Select episodes
-                </button>
+                </Button>
               </div>
               {whole && (
                 <p>
@@ -298,7 +304,7 @@ export function MonitorDialog({
           {series && !existing && !whole && (
             <>
               <div className="season-tools">
-                <select
+                <NativeSelect
                   aria-label="Season"
                   value={season}
                   onChange={(e) => setSeason(+e.target.value)}
@@ -310,14 +316,14 @@ export function MonitorDialog({
                         (_, i) => i + 1,
                       )
                   ).map((n) => (
-                    <option value={n} key={n}>
+                    <NativeSelectOption value={n} key={n}>
                       Season {n}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                </select>
-                <button
+                </NativeSelect>
+                <Button
                   type="button"
-                  className="secondary"
+                  variant="secondary"
                   onClick={() =>
                     choose(
                       (episodes ?? []).slice(0, 250).map((ep) => ep.number),
@@ -325,10 +331,10 @@ export function MonitorDialog({
                   }
                 >
                   Select all
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
-                  className="secondary"
+                  variant="secondary"
                   onClick={() => {
                     choose([]);
                     setPack(false);
@@ -336,16 +342,16 @@ export function MonitorDialog({
                   }}
                 >
                   Clear
-                </button>
+                </Button>
               </div>
               <div className="episode-list">
                 {!episodes ? (
-                  <p>Loading episodes…</p>
+                  <Rows label="Loading episodes" count={3}/>
                 ) : !episodes.length ? (
                   <p>No episodes announced.</p>
                 ) : (
                   episodes.map((ep) => (
-                    <label key={ep.number}>
+                    <Label key={ep.number}>
                       <input
                         type="checkbox"
                         checked={chosen.includes(ep.number)}
@@ -362,14 +368,14 @@ export function MonitorDialog({
                       <span>E{two(ep.number)}</span>
                       <strong>{ep.name || "Untitled episode"}</strong>
                       <small>{ep.air_date ?? "Unscheduled"}</small>
-                    </label>
+                    </Label>
                   ))
                 )}
               </div>
               <small>{chosen.length} selected · Maximum 250 at a time</small>
               {canPack && (
                 <>
-                  <label className="monitor-check">
+                  <Label className="monitor-check">
                     <input
                       type="checkbox"
                       checked={pack}
@@ -380,7 +386,7 @@ export function MonitorDialog({
                       }}
                     />
                     Search for a season pack
-                  </label>
+                  </Label>
                   {usePack && (
                     <p className="muted">
                       Download the full season once. Import only missing
@@ -394,7 +400,7 @@ export function MonitorDialog({
                 (episodes?.length &&
                 chosen.length === episodes.length &&
                 chosen.length <= 250 ? (
-                  <label className="monitor-check" key={season}>
+                  <Label className="monitor-check" key={season}>
                     <input
                       type="checkbox"
                       name="follow"
@@ -405,7 +411,7 @@ export function MonitorDialog({
                       }}
                     />
                     Follow new episodes announced for season {season}
-                  </label>
+                  </Label>
                 ) : (
                   <small> · Select all to follow new episodes</small>
                 ))}
@@ -421,16 +427,16 @@ export function MonitorDialog({
                 Connect Torznab and a torrent client, or Newznab and SABnzbd.
                 Allow new downloads in the client settings.
               </p>
-              <button type="button" className="secondary" onClick={onSources}>
+              <Button type="button" variant="secondary" onClick={onSources}>
                 Set up sources & clients
-              </button>
+              </Button>
             </div>
           ) : (
             <>
               <div className="rule-fields">
-                <label>
+                <Label>
                   Search source
-                  <select
+                  <NativeSelect
                     name="source"
                     defaultValue={existing?.rule?.source_binding}
                     required
@@ -442,17 +448,17 @@ export function MonitorDialog({
                     {existing?.rule &&
                       !settings.endpoints.sources.some(
                         (x) => x.binding === existing.rule?.source_binding,
-                      ) && <option value="">Select a source</option>}
+                      ) && <NativeSelectOption value="">Select a source</NativeSelectOption>}
                     {settings.endpoints.sources.map((x) => (
-                      <option key={x.binding} value={x.binding}>
+                      <NativeSelectOption key={x.binding} value={x.binding}>
                         {x.name}
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
-                </label>
-                <label>
+                  </NativeSelect>
+                </Label>
+                <Label>
                   Download client
-                  <select
+                  <NativeSelect
                     name="client"
                     key={currentSource?.binding}
                     defaultValue={existing?.rule?.client_binding}
@@ -462,17 +468,17 @@ export function MonitorDialog({
                     {existing?.rule &&
                       !compatible.some(
                         (x) => x.binding === existing.rule?.client_binding,
-                      ) && <option value="">Select a client</option>}
+                      ) && <NativeSelectOption value="">Select a client</NativeSelectOption>}
                     {compatible.length === 0 && !existing?.rule && (
-                      <option value="">No compatible client</option>
+                      <NativeSelectOption value="">No compatible client</NativeSelectOption>
                     )}
                     {compatible.map((x) => (
-                      <option key={x.binding} value={x.binding}>
+                      <NativeSelectOption key={x.binding} value={x.binding}>
                         {x.name}
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
-                </label>
+                  </NativeSelect>
+                </Label>
               </div>
               <QualityFields
                 usenet={currentSource?.protocol === "usenet"}
@@ -481,7 +487,7 @@ export function MonitorDialog({
                 series={series}
               />
               {settings.can_import || existing?.rule?.copy_to_library ? (
-                <label className="monitor-check">
+                <Label className="monitor-check">
                   <input
                     type="checkbox"
                     name="copy"
@@ -494,7 +500,7 @@ export function MonitorDialog({
                   {settings.hardlink_imports ? "Hardlink" : "Copy"} completed
                   videos into the library
                   {!settings.can_import && " (configure folders or turn off)"}
-                </label>
+                </Label>
               ) : (
                 <small>
                   Downloads stay in your client. Configure the completed
@@ -503,23 +509,23 @@ export function MonitorDialog({
               )}
               {canUpgrade && (
                 <>
-                  <label className="monitor-check">
+                  <Label className="monitor-check">
                     <input
                       type="checkbox"
                       checked={upgrade}
                       onChange={(e) => setUpgrade(e.target.checked)}
                     />
                     Automatically upgrade this monitor’s imports
-                  </label>
+                  </Label>
                   {enabled && (
                     <div className="upgrade-options">
                       <div className="quality-grid">
-                        <label>
+                        <Label>
                           Stop at <strong>{limits.quality}</strong>
-                        </label>
-                        <label>
+                        </Label>
+                        <Label>
                           Target score
-                          <input
+                          <Input
                             type="number"
                             min={0}
                             max={10000}
@@ -527,7 +533,7 @@ export function MonitorDialog({
                             onChange={(e) => setScore(e.target.value)}
                             placeholder="Resolution only"
                           />
-                        </label>
+                        </Label>
                       </div>
                       {!validTarget && (
                         <small role="alert">
@@ -604,7 +610,7 @@ export function MonitorDialog({
                     </span>
                   )}
                 </small>
-                <button
+                <Button
                   type="submit"
                   disabled={
                     !validLimits(limits) ||
@@ -619,7 +625,7 @@ export function MonitorDialog({
                     : existing
                       ? "Save monitor"
                       : "Start monitoring"}
-                </button>
+                </Button>
               </div>
             </>
           )}
@@ -840,8 +846,8 @@ export function Wanted({
           </p>
         </div>
         <div className="actions">
-          <button
-            className="secondary"
+          <Button
+            variant="secondary"
             aria-label="Refresh monitors"
             onClick={() => {
               setError("");
@@ -849,8 +855,8 @@ export function Wanted({
             }}
           >
             <RefreshCw size={16} />
-          </button>
-          <button onClick={onDiscover}>Discover titles</button>
+          </Button>
+          <Button onClick={onDiscover}>Discover titles</Button>
         </div>
       </div>
       {following.length > 0 && (
@@ -885,13 +891,13 @@ export function Wanted({
                       "Next check " + new Date(f.next_check).toLocaleString()}
                 </small>
               </div>
-              <button
-                className="secondary"
+              <Button
+                variant="secondary"
                 disabled={busy}
                 onClick={() => void change(f, "unfollow")}
               >
                 Stop following
-              </button>
+              </Button>
             </div>
           ))}
           <small>
@@ -905,7 +911,7 @@ export function Wanted({
         </p>
       )}
       <div className="wanted-tools">
-        <input
+        <Input
           type="search"
           maxLength={120}
           aria-label="Filter monitored titles"
@@ -916,7 +922,7 @@ export function Wanted({
             setQuery(e.target.value);
           }}
         />
-        <select
+        <NativeSelect
           aria-label="Media type"
           value={kind ?? ""}
           onChange={(e) => {
@@ -924,11 +930,11 @@ export function Wanted({
             setKind((e.target.value || undefined) as WantedQuery["kind"]);
           }}
         >
-          <option value="">All media</option>
-          <option value="movie">Movies</option>
-          <option value="series">Series</option>
-        </select>
-        <select
+          <NativeSelectOption value="">All media</NativeSelectOption>
+          <NativeSelectOption value="movie">Movies</NativeSelectOption>
+          <NativeSelectOption value="series">Series</NativeSelectOption>
+        </NativeSelect>
+        <NativeSelect
           aria-label="Monitor status"
           value={status ?? ""}
           onChange={(e) => {
@@ -936,17 +942,17 @@ export function Wanted({
             setStatus((e.target.value || undefined) as WantedQuery["status"]);
           }}
         >
-          <option value="">All statuses</option>
+          <NativeSelectOption value="">All statuses</NativeSelectOption>
           {Object.entries(statuses).map(([value, name]) => (
-            <option key={value} value={value}>
+            <NativeSelectOption key={value} value={value}>
               {name}
-            </option>
+            </NativeSelectOption>
           ))}
-        </select>
+        </NativeSelect>
         {filtered && (
-          <button type="button" className="secondary" onClick={clearFilters}>
+          <Button type="button" variant="secondary" onClick={clearFilters}>
             Clear filters
-          </button>
+          </Button>
         )}
       </div>
       {loadError && (
@@ -960,7 +966,7 @@ export function Wanted({
         </p>
       )}
       {!items && loadError ? null : !items ? (
-        <p role="status">Loading monitors…</p>
+        <Rows label="Loading monitors" posters/>
       ) : items?.length ? (
         items.map((m, i) => (
           <div key={m.id}>
@@ -1013,20 +1019,20 @@ export function Wanted({
                 </p>
                 <small>{m.fulfillment.message}</small>
               </div>
-              <span className="pill">{stateLabel(m)}</span>
+              <Badge >{stateLabel(m)}</Badge>
               <div className="actions">
                 {remove === m.id ? (
                   <>
                     <small>Keep files and transfers. Remove tracking?</small>
-                    <button
+                    <Button
                       disabled={busy}
                       onClick={() => void change(m, "remove")}
                     >
                       Remove monitor
-                    </button>
-                    <button className="secondary" onClick={() => setRemove("")}>
+                    </Button>
+                    <Button variant="secondary" onClick={() => setRemove("")}>
                       Cancel
-                    </button>
+                    </Button>
                   </>
                 ) : (
                   <>
@@ -1036,25 +1042,25 @@ export function Wanted({
                       ["monitoring", "blocked", "cancelled"].includes(
                         m.fulfillment.status,
                       ) && (
-                        <button
-                          className="secondary"
+                        <Button
+                          variant="secondary"
                           disabled={busy}
                           onClick={() => setEditing(m)}
                         >
                           Edit
-                        </button>
+                        </Button>
                       )}
                     {controls(m).map((a) => (
-                      <button
+                      <Button
                         key={a}
-                        className="secondary"
+                        variant="secondary"
                         disabled={busy}
                         onClick={() => void change(m, a)}
                       >
                         {a === "retry" && m.fulfillment.status === "available"
                           ? "Check again"
                           : a[0].toUpperCase() + a.slice(1)}
-                      </button>
+                      </Button>
                     ))}
                   </>
                 )}
@@ -1078,22 +1084,22 @@ export function Wanted({
             {offset + 1}–{Math.min(offset + limit, total)} of {total}
           </span>
           <div>
-            <button
-              className="secondary"
+            <Button
+              variant="secondary"
               disabled={offset === 0}
               onClick={() => setOffset(offset - limit)}
             >
               <ChevronLeft size={15} />
               Previous
-            </button>
-            <button
-              className="secondary"
+            </Button>
+            <Button
+              variant="secondary"
               disabled={offset + limit >= total}
               onClick={() => setOffset(offset + limit)}
             >
               Next
               <ChevronRight size={15} />
-            </button>
+            </Button>
           </div>
         </div>
       )}

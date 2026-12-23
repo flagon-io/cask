@@ -1,3 +1,4 @@
+import {mobileChecks} from "./mobile.mjs";
 import {testDirectPlay} from "./direct-play.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -17,6 +18,7 @@ try {
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByRole("heading", {name:"Discover",exact:true}).waitFor();
+  await mobileChecks(browser,page,base);
   const nav=page.getByRole("navigation",{name:"Main navigation"});
   await page.getByRole("button",{name:"Collapse sidebar"}).click();
   await page.reload();
@@ -123,11 +125,11 @@ try {
   await deluge.getByText("Transfer queue reachable",{exact:true}).waitFor();
   await page.getByRole("button",{name:"Activity",exact:true}).click();
   await page.getByRole("heading",{name:"Activity",exact:true}).waitFor();
-  await page.getByRole("button",{name:"Release search",exact:true}).click();
+  await page.getByRole("tab",{name:"Release search",exact:true}).click();
   await page.getByLabel("Search releases",{exact:true}).fill("Fixture Linux");
   await page.getByRole("button",{name:"Search releases",exact:true}).click();
   await page.getByRole("cell",{name:"Fixture Linux ISO",exact:true}).first().waitFor();
-  await page.getByRole("button",{name:"Transfers",exact:true}).click();
+  await page.getByRole("tab",{name:"Transfers",exact:true}).click();
   await page.getByRole("cell",{name:/Fixture Torrent/}).waitFor();
   await page.getByRole("cell",{name:/Fixture Usenet/}).waitFor();
   await page.getByRole("cell",{name:/Fixture Deluge/}).waitFor();

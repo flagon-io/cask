@@ -1,4 +1,13 @@
 "use client";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Covers } from "./skeletons";
 
 import { useEffect, useState, useRef, type CSSProperties } from "react";
 import {
@@ -101,10 +110,18 @@ export function Poster({ media }: { media: Media }) {
           onError={() => setFailed(media.posterUrl!)}
         />
       ) : (
-        <span className="print-cover" aria-hidden="true"
-          style={{"--tone": (media.tmdbId * 137) % 360, "--shift": (media.tmdbId % 4) * 18 + "%"} as CSSProperties}>
-          {media.kind === "movie" ? <Film/> : <Tv/>}
-          <span data-title={media.title}/>
+        <span
+          className="print-cover"
+          aria-hidden="true"
+          style={
+            {
+              "--tone": (media.tmdbId * 137) % 360,
+              "--shift": (media.tmdbId % 4) * 18 + "%",
+            } as CSSProperties
+          }
+        >
+          {media.kind === "movie" ? <Film /> : <Tv />}
+          <span data-title={media.title} />
         </span>
       )}
     </div>
@@ -123,18 +140,20 @@ function Spotlight({
   const slides = items
     .filter((m) => m.backdropUrl && !failed.includes(m.backdropUrl))
     .slice(0, 5);
-  const media = slides[index] ?? slides[0];
+  const media = slides[index] ?? slides[0] ?? items[0];
   if (!media) return null;
   return (
     <section className="featured-title" aria-label="Featured titles">
-      <img
-        className="featured-image"
-        key={media.backdropUrl}
-        src={media.backdropUrl}
-        alt=""
-        referrerPolicy="no-referrer"
-        onError={() => fail((v) => [...v, media.backdropUrl!])}
-      />
+      {slides.length > 0 && (
+        <img
+          className="featured-image"
+          key={media.backdropUrl}
+          src={media.backdropUrl}
+          alt=""
+          referrerPolicy="no-referrer"
+          onError={() => fail((v) => [...v, media.backdropUrl!])}
+        />
+      )}
       <div className="featured-shade" />
       <div className="featured-content">
         <p className="featured-meta">
@@ -146,18 +165,18 @@ function Spotlight({
             </>
           ) : null}
         </p>
-        <h2>{media.title}</h2>
+        <p className="spotlight-name">{media.title}</p>
         {media.overview && (
           <p className="featured-overview">{media.overview}</p>
         )}
-        <button onClick={() => onOpen(media)}>
+        <Button onClick={() => onOpen(media)}>
           View details <ArrowRight size={16} />
-        </button>
+        </Button>
       </div>
       {slides.length > 1 && (
         <div className="slides">
           {slides.map((m, i) => (
-            <button
+            <Button
               key={mediaKey(m)}
               aria-label={"Show " + m.title}
               aria-pressed={m === media}
@@ -201,23 +220,23 @@ function Shelf({
         <h2>{heading}</h2>
         {expand && (
           <>
-            <button className="browse-all" onClick={expand}>
+            <Button className="browse-all" onClick={expand}>
               View all <ChevronRight size={15} />
-            </button>
+            </Button>
             {items.length > 4 && (
               <div className="rail-arrows">
-                <button
+                <Button
                   aria-label={"Scroll " + heading + " left"}
                   onClick={() => scroll(-1)}
                 >
                   <ChevronLeft size={17} />
-                </button>
-                <button
+                </Button>
+                <Button
                   aria-label={"Scroll " + heading + " right"}
                   onClick={() => scroll(1)}
                 >
                   <ChevronRight size={17} />
-                </button>
+                </Button>
               </div>
             )}
           </>
@@ -250,14 +269,14 @@ function Shelf({
                   : Check;
           return (
             <article className="cover" key={mediaKey(m)}>
-              <button
+              <Button
                 className="open-title"
                 onClick={() => onOpen(m)}
                 aria-label={"Details for " + m.title}
               >
                 <Poster media={m} />
-              </button>
-              <button
+              </Button>
+              <Button
                 className={
                   "cover-action" +
                   (label === "Request" || label === "Details" ? "" : " marked")
@@ -267,7 +286,7 @@ function Shelf({
                 onClick={() => onOpen(m)}
               >
                 <Icon size={16} />
-              </button>
+              </Button>
               <h3 title={m.title}>{m.title}</h3>
               <small>
                 {mixed && (m.kind === "movie" ? "Movie · " : "Series · ")}
@@ -300,6 +319,7 @@ export function Explore({
   const [region, setRegion] = useState("US");
   const [regionDraft, setRegionDraft] = useState("US");
   const [provider, setProvider] = useState(0);
+  const [loadingProviders, setLoadingProviders] = useState(true);
   const [providers, setProviders] = useState<WatchProvider[]>([]);
   const [providerError, setProviderError] = useState("");
   const [result, setResult] = useState<Result>();
@@ -381,6 +401,7 @@ export function Explore({
   }, [draft, query]);
   useEffect(() => {
     const controller = new AbortController();
+    setLoadingProviders(true);
     setProviders([]);
     setProviderError("");
     void (async () => {
@@ -403,6 +424,8 @@ export function Explore({
       } catch {
         if (!controller.signal.aborted)
           setProviderError("Could not load streaming providers.");
+      } finally {
+        if (!controller.signal.aborted) setLoadingProviders(false);
       }
     })();
     return () => controller.abort();
@@ -514,10 +537,10 @@ export function Explore({
             search(draft);
           }}
         >
-          <button aria-label="Search">
+          <Button aria-label="Search">
             <Search size={19} />
-          </button>
-          <input
+          </Button>
+          <Input
             ref={input}
             aria-label="Find movies and series"
             placeholder="Search movies and series"
@@ -542,16 +565,16 @@ export function Explore({
             }}
           />
           {draft ? (
-            <button type="button" aria-label="Clear search" onClick={clear}>
+            <Button type="button" aria-label="Clear search" onClick={clear}>
               <X size={17} />
-            </button>
+            </Button>
           ) : (
             <kbd>/</kbd>
           )}
         </form>
-        <button className="my-requests" onClick={onRequests}>
+        <Button className="my-requests" onClick={onRequests}>
           View requests <ArrowRight size={15} />
-        </button>
+        </Button>
       </div>
       <div className="browse-tools">
         <div className="tabs">
@@ -559,7 +582,7 @@ export function Explore({
             ? (["all", "movie", "series"] as const)
             : (["movie", "series"] as const)
           ).map((k) => (
-            <button
+            <Button
               key={k}
               className={type === k ? "selected" : ""}
               aria-pressed={type === k}
@@ -573,10 +596,10 @@ export function Explore({
               }}
             >
               {k === "movie" ? "Movies" : k === "series" ? "Series" : "All"}
-            </button>
+            </Button>
           ))}
         </div>
-        <select
+        <NativeSelect
           aria-label="Release status"
           value={release}
           onChange={(e) => {
@@ -586,21 +609,22 @@ export function Explore({
           }}
         >
           {Object.entries(releaseNames).map(([k, v]) => (
-            <option key={k} value={k}>
+            <NativeSelectOption key={k} value={k}>
               {v}
-            </option>
+            </NativeSelectOption>
           ))}
-        </select>
-        <button
-          className="secondary filter-trigger"
+        </NativeSelect>
+        <Button
+          variant="secondary"
+          className="filter-trigger"
           aria-expanded={filters}
           onClick={() => toggle(!filters)}
         >
           <SlidersHorizontal size={16} />
           Filters{count ? " (" + count + ")" : ""}
-        </button>
+        </Button>
         {!searching && (
-          <select
+          <NativeSelect
             aria-label="Sort by"
             value={sort}
             onChange={(e) => {
@@ -610,11 +634,11 @@ export function Explore({
             }}
           >
             {Object.entries(sortNames).map(([k, v]) => (
-              <option key={k} value={k}>
+              <NativeSelectOption key={k} value={k}>
                 {v}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         )}
         {!home &&
         (count ||
@@ -622,82 +646,82 @@ export function Explore({
           release !== "released" ||
           sort !== "popular" ||
           scope !== "all") ? (
-          <button className="reset" onClick={reset}>
+          <Button className="reset" onClick={reset}>
             {expanded && !count && sort === "popular"
               ? "Back to Discover"
               : "Reset"}
-          </button>
+          </Button>
         ) : null}
       </div>
       {filters && (
         <div className="filter-panel surface">
-          <label>
+          <Label>
             Genre
-            <select
+            <NativeSelect
               value={genre}
               onChange={(e) => {
                 setGenre(+e.target.value);
                 setPage(1);
               }}
             >
-              <option value={0}>All genres</option>
+              <NativeSelectOption value={0}>All genres</NativeSelectOption>
               {choices.map(([k, v]) => (
-                <option value={k} key={k}>
+                <NativeSelectOption value={k} key={k}>
                   {v}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
-          </label>
-          <label>
+            </NativeSelect>
+          </Label>
+          <Label>
             Premiere year
-            <select
+            <NativeSelect
               value={year}
               onChange={(e) => {
                 setYear(+e.target.value);
                 setPage(1);
               }}
             >
-              <option value={0}>Any year</option>
+              <NativeSelectOption value={0}>Any year</NativeSelectOption>
               {Array.from(
                 { length: new Date().getUTCFullYear() - 1869 },
                 (_, i) => new Date().getUTCFullYear() + 5 - i,
               ).map((y) => (
-                <option key={y}>{y}</option>
+                <NativeSelectOption key={y}>{y}</NativeSelectOption>
               ))}
-            </select>
-          </label>
-          <label>
+            </NativeSelect>
+          </Label>
+          <Label>
             TMDB rating
-            <select
+            <NativeSelect
               value={rating}
               onChange={(e) => {
                 setRating(+e.target.value);
                 setPage(1);
               }}
             >
-              <option value={0}>Any rating</option>
+              <NativeSelectOption value={0}>Any rating</NativeSelectOption>
               {[5, 6, 7, 8, 9].map((r) => (
-                <option key={r} value={r}>
+                <NativeSelectOption key={r} value={r}>
                   {r}+ / 10
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
-          </label>
+            </NativeSelect>
+          </Label>
           {!searching && (
-            <label>
+            <Label>
               Streaming service
-              <select
+              <NativeSelect
                 value={provider}
                 onChange={(e) => chooseProvider(+e.target.value)}
               >
-                <option value={0}>Any service</option>
+                <NativeSelectOption value={0}>Any service</NativeSelectOption>
                 {providers.map((p) => (
-                  <option key={p.id} value={p.id}>
+                  <NativeSelectOption key={p.id} value={p.id}>
                     {p.name}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
-            </label>
+              </NativeSelect>
+            </Label>
           )}
         </div>
       )}
@@ -712,18 +736,10 @@ export function Explore({
       {error ? (
         <section className="surface access" role="alert">
           <p>{error}</p>
-          <button onClick={() => setRevision((v) => v + 1)}>Try again</button>
+          <Button onClick={() => setRevision((v) => v + 1)}>Try again</Button>
         </section>
       ) : disabled ? (
-        <div
-          role="status"
-          aria-label="Loading titles"
-          className="media-skeleton"
-        >
-          {Array.from({ length: 8 }, (_, i) => (
-            <div key={i} />
-          ))}
-        </div>
+        <Covers home={home} />
       ) : (
         <>
           {home && <Spotlight items={items} onOpen={actions.onOpen} />}
@@ -748,19 +764,19 @@ export function Explore({
                     : "Try a different title or fewer filters."}
                 </p>
                 {release === "released" ? (
-                  <button
-                    className="secondary"
+                  <Button
+                    variant="secondary"
                     onClick={() => {
                       setRelease("all");
                       setPage(1);
                     }}
                   >
                     Include all dates
-                  </button>
+                  </Button>
                 ) : (
-                  <button className="secondary" onClick={reset}>
+                  <Button variant="secondary" onClick={reset}>
                     Reset filters
-                  </button>
+                  </Button>
                 )}
               </div>
             )}
@@ -772,9 +788,9 @@ export function Explore({
               </span>
               <div>
                 {[-1, 1].map((d) => (
-                  <button
+                  <Button
                     key={d}
-                    className="secondary"
+                    variant="secondary"
                     disabled={d < 0 ? page === 1 : page >= result.totalPages}
                     onClick={() => {
                       setPage(page + d);
@@ -782,7 +798,7 @@ export function Explore({
                     }}
                   >
                     {d < 0 ? "Previous" : "Next"}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
@@ -808,9 +824,9 @@ export function Explore({
                   e.currentTarget.closest("details")?.removeAttribute("open");
                 }}
               >
-                <label>
+                <Label>
                   Region{" "}
-                  <input
+                  <Input
                     aria-label="Streaming region"
                     value={regionDraft}
                     maxLength={2}
@@ -820,21 +836,29 @@ export function Explore({
                       setRegionDraft(e.target.value.toUpperCase())
                     }
                   />
-                </label>
-                <button className="secondary">Apply region</button>
+                </Label>
+                <Button variant="secondary">Apply region</Button>
               </form>
             </details>
           </div>
           <div className="provider-strip">
-            <button
+            <Button
               className="provider-option"
               aria-pressed={provider === 0}
               onClick={() => chooseProvider(0)}
             >
               All services
-            </button>
+            </Button>
+            {loadingProviders &&
+              Array.from({ length: 8 }, (_, i) => (
+                <Skeleton
+                  key={i}
+                  aria-hidden
+                  style={{ height: 36, flex: "0 0 110px" }}
+                />
+              ))}
             {providers.slice(0, 10).map((p) => (
-              <button
+              <Button
                 className="provider-option"
                 key={p.id}
                 aria-pressed={provider === p.id}
@@ -849,10 +873,10 @@ export function Explore({
                   />
                 )}
                 {p.name}
-              </button>
+              </Button>
             ))}
             {providers.length > 10 && (
-              <select
+              <NativeSelect
                 className="more-providers"
                 aria-label="More streaming services"
                 value={
@@ -862,13 +886,13 @@ export function Explore({
                 }
                 onChange={(e) => chooseProvider(Number(e.target.value))}
               >
-                <option value={0}>More services</option>
+                <NativeSelectOption value={0}>More services</NativeSelectOption>
                 {providers.slice(10).map((p) => (
-                  <option key={p.id} value={p.id}>
+                  <NativeSelectOption key={p.id} value={p.id}>
                     {p.name}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
             )}
           </div>
           <small className="streaming-credit">

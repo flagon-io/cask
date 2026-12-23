@@ -17,7 +17,7 @@
 .filter-panel label {margin:0;min-width:0}
 .filter-panel select {min-width:0;background:#131419}
 .explore .featured-title {min-height:clamp(310px,28vw,425px);border-radius:16px;margin-bottom:30px}
-.featured-content h2 {overflow-wrap:anywhere}
+.featured-content .spotlight-name {overflow-wrap:anywhere}
 .slides {position:absolute;bottom:22px;right:26px;background:#1011148c;border-radius:20px;padding-inline:6px;backdrop-filter:blur(12px)}
 .slides button {height:30px;width:24px;background:none;padding:0}
 .slides button::before {content:"";border-radius:4px;width:7px;height:7px;background:#ffffff80}
@@ -76,7 +76,7 @@
 .explore .featured-content{padding:16px;gap:6px;min-width:0}
 .explore .featured-title:has(.slides) .featured-content{padding-bottom:42px}
 .explore .featured-overview,.explore-head kbd{display:none}
-.explore .featured-content h2{font-size:1.65rem}
+.explore .featured-content .spotlight-name{font-size:1.65rem}
 .explore .featured-content button{padding-inline:12px}
 .explore .featured-meta{font-size:.8rem}
 .slides{left:12px;right:auto;bottom:11px}
@@ -109,3 +109,7 @@
   .print-cover svg {width:40cqw;height:40cqw}
   .print-cover span {display:none}
 }
+.featured-content .spotlight-name {font-weight:680;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.featured-title:not(:has(img)) {background:radial-gradient(ellipse at 82% 10%,#645449,#29292e 55%,#17191f)}
+@media(max-width:690px){.featured-content .spotlight-name {font-size:clamp(1.35rem,5.2vw,1.65rem)}}
+@media(max-width:940px){.explore-head h1{min-height:33px;display:flex;align-items:center}.explore-head>.bone {margin-left:auto}}

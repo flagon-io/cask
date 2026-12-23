@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 
@@ -155,7 +156,7 @@ export function PlexButton({ purpose, setup, onDone, disabled }: Props) {
   return (
     <div className="plex-flow">
       {!waiting && (
-        <button
+        <Button
           className="plex-button"
           disabled={disabled}
           type="button"
@@ -163,7 +164,7 @@ export function PlexButton({ purpose, setup, onDone, disabled }: Props) {
         >
           <span aria-hidden />
           {text}
-        </button>
+        </Button>
       )}
       {waiting && (
         <div className="plex-pending" role="status">
@@ -175,22 +176,22 @@ export function PlexButton({ purpose, setup, onDone, disabled }: Props) {
                 This sends your Plex credential and library data unencrypted.
                 Only continue on a trusted home network.
               </p>
-              <button type="button" onClick={() => void connect(lan.id, true)}>
+              <Button type="button" onClick={() => void connect(lan.id, true)}>
                 Use local HTTP
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className="secondary"
+                variant="secondary"
                 onClick={() => setLan(undefined)}
               >
                 Back to addresses
-              </button>
+              </Button>
             </>
           ) : servers.length ? (
             <>
               <strong>Choose your Plex server</strong>
               {servers.map((server) => (
-                <button
+                <Button
                   type="button"
                   key={server.id}
                   onClick={() =>
@@ -205,7 +206,7 @@ export function PlexButton({ purpose, setup, onDone, disabled }: Props) {
                     {server.url.startsWith("https:") ? "Secure" : "HTTP"}
                   </span>
                   <small>{server.url}</small>
-                </button>
+                </Button>
               ))}
             </>
           ) : link ? (
@@ -218,9 +219,9 @@ export function PlexButton({ purpose, setup, onDone, disabled }: Props) {
           ) : (
             <span>Connecting to Plex…</span>
           )}
-          <button className="secondary" type="button" onClick={cancel}>
+          <Button variant="secondary" type="button" onClick={cancel}>
             Cancel
-          </button>
+          </Button>
         </div>
       )}
       {error && (

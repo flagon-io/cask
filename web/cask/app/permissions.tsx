@@ -1,4 +1,9 @@
 "use client";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Rows } from "./skeletons";
 
 import { useEffect, useState } from "react";
 import { authenticatedApiClient } from "@/lib/api-client";
@@ -13,7 +18,7 @@ const choices: { value: RequestMode; label: string }[] = [
   {value:"disabled",label:"Requests disabled"},
 ];
 function Mode({value,onChange,label}: {value:RequestMode;onChange:(value:RequestMode)=>void;label:string}) {
-  return <select aria-label={label} value={value} onChange={e=>onChange(e.target.value as RequestMode)}>{choices.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select>;
+  return <NativeSelect aria-label={label} value={value} onChange={e=>onChange(e.target.value as RequestMode)}>{choices.map(c=><NativeSelectOption key={c.value} value={c.value}>{c.label}</NativeSelectOption>)}</NativeSelect>;
 }
 export default function Permissions({initialSubject,embedded=false}: {initialSubject:string;embedded?:boolean}) {
   const [policy,setPolicy]=useState<Policy>();
@@ -47,22 +52,22 @@ export default function Permissions({initialSubject,embedded=false}: {initialSub
   return <Root className={embedded?"setup-module":"library"}>
     <div className="heading-row"><div><h1>Permissions</h1><p className="muted">Choose who can request media and who needs approval.</p></div></div>
     {error && <p className="notice error" role="alert">{error}</p>}
-    {!policy&&!error&&<p role="status">Loading permissions…</p>}
+    {!policy&&!error&&<Rows label="Loading permissions"/>}
     {policy&&<fieldset disabled={busy} className="permission-form">
       <section className="surface editor"><h2>Default request permissions</h2>
-        <label>Members<Mode label="Default member permissions" value={policy.memberDefault} onChange={memberDefault=>change({...policy,memberDefault})}/></label>
-        <label className="check-label"><input type="checkbox" checked={policy.adminAutoApprove} onChange={e=>change({...policy,adminAutoApprove:e.target.checked})}/> Automatically approve administrator requests</label>
+        <Label>Members<Mode label="Default member permissions" value={policy.memberDefault} onChange={memberDefault=>change({...policy,memberDefault})}/></Label>
+        <Label className="check-label"><input type="checkbox" checked={policy.adminAutoApprove} onChange={e=>change({...policy,adminAutoApprove:e.target.checked})}/> Automatically approve administrator requests</Label>
         <p className="muted">Administrators can always review requests and manage these permissions. Member permissions do not grant administrative or library access.</p>
       </section>
       <section className="surface editor"><h2>Account overrides</h2><p className="muted">Override the member default for a specific account. Copy the account ID from the user's Requests page or choose an account from the review queue.</p>
-        {grants.map((grant,i)=><div className="permission-row" key={grant.subject}><code>{grant.subject}</code><Mode label={`Request permissions for ${grant.subject}`} value={grant.policy} onChange={mode=>change({...policy,grants:grants.map((g,j)=>j===i?{...g,policy:mode}:g)})}/><button className="secondary" onClick={()=>change({...policy,grants:grants.filter((_,j)=>i!==j)})}>Remove</button></div>)}
+        {grants.map((grant,i)=><div className="permission-row" key={grant.subject}><code>{grant.subject}</code><Mode label={`Request permissions for ${grant.subject}`} value={grant.policy} onChange={mode=>change({...policy,grants:grants.map((g,j)=>j===i?{...g,policy:mode}:g)})}/><Button variant="secondary" onClick={()=>change({...policy,grants:grants.filter((_,j)=>i!==j)})}>Remove</Button></div>)}
         <form className="actions override-add" onSubmit={e=>{e.preventDefault();const id=subject.trim();if(!id||grants.some(g=>g.subject===id))return;change({...policy,grants:[...grants,{subject:id,policy:policy.memberDefault}]});setSubject("");}}>
-          <input aria-label="Account ID" placeholder="Account ID" value={subject} onChange={e=>setSubject(e.target.value)} maxLength={256} required/>
-          <button className="secondary" disabled={!subject.trim()||grants.length>=100||grants.some(g=>g.subject===subject.trim())}>Add override</button>
+          <Input aria-label="Account ID" placeholder="Account ID" value={subject} onChange={e=>setSubject(e.target.value)} maxLength={256} required/>
+          <Button variant="secondary" disabled={!subject.trim()||grants.length>=100||grants.some(g=>g.subject===subject.trim())}>Add override</Button>
         </form>
         <p className="muted">Changes affect new requests only; existing approved or pending requests retain their status.</p>
       </section>
-      <button disabled={!dirty||busy} onClick={()=>void save()}>{busy?"Saving…":"Save permissions"}</button>
+      <Button disabled={!dirty||busy} onClick={()=>void save()}>{busy?"Saving…":"Save permissions"}</Button>
       {notice&&<p className="notice success" role="status">{notice}</p>}
     </fieldset>}
   </Root>;

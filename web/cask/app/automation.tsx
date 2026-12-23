@@ -1,4 +1,9 @@
 "use client";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Rows } from "./skeletons";
 
 import { useEffect, useState } from "react";
 import { MovieRuleEditor } from "./movie-rule";
@@ -57,19 +62,19 @@ function RouteEditor({ route, connections, onSaved, automatic }: { automatic: bo
     finally { setBusy(false); }
   }
   return <section className="surface editor automation-route">
-    <div className="heading-row"><div><h2>{title}</h2><p className="muted">{route.kind === "movie" ? "Radarr" : "Sonarr"} · {route.kind === "series" ? "Whole series" : "Movies"}</p></div><span className={`pill ${route.is_enabled ? "good" : ""}`}>{route.is_enabled ? "Enabled" : "Read-only"}</span></div>
+    <div className="heading-row"><div><h2>{title}</h2><p className="muted">{route.kind === "movie" ? "Radarr" : "Sonarr"} · {route.kind === "series" ? "Whole series" : "Movies"}</p></div><Badge className={`${route.is_enabled ? "good" : ""}`}>{route.is_enabled ? "Enabled" : "Read-only"}</Badge></div>
     <form onSubmit={e => { e.preventDefault(); if (window.confirm(`Enable delegation for approved ${title.toLowerCase()}? Cask will add missing titles to the selected manager. Existing manager records will not be changed.`)) void save(true); }}>
-      <label>{title} manager<select value={source} disabled={busy} onChange={e => { setSource(e.target.value); setProfile(0); setRoot(0); setNotice(""); }}><option value="">Select a connection</option>{managers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+      <Label>{title} manager<NativeSelect value={source} disabled={busy} onChange={e => { setSource(e.target.value); setProfile(0); setRoot(0); setNotice(""); }}><NativeSelectOption value="">Select a connection</NativeSelectOption>{managers.map(c => <NativeSelectOption key={c.id} value={c.id}>{c.name}</NativeSelectOption>)}</NativeSelect></Label>
       {route.is_enabled && !managers.some(c => c.id === route.target?.source_id) && <p className="notice error">The saved connection is no longer present. Choose a replacement or disable the route.</p>}
       {!managers.length && <p className="muted">Add a compatible connection in Connections to enable this route.</p>}
       {loading && <p role="status">Loading quality profiles and root folders…</p>}
-      <label>{title} quality profile<select disabled={!options || busy} value={profile} onChange={e => setProfile(Number(e.target.value))}><option value={0}>Select a quality profile</option>{options?.quality_profiles?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-      <label>{title} root folder<select disabled={!options || busy} value={root} onChange={e => setRoot(Number(e.target.value))}><option value={0}>Select a root folder</option>{options?.root_folders?.map(r => <option key={r.id} value={r.id}>{r.path}</option>)}</select></label>
+      <Label>{title} quality profile<NativeSelect disabled={!options || busy} value={profile} onChange={e => setProfile(Number(e.target.value))}><NativeSelectOption value={0}>Select a quality profile</NativeSelectOption>{options?.quality_profiles?.map(p => <NativeSelectOption key={p.id} value={p.id}>{p.name}</NativeSelectOption>)}</NativeSelect></Label>
+      <Label>{title} root folder<NativeSelect disabled={!options || busy} value={root} onChange={e => setRoot(Number(e.target.value))}><NativeSelectOption value={0}>Select a root folder</NativeSelectOption>{options?.root_folders?.map(r => <NativeSelectOption key={r.id} value={r.id}>{r.path}</NativeSelectOption>)}</NativeSelect></Label>
       {selectedRoot?.free_space != null && <small className="muted">{(selectedRoot.free_space / 1e9).toFixed(1)} GB free on selected root</small>}
-      <label className="automation-check"><input type="checkbox" checked={search} onChange={e => setSearch(e.target.checked)} disabled={busy}/> Search immediately after adding</label>
+      <Label className="automation-check"><input type="checkbox" checked={search} onChange={e => setSearch(e.target.checked)} disabled={busy}/> Search immediately after adding</Label>
       {error && <p role="alert" className="notice error">{error}</p>}
       {notice && <p role="status" className="notice">{notice}</p>}
-      <div className="actions"><button disabled={(automatic && route.kind==="movie") || busy || loading || !selectedProfile || !selectedRoot}>{busy ? "Saving…" : route.is_enabled ? "Save route" : "Enable route"}</button>{source && <button type="button" className="secondary" disabled={loading || busy} onClick={() => setRefresh(v=>v+1)}>Refresh options</button>}{route.is_enabled && <button type="button" className="secondary" disabled={busy} onClick={() => { if (window.confirm("Disable this route? New approvals will stay unqueued, and outstanding jobs will not adopt another route automatically.")) void save(false); }}>Disable route</button>}</div>
+      <div className="actions"><Button disabled={(automatic && route.kind==="movie") || busy || loading || !selectedProfile || !selectedRoot}>{busy ? "Saving…" : route.is_enabled ? "Save route" : "Enable route"}</Button>{source && <Button type="button" variant="secondary" disabled={loading || busy} onClick={() => setRefresh(v=>v+1)}>Refresh options</Button>}{route.is_enabled && <Button type="button" variant="secondary" disabled={busy} onClick={() => { if (window.confirm("Disable this route? New approvals will stay unqueued, and outstanding jobs will not adopt another route automatically.")) void save(false); }}>Disable route</Button>}</div>
     </form>
   </section>;
 }
@@ -100,15 +105,15 @@ export default function Automation({ onConnections, onRequests, onSources }: { o
   return <main className="library">
     <div className="heading-row">
       <div><h1>Automation</h1><p className="muted">Manage downloads for approved requests.</p></div>
-      <div className="actions heading-actions"><button className="secondary" onClick={onSources}>Manage sources</button><button className="secondary" onClick={onRequests}>View requests</button></div>
+      <div className="actions heading-actions"><Button variant="secondary" onClick={onSources}>Manage sources</Button><Button variant="secondary" onClick={onRequests}>View requests</Button></div>
     </div>
-    {error && <div className="surface access" role="alert"><p>{error}</p><button onClick={reload}>Try again</button></div>}
-    {!routes && !error && <p role="status">Loading settings…</p>}
+    {error && <div className="surface access" role="alert"><p>{error}</p><Button onClick={reload}>Try again</Button></div>}
+    {!routes && !error && <Rows label="Loading settings"/>}
     {settings && <MovieRuleEditor settings={settings} delegated={!!routes?.some(r=>r.kind==="movie"&&r.is_enabled)} configure={onSources} reload={reload} onChange={setSettings}/>}
     {managers && managers.length>0 && <>
       <div className="heading-row"><div><h2>Manager delegation</h2>
         <p className="muted">{settings?.rule ? "Disable automatic downloads to delegate movies." : "Optionally send new approvals to an existing manager."}</p>
-      </div><button className="secondary" onClick={onConnections}>Manage connections</button></div>
+      </div><Button variant="secondary" onClick={onConnections}>Manage connections</Button></div>
       <div className="automation-grid">{managers.map(r=><RouteEditor key={r.kind} route={r} connections={connections} automatic={!!settings?.rule} onSaved={onSaved}/>)}</div>
     </>}
   </main>;

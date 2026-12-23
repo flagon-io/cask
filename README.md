@@ -30,7 +30,13 @@ Create the owner account using the setup code. Local account passwords need at l
 
 Cask opens to Discover after sign-in. Browse movies and series, explore regional streaming catalogs, and create requests. Library presents connected titles and availability; Requests tracks approvals and fulfillment; Activity shows release search and external transfer queues. Administrators configure optional media servers, download clients, sources, request permissions, delegation, and notifications in Settings. Arr applications are **not required** for discovery, requests, transfer observation or manual movie downloads.
 
-## Watch from the library
+### Install on a phone
+
+1. Give Cask a trusted HTTPS origin reachable from the phone. For example, proxy `https://cask.home.example` to the published Cask port and set `CASK_BASE_URL=https://cask.home.example`. Preserve the original host, scheme and byte-range headers. The default Compose bind is loopback. If the proxy runs on another host, bind `CASK_BIND_ADDRESS` to an appropriate LAN interface and restrict access to the proxy. Recreate the container after changing settings.
+2. Open that exact URL on the phone and sign in. Tap your avatar → **Install Cask**. In iPhone Safari, use **Share → Add to Home Screen**, enable **Open as Web App** if offered, then tap **Add**. On Android, use **Install app** or **Add to Home screen** in the browser menu.
+3. Launch Cask from the home screen. It still needs a connection to your server. Cask does not cache authenticated pages or video for offline use.
+
+### Watch from the library
 
 Open a local movie or series in **Library** and choose **Watch in Cask**. Choose a version or episode, seek, or resume on another device signed in as the same user. At the end of an episode you can cancel the countdown or skip ahead. The player offers direct play of compatible local files only. Codec support depends on the browser and device. Cask does not transcode during playback or proxy video from a media server. Links to Plex, Jellyfin and Emby appear only when a connected server has a matching playable item.
 
