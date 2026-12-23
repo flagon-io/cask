@@ -6,6 +6,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LimitFields, validLimit } from "./request-limits";
 import { Household } from "./household";
 import { Rows } from "./skeletons";
 
@@ -90,9 +91,11 @@ export default function Permissions({
         body: {
           memberDefault: policy.memberDefault,
           adminAutoApprove: policy.adminAutoApprove,
-          grants: (policy.grants ?? []).map(({ subject, policy }) => ({
+          quota: policy.quota,
+          grants: (policy.grants ?? []).map(({ subject, policy, quota }) => ({
             subject,
             policy,
+            quota,
           })),
         },
       });
@@ -147,6 +150,10 @@ export default function Permissions({
                 }
               />
             </Label>
+            <LimitFields
+              value={policy.quota}
+              change={(quota) => change({ ...policy, quota })}
+            />
             <Label className="check-label">
               <input
                 type="checkbox"
@@ -196,6 +203,18 @@ export default function Permissions({
                 >
                   Remove
                 </Button>
+                <LimitFields
+                  value={grant.quota}
+                  account={grant.subject}
+                  change={(quota) =>
+                    change({
+                      ...policy,
+                      grants: grants.map((g, j) =>
+                        i === j ? { ...g, quota } : g,
+                      ),
+                    })
+                  }
+                />
               </div>
             ))}
             <form
@@ -235,11 +254,19 @@ export default function Permissions({
               </Button>
             </form>
             <p className="muted">
-              Changes affect new requests only; existing approved or pending
-              requests retain their status.
+              Limits apply to pending and approved requests in the rolling
+              window. Administrators are exempt.
             </p>
           </section>
-          <Button disabled={!dirty || busy} onClick={() => void save()}>
+          <Button
+            disabled={
+              !dirty ||
+              busy ||
+              !validLimit(policy.quota) ||
+              grants.some((g) => !validLimit(g.quota))
+            }
+            onClick={() => void save()}
+          >
             {busy ? "Saving…" : "Save permissions"}
           </Button>
           {notice && (

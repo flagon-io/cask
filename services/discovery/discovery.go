@@ -243,7 +243,13 @@ func stageRequest(next *state, a actor, media contract.Media, policy string) (co
 	if _, err := rand.Read(raw[:]); err != nil {
 		return contract.Request{}, failure(503, "Could not create request")
 	}
-	now := time.Now().UTC().Format(time.RFC3339Nano)
+	at := time.Now().UTC()
+	for _, q := range memberUsage(next, a, at) {
+		if q.Kind == media.Kind && q.Used >= q.Limit {
+			return contract.Request{}, failure(409, "Your "+q.Kind+" limit is reached. Check Requests for the next available slot.")
+		}
+	}
+	now := at.Format(time.RFC3339Nano)
 	// Keep the canonical title and image, not the full provider synopsis.
 	media.Overview = ""
 	item := contract.Request{ID: hex.EncodeToString(raw[:]), Media: media, RequestedBy: a.subject, Status: "pending", CreatedAt: now, UpdatedAt: now}
@@ -269,7 +275,7 @@ func (s *Service) list(a actor, offset, limit int) contract.RequestList {
 func (s *Service) listFiltered(a actor, offset, limit int, status string) contract.RequestList {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := contract.RequestList{Items: []contract.Request{}, Offset: offset, Limit: limit}
+	out := contract.RequestList{Quotas: memberUsage(&s.state, a, time.Now().UTC()), Items: []contract.Request{}, Offset: offset, Limit: limit}
 	for i := len(s.state.Requests) - 1; i >= 0; i-- {
 		r := s.state.Requests[i]
 		if (!a.admin && r.RequestedBy != a.subject) || (status != "" && r.Status != status) {

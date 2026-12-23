@@ -2963,6 +2963,41 @@
         ],
         "type": "object"
       },
+      "QuotaUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "movie",
+              "series"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "next_slot": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "used": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "days",
+          "limit",
+          "used"
+        ],
+        "type": "object"
+      },
       "ReleaseProfile": {
         "additionalProperties": false,
         "properties": {
@@ -3216,6 +3251,10 @@
             ],
             "type": "string"
           },
+          "quota": {
+            "$ref": "#/components/schemas/RequestQuota",
+            "description": "Override both default limits. Omit to inherit."
+          },
           "subject": {
             "maxLength": 256,
             "minLength": 1,
@@ -3289,6 +3328,16 @@
             "format": "int64",
             "type": "integer"
           },
+          "quotas": {
+            "description": "Only the current member's active limits, before list filters.",
+            "items": {
+              "$ref": "#/components/schemas/QuotaUsage"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "total": {
             "format": "int64",
             "type": "integer"
@@ -3334,12 +3383,48 @@
               "disabled"
             ],
             "type": "string"
+          },
+          "quota": {
+            "$ref": "#/components/schemas/RequestQuota",
+            "description": "Default limits per member. Administrators are exempt."
           }
         },
         "required": [
           "memberDefault",
           "adminAutoApprove",
           "grants"
+        ],
+        "type": "object"
+      },
+      "RequestQuota": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "Rolling window of 24-hour days.",
+            "format": "int64",
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "movies": {
+            "description": "Movie requests per member. Zero is unlimited.",
+            "format": "int64",
+            "maximum": 5000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "series": {
+            "description": "Series requests per member. Zero is unlimited.",
+            "format": "int64",
+            "maximum": 5000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "movies",
+          "series"
         ],
         "type": "object"
       },

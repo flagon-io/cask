@@ -1880,6 +1880,18 @@ export interface components {
             /** Format: int64 */
             revision: number;
         };
+        QuotaUsage: {
+            /** Format: int64 */
+            days: number;
+            /** @enum {string} */
+            kind: "movie" | "series";
+            /** Format: int64 */
+            limit: number;
+            /** Format: date-time */
+            next_slot?: string;
+            /** Format: int64 */
+            used: number;
+        };
         ReleaseProfile: {
             /**
              * @description Require an unambiguous codec label in the release title
@@ -1991,6 +2003,8 @@ export interface components {
         RequestGrant: {
             /** @enum {string} */
             policy: "approval_required" | "auto_approve" | "disabled";
+            /** @description Override both default limits. Omit to inherit. */
+            quota?: components["schemas"]["RequestQuota"];
             subject: string;
         };
         RequestInput: {
@@ -2017,6 +2031,8 @@ export interface components {
             limit: number;
             /** Format: int64 */
             offset: number;
+            /** @description Only the current member's active limits, before list filters. */
+            quotas?: components["schemas"]["QuotaUsage"][] | null;
             /** Format: int64 */
             total: number;
         };
@@ -2031,6 +2047,25 @@ export interface components {
             grants: components["schemas"]["RequestGrant"][] | null;
             /** @enum {string} */
             memberDefault: "approval_required" | "auto_approve" | "disabled";
+            /** @description Default limits per member. Administrators are exempt. */
+            quota?: components["schemas"]["RequestQuota"];
+        };
+        RequestQuota: {
+            /**
+             * Format: int64
+             * @description Rolling window of 24-hour days.
+             */
+            days: number;
+            /**
+             * Format: int64
+             * @description Movie requests per member. Zero is unlimited.
+             */
+            movies: number;
+            /**
+             * Format: int64
+             * @description Series requests per member. Zero is unlimited.
+             */
+            series: number;
         };
         RetryInput: {
             /**

@@ -228,7 +228,7 @@ if(restarting) {
       const own=await request("/api/v1/requests",{method:"POST",token:memberToken,body:{kind:"series",tmdbId:2000}});
       await request("/api/v1/requests/"+own.id,{method:"PATCH",token:memberToken,body:{status:"approved"},expected:403});
       assert.equal((await request("/api/v1/requests/"+own.id,{method:"PATCH",token:memberToken,body:{status:"cancelled"}})).status,"cancelled");
-      const updatePolicy=mode=>request("/api/v1/requests/policy",{method:"PUT",token,body:{memberDefault:"approval_required",adminAutoApprove:false,grants:[{subject:member.subject,policy:mode}]}});
+      const updatePolicy=mode=>request("/api/v1/requests/policy",{method:"PUT",token,body:{memberDefault:"approval_required",adminAutoApprove:false,grants:[{subject:member.subject,policy:mode,quota:{days:7,movies:1,series:1}}]}});
       await updatePolicy("disabled");
       assert.equal((await request("/api/v1/discovery/settings",{token:memberToken})).requestPolicy,"disabled");
       await request("/api/v1/requests",{method:"POST",token:memberToken,body:{kind:"movie",tmdbId:1003},expected:403});
@@ -237,6 +237,11 @@ if(restarting) {
       assert.equal(approved.status,"approved");assert.equal(approved.approvalMode,"automatic");assert.equal(approved.fulfillment.status,"queued");
       await waitFulfillment(memberToken,approved.id,j=>j.status==="delegated");
       const filtered=await request("/api/v1/requests?status=approved",{token:memberToken});
+      assert.equal(filtered.quotas.find(q=>q.kind==="movie").used,1);
+      assert.ok(filtered.quotas.find(q=>q.kind==="movie").next_slot);
+      assert.equal(filtered.quotas.find(q=>q.kind==="series").used,0);
+      assert.equal((await request("/api/v1/requests",{token})).quotas,undefined);
+      await request("/api/v1/requests",{method:"POST",token:memberToken,body:{kind:"movie",tmdbId:1001},expected:409});
       assert.equal(filtered.total,1);assert.equal(filtered.items[0].id,approved.id);
       await waitNotifications(token,v=>v.deliveries.some(d=>d.event_type==="request.approved"&&d.title==="Fixture Automatic Movie"&&d.status==="delivered"));
     }

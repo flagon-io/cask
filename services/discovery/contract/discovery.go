@@ -54,21 +54,36 @@ type Request struct {
 	ApprovalMode string       `json:"approvalMode,omitempty" enum:"manual,automatic"`
 	Fulfillment  *Fulfillment `json:"fulfillment,omitempty"`
 }
+type QuotaUsage struct {
+	Kind     string `json:"kind" enum:"movie,series"`
+	Days     int    `json:"days"`
+	Limit    int    `json:"limit"`
+	Used     int    `json:"used"`
+	NextSlot string `json:"next_slot,omitempty" format:"date-time"`
+}
 type RequestList struct {
-	Items  []Request `json:"items"`
-	Total  int       `json:"total"`
-	Offset int       `json:"offset"`
-	Limit  int       `json:"limit"`
+	Quotas []QuotaUsage `json:"quotas,omitempty" doc:"Only the current member's active limits, before list filters."`
+	Items  []Request    `json:"items"`
+	Total  int          `json:"total"`
+	Offset int          `json:"offset"`
+	Limit  int          `json:"limit"`
 }
 type Decision struct {
 	Status string `json:"status" enum:"approved,declined,cancelled"`
 }
 
+type RequestQuota struct {
+	Days   int `json:"days" minimum:"1" maximum:"365" doc:"Rolling window of 24-hour days."`
+	Movies int `json:"movies" minimum:"0" maximum:"5000" doc:"Movie requests per member. Zero is unlimited."`
+	Series int `json:"series" minimum:"0" maximum:"5000" doc:"Series requests per member. Zero is unlimited."`
+}
 type RequestGrant struct {
-	Subject string `json:"subject" minLength:"1" maxLength:"256"`
-	Policy  string `json:"policy" enum:"approval_required,auto_approve,disabled"`
+	Quota   *RequestQuota `json:"quota,omitempty" doc:"Override both default limits. Omit to inherit."`
+	Subject string        `json:"subject" minLength:"1" maxLength:"256"`
+	Policy  string        `json:"policy" enum:"approval_required,auto_approve,disabled"`
 }
 type RequestPolicy struct {
+	Quota            *RequestQuota  `json:"quota,omitempty" doc:"Default limits per member. Administrators are exempt."`
 	MemberDefault    string         `json:"memberDefault" enum:"approval_required,auto_approve,disabled"`
 	AdminAutoApprove bool           `json:"adminAutoApprove"`
 	Grants           []RequestGrant `json:"grants" maxItems:"100"`
