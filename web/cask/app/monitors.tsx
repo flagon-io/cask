@@ -748,7 +748,7 @@ export function Wanted({
   const [replace, setReplace] = useState("");
   const [remove, setRemove] = useState("");
   const [page, setPage] = useState<string>();
-  const [links,setLinks]=useState<PageLinks>({});
+  const [links, setLinks] = useState<PageLinks>({});
   const [total, setTotal] = useState(0);
   const limit = 50;
   useEffect(() => {
@@ -780,10 +780,11 @@ export function Wanted({
           setTotal(data.total);
           setFollowing(data.following ?? []);
           if (data.following?.some((f) => f.remaining)) wait = 2500;
-          const navigation=pageLinks(response);
+          const navigation = pageLinks(response);
           setLinks(navigation);
           if (!data.items?.length && page) setPage(navigation.prev);
-        } else if(page && response.status===422) setPage(undefined); else setLoadError(error?.detail ?? "Could not load monitors.");
+        } else if (page && response.status === 422) setPage(undefined);
+        else setLoadError(error?.detail ?? "Could not load monitors.");
       } catch {
         if (!signal.aborted) setLoadError("Could not load monitors.");
       } finally {
@@ -799,7 +800,8 @@ export function Wanted({
   function resetPage() {
     setItems(undefined);
     setTotal(0);
-    setPage(undefined);setLinks({});
+    setPage(undefined);
+    setLinks({});
     setReplace("");
     setRemove("");
     setLoadError("");
@@ -998,7 +1000,7 @@ export function Wanted({
         </p>
       )}
       {!items && loadError ? null : !items ? (
-        <Rows label="Loading monitors" posters/>
+        <Rows label="Loading monitors" posters />
       ) : items?.length ? (
         items.map((m, i) => (
           <div key={m.id}>
@@ -1054,12 +1056,18 @@ export function Wanted({
                   <small> · Skipped releases {m.blocked_releases}</small>
                 )}
               </div>
-              <Badge >{stateLabel(m)}</Badge>
+              <Badge>{stateLabel(m)}</Badge>
               <div className="actions">
                 {replace === m.id && m.can_replace ? (
                   <>
-                    <small>Skip this release for this monitor? The original transfer stays in your client.</small>
-                    <Button disabled={busy} onClick={() => void change(m, "replace")}>
+                    <small>
+                      Skip this release for this monitor? The original transfer
+                      stays in your client.
+                    </small>
+                    <Button
+                      disabled={busy}
+                      onClick={() => void change(m, "replace")}
+                    >
                       Search for another
                     </Button>
                     <Button variant="secondary" onClick={() => setReplace("")}>
@@ -1102,10 +1110,12 @@ export function Wanted({
                         disabled={busy}
                         onClick={() => void change(m, a)}
                       >
-                        {a === "replace" ? "Skip release"
-                          : a === "retry" && m.fulfillment.status === "available"
-                          ? "Check again"
-                          : a[0].toUpperCase() + a.slice(1)}
+                        {a === "replace"
+                          ? "Skip release"
+                          : a === "retry" &&
+                              m.fulfillment.status === "available"
+                            ? "Check again"
+                            : a[0].toUpperCase() + a.slice(1)}
                       </Button>
                     ))}
                   </>
@@ -1126,14 +1136,16 @@ export function Wanted({
       )}
       {(links.prev || links.next) && (
         <div className="pagination">
-          <span>
-            {total} matching
-          </span>
+          <span>{total} matching</span>
           <div>
             <Button
               variant="secondary"
               disabled={!links.prev || busy}
-              onClick={() => {setPage(links.prev);setLinks({});window.scrollTo(0,0);}}
+              onClick={() => {
+                setPage(links.prev);
+                setLinks({});
+                window.scrollTo(0, 0);
+              }}
             >
               <ChevronLeft size={15} />
               Previous
@@ -1141,7 +1153,11 @@ export function Wanted({
             <Button
               variant="secondary"
               disabled={!links.next || busy}
-              onClick={() => {setPage(links.next);setLinks({});window.scrollTo(0,0);}}
+              onClick={() => {
+                setPage(links.next);
+                setLinks({});
+                window.scrollTo(0, 0);
+              }}
             >
               Next
               <ChevronRight size={15} />

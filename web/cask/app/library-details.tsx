@@ -66,15 +66,16 @@ export function LibraryDetails({
   source,
   sourceNames,
   resumeTrack,
-  onGenre, onSelect,
+  onGenre,
+  onSelect,
   onClose,
 }: {
   item: Item;
   source?: Source;
   sourceNames?: Map<string, string>;
   resumeTrack?: string;
-  onGenre: (genre:string)=>void;
-  onSelect: (item:Item)=>void;
+  onGenre: (genre: string) => void;
+  onSelect: (item: Item) => void;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -149,100 +150,118 @@ export function LibraryDetails({
           <X size={20} />
         </Button>
       </div>
-      <div className="panel-body"><div className="detail-grid">
-        <div className="poster">
-          <LibraryArt item={item} fallback={media?.posterUrl} detail/>
+      <div className="panel-body">
+        <div className="detail-grid">
+          <div className="poster">
+            <LibraryArt item={item} fallback={media?.posterUrl} detail />
+          </div>
+          <div className="detail-info">
+            <h2 id="library-detail-title">{item.title}</h2>
+            <p className="muted">
+              {[
+                item.year ?? media?.year,
+                media?.runtimeMinutes
+                  ? `${media.runtimeMinutes} min`
+                  : undefined,
+                media?.seasonCount ? `${media.seasonCount} seasons` : undefined,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+            <Badge
+              className={`${onServer || item.fileState === "has_files" ? "good" : item.fileState === "no_files" ? "warn" : ""}`}
+            >
+              {availability}
+            </Badge>
+            {item.players && item.players.length > 1 && (
+              <small className="player-heading">Choose a player</small>
+            )}
+            <DirectPlay
+              resumeTrack={resumeTrack}
+              title={item.title}
+              lookup={
+                item.sourceId === "cask:library"
+                  ? item.id.slice("cask:library:".length)
+                  : item.tmdbId
+                    ? `${item.kind}-${item.tmdbId}`
+                    : undefined
+              }
+            />
+            <Players links={item.players} />
+            {loading ? (
+              <Lines label="Loading title details" />
+            ) : media?.overview ? (
+              <p>{media.overview}</p>
+            ) : null}
+            {item.genres?.length ? (
+              <div className="library-genres">
+                {item.genres.map((g) => (
+                  <Button
+                    key={g}
+                    variant="secondary"
+                    onClick={() => onGenre(g)}
+                  >
+                    {g}
+                  </Button>
+                ))}
+              </div>
+            ) : media?.genres?.length ? (
+              <p className="muted">{media.genres.join(" · ")}</p>
+            ) : null}
+            <details
+              className="library-source"
+              open={!!item.other_sources?.length}
+            >
+              <summary>Library details</summary>
+              <dl className="library-facts">
+                <dt>Library source</dt>
+                <dd>{source?.name ?? item.sourceId}</dd>
+                {!!item.other_sources?.length && (
+                  <>
+                    <dt>Also listed by</dt>
+                    <dd>
+                      {item.other_sources
+                        .map((id) => sourceNames?.get(id) ?? id)
+                        .join(", ")}
+                    </dd>
+                  </>
+                )}
+                {item.kind === "series" && item.fileCount !== undefined && (
+                  <>
+                    <dt>
+                      {source?.kind === "local"
+                        ? "Video files"
+                        : "Episodes reported"}
+                    </dt>
+                    <dd>{item.fileCount}</dd>
+                  </>
+                )}
+                {item.tmdbId && (
+                  <>
+                    <dt>TMDB</dt>
+                    <dd>
+                      <a
+                        href={`https://www.themoviedb.org/${item.kind === "movie" ? "movie" : "tv"}/${item.tmdbId}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {item.tmdbId}
+                      </a>
+                    </dd>
+                  </>
+                )}
+                {item.tvdbId && (
+                  <>
+                    <dt>TVDB</dt>
+                    <dd>{item.tvdbId}</dd>
+                  </>
+                )}
+              </dl>
+            </details>
+          </div>
         </div>
-        <div className="detail-info">
-          <h2 id="library-detail-title">{item.title}</h2>
-          <p className="muted">
-            {[
-              item.year ?? media?.year,
-              media?.runtimeMinutes ? `${media.runtimeMinutes} min` : undefined,
-              media?.seasonCount ? `${media.seasonCount} seasons` : undefined,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-          <Badge
-            className={`${onServer || item.fileState === "has_files" ? "good" : item.fileState === "no_files" ? "warn" : ""}`}
-          >
-            {availability}
-          </Badge>
-          {item.players && item.players.length > 1 && (
-            <small className="player-heading">Choose a player</small>
-          )}
-          <DirectPlay
-            resumeTrack={resumeTrack}
-            title={item.title}
-            lookup={
-              item.sourceId === "cask:library"
-                ? item.id.slice("cask:library:".length)
-                : item.tmdbId
-                  ? `${item.kind}-${item.tmdbId}`
-                  : undefined
-            }
-          />
-          <Players links={item.players} />
-          {loading ? (
-            <Lines label="Loading title details"/>
-          ) : media?.overview ? (
-            <p>{media.overview}</p>
-          ) : null}
-          {item.genres?.length ? (
-            <div className="library-genres">{item.genres.map(g=><Button key={g} variant="secondary" onClick={()=>onGenre(g)}>{g}</Button>)}</div>
-          ) : media?.genres?.length ? (
-            <p className="muted">{media.genres.join(" · ")}</p>
-          ) : null}
-          <details className="library-source" open={!!item.other_sources?.length}>
-            <summary>Library details</summary>
-            <dl className="library-facts">
-              <dt>Library source</dt>
-              <dd>{source?.name ?? item.sourceId}</dd>
-              {!!item.other_sources?.length && (
-                <>
-                  <dt>Also listed by</dt>
-                  <dd>
-                    {item.other_sources.map((id) => sourceNames?.get(id) ?? id).join(", ")}
-                  </dd>
-                </>
-              )}
-              {item.kind === "series" && item.fileCount !== undefined && (
-                <>
-                  <dt>
-                    {source?.kind === "local"
-                      ? "Video files"
-                      : "Episodes reported"}
-                  </dt>
-                  <dd>{item.fileCount}</dd>
-                </>
-              )}
-              {item.tmdbId && (
-                <>
-                  <dt>TMDB</dt>
-                  <dd>
-                    <a
-                      href={`https://www.themoviedb.org/${item.kind === "movie" ? "movie" : "tv"}/${item.tmdbId}`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {item.tmdbId}
-                    </a>
-                  </dd>
-                </>
-              )}
-              {item.tvdbId && (
-                <>
-                  <dt>TVDB</dt>
-                  <dd>{item.tvdbId}</dd>
-                </>
-              )}
-            </dl>
-          </details>
-        </div>
+        <RelatedLibrary item={item} open={onSelect} browse={onGenre} />
       </div>
-      <RelatedLibrary item={item} open={onSelect} browse={onGenre}/>
-    </div>
     </Panel>
   );
 }

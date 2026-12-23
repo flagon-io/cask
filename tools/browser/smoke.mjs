@@ -45,6 +45,7 @@ try {
     await page.setViewportSize({width,height:844});
     await page.getByRole("button",{name:"Fixture Library Series",exact:true}).waitFor();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"Library fits viewport");
+    assert.ok(await page.locator(".library-filters button>span").evaluateAll(labels=>labels.length===3 && labels.every(label=>label.scrollWidth<=label.clientWidth+1)),"Default filters show full labels");
     if(process.env.CASK_BROWSER_SCREENSHOT)await page.screenshot({animations:"disabled",path:process.env.CASK_BROWSER_SCREENSHOT+"-grid-"+width+".png"});
   }
   // Use real server links with a reduced limit for a small fixture library.

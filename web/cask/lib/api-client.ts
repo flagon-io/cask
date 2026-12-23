@@ -56,12 +56,19 @@ export async function authenticatedApiClient(page?: string) {
     onRequest({ request }) {
       if (!page) return;
       const url = new URL(page, window.location.origin);
-      if (request.method !== "GET" || url.origin !== window.location.origin ||
-          url.pathname !== new URL(request.url).pathname || url.username || url.password)
+      if (
+        request.method !== "GET" ||
+        url.origin !== window.location.origin ||
+        url.pathname !== new URL(request.url).pathname ||
+        url.username ||
+        url.password
+      )
         throw new Error("Invalid pagination link");
       return new Request(url, {
-        headers: request.headers, signal: request.signal,
-        cache: "no-store", redirect: "error",
+        headers: request.headers,
+        signal: request.signal,
+        cache: "no-store",
+        redirect: "error",
       });
     },
     onResponse({ response }) {
@@ -76,7 +83,9 @@ export type PageLinks = { next?: string; prev?: string };
 // Only consume the RFC 8288 relations emitted by Cask. Leave cursors opaque.
 export function pageLinks(response: Response): PageLinks {
   const links: PageLinks = {};
-  for (const match of (response.headers.get("Link") ?? "").matchAll(/<([^>]+)>;\s*rel="(prev|next)"/g)) {
+  for (const match of (response.headers.get("Link") ?? "").matchAll(
+    /<([^>]+)>;\s*rel="(prev|next)"/g,
+  )) {
     links[match[2] as keyof PageLinks] = match[1];
   }
   return links;
