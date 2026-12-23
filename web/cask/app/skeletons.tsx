@@ -124,6 +124,18 @@ export function Covers({ home }: { home: boolean }) {
     </div>
   );
 }
+export function ServiceSkeleton() {
+  return (
+    <div className="stream-rail" aria-hidden>
+      {Array.from({ length: 16 }, (_, i) => (
+        <div className="stream-tile" key={i}>
+          <Skeleton className="stream-logo" />
+          <Skeleton style={{ width: "68%", height: 11 }} />
+        </div>
+      ))}
+    </div>
+  );
+}
 export function ExploreSkeleton() {
   return (
     <div className="explore">
@@ -141,6 +153,9 @@ export function ExploreSkeleton() {
         <Block width={122} height={34} />
         <Block width={84} height={34} />
         <Block width={108} height={34} />
+      </div>
+      <div className="streaming">
+        <ServiceSkeleton />
       </div>
       <Covers home />
     </div>

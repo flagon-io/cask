@@ -1,13 +1,10 @@
 "use client";
 import { pageLinks, type PageLinks } from "@/lib/api-client";
-import {
-  SelectField,
-  SelectItem,
-} from "@/components/ui/select";
+import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Streaming } from "./streaming";
 import { Covers } from "./skeletons";
 
 import { useEffect, useState, useRef, type CSSProperties } from "react";
@@ -22,7 +19,6 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
-  Globe,
   SlidersHorizontal,
   Info,
   Clock3,
@@ -318,8 +314,14 @@ export function Explore({
   const [query, setQuery] = useState("");
   const [page, setPage] = useState<string>();
   const [links, setLinks] = useState<PageLinks>({});
-  const [region, setRegion] = useState("US");
-  const [regionDraft, setRegionDraft] = useState("US");
+  const [region, setRegion] = useState(() => {
+    try {
+      const saved = localStorage.getItem("cask.streaming.region");
+      if (saved && /^[A-Z]{2}$/.test(saved)) return saved;
+    } catch {}
+    return "US";
+  });
+  const [providerRetry, retry] = useState(0);
   const [provider, setProvider] = useState(0);
   const [loadingProviders, setLoadingProviders] = useState(true);
   const [providers, setProviders] = useState<WatchProvider[]>([]);
@@ -339,9 +341,10 @@ export function Explore({
   const root = useRef<HTMLDivElement>(null);
   const searching = !!query;
   const type = searching ? scope : kind;
-  const count = [year, rating, genre, provider].filter(Boolean).length;
+  const count = [year, rating, genre].filter(Boolean).length;
   const home =
     !searching &&
+    !provider &&
     !count &&
     release === "released" &&
     !expanded &&
@@ -384,7 +387,9 @@ export function Explore({
         e.ctrlKey ||
         e.metaKey ||
         e.altKey ||
-        document.querySelector("dialog[open]") ||
+        document.querySelector(
+          'dialog[open], [role="dialog"][data-state="open"]',
+        ) ||
         (e.target instanceof HTMLElement &&
           e.target.matches("input,textarea,select,[contenteditable]"))
       )
@@ -418,8 +423,11 @@ export function Explore({
           },
         );
         if (controller.signal.aborted) return;
-        if (data) setProviders(data.items ?? []);
-        else
+        if (data) {
+          const items = data.items ?? [];
+          setProviders(items);
+          setProvider((id) => (items.some((p) => p.id === id) ? id : 0));
+        } else
           setProviderError(
             error?.detail ?? "Could not load streaming providers.",
           );
@@ -431,7 +439,7 @@ export function Explore({
       }
     })();
     return () => controller.abort();
-  }, [kind, region]);
+  }, [kind, region, providerRetry]);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -592,7 +600,6 @@ export function Explore({
                 if (searching) setScope(k);
                 else if (k !== "all") setKind(k);
                 setGenre(0);
-                setProvider(0);
                 setPage(undefined);
                 expand(false);
               }}
@@ -649,7 +656,7 @@ export function Explore({
           sort !== "popular" ||
           scope !== "all") ? (
           <Button className="reset" onClick={reset}>
-            {expanded && !count && sort === "popular"
+            {expanded && !provider && !count && sort === "popular"
               ? "Back to Discover"
               : "Reset"}
           </Button>
@@ -688,7 +695,9 @@ export function Explore({
                 { length: new Date().getUTCFullYear() - 1869 },
                 (_, i) => new Date().getUTCFullYear() + 5 - i,
               ).map((y) => (
-                <SelectItem key={y} value={y}>{y}</SelectItem>
+                <SelectItem key={y} value={y}>
+                  {y}
+                </SelectItem>
               ))}
             </SelectField>
           </Label>
@@ -709,23 +718,27 @@ export function Explore({
               ))}
             </SelectField>
           </Label>
-          {!searching && (
-            <Label>
-              Streaming service
-              <SelectField
-                value={provider}
-                onValueChange={(next) => chooseProvider(+next)}
-              >
-                <SelectItem value={0}>Any service</SelectItem>
-                {providers.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectField>
-            </Label>
-          )}
         </div>
+      )}
+      {!searching && (
+        <Streaming
+          services={providers}
+          selected={provider}
+          onSelect={chooseProvider}
+          loading={loadingProviders}
+          error={providerError}
+          retry={() => retry((n) => n + 1)}
+          region={region}
+          onRegion={(code) => {
+            if (code !== region) {
+              chooseProvider(0);
+              setRegion(code);
+              try {
+                localStorage.setItem("cask.streaming.region", code);
+              } catch {}
+            }
+          }}
+        />
       )}
       {notice && (
         <p role="status" className="notice">
@@ -807,113 +820,6 @@ export function Explore({
           )}
         </>
       )}
-      {!searching && (
-        <section className="discover-streaming" aria-label="Streaming catalogs">
-          <div className="streaming-header">
-            <h2>Streaming services</h2>
-            <details className="region-details">
-              <summary>
-                <Globe size={15} aria-hidden="true" />
-                {region}
-              </summary>
-              <form
-                className="region-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setProvider(0);
-                  setPage(undefined);
-                  setRegion(regionDraft.toUpperCase());
-                  e.currentTarget.closest("details")?.removeAttribute("open");
-                }}
-              >
-                <Label>
-                  Region{" "}
-                  <Input
-                    aria-label="Streaming region"
-                    value={regionDraft}
-                    maxLength={2}
-                    pattern="[A-Za-z]{2}"
-                    required
-                    onChange={(e) =>
-                      setRegionDraft(e.target.value.toUpperCase())
-                    }
-                  />
-                </Label>
-                <Button variant="secondary">Apply region</Button>
-              </form>
-            </details>
-          </div>
-          <div className="provider-strip">
-            <Button
-              className="provider-option"
-              aria-pressed={provider === 0}
-              onClick={() => chooseProvider(0)}
-            >
-              All services
-            </Button>
-            {loadingProviders &&
-              Array.from({ length: 8 }, (_, i) => (
-                <Skeleton
-                  key={i}
-                  aria-hidden
-                  style={{ height: 36, flex: "0 0 110px" }}
-                />
-              ))}
-            {providers.slice(0, 10).map((p) => (
-              <Button
-                className="provider-option"
-                key={p.id}
-                aria-pressed={provider === p.id}
-                onClick={() => chooseProvider(p.id)}
-              >
-                {p.logo_url && (
-                  <img
-                    src={p.logo_url}
-                    alt=""
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                  />
-                )}
-                {p.name}
-              </Button>
-            ))}
-            {providers.length > 10 && (
-              <SelectField
-                className="more-providers"
-                aria-label="More streaming services"
-                value={
-                  providers.slice(10).some((p) => p.id === provider)
-                    ? provider
-                    : 0
-                }
-                onValueChange={(next) => chooseProvider(Number(next))}
-              >
-                <SelectItem value={0}>More services</SelectItem>
-                {providers.slice(10).map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectField>
-            )}
-          </div>
-          <small className="streaming-credit">
-            Availability in {region} ·{" "}
-            <a
-              href="https://www.justwatch.com"
-              target="_blank"
-              rel="noreferrer"
-            >
-              JustWatch
-            </a>
-          </small>
-          {providerError && (
-            <p className="notice error" role="status">
-              {providerError}
-            </p>
-          )}
-        </section>
-      )}
       {home &&
         sections.map(({ order, titles }) =>
           titles.length ? (
@@ -926,6 +832,14 @@ export function Explore({
             />
           ) : null,
         )}
+      {!searching && (
+        <small className="streaming-credit">
+          Streaming availability in {region} by{" "}
+          <a href="https://www.justwatch.com" target="_blank" rel="noreferrer">
+            JustWatch
+          </a>
+        </small>
+      )}
     </div>
   );
 }
