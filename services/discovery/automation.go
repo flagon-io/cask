@@ -45,6 +45,17 @@ func (s *Service) movieSettings(ctx context.Context) contract.MovieAutomationSet
 	return out
 }
 
+func compatibleEndpoints(endpoints acquisition.MovieEndpoints, rule *acquisition.MovieRule) bool {
+	for _, src := range endpoints.Sources {
+		if src.Binding == rule.SourceBinding {
+			return slices.ContainsFunc(endpoints.Clients, func(c acquisition.MovieEndpoint) bool {
+				return c.Binding == rule.ClientBinding && c.Protocol == src.Protocol
+			})
+		}
+	}
+	return false
+}
+
 func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomationWrite) (contract.MovieAutomation, error) {
 	var empty contract.MovieAutomation
 	if in.Enabled != (in.Rule != nil) || in.Enabled && !validRule(in.Rule) {
@@ -55,8 +66,7 @@ func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomation
 		if !settings.EndpointsAvailable {
 			return empty, failure(503, "Could not check acquisition settings")
 		}
-		if !slices.ContainsFunc(settings.Endpoints.Sources, func(e acquisition.MovieEndpoint) bool { return e.Binding == in.Rule.SourceBinding }) ||
-			!slices.ContainsFunc(settings.Endpoints.Clients, func(e acquisition.MovieEndpoint) bool { return e.Binding == in.Rule.ClientBinding }) {
+		if !compatibleEndpoints(settings.Endpoints, in.Rule) {
 			return empty, failure(409, "Source or client changed. Refresh before saving.")
 		}
 		if in.Rule.CopyToLibrary && !settings.CanImport {
@@ -194,7 +204,7 @@ func searchSummary(p contract.MoviePreview) string {
 		total += v.Count
 	}
 	top := p.Skipped[0]
-	label := map[string]string{"protocol": "missing magnet", "identity": "different TMDB ID", "missing_id": "missing TMDB ID", "size": "file size", "seeders": "seeder count", "title": "title or episode mismatch", "format": "unsupported release type", "resolution": "resolution", "score": "below minimum score", "codec": "video codec", "settings": "source settings"}[top.Reason]
+	label := map[string]string{"protocol": "unsupported download", "identity": "different TMDB ID", "missing_id": "missing TMDB ID", "size": "file size", "seeders": "seeder count", "title": "title or episode mismatch", "format": "unsupported release type", "resolution": "resolution", "score": "below minimum score", "codec": "video codec", "settings": "source settings"}[top.Reason]
 	if label == "" {
 		return "No matching release"
 	}

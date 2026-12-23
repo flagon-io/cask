@@ -798,7 +798,7 @@ export interface components {
              * @example https://example.com/api/v1/schemas/AcquisitionConnectionConfig.json
              */
             readonly $schema?: string;
-            /** @description Allow this opt-in client to receive new magnet downloads. Queue observation alone does not grant write access. */
+            /** @description Allow this opt-in client to receive new downloads. Queue observation alone does not grant write access. */
             allow_submissions?: boolean;
             /** @description Explicitly remove a saved credential */
             clear_secret?: boolean;
@@ -1415,6 +1415,7 @@ export interface components {
         MovieCandidate: {
             breakdown?: components["schemas"]["ScoreContribution"][] | null;
             id: string;
+            protocol?: string;
             /** @enum {string} */
             quality?: "720p" | "1080p" | "2160p";
             /**
@@ -1432,12 +1433,14 @@ export interface components {
         MovieClient: {
             id: string;
             name: string;
+            protocol?: string;
             /** Format: int64 */
             revision: number;
         };
         MovieEndpoint: {
             binding: string;
             name: string;
+            protocol?: string;
         };
         MovieEndpoints: {
             clients: components["schemas"]["MovieEndpoint"][];

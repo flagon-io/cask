@@ -75,12 +75,8 @@ func timeLeft(v string) *int64 {
 	return eta(&total)
 }
 func (s *sabAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, bool, error) {
-	u := endpoint(c)
-	if !strings.HasSuffix(strings.TrimRight(u.Path, "/"), "/api") {
-		u = u.JoinPath("api")
-	}
-	u.RawQuery = url.Values{"mode": {"queue"}, "output": {"json"}, "apikey": {c.Secret}, "start": {"0"}, "limit": {strconv.Itoa(maxTransfers + 1)}}.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	target := sabURL(c, "queue", url.Values{"start": {"0"}, "limit": {strconv.Itoa(maxTransfers + 1)}})
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return nil, false, errUpstream
 	}

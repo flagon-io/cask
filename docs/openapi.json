@@ -238,7 +238,7 @@
             "type": "string"
           },
           "allow_submissions": {
-            "description": "Allow this opt-in client to receive new magnet downloads. Queue observation alone does not grant write access.",
+            "description": "Allow this opt-in client to receive new downloads. Queue observation alone does not grant write access.",
             "type": "boolean"
           },
           "clear_secret": {
@@ -1969,6 +1969,9 @@
           "id": {
             "type": "string"
           },
+          "protocol": {
+            "type": "string"
+          },
           "quality": {
             "enum": [
               "720p",
@@ -2015,6 +2018,9 @@
           "name": {
             "type": "string"
           },
+          "protocol": {
+            "type": "string"
+          },
           "revision": {
             "format": "int64",
             "type": "integer"
@@ -2034,6 +2040,9 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "protocol": {
             "type": "string"
           }
         },

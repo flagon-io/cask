@@ -177,7 +177,14 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 	default:
 		return fail("Expected one complete MKV, MP4, M4V or WebM video. Review the download manually.")
 	}
+	downloads := s.roots.downloads
 	relative, valid := relativeDownload(s.roots.remote, file)
+	if file.Usenet {
+		downloads, relative, file.Size, valid = s.usenetVideo(file)
+		if !valid {
+			return fail("Check the SABnzbd completed folder. Expected one video inside the configured mount.")
+		}
+	}
 	if !valid {
 		return fail("The download is outside the configured download root. Check the path mapping.")
 	}
@@ -197,7 +204,7 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 	if saved, err := s.saveImport(r.ID, &j, "importing", message); err != nil || !saved {
 		return saved, err
 	}
-	switch err := processing.Import(ctx, s.roots.downloads, s.roots.library, m); err {
+	switch err := processing.Import(ctx, downloads, s.roots.library, m); err {
 	case nil:
 		if m.Shared && !m.Transcode {
 			return s.saveImport(r.ID, &j, "imported", "Hardlinked to the library. Both names share the same file.")

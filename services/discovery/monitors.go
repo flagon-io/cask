@@ -111,7 +111,7 @@ func (s *Service) checkMonitorRule(ctx context.Context, rule acquisition.MovieRu
 	if !settings.EndpointsAvailable {
 		return failure(503, "Could not verify transfer settings")
 	}
-	if !slices.ContainsFunc(settings.Endpoints.Sources, func(v acquisition.MovieEndpoint) bool { return v.Binding == rule.SourceBinding }) || !slices.ContainsFunc(settings.Endpoints.Clients, func(v acquisition.MovieEndpoint) bool { return v.Binding == rule.ClientBinding }) {
+	if !compatibleEndpoints(settings.Endpoints, &rule) {
 		return failure(409, "Source or client changed. Refresh your settings.")
 	}
 	if rule.CopyToLibrary && !settings.CanImport {

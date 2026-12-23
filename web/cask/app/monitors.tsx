@@ -116,6 +116,9 @@ export function MonitorDialog({
       });
     return () => controller.abort();
   }, [season, series, media.tmdbId, existing]);
+  const [sourceID,setSourceID]=useState(existing?.rule?.source_binding);
+  const currentSource=settings?.endpoints.sources.find(x=>x.binding===(sourceID??settings?.endpoints.sources[0]?.binding));
+  const compatible=settings?.endpoints.clients.filter(c=>c.protocol===currentSource?.protocol)??[];
   const ready =
     settings?.endpoints_available &&
     settings.endpoints.sources.length &&
@@ -287,8 +290,7 @@ export function MonitorDialog({
           ) : !ready ? (
             <div className="notice">
               <p>
-                Connect a Torznab source and enable downloads in Deluge or qBittorrent to search and
-                download automatically.
+                Connect Torznab and a torrent client, or Newznab and SABnzbd. Allow new downloads in the client settings.
               </p>
               <button type="button" className="secondary" onClick={onSources}>
                 Set up sources & clients
@@ -303,7 +305,7 @@ export function MonitorDialog({
                     name="source"
                     defaultValue={existing?.rule?.source_binding}
                     required
-                    onChange={() => resetPreview((v) => v + 1)}
+                    onChange={e=>{setSourceID(e.target.value);resetPreview(v=>v+1)}}
                   >
                     {existing?.rule &&
                       !settings.endpoints.sources.some(
@@ -319,16 +321,17 @@ export function MonitorDialog({
                 <label>
                   Download client
                   <select
-                    name="client"
+                    name="client" key={currentSource?.binding}
                     defaultValue={existing?.rule?.client_binding}
                     required
                     onChange={() => resetPreview((v) => v + 1)}
                   >
                     {existing?.rule &&
-                      !settings.endpoints.clients.some(
+                      !compatible.some(
                         (x) => x.binding === existing.rule?.client_binding,
                       ) && <option value="">Select a client</option>}
-                    {settings.endpoints.clients.map((x) => (
+                    {compatible.length===0&&!existing?.rule&&<option value="">No compatible client</option>}
+                    {compatible.map((x) => (
                       <option key={x.binding} value={x.binding}>
                         {x.name}
                       </option>
@@ -337,6 +340,7 @@ export function MonitorDialog({
                 </label>
               </div>
               <QualityFields
+                usenet={currentSource?.protocol==="usenet"}
                 value={limits}
                 change={setLimits}
                 series={series}

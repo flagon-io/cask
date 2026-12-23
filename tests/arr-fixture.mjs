@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 
 const movieHash="0123456789abcdef0123456789abcdef01234567";
 const episodeHash="b".repeat(40);
+let nzbQueued=false;
 const autoHash="a".repeat(40);
 const queuedHashes=new Map();
 const routes = {
@@ -60,9 +61,16 @@ createServer(async (req,res) => {
     }catch{res.writeHead(400);return res.end();}
   }
   const url = new URL(req.url, "http://fixture");
+  if(url.pathname==="/newznab/download"){
+    if(url.searchParams.get("token")!=="fixture-fetch"){res.writeHead(403);return res.end();}
+    return res.end("<nzb><file><segments><segment bytes='7' number='1'>fixture@example.test</segment></segments></file></nzb>");
+  }
   if (["/torznab/api","/newznab/api"].includes(url.pathname)) {
     if(req.method!=="GET"||url.searchParams.get("apikey")!=="fixture-indexer-key"){res.writeHead(403);return res.end();}
     res.setHeader("Content-Type","application/xml");
+    if(url.pathname==="/newznab/api"&&url.searchParams.get("q")==="Fixture Already Available 2024"){
+      return res.end('<rss><channel><item><title>Fixture.Already.Available.2024.1080p.WEB</title><enclosure url="/newznab/download?token=fixture-fetch"/><size>1600000000</size><attr name="tmdbid" value="1002"/></item></channel></rss>');
+    }
     return res.end(feed(url));
   }
   if(url.pathname.startsWith("/qbittorrent/api/v2/torrents/")){
@@ -116,6 +124,20 @@ createServer(async (req,res) => {
     }
     if(result===undefined){res.writeHead(403);return res.end();}
     res.setHeader("Content-Type","application/json");return res.end(JSON.stringify({id:rpc.id,result,error:null}));
+  }
+  if(url.pathname==="/sabnzbd/api"&&url.searchParams.get("apikey")==="fixture-sab-key"){
+    const mode=url.searchParams.get("mode");
+    res.setHeader("Content-Type","application/json");
+    if(mode==="addfile"&&req.method==="POST"&&!nzbQueued){
+      let body="";for await(const chunk of req){body+=chunk;if(body.length>8192){res.writeHead(413);return res.end();}}
+      if(!body.includes("fixture@example.test")||body.includes("fixture-fetch")||body.includes("fixture-indexer-key")||url.searchParams.get("nzbname")!=="Fixture.Already.Available.2024.1080p.WEB"){res.writeHead(400);return res.end();}
+      nzbQueued=true;
+      return res.end(JSON.stringify({status:true,nzo_ids:["SABnzbd_nzo_test"]}));
+    }
+    if(mode==="history"||mode==="queue"&&(url.searchParams.has("search")||url.searchParams.has("nzo_ids"))){
+      const slots=nzbQueued&&mode==="history"?[{nzo_id:"SABnzbd_nzo_test",status:"Completed",storage:"/data/usenet/complete/job"}]:[];
+      return res.end(JSON.stringify({[mode]:{slots}}));
+    }
   }
   if(url.pathname==="/sabnzbd/api"){
     if(req.method!=="GET"||url.searchParams.get("mode")!=="queue"||url.searchParams.get("apikey")!=="fixture-sab-key"){res.writeHead(403);return res.end();}

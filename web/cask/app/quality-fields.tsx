@@ -71,10 +71,12 @@ export function QualityFields({
   value: v,
   change,
   series = false,
+  usenet = false,
 }: {
   value: Limits;
   change: (v: Limits) => void;
   series?: boolean;
+  usenet?: boolean;
 }) {
   const [profiles, setProfiles] = useState<Profiles>();
   const [selected, select] = useState("");
@@ -380,7 +382,7 @@ export function QualityFields({
             ["min_mib", "Min MiB", 524288],
             ["max_gib", "Max GiB", 512],
           ] as const
-        ).map(([key, label, max]) => (
+        ).filter(([key])=>!usenet||key!=="min_seeders").map(([key, label, max]) => (
           <label key={key}>
             {label}
             <input

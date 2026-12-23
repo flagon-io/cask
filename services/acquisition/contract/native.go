@@ -31,6 +31,7 @@ type ScoreContribution struct {
 }
 
 type MovieCandidate struct {
+	Protocol  string              `json:"protocol,omitempty"`
 	Score     int                 `json:"score,omitempty" doc:"Sum of the matched format weights"`
 	Breakdown []ScoreContribution `json:"breakdown,omitempty"`
 	Quality   string              `json:"quality,omitempty" enum:"720p,1080p,2160p"`
@@ -41,6 +42,7 @@ type MovieCandidate struct {
 	Seeders   int                 `json:"seeders"`
 }
 type MovieClient struct {
+	Protocol string `json:"protocol,omitempty"`
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Revision int    `json:"revision"`
@@ -76,6 +78,7 @@ type TransferLookup struct {
 	Hash           string `json:"hash"`
 }
 type TransferFile struct {
+	Usenet bool `json:"usenet,omitempty"`
 	DownloadMapping
 	Status    string `json:"status"`
 	Directory string `json:"directory,omitempty"`

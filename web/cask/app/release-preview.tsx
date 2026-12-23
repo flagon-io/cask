@@ -9,7 +9,7 @@ type Schema = components["schemas"];
 type Preview = Schema["MoviePreview"];
 const reasons: Record<Schema["ReleaseRejection"]["reason"], string> = {
   score: "Below minimum score",
-  protocol: "No supported magnet link",
+  protocol: "No supported download link",
   identity: "TMDB ID conflicts with the title",
   missing_id: "TMDB ID missing",
   size: "Unknown size or outside limits",
@@ -61,14 +61,13 @@ export function ReleasePreview({
             </small>
           )}
           <small>
-            {(best.size_bytes / 2 ** 30).toFixed(2)} GiB · {best.seeders}{" "}
-            seeders · {preview.count} eligible
+            {(best.size_bytes / 2 ** 30).toFixed(2)} GiB · {best.protocol==="usenet"?"Usenet":`${best.seeders} seeders`} · {preview.count} eligible
           </small>
         </div>
       ) : (
         <p>
           {total
-            ? "No matching magnet."
+            ? "No matching release."
             : "This source returned no releases for the search."}
         </p>
       )}
@@ -81,7 +80,7 @@ export function ReleasePreview({
               <Points item={r} />
               <small>
                 {r.quality} · {(r.size_bytes / 2 ** 30).toFixed(2)} GiB ·{" "}
-                {r.seeders} seeders
+                {r.protocol==="usenet"?"Usenet":`${r.seeders} seeders`}
               </small>
             </div>
           ))}
