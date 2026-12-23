@@ -1,4 +1,5 @@
 "use client";
+import { RequestUsage } from "./request-limits";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -246,6 +247,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
     <div className="heading-row"><div><h1>Requests</h1><p className="muted">{admin?"Review and track media requests.":"Track your media requests."}</p></div><Button variant="secondary" disabled={loading} onClick={()=>setRevision(v=>v+1)}>Refresh</Button></div>
     {monitor&&<MonitorDialog media={monitor} onSaved={onWanted} onSources={onSources} onClose={()=>setMonitor(undefined)}/>}
     {picker&&<ReleasePicker item={picker} close={refresh=>{setPicker(undefined);if(refresh)setRevision(v=>v+1);}}/>}
+    {!!list?.quotas?.length && <RequestUsage quotas={list.quotas}/>}
     <details className="account-id"><summary>Your account ID</summary><code>{subject}</code></details>
     {error && <p role="alert" className="notice error">{error}</p>}
     {loading && !list && <Rows label="Loading requests" posters/>}

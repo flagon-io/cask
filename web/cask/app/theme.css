@@ -250,3 +250,14 @@
   margin-bottom: 12px;
   overflow-wrap: anywhere;
 }
+
+.quota-fields { grid-column: 1 / -1; min-width: 0; }
+.quota-fields label { margin: 4px 0; }
+.quota-inputs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin: 10px 0; }
+.quota-inputs label { min-width: 0; font-size: 12px; }
+.quota-inputs input { width: 100%; min-width: 0; }
+.quota-usage { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,235px),1fr)); gap: 12px; margin-bottom: 16px; }
+.quota-usage .surface { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 15px 16px; font-size: 13px; }
+.quota-usage [data-slot=progress],.quota-usage small { grid-column: 1 / -1; }
+.quota-usage [data-slot=progress] { height: 4px; }
+.quota-usage [data-slot=progress-indicator] { background: var(--accent); }

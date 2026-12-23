@@ -203,6 +203,8 @@ Approval is a decision, not proof of fulfillment. With no enabled automation rou
 
 Open **Permissions** as an administrator. New members require approval by default. Set the member default to **Approval required**, **Automatic approval**, or **Requests disabled**. Administrators may enable automatic approval for their own requests independently.
 
+In **Settings → Permissions**, enable **Set limits per member** to cap movies and series over a rolling window of 1–365 days. Zero is unlimited. An account override inherits both limits unless you enable **Customize request limits**. Administrators are exempt. Pending and approved titles count from the time of the original request. Cancellation or decline frees a slot. Collections skip existing titles and require enough room for all remaining movies. Members can check usage and the next available slot in **Requests**.
+
 Use exact Better Auth account IDs to add member-specific overrides, either from the member's Requests page or directly from the administrator review queue. Overrides do not grant administrator or catalog access. Changes are enforced by Go on every request and affect new submissions, not existing request decisions. Review the queue by status; automatic approvals are explicitly labeled.
 
 ## Delegate approved requests

@@ -17,12 +17,12 @@ func defaultPolicy() contract.RequestPolicy {
 }
 func validRequestPolicy(p contract.RequestPolicy) bool {
 	valid := func(v string) bool { return v == approvalRequired || v == autoApprove || v == requestsDisabled }
-	if !valid(p.MemberDefault) || len(p.Grants) > 100 {
+	if !validQuota(p.Quota) || !valid(p.MemberDefault) || len(p.Grants) > 100 {
 		return false
 	}
 	seen := map[string]bool{}
 	for _, g := range p.Grants {
-		if g.Subject == "" || g.Subject == "*" || len(g.Subject) > 256 || strings.ContainsAny(g.Subject, " \t\r\n\x00") || seen[g.Subject] || !valid(g.Policy) {
+		if !validQuota(g.Quota) || g.Subject == "" || g.Subject == "*" || len(g.Subject) > 256 || strings.ContainsAny(g.Subject, " \t\r\n\x00") || seen[g.Subject] || !valid(g.Policy) {
 			return false
 		}
 		seen[g.Subject] = true
@@ -49,9 +49,7 @@ func (s *Service) policy(a actor) string { s.mu.Lock(); defer s.mu.Unlock(); ret
 func (s *Service) requestPolicy() contract.RequestPolicy {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := s.state.Policy
-	out.Grants = append([]contract.RequestGrant{}, out.Grants...)
-	return out
+	return clonePolicy(s.state.Policy)
 }
 func (s *Service) setRequestPolicy(p contract.RequestPolicy) (contract.RequestPolicy, error) {
 	if !validRequestPolicy(p) {
@@ -59,11 +57,11 @@ func (s *Service) setRequestPolicy(p contract.RequestPolicy) (contract.RequestPo
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	p.Grants = append([]contract.RequestGrant{}, p.Grants...)
+	p = clonePolicy(p)
 	next := s.state
 	next.Policy = p
 	if err := s.commit(next); err != nil {
 		return contract.RequestPolicy{}, err
 	}
-	return p, nil
+	return clonePolicy(p), nil
 }
