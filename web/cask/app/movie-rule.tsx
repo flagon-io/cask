@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ArrowRight, Check, Film, Search, X } from "lucide-react";
+import { defaultLimits, order, QualityFields, validLimits } from "./quality-fields";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
 
@@ -75,13 +76,14 @@ function TestMovie({ rule }: { rule?: Rule }) {
       {!rule && <p className="muted">Complete the rule to run a preview.</p>}
       {busy && <p className="muted">{selected ? "Checking releases…" : "Searching movies…"}</p>}
       {error && <><p className="notice error">{error}</p><button className="secondary" onClick={() => setAttempt(v => v + 1)}>Try again</button></>}
-      {preview && (preview.best ? <div className="best-release">
+      {rule && preview && (preview.best ? <div className="best-release">
         <h3><Check size={16}/> Top match</h3>
         <strong>{preview.best.title}</strong>
+        {preview.best.quality && <small>{preview.best.quality} {preview.best.quality === rule.quality ? "preferred" : "fallback"}</small>}
         <small>{(preview.best.size_bytes / 2 ** 30).toFixed(2)} GiB · {preview.best.seeders} seeders · {preview.count} eligible</small>
       </div> : <p>No matching magnet. Try a different resolution or check whether the source reports TMDB IDs.</p>)}
     </div>
-    <p className="rule-note">Cask ranks seeded magnets by seeders, then smaller size. It checks your libraries and Deluge for duplicates before sending a download.</p>
+    <p className="rule-note">Cask ranks by resolution preference, then seeders, then smaller size. It checks your libraries and Deluge for duplicates before sending a download.</p>
   </aside>;
 }
 
@@ -91,7 +93,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
   const { sources, clients } = settings.endpoints;
   const [rule, setRule] = useState<Rule>(() => settings.rule ?? {
     source_binding: sources[0]?.binding ?? "", client_binding: clients[0]?.binding ?? "",
-    quality: "1080p", min_seeders: 5, min_mib: 500, max_gib: 20, require_tmdb: true, copy_to_library: false,
+    ...defaultLimits(), copy_to_library: false,
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -100,9 +102,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
   const source = sources.find(s => s.binding === rule.source_binding);
   const client = clients.find(c => c.binding === rule.client_binding);
   const missing = !sources.length || !clients.length;
-  const valid = source && client && rule.min_seeders >= 1 && rule.min_seeders <= 10000 &&
-    rule.min_mib >= 1 && rule.max_gib >= 1 && rule.max_gib <= 512 && rule.min_mib <= rule.max_gib * 1024 &&
-    [rule.min_seeders, rule.min_mib, rule.max_gib].every(Number.isInteger) && (!rule.copy_to_library || settings.can_import);
+  const valid = source && client && validLimits(rule) && (!rule.copy_to_library || settings.can_import);
   const dirty = !settings.rule || (Object.keys(rule) as (keyof Rule)[]).some(k => settings.rule?.[k] !== rule[k]);
   function change(update: Partial<Rule>) {
     setConfirm(undefined); setNotice(""); setError(""); setRule(old => ({ ...old, ...update }));
@@ -141,18 +141,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
             </select></label>
           </div>
           {(!source || !client) && <p className="notice">A saved connection changed. Select it again to resume new approvals.</p>}
-          <fieldset className="resolution"><legend>Resolution</legend>
-            {(["720p","1080p","2160p"] as const).map(q => <label key={q}><input type="radio" name="resolution" value={q}
-              checked={rule.quality === q} onChange={() => change({quality:q})}/>{q}</label>)}
-          </fieldset>
-          <div className="rule-bounds">
-            <label>Min seeders<input type="number" min={1} max={10000} value={rule.min_seeders || ""} onChange={e=>change({min_seeders:Number(e.target.value)})}/></label>
-            <label>Min MiB<input type="number" min={1} max={524288} value={rule.min_mib || ""} onChange={e=>change({min_mib:Number(e.target.value)})}/></label>
-            <label>Max GiB<input type="number" min={1} max={512} value={rule.max_gib || ""} onChange={e=>change({max_gib:Number(e.target.value)})}/></label>
-          </div>
-          {!valid && source && client && <p className="notice">Use whole numbers within the limits. Minimum size must fit within the maximum. Automatic copies require library mounts.</p>}
-          <label className="automation-check"><input type="checkbox" checked={rule.require_tmdb} onChange={e=>change({require_tmdb:e.target.checked})}/>Require an exact TMDB ID</label>
-          <small>{rule.require_tmdb ? "Skip releases with missing or conflicting IDs." : "Allow title and year matches when the ID is missing. Conflicting IDs are always skipped."}</small>
+          <QualityFields value={rule} change={change}/>
           {(settings.can_import || rule.copy_to_library) && <label className="automation-check"><input type="checkbox" checked={rule.copy_to_library} onChange={e=>change({copy_to_library:e.target.checked})}/>Copy completed movies to the library</label>}
           <p className="rule-note">If nothing matches, Cask checks again about every 30 minutes for up to a week. Deluge needs DHT enabled.</p>
         </fieldset>
@@ -162,7 +151,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
     {notice && <div role="status" className="notice">{notice}</div>}
     {!delegated && (settings.rule || !missing) && <footer>
       {confirm ? <>
-        <p>{confirm === "enable" ? `Send future approved ${rule.quality} movies to ${client?.name}, including automatic approvals?` : "Disable automatic downloads?"} {settings.rule && "Pending searches and automatic copies will stop. Active transfers stay in Deluge."}</p>
+        <p>{confirm === "enable" ? `Send future approved ${order(rule)} movies to ${client?.name}, including automatic approvals?` : "Disable automatic downloads?"} {settings.rule && "Pending searches and automatic copies will stop. Active transfers stay in Deluge."}</p>
         <div className="actions"><button className="secondary" disabled={busy} onClick={()=>setConfirm(undefined)}>Cancel</button>
           <button disabled={busy} onClick={()=>void save(confirm==="enable")}>{busy ? "Saving…" : "Confirm"}</button></div>
       </> : <>

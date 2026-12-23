@@ -34,6 +34,7 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
+	Profiles   contract.QualityProfiles             `json:"quality_profiles"`
 	Following  []seasonFollow                       `json:"following,omitempty"`
 	Monitors   []monitorRecord                      `json:"monitors,omitempty"`
 	Automation contract.MovieAutomation             `json:"movie_automation"`
@@ -75,7 +76,7 @@ func Open(path, providerURL string) (*Service, error) {
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
-	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validFulfillmentState(s.state) {
+	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validProfiles(s.state.Profiles) || !validFulfillmentState(s.state) {
 		return nil, errors.New("invalid discovery state")
 	}
 	return s, nil
@@ -392,6 +393,7 @@ func (s *Service) Handler(token string) http.Handler {
 		})))
 	}
 	s.registerMonitors(register)
+	s.registerProfiles(register)
 	register("GET /v1/movie-automation", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		response(w, s.movieSettings(r.Context()), nil)
 	})

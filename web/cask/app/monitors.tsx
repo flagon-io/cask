@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components, operations } from "@/lib/generated/api";
+import { defaultLimits, QualityFields, validLimits } from "./quality-fields";
 import { Poster } from "./explore";
 
 type Schema = components["schemas"];
@@ -31,6 +32,7 @@ export function MonitorDialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const series = media.kind === "series";
+  const [limits, setLimits] = useState(() => defaultLimits(series));
   const [settings, setSettings] = useState<Schema["MovieAutomationSettings"]>();
   const [season, setSeason] = useState(1);
   const [episodes, setEpisodes] = useState<Schema["Episode"][]>();
@@ -111,11 +113,7 @@ export function MonitorDialog({
           rule: {
             source_binding: String(f.get("source")),
             client_binding: String(f.get("client")),
-            quality: f.get("quality") as Schema["MovieRule"]["quality"],
-            min_seeders: Number(f.get("seeders")),
-            min_mib: Number(f.get("min")),
-            max_gib: Number(f.get("max")),
-            require_tmdb: f.has("strict"),
+            ...limits,
             copy_to_library: f.has("copy"),
           },
         },
@@ -272,53 +270,11 @@ export function MonitorDialog({
                   </select>
                 </label>
               </div>
-              <div className="rule-fields limits">
-                <label>
-                  Quality
-                  <select name="quality" defaultValue="1080p">
-                    {["720p", "1080p", "2160p"].map((q) => (
-                      <option key={q}>{q}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Min seeders
-                  <input
-                    type="number"
-                    name="seeders"
-                    min={1}
-                    max={10000}
-                    defaultValue={5}
-                    required
-                  />
-                </label>
-                <label>
-                  Min MiB
-                  <input
-                    type="number"
-                    name="min"
-                    min={1}
-                    max={524288}
-                    defaultValue={series ? 100 : 500}
-                    required
-                  />
-                </label>
-                <label>
-                  Max GiB
-                  <input
-                    type="number"
-                    name="max"
-                    min={1}
-                    max={512}
-                    defaultValue={series ? 8 : 20}
-                    required
-                  />
-                </label>
-              </div>
-              <label className="monitor-check">
-                <input type="checkbox" name="strict" defaultChecked />
-                Require a matching TMDB ID from the source
-              </label>
+              <QualityFields
+                value={limits}
+                change={setLimits}
+                series={series}
+              />
               {settings.can_import ? (
                 <label className="monitor-check">
                   <input type="checkbox" name="copy" />
@@ -337,7 +293,10 @@ export function MonitorDialog({
               </p>
               <button
                 className="full"
-                disabled={series && (!chosen.length || chosen.length > 250)}
+                disabled={
+                  !validLimits(limits) ||
+                  (series && (!chosen.length || chosen.length > 250))
+                }
               >
                 {busy ? "Saving…" : "Start monitoring"}
               </button>

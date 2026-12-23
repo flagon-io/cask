@@ -26,6 +26,7 @@ type MovieDispatch struct {
 	Selection MovieSelection `json:"selection"`
 }
 type MovieCandidate struct {
+	Quality   string `json:"quality,omitempty" enum:"720p,1080p,2160p"`
 	ID        string `json:"id"`
 	Source    string `json:"source"`
 	Title     string `json:"title"`

@@ -80,6 +80,7 @@ func routeResult(v *connectionOutput[contract.FulfillmentRoute], err error) (*ro
 	return &routeOutput{CacheControl: "no-store", ETag: `"rev-` + strconv.Itoa(v.Body.Revision) + `"`, Body: v.Body}, nil
 }
 func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *url.URL, verifier *auth.Verifier, client *http.Client) {
+	registerProfiles(hapi, cfg, discoveryBase, verifier, client)
 	op := func(id, method, path, summary string) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{"Fulfillment"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 412, 422, 428, 503}, MaxBodyBytes: 8192}
 	}

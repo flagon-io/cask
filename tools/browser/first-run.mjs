@@ -118,9 +118,19 @@ try{
   }else assert.equal(await request.getByRole("button",{name:"Import movie"}).count(),0);
   await page.getByRole("button",{name:"Settings",exact:true}).click();
   await page.getByRole("button",{name:/^Automation Fulfillment/}).click();
+  const profile=page.getByRole("combobox",{name:"Quality profile",exact:true});
+  await page.locator("label").filter({has:page.getByRole("radio",{name:"2160p"})}).click();
+  await page.getByRole("combobox",{name:"Fallback",exact:true}).selectOption("1080p");
+  await page.getByRole("combobox",{name:"Last choice",exact:true}).selectOption("720p");
+  await page.getByRole("button",{name:"Save profile",exact:true}).click();
+  await page.getByLabel("Profile name").fill("Living room");
+  await page.getByRole("button",{name:"Save",exact:true}).click();
+  await page.getByText(/Profile saved/).waitFor();
+  assert.equal(await profile.inputValue(),"Living room");
   await page.getByLabel("Test movie title").fill("Fixture Automatic");
   await page.getByRole("button",{name:/Fixture Automatic Movie 2024/}).click();
   await page.getByText("Top match",{exact:true}).waitFor();
+  await page.getByText("1080p fallback",{exact:true}).waitFor();
   await page.getByText("Fixture.Automatic.Movie.2024.1080p.WEB",{exact:true}).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"automation fits mobile");
   if(process.env.CASK_BROWSER_SCREENSHOT){
@@ -133,6 +143,9 @@ try{
   await page.getByText(/No matching magnet/).waitFor();
   await page.getByLabel("Min seeders").fill("8");
   await page.getByText("Top match",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Update",exact:true}).click();
+  await page.getByRole("button",{name:"Confirm update",exact:true}).click();
+  await page.getByText(/Profile saved/).waitFor();
   if(process.env.CASK_SMOKE_IMPORT==="true")await page.getByLabel("Copy completed movies to the library").check();
   await page.getByRole("button",{name:"Enable automatic downloads"}).click();
   await page.getByRole("button",{name:"Confirm",exact:true}).click();
@@ -162,6 +175,16 @@ try{
   await page.getByRole("button",{name:"Monitor episodes"}).click();
   const monitors=page.getByRole("dialog");
   await monitors.getByText("Tomorrow",{exact:true}).waitFor();
+  await profile.selectOption({label:"Living room"});
+  assert.equal(await page.getByLabel("Min seeders").inputValue(),"8");
+  assert.equal(await page.getByRole("combobox",{name:"Fallback",exact:true}).inputValue(),"1080p");
+  if(process.env.CASK_SMOKE_IMPORT==="true") assert.equal(await monitors.getByLabel("Copy completed videos into the library").isChecked(),false);
+  if(process.env.CASK_BROWSER_SCREENSHOT)await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-profile.png"});
+  await page.getByRole("button",{name:"Delete profile"}).click();
+  await page.getByRole("button",{name:"Confirm deletion"}).click();
+  await page.getByText(/Profile deleted/).waitFor();
+  assert.equal(await page.getByRole("combobox",{name:"Fallback",exact:true}).inputValue(),"1080p");
+  console.log("PASS: profile creation, fallback preview, update, episode reuse, copy isolation and deletion");
   await monitors.getByRole("button",{name:"Select all"}).click();
   await monitors.getByLabel("Follow new episodes announced for season 1").check();
   if(process.env.CASK_SMOKE_IMPORT==="true"){

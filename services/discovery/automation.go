@@ -12,9 +12,19 @@ import (
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
+func qualityOrder(r *acquisition.MovieRule) string {
+	label := r.Quality
+	if r.Fallback != "" {
+		label += " → " + r.Fallback
+	}
+	if r.LastChoice != "" {
+		label += " → " + r.LastChoice
+	}
+	return label
+}
+
 func validRule(r *acquisition.MovieRule) bool {
-	return r != nil && validQuality(r.Quality) && validBinding.MatchString(r.SourceBinding) && validBinding.MatchString(r.ClientBinding) &&
-		r.MinSeeders >= 1 && r.MinSeeders <= 10000 && r.MinMiB >= 1 && r.MaxGiB >= 1 && r.MaxGiB <= 512 && r.MinMiB <= 1024*r.MaxGiB
+	return r != nil && r.QualityLimits.Valid() && validBinding.MatchString(r.SourceBinding) && validBinding.MatchString(r.ClientBinding)
 }
 func sameRule(a, b *acquisition.MovieRule) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
@@ -109,7 +119,15 @@ func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acqui
 	preview.Count = len(opts.Items)
 	if preview.Count > 0 {
 		preview.Best = &opts.Items[0]
-		selection = acquisition.MovieSelection{ReleaseID: preview.Best.ID, Quality: q.Quality, ClientID: opts.Clients[0].ID, ClientRevision: opts.Clients[0].Revision}
+		quality := preview.Best.Quality
+		// A previous acquisition version can only return exact matches.
+		if quality == "" && rule.Fallback == "" && rule.Codec == "" {
+			quality = q.Quality
+		}
+		if rule.Rank(quality) < 0 {
+			return contract.MoviePreview{}, selection, failure(503, "Unexpected release quality")
+		}
+		selection = acquisition.MovieSelection{ReleaseID: preview.Best.ID, Quality: quality, ClientID: opts.Clients[0].ID, ClientRevision: opts.Clients[0].Revision}
 		if !validSelection(selection) {
 			return contract.MoviePreview{}, selection, failure(503, "Invalid release response")
 		}
@@ -140,7 +158,7 @@ func attachSearch(st *state, r *contract.Request) error {
 	j.Display.Revision = st.Jobs[r.ID].Display.Revision + 1
 	j.Display.Native = true
 	j.Display.Status = "monitoring"
-	j.Display.Message = "Looking for a " + j.Rule.Quality + " release"
+	j.Display.Message = "Looking for " + qualityOrder(j.Rule)
 	if !movieYear.MatchString(r.Media.Year) {
 		updateJob(&j, "blocked", "A release year is required for automatic matching.")
 	}
@@ -201,11 +219,11 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 		}
 	case preview.Best == nil:
 		j.SearchFailures = 0
-		updateJob(&j, "monitoring", "Waiting for a matching "+j.Rule.Quality+" release")
+		updateJob(&j, "monitoring", "Waiting for "+qualityOrder(j.Rule))
 		j.NextAttempt = now.Add(30 * time.Minute)
 	default:
 		j.Selection = &selection
-		updateJob(&j, "queued", "Found a matching "+j.Rule.Quality+" release")
+		updateJob(&j, "queued", "Found a matching "+selection.Quality+" release")
 	}
 	if j.Display.Status == "monitoring" {
 		if j.Searches >= 336 {

@@ -56,7 +56,7 @@ func TestMovieRuleBoundariesAndBindings(t *testing.T) {
 	put(other, contract.AcquisitionConnectionConfig{Name: "B", URL: server.URL + "/other", Kind: "torznab", Enabled: true})
 	put(client, contract.AcquisitionConnectionConfig{Name: "Client", URL: server.URL, Kind: "deluge", Secret: "test", Enabled: true})
 	endpoints := s.movieEndpoints()
-	rule := &contract.MovieRule{SourceBinding: endpoints.Sources[0].Binding, ClientBinding: endpoints.Clients[0].Binding, Quality: "1080p", MinSeeders: 5, MinMiB: 500, MaxGiB: 20, RequireTMDB: true}
+	rule := &contract.MovieRule{SourceBinding: endpoints.Sources[0].Binding, ClientBinding: endpoints.Clients[0].Binding, QualityLimits: contract.QualityLimits{Quality: "1080p", MinSeeders: 5, MinMiB: 500, MaxGiB: 20, RequireTMDB: true}}
 	q := contract.MovieSearch{RequestID: "1", TMDBID: 1, Title: "Film", Year: "2026", Quality: rule.Quality, Rule: rule}
 	s, err = Open(file)
 	if err != nil {
@@ -85,5 +85,56 @@ func TestMovieRuleBoundariesAndBindings(t *testing.T) {
 	}
 	if unexpected.Load() != 0 {
 		t.Fatal("contacted unrelated source or client")
+	}
+}
+
+func TestQualityRankingAndFinalSelection(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		fmt.Fprint(w, "<rss><channel>")
+		for i, title := range []string{"720p.AV1", "1080p.HEVC", "2160p.x265", "2160p.720p", "2160p.H.264", "1080p.h265.AVC", "2160p"} {
+			fmt.Fprintf(w, `<item><title>Film.2026.%s</title><link>magnet:?xt=urn:btih:%040x</link><size>2000000000</size><attr name="seeders" value="%d"/></item>`, title, i+1, 50-i)
+		}
+		fmt.Fprint(w, "</channel></rss>")
+	}))
+	defer server.Close()
+	s, err := Open(filepath.Join(t.TempDir(), "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := ident.NewV7()
+	_, err = s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Name: "Source", Kind: "torznab", URL: server.URL, Enabled: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := &contract.MovieRule{SourceBinding: s.movieEndpoints().Sources[0].Binding, QualityLimits: contract.QualityLimits{Quality: "2160p", Fallback: "1080p", LastChoice: "720p", MinSeeders: 1, MinMiB: 10, MaxGiB: 8}}
+	q := contract.MovieSearch{TMDBID: 1, RequestID: "test", Title: "Film", Year: "2026", Quality: "2160p", Rule: rule}
+	for _, tc := range []struct {
+		codec string
+		count int
+		title string
+	}{
+		{"", 6, "2160p.x265"}, {"h265", 2, "2160p.x265"}, {"av1", 1, "720p.AV1"}, {"h264", 1, "2160p.H.264"},
+	} {
+		rule.Codec = tc.codec
+		opts, _, _ := s.movieOptions(t.Context(), q)
+		if len(opts.Items) != tc.count || opts.Items[0].Title != "Film.2026."+tc.title {
+			t.Fatal(tc, opts)
+		}
+	}
+	if calls.Load() != 4 {
+		t.Fatal("should query once per preview regardless of fallback count")
+	}
+	rule.Codec = "h265"
+	rule.MinSeeders = 49
+	opts, _, _ := s.movieOptions(t.Context(), q)
+	if len(opts.Items) != 1 || opts.Items[0].Quality != "1080p" {
+		t.Fatal("wrong fallback", opts)
+	}
+	q.Rule = nil
+	opts, _, _ = s.movieOptions(t.Context(), q)
+	if len(opts.Items) != 3 {
+		t.Fatal("manual quality search widened", opts)
 	}
 }
