@@ -32,6 +32,7 @@ type Config struct {
 	JWKSURL          string
 	InternalToken    string
 	CatalogViewers   string
+	PlaybackViewers  string
 	AdminSubjects    string
 }
 
@@ -45,6 +46,7 @@ func ConfigFromEnv() Config {
 		WebURL:           web,
 		Issuer:           config.Env("CASK_BASE_URL", "http://localhost:8080"),
 		JWKSURL:          config.Env("CASK_JWKS_URL", web+"/api/auth/jwks"),
+		PlaybackViewers:  config.Env("CASK_PLAYBACK_VIEWERS", ""),
 		CatalogViewers:   config.Env("CASK_CATALOG_VIEWERS", ""),
 		AdminSubjects:    config.Env("CASK_ADMIN_SUBJECTS", ""),
 	}
@@ -67,9 +69,10 @@ type IdentityInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 }
 type IdentityBody struct {
-	Subject       string `json:"subject" doc:"Authenticated Better Auth user ID"`
-	Admin         bool   `json:"admin" doc:"Can manage Cask integration configuration"`
-	CatalogAccess bool   `json:"catalogAccess"`
+	Subject        string `json:"subject" doc:"Authenticated Better Auth user ID"`
+	Admin          bool   `json:"admin" doc:"Can manage Cask integration configuration"`
+	PlaybackAccess bool   `json:"playback_access"`
+	CatalogAccess  bool   `json:"catalogAccess"`
 }
 type IdentityOutput struct{ Body IdentityBody }
 
@@ -169,7 +172,8 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 	spec.DocsPath = "/api/v1/docs"
 	spec.SchemasPath = "/api/v1/schemas"
 	spec.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
-		"bearerAuth": {Type: "http", Scheme: "bearer", BearerFormat: "JWT", Description: "Short-lived Better Auth access token."},
+		"browserSession": {Type: "apiKey", In: "cookie", Name: "better-auth.session_token", Description: "Same-origin Better Auth session, using its secure cookie name on HTTPS."},
+		"bearerAuth":     {Type: "http", Scheme: "bearer", BearerFormat: "JWT", Description: "Short-lived Better Auth access token."},
 	}
 	hapi := humago.New(mux, spec)
 	client := &http.Client{Timeout: 2 * time.Second}
@@ -261,7 +265,7 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 		if err != nil {
 			return nil, huma.Error401Unauthorized("Valid bearer token required")
 		}
-		return &IdentityOutput{Body: IdentityBody{Subject: principal.Subject, Admin: cfg.isAdmin(principal), CatalogAccess: cfg.canView(principal)}}, nil
+		return &IdentityOutput{Body: IdentityBody{Subject: principal.Subject, Admin: cfg.isAdmin(principal), CatalogAccess: cfg.canView(principal), PlaybackAccess: cfg.canPlay(principal)}}, nil
 	})
 
 	inventoryClient := &http.Client{
@@ -321,6 +325,7 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 		return &InventoryOutput{CacheControl: "no-store", Body: body}, nil
 	})
 
+	registerPlayback(hapi, cfg, catalog, verifier, inventoryClient)
 	registerConnections(hapi, cfg, catalog, verifier, inventoryClient)
 	registerDiscovery(hapi, cfg, discovery, verifier, inventoryClient)
 	registerFulfillment(hapi, cfg, discovery, catalog, verifier, inventoryClient)

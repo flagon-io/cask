@@ -1,3 +1,4 @@
+import {testDirectPlay} from "./direct-play.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
@@ -209,6 +210,7 @@ try {
   await page.getByRole("heading", { name: "Library", exact: true }).waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   if (process.env.CASK_BROWSER_SCREENSHOT) await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-mobile.png",fullPage:true});
+  if(process.env.CASK_SMOKE_PLAYBACK==="true")await testDirectPlay(page);
   // A new login must get a fresh credential even inside the reuse window.
   await page.setViewportSize({width:1440,height:900});
   await page.getByRole("button",{name:"Sign out",exact:true}).click();

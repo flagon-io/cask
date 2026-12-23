@@ -4,6 +4,37 @@ import { readFile, writeFile } from "node:fs/promises";
 
 const base = process.env.CASK_SMOKE_URL ?? "http://localhost:8080";
 const origin = new URL(base).origin;
+const playback=process.env.CASK_SMOKE_PLAYBACK==="true";
+const playlist="/api/v1/playback/titles/series-82462";
+async function checkPlayback(token){
+  const {tracks}=await request(playlist,{token});
+  assert.deepEqual(tracks.map(t=>[t.season,t.episode]),[[1,1],[1,2],[2,1]]);
+  assert.ok(!JSON.stringify(tracks).includes("/TV/"));
+  const path="/api/v1/playback/files/"+tracks[2].id;
+  assert.equal((await request(path+"/format",{token})).video,"vp9");
+  const url=base+path+"/stream";
+  assert.equal((await fetch(url)).status,401);
+  const headers={Authorization:"Bearer "+token};
+  const head=await fetch(url,{method:"HEAD",headers});
+  assert.equal(head.status,200);
+  assert.equal(Number(head.headers.get("content-length")),tracks[2].bytes);
+  const partial=await fetch(url,{headers:{...headers,Range:"bytes=0-15"}});
+  assert.equal(partial.status,206);
+  assert.equal(partial.headers.get("content-range"),"bytes 0-15/"+tracks[2].bytes);
+  assert.equal((await partial.arrayBuffer()).byteLength,16);
+  assert.equal((await fetch(url,{headers:{...headers,Range:"bytes=999999999-"}})).status,416);
+  const body={seconds:5,duration:16,completed:false,revision:0};
+  if(restarting){
+    assert.equal(tracks[2].progress.seconds,5);
+    await request(path+"/progress",{method:"PUT",token,body:{...body,seconds:6},expected:409});
+    await request(path+"/progress",{method:"PUT",token,body:{...body,seconds:0,revision:1}});
+  }else{
+    const saved=await request(path+"/progress",{method:"PUT",token,body});
+    assert.equal(saved.revision,1);
+    assert.deepEqual(await request(path+"/progress",{method:"PUT",token,body}),saved);
+  }
+  console.log("PASS: authenticated direct play, range seeking, private progress and revision checks");
+}
 const statePath = process.env.CASK_SMOKE_STATE_FILE;
 const restarting = process.env.CASK_SMOKE_RESTART === "true";
 const state = restarting ? JSON.parse(await readFile(statePath,"utf8")) : {email:`smoke-${randomUUID()}@example.test`,password:randomUUID()};
@@ -103,6 +134,7 @@ if(restarting) {
   assert.equal((await request("/api/auth/cask/setup")).setupRequired,false);
   await request("/api/auth/sign-in/email",{method:"POST",body:{email,password}});
   const {token}=await request("/api/auth/token");
+  if(playback)await checkPlayback(token);
   assert.equal((await request("/api/v1/me",{token})).admin,true);
   const savedProfiles=await request(profilesURL,{token});
   assert.deepEqual(savedProfiles.items,[limits]);
@@ -141,6 +173,7 @@ if(restarting) {
     await request("/api/auth/sign-out",{method:"POST"});
     await request("/api/auth/sign-up/email",{method:"POST",body:{name:"Member",email:`member-${randomUUID()}@example.test`,password}});
     const {token:memberToken}=await request("/api/auth/token");
+    if(playback)await request(playlist,{token:memberToken,extraHeaders:{"X-Cask-Admin":"true"},expected:403});
     const member=await request("/api/v1/me",{token:memberToken});
     assert.equal(member.admin,false);
     assert.equal(member.catalogAccess,false);
@@ -208,6 +241,7 @@ await request("/api/auth/sign-up/email", {method:"POST",body:{name:"Replay",emai
 const session = await request("/api/auth/get-session");
 assert.equal(session.user.email,email);
 const {token} = await request("/api/auth/token");
+if(playback)await checkPlayback(token);
 assert.ok(token);
 const me=await request("/api/v1/me",{token});
 assert.equal(me.subject,session.user.id);
@@ -297,8 +331,8 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
   assert.equal(deliveries.deliveries.filter(d=>d.event_type==="request.approved").length,1);
   assert.ok(!JSON.stringify(deliveries).includes("fixture-secret"));
   const inventory = await request("/api/v1/catalog/inventory",{token});
-  assert.equal(inventory.total,3);
-  assert.equal(inventory.sources.filter(s=>s.status==="connected").length,2);
+  assert.equal(inventory.total,playback?4:3);
+  assert.equal(inventory.sources.filter(s=>s.status==="connected").length,playback?3:2);
   assert.equal(inventory.sources.filter(s=>s.status==="unavailable").length,1);
   assert.equal(inventory.items.find(i=>i.id==="shows:1")?.fileCount,12);
   const filtered = await request("/api/v1/catalog/inventory?kind=movie&query=Missing&limit=1",{token});
@@ -316,7 +350,7 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
   let list=await request("/api/v1/catalog/connections",{token});
   assert.ok(list.connections.some(c=>c.id===saved.id));
   assert.ok(!JSON.stringify(list).includes(body.apiKey));
-  assert.equal((await request("/api/v1/catalog/inventory",{token})).total,5);
+  assert.equal((await request("/api/v1/catalog/inventory",{token})).total,playback?6:5);
   await request("/api/v1/catalog/connections/"+saved.id,{method:"PUT",token,body:{kind:"radarr",name:"Renamed fixture",url:fixtureBase+"/radarr"}});
   await request("/api/v1/catalog/connections/"+saved.id,{method:"PUT",token,body:{kind:"radarr",name:"Wrong destination",url:fixtureBase+"/other"},expected:400});
   if (statePath){
@@ -349,7 +383,7 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
     await writeFile(statePath,JSON.stringify({...state,connectionId:saved.id,requestId:mediaRequest.id,destinationId}),{mode:0o600});
   } else {
     assert.equal((await request("/api/v1/catalog/connections/"+saved.id,{method:"DELETE",token})).removed,true);
-    assert.equal((await request("/api/v1/catalog/inventory",{token})).total,3);
+    assert.equal((await request("/api/v1/catalog/inventory",{token})).total,playback?4:3);
   }
 } else {
   assert.ok((await request("/api/v1/catalog/inventory",{token})).items);

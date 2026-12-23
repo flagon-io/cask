@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"sort"
@@ -17,11 +18,14 @@ import (
 const snapshotTTL = 30 * time.Second
 
 type snapshot struct {
+	files   map[string]*localVideo
 	sources []contract.Source
 	items   []contract.Item
 	at      time.Time
 }
 type Service struct {
+	historyMu    sync.Mutex
+	progressDB   *sql.DB
 	library      string
 	config       Config
 	configPath   string
@@ -68,7 +72,7 @@ func (s *Service) inventory(ctx context.Context) (snapshot, error) {
 func (s *Service) refresh(cfg Config, generation uint64) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	fresh := s.scan(ctx, cfg)
+	fresh := s.scanFiles(ctx, cfg, make(map[string]*localVideo))
 	s.attachPlayers(ctx, cfg, fresh.items)
 	available := map[string]bool{}
 	for _, v := range fresh.items {
@@ -159,6 +163,7 @@ func (s *Service) Handler(token string) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(page)
 	})))
+	s.registerPlayback(mux, token)
 	s.registerConnections(mux, token)
 	s.registerAvailability(mux, token)
 	s.registerDelegation(mux, token)
@@ -166,6 +171,9 @@ func (s *Service) Handler(token string) http.Handler {
 }
 
 func (s *Service) scan(ctx context.Context, cfg Config) snapshot {
+	return s.scanFiles(ctx, cfg, nil)
+}
+func (s *Service) scanFiles(ctx context.Context, cfg Config, files map[string]*localVideo) snapshot {
 	type result struct {
 		source contract.Source
 		items  []contract.Item
@@ -188,7 +196,10 @@ func (s *Service) scan(ctx context.Context, cfg Config) snapshot {
 	wg.Wait()
 	fresh := snapshot{sources: make([]contract.Source, 0, len(results)), items: []contract.Item{}, at: time.Now().UTC()}
 	if s.library != "" {
-		src, local := localScan(ctx, s.library)
+		src, local := indexLibrary(ctx, s.library, files)
+		if src.Status == "connected" {
+			fresh.files = files
+		}
 		if len(local) > 0 || src.Status != "connected" {
 			fresh.sources = append(fresh.sources, src)
 		}

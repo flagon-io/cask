@@ -1,0 +1,524 @@
+"use client";
+
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { Play, RotateCcw, SkipForward, X } from "lucide-react";
+import type { components } from "@/lib/generated/api";
+import { authenticatedApiClient } from "@/lib/api-client";
+
+export const PlaybackAccess = createContext(false);
+type Track = components["schemas"]["PlaybackTrack"];
+type Progress = components["schemas"]["PlaybackProgress"];
+type Format = components["schemas"]["PlaybackFormat"];
+
+function time(n: number) {
+  const seconds = Math.floor(n);
+  return [
+    Math.floor(seconds / 3600) || null,
+    Math.floor(seconds / 60) % 60,
+    seconds % 60,
+  ]
+    .filter((n) => n !== null)
+    .map((n, i) => String(n).padStart(i ? 2 : 1, "0"))
+    .join(":");
+}
+function code(t: Track) {
+  return t.episode
+    ? `S${String(t.season).padStart(2, "0")}E${String(t.episode).padStart(2, "0")}`
+    : "Movie";
+}
+function nextIndex(list: Track[], current: number) {
+  const t = list[current];
+  if (!t?.episode) return -1;
+  return list.findIndex(
+    (v, i) => i > current && (v.episode !== t.episode || v.season !== t.season),
+  );
+}
+function startIndex(list: Track[]) {
+  let latest = -1;
+  list.forEach((t, i) => {
+    if (
+      t.progress &&
+      t.progress.seconds > 0 &&
+      (latest < 0 ||
+        Date.parse(t.progress.updated_at) >
+          Date.parse(list[latest].progress!.updated_at))
+    )
+      latest = i;
+  });
+  if (latest < 0) return 0;
+  if (!list[latest].progress?.completed) return latest;
+  const next = nextIndex(list, latest);
+  return next < 0 ? latest : next;
+}
+function compatible(t: Track, f: Format) {
+  const codec = (
+    {
+      h264: "avc1.42E01E",
+      hevc: "hvc1.1.6.L93.B0",
+      vp9: "vp9",
+      vp8: "vp8",
+      av1: "av01.0.04M.08",
+    } as Record<string, string>
+  )[f.video];
+  const audio = (
+    {
+      aac: "mp4a.40.2",
+      opus: "opus",
+      vorbis: "vorbis",
+      mp3: "mp3",
+      ac3: "ac-3",
+      eac3: "ec-3",
+    } as Record<string, string>
+  )[f.audio ?? ""];
+  if (!codec || (f.audio && !audio)) return false;
+  const video = document.createElement("video");
+  const kind =
+    t.container === "mkv"
+      ? ["vp9", "vp8", "av1"].includes(f.video)
+        ? "video/webm"
+        : "video/mp4"
+      : f.mime;
+  if (t.container === "mkv" && !video.canPlayType("video/x-matroska"))
+    return false;
+  return !!video.canPlayType(
+    `${kind}; codecs="${[codec, audio].filter(Boolean).join(", ")}"`,
+  );
+}
+
+export function DirectPlay({
+  title,
+  lookup,
+}: {
+  title: string;
+  lookup?: string;
+}) {
+  const allowed = useContext(PlaybackAccess);
+  return allowed && lookup ? (
+    <LocalTitle key={lookup} title={title} lookup={lookup} />
+  ) : null;
+}
+
+function LocalTitle({ title, lookup }: { title: string; lookup: string }) {
+  const [tracks, setTracks] = useState<Track[]>();
+  const [index, select] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [format, setFormat] = useState<{
+    id: string;
+    available: boolean;
+    message?: string;
+  }>();
+  const [error, setError] = useState("");
+  const [restart, setRestart] = useState(false);
+  const t = tracks?.[index];
+  const next = tracks ? nextIndex(tracks, index) : -1;
+  const resume = t?.progress && !t.progress.completed ? t.progress.seconds : 0;
+  const ready = format?.id === t?.id && format?.available;
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    void (async () => {
+      try {
+        const client = await authenticatedApiClient();
+        const { data } = await client.GET("/api/v1/playback/titles/{key}", {
+          params: { path: { key: lookup } },
+          cache: "no-store",
+          signal: ctrl.signal,
+        });
+        if (ctrl.signal.aborted) return;
+        if (!data) throw Error();
+        setTracks(data.tracks);
+        select(startIndex(data.tracks));
+      } catch {
+        if (!ctrl.signal.aborted) setError("Could not check local playback.");
+      }
+    })();
+    return () => ctrl.abort();
+  }, [lookup]);
+
+  const id = t?.id;
+  const container = t?.container;
+  useEffect(() => {
+    if (!id || !container) return;
+    const ctrl = new AbortController();
+    void (async () => {
+      try {
+        const c = await authenticatedApiClient();
+        const { data } = await c.GET("/api/v1/playback/files/{id}/format", {
+          params: { path: { id } },
+          cache: "no-store",
+          signal: ctrl.signal,
+        });
+        if (ctrl.signal.aborted) return;
+        if (!data) throw Error();
+        const available = compatible({ id, container, bytes: 0 }, data);
+        setFormat({
+          id,
+          available,
+          message: available
+            ? undefined
+            : `This browser can’t play ${[container, data.video, data.audio].filter(Boolean).join(" · ").toUpperCase()} directly.`,
+        });
+      } catch {
+        if (!ctrl.signal.aborted)
+          setFormat({
+            id,
+            available: false,
+            message: "Could not read this video. Check the library file.",
+          });
+      }
+    })();
+    return () => ctrl.abort();
+  }, [id, container]);
+
+  if (error) return <small role="status">{error}</small>;
+  if (!tracks)
+    return (
+      <div
+        className="watch-skeleton"
+        aria-label="Checking local files"
+        role="status"
+      />
+    );
+  if (!t) return null;
+  function saved(id: string, progress: Progress) {
+    setTracks((prev) =>
+      prev?.map((v) => (v.id === id ? { ...v, progress } : v)),
+    );
+  }
+  const play = (fromStart: boolean) => {
+    setRestart(fromStart);
+    setPlaying(true);
+  };
+  return (
+    <div className="local-play">
+      {tracks.length > 1 && (
+        <select
+          aria-label={t.episode ? "Episode to play" : "Version to play"}
+          value={index}
+          onChange={(e) => select(Number(e.target.value))}
+        >
+          {tracks.map((v, i) => (
+            <option key={v.id} value={i}>
+              {code(v)} · {v.container.toUpperCase()} ·{" "}
+              {Math.max(1, Math.round(v.bytes / 1048576))} MB
+              {v.progress?.completed
+                ? " · Watched"
+                : v.progress?.seconds
+                  ? " · " + time(v.progress.seconds)
+                  : ""}
+            </option>
+          ))}
+        </select>
+      )}
+      {format?.id !== t.id ? (
+        <div
+          className="watch-skeleton"
+          role="status"
+          aria-label="Checking video format"
+        />
+      ) : ready ? (
+        <div className="watch-buttons">
+          <button type="button" onClick={() => play(false)}>
+            <Play size={15} fill="currentColor" />
+            {resume > 0
+              ? "Resume at " + time(resume)
+              : t.progress?.completed
+                ? "Watch again"
+                : "Watch in Cask"}
+          </button>
+          {resume > 0 && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => play(true)}
+            >
+              <RotateCcw size={14} />
+              Restart
+            </button>
+          )}
+        </div>
+      ) : (
+        <small role="status">{format.message}</small>
+      )}
+      {playing && (
+        <Player
+          title={title}
+          key={t.id}
+          track={t}
+          start={restart ? 0 : resume}
+          ready={!!ready}
+          problem={format?.id === t.id ? format?.message : undefined}
+          next={tracks[next]}
+          advance={() => {
+            setRestart(false);
+            select(next);
+          }}
+          close={() => setPlaying(false)}
+          saved={saved}
+        />
+      )}
+    </div>
+  );
+}
+
+type Props = {
+  title: string;
+  track: Track;
+  start: number;
+  ready: boolean;
+  problem?: string;
+  next?: Track;
+  advance: () => void;
+  close: () => void;
+  saved: (id: string, p: Progress) => void;
+};
+
+function Player({
+  title,
+  track,
+  start,
+  ready,
+  problem,
+  next,
+  advance,
+  close,
+  saved,
+}: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  const [message, setMessage] = useState("");
+  const [failure, setFailure] = useState(false);
+  const [ended, finish] = useState(false);
+  const [count, setCount] = useState<number>();
+  const position = useRef(start);
+  const revision = useRef(track.progress?.revision ?? 0);
+  const stopped = useRef(false);
+  const writes = useRef(Promise.resolve());
+  const last = useRef(0);
+  const started = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const consecutive =
+    next &&
+    track.episode &&
+    ((track.season === next.season && next.episode === track.episode + 1) ||
+      (next.season === (track.season ?? 0) + 1 && next.episode === 1));
+
+  function save(node: HTMLVideoElement, done = node.ended) {
+    const duration = node.duration;
+    if (
+      stopped.current ||
+      !started.current ||
+      !Number.isFinite(duration) ||
+      duration <= 0 ||
+      (!done && node.currentTime === 0)
+    )
+      return writes.current;
+    const seconds = done ? duration : Math.min(node.currentTime, duration);
+    last.current = Date.now();
+    writes.current = writes.current
+      .then(async () => {
+        if (stopped.current) return;
+        const client = await authenticatedApiClient();
+        const { data, response } = await client.PUT(
+          "/api/v1/playback/files/{id}/progress",
+          {
+            params: { path: { id: track.id } },
+            keepalive: true,
+            body: {
+              seconds,
+              duration,
+              completed: done,
+              revision: revision.current,
+            },
+          },
+        );
+        if (response.status === 409) {
+          stopped.current = true;
+          setMessage(
+            "Progress changed on another device. Reopen this title to sync.",
+          );
+          return;
+        }
+        if (!data) throw Error();
+        revision.current = data.revision;
+        saved(track.id, data);
+        setMessage("");
+      })
+      .catch(() =>
+        setMessage("Could not save progress. Check your connection."),
+      );
+    return writes.current;
+  }
+  useLayoutEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    return () => {
+      node.close();
+    };
+  }, []);
+  useEffect(() => {
+    const node = video.current;
+    if (!node || !ready) return;
+    const persist = () => {
+      void save(node);
+    };
+    const visibility = () => {
+      if (document.hidden) persist();
+    };
+    window.addEventListener("pagehide", persist);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      window.removeEventListener("pagehide", persist);
+      document.removeEventListener("visibilitychange", visibility);
+      node.pause();
+      persist();
+    };
+  }, [ready]);
+  useEffect(() => {
+    if (count === undefined) return;
+    if (count <= 0) {
+      advance();
+      return;
+    }
+    const timer = setTimeout(() => setCount(count - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [count, advance]);
+
+  async function leave(fn: () => void) {
+    if (busy) return;
+    setBusy(true);
+    setCount(undefined);
+    const node = video.current;
+    if (node) {
+      node.pause();
+      await Promise.race([
+        save(node),
+        new Promise((resolve) => setTimeout(resolve, 1200)),
+      ]);
+    }
+    fn();
+  }
+  return (
+    <dialog
+      className="cask-cinema"
+      aria-label={"Playing " + title}
+      ref={dialog}
+      onCancel={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        void leave(close);
+      }}
+    >
+      <header>
+        <div>
+          <small>{track.episode ? code(track) : "Movie"}</small>
+          <h2>{title}</h2>
+        </div>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="Close player"
+          disabled={busy}
+          onClick={() => void leave(close)}
+        >
+          <X />
+        </button>
+      </header>
+      <div className="screen">
+        {problem || failure ? (
+          <div role="alert">
+            <p>
+              {problem ||
+                "This browser couldn’t play the file. Try another available player."}
+            </p>
+            <button type="button" onClick={() => void leave(close)}>
+              Back to title
+            </button>
+          </div>
+        ) : !ready ? (
+          <div role="status">Opening video…</div>
+        ) : (
+          <video
+            ref={video}
+            aria-label={title}
+            src={`/api/v1/playback/files/${track.id}/stream`}
+            playsInline
+            controls
+            autoPlay
+            preload="metadata"
+            onLoadedMetadata={(e) => {
+              const v = e.currentTarget;
+              if (position.current > 0 && position.current < v.duration)
+                v.currentTime = position.current;
+            }}
+            onPlaying={(e) => {
+              const node = e.currentTarget;
+              if (!node.videoWidth) {
+                setFailure(true);
+                node.pause();
+                return;
+              }
+              started.current = true;
+              last.current = Date.now();
+              finish(false);
+              setCount(undefined);
+            }}
+            onTimeUpdate={(e) => {
+              if (!e.currentTarget.paused && Date.now() - last.current >= 10000)
+                void save(e.currentTarget);
+            }}
+            onPause={(e) => {
+              void save(e.currentTarget);
+            }}
+            onSeeked={(e) => {
+              if (e.currentTarget.paused) void save(e.currentTarget);
+            }}
+            onError={() => setFailure(true)}
+            onEnded={(e) => {
+              void save(e.currentTarget, true);
+              finish(true);
+              if (consecutive) setCount(8);
+            }}
+          />
+        )}
+      </div>
+      <footer>
+        <span role="status">
+          {message ||
+            (ended && !next
+              ? "Finished"
+              : count !== undefined
+                ? `Next episode in ${count}s`
+                : "")}
+        </span>
+        {count !== undefined && (
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => setCount(undefined)}
+          >
+            Cancel
+          </button>
+        )}
+        {next && (
+          <button
+            type="button"
+            className={ended ? "" : "secondary"}
+            disabled={busy}
+            onClick={() => void leave(advance)}
+          >
+            <SkipForward size={16} />
+            Next {code(next)}
+          </button>
+        )}
+      </footer>
+    </dialog>
+  );
+}

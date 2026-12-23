@@ -1,5 +1,6 @@
 "use client";
 
+import { DirectPlay } from "./playback";
 import { useEffect, useRef, useState } from "react";
 import { Film, Tv, X, Play, ArrowUpRight } from "lucide-react";
 import type { components } from "@/lib/generated/api";
@@ -168,6 +169,16 @@ export function LibraryDetails({
           {item.players && item.players.length > 1 && (
             <small className="player-heading">Choose a player</small>
           )}
+          <DirectPlay
+            title={item.title}
+            lookup={
+              item.sourceId === "cask:library"
+                ? item.id.slice("cask:library:".length)
+                : item.tmdbId
+                  ? `${item.kind}-${item.tmdbId}`
+                  : undefined
+            }
+          />
           <Players links={item.players} />
           {loading ? (
             <p role="status" className="muted">

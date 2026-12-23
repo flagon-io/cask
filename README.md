@@ -30,6 +30,14 @@ Create the owner account using the setup code. Local account passwords need at l
 
 Cask opens to Discover after sign-in. Browse movies and series, explore regional streaming catalogs, and create requests. Library presents connected titles and availability; Requests tracks approvals and fulfillment; Activity shows release search and external transfer queues. Administrators configure optional media servers, download clients, sources, request permissions, delegation, and notifications in Settings. Arr applications are **not required** for discovery, requests, transfer observation or manual movie downloads.
 
+## Watch from the library
+
+Open a local movie or series in **Library** and choose **Watch in Cask**. Choose a version or episode, seek, or resume on another device signed in as the same user. At the end of an episode you can cancel the countdown or skip ahead. The player offers direct play of compatible local files only. Codec support depends on the browser and device. Cask does not transcode during playback or proxy video from a media server. Links to Plex, Jellyfin and Emby appear only when a connected server has a matching playable item.
+
+Owners and configured admins can play local files. For a member, include their account ID in both `CASK_CATALOG_VIEWERS` and `CASK_PLAYBACK_VIEWERS` (comma-separated) and recreate the container. This grants access to all indexed local videos. Keep playback access empty if members should only see metadata.
+
+See [storage and recovery](docs/storage.md) for the SQLite databases, backup steps, Unraid appdata and future PostgreSQL options.
+
 ### Monitor a movie or selected episodes
 
 1. In **Settings → Sources & clients**, configure a Torznab source that returns magnets and either Deluge Web or qBittorrent. For Usenet, pair Newznab and SABnzbd. For SABnzbd or qBittorrent, check **Allow new downloads**. Use sources you are authorized to access. Leave manager delegation off for the title type.
