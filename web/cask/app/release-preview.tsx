@@ -15,7 +15,7 @@ const reasons: Record<Schema["ReleaseRejection"]["reason"], string> = {
   size: "Unknown size or outside limits",
   seeders: "Too few or unknown seeders",
   title: "Title, year or episode mismatch",
-  format: "Sample, pack or unsupported format",
+  format: "Sample, wrong scope or unsupported format",
   resolution: "Missing, conflicting or excluded resolution",
   codec: "Missing or incompatible codec label",
   settings: "Invalid search settings",

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/flagon-io/cask/pkg/medianame"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -110,6 +111,9 @@ func (s *qbitAdapter) SubmitMagnetTo(ctx context.Context, c Connection, hash, de
 }
 
 func (s *qbitAdapter) CompletedFile(ctx context.Context, c Connection, hash string) contract.TransferFile {
+	return s.CompletedEpisode(ctx, c, hash, 0, 0)
+}
+func (s *qbitAdapter) CompletedEpisode(ctx context.Context, c Connection, hash string, season, episode int) contract.TransferFile {
 	unknown := contract.TransferFile{Status: "unavailable"}
 	if !c.AllowSubmissions || hash == "" || MagnetHash("magnet:?xt=urn:btih:"+hash) != hash {
 		return unknown
@@ -152,6 +156,12 @@ func (s *qbitAdapter) CompletedFile(ctx context.Context, c Connection, hash stri
 		}
 		switch strings.ToLower(path.Ext(f.Name)) {
 		case ".mkv", ".mp4", ".m4v", ".webm":
+			if episode > 0 {
+				sn, ep, _, exact := medianame.Episode(path.Base(f.Name))
+				if !exact || sn != season || ep != episode {
+					continue
+				}
+			}
 			if selected.Path != "" || f.Size <= 0 || f.Progress == nil || *f.Progress != 1 || f.Priority == nil || *f.Priority <= 0 {
 				return ambiguous
 			}

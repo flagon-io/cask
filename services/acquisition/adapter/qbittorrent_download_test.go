@@ -175,3 +175,28 @@ func TestQbitOptInAndHashRequired(t *testing.T) {
 		}
 	}
 }
+
+func TestCompletedPackEpisode(t *testing.T) {
+	for _, tc := range []struct{ name, want string }{
+		{"S02E02", "ready"}, {"S02E01", "ambiguous"}, {"S02E02E03", "ambiguous"}, {"S01E02", "ambiguous"},
+	} {
+		q, c := testQbit(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/web/api/v2/torrents/info" {
+				fmt.Fprintf(w, `[{"hash":%q,"state":"uploading","save_path":"/data","amount_left":0,"progress":1}]`, qbTestHash)
+			} else {
+				fmt.Fprintf(w, `[{"name":"show.S02E01.mkv","size":10,"progress":1,"priority":1},{"name":"show.%s.mkv","size":11,"progress":1,"priority":1}]`, tc.name)
+			}
+		})
+		ep := 2
+		if tc.name == "S02E01" {
+			ep = 1
+		}
+		got := q.CompletedEpisode(t.Context(), c, qbTestHash, 2, ep)
+		if got.Status != tc.want || tc.want == "ready" && got.Size != 11 {
+			t.Fatal(tc, got)
+		}
+		if q.CompletedFile(t.Context(), c, qbTestHash).Status != "ambiguous" {
+			t.Fatal("ordinary imports must reject packs")
+		}
+	}
+}

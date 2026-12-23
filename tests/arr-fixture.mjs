@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 
 const movieHash="0123456789abcdef0123456789abcdef01234567";
+const packHash="c".repeat(40);
 const episodeHash="b".repeat(40);
 let nzbQueued=false;
 const autoHash="a".repeat(40);
@@ -18,6 +19,9 @@ function feed(url) {
     if(url.searchParams.get("t")==="caps")return ('<caps><limits max="100"/><searching><search available="yes"/></searching><categories><category id="2000" name="Movies"/></categories></caps>');
     if(url.searchParams.get("t")==="search"&&url.searchParams.get("q")==="Fixture Linux"){
       return ('<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><torznab:response total="1" offset="0"/><item><title>Fixture Linux ISO</title><guid>https://fixture.invalid/private?key=fixture-indexer-key</guid><pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate><torznab:attr name="size" value="1000000"/><torznab:attr name="seeders" value="10"/></item></channel></rss>');
+    }
+    if(url.searchParams.get("q")==="Fixture Discovery Series S02"){
+      return `<rss><channel><item><title>Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB</title><link>magnet:?xt=urn:btih:${packHash}</link><size>1700000000</size><attr name="seeders" value="12"/><attr name="tmdbid" value="2000"/></item></channel></rss>`;
     }
     if(url.searchParams.get("q")==="Fixture Discovery Series S01E01"){
       return (`<rss xmlns:torznab="urn:test"><channel><item><title>Fixture.Discovery.Series.S01E01.1080p.WEB</title><link>magnet:?xt=urn:btih:${episodeHash}</link><size>750000000</size><torznab:attr name="seeders" value="12"/><torznab:attr name="tmdbid" value="2000"/></item></channel></rss>`);
@@ -41,7 +45,7 @@ createServer(async (req,res) => {
       const input=JSON.parse(raw);
       const target=new URL(input.url);
       const q=target.searchParams;
-      const category=q.get("q")?.includes("S01E01")?"5000":"2000";
+      const category=/ S[0-9]+(E[0-9]+)?$/.test(q.get("q"))?"5000":"2000";
       if(req.method!=="POST"||input.cmd!=="request.get"||target.pathname!=="/torznab/api"||
         q.get("apikey")!=="fixture-indexer-key"||q.get("t")==="search"&&q.get("cat")!==category)throw Error();
       const response='<html><body><div id="webkit-xml-viewer-source-xml">'+feed(target)+'</div></body></html>';
@@ -79,7 +83,7 @@ createServer(async (req,res) => {
       const form=await new Response(req,{headers:{"Content-Type":req.headers["content-type"]}}).formData();
       const hash=String(form.get("urls")).split("magnet:?xt=urn:btih:")[1];
       const dest=form.get("savepath");
-      if(dest!=="/torrents/complete/"+(hash===episodeHash?"tv":"movies")||[...form].length!==2||![movieHash,autoHash,episodeHash].includes(hash)||queuedHashes.has(hash)){res.writeHead(409);return res.end();}
+      if(dest!=="/torrents/complete/"+([packHash,episodeHash].includes(hash)?"tv":"movies")||[...form].length!==2||![movieHash,autoHash,episodeHash,packHash].includes(hash)||queuedHashes.has(hash)){res.writeHead(409);return res.end();}
       queuedHashes.set(hash,dest);
       return res.end(JSON.stringify({success_count:1,failure_count:0,pending_count:0,added_torrent_ids:[hash]}));
     }
@@ -87,6 +91,7 @@ createServer(async (req,res) => {
     res.setHeader("Content-Type","application/json");
     if(url.pathname.endsWith("/files")){
       const hash=url.searchParams.get("hash");
+      if(hash===packHash&&queuedHashes.has(hash))return res.end(JSON.stringify(["fixture.S02E01.mkv","fixture.S02E02.mkv"].map(name=>({name,size:7,progress:1,priority:1}))));
       return res.end(JSON.stringify(queuedHashes.has(hash)?[{name:hash===episodeHash?"fixture.S01E01.mkv":"fixture.mkv",size:7,progress:1,priority:1}]:[]));
     }
     if(!url.pathname.endsWith("/info")){res.writeHead(404);return res.end();}
@@ -177,6 +182,7 @@ createServer(async (req,res) => {
     else if (path === "/movie/1001") body=other;
     else if (path === "/movie/1002") body=available;
     else if (path === "/movie/1003") body=automated;
+    else if(path==="/tv/2000/season/2")body={season_number:2,episodes:[{season_number:2,episode_number:1,name:"Return",air_date:"2025-01-01"},{season_number:2,episode_number:2,name:"Departure",air_date:"2025-01-08"}]};
     else if(path==="/tv/2000/season/1")body={season_number:1,episodes:[{season_number:1,episode_number:1,name:"Pilot",air_date:"2024-01-01"},{season_number:1,episode_number:2,name:"Tomorrow",air_date:"2099-05-02"}]};
     else if (path === "/tv/2000") body=series;
     else if (path === "/tv/2001") body=librarySeries;

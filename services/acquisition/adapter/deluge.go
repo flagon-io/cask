@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/flagon-io/cask/pkg/medianame"
 	"net/http"
 	"path"
 	"sort"
@@ -137,6 +138,9 @@ type CompletedFileReader interface {
 }
 
 func (s *delugeAdapter) CompletedFile(ctx context.Context, c Connection, hash string) contract.TransferFile {
+	return s.CompletedEpisode(ctx, c, hash, 0, 0)
+}
+func (s *delugeAdapter) CompletedEpisode(ctx context.Context, c Connection, hash string, season, episode int) contract.TransferFile {
 	unknown := contract.TransferFile{Status: "unavailable"}
 	if hash == "" || MagnetHash("magnet:?xt=urn:btih:"+hash) != hash {
 		return unknown
@@ -171,6 +175,12 @@ func (s *delugeAdapter) CompletedFile(ctx context.Context, c Connection, hash st
 	for _, file := range info.Files {
 		switch strings.ToLower(path.Ext(file.Path)) {
 		case ".mkv", ".mp4", ".m4v", ".webm":
+			if episode > 0 {
+				sn, ep, _, exact := medianame.Episode(path.Base(file.Path))
+				if !exact || sn != season || ep != episode {
+					continue
+				}
+			}
 			if selected.Path != "" || file.Size <= 0 || file.Index < 0 || file.Index >= len(info.FileProgress) || info.FileProgress[file.Index] != 1 {
 				return contract.TransferFile{Status: "ambiguous"}
 			}

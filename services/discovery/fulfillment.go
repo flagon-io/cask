@@ -29,6 +29,7 @@ const maxDispatchAttempts = 5
 const maxReconcileAttempts = 3
 
 type fulfillmentJob struct {
+	PackGroup         string                      `json:"pack_group,omitempty"`
 	ClientBinding     string                      `json:"client_binding,omitempty"`
 	Independent       bool                        `json:"independent,omitempty"`
 	AutoCopy          bool                        `json:"auto_copy,omitempty"`
@@ -492,6 +493,9 @@ func validFulfillmentState(st state) bool {
 		monitored[m.ID] = true
 	}
 	for id, j := range st.Jobs {
+		if j.PackGroup != "" && (!ident.ValidV7(j.PackGroup) || !j.Independent || j.Route.Kind != "series") {
+			return false
+		}
 		if j.Independent != monitored[id] {
 			return false
 		}

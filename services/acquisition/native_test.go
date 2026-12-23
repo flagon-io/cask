@@ -214,3 +214,24 @@ func TestEpisodeMatching(t *testing.T) {
 		}
 	}
 }
+
+func TestSeasonPackScope(t *testing.T) {
+	q := contract.MovieSearch{Title: "A Show", Year: "2025", Season: 2, Episode: 3, TMDBID: 4, Quality: "1080p", SeasonPack: true}
+	if releaseQuery(q) != "A Show S02" {
+		t.Fatal(releaseQuery(q))
+	}
+	size, seeds := int64(1<<30), 10
+	r := adapter.Release{SizeBytes: &size, Seeders: &seeds, Protocol: "torrent", Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("a", 40)}
+	for title, want := range map[string]bool{
+		"A.Show.S02.COMPLETE.1080p.WEB": true, "A.Show.2025.S02.1080p": true,
+		"A.Show.S02E03.1080p": false, "A.Show.S02.E03.1080p": false,
+		"A.Show.S02.S03.1080p": false, "A.Show.S02.Part.1.1080p": false,
+		"A.Show.S02.Sample.1080p": false, "A.Show.S02.03.1080p": false,
+	} {
+		r.Title = title
+		_, reason := matchMovie(q, savedConnection{}, r)
+		if (reason == "") != want {
+			t.Error(title, reason)
+		}
+	}
+}

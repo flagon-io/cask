@@ -360,7 +360,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Preview one released movie or episode without starting a monitor or transfer */
+        /** Preview a released movie, episode or season pack without starting a monitor or transfer */
         post: operations["preview-monitor"];
         delete?: never;
         options?: never;
@@ -1311,6 +1311,7 @@ export interface components {
             quality: string;
             /** @description Current search settings for this individual monitor */
             rule?: components["schemas"]["MovieRule"];
+            season_pack?: boolean;
         };
         MonitorAction: {
             /**
@@ -1337,6 +1338,8 @@ export interface components {
             rule: components["schemas"]["MovieRule"];
             /** Format: int64 */
             season?: number;
+            /** @description Search for one complete aired season and track imports by episode. */
+            season_pack?: boolean;
             /** Format: int64 */
             tmdb_id: number;
         };
