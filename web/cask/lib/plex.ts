@@ -6,6 +6,7 @@ import {
 import { setSessionCookie } from "better-auth/cookies";
 import { getJwtToken, type JwtOptions } from "better-auth/plugins/jwt";
 import { createHmac, randomBytes } from "node:crypto";
+import { isIPv4 } from "node:net";
 import { z } from "zod";
 
 const request = z.discriminatedUnion("action", [
@@ -18,7 +19,11 @@ const request = z.discriminatedUnion("action", [
   z.object({ action: z.literal("poll") }).strict(),
   z.object({ action: z.literal("cancel") }).strict(),
   z
-    .object({ action: z.literal("connect"), choice: z.string().max(64) })
+    .object({
+      action: z.literal("connect"),
+      choice: z.string().max(64),
+      confirmLan: z.boolean().optional(),
+    })
     .strict(),
 ]);
 const pin = z.object({
@@ -31,17 +36,30 @@ const identity = z.object({
   username: z.string().min(1).max(128),
   email: z.email(),
 });
+const flag = z
+  .union([
+    z.boolean(),
+    z.literal(1),
+    z.literal(0),
+    z.literal("1"),
+    z.literal("0"),
+    z.literal("true"),
+    z.literal("false"),
+  ])
+  .transform((v) => v === true || v === 1 || v === "1" || v === "true");
 const resource = z.object({
   name: z.string().trim().min(1).max(100),
-  owned: z.literal(true),
-  provides: z.string(),
-  accessToken: z.string().min(1).max(1024),
+  owned: flag,
+  clientIdentifier: z.string().min(1).max(256).nullish(),
+  httpsRequired: flag.nullish(),
+  provides: z.union([z.string(), z.array(z.string())]),
+  accessToken: z.string().max(1024).nullish(),
   connections: z.array(z.unknown()),
 });
 const connection = z.object({
   uri: z.url(),
-  local: z.boolean(),
-  relay: z.boolean().optional(),
+  local: flag.nullish(),
+  relay: flag.nullish(),
 });
 type Server = {
   id: string;
@@ -49,6 +67,7 @@ type Server = {
   url: string;
   token: string;
   local: boolean;
+  machine?: string;
 };
 type Attempt = {
   purpose: "login" | "link" | "servers";
@@ -67,37 +86,88 @@ function unavailable(): never {
     message: "Plex could not complete authorization. Please try again.",
   });
 }
-function serversFor(data: unknown): Server[] {
+function privateAddress(host: string) {
+  if (!isIPv4(host)) return false;
+  const [a, b] = host.split(".").map(Number);
+  return (
+    a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
+  );
+}
+function serversFor(data: unknown, accountToken: string): Server[] {
   if (!Array.isArray(data)) return unavailable();
   const servers: Server[] = [];
+  let owned = 0;
+  const found = new Set<string>();
   for (const item of data) {
     const parsed = resource.safeParse(item);
-    if (!parsed.success || !parsed.data.provides.split(",").includes("server"))
+    if (!parsed.success) continue;
+    const r = parsed.data;
+    if (
+      !r.owned ||
+      !r.provides
+        .toString()
+        .split(",")
+        .some((p) => p.trim() === "server")
+    )
       continue;
-    for (const address of parsed.data.connections) {
-      const c = connection.safeParse(address);
+    owned++;
+    for (const raw of r.connections) {
+      const c = connection.safeParse(raw);
       if (!c.success || c.data.relay) continue;
       const u = new URL(c.data.uri);
-      if (
-        u.protocol !== "https:" ||
-        !u.hostname.endsWith(".plex.direct") ||
-        u.username ||
-        u.password ||
-        u.pathname !== "/" ||
-        u.search ||
-        u.hash
-      )
+      if (u.username || u.password || u.pathname !== "/" || u.search || u.hash)
         continue;
+      const secure =
+        u.protocol === "https:" && u.hostname.endsWith(".plex.direct");
+      const lan =
+        c.data.local &&
+        u.protocol === "http:" &&
+        !r.httpsRequired &&
+        privateAddress(u.hostname);
+      if (!secure && !lan) continue;
+      // A separate, token-free identity check is required for plain LAN
+      // transport or when Plex omits an owned server's accessToken.
+      const verify = !!lan || !r.accessToken;
+      if (verify && !r.clientIdentifier) continue;
+      if (found.has(u.origin)) continue;
+      found.add(u.origin);
       servers.push({
         id: random(),
+        name: r.name,
         url: u.origin,
-        name: parsed.data.name,
-        token: parsed.data.accessToken,
-        local: c.data.local,
+        local: !!c.data.local,
+        token: r.accessToken || accountToken,
+        machine: verify ? r.clientIdentifier! : undefined,
       });
     }
   }
-  return servers.sort((a, b) => Number(b.local) - Number(a.local));
+  if (!owned)
+    deny(
+      "Plex did not list an owned media server. Sign in with the account that claimed this server, then check that it is online.",
+    );
+  if (!servers.length)
+    deny(
+      "Plex listed your server but supplied no usable direct address. Check Plex Network settings and secure connections, or add a connection manually.",
+    );
+  const rank = (s: Server) => (s.url.startsWith("http:") ? 2 : s.local ? 0 : 1);
+  return servers.sort((a, b) => rank(a) - rank(b));
+}
+
+async function matchesServer(server: Server) {
+  if (!server.machine) return true;
+  try {
+    const res = await fetch(server.url + "/identity", {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    return data?.MediaContainer?.machineIdentifier === server.machine;
+  } catch {
+    return false;
+  }
 }
 
 type Config = {
@@ -269,7 +339,16 @@ export function plexAuth(cfg: Config) {
                 deny("Select a server from this authorization.");
               const jwt = await adminToken();
               active();
-              attempts.delete(key);
+              if (server.url.startsWith("http:") && !input.confirmLan)
+                deny(
+                  "Confirm that you trust this local network before using HTTP.",
+                );
+              if (!(await matchesServer(server)))
+                return ctx.json({
+                  retry:
+                    "The address did not identify the expected Plex server. Check its LAN address or select another connection.",
+                });
+              active();
               const body = {
                 kind: "plex",
                 name: server.name,
@@ -280,9 +359,12 @@ export function plexAuth(cfg: Config) {
                 .object({ connected: z.literal(true) })
                 .safeParse(await api("catalog/connections/test", jwt, body));
               if (!test.success)
-                deny(
-                  "Cask could not reach that Plex address. Check your network or choose another address.",
-                );
+                return ctx.json({
+                  retry:
+                    "Cask could not reach that address. Check DNS and network access from the container, or choose another address.",
+                });
+              active();
+              attempts.delete(key);
               await api("catalog/connections", jwt, body);
               return ctx.json({ connected: true });
             }
@@ -300,12 +382,9 @@ export function plexAuth(cfg: Config) {
             if (a.purpose === "servers") {
               const servers = serversFor(
                 await plex("resources?includeHttps=1&includeRelay=0", token),
+                token,
               );
               active();
-              if (!servers.length)
-                deny(
-                  "No owned Plex server with a secure address was found. You can still connect manually.",
-                );
               a.servers = servers;
               return ctx.json({
                 servers: servers.map(({ id, name, url, local }) => ({

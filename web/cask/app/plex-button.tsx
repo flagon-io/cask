@@ -32,6 +32,7 @@ export function PlexButton({ purpose, setup, onDone, disabled }: Props) {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [link, setLink] = useState("");
+  const [lan, setLan] = useState<Option>();
   const [servers, setServers] = useState<Option[]>([]);
   const popup = useRef<Window | null>(null);
   const attempt = useRef<AbortController | null>(null);
@@ -46,6 +47,7 @@ export function PlexButton({ purpose, setup, onDone, disabled }: Props) {
     stop();
     setLink("");
     setServers([]);
+    setLan(undefined);
     setWaiting(false);
   }
   function cancel() {
@@ -117,12 +119,23 @@ export function PlexButton({ purpose, setup, onDone, disabled }: Props) {
       setError(e instanceof Error ? e.message : "Unable to connect to Plex.");
     }
   }
-  async function connect(choice: string) {
+  async function connect(choice: string, confirmLan = false) {
     const signal = attempt.current?.signal;
     if (!signal) return;
+    const previous = servers;
+    setLan(undefined);
     setServers([]);
+    setError("");
     try {
-      await send({ action: "connect", choice }, signal);
+      const result = await send(
+        { action: "connect", choice, confirmLan },
+        signal,
+      );
+      if (result.retry && !signal.aborted) {
+        setError(result.retry);
+        setServers(previous);
+        return;
+      }
       if (signal.aborted) return;
       finish();
       setSuccess("Plex server connected.");
@@ -154,18 +167,42 @@ export function PlexButton({ purpose, setup, onDone, disabled }: Props) {
       )}
       {waiting && (
         <div className="plex-pending" role="status">
-          {servers.length ? (
+          {lan ? (
+            <>
+              <strong>Connect to {lan.name} over HTTP?</strong>
+              <small>{lan.url}</small>
+              <p>
+                This sends your Plex credential and library data unencrypted.
+                Only continue on a trusted home network.
+              </p>
+              <button type="button" onClick={() => void connect(lan.id, true)}>
+                Use local HTTP
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setLan(undefined)}
+              >
+                Back to addresses
+              </button>
+            </>
+          ) : servers.length ? (
             <>
               <strong>Choose your Plex server</strong>
               {servers.map((server) => (
                 <button
                   type="button"
                   key={server.id}
-                  onClick={() => void connect(server.id)}
+                  onClick={() =>
+                    server.url.startsWith("http:")
+                      ? setLan(server)
+                      : void connect(server.id)
+                  }
                   className="secondary"
                 >
                   <span>
-                    {server.name} · {server.local ? "Local" : "Remote"}
+                    {server.name} · {server.local ? "Local" : "Remote"} ·{" "}
+                    {server.url.startsWith("https:") ? "Secure" : "HTTP"}
                   </span>
                   <small>{server.url}</small>
                 </button>

@@ -47,10 +47,42 @@ globalThis.fetch = async (input, init) => {
           { uri: "https://plex.direct.example.test", local: false },
         ],
       };
-      return Response.json([server, { ...server, owned: false }]);
+      const local = {
+        ...server,
+        owned: 1,
+        provides: ["server"],
+        clientIdentifier: "machine",
+        name: "Home",
+        connections: [
+          { local: "1", relay: 0, uri: "http://192.168.1.42:32400" },
+          { local: true, uri: "http://169.254.1.1:32400" },
+          { local: true, uri: "http://example.com:32400" },
+          { local: true, relay: true, uri: "http://10.1.2.3:32400" },
+        ],
+      };
+      return Response.json([
+        server,
+        local,
+        {
+          ...local,
+          httpsRequired: true,
+          connections: [{ local: true, uri: "http://192.168.1.45:32400" }],
+        },
+        {
+          ...local,
+          owned: false,
+          connections: [{ local: true, uri: "http://192.168.1.43:32400" }],
+        },
+      ]);
     }
     throw Error("Unexpected Plex endpoint");
   }
+  if (
+    url.origin === "http://192.168.1.42:32400" &&
+    url.pathname === "/identity" &&
+    !headers.has("X-Plex-Token")
+  )
+    return Response.json({ MediaContainer: { machineIdentifier: "machine" } });
   if (url.hostname === "gateway.invalid") {
     const bearer = headers.get("Authorization");
     if (!bearer?.startsWith("Bearer "))
@@ -64,7 +96,10 @@ globalThis.fetch = async (input, init) => {
     const body = JSON.parse(init.body);
     if (
       body.apiKey !== "fixture-plex-server" ||
-      body.url !== "https://127-0-0-1.example.plex.direct:32400" ||
+      ![
+        "https://127-0-0-1.example.plex.direct:32400",
+        "http://192.168.1.42:32400",
+      ].includes(body.url) ||
       body.kind !== "plex"
     )
       return new Response(null, { status: 400 });
