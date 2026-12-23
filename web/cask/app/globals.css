@@ -736,3 +736,8 @@ body:has(dialog[open]) {overflow:hidden}
  .batch-tools>button:last-of-type {margin-left:auto}
  .maintenance-summary {gap:2px 12px}
 }
+.follow-actions {display:flex;align-items:start;gap:8px;flex-wrap:wrap}
+.follow-actions small[role=status] {display:block;margin-top:6px}
+.maintenance-dialog .profile-targets {margin-top:16px}
+.maintenance-dialog .panel-body>.cask-select {width:100%;max-width:100%}
+.maintenance-dialog .panel-body>.cask-select span:first-child {text-overflow:ellipsis;overflow:hidden}

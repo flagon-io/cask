@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { FileSchedule, useMonitorBatch } from "./monitor-maintenance";
+import { FileSchedule, FollowProfile, useMonitorBatch } from "./monitor-maintenance";
 import { Rows } from "./skeletons";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -1140,6 +1140,8 @@ export function Wanted({
                       "Next check " + new Date(f.next_check).toLocaleString()}
                 </small>
               </div>
+              <div className="follow-actions">
+              <FollowProfile follow={f} busy={busy} refresh={refresh} />
               <Button
                 variant="secondary"
                 disabled={busy}
@@ -1147,6 +1149,7 @@ export function Wanted({
               >
                 Stop following
               </Button>
+              </div>
             </div>
           ))}
           <small>

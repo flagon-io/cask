@@ -304,6 +304,10 @@ try{
   await page.getByRole("button",{name:"Select episodes",exact:true}).click();
   const monitors=page.getByRole("dialog");
   await monitors.getByText("Tomorrow",{exact:true}).waitFor();
+  await monitors.getByRole("button",{name:"Save profile",exact:true}).click();
+  await monitors.getByLabel("Profile name").fill("HD episodes");
+  await monitors.getByRole("button",{name:"Save",exact:true}).click();
+  await monitors.getByText(/Profile saved/).waitFor();
   await choose(profile,{label:"Living room"});
   await checkPinnedActions(monitors);
   assert.equal(await monitors.getByLabel("Format name",{exact:true}).inputValue(),"Home WEB");
@@ -355,6 +359,15 @@ try{
   await monitors.getByRole("button",{name:"Start monitoring"}).click();
   await page.getByRole("heading",{name:"Wanted",exact:true}).waitFor();
   await page.getByText("Following 1 season",{exact:true}).click();
+  const applyHD=async()=>{
+    const modal=page.getByRole("dialog");
+    await choose(modal.getByLabel("Saved quality profile"),"HD episodes");
+    await modal.getByRole("button",{name:"Apply profile",exact:true}).click();
+    await modal.waitFor({state:"detached"});
+  };
+  await page.getByRole("button",{name:"Future episodes",exact:true}).click();
+  await applyHD();
+  await page.locator(".follow-row strong").filter({hasText:"1080p"}).waitFor();
   await page.getByRole("button",{name:"Stop following"}).click();
   await page.getByText("Following 1 season",{exact:true}).waitFor({state:"detached"});
   const future=page.locator("article").filter({hasText:"Tomorrow"});
@@ -389,6 +402,14 @@ try{
   assert.equal(await edit.getByLabel("Video codec").getAttribute("data-value"),"h265");
   await edit.getByRole("button",{name:"Close monitor"}).click();
   console.log("PASS: editing one future episode retains paused state, connections and codec");
+  await page.getByRole("button",{name:"Bulk actions",exact:true}).click();
+  await choose(page.getByRole("combobox",{name:"Bulk action"}),"profile");
+  await future.getByRole("checkbox").check();
+  await page.getByRole("button",{name:"Review (1)",exact:true}).click();
+  await applyHD();
+  await future.getByText("Paused",{exact:true}).waitFor();
+  await future.getByText(/Tomorrow · 1080p/).waitFor();
+  console.log("PASS: subscription profile applies to future episodes only, bulk profile preserves paused state");
   await future.getByRole("button",{name:"Resume"}).click();
   await future.getByText("Scheduled",{exact:true}).waitFor();
   await page.locator("article").filter({hasText:"Pilot"}).getByText(process.env.CASK_SMOKE_IMPORT==="true"?"Imported":"Submitted",{exact:true}).waitFor({timeout:45000});

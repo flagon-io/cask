@@ -26,7 +26,14 @@ type MonitorTarget struct {
 	Revision int    `json:"revision" minimum:"1"`
 }
 
+type ProfileChoice struct {
+	Name     string `json:"name" minLength:"1" maxLength:"40"`
+	Revision int    `json:"revision" minimum:"1" doc:"Revision of the saved profile list at review time"`
+	Future   bool   `json:"future,omitempty" doc:"Target subscriptions only. Changes future episodes without editing existing monitors."`
+}
+
 type MonitorBatch struct {
-	Action  string          `json:"action" enum:"pause,resume,search,poll,restore"`
-	Targets []MonitorTarget `json:"targets" nullable:"false" minItems:"1" maxItems:"100" doc:"Distinct monitor IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change."`
+	Profile *ProfileChoice  `json:"profile,omitempty" doc:"Required only for the profile action. Copies quality settings without changing connections or import permissions."`
+	Action  string          `json:"action" enum:"pause,resume,search,poll,restore,profile"`
+	Targets []MonitorTarget `json:"targets" nullable:"false" minItems:"1" maxItems:"100" doc:"Distinct monitor or subscription IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change."`
 }
