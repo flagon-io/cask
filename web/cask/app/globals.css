@@ -489,3 +489,13 @@ button.account-avatar {padding:0}
 .monitor-dialog .quality-fields {margin:16px 0}
 .movie-rule .quality-fields {margin-bottom:18px}
 @media(max-width:450px){.quality-grid {gap:6px}.quality-grid label{font-size:.8rem}.quality-grid :is(input,select){padding-inline:5px}}
+.release-preview {overflow-wrap:anywhere}
+.skipped {margin-top:18px;border-top:1px solid var(--border);padding-top:14px}
+.skipped h4 {font-size:.95rem;margin:0 0 7px}
+.skipped dl {margin:0 0 8px}
+.skipped dl div {display:flex;justify-content:space-between;gap:14px;align-items:baseline;padding:5px 0;color:#d6d7dd;font-size:.88rem}
+.skipped dd {margin:0;font-variant-numeric:tabular-nums;color:var(--accent)}
+.monitor-preview {margin:16px 0;padding:14px;border:1px solid var(--border);border-radius:9px}
+.monitor-preview button {display:inline-flex;align-items:center;gap:8px}
+.monitor-preview small {display:block;margin-top:8px;color:var(--muted)}
+.monitor-preview :is(p,.release-preview) {margin-top:12px}

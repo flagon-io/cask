@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowRight, Check, Film, Search, X } from "lucide-react";
+import { ArrowRight, Film, Search, X } from "lucide-react";
 import { defaultLimits, order, QualityFields, validLimits } from "./quality-fields";
+import { ReleasePreview } from "./release-preview";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
 
@@ -76,12 +77,7 @@ function TestMovie({ rule }: { rule?: Rule }) {
       {!rule && <p className="muted">Complete the rule to run a preview.</p>}
       {busy && <p className="muted">{selected ? "Checking releases…" : "Searching movies…"}</p>}
       {error && <><p className="notice error">{error}</p><button className="secondary" onClick={() => setAttempt(v => v + 1)}>Try again</button></>}
-      {rule && preview && (preview.best ? <div className="best-release">
-        <h3><Check size={16}/> Top match</h3>
-        <strong>{preview.best.title}</strong>
-        {preview.best.quality && <small>{preview.best.quality} {preview.best.quality === rule.quality ? "preferred" : "fallback"}</small>}
-        <small>{(preview.best.size_bytes / 2 ** 30).toFixed(2)} GiB · {preview.best.seeders} seeders · {preview.count} eligible</small>
-      </div> : <p>No matching magnet. Try a different resolution or check whether the source reports TMDB IDs.</p>)}
+      {rule && preview && <ReleasePreview preview={preview} preferred={rule.quality}/>}
     </div>
     <p className="rule-note">Cask ranks by resolution preference, then seeders, then smaller size. It checks your libraries and Deluge for duplicates before sending a download.</p>
   </aside>;

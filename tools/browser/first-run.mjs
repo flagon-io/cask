@@ -131,6 +131,9 @@ try{
   await page.getByRole("button",{name:/Fixture Automatic Movie 2024/}).click();
   await page.getByText("Top match",{exact:true}).waitFor();
   await page.getByText("1080p fallback",{exact:true}).waitFor();
+  await page.getByText("2 of 3 skipped",{exact:true}).waitFor();
+  await page.getByText("TMDB ID conflicts with the title",{exact:true}).waitFor();
+  await page.getByText("Unknown size or outside limits",{exact:true}).waitFor();
   await page.getByText("Fixture.Automatic.Movie.2024.1080p.WEB",{exact:true}).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"automation fits mobile");
   if(process.env.CASK_BROWSER_SCREENSHOT){
@@ -141,6 +144,7 @@ try{
   }
   await page.getByLabel("Min seeders").fill("99");
   await page.getByText(/No matching magnet/).waitFor();
+  await page.getByText("Too few or unknown seeders",{exact:true}).waitFor();
   await page.getByLabel("Min seeders").fill("8");
   await page.getByText("Top match",{exact:true}).waitFor();
   await page.getByRole("button",{name:"Update",exact:true}).click();
@@ -187,6 +191,15 @@ try{
   console.log("PASS: profile creation, fallback preview, update, episode reuse, copy isolation and deletion");
   await monitors.getByRole("button",{name:"Select all"}).click();
   await monitors.getByLabel("Follow new episodes announced for season 1").check();
+  await monitors.getByRole("button",{name:"Preview S01E01"}).click();
+  await monitors.getByText("1080p fallback",{exact:true}).waitFor();
+  await monitors.getByText("Fixture.Discovery.Series.S01E01.1080p.WEB",{exact:true}).waitFor();
+  await monitors.getByLabel("Video codec").selectOption("av1");
+  assert.equal(await monitors.getByText("Top match",{exact:true}).count(),0);
+  await monitors.getByRole("button",{name:"Preview S01E01"}).click();
+  await monitors.getByText("Missing or incompatible codec label",{exact:true}).waitFor();
+  await monitors.getByLabel("Video codec").selectOption("");
+  console.log("PASS: movie and TV preview decisions, rejection reasons and stale-result clearing");
   if(process.env.CASK_SMOKE_IMPORT==="true"){
     await copyFile(process.env.CASK_DOWNLOAD_DIR+"/fixture.mkv",process.env.CASK_DOWNLOAD_DIR+"/fixture.S01E01.mkv",constants.COPYFILE_EXCL);
     await monitors.getByLabel("Copy completed videos into the library").check();
@@ -200,6 +213,20 @@ try{
   const future=page.locator("article").filter({hasText:"Tomorrow"});
   await future.getByText("Scheduled",{exact:true}).waitFor();
   await future.getByRole("button",{name:"Pause"}).click();
+  await future.getByRole("button",{name:"Edit",exact:true}).click();
+  const edit=page.getByRole("dialog");
+  await edit.getByText("Preview available after the air date.").waitFor();
+  assert.equal(await edit.getByRole("combobox",{name:"Fallback"}).inputValue(),"1080p");
+  await edit.getByRole("combobox",{name:"Fallback"}).selectOption("");
+  await edit.getByLabel("Video codec").selectOption("h265");
+  await edit.getByRole("button",{name:"Save monitor"}).click();
+  await edit.waitFor({state:"detached"});
+  await future.getByText("Settings saved. Monitoring is paused.").waitFor();
+  await future.getByRole("button",{name:"Edit",exact:true}).click();
+  await edit.getByLabel("Video codec").waitFor();
+  assert.equal(await edit.getByLabel("Video codec").inputValue(),"h265");
+  await edit.getByRole("button",{name:"Close monitor"}).click();
+  console.log("PASS: editing one future episode retains paused state, connections and codec");
   await future.getByRole("button",{name:"Resume"}).click();
   await future.getByText("Scheduled",{exact:true}).waitFor();
   await page.locator("article").filter({hasText:"Pilot"}).getByText(process.env.CASK_SMOKE_IMPORT==="true"?"Imported":"Submitted",{exact:true}).waitFor({timeout:45000});

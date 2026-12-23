@@ -79,6 +79,20 @@ func TestDirectMonitoring(t *testing.T) {
 	}
 	s := open()
 	batch := contract.MonitorInput{FollowSeason: true, Kind: "series", TMDBID: 43, Season: 1, Episodes: []int{1, 2, 3}, Rule: *rule}
+	preview := batch
+	preview.FollowSeason = false
+	if _, err := s.previewMonitor(ctx, preview); err == nil {
+		t.Fatal("multi-episode preview")
+	}
+	preview.Episodes = []int{3}
+	if _, err := s.previewMonitor(ctx, preview); err == nil || searches.Load() != 0 {
+		t.Fatal("previewed future episode")
+	}
+	preview.Episodes = []int{2}
+	if result, err := s.previewMonitor(ctx, preview); err != nil || result.Count != 1 || searches.Load() != 1 || submits.Load() != 0 || len(s.state.Monitors) != 0 || len(s.state.Jobs) != 0 || len(s.state.Following) != 0 {
+		t.Fatal("preview changed state", result, err)
+	}
+	searches.Store(0)
 	partial := batch
 	partial.Episodes = []int{1}
 	if _, err := s.addMonitors(ctx, partial); err == nil {
@@ -106,6 +120,22 @@ func TestDirectMonitoring(t *testing.T) {
 	if _, err := s.changeMonitor(first.ID, pause); err == nil {
 		t.Fatal("stale revision accepted")
 	}
+	edit := contract.MonitorRuleWrite{Revision: first.Fulfillment.Revision + 1, MonitorRuleInput: contract.MonitorRuleInput{Rule: *rule}}
+	edit.Rule.Fallback = "720p"
+	if _, err := s.editMonitor(ctx, first.ID, edit); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.editMonitor(ctx, first.ID, edit); err == nil {
+		t.Fatal("accepted stale edit")
+	}
+	s = open()
+	if job := s.state.Jobs[first.ID]; job.Display.Status != "cancelled" || job.Rule.Fallback != "720p" || !job.NextAttempt.IsZero() {
+		t.Fatal("edit resumed a paused monitor")
+	}
+	if s.state.Following[0].Rule.Fallback != "" || s.state.Jobs[monitors.Items[1].ID].Rule.Fallback != "" {
+		t.Fatal("changed another episode or follow")
+	}
+	pause.Revision++
 	pause.Action = "resume"
 	pause.Revision++
 	if _, err := s.changeMonitor(first.ID, pause); err != nil {
@@ -127,5 +157,22 @@ func TestDirectMonitoring(t *testing.T) {
 	got := s.monitors(0, 100, monitorFilter{}).Items
 	if got[0].Fulfillment.Status != "available" || got[3].Fulfillment.NextSearchAt != "2099-03-10T00:00:00Z" {
 		t.Fatal(got)
+	}
+	edit.Revision = got[3].Fulfillment.Revision
+	if _, err := s.editMonitor(ctx, got[3].ID, edit); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	if j := s.state.Jobs[got[3].ID]; j.Display.Status != "monitoring" || j.NextAttempt.Format(time.DateOnly) != "2099-03-10" {
+		t.Fatal("edit lost scheduled date")
+	}
+	for _, m := range got {
+		if m.Fulfillment.Status != "submitted" {
+			continue
+		}
+		edit.Revision = m.Fulfillment.Revision
+		if _, err := s.editMonitor(ctx, m.ID, edit); err == nil {
+			t.Fatal("edited submitted transfer")
+		}
 	}
 }

@@ -21,7 +21,7 @@ export function defaultLimits(series = false): Limits {
 }
 
 // Explicitly pick only quality fields. A movie rule also contains connection and copy permissions.
-function snapshot(v: Limits): Limits {
+export function snapshot(v: Limits): Limits {
   return {
     quality: v.quality,
     fallback: v.fallback,

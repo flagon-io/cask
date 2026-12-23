@@ -29,6 +29,15 @@ func (s *Service) registerMonitors(register func(string, bool, func(http.Respons
 		}
 		response(w, s.monitors(offset, limit, filters), nil)
 	})
+	register("POST /v1/monitors/preview", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.MonitorInput
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		preview, err := s.previewMonitor(r.Context(), in)
+		response(w, preview, err)
+	})
 	register("POST /v1/monitors", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.MonitorInput
 		if err := decode(w, r, &in); err != nil {
@@ -36,6 +45,15 @@ func (s *Service) registerMonitors(register func(string, bool, func(http.Respons
 			return
 		}
 		data, err := s.addMonitors(r.Context(), in)
+		response(w, data, err)
+	})
+	register("PUT /v1/monitors/{id}/rule", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.MonitorRuleWrite
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		data, err := s.editMonitor(r.Context(), r.PathValue("id"), in)
 		response(w, data, err)
 	})
 	register("PUT /v1/monitors/{id}", true, func(w http.ResponseWriter, r *http.Request, a actor) {

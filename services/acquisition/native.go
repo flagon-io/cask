@@ -66,40 +66,53 @@ func matchesCodec(suffix, want string) bool {
 	return len(labels) > 0
 }
 
-func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (candidate, bool) {
+func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (candidate, string) {
 	hash := adapter.MagnetHash(r.Magnet)
-	if r.Protocol != "torrent" || hash == "" || r.SizeBytes == nil || *r.SizeBytes <= 0 || r.Seeders == nil || *r.Seeders < 1 || !eligible(q, r) {
-		return candidate{}, false
+	if r.Protocol != "torrent" || hash == "" {
+		return candidate{}, "protocol"
+	}
+	if reason := rejectMetadata(q, r); reason != "" {
+		return candidate{}, reason
 	}
 	title := adapter.CleanTitle(c.driverConnection(), r.Title)
 	if !validTarget(q) {
-		return candidate{}, false
+		return candidate{}, "title"
 	}
 	suffix, ok := strings.CutPrefix(words(title), words(releaseQuery(q))+" ")
 	if q.Episode > 0 {
 		if !ok {
 			suffix, ok = strings.CutPrefix(words(title), fmt.Sprintf("%s %s s%02de%02d ", words(q.Title), q.Year, q.Season, q.Episode))
 		}
-		if episodeExtra.MatchString(suffix) || numericRange.MatchString(suffix) {
-			return candidate{}, false
+		if ok && (episodeExtra.MatchString(suffix) || numericRange.MatchString(suffix)) {
+			return candidate{}, "format"
 		}
 	}
+	if !ok {
+		return candidate{}, "title"
+	}
+	if unsafeRelease.MatchString(suffix) {
+		return candidate{}, "format"
+	}
 	qualities := resolutions.FindAllString(suffix, 2)
-	if !ok || unsafeRelease.MatchString(suffix) || len(qualities) != 1 {
-		return candidate{}, false
+	if len(qualities) != 1 {
+		return candidate{}, "resolution"
 	}
 	quality := qualities[0]
-	if q.Rule == nil && quality != q.Quality || q.Rule != nil && (q.Rule.Rank(quality) < 0 || !matchesCodec(suffix, q.Rule.Codec)) {
-		return candidate{}, false
+	if q.Rule == nil && quality != q.Quality || q.Rule != nil && q.Rule.Rank(quality) < 0 {
+		return candidate{}, "resolution"
+	}
+	if q.Rule != nil && !matchesCodec(suffix, q.Rule.Codec) {
+		return candidate{}, "codec"
 	}
 	// A refreshed seeder count doesn't change the selection. Any change of
 	// endpoint, identity, info hash, release name or size invalidates it.
 	id := adapter.OpaqueID(c.ID, fmt.Sprintf("%s:%d:%s:%q:%q:%d", q.RequestID, c.Revision, hash, r.Identity, r.Title, *r.SizeBytes))
-	return candidate{contract.MovieCandidate{Quality: quality, ID: id, Title: title, Source: c.Name, SizeBytes: *r.SizeBytes, Seeders: *r.Seeders}, hash}, true
+	return candidate{contract.MovieCandidate{Quality: quality, ID: id, Title: title, Source: c.Name, SizeBytes: *r.SizeBytes, Seeders: *r.Seeders}, hash}, ""
 }
 func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (contract.MovieOptions, map[string]string, uint64) {
 	out := contract.MovieOptions{Items: []contract.MovieCandidate{}, Clients: []contract.MovieClient{}}
 	hashes := map[string]string{}
+	skipped := map[string]int{}
 	connections, generation := s.selectConnections(func(savedConnection) bool { return true })
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -128,8 +141,9 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 				return
 			}
 			for _, item := range items {
-				hit, ok := matchMovie(q, c, item)
-				if !ok {
+				hit, reason := matchMovie(q, c, item)
+				if reason != "" {
+					skipped[reason]++
 					continue
 				}
 				hashes[hit.ID] = hit.hash
@@ -138,6 +152,16 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 		})
 	}
 	wg.Wait()
+	for reason, n := range skipped {
+		out.Skipped = append(out.Skipped, contract.ReleaseRejection{Reason: reason, Count: n})
+	}
+	sort.Slice(out.Skipped, func(i, j int) bool {
+		a, b := out.Skipped[i], out.Skipped[j]
+		if a.Count != b.Count {
+			return a.Count > b.Count
+		}
+		return a.Reason < b.Reason
+	})
 	sort.Slice(out.Items, func(i, j int) bool {
 		a, b := out.Items[i], out.Items[j]
 		if q.Rule != nil && a.Quality != b.Quality {
