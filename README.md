@@ -2,7 +2,7 @@
 
 Cask is a self-hosted media manager. Browse movies and series, review household requests, index local files, and automate movie and episode downloads through your own sources and an external client (Deluge, qBittorrent or SABnzbd). Run it without Radarr, Sonarr, Seerr or a playback server.
 
-**Edge preview.** See the [replacement audit](docs/replacement.md) before switching off another manager. Season packs and automatic upgrades are still outstanding. Keep access on your trusted local network.
+**Edge preview.** See the [replacement audit](docs/replacement.md) before switching off another manager. Automatic upgrades are still outstanding. Keep access on your trusted local network.
 
 ## Quick start
 
@@ -43,7 +43,9 @@ In **Wanted**, use **Edit** to change a single searching, scheduled, paused or b
 
 In **Wanted**, search across every page by title, episode name, year or quality. Use `S02E04` or `2x04` to match one episode number exactly. Combine the search with media type and status filters. **Needs attention** includes blocked searches, items awaiting review and failed imports. **Upcoming** includes titles with no confirmed date.
 
-Cask checks the premiere or air date in UTC before the first search. It waits for a known date, rejects compound episode releases and skips local episodes already indexed under the same TMDB identity. When a series matches on Plex, Jellyfin or Emby, Cask checks its episode list before submitting a download. Virtual and missing episodes do not count as present. If a configured library is unavailable or Cask cannot verify a complete episode list, the download waits. Specials, absolute numbering, packs, quality upgrades and automatic replacement of files are outstanding. Movie rules for household approvals are separate.
+Cask checks the premiere or air date in UTC before the first search. It waits for a known date, rejects compound episode releases and skips local episodes already indexed under the same TMDB identity. When a series matches on Plex, Jellyfin or Emby, Cask checks its episode list before submitting a download. Virtual and missing episodes do not count as present. If a configured library is unavailable or Cask cannot verify a complete episode list, the download waits. Specials, absolute numbering, quality upgrades and automatic replacement of files are outstanding. Movie rules for household approvals are separate.
+
+**Season packs** are opt-in. Select every episode in a fully aired season with at least two episodes, then choose **Search for a season pack**. Preview the result first. Your size limits apply to the entire download. Cask looks for a season label like `S02` and sends one transfer to the client. It imports missing episodes only, matching a single video per episode by `S02E01` style filenames. Missing, duplicate or combined episodes require review. Use individual monitors instead for an ongoing season or to avoid downloading episodes you already have. Review any existing monitors before starting a pack.
 
 **Following a season** checks TMDB roughly every six hours for new episode numbers in that season only. New episodes inherit the source, client and quality rule you selected. Removed episodes stay removed. Under **Wanted → Following**, review refresh errors or stop following without cancelling any existing monitors, transfers or imports. You can follow up to 250 seasons. Cask pauses additions if more than 250 episodes appear in a single refresh.
 
@@ -274,7 +276,7 @@ The browser route accepts XML feeds only. A login page, invalid response, timeou
 2. Open **Requests → Find releases** for an approved movie. Choose 720p, 1080p or 2160p. Cask ranks seeded magnets by seeder count, then smaller size, within the first 50 results per source.
 3. Check the title and destination, select a release and choose **Queue download**. Follow the transfer in **Activity**. Cancelling a request leaves any submitted transfer alone.
 
-Cask checks fresh library and manager identities, searches again for the exact selection and checks the selected client for duplicates. Unavailable libraries block submission. An ambiguous submission requires a manual check in the client and is never automatically replayed. For torrents, only v1 magnet hashes are forwarded. The client needs DHT enabled and a public swarm. Tracker-only releases, torrent files and TV packs remain unsupported. The release match uses title, year and resolution, so review it before sending.
+Cask checks fresh library and manager identities, searches again for the exact selection and checks the selected client for duplicates. Unavailable libraries block submission. An ambiguous submission requires a manual check in the client and is never automatically replayed. For torrents, only v1 magnet hashes are forwarded. The client needs DHT enabled and a public swarm. Tracker-only releases and torrent files remain unsupported. The release match uses title, year and resolution, so review it before sending.
 
 ### Automatically download approved movies
 

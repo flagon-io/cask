@@ -12,6 +12,7 @@ type Season struct {
 	Episodes []Episode `json:"episodes" nullable:"false"`
 }
 type MonitorInput struct {
+	SeasonPack   bool                  `json:"season_pack,omitempty" doc:"Search for one complete aired season and track imports by episode."`
 	FollowSeason bool                  `json:"follow_season,omitempty" doc:"Follow new episodes in this season. Requires selecting all announced episodes."`
 	Kind         string                `json:"kind" enum:"movie,series"`
 	TMDBID       int                   `json:"tmdb_id" minimum:"1" maximum:"2147483647"`
@@ -28,6 +29,7 @@ type MonitorRuleWrite struct {
 }
 
 type Monitor struct {
+	SeasonPack  bool                   `json:"season_pack,omitempty"`
 	Rule        *acquisition.MovieRule `json:"rule,omitempty" doc:"Current search settings for this individual monitor"`
 	ID          string                 `json:"id" format:"uuid"`
 	Media       Media                  `json:"media"`

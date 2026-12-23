@@ -1681,6 +1681,9 @@
           "rule": {
             "$ref": "#/components/schemas/MovieRule",
             "description": "Current search settings for this individual monitor"
+          },
+          "season_pack": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -1761,6 +1764,10 @@
             "maximum": 999,
             "minimum": 0,
             "type": "integer"
+          },
+          "season_pack": {
+            "description": "Search for one complete aired season and track imports by episode.",
+            "type": "boolean"
           },
           "tmdb_id": {
             "format": "int64",
@@ -7290,7 +7297,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Preview one released movie or episode without starting a monitor or transfer",
+        "summary": "Preview a released movie, episode or season pack without starting a monitor or transfer",
         "tags": [
           "Monitoring"
         ]

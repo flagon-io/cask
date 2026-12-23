@@ -65,6 +65,10 @@ type FolderClient interface {
 type SubmissionPolicy interface {
 	RequiresSubmissionOptIn() bool
 }
+type PackReader interface {
+	CompletedEpisode(context.Context, Connection, string, int, int) contract.TransferFile
+}
+
 type Observer interface {
 	Adapter
 	Observe(context.Context, Connection) ([]Transfer, bool, error)

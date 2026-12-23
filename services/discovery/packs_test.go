@@ -1,0 +1,128 @@
+package discovery
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/flagon-io/cask/pkg/ident"
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	catalog "github.com/flagon-io/cask/services/catalog/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+func TestPackReusesTransferAfterRestart(t *testing.T) {
+	rule := testMovieRule()
+	rule.CopyToLibrary = true
+	cid, _ := ident.NewV7()
+	var submits, searches atomic.Int32
+	var late atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		send := json.NewEncoder(w).Encode
+		switch r.URL.Path {
+		case "/tv/43":
+			w.Write([]byte(`{"id":43,"name":"A Show","first_air_date":"2005-02-01","number_of_seasons":1}`))
+		case "/tv/43/season/1":
+			w.Write([]byte(`{"season_number":1,"episodes":[{"season_number":1,"episode_number":1,"air_date":"2005-02-01"},{"season_number":1,"episode_number":2,"air_date":"2005-02-02"},{"season_number":1,"episode_number":3,"air_date":"2005-03-10"}]}`))
+		case "/v1/movie/endpoints":
+			send(acquisition.MovieEndpoints{Sources: []acquisition.MovieEndpoint{{Binding: rule.SourceBinding}}, Clients: []acquisition.MovieEndpoint{{Binding: rule.ClientBinding}}})
+		case "/v1/availability":
+			var q catalog.AvailabilityQuery
+			json.NewDecoder(r.Body).Decode(&q)
+			m := q.Items[0]
+			state := "no_match"
+			if m.Episode == 1 || late.Load() {
+				state = "on_server"
+			}
+			send(catalog.AvailabilityResult{Items: []catalog.AvailabilityMatch{{MediaIdentity: m, State: state}}})
+		case "/v1/movie/completion":
+			var lookup acquisition.TransferLookup
+			json.NewDecoder(r.Body).Decode(&lookup)
+			send(acquisition.TransferFile{Status: "ready", Directory: "/downloads", Path: fmt.Sprintf("Show.S01E%02d.mkv", lookup.Episode), Size: 10})
+		case "/v1/movie/preview", "/v1/movie/submit":
+			var in acquisition.MovieDispatch
+			if json.NewDecoder(r.Body).Decode(&in) != nil || !in.Search.SeasonPack || in.Search.Episode == 1 {
+				t.Error("invalid request")
+			}
+			if r.URL.Path == "/v1/movie/preview" {
+				searches.Add(1)
+				send(acquisition.MovieOptions{Sources: 1, Clients: []acquisition.MovieClient{{ID: cid, Revision: 1}}, Items: []acquisition.MovieCandidate{{ID: strings.Repeat("f", 64), Quality: "1080p"}}})
+			} else {
+				submits.Add(1)
+				send(acquisition.MovieResult{Status: "submitted", Hash: strings.Repeat("a", 40), ClientBinding: rule.ClientBinding})
+			}
+		default:
+			t.Error(r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	open := func() *Service {
+		s, err := Open(filepath.Join(dir, "jobs.json"), srv.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil || s.SetEnvironmentToken("test") != nil || s.ConfigureImports("/downloads", dir, filepath.Join(dir, "library")) != nil {
+			t.Fatal("config")
+		}
+		return s
+	}
+	s := open()
+	batch := contract.MonitorInput{Kind: "series", TMDBID: 43, Season: 1, Episodes: []int{2, 3}, SeasonPack: true, Rule: *rule}
+	ctx := t.Context()
+	if _, err := s.addMonitors(ctx, batch); err == nil {
+		t.Fatal("partial season accepted")
+	}
+	batch.Episodes = []int{1, 2, 3}
+	if _, err := s.addMonitors(ctx, batch); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	for i := 0; i < 2; i++ {
+		if err := s.searchOne(ctx, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, j, ok, err := s.claimFulfillment(now)
+	if err != nil || !ok {
+		t.Fatalf("claim: %v %v", ok, err)
+	}
+	if err := s.dispatchMovie(ctx, r, j); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	if err := s.searchOne(ctx, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range s.state.Monitors {
+		j := s.state.Jobs[m.ID]
+		if m.Media.EpisodeNumber == 1 {
+			if j.Display.Status != "available" || j.Hash != "" {
+				t.Fatal("existing episode changed")
+			}
+		} else if j.Display.Status != "waiting" || j.Hash != strings.Repeat("a", 40) {
+			t.Fatal(j.Display)
+		}
+	}
+	if searches.Load() != 1 || submits.Load() != 1 {
+		t.Fatal("duplicate pack")
+	}
+	late.Store(true)
+	for i := 0; i < 2; i++ {
+		if ok, err := s.importOne(ctx); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		s = open()
+	}
+	for _, j := range s.state.Jobs {
+		if j.Display.Status != "available" {
+			t.Fatal(j.Display)
+		}
+	}
+}

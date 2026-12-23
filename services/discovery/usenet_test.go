@@ -19,22 +19,22 @@ func TestSABImportScope(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "video.mkv"), []byte("video"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, path, size, ok := s.usenetVideo(job); !ok || path != "Film/video.mkv" || size != 5 {
+	if _, path, size, ok := s.usenetVideo(job, 0, 0); !ok || path != "Film/video.mkv" || size != 5 {
 		t.Fatal(path, size)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "second.mp4"), []byte("two"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, ok := s.usenetVideo(job); ok {
+	if _, _, _, ok := s.usenetVideo(job, 0, 0); ok {
 		t.Fatal("selected ambiguous video")
 	}
 	job.Path = "../Film/video.mkv"
-	if _, _, _, ok := s.usenetVideo(job); ok {
+	if _, _, _, ok := s.usenetVideo(job, 0, 0); ok {
 		t.Fatal("invalid path accepted")
 	}
 	job.Path = "Film/video.mkv"
 	job.Directory = "/data/torrents"
-	if _, _, _, ok := s.usenetVideo(job); ok {
+	if _, _, _, ok := s.usenetVideo(job, 0, 0); ok {
 		t.Fatal("cross-protocol path accepted")
 	}
 }

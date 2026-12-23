@@ -60,6 +60,16 @@ export function MonitorDialog({
   const [chosen, choose] = useState<number[]>(
     existing && series ? [media.episode_number!] : [],
   );
+  const [pack, setPack] = useState(false);
+  const canPack =
+    !!series &&
+    !existing &&
+    !!episodes &&
+    episodes.length > 1 &&
+    episodes.length <= 250 &&
+    chosen.length === episodes.length &&
+    episodes.every((ep) => ep.air_date && ep.air_date <= today());
+  const usePack = canPack && pack;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -116,9 +126,14 @@ export function MonitorDialog({
       });
     return () => controller.abort();
   }, [season, series, media.tmdbId, existing]);
-  const [sourceID,setSourceID]=useState(existing?.rule?.source_binding);
-  const currentSource=settings?.endpoints.sources.find(x=>x.binding===(sourceID??settings?.endpoints.sources[0]?.binding));
-  const compatible=settings?.endpoints.clients.filter(c=>c.protocol===currentSource?.protocol)??[];
+  const [sourceID, setSourceID] = useState(existing?.rule?.source_binding);
+  const currentSource = settings?.endpoints.sources.find(
+    (x) => x.binding === (sourceID ?? settings?.endpoints.sources[0]?.binding),
+  );
+  const compatible =
+    settings?.endpoints.clients.filter(
+      (c) => c.protocol === currentSource?.protocol,
+    ) ?? [];
   const ready =
     settings?.endpoints_available &&
     settings.endpoints.sources.length &&
@@ -134,7 +149,8 @@ export function MonitorDialog({
       kind: media.kind,
       season: series ? season : undefined,
       episodes: series ? chosen : undefined,
-      follow_season: series && f.has("follow"),
+      follow_season: series && !usePack && f.has("follow"),
+      season_pack: usePack,
       rule: {
         source_binding: String(f.get("source")),
         client_binding: String(f.get("client")),
@@ -273,16 +289,36 @@ export function MonitorDialog({
                 )}
               </div>
               <small>{chosen.length} selected · Maximum 250 at a time</small>
-              {episodes?.length &&
-              chosen.length === episodes.length &&
-              chosen.length <= 250 ? (
-                <label className="monitor-check" key={season}>
-                  <input type="checkbox" name="follow" />
-                  Follow new episodes announced for season {season}
-                </label>
-              ) : (
-                <small> · Select all to follow new episodes</small>
+              {canPack && (
+                <>
+                  <label className="monitor-check">
+                    <input
+                      type="checkbox"
+                      checked={pack}
+                      onChange={(e) => setPack(e.target.checked)}
+                    />
+                    Search for a season pack
+                  </label>
+                  {usePack && (
+                    <p className="muted">
+                      Download the full season once. Import only missing
+                      episodes with individual SxxExx files. Size limits apply
+                      to the entire pack.
+                    </p>
+                  )}
+                </>
               )}
+              {!usePack &&
+                (episodes?.length &&
+                chosen.length === episodes.length &&
+                chosen.length <= 250 ? (
+                  <label className="monitor-check" key={season}>
+                    <input type="checkbox" name="follow" />
+                    Follow new episodes announced for season {season}
+                  </label>
+                ) : (
+                  <small> · Select all to follow new episodes</small>
+                ))}
             </>
           )}
           {!settings && !error ? (
@@ -290,7 +326,8 @@ export function MonitorDialog({
           ) : !ready ? (
             <div className="notice">
               <p>
-                Connect Torznab and a torrent client, or Newznab and SABnzbd. Allow new downloads in the client settings.
+                Connect Torznab and a torrent client, or Newznab and SABnzbd.
+                Allow new downloads in the client settings.
               </p>
               <button type="button" className="secondary" onClick={onSources}>
                 Set up sources & clients
@@ -305,7 +342,10 @@ export function MonitorDialog({
                     name="source"
                     defaultValue={existing?.rule?.source_binding}
                     required
-                    onChange={e=>{setSourceID(e.target.value);resetPreview(v=>v+1)}}
+                    onChange={(e) => {
+                      setSourceID(e.target.value);
+                      resetPreview((v) => v + 1);
+                    }}
                   >
                     {existing?.rule &&
                       !settings.endpoints.sources.some(
@@ -321,7 +361,8 @@ export function MonitorDialog({
                 <label>
                   Download client
                   <select
-                    name="client" key={currentSource?.binding}
+                    name="client"
+                    key={currentSource?.binding}
                     defaultValue={existing?.rule?.client_binding}
                     required
                     onChange={() => resetPreview((v) => v + 1)}
@@ -330,7 +371,9 @@ export function MonitorDialog({
                       !compatible.some(
                         (x) => x.binding === existing.rule?.client_binding,
                       ) && <option value="">Select a client</option>}
-                    {compatible.length===0&&!existing?.rule&&<option value="">No compatible client</option>}
+                    {compatible.length === 0 && !existing?.rule && (
+                      <option value="">No compatible client</option>
+                    )}
                     {compatible.map((x) => (
                       <option key={x.binding} value={x.binding}>
                         {x.name}
@@ -340,7 +383,7 @@ export function MonitorDialog({
                 </label>
               </div>
               <QualityFields
-                usenet={currentSource?.protocol==="usenet"}
+                usenet={currentSource?.protocol === "usenet"}
                 value={limits}
                 change={setLimits}
                 series={series}
@@ -352,13 +395,14 @@ export function MonitorDialog({
                     name="copy"
                     defaultChecked={existing?.rule?.copy_to_library}
                   />
-                  {settings.hardlink_imports ? "Hardlink" : "Copy"} completed videos into the library
+                  {settings.hardlink_imports ? "Hardlink" : "Copy"} completed
+                  videos into the library
                   {!settings.can_import && " (configure folders or turn off)"}
                 </label>
               ) : (
                 <small>
-                  Downloads stay in your client. Configure the completed download
-                  path to enable imports.
+                  Downloads stay in your client. Configure the completed
+                  download path to enable imports.
                 </small>
               )}
               {!series || sample ? (
@@ -367,18 +411,25 @@ export function MonitorDialog({
                     media.tmdbId,
                     season,
                     sample?.number,
+                    usePack,
                     limits,
                     connectionRevision,
                   ])}
                   valid={validLimits(limits)}
                   label={
-                    series && sample
-                      ? "Preview S" + two(season) + "E" + two(sample.number)
-                      : "Preview releases"
+                    usePack
+                      ? "Preview season pack"
+                      : series && sample
+                        ? "Preview S" + two(season) + "E" + two(sample.number)
+                        : "Preview releases"
                   }
                   input={(form) => ({
                     ...monitorInput(form),
-                    episodes: series && sample ? [sample.number] : undefined,
+                    episodes: usePack
+                      ? chosen
+                      : series && sample
+                        ? [sample.number]
+                        : undefined,
                     follow_season: false,
                   })}
                 />
@@ -765,6 +816,7 @@ export function Wanted({
                       m.episode_name
                     : m.media.year}{" "}
                   · {m.rule ? order(m.rule) : m.quality}
+                  {m.season_pack && " · Season pack"}
                 </p>
                 <small>{m.fulfillment.message}</small>
               </div>
@@ -786,6 +838,7 @@ export function Wanted({
                 ) : (
                   <>
                     {m.rule &&
+                      !m.season_pack &&
                       ["monitoring", "blocked", "cancelled"].includes(
                         m.fulfillment.status,
                       ) && (

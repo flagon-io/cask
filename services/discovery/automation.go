@@ -115,11 +115,12 @@ func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomation
 
 // A preview uses the same selection algorithm as the scheduler. Neither path
 // sends an add request. Only the durable fulfillment worker can submit.
-func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acquisition.MovieRule) (contract.MoviePreview, acquisition.MovieSelection, error) {
+func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acquisition.MovieRule, pack bool) (contract.MoviePreview, acquisition.MovieSelection, error) {
 	var preview contract.MoviePreview
 	var selection acquisition.MovieSelection
 	q := movieSearch(r, rule.Quality)
 	q.Rule = rule
+	q.SeasonPack = pack
 	var opts acquisition.MovieOptions
 	if s.catalog == nil || s.acquisition == nil || s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("preview"), "POST", acquisition.MovieDispatch{Search: q}, &opts) != nil || opts.Unavailable != 0 {
 		return preview, selection, failure(503, "Could not reach the selected source")
@@ -158,7 +159,7 @@ func (s *Service) previewRule(ctx context.Context, in contract.MoviePreviewInput
 	if !movieYear.MatchString(media.Year) {
 		return contract.MoviePreview{}, failure(409, "Choose a movie with a known release year")
 	}
-	preview, _, err := s.matchRule(ctx, contract.Request{ID: "preview", Media: media}, &in.Rule)
+	preview, _, err := s.matchRule(ctx, contract.Request{ID: "preview", Media: media}, &in.Rule, false)
 	return preview, err
 }
 
@@ -221,7 +222,12 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 			return err
 		}
 	}
-	preview, selection, err := s.matchRule(ctx, r, j.Rule)
+	if j.PackGroup != "" {
+		if handled, err := s.reusePack(r, j, now); handled {
+			return err
+		}
+	}
+	preview, selection, err := s.matchRule(ctx, r, j.Rule, j.PackGroup != "")
 	if ctx.Err() != nil {
 		return nil
 	}

@@ -148,6 +148,10 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 		return fail("Check the download and library configuration.")
 	}
 	lookup := acquisition.TransferLookup{ClientBinding: j.ClientBinding, Hash: j.Hash, ClientID: j.Selection.ClientID, ClientRevision: j.Selection.ClientRevision}
+	if j.PackGroup != "" {
+		lookup.Season = r.Media.SeasonNumber
+		lookup.Episode = r.Media.EpisodeNumber
+	}
 	if j.Rule != nil {
 		lookup.ClientBinding = j.Rule.ClientBinding
 	}
@@ -180,7 +184,7 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 	downloads := s.roots.downloads
 	relative, valid := relativeDownload(s.roots.remote, file)
 	if file.Usenet {
-		downloads, relative, file.Size, valid = s.usenetVideo(file)
+		downloads, relative, file.Size, valid = s.usenetVideo(file, lookup.Season, lookup.Episode)
 		if !valid {
 			return fail("Check the SABnzbd completed folder. Expected one video inside the configured mount.")
 		}
@@ -192,6 +196,15 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 		season, episode, _, exact := medianame.Episode(path.Base(relative))
 		if !exact || season != r.Media.SeasonNumber || episode != r.Media.EpisodeNumber {
 			return fail("The video filename does not identify the selected episode. Review the download manually.")
+		}
+	}
+	if j.PackGroup != "" {
+		switch s.monitorAvailability(ctx, r.Media) {
+		case "on_server", "managed":
+			return s.saveImport(r.ID, &j, "available", "Episode appeared in a connected library or manager. Skipped the import.")
+		case "no_match":
+		default:
+			return fail("Cannot verify the episode is still missing. Check connections and retry.")
 		}
 	}
 	m := processing.Movie{Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.ImportMode == "transcode"}

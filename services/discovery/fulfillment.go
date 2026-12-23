@@ -29,6 +29,7 @@ const maxDispatchAttempts = 5
 const maxReconcileAttempts = 3
 
 type fulfillmentJob struct {
+	PackGroup         string                      `json:"pack_group,omitempty"`
 	ClientBinding     string                      `json:"client_binding,omitempty"`
 	Independent       bool                        `json:"independent,omitempty"`
 	AutoCopy          bool                        `json:"auto_copy,omitempty"`
@@ -492,6 +493,9 @@ func validFulfillmentState(st state) bool {
 		monitored[m.ID] = true
 	}
 	for id, j := range st.Jobs {
+		if j.PackGroup != "" && (!ident.ValidV7(j.PackGroup) || !j.Independent || j.Route.Kind != "series") {
+			return false
+		}
 		if j.Independent != monitored[id] {
 			return false
 		}
@@ -519,7 +523,8 @@ func validFulfillmentState(st state) bool {
 			if j.Rule != nil && j.Rule.Rank(j.Selection.Quality) < 0 {
 				return false
 			}
-			if !j.Display.Native || (!j.Independent && j.Route.Kind != "movie") || j.Route.Target != nil || !validSelection(*j.Selection) || !slices.Contains([]string{"queued", "dispatching", "blocked", "needs_review", "submitted", "cancelled", "waiting", "importing", "imported", "import_failed"}, j.Display.Status) {
+			lateMatch := j.PackGroup != "" && j.Display.Status == "available" && j.Hash != "" && j.ImportMode == "copy"
+			if !j.Display.Native || (!j.Independent && j.Route.Kind != "movie") || j.Route.Target != nil || !validSelection(*j.Selection) || !lateMatch && !slices.Contains([]string{"queued", "dispatching", "blocked", "needs_review", "submitted", "cancelled", "waiting", "importing", "imported", "import_failed"}, j.Display.Status) {
 				return false
 			}
 			continue

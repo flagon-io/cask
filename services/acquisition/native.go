@@ -19,16 +19,20 @@ import (
 
 var unsafeRelease = regexp.MustCompile(`\b(cam|hdcam|camrip|telesync|ts|s[0-9]{1,4}(e[0-9]+)*|season|sample)\b`)
 var numericRange = regexp.MustCompile(`^[0-9]{1,4}(?: |$)`)
+var packExtra = regexp.MustCompile(`\b(?:e[0-9]+|[0-9]+x[0-9]+|episodes?|specials?|extras?|vol(?:ume)?|part|pt[0-9]*)\b`)
 var episodeExtra = regexp.MustCompile(`\b(?:(?:e[0-9]+)+|[0-9]+x[0-9]+|episodes?|pack|complete|specials?|extras?)\b`)
 
 func releaseQuery(q contract.MovieSearch) string {
+	if q.SeasonPack {
+		return fmt.Sprintf("%s S%02d", q.Title, q.Season)
+	}
 	if q.Episode > 0 {
 		return fmt.Sprintf("%s S%02dE%02d", q.Title, q.Season, q.Episode)
 	}
 	return q.Title + " " + q.Year
 }
 func validTarget(q contract.MovieSearch) bool {
-	return yearPattern.MatchString(q.Year) && ((q.Season == 0 && q.Episode == 0) || (q.Season >= 1 && q.Season <= 999 && q.Episode >= 1 && q.Episode <= 9999 && q.TMDBID > 0))
+	return (!q.SeasonPack || q.Episode > 0) && yearPattern.MatchString(q.Year) && ((q.Season == 0 && q.Episode == 0) || (q.Season >= 1 && q.Season <= 999 && q.Episode >= 1 && q.Episode <= 9999 && q.TMDBID > 0))
 }
 
 var yearPattern = regexp.MustCompile(`^[12][0-9]{3}$`)
@@ -82,7 +86,14 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 		return candidate{}, "title"
 	}
 	suffix, ok := strings.CutPrefix(words(title), words(releaseQuery(q))+" ")
-	if q.Episode > 0 {
+	if q.SeasonPack {
+		if !ok {
+			suffix, ok = strings.CutPrefix(words(title), fmt.Sprintf("%s %s s%02d ", words(q.Title), q.Year, q.Season))
+		}
+		if ok && (packExtra.MatchString(suffix) || numericRange.MatchString(suffix)) {
+			return candidate{}, "format"
+		}
+	} else if q.Episode > 0 {
 		if !ok {
 			suffix, ok = strings.CutPrefix(words(title), fmt.Sprintf("%s %s s%02de%02d ", words(q.Title), q.Year, q.Season, q.Episode))
 		}
@@ -335,7 +346,12 @@ func (s *Service) transferFile(ctx context.Context, in contract.TransferLookup) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
 	defer cancel()
-	file := reader.CompletedFile(ctx, c.driverConnection(), in.Hash)
+	var file contract.TransferFile
+	if pack, ok := driver.(adapter.PackReader); ok && in.Season > 0 && in.Episode > 0 {
+		file = pack.CompletedEpisode(ctx, c.driverConnection(), in.Hash, in.Season, in.Episode)
+	} else {
+		file = reader.CompletedFile(ctx, c.driverConnection(), in.Hash)
+	}
 	file.DownloadMapping = c.DownloadMapping
 	return file
 }

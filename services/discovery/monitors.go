@@ -99,7 +99,7 @@ func (s *Service) monitors(offset, limit int, filter monitorFilter) contract.Mon
 			continue
 		}
 		state := s.withFulfillmentLocked(contract.Request{ID: m.ID})
-		out.Items = append(out.Items, contract.Monitor{ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Rule: j.Rule, Fulfillment: *state.Fulfillment})
+		out.Items = append(out.Items, contract.Monitor{SeasonPack: j.PackGroup != "", ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Rule: j.Rule, Fulfillment: *state.Fulfillment})
 	}
 	return out
 }
@@ -140,6 +140,9 @@ func (s *Service) editMonitor(ctx context.Context, id string, in contract.Monito
 	if !slices.Contains([]string{"monitoring", "cancelled", "blocked"}, j.Display.Status) {
 		return none, failure(409, "Pause queued searches before editing. Transfers cannot be changed.")
 	}
+	if j.PackGroup != "" {
+		return none, failure(409, "Remove and recreate the pack monitors to change their rule")
+	}
 	if sameRule(j.Rule, &in.Rule) {
 		return none, nil
 	}
@@ -162,6 +165,9 @@ func (s *Service) editMonitor(ctx context.Context, id string, in contract.Monito
 }
 
 func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
+	if in.SeasonPack && (in.Kind != "series" || in.FollowSeason || len(in.Episodes) < 2) {
+		return nil, failure(400, "Choose a whole season without following new episodes")
+	}
 	if !validKind(in.Kind) || in.TMDBID <= 0 || in.TMDBID > 2147483647 {
 		return nil, failure(400, "Select a title, source, client and valid quality limits")
 	}
@@ -188,6 +194,16 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if err != nil {
 		return nil, err
 	}
+	if in.SeasonPack {
+		if len(in.Episodes) != len(season.Episodes) {
+			return nil, failure(409, "Select every episode for a season pack")
+		}
+		for _, ep := range season.Episodes {
+			if ep.AirDate == "" || ep.AirDate > time.Now().UTC().Format(time.DateOnly) {
+				return nil, failure(409, "All episodes must have aired before requesting a season pack")
+			}
+		}
+	}
 	if in.FollowSeason && len(season.Episodes) != len(in.Episodes) {
 		return nil, failure(409, "Select all announced episodes to follow this season. Refresh if the season has changed.")
 	}
@@ -210,7 +226,7 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 
 // Preview reads one canonical movie or episode and cannot create a job, follow or transfer.
 func (s *Service) previewMonitor(ctx context.Context, in contract.MonitorInput) (contract.MoviePreview, error) {
-	if in.FollowSeason || in.Kind == "series" && len(in.Episodes) != 1 {
+	if in.FollowSeason || in.Kind == "series" && !in.SeasonPack && len(in.Episodes) != 1 {
 		return contract.MoviePreview{}, failure(400, "Preview one movie or episode at a time")
 	}
 	targets, err := s.monitorTargets(ctx, in)
@@ -221,7 +237,7 @@ func (s *Service) previewMonitor(ctx context.Context, in contract.MonitorInput) 
 	if m.ReleaseDate == "" || m.ReleaseDate > time.Now().UTC().Format(time.DateOnly) {
 		return contract.MoviePreview{}, failure(409, "Search is available after the confirmed release date")
 	}
-	preview, _, err := s.matchRule(ctx, contract.Request{ID: "preview", Media: m}, &in.Rule)
+	preview, _, err := s.matchRule(ctx, contract.Request{ID: "preview", Media: m}, &in.Rule, in.SeasonPack)
 	return preview, err
 }
 
@@ -264,6 +280,23 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 	result, err = appendMonitors(&next, targets, in.Rule)
 	if err != nil || result.Count == 0 && len(next.Following) == len(s.state.Following) {
 		return result, err
+	}
+	if in.SeasonPack {
+		group, err := ident.NewV7()
+		if err != nil {
+			return contract.MonitorResult{}, failure(503, "Could not create pack")
+		}
+		for _, monitor := range next.Monitors {
+			if !sameTitle(monitor.Media, targets[0].Media) || monitor.Media.SeasonNumber != in.Season {
+				continue
+			}
+			if _, old := s.state.Jobs[monitor.ID]; old {
+				return contract.MonitorResult{}, failure(409, "Review existing monitors for this season before adding a pack")
+			}
+			j := next.Jobs[monitor.ID]
+			j.PackGroup = group
+			next.Jobs[monitor.ID] = j
+		}
 	}
 	return result, s.commit(next)
 }
@@ -331,6 +364,9 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 		return contract.MonitorResult{Count: 1}, s.commit(next)
 	case in.Action == "pause" && (status == "monitoring" || status == "queued"):
 		updateJob(&j, "cancelled", "Monitoring paused")
+	case in.Action == "retry" && status == "available" && j.PackGroup != "" && j.Selection != nil:
+		j.NextAttempt = time.Time{}
+		updateJob(&j, "waiting", "Checking the original season pack")
 	case in.Action == "resume" && status == "cancelled", in.Action == "retry" && (status == "blocked" || status == "available"):
 		j.Searches = 0
 		j.SearchFailures = 0

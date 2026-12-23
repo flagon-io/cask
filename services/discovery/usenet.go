@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"github.com/flagon-io/cask/pkg/medianame"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,7 +11,7 @@ import (
 
 // SABnzbd reports either a final filename or its job directory. Resolve only
 // this job under the operator's mount. Never select the largest file in a pack.
-func (s *Service) usenetVideo(file acquisition.TransferFile) (string, string, int64, bool) {
+func (s *Service) usenetVideo(file acquisition.TransferFile, season, episode int) (string, string, int64, bool) {
 	downloads, remote := s.roots.downloads, s.roots.remote
 	if s.roots.shared {
 		downloads = filepath.Join(filepath.Dir(downloads), "usenet", "complete")
@@ -47,6 +48,12 @@ func (s *Service) usenetVideo(file acquisition.TransferFile) (string, string, in
 		for _, entry := range entries {
 			if entry.IsDir() || !videoName(entry.Name()) {
 				continue
+			}
+			if episode > 0 {
+				sn, ep, _, exact := medianame.Episode(entry.Name())
+				if !exact || sn != season || ep != episode {
+					continue
+				}
 			}
 			if selected != "" {
 				return "", "", 0, false

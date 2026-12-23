@@ -340,6 +340,25 @@ try{
   console.log("PASS: automatic approval workflow, ranking preview and mobile movie settings");
   console.log("PASS: Torznab and "+clientKind+" submission, new owner, metadata provisioning, mobile, skip and resume, standalone request approval");
   if(shared){
+    for(const n of [1,2])await copyFile(movieDir+"/fixture.mkv",seriesDir+"/fixture.S02E0"+n+".mkv",constants.COPYFILE_EXCL);
+    await page.getByRole("button",{name:"Discover",exact:true}).click();
+    await page.getByRole("button",{name:"Series",exact:true}).click();
+    await page.getByRole("button",{name:"Details for Fixture Discovery Series",exact:true}).click();
+    await page.getByRole("button",{name:"Monitor episodes"}).click();
+    const pack=page.getByRole("dialog");
+    await pack.getByLabel("Season",{exact:true}).selectOption("2");
+    await pack.getByText("Departure",{exact:true}).waitFor();
+    await pack.getByRole("button",{name:"Select all"}).click();
+    await pack.getByLabel("Search for a season pack").check();
+    await pack.getByLabel("Hardlink completed videos into the library").check();
+    await pack.getByRole("button",{name:"Preview season pack"}).click();
+    await pack.getByText("Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB",{exact:true}).waitFor();
+    await pack.getByRole("button",{name:"Start monitoring"}).click();
+    for(const n of [1,2]){
+      await page.locator("article.monitor-row").filter({hasText:"S02E0"+n}).getByText("Imported",{exact:true}).waitFor({timeout:45000});
+      await checkImport(seriesDir+"/fixture.S02E0"+n+".mkv","/tv/Fixture Discovery Series (2024) {tmdb-2000}/Season 02/Fixture Discovery Series (2024) {tmdb-2000} - S02E0"+n+".mkv");
+    }
+    console.log("PASS: two episode imports from one season pack");
     const complete=process.env.CASK_DOWNLOAD_DIR+"/../usenet/complete/job";
     await mkdir(complete,{recursive:true});
     await copyFile(movieDir+"/fixture.mkv",complete+"/fixture.mkv",constants.COPYFILE_EXCL);
