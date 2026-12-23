@@ -37,6 +37,6 @@ func eligible(q contract.MovieSearch, r adapter.Release) bool {
 	if rule == nil {
 		return true
 	}
-	return rule.Quality == q.Quality && q.TMDBID > 0 && (!rule.RequireTMDB || r.TMDBID == q.TMDBID) &&
+	return rule.QualityLimits.Valid() && rule.Rank(q.Quality) >= 0 && q.TMDBID > 0 && (!rule.RequireTMDB || r.TMDBID == q.TMDBID) &&
 		*r.Seeders >= rule.MinSeeders && *r.SizeBytes >= int64(rule.MinMiB)<<20 && *r.SizeBytes <= int64(rule.MaxGiB)<<30
 }

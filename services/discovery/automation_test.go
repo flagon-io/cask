@@ -16,7 +16,7 @@ import (
 )
 
 func testMovieRule() *acquisition.MovieRule {
-	return &acquisition.MovieRule{SourceBinding: strings.Repeat("a", 64), ClientBinding: strings.Repeat("b", 64), Quality: "1080p", MinSeeders: 5, MinMiB: 500, MaxGiB: 20, RequireTMDB: true}
+	return &acquisition.MovieRule{SourceBinding: strings.Repeat("a", 64), ClientBinding: strings.Repeat("b", 64), QualityLimits: acquisition.QualityLimits{Quality: "1080p", MinSeeders: 5, MinMiB: 500, MaxGiB: 20, RequireTMDB: true}}
 }
 func movieApproval(id string) contract.Request {
 	return contract.Request{ID: id, Status: "approved", Media: contract.Media{Kind: "movie", TMDBID: 123, Title: "Test", Year: "2026"}}

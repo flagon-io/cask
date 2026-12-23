@@ -96,11 +96,17 @@ await request("/api/v1/acquisition/adapters",{expected:401});
 await request("/api/v1/fulfillment-routes",{expected:401});
 await request("/api/v1/discovery/search?kind=movie",{expected:401});
 await request("/api/v1/me",{token:"invalid.token.value",expected:401});
+const profilesURL="/api/v1/quality-profiles";
+const limits={name:"Cinema",quality:"2160p",fallback:"1080p",last_choice:"720p",codec:"h265",min_seeders:5,min_mib:512,max_gib:30,require_tmdb:true};
+await request(profilesURL,{expected:401});
 if(restarting) {
   assert.equal((await request("/api/auth/cask/setup")).setupRequired,false);
   await request("/api/auth/sign-in/email",{method:"POST",body:{email,password}});
   const {token}=await request("/api/auth/token");
   assert.equal((await request("/api/v1/me",{token})).admin,true);
+  const savedProfiles=await request(profilesURL,{token});
+  assert.deepEqual(savedProfiles.items,[limits]);
+  assert.equal(savedProfiles.revision,1);
   const list=await request("/api/v1/catalog/connections",{token});
   for(const kind of ["plex","jellyfin","emby"])assert.ok(list.connections.some(c=>c.kind===kind&&c.hasApiKey));
   const combined=await request("/api/v1/catalog/inventory",{token});
@@ -140,6 +146,8 @@ if(restarting) {
     await request("/api/v1/acquisition/adapters",{token:memberToken,expected:403});
     await request("/api/v1/catalog/inventory",{token:memberToken,expected:403});
     await request("/api/v1/monitors",{token:memberToken,expected:403});
+    await request(profilesURL,{token:memberToken,expected:403});
+    await request(profilesURL,{method:"PUT",token:memberToken,extraHeaders:{"If-Match":'"rev-1"',"X-Cask-Admin":"true"},body:{items:[]},expected:403});
     if(process.env.CASK_SMOKE_FIXTURE==="true"){
       assert.equal((await request("/api/v1/requests",{token:memberToken})).total,0);
       await request("/api/v1/discovery/settings",{method:"PUT",token:memberToken,body:{token:"forbidden"},expected:403});
@@ -195,6 +203,16 @@ const me=await request("/api/v1/me",{token});
 assert.equal(me.subject,session.user.id);
 assert.equal(me.admin,true);
 assert.equal(me.catalogAccess,true);
+assert.deepEqual((await request(profilesURL,{token})).items,[]);
+const profileWrite={method:"PUT",token,body:{items:[limits]}};
+await request(profilesURL,{...profileWrite,expected:428});
+profileWrite.extraHeaders={"If-Match":'"rev-0"'};
+await request(profilesURL,{...profileWrite,body:{items:[{...limits,fallback:"2160p"}]},expected:400});
+const saved=await request(profilesURL,profileWrite);
+assert.equal(saved.revision,1);
+assert.deepEqual(saved.items,[limits]);
+await request(profilesURL,{...profileWrite,body:{items:[]},expected:412});
+console.log("PASS: profile limits, revision checks and owner access");
 await request("/api/v1/catalog/connections",{expected:401});
 if (process.env.CASK_SMOKE_FIXTURE === "true") {
   assert.equal((await request("/api/v1/discovery/settings",{token})).configured,false);

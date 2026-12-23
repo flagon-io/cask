@@ -1881,6 +1881,14 @@
           "id": {
             "type": "string"
           },
+          "quality": {
+            "enum": [
+              "720p",
+              "1080p",
+              "2160p"
+            ],
+            "type": "string"
+          },
           "seeders": {
             "format": "int64",
             "type": "integer"
@@ -2065,8 +2073,35 @@
             "pattern": "^[a-f0-9]{64}$",
             "type": "string"
           },
+          "codec": {
+            "description": "Require an unambiguous codec label in the release title",
+            "enum": [
+              "h264",
+              "h265",
+              "av1"
+            ],
+            "type": "string"
+          },
           "copy_to_library": {
             "type": "boolean"
+          },
+          "fallback": {
+            "description": "Second choice when no eligible preferred release exists",
+            "enum": [
+              "720p",
+              "1080p",
+              "2160p"
+            ],
+            "type": "string"
+          },
+          "last_choice": {
+            "description": "Third choice, requires a distinct fallback",
+            "enum": [
+              "720p",
+              "1080p",
+              "2160p"
+            ],
+            "type": "string"
           },
           "max_gib": {
             "format": "int64",
@@ -2105,12 +2140,12 @@
         "required": [
           "source_binding",
           "client_binding",
+          "copy_to_library",
           "quality",
           "min_seeders",
           "min_mib",
           "max_gib",
-          "require_tmdb",
-          "copy_to_library"
+          "require_tmdb"
         ],
         "type": "object"
       },
@@ -2203,6 +2238,31 @@
         ],
         "type": "object"
       },
+      "ProfileList": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/ProfileList.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReleaseProfile"
+            },
+            "maxItems": 16,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "QualityProfile": {
         "additionalProperties": false,
         "properties": {
@@ -2217,6 +2277,112 @@
         "required": [
           "id",
           "name"
+        ],
+        "type": "object"
+      },
+      "QualityProfiles": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/QualityProfiles.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReleaseProfile"
+            },
+            "maxItems": 16,
+            "type": "array"
+          },
+          "revision": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "items"
+        ],
+        "type": "object"
+      },
+      "ReleaseProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "codec": {
+            "description": "Require an unambiguous codec label in the release title",
+            "enum": [
+              "h264",
+              "h265",
+              "av1"
+            ],
+            "type": "string"
+          },
+          "fallback": {
+            "description": "Second choice when no eligible preferred release exists",
+            "enum": [
+              "720p",
+              "1080p",
+              "2160p"
+            ],
+            "type": "string"
+          },
+          "last_choice": {
+            "description": "Third choice, requires a distinct fallback",
+            "enum": [
+              "720p",
+              "1080p",
+              "2160p"
+            ],
+            "type": "string"
+          },
+          "max_gib": {
+            "format": "int64",
+            "maximum": 512,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "min_mib": {
+            "format": "int64",
+            "maximum": 524288,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "min_seeders": {
+            "format": "int64",
+            "maximum": 10000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "quality": {
+            "enum": [
+              "720p",
+              "1080p",
+              "2160p"
+            ],
+            "type": "string"
+          },
+          "require_tmdb": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "quality",
+          "min_seeders",
+          "min_mib",
+          "max_gib",
+          "require_tmdb"
         ],
         "type": "object"
       },
@@ -7952,6 +8118,259 @@
         "summary": "List notification destinations and delivery history",
         "tags": [
           "Notifications"
+        ]
+      }
+    },
+    "/api/v1/quality-profiles": {
+      "get": {
+        "operationId": "get-quality-profiles",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualityProfiles"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List saved quality defaults for movie and episode monitoring",
+        "tags": [
+          "Fulfillment"
+        ]
+      },
+      "put": {
+        "operationId": "set-quality-profiles",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileList"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualityProfiles"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Replace saved defaults without changing existing rules or monitors",
+        "tags": [
+          "Fulfillment"
         ]
       }
     },

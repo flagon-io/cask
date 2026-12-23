@@ -84,14 +84,14 @@ func (s *Service) monitors(offset, limit int, filter monitorFilter) contract.Mon
 	out := contract.Monitors{MonitorCount: len(s.state.Monitors), Items: []contract.Monitor{}}
 	today := time.Now().UTC().Format(time.DateOnly)
 	for _, f := range s.state.Following {
-		out.Following = append(out.Following, contract.SeasonFollow{ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
+		out.Following = append(out.Following, contract.SeasonFollow{ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: qualityOrder(&f.Rule), NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
 	for _, m := range s.state.Monitors {
 		j := s.state.Jobs[m.ID]
 		if filter.kind != "" && m.Media.Kind != filter.kind || filter.status != "" && monitorStatus(m.Media.ReleaseDate, j.Display.Status, today) != filter.status {
 			continue
 		}
-		if !search.matches(m, j.Rule.Quality) {
+		if !search.matches(m, qualityOrder(j.Rule)) {
 			continue
 		}
 		out.Total++
@@ -99,7 +99,7 @@ func (s *Service) monitors(offset, limit int, filter monitorFilter) contract.Mon
 			continue
 		}
 		state := s.withFulfillmentLocked(contract.Request{ID: m.ID})
-		out.Items = append(out.Items, contract.Monitor{ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Fulfillment: *state.Fulfillment})
+		out.Items = append(out.Items, contract.Monitor{ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: qualityOrder(j.Rule), Fulfillment: *state.Fulfillment})
 	}
 	return out
 }

@@ -1,0 +1,401 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { BookmarkPlus, Trash2 } from "lucide-react";
+import { authenticatedApiClient } from "@/lib/api-client";
+import type { components } from "@/lib/generated/api";
+
+type Schema = components["schemas"];
+type Profiles = Schema["QualityProfiles"];
+export type Limits = Omit<Schema["ReleaseProfile"], "name">;
+const resolutions = ["720p", "1080p", "2160p"] as const;
+
+export function defaultLimits(series = false): Limits {
+  return {
+    quality: "1080p",
+    min_seeders: 5,
+    min_mib: series ? 100 : 500,
+    max_gib: series ? 8 : 20,
+    require_tmdb: true,
+  };
+}
+
+// Explicitly pick only quality fields. A movie rule also contains connection and copy permissions.
+function snapshot(v: Limits): Limits {
+  return {
+    quality: v.quality,
+    fallback: v.fallback,
+    last_choice: v.last_choice,
+    codec: v.codec,
+    min_seeders: v.min_seeders,
+    min_mib: v.min_mib,
+    max_gib: v.max_gib,
+    require_tmdb: v.require_tmdb,
+  };
+}
+
+export function order(v: Limits) {
+  return [v.quality, v.fallback, v.last_choice].filter(Boolean).join(" → ");
+}
+export function validLimits(v: Limits) {
+  return (
+    [v.min_seeders, v.min_mib, v.max_gib].every(Number.isInteger) &&
+    v.min_seeders >= 1 &&
+    v.min_seeders <= 10000 &&
+    v.min_mib >= 1 &&
+    v.max_gib >= 1 &&
+    v.max_gib <= 512 &&
+    v.min_mib <= v.max_gib * 1024
+  );
+}
+
+export function QualityFields({
+  value: v,
+  change,
+  series = false,
+}: {
+  value: Limits;
+  change: (v: Limits) => void;
+  series?: boolean;
+}) {
+  const [profiles, setProfiles] = useState<Profiles>();
+  const [selected, select] = useState("");
+  const [action, setAction] = useState<"save" | "delete" | "update">();
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [attempt, reload] = useState(0);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    async function load() {
+      try {
+        const c = await authenticatedApiClient();
+        const { data } = await c.GET("/api/v1/quality-profiles", {
+          signal: ctrl.signal,
+          cache: "no-store",
+        });
+        if (ctrl.signal.aborted) return;
+        if (!data) throw Error();
+        setProfiles(data);
+      } catch {
+        if (!ctrl.signal.aborted)
+          setError("Could not load profiles. Custom settings still work.");
+      }
+    }
+    void load();
+    return () => ctrl.abort();
+  }, [attempt]);
+  const current = profiles?.items.find((p) => p.name === selected);
+  const modified =
+    current &&
+    JSON.stringify(snapshot(v)) !== JSON.stringify(snapshot(current));
+  function reset() {
+    setAction(undefined);
+    setName("");
+    setNotice("");
+    if (profiles) setError("");
+  }
+  function edit(p: Partial<Limits>) {
+    reset();
+    change({ ...snapshot(v), ...p });
+  }
+  async function save() {
+    if (!profiles || busy || !action) return;
+    const adding = action === "save";
+    const target = adding ? name.trim() : selected;
+    if (
+      adding &&
+      (!target ||
+        profiles.items.some(
+          (p) => p.name.toLowerCase() === target.toLowerCase(),
+        ))
+    )
+      return setError("Choose a new profile name.");
+    const profile = { ...snapshot(v), name: target };
+    const items = adding
+      ? [...profiles.items, profile]
+      : action === "delete"
+        ? profiles.items.filter((p) => p.name !== selected)
+        : profiles.items.map((p) => (p.name === selected ? profile : p));
+    setBusy(true);
+    setError("");
+    try {
+      const c = await authenticatedApiClient();
+      const { data, error } = await c.PUT("/api/v1/quality-profiles", {
+        body: { items },
+        params: { header: { "If-Match": `"rev-${profiles.revision}"` } },
+      });
+      if (!data) return setError(error?.detail ?? "Could not save profiles.");
+      setProfiles(data);
+      select(action === "delete" ? "" : target);
+      reset();
+      setNotice(
+        action === "delete"
+          ? "Profile deleted. Existing rules are unchanged."
+          : "Profile saved. Existing rules are unchanged.",
+      );
+    } catch {
+      setError("Could not save profiles. Reload to check your changes.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const valid = validLimits(v);
+  return (
+    <fieldset className="quality-fields" disabled={busy}>
+      <div className="profile-bar">
+        <label>
+          Quality profile
+          <select
+            value={selected}
+            onChange={(e) => {
+              const choice = profiles?.items.find(
+                (p) => p.name === e.target.value,
+              );
+              reset();
+              select(e.target.value);
+              change(choice ? snapshot(choice) : defaultLimits(series));
+            }}
+          >
+            <option value="">Custom</option>
+            {profiles?.items.map((p) => (
+              <option key={p.name} value={p.name}>
+                {p.name}
+                {p.name === selected && modified ? " (edited)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="profile-actions">
+          {modified && (
+            <button
+              type="button"
+              disabled={!valid}
+              className="secondary"
+              onClick={() => {
+                reset();
+                setAction("update");
+              }}
+            >
+              Update
+            </button>
+          )}
+          <button
+            type="button"
+            className="secondary"
+            disabled={!profiles || !valid || profiles.items.length >= 16}
+            onClick={() => {
+              reset();
+              setAction("save");
+            }}
+          >
+            <BookmarkPlus size={16} />
+            {selected ? "Save as" : "Save profile"}
+          </button>
+          {current && (
+            <button
+              type="button"
+              className="secondary"
+              aria-label="Delete profile"
+              onClick={() => {
+                reset();
+                setAction("delete");
+              }}
+            >
+              <Trash2 size={16} />
+            </button>
+          )}
+        </div>
+      </div>
+      {action && (
+        <div className="profile-prompt">
+          {action === "save" ? (
+            <label>
+              Profile name
+              <input
+                autoFocus
+                maxLength={40}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void save();
+                  }
+                }}
+                placeholder="Living room"
+              />
+            </label>
+          ) : (
+            <strong>
+              {action === "update" ? "Update" : "Delete"} “{selected}”?
+            </strong>
+          )}
+          <p>
+            Saved profiles only apply when you select them. Current monitors and
+            download rules stay unchanged.
+          </p>
+          <div className="profile-actions">
+            <button type="button" className="secondary" onClick={reset}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={action === "save" && !name.trim()}
+              onClick={() => void save()}
+            >
+              {action === "delete"
+                ? "Confirm deletion"
+                : action === "update"
+                  ? "Confirm update"
+                  : "Save"}
+            </button>
+          </div>
+        </div>
+      )}
+      {error && (
+        <div role="alert" className="profile-error">
+          {error}{" "}
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              reset();
+              setError("");
+              setProfiles(undefined);
+              select("");
+              reload((n) => n + 1);
+            }}
+          >
+            Reload profiles
+          </button>
+        </div>
+      )}
+      {notice && <p role="status">{notice}</p>}
+      <fieldset className="resolution">
+        <legend>Preferred resolution</legend>
+        {resolutions.map((q) => (
+          <label key={q}>
+            <input
+              type="radio"
+              name="resolution"
+              value={q}
+              checked={v.quality === q}
+              onChange={() => {
+                const rest = [v.fallback, v.last_choice].filter(
+                  (x) => x && x !== q,
+                );
+                edit({ quality: q, fallback: rest[0], last_choice: rest[1] });
+              }}
+            />
+            {q}
+          </label>
+        ))}
+      </fieldset>
+      <div className="quality-grid">
+        <label>
+          Fallback
+          <select
+            value={v.fallback ?? ""}
+            onChange={(e) =>
+              edit({
+                fallback: (e.target.value || undefined) as Limits["fallback"],
+                last_choice: undefined,
+              })
+            }
+          >
+            <option value="">None</option>
+            {resolutions
+              .filter((q) => q !== v.quality)
+              .map((q) => (
+                <option key={q}>{q}</option>
+              ))}
+          </select>
+        </label>
+        {v.fallback && (
+          <label>
+            Last choice
+            <select
+              value={v.last_choice ?? ""}
+              onChange={(e) =>
+                edit({
+                  last_choice: (e.target.value ||
+                    undefined) as Limits["last_choice"],
+                })
+              }
+            >
+              <option value="">None</option>
+              {resolutions
+                .filter((q) => q !== v.quality && q !== v.fallback)
+                .map((q) => (
+                  <option key={q}>{q}</option>
+                ))}
+            </select>
+          </label>
+        )}
+        <label>
+          Video codec
+          <select
+            value={v.codec ?? ""}
+            onChange={(e) =>
+              edit({ codec: (e.target.value || undefined) as Limits["codec"] })
+            }
+          >
+            <option value="">Any</option>
+            <option value="h264">H.264</option>
+            <option value="h265">HEVC</option>
+            <option value="av1">AV1</option>
+          </select>
+        </label>
+      </div>
+      {(v.fallback || v.codec) && (
+        <p>
+          {v.fallback && "The first eligible resolution wins immediately. "}
+          {v.codec && "Releases need a clear codec label."}
+        </p>
+      )}
+      <div className="quality-grid">
+        {(
+          [
+            ["min_seeders", "Min seeders", 10000],
+            ["min_mib", "Min MiB", 524288],
+            ["max_gib", "Max GiB", 512],
+          ] as const
+        ).map(([key, label, max]) => (
+          <label key={key}>
+            {label}
+            <input
+              type="number"
+              min={1}
+              max={max}
+              required
+              value={v[key] || ""}
+              onChange={(e) => edit({ [key]: Number(e.target.value) })}
+            />
+          </label>
+        ))}
+      </div>
+      {!valid && (
+        <p className="profile-error">
+          Use positive whole numbers and keep the minimum size within the
+          maximum.
+        </p>
+      )}
+      <label className="automation-check">
+        <input
+          type="checkbox"
+          checked={v.require_tmdb}
+          onChange={(e) => edit({ require_tmdb: e.target.checked })}
+        />
+        Require an exact TMDB ID
+      </label>
+      {!v.require_tmdb && (
+        <p>
+          Allow missing IDs when the title and year match. Conflicting IDs are
+          always skipped.
+        </p>
+      )}
+    </fieldset>
+  );
+}

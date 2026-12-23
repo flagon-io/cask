@@ -514,6 +514,9 @@ func validFulfillmentState(st state) bool {
 			if slices.Contains([]string{"waiting", "importing", "imported", "import_failed"}, j.Display.Status) && (j.Hash == "" || j.ImportMode != "copy" && j.ImportMode != "transcode") {
 				return false
 			}
+			if j.Rule != nil && j.Rule.Rank(j.Selection.Quality) < 0 {
+				return false
+			}
 			if !j.Display.Native || (!j.Independent && j.Route.Kind != "movie") || j.Route.Target != nil || !validSelection(*j.Selection) || !slices.Contains([]string{"queued", "dispatching", "blocked", "needs_review", "submitted", "cancelled", "waiting", "importing", "imported", "import_failed"}, j.Display.Status) {
 				return false
 			}

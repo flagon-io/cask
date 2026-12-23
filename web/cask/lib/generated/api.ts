@@ -472,6 +472,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/quality-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List saved quality defaults for movie and episode monitoring */
+        get: operations["get-quality-profiles"];
+        /** Replace saved defaults without changing existing rules or monitors */
+        put: operations["set-quality-profiles"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/requests": {
         parameters: {
             query?: never;
@@ -1329,6 +1347,8 @@ export interface components {
         };
         MovieCandidate: {
             id: string;
+            /** @enum {string} */
+            quality?: "720p" | "1080p" | "2160p";
             /** Format: int64 */
             seeders: number;
             /** Format: int64 */
@@ -1388,7 +1408,22 @@ export interface components {
         };
         MovieRule: {
             client_binding: string;
+            /**
+             * @description Require an unambiguous codec label in the release title
+             * @enum {string}
+             */
+            codec?: "h264" | "h265" | "av1";
             copy_to_library: boolean;
+            /**
+             * @description Second choice when no eligible preferred release exists
+             * @enum {string}
+             */
+            fallback?: "720p" | "1080p" | "2160p";
+            /**
+             * @description Third choice, requires a distinct fallback
+             * @enum {string}
+             */
+            last_choice?: "720p" | "1080p" | "2160p";
             /** Format: int64 */
             max_gib: number;
             /** Format: int64 */
@@ -1429,10 +1464,57 @@ export interface components {
             /** Format: int64 */
             queued_count: number;
         };
+        ProfileList: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ProfileList.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["ReleaseProfile"][];
+        };
         QualityProfile: {
             /** Format: int64 */
             id: number;
             name: string;
+        };
+        QualityProfiles: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/QualityProfiles.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["ReleaseProfile"][];
+            /** Format: int64 */
+            revision: number;
+        };
+        ReleaseProfile: {
+            /**
+             * @description Require an unambiguous codec label in the release title
+             * @enum {string}
+             */
+            codec?: "h264" | "h265" | "av1";
+            /**
+             * @description Second choice when no eligible preferred release exists
+             * @enum {string}
+             */
+            fallback?: "720p" | "1080p" | "2160p";
+            /**
+             * @description Third choice, requires a distinct fallback
+             * @enum {string}
+             */
+            last_choice?: "720p" | "1080p" | "2160p";
+            /** Format: int64 */
+            max_gib: number;
+            /** Format: int64 */
+            min_mib: number;
+            /** Format: int64 */
+            min_seeders: number;
+            name: string;
+            /** @enum {string} */
+            quality: "720p" | "1080p" | "2160p";
+            require_tmdb: boolean;
         };
         Request: {
             /**
@@ -5434,6 +5516,200 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-quality-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityProfiles"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "set-quality-profiles": {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileList"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityProfiles"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

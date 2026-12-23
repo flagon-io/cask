@@ -42,6 +42,30 @@ type candidate struct {
 	hash string
 }
 
+var codecLabels = regexp.MustCompile(`\b(?:[hx] ?26[45]|avc|hevc|av1|vp9|xvid|divx|mpeg ?[24])\b`)
+
+func matchesCodec(suffix, want string) bool {
+	if want == "" {
+		return true
+	}
+	labels := codecLabels.FindAllString(suffix, -1)
+	for _, label := range labels {
+		var codec string
+		switch strings.ReplaceAll(label, " ", "") {
+		case "h264", "x264", "avc":
+			codec = "h264"
+		case "h265", "x265", "hevc":
+			codec = "h265"
+		case "av1":
+			codec = "av1"
+		}
+		if codec != want {
+			return false
+		}
+	}
+	return len(labels) > 0
+}
+
 func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (candidate, bool) {
 	hash := adapter.MagnetHash(r.Magnet)
 	if r.Protocol != "torrent" || hash == "" || r.SizeBytes == nil || *r.SizeBytes <= 0 || r.Seeders == nil || *r.Seeders < 1 || !eligible(q, r) {
@@ -60,13 +84,18 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 			return candidate{}, false
 		}
 	}
-	if !ok || unsafeRelease.MatchString(suffix) || !slices.Equal(resolutions.FindAllString(suffix, -1), []string{q.Quality}) {
+	qualities := resolutions.FindAllString(suffix, 2)
+	if !ok || unsafeRelease.MatchString(suffix) || len(qualities) != 1 {
+		return candidate{}, false
+	}
+	quality := qualities[0]
+	if q.Rule == nil && quality != q.Quality || q.Rule != nil && (q.Rule.Rank(quality) < 0 || !matchesCodec(suffix, q.Rule.Codec)) {
 		return candidate{}, false
 	}
 	// A refreshed seeder count doesn't change the selection. Any change of
 	// endpoint, identity, info hash, release name or size invalidates it.
 	id := adapter.OpaqueID(c.ID, fmt.Sprintf("%s:%d:%s:%q:%q:%d", q.RequestID, c.Revision, hash, r.Identity, r.Title, *r.SizeBytes))
-	return candidate{contract.MovieCandidate{ID: id, Title: title, Source: c.Name, SizeBytes: *r.SizeBytes, Seeders: *r.Seeders}, hash}, true
+	return candidate{contract.MovieCandidate{Quality: quality, ID: id, Title: title, Source: c.Name, SizeBytes: *r.SizeBytes, Seeders: *r.Seeders}, hash}, true
 }
 func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (contract.MovieOptions, map[string]string, uint64) {
 	out := contract.MovieOptions{Items: []contract.MovieCandidate{}, Clients: []contract.MovieClient{}}
@@ -111,6 +140,9 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 	wg.Wait()
 	sort.Slice(out.Items, func(i, j int) bool {
 		a, b := out.Items[i], out.Items[j]
+		if q.Rule != nil && a.Quality != b.Quality {
+			return q.Rule.Rank(a.Quality) < q.Rule.Rank(b.Quality)
+		}
 		if a.Seeders != b.Seeders {
 			return a.Seeders > b.Seeders
 		}
@@ -126,7 +158,13 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 	if in.Search.Quality != in.Selection.Quality {
 		return blocked
 	}
-	_, hashes, generation := s.movieOptions(ctx, in.Search)
+	opts, hashes, generation := s.movieOptions(ctx, in.Search)
+	// Pin the submitted resolution to the release that actually won the preview.
+	if !slices.ContainsFunc(opts.Items, func(hit contract.MovieCandidate) bool {
+		return hit.ID == in.Selection.ReleaseID && hit.Quality == in.Selection.Quality
+	}) {
+		return blocked
+	}
 	hash := hashes[in.Selection.ReleaseID]
 	if hash == "" {
 		return blocked
