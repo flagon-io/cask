@@ -1,0 +1,192 @@
+package discovery
+
+import (
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/flagon-io/cask/services/discovery/contract"
+	"github.com/flagon-io/cask/services/discovery/processing"
+)
+
+type archivedRelease struct {
+	Release  installedRelease `json:"release"`
+	Archived time.Time        `json:"archived"`
+}
+
+func (j fulfillmentJob) canAdopt() bool {
+	return j.Independent && j.PackGroup == "" && j.Installed == nil && j.Rule != nil && j.Rule.CopyToLibrary && !j.Restoring &&
+		(j.Display.Status == "available" || j.Display.Status == "imported" && !j.Upgrade && j.ImportMode == "copy" && j.Published != nil)
+}
+
+func (j fulfillmentJob) canSwitch() bool {
+	return j.Independent && j.Upgrade && j.Installed != nil && len(j.Versions) > 0 && j.SwitchID == "" && !j.Restoring &&
+		slices.Contains([]string{"imported", "monitoring", "cancelled", "blocked"}, j.Display.Status)
+}
+
+func versionInfo(library, id string, v installedRelease) contract.FileVersion {
+	return contract.FileVersion{ID: id, Quality: v.Quality, Bytes: v.File.Size, Score: v.Score, Format: strings.TrimPrefix(filepath.Ext(v.File.Path), "."), Verified: v.File.Health(library) == "verified"}
+}
+
+// Snapshot before file and catalog I/O. Confirmation repeats the inspection
+// and rechecks the monitor revision before authorizing anything.
+func (s *Service) versions(ctx context.Context, id string) (contract.FileVersions, error) {
+	out, _, err := s.inspectVersions(ctx, id)
+	return out, err
+}
+
+func (s *Service) inspectVersions(ctx context.Context, id string) (contract.FileVersions, installedRelease, error) {
+	var out contract.FileVersions
+	var active installedRelease
+	s.mu.Lock()
+	i := slices.IndexFunc(s.state.Monitors, func(m monitorRecord) bool { return m.ID == id })
+	if i < 0 {
+		s.mu.Unlock()
+		return out, active, failure(404, "Monitor not found")
+	}
+	m, j := s.state.Monitors[i].Media, s.state.Jobs[id]
+	s.mu.Unlock()
+	if (!j.canAdopt() && !j.canSwitch()) || s.roots.library == "" || s.sharedOffline(j) {
+		return out, active, failure(409, "No eligible local video or storage is offline.")
+	}
+	out.Revision = j.Display.Revision
+	out.Backups = []contract.FileVersion{}
+	out.Adoption = j.canAdopt()
+	if out.Adoption {
+		local, err := processing.Inspect(ctx, s.roots.library, processing.Movie{Title: m.Title, TMDBID: m.TMDBID, Year: m.Year, Season: m.SeasonNumber, Episode: m.EpisodeNumber, EpisodeEnd: m.EpisodeEnd, Shared: s.roots.shared})
+		if err == processing.ErrQuality {
+			return out, active, failure(409, "Cannot verify a single 720p, 1080p or 2160p video stream.")
+		}
+		if err != nil || j.Published != nil && j.Published.Library != local.File {
+			return out, active, failure(409, "Expected one matching local file in the standard Cask folder. Check the filename and other versions.")
+		}
+		active = installedRelease{File: local.File, Quality: local.Quality}
+		fingerprint := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s:%#v", id, active))))
+		out.Active = versionInfo(s.roots.library, fingerprint, active)
+		out.Active.Width, out.Active.Height = local.Width, local.Height
+		j.Upgrade = true
+		j.Installed = &active
+	} else {
+		active = *j.Installed
+		out.Active = versionInfo(s.roots.library, "active", active)
+		for _, backup := range j.Versions {
+			v := versionInfo(s.roots.library, backup.Release.File.VersionID(), backup.Release)
+			v.Format = out.Active.Format
+			v.Archived = backup.Archived.UTC().Format(time.RFC3339)
+			out.Backups = append(out.Backups, v)
+		}
+	}
+	if !out.Active.Verified || s.monitorAvailability(ctx, m, j) != "no_match" {
+		return out, active, failure(409, "Cannot verify exclusive control. Check the local file and connected media managers.")
+	}
+	return out, active, nil
+}
+
+func resetTransfer(j *fulfillmentJob) {
+	j.Selection = nil
+	j.Hash, j.ClientBinding, j.ImportMode, j.ReleaseKey = "", "", "", ""
+	j.Watch = nil
+	j.SelectedScore, j.Searches, j.SearchFailures, j.PollErrors = 0, 0, 0, 0
+	j.AutoCopy = false
+	j.NextAttempt = time.Time{}
+}
+
+func (s *Service) changeVersion(ctx context.Context, id string, in contract.VersionWrite) (contract.MonitorResult, error) {
+	var none contract.MonitorResult
+	info, active, err := s.inspectVersions(ctx, id)
+	if err != nil {
+		return none, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	j, ok := s.state.Jobs[id]
+	if !ok || in.Revision != info.Revision || j.Display.Revision != in.Revision {
+		return none, failure(412, "Monitor changed. Reopen the video details.")
+	}
+	switch {
+	case in.Action == "adopt" && info.Adoption && in.VersionID == info.Active.ID:
+		if !(active.Quality == "720p" && (in.Target == "1080p" || in.Target == "2160p") || active.Quality == "1080p" && in.Target == "2160p") {
+			return none, failure(409, "Choose a higher resolution than the current file.")
+		}
+		rule := *j.Rule
+		rule.Quality, rule.Fallback, rule.LastChoice = in.Target, active.Quality, ""
+		if !validUpgrade(&rule, 0) {
+			return none, failure(409, "Cannot use this upgrade rule.")
+		}
+		resetTransfer(&j)
+		j.Adopted, j.Upgrade, j.UpgradeScore = true, true, 0
+		j.Rule = &rule
+		j.Installed = &active
+		j.Published = &publication{Library: active.File}
+		updateJob(&j, "monitoring", "Watching for a verified "+in.Target+" upgrade")
+	case in.Action == "switch" && !info.Adoption && in.Target == "":
+		if !slices.ContainsFunc(info.Backups, func(v contract.FileVersion) bool { return v.ID == in.VersionID && v.Verified }) {
+			return none, failure(409, "The backup is missing or has changed.")
+		}
+		// Persist intent before the exchange. The single import worker can
+		// recognize either layout after a crash without toggling it back.
+		j.SwitchID = in.VersionID
+		resetTransfer(&j)
+		updateJob(&j, "cancelled", "Switching versions. Monitoring is paused.")
+	default:
+		return none, failure(409, "File or action changed. Reopen the video details.")
+	}
+	next := s.state
+	putJob(&next, id, j)
+	if err := s.commit(next); err != nil {
+		return none, err
+	}
+	return contract.MonitorResult{Count: 1}, nil
+}
+
+func (j *fulfillmentJob) archive(file processing.Receipt) {
+	previous := *j.Installed
+	previous.File = file
+	j.Versions = append([]archivedRelease{{previous, time.Now().UTC()}}, j.Versions[:min(len(j.Versions), 19)]...)
+}
+
+func (s *Service) switchVersion(ctx context.Context, r contract.Request, j fulfillmentJob) (bool, error) {
+	idx := slices.IndexFunc(j.Versions, func(v archivedRelease) bool { return v.Release.File.VersionID() == j.SwitchID })
+	j.SwitchID = ""
+	fail := func() (bool, error) {
+		return s.saveImport(r.ID, &j, "cancelled", "Could not switch versions. Check the files, storage and connected managers before retrying.")
+	}
+	if idx < 0 || j.Installed == nil {
+		return fail()
+	}
+	current, chosen := *j.Installed, j.Versions[idx].Release
+	if !processing.Swapped(s.roots.library, current.File, chosen.File) {
+		if s.monitorAvailability(ctx, r.Media, j) != "no_match" || ctx.Err() != nil || processing.SwapVersion(s.roots.library, current.File, chosen.File) != nil {
+			return fail()
+		}
+	}
+	current.File.Path, chosen.File.Path = chosen.File.Path, current.File.Path
+	j.Versions = slices.Delete(slices.Clone(j.Versions), idx, idx+1)
+	j.archive(current.File)
+	j.Installed = &chosen
+	j.Published = &publication{Library: chosen.File}
+	return s.saveImport(r.ID, &j, "cancelled", "Switched to "+chosen.Quality+". Monitoring paused. The replaced version is available in Versions.")
+}
+
+func (j fulfillmentJob) validVersions() bool {
+	if j.Adopted && !j.Upgrade || len(j.Versions) > 20 || len(j.Versions) > 0 && !j.Upgrade {
+		return false
+	}
+	pending := j.SwitchID != ""
+	if pending && (j.Installed == nil || j.Display.Status != "cancelled") {
+		return false
+	}
+	ids := map[string]bool{}
+	for _, v := range j.Versions {
+		id := v.Release.File.VersionID()
+		if id == "" || ids[id] || v.Archived.IsZero() || !validQuality(v.Release.Quality) {
+			return false
+		}
+		ids[id] = true
+	}
+	return !pending || ids[j.SwitchID]
+}

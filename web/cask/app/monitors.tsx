@@ -26,6 +26,7 @@ import {
   order,
   snapshot,
 } from "./quality-fields";
+import { MonitorVersions } from "./monitor-versions";
 import { MonitorPreview } from "./release-preview";
 import { Poster } from "./explore";
 
@@ -725,6 +726,7 @@ export function MonitorDialog({
 }
 
 function stateLabel(item: Monitor) {
+  if (item.switching) return "Switching";
   if (item.fulfillment.transfer_checks_failed) return "Reconnecting";
   if (item.file_state === "missing") return "File missing";
   if (item.file_state === "changed") return "File changed";
@@ -755,6 +757,7 @@ function stateLabel(item: Monitor) {
   );
 }
 function controls(item: Monitor): Action[] {
+  if (item.switching) return [];
   switch (item.fulfillment.status) {
     case "monitoring":
       return item.media.release_date &&
@@ -1365,6 +1368,7 @@ export function Wanted({
                           Edit
                         </Button>
                       )}
+                    <MonitorVersions monitor={m} busy={busy} refresh={refresh} />
                     {controls(m).map((a) => (
                       <Button
                         key={a}

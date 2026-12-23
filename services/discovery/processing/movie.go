@@ -18,6 +18,8 @@ import (
 
 // Source captures the pinned input identity. Restoring requires the original input and destination.
 type Movie struct {
+	Backup                      *Receipt
+	VerifiedQuality             string
 	Source, Restore             *Receipt
 	Previous                    *Receipt
 	Receipt                     *Receipt
@@ -105,26 +107,22 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	if m.Transcode {
 		ext = ".mkv"
 	}
-	dir := filepath.Join("Movies", m.name())
-	name := m.name()
-	if m.EpisodeEnd != 0 && (m.Season <= 0 || m.EpisodeEnd <= m.Episode || m.EpisodeEnd > 9999 || m.EpisodeEnd-m.Episode >= 8) {
-		return ErrSource
-	}
-	if m.Season != 0 || m.Episode != 0 {
-		if m.Season < 0 || m.Season > 999 || m.Episode < 1 || m.Episode > 9999 {
-			return ErrSource
-		}
-		dir = filepath.Join("TV", name, fmt.Sprintf("Season %02d", m.Season))
-		name += fmt.Sprintf(" - S%02dE%02d", m.Season, m.Episode)
-		if m.EpisodeEnd != 0 {
-			name += fmt.Sprintf("-E%02d", m.EpisodeEnd)
-		}
+	dir, name, err := m.destination()
+	if err != nil {
+		return err
 	}
 	dirMode, fileMode := os.FileMode(0755), os.FileMode(0644)
 	if m.Shared {
-		top, rest, _ := strings.Cut(dir, string(filepath.Separator))
-		dir = filepath.Join(strings.ToLower(top), rest)
 		dirMode, fileMode = 0775, 0664
+	}
+	if m.VerifiedQuality != "" {
+		quality, _, _, err := probeQuality(ctx, file)
+		if err != nil || quality != m.VerifiedQuality {
+			return ErrQuality
+		}
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			return ErrSource
+		}
 	}
 	if m.Restore != nil {
 		if m.Previous != nil || m.Restore.Path != filepath.Join(dir, name+ext) || m.Restore.Health(library) != "missing" {
@@ -221,4 +219,28 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		}
 		return nil
 	})
+}
+
+func (m Movie) destination() (string, string, error) {
+	dir := filepath.Join("Movies", m.name())
+	name := m.name()
+	if m.EpisodeEnd != 0 && (m.Season <= 0 || m.EpisodeEnd <= m.Episode || m.EpisodeEnd > 9999 || m.EpisodeEnd-m.Episode >= 8) {
+		return "", "", ErrSource
+	}
+	if m.Season != 0 || m.Episode != 0 {
+		if m.Season < 0 || m.Season > 999 || m.Episode < 1 || m.Episode > 9999 {
+			return "", "", ErrSource
+		}
+		dir = filepath.Join("TV", name, fmt.Sprintf("Season %02d", m.Season))
+		name += fmt.Sprintf(" - S%02dE%02d", m.Season, m.Episode)
+		if m.EpisodeEnd != 0 {
+			name += fmt.Sprintf("-E%02d", m.EpisodeEnd)
+		}
+	}
+
+	if m.Shared {
+		top, rest, _ := strings.Cut(dir, string(filepath.Separator))
+		dir = filepath.Join(strings.ToLower(top), rest)
+	}
+	return dir, name, nil
 }

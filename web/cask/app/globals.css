@@ -741,3 +741,9 @@ body:has(dialog[open]) {overflow:hidden}
 .maintenance-dialog .profile-targets {margin-top:16px}
 .maintenance-dialog .panel-body>.cask-select {width:100%;max-width:100%}
 .maintenance-dialog .panel-body>.cask-select span:first-child {text-overflow:ellipsis;overflow:hidden}
+.version-list label {display:flex;gap:12px;align-items:center;cursor:pointer;padding:12px 0;margin:0;border-top:1px solid var(--border);font-size:.88rem}
+.version-list label:has(:disabled) {opacity:.65;cursor:default}
+.version-list input[type=radio] {accent-color:var(--accent);width:16px;height:16px;margin:0}
+.version-list small {display:block;color:var(--muted);margin-top:4px}
+.maintenance-dialog .version-confirm {margin:18px 0 0;font-size:.87rem;line-height:1.45}
+.maintenance-dialog .panel-body>strong {overflow-wrap:anywhere}

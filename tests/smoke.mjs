@@ -236,6 +236,8 @@ if(restarting) {
     await request("/api/v1/monitors",{token:memberToken,expected:403});
     await request("/api/v1/monitors/file-checks/schedule",{method:"PUT",token:memberToken,extraHeaders:{"If-Match":'"rev-0"'},body:{frequency:"daily",hour:6,weekday:0},expected:403});
     await request("/api/v1/monitors/batch",{method:"POST",token:memberToken,body:{action:"pause",targets:[{id:uuidV7(),revision:1}]},expected:403});
+    await request("/api/v1/monitors/"+uuidV7()+"/versions",{token:memberToken,expected:403});
+    await request("/api/v1/monitors/"+uuidV7()+"/versions",{method:"PUT",token:memberToken,extraHeaders:{"If-Match":'"rev-1"'},body:{action:"adopt",version_id:"version",target:"1080p"},expected:403});
     await request("/api/v1/monitors/check-files",{method:"POST",token:memberToken,expected:403});
     await request("/api/v1/storage/check",{method:"POST",token:memberToken,expected:403});
     const previewRule={...limits,source_binding:"a".repeat(64),client_binding:"b".repeat(64),copy_to_library:false};

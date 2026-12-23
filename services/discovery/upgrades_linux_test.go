@@ -16,6 +16,7 @@ import (
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	catalog "github.com/flagon-io/cask/services/catalog/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
+	"github.com/flagon-io/cask/services/discovery/processing"
 )
 
 func TestUpgradeLifecycle(t *testing.T) {
@@ -156,5 +157,50 @@ func TestUpgradeLifecycle(t *testing.T) {
 	before := searches.Load()
 	if err := s.searchOne(ctx, now.Add(time.Hour)); err != nil || searches.Load() != before || submits.Load() != 4 || !strings.Contains(s.state.Jobs[id].Display.Message, "Target reached") {
 		t.Fatal("did not stop", s.state.Jobs[id].Display, err)
+	}
+
+	versions, err := s.versions(ctx, id)
+	if err != nil || len(versions.Backups) != 3 || versions.Backups[2].Quality != "720p" {
+		t.Fatal(versions, err)
+	}
+	write := contract.VersionWrite{VersionAction: contract.VersionAction{Action: "switch", VersionID: versions.Backups[2].ID}, Revision: versions.Revision}
+	conflict.Store(true)
+	if _, err := s.changeVersion(ctx, id, write); err == nil {
+		t.Fatal("accepted manager conflict")
+	}
+	conflict.Store(false)
+	if _, err := s.changeVersion(ctx, id, write); err != nil {
+		t.Fatal(err)
+	}
+	j := s.state.Jobs[id]
+	if _, err := s.changeMonitor(id, contract.MonitorWrite{Revision: j.Display.Revision, MonitorAction: contract.MonitorAction{Action: "resume"}}); err == nil {
+		t.Fatal("resumed during exchange")
+	}
+	// Model a crash after the filesystem committed but before the state file did.
+	if err := processing.SwapVersion(library, j.Installed.File, j.Versions[2].Release.File); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	if ok, err := s.importOne(ctx); !ok || err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	v, err := s.versions(ctx, id)
+	if err != nil || !v.Active.Verified || v.Active.Quality != "720p" || len(v.Backups) != 3 || !v.Backups[0].Verified || v.Backups[0].Score != 50 || s.state.Jobs[id].Display.Status != "cancelled" {
+		t.Fatal(v, err)
+	}
+	if _, err := s.changeVersion(ctx, id, write); err == nil {
+		t.Fatal("replayed exchange")
+	}
+	write.Revision = v.Revision
+	write.VersionID = v.Backups[0].ID
+	if _, err := s.changeVersion(ctx, id, write); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.importOne(ctx); !ok || err != nil {
+		t.Fatal(err)
+	}
+	if got := open().state.Jobs[id]; got.Installed.Score != 50 || got.Display.Status != "cancelled" || !got.Installed.File.Matches(library) {
+		t.Fatal("could not undo switch")
 	}
 }

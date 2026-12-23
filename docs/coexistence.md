@@ -30,4 +30,6 @@ Radarr and Sonarr inventory adapters support operator-configured instances and m
 
 The first hybrid workflow is implemented: administrators can opt into a single Radarr movie or Sonarr whole-series route, selecting a live manager profile and root. Approval durably queues a pinned job, with explicit administrative queueing of historical approvals. Cask only creates an absent exact-ID title; the existing manager retains acquisition, file and policy ownership. Fresh conflict checks fail closed, and ambiguous POST outcomes reconcile read-only. Route changes block queued writes rather than retarget them. Disabling delegation does not undo previously delegated changes.
 
+An administrator can authorize resolution upgrades for one verified local file through Wanted. Cask requires its exact canonical path, a supported video stream and fresh manager checks. The monitor records reversible same-extension swaps. Existing manager records, other files and transfers stay untouched.
+
 Persistent identity reconciliation, shadow policy evaluation, per-library ownership claims, takeover/cutover and rollback remain planned. See the README for the supported configuration.

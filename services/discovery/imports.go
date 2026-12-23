@@ -111,7 +111,7 @@ func (s *Service) nextImport(now time.Time) (contract.Request, fulfillmentJob, b
 	defer s.mu.Unlock()
 	for r := range s.state.work() {
 		j := s.state.Jobs[r.ID]
-		if r.Status == "approved" && (j.Display.Status == "importing" || j.Display.Status == "waiting" && !j.NextAttempt.After(now)) {
+		if r.Status == "approved" && (j.SwitchID != "" || j.Display.Status == "importing" || j.Display.Status == "waiting" && !j.NextAttempt.After(now)) {
 			return r, j, true
 		}
 	}
@@ -139,6 +139,9 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 	r, j, ok := s.nextImport(time.Now())
 	if !ok {
 		return false, nil
+	}
+	if j.SwitchID != "" {
+		return s.switchVersion(ctx, r, j)
 	}
 	fail := func(message string) (bool, error) { return s.saveImport(r.ID, &j, "import_failed", message) }
 	if j.Display.Status == "importing" {
@@ -226,7 +229,7 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 		}
 	}
 	m := processing.Movie{EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.ImportMode == "transcode"}
-	var receipt, source processing.Receipt
+	var receipt, source, backup processing.Receipt
 	if j.Independent {
 		m.Receipt = &receipt
 		m.Source = &source
@@ -244,6 +247,10 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 				return fail("The release is no longer an upgrade.")
 			}
 			m.Previous = &j.Installed.File
+			m.Backup = &backup
+			if j.Adopted {
+				m.VerifiedQuality = j.Selection.Quality
+			}
 		}
 	}
 	message := "Copying video to the library"
@@ -256,6 +263,8 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 		return saved, err
 	}
 	switch err := processing.Import(ctx, downloads, s.roots.library, m); err {
+	case processing.ErrQuality:
+		return fail("Video resolution differs from the selected upgrade or could not be verified. Original retained.")
 	case processing.ErrChanged:
 		return fail("Original file or extension changed. Check the library before retrying.")
 	case processing.ErrExchange:
@@ -266,6 +275,9 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 			j.Restoring = false
 		}
 		if j.Upgrade {
+			if backup.Inode != 0 {
+				j.archive(backup)
+			}
 			status, summary := j.recordImport(receipt)
 			return s.saveImport(r.ID, &j, status, summary)
 		}
