@@ -118,7 +118,7 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 	var mu sync.Mutex
 	for _, c := range connections {
 		driver, def, _ := s.registry.Get(c.Kind)
-		if _, ok := driver.(adapter.MagnetClient); ok && (q.Rule == nil || c.binding() == q.Rule.ClientBinding) {
+		if s.canSubmit(c) && (q.Rule == nil || c.binding() == q.Rule.ClientBinding) {
 			out.Clients = append(out.Clients, contract.MovieClient{ID: c.ID, Revision: c.Revision, Name: c.Name})
 		}
 		searcher, ok := driver.(adapter.Searcher)
@@ -197,7 +197,7 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	connections, current := s.selectConnections(func(c savedConnection) bool {
-		return c.ID == in.Selection.ClientID && c.Revision == in.Selection.ClientRevision
+		return s.canSubmit(c) && c.ID == in.Selection.ClientID && c.Revision == in.Selection.ClientRevision
 	})
 	if current != generation || len(connections) != 1 || ctx.Err() != nil {
 		return blocked
@@ -246,7 +246,7 @@ func (s *Service) transferFile(ctx context.Context, in contract.TransferLookup) 
 	c, ok := s.connection(in.ClientID)
 	driver, _, _ := s.registry.Get(c.Kind)
 	reader, canRead := driver.(adapter.CompletedFileReader)
-	if !ok || !c.Enabled || c.Revision != in.ClientRevision || !canRead || in.ClientBinding != "" && c.binding() != in.ClientBinding {
+	if !ok || !s.canSubmit(c) || c.Revision != in.ClientRevision || !canRead || in.ClientBinding != "" && c.binding() != in.ClientBinding {
 		return contract.TransferFile{Status: "changed"}
 	}
 	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)

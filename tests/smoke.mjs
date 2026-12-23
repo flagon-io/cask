@@ -232,6 +232,7 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
   const adapters=await request("/api/v1/acquisition/adapters",{token});
   assert.ok(adapters.items.some(a=>a.id==="deluge"&&a.authentication.includes("password")&&a.capabilities.includes("observe_transfers")));
   assert.ok(adapters.items.some(a=>a.id==="torznab"&&a.capabilities.includes("search")));
+  assert.ok(adapters.items.some(a=>a.id==="qbittorrent"&&a.capabilities.includes("submit_magnet")&&a.capabilities.includes("submission_opt_in")));
   for(const [kind,path,secret] of [["torznab","/torznab/api","fixture-indexer-key"],["newznab","/newznab/api","fixture-indexer-key"],["qbittorrent","/qbittorrent","qbt_1234567890123456789012345678"],["transmission","/transmission/rpc",""],["sabnzbd","/sabnzbd","fixture-sab-key"],["deluge","/deluge","deluge"]]){
     const id=uuidV7(),pathAPI="/api/v1/acquisition/connections/"+id;
     const body={kind,name:"Fixture "+kind,url:acquisitionBase+path,is_enabled:true,secret};
@@ -242,6 +243,8 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
     const probe=await request(pathAPI+"/probe",{token});
     assert.equal(probe.reachable,true,JSON.stringify(probe));
   }
+  const automation=await request("/api/v1/movie-automation",{token});
+  assert.deepEqual(automation.endpoints.clients.map(c=>c.name),["Fixture deluge"]);
   const releases=await request("/api/v1/acquisition/releases?query=Fixture%20Linux",{token});
   assert.equal(releases.items.length,2);assert.ok(releases.items.every(r=>r.title==="Fixture Linux ISO"));
   assert.ok(!JSON.stringify(releases).includes("fixture-indexer-key"));

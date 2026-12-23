@@ -499,3 +499,7 @@ button.account-avatar {padding:0}
 .monitor-preview button {display:inline-flex;align-items:center;gap:8px}
 .monitor-preview small {display:block;margin-top:8px;color:var(--muted)}
 .monitor-preview :is(p,.release-preview) {margin-top:12px}
+
+.client-grant {border-top:1px solid var(--border);padding-top:14px}
+.client-grant .check-label {margin:0 0 6px}
+.client-grant small {display:block;line-height:1.45;margin-left:26px;color:var(--muted)}

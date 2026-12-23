@@ -144,7 +144,7 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 		j.ImportMode = "copy"
 		j.AutoCopy = true
 		j.NextAttempt = time.Time{}
-		updateJob(&j, "waiting", "Waiting for Deluge to finish downloading")
+		updateJob(&j, "waiting", "Waiting for the client to finish downloading")
 	}
 	next := s.state
 	putJob(&next, r.ID, j)

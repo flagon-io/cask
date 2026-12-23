@@ -287,7 +287,7 @@ export function MonitorDialog({
           ) : !ready ? (
             <div className="notice">
               <p>
-                Connect a Torznab source and a Deluge client to search and
+                Connect a Torznab source and enable downloads in Deluge or qBittorrent to search and
                 download automatically.
               </p>
               <button type="button" className="secondary" onClick={onSources}>
@@ -353,7 +353,7 @@ export function MonitorDialog({
                 </label>
               ) : (
                 <small>
-                  Downloads stay in Deluge. Configure the completed download
+                  Downloads stay in your client. Configure the completed download
                   path to enable imports.
                 </small>
               )}

@@ -142,6 +142,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "allow_submissions": {
+            "description": "Allow this opt-in client to receive new magnet downloads. Queue observation alone does not grant write access.",
+            "type": "boolean"
+          },
           "flaresolverr_url": {
             "description": "Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key.",
             "maxLength": 2048,
@@ -212,6 +216,10 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "allow_submissions": {
+            "description": "Allow this opt-in client to receive new magnet downloads. Queue observation alone does not grant write access.",
+            "type": "boolean"
           },
           "clear_secret": {
             "description": "Explicitly remove a saved credential",

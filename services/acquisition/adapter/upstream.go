@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -33,6 +34,9 @@ func endpoint(c Connection, path ...string) *url.URL {
 	return u
 }
 func (s *httpDriver) read(req *http.Request) ([]byte, *http.Response, error) {
+	return s.readStatus(req, http.StatusOK)
+}
+func (s *httpDriver) readStatus(req *http.Request, allowed ...int) ([]byte, *http.Response, error) {
 	res, err := s.client.Do(req)
 	if err != nil {
 		return nil, nil, errUpstream
@@ -41,7 +45,7 @@ func (s *httpDriver) read(req *http.Request) ([]byte, *http.Response, error) {
 	if res.StatusCode == 401 || res.StatusCode == 403 {
 		return nil, res, errCredentials
 	}
-	if res.StatusCode != 200 {
+	if !slices.Contains(allowed, res.StatusCode) {
 		return nil, res, fmt.Errorf("Upstream returned HTTP %d", res.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxBodyBytes+1))

@@ -12,13 +12,17 @@ func (c savedConnection) binding() string {
 	return adapter.OpaqueID(c.ID, fmt.Sprintf("%s:%d:%s:%q:%q", c.Instance, c.Revision, c.Kind, c.URL, c.Username))
 }
 
+func (s *Service) canSubmit(c savedConnection) bool {
+	return c.Enabled && s.registry.Supports(c.Kind, "submit_magnet") && (!s.registry.Supports(c.Kind, adapter.SubmissionOptIn) || c.AllowSubmissions)
+}
+
 func (s *Service) movieEndpoints() contract.MovieEndpoints {
 	out := contract.MovieEndpoints{Sources: []contract.MovieEndpoint{}, Clients: []contract.MovieEndpoint{}}
 	connections, _ := s.selectConnections(func(savedConnection) bool { return true })
 	for _, c := range connections {
 		driver, def, _ := s.registry.Get(c.Kind)
 		endpoint := contract.MovieEndpoint{Name: c.Name, Binding: c.binding()}
-		if _, ok := driver.(adapter.MagnetClient); ok {
+		if s.canSubmit(c) {
 			out.Clients = append(out.Clients, endpoint)
 		}
 		if _, ok := driver.(adapter.Searcher); ok && slices.Contains(def.Protocols, "torrent") {

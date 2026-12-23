@@ -89,7 +89,7 @@ func OpenWithAdapters(path string, drivers ...adapter.Adapter) (*Service, error)
 }
 func (s *Service) Adapters() contract.AcquisitionAdapters { return s.registry.List() }
 func (c savedConnection) driverConnection() adapter.Connection {
-	return adapter.Connection{FlareSolverrURL: c.FlareSolverrURL, ID: c.ID, Revision: c.Revision, URL: c.URL, Username: c.Username, Secret: c.Secret}
+	return adapter.Connection{AllowSubmissions: c.AllowSubmissions, FlareSolverrURL: c.FlareSolverrURL, ID: c.ID, Revision: c.Revision, URL: c.URL, Username: c.Username, Secret: c.Secret}
 }
 func (s *Service) validate(c savedConnection) error {
 	driver, definition, ok := s.registry.Get(c.Kind)
@@ -99,6 +99,9 @@ func (s *Service) validate(c savedConnection) error {
 	u, err := url.Parse(c.URL)
 	if err != nil || u == nil || len(c.URL) > 2048 || !slices.Contains(definition.EndpointSchemes, u.Scheme) || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery || strings.ContainsAny(c.URL, "\x00\r\n") {
 		return fail(400, "Use a complete supported endpoint without credentials, query or fragment")
+	}
+	if c.AllowSubmissions && !slices.Contains(definition.Capabilities, adapter.SubmissionOptIn) {
+		return fail(400, "This adapter does not support a separate submission grant")
 	}
 	if c.FlareSolverrURL != "" && !slices.Contains(definition.Capabilities, "flaresolverr") {
 		return fail(400, "This connection cannot use FlareSolverr")
@@ -212,7 +215,7 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 		AcquisitionConnection: contract.AcquisitionConnection{
 			ID: id, Name: strings.TrimSpace(in.Name), Kind: in.Kind, URL: strings.TrimSpace(in.URL),
 			Enabled: in.Enabled, Username: in.Username, HasSecret: secret != "", Revision: old.Revision + 1,
-			FlareSolverrURL: in.FlareSolverrURL, MovieCategory: in.MovieCategory, SeriesCategory: in.SeriesCategory,
+			AllowSubmissions: in.AllowSubmissions, FlareSolverrURL: in.FlareSolverrURL, MovieCategory: in.MovieCategory, SeriesCategory: in.SeriesCategory,
 		},
 		Secret: secret,
 	}

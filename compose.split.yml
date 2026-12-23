@@ -72,6 +72,7 @@ services:
       CASK_DISCOVERY_FILE: /discovery/state.json
       CASK_TMDB_READ_TOKEN: "${CASK_TMDB_READ_TOKEN:-}"
       CASK_ACQUISITION_URL: http://acquisition:8084
+      CASK_DOWNLOAD_ROOT: "${CASK_DOWNLOAD_ROOT:-}"
       CASK_DELUGE_DOWNLOAD_ROOT: "${CASK_DELUGE_DOWNLOAD_ROOT:-}"
       CASK_TMDB_URL: "${CASK_TMDB_URL:-https://api.themoviedb.org/3}"
       CASK_INTERNAL_TOKEN_FILE: /internal/token

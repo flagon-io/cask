@@ -50,7 +50,7 @@ func main() {
 		log.Fatal(err)
 	}
 	go notify.Run(ctx)
-	if err := discoveryService.ConfigureImports(config.Env("CASK_DELUGE_DOWNLOAD_ROOT", ""), config.Env("CASK_DOWNLOAD_DIR", "/downloads"), config.Env("CASK_LIBRARY_DIR", "/library")); err != nil {
+	if err := discoveryService.ConfigureImports(config.Env("CASK_DOWNLOAD_ROOT", config.Env("CASK_DELUGE_DOWNLOAD_ROOT", "")), config.Env("CASK_DOWNLOAD_DIR", "/downloads"), config.Env("CASK_LIBRARY_DIR", "/library")); err != nil {
 		log.Fatal(err)
 	}
 	go discoveryService.RunImports(ctx)

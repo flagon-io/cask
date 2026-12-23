@@ -14,6 +14,7 @@ import (
 	"time"
 )
 
+var qbSID = regexp.MustCompile(`^(?:SID|QBT_SID_[0-9]{1,5})$`)
 var qbKey = regexp.MustCompile(`^qbt_[A-Za-z0-9]{28}$`)
 
 type sessionKey struct {
@@ -22,7 +23,7 @@ type sessionKey struct {
 	fingerprint [32]byte
 }
 type session struct {
-	cookie  string
+	cookie  *http.Cookie
 	expires time.Time
 }
 
@@ -51,30 +52,30 @@ func qbHeaders(req *http.Request, c Connection) {
 		req.Header.Set("Authorization", "Bearer "+c.Secret)
 	}
 }
-func (s *qbitAdapter) qbSession(ctx context.Context, c Connection, refresh bool) (string, error) {
+func (s *qbitAdapter) qbSession(ctx context.Context, c Connection, refresh bool) (*http.Cookie, error) {
 	s.mu.Lock()
 	k := key(c)
 	cached := s.sessions[k]
 	s.mu.Unlock()
-	if !refresh && time.Now().Before(cached.expires) && cached.cookie != "" {
+	if !refresh && time.Now().Before(cached.expires) && cached.cookie != nil {
 		return cached.cookie, nil
 	}
 	form := url.Values{"username": {c.Username}, "password": {c.Secret}}.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint(c, "api", "v2", "auth", "login").String(), strings.NewReader(form))
 	if err != nil {
-		return "", errUpstream
+		return nil, errUpstream
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	qbHeaders(req, c)
-	body, res, err := s.read(req)
+	body, res, err := s.readStatus(req, http.StatusOK, http.StatusNoContent)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	if strings.TrimSpace(string(body)) != "Ok." {
-		return "", errCredentials
+	if res.StatusCode == http.StatusOK && strings.TrimSpace(string(body)) != "Ok." {
+		return nil, errCredentials
 	}
 	for _, cookie := range res.Cookies() {
-		if cookie.Name == "SID" && cookie.Value != "" && len(cookie.Value) < 4096 {
+		if qbSID.MatchString(cookie.Name) && cookie.Value != "" && len(cookie.Value) < 4096 {
 			s.mu.Lock()
 			// Snapshot fingerprint prevents reusing a session after credential edits.
 			for k, v := range s.sessions {
@@ -85,22 +86,24 @@ func (s *qbitAdapter) qbSession(ctx context.Context, c Connection, refresh bool)
 			if len(s.sessions) >= 32 {
 				clear(s.sessions)
 			}
-			s.sessions[k] = session{cookie.Value, time.Now().Add(5 * time.Minute)}
+			s.sessions[k] = session{cookie, time.Now().Add(5 * time.Minute)}
 			s.mu.Unlock()
-			return cookie.Value, nil
+			return cookie, nil
 		}
 	}
-	return "", errCredentials
+	return nil, errCredentials
 }
 
 type qbRecord struct {
-	Hash     string   `json:"hash"`
-	Name     string   `json:"name"`
-	State    string   `json:"state"`
-	Progress *float64 `json:"progress"`
-	Size     *int64   `json:"size"`
-	Rate     *int64   `json:"dlspeed"`
-	ETA      *int64   `json:"eta"`
+	SavePath   string   `json:"save_path"`
+	AmountLeft *int64   `json:"amount_left"`
+	Hash       string   `json:"hash"`
+	Name       string   `json:"name"`
+	State      string   `json:"state"`
+	Progress   *float64 `json:"progress"`
+	Size       *int64   `json:"size"`
+	Rate       *int64   `json:"dlspeed"`
+	ETA        *int64   `json:"eta"`
 }
 
 func qbState(raw string) string {
@@ -121,37 +124,39 @@ func qbState(raw string) string {
 		return "unknown"
 	}
 }
-func (s *qbitAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, bool, error) {
-	var cookie string
-	var err error
+func (s *qbitAdapter) authorize(ctx context.Context, req *http.Request, c Connection, refresh bool) error {
+	qbHeaders(req, c)
 	if c.Username != "" {
-		cookie, err = s.qbSession(ctx, c, false)
+		cookie, err := s.qbSession(ctx, c, refresh)
 		if err != nil {
-			return nil, false, err
+			return err
 		}
+		req.AddCookie(cookie)
 	}
-	fetch := func() ([]byte, error) {
-		u := endpoint(c, "api", "v2", "torrents", "info")
-		u.RawQuery = url.Values{"filter": {"all"}, "limit": {strconv.Itoa(maxTransfers + 1)}, "sort": {"added_on"}, "reverse": {"true"}}.Encode()
+	return nil
+}
+
+// Retry only a failed read with an expired WebUI session. A write is never replayed.
+func (s *qbitAdapter) get(ctx context.Context, c Connection, action string, query url.Values) ([]byte, error) {
+	u := endpoint(c, "api", "v2", "torrents", action)
+	u.RawQuery = query.Encode()
+	for _, refresh := range []bool{false, true} {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 		if err != nil {
 			return nil, errUpstream
 		}
-		qbHeaders(req, c)
-		if cookie != "" {
-			req.AddCookie(&http.Cookie{Name: "SID", Value: cookie})
+		if err = s.authorize(ctx, req, c, refresh); err != nil {
+			return nil, err
 		}
 		b, _, err := s.read(req)
-		return b, err
-	}
-	b, err := fetch()
-	if err == errCredentials && c.Username != "" {
-		cookie, err = s.qbSession(ctx, c, true)
-		if err != nil {
-			return nil, false, err
+		if err != errCredentials || refresh || c.Username == "" {
+			return b, err
 		}
-		b, err = fetch()
 	}
+	return nil, errCredentials
+}
+func (s *qbitAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, bool, error) {
+	b, err := s.get(ctx, c, "info", url.Values{"filter": {"all"}, "limit": {strconv.Itoa(maxTransfers + 1)}, "sort": {"added_on"}, "reverse": {"true"}})
 	if err != nil {
 		return nil, false, err
 	}

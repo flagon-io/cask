@@ -17,6 +17,7 @@ import (
 type Connection struct {
 	ID, URL, Username, Secret string
 	FlareSolverrURL           string
+	AllowSubmissions          bool
 	Revision                  int
 }
 
@@ -53,10 +54,18 @@ type MagnetClient interface {
 	Adapter
 	SubmitMagnet(context.Context, Connection, string) contract.MovieResult
 }
+
+// SubmissionPolicy lets an adapter keep existing read-only connections read-only.
+type SubmissionPolicy interface {
+	RequiresSubmissionOptIn() bool
+}
 type Observer interface {
 	Adapter
 	Observe(context.Context, Connection) ([]Transfer, bool, error)
 }
+
+// Clients previously used only for observation require an explicit grant.
+const SubmissionOptIn = "submission_opt_in"
 
 const SearchCapability = "search"
 const ObserveCapability = "observe_transfers"
@@ -119,6 +128,9 @@ func NewRegistry(drivers ...Adapter) (*Registry, error) {
 		}
 		if _, ok := a.(MagnetClient); ok {
 			d.Capabilities = append(d.Capabilities, "submit_magnet")
+			if policy, ok := a.(SubmissionPolicy); ok && policy.RequiresSubmissionOptIn() {
+				d.Capabilities = append(d.Capabilities, SubmissionOptIn)
+			}
 		}
 		if _, ok := a.(Observer); ok {
 			d.Capabilities = append(d.Capabilities, ObserveCapability)

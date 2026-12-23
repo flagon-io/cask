@@ -92,7 +92,7 @@ func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomation
 				continue
 			}
 			j.AutoCopy = false
-			updateJob(&j, "submitted", "Automatic copy stopped after a rule change. The download is still in Deluge.")
+			updateJob(&j, "submitted", "Automatic copy stopped after a rule change. The download is still in the client.")
 			next.Jobs[id] = j
 		}
 	}

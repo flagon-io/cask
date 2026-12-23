@@ -79,7 +79,7 @@ function TestMovie({ rule }: { rule?: Rule }) {
       {error && <><p className="notice error">{error}</p><button className="secondary" onClick={() => setAttempt(v => v + 1)}>Try again</button></>}
       {rule && preview && <ReleasePreview preview={preview} preferred={rule.quality}/>}
     </div>
-    <p className="rule-note">Cask ranks by resolution preference, then seeders, then smaller size. It checks your libraries and Deluge for duplicates before sending a download.</p>
+    <p className="rule-note">Cask ranks by resolution preference, then seeders, then smaller size. It checks your libraries and download client for duplicates before sending a download.</p>
   </aside>;
 }
 
@@ -125,7 +125,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
     </header>
     {delegated ? <p className="rule-setup">Radarr handles approved movies. Disable movie delegation below to use Cask’s download rule.</p>
       : !settings.endpoints_available ? <div className="rule-setup">Could not load sources and clients. <button className="secondary" onClick={reload}>Try again</button></div>
-      : missing ? <div className="rule-setup"><p>Enable a Torznab source and a Deluge client to start automatic movie downloads.</p><button className="secondary" onClick={configure}>Set up sources &amp; clients <ArrowRight size={15}/></button></div>
+      : missing ? <div className="rule-setup"><p>Enable a Torznab source and allow downloads with Deluge or qBittorrent to start automatic movie downloads.</p><button className="secondary" onClick={configure}>Set up sources &amp; clients <ArrowRight size={15}/></button></div>
       : <div className="rule-columns">
         <fieldset className="rule-fields" disabled={busy}>
           <div className="form-grid">
@@ -139,7 +139,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
           {(!source || !client) && <p className="notice">A saved connection changed. Select it again to resume new approvals.</p>}
           <QualityFields value={rule} change={change}/>
           {(settings.can_import || rule.copy_to_library) && <label className="automation-check"><input type="checkbox" checked={rule.copy_to_library} onChange={e=>change({copy_to_library:e.target.checked})}/>Copy completed movies to the library</label>}
-          <p className="rule-note">If nothing matches, Cask checks again about every 30 minutes for up to a week. Deluge needs DHT enabled.</p>
+          <p className="rule-note">If nothing matches, Cask checks again about every 30 minutes for up to a week. Enable DHT in your client for trackerless magnets.</p>
         </fieldset>
         <TestMovie rule={valid ? rule : undefined}/>
       </div>}
@@ -147,7 +147,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
     {notice && <div role="status" className="notice">{notice}</div>}
     {!delegated && (settings.rule || !missing) && <footer>
       {confirm ? <>
-        <p>{confirm === "enable" ? `Send future approved ${order(rule)} movies to ${client?.name}, including automatic approvals?` : "Disable automatic downloads?"} {settings.rule && "Pending searches and automatic copies will stop. Active transfers stay in Deluge."}</p>
+        <p>{confirm === "enable" ? `Send future approved ${order(rule)} movies to ${client?.name}, including automatic approvals?` : "Disable automatic downloads?"} {settings.rule && "Pending searches and automatic copies will stop. Active transfers stay in your client."}</p>
         <div className="actions"><button className="secondary" disabled={busy} onClick={()=>setConfirm(undefined)}>Cancel</button>
           <button disabled={busy} onClick={()=>void save(confirm==="enable")}>{busy ? "Saving…" : "Confirm"}</button></div>
       </> : <>

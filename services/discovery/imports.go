@@ -26,7 +26,7 @@ func (s *Service) ConfigureImports(remote, downloads, library string) error {
 		return nil
 	}
 	if !path.IsAbs(remote) || path.Clean(remote) == "/" || downloads == "" || library == "" || filepath.Clean(downloads) == filepath.Clean(library) {
-		return errors.New("configure a dedicated absolute Deluge download directory and separate library")
+		return errors.New("configure a dedicated absolute client download directory and separate library")
 	}
 	s.roots = importRoots{path.Clean(remote), downloads, library}
 	return nil
@@ -36,7 +36,7 @@ func (s *Service) queueImport(id string, in contract.ImportAction) (contract.Req
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.roots.remote == "" {
-		return contract.Request{}, failure(409, "Configure the Deluge download root and library mounts before importing")
+		return contract.Request{}, failure(409, "Configure the client download root and library mounts before importing")
 	}
 	if in.Mode != "copy" && in.Mode != "transcode" {
 		return contract.Request{}, failure(400, "Choose a processing mode")
@@ -62,7 +62,7 @@ func (s *Service) queueImport(id string, in contract.ImportAction) (contract.Req
 		j.AutoCopy = false
 		j.PollErrors = 0
 		j.NextAttempt = time.Time{}
-		updateJob(&j, "waiting", "Waiting for Deluge to finish downloading")
+		updateJob(&j, "waiting", "Waiting for the client to finish downloading")
 		next := s.state
 		putJob(&next, id, j)
 		if err := s.commit(next); err != nil {
@@ -138,13 +138,13 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 	}
 	switch file.Status {
 	case "unavailable", "waiting":
-		message := "Waiting for Deluge to finish downloading"
+		message := "Waiting for the client to finish downloading"
 		if file.Status == "unavailable" {
 			j.PollErrors++
 			if j.PollErrors >= 5 {
-				return fail("Deluge did not return this transfer. Check the client and retry.")
+				return fail("The client did not return this transfer. Check the client and retry.")
 			}
-			message = "Deluge is unavailable. Checking again shortly."
+			message = "The client is unavailable. Checking again shortly."
 		} else {
 			j.PollErrors = 0
 		}
@@ -153,14 +153,14 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 	case "changed":
 		return fail("The download client has changed. Check the transfer manually.")
 	case "failed":
-		return fail("Deluge reports a download error. Check the transfer and retry.")
+		return fail("The client reports a download error. Check the transfer and retry.")
 	case "ready":
 	default:
 		return fail("Expected one complete MKV, MP4, M4V or WebM video. Review the download manually.")
 	}
 	relative, valid := relativeDownload(s.roots.remote, file)
 	if !valid {
-		return fail("The download is outside the configured Deluge root. Check the path mapping.")
+		return fail("The download is outside the configured download root. Check the path mapping.")
 	}
 	if r.Media.Kind == "series" {
 		season, episode, _, exact := medianame.Episode(path.Base(relative))

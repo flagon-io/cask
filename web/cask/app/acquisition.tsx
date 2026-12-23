@@ -32,24 +32,25 @@ function SourceStatus({sources}: {sources:S["AcquisitionSourceStatus"][]}) {
 }
 function Editor({existing,adapters,onSaved,onCancel,categories}: {categories:S["AcquisitionCategory"][];existing?:Connection;adapters:Adapter[];onSaved:(connection:Connection)=>void;onCancel:()=>void}) {
   const initialAdapter=adapters.find(a=>a.id===existing?.kind)??adapters[0];
-  const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username,flaresolverr_url:existing.flaresolverr_url,movie_category:existing.movie_category,series_category:existing.series_category}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true});
+  const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username,allow_submissions:existing.allow_submissions,flaresolverr_url:existing.flaresolverr_url,movie_category:existing.movie_category,series_category:existing.series_category}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true});
   const adapter=adapters.find(a=>a.id===body.kind)??initialAdapter;
   const [mode,setMode]=useState(()=>authenticationMode(initialAdapter,existing));
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [id]=useState(()=>existing?.id??uuidV7());
   const credentialsChanged=!!existing&&(existing.url!==body.url||existing.flaresolverr_url!==body.flaresolverr_url||existing.kind!==body.kind||(existing.username??"")!==(body.username??"")||mode!==authenticationMode(initialAdapter,existing));
+  const optIn=adapter.capabilities.includes("submission_opt_in");
   const retain=!!existing?.has_secret&&!credentialsChanged&&mode!=="none";
   function changeMode(next:string) {
     setMode(next);
-    setBody({...body,username:"",secret:"",clear_secret:next==="none"&&!!existing});
+    setBody({...body,allow_submissions:undefined,username:"",secret:"",clear_secret:next==="none"&&!!existing});
   }
   function changeAdapter(kind:string) {
     const next=adapters.find(a=>a.id===kind);
     if(!next)return;
     const nextMode=authenticationMode(next);
     setMode(nextMode);
-    setBody({...body,kind,flaresolverr_url:undefined,movie_category:undefined,series_category:undefined,secret:"",username:"",clear_secret:nextMode==="none"&&!!existing});
+    setBody({...body,kind,allow_submissions:undefined,flaresolverr_url:undefined,movie_category:undefined,series_category:undefined,secret:"",username:"",clear_secret:nextMode==="none"&&!!existing});
   }
   async function save() {
     setBusy(true);setError("");
@@ -63,14 +64,18 @@ function Editor({existing,adapters,onSaved,onCancel,categories}: {categories:S["
     <div className="form-grid">
       <label>Name<input value={body.name} required maxLength={100} onChange={e=>setBody({...body,name:e.target.value})}/></label>
       <label>Type<select aria-label="Type" value={body.kind} onChange={e=>changeAdapter(e.target.value)}>{adapters.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
-      <label className="span-two">Endpoint URL<input type="url" value={body.url} required maxLength={2048} placeholder={adapter.endpoint_example} onChange={e=>setBody({...body,url:e.target.value})}/><small>{adapter.endpoint_help}</small></label>
+      <label className="span-two">Endpoint URL<input type="url" value={body.url} required maxLength={2048} placeholder={adapter.endpoint_example} onChange={e=>setBody({...body,allow_submissions:undefined,url:e.target.value})}/><small>{adapter.endpoint_help}</small></label>
       {adapter.authentication.length>1&&<label className="span-two">Authentication<select value={mode} onChange={e=>changeMode(e.target.value)}>{adapter.authentication.map(m=><option key={m} value={m}>{authLabels[m]??m}</option>)}</select></label>}
-      {mode==="username_password"&&<label className="span-two">Username<input value={body.username??""} required maxLength={256} autoComplete="off" onChange={e=>setBody({...body,username:e.target.value})}/></label>}
+      {mode==="username_password"&&<label className="span-two">Username<input value={body.username??""} required maxLength={256} autoComplete="off" onChange={e=>setBody({...body,allow_submissions:undefined,username:e.target.value})}/></label>}
       {mode!=="none"&&<label className="span-two">{mode==="api_key"?"API key":"Password"}<input type="password" autoComplete="new-password" value={body.secret??""} required={!retain} maxLength={4096} placeholder={retain?"Stored · leave blank to retain":""} onChange={e=>setBody({...body,secret:e.target.value})}/></label>}
       {mode==="none"&&existing?.has_secret&&<p className="notice span-two">Saving will remove the stored credential.</p>}
       <SourceOptions adapter={adapter} config={body} update={setBody}
         categories={existing?.url===body.url&&!credentialsChanged?categories:[]}/>
-      <label className="check-label span-two"><input type="checkbox" checked={body.is_enabled} onChange={e=>setBody({...body,is_enabled:e.target.checked})}/> {adapter.capabilities.includes("submit_magnet")?"Enable queue monitoring and download submissions":"Include in searches or transfer observation"}</label>
+      <label className="check-label span-two"><input type="checkbox" checked={body.is_enabled} onChange={e=>setBody({...body,is_enabled:e.target.checked,allow_submissions:e.target.checked?body.allow_submissions:undefined})}/> {optIn?"Monitor the transfer queue":adapter.capabilities.includes("submit_magnet")?"Enable queue monitoring and download submissions":"Include in searches or transfer observation"}</label>
+      {optIn&&<div className="span-two client-grant">
+        <label className="check-label"><input type="checkbox" disabled={!body.is_enabled} checked={!!body.allow_submissions} onChange={e=>setBody({...body,allow_submissions:e.target.checked})}/>Allow new downloads</label>
+        <small>{body.allow_submissions?"Cask can send magnet links when you select this client for a release or rule. Existing transfers stay untouched.":"Read-only. Turn this on to choose this client for movie and TV downloads."}</small>
+      </div>}
     </div>
     {credentialsChanged&&mode!=="none"&&<p className="notice">Re-enter the credential after changing the endpoint, connection method or account.</p>}
     {error&&<p className="notice error" role="alert">{error}</p>}
@@ -85,8 +90,9 @@ function ConnectionCard({connection,adapter,onEdit,onRemove}: {connection:Connec
     catch{setError("Could not reach acquisition.");}finally{setBusy(false);}
   }
   return <article className="surface acquisition-card"><div className="heading-row"><h3>{connection.name}</h3><span className={`pill ${connection.is_enabled?"good":""}`}>{connection.is_enabled?"Enabled":"Disabled"}</span></div><p className="muted">{adapter?.name??connection.kind} · {connection.has_secret?"Credential stored":"No credential"}</p><p className="connection-url">{connection.url}</p>
+    {adapter?.capabilities.includes("submission_opt_in")&&connection.is_enabled&&<p className="muted">{connection.allow_submissions?"New downloads allowed":"Read-only queue"}</p>}
     {(connection.flaresolverr_url||connection.movie_category||connection.series_category)?<p className="muted">{[connection.flaresolverr_url?"Via FlareSolverr":"Direct",connection.movie_category&&`Movies #${connection.movie_category}`,connection.series_category&&`TV #${connection.series_category}`].filter(Boolean).join(" · ")}</p>:null}
-    {probe&&<><p className={`notice ${probe.reachable?"success":"error"}`} role="status">{probe.message}</p>{probe.capabilities&&<details><summary>Capabilities and categories</summary><p>{[probe.capabilities.search?"Search":"",probe.capabilities.movie_search?"Movies":"",probe.capabilities.tv_search?"TV":""].filter(Boolean).join(" · ") || "No advertised search types"}</p><ul>{probe.capabilities.categories?.map(v=><li key={v.id}>{v.id} · {v.name}</li>)}</ul></details>}{probe.observed_transfers!==undefined&&<p>{probe.observed_transfers} observed transfers</p>}</>}
+    {probe&&<><p className={`notice ${probe.reachable?"success":"error"}`} role="status">{probe.message}</p>{probe.capabilities&&<details><summary>Capabilities and categories</summary><p>{[probe.capabilities.search?"Search":"",probe.capabilities.movie_search?"Movies":"",probe.capabilities.tv_search?"TV":""].filter(Boolean).join(" · ") || "No advertised search types"}</p><ul>{probe.capabilities.categories?.map(v=><li key={v.id}>{v.id} · {v.name}</li>)}</ul></details>}{probe.observed_transfers!==undefined&&<p>{probe.observed_transfers} observed {probe.observed_transfers===1?"transfer":"transfers"}</p>}</>}
     {error&&<p role="alert" className="notice error">{error}</p>}
     <div className="actions"><button className="secondary" disabled={busy} onClick={()=>void test()}>{busy?"Testing…":"Test connection"}</button><button className="secondary" onClick={()=>onEdit(probe?.capabilities?.categories??[])}>Edit</button><button className="secondary" onClick={onRemove}>Remove</button></div>
   </article>;
