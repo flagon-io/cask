@@ -1400,7 +1400,7 @@ export interface components {
             sources: components["schemas"]["Source"][] | null;
             /**
              * Format: int64
-             * @description Matching source records, not deduplicated titles
+             * @description Matching rows after the requested grouping and filters
              */
             total: number;
         };
@@ -1415,6 +1415,8 @@ export interface components {
             /** @enum {string} */
             kind: "movie" | "series";
             monitored: boolean;
+            /** @description Additional matching source IDs in the grouped library view. File counts belong to the primary source only. */
+            other_sources?: string[] | null;
             players?: components["schemas"]["PlayerLink"][] | null;
             sourceId: string;
             /** @description Opaque ID from media-server adapters */
@@ -3794,6 +3796,8 @@ export interface operations {
     "get-catalog-inventory": {
         parameters: {
             query?: {
+                /** @description Group unambiguous matches by media type and TMDB ID before pagination. Player filters keep their own source records. */
+                group_titles?: boolean;
                 /** @description Include your unfinished videos and next episodes on the unfiltered first page when playback access is granted. */
                 continue_watching?: boolean;
                 /** @description Limit results to titles with an open link on this player source ID. */

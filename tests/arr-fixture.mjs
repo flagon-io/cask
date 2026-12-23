@@ -162,7 +162,7 @@ createServer(async (req,res) => {
       if(url.pathname==="/plex/library/sections")body={MediaContainer:{size:1,Directory:[{key:"1",type:"movie"}]}};
       if(url.pathname==="/plex/library/sections/1/all"&&url.searchParams.get("includeGuids")==="1")body={MediaContainer:{size:1,totalSize:1,offset:0,Metadata:[{ratingKey:"42",type:"movie",title:"Fixture Already Available",Guid:[{id:"tmdb://1002"}]}]}};
     }
-    if(url.pathname==="/emby/Items"&&req.headers["x-emby-token"]==="fixture-emby-token")body={Items:[{ServerId:"fixture",Id:"42",Type:"Movie",Name:"Emby film",ProviderIds:{Tmdb:"2222"}}],StartIndex:0,TotalRecordCount:1};
+    if(url.pathname==="/emby/Items"&&req.headers["x-emby-token"]==="fixture-emby-token")body={Items:[{ServerId:"fixture",Id:"42",Type:"Movie",Name:"Fixture Movie",ProviderIds:{Tmdb:"100"}}],StartIndex:0,TotalRecordCount:1};
     if(url.pathname==="/jellyfin/Items"&&req.headers.authorization==='MediaBrowser Token="fixture-jellyfin-token"')body={Items:[{ServerId:"fixture",Id:"0123456789abcdef0123456789abcdef",Type:"Series",Name:"Fixture Library Series",ProviderIds:{Tmdb:"2001",Tvdb:"201"}}],StartIndex:0,TotalRecordCount:1};
     if(!body){res.writeHead(403);return res.end();}
     res.writeHead(200,{"Content-Type":"application/json"});return res.end(JSON.stringify(body));

@@ -1626,7 +1626,7 @@
             ]
           },
           "total": {
-            "description": "Matching source records, not deduplicated titles",
+            "description": "Matching rows after the requested grouping and filters",
             "format": "int64",
             "type": "integer"
           }
@@ -1672,6 +1672,16 @@
           },
           "monitored": {
             "type": "boolean"
+          },
+          "other_sources": {
+            "description": "Additional matching source IDs in the grouped library view. File counts belong to the primary source only.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "players": {
             "items": {
@@ -5934,6 +5944,16 @@
       "get": {
         "operationId": "get-catalog-inventory",
         "parameters": [
+          {
+            "description": "Group unambiguous matches by media type and TMDB ID before pagination. Player filters keep their own source records.",
+            "explode": false,
+            "in": "query",
+            "name": "group_titles",
+            "schema": {
+              "description": "Group unambiguous matches by media type and TMDB ID before pagination. Player filters keep their own source records.",
+              "type": "boolean"
+            }
+          },
           {
             "description": "Include your unfinished videos and next episodes on the unfiltered first page when playback access is granted.",
             "explode": false,

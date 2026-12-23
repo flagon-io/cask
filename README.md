@@ -194,7 +194,7 @@ Both invitations expire after seven days. **Revoke** cancels an unused invitatio
 
 Connections are persisted under `/config/integrations/sources.json` (mode 0600). Credentials are never returned in API responses. The file can also be provisioned manually using [the example](deploy/integrations.example.json) before first startup. Use trusted networks or HTTPS for API credentials, and ensure Cask can reach the chosen source URLs from its container. A Docker service name requires a shared network; a LAN address is often simpler on Unraid.
 
-The dashboard shows 30-second cached source inventories and independently reports failed sources. Up to eight connections are supported. Remote inventory requests use GET. The local library scan reads filenames and file metadata. Source records are not yet deduplicated into a persistent native catalog; file presence is not a completeness guarantee.
+The dashboard shows 30-second cached source inventories and independently reports failed sources. Up to eight connections are supported. Remote inventory requests use GET. The local library scan reads filenames and file metadata. Library groups records of the same media type with the same TMDB ID across sources. Local files take precedence. Search also matches alternate source titles. Conflicting TVDB IDs, multiple versions on a single source and unknown identities stay separate. The player filter shows the selected server’s entries. The API returns raw records unless `group_titles=true` is set. Grouping changes the view only. Each source keeps its own file counts and ownership.
 
 ### Upgrading from the original bootstrap
 

@@ -77,6 +77,7 @@ type IdentityBody struct {
 type IdentityOutput struct{ Body IdentityBody }
 
 type InventoryInput struct {
+	GroupTitles      bool   `query:"group_titles" doc:"Group unambiguous matches by media type and TMDB ID before pagination. Player filters keep their own source records."`
 	ContinueWatching bool   `query:"continue_watching" doc:"Include your unfinished videos and next episodes on the unfiltered first page when playback access is granted."`
 	Player           string `query:"player" pattern:"^[a-z0-9][a-z0-9_-]{0,47}$" doc:"Limit results to titles with an open link on this player source ID."`
 	Authorization    string `header:"Authorization" required:"false" hidden:"true"`
@@ -294,6 +295,9 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 		values := target.Query()
 		values.Set("query", input.Query)
 		values.Set("kind", input.Kind)
+		if input.GroupTitles {
+			values.Set("group_titles", "true")
+		}
 		if input.Player != "" {
 			values.Set("player", input.Player)
 		}

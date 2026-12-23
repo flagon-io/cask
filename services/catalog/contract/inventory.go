@@ -9,6 +9,7 @@ type PlayerLink struct {
 }
 
 type Item struct {
+	OtherSources      []string        `json:"other_sources,omitempty" doc:"Additional matching source IDs in the grouped library view. File counts belong to the primary source only."`
 	Players           []PlayerLink    `json:"players,omitempty"`
 	IndexedEpisodes   map[[2]int]bool `json:"-"`
 	AmbiguousEpisodes bool            `json:"-"`
@@ -46,18 +47,19 @@ type Inventory struct {
 	HistoryUnavailable bool           `json:"history_unavailable,omitempty"`
 	Sources            []Source       `json:"sources"`
 	Items              []Item         `json:"items"`
-	Total              int            `json:"total" doc:"Matching source records, not deduplicated titles"`
+	Total              int            `json:"total" doc:"Matching rows after the requested grouping and filters"`
 	Offset             int            `json:"offset"`
 	Limit              int            `json:"limit"`
 	RefreshedAt        string         `json:"refreshedAt" format:"date-time"`
 }
 
 type Filter struct {
-	Player string
-	Query  string
-	Kind   string
-	Offset int
-	Limit  int
+	GroupTitles bool
+	Player      string
+	Query       string
+	Kind        string
+	Offset      int
+	Limit       int
 }
 
 // Connection is an operator's saved source. Credentials are write-only.

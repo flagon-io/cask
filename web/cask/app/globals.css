@@ -341,6 +341,10 @@ select:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
   .featured-overview {-webkit-line-clamp:2;font-size:.87rem;}
   .provider-strip { margin-right:-16px; padding-right:16px; }
 }
+.library-sources {gap:7px;padding:0;min-height:32px;height:auto;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left;color:inherit;font:inherit;background:transparent;border:0}
+.library-sources span {border-radius:5px;background:#ffffff0a;border:1px solid #ffffff1f;color:var(--muted);padding:2px 6px;font-weight:550;font-size:.78rem;line-height:1.25}
+.library-sources:hover span,.library-sources:focus-visible span {color:var(--accent);border-color:currentColor}
+@media(pointer:coarse){.library-sources {min-height:44px}}
 .title-link { background:transparent; color:var(--text); padding:0; border:0; white-space:normal; text-align:left; display:block; font-size:.94rem; line-height:1.4; font-weight:650; }
 .title-link:hover { color:var(--accent); text-decoration:underline; filter:none!important; }
 .library-facts { margin:4px 0 0; display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px 14px; font-size:.85rem; width:100%; }
