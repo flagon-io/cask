@@ -13,9 +13,9 @@ type Season struct {
 }
 type MonitorInput struct {
 	Specials     bool                  `json:"specials,omitempty" doc:"Select individual TMDB specials explicitly with season zero. Never included in regular season subscriptions."`
-	AutoReplace  bool                  `json:"auto_replace,omitempty" doc:"Try up to two alternate releases on confirmed client failures for individual monitors with imports enabled."`
+	AutoReplace  bool                  `json:"auto_replace,omitempty" doc:"Try up to two alternate releases on confirmed client failures per movie or episode with imports enabled, including new episodes from a subscription."`
 	FollowSeries bool                  `json:"follow_series,omitempty" doc:"Monitor all regular seasons, including future seasons. Omit season and episode selectors."`
-	Upgrade      bool                  `json:"upgrade,omitempty" doc:"Watch this monitor’s own imports for a better resolution or score."`
+	Upgrade      bool                  `json:"upgrade,omitempty" doc:"Watch each new monitor’s own imports for a better resolution or score, including future episodes."`
 	UpgradeScore int                   `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"Stop at the preferred resolution and this minimum score. Zero targets resolution alone."`
 	SeasonPack   bool                  `json:"season_pack,omitempty" doc:"Download one complete aired season and import only selected missing episodes. Partial selection requires imports."`
 	FollowSeason bool                  `json:"follow_season,omitempty" doc:"Follow new episodes in this season. Requires selecting all announced episodes."`
@@ -51,6 +51,9 @@ type Monitor struct {
 	Fulfillment      Fulfillment            `json:"fulfillment"`
 }
 type SeasonFollow struct {
+	Upgrade      bool   `json:"upgrade,omitempty"`
+	UpgradeScore int    `json:"upgrade_score,omitempty"`
+	AutoReplace  bool   `json:"auto_replace,omitempty"`
 	FollowSeries bool   `json:"follow_series,omitempty"`
 	Remaining    int    `json:"remaining,omitempty"`
 	KnownCount   int    `json:"known_count,omitempty"`

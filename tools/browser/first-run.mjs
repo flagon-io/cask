@@ -513,9 +513,19 @@ try{
   await page.getByRole("button",{name:"Monitor series",exact:true}).click();
   const entire=page.getByRole("dialog");
   await entire.getByRole("button",{name:"Entire series",pressed:true}).waitFor();
+  if(shared){
+    await entire.getByLabel("Hardlink completed videos into the library").check();
+    await entire.getByLabel("Automatically upgrade each episode’s imports").check();
+    await entire.getByLabel(/Try up to two other releases/).check();
+    await choose(entire.getByRole("combobox",{name:"Fallback",exact:true}),"720p");
+  }
   assert.ok(await entire.evaluate(el=>el.scrollWidth<=el.clientWidth));
   await entire.getByRole("button",{name:"Start monitoring"}).click();
   await page.getByText(/2 episodes identified/).waitFor({timeout:30000});
+  if(shared){
+    await page.getByText(/Auto-upgrade to .*Retry failed downloads/).waitFor();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"subscription settings fit on mobile");
+  }
   await page.getByRole("button",{name:"Stop following"}).click();
   await page.getByText(/2 episodes identified/).waitFor({state:"detached"});
   assert.equal(limited,0,"interactive use should not hit the token rate limit");

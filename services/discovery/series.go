@@ -102,7 +102,7 @@ func (s *Service) refreshSeries(ctx context.Context, now time.Time, f seasonFoll
 			candidate := next
 			if f.count()+len(targets) > maxRequests || len(known) > 2000 {
 				f.Problem = "Series limit reached. Review monitored episodes."
-			} else if _, err := appendMonitors(&candidate, targets, f.Rule); err != nil {
+			} else if _, err := appendMonitors(&candidate, targets, f.monitorPolicy); err != nil {
 				f.Problem = "Could not add episodes. Check the monitor limit."
 			} else {
 				next = candidate

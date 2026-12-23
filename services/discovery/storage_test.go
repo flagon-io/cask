@@ -28,7 +28,7 @@ func TestMissingShareDefersSearch(t *testing.T) {
 	}
 	rule := testMovieRule()
 	rule.CopyToLibrary = true
-	_, err = appendMonitors(&s.state, []monitorRecord{{Media: contract.Media{Kind: "movie", Title: "Test", Year: "2004", TMDBID: 123, ReleaseDate: "2004-04-10"}}}, *rule)
+	_, err = appendMonitors(&s.state, []monitorRecord{{Media: contract.Media{Kind: "movie", Title: "Test", Year: "2004", TMDBID: 123, ReleaseDate: "2004-04-10"}}}, monitorPolicy{Rule: *rule})
 	if err != nil {
 		t.Fatal(err)
 	}

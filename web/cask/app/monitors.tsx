@@ -87,13 +87,8 @@ export function MonitorDialog({
     episodes.every((ep) => ep.air_date && ep.air_date <= today());
   const usePack = !whole && canPack && pack;
   const needsImport = usePack && chosen.length !== episodes?.length && !copy;
-  const canUpgrade =
-    !whole &&
-    !existing &&
-    settings?.can_import &&
-    copy &&
-    !usePack &&
-    !following;
+  const canUpgrade = !existing && settings?.can_import && copy && !usePack;
+  const subscription = whole || (series && season > 0 && following && !usePack);
   const maxScore = Object.entries(limits).reduce(
     (sum, [key, value]) =>
       sum +
@@ -420,7 +415,6 @@ export function MonitorDialog({
                       checked={following}
                       onChange={(e) => {
                         setFollowing(e.target.checked);
-                        setUpgrade(false);
                       }}
                     />
                     Follow new episodes announced for season {season}
@@ -521,6 +515,12 @@ export function MonitorDialog({
                   download path to enable imports.
                 </small>
               )}
+              {canUpgrade && subscription && (
+                <p className="muted">
+                  These settings apply to each new episode, including future
+                  releases. Existing monitors keep their own settings.
+                </p>
+              )}
               {canUpgrade && (
                 <Label className="monitor-check">
                   <input name="auto_replace" type="checkbox" />
@@ -535,7 +535,9 @@ export function MonitorDialog({
                       checked={upgrade}
                       onChange={(e) => setUpgrade(e.target.checked)}
                     />
-                    Automatically upgrade this monitor’s imports
+                    {subscription
+                      ? "Automatically upgrade each episode’s imports"
+                      : "Automatically upgrade this monitor’s imports"}
                   </Label>
                   {enabled && (
                     <div className="upgrade-options">
@@ -955,6 +957,16 @@ export function Wanted({
                   {f.follow_series ? "Entire series" : "Season " + f.season} ·{" "}
                   {f.quality}
                 </strong>
+                {(f.upgrade || f.auto_replace) && (
+                  <small>
+                    {[
+                      f.upgrade && (f.upgrade_score
+                        ? "Auto-upgrade to " + f.quality + " · " + f.upgrade_score + " pts"
+                        : "Auto-upgrade to " + f.quality),
+                      f.auto_replace && "Retry failed downloads",
+                    ].filter(Boolean).join(" · ")}
+                  </small>
+                )}
                 <small>
                   {f.follow_series &&
                     `${f.known_count ?? 0} episodes identified · `}

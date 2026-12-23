@@ -2030,7 +2030,7 @@
             "type": "string"
           },
           "auto_replace": {
-            "description": "Try up to two alternate releases on confirmed client failures for individual monitors with imports enabled.",
+            "description": "Try up to two alternate releases on confirmed client failures per movie or episode with imports enabled, including new episodes from a subscription.",
             "type": "boolean"
           },
           "episodes": {
@@ -2083,7 +2083,7 @@
             "type": "integer"
           },
           "upgrade": {
-            "description": "Watch this monitor’s own imports for a better resolution or score.",
+            "description": "Watch each new monitor’s own imports for a better resolution or score, including future episodes.",
             "type": "boolean"
           },
           "upgrade_score": {
@@ -3750,6 +3750,9 @@
       "SeasonFollow": {
         "additionalProperties": false,
         "properties": {
+          "auto_replace": {
+            "type": "boolean"
+          },
           "follow_series": {
             "type": "boolean"
           },
@@ -3785,6 +3788,13 @@
           },
           "title": {
             "type": "string"
+          },
+          "upgrade": {
+            "type": "boolean"
+          },
+          "upgrade_score": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
