@@ -15,6 +15,17 @@ async function checkPlayback(token){
   const url=base+path+"/stream";
   assert.equal((await fetch(url)).status,401);
   const headers={Authorization:"Bearer "+token};
+  const first="/api/v1/playback/files/"+tracks[0].id;
+  const {subtitles}=await request(first+"/format",{token});
+  assert.equal(subtitles.length,1);
+  assert.equal(subtitles[0].variant,"sdh");
+  const sub=base+first+"/subtitles/"+subtitles[0].id;
+  assert.equal((await fetch(sub)).status,401);
+  const caption=await fetch(sub,{headers});
+  assert.equal(caption.status,200);
+  assert.match(caption.headers.get("content-type"),/^text\/vtt/);
+  assert.match(await caption.text(),/00:00:12\.300\n\[Music playing\]/);
+  assert.equal((await fetch(base+path+"/subtitles/"+subtitles[0].id,{headers})).status,404);
   const head=await fetch(url,{method:"HEAD",headers});
   assert.equal(head.status,200);
   assert.equal(Number(head.headers.get("content-length")),tracks[2].bytes);
@@ -186,6 +197,7 @@ if(restarting) {
     await request("/api/auth/sign-out",{method:"POST"});
     await request("/api/auth/sign-up/email",{method:"POST",body:{name:"Member",email:`member-${randomUUID()}@example.test`,password}});
     const {token:memberToken}=await request("/api/auth/token");
+    if(playback)await request("/api/v1/playback/files/"+"1".repeat(64)+"/subtitles/"+"2".repeat(64),{token:memberToken,expected:403});
     if(playback)await request(playlist,{token:memberToken,extraHeaders:{"X-Cask-Admin":"true"},expected:403});
     const member=await request("/api/v1/me",{token:memberToken});
     assert.equal(member.admin,false);

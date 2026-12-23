@@ -48,6 +48,8 @@ After two hours of unchanged active download progress, a monitor appears under *
 
 Open a local movie or series in **Library** and choose **Watch in Cask**. Choose a version or episode, seek, or resume on another device signed in as the same user. At the end of an episode you can cancel the countdown or skip ahead. The player offers direct play of compatible local files only. Codec support depends on the browser and device. Cask does not transcode during playback or proxy video from a media server. Links to Plex, Jellyfin and Emby appear only when a connected server has a matching playable item.
 
+**Local subtitles.** Place UTF-8 SRT or WebVTT files beside the video, for example `Arrival.mkv` with `Arrival.en.sdh.srt` or `Arrival.fr.vtt`. Select a track from the browser player’s captions menu. Language is optional, as are `forced`, `sdh` and `cc` labels. Cask sends plain timed text on demand and ignores styling. Each video supports up to 16 tracks of 512 KiB each in folders with up to 8,192 entries. Embedded tracks and subtitle downloads are separate work.
+
 **Continue watching** shows up to 12 recently watched local titles on the first page of **Library** when no filters are active. Select a card to resume or start the next available consecutive episode. Each Cask account has its own history. Completed movies and files removed from the index disappear from the row.
 
 Owners and configured admins can play local files. For a member, include their account ID in both `CASK_CATALOG_VIEWERS` and `CASK_PLAYBACK_VIEWERS` (comma-separated) and recreate the container. This grants access to all indexed local videos. Keep playback access empty if members should only see metadata.
