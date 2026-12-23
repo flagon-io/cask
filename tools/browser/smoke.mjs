@@ -16,6 +16,17 @@ page.on("pageerror", error => errors.push(error.message));
 
 try {
   await page.goto(base);
+  const preview = await page.evaluate(async () => {
+    const img = new Image();
+    img.src = document.querySelector('meta[property="og:image"]').content;
+    await img.decode();
+    const icons = [...document.querySelectorAll("link[rel=icon]")].map(i=>new URL(i.href).pathname);
+    const ico = new DataView(await (await fetch("/favicon.ico")).arrayBuffer());
+    return {width:img.naturalWidth,height:img.naturalHeight,
+      svg:icons.includes("/icon.svg"),ico:icons.includes("/favicon.ico"),
+      sizes:Array.from({length:ico.getUint16(4,true)},(_,i)=>ico.getUint8(6+16*i))};
+  });
+  assert.deepEqual(preview,{width:1200,height:630,svg:true,ico:true,sizes:[16,32,48]});
   // Exercise recovery without sending the browser to Plex. The separate
   // auth integration suite exercises the PIN exchange and login session.
   await page.route("**/api/auth/plex", route=>route.fulfill({
@@ -309,6 +320,36 @@ try {
   await requested.getByText("Delegated",{exact:true}).waitFor();
   await requested.getByRole("button",{name:"Set permission",exact:true}).click();
   await page.getByRole("heading",{name:"Permissions",exact:true}).waitFor();
+  await nav.getByRole("button",{name:"Members",exact:true}).click();
+  const memberRow=page.getByRole("button",{name:"Manage Member",exact:true});
+  await memberRow.waitFor();
+  await page.getByText("You",{exact:true}).waitFor();
+  if(process.env.CASK_BROWSER_SCREENSHOT) await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-members.png"});
+  const searchMembers=page.getByLabel("Search members");
+  await searchMembers.fill("unmatched-name");
+  await page.getByText("No matches",{exact:true}).waitFor();
+  await searchMembers.fill("member-");
+  await memberRow.waitFor();
+  await page.setViewportSize({width:320,height:640});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await memberRow.click();
+  const approval=page.getByLabel("Request approval",{exact:true});
+  await choose(approval,"auto_approve");
+  await page.getByLabel("Customize request limits").check();
+  await page.getByLabel("Member movies",{exact:true}).fill("3");
+  if(process.env.CASK_BROWSER_SCREENSHOT) await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-member-detail.png"});
+  await page.getByRole("button",{name:"Save changes",exact:true}).click();
+  await page.getByText("Request settings saved for Member.").waitFor();
+  await page.setViewportSize({width:1440,height:844});
+  await memberRow.getByText("Automatic approval").waitFor();
+  await memberRow.click();
+  assert.equal(await page.getByLabel("Member movies",{exact:true}).inputValue(),"3");
+  await choose(approval,"default");
+  await page.getByRole("button",{name:"Save changes",exact:true}).click();
+  await memberRow.getByText("Approval required").waitFor();
+  await page.reload();
+  await memberRow.getByText("Approval required").waitFor();
+  await page.getByRole("button",{name:"Invite member",exact:true}).click();
   const localInvites = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(process.env.CASK_BASE_URL ?? base).hostname);
   if (localInvites) {
     const guide = page.getByText("Invites only work on this device");
@@ -331,7 +372,12 @@ try {
   await guest.getByRole("button",{name:"Use email and password"}).click();
   await guest.getByRole("button",{name:"Create account",exact:true}).waitFor();
   await guest.close();
+  await page.getByRole("dialog").getByRole("button",{name:"Done",exact:true}).click();
   await page.getByRole("button",{name:"Revoke Test invite"}).click();
+  await page.getByRole("button",{name:"Revoke invitation",exact:true}).click();
+  await page.getByText("No pending invitations").waitFor();
+  await page.getByRole("button",{name:"Request defaults"}).click();
+  console.log("PASS: members search, mobile request overrides, private invitation and revocation");
   await address.waitFor({state:"detached"});
   await page.getByLabel("Set limits per member").check();
   await page.getByLabel("Default movies").fill("5");

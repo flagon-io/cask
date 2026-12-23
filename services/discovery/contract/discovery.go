@@ -118,3 +118,11 @@ type CollectionResult struct {
 	Created []Request `json:"created" nullable:"false"`
 	Skipped []int     `json:"skipped" nullable:"false"`
 }
+
+// MemberGrantWrite only changes the selected subject. Omit Grant to inherit
+// defaults and Expected when the account had no override at read time.
+type MemberGrantWrite struct {
+	Subject  string        `json:"subject" minLength:"1" maxLength:"256"`
+	Expected *RequestGrant `json:"expected,omitempty"`
+	Grant    *RequestGrant `json:"grant,omitempty"`
+}

@@ -1,4 +1,5 @@
 "use client";
+import { Lettering } from "./wordmark";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -33,6 +34,7 @@ import {
   SlidersHorizontal,
   Plug,
   ShieldCheck,
+  Users,
   WandSparkles,
   ArrowUpRight,
   ChevronRight,
@@ -49,6 +51,7 @@ export type View =
   | "settings"
   | "connections"
   | "acquisition"
+  | "members"
   | "permissions"
   | "automation"
   | "notifications"
@@ -85,6 +88,12 @@ export const settingsItems: {
     icon: Download,
   },
   {
+    id: "members",
+    label: "Members",
+    description: "People, invitations and individual request access",
+    icon: Users,
+  },
+  {
     id: "permissions",
     label: "Permissions",
     description: "Request approvals and account access",
@@ -108,9 +117,9 @@ export const isSettings = (view: View) =>
 
 export function Brand() {
   return (
-    <span className="brand">
+    <span className="brand" role="img" aria-label="Cask">
       <img src="/icon.svg" width="28" height="28" alt="" />
-      <span>Cask</span>
+      <span><Lettering height={28} /></span>
     </span>
   );
 }
@@ -279,7 +288,7 @@ export function SettingsHome({
       heading: "Media & downloads",
       ids: ["acquisition", "automation", "connections"],
     },
-    { heading: "Household", ids: ["permissions", "notifications"] },
+    { heading: "Household", ids: ["members", "permissions", "notifications"] },
     { heading: "Installation", ids: ["setup"] },
   ];
   return (

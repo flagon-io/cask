@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LimitFields, validLimit } from "./request-limits";
-import { Household } from "./household";
 import { Rows } from "./skeletons";
 
 import { useEffect, useState } from "react";
@@ -17,7 +16,7 @@ import type { components } from "@/lib/generated/api";
 type Policy = components["schemas"]["RequestPolicy"];
 type Grant = components["schemas"]["RequestGrant"];
 export type RequestMode = Grant["policy"];
-const choices: { value: RequestMode; label: string }[] = [
+export const choices: { value: RequestMode; label: string }[] = [
   { value: "approval_required", label: "Approval required" },
   { value: "auto_approve", label: "Automatic approval" },
   { value: "disabled", label: "Requests disabled" },
@@ -122,14 +121,6 @@ export default function Permissions({
           </p>
         </div>
       </div>
-      {!embedded && (
-        <Household
-          choose={(id) => {
-            setSubject(id);
-            document.getElementById("override-account")?.focus();
-          }}
-        />
-      )}
       {error && (
         <p className="notice error" role="alert">
           {error}

@@ -69,3 +69,33 @@ func TestRequestPolicyPersistence(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 }
+
+func TestMemberGrantIsolation(t *testing.T) {
+	up := fixture(t)
+	defer up.Close()
+	s, err := Open(filepath.Join(t.TempDir(), "state.json"), up.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := contract.RequestGrant{Subject: "a", Policy: autoApprove}
+	b := contract.RequestGrant{Subject: "b", Policy: requestsDisabled}
+	for _, g := range []*contract.RequestGrant{&a, &b, &a} {
+		if _, err := s.setMemberGrant(contract.MemberGrantWrite{Subject: g.Subject, Grant: g}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stale := contract.RequestGrant{Subject: "a", Policy: requestsDisabled}
+	_, err = s.setMemberGrant(contract.MemberGrantWrite{Subject: "a", Expected: &stale})
+	assertStatus(t, err, 409)
+	_, err = s.setMemberGrant(contract.MemberGrantWrite{Subject: "a", Expected: &a, Grant: &b})
+	assertStatus(t, err, 400)
+	stale.Quota = &contract.RequestQuota{Days: 0}
+	_, err = s.setMemberGrant(contract.MemberGrantWrite{Subject: "a", Expected: &a, Grant: &stale})
+	assertStatus(t, err, 400)
+	for range 2 {
+		p, err := s.setMemberGrant(contract.MemberGrantWrite{Subject: "a", Expected: &a})
+		if err != nil || len(p.Grants) != 1 || p.Grants[0] != b || p.MemberDefault != approvalRequired {
+			t.Fatal(p, err)
+		}
+	}
+}
