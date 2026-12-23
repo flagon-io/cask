@@ -183,6 +183,8 @@ try{
   await page.locator("label").filter({has:page.getByRole("radio",{name:"2160p"})}).click();
   await page.getByRole("combobox",{name:"Fallback",exact:true}).selectOption("1080p");
   await page.getByRole("combobox",{name:"Last choice",exact:true}).selectOption("720p");
+  await page.locator("summary").filter({hasText:"Release scoring"}).click();
+  await page.getByLabel("WEB",{exact:true}).fill("35");
   await page.getByRole("button",{name:"Save profile",exact:true}).click();
   await page.getByLabel("Profile name").fill("Living room");
   await page.getByRole("button",{name:"Save",exact:true}).click();
@@ -192,6 +194,10 @@ try{
   await page.getByRole("button",{name:/Fixture Automatic Movie 2024/}).click();
   await page.getByText("Top match",{exact:true}).waitFor();
   await page.getByText("1080p fallback",{exact:true}).waitFor();
+  await page.getByText("WEB +35",{exact:true}).waitFor();
+  await page.getByLabel("Minimum score").fill("36");
+  await page.getByText("Below minimum score",{exact:true}).waitFor();
+  await page.getByLabel("Minimum score").fill("0");
   await page.getByText("2 of 3 skipped",{exact:true}).waitFor();
   await page.getByText("TMDB ID conflicts with the title",{exact:true}).waitFor();
   await page.getByText("Unknown size or outside limits",{exact:true}).waitFor();
@@ -253,6 +259,7 @@ try{
   await monitors.getByRole("button",{name:"Select all"}).click();
   await monitors.getByLabel("Follow new episodes announced for season 1").check();
   await monitors.getByRole("button",{name:"Preview S01E01"}).click();
+  await monitors.getByText("WEB +35",{exact:true}).waitFor();
   await monitors.getByText("1080p fallback",{exact:true}).waitFor();
   await monitors.getByText("Fixture.Discovery.Series.S01E01.1080p.WEB",{exact:true}).waitFor();
   await monitors.getByLabel("Video codec").selectOption("av1");

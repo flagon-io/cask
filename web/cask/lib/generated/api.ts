@@ -1413,9 +1413,15 @@ export interface components {
             rule?: components["schemas"]["MovieRule"];
         };
         MovieCandidate: {
+            breakdown?: components["schemas"]["ScoreContribution"][] | null;
             id: string;
             /** @enum {string} */
             quality?: "720p" | "1080p" | "2160p";
+            /**
+             * Format: int64
+             * @description Sum of the matched format weights
+             */
+            score?: number;
             /** Format: int64 */
             seeders: number;
             /** Format: int64 */
@@ -1459,6 +1465,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/MoviePreview.json
              */
             readonly $schema?: string;
+            /** @description Next three eligible candidates in preference order */
+            alternatives?: components["schemas"]["MovieCandidate"][] | null;
             best?: components["schemas"]["MovieCandidate"];
             /** Format: int64 */
             count: number;
@@ -1503,6 +1511,61 @@ export interface components {
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
             require_tmdb: boolean;
+            /**
+             * Format: int64
+             * @description Atmos points
+             */
+            score_atmos?: number;
+            /**
+             * Format: int64
+             * @description AV1 points
+             */
+            score_av1?: number;
+            /**
+             * Format: int64
+             * @description Blu-ray points
+             */
+            score_bluray?: number;
+            /**
+             * Format: int64
+             * @description Dolby Vision points
+             */
+            score_dv?: number;
+            /**
+             * Format: int64
+             * @description HDR points
+             */
+            score_hdr?: number;
+            /**
+             * Format: int64
+             * @description HEVC points
+             */
+            score_hevc?: number;
+            /**
+             * Format: int64
+             * @description Lossless audio points
+             */
+            score_lossless?: number;
+            /**
+             * Format: int64
+             * @description Minimum score points
+             */
+            score_minimum?: number;
+            /**
+             * Format: int64
+             * @description Remux points
+             */
+            score_remux?: number;
+            /**
+             * Format: int64
+             * @description Proper / repack points
+             */
+            score_repack?: number;
+            /**
+             * Format: int64
+             * @description WEB points
+             */
+            score_web?: number;
             source_binding: string;
         };
         MovieSelection: {
@@ -1585,12 +1648,67 @@ export interface components {
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
             require_tmdb: boolean;
+            /**
+             * Format: int64
+             * @description Atmos points
+             */
+            score_atmos?: number;
+            /**
+             * Format: int64
+             * @description AV1 points
+             */
+            score_av1?: number;
+            /**
+             * Format: int64
+             * @description Blu-ray points
+             */
+            score_bluray?: number;
+            /**
+             * Format: int64
+             * @description Dolby Vision points
+             */
+            score_dv?: number;
+            /**
+             * Format: int64
+             * @description HDR points
+             */
+            score_hdr?: number;
+            /**
+             * Format: int64
+             * @description HEVC points
+             */
+            score_hevc?: number;
+            /**
+             * Format: int64
+             * @description Lossless audio points
+             */
+            score_lossless?: number;
+            /**
+             * Format: int64
+             * @description Minimum score points
+             */
+            score_minimum?: number;
+            /**
+             * Format: int64
+             * @description Remux points
+             */
+            score_remux?: number;
+            /**
+             * Format: int64
+             * @description Proper / repack points
+             */
+            score_repack?: number;
+            /**
+             * Format: int64
+             * @description WEB points
+             */
+            score_web?: number;
         };
         ReleaseRejection: {
             /** Format: int64 */
             count: number;
             /** @enum {string} */
-            reason: "protocol" | "identity" | "missing_id" | "size" | "seeders" | "title" | "format" | "resolution" | "codec" | "settings";
+            reason: "protocol" | "identity" | "missing_id" | "size" | "seeders" | "title" | "format" | "resolution" | "codec" | "settings" | "score";
         };
         Request: {
             /**
@@ -1672,6 +1790,11 @@ export interface components {
             /** Format: int64 */
             id: number;
             path: string;
+        };
+        ScoreContribution: {
+            label: string;
+            /** Format: int64 */
+            points: number;
         };
         SearchResult: {
             /**

@@ -79,7 +79,7 @@ function TestMovie({ rule }: { rule?: Rule }) {
       {error && <><p className="notice error">{error}</p><button className="secondary" onClick={() => setAttempt(v => v + 1)}>Try again</button></>}
       {rule && preview && <ReleasePreview preview={preview} preferred={rule.quality}/>}
     </div>
-    <p className="rule-note">Cask ranks by resolution preference, then seeders, then smaller size. It checks your libraries and download client for duplicates before sending a download.</p>
+    <p className="rule-note">Cask ranks by resolution preference, then format score, then seeders, then smaller size. It checks your libraries and download client for duplicates before sending a download.</p>
   </aside>;
 }
 

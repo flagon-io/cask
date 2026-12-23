@@ -8,6 +8,7 @@ import type { components } from "@/lib/generated/api";
 type Schema = components["schemas"];
 type Preview = Schema["MoviePreview"];
 const reasons: Record<Schema["ReleaseRejection"]["reason"], string> = {
+  score: "Below minimum score",
   protocol: "No supported magnet link",
   identity: "TMDB ID conflicts with the title",
   missing_id: "TMDB ID missing",
@@ -19,6 +20,20 @@ const reasons: Record<Schema["ReleaseRejection"]["reason"], string> = {
   codec: "Missing or incompatible codec label",
   settings: "Invalid search settings",
 };
+
+function Points({ item }: { item: Schema["MovieCandidate"] }) {
+  return (
+    <div className="points">
+      <b>{item.score ?? 0} pts</b>
+      {item.breakdown?.map(({ label, points }) => (
+        <span key={label}>
+          {label} {points > 0 ? "+" : ""}
+          {points}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 export function ReleasePreview({
   preview,
@@ -38,6 +53,7 @@ export function ReleasePreview({
             <Check size={16} /> Top match
           </h3>
           <strong>{best.title}</strong>
+          <Points item={best} />
           {best.quality && (
             <small>
               {best.quality}{" "}
@@ -56,6 +72,21 @@ export function ReleasePreview({
             : "This source returned no releases for the search."}
         </p>
       )}
+      {preview.alternatives?.length ? (
+        <details className="runners">
+          <summary>Compare next matches</summary>
+          {preview.alternatives.map((r, i) => (
+            <div key={r.id + i}>
+              <strong>{r.title}</strong>
+              <Points item={r} />
+              <small>
+                {r.quality} · {(r.size_bytes / 2 ** 30).toFixed(2)} GiB ·{" "}
+                {r.seeders} seeders
+              </small>
+            </div>
+          ))}
+        </details>
+      ) : null}
       {total > 0 && (
         <div className="skipped">
           <h4>

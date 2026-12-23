@@ -53,6 +53,8 @@ Direct monitors use the same single-writer discovery state file as requests, wit
 
 In **Settings → Automation** or the monitor dialog, set a preferred resolution and up to two different fallbacks. Choose **Save profile** to reuse these settings for movies and episodes. For example, choose 2160p first and 1080p as the fallback. Cask selects an eligible 1080p release immediately if no 2160p release qualifies. Leave both fallbacks empty for an exact match. Existing rules retain their original resolution.
 
+**Release scoring** is optional in movie and episode profiles. Within each resolution, add or subtract up to 1,000 points per matching label. Use the minimum score to exclude results. For example, giving WEB 30 points and Atmos 10 with a minimum of 30 accepts a WEB release and prefers one with Atmos. A rule with no weights keeps the previous order. Matching uses labels after the title and year or episode. Labels describe the release name and cannot guarantee the actual tracks. Preview a title to compare the leading four eligible releases. Manual movie picks remain independent of automation profiles.
+
 Profiles include the resolution order, optional codec, seeder and size limits, and TMDB ID requirement. Codec matching uses release names. A strict codec skips missing or conflicting labels. **Any** accepts unlabeled releases. Cask does not inspect the video stream before download.
 
 Administrators can save up to 16 profiles. Selecting one copies its values into the form. Check the source, client and library copy setting separately. Updating or deleting a profile leaves existing approvals, monitors and followed seasons unchanged. Cask does not automatically replace existing library files with higher quality releases.
@@ -275,7 +277,7 @@ Automatic downloads are off by default. Start with a trusted Torznab source and 
 3. If the import mounts below are configured, you can also select **Copy completed movies to the library**. Conversion remains a manual choice.
 4. Select **Enable automatic downloads** and confirm. This applies to future approvals, including automatically approved requests. Review your member permissions first. Existing approvals stay untouched unless you choose **Apply movie rule** in Requests.
 
-Cask checks the first 50 results once per search. Eligible releases rank by your resolution order, then most seeders, then smallest size. A search without a match runs again about every 30 minutes for up to 336 checks. Five consecutive source failures stop the search. **Requests** shows the next check or the reason a job stopped. **Stop search** keeps the approval and lets you pick a release manually.
+Cask checks the first 50 results once per search. Eligible releases rank by your resolution order, then format score, then most seeders, then smallest size. A search without a match runs again about every 30 minutes for up to 336 checks. Five consecutive source failures stop the search. **Requests** shows the next check or the reason a job stopped. **Stop search** keeps the approval and lets you pick a release manually.
 
 Cask checks the release again before submission. The size limit applies to the indexer's reported size and does not enforce a disk quota. Changing the source or client invalidates the saved selection. Save the rule again after reviewing connection changes. Editing or disabling the rule stops pending searches and pending automatic copies. It leaves submitted transfers and in-progress file operations alone.
 

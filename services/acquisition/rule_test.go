@@ -148,3 +148,39 @@ func TestQualityRankingAndFinalSelection(t *testing.T) {
 		t.Fatal("manual quality search widened", opts)
 	}
 }
+
+func TestFormatRanking(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "<rss><channel>")
+		for i, title := range []string{"1080p.WEB-DL", "1080p.BluRay.TrueHD.Atmos.ATMOS", "720p.BluRay.REMUX.Atmos", "1080p.WEB.DV", "720p.WEBRip.Dolby.Vision.HDR10.PROPER2"} {
+			fmt.Fprintf(w, `<item><title>Atmos.2026.%s</title><link>magnet:?xt=urn:btih:%040x</link><size>2000000000</size><attr name="seeders" value="%d"/></item>`, title, i+1, 99-i*20)
+		}
+		fmt.Fprint(w, "</channel></rss>")
+	}))
+	defer server.Close()
+	s, _ := Open(filepath.Join(t.TempDir(), "state.json"))
+	id, _ := ident.NewV7()
+	if _, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Name: "Source", Kind: "torznab", URL: server.URL, Enabled: true}}); err != nil {
+		t.Fatal(err)
+	}
+	rule := &contract.MovieRule{SourceBinding: s.movieEndpoints().Sources[0].Binding, QualityLimits: contract.QualityLimits{Quality: "1080p", Fallback: "720p", MinSeeders: 1, MinMiB: 10, MaxGiB: 8, ScoreWeb: 10, ScoreAtmos: 20, ScoreDv: -50, ScoreRemux: 100, ScoreLossless: 5, ScoreHdr: 30, ScoreRepack: 15}}
+	q := contract.MovieSearch{TMDBID: 1, RequestID: "test", Title: "Atmos", Year: "2026", Quality: "1080p", Rule: rule}
+	opts, _, _ := s.movieOptions(t.Context(), q)
+	if len(opts.Items) != 4 || len(opts.Skipped) != 1 || opts.Skipped[0].Reason != "score" {
+		t.Fatal(opts)
+	}
+	for i, want := range []int{25, 10, 120, 5} {
+		if opts.Items[i].Score != want {
+			t.Fatal(opts.Items)
+		}
+	}
+	rule.ScoreMinimum = 26
+	opts, _, _ = s.movieOptions(t.Context(), q)
+	if len(opts.Items) != 1 || opts.Items[0].Score != 120 || opts.Items[0].Quality != "720p" {
+		t.Fatal(opts)
+	}
+	rule.ScoreWeb = 1001
+	if rule.Valid() {
+		t.Fatal("unbounded weight")
+	}
+}
