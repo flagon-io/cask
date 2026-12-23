@@ -1,4 +1,5 @@
 "use client";
+import { Panel } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Lines } from "./skeletons";
@@ -117,7 +118,7 @@ export function LibraryDetails({
         ? "Missing"
         : "Unknown";
   return (
-    <dialog
+    <Panel
       ref={dialog}
       className="title-dialog library-detail"
       aria-labelledby="library-detail-title"
@@ -145,7 +146,7 @@ export function LibraryDetails({
           <X size={20} />
         </Button>
       </div>
-      <div className="detail-grid">
+      <div className="panel-body"><div className="detail-grid">
         <div className="poster">
           {item.kind === "movie" ? <Film size={32} /> : <Tv size={32} />}
           {media?.posterUrl && !failed && (
@@ -243,6 +244,7 @@ export function LibraryDetails({
           </details>
         </div>
       </div>
-    </dialog>
+    </div>
+    </Panel>
   );
 }

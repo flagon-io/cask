@@ -1,5 +1,5 @@
 "use client";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,18 +30,18 @@ export function SourceOptions({
     <div className="source-options span-two">
       <Label>
         Connection method
-        <NativeSelect
+        <SelectField
           value={proxy ? "proxy" : "direct"}
-          onChange={(e) =>
+          onValueChange={(next) =>
             update({
               ...config,
-              flaresolverr_url: e.target.value === "proxy" ? "" : undefined,
+              flaresolverr_url: next === "proxy" ? "" : undefined,
             })
           }
         >
-          <NativeSelectOption value="direct">Direct</NativeSelectOption>
-          <NativeSelectOption value="proxy">FlareSolverr</NativeSelectOption>
-        </NativeSelect>
+          <SelectItem value="direct">Direct</SelectItem>
+          <SelectItem value="proxy">FlareSolverr</SelectItem>
+        </SelectField>
       </Label>
       {proxy && (
         <Label>
@@ -75,9 +75,9 @@ export function SourceOptions({
           </small>
           <datalist id={list}>
             {categories.map((category) => (
-              <NativeSelectOption key={category.id} value={category.id}>
+              <option key={category.id} value={category.id}>
                 {category.name}
-              </NativeSelectOption>
+              </option>
             ))}
           </datalist>
           <div className="form-grid">

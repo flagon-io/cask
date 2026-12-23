@@ -21,8 +21,15 @@ export function TMDBHelp(){
     <li>Copy the API Read Access Token (not the shorter API key) and paste it below.</li>
   </ol>;
 }
-export default function Setup({onFinish,onChanged}:{onFinish:()=>void;onChanged:()=>void}){
-  const [step,setStep]=useState(0);
+export default function Setup({subject,onFinish,onChanged}:{subject:string;onFinish:()=>void;onChanged:()=>void}){
+  const progressKey = "cask.setup.step." + subject;
+  const [step,setStep]=useState(() => {
+    try {
+      const index = Number(localStorage.getItem(progressKey));
+      if (Number.isInteger(index) && index >= 0 && index < steps.length) return index;
+    } catch { /* Private browsing may disable storage. */ }
+    return 0;
+  });
   const [settings,setSettings]=useState<Settings>();
   const [token,setToken]=useState("");
   const [editingToken,setEditingToken]=useState(false);
@@ -57,9 +64,17 @@ export default function Setup({onFinish,onChanged}:{onFinish:()=>void;onChanged:
       else setError(error?.detail??"Could not verify your token.");
     }catch{setError("Could not reach the metadata service.");}finally{setBusy(false);}
   }
-  function move(next:number){setToken("");setEditingToken(false);setStep(next);}
+  function move(next:number) {
+    try { localStorage.setItem(progressKey, String(next)); } catch { /* Optional progress only. */ }
+    setToken(""); setEditingToken(false); setStep(next);
+    window.scrollTo(0, 0);
+  }
+  function complete() {
+    try { localStorage.removeItem(progressKey); } catch { /* Storage is optional. */ }
+    onFinish();
+  }
   return <main className="library setup-wizard">
-    <div className="heading-row"><div><h1>Configure Cask</h1><p className="muted">Connect the services you need. Everything here is optional and can be changed later.</p></div><Button variant="secondary" onClick={onFinish}>Finish later</Button></div>
+    <div className="heading-row"><div><h1>Configure Cask</h1><p className="muted">Connect the services you need. Everything here is optional and can be changed later.</p></div><Button variant="secondary" disabled={busy} onClick={onFinish}>Finish later</Button></div>
     <nav aria-label="Setup steps" className="setup-steps">
       {steps.map((name,i)=><Button type="button" key={name} className={step===i?"selected":""} aria-current={step===i?"step":undefined} disabled={busy} onClick={()=>move(i)}><span>{i+1}</span>{name}</Button>)}
     </nav>
@@ -85,7 +100,7 @@ export default function Setup({onFinish,onChanged}:{onFinish:()=>void;onChanged:
     <div className="setup-footer">
       <Button variant="secondary" disabled={step===0||busy} onClick={()=>move(step-1)}>Back</Button>
       <small className="muted">Step {step+1} of {steps.length}</small>
-      {step===steps.length-1?<Button onClick={onFinish}>Open Cask</Button>:<Button disabled={busy} onClick={()=>move(step+1)}>{step===0&&!settings?.configured?"Skip for now":"Continue"}</Button>}
+      {step===steps.length-1?<Button onClick={complete}>Open Cask</Button>:<Button disabled={busy} onClick={()=>move(step+1)}>{step===0&&!settings?.configured?"Skip for now":"Continue"}</Button>}
     </div>
   </main>;
 }

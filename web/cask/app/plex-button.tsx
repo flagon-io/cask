@@ -1,4 +1,5 @@
 "use client";
+import { CircleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
@@ -9,6 +10,7 @@ type Props = {
   invitation?: string;
   onPeople?: (people: { choice: string; name: string }[]) => void;
   setup?: boolean;
+  onManual?: () => void;
   onDone?: () => void;
   disabled?: boolean;
 };
@@ -40,6 +42,7 @@ export function PlexButton({
   purpose,
   setup,
   onDone,
+  onManual,
   disabled,
   invitation,
   onPeople,
@@ -50,6 +53,7 @@ export function PlexButton({
   const [link, setLink] = useState("");
   const [lan, setLan] = useState<Option>();
   const [servers, setServers] = useState<Option[]>([]);
+  const trigger = useRef<HTMLButtonElement>(null);
   const popup = useRef<Window | null>(null);
   const attempt = useRef<AbortController | null>(null);
   function stop() {
@@ -185,15 +189,17 @@ export function PlexButton({
   }[purpose];
   return (
     <div className="plex-flow">
-      {!waiting && (
+      {(!waiting || purpose === "servers") && (
         <Button
           className="plex-button"
-          disabled={disabled}
+          ref={trigger}
+          aria-label={text}
+          disabled={disabled || waiting}
           type="button"
           onClick={(e) => void start(e.currentTarget)}
         >
           <span aria-hidden />
-          {text}
+          {purpose === "servers" ? "Plex" : text}
         </Button>
       )}
       {waiting && (
@@ -254,7 +260,28 @@ export function PlexButton({
           </Button>
         </div>
       )}
-      {error && (
+      {error && onManual ? (
+        <div className="connection-failure">
+          <CircleAlert size={17} aria-hidden />
+          <div>
+            <div role="alert">
+              <strong>Couldn’t connect to Plex</strong>
+              <p>{error}</p>
+            </div>
+            {!waiting && (
+              <Button variant="link" type="button" onClick={() => {
+                setError("");
+                trigger.current?.focus();
+                onManual();
+              }}>Enter server details manually</Button>
+            )}
+          </div>
+          <Button className="icon-button" type="button" aria-label="Dismiss Plex error"
+            onClick={() => { setError(""); trigger.current?.focus(); }}>
+            <X size={16} />
+          </Button>
+        </div>
+      ) : error && (
         <p role="alert" className="error">
           {error}
         </p>

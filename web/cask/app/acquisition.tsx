@@ -1,5 +1,6 @@
 "use client";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { EditorSheet } from "@/components/ui/editor-sheet";
+import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -69,12 +70,21 @@ function Editor({existing,adapters,onSaved,onCancel,categories}: {categories:S["
       if(data)onSaved(data); else setError(error?.detail??"Could not save connection.");
     }catch{setError("Could not reach acquisition.");}finally{setBusy(false);}
   }
-  return <section className="surface editor"><h2>{existing?"Edit connection":"Add acquisition connection"}</h2><form onSubmit={e=>{e.preventDefault();void save();}}>
+  const source = adapter.capabilities.includes("search");
+  return <EditorSheet
+    kind={source ? "source" : "client"}
+    title={existing ? "Edit connection" : source ? "Add search source" : "Add download client"}
+    onDismiss={onCancel}
+    busy={busy}
+    error={error}
+    onSubmit={e=>{e.preventDefault();void save();}}
+    actions={<Button disabled={busy}>{busy?"Saving…":"Save connection"}</Button>}
+  >
     <div className="form-grid">
       <Label>Name<Input value={body.name} required maxLength={100} onChange={e=>setBody({...body,name:e.target.value})}/></Label>
-      <Label>Type<NativeSelect aria-label="Type" value={body.kind} onChange={e=>changeAdapter(e.target.value)}>{adapters.map(a=><NativeSelectOption key={a.id} value={a.id}>{a.name}</NativeSelectOption>)}</NativeSelect></Label>
+      <Label>Type<SelectField aria-label="Type" value={body.kind} onValueChange={next=>changeAdapter(next)}>{adapters.map(a=><SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}</SelectField></Label>
       <Label className="span-two">Endpoint URL<Input type="url" value={body.url} required maxLength={2048} placeholder={adapter.endpoint_example} onChange={e=>setBody({...body,allow_submissions:undefined,url:e.target.value})}/><small>{adapter.endpoint_help}</small></Label>
-      {adapter.authentication.length>1&&<Label className="span-two">Authentication<NativeSelect value={mode} onChange={e=>changeMode(e.target.value)}>{adapter.authentication.map(m=><NativeSelectOption key={m} value={m}>{authLabels[m]??m}</NativeSelectOption>)}</NativeSelect></Label>}
+      {adapter.authentication.length>1&&<Label className="span-two">Authentication<SelectField value={mode} onValueChange={next=>changeMode(next)}>{adapter.authentication.map(m=><SelectItem key={m} value={m}>{authLabels[m]??m}</SelectItem>)}</SelectField></Label>}
       {mode==="username_password"&&<Label className="span-two">Username<Input value={body.username??""} required maxLength={256} autoComplete="off" onChange={e=>setBody({...body,allow_submissions:undefined,username:e.target.value})}/></Label>}
       {mode!=="none"&&<Label className="span-two">{mode==="api_key"?"API key":"Password"}<Input type="password" autoComplete="new-password" value={body.secret??""} required={!retain} maxLength={4096} placeholder={retain?"Stored · leave blank to retain":""} onChange={e=>setBody({...body,secret:e.target.value})}/></Label>}
       {mode==="none"&&existing?.has_secret&&<p className="notice span-two">Saving will remove the stored credential.</p>}
@@ -88,9 +98,7 @@ function Editor({existing,adapters,onSaved,onCancel,categories}: {categories:S["
       </div>}
     </div>
     {credentialsChanged&&mode!=="none"&&<p className="notice">Re-enter the credential after changing the endpoint, connection method or account.</p>}
-    {error&&<p className="notice error" role="alert">{error}</p>}
-    <div className="actions"><Button disabled={busy}>{busy?"Saving…":"Save connection"}</Button><Button variant="secondary" type="button" disabled={busy} onClick={onCancel}>Cancel</Button></div>
-  </form></section>;
+  </EditorSheet>;
 }
 function ConnectionCard({connection,adapter,onEdit,onRemove}: {connection:Connection;adapter?:Adapter;onEdit:(categories:S["AcquisitionCategory"][])=>void;onRemove:()=>void}) {
   const [probe,setProbe]=useState<Probe>();const [busy,setBusy]=useState(false);const [error,setError]=useState("");
@@ -117,7 +125,7 @@ function ReleaseSearch({connections,adapters}:{connections:Connection[];adapters
     try{const c=await authenticatedApiClient();const {data,error}=await c.GET("/api/v1/acquisition/releases",{params:{query:{query:filters.query,source_id:filters.source||undefined,category:filters.category?Number(filters.category):undefined,limit:25,offset:next}},cache:"no-store"});if(data)setResult(data);else setError(error?.detail??"Could not search sources.");}catch{setError("Could not reach acquisition.");}finally{setBusy(false);}
   }
   const sources=connections.filter(c=>c.is_enabled&&adapters.some(a=>a.id===c.kind&&a.capabilities.includes("search")));
-  return <><form className="surface editor" onSubmit={e=>{e.preventDefault();void search(0);}}><div className="form-grid"><Label className="span-two">Search releases<Input required value={query} maxLength={200} onChange={e=>setQuery(e.target.value)} placeholder="Search configured indexers" /></Label><Label>Indexer<NativeSelect value={source} onChange={e=>setSource(e.target.value)}><NativeSelectOption value="">All enabled indexers</NativeSelectOption>{sources.map(c=><NativeSelectOption key={c.id} value={c.id}>{c.name}</NativeSelectOption>)}</NativeSelect></Label><Label>Category ID (optional)<Input type="number" min={1} max={9999999} value={category} onChange={e=>setCategory(e.target.value)}/></Label></div><Button disabled={busy||!sources.length}>{busy?"Searching…":"Search releases"}</Button>{!sources.length&&<p className="notice">Add and enable an indexer first.</p>}</form>
+  return <><form className="surface editor" onSubmit={e=>{e.preventDefault();void search(0);}}><div className="form-grid"><Label className="span-two">Search releases<Input required value={query} maxLength={200} onChange={e=>setQuery(e.target.value)} placeholder="Search configured indexers" /></Label><Label>Indexer<SelectField value={source} onValueChange={next=>setSource(next)}><SelectItem value="">All enabled indexers</SelectItem>{sources.map(c=><SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectField></Label><Label>Category ID (optional)<Input type="number" min={1} max={9999999} value={category} onChange={e=>setCategory(e.target.value)}/></Label></div><Button disabled={busy||!sources.length}>{busy?"Searching…":"Search releases"}</Button>{!sources.length&&<p className="notice">Add and enable an indexer first.</p>}</form>
     {error&&<p role="alert" className="notice error">{error}</p>}{!result&&!error&&<Rows label="Loading transfers"/>}{result&&<><SourceStatus sources={result.sources??[]}/><section className="surface"><div className="acquisition-summary"><h2>{result.items?.length??0} results</h2><small className="muted">Metadata only · 25 per source</small></div>{result.items?.length?<Table><TableHeader><TableRow><TableHead>Release</TableHead><TableHead>Source</TableHead><TableHead>Size</TableHead><TableHead>Seeders</TableHead><TableHead>Published</TableHead></TableRow></TableHeader><TableBody>{result.items.map(r=><TableRow key={r.id}><TableCell>{r.title}</TableCell><TableCell data-label="Source">{r.source_name}<br/><small>{r.protocol}</small></TableCell><TableCell data-label="Size">{size(r.size_bytes)}</TableCell><TableCell data-label="Seeders">{r.seeders??"—"}</TableCell><TableCell data-label="Published">{r.published_at?new Date(r.published_at).toLocaleDateString():"—"}</TableCell></TableRow>)}</TableBody></Table>:<p className="empty">No matching releases returned.</p>}</section><div className="pagination"><span>Offset {offset} per source</span><div><Button variant="secondary" disabled={busy||offset===0} onClick={()=>void search(Math.max(0,offset-25),submitted)}>Previous</Button><Button variant="secondary" disabled={busy||offset>=5000||!result.sources?.some(s=>s.is_truncated)} onClick={()=>void search(offset+25,submitted)}>Next</Button></div></div></>}
   </>;
 }

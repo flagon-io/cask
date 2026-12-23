@@ -4,6 +4,7 @@ import "./theme.css";
 import "./globals.css";
 import "./explore.css";
 import "./skeletons.css";
+import "./controls.css";
 
 export const metadata: Metadata = {
   title: "Cask",

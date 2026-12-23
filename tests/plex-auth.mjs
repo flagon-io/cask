@@ -65,11 +65,11 @@ async function run(local) {
   }
   const start = { action: "start", purpose: "login" },
     poll = { action: "poll" };
-  async function approve(purpose, headers = {}) {
+  async function approve(purpose, headers = {}, status = 200) {
     const flow = await call({ ...start, purpose }, 200, headers);
     assert.match(flow.auth_url, /^https:\/\/app\.plex\.tv\/auth#\?/);
     assert.equal((await call(poll, 200, headers)).pending, true);
-    return call(poll, 200, headers);
+    return call(poll, status, headers);
   }
   try {
     for (let i = 0; i < 100; i++) {
@@ -127,6 +127,20 @@ async function run(local) {
       (await call({ action: "connect", choice: again.id, confirmLan: true }))
         .connected,
     );
+    await writeFile(join(dir, "legacy"), "1");
+    const legacy = (await approve("servers")).servers;
+    assert.equal(legacy.length, 1);
+    assert.equal(legacy[0].name, "TV & Movies");
+    assert.equal(legacy[0].url, "http://192.168.1.42:32400");
+    assert.equal((await call({action:"connect", choice:legacy[0].id, confirmLan:true})).connected, true);
+    await rm(join(dir, "legacy"));
+    await writeFile(join(dir, "shared"), "1");
+    assert.match((await approve("servers", {}, 403)).message, /only returned shared servers/);
+    await rm(join(dir, "shared"));
+    await writeFile(join(dir, "invalid"), "1");
+    await approve("servers", {}, 503);
+    await rm(join(dir, "invalid"));
+    console.log("PASS: Plex XML fallback, ownership, address scopes and invalid documents");
     jar.clear();
     assert.equal((await approve("login")).signed_in, true);
     assert([...jar.keys()].some((k) => k.includes("session_token")));

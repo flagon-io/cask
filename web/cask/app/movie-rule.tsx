@@ -1,5 +1,5 @@
 "use client";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -133,12 +133,12 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
       : <div className="rule-columns">
         <fieldset className="rule-fields" disabled={busy}>
           <div className="form-grid">
-            <Label>Search source<NativeSelect value={source?.binding ?? ""} onChange={e => change({source_binding:e.target.value,client_binding:""})}>
-              {!source && <NativeSelectOption value="">Select a source</NativeSelectOption>}{sources.map(s => <NativeSelectOption key={s.binding} value={s.binding}>{s.name}</NativeSelectOption>)}
-            </NativeSelect></Label>
-            <Label>Download client<NativeSelect value={client?.binding ?? ""} onChange={e => change({client_binding:e.target.value})}>
-              {!client && <NativeSelectOption value="">Select a client</NativeSelectOption>}{clients.filter(c=>c.protocol===source?.protocol).map(c => <NativeSelectOption key={c.binding} value={c.binding}>{c.name}</NativeSelectOption>)}
-            </NativeSelect></Label>
+            <Label>Search source<SelectField value={source?.binding ?? ""} onValueChange={next => change({source_binding:next,client_binding:""})}>
+              {!source && <SelectItem value="">Select a source</SelectItem>}{sources.map(s => <SelectItem key={s.binding} value={s.binding}>{s.name}</SelectItem>)}
+            </SelectField></Label>
+            <Label>Download client<SelectField value={client?.binding ?? ""} onValueChange={next => change({client_binding:next})}>
+              {!client && <SelectItem value="">Select a client</SelectItem>}{clients.filter(c=>c.protocol===source?.protocol).map(c => <SelectItem key={c.binding} value={c.binding}>{c.name}</SelectItem>)}
+            </SelectField></Label>
           </div>
           {(!source || !client) && <p className="notice">A saved connection changed. Select it again to resume new approvals.</p>}
           {source&&!clients.some(c=>c.protocol===source.protocol)&&<p>Enable a {source.protocol} client in Sources &amp; clients.</p>}

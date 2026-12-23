@@ -1,8 +1,8 @@
 "use client";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+  SelectField,
+  SelectItem,
+} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,17 +32,17 @@ function Mode({
   label: string;
 }) {
   return (
-    <NativeSelect
+    <SelectField
       aria-label={label}
       value={value}
-      onChange={(e) => onChange(e.target.value as RequestMode)}
+      onValueChange={(next) => onChange(next as RequestMode)}
     >
       {choices.map((c) => (
-        <NativeSelectOption key={c.value} value={c.value}>
+        <SelectItem key={c.value} value={c.value}>
           {c.label}
-        </NativeSelectOption>
+        </SelectItem>
       ))}
-    </NativeSelect>
+    </SelectField>
   );
 }
 export default function Permissions({

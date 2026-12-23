@@ -131,10 +131,10 @@
   }
 }
 @media (max-width: 690px) {
-  .browse-tools:not(:has(.reset)) :is(select, .filter-trigger) {
+  .browse-tools:not(:has(.reset)) :is(.cask-select, .filter-trigger) {
     min-width: 0;
   }
-  .browse-tools:not(:has(.reset)) select {
+  .browse-tools:not(:has(.reset)) .cask-select {
     text-overflow: ellipsis;
   }
   .bone-tools .tabs {

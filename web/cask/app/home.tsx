@@ -1,8 +1,8 @@
 "use client";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+  SelectField,
+  SelectItem,
+} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -269,16 +269,17 @@ function Library({
       </main>
     );
   if (!identityLoaded) return <WorkspaceSkeleton />;
-  if (onboarding && admin)
+  if ((onboarding || view === "setup") && admin)
     return (
       <div className="onboarding-shell">
         <div className="onboarding-brand">
           <Brand />
         </div>
         <Setup
+          subject={subject}
           onFinish={() => {
             setOnboarding(false);
-            navigate("discover");
+            navigate(onboarding ? "discover" : "settings");
           }}
           onChanged={reload}
         />
@@ -296,8 +297,6 @@ function Library({
         />
         {view === "settings" && admin ? (
           <SettingsHome onNavigate={navigate} />
-        ) : view === "setup" && admin ? (
-          <Setup onFinish={() => navigate("settings")} onChanged={reload} />
         ) : view === "wanted" && admin ? (
           <Wanted
             onSources={() => navigate("acquisition")}
@@ -430,28 +429,28 @@ function Library({
                         </span>
                       </div>
                       {(players.length > 0 || player) && (
-                        <NativeSelect
+                        <SelectField
                           aria-label="Filter by player"
                           value={player}
-                          onChange={(e) => {
-                            setPlayer(e.target.value);
+                          onValueChange={(next) => {
+                            setPlayer(next);
                             setOffset(0);
                           }}
                         >
-                          <NativeSelectOption value="">
+                          <SelectItem value="">
                             All sources
-                          </NativeSelectOption>
+                          </SelectItem>
                           {player && !players.some((v) => v.id === player) && (
-                            <NativeSelectOption value={player} disabled>
+                            <SelectItem value={player} disabled>
                               Player unavailable
-                            </NativeSelectOption>
+                            </SelectItem>
                           )}
                           {players.map((v) => (
-                            <NativeSelectOption key={v.id} value={v.id}>
+                            <SelectItem key={v.id} value={v.id}>
                               {v.name}
-                            </NativeSelectOption>
+                            </SelectItem>
                           ))}
-                        </NativeSelect>
+                        </SelectField>
                       )}
                     </div>
                     <div className="filters">

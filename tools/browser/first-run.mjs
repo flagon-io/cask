@@ -1,3 +1,5 @@
+import {checkPinnedActions} from "./panels.mjs";
+import {choose} from "./select.mjs";
 import assert from "node:assert/strict";
 import {readFile,copyFile,constants,mkdir,stat} from "node:fs/promises";
 import {randomUUID} from "node:crypto";
@@ -54,6 +56,15 @@ try{
   await page.getByRole("heading",{name:"Acquisition",exact:true}).waitFor();
   assert.equal(await page.getByRole("navigation",{name:"Main navigation"}).count(),0,"setup is a standalone flow");
   await page.getByRole("button",{name:"Add download client",exact:true}).click();
+  const panel=page.getByRole("dialog");
+  await panel.getByRole("button",{name:"Close editor"}).waitFor();
+  await page.keyboard.press("Escape");
+  await panel.waitFor({state:"detached"});
+  const opener=page.getByRole("button",{name:"Add download client",exact:true});
+  await page.waitForFunction(()=>document.activeElement?.innerText==="Add download client");
+  await opener.click();
+  await panel.getByRole("button",{name:"Close editor"}).waitFor();
+  if(process.env.CASK_BROWSER_SCREENSHOT)await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-client.png"});
   // Exercise both transfer adapters across the two clean-install CI runs.
   const useQbit=!!process.env.CASK_TMDB_READ_TOKEN;
   const shared=process.env.CASK_SMOKE_SHARED==="true";
@@ -76,7 +87,7 @@ try{
   }
   const clientKind=useQbit?"qbittorrent":"deluge";
   const clientName=useQbit?"My qBittorrent":"My Deluge";
-  await page.getByLabel("Type",{exact:true}).selectOption(clientKind);
+  await choose(page.getByLabel("Type",{exact:true}),clientKind);
   await page.getByLabel("Name",{exact:true}).fill(clientName);
   await page.getByLabel("Endpoint URL").fill((process.env.CASK_FIXTURE_BASE??"http://arr-fixture:7878")+"/"+clientKind);
   if(useQbit){
@@ -89,6 +100,7 @@ try{
     assert.equal(await page.getByLabel("Client folder",{exact:true}).inputValue(),"/data/torrents");
     assert.equal(await page.getByLabel("Movie subfolder",{exact:true}).inputValue(),"movies");
     assert.equal(await page.getByLabel("TV subfolder",{exact:true}).inputValue(),"tv");
+    await checkPinnedActions(panel);
     if(process.env.CASK_BROWSER_SCREENSHOT)await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-client.png",fullPage:true});
   }
   assert.equal(await page.getByLabel("Username",{exact:true}).count(),0);
@@ -122,19 +134,20 @@ try{
     await clientCard.getByRole("button",{name:"Edit",exact:true}).click();
     await page.getByText(/Download folders · Custom/).click();
     assert.equal(await page.getByLabel("TV subfolder",{exact:true}).inputValue(),"tv");
+    await checkPinnedActions(panel);
     await page.getByRole("button",{name:"Cancel",exact:true}).click();
     console.log("PASS: movie and TV folders persisted for "+clientKind);
   }
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"download client form fits mobile viewport");
   await page.getByRole("button",{name:"Add search source",exact:true}).click();
-  await page.getByLabel("Type",{exact:true}).selectOption("torznab");
+  await choose(page.getByLabel("Type",{exact:true}),"torznab");
   await page.getByLabel("Name",{exact:true}).fill("Movie source");
   await page.getByLabel("Endpoint URL").fill((process.env.CASK_FIXTURE_BASE??"http://arr-fixture:7878")+"/torznab/api");
   await page.getByLabel("API key",{exact:true}).fill("fixture-indexer-key");
   const proxied=!!process.env.CASK_TMDB_READ_TOKEN;
-  assert.equal(await page.getByLabel("Connection method").inputValue(),"direct");
+  assert.equal(await page.getByLabel("Connection method").getAttribute("data-value"),"direct");
   if(proxied){
-    await page.getByLabel("Connection method").selectOption("proxy");
+    await choose(page.getByLabel("Connection method"),"proxy");
     await page.getByLabel("FlareSolverr URL",{exact:true}).fill((process.env.CASK_FIXTURE_BASE??"http://arr-fixture:7878")+"/browser");
     await page.getByText("Movie and TV categories",{exact:true}).click();
     await page.getByLabel("Movie category").fill("2000");
@@ -151,7 +164,8 @@ try{
     await card.getByRole("button",{name:"Edit",exact:true}).click();
     assert.equal(await page.getByLabel("API key",{exact:true}).inputValue(),"");
     assert.equal(await page.getByLabel("TV category").inputValue(),"5000");
-    await page.getByLabel("Connection method").selectOption("direct");
+    assert.ok(await page.locator("datalist option").count()>0);
+    await choose(page.getByLabel("Connection method"),"direct");
     assert.ok(await page.getByLabel("API key",{exact:true}).evaluate(input=>input.required));
     await page.getByRole("button",{name:"Cancel",exact:true}).click();
     console.log("PASS: FlareSolverr setup, feed probe, category persistence and credential boundaries");
@@ -160,8 +174,12 @@ try{
   await page.getByRole("heading",{name:"Discover",exact:true}).waitFor();
   assert.ok(await page.getByRole("button",{name:"Activity",exact:true}).isVisible());
   await page.getByRole("button",{name:"Settings",exact:true}).click();
-  await page.getByRole("button",{name:/^Setup Metadata/}).click();
+  await page.getByRole("button",{name:/^Guided setup/}).click();
+  await page.getByRole("heading",{name:"Acquisition",exact:true}).waitFor();
+  assert.equal(await page.getByRole("navigation",{name:"Main navigation"}).count(),0);
+  await page.getByRole("button",{name:"Back",exact:true}).click();
   await page.getByText(process.env.CASK_TMDB_READ_TOKEN?"Your TMDB credential was supplied by your deployment.":"Your TMDB credential is saved.",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Finish later",exact:true}).click();
   await page.getByRole("button",{name:"Discover",exact:true}).click();
   await page.setViewportSize({width:320,height:680});
   await page.getByRole("button",{name:"Details for Fixture Second Movie",exact:true}).waitFor();
@@ -207,15 +225,15 @@ try{
   }
   const profile=page.getByRole("combobox",{name:"Quality profile",exact:true});
   await page.locator("label").filter({has:page.getByRole("radio",{name:"2160p"})}).click();
-  await page.getByRole("combobox",{name:"Fallback",exact:true}).selectOption("1080p");
-  await page.getByRole("combobox",{name:"Last choice",exact:true}).selectOption("720p");
+  await choose(page.getByRole("combobox",{name:"Fallback",exact:true}),"1080p");
+  await choose(page.getByRole("combobox",{name:"Last choice",exact:true}),"720p");
   await page.locator("summary").filter({hasText:"Release scoring"}).click();
   await page.getByLabel("WEB",{exact:true}).fill("35");
   await page.getByRole("button",{name:"Save profile",exact:true}).click();
   await page.getByLabel("Profile name").fill("Living room");
   await page.getByRole("button",{name:"Save",exact:true}).click();
   await page.getByText(/Profile saved/).waitFor();
-  assert.equal(await profile.inputValue(),"Living room");
+  assert.equal(await profile.getAttribute("data-value"),"Living room");
   await page.getByLabel("Test movie title").fill("Fixture Automatic");
   await page.getByRole("button",{name:/Fixture Automatic Movie 2024/}).click();
   await page.getByText("Top match",{exact:true}).waitFor();
@@ -278,24 +296,31 @@ try{
   await page.getByRole("button",{name:"Select episodes",exact:true}).click();
   const monitors=page.getByRole("dialog");
   await monitors.getByText("Tomorrow",{exact:true}).waitFor();
-  await profile.selectOption({label:"Living room"});
+  await choose(profile,{label:"Living room"});
+  await checkPinnedActions(monitors);
   assert.equal(await page.getByLabel("Min seeders").inputValue(),"8");
-  assert.equal(await page.getByRole("combobox",{name:"Fallback",exact:true}).inputValue(),"1080p");
+  assert.equal(await page.getByRole("combobox",{name:"Fallback",exact:true}).getAttribute("data-value"),"1080p");
   if(process.env.CASK_SMOKE_IMPORT==="true") assert.equal(await monitors.getByLabel(operation+" completed videos into the library").isChecked(),false);
-  if(process.env.CASK_BROWSER_SCREENSHOT)await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-profile.png"});
+  if(process.env.CASK_BROWSER_SCREENSHOT)await page.screenshot({animations:"disabled",path:process.env.CASK_BROWSER_SCREENSHOT+"-profile.png"});
   await page.getByRole("button",{name:"Delete profile"}).click();
   await page.getByRole("button",{name:"Confirm deletion"}).click();
   await page.getByText(/Profile deleted/).waitFor();
-  assert.equal(await page.getByRole("combobox",{name:"Fallback",exact:true}).inputValue(),"1080p");
+  assert.equal(await page.getByRole("combobox",{name:"Fallback",exact:true}).getAttribute("data-value"),"1080p");
   console.log("PASS: profile creation, fallback preview, update, episode reuse, copy isolation and deletion");
   const seasonPicker=monitors.getByRole("combobox",{name:"Season",exact:true});
-  await seasonPicker.selectOption({label:"Specials"});
+  await seasonPicker.press("Enter");
+  await page.getByRole("listbox").waitFor();
+  if(process.env.CASK_BROWSER_SCREENSHOT)await page.screenshot({animations:"disabled",path:process.env.CASK_BROWSER_SCREENSHOT+"-select.png"});
+  await page.keyboard.press("Escape");
+  await page.getByRole("listbox").waitFor({state:"detached"});
+  assert.ok(await seasonPicker.evaluate(el=>el===document.activeElement),"Escape returns to the open dialog");
+  await choose(seasonPicker,{label:"Specials"});
   await monitors.getByText("Behind the scenes",{exact:true}).waitFor();
   await monitors.getByRole("button",{name:"Select all"}).click();
   assert.equal(await monitors.getByLabel(/Follow new episodes/).count(),0);
   await monitors.getByRole("button",{name:"Preview S00E01"}).click();
   await monitors.getByText("Fixture.Discovery.Series.S00E01.1080p.WEB",{exact:true}).waitFor();
-  await seasonPicker.selectOption("1");
+  await choose(seasonPicker,"1");
   await monitors.getByText("Tomorrow",{exact:true}).waitFor();
   console.log("PASS: explicit specials selection and S00E01 release preview");
   await monitors.getByRole("button",{name:"Select all"}).click();
@@ -304,11 +329,11 @@ try{
   await monitors.getByText("WEB +35",{exact:true}).waitFor();
   await monitors.getByText("1080p fallback",{exact:true}).waitFor();
   await monitors.getByText("Fixture.Discovery.Series.S01E01.1080p.WEB",{exact:true}).waitFor();
-  await monitors.getByLabel("Video codec").selectOption("av1");
+  await choose(monitors.getByLabel("Video codec"),"av1");
   assert.equal(await monitors.getByText("Top match",{exact:true}).count(),0);
   await monitors.getByRole("button",{name:"Preview S01E01"}).click();
   await monitors.getByText("Missing or incompatible codec label",{exact:true}).waitFor();
-  await monitors.getByLabel("Video codec").selectOption("");
+  await choose(monitors.getByLabel("Video codec"),"");
   console.log("PASS: movie and TV preview decisions, rejection reasons and stale-result clearing");
   if(process.env.CASK_SMOKE_IMPORT==="true"){
     await copyFile(movieDir+"/fixture.mkv",seriesDir+"/fixture.S01E01.mkv",constants.COPYFILE_EXCL);
@@ -341,15 +366,15 @@ try{
   await future.getByRole("button",{name:"Edit",exact:true}).click();
   const edit=page.getByRole("dialog");
   await edit.getByText("Preview available after the air date.").waitFor();
-  assert.equal(await edit.getByRole("combobox",{name:"Fallback"}).inputValue(),"1080p");
-  await edit.getByRole("combobox",{name:"Fallback"}).selectOption("");
-  await edit.getByLabel("Video codec").selectOption("h265");
+  assert.equal(await edit.getByRole("combobox",{name:"Fallback"}).getAttribute("data-value"),"1080p");
+  await choose(edit.getByRole("combobox",{name:"Fallback"}),"");
+  await choose(edit.getByLabel("Video codec"),"h265");
   await edit.getByRole("button",{name:"Save monitor"}).click();
   await edit.waitFor({state:"detached"});
   await future.getByText("Settings saved. Monitoring is paused.").waitFor();
   await future.getByRole("button",{name:"Edit",exact:true}).click();
   await edit.getByLabel("Video codec").waitFor();
-  assert.equal(await edit.getByLabel("Video codec").inputValue(),"h265");
+  assert.equal(await edit.getByLabel("Video codec").getAttribute("data-value"),"h265");
   await edit.getByRole("button",{name:"Close monitor"}).click();
   console.log("PASS: editing one future episode retains paused state, connections and codec");
   await future.getByRole("button",{name:"Resume"}).click();
@@ -364,10 +389,10 @@ try{
   await filter.fill("S01E02");
   await page.getByText("1 of 2 monitors",{exact:true}).waitFor();
   await future.waitFor();
-  await page.getByRole("combobox",{name:"Media type"}).selectOption("movie");
+  await choose(page.getByRole("combobox",{name:"Media type"}),"movie");
   await page.getByText("No matching monitors").waitFor();
-  await page.getByRole("combobox",{name:"Media type"}).selectOption("series");
-  await page.getByRole("combobox",{name:"Monitor status"}).selectOption("upcoming");
+  await choose(page.getByRole("combobox",{name:"Media type"}),"series");
+  await choose(page.getByRole("combobox",{name:"Monitor status"}),"upcoming");
   await filter.fill("1x02 tomorrow");
   await future.waitFor();
   await page.getByText("1 of 2 monitors",{exact:true}).waitFor();
@@ -389,7 +414,7 @@ try{
     await page.getByRole("button",{name:"Monitor series"}).click();
   await page.getByRole("button",{name:"Select episodes",exact:true}).click();
     const pack=page.getByRole("dialog");
-    await pack.getByLabel("Season",{exact:true}).selectOption("2");
+    await choose(pack.getByLabel("Season",{exact:true}),"2");
     await pack.getByText("Departure",{exact:true}).waitFor();
     await pack.getByRole("button",{name:"Select all"}).click();
     await pack.getByRole("checkbox",{name:/Unselected/}).uncheck();
@@ -417,7 +442,7 @@ try{
       ["sabnzbd","Add download client","SAB client","/sabnzbd","fixture-sab-key"],
     ]){
       await page.getByRole("button",{name:action,exact:true}).click();
-      await page.getByLabel("Type",{exact:true}).selectOption(kind);
+      await choose(page.getByLabel("Type",{exact:true}),kind);
       await page.getByLabel("Name",{exact:true}).fill(label);
       await page.getByLabel("Endpoint URL").fill((process.env.CASK_FIXTURE_BASE??"http://arr-fixture:7878")+endpoint);
       await page.getByLabel("API key",{exact:true}).fill(key);
@@ -433,13 +458,13 @@ try{
     await page.getByRole("button",{name:"Details for Fixture Already Available"}).click();
     await page.getByRole("button",{name:"Monitor movie"}).click();
     const nzb=page.getByRole("dialog");
-    await nzb.getByLabel("Search source").selectOption({label:"NZB source"});
-    await nzb.getByLabel("Download client").selectOption({label:"SAB client"});
+    await choose(nzb.getByLabel("Search source"),{label:"NZB source"});
+    await choose(nzb.getByLabel("Download client"),{label:"SAB client"});
     assert.equal(await nzb.getByLabel("Min seeders").count(),0);
     await nzb.getByLabel("Hardlink completed videos into the library").check();
     await nzb.getByLabel(/Automatically upgrade/).check();
     assert.ok(await nzb.getByRole("button",{name:"Start monitoring"}).isDisabled());
-    await nzb.getByRole("combobox",{name:"Fallback",exact:true}).selectOption("720p");
+    await choose(nzb.getByRole("combobox",{name:"Fallback",exact:true}),"720p");
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"upgrade controls fit mobile");
     await nzb.getByRole("button",{name:"Preview releases"}).click();
     await nzb.getByText("Top match",{exact:true}).waitFor();

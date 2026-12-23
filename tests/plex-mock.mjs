@@ -52,7 +52,28 @@ globalThis.fetch = async (input, init) => {
         username: "Plex User",
         email: "fixture-plex@example.test",
       });
+    const scenario = (name) => existsSync(process.env.CASK_CONFIG_DIR + "/" + name);
+    if (url.pathname === "/api/resources" && url.hostname === "plex.tv" &&
+        url.searchParams.get("includeHttps") === "1" && headers.get("Accept") === "application/xml") {
+      if (scenario("invalid")) return new Response("<!DOCTYPE MediaContainer><MediaContainer/>");
+      return new Response(`<MediaContainer>
+        <Device name="Shared" owned="0" provides="server" accessToken="fixture-plex-server">
+          <Connection uri="https://shared.example.plex.direct"/>
+        </Device>
+        ${scenario("shared") ? "" : `
+        <Device name="TV &amp; Movies" owned="1" provides="player, server" clientIdentifier="machine" accessToken="fixture-plex-server">
+          <Connection local="1" uri="http://192.168.1.42:32400" />
+          <Connection local="1" relay="1" uri="http://192.168.1.43:32400" />
+          <Connection local="0" uri="http://192.168.1.44:32400" />
+        </Device>
+        <Device name="Secure only" owned="1" httpsRequired="1" clientIdentifier="machine" provides="server">
+          <Connection local="1" uri="http://192.168.1.45:32400" />
+        </Device>`}
+      </MediaContainer>`);
+    }
     if (url.pathname === "/api/v2/resources") {
+      if (scenario("invalid")) return new Response(null, { status: 503 });
+      if (scenario("legacy") || scenario("shared")) return Response.json([]);
       const server = {
         name: "Cinema",
         owned: true,

@@ -1,6 +1,7 @@
 "use client";
+import { Panel } from "@/components/ui/panel";
 import { RequestUsage } from "./request-limits";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -134,10 +135,10 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
         setNotice(`${created.length} ${created.length===1?"movie":"movies"} requested.${skipped.length?" "+skipped.length+" already covered.":""}`);
         setCollection(undefined);
       }}/>}
-    {selected&&<dialog ref={dialog} className="title-dialog" aria-labelledby="detail-title" onCancel={e=>{e.preventDefault();if(pending===undefined)setSelected(undefined);}}>
+    {selected&&<Panel ref={dialog} className="title-dialog" aria-labelledby="detail-title" onCancel={e=>{e.preventDefault();if(pending===undefined)setSelected(undefined);}}>
       {(detail??selected).backdropUrl&&<img className="detail-art" src={(detail??selected).backdropUrl} alt="" referrerPolicy="no-referrer"/>}
-      <div className="dialog-top"><small>{selected.kind==="movie"?"Movie":"Series"}</small><Button variant="secondary" disabled={pending!==undefined} onClick={()=>setSelected(undefined)} aria-label="Close details"><X size={18}/>Close</Button></div>
-      <div className="detail-grid"><Poster media={detail??selected}/><div className="detail-info">
+      <div className="dialog-top"><small>{selected.kind==="movie"?"Movie":"Series"}</small><Button className="icon-button" disabled={pending!==undefined} onClick={()=>setSelected(undefined)} aria-label="Close details"><X size={18}/></Button></div>
+      <div className="panel-body"><div className="detail-grid"><Poster media={detail??selected}/><div className="detail-info">
         <h2 id="detail-title">{selected.title}</h2>
         <p className="muted">{[detail?.release_date??selected.release_date??selected.year,detail?.runtimeMinutes?`${detail.runtimeMinutes} min`:undefined,detail?.seasonCount?`${detail.seasonCount} seasons`:undefined,detail?.rating?`TMDB ${detail.rating.toFixed(1)}/10`:undefined].filter(Boolean).join(" · ")}</p>
         <Availability media={detail??selected}/>
@@ -156,7 +157,8 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
           </Button>}
         {admin&&<Button variant="secondary" disabled={detailLoading||pending!==undefined} onClick={()=>{setMonitor(detail??selected);setSelected(undefined)}}>{selected.kind==="movie"?"Monitor movie":"Monitor series"}</Button>}</div>
       </div></div>
-    </dialog>}
+    </div>
+    </Panel>}
     <Credits/>
   </main>;
 }
@@ -251,7 +253,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
     <details className="account-id"><summary>Your account ID</summary><code>{subject}</code></details>
     {error && <p role="alert" className="notice error">{error}</p>}
     {loading && !list && <Rows label="Loading requests" posters/>}
-    {list && <section className="surface table-section"><div className="table-toolbar"><h2>{admin?"All requests":"Your requests"}</h2><Label className="status-filter">Status<NativeSelect value={status} onChange={e=>{setStatus(e.target.value as Request["status"]|"");setOffset(0);}}><NativeSelectOption value="">All</NativeSelectOption><NativeSelectOption value="pending">Pending review</NativeSelectOption><NativeSelectOption value="approved">Approved</NativeSelectOption><NativeSelectOption value="declined">Declined</NativeSelectOption><NativeSelectOption value="cancelled">Cancelled</NativeSelectOption></NativeSelect></Label></div>
+    {list && <section className="surface table-section"><div className="table-toolbar"><h2>{admin?"All requests":"Your requests"}</h2><Label className="status-filter">Status<SelectField value={status} onValueChange={next=>{setStatus(next as Request["status"]|"");setOffset(0);}}><SelectItem value="">All</SelectItem><SelectItem value="pending">Pending review</SelectItem><SelectItem value="approved">Approved</SelectItem><SelectItem value="declined">Declined</SelectItem><SelectItem value="cancelled">Cancelled</SelectItem></SelectField></Label></div>
       {list.items?.length?<div className="request-list">{(list.items ?? []).map(item=><article key={item.id} className="request-row">
         <div className="request-info"><Poster media={item.media}/><div><h3>{item.media.title}</h3><small>{item.media.kind==="movie"?"Movie":"Series"} · {item.media.year ?? "Unknown year"} · {new Date(item.createdAt).toLocaleDateString()}</small>{admin&&<small className="requester">Requested by {item.requestedBy === subject ? "you" : item.requestedBy}</small>}<Availability media={item.media}/>{item.approvalMode==="automatic"&&<small className="requester">Automatically approved</small>}
           {item.fulfillment&&<div className="fulfillment-state"><Badge className={`${["delegated","already_managed","imported"].includes(item.fulfillment.status)?"good":["blocked","needs_review","import_failed"].includes(item.fulfillment.status)?"warn":""}`}>{({available:"Available",monitoring:"Searching",waiting:"Waiting for download",importing:"Importing",imported:"Imported",import_failed:"Import failed",queued:"Queued",submitted:"Submitted",dispatching:item.fulfillment.is_native?"Checking release":"Checking managers",retrying:"Retry scheduled",reconciling:"Reconciling",delegated:"Delegated",already_managed:"Already managed",blocked:"Blocked",needs_review:"Needs review",cancelled:"Cancelled"})[item.fulfillment.status]}</Badge><small>{item.fulfillment.message}</small>{item.fulfillment.next_search_at&&<small className="muted">Next check {new Date(item.fulfillment.next_search_at).toLocaleString()}</small>}</div>}

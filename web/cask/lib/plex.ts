@@ -1,3 +1,4 @@
+import { xmlResources } from "./plex-xml";
 import { sharedPeople, type Household, type PlexPerson } from "./household";
 import {
   APIError,
@@ -65,9 +66,10 @@ const resource = z.object({
   owned: flag,
   clientIdentifier: z.string().min(1).max(256).nullish(),
   httpsRequired: flag.nullish(),
-  provides: z.union([z.string(), z.array(z.string())]),
+  provides: z.union([z.string(), z.array(z.string())]).nullish(),
+  product: z.string().nullish(),
   accessToken: z.string().max(1024).nullish(),
-  connections: z.array(z.unknown()),
+  connections: z.array(z.unknown()).nullish(),
 });
 const connection = z.object({
   uri: z.url(),
@@ -107,25 +109,28 @@ function privateAddress(host: string) {
     a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
   );
 }
-function serversFor(data: unknown, accountToken: string): Server[] {
+function serversFor(data: unknown, accountToken: string) {
   if (!Array.isArray(data)) return unavailable();
   const servers: Server[] = [];
-  let owned = 0;
+  let owned = 0, shared = 0, unrecognized = 0;
   const found = new Set<string>();
   for (const item of data) {
     const parsed = resource.safeParse(item);
-    if (!parsed.success) continue;
-    const r = parsed.data;
-    if (
-      !r.owned ||
-      !r.provides
-        .toString()
-        .split(",")
-        .some((p) => p.trim() === "server")
-    )
+    if (!parsed.success) {
+      unrecognized++;
       continue;
+    }
+    const r = parsed.data;
+    const mediaServer = r.provides == null
+      ? r.product === "Plex Media Server"
+      : r.provides.toString().split(",").some((p) => p.trim().toLowerCase() === "server");
+    if (!mediaServer) continue;
+    if (!r.owned) {
+      shared++;
+      continue;
+    }
     owned++;
-    for (const raw of r.connections) {
+    for (const raw of r.connections ?? []) {
       const c = connection.safeParse(raw);
       if (!c.success || c.data.relay) continue;
       const u = new URL(c.data.uri);
@@ -155,16 +160,9 @@ function serversFor(data: unknown, accountToken: string): Server[] {
       });
     }
   }
-  if (!owned)
-    deny(
-      "Plex did not list an owned media server. Sign in with the account that claimed this server, then check that it is online.",
-    );
-  if (!servers.length)
-    deny(
-      "Plex listed your server but supplied no usable direct address. Check Plex Network settings and secure connections, or add a connection manually.",
-    );
   const rank = (s: Server) => (s.url.startsWith("http:") ? 2 : s.local ? 0 : 1);
-  return servers.sort((a, b) => rank(a) - rank(b));
+  servers.sort((a, b) => rank(a) - rank(b));
+  return { servers, owned, shared, unrecognized };
 }
 
 async function matchesServer(server: Server) {
@@ -235,6 +233,32 @@ export function plexAuth(cfg: Config) {
       /* Never expose upstream responses or credentials. */
     }
     return unavailable();
+  }
+  async function discoverServers(token: string) {
+    // Some accounts list devices only on the original Plex resource feed.
+    // Apply exactly the same ownership and transport checks to both feeds.
+    const results = [];
+    for (const read of [
+      () => plex("resources?includeHttps=1&includeRelay=0", token),
+      () => xmlResources(token, clientID),
+    ]) {
+      try {
+        const result = serversFor(await read(), token);
+        if (result.servers.length) return result.servers;
+        results.push(result);
+      } catch {
+        // Never include upstream errors, device records or tokens in messages.
+      }
+    }
+    if (results.some((r) => r.owned))
+      deny("Plex found your server but provided no direct address Cask can use. Check Network settings in Plex or enter the server address manually.");
+    if (results.length < 2)
+      unavailable();
+    if (results.some((r) => r.unrecognized))
+      deny("Cask couldn’t verify all of the devices Plex returned. Try again or enter your server details manually.");
+    if (results.some((r) => r.shared))
+      deny("Plex only returned shared servers. Sign in with the account that owns your server.");
+    deny("Plex returned no media servers. Check that your server is signed in and visible in Plex Web, then try again.");
   }
   async function api(path: string, bearer: string, body?: unknown) {
     try {
@@ -432,10 +456,7 @@ export function plexAuth(cfg: Config) {
               });
             }
             if (a.purpose === "servers") {
-              const servers = serversFor(
-                await plex("resources?includeHttps=1&includeRelay=0", token),
-                token,
-              );
+              const servers = await discoverServers(token);
               active();
               a.servers = servers;
               return ctx.json({

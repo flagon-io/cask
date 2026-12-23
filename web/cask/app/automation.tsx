@@ -1,5 +1,5 @@
 "use client";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -65,12 +65,12 @@ function RouteEditor({ route, connections, onSaved, automatic }: { automatic: bo
   return <section className="surface editor automation-route">
     <div className="heading-row"><div><h2>{title}</h2><p className="muted">{route.kind === "movie" ? "Radarr" : "Sonarr"} · {route.kind === "series" ? "Whole series" : "Movies"}</p></div><Badge className={`${route.is_enabled ? "good" : ""}`}>{route.is_enabled ? "Enabled" : "Read-only"}</Badge></div>
     <form onSubmit={e => { e.preventDefault(); if (window.confirm(`Enable delegation for approved ${title.toLowerCase()}? Cask will add missing titles to the selected manager. Existing manager records will not be changed.`)) void save(true); }}>
-      <Label>{title} manager<NativeSelect value={source} disabled={busy} onChange={e => { setSource(e.target.value); setProfile(0); setRoot(0); setNotice(""); }}><NativeSelectOption value="">Select a connection</NativeSelectOption>{managers.map(c => <NativeSelectOption key={c.id} value={c.id}>{c.name}</NativeSelectOption>)}</NativeSelect></Label>
+      <Label>{title} manager<SelectField value={source} disabled={busy} onValueChange={next => { setSource(next); setProfile(0); setRoot(0); setNotice(""); }}><SelectItem value="">Select a connection</SelectItem>{managers.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectField></Label>
       {route.is_enabled && !managers.some(c => c.id === route.target?.source_id) && <p className="notice error">The saved connection is no longer present. Choose a replacement or disable the route.</p>}
       {!managers.length && <p className="muted">Add a compatible connection in Connections to enable this route.</p>}
       {loading && <p role="status">Loading quality profiles and root folders…</p>}
-      <Label>{title} quality profile<NativeSelect disabled={!options || busy} value={profile} onChange={e => setProfile(Number(e.target.value))}><NativeSelectOption value={0}>Select a quality profile</NativeSelectOption>{options?.quality_profiles?.map(p => <NativeSelectOption key={p.id} value={p.id}>{p.name}</NativeSelectOption>)}</NativeSelect></Label>
-      <Label>{title} root folder<NativeSelect disabled={!options || busy} value={root} onChange={e => setRoot(Number(e.target.value))}><NativeSelectOption value={0}>Select a root folder</NativeSelectOption>{options?.root_folders?.map(r => <NativeSelectOption key={r.id} value={r.id}>{r.path}</NativeSelectOption>)}</NativeSelect></Label>
+      <Label>{title} quality profile<SelectField disabled={!options || busy} value={profile} onValueChange={next => setProfile(Number(next))}><SelectItem value={0}>Select a quality profile</SelectItem>{options?.quality_profiles?.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectField></Label>
+      <Label>{title} root folder<SelectField disabled={!options || busy} value={root} onValueChange={next => setRoot(Number(next))}><SelectItem value={0}>Select a root folder</SelectItem>{options?.root_folders?.map(r => <SelectItem key={r.id} value={r.id}>{r.path}</SelectItem>)}</SelectField></Label>
       {selectedRoot?.free_space != null && <small className="muted">{(selectedRoot.free_space / 1e9).toFixed(1)} GB free on selected root</small>}
       <Label className="automation-check"><input type="checkbox" checked={search} onChange={e => setSearch(e.target.checked)} disabled={busy}/> Search immediately after adding</Label>
       {error && <p role="alert" className="notice error">{error}</p>}

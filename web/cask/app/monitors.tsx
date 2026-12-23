@@ -1,5 +1,6 @@
 "use client";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Panel } from "@/components/ui/panel";
+import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -170,6 +171,7 @@ export function MonitorDialog({
     return () => controller.abort();
   }, [season, series, media.tmdbId, existing, whole]);
   const [sourceID, setSourceID] = useState(existing?.rule?.source_binding);
+  const [clientID, setClientID] = useState(existing?.rule?.client_binding);
   const currentSource = settings?.endpoints.sources.find(
     (x) => x.binding === (sourceID ?? settings?.endpoints.sources[0]?.binding),
   );
@@ -177,6 +179,7 @@ export function MonitorDialog({
     settings?.endpoints.clients.filter(
       (c) => c.protocol === currentSource?.protocol,
     ) ?? [];
+  const currentClient = compatible.find((c) => c.binding === (clientID ?? compatible[0]?.binding));
   const ready =
     settings?.endpoints_available &&
     settings.endpoints.sources.length &&
@@ -235,7 +238,7 @@ export function MonitorDialog({
     }
   }
   return (
-    <dialog
+    <Panel
       ref={ref}
       className="title-dialog monitor-dialog"
       aria-labelledby="monitor-title"
@@ -273,6 +276,7 @@ export function MonitorDialog({
           void save(e.currentTarget);
         }}
       >
+        <div className="panel-body">
         <fieldset disabled={busy}>
           {series && !existing && (
             <div className="series-scope">
@@ -308,10 +312,10 @@ export function MonitorDialog({
           {series && !existing && !whole && (
             <>
               <div className="season-tools">
-                <NativeSelect
+                <SelectField
                   aria-label="Season"
                   value={season}
-                  onChange={(e) => setSeason(+e.target.value)}
+                  onValueChange={(next) => setSeason(+next)}
                 >
                   {(media.season_numbers?.length
                     ? media.season_numbers
@@ -320,14 +324,14 @@ export function MonitorDialog({
                         (_, i) => i + 1,
                       )
                   ).map((n) => (
-                    <NativeSelectOption value={n} key={n}>
+                    <SelectItem value={n} key={n}>
                       Season {n}
-                    </NativeSelectOption>
+                    </SelectItem>
                   ))}
                   {media.has_specials && (
-                    <NativeSelectOption value={0}>Specials</NativeSelectOption>
+                    <SelectItem value={0}>Specials</SelectItem>
                   )}
-                </NativeSelect>
+                </SelectField>
                 <Button
                   type="button"
                   variant="secondary"
@@ -444,48 +448,49 @@ export function MonitorDialog({
               <div className="rule-fields">
                 <Label>
                   Search source
-                  <NativeSelect
+                  <SelectField
                     name="source"
-                    defaultValue={existing?.rule?.source_binding}
+                    value={currentSource?.binding ?? ""}
                     required
-                    onChange={(e) => {
-                      setSourceID(e.target.value);
+                    onValueChange={(next) => {
+                      setSourceID(next);
+                      setClientID(undefined);
                       resetPreview((v) => v + 1);
                     }}
                   >
                     {existing?.rule &&
                       !settings.endpoints.sources.some(
                         (x) => x.binding === existing.rule?.source_binding,
-                      ) && <NativeSelectOption value="">Select a source</NativeSelectOption>}
+                      ) && <SelectItem value="">Select a source</SelectItem>}
                     {settings.endpoints.sources.map((x) => (
-                      <NativeSelectOption key={x.binding} value={x.binding}>
+                      <SelectItem key={x.binding} value={x.binding}>
                         {x.name}
-                      </NativeSelectOption>
+                      </SelectItem>
                     ))}
-                  </NativeSelect>
+                  </SelectField>
                 </Label>
                 <Label>
                   Download client
-                  <NativeSelect
+                  <SelectField
                     name="client"
                     key={currentSource?.binding}
-                    defaultValue={existing?.rule?.client_binding}
+                    value={currentClient?.binding ?? ""}
                     required
-                    onChange={() => resetPreview((v) => v + 1)}
+                    onValueChange={(next) => { setClientID(next); resetPreview((v) => v + 1); }}
                   >
                     {existing?.rule &&
                       !compatible.some(
                         (x) => x.binding === existing.rule?.client_binding,
-                      ) && <NativeSelectOption value="">Select a client</NativeSelectOption>}
+                      ) && <SelectItem value="">Select a client</SelectItem>}
                     {compatible.length === 0 && !existing?.rule && (
-                      <NativeSelectOption value="">No compatible client</NativeSelectOption>
+                      <SelectItem value="">No compatible client</SelectItem>
                     )}
                     {compatible.map((x) => (
-                      <NativeSelectOption key={x.binding} value={x.binding}>
+                      <SelectItem key={x.binding} value={x.binding}>
                         {x.name}
-                      </NativeSelectOption>
+                      </SelectItem>
                     ))}
-                  </NativeSelect>
+                  </SelectField>
                 </Label>
               </div>
               <QualityFields
@@ -610,6 +615,13 @@ export function MonitorDialog({
                     : "This monitor stays stopped until you resume or retry it."
                   : "Cask will send matching releases to your client after the release date and library check. Existing monitors keep their settings."}
               </p>
+            </>
+          )}
+        </fieldset>
+        </div>
+        <div className="panel-foot">
+          {error && <p className="notice error" role="alert">{error}</p>}
+          {!!ready && (
               <div className="monitor-submit">
                 <small>
                   {limits.quality}
@@ -628,7 +640,7 @@ export function MonitorDialog({
                 <Button
                   type="submit"
                   disabled={
-                    needsImport ||
+                    busy || !currentSource || !currentClient || needsImport ||
                     !validLimits(limits) ||
                     !validTarget ||
                     (series &&
@@ -643,16 +655,10 @@ export function MonitorDialog({
                       : "Start monitoring"}
                 </Button>
               </div>
-            </>
           )}
-        </fieldset>
+        </div>
       </form>
-      {error && (
-        <p className="notice error" role="alert">
-          {error}
-        </p>
-      )}
-    </dialog>
+    </Panel>
   );
 }
 
@@ -948,33 +954,33 @@ export function Wanted({
             setQuery(e.target.value);
           }}
         />
-        <NativeSelect
+        <SelectField
           aria-label="Media type"
           value={kind ?? ""}
-          onChange={(e) => {
+          onValueChange={(next) => {
             resetPage();
-            setKind((e.target.value || undefined) as WantedQuery["kind"]);
+            setKind((next || undefined) as WantedQuery["kind"]);
           }}
         >
-          <NativeSelectOption value="">All media</NativeSelectOption>
-          <NativeSelectOption value="movie">Movies</NativeSelectOption>
-          <NativeSelectOption value="series">Series</NativeSelectOption>
-        </NativeSelect>
-        <NativeSelect
+          <SelectItem value="">All media</SelectItem>
+          <SelectItem value="movie">Movies</SelectItem>
+          <SelectItem value="series">Series</SelectItem>
+        </SelectField>
+        <SelectField
           aria-label="Monitor status"
           value={status ?? ""}
-          onChange={(e) => {
+          onValueChange={(next) => {
             resetPage();
-            setStatus((e.target.value || undefined) as WantedQuery["status"]);
+            setStatus((next || undefined) as WantedQuery["status"]);
           }}
         >
-          <NativeSelectOption value="">All statuses</NativeSelectOption>
+          <SelectItem value="">All statuses</SelectItem>
           {Object.entries(statuses).map(([value, name]) => (
-            <NativeSelectOption key={value} value={value}>
+            <SelectItem key={value} value={value}>
               {name}
-            </NativeSelectOption>
+            </SelectItem>
           ))}
-        </NativeSelect>
+        </SelectField>
         {filtered && (
           <Button type="button" variant="secondary" onClick={clearFilters}>
             Clear filters
