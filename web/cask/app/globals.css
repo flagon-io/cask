@@ -504,3 +504,4 @@ button.account-avatar {padding:0}
 .client-grant .check-label {margin:0 0 6px}
 .client-grant small {display:block;line-height:1.45;margin-left:26px;color:var(--muted)}
 .source-options .mapping-example {overflow-wrap:anywhere}
+.source-options .folder-preset {margin-top:12px;min-height:32px;font-size:.82rem;padding:6px 10px}

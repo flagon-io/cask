@@ -18,9 +18,24 @@ For new installations that seed torrents, use the [shared storage template](../d
 | Deluge or qBittorrent | `/mnt/user/data/torrents` | `/data/torrents` | Read/write |
 | Plex, Jellyfin or Emby | `/mnt/user/data/media` | `/data/media` | Read-only |
 
-The shared template sets `CASK_SHARED_DATA_DIR=/data` and uses `/data/torrents` as the default client path. Give Cask one data mount. Separate Docker mounts for the download and library folders can prevent hardlinks even on the same disk. Configure the downloader's default save directory under its torrents mount. Cask does not set client categories yet. A shared user-defined Docker network lets Cask reach a client by its container name.
+The shared template sets `CASK_SHARED_DATA_DIR=/data` and uses `/data/torrents` as the default client path. Give Cask one data mount. Separate Docker mounts for the download and library folders can prevent hardlinks even on the same disk. Configure the downloader’s default save directory under its torrents mount. A shared user-defined Docker network lets Cask reach a client by its container name.
 
-For an existing Deluge container that reports `/downloads` for the same host directory, use **Settings → Sources & clients → Edit → Import paths**. Enter `/downloads` as **Client folder** and leave **Cask subfolder** empty. If that client sees only `/mnt/user/data/torrents/deluge`, use `deluge` as the subfolder. The mapping translates paths within the existing mount. It cannot mount files or enable imports. Configure mappings before saving automation rules. A connection change invalidates prior selections and completion checks.
+For an existing Deluge container that reports `/downloads` for the same host directory, use **Settings → Sources & clients → Edit → Download folders**. Enter `/downloads` as **Client folder** and leave **Cask subfolder** empty. If that client sees only `/mnt/user/data/torrents/deluge`, use `deluge` as the subfolder. The mapping translates paths within the existing mount. It cannot mount files or enable imports. Configure mappings before saving automation rules. A connection change invalidates prior selections and completion checks.
+
+### Route new movie and TV downloads
+
+In **Download folders**, select **Use Unraid folders** to fill in `/data/torrents`, `movies` and `tv`. If you already entered the client folder, **Use movies and tv subfolders** keeps it. The two subfolders are optional and relative to that client folder. Leave either blank to keep the client’s own policy for that media type. The Cask subfolder is only for translating the client path into the mounted storage.
+
+| Setting | Standard Unraid | Existing Deluge container |
+| --- | --- | --- |
+| Client folder | `/data/torrents` | `/downloads` |
+| Cask subfolder | empty | `deluge` |
+| Movie subfolder | `movies` | `movies` |
+| TV subfolder | `tv` | `series` |
+| TV file seen by client | `/data/torrents/tv/Show.S01E01.mkv` | `/downloads/series/Show.S01E01.mkv` |
+| TV file seen by Cask | `/data/torrents/tv/Show.S01E01.mkv` | `/data/torrents/deluge/series/Show.S01E01.mkv` |
+
+Deluge keeps its incomplete directory when **Move completed** is on. Cask sets the final location for that transfer. If the setting cannot be read, Cask blocks the submission. With the option off, Cask sets the download location directly. qBittorrent receives an explicit save path for each routed transfer, overriding automatic folder selection for that transfer. This feature sets folders only. It leaves existing downloads, global settings, labels and categories alone.
 
 ## Compose
 

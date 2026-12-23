@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 const movieHash="0123456789abcdef0123456789abcdef01234567";
 const episodeHash="b".repeat(40);
 const autoHash="a".repeat(40);
-const queuedHashes=new Set();
+const queuedHashes=new Map();
 const routes = {
   "/radarr/api/v3/movie": [
     {id: 1, title: "Fixture Movie", year: 2024, tmdbId: 100, monitored: true, hasFile: true},
@@ -70,8 +70,9 @@ createServer(async (req,res) => {
     if(req.method==="POST"&&url.pathname.endsWith("/add")){
       const form=await new Response(req,{headers:{"Content-Type":req.headers["content-type"]}}).formData();
       const hash=String(form.get("urls")).split("magnet:?xt=urn:btih:")[1];
-      if([...form].length!==1||![movieHash,autoHash,episodeHash].includes(hash)||queuedHashes.has(hash)){res.writeHead(409);return res.end();}
-      queuedHashes.add(hash);
+      const dest=form.get("savepath");
+      if(dest!=="/torrents/complete/"+(hash===episodeHash?"tv":"movies")||[...form].length!==2||![movieHash,autoHash,episodeHash].includes(hash)||queuedHashes.has(hash)){res.writeHead(409);return res.end();}
+      queuedHashes.set(hash,dest);
       return res.end(JSON.stringify({success_count:1,failure_count:0,pending_count:0,added_torrent_ids:[hash]}));
     }
     if(req.method!=="GET"){res.writeHead(405);return res.end();}
@@ -82,7 +83,7 @@ createServer(async (req,res) => {
     }
     if(!url.pathname.endsWith("/info")){res.writeHead(404);return res.end();}
     const hash=url.searchParams.get("hashes");
-    if(hash)return res.end(JSON.stringify(queuedHashes.has(hash)?[{hash,state:"stalledUP",save_path:"/torrents/complete",progress:1,amount_left:0}]:[]));
+    if(hash)return res.end(JSON.stringify(queuedHashes.has(hash)?[{hash,state:"stalledUP",save_path:queuedHashes.get(hash),progress:1,amount_left:0}]:[]));
     return res.end(JSON.stringify([{hash:"fixture-hash",name:"Fixture Torrent",state:"downloading",progress:0.5,size:1000000,dlspeed:1000,eta:500}]));
   }
   if(url.pathname==="/transmission/rpc"){
@@ -101,8 +102,13 @@ createServer(async (req,res) => {
       res.setHeader("Set-Cookie","_session_id=fixture-deluge-session; Path=/deluge");result=true;
     }else if(req.headers.cookie?.includes("_session_id=fixture-deluge-session")){
       if(rpc.method==="web.connected")result=true;
-      if(rpc.method==="core.get_torrent_status"&&[movieHash,autoHash,episodeHash].includes(rpc.params[0]))result={is_finished:true,state:"Seeding",progress:100,save_path:"/completed",files:[{path:rpc.params[0]===episodeHash?"fixture.S01E01.mkv":"fixture.mkv",size:7,index:0}],file_progress:[1]};
+      if(rpc.method==="core.get_torrent_status"&&[movieHash,autoHash,episodeHash].includes(rpc.params[0]))result={is_finished:true,state:"Seeding",progress:100,save_path:"/data/torrents/"+(rpc.params[0]===episodeHash?"tv":"movies"),files:[{path:rpc.params[0]===episodeHash?"fixture.S01E01.mkv":"fixture.mkv",size:7,index:0}],file_progress:[1]};
+      if(rpc.method==="core.get_config_values"&&rpc.params[0].join(",")==="move_completed")result={move_completed:true};
       if(rpc.method==="core.get_session_state")result=[];
+      if(rpc.method==="core.add_torrent_magnet"){
+        const destination="/data/torrents/"+(rpc.params[0].endsWith(episodeHash)?"tv":"movies");
+        if(rpc.params[1]?.move_completed_path!==destination||Object.keys(rpc.params[1]).length!==1){res.writeHead(400);return res.end();}
+      }
       if(rpc.method==="core.add_torrent_magnet"&&rpc.params[0]==="magnet:?xt=urn:btih:"+movieHash)result=movieHash;
       if(rpc.method==="core.add_torrent_magnet"&&rpc.params[0]==="magnet:?xt=urn:btih:"+episodeHash)result=episodeHash;
       if(rpc.method==="core.add_torrent_magnet"&&rpc.params[0]==="magnet:?xt=urn:btih:"+autoHash)result=autoHash;

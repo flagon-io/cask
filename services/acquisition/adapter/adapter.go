@@ -55,6 +55,12 @@ type MagnetClient interface {
 	SubmitMagnet(context.Context, Connection, string) contract.MovieResult
 }
 
+// FolderClient supports choosing a destination for a new transfer only.
+type FolderClient interface {
+	MagnetClient
+	SubmitMagnetTo(context.Context, Connection, string, string) contract.MovieResult
+}
+
 // SubmissionPolicy lets an adapter keep existing read-only connections read-only.
 type SubmissionPolicy interface {
 	RequiresSubmissionOptIn() bool
@@ -131,6 +137,9 @@ func NewRegistry(drivers ...Adapter) (*Registry, error) {
 			if policy, ok := a.(SubmissionPolicy); ok && policy.RequiresSubmissionOptIn() {
 				d.Capabilities = append(d.Capabilities, SubmissionOptIn)
 			}
+		}
+		if _, ok := a.(FolderClient); ok {
+			d.Capabilities = append(d.Capabilities, "download_folders")
 		}
 		if _, ok := a.(CompletedFileReader); ok {
 			d.Capabilities = append(d.Capabilities, "download_mapping")

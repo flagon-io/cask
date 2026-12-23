@@ -58,6 +58,13 @@ try{
   }
   const mapped=useQbit&&process.env.CASK_SMOKE_IMPORT==="true";
   const downloads=mapped?process.env.CASK_DOWNLOAD_DIR+"/clients/qbit":process.env.CASK_DOWNLOAD_DIR;
+  const movieDir=downloads+"/movies";
+  const seriesDir=downloads+"/tv";
+  if(process.env.CASK_SMOKE_IMPORT==="true"){
+    await mkdir(movieDir,{recursive:true});
+    await mkdir(seriesDir,{recursive:true});
+    await copyFile(process.env.CASK_DOWNLOAD_DIR+"/fixture.mkv",movieDir+"/fixture.mkv",constants.COPYFILE_EXCL);
+  }
   const clientKind=useQbit?"qbittorrent":"deluge";
   const clientName=useQbit?"My qBittorrent":"My Deluge";
   await page.getByLabel("Type",{exact:true}).selectOption(clientKind);
@@ -66,7 +73,15 @@ try{
   if(useQbit){
     await page.getByLabel("API key",{exact:true}).fill("qbt_1234567890123456789012345678");
     assert.equal(await page.getByLabel("Allow new downloads").isChecked(),false);
-  }else await page.getByLabel("Password",{exact:true}).fill("deluge");
+  }else{
+    await page.getByLabel("Password",{exact:true}).fill("deluge");
+    await page.getByText("Download folders",{exact:true}).click();
+    await page.getByRole("button",{name:"Use Unraid folders"}).click();
+    assert.equal(await page.getByLabel("Client folder",{exact:true}).inputValue(),"/data/torrents");
+    assert.equal(await page.getByLabel("Movie subfolder",{exact:true}).inputValue(),"movies");
+    assert.equal(await page.getByLabel("TV subfolder",{exact:true}).inputValue(),"tv");
+    if(process.env.CASK_BROWSER_SCREENSHOT)await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-client.png",fullPage:true});
+  }
   assert.equal(await page.getByLabel("Username",{exact:true}).count(),0);
   await page.getByRole("button",{name:"Save connection",exact:true}).click();
   const clientCard=page.locator("article",{has:page.getByRole("heading",{name:clientName,exact:true})});
@@ -78,12 +93,13 @@ try{
     assert.equal(await page.getByLabel("API key",{exact:true}).inputValue(),"");
     await page.getByLabel("Allow new downloads").check();
     if(mapped){
-      await mkdir(downloads,{recursive:true});
-      await copyFile(process.env.CASK_DOWNLOAD_DIR+"/fixture.mkv",downloads+"/fixture.mkv",constants.COPYFILE_EXCL);
-      await page.getByText("Import paths",{exact:true}).click();
+      await page.getByText("Download folders",{exact:true}).click();
       await page.getByLabel("Client folder",{exact:true}).fill("/torrents/complete");
       await page.getByLabel("Cask subfolder",{exact:true}).fill("clients/qbit");
       await page.getByText("clients/qbit/Film.mkv",{exact:true}).waitFor();
+      await page.getByRole("button",{name:"Use movies and tv subfolders"}).click();
+      await page.getByText("clients/qbit/movies/Film.mkv",{exact:true}).waitFor();
+      assert.equal(await page.getByLabel("Client folder",{exact:true}).inputValue(),"/torrents/complete");
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"mapping fits mobile");
     }
     if(process.env.CASK_BROWSER_SCREENSHOT)await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-client.png",fullPage:true});
@@ -91,6 +107,14 @@ try{
     await clientCard.getByText("New downloads allowed",{exact:true}).waitFor();
     if(mapped)await clientCard.getByText("Custom import paths").waitFor();
     console.log("PASS: qBittorrent starts read-only and requires an explicit grant");
+  }
+  if(!useQbit||mapped){
+    await clientCard.getByText("Movies → movies · TV → tv").waitFor();
+    await clientCard.getByRole("button",{name:"Edit",exact:true}).click();
+    await page.getByText(/Download folders · Custom/).click();
+    assert.equal(await page.getByLabel("TV subfolder",{exact:true}).inputValue(),"tv");
+    await page.getByRole("button",{name:"Cancel",exact:true}).click();
+    console.log("PASS: movie and TV folders persisted for "+clientKind);
   }
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"download client form fits mobile viewport");
   await page.getByRole("button",{name:"Add search source",exact:true}).click();
@@ -151,7 +175,7 @@ try{
     await page.getByRole("dialog").getByRole("button",{name:"Queue import"}).click();
     await request.getByText("Imported",{exact:true}).waitFor();
     const relative=(shared?"/movies/":"/Movies/")+"Fixture Second Movie (2026) {tmdb-1001}/Fixture Second Movie (2026) {tmdb-1001}.mkv";
-    await checkImport(downloads+"/fixture.mkv",relative);
+    await checkImport(movieDir+"/fixture.mkv",relative);
   }else assert.equal(await request.getByRole("button",{name:"Import movie"}).count(),0);
   await page.getByRole("button",{name:"Settings",exact:true}).click();
   await page.getByRole("button",{name:/^Automation Fulfillment/}).click();
@@ -238,7 +262,7 @@ try{
   await monitors.getByLabel("Video codec").selectOption("");
   console.log("PASS: movie and TV preview decisions, rejection reasons and stale-result clearing");
   if(process.env.CASK_SMOKE_IMPORT==="true"){
-    await copyFile(downloads+"/fixture.mkv",downloads+"/fixture.S01E01.mkv",constants.COPYFILE_EXCL);
+    await copyFile(movieDir+"/fixture.mkv",seriesDir+"/fixture.S01E01.mkv",constants.COPYFILE_EXCL);
     await monitors.getByLabel(operation+" completed videos into the library").check();
   }
   assert.ok(await monitors.evaluate(el=>el.scrollWidth<=el.clientWidth),"episode form fits mobile");
@@ -284,7 +308,7 @@ try{
   await page.locator("article").filter({hasText:"Pilot"}).getByText(process.env.CASK_SMOKE_IMPORT==="true"?"Imported":"Submitted",{exact:true}).waitFor({timeout:45000});
   if(process.env.CASK_SMOKE_IMPORT==="true"){
     const relative=(shared?"/tv/":"/TV/")+"Fixture Discovery Series (2024) {tmdb-2000}/Season 01/Fixture Discovery Series (2024) {tmdb-2000} - S01E01.mkv";
-    await checkImport(downloads+"/fixture.S01E01.mkv",relative);
+    await checkImport(seriesDir+"/fixture.S01E01.mkv",relative);
   }
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"wanted fits mobile");
   const filter=page.getByRole("searchbox",{name:"Filter monitored titles"});

@@ -32,7 +32,7 @@ function SourceStatus({sources}: {sources:S["AcquisitionSourceStatus"][]}) {
 }
 function Editor({existing,adapters,onSaved,onCancel,categories}: {categories:S["AcquisitionCategory"][];existing?:Connection;adapters:Adapter[];onSaved:(connection:Connection)=>void;onCancel:()=>void}) {
   const initialAdapter=adapters.find(a=>a.id===existing?.kind)??adapters[0];
-  const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username,allow_submissions:existing.allow_submissions,remote_download_root:existing.remote_download_root,download_subfolder:existing.download_subfolder,flaresolverr_url:existing.flaresolverr_url,movie_category:existing.movie_category,series_category:existing.series_category}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true});
+  const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username,allow_submissions:existing.allow_submissions,remote_download_root:existing.remote_download_root,download_subfolder:existing.download_subfolder,movie_folder:existing.movie_folder,series_folder:existing.series_folder,flaresolverr_url:existing.flaresolverr_url,movie_category:existing.movie_category,series_category:existing.series_category}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true});
   const adapter=adapters.find(a=>a.id===body.kind)??initialAdapter;
   const [mode,setMode]=useState(()=>authenticationMode(initialAdapter,existing));
   const [busy,setBusy]=useState(false);
@@ -50,7 +50,7 @@ function Editor({existing,adapters,onSaved,onCancel,categories}: {categories:S["
     if(!next)return;
     const nextMode=authenticationMode(next);
     setMode(nextMode);
-    setBody({...body,kind,remote_download_root:undefined,download_subfolder:undefined,allow_submissions:undefined,flaresolverr_url:undefined,movie_category:undefined,series_category:undefined,secret:"",username:"",clear_secret:nextMode==="none"&&!!existing});
+    setBody({...body,kind,movie_folder:undefined,series_folder:undefined,remote_download_root:undefined,download_subfolder:undefined,allow_submissions:undefined,flaresolverr_url:undefined,movie_category:undefined,series_category:undefined,secret:"",username:"",clear_secret:nextMode==="none"&&!!existing});
   }
   async function save() {
     setBusy(true);setError("");
@@ -69,7 +69,7 @@ function Editor({existing,adapters,onSaved,onCancel,categories}: {categories:S["
       {mode==="username_password"&&<label className="span-two">Username<input value={body.username??""} required maxLength={256} autoComplete="off" onChange={e=>setBody({...body,allow_submissions:undefined,username:e.target.value})}/></label>}
       {mode!=="none"&&<label className="span-two">{mode==="api_key"?"API key":"Password"}<input type="password" autoComplete="new-password" value={body.secret??""} required={!retain} maxLength={4096} placeholder={retain?"Stored · leave blank to retain":""} onChange={e=>setBody({...body,secret:e.target.value})}/></label>}
       {mode==="none"&&existing?.has_secret&&<p className="notice span-two">Saving will remove the stored credential.</p>}
-      {adapter.capabilities.includes("download_mapping")&&<ClientPaths config={body} update={setBody}/>}
+      {adapter.capabilities.includes("download_mapping")&&<ClientPaths canRoute={adapter.capabilities.includes("download_folders")} config={body} update={setBody}/>}
       <SourceOptions adapter={adapter} config={body} update={setBody}
         categories={existing?.url===body.url&&!credentialsChanged?categories:[]}/>
       <label className="check-label span-two"><input type="checkbox" checked={body.is_enabled} onChange={e=>setBody({...body,is_enabled:e.target.checked,allow_submissions:e.target.checked?body.allow_submissions:undefined})}/> {optIn?"Monitor the transfer queue":adapter.capabilities.includes("submit_magnet")?"Enable queue monitoring and download submissions":"Include in searches or transfer observation"}</label>
@@ -93,6 +93,7 @@ function ConnectionCard({connection,adapter,onEdit,onRemove}: {connection:Connec
   return <article className="surface acquisition-card"><div className="heading-row"><h3>{connection.name}</h3><span className={`pill ${connection.is_enabled?"good":""}`}>{connection.is_enabled?"Enabled":"Disabled"}</span></div><p className="muted">{adapter?.name??connection.kind} · {connection.has_secret?"Credential stored":"No credential"}</p><p className="connection-url">{connection.url}</p>
     {adapter?.capabilities.includes("submission_opt_in")&&connection.is_enabled&&<p className="muted">{connection.allow_submissions?"New downloads allowed":"Read-only queue"}</p>}
     {connection.remote_download_root&&<p className="muted">Custom import paths</p>}
+    {(connection.movie_folder||connection.series_folder)&&<p className="muted">{[connection.movie_folder&&`Movies → ${connection.movie_folder}`,connection.series_folder&&`TV → ${connection.series_folder}`].filter(Boolean).join(" · ")}</p>}
     {(connection.flaresolverr_url||connection.movie_category||connection.series_category)?<p className="muted">{[connection.flaresolverr_url?"Via FlareSolverr":"Direct",connection.movie_category&&`Movies #${connection.movie_category}`,connection.series_category&&`TV #${connection.series_category}`].filter(Boolean).join(" · ")}</p>:null}
     {probe&&<><p className={`notice ${probe.reachable?"success":"error"}`} role="status">{probe.message}</p>{probe.capabilities&&<details><summary>Capabilities and categories</summary><p>{[probe.capabilities.search?"Search":"",probe.capabilities.movie_search?"Movies":"",probe.capabilities.tv_search?"TV":""].filter(Boolean).join(" · ") || "No advertised search types"}</p><ul>{probe.capabilities.categories?.map(v=><li key={v.id}>{v.id} · {v.name}</li>)}</ul></details>}{probe.observed_transfers!==undefined&&<p>{probe.observed_transfers} observed {probe.observed_transfers===1?"transfer":"transfers"}</p>}</>}
     {error&&<p role="alert" className="notice error">{error}</p>}

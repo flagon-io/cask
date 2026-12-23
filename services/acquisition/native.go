@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"path"
 	"regexp"
 	"slices"
 	"sort"
@@ -228,7 +229,20 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 	}
 	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
 	defer cancel()
-	result := target.SubmitMagnet(ctx, c.driverConnection(), hash)
+	folder := c.MovieFolder
+	if in.Search.Episode > 0 {
+		folder = c.SeriesFolder
+	}
+	var result contract.MovieResult
+	if folder == "" {
+		result = target.SubmitMagnet(ctx, c.driverConnection(), hash)
+	} else {
+		routed, ok := target.(adapter.FolderClient)
+		if !ok || !c.DownloadFolders.ValidFor(c.RemoteDownloadRoot) {
+			return blocked
+		}
+		result = routed.SubmitMagnetTo(ctx, c.driverConnection(), hash, path.Join(c.RemoteDownloadRoot, folder))
+	}
 	if result.Status == "submitted" {
 		result.ClientBinding = c.binding()
 	}
