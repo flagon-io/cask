@@ -504,6 +504,9 @@ func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfi
 		putJob(&next, r.ID, j)
 		return true, s.commit(next)
 	}
+	if s.sharedOffline(j) {
+		return deferJob("monitoring", "Shared storage is unavailable. Checking again in five minutes.", 5*time.Minute)
+	}
 	if j.Searches == 0 {
 		if m.Kind == "series" {
 			season, err := s.season(ctx, m.TMDBID, m.SeasonNumber)

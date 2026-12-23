@@ -410,6 +410,9 @@ func (s *Service) Handler(token string) http.Handler {
 	}
 	s.registerMonitors(register)
 	s.registerProfiles(register)
+	register("POST /v1/storage/check", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		response(w, s.checkStorage(), nil)
+	})
 	register("GET /v1/movie-automation", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		response(w, s.movieSettings(r.Context()), nil)
 	})

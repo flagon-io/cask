@@ -95,6 +95,8 @@ In **Discover**, choose **Monitor movie** or **Monitor series → Select episode
 - Leave **Target score** empty to stop at the preferred resolution. To improve releases at the same resolution, assign format weights and set a positive target. A WEB weight of 40, Atmos weight of 10 and a target of 50 allow 1080p WEB to upgrade to 1080p WEB Atmos. Resolution order comes first. Equal scores at the same resolution never cause another transfer.
 - After the first import, **Wanted** shows the installed quality and score. Cask checks roughly every 30 minutes until it reaches the target or you pause it. Upgrade rules are fixed per monitor. Removing one stops tracking and keeps its files.
 
+**Check your mounts.** In **Settings → Automation**, select **Check storage**. Cask uses temporary files to verify library writes and atomic swaps. Shared mode also tries a hardlink from downloads. Copy mode leaves downloads read-only. This checks the configured folders, not the identity of the underlying disk. If a shared folder disappears, monitored imports wait five minutes before checking again.
+
 **Storage and recovery.** The Linux container requires atomic file exchange on the library filesystem. The incoming file must use the same extension. Each successful change leaves a hidden `.cask-<id>.previous` beside the new file. These backups have no automatic expiry and can consume disk space. To restore, stop monitoring, move the current video aside, then rename the chosen backup to the original video filename. Never edit hardlinked video contents in place. A changed or missing original, a manager conflict or an unsupported swap stops automatic replacement. Check **Wanted** before retrying.
 
 

@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Rows } from "./skeletons";
 
 import { useEffect, useState } from "react";
+import { StorageCheck } from "./storage-check";
 import { MovieRuleEditor } from "./movie-rule";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
@@ -109,6 +110,7 @@ export default function Automation({ onConnections, onRequests, onSources }: { o
     </div>
     {error && <div className="surface access" role="alert"><p>{error}</p><Button onClick={reload}>Try again</Button></div>}
     {!routes && !error && <Rows label="Loading settings"/>}
+    {settings && <StorageCheck shared={!!settings.hardlink_imports}/>}
     {settings && <MovieRuleEditor settings={settings} delegated={!!routes?.some(r=>r.kind==="movie"&&r.is_enabled)} configure={onSources} reload={reload} onChange={setSettings}/>}
     {managers && managers.length>0 && <>
       <div className="heading-row"><div><h2>Manager delegation</h2>
