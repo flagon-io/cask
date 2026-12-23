@@ -36,6 +36,14 @@ Cask opens to Discover after sign-in. Browse movies and series, explore regional
 2. Open that exact URL on the phone and sign in. Tap your avatar → **Install Cask**. In iPhone Safari, use **Share → Add to Home Screen**, enable **Open as Web App** if offered, then tap **Add**. On Android, use **Install app** or **Add to Home screen** in the browser menu.
 3. Launch Cask from the home screen. It still needs a connection to your server. Cask does not cache authenticated pages or video for offline use.
 
+### Recover a failed download
+
+For an individual movie or episode with library imports enabled, optionally select **Try up to two other releases**. A confirmed client failure skips the release for that monitor and starts a new ranked search after a short delay. Two exclusions exhaust the automatic budget. This leaves the original transfer in your client. Search, submission and import still check the library and your saved settings.
+
+In **Wanted**, **Retry** checks the original transfer. **Skip release** asks for confirmation before excluding it and looking for an alternative. Exclusions survive restarts, apply to this monitor only, and stop at 20. Remove the monitor to discard its exclusions. Transfers created before this feature may lack a release identity and only support retry.
+
+After two hours of unchanged active download progress, a monitor appears under **Needs attention**. Pauses, missing progress and outages reset the timer. Stalls, ambiguous submissions and import errors never trigger automatic replacement. Check available space and client errors before skipping. Shared season packs do not automatically switch releases.
+
 ### Watch from the library
 
 Open a local movie or series in **Library** and choose **Watch in Cask**. Choose a version or episode, seek, or resume on another device signed in as the same user. At the end of an episode you can cancel the countdown or skip ahead. The player offers direct play of compatible local files only. Codec support depends on the browser and device. Cask does not transcode during playback or proxy video from a media server. Links to Plex, Jellyfin and Emby appear only when a connected server has a matching playable item.

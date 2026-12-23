@@ -1,0 +1,146 @@
+package discovery
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/flagon-io/cask/pkg/ident"
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	catalog "github.com/flagon-io/cask/services/catalog/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+func TestAlternateReleaseBudgetAcrossRestarts(t *testing.T) {
+	rule := testMovieRule()
+	rule.CopyToLibrary = true
+	client, _ := ident.NewV7()
+	key := func(c string) string { return strings.Repeat(c, 64) }
+	candidates := []acquisition.MovieCandidate{}
+	for _, c := range []string{"1", "2", "3"} {
+		candidates = append(candidates, acquisition.MovieCandidate{ReleaseKey: key(c), ID: key(c), Quality: "1080p"})
+	}
+	// A different listing for the first failed torrent stays excluded.
+	candidates[0].ID = key("9")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		send := json.NewEncoder(w).Encode
+		switch r.URL.Path {
+		case "/v1/movie/preview":
+			send(acquisition.MovieOptions{Sources: 1, Clients: []acquisition.MovieClient{{ID: client, Revision: 1}}, Items: candidates})
+		case "/v1/availability":
+			var q catalog.AvailabilityQuery
+			if json.NewDecoder(r.Body).Decode(&q) != nil || len(q.Items) != 1 || r.URL.Query().Get("fresh") != "true" {
+				t.Error("missing fresh availability check")
+				return
+			}
+			send(catalog.AvailabilityResult{Items: []catalog.AvailabilityMatch{{MediaIdentity: q.Items[0], State: "no_match"}}})
+		case "/v1/movie/submit":
+			send(acquisition.MovieResult{Status: "submitted", ClientBinding: rule.ClientBinding, Hash: "confirmed"})
+		case "/v1/movie/completion":
+			send(acquisition.TransferFile{Status: "failed"})
+		default:
+			t.Error(r.URL.Path)
+			w.WriteHeader(400)
+		}
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	open := func() *Service {
+		s, err := Open(filepath.Join(dir, "state.json"), srv.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil || s.ConfigureImports("/downloads", dir, filepath.Join(dir, "media")) != nil {
+			t.Fatal("configuration")
+		}
+		return s
+	}
+	s := open()
+	_, err := appendMonitors(&s.state, []monitorRecord{{Media: contract.Media{Kind: "movie", Title: "Test", Year: "2004", TMDBID: 123, ReleaseDate: "2004-04-10"}}}, *rule)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := s.state.Monitors[0].ID
+	j := s.state.Jobs[id]
+	j.Searches = 1
+	j.AutoReplace = true
+	s.state.Jobs[id] = j
+	ctx := t.Context()
+	for i, hit := range candidates {
+		now := time.Now().Add(time.Hour)
+		if err := s.searchOne(ctx, now); err != nil {
+			t.Fatal(err)
+		}
+		r, job, ok, err := s.claimFulfillment(now)
+		if err != nil || !ok || job.ReleaseKey != hit.ReleaseKey {
+			t.Fatalf("wrong candidate %d %+v %v", i, job, err)
+		}
+		if err := s.dispatchMovie(ctx, r, job); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := s.importOne(ctx); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		s = open()
+		j = s.state.Jobs[id]
+		if i < 2 && (len(j.Excluded) != i+1 || j.Display.Status != "monitoring" || j.Selection != nil || j.Hash != "" || j.NextAttempt.Before(time.Now())) {
+			t.Fatal("did not atomically schedule replacement", j)
+		}
+	}
+	if j.Display.Status != "import_failed" || len(j.Excluded) != 2 || !j.canReplace() {
+		t.Fatal("automatic budget ignored")
+	}
+	action := contract.MonitorWrite{Revision: j.Display.Revision, MonitorAction: contract.MonitorAction{Action: "replace"}}
+	if _, err := s.changeMonitor(id, action); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.changeMonitor(id, action); err == nil {
+		t.Fatal("replayed stale command")
+	}
+	s = open()
+	if err := s.searchOne(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.state.Jobs[id]; got.Selection != nil || len(got.Excluded) != 3 || got.Display.Status != "monitoring" {
+		t.Fatal("all hits excluded", got)
+	}
+	if _, _, ok, _ := s.claimFulfillment(time.Now().Add(time.Hour)); ok {
+		t.Fatal("requeued an excluded release")
+	}
+}
+
+func TestStallNeedsContinuousActiveSamples(t *testing.T) {
+	j := fulfillmentJob{Independent: true, Display: contract.Fulfillment{Status: "waiting"}}
+	start := time.Now()
+	fraction := 0.42
+	sample := acquisition.TransferFile{Status: "waiting", ActiveProgress: &fraction}
+	for i := range 121 {
+		j.observeTransfer(sample, start.Add(time.Duration(i)*time.Minute))
+		if j.stalled() != (i == 120) {
+			t.Fatal("threshold", i)
+		}
+	}
+	old := j
+	fraction = 0.43
+	j.observeTransfer(sample, start.Add(121*time.Minute))
+	if j.stalled() || !old.stalled() {
+		t.Fatal("did not clear on progress or mutated previous snapshot")
+	}
+	for _, v := range []acquisition.TransferFile{{Status: "unavailable"}, {Status: "waiting"}, {Status: "failed"}, {Status: "ready"}} {
+		j = old
+		j.observeTransfer(v, start.Add(121*time.Minute))
+		if j.Watch != nil || j.stalled() {
+			t.Fatal("counted an inactive sample")
+		}
+	}
+	j = old
+	fraction = 0.42
+	j.observeTransfer(sample, start.Add(8*time.Hour))
+	if j.stalled() {
+		t.Fatal("counted server downtime")
+	}
+}

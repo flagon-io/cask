@@ -1458,6 +1458,10 @@ export interface components {
             year?: string;
         };
         Monitor: {
+            auto_replace?: boolean;
+            /** Format: int64 */
+            blocked_releases?: number;
+            can_replace?: boolean;
             episode_name?: string;
             fulfillment: components["schemas"]["Fulfillment"];
             /** Format: uuid */
@@ -1470,6 +1474,7 @@ export interface components {
             /** @description Current search settings for this individual monitor */
             rule?: components["schemas"]["MovieRule"];
             season_pack?: boolean;
+            stalled?: boolean;
             upgrade?: boolean;
             /** Format: int64 */
             upgrade_score?: number;
@@ -1482,7 +1487,7 @@ export interface components {
              */
             readonly $schema?: string;
             /** @enum {string} */
-            action: "pause" | "resume" | "retry" | "remove" | "unfollow";
+            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "replace";
         };
         MonitorInput: {
             /**
@@ -1491,6 +1496,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/MonitorInput.json
              */
             readonly $schema?: string;
+            /** @description Try up to two alternate releases on confirmed client failures for individual monitors with imports enabled. */
+            auto_replace?: boolean;
             episodes?: number[] | null;
             /** @description Follow new episodes in this season. Requires selecting all announced episodes. */
             follow_season?: boolean;
@@ -1591,6 +1598,8 @@ export interface components {
             protocol?: string;
             /** @enum {string} */
             quality?: "720p" | "1080p" | "2160p";
+            /** @description Opaque content identity scoped to an automated monitor */
+            release_key?: string;
             /**
              * Format: int64
              * @description Sum of the matched format weights

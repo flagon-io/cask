@@ -1848,6 +1848,16 @@
       "Monitor": {
         "additionalProperties": false,
         "properties": {
+          "auto_replace": {
+            "type": "boolean"
+          },
+          "blocked_releases": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "can_replace": {
+            "type": "boolean"
+          },
           "episode_name": {
             "type": "string"
           },
@@ -1876,6 +1886,9 @@
             "description": "Current search settings for this individual monitor"
           },
           "season_pack": {
+            "type": "boolean"
+          },
+          "stalled": {
             "type": "boolean"
           },
           "upgrade": {
@@ -1912,7 +1925,8 @@
               "resume",
               "retry",
               "remove",
-              "unfollow"
+              "unfollow",
+              "replace"
             ],
             "type": "string"
           }
@@ -1933,6 +1947,10 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "auto_replace": {
+            "description": "Try up to two alternate releases on confirmed client failures for individual monitors with imports enabled.",
+            "type": "boolean"
           },
           "episodes": {
             "items": {
@@ -2200,6 +2218,10 @@
               "1080p",
               "2160p"
             ],
+            "type": "string"
+          },
+          "release_key": {
+            "description": "Opaque content identity scoped to an automated monitor",
             "type": "string"
           },
           "score": {

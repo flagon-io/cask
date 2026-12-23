@@ -92,9 +92,10 @@ func sabURL(c Connection, mode string, params url.Values) string {
 }
 
 type sabSlot struct {
-	ID      string `json:"nzo_id"`
-	Status  string `json:"status"`
-	Storage string `json:"storage"`
+	Percentage json.RawMessage `json:"percentage"`
+	ID         string          `json:"nzo_id"`
+	Status     string          `json:"status"`
+	Storage    string          `json:"storage"`
 }
 
 func (s *sabAdapter) slots(ctx context.Context, c Connection, mode, key, value string) ([]sabSlot, error) {
@@ -176,6 +177,10 @@ func (s *sabAdapter) CompletedFile(ctx context.Context, c Connection, id string)
 		}
 		entry := slots[0]
 		switch sabState(entry.Status) {
+		case "downloading":
+			if p := scalarFloat(entry.Percentage); p != nil && mode == "queue" {
+				return waitingTransfer(*p / 100)
+			}
 		case "failed":
 			return contract.TransferFile{Status: "failed"}
 		case "completed":

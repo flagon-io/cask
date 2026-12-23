@@ -88,7 +88,11 @@ func (s *Service) monitors(offset, limit int, filter monitorFilter) contract.Mon
 	}
 	for _, m := range s.state.Monitors {
 		j := s.state.Jobs[m.ID]
-		if filter.kind != "" && m.Media.Kind != filter.kind || filter.status != "" && monitorStatus(m.Media.ReleaseDate, j.Display.Status, today) != filter.status {
+		status := monitorStatus(m.Media.ReleaseDate, j.Display.Status, today)
+		if j.stalled() {
+			status = "attention"
+		}
+		if filter.kind != "" && m.Media.Kind != filter.kind || filter.status != "" && status != filter.status {
 			continue
 		}
 		if !search.matches(m, qualityOrder(j.Rule)) {
@@ -99,7 +103,7 @@ func (s *Service) monitors(offset, limit int, filter monitorFilter) contract.Mon
 			continue
 		}
 		state := s.withFulfillmentLocked(contract.Request{ID: m.ID})
-		row := contract.Monitor{Upgrade: j.Upgrade, UpgradeScore: j.UpgradeScore, SeasonPack: j.PackGroup != "", ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Rule: j.Rule, Fulfillment: *state.Fulfillment}
+		row := contract.Monitor{AutoReplace: j.AutoReplace, Stalled: j.stalled(), CanReplace: j.canReplace(), BlockedReleases: len(j.Excluded), Upgrade: j.Upgrade, UpgradeScore: j.UpgradeScore, SeasonPack: j.PackGroup != "", ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Rule: j.Rule, Fulfillment: *state.Fulfillment}
 		if j.Installed != nil {
 			row.InstalledQuality = j.Installed.Quality
 			row.InstalledScore = j.Installed.Score
@@ -154,6 +158,10 @@ func (s *Service) editMonitor(ctx context.Context, id string, in contract.Monito
 	if sameRule(j.Rule, &in.Rule) {
 		return none, nil
 	}
+	if !in.Rule.CopyToLibrary {
+		j.AutoReplace = false
+	}
+	j.ReleaseKey = ""
 	j.Rule = &in.Rule
 	j.Selection = nil
 	j.Searches = 0
@@ -173,6 +181,9 @@ func (s *Service) editMonitor(ctx context.Context, id string, in contract.Monito
 }
 
 func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
+	if in.AutoReplace && (in.FollowSeries || in.FollowSeason || in.SeasonPack || !in.Rule.CopyToLibrary) {
+		return nil, failure(400, "Automatic replacement requires an individual monitor with imports enabled")
+	}
 	if in.FollowSeries && (in.Kind != "series" || in.FollowSeason || in.SeasonPack || in.Season != 0 || len(in.Episodes) != 0 || in.Upgrade) {
 		return nil, failure(400, "Select an entire series without individual episode options")
 	}
@@ -307,10 +318,11 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 	if err != nil || result.Count == 0 && len(next.Following) == len(s.state.Following) {
 		return result, err
 	}
-	if in.Upgrade {
+	if in.Upgrade || in.AutoReplace {
 		for id, j := range next.Jobs {
 			if _, old := s.state.Jobs[id]; !old {
-				j.Upgrade = true
+				j.Upgrade = in.Upgrade
+				j.AutoReplace = in.AutoReplace
 				j.UpgradeScore = in.UpgradeScore
 				next.Jobs[id] = j
 			}
@@ -392,6 +404,8 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 	status := j.Display.Status
 	next := s.state
 	switch {
+	case in.Action == "replace" && j.canReplace():
+		j.replace(false)
 	case in.Action == "remove" && slices.Contains([]string{"blocked", "cancelled", "available", "imported", "submitted", "import_failed", "needs_review"}, status):
 		next.Monitors = slices.Delete(slices.Clone(next.Monitors), i, i+1)
 		next.Jobs = maps.Clone(next.Jobs)
@@ -409,6 +423,7 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 		schedule(&j, m.Media, time.Now())
 	case in.Action == "retry" && status == "import_failed":
 		j.PollErrors = 0
+		j.Watch = nil
 		j.NextAttempt = time.Time{}
 		updateJob(&j, "waiting", "Checking the original transfer")
 	default:
