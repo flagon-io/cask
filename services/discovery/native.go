@@ -10,7 +10,6 @@ import (
 
 	"github.com/flagon-io/cask/pkg/ident"
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
-	catalog "github.com/flagon-io/cask/services/catalog/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
@@ -111,27 +110,22 @@ func (s *Service) queueMovie(id string, selection acquisition.MovieSelection, re
 func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfillmentJob) error {
 	out := acquisition.MovieResult{Status: "blocked", Message: "Could not verify connected libraries. Check connections and try again."}
 	if s.catalog != nil && s.acquisition != nil {
-		target := *s.catalog.target
-		target.RawQuery = "fresh=true"
-		identity := mediaIdentity(r.Media)
-		q := catalog.AvailabilityQuery{Items: []catalog.MediaIdentity{identity}}
-		var matches catalog.AvailabilityResult
 		call := s.catalog.callDelegation
 		client := s.catalog.delegationClient
-		if call(ctx, client, &target, "POST", q, &matches) == nil && len(matches.Items) == 1 && matches.Items[0].MediaIdentity == identity {
-			switch matches.Items[0].State {
-			case "managed", "on_server":
-				out.Message = "A connected library or manager already has this title."
-			case "no_match":
-				in := acquisition.MovieDispatch{Search: movieSearch(r, j.Selection.Quality), Selection: *j.Selection}
-				in.Search.Rule = j.Rule
-				in.Search.SeasonPack = j.PackGroup != ""
-				var result acquisition.MovieResult
-				if call(ctx, client, s.acquisition.JoinPath("submit"), "POST", in, &result) != nil || (result.Status != "blocked" && result.Status != "submitted" && result.Status != "needs_review") {
-					result = acquisition.MovieResult{Status: "needs_review", Message: "Submission could not be confirmed. Check the download client."}
-				}
-				out = result
+		switch s.monitorAvailability(ctx, r.Media, j) {
+		case "changed":
+			out.Message = "Original import changed. Review the library before retrying."
+		case "managed", "on_server":
+			out.Message = "A connected library or manager already has this title."
+		case "no_match":
+			in := acquisition.MovieDispatch{Search: movieSearch(r, j.Selection.Quality), Selection: *j.Selection}
+			in.Search.Rule = j.Rule
+			in.Search.SeasonPack = j.PackGroup != ""
+			var result acquisition.MovieResult
+			if call(ctx, client, s.acquisition.JoinPath("submit"), "POST", in, &result) != nil || (result.Status != "blocked" && result.Status != "submitted" && result.Status != "needs_review") {
+				result = acquisition.MovieResult{Status: "needs_review", Message: "Submission could not be confirmed. Check the download client."}
 			}
+			out = result
 		}
 	}
 	s.mu.Lock()

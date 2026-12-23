@@ -12,6 +12,8 @@ type Season struct {
 	Episodes []Episode `json:"episodes" nullable:"false"`
 }
 type MonitorInput struct {
+	Upgrade      bool                  `json:"upgrade,omitempty" doc:"Watch this monitor’s own imports for a better resolution or score."`
+	UpgradeScore int                   `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"Stop at the preferred resolution and this minimum score. Zero targets resolution alone."`
 	SeasonPack   bool                  `json:"season_pack,omitempty" doc:"Search for one complete aired season and track imports by episode."`
 	FollowSeason bool                  `json:"follow_season,omitempty" doc:"Follow new episodes in this season. Requires selecting all announced episodes."`
 	Kind         string                `json:"kind" enum:"movie,series"`
@@ -29,13 +31,17 @@ type MonitorRuleWrite struct {
 }
 
 type Monitor struct {
-	SeasonPack  bool                   `json:"season_pack,omitempty"`
-	Rule        *acquisition.MovieRule `json:"rule,omitempty" doc:"Current search settings for this individual monitor"`
-	ID          string                 `json:"id" format:"uuid"`
-	Media       Media                  `json:"media"`
-	EpisodeName string                 `json:"episode_name,omitempty"`
-	Quality     string                 `json:"quality"`
-	Fulfillment Fulfillment            `json:"fulfillment"`
+	Upgrade          bool                   `json:"upgrade,omitempty"`
+	UpgradeScore     int                    `json:"upgrade_score,omitempty"`
+	InstalledQuality string                 `json:"installed_quality,omitempty"`
+	InstalledScore   int                    `json:"installed_score,omitempty"`
+	SeasonPack       bool                   `json:"season_pack,omitempty"`
+	Rule             *acquisition.MovieRule `json:"rule,omitempty" doc:"Current search settings for this individual monitor"`
+	ID               string                 `json:"id" format:"uuid"`
+	Media            Media                  `json:"media"`
+	EpisodeName      string                 `json:"episode_name,omitempty"`
+	Quality          string                 `json:"quality"`
+	Fulfillment      Fulfillment            `json:"fulfillment"`
 }
 type SeasonFollow struct {
 	ID        string `json:"id" format:"uuid"`

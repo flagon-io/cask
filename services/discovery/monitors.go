@@ -99,7 +99,12 @@ func (s *Service) monitors(offset, limit int, filter monitorFilter) contract.Mon
 			continue
 		}
 		state := s.withFulfillmentLocked(contract.Request{ID: m.ID})
-		out.Items = append(out.Items, contract.Monitor{SeasonPack: j.PackGroup != "", ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Rule: j.Rule, Fulfillment: *state.Fulfillment})
+		row := contract.Monitor{Upgrade: j.Upgrade, UpgradeScore: j.UpgradeScore, SeasonPack: j.PackGroup != "", ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Rule: j.Rule, Fulfillment: *state.Fulfillment}
+		if j.Installed != nil {
+			row.InstalledQuality = j.Installed.Quality
+			row.InstalledScore = j.Installed.Score
+		}
+		out.Items = append(out.Items, row)
 	}
 	return out
 }
@@ -140,6 +145,9 @@ func (s *Service) editMonitor(ctx context.Context, id string, in contract.Monito
 	if !slices.Contains([]string{"monitoring", "cancelled", "blocked"}, j.Display.Status) {
 		return none, failure(409, "Pause queued searches before editing. Transfers cannot be changed.")
 	}
+	if j.Upgrade {
+		return none, failure(409, "Upgrade rules stay fixed for the lifetime of this monitor")
+	}
 	if j.PackGroup != "" {
 		return none, failure(409, "Remove and recreate the pack monitors to change their rule")
 	}
@@ -165,6 +173,9 @@ func (s *Service) editMonitor(ctx context.Context, id string, in contract.Monito
 }
 
 func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
+	if in.Upgrade && (in.SeasonPack || in.FollowSeason || !validUpgrade(&in.Rule, in.UpgradeScore)) || !in.Upgrade && in.UpgradeScore != 0 {
+		return nil, failure(400, "Enable imports and choose a fallback or an attainable score target for individual upgrades")
+	}
 	if in.SeasonPack && (in.Kind != "series" || in.FollowSeason || len(in.Episodes) < 2) {
 		return nil, failure(400, "Choose a whole season without following new episodes")
 	}
@@ -281,6 +292,15 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 	if err != nil || result.Count == 0 && len(next.Following) == len(s.state.Following) {
 		return result, err
 	}
+	if in.Upgrade {
+		for id, j := range next.Jobs {
+			if _, old := s.state.Jobs[id]; !old {
+				j.Upgrade = true
+				j.UpgradeScore = in.UpgradeScore
+				next.Jobs[id] = j
+			}
+		}
+	}
 	if in.SeasonPack {
 		group, err := ident.NewV7()
 		if err != nil {
@@ -386,19 +406,36 @@ func mediaIdentity(m contract.Media) catalog.MediaIdentity {
 	return catalog.MediaIdentity{Kind: m.Kind, TMDBID: m.TMDBID, TVDBID: m.TVDBID, Season: m.SeasonNumber, Episode: m.EpisodeNumber}
 }
 
-func (s *Service) monitorAvailability(ctx context.Context, m contract.Media) string {
+func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j fulfillmentJob) string {
 	if s.catalog == nil {
 		return "unknown"
 	}
 	target := *s.catalog.target
 	target.RawQuery = "fresh=true"
+	if j.Installed != nil {
+		if !j.Upgrade || !j.Installed.File.Matches(s.roots.library) {
+			return "changed"
+		}
+		target.RawQuery += "&upgrade=true"
+	}
 	identity := mediaIdentity(m)
 	q := catalog.AvailabilityQuery{Items: []catalog.MediaIdentity{identity}}
 	var matches catalog.AvailabilityResult
 	if s.catalog.callDelegation(ctx, s.catalog.delegationClient, &target, "POST", q, &matches) != nil || len(matches.Items) != 1 || matches.Items[0].MediaIdentity != identity {
 		return "unknown"
 	}
-	return matches.Items[0].State
+	state := matches.Items[0].State
+	if j.Installed != nil {
+		switch state {
+		case "upgrade_clear":
+			return "no_match"
+		case "managed":
+			return "managed"
+		default:
+			return "unknown"
+		}
+	}
+	return state
 }
 
 func validMonitor(m monitorRecord) bool {
@@ -470,7 +507,9 @@ func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfi
 			return deferJob("monitoring", "Updated premiere information", time.Second)
 		}
 	}
-	switch s.monitorAvailability(ctx, m) {
+	switch s.monitorAvailability(ctx, m, j) {
+	case "changed":
+		return deferJob("blocked", "Original import changed or moved. Review the library before retrying.", 0)
 	case "no_match":
 		return false, nil
 	case "on_server":

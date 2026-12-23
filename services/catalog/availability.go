@@ -137,7 +137,11 @@ func (s *Service) registerAvailability(mux *http.ServeMux, token string) {
 				http.Error(w, "inventory changed or timed out", 503)
 				return
 			}
-			v = matchAvailability(data, q, true)
+			if r.URL.Query().Get("upgrade") == "true" {
+				v = upgradeAvailability(data, q)
+			} else {
+				v = matchAvailability(data, q, true)
+			}
 		} else {
 			v, err = s.Availability(r.Context(), q)
 		}
@@ -178,4 +182,26 @@ func episodeState(data snapshot, q contract.MediaIdentity, sources map[string]co
 		}
 	}
 	return state
+}
+
+// Upgrade searches expect the monitor's own file to be visible, which normally
+// outranks a manager match. Check managers separately against the same scan.
+func upgradeAvailability(data snapshot, q contract.AvailabilityQuery) contract.AvailabilityResult {
+	managers := snapshot{sources: data.sources}
+	managed := map[string]bool{}
+	for _, src := range data.sources {
+		managed[src.ID] = src.Kind == "radarr" || src.Kind == "sonarr"
+	}
+	for _, v := range data.items {
+		if managed[v.SourceID] {
+			managers.items = append(managers.items, v)
+		}
+	}
+	out := matchAvailability(managers, q, true)
+	for i, v := range out.Items {
+		if v.State == "no_match" {
+			out.Items[i].State = "upgrade_clear"
+		}
+	}
+	return out
 }

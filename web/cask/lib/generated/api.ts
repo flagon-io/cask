@@ -1307,11 +1307,17 @@ export interface components {
             fulfillment: components["schemas"]["Fulfillment"];
             /** Format: uuid */
             id: string;
+            installed_quality?: string;
+            /** Format: int64 */
+            installed_score?: number;
             media: components["schemas"]["Media"];
             quality: string;
             /** @description Current search settings for this individual monitor */
             rule?: components["schemas"]["MovieRule"];
             season_pack?: boolean;
+            upgrade?: boolean;
+            /** Format: int64 */
+            upgrade_score?: number;
         };
         MonitorAction: {
             /**
@@ -1342,6 +1348,13 @@ export interface components {
             season_pack?: boolean;
             /** Format: int64 */
             tmdb_id: number;
+            /** @description Watch this monitor’s own imports for a better resolution or score. */
+            upgrade?: boolean;
+            /**
+             * Format: int64
+             * @description Stop at the preferred resolution and this minimum score. Zero targets resolution alone.
+             */
+            upgrade_score?: number;
         };
         MonitorResult: {
             /**

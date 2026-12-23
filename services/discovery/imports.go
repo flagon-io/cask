@@ -198,16 +198,29 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 			return fail("The video filename does not identify the selected episode. Review the download manually.")
 		}
 	}
-	if j.PackGroup != "" {
-		switch s.monitorAvailability(ctx, r.Media) {
+	if j.PackGroup != "" || j.Upgrade {
+		switch s.monitorAvailability(ctx, r.Media, j) {
 		case "on_server", "managed":
+			if j.Upgrade {
+				return fail("Another library or manager now has this title. Check it before retrying.")
+			}
 			return s.saveImport(r.ID, &j, "available", "Episode appeared in a connected library or manager. Skipped the import.")
 		case "no_match":
 		default:
-			return fail("Cannot verify the episode is still missing. Check connections and retry.")
+			return fail("Cannot verify the library or original file. Check connections and retry.")
 		}
 	}
 	m := processing.Movie{Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.ImportMode == "transcode"}
+	var receipt processing.Receipt
+	if j.Upgrade {
+		m.Receipt = &receipt
+		if j.Installed != nil {
+			if !j.improves(j.Selection.Quality, j.SelectedScore) {
+				return fail("The release is no longer an upgrade.")
+			}
+			m.Previous = &j.Installed.File
+		}
+	}
 	message := "Copying video to the library"
 	if m.Transcode {
 		message = "Converting movie to H.264 and AAC"
@@ -218,7 +231,15 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 		return saved, err
 	}
 	switch err := processing.Import(ctx, downloads, s.roots.library, m); err {
+	case processing.ErrChanged:
+		return fail("Original file or extension changed. Check the library before retrying.")
+	case processing.ErrExchange:
+		return fail("The library could not swap files atomically. Original retained.")
 	case nil:
+		if j.Upgrade {
+			status, summary := j.recordImport(receipt)
+			return s.saveImport(r.ID, &j, status, summary)
+		}
 		if m.Shared && !m.Transcode {
 			return s.saveImport(r.ID, &j, "imported", "Hardlinked to the library. Both names share the same file.")
 		}

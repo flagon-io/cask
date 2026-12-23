@@ -1,0 +1,59 @@
+package discovery
+
+import (
+	"fmt"
+	"time"
+
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	"github.com/flagon-io/cask/services/discovery/processing"
+)
+
+type installedRelease struct {
+	File    processing.Receipt `json:"file"`
+	Quality string             `json:"quality"`
+	Score   int                `json:"score"`
+}
+
+func validUpgrade(rule *acquisition.MovieRule, score int) bool {
+	if rule == nil || !rule.CopyToLibrary || score < 0 {
+		return false
+	}
+	if score == 0 {
+		return rule.Fallback != ""
+	}
+	l := rule.QualityLimits
+	maxScore := 0
+	for _, w := range []int{l.ScoreWeb, l.ScoreBluray, l.ScoreRemux, l.ScoreHdr, l.ScoreDv, l.ScoreAtmos, l.ScoreLossless, l.ScoreRepack, l.ScoreHevc, l.ScoreAv1} {
+		maxScore += max(0, w)
+	}
+	return score > l.ScoreMinimum && score <= maxScore
+}
+
+func (j fulfillmentJob) improves(quality string, score int) bool {
+	if j.Installed == nil {
+		return true
+	}
+	if !j.Upgrade || j.Rule == nil {
+		return false
+	}
+	now, previous := j.Rule.Rank(quality), j.Rule.Rank(j.Installed.Quality)
+	return now >= 0 && previous >= 0 && (now < previous || now == previous && j.UpgradeScore > 0 && score > j.Installed.Score)
+}
+
+func (j *fulfillmentJob) recordImport(receipt processing.Receipt) (string, string) {
+	quality, score := j.Selection.Quality, j.SelectedScore
+	j.Installed = &installedRelease{receipt, quality, score}
+	message := fmt.Sprintf("Imported %s · %d points", quality, score)
+	if quality == j.Rule.Quality && (j.UpgradeScore == 0 || score >= j.UpgradeScore) {
+		return "imported", message + " · Target reached"
+	}
+	if receipt.Inode == 0 {
+		return "imported", message + " · File identity unavailable. Upgrades stopped."
+	}
+	j.Selection = nil
+	j.Hash, j.ClientBinding, j.ImportMode = "", "", ""
+	j.PollErrors, j.SearchFailures, j.Searches = 0, 0, 0
+	j.AutoCopy = false
+	j.NextAttempt = time.Now().UTC().Add(30 * time.Minute)
+	return "monitoring", message + " · Watching for upgrades"
+}

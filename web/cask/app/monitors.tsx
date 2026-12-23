@@ -60,6 +60,10 @@ export function MonitorDialog({
   const [chosen, choose] = useState<number[]>(
     existing && series ? [media.episode_number!] : [],
   );
+  const [copy, setCopy] = useState(!!existing?.rule?.copy_to_library);
+  const [upgrade, setUpgrade] = useState(false);
+  const [score, setScore] = useState("");
+  const [following, setFollowing] = useState(false);
   const [pack, setPack] = useState(false);
   const canPack =
     !!series &&
@@ -70,6 +74,25 @@ export function MonitorDialog({
     chosen.length === episodes.length &&
     episodes.every((ep) => ep.air_date && ep.air_date <= today());
   const usePack = canPack && pack;
+  const canUpgrade =
+    !existing && settings?.can_import && copy && !usePack && !following;
+  const maxScore = Object.entries(limits).reduce(
+    (sum, [key, value]) =>
+      sum +
+      (key.startsWith("score_") && key !== "score_minimum"
+        ? Math.max(0, Number(value ?? 0))
+        : 0),
+    0,
+  );
+  const target = Number(score);
+  const enabled = !!canUpgrade && upgrade;
+  const validTarget =
+    !enabled ||
+    (target === 0
+      ? !!limits.fallback
+      : Number.isInteger(target) &&
+        target > Math.max(0, limits.score_minimum ?? 0) &&
+        target <= maxScore);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -103,6 +126,8 @@ export function MonitorDialog({
     const controller = new AbortController();
     setEpisodes(undefined);
     choose([]);
+    setPack(false);
+    setFollowing(false);
     setError("");
     authenticatedApiClient()
       .then((c) =>
@@ -151,6 +176,8 @@ export function MonitorDialog({
       episodes: series ? chosen : undefined,
       follow_season: series && !usePack && f.has("follow"),
       season_pack: usePack,
+      upgrade: enabled,
+      upgrade_score: enabled ? target : 0,
       rule: {
         source_binding: String(f.get("source")),
         client_binding: String(f.get("client")),
@@ -257,7 +284,11 @@ export function MonitorDialog({
                 <button
                   type="button"
                   className="secondary"
-                  onClick={() => choose([])}
+                  onClick={() => {
+                    choose([]);
+                    setPack(false);
+                    setFollowing(false);
+                  }}
                 >
                   Clear
                 </button>
@@ -273,13 +304,15 @@ export function MonitorDialog({
                       <input
                         type="checkbox"
                         checked={chosen.includes(ep.number)}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          setPack(false);
+                          setFollowing(false);
                           choose(
                             e.target.checked
                               ? [...chosen, ep.number]
                               : chosen.filter((n) => n !== ep.number),
-                          )
-                        }
+                          );
+                        }}
                       />
                       <span>E{two(ep.number)}</span>
                       <strong>{ep.name || "Untitled episode"}</strong>
@@ -295,7 +328,11 @@ export function MonitorDialog({
                     <input
                       type="checkbox"
                       checked={pack}
-                      onChange={(e) => setPack(e.target.checked)}
+                      onChange={(e) => {
+                        setPack(e.target.checked);
+                        setFollowing(false);
+                        setUpgrade(false);
+                      }}
                     />
                     Search for a season pack
                   </label>
@@ -313,7 +350,15 @@ export function MonitorDialog({
                 chosen.length === episodes.length &&
                 chosen.length <= 250 ? (
                   <label className="monitor-check" key={season}>
-                    <input type="checkbox" name="follow" />
+                    <input
+                      type="checkbox"
+                      name="follow"
+                      checked={following}
+                      onChange={(e) => {
+                        setFollowing(e.target.checked);
+                        setUpgrade(false);
+                      }}
+                    />
                     Follow new episodes announced for season {season}
                   </label>
                 ) : (
@@ -393,7 +438,11 @@ export function MonitorDialog({
                   <input
                     type="checkbox"
                     name="copy"
-                    defaultChecked={existing?.rule?.copy_to_library}
+                    checked={copy}
+                    onChange={(e) => {
+                      setCopy(e.target.checked);
+                      setUpgrade(false);
+                    }}
                   />
                   {settings.hardlink_imports ? "Hardlink" : "Copy"} completed
                   videos into the library
@@ -405,6 +454,50 @@ export function MonitorDialog({
                   download path to enable imports.
                 </small>
               )}
+              {canUpgrade && (
+                <>
+                  <label className="monitor-check">
+                    <input
+                      type="checkbox"
+                      checked={upgrade}
+                      onChange={(e) => setUpgrade(e.target.checked)}
+                    />
+                    Automatically upgrade this monitor’s imports
+                  </label>
+                  {enabled && (
+                    <div className="upgrade-options">
+                      <div className="quality-grid">
+                        <label>
+                          Stop at <strong>{limits.quality}</strong>
+                        </label>
+                        <label>
+                          Target score
+                          <input
+                            type="number"
+                            min={0}
+                            max={10000}
+                            value={score}
+                            onChange={(e) => setScore(e.target.value)}
+                            placeholder="Resolution only"
+                          />
+                        </label>
+                      </div>
+                      {!validTarget && (
+                        <small role="alert">
+                          {target === 0
+                            ? "Choose a fallback resolution or set a target score."
+                            : "Choose a target above the minimum and within your release weights."}
+                        </small>
+                      )}
+                      <small>
+                        Cask checks every 30 minutes. Only a better match
+                        replaces a file this monitor imported. Previous versions
+                        stay in the same folder as hidden backups.
+                      </small>
+                    </div>
+                  )}
+                </>
+              )}
               {!series || sample ? (
                 <MonitorPreview
                   key={JSON.stringify([
@@ -412,10 +505,12 @@ export function MonitorDialog({
                     season,
                     sample?.number,
                     usePack,
+                    enabled,
+                    score,
                     limits,
                     connectionRevision,
                   ])}
-                  valid={validLimits(limits)}
+                  valid={validLimits(limits) && validTarget}
                   label={
                     usePack
                       ? "Preview season pack"
@@ -451,6 +546,7 @@ export function MonitorDialog({
                 className="full"
                 disabled={
                   !validLimits(limits) ||
+                  !validTarget ||
                   (series && (!chosen.length || chosen.length > 250))
                 }
               >
@@ -475,6 +571,7 @@ export function MonitorDialog({
 
 function stateLabel(item: Monitor) {
   const s = item.fulfillment.status;
+  if (s === "monitoring" && item.installed_quality) return "Watching";
   if (s === "monitoring")
     return !item.media.release_date || item.media.release_date > today()
       ? "Scheduled"
@@ -817,6 +914,20 @@ export function Wanted({
                     : m.media.year}{" "}
                   · {m.rule ? order(m.rule) : m.quality}
                   {m.season_pack && " · Season pack"}
+                  {m.upgrade && m.fulfillment.status !== "imported" && (
+                    <>
+                      {" "}
+                      ·{" "}
+                      {m.installed_quality && (
+                        <>
+                          {m.installed_quality} installed (
+                          {m.installed_score ?? 0} pts) ·{" "}
+                        </>
+                      )}
+                      Target {m.quality}
+                      {!!m.upgrade_score && " + " + m.upgrade_score + " pts"}
+                    </>
+                  )}
                 </p>
                 <small>{m.fulfillment.message}</small>
               </div>
@@ -839,6 +950,7 @@ export function Wanted({
                   <>
                     {m.rule &&
                       !m.season_pack &&
+                      !m.upgrade &&
                       ["monitoring", "blocked", "cancelled"].includes(
                         m.fulfillment.status,
                       ) && (
