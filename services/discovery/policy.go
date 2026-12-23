@@ -1,6 +1,8 @@
 package discovery
 
 import (
+	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/flagon-io/cask/services/discovery/contract"
@@ -64,4 +66,42 @@ func (s *Service) setRequestPolicy(p contract.RequestPolicy) (contract.RequestPo
 		return contract.RequestPolicy{}, err
 	}
 	return clonePolicy(p), nil
+}
+
+func (s *Service) setMemberGrant(in contract.MemberGrantWrite) (contract.RequestPolicy, error) {
+	var empty contract.RequestPolicy
+	if in.Subject == "" || in.Subject == "*" || len(in.Subject) > 256 || strings.ContainsAny(in.Subject, " \t\r\n") || in.Expected != nil && in.Expected.Subject != in.Subject || in.Grant != nil && in.Grant.Subject != in.Subject {
+		return empty, failure(400, "Invalid member override")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := clonePolicy(s.state.Policy)
+	var current *contract.RequestGrant
+	i := slices.IndexFunc(p.Grants, func(g contract.RequestGrant) bool { return g.Subject == in.Subject })
+	if i >= 0 {
+		current = &p.Grants[i]
+	}
+	if reflect.DeepEqual(current, in.Grant) {
+		return p, nil
+	}
+	if !reflect.DeepEqual(current, in.Expected) {
+		return empty, failure(409, "Request settings changed. Refresh Members before editing this account.")
+	}
+	switch {
+	case in.Grant == nil:
+		p.Grants = slices.Delete(p.Grants, i, i+1)
+	case current == nil:
+		p.Grants = append(p.Grants, *in.Grant)
+	default:
+		p.Grants[i] = *in.Grant
+	}
+	if !validRequestPolicy(p) {
+		return empty, failure(400, "Check request limits and the maximum of 100 account overrides.")
+	}
+	next := s.state
+	next.Policy = clonePolicy(p)
+	if err := s.commit(next); err != nil {
+		return empty, err
+	}
+	return p, nil
 }

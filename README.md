@@ -197,12 +197,12 @@ Plex authorizations expire after five minutes and are tied to the browser and se
 
 ### Invite your household
 
-Keep `CASK_ALLOW_SIGNUP=false` and set `CASK_BASE_URL` to a trusted HTTPS address your guests can reach. In Unraid, this setting is **Public base URL**. In Compose, add it to `.env` and run `docker compose up -d`. Open **Settings → Permissions → Household** as an administrator. If you see **Invites only work on this device**, expand the notice before sharing. A guest opening a `localhost` link on their phone would connect to their own phone.
+Keep `CASK_ALLOW_SIGNUP=false` and set `CASK_BASE_URL` to a trusted HTTPS address your guests can reach. In Unraid, this setting is **Public base URL**. In Compose, add it to `.env` and run `docker compose up -d`. Open **Settings → Members → Invite member** as an administrator. If you see **Invites only work on this device**, expand the notice before sharing. A guest opening a `localhost` link on their phone would connect to their own phone.
 
 - **Choose from Plex** asks Plex for a fresh authorization to list shared accounts. Select **Invite** beside the person. Send them the ordinary Cask address. They choose **Sign in with Plex** with that account. An invitation checks the numeric Plex ID returned by Plex, never a matching name or email. Managed profiles without independent sign-in are unsupported.
 - **Create invite link** makes a private single-use link. The label helps you identify the invitation. Anyone holding the link can accept it, so share it privately and copy it before leaving. The recipient can sign in with Plex or choose **Use email and password**. Cask does not send messages on your behalf.
 
-Both invitations expire after seven days. **Revoke** cancels an unused invitation. An accepted invitation creates a member under your default request policy. Select **Set permissions** to prepare an account override, then add and save the override. Local playback permissions remain separate. Removing a Plex share does not delete an existing Cask account. Jellyfin and Emby remain optional playback connections.
+Both invitations expire after seven days. **Revoke** cancels an unused invitation. An accepted invitation creates a member under your default request policy. In **Members**, search by name or email and select a person to see sign-in methods, library and playback access, and join date. Customize request approvals and rolling limits there or choose **Use default** to restore the household policy. **Request defaults** opens the shared policy editor. Review unclaimed invites in **Invitations**. Local playback permissions remain separate. Removing a Plex share does not delete an existing Cask account. Jellyfin and Emby remain optional playback connections.
 
 ## Observe your existing stack
 

@@ -23,6 +23,11 @@ const request = z.discriminatedUnion("action", [
       purpose: z.enum(["login", "link", "servers", "people"]),
     })
     .strict(),
+  z.object({
+    action: z.literal("members"),
+    query: z.string().trim().max(160).optional(),
+    cursor: z.string().min(1).max(256).optional(),
+  }).strict(),
   z.object({ action: z.literal("household") }).strict(),
   z
     .object({
@@ -375,12 +380,15 @@ export function plexAuth(cfg: Config) {
             return jwt;
           }
           if (
+            input.action === "members" ||
             input.action === "household" ||
             input.action === "issue" ||
             input.action === "revoke"
           ) {
             if (!current) deny("Sign in to continue.");
             await adminToken();
+            if (input.action === "members")
+              return ctx.json(cfg.household.directory(input.query ?? "", input.cursor ?? ""));
             if (input.action === "issue")
               return ctx.json(
                 cfg.household.invite(current.user.id, input.label),

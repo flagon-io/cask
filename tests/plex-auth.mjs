@@ -232,6 +232,7 @@ async function run(mode) {
     await call(poll, 403);
     await rm(join(dir, "other"));
     assert.equal((await approve("login")).signed_in, true);
+    await call({ action: "members" }, 403);
     await call({ action: "household" }, 403);
     await call({ action: "issue", label: "No" }, 403);
     await call({ ...start, purpose: "people" }, 403);
@@ -250,6 +251,16 @@ async function run(mode) {
     const members = await call({ action: "household" });
     assert.equal(members.members.length, 1);
     assert.equal(members.pending.length, 0);
+    const directory = await call({action:"members"});
+    assert.equal(directory.total, 2);
+    assert.equal(directory.members.filter(m=>m.role==="owner").length, 1);
+    const result = await call({action:"members",query:"SAM42@"});
+    assert.equal(result.members.length, 1);
+    const [sam]=result.members;
+    assert.equal(sam.role,"member");
+    assert.ok(sam.plex && sam.credential && Date.parse(sam.joined));
+    assert.deepEqual(Object.keys(sam).sort(),["credential","email","id","joined","name","plex","role"]);
+    assert.equal((await call({action:"members",query:"%"})).members.length,0);
     const issue = async () => call({ action: "issue", label: "New member" });
     const revoked = await issue();
     await call({ action: "revoke", id: revoked.issued });
@@ -283,6 +294,18 @@ async function run(mode) {
     const expired = await issue();
     const db = new DatabaseSync(join(dir, "auth.sqlite"));
     try {
+      // A timestamp tie across pages must neither drop nor duplicate a member.
+      const add = db.prepare(`INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt,caskRole)
+        VALUES(?,?,?,0,'2025-07-01T12:00:00.000Z','2025-07-01T12:00:00.000Z','member')`);
+      for (let n=0;n<28;n++) add.run("paging-"+n,"Paging "+n,"paging-"+n+"@example.test");
+      const first = await call({action:"members",query:"paging-"});
+      assert.equal(first.members.length,25);
+      assert.ok(first.next);
+      const second = await call({action:"members",query:"paging-",cursor:first.next});
+      assert.equal(second.members.length,3);
+      assert.equal(second.next,undefined);
+      assert.equal(new Set([...first.members,...second.members].map(m=>m.id)).size,28);
+      db.prepare(`DELETE FROM "user" WHERE id LIKE 'paging-%'`).run();
       db.prepare("UPDATE cask_invite SET expires=0 WHERE id=?").run(
         expired.issued,
       );

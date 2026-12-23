@@ -7,7 +7,8 @@ import { readPlexXML } from "./plex-xml";
 export function plexLinkRequired(): never {
   throw new APIError("FORBIDDEN", {
     code: "PLEX_LINK_REQUIRED",
-    message: "This Plex account isn’t linked. Sign in below to open Account settings and link Plex. New here? Ask for an invitation.",
+    message:
+      "This Plex account isn’t linked. Sign in below to open Account settings and link Plex. New here? Ask for an invitation.",
   });
 }
 
@@ -51,15 +52,47 @@ export class Household {
    id TEXT PRIMARY KEY, kind TEXT NOT NULL, label TEXT NOT NULL,
    fingerprint TEXT UNIQUE NOT NULL, created_by TEXT NOT NULL, expires INTEGER NOT NULL)`);
   }
-  list() {
+  private pending() {
     this.db.prepare("DELETE FROM cask_invite WHERE expires<=?").run(Date.now());
+    return this.db
+      .prepare(
+        "SELECT id,kind,label,expires FROM cask_invite ORDER BY expires DESC",
+      )
+      .all();
+  }
+  directory(query: string, cursor: string) {
+    const rows = this.db
+      .prepare(
+        `
+      SELECT u.id,u.name,u.email,u.createdAt AS joined,
+        CASE WHEN u.caskRole='owner' THEN 'owner' ELSE 'member' END AS role,
+        EXISTS(SELECT 1 FROM account a WHERE a.userId=u.id AND a.providerId='plex') AS plex,
+        EXISTS(SELECT 1 FROM account a WHERE a.userId=u.id AND a.providerId='credential') AS credential
+      FROM "user" u
+      WHERE (instr(lower(u.name),lower(?))>0 OR instr(lower(u.email),lower(?))>0)
+        AND (?='' OR (u.createdAt,u.id)<(SELECT createdAt,id FROM "user" WHERE id=?))
+      ORDER BY u.createdAt DESC,u.id DESC LIMIT 26
+    `,
+      )
+      .all(query, query, cursor, cursor);
     return {
       address: this.base,
-      pending: this.db
-        .prepare(
-          "SELECT id,kind,label,expires FROM cask_invite ORDER BY expires DESC",
-        )
-        .all(),
+      pending: this.pending(),
+      total: this.db.prepare('SELECT count(*) AS n FROM "user"').get()?.n ?? 0,
+      next: rows.length > 25 ? rows[24].id : undefined,
+      members: rows
+        .slice(0, 25)
+        .map((row) => ({
+          ...row,
+          plex: !!row.plex,
+          credential: !!row.credential,
+        })),
+    };
+  }
+  list() {
+    return {
+      address: this.base,
+      pending: this.pending(),
       members: this.db
         .prepare(
           'SELECT id,name FROM "user" WHERE caskRole=? ORDER BY name LIMIT 1000',
@@ -71,7 +104,7 @@ export class Household {
     this.db.prepare("DELETE FROM cask_invite WHERE id=?").run(id);
   }
   invite(admin: string, label: string, person?: PlexPerson) {
-    if (this.list().pending.length >= 200)
+    if (this.pending().length >= 200)
       throw new APIError("BAD_REQUEST", {
         message: "Revoke an unused invitation first.",
       });

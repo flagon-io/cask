@@ -33,6 +33,7 @@ import {
   SlidersHorizontal,
   Plug,
   ShieldCheck,
+  Users,
   WandSparkles,
   ArrowUpRight,
   ChevronRight,
@@ -49,6 +50,7 @@ export type View =
   | "settings"
   | "connections"
   | "acquisition"
+  | "members"
   | "permissions"
   | "automation"
   | "notifications"
@@ -83,6 +85,12 @@ export const settingsItems: {
     label: "Sources & clients",
     description: "External download clients and search sources",
     icon: Download,
+  },
+  {
+    id: "members",
+    label: "Members",
+    description: "People, invitations and individual request access",
+    icon: Users,
   },
   {
     id: "permissions",
@@ -279,7 +287,7 @@ export function SettingsHome({
       heading: "Media & downloads",
       ids: ["acquisition", "automation", "connections"],
     },
-    { heading: "Household", ids: ["permissions", "notifications"] },
+    { heading: "Household", ids: ["members", "permissions", "notifications"] },
     { heading: "Installation", ids: ["setup"] },
   ];
   return (

@@ -226,6 +226,8 @@ if(restarting) {
     if(playback)await request(playlist,{token:memberToken,extraHeaders:{"X-Cask-Admin":"true"},expected:403});
     const member=await request("/api/v1/me",{token:memberToken});
     assert.equal(member.admin,false);
+    await request("/api/v1/members/access",{method:"POST",token:memberToken,body:{subjects:["test"]},expected:403});
+    await request("/api/v1/members/request-grant",{method:"PUT",token:memberToken,body:{subject:"test"},expected:403});
     assert.equal(member.catalogAccess,false);
     await request("/api/v1/catalog/connections",{token:memberToken,expected:403});
     await request("/api/v1/acquisition/connections",{token:memberToken,extraHeaders:{"X-Cask-Admin":"true"},expected:403});

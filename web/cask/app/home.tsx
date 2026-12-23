@@ -31,6 +31,7 @@ import {
 } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
 import Connections from "./connections";
+import Members from "./members";
 import Permissions from "./permissions";
 import Notifications from "./notifications";
 import Automation from "./automation";
@@ -68,6 +69,7 @@ const views: View[] = [
   "settings",
   "connections",
   "acquisition",
+  "members",
   "permissions",
   "automation",
   "notifications",
@@ -368,6 +370,8 @@ function Library({
               window.history.pushState(null, "", "#permissions");
             }}
           />
+        ) : view === "members" && admin ? (
+          <Members subject={subject} onDefaults={() => navigate("permissions")} />
         ) : view === "permissions" && admin ? (
           <Permissions initialSubject={permissionSubject} />
         ) : view === "automation" && admin ? (

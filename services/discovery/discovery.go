@@ -577,6 +577,15 @@ func (s *Service) Handler(token string) http.Handler {
 		v, err := s.decide(a, r.PathValue("id"), in.Status)
 		response(w, v, err)
 	})
+	register("PUT /v1/member-grant", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.MemberGrantWrite
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		data, err := s.setMemberGrant(in)
+		response(w, data, err)
+	})
 	register("GET /v1/request-policy", true, func(w http.ResponseWriter, r *http.Request, a actor) { response(w, s.requestPolicy(), nil) })
 	register("PUT /v1/request-policy", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var p contract.RequestPolicy
