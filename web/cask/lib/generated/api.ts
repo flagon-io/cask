@@ -185,7 +185,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Browse read-only inventory from connected media managers */
+        /** Browse library titles and filter by media player */
         get: operations["get-catalog-inventory"];
         put?: never;
         post?: never;
@@ -1971,6 +1971,7 @@ export interface components {
             token: string;
         };
         Source: {
+            has_player?: boolean;
             id: string;
             /** @enum {string} */
             kind: "radarr" | "sonarr" | "plex" | "jellyfin" | "emby" | "local";
@@ -3546,6 +3547,8 @@ export interface operations {
     "get-catalog-inventory": {
         parameters: {
             query?: {
+                /** @description Limit results to titles with an open link on this player source ID. */
+                player?: string;
                 /** @description Case-insensitive title search */
                 query?: string;
                 kind?: "movie" | "series";

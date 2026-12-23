@@ -1,8 +1,10 @@
 package catalog
 
 import (
-	"github.com/flagon-io/cask/services/catalog/contract"
 	"testing"
+	"time"
+
+	"github.com/flagon-io/cask/services/catalog/contract"
 )
 
 func TestViewerLinks(t *testing.T) {
@@ -34,6 +36,15 @@ func TestViewerLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.attachPlayers(t.Context(), cfg, items)
+	s.cache = snapshot{at: time.Now(), items: items}
+	page, err := s.Page(t.Context(), contract.Filter{Player: "guest", Kind: "series", Limit: 1})
+	if err != nil || page.Total != 1 || len(page.Items) != 1 || page.Items[0].SourceID != "guest" || len(page.Items[0].Players) != 2 {
+		t.Fatal("filter should return only the matching server row and retain both choices", err, page)
+	}
+	page, err = s.Page(t.Context(), contract.Filter{Player: "home", Kind: "movie"})
+	if err != nil || page.Total != 0 {
+		t.Fatal("unrelated media in filtered list", err)
+	}
 	for i, want := range []int{2, 2, 2, 0, 0, 0} {
 		if len(items[i].Players) != want {
 			t.Errorf("item %d has %d players", i, len(items[i].Players))

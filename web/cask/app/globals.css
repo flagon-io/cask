@@ -623,3 +623,24 @@ body:has(dialog[open]) {overflow:hidden}
   .monitor-dialog .monitor-submit {padding-bottom:max(12px,env(safe-area-inset-bottom))}
   .monitor-dialog .rule-fields select {max-width:100%}
 }
+.library-title>div {display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.library-title select {width:auto;max-width:48%;font-size:13px;padding:7px 10px;border-radius:8px;text-overflow:ellipsis}
+.library-detail .player-heading {margin-top:4px}
+.library-detail .player-list {margin:0}
+.library-detail .player-list a:not(:only-child) {background:#ffffff0c;color:var(--text);border:1px solid #ffffff20}
+.library-detail .player-list a:not(:only-child) svg:first-child {color:var(--accent)}
+.library-source {width:100%;border-top:1px solid #ffffff18;color:var(--muted);font-size:13px}
+.library-source summary {cursor:pointer;padding:12px 0}
+.library-source .library-facts {color:var(--text);font-size:13px}
+@media (max-width:600px) {
+  .library-title>div {display:grid;gap:2px}
+  .library-title select {font-size:16px;max-width:58%;min-height:44px}
+  .library-detail .player-list {width:100%}
+  .library-detail .player-list a:not(:only-child) {flex:1 0 100%}
+  .library-detail .player-list a:not(:only-child) svg:last-child {margin-left:auto}
+  .library-detail:not(:has(.detail-art)) .detail-grid {grid-template-columns:74px 1fr;gap:4px 14px}
+  .library-detail:not(:has(.detail-art)) .poster {width:74px;grid-row:1/4}
+  .library-detail:not(:has(.detail-art)) .detail-info {display:contents}
+  .library-detail:not(:has(.detail-art)) .detail-info>:nth-child(n+4) {grid-column:1/-1;margin-top:9px}
+  .library-detail:not(:has(.detail-art)) .detail-info .pill {justify-self:start}
+}

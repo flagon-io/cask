@@ -428,8 +428,17 @@ try{
   await collection.getByRole("button",{name:"Request 2 movies"}).click();
   assert.equal((await (await created).json()).created.length,2);
   await collection.waitFor({state:"detached"});
-  await page.getByRole("button",{name:"Series",exact:true}).click();
-  await page.getByRole("button",{name:"Details for Fixture Delegated Series",exact:true}).click();
+  await page.getByText("2 movies requested.",{exact:false}).waitFor();
+  const seriesTitle="Fixture Delegated Series";
+  const searchResponse=page.waitForResponse(r=>{
+    const u=new URL(r.url());
+    return u.pathname==="/api/v1/discovery/search"&&u.searchParams.get("query")===seriesTitle;
+  });
+  await page.getByLabel("Find movies and series").fill(seriesTitle);
+  const result=await searchResponse;
+  assert.equal(result.status(),200,"series lookup after collection request");
+  assert.ok((await result.json()).items.some(v=>v.tmdbId===2002&&v.kind==="series"));
+  await page.getByRole("button",{name:"Details for "+seriesTitle,exact:true}).click();
   await page.getByRole("button",{name:"Monitor series",exact:true}).click();
   const entire=page.getByRole("dialog");
   await entire.getByRole("button",{name:"Entire series",pressed:true}).waitFor();

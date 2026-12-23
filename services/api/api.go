@@ -74,6 +74,7 @@ type IdentityBody struct {
 type IdentityOutput struct{ Body IdentityBody }
 
 type InventoryInput struct {
+	Player        string `query:"player" pattern:"^[a-z0-9][a-z0-9_-]{0,47}$" doc:"Limit results to titles with an open link on this player source ID."`
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Query         string `query:"query" maxLength:"200" doc:"Case-insensitive title search"`
 	Kind          string `query:"kind" enum:"movie,series"`
@@ -270,7 +271,7 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 	}
 	huma.Register(hapi, huma.Operation{
 		OperationID: "get-catalog-inventory", Method: http.MethodGet, Path: "/api/v1/catalog/inventory",
-		Summary: "Browse read-only inventory from connected media managers", Tags: []string{"Catalog"},
+		Summary: "Browse library titles and filter by media player", Tags: []string{"Catalog"},
 		Security: []map[string][]string{{"bearerAuth": {}}},
 		Errors:   []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusServiceUnavailable},
 	}, func(ctx context.Context, input *InventoryInput) (*InventoryOutput, error) {
@@ -288,6 +289,9 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 		values := target.Query()
 		values.Set("query", input.Query)
 		values.Set("kind", input.Kind)
+		if input.Player != "" {
+			values.Set("player", input.Player)
+		}
 		values.Set("offset", strconv.Itoa(input.Offset))
 		values.Set("limit", strconv.Itoa(input.Limit))
 		target.RawQuery = values.Encode()

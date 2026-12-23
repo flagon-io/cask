@@ -3357,6 +3357,9 @@
       "Source": {
         "additionalProperties": false,
         "properties": {
+          "has_player": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -5494,6 +5497,17 @@
         "operationId": "get-catalog-inventory",
         "parameters": [
           {
+            "description": "Limit results to titles with an open link on this player source ID.",
+            "explode": false,
+            "in": "query",
+            "name": "player",
+            "schema": {
+              "description": "Limit results to titles with an open link on this player source ID.",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,47}$",
+              "type": "string"
+            }
+          },
+          {
             "description": "Case-insensitive title search",
             "explode": false,
             "in": "query",
@@ -5614,7 +5628,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Browse read-only inventory from connected media managers",
+        "summary": "Browse library titles and filter by media player",
         "tags": [
           "Catalog"
         ]

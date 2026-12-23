@@ -31,6 +31,7 @@ function Library({ subject, email, firstRun }: { subject: string; email: string;
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
+  const [player,setPlayer]=useState("");
   const [kind, setKind] = useState<MediaKind>("");
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
@@ -59,7 +60,7 @@ function Library({ subject, email, firstRun }: { subject: string; email: string;
       try {
         const client = await authenticatedApiClient();
         const { data, response } = await client.GET("/api/v1/catalog/inventory", {
-          params: { query: { query: query || undefined, kind: kind || undefined, limit: pageSize, offset } },
+          params: { query: { player: player || undefined, query: query || undefined, kind: kind || undefined, limit: pageSize, offset } },
           cache: "no-store", signal: controller.signal,
         });
         if (controller.signal.aborted) return;
@@ -73,7 +74,7 @@ function Library({ subject, email, firstRun }: { subject: string; email: string;
       }
     })();
     return () => controller.abort();
-  }, [view, query, kind, offset, revision]);
+  }, [view, query, kind, player, offset, revision]);
 
   useEffect(()=>{
     if(!identityLoaded||onboarding)return;
@@ -90,6 +91,7 @@ function Library({ subject, email, firstRun }: { subject: string; email: string;
   },[identityLoaded,admin,onboarding]);
 
   const sources = inventory?.sources ?? [];
+  const players=sources.filter(s=>s.has_player);
   const items = inventory?.items ?? [];
   const connected = sources.filter(s => s.status === "connected");
   const sourceNames = new Map(sources.map(s => [s.id, s.name]));
@@ -129,7 +131,14 @@ function Library({ subject, email, firstRun }: { subject: string; email: string;
             {sources.length>connected.length&&<div className="library-warning"><AlertCircle size={18}/><span>Some sources are unavailable. Titles may be missing from your library.</span>{admin&&<button className="secondary" onClick={()=>navigate("connections")}>Review connections</button>}</div>}
             <section className="table-section surface" aria-busy={loading}>
               <div className="table-toolbar">
-                <div className="section-title"><h2>Titles</h2><span className="muted">{loading ? "Updating…" : `${inventory.total.toLocaleString()} matching`}</span></div>
+                <div className="section-title library-title">
+                  <div><h2>Titles</h2><span className="muted" aria-live="polite">{loading ? "Updating…" : `${inventory.total.toLocaleString()} matching`}</span></div>
+                  {(players.length>0||player)&&<select aria-label="Filter by player" value={player} onChange={e=>{setPlayer(e.target.value);setOffset(0)}}>
+                    <option value="">All sources</option>
+                    {player&&!players.some(v=>v.id===player)&&<option value={player} disabled>Player unavailable</option>}
+                    {players.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}
+                  </select>}
+                </div>
                 <div className="filters">
                   <div className="tabs" aria-label="Media type">{([["", "All"], ["movie", "Movies"], ["series", "Series"]] as const).map(([value, name]) => <button key={name} className={kind === value ? "selected" : ""} aria-pressed={kind === value} onClick={() => updateKind(value)}>{name}</button>)}</div>
                   <form className="search" onSubmit={event => { event.preventDefault(); setQuery(draft.trim()); setOffset(0); }}>
@@ -142,7 +151,7 @@ function Library({ subject, email, firstRun }: { subject: string; email: string;
                 <thead><tr><th>Title</th><th>Availability</th><th>Source</th></tr></thead>
                 <tbody>{items.map(item => (
                   <tr key={item.id}>
-                    <td><button className="title-link" onClick={()=>setSelectedItem(item)}>{item.title}</button><small>{item.kind === "movie" ? "Movie" : "Series"}{item.year ? ` · ${item.year}` : ""}</small><Players links={item.players} choose={()=>setSelectedItem(item)}/></td>
+                    <td><button className="title-link" onClick={()=>setSelectedItem(item)}>{item.title}</button><small>{item.kind === "movie" ? "Movie" : "Series"}{item.year ? ` · ${item.year}` : ""}</small><Players links={player?item.players?.filter(v=>v.source_id===player):item.players} choose={()=>setSelectedItem(item)}/></td>
                     <td data-label="Availability"><span className={`pill ${mediaServer(item.sourceId)||item.fileState === "has_files" ? "good" : item.fileState === "no_files" ? "warn" : ""}`}>{mediaServer(item.sourceId)?"On server":item.fileState === "has_files" ? (item.kind === "series" ? `${item.fileCount ?? 0} ${item.sourceId==="cask:library"?"files":"episodes"}` : "Available") : item.fileState === "no_files" ? "Missing" : "Unknown"}</span></td>
                     <td data-label="Source">{sourceNames.get(item.sourceId) ?? item.sourceId}</td>
                   </tr>
@@ -150,7 +159,7 @@ function Library({ subject, email, firstRun }: { subject: string; email: string;
               </table></div> : <div className="empty"><Film className="empty-icon" size={30}/><strong>{sources.length === 0 ? "Your library is empty" : connected.length === 0 ? "Library temporarily unavailable" : "No matching titles"}</strong><p className="muted">{sources.length === 0 ? "Add movies to /library/Movies or series to /library/TV, or request something in Discover." : connected.length === 0 ? "Check your media connections and refresh." : "Try a different title or media type."}</p><div className="actions empty-actions"><button onClick={()=>navigate("discover")}>Discover media</button>{admin&&<button className="secondary" onClick={()=>navigate("connections")}>Manage connections</button>}</div></div>}
               <div className="pagination"><span className="muted">{items.length ? `${inventory.offset + 1}–${Math.min(inventory.offset + items.length, inventory.total)} of ${inventory.total}` : "0 records"}</span><div><button className="secondary" disabled={loading || offset === 0} onClick={() => setOffset(Math.max(0, offset - pageSize))}>Previous</button><button className="secondary" disabled={loading || offset + pageSize >= inventory.total} onClick={() => setOffset(offset + pageSize)}>Next</button></div></div>
             </section>
-            <p className="footnote">Connected library records can include duplicate titles. Availability is reported by each source.</p>
+            <p className="footnote">{player?"Watch opens the player in a new tab using your own server account.":"Each source lists its own titles. The same movie or series can appear more than once."}</p>
           </>
         ) : null}
       {selectedItem&&<LibraryDetails key={selectedItem.id} item={selectedItem} source={sources.find(s=>s.id===selectedItem.sourceId)} onClose={()=>setSelectedItem(undefined)}/>}
