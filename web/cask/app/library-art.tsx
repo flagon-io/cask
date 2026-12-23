@@ -175,13 +175,15 @@ export function PosterGrid({
   );
 }
 
-export function LibrarySkeleton() {
+export function LibrarySkeleton({ tools = true }: { tools?: boolean }) {
   return (
     <div role="status" aria-label="Loading inventory">
-      <div className="library-bone-tools">
-        <Skeleton />
-        <Skeleton />
-      </div>
+      {tools && (
+        <div className="library-bone-tools">
+          <Skeleton />
+          <Skeleton />
+        </div>
+      )}
       <div className="library-grid" aria-hidden>
         {Array.from({ length: 12 }, (_, i) => (
           <div className="library-tile" key={i}>
