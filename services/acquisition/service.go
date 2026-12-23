@@ -103,10 +103,10 @@ func (s *Service) validate(c savedConnection) error {
 	if c.DownloadFolders != (contract.DownloadFolders{}) && !slices.Contains(definition.Capabilities, "download_folders") {
 		return fail(400, "This client cannot set a folder for new downloads")
 	}
-	if !c.DownloadFolders.ValidFor(c.RemoteDownloadRoot) {
+	if !contract.ValidDownloadFolders(c.DownloadFolders, c.RemoteDownloadRoot) {
 		return fail(400, "Set the client folder first and use relative movie and TV folders without dot segments or trailing slashes")
 	}
-	if !c.DownloadMapping.Valid() {
+	if !contract.ValidDownloadMapping(c.DownloadMapping) {
 		return fail(400, "Use an absolute client directory and a relative downloads subfolder without dot segments or trailing slashes")
 	}
 	if c.RemoteDownloadRoot != "" && !slices.Contains(definition.Capabilities, "download_mapping") {

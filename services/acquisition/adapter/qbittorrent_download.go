@@ -63,7 +63,7 @@ func (s *qbitAdapter) SubmitMagnet(ctx context.Context, c Connection, hash strin
 func (s *qbitAdapter) SubmitMagnetTo(ctx context.Context, c Connection, hash, destination string) contract.MovieResult {
 	blocked := contract.MovieResult{Status: "blocked", Message: "Could not verify qBittorrent transfers. Check the client and submission permission."}
 	magnet := "magnet:?xt=urn:btih:" + hash
-	if !c.AllowSubmissions || !(contract.DownloadMapping{RemoteDownloadRoot: destination}).Valid() || hash == "" || MagnetHash(magnet) != hash {
+	if !c.AllowSubmissions || !contract.ValidDownloadMapping(contract.DownloadMapping{RemoteDownloadRoot: destination}) || hash == "" || MagnetHash(magnet) != hash {
 		return blocked
 	}
 	existing, err := s.torrent(ctx, c, hash)

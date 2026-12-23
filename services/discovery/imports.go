@@ -89,7 +89,7 @@ func (s *Service) queueImport(id string, in contract.ImportAction) (contract.Req
 // Only the administrator-configured prefix maps into the read-only downloads
 // mount. Client responses cannot set the mapping or choose a local root.
 func relativeDownload(remote string, file acquisition.TransferFile) (string, bool) {
-	if remote == "" || !file.DownloadMapping.Valid() {
+	if remote == "" || !acquisition.ValidDownloadMapping(file.DownloadMapping) {
 		return "", false
 	}
 	if file.RemoteDownloadRoot != "" {

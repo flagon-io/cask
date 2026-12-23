@@ -238,7 +238,7 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 		result = target.SubmitMagnet(ctx, c.driverConnection(), hash)
 	} else {
 		routed, ok := target.(adapter.FolderClient)
-		if !ok || !c.DownloadFolders.ValidFor(c.RemoteDownloadRoot) {
+		if !ok || !contract.ValidDownloadFolders(c.DownloadFolders, c.RemoteDownloadRoot) {
 			return blocked
 		}
 		result = routed.SubmitMagnetTo(ctx, c.driverConnection(), hash, path.Join(c.RemoteDownloadRoot, folder))

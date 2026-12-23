@@ -243,6 +243,18 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
     const saved=await request(pathAPI,{method:"PUT",body,token,extraHeaders:{"If-None-Match":"*"}});
     assert.equal(saved.revision,1);assert.equal(saved.has_secret,!!secret);if(secret&&kind!=="deluge")assert.ok(!JSON.stringify(saved).includes(secret));
     assert.equal("secret" in saved,false);
+    const schemaPath="/api/v1/schemas/AcquisitionConnection.json";
+    assert.equal(new URL(saved.$schema,base).pathname,schemaPath);
+    const current=await request(pathAPI,{token});
+    assert.equal(current.$schema,saved.$schema);
+    assert.equal("secret" in current,false);
+    if(kind==="deluge"){
+      const schema=await request(schemaPath);
+      for(const field of ["remote_download_root","download_subfolder","movie_folder","series_folder"]){
+        assert.equal(schema.properties[field].type,"string");
+      }
+      assert.equal("secret" in schema.properties,false);
+    }
     await request(pathAPI,{method:"PUT",body,token,extraHeaders:{"If-None-Match":"*"},expected:412});
     const probe=await request(pathAPI+"/probe",{token});
     assert.equal(probe.reachable,true,JSON.stringify(probe));
