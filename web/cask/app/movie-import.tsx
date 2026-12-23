@@ -9,6 +9,7 @@ type Mode = components["schemas"]["ImportConfig"]["mode"];
 
 export function MovieImport({ item, onQueued }: { item: Request; onQueued: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const shared = item.fulfillment?.hardlink_imports;
   const [mode, setMode] = useState<Mode>("copy");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -40,10 +41,12 @@ export function MovieImport({ item, onQueued }: { item: Request; onQueued: () =>
     <dialog ref={dialog} aria-label="Import movie" className="title-dialog release-picker" onCancel={e => {if (busy) e.preventDefault();}}>
       <small className="muted">Import movie</small>
       <h2>{item.media.title} <span className="muted">{item.media.year}</span></h2>
-      <p>Once your client finishes, Cask will save a new file in your Movies folder and leave the original available for seeding.</p>
+      <p>{shared && mode === "copy"
+        ? "Cask will hardlink the completed video. Both names share one file. Editing the contents of either changes both."
+        : "Cask will save a separate file in the movie library and leave the download available for seeding."}</p>
       <label>Video format
         <select value={mode} disabled={busy} onChange={e => setMode(e.target.value as Mode)}>
-          <option value="copy">Keep original quality</option>
+          <option value="copy">Keep original quality{shared ? " (hardlink)" : ""}</option>
           <option value="transcode">Convert to H.264 and AAC (MKV)</option>
         </select>
       </label>

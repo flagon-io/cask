@@ -140,6 +140,7 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 	}
 	updateJob(&j, out.Status, out.Message)
 	j.Hash = out.Hash
+	j.ClientBinding = out.ClientBinding
 	if out.Status == "submitted" && j.Rule != nil && j.Rule.CopyToLibrary && out.Hash != "" {
 		j.ImportMode = "copy"
 		j.AutoCopy = true

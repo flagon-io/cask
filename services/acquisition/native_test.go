@@ -99,12 +99,30 @@ func TestMovieSelectionAndSubmission(t *testing.T) {
 		t.Fatal("duplicate")
 	}
 	duplicate.Store(false)
-	if s.dispatch(ctx, in).Status != "submitted" || adds.Load() != 1 {
+	submitted := s.dispatch(ctx, in)
+	if submitted.Status != "submitted" || submitted.ClientBinding == "" || adds.Load() != 1 {
 		t.Fatal("submission")
 	}
 	uncertain.Store(true)
 	if s.dispatch(ctx, in).Status != "needs_review" || adds.Load() != 2 {
 		t.Fatal("ambiguous response")
+	}
+	for _, id := range []string{sourceID, clientID} {
+		old, _ := s.connection(id)
+		if err := s.Delete(id, 1); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Name: old.Name, Kind: old.Kind, Enabled: true, URL: old.URL, Secret: old.Secret}}); err != nil {
+			t.Fatal(err)
+		}
+		if s.dispatch(ctx, in).Status != "blocked" || adds.Load() != 2 {
+			t.Fatal("recreated connection inherited a previous selection")
+		}
+		fresh, _, _ := s.movieOptions(ctx, q)
+		in.Selection.ReleaseID = fresh.Items[0].ID
+	}
+	if s.transferFile(ctx, contract.TransferLookup{ClientID: clientID, ClientRevision: 1, Hash: hash, ClientBinding: submitted.ClientBinding}).Status != "changed" {
+		t.Fatal("recreated client inherited a previous import")
 	}
 }
 

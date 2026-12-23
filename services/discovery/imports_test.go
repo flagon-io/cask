@@ -42,7 +42,7 @@ func TestImportAfterRestart(t *testing.T) {
 	var polls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var lookup acquisition.TransferLookup
-		if r.URL.Path != "/v1/movie/completion" || r.Header.Get("Authorization") != "Bearer internal" || json.NewDecoder(r.Body).Decode(&lookup) != nil || lookup.ClientRevision != 2 || lookup.Hash != strings.Repeat("b", 40) {
+		if r.URL.Path != "/v1/movie/completion" || r.Header.Get("Authorization") != "Bearer internal" || json.NewDecoder(r.Body).Decode(&lookup) != nil || lookup.ClientBinding != strings.Repeat("a", 64) || lookup.ClientRevision != 2 || lookup.Hash != strings.Repeat("b", 40) {
 			t.Error("bad lookup")
 			w.WriteHeader(400)
 			return
@@ -71,6 +71,7 @@ func TestImportAfterRestart(t *testing.T) {
 	clientID, _ := ident.NewV7()
 	j, _ := newJob(contract.FulfillmentRoute{Kind: "movie"})
 	j.Selection = &acquisition.MovieSelection{Quality: "1080p", ClientID: clientID, ClientRevision: 2, ReleaseID: strings.Repeat("1", 64)}
+	j.ClientBinding = strings.Repeat("a", 64)
 	j.Hash = strings.Repeat("b", 40)
 	j.Display.Native = true
 	updateJob(&j, "submitted", "submitted")
@@ -116,5 +117,32 @@ func TestImportAfterRestart(t *testing.T) {
 	s = open()
 	if ok, err := s.importOne(t.Context()); !ok || err != nil || s.state.Jobs[id].Display.Status != "import_failed" || polls.Load() != 2 {
 		t.Fatal("interrupted write was replayed")
+	}
+}
+
+func TestPerClientDownloadMapping(t *testing.T) {
+	for _, tc := range []struct{ root, folder, reported, want string }{
+		{"/incoming", "clients/qbit", "/incoming/tv", "clients/qbit/tv/Film.mkv"},
+		{"/incoming", "", "/incoming/", "Film.mkv"},
+		{"/incoming", "", "/incoming-more", ""},
+		{"/incoming", "clients", "/incoming/a/../tv", ""},
+		{"/incoming", "../outside", "/incoming", ""},
+		{"/incoming", "/media", "/incoming", ""},
+		{"/incoming", "tv/../../media", "/incoming", ""},
+		{"/incoming", "clients\\qbit", "/incoming", ""},
+		{"/incoming", "C:/media", "/incoming", ""},
+		{"/incoming", "clients", "/done", ""},
+		{"", "clients", "/done", ""},
+		{"/", "", "/", ""},
+		{"relative", "", "/done", ""},
+	} {
+		f := acquisition.TransferFile{Directory: tc.reported, Path: "Film.mkv", DownloadMapping: acquisition.DownloadMapping{RemoteDownloadRoot: tc.root, DownloadSubfolder: tc.folder}}
+		got, ok := relativeDownload("/done", f)
+		if ok != (tc.want != "") || got != tc.want {
+			t.Errorf("%+v got %q %v", tc, got, ok)
+		}
+		if _, ok := relativeDownload("", f); ok {
+			t.Fatal("client mapping enabled imports")
+		}
 	}
 }

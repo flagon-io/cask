@@ -1,0 +1,9 @@
+# Opt in with docker compose -f compose.yml -f compose.shared.yml up -d --build
+# Create torrents, media/movies and media/tv under CASK_DATA_PATH first.
+services:
+  cask:
+    environment:
+      CASK_SHARED_DATA_DIR: /data
+    volumes: !override
+      - "${CASK_CONFIG_PATH:-./config}:/config"
+      - "${CASK_DATA_PATH:-./data}:/data:rw"

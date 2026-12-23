@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Container version="2">
+  <Name>cask</Name>
+  <Repository>ghcr.io/flagon-io/cask:edge</Repository>
+  <Registry>https://github.com/flagon-io/cask/pkgs/container/cask</Registry>
+  <Project>https://github.com/flagon-io/cask</Project>
+  <Support>https://github.com/flagon-io/cask/issues</Support>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <Overview>Shared storage layout for Unraid. Discover and request movies and shows, send movies and episodes to Deluge or qBittorrent, and optionally hardlink or transcode completed downloads. Works alongside Plex, Jellyfin, Radarr and Sonarr. Retrieve the first setup code from the container console using cat /config/setup-token.</Overview>
+  <Category>MediaApp:Other</Category>
+  <Config Name="WebUI" Target="8080" Default="8788" Mode="tcp" Description="Host HTTP port" Type="Port" Display="always" Required="true" Mask="false">8788</Config>
+  <Config Name="Configuration" Target="/config" Default="/mnt/user/appdata/cask" Mode="rw" Description="Persistent identity and application data" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/cask</Config>
+  <Config Name="Shared data" Target="/data" Default="/mnt/user/data" Mode="rw" Description="One writable share. Create torrents, media/movies and media/tv inside it first. Original-quality imports use hardlinks. Keep appdata separate." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/data</Config>
+  <Config Name="Shared layout" Target="CASK_SHARED_DATA_DIR" Default="/data" Mode="" Description="Container path of the shared data mount. Hardlinks share the same file contents with the download client." Type="Variable" Display="advanced" Required="true" Mask="false">/data</Config>
+  <Config Name="Client download root" Target="CASK_DOWNLOAD_ROOT" Default="/data/torrents" Mode="" Description="Path inside your torrent clients corresponding to the torrents subfolder. Individual overrides are available in Sources and clients." Type="Variable" Display="advanced" Required="true" Mask="false">/data/torrents</Config>
+  <Config Name="Public base URL" Target="CASK_BASE_URL" Default="" Mode="" Description="Set to the actual LAN or HTTPS URL users open (including port)" Type="Variable" Display="always" Required="true" Mask="false"></Config>
+  <Config Name="TMDB read access token" Target="CASK_TMDB_READ_TOKEN" Default="" Mode="" Description="Optional; obtain your own token from TMDB account API settings, or configure through Cask after setup. Managed by the deployment if provided." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="Allow signups" Target="CASK_ALLOW_SIGNUP" Default="false" Mode="" Description="Allow additional non-owner registrations; first-run owner setup always requires the setup code" Type="Variable" Display="always" Required="true" Mask="false">false</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Numeric UID" Type="Variable" Display="always" Required="true" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Numeric GID" Type="Variable" Display="always" Required="true" Mask="false">100</Config>
+  <Config Name="UMASK" Target="UMASK" Default="002" Mode="" Description="File creation mask" Type="Variable" Display="advanced" Required="false" Mask="false">002</Config>
+  <Config Name="Catalog viewers" Target="CASK_CATALOG_VIEWERS" Default="" Mode="" Description="Comma-separated authorized account IDs; * allows all signed-in accounts" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Administrator subjects" Target="CASK_ADMIN_SUBJECTS" Default="" Mode="" Description="Explicit existing account IDs for administrator recovery or delegation; no wildcard" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+</Container>

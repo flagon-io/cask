@@ -82,7 +82,7 @@ createServer(async (req,res) => {
     }
     if(!url.pathname.endsWith("/info")){res.writeHead(404);return res.end();}
     const hash=url.searchParams.get("hashes");
-    if(hash)return res.end(JSON.stringify(queuedHashes.has(hash)?[{hash,state:"stalledUP",save_path:"/completed",progress:1,amount_left:0}]:[]));
+    if(hash)return res.end(JSON.stringify(queuedHashes.has(hash)?[{hash,state:"stalledUP",save_path:"/torrents/complete",progress:1,amount_left:0}]:[]));
     return res.end(JSON.stringify([{hash:"fixture-hash",name:"Fixture Torrent",state:"downloading",progress:0.5,size:1000000,dlspeed:1000,eta:500}]));
   }
   if(url.pathname==="/transmission/rpc"){

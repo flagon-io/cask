@@ -348,7 +348,7 @@ export function MonitorDialog({
                     name="copy"
                     defaultChecked={existing?.rule?.copy_to_library}
                   />
-                  Copy completed videos into the library
+                  {settings.hardlink_imports ? "Hardlink" : "Copy"} completed videos into the library
                   {!settings.can_import && " (configure folders or turn off)"}
                 </label>
               ) : (

@@ -29,6 +29,7 @@ const maxDispatchAttempts = 5
 const maxReconcileAttempts = 3
 
 type fulfillmentJob struct {
+	ClientBinding     string                      `json:"client_binding,omitempty"`
 	Independent       bool                        `json:"independent,omitempty"`
 	AutoCopy          bool                        `json:"auto_copy,omitempty"`
 	Rule              *acquisition.MovieRule      `json:"rule,omitempty"`
@@ -221,6 +222,7 @@ func (s *Service) withFulfillmentLocked(r contract.Request) contract.Request {
 		if j.Display.Status == "monitoring" && !j.NextAttempt.IsZero() {
 			j.Display.NextSearchAt = j.NextAttempt.UTC().Format(time.RFC3339Nano)
 		}
+		j.Display.HardlinkImports = s.roots.shared
 		j.Display.CanImport = s.roots.remote != "" && j.Selection != nil && j.Hash != "" && (j.Display.Status == "submitted" || j.Display.Status == "import_failed")
 		r.Fulfillment = &j.Display
 	} else {

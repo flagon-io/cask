@@ -22,6 +22,7 @@ type Movie struct {
 	TMDBID            int
 	Size              int64
 	Transcode         bool
+	Shared            bool
 }
 
 func (m Movie) name() string {
@@ -39,6 +40,7 @@ func (m Movie) name() string {
 	return fmt.Sprintf("%s (%s) {tmdb-%d}", title, m.Year, m.TMDBID)
 }
 
+var ErrLink = errors.New("hardlink unavailable")
 var ErrExists = errors.New("destination exists")
 var ErrSource = errors.New("invalid or incomplete source")
 var ErrOutput = errors.New("library write failed")
@@ -54,6 +56,14 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	format := map[string]string{".mkv": "matroska", ".mp4": "mov", ".m4v": "mov", ".webm": "matroska"}[ext]
 	if format == "" {
 		return ErrSource
+	}
+	if m.Shared {
+		for _, folder := range []string{downloads, library} {
+			info, err := os.Lstat(folder)
+			if err != nil || !info.IsDir() {
+				return ErrLink
+			}
+		}
 	}
 	src, err := os.OpenRoot(downloads)
 	if err != nil {
@@ -90,7 +100,13 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		dir = filepath.Join("TV", name, fmt.Sprintf("Season %02d", m.Season))
 		name += fmt.Sprintf(" - S%02dE%02d", m.Season, m.Episode)
 	}
-	if dst.MkdirAll(dir, 0755) != nil {
+	dirMode, fileMode := os.FileMode(0755), os.FileMode(0644)
+	if m.Shared {
+		top, rest, _ := strings.Cut(dir, string(filepath.Separator))
+		dir = filepath.Join(strings.ToLower(top), rest)
+		dirMode, fileMode = 0775, 0664
+	}
+	if dst.MkdirAll(dir, dirMode) != nil {
 		return ErrOutput
 	}
 	root, err := dst.OpenRoot(dir)
@@ -104,12 +120,22 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	} else if !os.IsNotExist(err) {
 		return ErrOutput
 	}
+	if m.Shared && !m.Transcode {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		current, err := file.Stat()
+		if err != nil || current.Size() != m.Size || !current.ModTime().Equal(before.ModTime()) {
+			return ErrSource
+		}
+		return hardlink(file, root, final)
+	}
 	id, err := ident.NewV7()
 	if err != nil {
 		return ErrOutput
 	}
 	temp := ".cask-" + id + ".partial"
-	out, err := root.OpenFile(temp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+	out, err := root.OpenFile(temp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, fileMode)
 	if err != nil {
 		return ErrOutput
 	}

@@ -24,7 +24,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	library.WithLibrary(config.Env("CASK_LIBRARY_DIR", "/library"))
+	library.WithLibrary(config.MediaStorage().Library)
 	discoveryService, err := discovery.Open(config.Env("CASK_DISCOVERY_FILE", filepath.Join(config.Env("CASK_CONFIG_DIR", "./config"), "discovery", "state.json")), config.Env("CASK_TMDB_URL", discovery.DefaultTMDBURL))
 	if err != nil {
 		log.Fatal(err)
@@ -50,7 +50,7 @@ func main() {
 		log.Fatal(err)
 	}
 	go notify.Run(ctx)
-	if err := discoveryService.ConfigureImports(config.Env("CASK_DOWNLOAD_ROOT", config.Env("CASK_DELUGE_DOWNLOAD_ROOT", "")), config.Env("CASK_DOWNLOAD_DIR", "/downloads"), config.Env("CASK_LIBRARY_DIR", "/library")); err != nil {
+	if err := discoveryService.ConfigureStorage(config.MediaStorage()); err != nil {
 		log.Fatal(err)
 	}
 	go discoveryService.RunImports(ctx)

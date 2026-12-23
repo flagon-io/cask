@@ -103,6 +103,8 @@ jobs:
       - run: node tests/prepare-fixture.mjs
       - run: docker compose config --quiet
       - run: docker compose -f compose.image.yml config --quiet
+      - run: docker compose -f compose.yml -f compose.shared.yml config --quiet
+      - run: docker compose -f compose.split.yml -f compose.split-shared.yml config --quiet
       - run: docker build -t cask:local .
       - run: docker compose up -d --no-build --wait --wait-timeout 120
       - run: node tests/smoke.mjs
@@ -128,11 +130,12 @@ jobs:
             export CASK_SMOKE_SETUP_TOKEN_FILE="$CASK_CONFIG_PATH/setup-token"
             if [ "$mode" = provisioned ]; then
               export CASK_TMDB_READ_TOKEN=fixture-tmdb-token
-              export CASK_SMOKE_IMPORT=true CASK_DOWNLOAD_ROOT=/completed
-              export CASK_DOWNLOAD_PATH="$RUNNER_TEMP/downloads" CASK_LIBRARY_PATH="$RUNNER_TEMP/library"
-              export CASK_DOWNLOAD_DIR="$CASK_DOWNLOAD_PATH" CASK_LIBRARY_DIR="$CASK_LIBRARY_PATH"
-              mkdir -p "$CASK_DOWNLOAD_PATH" "$CASK_LIBRARY_PATH"
-              printf fixture > "$CASK_DOWNLOAD_PATH/fixture.mkv"
+              export COMPOSE_FILE="compose.yml:compose.shared.yml:tests/compose.fixture.yml"
+              export CASK_SMOKE_IMPORT=true CASK_SMOKE_SHARED=true
+              export CASK_DATA_PATH="$RUNNER_TEMP/cask-data"
+              export CASK_DOWNLOAD_DIR="$CASK_DATA_PATH/torrents" CASK_LIBRARY_DIR="$CASK_DATA_PATH/media"
+              mkdir -p "$CASK_DOWNLOAD_DIR" "$CASK_LIBRARY_DIR"
+              printf fixture > "$CASK_DOWNLOAD_DIR/fixture.mkv"
             else
               unset CASK_TMDB_READ_TOKEN
             fi

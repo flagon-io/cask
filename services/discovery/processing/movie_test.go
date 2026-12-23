@@ -81,3 +81,59 @@ func TestTranscode(t *testing.T) {
 		t.Fatal("partial output retained")
 	}
 }
+
+func TestSharedImports(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux container layout")
+	}
+	base := t.TempDir()
+	src, dst := filepath.Join(base, "torrents"), filepath.Join(base, "media")
+	for _, d := range []string{src, dst} {
+		if err := os.Mkdir(d, 0775); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := Movie{Title: "Film", Year: "2026", TMDBID: 7, Path: "seeding.mkv", Size: 5, Shared: true}
+	input := filepath.Join(src, m.Path)
+	if err := os.WriteFile(input, []byte("hello"), 0664); err != nil {
+		t.Fatal(err)
+	}
+	check := func(m Movie, relative string) {
+		t.Helper()
+		if err := Import(t.Context(), src, dst, m); err != nil {
+			t.Fatal(err)
+		}
+		a, err := os.Stat(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.Stat(filepath.Join(dst, relative))
+		if err != nil || !os.SameFile(a, b) {
+			t.Fatalf("expected same inode: %v", err)
+		}
+		if err := Import(t.Context(), src, dst, m); err != ErrExists {
+			t.Fatal("replaced existing library file")
+		}
+	}
+	check(m, filepath.Join("movies", m.name(), m.name()+".mkv"))
+	m.Season, m.Episode = 1, 2
+	check(m, filepath.Join("tv", m.name(), "Season 01", m.name()+" - S01E02.mkv"))
+	m.Episode = 3
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := Import(ctx, src, dst, m); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(src, filepath.Join(base, "redirect")); err != nil {
+		t.Fatal(err)
+	}
+	if err := Import(t.Context(), src, filepath.Join(base, "redirect"), m); err != ErrLink {
+		t.Fatal("accepted symlinked library")
+	}
+	if err := os.Remove(input); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dst, "movies", m.name(), m.name()+".mkv")); err != nil || string(b) != "hello" {
+		t.Fatal("removing seeding name affected library")
+	}
+}

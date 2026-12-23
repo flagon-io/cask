@@ -106,3 +106,60 @@ export function SourceOptions({
     </div>
   );
 }
+
+export function ClientPaths({
+  config,
+  update,
+}: {
+  config: Config;
+  update: (config: Config) => void;
+}) {
+  const remote = config.remote_download_root ?? "";
+  const folder = config.download_subfolder ?? "";
+  const folderID = useId();
+  const example = folder ? `${folder}/Film.mkv` : "Film.mkv";
+  return (
+    <div className="source-options span-two">
+      <details>
+        <summary>Import paths{remote && " · Custom"}</summary>
+        <small>
+          Leave these blank to use the installation default. Map a folder only
+          if this client sees completed downloads at a different path.
+        </small>
+        <div className="form-grid">
+          <label>
+            Client folder
+            <input
+              value={remote}
+              placeholder="/data/complete"
+              maxLength={1024}
+              required={!!folder}
+              onChange={(e) => update({ ...config, remote_download_root: e.target.value })}
+            />
+          </label>
+          <label>
+            Cask subfolder
+            <input
+              value={folder}
+              placeholder="Optional, e.g. torrents"
+              maxLength={1024}
+              aria-describedby={folderID}
+              onChange={(e) => update({ ...config, download_subfolder: e.target.value })}
+            />
+          </label>
+        </div>
+        <small id={folderID} className="mapping-example" aria-live="polite">
+          {remote ? (
+            <>Cask reads <code>{remote}/Film.mkv</code> from <code>{example}</code> inside the downloads folder.</>
+          ) : (
+            "Use a relative subfolder inside the downloads folder."
+          )}
+        </small>
+        <small>
+          Enable imports in Compose or Unraid first. Saving a change requires
+          reviewing existing rules and monitors.
+        </small>
+      </details>
+    </div>
+  );
+}
