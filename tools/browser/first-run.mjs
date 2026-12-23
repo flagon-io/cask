@@ -313,7 +313,9 @@ try{
   if(process.env.CASK_BROWSER_SCREENSHOT)await page.screenshot({animations:"disabled",path:process.env.CASK_BROWSER_SCREENSHOT+"-select.png"});
   await page.keyboard.press("Escape");
   await page.getByRole("listbox").waitFor({state:"detached"});
-  assert.ok(await seasonPicker.evaluate(el=>el===document.activeElement),"Escape returns to the open dialog");
+  // Radix returns focus in a separate task after the listbox unmounts.
+  // Require the original trigger inside the still-open dialog to regain focus.
+  await seasonPicker.and(page.locator(":focus")).waitFor({timeout:2500});
   await choose(seasonPicker,{label:"Specials"});
   await monitors.getByText("Behind the scenes",{exact:true}).waitFor();
   await monitors.getByRole("button",{name:"Select all"}).click();
