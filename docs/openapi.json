@@ -1957,6 +1957,15 @@
       "MovieCandidate": {
         "additionalProperties": false,
         "properties": {
+          "breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/ScoreContribution"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -1967,6 +1976,11 @@
               "2160p"
             ],
             "type": "string"
+          },
+          "score": {
+            "description": "Sum of the matched format weights",
+            "format": "int64",
+            "type": "integer"
           },
           "seeders": {
             "format": "int64",
@@ -2113,6 +2127,16 @@
             "readOnly": true,
             "type": "string"
           },
+          "alternatives": {
+            "description": "Next three eligible candidates in preference order",
+            "items": {
+              "$ref": "#/components/schemas/MovieCandidate"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "best": {
             "$ref": "#/components/schemas/MovieCandidate"
           },
@@ -2229,6 +2253,83 @@
           },
           "require_tmdb": {
             "type": "boolean"
+          },
+          "score_atmos": {
+            "description": "Atmos points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_av1": {
+            "description": "AV1 points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_bluray": {
+            "description": "Blu-ray points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_dv": {
+            "description": "Dolby Vision points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_hdr": {
+            "description": "HDR points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_hevc": {
+            "description": "HEVC points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_lossless": {
+            "description": "Lossless audio points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_minimum": {
+            "description": "Minimum score points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_remux": {
+            "description": "Remux points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_repack": {
+            "description": "Proper / repack points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_web": {
+            "description": "WEB points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
           },
           "source_binding": {
             "pattern": "^[a-f0-9]{64}$",
@@ -2472,6 +2573,83 @@
           },
           "require_tmdb": {
             "type": "boolean"
+          },
+          "score_atmos": {
+            "description": "Atmos points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_av1": {
+            "description": "AV1 points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_bluray": {
+            "description": "Blu-ray points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_dv": {
+            "description": "Dolby Vision points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_hdr": {
+            "description": "HDR points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_hevc": {
+            "description": "HEVC points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_lossless": {
+            "description": "Lossless audio points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_minimum": {
+            "description": "Minimum score points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_remux": {
+            "description": "Remux points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_repack": {
+            "description": "Proper / repack points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          },
+          "score_web": {
+            "description": "WEB points",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
           }
         },
         "required": [
@@ -2503,7 +2681,8 @@
               "format",
               "resolution",
               "codec",
-              "settings"
+              "settings",
+              "score"
             ],
             "type": "string"
           }
@@ -2752,6 +2931,23 @@
         "required": [
           "id",
           "path"
+        ],
+        "type": "object"
+      },
+      "ScoreContribution": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "points": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label",
+          "points"
         ],
         "type": "object"
       },

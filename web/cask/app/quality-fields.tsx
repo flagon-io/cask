@@ -8,6 +8,20 @@ import type { components } from "@/lib/generated/api";
 type Schema = components["schemas"];
 type Profiles = Schema["QualityProfiles"];
 export type Limits = Omit<Schema["ReleaseProfile"], "name">;
+const weights = {
+  score_web: "WEB",
+  score_bluray: "Blu-ray",
+  score_remux: "Remux",
+  score_hdr: "HDR",
+  score_dv: "Dolby Vision",
+  score_atmos: "Atmos",
+  score_lossless: "Lossless audio",
+  score_repack: "Proper / repack",
+  score_hevc: "HEVC",
+  score_av1: "AV1",
+  score_minimum: "Minimum score",
+} as const;
+const weightKeys = Object.keys(weights) as (keyof typeof weights)[];
 const resolutions = ["720p", "1080p", "2160p"] as const;
 
 export function defaultLimits(series = false): Limits {
@@ -23,6 +37,7 @@ export function defaultLimits(series = false): Limits {
 // Explicitly pick only quality fields. A movie rule also contains connection and copy permissions.
 export function snapshot(v: Limits): Limits {
   return {
+    ...Object.fromEntries(weightKeys.map((k) => [k, v[k] || undefined])),
     quality: v.quality,
     fallback: v.fallback,
     last_choice: v.last_choice,
@@ -39,6 +54,9 @@ export function order(v: Limits) {
 }
 export function validLimits(v: Limits) {
   return (
+    weightKeys.every(
+      (k) => Number.isInteger(v[k] ?? 0) && Math.abs(v[k] ?? 0) <= 1000,
+    ) &&
     [v.min_seeders, v.min_mib, v.max_gib].every(Number.isInteger) &&
     v.min_seeders >= 1 &&
     v.min_seeders <= 10000 &&
@@ -376,10 +394,53 @@ export function QualityFields({
           </label>
         ))}
       </div>
+      <details className="score-editor">
+        <summary>
+          Release scoring{" "}
+          <small>{weightKeys.some((k) => v[k]) ? "Custom" : "Off"}</small>
+        </summary>
+        <p>
+          Within each resolution, higher scores win. Each label counts once. A
+          negative weight lowers the score. Set a minimum to reject lower
+          totals.
+        </p>
+        <div className="score-grid">
+          {weightKeys.map((key) => (
+            <label key={key}>
+              {weights[key]}
+              <input
+                type="number"
+                min={-1000}
+                max={1000}
+                step={1}
+                placeholder="0"
+                value={v[key] ?? ""}
+                onChange={(e) =>
+                  edit({
+                    [key]:
+                      e.target.value === ""
+                        ? undefined
+                        : e.target.valueAsNumber,
+                  })
+                }
+              />
+            </label>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() =>
+            edit(Object.fromEntries(weightKeys.map((k) => [k, undefined])))
+          }
+        >
+          Reset scoring
+        </button>
+      </details>
       {!valid && (
         <p className="profile-error">
-          Use positive whole numbers and keep the minimum size within the
-          maximum.
+          Check the size range, seeders, and whole-number scores (−1000 to
+          1000).
         </p>
       )}
       <label className="automation-check">

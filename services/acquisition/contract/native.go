@@ -25,13 +25,20 @@ type MovieDispatch struct {
 	Search    MovieSearch    `json:"search"`
 	Selection MovieSelection `json:"selection"`
 }
+type ScoreContribution struct {
+	Label  string `json:"label"`
+	Points int    `json:"points"`
+}
+
 type MovieCandidate struct {
-	Quality   string `json:"quality,omitempty" enum:"720p,1080p,2160p"`
-	ID        string `json:"id"`
-	Source    string `json:"source"`
-	Title     string `json:"title"`
-	SizeBytes int64  `json:"size_bytes"`
-	Seeders   int    `json:"seeders"`
+	Score     int                 `json:"score,omitempty" doc:"Sum of the matched format weights"`
+	Breakdown []ScoreContribution `json:"breakdown,omitempty"`
+	Quality   string              `json:"quality,omitempty" enum:"720p,1080p,2160p"`
+	ID        string              `json:"id"`
+	Source    string              `json:"source"`
+	Title     string              `json:"title"`
+	SizeBytes int64               `json:"size_bytes"`
+	Seeders   int                 `json:"seeders"`
 }
 type MovieClient struct {
 	ID       string `json:"id"`
@@ -42,7 +49,7 @@ type MovieClient struct {
 // ReleaseRejection counts the first failed check per release. Raw rejected
 // titles, URLs and provider details stay inside acquisition.
 type ReleaseRejection struct {
-	Reason string `json:"reason" enum:"protocol,identity,missing_id,size,seeders,title,format,resolution,codec,settings"`
+	Reason string `json:"reason" enum:"protocol,identity,missing_id,size,seeders,title,format,resolution,codec,settings,score"`
 	Count  int    `json:"count" minimum:"1"`
 }
 

@@ -121,6 +121,7 @@ func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acqui
 	preview.Skipped = opts.Skipped
 	if preview.Count > 0 {
 		preview.Best = &opts.Items[0]
+		preview.Alternatives = opts.Items[1:min(len(opts.Items), 4)]
 		quality := preview.Best.Quality
 		// A previous acquisition version can only return exact matches.
 		if quality == "" && rule.Fallback == "" && rule.Codec == "" {
@@ -193,7 +194,7 @@ func searchSummary(p contract.MoviePreview) string {
 		total += v.Count
 	}
 	top := p.Skipped[0]
-	label := map[string]string{"protocol": "missing magnet", "identity": "different TMDB ID", "missing_id": "missing TMDB ID", "size": "file size", "seeders": "seeder count", "title": "title or episode mismatch", "format": "unsupported release type", "resolution": "resolution", "codec": "video codec", "settings": "source settings"}[top.Reason]
+	label := map[string]string{"protocol": "missing magnet", "identity": "different TMDB ID", "missing_id": "missing TMDB ID", "size": "file size", "seeders": "seeder count", "title": "title or episode mismatch", "format": "unsupported release type", "resolution": "resolution", "score": "below minimum score", "codec": "video codec", "settings": "source settings"}[top.Reason]
 	if label == "" {
 		return "No matching release"
 	}
