@@ -5,7 +5,7 @@ For new installations that seed torrents, use the [shared storage template](../d
 ## Prepare the share
 
 1. Create a `data` user share. Enable hardlink support under **Settings → Global Share Settings** if your Unraid release exposes that switch.
-2. Create `torrents/movies`, `torrents/tv`, `media/movies` and `media/tv` under that share. Paths are case-sensitive. Keep `usenet/incomplete` and `usenet/complete` separate if another app handles Usenet. Cask currently submits torrent magnets.
+2. Create `torrents/movies`, `torrents/tv`, `media/movies` and `media/tv` under that share. Paths are case-sensitive. Keep `usenet/incomplete` and `usenet/complete` separate for SABnzbd. Mount the host folder `/mnt/user/data/usenet` at `/data/usenet` in SABnzbd, with separate incomplete and complete folders. Cask reads only the completed folder for Usenet imports.
 3. Give Cask and the downloader compatible user and group permissions. The templates use UID 99, GID 100 and umask 002. Verify these against your installation. The importer needs directory traversal, read access to completed downloads and write access under `media`. Linux can also require ownership of the source file or read/write access to it for a hardlink. A link retains the original file permissions.
 4. If your share uses a cache pool, plan enough free space for active seeds. Mover can skip open files. Pause seeding in your client before moving those files, then resume and check the client. Cask never pauses the client or runs Mover.
 

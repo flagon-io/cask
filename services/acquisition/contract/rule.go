@@ -61,8 +61,9 @@ func (l QualityLimits) Valid() bool {
 }
 
 type MovieEndpoint struct {
-	Name    string `json:"name"`
-	Binding string `json:"binding"`
+	Protocol string `json:"protocol,omitempty"`
+	Name     string `json:"name"`
+	Binding  string `json:"binding"`
 }
 type MovieEndpoints struct {
 	Sources []MovieEndpoint `json:"sources" nullable:"false"`

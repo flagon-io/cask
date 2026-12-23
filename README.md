@@ -1,8 +1,8 @@
 # Cask
 
-Cask is a self-hosted media manager. Browse movies and series, review household requests, index local files, and automate movie and episode downloads through your own sources and an external client (Deluge or qBittorrent). Run it without Radarr, Sonarr, Seerr or a playback server.
+Cask is a self-hosted media manager. Browse movies and series, review household requests, index local files, and automate movie and episode downloads through your own sources and an external client (Deluge, qBittorrent or SABnzbd). Run it without Radarr, Sonarr, Seerr or a playback server.
 
-**Edge preview.** See the [replacement audit](docs/replacement.md) before switching off another manager. Season packs, automatic upgrades and Usenet submission are still outstanding. Keep access on your trusted local network.
+**Edge preview.** See the [replacement audit](docs/replacement.md) before switching off another manager. Season packs and automatic upgrades are still outstanding. Keep access on your trusted local network.
 
 ## Quick start
 
@@ -32,7 +32,7 @@ Cask opens to Discover after sign-in. Browse movies and series, explore regional
 
 ### Monitor a movie or selected episodes
 
-1. In **Settings → Sources & clients**, configure a Torznab source that returns magnets and either Deluge Web or qBittorrent. For qBittorrent, check **Allow new downloads**. Use sources you are authorized to access. Leave manager delegation off for the title type.
+1. In **Settings → Sources & clients**, configure a Torznab source that returns magnets and either Deluge Web or qBittorrent. For Usenet, pair Newznab and SABnzbd. For SABnzbd or qBittorrent, check **Allow new downloads**. Use sources you are authorized to access. Leave manager delegation off for the title type.
 2. Open a title in **Discover** as an administrator. Choose **Monitor movie** or **Monitor episodes**. For a series, select a season and up to 250 announced episodes. Select all to optionally follow newly announced episodes for that season. You can also select episodes on an approved series request. Each monitor runs independently of the request and stays active if the request is later cancelled.
 3. Choose a source, client, resolution, seed and size limits. Verify the optional copy setting before selecting **Start monitoring**. This allows Cask to submit matching releases automatically. Enabling the separate movie approval rule is unnecessary. Re-adding an existing monitor leaves its rule unchanged.
 4. Open **Wanted** to review the release calendar, pause or resume searches, retry blocked jobs and inspect transfers. Stop a pending search before removing its monitor. Removing a monitor keeps existing files and client jobs.
@@ -240,6 +240,14 @@ Search exposes metadata and opaque observation IDs, not download URLs. Transfer 
 
 In **Settings → Sources & clients**, edit Deluge or qBittorrent and open **Download folders**. Choose **Use Unraid folders** for `/data/torrents/movies` and `/data/torrents/tv`, or supply your own client folder and relative subfolders. Leave a subfolder empty to use the client default. Existing transfers keep their locations. See [client path examples](docs/unraid.md#route-new-movie-and-tv-downloads) before changing existing rules.
 
+### Enable Usenet downloads
+
+1. Add a Newznab feed and an external SABnzbd server in **Settings → Sources & clients**. Test both. On the SABnzbd connection, explicitly enable **Allow new downloads**. Without that grant Cask can only observe the queue.
+2. Point SABnzbd's completed directory at the mounted downloads directory. With shared storage, use `/data/usenet/complete` and keep incomplete files in `/data/usenet/incomplete`. If SABnzbd sees another path, set **Client folder** to that path. The optional Cask subfolder is relative to the completed directory. With separate mounts use the normal download root and mapping.
+3. Choose SABnzbd for an approved movie or pair it with Newznab in an automation rule or episode monitor. Resolution, scores, identity, codec and size still apply. Seed counts apply only to torrents. SABnzbd controls categories and unpacking.
+
+Cask fetches a plain NZB from a same-origin link or enclosure after rechecking the release. The URL must work directly without redirects, extra cookies or credentials. The response is bounded to 8 MiB. Cask uploads the file after a release name check against queue and history, then tracks the returned job ID. Keep history available until import. Unexpected responses require manual review. A completed job must resolve to one video or a job directory with one video at its top level. No jobs or downloads are deleted.
+
 ### Enable qBittorrent downloads
 
 1. In **Settings → Sources & clients**, add a download client or edit your existing qBittorrent connection. Use its WebUI base URL and an API key if available, or choose **Username and password**.
@@ -255,7 +263,7 @@ Direct access is the default. For an authorized Torznab or Newznab feed that nee
 **The browser service receives the full source URL, search terms and any indexer API key.** Its logs may contain those values. Only use a trusted private instance, protect its logs and restrict its network access. Re-enter or clear the key when changing the route. Cask requests only the selected feed, discards cookies, and rejects results from a different URL. It cannot prevent the external browser from following redirects. Configure the final feed URL directly.
 
 1. Save the source and choose **Test connection** to read its categories. Verify the credentials with **Activity → Release search**.
-2. For Torznab, edit the source and expand **Movie and TV categories**. Pick the source’s own IDs or leave them blank for unrestricted searches. The settings apply to movie previews, monitored titles and the final release check. Activity searches retain their own category filter.
+2. For Torznab or Newznab, edit the source and expand **Movie and TV categories**. Pick the source’s own IDs or leave them blank for unrestricted searches. The settings apply to movie previews, monitored titles and the final release check. Activity searches retain their own category filter.
 3. Set routing and categories before creating monitors. Editing a source revises its connection identity. Review rules and monitors pinned to the old revision.
 
 The browser route accepts XML feeds only. A login page, invalid response, timeout or unreachable service reports an unavailable source. Cask never silently retries that source directly. Each acquisition process permits two simultaneous browser reads with up to 30 seconds of browser time each. Download clients and metadata requests remain independent.
@@ -266,7 +274,7 @@ The browser route accepts XML feeds only. A login page, invalid response, timeou
 2. Open **Requests → Find releases** for an approved movie. Choose 720p, 1080p or 2160p. Cask ranks seeded magnets by seeder count, then smaller size, within the first 50 results per source.
 3. Check the title and destination, select a release and choose **Queue download**. Follow the transfer in **Activity**. Cancelling a request leaves any submitted transfer alone.
 
-Cask checks fresh library and manager identities, searches again for the exact selection and checks the selected client for duplicates. Unavailable libraries block submission. An ambiguous submission requires a manual check in the client and is never automatically replayed. Only v1 magnet hashes are forwarded. The client needs DHT enabled and a public swarm. Tracker-only releases, torrent files, TV packs and NZB submission remain unsupported. The release match uses title, year and resolution, so review it before sending.
+Cask checks fresh library and manager identities, searches again for the exact selection and checks the selected client for duplicates. Unavailable libraries block submission. An ambiguous submission requires a manual check in the client and is never automatically replayed. For torrents, only v1 magnet hashes are forwarded. The client needs DHT enabled and a public swarm. Tracker-only releases, torrent files and TV packs remain unsupported. The release match uses title, year and resolution, so review it before sending.
 
 ### Automatically download approved movies
 

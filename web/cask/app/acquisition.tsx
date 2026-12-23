@@ -75,7 +75,7 @@ function Editor({existing,adapters,onSaved,onCancel,categories}: {categories:S["
       <label className="check-label span-two"><input type="checkbox" checked={body.is_enabled} onChange={e=>setBody({...body,is_enabled:e.target.checked,allow_submissions:e.target.checked?body.allow_submissions:undefined})}/> {optIn?"Monitor the transfer queue":adapter.capabilities.includes("submit_magnet")?"Enable queue monitoring and download submissions":"Include in searches or transfer observation"}</label>
       {optIn&&<div className="span-two client-grant">
         <label className="check-label"><input type="checkbox" disabled={!body.is_enabled} checked={!!body.allow_submissions} onChange={e=>setBody({...body,allow_submissions:e.target.checked})}/>Allow new downloads</label>
-        <small>{body.allow_submissions?"Cask can send magnet links when you select this client for a release or rule. Existing transfers stay untouched.":"Read-only. Turn this on to choose this client for movie and TV downloads."}</small>
+        <small>{body.allow_submissions?"Cask can send downloads when you select this client for a release or rule. Existing transfers stay untouched.":"Read-only. Turn this on to choose this client for movie and TV downloads."}</small>
       </div>}
     </div>
     {credentialsChanged&&mode!=="none"&&<p className="notice">Re-enter the credential after changing the endpoint, connection method or account.</p>}

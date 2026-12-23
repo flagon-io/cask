@@ -238,7 +238,16 @@ func (s *indexerAdapter) Search(ctx context.Context, c Connection, q string, cat
 			continue
 		}
 		seen[id] = true
-		items = append(items, Release{TMDBID: tmdbID, Identity: id, Magnet: magnet, Protocol: s.protocol, Title: title, SizeBytes: size, Seeders: seeders, PublishedAt: publishTime(r.Published), Categories: categories})
+		var nzb string
+		if s.protocol == "usenet" {
+			raw := r.Enclosure.URL
+			if raw == "" {
+				raw = r.Link
+			}
+			nzb = nzbURL(c, raw)
+			magnet = ""
+		}
+		items = append(items, Release{NZBURL: nzb, TMDBID: tmdbID, Identity: id, Magnet: magnet, Protocol: s.protocol, Title: title, SizeBytes: size, Seeders: seeders, PublishedAt: publishTime(r.Published), Categories: categories})
 		if len(items) == limit {
 			break
 		}

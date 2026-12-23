@@ -19,6 +19,8 @@ export function ReleasePicker({item, close}: {item: Request; close: (refresh: bo
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const client = options?.clients.find(c => c.id === destination);
+  const results=options?.items.filter(r=>!client||r.protocol===client.protocol)??[];
+  const nzb=client?.protocol==="usenet";
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -47,7 +49,7 @@ export function ReleasePicker({item, close}: {item: Request; close: (refresh: bo
   }, [item.id, quality, attempt]);
 
   async function submit() {
-    if (!client || !release || busy) return;
+    if (!client || !results.some(r=>r.id===release) || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -77,23 +79,23 @@ export function ReleasePicker({item, close}: {item: Request; close: (refresh: bo
       <label>Resolution<select disabled={busy} value={quality} onChange={e => setQuality(e.target.value as Quality)}>
         {["720p","1080p","2160p"].map(q => <option key={q}>{q}</option>)}
       </select></label>
-      <label>Download client<select disabled={busy || !client} value={destination} onChange={e => setDestination(e.target.value)}>
+      <label>Download client<select disabled={busy || !client} value={destination} onChange={e => {setRelease("");setDestination(e.target.value)}}>
         {options?.clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
       </select></label>
     </div>
     {error && <p role="alert" className="notice error">{error}</p>}
     {!options && !error && <p role="status" className="muted">Searching for {quality} releases…</p>}
     {options && <>
-      {(!options.sources || !client) && <p className="notice">Enable {!options.sources && !client ? "a Torznab source and a download client" : !client ? "downloads in Deluge or qBittorrent" : "a Torznab source"} in Settings → Sources &amp; clients.</p>}
+      {(!options.sources || !client) && <p className="notice">Enable {!options.sources && !client ? "a source and a download client" : !client ? "downloads in a compatible client" : "a search source"} in Settings → Sources &amp; clients.</p>}
       {options.unavailable > 0 && <p className="notice">{options.unavailable} of {options.sources} sources unavailable.</p>}
-      {options.items.length > 0 ? <fieldset disabled={busy} className="release-list">
-        <legend className="muted">Magnet releases · most seeders first</legend>
-        {options.items.map(r => <label key={r.id}>
+      {results.length > 0 ? <fieldset disabled={busy} className="release-list">
+        <legend className="muted">{nzb?"Usenet releases":"Magnet releases · most seeders first"}</legend>
+        {results.map(r => <label key={r.id}>
           <input type="radio" name="release" checked={release === r.id} onChange={() => setRelease(r.id)}/>
-          <span>{r.title}<small>{r.source} · {(r.size_bytes / 2 ** 30).toFixed(2)} GiB · {r.seeders} seeders</small></span>
+          <span>{r.title}<small>{r.source} · {(r.size_bytes / 2 ** 30).toFixed(2)} GiB · {nzb?"NZB":`${r.seeders} seeders`}</small></span>
         </label>)}
-      </fieldset> : options.sources > options.unavailable && <p>No seeded {quality} magnets matched this title and year. Try another resolution.</p>}
-      {client && options.items.length > 0 && <small className="muted">Uses DHT for peer discovery. Cancelling the request later leaves the transfer running.</small>}
+      </fieldset> : options.sources > options.unavailable && <p>No {quality} releases matched this title and client. Try another client or resolution.</p>}
+      {client && results.length > 0 && <small className="muted">{nzb?"SABnzbd handles repair and unpacking.":"Uses DHT for peer discovery."} Cancelling the request later leaves the transfer running.</small>}
     </>}
     <div className="actions">
       <button className="secondary" disabled={busy || (!options && !error)} onClick={() => setAttempt(v => v + 1)}>Search again</button>

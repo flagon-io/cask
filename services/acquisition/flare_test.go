@@ -115,7 +115,7 @@ func TestInvalidFeedOptions(t *testing.T) {
 		{Kind: "torznab", FlareSolverrURL: "file:///tmp"},
 		{Kind: "deluge", Secret: "fixture", FlareSolverrURL: "https://proxy.invalid"},
 		{Kind: "torznab", MovieCategory: 10000000},
-		{Kind: "newznab", SeriesCategory: 5000},
+		{Kind: "newznab", SeriesCategory: -1},
 	} {
 		config.Name = "Source"
 		config.URL = "http://fixture.invalid"

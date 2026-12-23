@@ -13,7 +13,7 @@ func (c savedConnection) binding() string {
 }
 
 func (s *Service) canSubmit(c savedConnection) bool {
-	return c.Enabled && s.registry.Supports(c.Kind, "submit_magnet") && (!s.registry.Supports(c.Kind, adapter.SubmissionOptIn) || c.AllowSubmissions)
+	return c.Enabled && (s.registry.Supports(c.Kind, "submit_magnet") || s.registry.Supports(c.Kind, "submit_nzb")) && (!s.registry.Supports(c.Kind, adapter.SubmissionOptIn) || c.AllowSubmissions)
 }
 
 func (s *Service) movieEndpoints() contract.MovieEndpoints {
@@ -21,11 +21,11 @@ func (s *Service) movieEndpoints() contract.MovieEndpoints {
 	connections, _ := s.selectConnections(func(savedConnection) bool { return true })
 	for _, c := range connections {
 		driver, def, _ := s.registry.Get(c.Kind)
-		endpoint := contract.MovieEndpoint{Name: c.Name, Binding: c.binding()}
+		endpoint := contract.MovieEndpoint{Protocol: def.Protocols[0], Name: c.Name, Binding: c.binding()}
 		if s.canSubmit(c) {
 			out.Clients = append(out.Clients, endpoint)
 		}
-		if _, ok := driver.(adapter.Searcher); ok && slices.Contains(def.Protocols, "torrent") {
+		if _, ok := driver.(adapter.Searcher); ok && (slices.Contains(def.Protocols, "torrent") || slices.Contains(def.Protocols, "usenet")) {
 			out.Sources = append(out.Sources, endpoint)
 		}
 	}
@@ -43,7 +43,7 @@ func rejectMetadata(q contract.MovieSearch, r adapter.Release) string {
 		return "missing_id"
 	case r.SizeBytes == nil || *r.SizeBytes <= 0 || rule != nil && (*r.SizeBytes < int64(rule.MinMiB)<<20 || *r.SizeBytes > int64(rule.MaxGiB)<<30):
 		return "size"
-	case r.Seeders == nil || *r.Seeders < 1 || rule != nil && *r.Seeders < rule.MinSeeders:
+	case r.Protocol == "torrent" && (r.Seeders == nil || *r.Seeders < 1 || rule != nil && *r.Seeders < rule.MinSeeders):
 		return "seeders"
 	}
 	return ""

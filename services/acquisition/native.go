@@ -69,7 +69,9 @@ func matchesCodec(suffix, want string) bool {
 
 func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (candidate, string) {
 	hash := adapter.MagnetHash(r.Magnet)
-	if r.Protocol != "torrent" || hash == "" {
+	if r.Protocol == "usenet" && r.NZBURL != "" {
+		hash = adapter.OpaqueID(c.binding(), r.NZBURL)
+	} else if r.Protocol != "torrent" || hash == "" {
 		return candidate{}, "protocol"
 	}
 	if reason := rejectMetadata(q, r); reason != "" {
@@ -108,19 +110,31 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 	// A refreshed seeder count doesn't change the selection. Any change of
 	// endpoint, identity, info hash, release name or size invalidates it.
 	id := adapter.OpaqueID(c.binding(), fmt.Sprintf("%s:%d:%s:%q:%q:%d", q.RequestID, c.Revision, hash, r.Identity, r.Title, *r.SizeBytes))
-	hit := contract.MovieCandidate{Quality: quality, ID: id, Title: title, Source: c.Name, SizeBytes: *r.SizeBytes, Seeders: *r.Seeders}
+	seeders := 0
+	if r.Seeders != nil {
+		seeders = *r.Seeders
+	}
+	hit := contract.MovieCandidate{Protocol: r.Protocol, Quality: quality, ID: id, Title: title, Source: c.Name, SizeBytes: *r.SizeBytes, Seeders: seeders}
 	if !scoreRelease(suffix, q.Rule, &hit) {
 		return candidate{}, "score"
 	}
 	return candidate{hit, hash}, ""
 }
-func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (contract.MovieOptions, map[string]string, uint64) {
+
+// Dispatch details live only for one search. Never serialize provider links.
+type releaseTarget struct {
+	hash, url, name string
+	source          savedConnection
+}
+
+func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (contract.MovieOptions, map[string]releaseTarget, uint64) {
 	out := contract.MovieOptions{Items: []contract.MovieCandidate{}, Clients: []contract.MovieClient{}}
-	hashes := map[string]string{}
+	targets := map[string]releaseTarget{}
 	skipped := map[string]int{}
 	connections, generation := s.selectConnections(func(savedConnection) bool { return true })
 	// Manual previews have no saved rule. Bind their opaque release IDs to
 	// the set of destinations available when the administrator made the choice.
+	hasNZBClient := slices.ContainsFunc(connections, func(c savedConnection) bool { return s.canSubmit(c) && s.registry.Supports(c.Kind, "submit_nzb") })
 	var destinations []string
 	if q.Rule == nil {
 		for _, c := range connections {
@@ -136,10 +150,10 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 	for _, c := range connections {
 		driver, def, _ := s.registry.Get(c.Kind)
 		if s.canSubmit(c) && (q.Rule == nil || c.binding() == q.Rule.ClientBinding) {
-			out.Clients = append(out.Clients, contract.MovieClient{ID: c.ID, Revision: c.Revision, Name: c.Name})
+			out.Clients = append(out.Clients, contract.MovieClient{Protocol: def.Protocols[0], ID: c.ID, Revision: c.Revision, Name: c.Name})
 		}
 		searcher, ok := driver.(adapter.Searcher)
-		if !ok || !slices.Contains(def.Protocols, "torrent") || (q.Rule != nil && c.binding() != q.Rule.SourceBinding) {
+		if !ok || (!slices.Contains(def.Protocols, "torrent") && !(hasNZBClient && slices.Contains(def.Protocols, "usenet"))) || (q.Rule != nil && c.binding() != q.Rule.SourceBinding) {
 			continue
 		}
 		out.Sources++
@@ -166,7 +180,7 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 				if scope != "" {
 					hit.ID = adapter.OpaqueID(scope, hit.ID)
 				}
-				hashes[hit.ID] = hit.hash
+				targets[hit.ID] = releaseTarget{hash: hit.hash, url: item.NZBURL, name: hit.Title, source: c}
 				out.Items = append(out.Items, hit.MovieCandidate)
 			}
 		})
@@ -198,21 +212,32 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 		}
 		return a.ID < b.ID
 	})
-	return out, hashes, generation
+	if q.Rule != nil && len(out.Clients) == 1 {
+		for _, src := range connections {
+			if src.binding() == q.Rule.SourceBinding {
+				_, def, _ := s.registry.Get(src.Kind)
+				if !slices.Contains(def.Protocols, out.Clients[0].Protocol) {
+					out.Clients = nil
+				}
+			}
+		}
+	}
+	return out, targets, generation
 }
 func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contract.MovieResult {
 	blocked := contract.MovieResult{Status: "blocked", Message: "Release or client changed. Find releases again."}
 	if in.Search.Quality != in.Selection.Quality {
 		return blocked
 	}
-	opts, hashes, generation := s.movieOptions(ctx, in.Search)
+	opts, targets, generation := s.movieOptions(ctx, in.Search)
 	// Pin the submitted resolution to the release that actually won the preview.
 	if !slices.ContainsFunc(opts.Items, func(hit contract.MovieCandidate) bool {
 		return hit.ID == in.Selection.ReleaseID && hit.Quality == in.Selection.Quality
 	}) {
 		return blocked
 	}
-	hash := hashes[in.Selection.ReleaseID]
+	release := targets[in.Selection.ReleaseID]
+	hash := release.hash
 	if hash == "" {
 		return blocked
 	}
@@ -230,6 +255,25 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 		return blocked
 	}
 	driver, _, _ := s.registry.Get(c.Kind)
+	if release.url != "" {
+		client, canSubmit := driver.(adapter.NZBClient)
+		origin, _, _ := s.registry.Get(release.source.Kind)
+		reader, canRead := origin.(adapter.NZBSource)
+		if !canRead || !canSubmit || !c.AllowSubmissions {
+			return blocked
+		}
+		ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
+		defer cancel()
+		payload, err := reader.FetchNZB(ctx, release.source.driverConnection(), release.url)
+		if err != nil {
+			return contract.MovieResult{Status: "blocked", Message: "Could not retrieve the NZB from the selected source."}
+		}
+		result := client.SubmitNZB(ctx, c.driverConnection(), release.name, payload)
+		if result.Status == "submitted" {
+			result.ClientBinding = c.binding()
+		}
+		return result
+	}
 	target, ok := driver.(adapter.MagnetClient)
 	if !ok {
 		return blocked

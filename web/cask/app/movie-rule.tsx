@@ -88,7 +88,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
 }) {
   const { sources, clients } = settings.endpoints;
   const [rule, setRule] = useState<Rule>(() => settings.rule ?? {
-    source_binding: sources[0]?.binding ?? "", client_binding: clients[0]?.binding ?? "",
+    source_binding: sources[0]?.binding ?? "", client_binding: clients.find(c=>c.protocol===sources[0]?.protocol)?.binding ?? "",
     ...defaultLimits(), copy_to_library: false,
   });
   const [busy, setBusy] = useState(false);
@@ -98,7 +98,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
   const source = sources.find(s => s.binding === rule.source_binding);
   const client = clients.find(c => c.binding === rule.client_binding);
   const missing = !sources.length || !clients.length;
-  const valid = source && client && validLimits(rule) && (!rule.copy_to_library || settings.can_import);
+  const valid = source && client && source.protocol===client.protocol && validLimits(rule) && (!rule.copy_to_library || settings.can_import);
   const dirty = !settings.rule || (Object.keys(rule) as (keyof Rule)[]).some(k => settings.rule?.[k] !== rule[k]);
   function change(update: Partial<Rule>) {
     setConfirm(undefined); setNotice(""); setError(""); setRule(old => ({ ...old, ...update }));
@@ -125,21 +125,22 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
     </header>
     {delegated ? <p className="rule-setup">Radarr handles approved movies. Disable movie delegation below to use Cask’s download rule.</p>
       : !settings.endpoints_available ? <div className="rule-setup">Could not load sources and clients. <button className="secondary" onClick={reload}>Try again</button></div>
-      : missing ? <div className="rule-setup"><p>Enable a Torznab source and allow downloads with Deluge or qBittorrent to start automatic movie downloads.</p><button className="secondary" onClick={configure}>Set up sources &amp; clients <ArrowRight size={15}/></button></div>
+      : missing ? <div className="rule-setup"><p>Pair Torznab with Deluge or qBittorrent, or Newznab with SABnzbd. Allow new downloads in the client settings.</p><button className="secondary" onClick={configure}>Set up sources &amp; clients <ArrowRight size={15}/></button></div>
       : <div className="rule-columns">
         <fieldset className="rule-fields" disabled={busy}>
           <div className="form-grid">
-            <label>Search source<select value={source?.binding ?? ""} onChange={e => change({source_binding:e.target.value})}>
+            <label>Search source<select value={source?.binding ?? ""} onChange={e => change({source_binding:e.target.value,client_binding:""})}>
               {!source && <option value="">Select a source</option>}{sources.map(s => <option key={s.binding} value={s.binding}>{s.name}</option>)}
             </select></label>
             <label>Download client<select value={client?.binding ?? ""} onChange={e => change({client_binding:e.target.value})}>
-              {!client && <option value="">Select a client</option>}{clients.map(c => <option key={c.binding} value={c.binding}>{c.name}</option>)}
+              {!client && <option value="">Select a client</option>}{clients.filter(c=>c.protocol===source?.protocol).map(c => <option key={c.binding} value={c.binding}>{c.name}</option>)}
             </select></label>
           </div>
           {(!source || !client) && <p className="notice">A saved connection changed. Select it again to resume new approvals.</p>}
-          <QualityFields value={rule} change={change}/>
+          {source&&!clients.some(c=>c.protocol===source.protocol)&&<p>Enable a {source.protocol} client in Sources &amp; clients.</p>}
+          <QualityFields usenet={source?.protocol==="usenet"} value={rule} change={change}/>
           {(settings.can_import || rule.copy_to_library) && <label className="automation-check"><input type="checkbox" checked={rule.copy_to_library} onChange={e=>change({copy_to_library:e.target.checked})}/>{settings.hardlink_imports?"Hardlink":"Copy"} completed movies to the library</label>}
-          <p className="rule-note">If nothing matches, Cask checks again about every 30 minutes for up to a week. Enable DHT in your client for trackerless magnets.</p>
+          <p className="rule-note">If nothing matches, Cask checks again about every 30 minutes for up to a week. {source?.protocol!=="usenet"&&"Enable DHT in your client for trackerless magnets."}</p>
         </fieldset>
         <TestMovie rule={valid ? rule : undefined}/>
       </div>}

@@ -26,7 +26,7 @@ type Connection struct {
 type Release struct {
 	TMDBID                                 int
 	Identity, Protocol, Title, PublishedAt string
-	Magnet                                 string `json:"-"`
+	Magnet, NZBURL                         string `json:"-"`
 	SizeBytes                              *int64
 	Seeders                                *int
 	Categories                             []int
@@ -128,9 +128,12 @@ func NewRegistry(drivers ...Adapter) (*Registry, error) {
 		}
 		if _, ok := a.(*indexerAdapter); ok {
 			d.Capabilities = append(d.Capabilities, "flaresolverr")
-			if slices.Contains(d.Protocols, "torrent") {
+			if slices.Contains(d.Protocols, "torrent") || slices.Contains(d.Protocols, "usenet") {
 				d.Capabilities = append(d.Capabilities, "media_categories")
 			}
+		}
+		if _, ok := a.(NZBClient); ok {
+			d.Capabilities = append(d.Capabilities, "submit_nzb", SubmissionOptIn)
 		}
 		if _, ok := a.(MagnetClient); ok {
 			d.Capabilities = append(d.Capabilities, "submit_magnet")

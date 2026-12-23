@@ -127,6 +127,7 @@ export function ClientPaths({
     <div className="source-options span-two">
       <details>
         <summary>Download folders{remote && " · Custom"}</summary>
+        {config.kind==="sabnzbd"&&<small>Map the completed folder only. On shared installations, Cask looks in /data/usenet/complete. SABnzbd controls unpacking and categories.</small>}
         {canRoute && !movies && !series && (
           <button
             type="button"
@@ -147,7 +148,7 @@ export function ClientPaths({
             Client folder
             <input
               value={remote}
-              placeholder="/data/torrents"
+              placeholder={config.kind==="sabnzbd"?"/data/usenet/complete":"/data/torrents"}
               maxLength={1024}
               required={!!folder || !!movies || !!series}
               onChange={(e) => update({ ...config, remote_download_root: e.target.value })}

@@ -210,7 +210,7 @@ try{
     await page.setViewportSize({width:390,height:844});
   }
   await page.getByLabel("Min seeders").fill("99");
-  await page.getByText(/No matching magnet/).waitFor();
+  await page.getByText(/No matching release/).waitFor();
   await page.getByText("Too few or unknown seeders",{exact:true}).waitFor();
   await page.getByLabel("Min seeders").fill("8");
   await page.getByText("Top match",{exact:true}).waitFor();
@@ -339,4 +339,42 @@ try{
   console.log("PASS: standalone episode selection, pause/resume, scheduled future episode and aired episode transfer");
   console.log("PASS: automatic approval workflow, ranking preview and mobile movie settings");
   console.log("PASS: Torznab and "+clientKind+" submission, new owner, metadata provisioning, mobile, skip and resume, standalone request approval");
+  if(shared){
+    const complete=process.env.CASK_DOWNLOAD_DIR+"/../usenet/complete/job";
+    await mkdir(complete,{recursive:true});
+    await copyFile(movieDir+"/fixture.mkv",complete+"/fixture.mkv",constants.COPYFILE_EXCL);
+    await page.getByRole("button",{name:"Settings",exact:true}).click();
+    await page.getByRole("button",{name:/^Sources & clients External/}).click();
+    for(const [kind,action,label,endpoint,key] of [
+      ["newznab","Add search source","NZB source","/newznab/api","fixture-indexer-key"],
+      ["sabnzbd","Add download client","SAB client","/sabnzbd","fixture-sab-key"],
+    ]){
+      await page.getByRole("button",{name:action,exact:true}).click();
+      await page.getByLabel("Type",{exact:true}).selectOption(kind);
+      await page.getByLabel("Name",{exact:true}).fill(label);
+      await page.getByLabel("Endpoint URL").fill((process.env.CASK_FIXTURE_BASE??"http://arr-fixture:7878")+endpoint);
+      await page.getByLabel("API key",{exact:true}).fill(key);
+      if(kind==="sabnzbd"){
+        const grant=page.getByLabel("Allow new downloads");
+        assert.equal(await grant.isChecked(),false);
+        await grant.check();
+      }
+      await page.getByRole("button",{name:"Save connection",exact:true}).click();
+      await page.getByRole("heading",{name:label,exact:true}).waitFor();
+    }
+    await page.getByRole("button",{name:"Discover",exact:true}).click();
+    await page.getByRole("button",{name:"Details for Fixture Already Available"}).click();
+    await page.getByRole("button",{name:"Monitor movie"}).click();
+    const nzb=page.getByRole("dialog");
+    await nzb.getByLabel("Search source").selectOption({label:"NZB source"});
+    await nzb.getByLabel("Download client").selectOption({label:"SAB client"});
+    assert.equal(await nzb.getByLabel("Min seeders").count(),0);
+    await nzb.getByLabel("Hardlink completed videos into the library").check();
+    await nzb.getByRole("button",{name:"Preview releases"}).click();
+    await nzb.getByText("Top match",{exact:true}).waitFor();
+    await nzb.getByRole("button",{name:"Start monitoring"}).click();
+    await page.locator("article.monitor-row").filter({hasText:"Fixture Already Available"}).getByText("Imported",{exact:true}).waitFor({timeout:45000});
+    await checkImport(complete+"/fixture.mkv","/movies/Fixture Already Available (2024) {tmdb-1002}/Fixture Already Available (2024) {tmdb-1002}.mkv");
+    console.log("PASS: Newznab and opt-in SABnzbd through completion and shared import");
+  }
 }finally{await browser.close();}
