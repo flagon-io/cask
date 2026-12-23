@@ -111,13 +111,21 @@ async function run(local) {
     }
     await call(poll, 403);
     const { servers } = await approve("servers");
-    assert.equal(servers.length, 1);
+    assert.equal(servers.length, 2);
     assert.equal(servers[0].name, "Cinema");
     assert.equal(
       (await call({ action: "connect", choice: servers[0].id })).connected,
       true,
     );
     await call({ action: "connect", choice: servers[0].id }, 403);
+    const lan = (await approve("servers")).servers[1];
+    assert.equal(lan.url, "http://192.168.1.42:32400");
+    await call({ action: "connect", choice: lan.id }, 403);
+    const again = (await approve("servers")).servers[1];
+    assert.ok(
+      (await call({ action: "connect", choice: again.id, confirmLan: true }))
+        .connected,
+    );
     jar.clear();
     assert.equal((await approve("login")).signed_in, true);
     assert([...jar.keys()].some((k) => k.includes("session_token")));
