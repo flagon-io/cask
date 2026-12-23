@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 // Test-only preload for a disposable Next.js subprocess. No production URL overrides.
 const original = globalThis.fetch;
 const pins = new Map();
@@ -29,6 +30,22 @@ globalThis.fetch = async (input, init) => {
     }
     if (headers.get("X-Plex-Token") !== "fixture-plex-session")
       return new Response(null, { status: 401 });
+    if (url.pathname === "/api/users")
+      return new Response(
+        '<MediaContainer><User id="42" username="Sam &amp; Co"/><User id="44" restricted="1" title="Managed"/><User title="No ID"/></MediaContainer>',
+      );
+    if (
+      url.pathname === "/api/v2/user" &&
+      existsSync(process.env.CASK_CONFIG_DIR + "/guest")
+    ) {
+      const id = existsSync(process.env.CASK_CONFIG_DIR + "/other") ? 43 : 42;
+      return Response.json({
+        id,
+        uuid: "guest-" + id,
+        username: "Sam & Co",
+        email: "sam" + id + "@example.test",
+      });
+    }
     if (url.pathname === "/api/v2/user")
       return Response.json({
         uuid: "fixture-plex-id",

@@ -5,18 +5,26 @@ import { authClient } from "@/lib/auth-client";
 
 type Option = { id: string; name: string; url: string; local: boolean };
 type Props = {
-  purpose: "login" | "link" | "servers";
+  purpose: "login" | "link" | "servers" | "people";
+  invitation?: string;
+  onPeople?: (people: { choice: string; name: string }[]) => void;
   setup?: boolean;
   onDone?: () => void;
   disabled?: boolean;
 };
 
-async function send(body: object, signal: AbortSignal, code?: string) {
+export async function plexRequest(
+  body: object,
+  signal: AbortSignal,
+  code?: string,
+  invitation?: string,
+) {
   const response = await fetch("/api/auth/plex", {
     method: "POST",
     cache: "no-store",
     headers: {
       "Content-Type": "application/json",
+      ...(invitation ? { "x-cask-invitation": invitation } : {}),
       ...(code ? { "x-cask-setup-token": code } : {}),
     },
     body: JSON.stringify(body),
@@ -28,7 +36,14 @@ async function send(body: object, signal: AbortSignal, code?: string) {
   return value;
 }
 
-export function PlexButton({ purpose, setup, onDone, disabled }: Props) {
+export function PlexButton({
+  purpose,
+  setup,
+  onDone,
+  disabled,
+  invitation,
+  onPeople,
+}: Props) {
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -53,7 +68,9 @@ export function PlexButton({ purpose, setup, onDone, disabled }: Props) {
   }
   function cancel() {
     finish();
-    void send({ action: "cancel" }, AbortSignal.timeout(3000)).catch(() => {});
+    void plexRequest({ action: "cancel" }, AbortSignal.timeout(3000)).catch(
+      () => {},
+    );
   }
   async function start(button: HTMLButtonElement) {
     const field = button.form?.elements.namedItem("setupCode");
@@ -77,10 +94,11 @@ export function PlexButton({ purpose, setup, onDone, disabled }: Props) {
       );
       popup.current = win;
       if (win) win.opener = null;
-      const { auth_url } = await send(
+      const { auth_url } = await plexRequest(
         { action: "start", purpose },
         signal,
         code,
+        invitation,
       );
       if (signal.aborted) return;
       if (!auth_url?.startsWith("https://app.plex.tv/auth#?"))
@@ -91,12 +109,22 @@ export function PlexButton({ purpose, setup, onDone, disabled }: Props) {
       while (Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 2000));
         if (signal.aborted) return;
-        const result = await send({ action: "poll" }, signal, code);
+        const result = await plexRequest(
+          { action: "poll" },
+          signal,
+          code,
+          invitation,
+        );
         if (signal.aborted) return;
         if (result.pending) continue;
         popup.current?.close();
         popup.current = null;
         setLink("");
+        if (result.people) {
+          finish();
+          onPeople?.(result.people);
+          return;
+        }
         if (result.servers) {
           setServers(result.servers);
           return;
@@ -105,11 +133,12 @@ export function PlexButton({ purpose, setup, onDone, disabled }: Props) {
           onDone?.();
           await authClient.getSession();
           await authClient.$store.notify("$sessionSignal");
-        } else if (result.linked)
+        } else if (result.linked) {
+          onDone?.();
           setSuccess(
             "Plex linked. You can sign in with Plex on this Cask server.",
           );
-        else throw new Error("Plex did not confirm this authorization.");
+        } else throw new Error("Plex did not confirm this authorization.");
         finish();
         return;
       }
@@ -128,7 +157,7 @@ export function PlexButton({ purpose, setup, onDone, disabled }: Props) {
     setServers([]);
     setError("");
     try {
-      const result = await send(
+      const result = await plexRequest(
         { action: "connect", choice, confirmLan },
         signal,
       );
@@ -152,6 +181,7 @@ export function PlexButton({ purpose, setup, onDone, disabled }: Props) {
     login: "Sign in with Plex",
     link: "Link Plex account",
     servers: "Connect Plex",
+    people: "Choose from Plex",
   }[purpose];
   return (
     <div className="plex-flow">

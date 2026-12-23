@@ -6,7 +6,7 @@ One persistent config directory is enough for a single Cask installation. Compos
 
 | Under the config directory | Owner | Contents |
 | --- | --- | --- |
-| `auth.sqlite` and its sidecar files | Better Auth | Accounts, sessions and signing keys |
+| `auth.sqlite` and its sidecar files | Better Auth | Accounts, sessions, pending invitations and signing keys |
 | `integrations/playback.sqlite` | Catalog | Per-viewer position, duration, completion and revision. Created on first local playback lookup |
 | `integrations/sources.json` | Catalog | Connections and credentials |
 | `discovery/state.json` | Discovery | Requests, monitoring, approvals and import records |

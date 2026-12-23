@@ -1,3 +1,4 @@
+import { sharedPeople, type Household, type PlexPerson } from "./household";
 import {
   APIError,
   createAuthEndpoint,
@@ -13,8 +14,19 @@ const request = z.discriminatedUnion("action", [
   z
     .object({
       action: z.literal("start"),
-      purpose: z.enum(["login", "link", "servers"]),
+      purpose: z.enum(["login", "link", "servers", "people"]),
     })
+    .strict(),
+  z.object({ action: z.literal("household") }).strict(),
+  z
+    .object({
+      action: z.literal("issue"),
+      label: z.string().trim().min(1).max(100),
+    })
+    .strict(),
+  z.object({ action: z.literal("revoke"), id: z.uuid() }).strict(),
+  z
+    .object({ action: z.literal("invite"), choice: z.string().min(1).max(64) })
     .strict(),
   z.object({ action: z.literal("poll") }).strict(),
   z.object({ action: z.literal("cancel") }).strict(),
@@ -32,6 +44,7 @@ const pin = z.object({
   authToken: z.string().min(1).nullish(),
 });
 const identity = z.object({
+  id: z.coerce.number().int().positive().optional(),
   uuid: z.string().min(1).max(128),
   username: z.string().min(1).max(128),
   email: z.email(),
@@ -70,7 +83,8 @@ type Server = {
   machine?: string;
 };
 type Attempt = {
-  purpose: "login" | "link" | "servers";
+  purpose: "login" | "link" | "servers" | "people";
+  people?: Map<string, PlexPerson>;
   sessionID?: string;
   expires: number;
   pin: z.infer<typeof pin>;
@@ -171,6 +185,7 @@ async function matchesServer(server: Server) {
 }
 
 type Config = {
+  household: Household;
   baseURL: string;
   secret: string;
   registrationAllowed: boolean;
@@ -281,9 +296,22 @@ export function plexAuth(cfg: Config) {
                 subject: z.literal(current.user.id),
               })
               .safeParse(await api("me", jwt));
-            if (!me.success)
-              deny("Only a Cask administrator can connect a server.");
+            if (!me.success) deny("Only a Cask administrator can do that.");
             return jwt;
+          }
+          if (
+            input.action === "household" ||
+            input.action === "issue" ||
+            input.action === "revoke"
+          ) {
+            if (!current) deny("Sign in to continue.");
+            await adminToken();
+            if (input.action === "issue")
+              return ctx.json(
+                cfg.household.invite(current.user.id, input.label),
+              );
+            if (input.action === "revoke") cfg.household.revoke(input.id);
+            return ctx.json(cfg.household.list());
           }
           if (input.action === "start") {
             if (input.purpose === "login") {
@@ -291,7 +319,8 @@ export function plexAuth(cfg: Config) {
               validateLogin(ctx.headers);
             } else {
               if (!current) deny("Sign in to continue.");
-              if (input.purpose === "servers") await adminToken();
+              if (input.purpose === "servers" || input.purpose === "people")
+                await adminToken();
             }
             attempts.delete(key);
             if (starts + attempts.size >= 128)
@@ -333,6 +362,17 @@ export function plexAuth(cfg: Config) {
           };
           a.busy = true;
           try {
+            if (input.action === "invite") {
+              const person = a.people?.get(input.choice);
+              if (!current || !person || a.purpose !== "people")
+                deny("Choose a shared Plex account.");
+              await adminToken();
+              active();
+              a.people?.delete(input.choice);
+              return ctx.json(
+                cfg.household.invite(current.user.id, person.name, person),
+              );
+            }
             if (input.action === "connect") {
               const server = a.servers?.find((s) => s.id === input.choice);
               if (a.purpose !== "servers" || !server)
@@ -368,7 +408,7 @@ export function plexAuth(cfg: Config) {
               await api("catalog/connections", jwt, body);
               return ctx.json({ connected: true });
             }
-            if (a.servers) deny("Choose a server to continue.");
+            if (a.servers || a.people) deny("Choose a result to continue.");
             const checked = pin.safeParse(await plex("pins/" + a.pin.id));
             active();
             if (
@@ -379,6 +419,18 @@ export function plexAuth(cfg: Config) {
               unavailable();
             const token = checked.data.authToken;
             if (!token) return ctx.json({ pending: true });
+            if (a.purpose === "people") {
+              await adminToken();
+              const people = await sharedPeople(token, clientID);
+              active();
+              a.people = new Map(people.map((person) => [random(), person]));
+              return ctx.json({
+                people: [...a.people].map(([choice, p]) => ({
+                  choice,
+                  name: p.name,
+                })),
+              });
+            }
             if (a.purpose === "servers") {
               const servers = serversFor(
                 await plex("resources?includeHttps=1&includeRelay=0", token),
@@ -427,17 +479,23 @@ export function plexAuth(cfg: Config) {
               ? await adapter.findUserById(linked.userId)
               : null;
             if (!user) {
-              if (linked || (!cfg.setupRequired() && !cfg.registrationAllowed))
-                deny(
-                  "Sign in locally and link Plex from your Cask account first.",
-                );
+              if (linked) deny("This Plex identity is unavailable.");
               if (await adapter.findUserByEmail(email))
                 deny("Sign in locally to link Plex to your existing account.");
-              user = (
-                await adapter.createOAuthUser(
+              const create = () =>
+                adapter.createOAuthUser(
                   { name: username, email, emailVerified: false },
                   account,
-                )
+                );
+              user = (
+                await (cfg.setupRequired()
+                  ? create()
+                  : cfg.household.authorizePlex(
+                      ctx.headers,
+                      profile.data.id,
+                      cfg.registrationAllowed,
+                      create,
+                    ))
               ).user;
             }
             const session = await adapter.createSession(user.id);
