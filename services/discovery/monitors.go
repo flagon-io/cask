@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"context"
+	"fmt"
 	"iter"
 	"maps"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/flagon-io/cask/pkg/ident"
+	"github.com/flagon-io/cask/pkg/paging"
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	catalog "github.com/flagon-io/cask/services/catalog/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
@@ -78,6 +80,9 @@ func monitorsTitle(st state, m contract.Media) bool {
 	return slices.ContainsFunc(st.Following, func(f seasonFollow) bool { return sameTitle(f.Series, m) }) || slices.ContainsFunc(st.Monitors, func(v monitorRecord) bool { return sameTitle(v.Media, m) })
 }
 func (s *Service) monitors(offset, limit int, filter monitorFilter) contract.Monitors {
+	return s.monitorWindow(offset, limit, filter, nil)
+}
+func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *paging.Pager) contract.Monitors {
 	search := parseMonitorSearch(filter.query)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -86,7 +91,8 @@ func (s *Service) monitors(offset, limit int, filter monitorFilter) contract.Mon
 	for _, f := range s.state.Following {
 		out.Following = append(out.Following, contract.SeasonFollow{FollowSeries: f.All, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
-	for _, m := range s.state.Monitors {
+	var indices []int
+	for idx, m := range s.state.Monitors {
 		j := s.state.Jobs[m.ID]
 		status := monitorStatus(m.Media.ReleaseDate, j.Display.Status, today)
 		if j.stalled() {
@@ -98,10 +104,18 @@ func (s *Service) monitors(offset, limit int, filter monitorFilter) contract.Mon
 		if !search.matches(m, qualityOrder(j.Rule)) {
 			continue
 		}
-		out.Total++
-		if out.Total <= offset || len(out.Items) >= limit {
-			continue
-		}
+		indices = append(indices, idx)
+	}
+	out.Total = len(indices)
+	key := func(idx int) paging.Key {
+		m := s.state.Monitors[idx]
+		return paging.Key{Name: fmt.Sprintf("%s|%s|%010d|%010d", m.Media.ReleaseDate, m.Media.Title, m.Media.SeasonNumber, m.Media.EpisodeNumber), ID: m.ID}
+	}
+	slices.SortFunc(indices, func(a, b int) int { return key(a).Compare(key(b)) })
+	start, end := pager.Window(out.Total, offset, limit, false, func(i int) paging.Key { return key(indices[i]) })
+	for _, idx := range indices[start:end] {
+		m := s.state.Monitors[idx]
+		j := s.state.Jobs[m.ID]
 		state := s.withFulfillmentLocked(contract.Request{ID: m.ID})
 		row := contract.Monitor{AutoReplace: j.AutoReplace, Stalled: j.stalled(), CanReplace: j.canReplace(), BlockedReleases: len(j.Excluded), Upgrade: j.Upgrade, UpgradeScore: j.UpgradeScore, SeasonPack: j.PackGroup != "", ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Rule: j.Rule, Fulfillment: *state.Fulfillment}
 		if j.Installed != nil {

@@ -26,12 +26,13 @@ type SeasonInput struct {
 	Season        int    `path:"season" minimum:"0" maximum:"999"`
 }
 type MonitorListInput struct {
+	Cursor        string `query:"cursor" maxLength:"8192" doc:"Opaque cursor from Link. Omit offset."`
 	Kind          string `query:"kind" enum:"movie,series"`
 	Status        string `query:"status" enum:"searching,upcoming,active,submitted,available,attention,paused"`
 	Query         string `query:"query" maxLength:"120" doc:"Match title, episode name, year, quality or episode code across all monitors before pagination"`
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Offset        int    `query:"offset" minimum:"0" maximum:"5000" default:"0"`
-	Limit         int    `query:"limit" minimum:"1" maximum:"100" default:"50"`
+	Limit         int    `query:"limit" minimum:"1" maximum:"100" default:"25"`
 }
 type MonitorAddInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
@@ -64,10 +65,19 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	huma.Register(hapi, op("get-series-season", "GET", "discovery/series/{id}/seasons/{season}", "List a season's episodes and announced air dates"), func(ctx context.Context, i *SeasonInput) (*connectionOutput[contract.Season], error) {
 		return discoveryCall[contract.Season](ctx, cfg, verifier, client, base.JoinPath("v1", "series", strconv.Itoa(i.ID), "seasons", strconv.Itoa(i.Season)), "GET", i.Authorization, nil, false)
 	})
-	huma.Register(hapi, op("list-monitors", "GET", "monitors", "List direct movie and episode monitors in calendar order"), func(ctx context.Context, i *MonitorListInput) (*connectionOutput[contract.Monitors], error) {
+	huma.Register(hapi, op("list-monitors", "GET", "monitors", "List direct movie and episode monitors in calendar order"), func(ctx context.Context, i *MonitorListInput) (*pageOutput[contract.Monitors], error) {
 		u := *monitors
-		u.RawQuery = url.Values{"kind": {i.Kind}, "status": {i.Status}, "query": {i.Query}, "limit": {strconv.Itoa(i.Limit)}, "offset": {strconv.Itoa(i.Offset)}}.Encode()
-		return discoveryCall[contract.Monitors](ctx, cfg, verifier, client, &u, "GET", i.Authorization, nil, true)
+		q := url.Values{"kind": {i.Kind}, "status": {i.Status}, "query": {i.Query}, "limit": {strconv.Itoa(i.Limit)}}
+		if i.Cursor != "" {
+			if i.Offset != 0 {
+				return nil, huma.Error422UnprocessableEntity("Choose either cursor or offset")
+			}
+			q.Set("cursor", i.Cursor)
+		} else if i.Offset > 0 {
+			q.Set("offset", strconv.Itoa(i.Offset))
+		}
+		u.RawQuery = q.Encode()
+		return paged(discoveryCall[contract.Monitors](ctx, cfg, verifier, client, &u, "GET", i.Authorization, nil, true))
 	})
 	huma.Register(hapi, op("preview-monitor", "POST", "monitors/preview", "Preview a released movie, episode or season pack without starting a monitor or transfer"), func(ctx context.Context, i *MonitorAddInput) (*connectionOutput[contract.MoviePreview], error) {
 		return discoveryCall[contract.MoviePreview](ctx, cfg, verifier, client, monitors.JoinPath("preview"), "POST", i.Authorization, i.Body, true)

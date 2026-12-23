@@ -30,20 +30,7 @@ func serverGET(ctx context.Context, client *http.Client, source SourceConfig, ta
 		return errors.New("invalid configured endpoint")
 	}
 	req.Header.Set("Accept", "application/json")
-	switch source.Kind {
-	case "plex":
-		req.Header.Set("X-Plex-Token", source.APIKey)
-		req.Header.Set("X-Plex-Product", "Cask")
-		req.Header.Set("X-Plex-Client-Identifier", "cask-catalog")
-		if offset != nil {
-			req.Header.Set("X-Plex-Container-Start", strconv.Itoa(*offset))
-			req.Header.Set("X-Plex-Container-Size", strconv.Itoa(serverPageSize))
-		}
-	case "emby":
-		req.Header.Set("X-Emby-Token", source.APIKey)
-	case "jellyfin":
-		req.Header.Set("Authorization", `MediaBrowser Token="`+source.APIKey+`"`)
-	}
+	serverHeaders(req, source, offset)
 	res, err := client.Do(req)
 	if err != nil {
 		return errors.New("connection failed or timed out")
@@ -60,6 +47,22 @@ func serverGET(ctx context.Context, client *http.Client, source SourceConfig, ta
 		return errors.New("invalid or oversized media server response")
 	}
 	return nil
+}
+func serverHeaders(req *http.Request, source SourceConfig, offset *int) {
+	switch source.Kind {
+	case "plex":
+		req.Header.Set("X-Plex-Token", source.APIKey)
+		req.Header.Set("X-Plex-Product", "Cask")
+		req.Header.Set("X-Plex-Client-Identifier", "cask-catalog")
+		if offset != nil {
+			req.Header.Set("X-Plex-Container-Start", strconv.Itoa(*offset))
+			req.Header.Set("X-Plex-Container-Size", strconv.Itoa(serverPageSize))
+		}
+	case "emby":
+		req.Header.Set("X-Emby-Token", source.APIKey)
+	case "jellyfin":
+		req.Header.Set("Authorization", `MediaBrowser Token="`+source.APIKey+`"`)
+	}
 }
 func positiveID(s string) int {
 	n, e := strconv.Atoi(s)
@@ -78,6 +81,10 @@ type plexDirectory struct {
 	Type string `json:"type"`
 }
 type plexRecord struct {
+	AddedAt int64 `json:"addedAt"`
+	Genres  []struct {
+		Tag string `json:"tag"`
+	} `json:"Genre"`
 	Key        string `json:"ratingKey"`
 	Type       string `json:"type"`
 	Title      string `json:"title"`
@@ -194,6 +201,10 @@ func plexInventory(ctx context.Context, client *http.Client, source SourceConfig
 				seen[r.Key] = true
 				tmdb, tvdb := plexIDs(r)
 				item := serverItem(source, r.Key, kind, r.Title, r.Year, tmdb, tvdb)
+				item.Recent = r.AddedAt
+				for _, g := range r.Genres {
+					item.Genres = append(item.Genres, g.Tag)
+				}
 				if kind == "series" && r.LeafCount != nil && *r.LeafCount >= 0 {
 					item.FileCount = r.LeafCount
 					if *r.LeafCount > 0 {
@@ -223,6 +234,8 @@ func plexInventory(ctx context.Context, client *http.Client, source SourceConfig
 }
 
 type mediaBrowserRecord struct {
+	Genres      []string          `json:"Genres"`
+	Created     string            `json:"DateCreated"`
 	ServerID    string            `json:"ServerId"`
 	ID          string            `json:"Id"`
 	Type        string            `json:"Type"`
@@ -246,7 +259,7 @@ func mediaBrowserInventory(ctx context.Context, client *http.Client, source Sour
 		q := target.Query()
 		q.Set("Recursive", "true")
 		q.Set("IncludeItemTypes", "Movie,Series")
-		q.Set("Fields", "ProviderIds")
+		q.Set("Fields", "ProviderIds,Genres,DateCreated")
 		q.Set("EnableTotalRecordCount", "true")
 		q.Set("EnableImages", "false")
 		q.Set("EnableUserData", "false")
@@ -296,6 +309,8 @@ func mediaBrowserInventory(ctx context.Context, client *http.Client, source Sour
 				}
 			}
 			item := serverItem(source, id, kind, r.Name, r.Year, tmdb, tvdb)
+			item.Genres = r.Genres
+			item.Recent = recentTime(r.Created)
 			item.Players = player(source, r.ServerID, id)
 			result = append(result, item)
 		}

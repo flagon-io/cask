@@ -7,9 +7,11 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/flagon-io/cask/pkg/auth"
+	"github.com/flagon-io/cask/pkg/paging"
 	"github.com/flagon-io/cask/pkg/requestid"
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
@@ -30,7 +32,21 @@ type ConnectionDeleteInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            string `path:"id" pattern:"^[a-z0-9][a-z0-9_-]{0,47}$"`
 }
+type pageOutput[T any] struct {
+	CacheControl string `header:"Cache-Control"`
+	Link         string `header:"Link" doc:"Follow prev and next URLs as supplied. Links expire after one hour."`
+	Body         T
+}
+
+func paged[T any](out *connectionOutput[T], err error) (*pageOutput[T], error) {
+	if err != nil {
+		return nil, err
+	}
+	return &pageOutput[T]{out.CacheControl, out.links, out.Body}, nil
+}
+
 type connectionOutput[T any] struct {
+	links        string
 	CacheControl string `header:"Cache-Control"`
 	Body         T
 }
@@ -113,7 +129,15 @@ func requestService[T any](ctx context.Context, client *http.Client, cfg Config,
 	if err := json.Unmarshal(data, &output); err != nil {
 		return nil, huma.Error503ServiceUnavailable("Invalid " + service + " response")
 	}
-	return &connectionOutput[T]{CacheControl: "no-store", Body: output}, nil
+	out := &connectionOutput[T]{CacheControl: "no-store", Body: output}
+	if service == "Discovery" && method == "GET" && (strings.HasSuffix(target.Path, "/v1/requests") || strings.HasSuffix(target.Path, "/v1/monitors")) {
+		path := "/api/v1/requests"
+		if strings.HasSuffix(target.Path, "/v1/monitors") {
+			path = "/api/v1/monitors"
+		}
+		out.links = paging.Links(path, target.Query(), res.Header)
+	}
+	return out, nil
 }
 func registerConnections(hapi huma.API, cfg Config, catalog *url.URL, verifier *auth.Verifier, client *http.Client) {
 	op := func(id, method, path, summary string) huma.Operation {

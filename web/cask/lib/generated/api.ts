@@ -195,6 +195,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/posters/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Load a library poster using its inventory key */
+        get: operations["get-catalog-poster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Page through titles as a bare list. Follow Link for the next or previous result set. */
+        get: operations["list-catalog-titles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/discovery/collections/{id}": {
         parameters: {
             query?: never;
@@ -1406,6 +1440,8 @@ export interface components {
             readonly $schema?: string;
             /** @description Up to twelve local titles in last viewed order for the signed-in viewer. */
             continue_watching?: components["schemas"]["ContinueItem"][] | null;
+            /** @description Available library genres before genre selection and pagination. */
+            genres?: string[] | null;
             history_unavailable?: boolean;
             items: components["schemas"]["Item"][] | null;
             /** Format: int64 */
@@ -1428,6 +1464,7 @@ export interface components {
             fileCount?: number;
             /** @enum {string} */
             fileState: "has_files" | "no_files" | "unknown";
+            genres?: string[] | null;
             id: string;
             /** @enum {string} */
             kind: "movie" | "series";
@@ -1435,6 +1472,8 @@ export interface components {
             /** @description Additional matching source IDs in the grouped library view. File counts belong to the primary source only. */
             other_sources?: string[] | null;
             players?: components["schemas"]["PlayerLink"][] | null;
+            /** @description Opaque catalog poster key. Request through the authenticated posters endpoint. */
+            poster_id?: string;
             sourceId: string;
             /** @description Opaque ID from media-server adapters */
             sourceRecordId?: string;
@@ -3823,6 +3862,12 @@ export interface operations {
     "get-catalog-inventory": {
         parameters: {
             query?: {
+                /** @description Opaque cursor from Link. Expires after one hour. Omit offset when following a link. */
+                cursor?: string;
+                /** @description Default is title A–Z. Recent uses server added dates or local file modification times. */
+                sort?: "title_desc" | "year_desc" | "year_asc" | "recent";
+                /** @description Case-insensitive genre from the source library. */
+                genre?: string;
                 /** @description Group unambiguous matches by media type and TMDB ID before pagination. Player filters keep their own source records. */
                 group_titles?: boolean;
                 /** @description Include your unfinished videos and next episodes on the unfiltered first page when playback access is granted. */
@@ -3845,10 +3890,172 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control"?: string;
+                    Link?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["Inventory"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-catalog-poster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Poster artwork */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-catalog-titles": {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from Link. Expires after one hour. Omit offset when following a link. */
+                cursor?: string;
+                /** @description Default is title A–Z. Recent uses server added dates or local file modification times. */
+                sort?: "title_desc" | "year_desc" | "year_asc" | "recent";
+                /** @description Case-insensitive genre from the source library. */
+                genre?: string;
+                /** @description Group unambiguous matches by media type and TMDB ID before pagination. Player filters keep their own source records. */
+                group_titles?: boolean;
+                /** @description Include your unfinished videos and next episodes on the unfiltered first page when playback access is granted. */
+                continue_watching?: boolean;
+                /** @description Limit results to titles with an open link on this player source ID. */
+                player?: string;
+                /** @description Case-insensitive title search */
+                query?: string;
+                kind?: "movie" | "series";
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    Link?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"][] | null;
                 };
             };
             /** @description Unauthorized */
@@ -5013,6 +5220,8 @@ export interface operations {
     "list-monitors": {
         parameters: {
             query?: {
+                /** @description Opaque cursor from Link. Omit offset. */
+                cursor?: string;
                 kind?: "movie" | "series";
                 status?: "searching" | "upcoming" | "active" | "submitted" | "available" | "attention" | "paused";
                 /** @description Match title, episode name, year, quality or episode code across all monitors before pagination */
@@ -5030,6 +5239,7 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control"?: string;
+                    Link?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7333,6 +7543,8 @@ export interface operations {
     "list-media-requests": {
         parameters: {
             query?: {
+                /** @description Opaque cursor from Link. Omit offset. */
+                cursor?: string;
                 offset?: number;
                 limit?: number;
                 status?: "pending" | "approved" | "declined" | "cancelled";
@@ -7347,6 +7559,7 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control"?: string;
+                    Link?: string;
                     [name: string]: unknown;
                 };
                 content: {

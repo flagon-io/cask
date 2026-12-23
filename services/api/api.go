@@ -16,6 +16,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/flagon-io/cask/pkg/auth"
 	"github.com/flagon-io/cask/pkg/config"
+	"github.com/flagon-io/cask/pkg/paging"
 	"github.com/flagon-io/cask/pkg/requestid"
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
@@ -77,6 +78,9 @@ type IdentityBody struct {
 type IdentityOutput struct{ Body IdentityBody }
 
 type InventoryInput struct {
+	Cursor           string `query:"cursor" maxLength:"8192" doc:"Opaque cursor from Link. Expires after one hour. Omit offset when following a link."`
+	Sort             string `query:"sort" enum:"title_desc,year_desc,year_asc,recent" doc:"Default is title A–Z. Recent uses server added dates or local file modification times."`
+	Genre            string `query:"genre" maxLength:"100" doc:"Case-insensitive genre from the source library."`
 	GroupTitles      bool   `query:"group_titles" doc:"Group unambiguous matches by media type and TMDB ID before pagination. Player filters keep their own source records."`
 	ContinueWatching bool   `query:"continue_watching" doc:"Include your unfinished videos and next episodes on the unfiltered first page when playback access is granted."`
 	Player           string `query:"player" pattern:"^[a-z0-9][a-z0-9_-]{0,47}$" doc:"Limit results to titles with an open link on this player source ID."`
@@ -84,9 +88,10 @@ type InventoryInput struct {
 	Query            string `query:"query" maxLength:"200" doc:"Case-insensitive title search"`
 	Kind             string `query:"kind" enum:"movie,series"`
 	Offset           int    `query:"offset" minimum:"0" default:"0"`
-	Limit            int    `query:"limit" minimum:"1" maximum:"100" default:"50"`
+	Limit            int    `query:"limit" minimum:"1" maximum:"100" default:"25"`
 }
 type InventoryOutput struct {
+	Link         string `header:"Link"`
 	CacheControl string `header:"Cache-Control"`
 	Body         contract.Inventory
 }
@@ -275,12 +280,7 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 		Transport:     &http.Transport{MaxIdleConnsPerHost: 4, IdleConnTimeout: 60 * time.Second},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	huma.Register(hapi, huma.Operation{
-		OperationID: "get-catalog-inventory", Method: http.MethodGet, Path: "/api/v1/catalog/inventory",
-		Summary: "Browse library titles and filter by media player", Tags: []string{"Catalog"},
-		Security: []map[string][]string{{"bearerAuth": {}}},
-		Errors:   []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusServiceUnavailable},
-	}, func(ctx context.Context, input *InventoryInput) (*InventoryOutput, error) {
+	inventory := func(ctx context.Context, input *InventoryInput) (*InventoryOutput, error) {
 		principal, err := verifier.Verify(ctx, input.Authorization)
 		if err != nil {
 			return nil, huma.Error401Unauthorized("Valid bearer token required")
@@ -295,13 +295,26 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 		values := target.Query()
 		values.Set("query", input.Query)
 		values.Set("kind", input.Kind)
+		if input.Sort != "" {
+			values.Set("sort", input.Sort)
+		}
+		if input.Genre != "" {
+			values.Set("genre", input.Genre)
+		}
 		if input.GroupTitles {
 			values.Set("group_titles", "true")
 		}
 		if input.Player != "" {
 			values.Set("player", input.Player)
 		}
-		values.Set("offset", strconv.Itoa(input.Offset))
+		if input.Cursor != "" {
+			if input.Offset != 0 {
+				return nil, huma.Error422UnprocessableEntity("Choose either cursor or offset")
+			}
+			values.Set("cursor", input.Cursor)
+		} else if input.Offset != 0 {
+			values.Set("offset", strconv.Itoa(input.Offset))
+		}
 		values.Set("limit", strconv.Itoa(input.Limit))
 		target.RawQuery = values.Encode()
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
@@ -309,6 +322,7 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 			return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
 		}
 		req.Header.Set("Authorization", "Bearer "+cfg.InternalToken)
+		req.Header.Set("X-Cask-Viewer", principal.Subject)
 		personal := input.ContinueWatching && cfg.canPlay(principal)
 		if personal {
 			req.Header.Set("X-Cask-Subject", principal.Subject)
@@ -319,6 +333,9 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 			return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
 		}
 		defer res.Body.Close()
+		if res.StatusCode == 422 {
+			return nil, huma.Error422UnprocessableEntity(paging.ErrCursor.Error())
+		}
 		if res.StatusCode != http.StatusOK {
 			return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
 		}
@@ -335,9 +352,31 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 			body.ContinueWatching = nil
 			body.HistoryUnavailable = false
 		}
-		return &InventoryOutput{CacheControl: "no-store", Body: body}, nil
+		if input.ContinueWatching {
+			values.Set("continue_watching", "true")
+		}
+		return &InventoryOutput{Link: paging.Links("/api/v1/catalog/inventory", values, res.Header), CacheControl: "no-store", Body: body}, nil
+	}
+	huma.Register(hapi, huma.Operation{
+		OperationID: "get-catalog-inventory", Method: http.MethodGet, Path: "/api/v1/catalog/inventory",
+		Summary: "Browse library titles and filter by media player", Tags: []string{"Catalog"},
+		Security: []map[string][]string{{"bearerAuth": {}}},
+		Errors:   []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusServiceUnavailable},
+	}, inventory)
+	huma.Register(hapi, huma.Operation{
+		OperationID: "list-catalog-titles", Method: "GET", Path: "/api/v1/catalog/titles",
+		Summary: "Page through titles as a bare list. Follow Link for the next or previous result set.", Tags: []string{"Catalog"},
+		Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{401, 403, 422, 503},
+	}, func(ctx context.Context, input *InventoryInput) (*pageOutput[[]contract.Item], error) {
+		input.ContinueWatching = false
+		out, err := inventory(ctx, input)
+		if err != nil {
+			return nil, err
+		}
+		return &pageOutput[[]contract.Item]{CacheControl: out.CacheControl, Link: strings.ReplaceAll(out.Link, "</api/v1/catalog/inventory?", "</api/v1/catalog/titles?"), Body: out.Body.Items}, nil
 	})
 
+	registerPosters(hapi, cfg, catalog, verifier, inventoryClient)
 	registerPlayback(hapi, cfg, catalog, verifier, inventoryClient)
 	registerConnections(hapi, cfg, catalog, verifier, inventoryClient)
 	registerDiscovery(hapi, cfg, discovery, verifier, inventoryClient)

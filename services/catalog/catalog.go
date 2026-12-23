@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -12,12 +13,15 @@ import (
 	"time"
 
 	"github.com/flagon-io/cask/pkg/auth"
+	"github.com/flagon-io/cask/pkg/paging"
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
 
 const snapshotTTL = 30 * time.Second
 
 type snapshot struct {
+	indexes *browseIndexes
+	posters map[string]posterTarget
 	groups  map[int]*titleGroup
 	files   map[string]*localVideo
 	sources []contract.Source
@@ -75,6 +79,8 @@ func (s *Service) refresh(cfg Config, generation uint64) {
 	defer cancel()
 	fresh := s.scanFiles(ctx, cfg, make(map[string]*localVideo))
 	s.attachPlayers(ctx, cfg, fresh.items)
+	fresh.indexes = &browseIndexes{}
+	fresh.posters = indexPosters(fresh.items)
 	fresh.groups = groupTitles(fresh.items, fresh.sources)
 	available := map[string]bool{}
 	for _, v := range fresh.items {
@@ -99,6 +105,9 @@ func (s *Service) Page(ctx context.Context, filter contract.Filter) (contract.In
 }
 
 func (s *Service) pageFor(ctx context.Context, filter contract.Filter, subject string) (contract.Inventory, error) {
+	return s.pageWindow(ctx, filter, subject, nil)
+}
+func (s *Service) pageWindow(ctx context.Context, filter contract.Filter, subject string, pager *paging.Pager) (contract.Inventory, error) {
 	data, err := s.inventory(ctx)
 	if err != nil {
 		return contract.Inventory{}, err
@@ -110,36 +119,39 @@ func (s *Service) pageFor(ctx context.Context, filter contract.Filter, subject s
 		filter.Limit = 50
 	}
 	q := strings.ToLower(strings.TrimSpace(filter.Query))
-	items := make([]contract.Item, 0, filter.Limit)
-	total := 0
-	for i, item := range data.items {
-		var group *titleGroup
-		if filter.GroupTitles && filter.Player == "" {
-			group = data.groups[i]
-			if group != nil {
-				if i != group.primary {
-					continue
-				}
-				item.OtherSources = group.others
-			}
+	itemAt := func(i int) contract.Item {
+		item := data.items[i]
+		if filter.GroupTitles && filter.Player == "" && data.groups[i] != nil {
+			return data.groups[i].project(item)
 		}
-		// Use the server's own row to avoid duplicates from managers and local scans.
-		if filter.Player != "" && (item.SourceID != filter.Player || len(item.Players) == 0 || item.Players[0].SourceID != filter.Player) {
-			continue
-		}
-		if filter.Kind != "" && item.Kind != filter.Kind {
-			continue
-		}
-		if q != "" && !strings.Contains(strings.ToLower(item.Title), q) && (group == nil || !group.matches(q)) {
-			continue
-		}
-		if total >= filter.Offset && len(items) < filter.Limit {
-			items = append(items, item)
-		}
-		total++
+		return item
 	}
-	page := contract.Inventory{Sources: data.sources, Items: items, Total: total, Offset: filter.Offset, Limit: filter.Limit, RefreshedAt: data.at.Format(time.RFC3339)}
-	if subject != "" && filter.Offset == 0 && q == "" && filter.Kind == "" && filter.Player == "" {
+	index := data.indexes.lookup(data, filter, q, itemAt)
+	hits := index.hits
+	total := len(hits)
+	items := make([]contract.Item, 0, filter.Limit)
+	start, end := pager.Window(total, filter.Offset, filter.Limit, filter.Sort == "title_desc", func(i int) paging.Key {
+		v := itemAt(hits[i])
+		key := paging.Key{Name: strings.ToLower(v.Title), ID: v.ID}
+		switch filter.Sort {
+		case "year_desc":
+			key.Rank = ^int64(v.Year)
+		case "year_asc":
+			key.Rank = int64(v.Year)
+			if v.Year <= 0 {
+				key.Rank = 1 << 62
+			}
+		case "recent":
+			key.Rank = ^v.Recent
+		}
+		return key
+	})
+	for _, i := range hits[start:end] {
+		items = append(items, itemAt(i))
+	}
+	page := contract.Inventory{Sources: data.sources, Items: items, Total: total, Offset: start, Limit: filter.Limit, RefreshedAt: data.at.Format(time.RFC3339)}
+	page.Genres = index.genres
+	if subject != "" && filter.Genre == "" && start == 0 && q == "" && filter.Kind == "" && filter.Player == "" {
 		page.ContinueWatching, err = s.continueWatching(ctx, data, subject)
 		page.HistoryUnavailable = err != nil
 	}
@@ -171,11 +183,22 @@ func (s *Service) Handler(token string) http.Handler {
 			}
 		}
 		kind := q.Get("kind")
-		if q.Get("player") != "" && !validID.MatchString(q.Get("player")) || len(q.Get("query")) > 200 || (kind != "" && kind != "movie" && kind != "series") {
+		switch q.Get("sort") {
+		case "", "title_desc", "year_desc", "year_asc", "recent":
+		default:
+			http.Error(w, "invalid sort", 400)
+			return
+		}
+		if len(q.Get("genre")) > 100 || q.Get("player") != "" && !validID.MatchString(q.Get("player")) || len(q.Get("query")) > 200 || (kind != "" && kind != "movie" && kind != "series") {
 			http.Error(w, "invalid filter", 400)
 			return
 		}
-		page, err := s.pageFor(r.Context(), contract.Filter{GroupTitles: q.Get("group_titles") == "true", Player: q.Get("player"), Query: q.Get("query"), Kind: kind, Offset: offset, Limit: limit}, r.Header.Get("X-Cask-Subject"))
+		pager, e := paging.New(w, r, token, r.Header.Get("X-Cask-Viewer")+"|"+r.Header.Get("X-Cask-Subject"))
+		if e != nil {
+			http.Error(w, e.Error(), 422)
+			return
+		}
+		page, err := s.pageWindow(r.Context(), contract.Filter{Sort: q.Get("sort"), Genre: q.Get("genre"), GroupTitles: q.Get("group_titles") == "true", Player: q.Get("player"), Query: q.Get("query"), Kind: kind, Offset: offset, Limit: limit}, r.Header.Get("X-Cask-Subject"), pager)
 		if err != nil {
 			http.Error(w, "inventory unavailable", 503)
 			return
@@ -184,6 +207,7 @@ func (s *Service) Handler(token string) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(page)
 	})))
+	mux.Handle("GET /v1/posters/{id}", auth.RequireService(token, http.HandlerFunc(s.servePoster)))
 	s.registerPlayback(mux, token)
 	s.registerConnections(mux, token)
 	s.registerAvailability(mux, token)
@@ -238,4 +262,94 @@ func (s *Service) scanFiles(ctx context.Context, cfg Config, files map[string]*l
 		return a < b
 	})
 	return fresh
+}
+
+// Reuse a bounded number of matching index lists for this immutable snapshot.
+// Neither viewer history nor cursor positions belong in this shared cache.
+type browseIndexes struct {
+	mu      sync.Mutex
+	entries []browseIndex
+}
+type browseIndex struct {
+	filter contract.Filter
+	hits   []int
+	genres []string
+}
+
+func (cache *browseIndexes) lookup(data snapshot, filter contract.Filter, q string, itemAt func(int) contract.Item) browseIndex {
+	filter.Offset, filter.Limit = 0, 0
+	if cache != nil {
+		cache.mu.Lock()
+		for _, entry := range cache.entries {
+			if entry.filter == filter {
+				cache.mu.Unlock()
+				return entry
+			}
+		}
+		cache.mu.Unlock()
+	}
+	var hits []int
+	genres := map[string]string{}
+	for i, item := range data.items {
+		var group *titleGroup
+		if filter.GroupTitles && filter.Player == "" {
+			group = data.groups[i]
+			if group != nil {
+				if i != group.primary {
+					continue
+				}
+				item = group.project(item)
+			}
+		}
+		// Use the server's own row to avoid duplicates from managers and local scans.
+		if filter.Player != "" && (item.SourceID != filter.Player || len(item.Players) == 0 || item.Players[0].SourceID != filter.Player) {
+			continue
+		}
+		if filter.Kind != "" && item.Kind != filter.Kind {
+			continue
+		}
+		if q != "" && !strings.Contains(strings.ToLower(item.Title), q) && (group == nil || !group.matches(q)) {
+			continue
+		}
+		for _, genre := range item.Genres {
+			if len(genres) < 256 {
+				genres[strings.ToLower(genre)] = genre
+			}
+		}
+		if filter.Genre != "" && !hasGenre(item.Genres, filter.Genre) {
+			continue
+		}
+		hits = append(hits, i)
+	}
+	if filter.Sort != "" {
+		if filter.Sort == "title_desc" {
+			slices.Reverse(hits)
+		} else {
+			sort.SliceStable(hits, func(i, j int) bool {
+				a, b := itemAt(hits[i]), itemAt(hits[j])
+				if filter.Sort == "recent" {
+					return a.Recent > b.Recent
+				}
+				if filter.Sort == "year_asc" {
+					return a.Year > 0 && (b.Year <= 0 || a.Year < b.Year)
+				}
+				return a.Year > b.Year
+			})
+		}
+	}
+
+	index := browseIndex{filter: filter, hits: hits}
+	for _, genre := range genres {
+		index.genres = append(index.genres, genre)
+	}
+	sort.Strings(index.genres)
+	if cache != nil {
+		cache.mu.Lock()
+		if len(cache.entries) == 4 {
+			cache.entries = slices.Delete(cache.entries, 0, 1)
+		}
+		cache.entries = append(cache.entries, index)
+		cache.mu.Unlock()
+	}
+	return index
 }

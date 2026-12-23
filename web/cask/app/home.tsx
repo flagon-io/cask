@@ -1,8 +1,5 @@
 "use client";
-import {
-  SelectField,
-  SelectItem,
-} from "@/components/ui/select";
+import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,7 +23,12 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
 import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
-import { apiClient, authenticatedApiClient } from "@/lib/api-client";
+import {
+  apiClient,
+  authenticatedApiClient,
+  pageLinks,
+  type PageLinks,
+} from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
 import Connections from "./connections";
 import Permissions from "./permissions";
@@ -36,13 +38,23 @@ import Acquisition from "./acquisition";
 import Setup from "./setup";
 import Discovery, { Requests } from "./discovery";
 import { Wanted } from "./monitors";
+import { LibrarySkeleton, PosterGrid } from "./library-art";
 import { LibraryDetails, Players } from "./library-details";
 import { Brand, Sidebar, SettingsHome, isSettings, type View } from "./shell";
-import { Film, RefreshCw, Search, AlertCircle } from "lucide-react";
+import {
+  Film,
+  RefreshCw,
+  Search,
+  AlertCircle,
+  LayoutGrid,
+  List,
+  X,
+} from "lucide-react";
 
 type Inventory = components["schemas"]["Inventory"];
 type MediaKind = "movie" | "series" | "";
-const pageSize = 25;
+const pageSize = 36;
+type LibrarySort = "" | "recent" | "year_asc" | "year_desc" | "title_desc";
 
 const views: View[] = [
   "discover",
@@ -94,6 +106,8 @@ function WorkspaceSkeleton() {
       <main className="library discovery-page">
         {view === "discover" ? (
           <ExploreSkeleton />
+        ) : view === "library" ? (
+          <LibrarySkeleton />
         ) : (
           <>
             <div className="heading-row" aria-hidden>
@@ -105,7 +119,7 @@ function WorkspaceSkeleton() {
             <Rows
               label="Loading page"
               count={6}
-              toolbar={view === "library"}
+
               posters={view === "requests" || view === "wanted"}
             />
           </>
@@ -135,7 +149,37 @@ function Library({
   const [query, setQuery] = useState("");
   const [player, setPlayer] = useState("");
   const [kind, setKind] = useState<MediaKind>("");
-  const [offset, setOffset] = useState(0);
+  const [page, setPage] = useState<string>();
+  const [links, setLinks] = useState<PageLinks>({});
+  const [genre, setGenre] = useState("");
+  const [sort, setSort] = useState<LibrarySort>("");
+  const [grid, setGrid] = useState(true);
+  useLayoutEffect(() => {
+    try {
+      setGrid(localStorage.getItem("cask.library.view") !== "list");
+    } catch {}
+  }, []);
+  function changeView(poster: boolean) {
+    setGrid(poster);
+    try {
+      localStorage.setItem("cask.library.view", poster ? "posters" : "list");
+    } catch {}
+  }
+  function changePage(url?: string) {
+    setPage(url);
+    setLinks({});
+    window.scrollTo(0, 0);
+  }
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (query !== draft.trim()) {
+        setQuery(draft.trim());
+        setPage(undefined);
+        setLinks({});
+      }
+    }, 260);
+    return () => clearTimeout(timer);
+  }, [draft, query]);
   const [revision, setRevision] = useState(0);
   const [copied, setCopied] = useState(false);
   const [playback, allowPlayback] = useState(false);
@@ -177,7 +221,7 @@ function Library({
     setForbidden(false);
     void (async () => {
       try {
-        const client = await authenticatedApiClient();
+        const client = await authenticatedApiClient(page);
         const { data, response } = await client.GET(
           "/api/v1/catalog/inventory",
           {
@@ -189,7 +233,8 @@ function Library({
                 query: query || undefined,
                 kind: kind || undefined,
                 limit: pageSize,
-                offset,
+                genre: genre || undefined,
+                sort: sort || undefined,
               },
             },
             cache: "no-store",
@@ -198,16 +243,16 @@ function Library({
         );
         if (controller.signal.aborted) return;
         if (response.status === 403) setForbidden(true);
+        else if (page && response.status === 422) changePage();
         else if (!response.ok || !data)
           setError(
             "Could not load the inventory. Check the catalog service and try again.",
           );
         else {
           setInventory(data);
-          if (offset > 0 && offset >= data.total)
-            setOffset(
-              Math.max(0, Math.floor((data.total - 1) / pageSize) * pageSize),
-            );
+          const navigation = pageLinks(response);
+          setLinks(navigation);
+          if (page && !data.items?.length) changePage(navigation.prev);
         }
       } catch {
         if (!controller.signal.aborted)
@@ -217,7 +262,7 @@ function Library({
       }
     })();
     return () => controller.abort();
-  }, [view, query, kind, player, offset, revision]);
+  }, [view, query, kind, player, genre, sort, page, revision]);
 
   useEffect(() => {
     if (!identityLoaded || onboarding) return;
@@ -246,8 +291,18 @@ function Library({
     );
   const updateKind = (next: MediaKind) => {
     setKind(next);
-    setOffset(0);
+    changePage();
   };
+  function browseGenre(value: string) {
+    setGenre(value);
+    setKind("");
+    setDraft("");
+    setQuery("");
+    setPlayer("");
+    setSelectedItem(undefined);
+    setResumeTrack(undefined);
+    changePage();
+  }
   const reload = () => setRevision((value) => value + 1);
 
   function navigate(next: View) {
@@ -341,16 +396,47 @@ function Library({
         ) : view === "connections" && admin ? (
           <Connections onChanged={reload} />
         ) : (
-          <main className="library">
+          <main className="library library-page">
             <div className="heading-row">
-              <div>
+              <div className="library-count">
                 <h1>Library</h1>
-                <p className="muted">Your movies and series.</p>
+                <span aria-live="polite">
+                  {inventory && inventory.total.toLocaleString() + " matching"}
+                </span>
               </div>
-              <Button variant="secondary" onClick={reload} disabled={loading}>
-                <RefreshCw size={16} />
-                {loading ? "Refreshing…" : "Refresh"}
-              </Button>
+              <div
+                className="layout-picker"
+                role="group"
+                aria-label="Library view"
+              >
+                <Button
+                  variant="ghost"
+                  aria-label="Refresh library"
+                  title="Refresh"
+                  onClick={reload}
+                  disabled={loading}
+                >
+                  <RefreshCw size={16} />
+                </Button>
+                <Button
+                  variant="ghost"
+                  aria-label="Poster view"
+                  title="Posters"
+                  aria-pressed={grid}
+                  onClick={() => changeView(true)}
+                >
+                  <LayoutGrid size={16} />
+                </Button>
+                <Button
+                  variant="ghost"
+                  aria-label="List view"
+                  title="List"
+                  aria-pressed={!grid}
+                  onClick={() => changeView(false)}
+                >
+                  <List size={18} />
+                </Button>
+              </div>
             </div>
             {forbidden ? (
               <section className="surface access">
@@ -385,7 +471,11 @@ function Library({
                 <Button onClick={reload}>Try again</Button>
               </section>
             ) : loading && !inventory ? (
-              <Rows label="Loading inventory" count={7} toolbar />
+              grid ? (
+                <LibrarySkeleton />
+              ) : (
+                <Rows label="Loading inventory" count={7} toolbar />
+              )
             ) : inventory ? (
               <>
                 {sources.length > connected.length && (
@@ -406,7 +496,9 @@ function Library({
                   </div>
                 )}
                 {playback && inventory.history_unavailable && (
-                  <p className="library-warning" role="status">Watch history is unavailable. Refresh to try again.</p>
+                  <p className="library-warning" role="status">
+                    Watch history is unavailable. Refresh to try again.
+                  </p>
                 )}
                 {playback && !!inventory.continue_watching?.length && (
                   <ContinueWatching
@@ -417,29 +509,76 @@ function Library({
                     }}
                   />
                 )}
-                <section className="table-section surface" aria-busy={loading}>
-                  <div className="table-toolbar">
-                    <div className="section-title library-title">
-                      <div>
-                        <h2>Titles</h2>
-                        <span className="muted" aria-live="polite">
-                          {loading
-                            ? "Updating…"
-                            : `${inventory.total.toLocaleString()} matching`}
-                        </span>
+                <section aria-label="Library titles" aria-busy={loading}>
+                  <div className="library-tools">
+                    <div className="tabs" role="group" aria-label="Media type">
+                      {(
+                        [
+                          ["", "All"],
+                          ["movie", "Movies"],
+                          ["series", "Series"],
+                        ] as const
+                      ).map(([value, name]) => (
+                        <Button
+                          key={name}
+                          className={kind === value ? "selected" : ""}
+                          aria-pressed={kind === value}
+                          onClick={() => updateKind(value)}
+                        >
+                          {name}
+                        </Button>
+                      ))}
+                    </div>
+                    <form
+                      className="search"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        setQuery(draft.trim());
+                        changePage();
+                      }}
+                    >
+                      <div className="search-field">
+                        <Button
+                          type="submit"
+                          aria-label="Search"
+                          variant="ghost"
+                        >
+                          <Search size={16} />
+                        </Button>
+                        <Input
+                          aria-label="Search titles"
+                          placeholder="Search titles"
+                          value={draft}
+                          maxLength={200}
+                          onChange={(e) => setDraft(e.target.value)}
+                        />
                       </div>
+                      {draft && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          aria-label="Clear title search"
+                          onClick={() => {
+                            setDraft("");
+                            setQuery("");
+                            changePage();
+                          }}
+                        >
+                          <X size={16} />
+                        </Button>
+                      )}
+                    </form>
+                    <div className="library-filters">
                       {(players.length > 0 || player) && (
                         <SelectField
                           aria-label="Filter by player"
                           value={player}
                           onValueChange={(next) => {
                             setPlayer(next);
-                            setOffset(0);
+                            changePage();
                           }}
                         >
-                          <SelectItem value="">
-                            All sources
-                          </SelectItem>
+                          <SelectItem value="">All sources</SelectItem>
                           {player && !players.some((v) => v.id === player) && (
                             <SelectItem value={player} disabled>
                               Player unavailable
@@ -452,116 +591,118 @@ function Library({
                           ))}
                         </SelectField>
                       )}
-                    </div>
-                    <div className="filters">
-                      <div className="tabs" aria-label="Media type">
-                        {(
-                          [
-                            ["", "All"],
-                            ["movie", "Movies"],
-                            ["series", "Series"],
-                          ] as const
-                        ).map(([value, name]) => (
-                          <Button
-                            key={name}
-                            className={kind === value ? "selected" : ""}
-                            aria-pressed={kind === value}
-                            onClick={() => updateKind(value)}
-                          >
-                            {name}
-                          </Button>
-                        ))}
-                      </div>
-                      <form
-                        className="search"
-                        onSubmit={(event) => {
-                          event.preventDefault();
-                          setQuery(draft.trim());
-                          setOffset(0);
+                      {(!!inventory.genres?.length || !!genre) && (
+                        <SelectField
+                          aria-label="Library genre"
+                          value={genre}
+                          onValueChange={(v) => {
+                            setGenre(v);
+                            changePage();
+                          }}
+                        >
+                          <SelectItem value="">All genres</SelectItem>
+                          {genre && !inventory.genres?.includes(genre) && (
+                            <SelectItem value={genre}>{genre}</SelectItem>
+                          )}
+                          {inventory.genres?.map((g) => (
+                            <SelectItem value={g} key={g}>
+                              {g}
+                            </SelectItem>
+                          ))}
+                        </SelectField>
+                      )}
+                      <SelectField
+                        aria-label="Sort library"
+                        value={sort}
+                        onValueChange={(v) => {
+                          setSort(v as LibrarySort);
+                          changePage();
                         }}
                       >
-                        <div className="search-field">
-                          <Search size={18} aria-hidden="true" />
-                          <Input
-                            aria-label="Search titles"
-                            placeholder="Search titles"
-                            value={draft}
-                            maxLength={200}
-                            onChange={(e) => setDraft(e.target.value)}
-                          />
-                        </div>
-                        <Button variant="secondary">Search</Button>
-                      </form>
+                        <SelectItem value="">Title A–Z</SelectItem>
+                        <SelectItem value="title_desc">Title Z–A</SelectItem>
+                        <SelectItem value="recent">Recent</SelectItem>
+                        <SelectItem value="year_desc">Newest</SelectItem>
+                        <SelectItem value="year_asc">Oldest</SelectItem>
+                      </SelectField>
                     </div>
                   </div>
                   {items.length ? (
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Title</TableHead>
-                          <TableHead>Availability</TableHead>
-                          <TableHead>Source</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {items.map((item) => (
-                          <TableRow key={item.id}>
-                            <TableCell>
-                              <Button
-                                className="title-link"
-                                onClick={() => setSelectedItem(item)}
-                              >
-                                {item.title}
-                              </Button>
-                              <small>
-                                {item.kind === "movie" ? "Movie" : "Series"}
-                                {item.year ? ` · ${item.year}` : ""}
-                              </small>
-                              <Players
-                                links={
-                                  player
-                                    ? item.players?.filter(
-                                        (v) => v.source_id === player,
-                                      )
-                                    : item.players
-                                }
-                                choose={() => setSelectedItem(item)}
-                              />
-                            </TableCell>
-                            <TableCell data-label="Availability">
-                              <Badge
-                                className={`${mediaServer(item.sourceId) || item.fileState === "has_files" ? "good" : item.fileState === "no_files" ? "warn" : ""}`}
-                              >
-                                {mediaServer(item.sourceId)
-                                  ? "On server"
-                                  : item.fileState === "has_files"
-                                    ? item.kind === "series"
-                                      ? `${item.fileCount ?? 0} ${item.sourceId === "cask:library" ? "files" : "episodes"}`
-                                      : "Available"
-                                    : item.fileState === "no_files"
-                                      ? "Missing"
-                                      : "Unknown"}
-                              </Badge>
-                            </TableCell>
-                            <TableCell data-label="Source">
-                              {item.other_sources?.length ? (
-                                <Button
-                                  className="library-sources"
-                                  variant="ghost"
-                                  aria-label={`Show all sources for ${item.title}`}
-                                  onClick={() => setSelectedItem(item)}
-                                >
-                                  {sourceNames.get(item.sourceId) ?? item.sourceId}
-                                  <span>+{item.other_sources.length}</span>
-                                </Button>
-                              ) : (
-                                sourceNames.get(item.sourceId) ?? item.sourceId
-                              )}
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
+                    grid ? (
+                      <PosterGrid items={items} open={setSelectedItem} />
+                    ) : (
+                      <div className="surface table-section">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Title</TableHead>
+                              <TableHead>Availability</TableHead>
+                              <TableHead>Source</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {items.map((item) => (
+                              <TableRow key={item.id}>
+                                <TableCell>
+                                  <Button
+                                    className="title-link"
+                                    onClick={() => setSelectedItem(item)}
+                                  >
+                                    {item.title}
+                                  </Button>
+                                  <small>
+                                    {item.kind === "movie" ? "Movie" : "Series"}
+                                    {item.year ? ` · ${item.year}` : ""}
+                                  </small>
+                                  <Players
+                                    links={
+                                      player
+                                        ? item.players?.filter(
+                                            (v) => v.source_id === player,
+                                          )
+                                        : item.players
+                                    }
+                                    choose={() => setSelectedItem(item)}
+                                  />
+                                </TableCell>
+                                <TableCell data-label="Availability">
+                                  <Badge
+                                    className={`${mediaServer(item.sourceId) || item.fileState === "has_files" ? "good" : item.fileState === "no_files" ? "warn" : ""}`}
+                                  >
+                                    {mediaServer(item.sourceId)
+                                      ? "On server"
+                                      : item.fileState === "has_files"
+                                        ? item.kind === "series"
+                                          ? `${item.fileCount ?? 0} ${item.sourceId === "cask:library" ? "files" : "episodes"}`
+                                          : "Available"
+                                        : item.fileState === "no_files"
+                                          ? "Missing"
+                                          : "Unknown"}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell data-label="Source">
+                                  {item.other_sources?.length ? (
+                                    <Button
+                                      className="library-sources"
+                                      variant="ghost"
+                                      aria-label={`Show all sources for ${item.title}`}
+                                      onClick={() => setSelectedItem(item)}
+                                    >
+                                      {sourceNames.get(item.sourceId) ??
+                                        item.sourceId}
+                                      <span>+{item.other_sources.length}</span>
+                                    </Button>
+                                  ) : (
+                                    (sourceNames.get(item.sourceId) ??
+                                    item.sourceId)
+                                  )}
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    )
                   ) : (
                     <div className="empty">
                       <Film className="empty-icon" size={30} />
@@ -580,6 +721,14 @@ function Library({
                             : "Try a different title or media type."}
                       </p>
                       <div className="actions empty-actions">
+                        {(player || query || genre || kind) && (
+                          <Button
+                            variant="secondary"
+                            onClick={() => browseGenre("")}
+                          >
+                            Reset filters
+                          </Button>
+                        )}
                         <Button onClick={() => navigate("discover")}>
                           Discover media
                         </Button>
@@ -594,39 +743,31 @@ function Library({
                       </div>
                     </div>
                   )}
-                  <div className="pagination">
-                    <span className="muted">
-                      {items.length
-                        ? `${inventory.offset + 1}–${Math.min(inventory.offset + items.length, inventory.total)} of ${inventory.total}`
-                        : "0 records"}
-                    </span>
-                    <div>
-                      <Button
-                        variant="secondary"
-                        disabled={loading || offset === 0}
-                        onClick={() =>
-                          setOffset(Math.max(0, offset - pageSize))
-                        }
-                      >
-                        Previous
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        disabled={
-                          loading || offset + pageSize >= inventory.total
-                        }
-                        onClick={() => setOffset(offset + pageSize)}
-                      >
-                        Next
-                      </Button>
-                    </div>
-                  </div>
+                  {(links.prev || links.next) && (
+                    <nav className="pagination" aria-label="Library pages">
+                      <span className="muted">
+                        {inventory.offset + 1}–{inventory.offset + items.length}{" "}
+                        of {inventory.total}
+                      </span>
+                      <div>
+                        <Button
+                          variant="secondary"
+                          disabled={loading || !links.prev}
+                          onClick={() => changePage(links.prev)}
+                        >
+                          Previous
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          disabled={loading || !links.next}
+                          onClick={() => changePage(links.next)}
+                        >
+                          Next
+                        </Button>
+                      </div>
+                    </nav>
+                  )}
                 </section>
-                <p className="footnote">
-                  {player
-                    ? "Watch opens the player in a new tab using your own server account."
-                    : "Matching TMDB titles share a row. Open a title to see its sources and players."}
-                </p>
               </>
             ) : null}
             {selectedItem && (
@@ -636,6 +777,11 @@ function Library({
                 sourceNames={sourceNames}
                 source={sources.find((s) => s.id === selectedItem.sourceId)}
                 resumeTrack={resumeTrack}
+                onSelect={(item) => {
+                  setResumeTrack(undefined);
+                  setSelectedItem(item);
+                }}
+                onGenre={browseGenre}
                 onClose={() => {
                   setSelectedItem(undefined);
                   setResumeTrack(undefined);

@@ -1,4 +1,5 @@
 "use client";
+import { pageLinks, type PageLinks } from "@/lib/api-client";
 import { Panel } from "@/components/ui/panel";
 import { RequestUsage } from "./request-limits";
 import { SelectField, SelectItem } from "@/components/ui/select";
@@ -166,7 +167,8 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
 export function Requests({ admin,subject,onManagePermissions,onWanted,onSources }: { admin:boolean;subject:string;onManagePermissions:(id:string)=>void;onWanted:()=>void;onSources:()=>void }) {
  const [monitor,setMonitor]=useState<Media>();
   const [list,setList]=useState<RequestList>();
-  const [offset,setOffset]=useState(0);
+  const [page,setPage]=useState<string>();
+  const [links,setLinks]=useState<PageLinks>({});
   const [status,setStatus]=useState<Request["status"]|"">("");
   const [revision,setRevision]=useState(0);
   const [loading,setLoading]=useState(true);
@@ -195,15 +197,20 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
     setLoading(true);setError("");
     void (async()=>{
       try {
-        const c=await authenticatedApiClient();
-        const {data,error}=await c.GET("/api/v1/requests",{params:{query:{offset,limit:25,status:status||undefined}},cache:"no-store",signal:controller.signal});
+        const c=await authenticatedApiClient(page);
+        const {data,error,response}=await c.GET("/api/v1/requests",{params:{query:{limit:25,status:status||undefined}},cache:"no-store",signal:controller.signal});
         if(controller.signal.aborted)return;
-        if(data)setList(data);else setError(error?.detail??"Could not load requests.");
+        if(data){
+          const navigation=pageLinks(response);
+          setLinks(navigation);setList(data);
+          if(!data.items?.length && page)setPage(navigation.prev);
+        }else if(page && response.status===422)setPage(undefined);
+        else setError(error?.detail??"Could not load requests.");
       } catch {if(!controller.signal.aborted)setError("Could not reach the request service.");}
       finally{if(!controller.signal.aborted)setLoading(false);}
     })();
     return()=>controller.abort();
-  },[offset,revision,status]);
+  },[page,revision,status]);
   const hasImports = list?.items?.some(item=>item.fulfillment && ["waiting","importing"].includes(item.fulfillment.status)) ?? false;
   const hasSearches = list?.items?.some(item=>item.fulfillment?.status==="monitoring") ?? false;
   const hasActive = list?.items?.some(item=>item.fulfillment && (["queued","dispatching","retrying","reconciling"].includes(item.fulfillment.status)||(item.fulfillment.status==="monitoring"&&!item.fulfillment.next_search_at))) ?? false;
@@ -253,7 +260,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
     <details className="account-id"><summary>Your account ID</summary><code>{subject}</code></details>
     {error && <p role="alert" className="notice error">{error}</p>}
     {loading && !list && <Rows label="Loading requests" posters/>}
-    {list && <section className="surface table-section"><div className="table-toolbar"><h2>{admin?"All requests":"Your requests"}</h2><Label className="status-filter">Status<SelectField value={status} onValueChange={next=>{setStatus(next as Request["status"]|"");setOffset(0);}}><SelectItem value="">All</SelectItem><SelectItem value="pending">Pending review</SelectItem><SelectItem value="approved">Approved</SelectItem><SelectItem value="declined">Declined</SelectItem><SelectItem value="cancelled">Cancelled</SelectItem></SelectField></Label></div>
+    {list && <section className="surface table-section"><div className="table-toolbar"><h2>{admin?"All requests":"Your requests"}</h2><Label className="status-filter">Status<SelectField value={status} onValueChange={next=>{setStatus(next as Request["status"]|"");setPage(undefined);setLinks({});}}><SelectItem value="">All</SelectItem><SelectItem value="pending">Pending review</SelectItem><SelectItem value="approved">Approved</SelectItem><SelectItem value="declined">Declined</SelectItem><SelectItem value="cancelled">Cancelled</SelectItem></SelectField></Label></div>
       {list.items?.length?<div className="request-list">{(list.items ?? []).map(item=><article key={item.id} className="request-row">
         <div className="request-info"><Poster media={item.media}/><div><h3>{item.media.title}</h3><small>{item.media.kind==="movie"?"Movie":"Series"} · {item.media.year ?? "Unknown year"} · {new Date(item.createdAt).toLocaleDateString()}</small>{admin&&<small className="requester">Requested by {item.requestedBy === subject ? "you" : item.requestedBy}</small>}<Availability media={item.media}/>{item.approvalMode==="automatic"&&<small className="requester">Automatically approved</small>}
           {item.fulfillment&&<div className="fulfillment-state"><Badge className={`${["delegated","already_managed","imported"].includes(item.fulfillment.status)?"good":["blocked","needs_review","import_failed"].includes(item.fulfillment.status)?"warn":""}`}>{({available:"Available",monitoring:"Searching",waiting:"Waiting for download",importing:"Importing",imported:"Imported",import_failed:"Import failed",queued:"Queued",submitted:"Submitted",dispatching:item.fulfillment.is_native?"Checking release":"Checking managers",retrying:"Retry scheduled",reconciling:"Reconciling",delegated:"Delegated",already_managed:"Already managed",blocked:"Blocked",needs_review:"Needs review",cancelled:"Cancelled"})[item.fulfillment.status]}</Badge><small>{item.fulfillment.message}</small>{item.fulfillment.next_search_at&&<small className="muted">Next check {new Date(item.fulfillment.next_search_at).toLocaleString()}</small>}</div>}
@@ -269,7 +276,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
         {admin&&item.status==="approved"&&(!item.fulfillment?.is_native||(item.fulfillment.status==="blocked"&&enabledRoutes?.includes("movie")))&&((!item.fulfillment&&enabledRoutes?.includes(item.media.kind))||(item.fulfillment&&["blocked","needs_review"].includes(item.fulfillment.status)))&&<Button variant="secondary" disabled={pending!==undefined} onClick={()=>void queue(item)}>{item.fulfillment?.status==="needs_review"?"Check manager":item.fulfillment&&!item.fulfillment.is_native?"Retry delegation":"Queue delegation"}</Button>}
         {(item.status==="pending" || (admin && item.status==="approved")) && <div className="actions">{admin&&item.status==="pending"&&<><Button disabled={pending!==undefined} onClick={()=>void decide(item,"approved")}>Approve</Button><Button variant="secondary" disabled={pending!==undefined} onClick={()=>void decide(item,"declined")}>Decline</Button></>}<Button variant="secondary" disabled={pending!==undefined||item.fulfillment?.status==="dispatching"||item.fulfillment?.status==="importing"} onClick={()=>void decide(item,"cancelled")}>Cancel request</Button></div>}</div>
       </article>)}</div>:<div className="empty"><strong>{status?"No matching requests":"No requests yet"}</strong><p className="muted">Find something to watch in Discover.</p></div>}
-      <div className="pagination"><span className="muted">{list.total} {list.total === 1 ? "request" : "requests"}</span><div><Button variant="secondary" disabled={loading||offset===0} onClick={()=>setOffset(v=>Math.max(0,v-25))}>Previous</Button><Button variant="secondary" disabled={loading||offset+25>=list.total} onClick={()=>setOffset(v=>v+25)}>Next</Button></div></div>
+      <div className="pagination"><span className="muted">{list.total} {list.total === 1 ? "request" : "requests"}</span><div><Button variant="secondary" disabled={loading||!links.prev} onClick={()=>{setPage(links.prev);window.scrollTo(0,0);}}>Previous</Button><Button variant="secondary" disabled={loading||!links.next} onClick={()=>{setPage(links.next);window.scrollTo(0,0);}}>Next</Button></div></div>
     </section>}
     <Credits/>
   </main>;

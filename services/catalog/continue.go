@@ -89,7 +89,7 @@ func (s *Service) continueWatching(ctx context.Context, data snapshot, subject s
 		at   time.Time
 	}
 	var entries []entry
-	for _, item := range data.items {
+	for i, item := range data.items {
 		if item.SourceID != localID {
 			continue
 		}
@@ -105,6 +105,9 @@ func (s *Service) continueWatching(ctx context.Context, data snapshot, subject s
 				continue
 			}
 			t = n
+		}
+		if group := data.groups[i]; group != nil && group.primary == i {
+			item = group.project(item)
 		}
 		entries = append(entries, entry{contract.ContinueItem{Item: item, Track: t}, last.at})
 	}
