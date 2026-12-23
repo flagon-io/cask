@@ -33,6 +33,10 @@ try {
   await libraryDialog.getByRole("heading",{name:"Fixture Movie",exact:true}).waitFor();
   await libraryDialog.getByRole("button",{name:"Close details",exact:true}).click();
   await libraryDialog.waitFor({state:"detached"});
+  await page.getByRole("button",{name:"Fixture Already Available",exact:true}).first().click();
+  await libraryDialog.locator('a[target="_blank"][rel~="noreferrer"][href="https://app.plex.tv/desktop#!/server/cinema/details?key=%2Flibrary%2Fmetadata%2F42"]').getByText("Watch on Plex").waitFor();
+  await libraryDialog.getByRole("button",{name:"Close details",exact:true}).click();
+  await libraryDialog.waitFor({state:"detached"});
   await page.getByRole("button",{name:"Settings",exact:true}).click();
   await page.getByRole("heading",{name:"Settings",exact:true}).waitFor();
   await page.getByRole("button",{name:/^Setup Metadata/}).click();

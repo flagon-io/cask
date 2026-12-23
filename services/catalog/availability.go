@@ -90,6 +90,15 @@ func matchAvailability(data snapshot, q contract.AvailabilityQuery, standalone b
 	out := contract.AvailabilityResult{Items: make([]contract.AvailabilityMatch, 0, len(q.Items))}
 	for _, item := range q.Items {
 		match := tmdb[key{item.Kind, item.TMDBID}]
+		var players []contract.PlayerLink
+		if len(q.Items) == 1 && item.Episode == 0 {
+			for _, v := range data.items {
+				if v.Kind == item.Kind && v.TMDBID == item.TMDBID && len(v.Players) > 0 && (item.TVDBID == 0 || v.TVDBID == 0 || v.TVDBID == item.TVDBID) {
+					players = v.Players
+					break
+				}
+			}
+		}
 		if item.Kind == "series" && item.TVDBID > 0 {
 			for _, v := range tvdb[key{item.Kind, item.TVDBID}] {
 				if v.TMDBID == 0 || v.TMDBID == item.TMDBID {
@@ -107,7 +116,7 @@ func matchAvailability(data snapshot, q contract.AvailabilityQuery, standalone b
 				match = "unknown"
 			}
 		}
-		out.Items = append(out.Items, contract.AvailabilityMatch{MediaIdentity: item, State: match})
+		out.Items = append(out.Items, contract.AvailabilityMatch{MediaIdentity: item, State: match, Players: players})
 	}
 	return out
 }

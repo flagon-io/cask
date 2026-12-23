@@ -36,7 +36,7 @@ func Open(path string) (*Service, error) {
 }
 
 func connection(source SourceConfig) contract.Connection {
-	return contract.Connection{ID: source.ID, Name: source.Name, Kind: source.Kind, URL: source.URL, HasAPIKey: source.APIKey != ""}
+	return contract.Connection{ID: source.ID, Name: source.Name, Kind: source.Kind, URL: source.URL, PlayerURL: source.PlayerURL, HasAPIKey: source.APIKey != ""}
 }
 func (s *Service) Connections() contract.ConnectionList {
 	s.mu.Lock()
@@ -99,7 +99,7 @@ func sourceFromInput(id string, input contract.ConnectionInput, key string) Sour
 	if input.APIKey != "" {
 		key = input.APIKey
 	}
-	return SourceConfig{ID: id, Name: strings.TrimSpace(input.Name), Kind: input.Kind, URL: strings.TrimSpace(input.URL), APIKey: key}
+	return SourceConfig{ID: id, Name: strings.TrimSpace(input.Name), Kind: input.Kind, URL: strings.TrimSpace(input.URL), PlayerURL: strings.TrimSpace(input.PlayerURL), APIKey: key}
 }
 func (s *Service) AddConnection(input contract.ConnectionInput) (contract.Connection, error) {
 	if !s.delegationMu.TryLock() {

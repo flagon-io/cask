@@ -38,6 +38,9 @@ func (s *Service) ConnectCatalog(base, token string) error {
 // Unknown availability is not a denial of a request. A slow initial inventory
 // refresh continues in catalog; later requests can use the fresh snapshot.
 func (s *Service) enrich(ctx context.Context, items []contract.Media) {
+	s.enrichMedia(ctx, items, false)
+}
+func (s *Service) enrichMedia(ctx context.Context, items []contract.Media, includePlayers bool) {
 	if len(items) == 0 {
 		return
 	}
@@ -82,5 +85,8 @@ func (s *Service) enrich(ctx context.Context, items []contract.Media) {
 	}
 	for i, v := range out.Items {
 		items[i].Availability = v.State
+		if includePlayers {
+			items[i].Players = v.Players
+		}
 	}
 }

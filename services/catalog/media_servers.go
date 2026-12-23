@@ -223,6 +223,7 @@ func plexInventory(ctx context.Context, client *http.Client, source SourceConfig
 }
 
 type mediaBrowserRecord struct {
+	ServerID    string            `json:"ServerId"`
 	ID          string            `json:"Id"`
 	Type        string            `json:"Type"`
 	Name        string            `json:"Name"`
@@ -294,7 +295,9 @@ func mediaBrowserInventory(ctx context.Context, client *http.Client, source Sour
 					tvdb = positiveID(value)
 				}
 			}
-			result = append(result, serverItem(source, id, kind, r.Name, r.Year, tmdb, tvdb))
+			item := serverItem(source, id, kind, r.Name, r.Year, tmdb, tvdb)
+			item.Players = player(source, r.ServerID, id)
+			result = append(result, item)
 		}
 		offset += len(raw.Items)
 		if offset == *raw.Total {

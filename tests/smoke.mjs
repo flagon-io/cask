@@ -112,6 +112,9 @@ if(restarting) {
   const combined=await request("/api/v1/catalog/inventory",{token});
   for(const kind of ["plex","jellyfin","emby"])assert.ok(combined.sources.some(s=>s.kind===kind&&s.status==="connected"));
   assert.ok(combined.items.some(i=>i.tmdbId===2222&&i.sourceRecordId==="42"));
+  assert.equal(combined.items.find(i=>i.tmdbId===2222).players[0].url,"https://watch.example/emby/web/index.html#!/item?id=42&context=home&serverId=fixture");
+  assert.ok(combined.items.some(i=>i.players?.some(p=>p.url==="https://watch.example/jellyfin/web/index.html#!/details?id=0123456789abcdef0123456789abcdef&context=home&serverId=fixture")));
+  assert.ok(!JSON.stringify(combined).includes("fixture-emby-token"));
   assert.ok(!JSON.stringify(list).includes("fixture-emby-token"));
   assert.ok(list.connections.some(c=>c.id===state.connectionId && c.name==="Renamed fixture" && c.hasApiKey));
   if(process.env.CASK_SMOKE_FIXTURE==="true"){
@@ -315,12 +318,13 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
   await request("/api/v1/catalog/connections/"+saved.id,{method:"PUT",token,body:{kind:"radarr",name:"Wrong destination",url:fixtureBase+"/other"},expected:400});
   if (statePath){
     for(const [kind,name,apiKey] of [["plex","Plex fixture","fixture-plex-token"],["jellyfin","Jellyfin fixture","fixture-jellyfin-token"],["emby","Emby fixture","fixture-emby-token"]]){
-      const body={kind,name,apiKey,url:fixtureBase+"/"+kind};
+      const body={kind,name,apiKey,url:fixtureBase+"/"+kind,player_url:kind==="plex"?undefined:"https://watch.example/"+kind};
       assert.equal((await request("/api/v1/catalog/connections/test",{method:"POST",token,body})).connected,true);
       await request("/api/v1/catalog/connections",{method:"POST",token,body});
     }
     const detail=await request("/api/v1/discovery/media/movie/1002",{token});
     assert.equal(detail.availability,"on_server");
+    assert.equal(detail.players[0].url,"https://app.plex.tv/desktop#!/server/cinema/details?key=%2Flibrary%2Fmetadata%2F42");
     await request("/api/v1/requests",{method:"POST",token,body:{kind:"movie",tmdbId:1002},expected:409});
     assert.equal((await request("/api/v1/discovery/media/series/2001",{token})).seasonCount,3);
     await request("/api/v1/requests/policy",{method:"PUT",token,body:{memberDefault:"approval_required",adminAutoApprove:false,grants:[{subject:"fixture-override",policy:"disabled"}]}});

@@ -44,13 +44,13 @@ export default function Connections({ onChanged, embedded=false }: { onChanged: 
 
   function openEditor(connection?: Connection, kind:ConnectionInput["kind"]="jellyfin") {
     setEditing(connection ?? null);
-    setForm(connection ? { name: connection.name, kind: connection.kind, url: connection.url, apiKey: "" } : {...empty,kind});
+    setForm(connection ? { name: connection.name, kind: connection.kind, url: connection.url, player_url:connection.player_url??"", apiKey: "" } : {...empty,kind});
     setError("");
     setResult(undefined);
     setFormOpen(true);
   }
   function change<K extends keyof ConnectionInput>(key: K, value: ConnectionInput[K]) {
-    setForm(previous => ({ ...previous, [key]: value, ...(key==="kind"?{apiKey:"",url:""}:{}) }));
+    setForm(previous => ({ ...previous, [key]: value, ...(key==="kind"?{apiKey:"",url:"",player_url:""}:{}) }));
     setResult(undefined);
   }
   function closeEditor() {
@@ -107,6 +107,11 @@ export default function Connections({ onChanged, embedded=false }: { onChanged: 
             <label>Service<select aria-label="Service" value={form.kind} onChange={e => change("kind", e.target.value as ConnectionInput["kind"])}><optgroup label="Media servers"><option value="plex">Plex</option><option value="jellyfin">Jellyfin</option><option value="emby">Emby</option></optgroup>{(!embedded||!!editing)&&<optgroup label="Optional media managers"><option value="radarr">Radarr</option><option value="sonarr">Sonarr</option></optgroup>}</select></label>
             <label>Name<input value={form.name} maxLength={100} onChange={e => change("name", e.target.value)} placeholder={{plex:"Plex",jellyfin:"Jellyfin",emby:"Emby",radarr:"Movies",sonarr:"Series"}[form.kind]} required /></label>
             <label className="span-two">Base URL<input type="url" value={form.url} onChange={e => change("url", e.target.value)} placeholder={`http://192.168.1.10:${{radarr:7878,sonarr:8989,plex:32400,jellyfin:8096,emby:8096}[form.kind]}`} required maxLength={2048} /></label>
+            {(form.kind==="emby"||form.kind==="jellyfin")&&<div className="span-two">
+              <label>Player URL (optional)<input type="url" value={form.player_url??""} onChange={e=>change("player_url",e.target.value)} maxLength={2048} placeholder="https://media.example.com"/></label>
+              <small className="muted">Use the server address your viewers can open in a browser. Leave blank to hide Watch links. </small>
+              <button className="title-link" type="button" disabled={!form.url} onClick={()=>change("player_url",form.url)}>Use base URL</button>
+            </div>}
             <label className="span-two">{form.kind === "plex" ? "Plex token" : "API key"}<input type="password" autoComplete="off" value={form.apiKey ?? ""} onChange={e => change("apiKey", e.target.value)} required={keyRequired} placeholder={keyRequired ? "Enter API key" : "Leave blank to keep saved key"} maxLength={1024} /></label>
           </div>
           <p className="muted">Use an address reachable from the Cask container. {form.kind === "plex" ? "For automatic setup, cancel and choose Connect Plex. Manual connections require a Plex token." : form.kind === "jellyfin" ? "Create an API key in the Jellyfin dashboard." : form.kind==="emby"?"Use an Emby server API key. Cask adds /emby to the server address if needed." : "Find the API key in your source’s settings."} Credentials are stored locally and never shown again.</p>

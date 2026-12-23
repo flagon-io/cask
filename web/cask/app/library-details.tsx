@@ -1,13 +1,29 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Film, Tv, X } from "lucide-react";
+import { Film, Tv, X, Play, ArrowUpRight } from "lucide-react";
 import type { components } from "@/lib/generated/api";
 import { authenticatedApiClient } from "@/lib/api-client";
 
 type Item=components["schemas"]["Item"];
 type Media=components["schemas"]["Media"];
 type Source=components["schemas"]["Source"];
+
+export function Players({links,choose}:{links:Item["players"];choose?:()=>void}) {
+  if (!links?.length) return null;
+  if (choose && links.length>1) return <button className="player-choice" onClick={choose}><Play size={13} fill="currentColor"/>Choose player</button>;
+  const names={plex:"Plex",emby:"Emby",jellyfin:"Jellyfin"};
+  return <div className={choose?"player-list compact":"player-list"}>
+    {links.map(link=>{
+      const label=names[link.kind];
+      const multiple=links.some(other=>other.kind===link.kind&&other.source_id!==link.source_id);
+      if(!/^https?:\/\//i.test(link.url))return null;
+      return <a key={link.source_id} href={link.url} target="_blank" rel="noopener noreferrer" title={link.name}>
+        <Play size={13} fill="currentColor" aria-hidden/><span>Watch on {label}{multiple&&` · ${link.name}`}</span><ArrowUpRight size={15} aria-hidden/>
+      </a>
+    })}
+  </div>;
+}
 
 export function LibraryDetails({item,source,onClose}:{item:Item;source?:Source;onClose:()=>void}) {
   const dialog=useRef<HTMLDialogElement>(null);
@@ -40,6 +56,7 @@ export function LibraryDetails({item,source,onClose}:{item:Item;source?:Source;o
         <h2 id="library-detail-title">{item.title}</h2>
         <p className="muted">{[item.year??media?.year,media?.runtimeMinutes?`${media.runtimeMinutes} min`:undefined,media?.seasonCount?`${media.seasonCount} seasons`:undefined].filter(Boolean).join(" · ")}</p>
         <span className={`pill ${onServer||item.fileState==="has_files"?"good":item.fileState==="no_files"?"warn":""}`}>{availability}</span>
+        <Players links={item.players}/>
         {loading?<p role="status" className="muted">Loading title details…</p>:media?.overview?<p>{media.overview}</p>:null}
         {media?.genres?.length?<p className="muted">{media.genres.join(" · ")}</p>:null}
         <dl className="library-facts">

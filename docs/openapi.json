@@ -650,6 +650,9 @@
           "name": {
             "type": "string"
           },
+          "player_url": {
+            "type": "string"
+          },
           "url": {
             "type": "string"
           }
@@ -691,6 +694,9 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "player_url": {
             "type": "string"
           },
           "url": {
@@ -1522,6 +1528,15 @@
           "monitored": {
             "type": "boolean"
           },
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerLink"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "sourceId": {
             "type": "string"
           },
@@ -1602,6 +1617,15 @@
           },
           "overview": {
             "type": "string"
+          },
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerLink"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "posterUrl": {
             "type": "string"
@@ -2475,6 +2499,35 @@
           "deliveries",
           "queued_count",
           "failed_count"
+        ],
+        "type": "object"
+      },
+      "PlayerLink": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "plex",
+              "jellyfin",
+              "emby"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "name",
+          "kind",
+          "url"
         ],
         "type": "object"
       },

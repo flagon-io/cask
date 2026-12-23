@@ -544,3 +544,14 @@ button.account-avatar {padding:0}
   .monitor-submit button {padding-inline:12px}
 }
 @media(max-width:360px){.monitor-submit small span {display:none}}
+
+.player-list {display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.player-list a,.player-choice {display:inline-flex;align-items:center;gap:7px;padding:8px 12px;background:var(--accent);color:#16110e;border-radius:8px;font-size:13px;font-weight:620;min-height:36px;max-width:100%;overflow-wrap:anywhere}
+.player-list svg {flex:none}
+.player-list a:hover {filter:brightness(1.08);text-decoration:none}
+.player-list.compact {margin:0}
+.player-list.compact a,.player-choice {background:transparent;color:var(--accent);padding:0;border:0;min-height:30px;font-size:12px}
+@media(max-width:640px) {
+  .player-list a {min-height:44px}
+  .player-list.compact a,.player-choice {min-height:40px}
+}

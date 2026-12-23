@@ -936,6 +936,7 @@ export interface components {
             /** @enum {string} */
             kind: "radarr" | "sonarr" | "plex" | "jellyfin" | "emby";
             name: string;
+            player_url?: string;
             url: string;
         };
         ConnectionInput: {
@@ -950,6 +951,7 @@ export interface components {
             /** @enum {string} */
             kind: "radarr" | "sonarr" | "plex" | "jellyfin" | "emby";
             name: string;
+            player_url?: string;
             url: string;
         };
         ConnectionList: {
@@ -1249,6 +1251,7 @@ export interface components {
             /** @enum {string} */
             kind: "movie" | "series";
             monitored: boolean;
+            players?: components["schemas"]["PlayerLink"][] | null;
             sourceId: string;
             /** @description Opaque ID from media-server adapters */
             sourceRecordId?: string;
@@ -1279,6 +1282,7 @@ export interface components {
             /** @enum {string} */
             kind: "movie" | "series";
             overview?: string;
+            players?: components["schemas"]["PlayerLink"][] | null;
             posterUrl?: string;
             /** Format: double */
             rating?: number;
@@ -1615,6 +1619,13 @@ export interface components {
             failed_count: number;
             /** Format: int64 */
             queued_count: number;
+        };
+        PlayerLink: {
+            /** @enum {string} */
+            kind: "plex" | "jellyfin" | "emby";
+            name: string;
+            source_id: string;
+            url: string;
         };
         ProfileList: {
             /**
