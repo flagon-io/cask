@@ -179,7 +179,12 @@ createServer(async (req,res) => {
     else if(path==="/search/multi")body={results:[...[movie,other,available,automated].map(m=>({...m,media_type:"movie"})),{...series,media_type:"tv"}].filter(v=>(v.title??v.name).toLowerCase().includes(url.searchParams.get("query").toLowerCase())),total_pages:1};
     else if(path.startsWith("/discover/")&&!url.searchParams.has("with_watch_providers"))body={results:[...items,{id:4001,title:"Fixture Upcoming Movie",release_date:"2099-02-01"}],total_pages:1};
     else if (path.startsWith("/search/") || path.endsWith("/popular")) body={results:items.filter(v=>!url.searchParams.get("query") || (v.title ?? v.name).toLowerCase().includes(url.searchParams.get("query").toLowerCase())),total_pages:1};
-    else if (path === "/movie/1000") body=movie;
+    else if (path === "/movie/1000") body={...movie,belongs_to_collection:{id:77,name:"Fixture Collection"}};
+    else if (path === "/collection/77") body={id:77,name:"Fixture Collection",parts:[movie,{id:4010,title:"Fixture Prequel",release_date:"1998-10-10"},{id:4011,title:"Fixture Sequel",release_date:"2025-10-10"},{id:4012,title:"Fixture Future",release_date:"2099-10-10"}]};
+    else if (path.startsWith("/tv/2002/season/")) {
+      const season_number=Number(path.split("/").pop());
+      body={season_number,episodes:[{season_number,episode_number:1,name:"Season opener",air_date:"2099-01-01"}]};
+    }
     else if (path === "/movie/1001") body=other;
     else if (path === "/movie/1002") body=available;
     else if (path === "/movie/1003") body=automated;

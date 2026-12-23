@@ -282,7 +282,7 @@ func (s *Service) RunMovieSearches(ctx context.Context) {
 	// A single poller limits indexer load even after an extended outage.
 	tick := time.NewTicker(3 * time.Second)
 	defer tick.Stop()
-	seasons := time.NewTicker(30 * time.Second)
+	seasons := time.NewTicker(3 * time.Second)
 	defer seasons.Stop()
 	for {
 		select {

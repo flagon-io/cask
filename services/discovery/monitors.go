@@ -75,7 +75,7 @@ func (st state) work() iter.Seq[contract.Request] {
 }
 func sameTitle(a, b contract.Media) bool { return a.Kind == b.Kind && a.TMDBID == b.TMDBID }
 func monitorsTitle(st state, m contract.Media) bool {
-	return slices.ContainsFunc(st.Monitors, func(v monitorRecord) bool { return sameTitle(v.Media, m) })
+	return slices.ContainsFunc(st.Following, func(f seasonFollow) bool { return sameTitle(f.Series, m) }) || slices.ContainsFunc(st.Monitors, func(v monitorRecord) bool { return sameTitle(v.Media, m) })
 }
 func (s *Service) monitors(offset, limit int, filter monitorFilter) contract.Monitors {
 	search := parseMonitorSearch(filter.query)
@@ -84,7 +84,7 @@ func (s *Service) monitors(offset, limit int, filter monitorFilter) contract.Mon
 	out := contract.Monitors{MonitorCount: len(s.state.Monitors), Items: []contract.Monitor{}}
 	today := time.Now().UTC().Format(time.DateOnly)
 	for _, f := range s.state.Following {
-		out.Following = append(out.Following, contract.SeasonFollow{ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
+		out.Following = append(out.Following, contract.SeasonFollow{FollowSeries: f.All, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
 	for _, m := range s.state.Monitors {
 		j := s.state.Jobs[m.ID]
@@ -173,6 +173,9 @@ func (s *Service) editMonitor(ctx context.Context, id string, in contract.Monito
 }
 
 func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
+	if in.FollowSeries && (in.Kind != "series" || in.FollowSeason || in.SeasonPack || in.Season != 0 || len(in.Episodes) != 0 || in.Upgrade) {
+		return nil, failure(400, "Select an entire series without individual episode options")
+	}
 	if in.Upgrade && (in.SeasonPack || in.FollowSeason || !validUpgrade(&in.Rule, in.UpgradeScore)) || !in.Upgrade && in.UpgradeScore != 0 {
 		return nil, failure(400, "Enable imports and choose a fallback or an attainable score target for individual upgrades")
 	}
@@ -182,7 +185,7 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if !validKind(in.Kind) || in.TMDBID <= 0 || in.TMDBID > 2147483647 {
 		return nil, failure(400, "Select a title, source, client and valid quality limits")
 	}
-	if in.Kind == "series" && (in.Season < 1 || in.Season > 999 || len(in.Episodes) < 1 || len(in.Episodes) > 250) || in.Kind == "movie" && (in.FollowSeason || in.Season != 0 || len(in.Episodes) != 0) {
+	if in.Kind == "series" && !in.FollowSeries && (in.Season < 1 || in.Season > 999 || len(in.Episodes) < 1 || len(in.Episodes) > 250) || in.Kind == "movie" && (in.FollowSeason || in.Season != 0 || len(in.Episodes) != 0) {
 		return nil, failure(400, "Select one movie or up to 250 episodes")
 	}
 	if err := s.checkMonitorRule(ctx, in.Rule); err != nil {
@@ -192,13 +195,16 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if err != nil {
 		return nil, err
 	}
-	if !movieYear.MatchString(media.Year) {
+	if !movieYear.MatchString(media.Year) && !in.FollowSeries {
 		return nil, failure(409, "A premiere year is required for matching releases")
 	}
 	media.Overview = ""
 	media.Genres = nil
 	media.BackdropURL = ""
-	if in.Kind == "movie" {
+	if !in.FollowSeries {
+		media.SeasonNumbers = nil
+	}
+	if in.Kind == "movie" || in.FollowSeries {
 		return []monitorRecord{{Media: media}}, nil
 	}
 	season, err := s.season(ctx, in.TMDBID, in.Season)
@@ -237,7 +243,7 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 
 // Preview reads one canonical movie or episode and cannot create a job, follow or transfer.
 func (s *Service) previewMonitor(ctx context.Context, in contract.MonitorInput) (contract.MoviePreview, error) {
-	if in.FollowSeason || in.Kind == "series" && !in.SeasonPack && len(in.Episodes) != 1 {
+	if in.FollowSeries || in.FollowSeason || in.Kind == "series" && !in.SeasonPack && len(in.Episodes) != 1 {
 		return contract.MoviePreview{}, failure(400, "Preview one movie or episode at a time")
 	}
 	targets, err := s.monitorTargets(ctx, in)
@@ -283,6 +289,15 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 		}
 	}
 	next := s.state
+	if in.FollowSeries {
+		if err := followSeason(&next, targets[0].Media, in); err != nil {
+			return result, err
+		}
+		if len(next.Following) == len(s.state.Following) {
+			return result, nil
+		}
+		return contract.MonitorResult{Count: 1}, s.commit(next)
+	}
 	if in.FollowSeason {
 		if err := followSeason(&next, targets[0].Media, in); err != nil {
 			return result, err

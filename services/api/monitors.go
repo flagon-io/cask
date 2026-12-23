@@ -11,6 +11,15 @@ import (
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
+type CollectionInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	ID            int    `path:"id" minimum:"1" maximum:"2147483647"`
+}
+type RequestCollectionInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	ID            int    `path:"id" minimum:"1" maximum:"2147483647"`
+	Body          contract.CollectionSelection
+}
 type SeasonInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            int    `path:"id" minimum:"1" maximum:"2147483647"`
@@ -45,6 +54,12 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	op := func(id, method, path, summary string) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: "/api/v1/" + path, Summary: summary, Tags: []string{"Monitoring"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 412, 422, 428, 503}, MaxBodyBytes: 8192}
 	}
+	huma.Register(hapi, op("get-collection", "GET", "discovery/collections/{id}", "List films and request status in release order"), func(ctx context.Context, i *CollectionInput) (*connectionOutput[contract.Collection], error) {
+		return discoveryCall[contract.Collection](ctx, cfg, verifier, client, base.JoinPath("v1", "collections", strconv.Itoa(i.ID)), "GET", i.Authorization, nil, false)
+	})
+	huma.Register(hapi, op("request-collection", "POST", "requests/collections/{id}", "Request selected films together under your account policy"), func(ctx context.Context, i *RequestCollectionInput) (*connectionOutput[contract.CollectionResult], error) {
+		return discoveryCall[contract.CollectionResult](ctx, cfg, verifier, client, base.JoinPath("v1", "collections", strconv.Itoa(i.ID), "requests"), "POST", i.Authorization, i.Body, false)
+	})
 	monitors := base.JoinPath("v1", "monitors")
 	huma.Register(hapi, op("get-series-season", "GET", "discovery/series/{id}/seasons/{season}", "List a season's episodes and announced air dates"), func(ctx context.Context, i *SeasonInput) (*connectionOutput[contract.Season], error) {
 		return discoveryCall[contract.Season](ctx, cfg, verifier, client, base.JoinPath("v1", "series", strconv.Itoa(i.ID), "seasons", strconv.Itoa(i.Season)), "GET", i.Authorization, nil, false)
@@ -57,7 +72,7 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	huma.Register(hapi, op("preview-monitor", "POST", "monitors/preview", "Preview a released movie, episode or season pack without starting a monitor or transfer"), func(ctx context.Context, i *MonitorAddInput) (*connectionOutput[contract.MoviePreview], error) {
 		return discoveryCall[contract.MoviePreview](ctx, cfg, verifier, client, monitors.JoinPath("preview"), "POST", i.Authorization, i.Body, true)
 	})
-	huma.Register(hapi, op("add-monitors", "POST", "monitors", "Monitor a movie, select episodes or follow a season"), func(ctx context.Context, i *MonitorAddInput) (*connectionOutput[contract.MonitorResult], error) {
+	huma.Register(hapi, op("add-monitors", "POST", "monitors", "Monitor a movie, select episodes, or follow a season or entire series"), func(ctx context.Context, i *MonitorAddInput) (*connectionOutput[contract.MonitorResult], error) {
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors, "POST", i.Authorization, i.Body, true)
 	})
 	huma.Register(hapi, op("edit-monitor-rule", "PUT", "monitors/{id}/rule", "Change one monitor's search rule while preserving paused and blocked states"), func(ctx context.Context, i *MonitorEditInput) (*connectionOutput[contract.MonitorResult], error) {
@@ -70,7 +85,7 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		}
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath(i.ID, "rule"), "PUT", i.Authorization, contract.MonitorRuleWrite{MonitorRuleInput: i.Body, Revision: rev}, true)
 	})
-	huma.Register(hapi, op("change-monitor", "PUT", "monitors/{id}", "Pause, resume, retry or remove a monitor, or stop following a season"), func(ctx context.Context, i *MonitorChangeInput) (*connectionOutput[contract.MonitorResult], error) {
+	huma.Register(hapi, op("change-monitor", "PUT", "monitors/{id}", "Pause, resume, retry or remove a monitor, or stop following a season or series"), func(ctx context.Context, i *MonitorChangeInput) (*connectionOutput[contract.MonitorResult], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
 			return nil, err
 		}

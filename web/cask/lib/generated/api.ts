@@ -195,6 +195,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/discovery/collections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List films and request status in release order */
+        get: operations["get-collection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/discovery/media/{kind}/{id}": {
         parameters: {
             query?: never;
@@ -343,7 +360,7 @@ export interface paths {
         /** List direct movie and episode monitors in calendar order */
         get: operations["list-monitors"];
         put?: never;
-        /** Monitor a movie, select episodes or follow a season */
+        /** Monitor a movie, select episodes, or follow a season or entire series */
         post: operations["add-monitors"];
         delete?: never;
         options?: never;
@@ -376,7 +393,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Pause, resume, retry or remove a monitor, or stop following a season */
+        /** Pause, resume, retry or remove a monitor, or stop following a season or series */
         put: operations["change-monitor"];
         post?: never;
         delete?: never;
@@ -536,6 +553,23 @@ export interface paths {
         put?: never;
         /** Create a media request under the account approval policy */
         post: operations["create-media-request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/collections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request selected films together under your account policy */
+        post: operations["request-collection"];
         delete?: never;
         options?: never;
         head?: never;
@@ -924,6 +958,41 @@ export interface components {
             observed_at: string;
             sources: components["schemas"]["AcquisitionSourceStatus"][] | null;
         };
+        Collection: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/Collection.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            id: number;
+            items: components["schemas"]["CollectionMovie"][];
+            name: string;
+        };
+        CollectionMovie: {
+            media: components["schemas"]["Media"];
+            monitored?: boolean;
+        };
+        CollectionResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/CollectionResult.json
+             */
+            readonly $schema?: string;
+            created: components["schemas"]["Request"][];
+            skipped: number[];
+        };
+        CollectionSelection: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/CollectionSelection.json
+             */
+            readonly $schema?: string;
+            movie_ids: number[] | null;
+        };
         Connection: {
             /**
              * Format: uri
@@ -1277,6 +1346,9 @@ export interface components {
             availability?: "on_server" | "managed" | "no_match" | "unknown";
             backdropUrl?: string;
             /** Format: int64 */
+            collection_id?: number;
+            collection_name?: string;
+            /** Format: int64 */
             episode_number?: number;
             genres?: string[] | null;
             /** @enum {string} */
@@ -1299,6 +1371,7 @@ export interface components {
             seasonCount?: number;
             /** Format: int64 */
             season_number?: number;
+            season_numbers?: number[] | null;
             title: string;
             /** Format: int64 */
             tmdbId: number;
@@ -1343,6 +1416,8 @@ export interface components {
             episodes?: number[] | null;
             /** @description Follow new episodes in this season. Requires selecting all announced episodes. */
             follow_season?: boolean;
+            /** @description Monitor all regular seasons, including future seasons. Omit season and episode selectors. */
+            follow_series?: boolean;
             /** @enum {string} */
             kind: "movie" | "series";
             rule: components["schemas"]["MovieRule"];
@@ -1851,12 +1926,17 @@ export interface components {
             number: number;
         };
         SeasonFollow: {
+            follow_series?: boolean;
             /** Format: uuid */
             id: string;
+            /** Format: int64 */
+            known_count?: number;
             /** Format: date-time */
             next_check: string;
             problem?: string;
             quality: string;
+            /** Format: int64 */
+            remaining?: number;
             /** Format: int64 */
             revision: number;
             /** Format: int64 */
@@ -3508,6 +3588,119 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-collection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Collection"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6394,6 +6587,123 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "request-collection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionSelection"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
                 headers: {
                     [name: string]: unknown;
                 };

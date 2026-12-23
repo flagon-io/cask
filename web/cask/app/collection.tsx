@@ -1,0 +1,244 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, Check, X } from "lucide-react";
+import { authenticatedApiClient } from "@/lib/api-client";
+import type { components } from "@/lib/generated/api";
+import { Poster } from "./explore";
+import type { RequestMode } from "./permissions";
+
+type Collection = components["schemas"]["Collection"];
+type Result = components["schemas"]["CollectionResult"];
+
+function status({ media, monitored }: Collection["items"][number]) {
+  if (media.availability === "on_server") return "In library";
+  if (media.requestStatus)
+    return media.requestStatus === "approved" ? "Approved" : "Requested";
+  if (monitored) return "Monitored";
+  if (media.availability === "managed") return "Managed";
+  return "";
+}
+function released({ media }: Collection["items"][number]) {
+  return (
+    !!media.release_date &&
+    media.release_date <= new Date().toISOString().slice(0, 10)
+  );
+}
+
+export function CollectionPicker({
+  id,
+  name,
+  policy,
+  back,
+  close,
+  onRequested,
+}: {
+  id: number;
+  name: string;
+  policy?: RequestMode;
+  back: () => void;
+  close: () => void;
+  onRequested: (data: Result) => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [list, setList] = useState<Collection>();
+  const [chosen, choose] = useState<number[]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [attempt, retry] = useState(0);
+  const enabled = !!policy && policy !== "disabled";
+  useEffect(() => {
+    const node = ref.current;
+    node?.showModal();
+    const controller = new AbortController();
+    const { signal } = controller;
+    setError("");
+    void (async () => {
+      try {
+        const c = await authenticatedApiClient();
+        const { data, error } = await c.GET(
+          "/api/v1/discovery/collections/{id}",
+          { params: { path: { id } }, signal, cache: "no-store" },
+        );
+        if (signal.aborted) return;
+        if (!data) {
+          setError(error?.detail ?? "Could not load this collection.");
+          return;
+        }
+        setList(data);
+        choose(
+          enabled
+            ? data.items
+                .filter((v) => !status(v) && released(v))
+                .map((v) => v.media.tmdbId)
+            : [],
+        );
+      } catch {
+        if (!signal.aborted) setError("Could not load this collection.");
+      }
+    })();
+    return () => {
+      controller.abort();
+      node?.close();
+    };
+  }, [id, attempt, enabled]);
+  async function submit() {
+    if (busy || !chosen.length || !enabled) return;
+    setBusy(true);
+    setError("");
+    try {
+      const c = await authenticatedApiClient();
+      const { data, error } = await c.POST(
+        "/api/v1/requests/collections/{id}",
+        { params: { path: { id } }, body: { movie_ids: chosen } },
+      );
+      if (data) onRequested(data);
+      else setError(error?.detail ?? "Could not request these movies.");
+    } catch {
+      setError("Connection lost. Retry to check for existing requests.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const available = list?.items.filter((v) => !status(v)) ?? [];
+  const count = list?.items.length ?? 0;
+  const upcoming = available.filter(
+    (v) => chosen.includes(v.media.tmdbId) && !released(v),
+  ).length;
+  return (
+    <dialog
+      className="title-dialog collection"
+      ref={ref}
+      aria-labelledby="collection-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!busy) back();
+      }}
+    >
+      <header>
+        <div className="dialog-top">
+          <button className="back-film" disabled={busy} onClick={back}>
+            <ArrowLeft size={16} />
+            Movie details
+          </button>
+          <button
+            className="icon-button"
+            disabled={busy}
+            aria-label="Close collection"
+            onClick={close}
+          >
+            <X size={19} />
+          </button>
+        </div>
+        <h2 id="collection-title">{list?.name ?? name}</h2>
+        {list && (
+          <div className="film-count">
+            <small>
+              {count} {count === 1 ? "film" : "films"} ·{" "}
+              {
+                list.items.filter((v) => v.media.availability === "on_server")
+                  .length
+              }{" "}
+              in library
+            </small>
+            {enabled && available.length > 0 && (
+              <button
+                disabled={busy}
+                onClick={() =>
+                  choose(
+                    chosen.length
+                      ? []
+                      : available.filter(released).map((v) => v.media.tmdbId),
+                  )
+                }
+              >
+                {chosen.length ? "Clear selection" : "Select released"}
+              </button>
+            )}
+          </div>
+        )}
+      </header>
+      <div className="films">
+        {!list && !error && <p role="status">Loading movies…</p>}
+        {list && !count && <p>No movies listed yet.</p>}
+        {list?.items.map((v) => {
+          const { media } = v;
+          const label = status(v);
+          const checked = chosen.includes(media.tmdbId);
+          return (
+            <label className="film-option" key={media.tmdbId}>
+              <Poster media={media} />
+              <span>
+                <strong>{media.title}</strong>
+                <small>
+                  {released(v)
+                    ? media.year
+                    : media.release_date
+                      ? "Upcoming · " + media.release_date
+                      : "Date to be announced"}
+                </small>
+              </span>
+              {label ? (
+                <small>{label}</small>
+              ) : enabled ? (
+                <span className="film-check">
+                  <input
+                    type="checkbox"
+                    aria-label={media.title}
+                    checked={checked}
+                    disabled={busy}
+                    onChange={() =>
+                      choose(
+                        checked
+                          ? chosen.filter((n) => n !== media.tmdbId)
+                          : [...chosen, media.tmdbId],
+                      )
+                    }
+                  />
+                  <Check size={14} strokeWidth={3} aria-hidden />
+                </span>
+              ) : null}
+            </label>
+          );
+        })}
+      </div>
+      <footer>
+        {error && (
+          <div role="alert" className="notice error">
+            {error}{" "}
+            {!list && (
+              <button onClick={() => retry((n) => n + 1)}>Retry</button>
+            )}
+          </div>
+        )}
+        {list && (
+          <div className="film-action">
+            <small>
+              {!enabled
+                ? "Requests are disabled for this account."
+                : !available.length
+                  ? "Every movie is already covered."
+                  : upcoming
+                    ? `Includes ${upcoming} with a future or unknown date.`
+                    : policy === "auto_approve"
+                      ? "Automatically approved"
+                      : "Requires approval"}
+            </small>
+            {enabled && available.length > 0 && (
+              <button
+                disabled={!chosen.length || busy}
+                onClick={() => void submit()}
+              >
+                {busy
+                  ? "Requesting…"
+                  : chosen.length
+                    ? `Request ${chosen.length} ${chosen.length === 1 ? "movie" : "movies"}`
+                    : "Select movies"}
+              </button>
+            )}
+          </div>
+        )}
+      </footer>
+    </dialog>
+  );
+}

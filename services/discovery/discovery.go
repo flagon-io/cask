@@ -223,7 +223,20 @@ func (s *Service) create(ctx context.Context, a actor, input contract.RequestInp
 	if media.Kind == "movie" && monitorsTitle(s.state, media) {
 		return contract.Request{}, failure(409, "This movie is already monitored")
 	}
-	if len(s.state.Requests) >= maxRequests {
+	next := s.state
+	item, err := stageRequest(&next, a, media, policy)
+	if err != nil {
+		return contract.Request{}, err
+	}
+	return item, s.commit(next)
+}
+
+func stageRequest(next *state, a actor, media contract.Media, policy string) (contract.Request, error) {
+	media.SeasonNumbers = nil
+	media.Players = nil
+	media.Availability = ""
+	media.RequestStatus = ""
+	if len(next.Requests) >= maxRequests {
 		return contract.Request{}, failure(409, "Request history is full")
 	}
 	var raw [16]byte
@@ -238,17 +251,14 @@ func (s *Service) create(ctx context.Context, a actor, input contract.RequestInp
 		item.Status = "approved"
 		item.ApprovalMode = "automatic"
 	}
-	next := s.state
-	if err := attachJob(&next, &item); err != nil {
+
+	if err := attachJob(next, &item); err != nil {
 		return contract.Request{}, err
 	}
 	stored := item
 	stored.Fulfillment = nil
 	next.Requests = append(append([]contract.Request{}, next.Requests...), stored)
-	if err := appendEvent(&next, item); err != nil {
-		return contract.Request{}, err
-	}
-	if err := s.commit(next); err != nil {
+	if err := appendEvent(next, item); err != nil {
 		return contract.Request{}, err
 	}
 	return item, nil

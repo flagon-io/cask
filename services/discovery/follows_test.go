@@ -104,3 +104,85 @@ func TestSeasonRefresh(t *testing.T) {
 		t.Fatal("refresh overrode unfollow", err, e)
 	}
 }
+
+func TestFollowEntireSeries(t *testing.T) {
+	var round atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/tv/43":
+			if round.Load() == 0 {
+				w.Write([]byte(`{"id":43,"name":"Show","first_air_date":"2023-01-01","seasons":[{"season_number":0},{"season_number":1},{"season_number":3}]}`))
+				return
+			}
+			w.Write([]byte(`{"id":43,"name":"Show","first_air_date":"2023-01-01","seasons":[{"season_number":1},{"season_number":3},{"season_number":4}]}`))
+		case "/tv/43/season/1":
+			w.Write([]byte(`{"season_number":1,"episodes":[{"season_number":1,"episode_number":1,"air_date":"2023-01-01"}]}`))
+		case "/tv/43/season/3":
+			if round.Load() == 0 {
+				w.WriteHeader(503)
+				return
+			}
+			w.Write([]byte(`{"season_number":3,"episodes":[{"season_number":3,"episode_number":1,"air_date":"2099-01-01"}]}`))
+		case "/tv/43/season/4":
+			w.Write([]byte(`{"season_number":4,"episodes":[{"season_number":4,"episode_number":2,"air_date":"2099-03-01"}]}`))
+		default:
+			t.Error(r.URL.Path)
+		}
+	}))
+	defer server.Close()
+	path := filepath.Join(t.TempDir(), "state.json")
+	open := func() *Service {
+		s, err := Open(path, server.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = s.SetEnvironmentToken("test"); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	s := open()
+	ctx := t.Context()
+	media, err := s.provider.detail(ctx, s.token(), "series", 43)
+	if err != nil || len(media.SeasonNumbers) != 2 {
+		t.Fatal(err)
+	}
+	in := contract.MonitorInput{FollowSeries: true, Rule: *testMovieRule()}
+	for range 2 {
+		if err := followSeason(&s.state, media, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(s.state.Following) != 1 {
+		t.Fatal("duplicate subscription")
+	}
+	tick := func() {
+		if err := s.refreshSeason(ctx, s.state.Following[0].Next); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tick()
+	s = open()
+	if len(s.state.Monitors) != 1 || len(s.state.Following[0].Pending) != 1 {
+		t.Fatal("lost progress")
+	}
+	removed := s.state.Monitors[0]
+	s.state.Monitors = nil
+	delete(s.state.Jobs, removed.ID)
+	tick()
+	if s.state.Following[0].Problem == "" {
+		t.Fatal("failed season hidden")
+	}
+	round.Store(1)
+	for range 3 {
+		tick()
+	}
+	s = open()
+	f := s.state.Following[0]
+	if f.Problem != "" || f.count() != 3 || len(s.state.Monitors) != 2 || s.state.Monitors[0].Media.SeasonNumber != 3 || s.state.Monitors[1].Media.SeasonNumber != 4 {
+		t.Fatal("failed to preserve removal, retry and add a new season", f)
+	}
+	if _, err := s.stopFollowingLocked(f.ID, f.Revision); err != nil || len(s.state.Monitors) != 2 {
+		t.Fatal("stopping changed existing jobs", err)
+	}
+}
