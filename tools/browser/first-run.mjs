@@ -154,6 +154,14 @@ try{
   await page.getByRole("button",{name:/^Setup Metadata/}).click();
   await page.getByText(process.env.CASK_TMDB_READ_TOKEN?"Your TMDB credential was supplied by your deployment.":"Your TMDB credential is saved.",{exact:true}).waitFor();
   await page.getByRole("button",{name:"Discover",exact:true}).click();
+  await page.setViewportSize({width:320,height:680});
+  await page.getByRole("button",{name:"Details for Fixture Second Movie",exact:true}).waitFor();
+  const fits=()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth);
+  assert.ok(await fits(),"Discover fits a 320px viewport");
+  await page.getByLabel("Find movies and series").fill("Film");
+  assert.ok(await fits(),"The clear-search action fits a narrow screen");
+  await page.getByRole("button",{name:"Clear search",exact:true}).click();
+  await page.setViewportSize({width:390,height:844});
   const movie=page.locator("article",{has:page.getByRole("heading",{name:"Fixture Second Movie",exact:true})});
   await movie.getByRole("button",{name:"Request",exact:true}).click();
   await page.getByRole("dialog").getByRole("button",{name:"Request movie",exact:true}).click();

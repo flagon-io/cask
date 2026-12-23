@@ -529,3 +529,18 @@ button.account-avatar {padding:0}
 .upgrade-options .quality-grid { align-items:center }
 .upgrade-options small { line-height:1.5 }
 .upgrade-options [role="alert"] { color:#f7b87e }
+
+.monitor-dialog {scroll-padding-bottom:72px}
+.monitor-dialog .monitor-submit {
+  position:sticky;bottom:-24px;z-index:2;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:12px 0 16px;margin-bottom:-8px;
+  border-top:1px solid var(--border);background:#1b1d24;
+}
+.monitor-submit small {overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.monitor-submit button {flex:none}
+@media(max-width:560px){
+  .monitor-dialog .monitor-submit {bottom:-16px;padding:10px 0 12px;margin-bottom:-4px}
+  .monitor-submit button {padding-inline:12px}
+}
+@media(max-width:360px){.monitor-submit small span {display:none}}
