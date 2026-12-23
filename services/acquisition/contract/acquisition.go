@@ -2,33 +2,35 @@
 package contract
 
 type AcquisitionConnectionConfig struct {
-	FlareSolverrURL string `json:"flaresolverr_url,omitempty" maxLength:"2048" doc:"Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key."`
-	MovieCategory   int    `json:"movie_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native movie searches. Zero leaves the search unfiltered."`
-	SeriesCategory  int    `json:"series_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native episode searches. Zero leaves the search unfiltered."`
-	Name            string `json:"name" minLength:"1" maxLength:"100"`
-	Kind            string `json:"kind" pattern:"^[a-z][a-z0-9_-]{0,63}$" doc:"Registered acquisition adapter ID; list available adapters to discover supported kinds"`
-	URL             string `json:"url" minLength:"1" maxLength:"2048"`
-	Enabled         bool   `json:"is_enabled"`
-	Username        string `json:"username,omitempty" maxLength:"256"`
-	Secret          string `json:"secret,omitempty" maxLength:"4096" writeOnly:"true" doc:"API key or password; omit on edit to retain existing credentials"`
-	ClearSecret     bool   `json:"clear_secret,omitempty" doc:"Explicitly remove a saved credential"`
+	AllowSubmissions bool   `json:"allow_submissions,omitempty" doc:"Allow this opt-in client to receive new magnet downloads. Queue observation alone does not grant write access."`
+	FlareSolverrURL  string `json:"flaresolverr_url,omitempty" maxLength:"2048" doc:"Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key."`
+	MovieCategory    int    `json:"movie_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native movie searches. Zero leaves the search unfiltered."`
+	SeriesCategory   int    `json:"series_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native episode searches. Zero leaves the search unfiltered."`
+	Name             string `json:"name" minLength:"1" maxLength:"100"`
+	Kind             string `json:"kind" pattern:"^[a-z][a-z0-9_-]{0,63}$" doc:"Registered acquisition adapter ID; list available adapters to discover supported kinds"`
+	URL              string `json:"url" minLength:"1" maxLength:"2048"`
+	Enabled          bool   `json:"is_enabled"`
+	Username         string `json:"username,omitempty" maxLength:"256"`
+	Secret           string `json:"secret,omitempty" maxLength:"4096" writeOnly:"true" doc:"API key or password; omit on edit to retain existing credentials"`
+	ClearSecret      bool   `json:"clear_secret,omitempty" doc:"Explicitly remove a saved credential"`
 }
 type AcquisitionConnectionWrite struct {
 	AcquisitionConnectionConfig
 	Revision int `json:"revision"`
 }
 type AcquisitionConnection struct {
-	FlareSolverrURL string `json:"flaresolverr_url,omitempty" maxLength:"2048" doc:"Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key."`
-	MovieCategory   int    `json:"movie_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native movie searches. Zero leaves the search unfiltered."`
-	SeriesCategory  int    `json:"series_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native episode searches. Zero leaves the search unfiltered."`
-	ID              string `json:"id" format:"uuid"`
-	Name            string `json:"name"`
-	Kind            string `json:"kind" pattern:"^[a-z][a-z0-9_-]{0,63}$" doc:"Registered acquisition adapter ID; list available adapters to discover supported kinds"`
-	URL             string `json:"url"`
-	Enabled         bool   `json:"is_enabled"`
-	Username        string `json:"username,omitempty"`
-	HasSecret       bool   `json:"has_secret"`
-	Revision        int    `json:"revision"`
+	AllowSubmissions bool   `json:"allow_submissions,omitempty" doc:"Allow this opt-in client to receive new magnet downloads. Queue observation alone does not grant write access."`
+	FlareSolverrURL  string `json:"flaresolverr_url,omitempty" maxLength:"2048" doc:"Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key."`
+	MovieCategory    int    `json:"movie_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native movie searches. Zero leaves the search unfiltered."`
+	SeriesCategory   int    `json:"series_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native episode searches. Zero leaves the search unfiltered."`
+	ID               string `json:"id" format:"uuid"`
+	Name             string `json:"name"`
+	Kind             string `json:"kind" pattern:"^[a-z][a-z0-9_-]{0,63}$" doc:"Registered acquisition adapter ID; list available adapters to discover supported kinds"`
+	URL              string `json:"url"`
+	Enabled          bool   `json:"is_enabled"`
+	Username         string `json:"username,omitempty"`
+	HasSecret        bool   `json:"has_secret"`
+	Revision         int    `json:"revision"`
 }
 type AcquisitionConnections struct {
 	Items []AcquisitionConnection `json:"items"`

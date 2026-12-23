@@ -757,6 +757,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/AcquisitionConnection.json
              */
             readonly $schema?: string;
+            /** @description Allow this opt-in client to receive new magnet downloads. Queue observation alone does not grant write access. */
+            allow_submissions?: boolean;
             /** @description Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key. */
             flaresolverr_url?: string;
             has_secret: boolean;
@@ -788,6 +790,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/AcquisitionConnectionConfig.json
              */
             readonly $schema?: string;
+            /** @description Allow this opt-in client to receive new magnet downloads. Queue observation alone does not grant write access. */
+            allow_submissions?: boolean;
             /** @description Explicitly remove a saved credential */
             clear_secret?: boolean;
             /** @description Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key. */

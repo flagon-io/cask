@@ -40,7 +40,7 @@ export function MovieImport({ item, onQueued }: { item: Request; onQueued: () =>
     <dialog ref={dialog} aria-label="Import movie" className="title-dialog release-picker" onCancel={e => {if (busy) e.preventDefault();}}>
       <small className="muted">Import movie</small>
       <h2>{item.media.title} <span className="muted">{item.media.year}</span></h2>
-      <p>Once Deluge finishes, Cask will save a new file in your Movies folder and leave the original available for seeding.</p>
+      <p>Once your client finishes, Cask will save a new file in your Movies folder and leave the original available for seeding.</p>
       <label>Video format
         <select value={mode} disabled={busy} onChange={e => setMode(e.target.value as Mode)}>
           <option value="copy">Keep original quality</option>

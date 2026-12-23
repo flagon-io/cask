@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 const movieHash="0123456789abcdef0123456789abcdef01234567";
 const episodeHash="b".repeat(40);
 const autoHash="a".repeat(40);
+const queuedHashes=new Set();
 const routes = {
   "/radarr/api/v3/movie": [
     {id: 1, title: "Fixture Movie", year: 2024, tmdbId: 100, monitored: true, hasFile: true},
@@ -64,9 +65,25 @@ createServer(async (req,res) => {
     res.setHeader("Content-Type","application/xml");
     return res.end(feed(url));
   }
-  if(url.pathname==="/qbittorrent/api/v2/torrents/info"){
-    if(req.method!=="GET"||req.headers.authorization!=="Bearer qbt_1234567890123456789012345678"){res.writeHead(403);return res.end();}
-    res.setHeader("Content-Type","application/json");return res.end(JSON.stringify([{hash:"fixture-hash",name:"Fixture Torrent",state:"downloading",progress:0.5,size:1000000,dlspeed:1000,eta:500}]));
+  if(url.pathname.startsWith("/qbittorrent/api/v2/torrents/")){
+    if(req.headers.authorization!=="Bearer qbt_1234567890123456789012345678"){res.writeHead(403);return res.end();}
+    if(req.method==="POST"&&url.pathname.endsWith("/add")){
+      const form=await new Response(req,{headers:{"Content-Type":req.headers["content-type"]}}).formData();
+      const hash=String(form.get("urls")).split("magnet:?xt=urn:btih:")[1];
+      if([...form].length!==1||![movieHash,autoHash,episodeHash].includes(hash)||queuedHashes.has(hash)){res.writeHead(409);return res.end();}
+      queuedHashes.add(hash);
+      return res.end(JSON.stringify({success_count:1,failure_count:0,pending_count:0,added_torrent_ids:[hash]}));
+    }
+    if(req.method!=="GET"){res.writeHead(405);return res.end();}
+    res.setHeader("Content-Type","application/json");
+    if(url.pathname.endsWith("/files")){
+      const hash=url.searchParams.get("hash");
+      return res.end(JSON.stringify(queuedHashes.has(hash)?[{name:hash===episodeHash?"fixture.S01E01.mkv":"fixture.mkv",size:7,progress:1,priority:1}]:[]));
+    }
+    if(!url.pathname.endsWith("/info")){res.writeHead(404);return res.end();}
+    const hash=url.searchParams.get("hashes");
+    if(hash)return res.end(JSON.stringify(queuedHashes.has(hash)?[{hash,state:"stalledUP",save_path:"/completed",progress:1,amount_left:0}]:[]));
+    return res.end(JSON.stringify([{hash:"fixture-hash",name:"Fixture Torrent",state:"downloading",progress:0.5,size:1000000,dlspeed:1000,eta:500}]));
   }
   if(url.pathname==="/transmission/rpc"){
     if(req.method!=="POST"){res.writeHead(405);return res.end();}

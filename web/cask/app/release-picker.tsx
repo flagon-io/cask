@@ -84,7 +84,7 @@ export function ReleasePicker({item, close}: {item: Request; close: (refresh: bo
     {error && <p role="alert" className="notice error">{error}</p>}
     {!options && !error && <p role="status" className="muted">Searching for {quality} releases…</p>}
     {options && <>
-      {(!options.sources || !client) && <p className="notice">Enable {!options.sources && !client ? "a Torznab source and Deluge" : !client ? "Deluge" : "a Torznab source"} in Settings → Sources &amp; clients.</p>}
+      {(!options.sources || !client) && <p className="notice">Enable {!options.sources && !client ? "a Torznab source and a download client" : !client ? "downloads in Deluge or qBittorrent" : "a Torznab source"} in Settings → Sources &amp; clients.</p>}
       {options.unavailable > 0 && <p className="notice">{options.unavailable} of {options.sources} sources unavailable.</p>}
       {options.items.length > 0 ? <fieldset disabled={busy} className="release-list">
         <legend className="muted">Magnet releases · most seeders first</legend>

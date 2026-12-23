@@ -1,6 +1,6 @@
 # Cask
 
-Cask is a self-hosted media manager. Browse movies and series, review household requests, index local files, and automate movie and episode downloads through your own sources and Deluge. Run it without Radarr, Sonarr, Seerr or a playback server.
+Cask is a self-hosted media manager. Browse movies and series, review household requests, index local files, and automate movie and episode downloads through your own sources and an external client (Deluge or qBittorrent). Run it without Radarr, Sonarr, Seerr or a playback server.
 
 **Edge preview.** See the [replacement audit](docs/replacement.md) before switching off another manager. Season packs, automatic upgrades and Usenet submission are still outstanding. Keep access on your trusted local network.
 
@@ -32,7 +32,7 @@ Cask opens to Discover after sign-in. Browse movies and series, explore regional
 
 ### Monitor a movie or selected episodes
 
-1. In **Settings → Sources & clients**, configure a Torznab source that returns magnets and a Deluge Web connection. Use sources you are authorized to access. Leave manager delegation off for the title type.
+1. In **Settings → Sources & clients**, configure a Torznab source that returns magnets and either Deluge Web or qBittorrent. For qBittorrent, check **Allow new downloads**. Use sources you are authorized to access. Leave manager delegation off for the title type.
 2. Open a title in **Discover** as an administrator. Choose **Monitor movie** or **Monitor episodes**. For a series, select a season and up to 250 announced episodes. Select all to optionally follow newly announced episodes for that season. You can also select episodes on an approved series request. Each monitor runs independently of the request and stays active if the request is later cancelled.
 3. Choose a source, client, resolution, seed and size limits. Verify the optional copy setting before selecting **Start monitoring**. This allows Cask to submit matching releases automatically. Enabling the separate movie approval rule is unnecessary. Re-adding an existing monitor leaves its rule unchanged.
 4. Open **Wanted** to review the release calendar, pause or resume searches, retry blocked jobs and inspect transfers. Stop a pending search before removing its monitor. Removing a monitor keeps existing files and client jobs.
@@ -232,6 +232,14 @@ The adapter list, supported protocols, authentication forms and search/observati
 
 Search exposes metadata and opaque observation IDs, not download URLs. Transfer observation does not pause, delete or add jobs. An administrator can submit a release in Requests or enable an automatic movie rule. The default root Compose file starts the gateway and all service modules automatically; split deployment also includes an independently runnable acquisition service.
 
+### Enable qBittorrent downloads
+
+1. In **Settings → Sources & clients**, add a download client or edit your existing qBittorrent connection. Use its WebUI base URL and an API key if available, or choose **Username and password**.
+2. Save and test the connection. Both new and existing qBittorrent connections start with read-only queue access.
+3. Edit the connection and select **Allow new downloads**. You can now choose it for manual requests, movie automation and episode monitors. Enabling downloads alone starts no jobs.
+
+Cask checks for an existing hash before sending a magnet and verifies that it appeared in the queue. It never takes over existing transfers. Turning off the grant removes the client from download choices and stops completion checks for that connection. Review rules and monitors after editing the connection.
+
 ### Source routing and categories
 
 Direct access is the default. For an authorized Torznab or Newznab feed that needs a browser, select **Settings → Sources & clients → Edit → Connection method → FlareSolverr**. Enter the address of your existing [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) service, including any reverse proxy prefix. Both `http://flaresolverr:8191` and `http://flaresolverr:8191/v1` work on a shared Docker network with that service name. On Unraid use the address reachable from Cask. The source endpoint must also be reachable from FlareSolverr. Cask does not start a browser service by default.
@@ -246,15 +254,15 @@ The browser route accepts XML feeds only. A login page, invalid response, timeou
 
 ### Download an approved movie
 
-1. Enable a Torznab source that returns magnets and a Deluge Web UI connected to its daemon. Leave movie delegation off.
+1. Enable a Torznab source that returns magnets and a download client (Deluge Web connected to its daemon or qBittorrent with **Allow new downloads**). Leave movie delegation off.
 2. Open **Requests → Find releases** for an approved movie. Choose 720p, 1080p or 2160p. Cask ranks seeded magnets by seeder count, then smaller size, within the first 50 results per source.
 3. Check the title and destination, select a release and choose **Queue download**. Follow the transfer in **Activity**. Cancelling a request leaves any submitted transfer alone.
 
-Cask checks fresh library and manager identities, searches again for the exact selection and checks the Deluge session for duplicates. Unavailable libraries block submission. An ambiguous submission requires a manual check in Deluge and is never automatically replayed. Only v1 magnet hashes are forwarded. Deluge needs DHT enabled and a public swarm. Tracker-only releases, torrent files, TV packs and NZB submission remain unsupported. The release match uses title, year and resolution, so review it before sending.
+Cask checks fresh library and manager identities, searches again for the exact selection and checks the selected client for duplicates. Unavailable libraries block submission. An ambiguous submission requires a manual check in the client and is never automatically replayed. Only v1 magnet hashes are forwarded. The client needs DHT enabled and a public swarm. Tracker-only releases, torrent files, TV packs and NZB submission remain unsupported. The release match uses title, year and resolution, so review it before sending.
 
 ### Automatically download approved movies
 
-Automatic downloads are off by default. Start with a trusted Torznab source and an existing Deluge client in **Settings → Sources & clients**. Use only authorized sources and downloads. Leave Radarr movie delegation disabled. A Sonarr series route can stay enabled.
+Automatic downloads are off by default. Start with a trusted Torznab source and a Deluge or write-enabled qBittorrent connection in **Settings → Sources & clients**. Use only authorized sources and downloads. Leave Radarr movie delegation disabled. A Sonarr series route can stay enabled.
 
 1. In **Settings → Automation**, choose one source, a client, resolution, minimum seeder count and size range. The initial settings are 1080p, five seeders, 500 MiB to 20 GiB and a required TMDB ID.
 2. Use **Preview a match** to try a movie. The preview searches the selected indexer without adding anything. Cask checks title, year and resolution. With the exact ID option enabled, the indexer must also include a matching `tmdbid` attribute. If you turn that option off, missing IDs are allowed. Conflicting IDs are always rejected.
@@ -269,18 +277,20 @@ TMDB is optional for startup. Cask intentionally does not bundle a shared applic
 
 ### Optional movie imports and transcoding
 
-Imports are disabled by default. To try them with Compose, point two dedicated host directories at the same completed files that Deluge sees and a separate, writable library. For example, add these values to your local `.env` and run `docker compose up -d --build` again.
+Imports are disabled by default. To try them with Compose, point two dedicated host directories at the same completed files that your download client sees and a separate, writable library. For example, add these values to your local `.env` and run `docker compose up -d --build` again.
 
 ```dotenv
 CASK_DOWNLOAD_PATH=/mnt/user/data/downloads
-CASK_DELUGE_DOWNLOAD_ROOT=/downloads
+CASK_DOWNLOAD_ROOT=/downloads
 CASK_LIBRARY_PATH=/mnt/user/data/cask-library
 ```
 
-In Unraid, the corresponding advanced settings are **Completed downloads**, **Deluge download root** and **Cask library**. The second value is the path *inside Deluge*. If Deluge saves to `/downloads/complete`, the matching file must be under `complete` in the first directory. Give Cask's PUID and PGID read access to downloads and write access to the library. Use a destination that supports hard links within a directory. Keep both mounts separate from configuration and from each other.
+All clients used for imports must see the same files under the same absolute Unix path. Cask uses one shared mapping. Existing deployments can keep `CASK_DELUGE_DOWNLOAD_ROOT` as a fallback when `CASK_DOWNLOAD_ROOT` is empty.
+
+In Unraid, the corresponding advanced settings are **Completed downloads**, **Client download root** and **Cask library**. The second value is the path *inside the download client*. If the client saves to `/downloads/complete`, the matching file must be under `complete` in the first directory. Give Cask's PUID and PGID read access to downloads and write access to the library. Use a destination that supports hard links within a directory. Keep both mounts separate from configuration and from each other.
 
 1. On a movie submitted by Cask, open **Requests → Import movie**. Choose **Keep original quality** to copy the file, or convert it to H.264/AAC in an MKV container. Conversion is CPU-only, can take hours and discards subtitles, extra video streams and HDR metadata. Copy to retain all original tracks.
-2. Choose **Queue import**. Cask waits for Deluge to report completion, verifies the selected file size and processes one movie at a time. Each download must contain exactly one supported video (MKV, MP4, M4V or WebM). Cask leaves downloads and existing library files untouched.
+2. Choose **Queue import**. Cask waits for the client to report completion, verifies the selected file size and processes one movie at a time. Each download must contain exactly one supported video (MKV, MP4, M4V or WebM). Cask leaves downloads and existing library files untouched.
 3. Point your media server at the library's `Movies` directory. The layout is `Movies/Title (Year) {tmdb-123}/Title (Year) {tmdb-123}.mkv` with the original extension for copies. Imported means the file is saved. Your media server controls its own scan.
 
 A pending import can be cancelled with the request. Once writing starts, wait for it to finish. After interruption, inspect the destination before retrying. A forced shutdown can leave a hidden `.cask-*.partial` file. Remove stale partials only while processing is stopped. The original download remains available throughout.

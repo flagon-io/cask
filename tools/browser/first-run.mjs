@@ -45,15 +45,32 @@ try{
   await page.getByRole("heading",{name:"Acquisition",exact:true}).waitFor();
   assert.equal(await page.getByRole("navigation",{name:"Main navigation"}).count(),0,"setup is a standalone flow");
   await page.getByRole("button",{name:"Add download client",exact:true}).click();
-  await page.getByLabel("Type",{exact:true}).selectOption("deluge");
-  await page.getByLabel("Name",{exact:true}).fill("My Deluge");
-  await page.getByLabel("Endpoint URL").fill((process.env.CASK_FIXTURE_BASE??"http://arr-fixture:7878")+"/deluge");
-  await page.getByLabel("Password",{exact:true}).fill("deluge");
+  // Exercise both transfer adapters across the two clean-install CI runs.
+  const useQbit=!!process.env.CASK_TMDB_READ_TOKEN;
+  const clientKind=useQbit?"qbittorrent":"deluge";
+  const clientName=useQbit?"My qBittorrent":"My Deluge";
+  await page.getByLabel("Type",{exact:true}).selectOption(clientKind);
+  await page.getByLabel("Name",{exact:true}).fill(clientName);
+  await page.getByLabel("Endpoint URL").fill((process.env.CASK_FIXTURE_BASE??"http://arr-fixture:7878")+"/"+clientKind);
+  if(useQbit){
+    await page.getByLabel("API key",{exact:true}).fill("qbt_1234567890123456789012345678");
+    assert.equal(await page.getByLabel("Allow new downloads").isChecked(),false);
+  }else await page.getByLabel("Password",{exact:true}).fill("deluge");
   assert.equal(await page.getByLabel("Username",{exact:true}).count(),0);
   await page.getByRole("button",{name:"Save connection",exact:true}).click();
-  const deluge=page.locator("article",{has:page.getByRole("heading",{name:"My Deluge",exact:true})});
-  await deluge.getByRole("button",{name:"Test connection",exact:true}).click();
-  await deluge.getByText("Transfer queue reachable",{exact:true}).waitFor();
+  const clientCard=page.locator("article",{has:page.getByRole("heading",{name:clientName,exact:true})});
+  await clientCard.getByRole("button",{name:"Test connection",exact:true}).click();
+  await clientCard.getByText("Transfer queue reachable",{exact:true}).waitFor();
+  if(useQbit){
+    await clientCard.getByText("Read-only queue",{exact:true}).waitFor();
+    await clientCard.getByRole("button",{name:"Edit",exact:true}).click();
+    assert.equal(await page.getByLabel("API key",{exact:true}).inputValue(),"");
+    await page.getByLabel("Allow new downloads").check();
+    if(process.env.CASK_BROWSER_SCREENSHOT)await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-client.png",fullPage:true});
+    await page.getByRole("button",{name:"Save connection",exact:true}).click();
+    await clientCard.getByText("New downloads allowed",{exact:true}).waitFor();
+    console.log("PASS: qBittorrent starts read-only and requires an explicit grant");
+  }
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"download client form fits mobile viewport");
   await page.getByRole("button",{name:"Add search source",exact:true}).click();
   await page.getByLabel("Type",{exact:true}).selectOption("torznab");
@@ -212,7 +229,22 @@ try{
   await page.getByText("Following 1 season",{exact:true}).waitFor({state:"detached"});
   const future=page.locator("article").filter({hasText:"Tomorrow"});
   await future.getByText("Scheduled",{exact:true}).waitFor();
+  // Keep the old list visible after the write. Edit must not open with its stale revision.
+  const refreshURL=/\/api\/v1\/monitors(?:\?|$)/;
+  const releaseRefresh=Promise.withResolvers();
+  const continued=Promise.withResolvers();
+  await page.route(refreshURL,async route=>{
+    await releaseRefresh.promise;
+    await route.continue();
+    continued.resolve();
+  },{times:1});
+  const refreshing=page.waitForRequest(refreshURL);
   await future.getByRole("button",{name:"Pause"}).click();
+  await refreshing;
+  const blockedWhileRefreshing=await future.getByRole("button",{name:"Edit",exact:true}).isDisabled();
+  releaseRefresh.resolve();
+  await continued.promise;
+  assert.ok(blockedWhileRefreshing,"cannot edit until the new revision arrives");
   await future.getByRole("button",{name:"Edit",exact:true}).click();
   const edit=page.getByRole("dialog");
   await edit.getByText("Preview available after the air date.").waitFor();
@@ -256,5 +288,5 @@ try{
   console.log("PASS: episode code, combined media and status filters, reset and counts");
   console.log("PASS: standalone episode selection, pause/resume, scheduled future episode and aired episode transfer");
   console.log("PASS: automatic approval workflow, ranking preview and mobile movie settings");
-  console.log("PASS: Torznab selection and Deluge submission, new owner, metadata provisioning, Deluge without Arr, mobile, skip and resume, standalone request approval");
+  console.log("PASS: Torznab and "+clientKind+" submission, new owner, metadata provisioning, mobile, skip and resume, standalone request approval");
 }finally{await browser.close();}
