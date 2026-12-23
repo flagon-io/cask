@@ -67,7 +67,7 @@ func parseMonitorSearch(raw string) monitorSearch {
 // Episode codes match the canonical numbers, never a substring of a title.
 func (q monitorSearch) matches(m monitorRecord, quality string) bool {
 	for _, code := range q.episodes {
-		if m.Media.Kind != "series" || code.season != m.Media.SeasonNumber || code.episode != m.Media.EpisodeNumber {
+		if m.Media.Kind != "series" || code.season != m.Media.SeasonNumber || code.episode < m.Media.EpisodeNumber || code.episode > max(m.Media.EpisodeNumber, m.Media.EpisodeEnd) {
 			return false
 		}
 	}

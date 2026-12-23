@@ -139,6 +139,11 @@ func feedPrefixes(m contract.Media, pack bool) []string {
 	if !pack {
 		code += fmt.Sprintf("e%02d", m.EpisodeNumber)
 	}
+	if m.EpisodeEnd > 0 {
+		// Feed titles are punctuation-normalized. Let an explicit range or
+		// consecutive E labels wake the exact (un-normalized) release check.
+		return []string{title + code + " ", title + " " + m.Year + code + " ", title + code + "e", title + " " + m.Year + code + "e"}
+	}
 	return []string{title + code + " ", title + " " + m.Year + code + " "}
 }
 

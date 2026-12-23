@@ -10,6 +10,7 @@ type Media struct {
 	CollectionName string               `json:"collection_name,omitempty"`
 	Players        []catalog.PlayerLink `json:"players,omitempty"`
 	SeasonNumber   int                  `json:"season_number,omitempty"`
+	EpisodeEnd     int                  `json:"episode_end,omitempty" doc:"Inclusive last episode for a combined file"`
 	EpisodeNumber  int                  `json:"episode_number,omitempty"`
 	Kind           string               `json:"kind" enum:"movie,series"`
 	TMDBID         int                  `json:"tmdbId" minimum:"1"`

@@ -78,11 +78,37 @@ func TestMissingEpisodeInPartialSeason(t *testing.T) {
 	if err != nil || got.Items[0].State != "on_server" || got.Items[1].State != "no_match" || got.Items[2].State != "on_server" {
 		t.Fatalf("%+v %v", got, err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "Show.S01E04E05.mkv"), []byte("video"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "Show.S01E04E06.mkv"), []byte("video"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	got = matchAvailability(s.scan(t.Context(), Config{}), q, true)
 	if got.Items[1].State != "unknown" {
 		t.Fatal("ambiguous episode file must prevent automated grabs")
+	}
+}
+
+func TestCombinedOneTrackMultipleEpisodes(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "TV", "A Show (2024) {tmdb-123}", "Season 02")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Show.S02E04-E06.mp4"), []byte("video"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]*localVideo{}
+	src, items := indexLibrary(t.Context(), root, files)
+	if src.Status != "connected" || len(items) != 1 || len(files) != 1 || *items[0].FileCount != 1 || len(items[0].IndexedEpisodes) != 3 || items[0].AmbiguousEpisodes {
+		t.Fatal(src, items)
+	}
+	for n := 4; n <= 6; n++ {
+		if !items[0].IndexedEpisodes[[2]int{2, n}] {
+			t.Fatal(n)
+		}
+	}
+	for _, video := range files {
+		if video.track.Episode != 4 || video.track.EpisodeEnd != 6 {
+			t.Fatal(video.track)
+		}
 	}
 }

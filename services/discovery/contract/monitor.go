@@ -17,6 +17,7 @@ type MonitorInput struct {
 	FollowSeries bool                  `json:"follow_series,omitempty" doc:"Monitor all regular seasons, including future seasons. Omit season and episode selectors."`
 	Upgrade      bool                  `json:"upgrade,omitempty" doc:"Watch each new monitor’s own imports for a better resolution or score, including future episodes."`
 	UpgradeScore int                   `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"Stop at the preferred resolution and this minimum score. Zero targets resolution alone."`
+	Combined     bool                  `json:"combined,omitempty" doc:"Monitor one file covering exactly two to eight consecutive aired regular episodes"`
 	SeasonPack   bool                  `json:"season_pack,omitempty" doc:"Download one complete aired season and import only selected missing episodes. Partial selection requires imports."`
 	FollowSeason bool                  `json:"follow_season,omitempty" doc:"Follow new episodes in this season. Requires selecting all announced episodes."`
 	Kind         string                `json:"kind" enum:"movie,series"`
@@ -34,6 +35,8 @@ type MonitorRuleWrite struct {
 }
 
 type Monitor struct {
+	FileState        string                 `json:"file_state,omitempty" enum:"verified,changed,missing,unavailable" doc:"Last explicit check of the imported file"`
+	CanRestore       bool                   `json:"can_restore,omitempty"`
 	AutoReplace      bool                   `json:"auto_replace,omitempty"`
 	BlockedReleases  int                    `json:"blocked_releases,omitempty"`
 	CanReplace       bool                   `json:"can_replace,omitempty"`
@@ -73,7 +76,7 @@ type Monitors struct {
 	Total        int            `json:"total"`
 }
 type MonitorAction struct {
-	Action string `json:"action" enum:"pause,resume,retry,remove,unfollow,replace,search,poll" doc:"Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply."`
+	Action string `json:"action" enum:"pause,resume,retry,remove,unfollow,replace,search,poll,restore" doc:"Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply."`
 }
 type MonitorWrite struct {
 	MonitorAction
@@ -92,4 +95,13 @@ type FeedStatus struct {
 	NewReleases int    `json:"new_releases"`
 	Searches    int    `json:"searches"`
 	Problem     string `json:"problem,omitempty"`
+}
+
+type FileReport struct {
+	Verified    int `json:"verified"`
+	Missing     int `json:"missing"`
+	Changed     int `json:"changed"`
+	Unavailable int `json:"unavailable"`
+	Untracked   int `json:"untracked" doc:"Older imports without file identity evidence"`
+	Skipped     int `json:"skipped" doc:"Jobs changed during the check"`
 }

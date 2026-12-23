@@ -35,7 +35,7 @@ func (j fulfillmentJob) stalled() bool {
 	return j.Display.Status == "waiting" && j.Watch != nil && j.Watch.Checked.Sub(j.Watch.Since) >= 2*time.Hour
 }
 func (j fulfillmentJob) eligibleRelease() bool {
-	return j.Independent && j.PackGroup == "" && j.Rule != nil && j.Rule.CopyToLibrary && j.Selection != nil && j.Hash != "" && validBinding.MatchString(j.ReleaseKey) && !slices.Contains(j.Excluded, j.ReleaseKey) && len(j.Excluded) < exclusionLimit
+	return !j.Restoring && j.Independent && j.PackGroup == "" && j.Rule != nil && j.Rule.CopyToLibrary && j.Selection != nil && j.Hash != "" && validBinding.MatchString(j.ReleaseKey) && !slices.Contains(j.Excluded, j.ReleaseKey) && len(j.Excluded) < exclusionLimit
 }
 func (j fulfillmentJob) canReplace() bool {
 	return (j.Display.Status == "import_failed" || j.stalled()) && j.eligibleRelease()

@@ -32,6 +32,9 @@ func releaseQuery(q contract.MovieSearch) string {
 	return q.Title + " " + q.Year
 }
 func validTarget(q contract.MovieSearch) bool {
+	if q.EpisodeEnd != 0 && (q.SeasonPack || q.Season < 1 || q.Episode < 1 || q.EpisodeEnd <= q.Episode || q.EpisodeEnd > 9999 || q.EpisodeEnd-q.Episode >= 8) {
+		return false
+	}
 	return (!q.SeasonPack || q.Season > 0 && q.Episode > 0) && yearPattern.MatchString(q.Year) && ((q.Season == 0 && q.Episode == 0) || (q.Season >= 0 && q.Season <= 999 && q.Episode >= 1 && q.Episode <= 9999 && q.TMDBID > 0))
 }
 
@@ -84,7 +87,18 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 		return candidate{}, "title"
 	}
 	suffix, ok := strings.CutPrefix(words(title), words(releaseQuery(q))+" ")
-	if q.SeasonPack {
+	if q.EpisodeEnd > 0 {
+		span, valid := medianame.Combined(title)
+		if !valid || span.Season != q.Season || span.First != q.Episode || span.Last != q.EpisodeEnd {
+			return candidate{}, "format"
+		}
+		prefix := words(span.Prefix)
+		ok = prefix == words(q.Title) || prefix == words(q.Title)+" "+q.Year
+		suffix = words(span.Suffix)
+		if episodeExtra.MatchString(suffix) || numericRange.MatchString(suffix) {
+			return candidate{}, "format"
+		}
+	} else if q.SeasonPack {
 		if !ok {
 			suffix, ok = strings.CutPrefix(words(title), fmt.Sprintf("%s %s s%02d ", words(q.Title), q.Year, q.Season))
 		}

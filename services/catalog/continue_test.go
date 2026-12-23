@@ -68,6 +68,12 @@ func TestContinueWatching(t *testing.T) {
 	if len(shelf("bob")) != 0 || len(shelf("")) != 0 || data.files["movie"].track.Progress != nil {
 		t.Fatal("progress escaped the viewer scope")
 	}
+	add("combined", "double", "duplicate", "after")
+	data.files["double"].track.EpisodeEnd = 2
+	save("double", true)
+	if got := shelf("alice"); len(got) != 3 || got[0].Track.ID != "after" {
+		t.Fatalf("did not advance past combined video: %v", got)
+	}
 	for i := range 15 {
 		id := fmt.Sprintf("more%d", i)
 		add(id, id)

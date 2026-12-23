@@ -71,3 +71,62 @@ func TestSafeUpgrade(t *testing.T) {
 		})
 	}
 }
+
+func TestRestoreConfinedToOriginalFiles(t *testing.T) {
+	for _, shared := range []bool{false, true} {
+		src, dst := t.TempDir(), t.TempDir()
+		var old, source, restored Receipt
+		m := Movie{TMDBID: 9, Title: "Show", Season: 1, Episode: 1, EpisodeEnd: 2, Year: "2026", Path: "input.mkv", Size: 4, Source: &source, Receipt: &old, Shared: shared}
+		input := filepath.Join(src, m.Path)
+		if err := os.WriteFile(input, []byte("test"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := Import(t.Context(), src, dst, m); err != nil {
+			t.Fatal(err)
+		}
+		if old.Health(dst) != "verified" || old.Health(t.TempDir()) != "unavailable" {
+			t.Fatal("invalid receipt or mount")
+		}
+		target := filepath.Join(dst, old.Path)
+		if err := os.Remove(target); err != nil {
+			t.Fatal(err)
+		}
+		if old.Health(dst) != "missing" {
+			t.Fatal("expected missing leaf")
+		}
+		m.Restore, m.Receipt = &old, &restored
+		if err := Import(t.Context(), src, dst, m); err != nil || !restored.Matches(dst) {
+			t.Fatal(err, restored)
+		}
+		if err := os.Remove(target); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(target, []byte("keep"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if old.Health(dst) != "changed" || Import(t.Context(), src, dst, m) != ErrChanged {
+			t.Fatal("replaced a changed file")
+		}
+		if data, err := os.ReadFile(target); err != nil || string(data) != "keep" {
+			t.Fatal("existing file changed")
+		}
+		if err := os.Remove(target); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(input, input+".old"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(input, []byte("swap"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if Import(t.Context(), src, dst, m) != ErrSource || old.Health(dst) != "missing" {
+			t.Fatal("restored a different same-size download")
+		}
+		if err := os.Rename(filepath.Dir(target), filepath.Dir(target)+".old"); err != nil {
+			t.Fatal(err)
+		}
+		if old.Health(dst) != "unavailable" {
+			t.Fatal("moved directory treated as a missing video")
+		}
+	}
+}

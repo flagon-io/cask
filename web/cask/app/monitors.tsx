@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Rows } from "./skeletons";
 import { useEffect, useRef, useState } from "react";
 import {
+  FileCheck2,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -75,6 +76,23 @@ export function MonitorDialog({
   const [score, setScore] = useState("");
   const [whole, setWhole] = useState(series && !existing);
   const [following, setFollowing] = useState(false);
+  const [combined, setCombined] = useState(false);
+  const sorted = chosen.toSorted((a, b) => a - b);
+  const canCombine =
+    !existing &&
+    !whole &&
+    series &&
+    season > 0 &&
+    sorted.length >= 2 &&
+    sorted.length <= 8 &&
+    sorted.every(
+      (n, i) =>
+        n === sorted[0] + i &&
+        episodes?.some(
+          (ep) => ep.number === n && ep.air_date && ep.air_date <= today(),
+        ),
+    );
+  const useCombined = !!canCombine && combined;
   const [pack, setPack] = useState(false);
   const canPack =
     season > 0 &&
@@ -141,6 +159,7 @@ export function MonitorDialog({
     const controller = new AbortController();
     setEpisodes(undefined);
     choose([]);
+    setCombined(false);
     setPack(false);
     setFollowing(false);
     setError("");
@@ -193,7 +212,8 @@ export function MonitorDialog({
       season: series && !whole ? season : undefined,
       specials: series && !whole && season === 0,
       episodes: series && !whole ? chosen : undefined,
-      follow_season: series && !usePack && f.has("follow"),
+      combined: useCombined,
+      follow_season: series && !usePack && !useCombined && f.has("follow"),
       season_pack: usePack,
       auto_replace: f.has("auto_replace"),
       upgrade: enabled,
@@ -331,11 +351,13 @@ export function MonitorDialog({
                 <Button
                   type="button"
                   variant="secondary"
-                  onClick={() =>
+                  onClick={() => {
+                    setCombined(false);
+                    setPack(false);
                     choose(
                       (episodes ?? []).slice(0, 250).map((ep) => ep.number),
-                    )
-                  }
+                    );
+                  }}
                 >
                   Select all
                 </Button>
@@ -344,6 +366,7 @@ export function MonitorDialog({
                   variant="secondary"
                   onClick={() => {
                     choose([]);
+                    setCombined(false);
                     setPack(false);
                     setFollowing(false);
                   }}
@@ -363,6 +386,7 @@ export function MonitorDialog({
                         type="checkbox"
                         checked={chosen.includes(ep.number)}
                         onChange={(e) => {
+                          setCombined(false);
                           setPack(false);
                           setFollowing(false);
                           choose(
@@ -380,6 +404,30 @@ export function MonitorDialog({
                 )}
               </div>
               <small>{chosen.length} selected · Maximum 250 at a time</small>
+              {canCombine && (
+                <div>
+                  <Label className="automation-check">
+                    <input
+                      type="checkbox"
+                      checked={useCombined}
+                      onChange={(e) => {
+                        setCombined(e.target.checked);
+                        setPack(false);
+                        setFollowing(false);
+                      }}
+                    />
+                    Search for one combined file
+                  </Label>
+                  {useCombined && (
+                    <small>
+                      Only S{two(season)}E{two(sorted[0])}–E
+                      {two(sorted.at(-1)!)} in one video. Size limits apply to
+                      the whole file. If part is already available, the search
+                      stops.
+                    </small>
+                  )}
+                </div>
+              )}
               {canPack && (
                 <>
                   <Label className="monitor-check">
@@ -387,6 +435,7 @@ export function MonitorDialog({
                       type="checkbox"
                       checked={pack}
                       onChange={(e) => {
+                        setCombined(false);
                         setPack(e.target.checked);
                         setFollowing(false);
                         setUpgrade(false);
@@ -405,6 +454,7 @@ export function MonitorDialog({
                 </>
               )}
               {season > 0 && !usePack &&
+                !useCombined &&
                 (episodes?.length &&
                 chosen.length === episodes.length &&
                 chosen.length <= 250 ? (
@@ -580,7 +630,8 @@ export function MonitorDialog({
                     season,
                     sample?.number,
                     usePack,
-                    usePack && chosen,
+                    useCombined,
+                    (useCombined || usePack) && chosen,
                     enabled,
                     score,
                     limits,
@@ -588,15 +639,20 @@ export function MonitorDialog({
                   ])}
                   valid={validLimits(limits) && validTarget && !needsImport}
                   label={
-                    usePack
-                      ? "Preview season pack"
-                      : series && sample
-                        ? "Preview S" + two(season) + "E" + two(sample.number)
-                        : "Preview releases"
+                    useCombined
+                      ? "Preview combined file"
+                      : usePack
+                        ? "Preview season pack"
+                        : series && sample
+                          ? "Preview S" +
+                            two(season) +
+                            "E" +
+                            two(sample.number)
+                          : "Preview releases"
                   }
                   input={(form) => ({
                     ...monitorInput(form),
-                    episodes: usePack
+                    episodes: usePack || useCombined
                       ? chosen
                       : series && sample
                         ? [sample.number]
@@ -634,9 +690,11 @@ export function MonitorDialog({
                       ·{" "}
                       {whole
                         ? "Entire series"
-                        : usePack
-                          ? "Season pack"
-                          : chosen.length + " selected"}
+                        : useCombined
+                          ? "Combined file"
+                          : usePack
+                            ? "Season pack"
+                            : chosen.length + " selected"}
                     </span>
                   )}
                 </small>
@@ -667,6 +725,9 @@ export function MonitorDialog({
 
 function stateLabel(item: Monitor) {
   if (item.fulfillment.transfer_checks_failed) return "Reconnecting";
+  if (item.file_state === "missing") return "File missing";
+  if (item.file_state === "changed") return "File changed";
+  if (item.file_state === "unavailable") return "Check storage";
   if (item.stalled) return "Stalled";
   const s = item.fulfillment.status;
   if (s === "monitoring" && item.installed_quality) return "Watching";
@@ -715,7 +776,7 @@ function controls(item: Monitor): Action[] {
     case "submitted":
     case "needs_review":
     case "imported":
-      return ["remove"];
+      return item.can_restore ? ["restore", "remove"] : ["remove"];
     default:
       return [];
   }
@@ -757,6 +818,8 @@ export function Wanted({
   // A successful write invalidates every action built from the previous list.
   const busy = saving || loadedRevision !== revision;
   const [replace, setReplace] = useState("");
+  const [restore, setRestore] = useState("");
+  const [report, setReport] = useState<Schema["FileReport"]>();
   const [remove, setRemove] = useState("");
   const [page, setPage] = useState<string>();
   const [links, setLinks] = useState<PageLinks>({});
@@ -827,7 +890,32 @@ export function Wanted({
   }
   const filtered = !!(query.trim() || kind || status);
 
+  async function verifyFiles() {
+    setSaving(true);
+    setError("");
+    setReport(undefined);
+    try {
+      const c = await authenticatedApiClient();
+      const { data, error } = await c.POST("/api/v1/monitors/check-files", {
+        signal: AbortSignal.timeout(30000),
+      });
+      if (!data) setError(error?.detail ?? "Could not verify imports.");
+      else setReport(data);
+    } catch {
+      setError(
+        "Could not finish checking imports. Check storage and try again.",
+      );
+    } finally {
+      reload((v) => v + 1);
+      setSaving(false);
+    }
+  }
+
   async function change(m: Monitor | Schema["SeasonFollow"], action: Action) {
+    if (action === "restore" && restore !== m.id) {
+      setRestore(m.id);
+      return;
+    }
     if (action === "replace" && replace !== m.id) {
       setReplace(m.id);
       return;
@@ -860,6 +948,8 @@ export function Wanted({
       setSaving(false);
       setReplace("");
       setRemove("");
+      setRestore("");
+      setReport(undefined);
     }
   }
 
@@ -894,6 +984,15 @@ export function Wanted({
         <div className="actions">
           <Button
             variant="secondary"
+            disabled={busy || !count}
+            onClick={verifyFiles}
+            title="Check completed monitor imports on disk"
+          >
+            <FileCheck2 size={16} />
+            Check files
+          </Button>
+          <Button
+            variant="secondary"
             aria-label="Refresh monitors"
             onClick={() => {
               setError("");
@@ -905,6 +1004,46 @@ export function Wanted({
           <Button onClick={onDiscover}>Discover titles</Button>
         </div>
       </div>
+      {report && (
+        <section className="surface file-report" aria-label="Last import check">
+          <div role="status">
+            <strong>Completed imports</strong>
+            <span>
+              {report.verified} verified · {report.missing} missing ·{" "}
+              {report.changed} changed · {report.unavailable} inaccessible
+            </span>
+            {!!report.untracked && (
+              <small>
+                {report.untracked} older imports have no file record.
+              </small>
+            )}
+            {!!report.skipped && (
+              <small>
+                {report.skipped} monitors changed during this check.
+              </small>
+            )}
+          </div>
+          {!!(report.missing + report.changed + report.unavailable) && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                clearFilters();
+                setStatus("attention");
+              }}
+            >
+              Review issues
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Dismiss file report"
+            onClick={() => setReport(undefined)}
+          >
+            <X />
+          </Button>
+        </section>
+      )}
       {feeds.length > 0 && (
         <details className="following release-feeds">
           <summary>
@@ -1084,6 +1223,9 @@ export function Wanted({
                       two(m.media.season_number ?? 0) +
                       "E" +
                       two(m.media.episode_number) +
+                      (m.media.episode_end
+                        ? "–E" + two(m.media.episode_end)
+                        : "") +
                       " · " +
                       m.episode_name
                     : m.media.year}{" "}
@@ -1105,7 +1247,15 @@ export function Wanted({
                   )}
                 </p>
                 <small>
-                  {m.fulfillment.message}
+                  {m.file_state === "missing"
+                    ? "The imported file is missing. Check the original download before restoring."
+                    : m.file_state === "changed"
+                      ? "File identity, size or modification time changed. Review it manually."
+                      : m.file_state === "unavailable"
+                        ? "Check the library mount and folder permissions."
+                        : m.file_state === "verified"
+                          ? "File identity verified at last check."
+                          : m.fulfillment.message}
                   {m.fulfillment.progress!==undefined && " · "+Math.floor(m.fulfillment.progress*100)+"%"}
                   {!!m.fulfillment.transfer_checks_failed && m.fulfillment.next_poll && <> · Next check <time dateTime={m.fulfillment.next_poll}>{new Date(m.fulfillment.next_poll).toLocaleTimeString()}</time></>}
                   {m.fulfillment.next_search_at && m.media.release_date &&
@@ -1121,7 +1271,27 @@ export function Wanted({
               </div>
               <Badge>{stateLabel(m)}</Badge>
               <div className="actions">
-                {replace === m.id && m.can_replace ? (
+                {restore === m.id && m.can_restore ? (
+                  <>
+                    <small>
+                      Restore from the original download? Cask will recheck the
+                      library and keep existing files.
+                    </small>
+                    <Button
+                      disabled={busy}
+                      onClick={() => void change(m, "restore")}
+                    >
+                      Confirm restore
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => setRestore("")}
+                    >
+                      Cancel
+                    </Button>
+                  </>
+                ) : replace === m.id && m.can_replace ? (
                   <>
                     <small>
                       Skip this release for this monitor? The original transfer
@@ -1153,6 +1323,7 @@ export function Wanted({
                 ) : (
                   <>
                     {m.rule &&
+                      !m.media.episode_end &&
                       !m.season_pack &&
                       !m.upgrade &&
                       ["monitoring", "blocked", "cancelled"].includes(
@@ -1173,12 +1344,18 @@ export function Wanted({
                         disabled={busy}
                         onClick={() => void change(m, a)}
                       >
-                        {a === "poll" ? "Check transfer" : a === "search" ? "Search now" : a === "replace"
-                          ? "Skip release"
-                          : a === "retry" &&
-                              m.fulfillment.status === "available"
-                            ? "Check again"
-                            : a[0].toUpperCase() + a.slice(1)}
+                        {a === "restore"
+                          ? "Restore file"
+                          : a === "poll"
+                            ? "Check transfer"
+                            : a === "search"
+                              ? "Search now"
+                              : a === "replace"
+                                ? "Skip release"
+                                : a === "retry" &&
+                                    m.fulfillment.status === "available"
+                                  ? "Check again"
+                                  : a[0].toUpperCase() + a.slice(1)}
                       </Button>
                     ))}
                   </>

@@ -33,17 +33,20 @@ func TestDirectMonitoring(t *testing.T) {
 			json.NewEncoder(w).Encode(acquisition.MovieEndpoints{Sources: []acquisition.MovieEndpoint{{Binding: rule.SourceBinding}}, Clients: []acquisition.MovieEndpoint{{Binding: rule.ClientBinding}}})
 		case "/v1/availability":
 			var q catalog.AvailabilityQuery
-			if json.NewDecoder(r.Body).Decode(&q) != nil || len(q.Items) != 1 || r.URL.Query().Get("fresh") != "true" {
+			if json.NewDecoder(r.Body).Decode(&q) != nil || (len(q.Items) != 1 && len(q.Items) != 2) || r.URL.Query().Get("fresh") != "true" {
 				t.Error("invalid identity")
 				w.WriteHeader(400)
 				return
 			}
-			m := q.Items[0]
-			state := "no_match"
-			if m.Episode == 1 {
-				state = "on_server"
+			var matches catalog.AvailabilityResult
+			for _, m := range q.Items {
+				state := "no_match"
+				if m.Episode == 1 {
+					state = "on_server"
+				}
+				matches.Items = append(matches.Items, catalog.AvailabilityMatch{MediaIdentity: m, State: state})
 			}
-			json.NewEncoder(w).Encode(catalog.AvailabilityResult{Items: []catalog.AvailabilityMatch{{MediaIdentity: m, State: state}}})
+			json.NewEncoder(w).Encode(matches)
 		case "/v1/movie/preview", "/v1/movie/submit":
 			var input acquisition.MovieDispatch
 			if json.NewDecoder(r.Body).Decode(&input) != nil {
@@ -104,6 +107,47 @@ func TestDirectMonitoring(t *testing.T) {
 	if _, err := s.previewMonitor(ctx, preview); err == nil {
 		t.Fatal("multi-episode preview")
 	}
+	combined := preview
+	combined.Combined = true
+	for _, invalid := range [][]int{{1}, {1, 3}, {2, 3}, {1, 2, 2}} {
+		combined.Episodes = invalid
+		if _, err := s.monitorTargets(ctx, combined); err == nil {
+			t.Fatal("accepted invalid or future range", invalid)
+		}
+	}
+	combined.Episodes = []int{2, 1}
+	targets, err = s.monitorTargets(ctx, combined)
+	if err != nil || len(targets) != 1 || targets[0].Media.EpisodeNumber != 1 || targets[0].Media.EpisodeEnd != 2 || targets[0].Media.ReleaseDate != "2005-02-02" || !parseMonitorSearch("S01E02").matches(targets[0], "") {
+		t.Fatal(targets, err)
+	}
+	t.Run("combined monitor survives restart and blocks partial availability", func(t *testing.T) {
+		original := path
+		defer func() { path = original }()
+		path = filepath.Join(t.TempDir(), "range.json")
+		isolated := open()
+		if got, err := isolated.addMonitors(ctx, combined); err != nil || got.Count != 1 {
+			t.Fatal(got, err)
+		}
+		isolated = open()
+		if got, err := isolated.addMonitors(ctx, combined); err != nil || got.Count != 0 {
+			t.Fatal("duplicate range", got, err)
+		}
+		second := preview
+		second.Episodes = []int{2}
+		if got, err := isolated.addMonitors(ctx, second); err != nil || got.Count != 0 {
+			t.Fatal("overlap", got, err)
+		}
+		if err := isolated.searchOne(ctx, time.Now().UTC()); err != nil {
+			t.Fatal(err)
+		}
+		items := open().monitors(0, 100, monitorFilter{}).Items
+		if len(items) != 1 || items[0].Media.EpisodeEnd != 2 || items[0].Fulfillment.Status != "blocked" || searches.Load() != 0 || submits.Load() != 0 {
+			t.Fatal("partial range proceeded", items)
+		}
+		if got, err := isolated.addMonitors(ctx, batch); err != nil || got.Count != 1 {
+			t.Fatal("expected only episode three", got, err)
+		}
+	})
 	preview.Episodes = []int{3}
 	if _, err := s.previewMonitor(ctx, preview); err == nil || searches.Load() != 0 {
 		t.Fatal("previewed future episode")
@@ -123,6 +167,9 @@ func TestDirectMonitoring(t *testing.T) {
 	}
 	if got, err := s.addMonitors(ctx, batch); err != nil || got.Count != 0 {
 		t.Fatal("duplicate", got, err)
+	}
+	if _, err := s.addMonitors(ctx, combined); err == nil {
+		t.Fatal("combined selection took over existing episode monitors")
 	}
 	if _, err := s.addMonitors(ctx, contract.MonitorInput{Kind: "movie", TMDBID: 42, Rule: *rule}); err != nil {
 		t.Fatal(err)

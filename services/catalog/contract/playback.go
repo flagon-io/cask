@@ -3,12 +3,13 @@ package contract
 // File identifiers refer to a specific local file generation. Filesystem
 // paths, media server credentials and other viewers' activity stay private.
 type PlaybackTrack struct {
-	ID        string            `json:"id"`
-	Season    int               `json:"season,omitempty"`
-	Episode   int               `json:"episode,omitempty"`
-	Container string            `json:"container"`
-	Bytes     int64             `json:"bytes"`
-	Progress  *PlaybackProgress `json:"progress,omitempty"`
+	ID         string            `json:"id"`
+	Season     int               `json:"season,omitempty"`
+	EpisodeEnd int               `json:"episode_end,omitempty" doc:"Inclusive last episode for a combined video"`
+	Episode    int               `json:"episode,omitempty"`
+	Container  string            `json:"container"`
+	Bytes      int64             `json:"bytes"`
+	Progress   *PlaybackProgress `json:"progress,omitempty"`
 }
 type PlaybackList struct {
 	Tracks []PlaybackTrack `json:"tracks" nullable:"false"`

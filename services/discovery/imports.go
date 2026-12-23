@@ -202,16 +202,21 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 	if !valid {
 		return fail("The download is outside the configured download root. Check the path mapping.")
 	}
-	if r.Media.Kind == "series" {
+	if r.Media.EpisodeEnd > 0 {
+		span, ok := medianame.Combined(path.Base(relative))
+		if !ok || span.Season != r.Media.SeasonNumber || span.First != r.Media.EpisodeNumber || span.Last != r.Media.EpisodeEnd {
+			return fail("The video does not cover the exact episode range. Review the download manually.")
+		}
+	} else if r.Media.Kind == "series" {
 		season, episode, _, exact := medianame.Episode(path.Base(relative))
 		if !exact || season != r.Media.SeasonNumber || episode != r.Media.EpisodeNumber {
 			return fail("The video filename does not identify the selected episode. Review the download manually.")
 		}
 	}
-	if j.PackGroup != "" || j.Upgrade || len(j.Excluded) > 0 {
+	if j.Restoring || r.Media.EpisodeEnd > 0 || j.PackGroup != "" || j.Upgrade || len(j.Excluded) > 0 {
 		switch s.monitorAvailability(ctx, r.Media, j) {
 		case "on_server", "managed":
-			if j.Upgrade || len(j.Excluded) > 0 {
+			if j.Restoring || r.Media.EpisodeEnd > 0 || j.Upgrade || len(j.Excluded) > 0 {
 				return fail("Another library or manager now has this title. Check it before retrying.")
 			}
 			return s.saveImport(r.ID, &j, "available", "Episode appeared in a connected library or manager. Skipped the import.")
@@ -220,10 +225,20 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 			return fail("Cannot verify the library or original file. Check connections and retry.")
 		}
 	}
-	m := processing.Movie{Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.ImportMode == "transcode"}
-	var receipt processing.Receipt
-	if j.Upgrade {
+	m := processing.Movie{EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.ImportMode == "transcode"}
+	var receipt, source processing.Receipt
+	if j.Independent {
 		m.Receipt = &receipt
+		m.Source = &source
+	}
+	if j.Restoring {
+		if j.Published == nil {
+			return fail("Missing original file record. Check the library.")
+		}
+		source = j.Published.Download
+		m.Restore = &j.Published.Library
+	}
+	if j.Upgrade {
 		if j.Installed != nil {
 			if !j.improves(j.Selection.Quality, j.SelectedScore) {
 				return fail("The release is no longer an upgrade.")
@@ -246,6 +261,10 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 	case processing.ErrExchange:
 		return fail("The library could not swap files atomically. Original retained.")
 	case nil:
+		if j.Independent {
+			j.Published = &publication{Library: receipt, Download: source}
+			j.Restoring = false
+		}
 		if j.Upgrade {
 			status, summary := j.recordImport(receipt)
 			return s.saveImport(r.ID, &j, status, summary)

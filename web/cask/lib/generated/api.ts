@@ -436,6 +436,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/monitors/check-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check completed monitor imports for missing, changed or inaccessible files */
+        post: operations["check-monitor-files"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/monitors/preview": {
         parameters: {
             query?: never;
@@ -1393,6 +1410,32 @@ export interface components {
             searches: number;
             source: string;
         };
+        FileReport: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/FileReport.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            changed: number;
+            /** Format: int64 */
+            missing: number;
+            /**
+             * Format: int64
+             * @description Jobs changed during the check
+             */
+            skipped: number;
+            /** Format: int64 */
+            unavailable: number;
+            /**
+             * Format: int64
+             * @description Older imports without file identity evidence
+             */
+            untracked: number;
+            /** Format: int64 */
+            verified: number;
+        };
         FormatRule: {
             /** @description Require every phrase instead of any phrase */
             all?: boolean;
@@ -1580,6 +1623,11 @@ export interface components {
             /** Format: int64 */
             collection_id?: number;
             collection_name?: string;
+            /**
+             * Format: int64
+             * @description Inclusive last episode for a combined file
+             */
+            episode_end?: number;
             /** Format: int64 */
             episode_number?: number;
             genres?: string[] | null;
@@ -1637,7 +1685,13 @@ export interface components {
             /** Format: int64 */
             blocked_releases?: number;
             can_replace?: boolean;
+            can_restore?: boolean;
             episode_name?: string;
+            /**
+             * @description Last explicit check of the imported file
+             * @enum {string}
+             */
+            file_state?: "verified" | "changed" | "missing" | "unavailable";
             fulfillment: components["schemas"]["Fulfillment"];
             /** Format: uuid */
             id: string;
@@ -1662,10 +1716,10 @@ export interface components {
              */
             readonly $schema?: string;
             /**
-             * @description Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
+             * @description Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
              * @enum {string}
              */
-            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "replace" | "search" | "poll";
+            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "replace" | "search" | "poll" | "restore";
         };
         MonitorInput: {
             /**
@@ -1676,6 +1730,8 @@ export interface components {
             readonly $schema?: string;
             /** @description Try up to two alternate releases on confirmed client failures per movie or episode with imports enabled, including new episodes from a subscription. */
             auto_replace?: boolean;
+            /** @description Monitor one file covering exactly two to eight consecutive aired regular episodes */
+            combined?: boolean;
             episodes?: number[] | null;
             /** @description Follow new episodes in this season. Requires selecting all announced episodes. */
             follow_season?: boolean;
@@ -2032,6 +2088,11 @@ export interface components {
             container: string;
             /** Format: int64 */
             episode?: number;
+            /**
+             * Format: int64
+             * @description Inclusive last episode for a combined video
+             */
+            episode_end?: number;
             id: string;
             progress?: components["schemas"]["PlaybackProgress"];
             /** Format: int64 */
@@ -5658,6 +5719,117 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MonitorResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "check-monitor-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileReport"];
                 };
             };
             /** @description Bad Request */

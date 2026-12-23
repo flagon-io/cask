@@ -16,15 +16,17 @@ import (
 	"github.com/flagon-io/cask/pkg/ident"
 )
 
+// Source captures the pinned input identity. Restoring requires the original input and destination.
 type Movie struct {
-	Previous          *Receipt
-	Receipt           *Receipt
-	Season, Episode   int
-	Title, Year, Path string
-	TMDBID            int
-	Size              int64
-	Transcode         bool
-	Shared            bool
+	Source, Restore             *Receipt
+	Previous                    *Receipt
+	Receipt                     *Receipt
+	Season, Episode, EpisodeEnd int
+	Title, Year, Path           string
+	TMDBID                      int
+	Size                        int64
+	Transcode                   bool
+	Shared                      bool
 }
 
 func (m Movie) name() string {
@@ -86,6 +88,15 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	if err != nil || !os.SameFile(before, stat) {
 		return ErrSource
 	}
+	if m.Source != nil {
+		current := receipt(m.Path, stat)
+		if m.Restore != nil && (*m.Source != current || current.Inode == 0) {
+			return ErrSource
+		}
+		*m.Source = current
+	} else if m.Restore != nil {
+		return ErrSource
+	}
 	dst, err := os.OpenRoot(library)
 	if err != nil {
 		return ErrOutput
@@ -96,12 +107,18 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	}
 	dir := filepath.Join("Movies", m.name())
 	name := m.name()
+	if m.EpisodeEnd != 0 && (m.Season <= 0 || m.EpisodeEnd <= m.Episode || m.EpisodeEnd > 9999 || m.EpisodeEnd-m.Episode >= 8) {
+		return ErrSource
+	}
 	if m.Season != 0 || m.Episode != 0 {
 		if m.Season < 0 || m.Season > 999 || m.Episode < 1 || m.Episode > 9999 {
 			return ErrSource
 		}
 		dir = filepath.Join("TV", name, fmt.Sprintf("Season %02d", m.Season))
 		name += fmt.Sprintf(" - S%02dE%02d", m.Season, m.Episode)
+		if m.EpisodeEnd != 0 {
+			name += fmt.Sprintf("-E%02d", m.EpisodeEnd)
+		}
 	}
 	dirMode, fileMode := os.FileMode(0755), os.FileMode(0644)
 	if m.Shared {
@@ -109,7 +126,11 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		dir = filepath.Join(strings.ToLower(top), rest)
 		dirMode, fileMode = 0775, 0664
 	}
-	if dst.MkdirAll(dir, dirMode) != nil {
+	if m.Restore != nil {
+		if m.Previous != nil || m.Restore.Path != filepath.Join(dir, name+ext) || m.Restore.Health(library) != "missing" {
+			return ErrChanged
+		}
+	} else if dst.MkdirAll(dir, dirMode) != nil {
 		return ErrOutput
 	}
 	root, err := dst.OpenRoot(dir)

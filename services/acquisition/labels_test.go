@@ -86,3 +86,34 @@ func TestNamedFormats(t *testing.T) {
 		}
 	}
 }
+
+func TestCombinedEpisodeSelection(t *testing.T) {
+	size, seeds := int64(1<<30), 11
+	q := contract.MovieSearch{Season: 1, Episode: 1, EpisodeEnd: 2, TMDBID: 123, Title: "A Show", Year: "2025", Quality: "1080p", RequestID: "range"}
+	r := adapter.Release{Protocol: "torrent", Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("c", 40), SizeBytes: &size, Seeders: &seeds}
+	for title, match := range map[string]bool{
+		"A.Show.S01E01E02.1080p.WEB":     true,
+		"A Show (2025) S01E01-E02 1080p": true,
+		"A.Show.S01E01-02.1080p":         true,
+		"A.Show.S01E01.1080p":            false,
+		"A.Show.S01E01E03.1080p":         false,
+		"A.Show.S01E01-E03.1080p":        false,
+		"A.Show.S01E01-E02.1080p.Sample": false,
+		"A.Show.2023.S01E01-E02.1080p":   false,
+		"A.Show.S02E01-E02.1080p":        false,
+		"A.Show.S01E01-E02.1080p.720p":   false,
+	} {
+		r.Title = title
+		_, reason := matchMovie(q, savedConnection{}, r)
+		if (reason == "") != match {
+			t.Fatal(title, reason)
+		}
+		if match {
+			single := q
+			single.EpisodeEnd = 0
+			if _, reason := matchMovie(single, savedConnection{}, r); reason == "" {
+				t.Fatal("range leaked into single search", title)
+			}
+		}
+	}
+}
