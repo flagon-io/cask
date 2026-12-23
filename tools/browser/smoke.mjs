@@ -16,6 +16,17 @@ page.on("pageerror", error => errors.push(error.message));
 
 try {
   await page.goto(base);
+  const preview = await page.evaluate(async () => {
+    const img = new Image();
+    img.src = document.querySelector('meta[property="og:image"]').content;
+    await img.decode();
+    const icons = [...document.querySelectorAll("link[rel=icon]")].map(i=>new URL(i.href).pathname);
+    const ico = new DataView(await (await fetch("/favicon.ico")).arrayBuffer());
+    return {width:img.naturalWidth,height:img.naturalHeight,
+      svg:icons.includes("/icon.svg"),ico:icons.includes("/favicon.ico"),
+      sizes:Array.from({length:ico.getUint16(4,true)},(_,i)=>ico.getUint8(6+16*i))};
+  });
+  assert.deepEqual(preview,{width:1200,height:630,svg:true,ico:true,sizes:[16,32,48]});
   // Exercise recovery without sending the browser to Plex. The separate
   // auth integration suite exercises the PIN exchange and login session.
   await page.route("**/api/auth/plex", route=>route.fulfill({

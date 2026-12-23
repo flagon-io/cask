@@ -1,4 +1,5 @@
 "use client";
+import { Lettering } from "./wordmark";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -116,9 +117,9 @@ export const isSettings = (view: View) =>
 
 export function Brand() {
   return (
-    <span className="brand">
+    <span className="brand" role="img" aria-label="Cask">
       <img src="/icon.svg" width="28" height="28" alt="" />
-      <span>Cask</span>
+      <span><Lettering height={28} /></span>
     </span>
   );
 }

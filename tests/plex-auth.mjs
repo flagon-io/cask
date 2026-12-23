@@ -77,6 +77,16 @@ async function run(mode) {
       if (up?.ok) break;
       await pause(120);
     }
+    // Search engines and messengers read the server response without a
+    // session. Social images must use the runtime base, never forwarded hosts.
+    const html = await (await fetch(base+"/?private=discard-me", {
+      headers: {"user-agent":"Twitterbot/1.0", "x-forwarded-host":"other.invalid"}
+    })).text();
+    const head = html.split("</head>")[0];
+    assert.ok(head.includes('property="og:image" content="'+base+'/share-card"'));
+    assert.ok(head.includes('name="twitter:image" content="'+base+'/share-card"'));
+    assert.ok(head.includes('name="twitter:card" content="summary_large_image"'));
+    assert.ok(!head.includes("discard-me") && !head.includes("other.invalid"));
     const setup = {
       "x-cask-setup-token": (
         await readFile(join(dir, "setup-token"), "utf8")
