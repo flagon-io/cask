@@ -2,6 +2,7 @@
 
 import { ChevronLeft, ChevronRight, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { LibraryArt } from "./library-art";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import type { components } from "@/lib/generated/api";
@@ -89,6 +90,7 @@ export function ContinueWatching({
               onClick={() => onPlay(entry)}
             >
               <span className="continue-icon">
+                <LibraryArt item={item}/>
                 <Play fill="currentColor" size={16} />
               </span>
               <span className="continue-info">

@@ -11,12 +11,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/flagon-io/cask/pkg/auth"
+	"github.com/flagon-io/cask/pkg/paging"
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 	notifications "github.com/flagon-io/cask/services/notifications/contract"
@@ -273,18 +275,29 @@ func (s *Service) list(a actor, offset, limit int) contract.RequestList {
 	return s.listFiltered(a, offset, limit, "")
 }
 func (s *Service) listFiltered(a actor, offset, limit int, status string) contract.RequestList {
+	return s.requestWindow(a, offset, limit, status, nil)
+}
+func (s *Service) requestWindow(a actor, offset, limit int, status string, pager *paging.Pager) contract.RequestList {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := contract.RequestList{Quotas: memberUsage(&s.state, a, time.Now().UTC()), Items: []contract.Request{}, Offset: offset, Limit: limit}
-	for i := len(s.state.Requests) - 1; i >= 0; i-- {
-		r := s.state.Requests[i]
+	var indices []int
+	for i, r := range s.state.Requests {
 		if (!a.admin && r.RequestedBy != a.subject) || (status != "" && r.Status != status) {
 			continue
 		}
-		if out.Total >= offset && len(out.Items) < limit {
-			out.Items = append(out.Items, s.withFulfillmentLocked(r))
-		}
-		out.Total++
+		indices = append(indices, i)
+	}
+	key := func(i int) paging.Key {
+		r := s.state.Requests[indices[i]]
+		return paging.Key{Name: r.CreatedAt, ID: r.ID}
+	}
+	sort.Slice(indices, func(i, j int) bool { return key(i).Compare(key(j)) > 0 })
+	out.Total = len(indices)
+	start, end := pager.Window(out.Total, offset, limit, true, key)
+	out.Offset = start
+	for _, i := range indices[start:end] {
+		out.Items = append(out.Items, s.withFulfillmentLocked(s.state.Requests[i]))
 	}
 	return out
 }
@@ -408,7 +421,7 @@ func (s *Service) Handler(token string) http.Handler {
 			h(w, r.WithContext(context.WithValue(r.Context(), catalogScopeKey{}, r.Header.Get("X-Cask-Catalog-Access") == "true")), a)
 		})))
 	}
-	s.registerMonitors(register)
+	s.registerMonitors(token, register)
 	s.registerProfiles(register)
 	register("POST /v1/storage/check", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		response(w, s.checkStorage(), nil)
@@ -515,7 +528,7 @@ func (s *Service) Handler(token string) http.Handler {
 			response(w, nil, err)
 			return
 		}
-		limit, err := param(r, "limit", 25, 1, 50)
+		limit, err := param(r, "limit", 25, 1, 100)
 		if err != nil {
 			response(w, nil, err)
 			return
@@ -527,7 +540,12 @@ func (s *Service) Handler(token string) http.Handler {
 			response(w, nil, failure(400, "Invalid status filter"))
 			return
 		}
-		v := s.listFiltered(a, offset, limit, status)
+		pager, e := paging.New(w, r, token, a.subject+"|"+strconv.FormatBool(a.admin))
+		if e != nil {
+			response(w, nil, failure(422, e.Error()))
+			return
+		}
+		v := s.requestWindow(a, offset, limit, status, pager)
 		if canViewCatalog(r.Context()) {
 			media := make([]contract.Media, 0, len(v.Items))
 			for _, item := range v.Items {

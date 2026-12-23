@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"strings"
+	"time"
 
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
@@ -9,6 +10,9 @@ import (
 // Only the library view uses this projection. Availability and ownership checks
 // must always see every original record, including conflicting ones.
 type titleGroup struct {
+	poster  string
+	genres  []string
+	recent  int64
 	primary int
 	others  []string
 	aliases []string
@@ -89,13 +93,54 @@ candidates:
 				g.primary = i
 			}
 		}
+		g.poster = items[g.primary].PosterID
 		for _, i := range indexes {
+			item := items[i]
+			if g.poster == "" {
+				g.poster = item.PosterID
+			}
+			g.genres = append(g.genres, item.Genres...)
+			g.recent = max(g.recent, item.Recent)
 			groups[i] = g
 			if i != g.primary {
 				g.others = append(g.others, items[i].SourceID)
 				g.aliases = append(g.aliases, items[i].Title)
 			}
 		}
+		g.genres = cleanGenres(g.genres)
 	}
 	return groups
+}
+
+func (g *titleGroup) project(item contract.Item) contract.Item {
+	item.OtherSources, item.PosterID, item.Genres, item.Recent = g.others, g.poster, g.genres, g.recent
+	return item
+}
+func recentTime(stamp string) int64 {
+	t, err := time.Parse(time.RFC3339, stamp)
+	if err != nil {
+		return 0
+	}
+	return t.Unix()
+}
+func hasGenre(list []string, genre string) bool {
+	for _, v := range list {
+		if strings.EqualFold(v, genre) {
+			return true
+		}
+	}
+	return false
+}
+func cleanGenres(raw []string) []string {
+	var result []string
+	for _, v := range raw {
+		v = strings.TrimSpace(v)
+		if v != "" && len(v) <= 100 && !hasGenre(result, v) {
+			result = append(result, v)
+		}
+		if len(result) == 12 {
+			break
+		}
+	}
+	return result
 }

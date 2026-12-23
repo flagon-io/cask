@@ -50,6 +50,8 @@ func indexLibrary(ctx context.Context, dir string, files map[string]*localVideo)
 func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVideo) ([]contract.Item, error) {
 	items := []contract.Item{}
 	indices := map[string]int{}
+	posters := map[string]string{}
+	folders := map[string]string{}
 	// Read in bounded batches rather than allocating a directory's entire contents.
 	remaining := 250000
 	var scan func(string, string, string, int) error
@@ -115,6 +117,15 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 					}
 					continue
 				}
+				if depth == 2 && group != "" {
+					switch strings.ToLower(name) {
+					case "poster.jpg", "poster.jpeg", "poster.png", "poster.webp":
+						if entry.Type().IsRegular() && (posters[folder] == "" || path < posters[folder]) {
+							posters[folder] = path
+						}
+						continue
+					}
+				}
 				switch strings.ToLower(filepath.Ext(name)) {
 				case ".mkv", ".mp4", ".m4v", ".avi", ".mov", ".ts", ".webm", ".m2ts":
 				default:
@@ -149,10 +160,14 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 				if !exists {
 					idx = len(items)
 					indices[key] = idx
+					if group != "" {
+						folders[key] = filepath.Join(folderRoot(folder), group)
+					}
 					items = append(items, contract.Item{ID: key, SourceID: localID, Kind: kind, Title: strings.TrimSpace(parts[1]), Year: year, TMDBID: int(id), FileState: "has_files", FileCount: new(int)})
 				}
 				record := &items[idx]
 				(*record.FileCount)++
+				record.Recent = max(record.Recent, info.ModTime().Unix())
 				if kind == "series" {
 					if !exact {
 						record.AmbiguousEpisodes = true
@@ -175,6 +190,9 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 		}
 	}
 	err := scan(".", "", "", 0)
+	for i := range items {
+		items[i].LocalPoster = posters[folders[items[i].ID]]
+	}
 	return items, err
 }
 

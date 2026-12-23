@@ -32,6 +32,44 @@ try {
   assert.ok((await nav.boundingBox()).width>150);
   assert.ok(await page.locator(".brand img").evaluate(img=>img.naturalWidth>0),"Cask logo loaded");
   await page.getByRole("heading", { name: "Library", exact: true }).waitFor();
+  const tile=page.getByRole("button",{name:"Fixture Already Available",exact:true});
+  await tile.locator("img").waitFor();
+  assert.ok(await tile.locator("img").evaluate(async img=>{await img.decode();return img.naturalWidth>0 && img.src.startsWith("blob:");}));
+  await choose(page.getByRole("combobox",{name:"Library genre"}),"Adventure");
+  await page.getByText("2 matching",{exact:true}).waitFor();
+  await tile.click();
+  await page.getByRole("dialog").getByRole("button",{name:"More in Adventure"}).click();
+  await choose(page.getByRole("combobox",{name:"Library genre"}),"");
+  await choose(page.getByRole("combobox",{name:"Sort library"}),"year_desc");
+  for(const width of [320,390,1440]){
+    await page.setViewportSize({width,height:844});
+    await page.getByRole("button",{name:"Fixture Library Series",exact:true}).waitFor();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"Library fits viewport");
+    if(process.env.CASK_BROWSER_SCREENSHOT)await page.screenshot({animations:"disabled",path:process.env.CASK_BROWSER_SCREENSHOT+"-grid-"+width+".png"});
+  }
+  // Use real server links with a reduced limit for a small fixture library.
+  const inventoryRoute = "**/api/v1/catalog/inventory?*";
+  await page.route(inventoryRoute, route=>{
+    const url=new URL(route.request().url());
+    if(!url.searchParams.has("cursor")) url.searchParams.set("limit","2");
+    return route.continue({url:url.toString()});
+  });
+  await choose(page.getByRole("combobox",{name:"Sort library"}),"title_desc");
+  const paging=page.getByRole("navigation",{name:"Library pages"});
+  await paging.getByText(/^1–2 of/).waitFor();
+  const titles=()=>page.locator(".library-tile>strong").allTextContents();
+  const first=await titles();
+  await paging.getByRole("button",{name:"Next"}).click();
+  await paging.getByText(/^3–4 of/).waitFor();
+  assert.equal(new Set([...first,...await titles()]).size,4);
+  await paging.getByRole("button",{name:"Previous"}).click();
+  await paging.getByText(/^1–2 of/).waitFor();
+  assert.deepEqual(await titles(),first);
+  await page.unroute(inventoryRoute);
+  await choose(page.getByRole("combobox",{name:"Sort library"}),"");
+  await paging.waitFor({state:"detached"});
+  console.log("PASS: authenticated posters, genre exploration, sorting and bidirectional cursor navigation");
+  await page.getByRole("button",{name:"List view"}).click();
   await page.getByRole("cell", { name: /^Fixture Movie/ }).waitFor();
   await page.getByRole("button",{name:"Fixture Movie",exact:true}).click();
   const libraryDialog=page.getByRole("dialog");

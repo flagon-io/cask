@@ -18,13 +18,15 @@ const maxSourceBytes = 32 << 20
 const maxRecords = 50000
 
 type arrRecord struct {
-	ID         int    `json:"id"`
-	Title      string `json:"title"`
-	Year       int    `json:"year"`
-	TMDBID     int    `json:"tmdbId"`
-	TVDBID     int    `json:"tvdbId"`
-	Monitored  bool   `json:"monitored"`
-	HasFile    *bool  `json:"hasFile"`
+	Genres     []string `json:"genres"`
+	Added      string   `json:"added"`
+	ID         int      `json:"id"`
+	Title      string   `json:"title"`
+	Year       int      `json:"year"`
+	TMDBID     int      `json:"tmdbId"`
+	TVDBID     int      `json:"tvdbId"`
+	Monitored  bool     `json:"monitored"`
+	HasFile    *bool    `json:"hasFile"`
 	Statistics *struct {
 		EpisodeFileCount *int `json:"episodeFileCount"`
 	} `json:"statistics"`
@@ -91,7 +93,7 @@ func arrInventory(ctx context.Context, client *http.Client, source SourceConfig)
 			return nil, errors.New("upstream inventory contains invalid or duplicate records")
 		}
 		seen[r.ID] = true
-		item := contract.Item{ID: fmt.Sprintf("%s:%d", source.ID, r.ID), SourceID: source.ID, ExternalID: r.ID, Kind: kind, Title: r.Title, Year: r.Year, TMDBID: r.TMDBID, TVDBID: r.TVDBID, Monitored: r.Monitored, FileState: "unknown"}
+		item := contract.Item{Genres: r.Genres, Recent: recentTime(r.Added), ID: fmt.Sprintf("%s:%d", source.ID, r.ID), SourceID: source.ID, ExternalID: r.ID, Kind: kind, Title: r.Title, Year: r.Year, TMDBID: r.TMDBID, TVDBID: r.TVDBID, Monitored: r.Monitored, FileState: "unknown"}
 		if kind == "movie" && r.HasFile != nil {
 			n := 0
 			if *r.HasFile {

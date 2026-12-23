@@ -13,6 +13,14 @@ Cask adopts the [syntaqx engineering playbook](https://www.syntaqx.com/docs) as 
 | [API principles](https://www.syntaqx.com/docs/api-design/principles) and [JSON fields](https://www.syntaqx.com/docs/requests/json-conventions) | Huma-generated OpenAPI, typed client, snake_case new notification fields, UUIDv7 resource IDs, bare resource representations, 202 asynchronous actions, 204 deletion, conditional PUT with ETag and 412/428, correlation Request-Id header and internal propagation. |
 | [Commits and review](https://www.syntaqx.com/docs/development/commits-and-reviews) | Conventional Commits, check-generated artifacts, short-lived feature branches/PRs, test evidence, green CI gating images and archives. Human maintainers retain ownership of every change. |
 
+## Library browsing and pagination
+
+Follow the [pagination guide](https://www.syntaqx.com/docs/requests/pagination). Start with `GET /api/v1/catalog/titles?group_titles=true&limit=25` for a bare array. Library, Requests and Wanted follow the supplied `Link` header URLs for `next` and `prev`. Missing relations mark the end of a walk. Change filters by starting a new walk. The limit defaults to 25 and has a maximum of 100. Invalid, expired or mismatched cursors return 422. Cursors expire after an hour. Authorization is checked on each request.
+
+- Library groups clear matches, filters the resulting titles and orders them before seeking by sort values and ID. Each catalog snapshot reuses up to four sorted index lists. A cold query still scans the snapshot. Cached page seeks use binary search. Inserts and deletions around a boundary do not shift an offset. A change to a title’s sort key or identity can move it across the boundary.
+- `/api/v1/catalog/inventory`, `/api/v1/requests` and `/api/v1/monitors` preserve their v1 response shapes, including inexpensive in-memory totals, and accept legacy offsets separately for existing consumers. These views include source status and playback history, quotas or follow state. Paging links always use cursors. Requests sort by creation time and ID. Monitors sort by air date, title, season, episode and ID.
+- TMDB search and indexer release search retain their upstream page or offset contracts. They cannot guarantee stable positions when the upstream feed changes.
+
 ## Hybrid fulfillment
 
 - New fulfillment jobs have UUIDv7 identities, revisioned state, snake_case public fields, conditional PUT commands, bounded retries and terminal status visible to the request owner. Approval and its job are atomic; no downstream availability is needed to approve. Catalog is the only domain that holds manager credentials and performs external writes, through a private HTTP contract.

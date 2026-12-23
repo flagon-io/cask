@@ -38,9 +38,10 @@ type MediaRequestInput struct {
 	Body          contract.RequestInput
 }
 type MediaRequestListInput struct {
+	Cursor        string `query:"cursor" maxLength:"8192" doc:"Opaque cursor from Link. Omit offset."`
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Offset        int    `query:"offset" minimum:"0" maximum:"5000" default:"0"`
-	Limit         int    `query:"limit" minimum:"1" maximum:"50" default:"25"`
+	Limit         int    `query:"limit" minimum:"1" maximum:"100" default:"25"`
 	Status        string `query:"status" enum:"pending,approved,declined,cancelled"`
 }
 type MediaDecisionInput struct {
@@ -117,14 +118,21 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 	huma.Register(hapi, op("get-discovery-media", "GET", "/api/v1/discovery/media/{kind}/{id}", "Get canonical movie or series details and availability", "Discovery"), func(ctx context.Context, i *MediaDetailInput) (*connectionOutput[contract.Media], error) {
 		return discoveryCall[contract.Media](ctx, cfg, verifier, client, base.JoinPath("v1", "media", i.Kind, strconv.Itoa(i.ID)), "GET", i.Authorization, nil, false)
 	})
-	huma.Register(hapi, op("list-media-requests", "GET", "/api/v1/requests", "List own requests, or all requests as administrator", "Requests"), func(ctx context.Context, i *MediaRequestListInput) (*connectionOutput[contract.RequestList], error) {
+	huma.Register(hapi, op("list-media-requests", "GET", "/api/v1/requests", "List own requests, or all requests as administrator", "Requests"), func(ctx context.Context, i *MediaRequestListInput) (*pageOutput[contract.RequestList], error) {
 		target := base.JoinPath("v1", "requests")
 		q := target.Query()
-		q.Set("offset", strconv.Itoa(i.Offset))
+		if i.Cursor != "" {
+			if i.Offset != 0 {
+				return nil, huma.Error422UnprocessableEntity("Choose either cursor or offset")
+			}
+			q.Set("cursor", i.Cursor)
+		} else if i.Offset > 0 {
+			q.Set("offset", strconv.Itoa(i.Offset))
+		}
 		q.Set("limit", strconv.Itoa(i.Limit))
 		q.Set("status", i.Status)
 		target.RawQuery = q.Encode()
-		return discoveryCall[contract.RequestList](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, false)
+		return paged(discoveryCall[contract.RequestList](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, false))
 	})
 	huma.Register(hapi, op("create-media-request", "POST", "/api/v1/requests", "Create a media request under the account approval policy", "Requests"), func(ctx context.Context, i *MediaRequestInput) (*connectionOutput[contract.Request], error) {
 		return discoveryCall[contract.Request](ctx, cfg, verifier, client, base.JoinPath("v1", "requests"), "POST", i.Authorization, i.Body, false)

@@ -6,7 +6,8 @@ import { Lines } from "./skeletons";
 
 import { DirectPlay } from "./playback";
 import { useEffect, useRef, useState } from "react";
-import { Film, Tv, X, Play, ArrowUpRight } from "lucide-react";
+import { LibraryArt, RelatedLibrary } from "./library-art";
+import { X, Play, ArrowUpRight } from "lucide-react";
 import type { components } from "@/lib/generated/api";
 import { authenticatedApiClient } from "@/lib/api-client";
 
@@ -65,18 +66,20 @@ export function LibraryDetails({
   source,
   sourceNames,
   resumeTrack,
+  onGenre, onSelect,
   onClose,
 }: {
   item: Item;
   source?: Source;
   sourceNames?: Map<string, string>;
   resumeTrack?: string;
+  onGenre: (genre:string)=>void;
+  onSelect: (item:Item)=>void;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [media, setMedia] = useState<Media>();
   const [loading, setLoading] = useState(!!item.tmdbId);
-  const [failed, setFailed] = useState(false);
   const [artFailed, setArtFailed] = useState(false);
   useEffect(() => {
     const node = dialog.current;
@@ -148,15 +151,7 @@ export function LibraryDetails({
       </div>
       <div className="panel-body"><div className="detail-grid">
         <div className="poster">
-          {item.kind === "movie" ? <Film size={32} /> : <Tv size={32} />}
-          {media?.posterUrl && !failed && (
-            <img
-              src={media.posterUrl}
-              alt=""
-              referrerPolicy="no-referrer"
-              onError={() => setFailed(true)}
-            />
-          )}
+          <LibraryArt item={item} fallback={media?.posterUrl} detail/>
         </div>
         <div className="detail-info">
           <h2 id="library-detail-title">{item.title}</h2>
@@ -194,7 +189,9 @@ export function LibraryDetails({
           ) : media?.overview ? (
             <p>{media.overview}</p>
           ) : null}
-          {media?.genres?.length ? (
+          {item.genres?.length ? (
+            <div className="library-genres">{item.genres.map(g=><Button key={g} variant="secondary" onClick={()=>onGenre(g)}>{g}</Button>)}</div>
+          ) : media?.genres?.length ? (
             <p className="muted">{media.genres.join(" · ")}</p>
           ) : null}
           <details className="library-source" open={!!item.other_sources?.length}>
@@ -244,6 +241,7 @@ export function LibraryDetails({
           </details>
         </div>
       </div>
+      <RelatedLibrary item={item} open={onSelect} browse={onGenre}/>
     </div>
     </Panel>
   );

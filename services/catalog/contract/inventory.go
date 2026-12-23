@@ -9,6 +9,10 @@ type PlayerLink struct {
 }
 
 type Item struct {
+	PosterID          string          `json:"poster_id,omitempty" doc:"Opaque catalog poster key. Request through the authenticated posters endpoint."`
+	Genres            []string        `json:"genres,omitempty"`
+	Recent            int64           `json:"-"`
+	LocalPoster       string          `json:"-"`
 	OtherSources      []string        `json:"other_sources,omitempty" doc:"Additional matching source IDs in the grouped library view. File counts belong to the primary source only."`
 	Players           []PlayerLink    `json:"players,omitempty"`
 	IndexedEpisodes   map[[2]int]bool `json:"-"`
@@ -43,6 +47,7 @@ type ContinueItem struct {
 }
 
 type Inventory struct {
+	Genres             []string       `json:"genres,omitempty" doc:"Available library genres before genre selection and pagination."`
 	ContinueWatching   []ContinueItem `json:"continue_watching,omitempty" doc:"Up to twelve local titles in last viewed order for the signed-in viewer."`
 	HistoryUnavailable bool           `json:"history_unavailable,omitempty"`
 	Sources            []Source       `json:"sources"`
@@ -54,6 +59,8 @@ type Inventory struct {
 }
 
 type Filter struct {
+	Sort        string
+	Genre       string
 	GroupTitles bool
 	Player      string
 	Query       string
@@ -89,3 +96,5 @@ type ConnectionTest struct {
 type ConnectionRemoval struct {
 	Removed bool `json:"removed"`
 }
+
+const MaxPosterBytes = 5 << 20

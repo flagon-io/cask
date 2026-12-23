@@ -44,6 +44,12 @@ In **Wanted**, **Retry** checks the original transfer. **Skip release** asks for
 
 After two hours of unchanged active download progress, a monitor appears under **Needs attention**. Pauses, missing progress and outages reset the timer. Stalls, ambiguous submissions and import errors never trigger automatic replacement. Check available space and client errors before skipping. Shared season packs do not automatically switch releases.
 
+### Browse your library
+
+Library opens in poster view. Switch to the list for source and file details. Cask remembers the layout in this browser. Search by title, filter by type, player or genre, or sort by title, release year or recent additions. **Recent** uses each server’s added date and the latest file modification time for local titles. Titles with unknown dates sort last. Choose a genre on a title to explore the rest of your library. Genre filters use tags supplied by connected services.
+
+Cask reads artwork from Plex, Jellyfin and Emby through the catalog service. A local movie or series folder can also contain a `poster.jpg`, `poster.jpeg`, `poster.png` or `poster.webp` file up to 5 MiB. For series, put the image in the show folder above the season folders. When artwork is unavailable, Cask can use a matched TMDB ID and your configured TMDB credential. Titles without artwork remain browsable.
+
 ### Watch from the library
 
 Open a local movie or series in **Library** and choose **Watch in Cask**. Choose a version or episode, seek, or resume on another device signed in as the same user. At the end of an episode you can cancel the countdown or skip ahead. The player offers direct play of compatible local files only. Codec support depends on the browser and device. Cask does not transcode during playback or proxy video from a media server. Links to Plex, Jellyfin and Emby appear only when a connected server has a matching playable item.

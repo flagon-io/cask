@@ -4,10 +4,11 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/flagon-io/cask/pkg/paging"
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
-func (s *Service) registerMonitors(register func(string, bool, func(http.ResponseWriter, *http.Request, actor))) {
+func (s *Service) registerMonitors(token string, register func(string, bool, func(http.ResponseWriter, *http.Request, actor))) {
 	register("GET /v1/collections/{id}", false, func(w http.ResponseWriter, r *http.Request, a actor) {
 		id, _ := strconv.Atoi(r.PathValue("id"))
 		data, err := s.collection(r.Context(), id)
@@ -46,7 +47,12 @@ func (s *Service) registerMonitors(register func(string, bool, func(http.Respons
 			response(w, nil, failure(400, "Invalid page"))
 			return
 		}
-		response(w, s.monitors(offset, limit, filters), nil)
+		pager, err := paging.New(w, r, token, a.subject)
+		if err != nil {
+			response(w, nil, failure(422, err.Error()))
+			return
+		}
+		response(w, s.monitorWindow(offset, limit, filters, pager), nil)
 	})
 	register("POST /v1/monitors/preview", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.MonitorInput

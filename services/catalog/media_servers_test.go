@@ -36,7 +36,7 @@ func TestMediaServerAvailability(t *testing.T) {
 				w.WriteHeader(400)
 			}
 		case "/jellyfin/Items":
-			if r.Header.Get("Authorization") != `MediaBrowser Token="jelly-secret"` || r.URL.Query().Get("Fields") != "ProviderIds" {
+			if r.Header.Get("Authorization") != `MediaBrowser Token="jelly-secret"` || r.URL.Query().Get("Fields") != "ProviderIds,Genres,DateCreated" {
 				t.Error("incorrect Jellyfin request")
 			}
 			switch r.URL.Query().Get("StartIndex") {
