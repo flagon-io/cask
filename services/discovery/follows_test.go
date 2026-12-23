@@ -186,3 +186,101 @@ func TestFollowEntireSeries(t *testing.T) {
 		t.Fatal("stopping changed existing jobs", err)
 	}
 }
+
+func TestFollowPolicySurvivesRestartAndSkipsExisting(t *testing.T) {
+	for _, all := range []bool{false, true} {
+		name := "season"
+		if all {
+			name = "series"
+		}
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/tv/43/season/1" {
+					t.Error(r.URL.Path)
+					w.WriteHeader(400)
+					return
+				}
+				w.Write([]byte(`{"season_number":1,"episodes":[{"season_number":1,"episode_number":1,"air_date":"2023-01-01"},{"season_number":1,"episode_number":2,"air_date":"2099-05-01"}]}`))
+			}))
+			defer server.Close()
+			path := filepath.Join(t.TempDir(), "state.json")
+			open := func() *Service {
+				s, err := Open(path, server.URL)
+				if err != nil || s.SetEnvironmentToken("fixture") != nil {
+					t.Fatal(err)
+				}
+				return s
+			}
+			s := open()
+			m := contract.Media{Kind: "series", Title: "Show", TMDBID: 43, SeasonNumber: 1, Year: "2023", EpisodeNumber: 1, ReleaseDate: "2023-01-01"}
+			if _, err := appendMonitors(&s.state, []monitorRecord{{Media: m}}, monitorPolicy{Rule: *testMovieRule()}); err != nil {
+				t.Fatal(err)
+			}
+			in := contract.MonitorInput{FollowSeries: all, FollowSeason: !all, Kind: "series", TMDBID: 43, Rule: *testMovieRule(), Upgrade: true, UpgradeScore: 50, AutoReplace: true}
+			in.Rule.CopyToLibrary = true
+			in.Rule.ScoreWeb = 50
+			if all {
+				m.SeasonNumber = 0
+				m.SeasonNumbers = []int{1}
+			} else {
+				in.Season = 1
+				in.Episodes = []int{1}
+			}
+			if err := followSeason(&s.state, m, in); err != nil {
+				t.Fatal(err)
+			}
+			conflict := in
+			conflict.AutoReplace = false
+			if err := followSeason(&s.state, m, conflict); err == nil {
+				t.Fatal("changed subscription implicitly")
+			}
+			if err := s.commit(s.state); err != nil {
+				t.Fatal(err)
+			}
+			s = open()
+			if err := s.refreshSeason(t.Context(), s.state.Following[0].Next); err != nil {
+				t.Fatal(err)
+			}
+			s = open()
+			out := s.monitors(0, 10, monitorFilter{})
+			if len(out.Following) != 1 || len(out.Items) != 2 {
+				t.Fatal(out)
+			}
+			f, old, added := out.Following[0], out.Items[0], out.Items[1]
+			if !f.Upgrade || !f.AutoReplace || f.UpgradeScore != 50 || old.Upgrade || old.AutoReplace || old.Rule.CopyToLibrary || !added.Upgrade || !added.AutoReplace || added.UpgradeScore != 50 || added.Fulfillment.NextSearchAt != "2099-05-01T00:00:00Z" {
+				t.Fatal("wrong inheritance", out)
+			}
+			if _, err := s.changeMonitor(f.ID, contract.MonitorWrite{Revision: f.Revision, MonitorAction: contract.MonitorAction{Action: "unfollow"}}); err != nil {
+				t.Fatal(err)
+			}
+			after := open().state.Jobs[added.ID]
+			if !after.Upgrade || !after.AutoReplace || after.UpgradeScore != 50 {
+				t.Fatal("unfollow reset active monitor")
+			}
+		})
+	}
+}
+
+func TestSubscriptionPolicyLimits(t *testing.T) {
+	s, _ := Open("", DefaultTMDBURL)
+	in := contract.MonitorInput{FollowSeries: true, Kind: "series", TMDBID: 43, Rule: *testMovieRule(), AutoReplace: true}
+	reject := func() {
+		t.Helper()
+		_, err := s.monitorTargets(t.Context(), in)
+		if e, ok := err.(serviceError); !ok || e.status != 400 {
+			t.Fatal("invalid settings reached connection checks", err)
+		}
+	}
+	reject()
+	in.Rule.CopyToLibrary = true
+	in.Upgrade = true
+	reject()
+	in.Rule.Fallback = "720p"
+	in.FollowSeries = false
+	in.SeasonPack = true
+	in.Season = 1
+	in.Episodes = []int{1, 2}
+	reject()
+	in.AutoReplace = false
+	reject()
+}

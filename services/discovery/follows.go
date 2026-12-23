@@ -13,21 +13,44 @@ import (
 
 const maxFollows = 250
 
+// Store the exact policy selected at subscription time. Missing fields on
+// older subscriptions preserve the original no-upgrade, no-retry behavior.
+type monitorPolicy struct {
+	Rule         acquisition.MovieRule `json:"rule"`
+	Upgrade      bool                  `json:"upgrade,omitempty"`
+	UpgradeScore int                   `json:"upgrade_score,omitempty"`
+	AutoReplace  bool                  `json:"auto_replace,omitempty"`
+}
+
+func policyFor(in contract.MonitorInput) monitorPolicy {
+	return monitorPolicy{Rule: in.Rule, Upgrade: in.Upgrade, UpgradeScore: in.UpgradeScore, AutoReplace: in.AutoReplace}
+}
+
+func (p monitorPolicy) valid() bool {
+	if !validRule(&p.Rule) || p.AutoReplace && !p.Rule.CopyToLibrary {
+		return false
+	}
+	if p.Upgrade {
+		return validUpgrade(&p.Rule, p.UpgradeScore)
+	}
+	return p.UpgradeScore == 0
+}
+
 // Remember the announced numbers separately from active jobs. Removing a
 // monitor is deliberate and a later metadata refresh must not recreate it.
 type seasonFollow struct {
 	// Progress protects background writes without invalidating a viewer's stop action.
-	Progress uint64                `json:"progress,omitempty"`
-	All      bool                  `json:"all,omitempty"`
-	Pending  []int                 `json:"pending,omitempty"`
-	Seen     map[int][]int         `json:"seen,omitempty"`
-	ID       string                `json:"id"`
-	Revision int                   `json:"revision"`
-	Series   contract.Media        `json:"series"`
-	Rule     acquisition.MovieRule `json:"rule"`
-	Known    []int                 `json:"known"`
-	Next     time.Time             `json:"next"`
-	Problem  string                `json:"problem,omitempty"`
+	Progress uint64         `json:"progress,omitempty"`
+	All      bool           `json:"all,omitempty"`
+	Pending  []int          `json:"pending,omitempty"`
+	Seen     map[int][]int  `json:"seen,omitempty"`
+	ID       string         `json:"id"`
+	Revision int            `json:"revision"`
+	Series   contract.Media `json:"series"`
+	monitorPolicy
+	Known   []int     `json:"known"`
+	Next    time.Time `json:"next"`
+	Problem string    `json:"problem,omitempty"`
 }
 
 func validFollows(st state) bool {
@@ -39,7 +62,7 @@ func validFollows(st state) bool {
 	for _, f := range st.Following {
 		m := f.Series
 		k := [2]int{m.TMDBID, m.SeasonNumber}
-		if !ident.ValidV7(f.ID) || ids[f.ID] || seasons[k] || f.Revision < 1 || f.Next.IsZero() || !validRule(&f.Rule) || m.Kind != "series" || m.TMDBID < 1 || m.TMDBID > 2147483647 || !f.validScope() || m.EpisodeNumber != 0 || !(f.All && m.Year == "") && !movieYear.MatchString(m.Year) || m.Title == "" {
+		if !ident.ValidV7(f.ID) || ids[f.ID] || seasons[k] || f.Revision < 1 || f.Next.IsZero() || !f.monitorPolicy.valid() || m.Kind != "series" || m.TMDBID < 1 || m.TMDBID > 2147483647 || !f.validScope() || m.EpisodeNumber != 0 || !(f.All && m.Year == "") && !movieYear.MatchString(m.Year) || m.Title == "" {
 			return false
 		}
 		ids[f.ID], seasons[k] = true, true
@@ -64,7 +87,7 @@ func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 			return failure(409, "Stop the existing subscription in Wanted before changing its scope. Active monitors will stay in place.")
 		}
 		if sameTitle(f.Series, m) && f.Series.SeasonNumber == m.SeasonNumber {
-			if f.Rule != in.Rule {
+			if f.monitorPolicy != policyFor(in) {
 				return failure(409, "Already following with different settings. Stop following in Wanted before changing the rule.")
 			}
 			return nil
@@ -79,7 +102,7 @@ func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 	}
 	m.EpisodeNumber = 0
 	m.ReleaseDate = ""
-	f := seasonFollow{ID: id, Revision: 1, Series: m, Rule: in.Rule, Known: slices.Clone(in.Episodes), Next: seasonCheck(time.Now())}
+	f := seasonFollow{ID: id, Revision: 1, Series: m, monitorPolicy: policyFor(in), Known: slices.Clone(in.Episodes), Next: seasonCheck(time.Now())}
 	if in.FollowSeries {
 		f.All = true
 		if m.Year != "" {
@@ -157,7 +180,7 @@ func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
 		f.Problem = "Too many new episodes. Review the season manually."
 	case len(targets) > 0:
 		candidate := next
-		if _, err := appendMonitors(&candidate, targets, f.Rule); err != nil {
+		if _, err := appendMonitors(&candidate, targets, f.monitorPolicy); err != nil {
 			f.Problem = "Could not add episodes. Check the monitor limit."
 		} else {
 			next = candidate

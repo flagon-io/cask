@@ -1589,7 +1589,7 @@ export interface components {
              * @example https://example.com/api/v1/schemas/MonitorInput.json
              */
             readonly $schema?: string;
-            /** @description Try up to two alternate releases on confirmed client failures for individual monitors with imports enabled. */
+            /** @description Try up to two alternate releases on confirmed client failures per movie or episode with imports enabled, including new episodes from a subscription. */
             auto_replace?: boolean;
             episodes?: number[] | null;
             /** @description Follow new episodes in this season. Requires selecting all announced episodes. */
@@ -1607,7 +1607,7 @@ export interface components {
             specials?: boolean;
             /** Format: int64 */
             tmdb_id: number;
-            /** @description Watch this monitor’s own imports for a better resolution or score. */
+            /** @description Watch each new monitor’s own imports for a better resolution or score, including future episodes. */
             upgrade?: boolean;
             /**
              * Format: int64
@@ -2241,6 +2241,7 @@ export interface components {
             number: number;
         };
         SeasonFollow: {
+            auto_replace?: boolean;
             follow_series?: boolean;
             /** Format: uuid */
             id: string;
@@ -2257,6 +2258,9 @@ export interface components {
             /** Format: int64 */
             season: number;
             title: string;
+            upgrade?: boolean;
+            /** Format: int64 */
+            upgrade_score?: number;
         };
         Settings: {
             /**

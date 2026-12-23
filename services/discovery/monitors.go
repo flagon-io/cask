@@ -95,7 +95,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	slices.SortFunc(out.Feeds, func(a, b contract.FeedStatus) int { return strings.Compare(a.Source+"|"+a.Kind, b.Source+"|"+b.Kind) })
 	today := time.Now().UTC().Format(time.DateOnly)
 	for _, f := range s.state.Following {
-		out.Following = append(out.Following, contract.SeasonFollow{FollowSeries: f.All, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
+		out.Following = append(out.Following, contract.SeasonFollow{FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
 	var indices []int
 	for idx, m := range s.state.Monitors {
@@ -204,14 +204,14 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if in.Specials && (in.Kind != "series" || in.Season != 0 || in.FollowSeries || in.FollowSeason || in.SeasonPack) {
 		return nil, failure(400, "Select specials individually without following a season or requesting a pack")
 	}
-	if in.AutoReplace && (in.FollowSeries || in.FollowSeason || in.SeasonPack || !in.Rule.CopyToLibrary) {
-		return nil, failure(400, "Automatic replacement requires an individual monitor with imports enabled")
+	if in.AutoReplace && (in.SeasonPack || !in.Rule.CopyToLibrary) {
+		return nil, failure(400, "Automatic replacement requires imports and cannot be used with season packs")
 	}
-	if in.FollowSeries && (in.Kind != "series" || in.FollowSeason || in.SeasonPack || in.Season != 0 || len(in.Episodes) != 0 || in.Upgrade) {
+	if in.FollowSeries && (in.Kind != "series" || in.FollowSeason || in.SeasonPack || in.Season != 0 || len(in.Episodes) != 0) {
 		return nil, failure(400, "Select an entire series without individual episode options")
 	}
-	if in.Upgrade && (in.SeasonPack || in.FollowSeason || !validUpgrade(&in.Rule, in.UpgradeScore)) || !in.Upgrade && in.UpgradeScore != 0 {
-		return nil, failure(400, "Enable imports and choose a fallback or an attainable score target for individual upgrades")
+	if in.Upgrade && (in.SeasonPack || !validUpgrade(&in.Rule, in.UpgradeScore)) || !in.Upgrade && in.UpgradeScore != 0 {
+		return nil, failure(400, "Enable imports and choose a fallback or an attainable score target for upgrades without a season pack")
 	}
 	if in.SeasonPack && (in.Kind != "series" || in.FollowSeason || len(in.Episodes) < 1) {
 		return nil, failure(400, "Choose episodes from one fully aired season without following new episodes")
@@ -340,19 +340,9 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 			return result, err
 		}
 	}
-	result, err = appendMonitors(&next, targets, in.Rule)
+	result, err = appendMonitors(&next, targets, policyFor(in))
 	if err != nil || result.Count == 0 && len(next.Following) == len(s.state.Following) {
 		return result, err
-	}
-	if in.Upgrade || in.AutoReplace {
-		for id, j := range next.Jobs {
-			if _, old := s.state.Jobs[id]; !old {
-				j.Upgrade = in.Upgrade
-				j.AutoReplace = in.AutoReplace
-				j.UpgradeScore = in.UpgradeScore
-				next.Jobs[id] = j
-			}
-		}
 	}
 	if in.SeasonPack {
 		group, err := ident.NewV7()
@@ -378,7 +368,7 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 	return result, s.commit(next)
 }
 
-func appendMonitors(next *state, targets []monitorRecord, rule acquisition.MovieRule) (contract.MonitorResult, error) {
+func appendMonitors(next *state, targets []monitorRecord, policy monitorPolicy) (contract.MonitorResult, error) {
 	var result contract.MonitorResult
 	next.Monitors = slices.Clone(next.Monitors)
 	next.Jobs = maps.Clone(next.Jobs)
@@ -404,7 +394,8 @@ func appendMonitors(next *state, targets []monitorRecord, rule acquisition.Movie
 			return contract.MonitorResult{}, err
 		}
 		j.Independent = true
-		j.Rule = &rule
+		j.Rule = &policy.Rule
+		j.Upgrade, j.UpgradeScore, j.AutoReplace = policy.Upgrade, policy.UpgradeScore, policy.AutoReplace
 		j.Display.Native = true
 		schedule(&j, m.Media, time.Now())
 		next.Monitors = append(next.Monitors, m)
