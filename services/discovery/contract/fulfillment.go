@@ -32,14 +32,17 @@ type FulfillmentAction struct {
 
 // Fulfillment is independent of request approval and never asserts playback.
 type Fulfillment struct {
-	NextSearchAt    string `json:"next_search_at,omitempty" format:"date-time"`
-	HardlinkImports bool   `json:"hardlink_imports,omitempty"`
-	CanImport       bool   `json:"can_import,omitempty"`
-	Native          bool   `json:"is_native,omitempty"`
-	ID              string `json:"id"`
-	Status          string `json:"status" enum:"available,monitoring,waiting,importing,imported,import_failed,submitted,queued,dispatching,retrying,reconciling,delegated,already_managed,blocked,needs_review,cancelled"`
-	Revision        int    `json:"revision"`
-	Attempts        int    `json:"attempts"`
-	Message         string `json:"message"`
-	UpdatedAt       string `json:"updated_at" format:"date-time"`
+	TransferChecks  int      `json:"transfer_checks_failed,omitempty" doc:"Consecutive unavailable reads, capped at eight for backoff"`
+	NextPoll        string   `json:"next_poll,omitempty" format:"date-time"`
+	Progress        *float64 `json:"progress,omitempty" minimum:"0" maximum:"1"`
+	NextSearchAt    string   `json:"next_search_at,omitempty" format:"date-time"`
+	HardlinkImports bool     `json:"hardlink_imports,omitempty"`
+	CanImport       bool     `json:"can_import,omitempty"`
+	Native          bool     `json:"is_native,omitempty"`
+	ID              string   `json:"id"`
+	Status          string   `json:"status" enum:"available,monitoring,waiting,importing,imported,import_failed,submitted,queued,dispatching,retrying,reconciling,delegated,already_managed,blocked,needs_review,cancelled"`
+	Revision        int      `json:"revision"`
+	Attempts        int      `json:"attempts"`
+	Message         string   `json:"message"`
+	UpdatedAt       string   `json:"updated_at" format:"date-time"`
 }

@@ -2,9 +2,11 @@ package discovery
 
 import (
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
@@ -21,6 +23,7 @@ func TestProfileSettings(t *testing.T) {
 	profile.Fallback = "720p"
 	profile.LastChoice = "2160p"
 	profile.Codec = "av1"
+	profile.Formats = []acquisition.FormatRule{{Mode: "score", Name: "Disc", Labels: "Remux", Points: 50}}
 	p := contract.QualityProfiles{ProfileList: contract.ProfileList{Items: []contract.ReleaseProfile{profile}}}
 	for _, change := range []func(*contract.ReleaseProfile){
 		func(v *contract.ReleaseProfile) { v.Fallback = "1080p" },
@@ -55,7 +58,7 @@ func TestProfileSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := s.profiles()
-	if got.Revision != 1 || len(got.Items) != 1 || got.Items[0] != profile {
+	if got.Revision != 1 || len(got.Items) != 1 || !reflect.DeepEqual(got.Items[0], profile) {
 		t.Fatal(got)
 	}
 	if res, err := s.saveProfiles(got); err != nil || res.Revision != 1 {

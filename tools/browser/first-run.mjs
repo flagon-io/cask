@@ -229,6 +229,13 @@ try{
   await choose(page.getByRole("combobox",{name:"Last choice",exact:true}),"720p");
   await page.locator("summary").filter({hasText:"Release scoring"}).click();
   await page.getByLabel("WEB",{exact:true}).fill("35");
+  await page.getByLabel("Minimum upgrade gain").fill("10");
+  await page.locator("summary").filter({hasText:"Custom formats"}).click();
+  await page.getByRole("button",{name:"Add format",exact:true}).click();
+  await page.getByLabel("Format name",{exact:true}).fill("Home WEB");
+  await page.getByLabel("Release phrases",{exact:true}).fill("WEB, 1080p");
+  await choose(page.getByRole("combobox",{name:"Match",exact:true}),"all");
+  await page.getByLabel("Points",{exact:true}).fill("15");
   await page.getByRole("button",{name:"Save profile",exact:true}).click();
   await page.getByLabel("Profile name").fill("Living room");
   await page.getByRole("button",{name:"Save",exact:true}).click();
@@ -244,7 +251,8 @@ try{
   await page.getByText("Required language label missing",{exact:true}).waitFor();
   await page.getByLabel("Language",{exact:true}).fill("");
   await page.locator("summary").filter({hasText:"Release labels"}).click();
-  await page.getByLabel("Minimum score").fill("36");
+  await page.getByText("Home WEB +15",{exact:true}).waitFor();
+  await page.getByLabel("Minimum score").fill("51");
   await page.getByText("Below minimum score",{exact:true}).waitFor();
   await page.getByLabel("Minimum score").fill("0");
   await page.getByText("2 of 3 skipped",{exact:true}).waitFor();
@@ -298,6 +306,8 @@ try{
   await monitors.getByText("Tomorrow",{exact:true}).waitFor();
   await choose(profile,{label:"Living room"});
   await checkPinnedActions(monitors);
+  assert.equal(await monitors.getByLabel("Format name",{exact:true}).inputValue(),"Home WEB");
+  assert.equal(await monitors.getByLabel("Minimum upgrade gain").inputValue(),"10");
   assert.equal(await page.getByLabel("Min seeders").inputValue(),"8");
   assert.equal(await page.getByRole("combobox",{name:"Fallback",exact:true}).getAttribute("data-value"),"1080p");
   if(process.env.CASK_SMOKE_IMPORT==="true") assert.equal(await monitors.getByLabel(operation+" completed videos into the library").isChecked(),false);

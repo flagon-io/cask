@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"maps"
 	"math/rand/v2"
+	"reflect"
 	"slices"
 	"time"
 
@@ -28,7 +29,7 @@ func validRule(r *acquisition.MovieRule) bool {
 	return r != nil && r.QualityLimits.Valid() && validBinding.MatchString(r.SourceBinding) && validBinding.MatchString(r.ClientBinding)
 }
 func sameRule(a, b *acquisition.MovieRule) bool {
-	return a == nil && b == nil || a != nil && b != nil && *a == *b
+	return reflect.DeepEqual(a, b)
 }
 
 func (s *Service) movieSettings(ctx context.Context) contract.MovieAutomationSettings {
@@ -215,7 +216,7 @@ func searchSummary(p contract.MoviePreview) string {
 		total += v.Count
 	}
 	top := p.Skipped[0]
-	label := map[string]string{"language": "language label", "audio": "audio label", "edition": "edition label", "excluded": "excluded label", "protocol": "unsupported download", "identity": "different TMDB ID", "missing_id": "missing TMDB ID", "size": "file size", "seeders": "seeder count", "title": "title or episode mismatch", "format": "unsupported release type", "resolution": "resolution", "score": "below minimum score", "codec": "video codec", "settings": "source settings"}[top.Reason]
+	label := map[string]string{"format_required": "custom format missing", "format_blocked": "blocked custom format", "language": "language label", "audio": "audio label", "edition": "edition label", "excluded": "excluded label", "protocol": "unsupported download", "identity": "different TMDB ID", "missing_id": "missing TMDB ID", "size": "file size", "seeders": "seeder count", "title": "title or episode mismatch", "format": "unsupported release type", "resolution": "resolution", "score": "below minimum score", "codec": "video codec", "settings": "source settings"}[top.Reason]
 	if label == "" {
 		return "No matching release"
 	}

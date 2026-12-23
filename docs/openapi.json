@@ -1381,6 +1381,53 @@
         ],
         "type": "object"
       },
+      "FormatRule": {
+        "additionalProperties": false,
+        "properties": {
+          "all": {
+            "description": "Require every phrase instead of any phrase",
+            "type": "boolean"
+          },
+          "except": {
+            "description": "Ignore this match if any exception phrase occurs",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "labels": {
+            "description": "Comma-separated release phrases",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "score",
+              "require",
+              "reject"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string"
+          },
+          "points": {
+            "description": "Applied once per matched rule in score mode",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "labels",
+          "mode",
+          "points"
+        ],
+        "type": "object"
+      },
       "Fulfillment": {
         "additionalProperties": false,
         "properties": {
@@ -1403,9 +1450,19 @@
           "message": {
             "type": "string"
           },
+          "next_poll": {
+            "format": "date-time",
+            "type": "string"
+          },
           "next_search_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "progress": {
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
           },
           "revision": {
             "format": "int64",
@@ -1431,6 +1488,11 @@
               "cancelled"
             ],
             "type": "string"
+          },
+          "transfer_checks_failed": {
+            "description": "Consecutive unavailable reads, capped at eight for backoff",
+            "format": "int64",
+            "type": "integer"
           },
           "updated_at": {
             "format": "date-time",
@@ -2081,7 +2143,7 @@
             "type": "string"
           },
           "action": {
-            "description": "Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.",
+            "description": "Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.",
             "enum": [
               "pause",
               "resume",
@@ -2089,7 +2151,8 @@
               "remove",
               "unfollow",
               "replace",
-              "search"
+              "search",
+              "poll"
             ],
             "type": "string"
           }
@@ -2660,6 +2723,17 @@
             ],
             "type": "string"
           },
+          "formats": {
+            "description": "Named custom formats evaluated before the minimum score",
+            "items": {
+              "$ref": "#/components/schemas/FormatRule"
+            },
+            "maxItems": 8,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "language_labels": {
             "description": "Require any comma-separated language label after the title.",
             "maxLength": 100,
@@ -2794,6 +2868,13 @@
           "source_binding": {
             "pattern": "^[a-f0-9]{64}$",
             "type": "string"
+          },
+          "upgrade_delta": {
+            "description": "Minimum score gain for same-resolution upgrades. Zero uses one point.",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -3273,6 +3354,17 @@
             ],
             "type": "string"
           },
+          "formats": {
+            "description": "Named custom formats evaluated before the minimum score",
+            "items": {
+              "$ref": "#/components/schemas/FormatRule"
+            },
+            "maxItems": 8,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "language_labels": {
             "description": "Require any comma-separated language label after the title.",
             "maxLength": 100,
@@ -3408,6 +3500,13 @@
             "maximum": 1000,
             "minimum": -1000,
             "type": "integer"
+          },
+          "upgrade_delta": {
+            "description": "Minimum score gain for same-resolution upgrades. Zero uses one point.",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -3444,7 +3543,9 @@
               "language",
               "audio",
               "edition",
-              "excluded"
+              "excluded",
+              "format_required",
+              "format_blocked"
             ],
             "type": "string"
           }

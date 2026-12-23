@@ -47,7 +47,10 @@ func TestImportAfterRestart(t *testing.T) {
 			w.WriteHeader(400)
 			return
 		}
-		if polls.Add(1) == 1 {
+		if n := polls.Add(1); n <= 9 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		} else if n == 10 {
 			_, _ = w.Write([]byte(`{"status":"waiting"}`))
 			return
 		}
@@ -89,8 +92,29 @@ func TestImportAfterRestart(t *testing.T) {
 			t.Fatal("idempotency")
 		}
 	}
+	for n := 1; n <= 9; n++ {
+		if ok, err := s.importOne(t.Context()); err != nil || !ok {
+			t.Fatal(err)
+		}
+		s = open()
+		if err := s.ConfigureImports("/done", src, dst); err != nil {
+			t.Fatal(err)
+		}
+		j = s.state.Jobs[id]
+		if j.PollErrors != min(8, n) || j.Display.Status != "waiting" || j.NextAttempt.Before(time.Now()) || j.NextAttempt.After(time.Now().Add(time.Hour+15*time.Second)) || j.Hash != strings.Repeat("b", 40) {
+			t.Fatal("lost confirmed transfer", n, j)
+		}
+		if ok, _ := s.importOne(t.Context()); ok {
+			t.Fatal("did not back off")
+		}
+		j.NextAttempt = time.Time{}
+		putJob(&s.state, id, j)
+	}
 	if ok, err := s.importOne(t.Context()); !ok || err != nil || s.state.Jobs[id].Display.Status != "waiting" {
 		t.Fatal("incomplete file")
+	}
+	if s.state.Jobs[id].PollErrors != 0 {
+		t.Fatal("did not clear outage")
 	}
 	if ok, _ := s.importOne(t.Context()); ok {
 		t.Fatal("expected backoff")
@@ -105,7 +129,7 @@ func TestImportAfterRestart(t *testing.T) {
 	if ok, err := s.importOne(t.Context()); !ok || err != nil || s.state.Jobs[id].Display.Status != "imported" {
 		t.Fatal("import failed")
 	}
-	if ok, _ := open().importOne(t.Context()); ok || polls.Load() != 2 {
+	if ok, _ := open().importOne(t.Context()); ok || polls.Load() != 11 {
 		t.Fatal("replayed import")
 	}
 	j = s.state.Jobs[id]
@@ -115,7 +139,7 @@ func TestImportAfterRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	s = open()
-	if ok, err := s.importOne(t.Context()); !ok || err != nil || s.state.Jobs[id].Display.Status != "import_failed" || polls.Load() != 2 {
+	if ok, err := s.importOne(t.Context()); !ok || err != nil || s.state.Jobs[id].Display.Status != "import_failed" || polls.Load() != 11 {
 		t.Fatal("interrupted write was replayed")
 	}
 }

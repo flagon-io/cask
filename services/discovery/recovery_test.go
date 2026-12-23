@@ -144,3 +144,53 @@ func TestStallNeedsContinuousActiveSamples(t *testing.T) {
 		t.Fatal("counted server downtime")
 	}
 }
+
+func TestUpgradeDelta(t *testing.T) {
+	rule := testMovieRule()
+	rule.CopyToLibrary = true
+	rule.Quality = "1080p"
+	rule.Fallback = "720p"
+	rule.UpgradeDelta = 10
+	rule.Formats = []acquisition.FormatRule{{Mode: "score", Name: "Preferred", Labels: "Web", Points: 100}}
+	if !validUpgrade(rule, 100) {
+		t.Fatal("custom points not included")
+	}
+	j := fulfillmentJob{Upgrade: true, Rule: rule, UpgradeScore: 100, Installed: &installedRelease{Quality: "720p", Score: 60}}
+	if j.improves("720p", 69) || !j.improves("720p", 70) || !j.improves("1080p", 1) {
+		t.Fatal("wrong upgrade floor")
+	}
+}
+
+func TestPollOriginalMonitor(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "state.json"), DefaultTMDBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := testMovieRule()
+	rule.CopyToLibrary = true
+	if _, err := appendMonitors(&s.state, []monitorRecord{{Media: contract.Media{Kind: "movie", TMDBID: 77, Title: "Test", Year: "2024"}}}, monitorPolicy{Rule: *rule}); err != nil {
+		t.Fatal(err)
+	}
+	id := s.state.Monitors[0].ID
+	j := s.state.Jobs[id]
+	j.PollErrors = 5
+	j.NextAttempt = time.Now().Add(time.Hour)
+	j.Hash = "confirmed"
+	updateJob(&j, "waiting", "offline")
+	putJob(&s.state, id, j)
+	list := s.monitors(0, 20, monitorFilter{status: "attention"})
+	if list.Total != 1 || list.Items[0].Fulfillment.NextPoll == "" || list.Items[0].CanReplace {
+		t.Fatal(list)
+	}
+	in := contract.MonitorWrite{MonitorAction: contract.MonitorAction{Action: "poll"}, Revision: j.Display.Revision}
+	if _, err := s.changeMonitor(id, in); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.changeMonitor(id, in); err == nil {
+		t.Fatal("stale poll accepted")
+	}
+	got := s.state.Jobs[id]
+	if !got.NextAttempt.IsZero() || got.Hash != j.Hash || got.Display.Status != "waiting" {
+		t.Fatal(got)
+	}
+}

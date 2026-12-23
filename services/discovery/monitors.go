@@ -101,7 +101,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	for idx, m := range s.state.Monitors {
 		j := s.state.Jobs[m.ID]
 		status := monitorStatus(m.Media.ReleaseDate, j.Display.Status, today)
-		if j.stalled() {
+		if j.stalled() || j.Display.Status == "waiting" && j.PollErrors >= 5 {
 			status = "attention"
 		}
 		if filter.kind != "" && m.Media.Kind != filter.kind || filter.status != "" && status != filter.status {
@@ -434,6 +434,9 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 		// any stale result without bypassing checks or clearing exclusions.
 		j.NextAttempt = time.Time{}
 		updateJob(&j, "monitoring", "Search requested")
+	case in.Action == "poll" && status == "waiting" && j.PollErrors > 0 && j.NextAttempt.After(time.Now()):
+		j.NextAttempt = time.Time{}
+		updateJob(&j, "waiting", "Checking the original transfer")
 	case in.Action == "replace" && j.canReplace():
 		j.replace(false)
 	case in.Action == "remove" && slices.Contains([]string{"blocked", "cancelled", "available", "imported", "submitted", "import_failed", "needs_review"}, status):

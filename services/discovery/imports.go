@@ -160,17 +160,19 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 		file.Status = "unavailable"
 	}
 	j.observeTransfer(file, time.Now().UTC())
+	if file.Status != "unavailable" {
+		j.PollErrors = 0
+	}
 	switch file.Status {
 	case "unavailable", "waiting":
 		message := "Waiting for the client to finish downloading"
 		if file.Status == "unavailable" {
-			j.PollErrors++
-			if j.PollErrors >= 5 {
-				return fail("The client did not return this transfer. Check the client and retry.")
-			}
-			message = "The client is unavailable. Checking again shortly."
-		} else {
-			j.PollErrors = 0
+			// The client already accepted this transfer. Only retry the
+			// idempotent status lookup, retaining the original binding and ID.
+			j.PollErrors = min(8, j.PollErrors+1)
+			delay := min(time.Hour, 30*time.Second<<(j.PollErrors-1))
+			j.NextAttempt = time.Now().UTC().Add(delay + time.Duration(rand.IntN(15))*time.Second)
+			return s.saveImport(r.ID, &j, "waiting", "Client or transfer unavailable. Retrying the original transfer check.")
 		}
 		if j.stalled() {
 			message = "No progress for two hours. Check the transfer in your client."

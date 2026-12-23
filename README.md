@@ -42,6 +42,8 @@ For a movie, episode or series subscription with imports enabled, optionally sel
 
 In **Wanted**, **Retry** checks the original transfer. **Skip release** asks for confirmation before excluding it and looking for an alternative. Exclusions survive restarts, apply to this monitor only, and stop at 20. Remove the monitor to discard its exclusions. Transfers created before this feature may lack a release identity and only support retry.
 
+When a confirmed transfer disappears or the client stops responding, Cask keeps its original ID across restarts and retries the status check with increasing delays up to about an hour. After five consecutive unavailable checks, look in **Wanted → Needs attention**. Choose **Check transfer** to poll sooner. A missing response never triggers another submission. A changed client binding still requires administrator review.
+
 After two hours of unchanged active download progress, a monitor appears under **Needs attention**. Pauses, missing progress and outages reset the timer. Stalls, ambiguous submissions and import errors never trigger automatic replacement. Check available space and client errors before skipping. Shared season packs do not automatically switch releases.
 
 ### Browse your library
@@ -100,6 +102,8 @@ The first check reads the latest 50 items. Later checks look back up to 200 entr
 ### Quality profiles
 
 In **Settings → Automation** or the monitor dialog, set a preferred resolution and up to two different fallbacks. Choose **Save profile** to reuse these settings for movies and episodes. For example, choose 2160p first and 1080p as the fallback. Cask selects an eligible 1080p release immediately if no 2160p release qualifies. Leave both fallbacks empty for an exact match. Existing rules retain their original resolution.
+
+**Custom formats** let you name up to eight rules per profile. Select any or all comma-separated phrases and optionally add exceptions. Require, block, or score a matching format once. For example, match all of `WEB, HDR` except `DV` and award 50 points. A required format with an exception present fails the requirement. Preview uses the same checks as automatic selection and submission. The optional **Minimum upgrade gain** applies to same-resolution replacements with a score target. Zero keeps the one-point default.
 
 **Release scoring** is optional in movie and episode profiles. Within each resolution, add or subtract up to 1,000 points per matching label. Use the minimum score to exclude results. For example, giving WEB 30 points and Atmos 10 with a minimum of 30 accepts a WEB release and prefers one with Atmos. A rule with no weights keeps the previous order. Matching uses labels after the title and year or episode. Labels describe the release name and cannot guarantee the actual tracks. Preview a title to compare the leading four eligible releases. Manual movie picks remain independent of automation profiles.
 

@@ -12,6 +12,8 @@ const reasons: Record<Schema["ReleaseRejection"]["reason"], string> = {
   language:"Required language label missing",
   audio:"Required audio label missing",
   edition:"Required edition label missing",
+  format_required: "Required custom format missing",
+  format_blocked: "Blocked custom format",
   excluded:"Excluded release label",
   score: "Below minimum score",
   protocol: "No supported download link",
@@ -30,8 +32,8 @@ function Points({ item }: { item: Schema["MovieCandidate"] }) {
   return (
     <div className="points">
       <b>{item.score ?? 0} pts</b>
-      {item.breakdown?.map(({ label, points }) => (
-        <span key={label}>
+      {item.breakdown?.map(({ label, points }, index) => (
+        <span key={index+label}>
           {label} {points > 0 ? "+" : ""}
           {points}
         </span>
