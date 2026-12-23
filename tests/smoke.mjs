@@ -146,6 +146,10 @@ if(restarting) {
     await request("/api/v1/acquisition/adapters",{token:memberToken,expected:403});
     await request("/api/v1/catalog/inventory",{token:memberToken,expected:403});
     await request("/api/v1/monitors",{token:memberToken,expected:403});
+    const previewRule={...limits,source_binding:"a".repeat(64),client_binding:"b".repeat(64),copy_to_library:false};
+    delete previewRule.name;
+    await request("/api/v1/monitors/preview",{method:"POST",token:memberToken,body:{kind:"movie",tmdb_id:1,rule:previewRule},expected:403});
+    await request("/api/v1/monitors/"+uuidV7()+"/rule",{method:"PUT",token:memberToken,extraHeaders:{"If-Match":'"rev-1"'},body:{rule:previewRule},expected:403});
     await request(profilesURL,{token:memberToken,expected:403});
     await request(profilesURL,{method:"PUT",token:memberToken,extraHeaders:{"If-Match":'"rev-1"',"X-Cask-Admin":"true"},body:{items:[]},expected:403});
     if(process.env.CASK_SMOKE_FIXTURE==="true"){

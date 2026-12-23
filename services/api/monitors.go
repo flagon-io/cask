@@ -28,6 +28,12 @@ type MonitorAddInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.MonitorInput
 }
+type MonitorEditInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	ID            string `path:"id" format:"uuid"`
+	IfMatch       string `header:"If-Match" required:"false"`
+	Body          contract.MonitorRuleInput
+}
 type MonitorChangeInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            string `path:"id" format:"uuid"`
@@ -48,8 +54,21 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		u.RawQuery = url.Values{"kind": {i.Kind}, "status": {i.Status}, "query": {i.Query}, "limit": {strconv.Itoa(i.Limit)}, "offset": {strconv.Itoa(i.Offset)}}.Encode()
 		return discoveryCall[contract.Monitors](ctx, cfg, verifier, client, &u, "GET", i.Authorization, nil, true)
 	})
+	huma.Register(hapi, op("preview-monitor", "POST", "monitors/preview", "Preview one released movie or episode without starting a monitor or transfer"), func(ctx context.Context, i *MonitorAddInput) (*connectionOutput[contract.MoviePreview], error) {
+		return discoveryCall[contract.MoviePreview](ctx, cfg, verifier, client, monitors.JoinPath("preview"), "POST", i.Authorization, i.Body, true)
+	})
 	huma.Register(hapi, op("add-monitors", "POST", "monitors", "Monitor a movie, select episodes or follow a season"), func(ctx context.Context, i *MonitorAddInput) (*connectionOutput[contract.MonitorResult], error) {
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors, "POST", i.Authorization, i.Body, true)
+	})
+	huma.Register(hapi, op("edit-monitor-rule", "PUT", "monitors/{id}/rule", "Change one monitor's search rule while preserving paused and blocked states"), func(ctx context.Context, i *MonitorEditInput) (*connectionOutput[contract.MonitorResult], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		rev, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath(i.ID, "rule"), "PUT", i.Authorization, contract.MonitorRuleWrite{MonitorRuleInput: i.Body, Revision: rev}, true)
 	})
 	huma.Register(hapi, op("change-monitor", "PUT", "monitors/{id}", "Pause, resume, retry or remove a monitor, or stop following a season"), func(ctx context.Context, i *MonitorChangeInput) (*connectionOutput[contract.MonitorResult], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {

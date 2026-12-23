@@ -9,7 +9,14 @@ import {
 } from "lucide-react";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components, operations } from "@/lib/generated/api";
-import { defaultLimits, QualityFields, validLimits } from "./quality-fields";
+import {
+  defaultLimits,
+  QualityFields,
+  validLimits,
+  order,
+  snapshot,
+} from "./quality-fields";
+import { MonitorPreview } from "./release-preview";
 import { Poster } from "./explore";
 
 type Schema = components["schemas"];
@@ -21,22 +28,38 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 export function MonitorDialog({
   media,
+  existing,
   onClose,
   onSaved,
   onSources,
 }: {
   media: Media;
+  existing?: Monitor;
   onClose: () => void;
   onSaved: () => void;
   onSources: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const series = media.kind === "series";
-  const [limits, setLimits] = useState(() => defaultLimits(series));
+  const [limits, setLimits] = useState(() =>
+    existing?.rule ? snapshot(existing.rule) : defaultLimits(series),
+  );
   const [settings, setSettings] = useState<Schema["MovieAutomationSettings"]>();
-  const [season, setSeason] = useState(1);
-  const [episodes, setEpisodes] = useState<Schema["Episode"][]>();
-  const [chosen, choose] = useState<number[]>([]);
+  const [season, setSeason] = useState(existing?.media.season_number ?? 1);
+  const [episodes, setEpisodes] = useState<Schema["Episode"][] | undefined>(
+    existing && series
+      ? [
+          {
+            number: media.episode_number!,
+            name: existing.episode_name ?? "",
+            air_date: media.release_date,
+          },
+        ]
+      : undefined,
+  );
+  const [chosen, choose] = useState<number[]>(
+    existing && series ? [media.episode_number!] : [],
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -66,7 +89,7 @@ export function MonitorDialog({
     };
   }, []);
   useEffect(() => {
-    if (!series) return;
+    if (!series || existing) return;
     const controller = new AbortController();
     setEpisodes(undefined);
     choose([]);
@@ -92,32 +115,50 @@ export function MonitorDialog({
         }
       });
     return () => controller.abort();
-  }, [season, series, media.tmdbId]);
+  }, [season, series, media.tmdbId, existing]);
   const ready =
     settings?.endpoints_available &&
     settings.endpoints.sources.length &&
     settings.endpoints.clients.length;
-  async function save(form: HTMLFormElement) {
+  const [connectionRevision, resetPreview] = useState(0);
+  const sample = episodes?.find(
+    (ep) => chosen.includes(ep.number) && ep.air_date && ep.air_date <= today(),
+  );
+  function monitorInput(form: HTMLFormElement): Schema["MonitorInput"] {
     const f = new FormData(form);
+    return {
+      tmdb_id: media.tmdbId,
+      kind: media.kind,
+      season: series ? season : undefined,
+      episodes: series ? chosen : undefined,
+      follow_season: series && f.has("follow"),
+      rule: {
+        source_binding: String(f.get("source")),
+        client_binding: String(f.get("client")),
+        ...limits,
+        copy_to_library: f.has("copy"),
+      },
+    };
+  }
+  async function save(form: HTMLFormElement) {
+    const body = monitorInput(form);
     setBusy(true);
     setError("");
     try {
       const c = await authenticatedApiClient();
-      const { data, error } = await c.POST("/api/v1/monitors", {
-        body: {
-          tmdb_id: media.tmdbId,
-          kind: media.kind,
-          season: series ? season : undefined,
-          episodes: series ? chosen : undefined,
-          follow_season: series && f.has("follow"),
-          rule: {
-            source_binding: String(f.get("source")),
-            client_binding: String(f.get("client")),
-            ...limits,
-            copy_to_library: f.has("copy"),
-          },
-        },
-      });
+      const { data, error } = existing
+        ? await c.PUT("/api/v1/monitors/{id}/rule", {
+            params: {
+              path: { id: existing.id },
+              header: {
+                "If-Match": '"rev-' + existing.fulfillment.revision + '"',
+              },
+            },
+            body: { rule: body.rule },
+          })
+        : await c.POST("/api/v1/monitors", {
+            body,
+          });
       if (data) onSaved();
       else setError(error?.detail ?? "Could not start monitoring.");
     } catch {
@@ -139,7 +180,14 @@ export function MonitorDialog({
       <div className="dialog-top">
         <div>
           <small>
-            {series ? "Monitor episodes" : "Monitor movie"} · {media.year}
+            {existing
+              ? series
+                ? "Edit S" + two(season) + "E" + two(media.episode_number!)
+                : "Edit movie"
+              : series
+                ? "Monitor episodes"
+                : "Monitor movie"}{" "}
+            · {media.year}
           </small>
           <h2 id="monitor-title">{media.title}</h2>
         </div>
@@ -159,7 +207,7 @@ export function MonitorDialog({
         }}
       >
         <fieldset disabled={busy}>
-          {series && (
+          {series && !existing && (
             <>
               <div className="season-tools">
                 <select
@@ -251,7 +299,16 @@ export function MonitorDialog({
               <div className="rule-fields">
                 <label>
                   Search source
-                  <select name="source" required>
+                  <select
+                    name="source"
+                    defaultValue={existing?.rule?.source_binding}
+                    required
+                    onChange={() => resetPreview((v) => v + 1)}
+                  >
+                    {existing?.rule &&
+                      !settings.endpoints.sources.some(
+                        (x) => x.binding === existing.rule?.source_binding,
+                      ) && <option value="">Select a source</option>}
                     {settings.endpoints.sources.map((x) => (
                       <option key={x.binding} value={x.binding}>
                         {x.name}
@@ -261,7 +318,16 @@ export function MonitorDialog({
                 </label>
                 <label>
                   Download client
-                  <select name="client" required>
+                  <select
+                    name="client"
+                    defaultValue={existing?.rule?.client_binding}
+                    required
+                    onChange={() => resetPreview((v) => v + 1)}
+                  >
+                    {existing?.rule &&
+                      !settings.endpoints.clients.some(
+                        (x) => x.binding === existing.rule?.client_binding,
+                      ) && <option value="">Select a client</option>}
                     {settings.endpoints.clients.map((x) => (
                       <option key={x.binding} value={x.binding}>
                         {x.name}
@@ -275,10 +341,15 @@ export function MonitorDialog({
                 change={setLimits}
                 series={series}
               />
-              {settings.can_import ? (
+              {settings.can_import || existing?.rule?.copy_to_library ? (
                 <label className="monitor-check">
-                  <input type="checkbox" name="copy" />
+                  <input
+                    type="checkbox"
+                    name="copy"
+                    defaultChecked={existing?.rule?.copy_to_library}
+                  />
                   Copy completed videos into the library
+                  {!settings.can_import && " (configure folders or turn off)"}
                 </label>
               ) : (
                 <small>
@@ -286,10 +357,40 @@ export function MonitorDialog({
                   path to enable imports.
                 </small>
               )}
+              {!series || sample ? (
+                <MonitorPreview
+                  key={JSON.stringify([
+                    media.tmdbId,
+                    season,
+                    sample?.number,
+                    limits,
+                    connectionRevision,
+                  ])}
+                  valid={validLimits(limits)}
+                  label={
+                    series && sample
+                      ? "Preview S" + two(season) + "E" + two(sample.number)
+                      : "Preview releases"
+                  }
+                  input={(form) => ({
+                    ...monitorInput(form),
+                    episodes: series && sample ? [sample.number] : undefined,
+                    follow_season: false,
+                  })}
+                />
+              ) : (
+                <p className="muted">
+                  {existing
+                    ? "Preview available after the air date."
+                    : "Select an aired episode to preview matching releases."}
+                </p>
+              )}
               <p className="muted">
-                Cask will send matching releases to your client after the
-                release date and library check. Existing monitors keep their
-                settings.
+                {existing
+                  ? existing.fulfillment.status === "monitoring"
+                    ? "Saving restarts the search for this title after date and library checks."
+                    : "This monitor stays stopped until you resume or retry it."
+                  : "Cask will send matching releases to your client after the release date and library check. Existing monitors keep their settings."}
               </p>
               <button
                 className="full"
@@ -298,7 +399,11 @@ export function MonitorDialog({
                   (series && (!chosen.length || chosen.length > 250))
                 }
               >
-                {busy ? "Saving…" : "Start monitoring"}
+                {busy
+                  ? "Saving…"
+                  : existing
+                    ? "Save monitor"
+                    : "Start monitoring"}
               </button>
             </>
           )}
@@ -369,7 +474,14 @@ const statuses: Record<NonNullable<WantedQuery["status"]>, string> = {
   paused: "Paused",
 };
 
-export function Wanted({ onDiscover }: { onDiscover: () => void }) {
+export function Wanted({
+  onDiscover,
+  onSources,
+}: {
+  onDiscover: () => void;
+  onSources: () => void;
+}) {
+  const [editing, setEditing] = useState<Monitor>();
   const [items, setItems] = useState<Monitor[]>();
   const [following, setFollowing] = useState<Schema["SeasonFollow"][]>([]);
   const [kind, setKind] = useState<WantedQuery["kind"]>();
@@ -478,6 +590,18 @@ export function Wanted({ onDiscover }: { onDiscover: () => void }) {
 
   return (
     <main className="library wanted">
+      {editing && (
+        <MonitorDialog
+          existing={editing}
+          media={editing.media}
+          onClose={() => setEditing(undefined)}
+          onSaved={() => {
+            setEditing(undefined);
+            reload((v) => v + 1);
+          }}
+          onSources={onSources}
+        />
+      )}
       <div className="heading-row">
         <div>
           <h1>Wanted</h1>
@@ -632,7 +756,7 @@ export function Wanted({ onDiscover }: { onDiscover: () => void }) {
                       " · " +
                       m.episode_name
                     : m.media.year}{" "}
-                  · {m.quality}
+                  · {m.rule ? order(m.rule) : m.quality}
                 </p>
                 <small>{m.fulfillment.message}</small>
               </div>
@@ -652,18 +776,32 @@ export function Wanted({ onDiscover }: { onDiscover: () => void }) {
                     </button>
                   </>
                 ) : (
-                  controls(m).map((a) => (
-                    <button
-                      key={a}
-                      className="secondary"
-                      disabled={!!busy}
-                      onClick={() => void change(m, a)}
-                    >
-                      {a === "retry" && m.fulfillment.status === "available"
-                        ? "Check again"
-                        : a[0].toUpperCase() + a.slice(1)}
-                    </button>
-                  ))
+                  <>
+                    {m.rule &&
+                      ["monitoring", "blocked", "cancelled"].includes(
+                        m.fulfillment.status,
+                      ) && (
+                        <button
+                          className="secondary"
+                          disabled={!!busy}
+                          onClick={() => setEditing(m)}
+                        >
+                          Edit
+                        </button>
+                      )}
+                    {controls(m).map((a) => (
+                      <button
+                        key={a}
+                        className="secondary"
+                        disabled={!!busy}
+                        onClick={() => void change(m, a)}
+                      >
+                        {a === "retry" && m.fulfillment.status === "available"
+                          ? "Check again"
+                          : a[0].toUpperCase() + a.slice(1)}
+                      </button>
+                    ))}
+                  </>
                 )}
               </div>
             </article>

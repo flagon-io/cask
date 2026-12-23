@@ -19,12 +19,21 @@ type MonitorInput struct {
 	Episodes     []int                 `json:"episodes,omitempty" maxItems:"250"`
 	Rule         acquisition.MovieRule `json:"rule"`
 }
+type MonitorRuleInput struct {
+	Rule acquisition.MovieRule `json:"rule"`
+}
+type MonitorRuleWrite struct {
+	MonitorRuleInput
+	Revision int `json:"revision"`
+}
+
 type Monitor struct {
-	ID          string      `json:"id" format:"uuid"`
-	Media       Media       `json:"media"`
-	EpisodeName string      `json:"episode_name,omitempty"`
-	Quality     string      `json:"quality"`
-	Fulfillment Fulfillment `json:"fulfillment"`
+	Rule        *acquisition.MovieRule `json:"rule,omitempty" doc:"Current search settings for this individual monitor"`
+	ID          string                 `json:"id" format:"uuid"`
+	Media       Media                  `json:"media"`
+	EpisodeName string                 `json:"episode_name,omitempty"`
+	Quality     string                 `json:"quality"`
+	Fulfillment Fulfillment            `json:"fulfillment"`
 }
 type SeasonFollow struct {
 	ID        string `json:"id" format:"uuid"`

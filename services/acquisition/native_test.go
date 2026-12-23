@@ -26,7 +26,7 @@ func TestMovieSelectionAndSubmission(t *testing.T) {
 	q := contract.MovieSearch{Title: "The Movie", Year: "2026", Quality: "1080p", RequestID: "test"}
 	size, seeds := int64(12), 3
 	for _, title := range []string{"The Movie 2025 1080p", "The Movie 2026 720p", "The Movie 2026 1080p 2160p", "The Movie 2026 S01E02 1080p", "The Movie 2026 CAM 1080p", "Other The Movie 2026 1080p"} {
-		if _, ok := matchMovie(q, savedConnection{}, adapter.Release{Title: title, Protocol: "torrent", SizeBytes: &size, Seeders: &seeds, Magnet: magnet}); ok {
+		if _, reason := matchMovie(q, savedConnection{}, adapter.Release{Title: title, Protocol: "torrent", SizeBytes: &size, Seeders: &seeds, Magnet: magnet}); reason == "" {
 			t.Fatal(title)
 		}
 	}
@@ -191,8 +191,8 @@ func TestEpisodeMatching(t *testing.T) {
 		"Another.Show.S02E07.1080p":        false,
 	} {
 		r.Title = name
-		if _, got := matchMovie(q, savedConnection{}, r); got != want {
-			t.Errorf("%s matched=%t", name, got)
+		if _, reason := matchMovie(q, savedConnection{}, r); (reason == "") != want {
+			t.Errorf("%s rejection=%q", name, reason)
 		}
 	}
 }

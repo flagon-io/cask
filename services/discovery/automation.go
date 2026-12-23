@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"maps"
 	"math/rand/v2"
@@ -117,6 +118,7 @@ func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acqui
 		return preview, selection, failure(409, "Source or client changed. Review the movie rule.")
 	}
 	preview.Count = len(opts.Items)
+	preview.Skipped = opts.Skipped
 	if preview.Count > 0 {
 		preview.Best = &opts.Items[0]
 		quality := preview.Best.Quality
@@ -182,6 +184,22 @@ func (s *Service) dueSearch(now time.Time) (contract.Request, fulfillmentJob, bo
 	}
 	return request, job, request.ID != ""
 }
+func searchSummary(p contract.MoviePreview) string {
+	if len(p.Skipped) == 0 {
+		return "No releases returned by this source"
+	}
+	total := 0
+	for _, v := range p.Skipped {
+		total += v.Count
+	}
+	top := p.Skipped[0]
+	label := map[string]string{"protocol": "missing magnet", "identity": "different TMDB ID", "missing_id": "missing TMDB ID", "size": "file size", "seeders": "seeder count", "title": "title or episode mismatch", "format": "unsupported release type", "resolution": "resolution", "codec": "video codec", "settings": "source settings"}[top.Reason]
+	if label == "" {
+		return "No matching release"
+	}
+	return fmt.Sprintf("%d skipped · %s (%d)", total, label, top.Count)
+}
+
 func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 	r, j, ok := s.dueSearch(now)
 	if !ok {
@@ -219,7 +237,7 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 		}
 	case preview.Best == nil:
 		j.SearchFailures = 0
-		updateJob(&j, "monitoring", "Waiting for "+qualityOrder(j.Rule))
+		updateJob(&j, "monitoring", searchSummary(preview))
 		j.NextAttempt = now.Add(30 * time.Minute)
 	default:
 		j.Selection = &selection

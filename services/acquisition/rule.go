@@ -28,15 +28,19 @@ func (s *Service) movieEndpoints() contract.MovieEndpoints {
 	return out
 }
 
-func eligible(q contract.MovieSearch, r adapter.Release) bool {
-	// An explicit but malformed or contradictory provider ID cannot match.
-	if r.TMDBID != 0 && r.TMDBID != q.TMDBID {
-		return false
-	}
+func rejectMetadata(q contract.MovieSearch, r adapter.Release) string {
 	rule := q.Rule
-	if rule == nil {
-		return true
+	switch {
+	case r.TMDBID != 0 && r.TMDBID != q.TMDBID:
+		return "identity"
+	case rule != nil && (!rule.QualityLimits.Valid() || rule.Rank(q.Quality) < 0 || q.TMDBID <= 0):
+		return "settings"
+	case rule != nil && rule.RequireTMDB && r.TMDBID == 0:
+		return "missing_id"
+	case r.SizeBytes == nil || *r.SizeBytes <= 0 || rule != nil && (*r.SizeBytes < int64(rule.MinMiB)<<20 || *r.SizeBytes > int64(rule.MaxGiB)<<30):
+		return "size"
+	case r.Seeders == nil || *r.Seeders < 1 || rule != nil && *r.Seeders < rule.MinSeeders:
+		return "seeders"
 	}
-	return rule.QualityLimits.Valid() && rule.Rank(q.Quality) >= 0 && q.TMDBID > 0 && (!rule.RequireTMDB || r.TMDBID == q.TMDBID) &&
-		*r.Seeders >= rule.MinSeeders && *r.SizeBytes >= int64(rule.MinMiB)<<20 && *r.SizeBytes <= int64(rule.MaxGiB)<<30
+	return ""
 }

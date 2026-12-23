@@ -38,11 +38,20 @@ type MovieClient struct {
 	Name     string `json:"name"`
 	Revision int    `json:"revision"`
 }
+
+// ReleaseRejection counts the first failed check per release. Raw rejected
+// titles, URLs and provider details stay inside acquisition.
+type ReleaseRejection struct {
+	Reason string `json:"reason" enum:"protocol,identity,missing_id,size,seeders,title,format,resolution,codec,settings"`
+	Count  int    `json:"count" minimum:"1"`
+}
+
 type MovieOptions struct {
-	Items       []MovieCandidate `json:"items" nullable:"false"`
-	Clients     []MovieClient    `json:"clients" nullable:"false"`
-	Sources     int              `json:"sources"`
-	Unavailable int              `json:"unavailable"`
+	Skipped     []ReleaseRejection `json:"skipped,omitempty"`
+	Items       []MovieCandidate   `json:"items" nullable:"false"`
+	Clients     []MovieClient      `json:"clients" nullable:"false"`
+	Sources     int                `json:"sources"`
+	Unavailable int                `json:"unavailable"`
 }
 type MovieResult struct {
 	Status  string `json:"status"`

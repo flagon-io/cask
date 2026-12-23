@@ -66,6 +66,16 @@ func TestMovieRuleBoundariesAndBindings(t *testing.T) {
 	if opts.Sources != 1 || len(opts.Clients) != 1 || len(opts.Items) != 2 || opts.Items[0].Title != "Film.2026.1080p.Best" {
 		t.Fatalf("wrong strict matches %#v", opts)
 	}
+	reasons := map[string]int{"identity": 3, "missing_id": 1, "size": 2, "seeders": 1}
+	for _, v := range opts.Skipped {
+		if reasons[v.Reason] != v.Count {
+			t.Fatal("wrong count", opts.Skipped)
+		}
+		delete(reasons, v.Reason)
+	}
+	if len(reasons) != 0 {
+		t.Fatal("missing rejection counts", reasons)
+	}
 	rule.RequireTMDB = false
 	opts, _, _ = s.movieOptions(t.Context(), q)
 	if len(opts.Items) != 3 || opts.Items[0].Title != "Film.2026.1080p.Missing" {

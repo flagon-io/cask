@@ -84,7 +84,7 @@ func (s *Service) monitors(offset, limit int, filter monitorFilter) contract.Mon
 	out := contract.Monitors{MonitorCount: len(s.state.Monitors), Items: []contract.Monitor{}}
 	today := time.Now().UTC().Format(time.DateOnly)
 	for _, f := range s.state.Following {
-		out.Following = append(out.Following, contract.SeasonFollow{ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: qualityOrder(&f.Rule), NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
+		out.Following = append(out.Following, contract.SeasonFollow{ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
 	for _, m := range s.state.Monitors {
 		j := s.state.Jobs[m.ID]
@@ -99,26 +99,77 @@ func (s *Service) monitors(offset, limit int, filter monitorFilter) contract.Mon
 			continue
 		}
 		state := s.withFulfillmentLocked(contract.Request{ID: m.ID})
-		out.Items = append(out.Items, contract.Monitor{ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: qualityOrder(j.Rule), Fulfillment: *state.Fulfillment})
+		out.Items = append(out.Items, contract.Monitor{ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Rule: j.Rule, Fulfillment: *state.Fulfillment})
 	}
 	return out
 }
+func (s *Service) checkMonitorRule(ctx context.Context, rule acquisition.MovieRule) error {
+	if !validRule(&rule) {
+		return failure(400, "Select a source, client and valid quality limits")
+	}
+	settings := s.movieSettings(ctx)
+	if !settings.EndpointsAvailable {
+		return failure(503, "Could not verify transfer settings")
+	}
+	if !slices.ContainsFunc(settings.Endpoints.Sources, func(v acquisition.MovieEndpoint) bool { return v.Binding == rule.SourceBinding }) || !slices.ContainsFunc(settings.Endpoints.Clients, func(v acquisition.MovieEndpoint) bool { return v.Binding == rule.ClientBinding }) {
+		return failure(409, "Source or client changed. Refresh your settings.")
+	}
+	if rule.CopyToLibrary && !settings.CanImport {
+		return failure(409, "Configure the download and library folders before enabling imports")
+	}
+	return nil
+}
+
+// Editing never changes title identity, follows, active transfers or other episodes.
+// Recheck the revision under lock after fetching connection bindings over HTTP.
+func (s *Service) editMonitor(ctx context.Context, id string, in contract.MonitorRuleWrite) (contract.MonitorResult, error) {
+	var none contract.MonitorResult
+	if err := s.checkMonitorRule(ctx, in.Rule); err != nil {
+		return none, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := slices.IndexFunc(s.state.Monitors, func(m monitorRecord) bool { return m.ID == id })
+	if i < 0 {
+		return none, failure(404, "Monitor not found")
+	}
+	j := s.state.Jobs[id]
+	if j.Display.Revision != in.Revision {
+		return none, failure(412, "Monitor changed. Reopen it to review the latest settings.")
+	}
+	if !slices.Contains([]string{"monitoring", "cancelled", "blocked"}, j.Display.Status) {
+		return none, failure(409, "Pause queued searches before editing. Transfers cannot be changed.")
+	}
+	if sameRule(j.Rule, &in.Rule) {
+		return none, nil
+	}
+	j.Rule = &in.Rule
+	j.Selection = nil
+	j.Searches = 0
+	j.SearchFailures = 0
+	j.NextAttempt = time.Time{}
+	switch j.Display.Status {
+	case "monitoring":
+		schedule(&j, s.state.Monitors[i].Media, time.Now())
+	case "cancelled":
+		updateJob(&j, "cancelled", "Settings saved. Monitoring is paused.")
+	case "blocked":
+		updateJob(&j, "blocked", "Settings saved. Retry when ready.")
+	}
+	next := s.state
+	putJob(&next, id, j)
+	return contract.MonitorResult{Count: 1}, s.commit(next)
+}
+
 func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
-	if !validKind(in.Kind) || in.TMDBID <= 0 || in.TMDBID > 2147483647 || !validRule(&in.Rule) {
+	if !validKind(in.Kind) || in.TMDBID <= 0 || in.TMDBID > 2147483647 {
 		return nil, failure(400, "Select a title, source, client and valid quality limits")
 	}
 	if in.Kind == "series" && (in.Season < 1 || in.Season > 999 || len(in.Episodes) < 1 || len(in.Episodes) > 250) || in.Kind == "movie" && (in.FollowSeason || in.Season != 0 || len(in.Episodes) != 0) {
 		return nil, failure(400, "Select one movie or up to 250 episodes")
 	}
-	settings := s.movieSettings(ctx)
-	if !settings.EndpointsAvailable {
-		return nil, failure(503, "Could not verify transfer settings")
-	}
-	if !slices.ContainsFunc(settings.Endpoints.Sources, func(v acquisition.MovieEndpoint) bool { return v.Binding == in.Rule.SourceBinding }) || !slices.ContainsFunc(settings.Endpoints.Clients, func(v acquisition.MovieEndpoint) bool { return v.Binding == in.Rule.ClientBinding }) {
-		return nil, failure(409, "Source or client changed. Refresh your settings.")
-	}
-	if in.Rule.CopyToLibrary && !settings.CanImport {
-		return nil, failure(409, "Configure the download and library folders before enabling imports")
+	if err := s.checkMonitorRule(ctx, in.Rule); err != nil {
+		return nil, err
 	}
 	media, err := s.provider.detail(ctx, s.token(), in.Kind, in.TMDBID)
 	if err != nil {
@@ -156,6 +207,24 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	}
 	return records, nil
 }
+
+// Preview reads one canonical movie or episode and cannot create a job, follow or transfer.
+func (s *Service) previewMonitor(ctx context.Context, in contract.MonitorInput) (contract.MoviePreview, error) {
+	if in.FollowSeason || in.Kind == "series" && len(in.Episodes) != 1 {
+		return contract.MoviePreview{}, failure(400, "Preview one movie or episode at a time")
+	}
+	targets, err := s.monitorTargets(ctx, in)
+	if err != nil {
+		return contract.MoviePreview{}, err
+	}
+	m := targets[0].Media
+	if m.ReleaseDate == "" || m.ReleaseDate > time.Now().UTC().Format(time.DateOnly) {
+		return contract.MoviePreview{}, failure(409, "Search is available after the confirmed release date")
+	}
+	preview, _, err := s.matchRule(ctx, contract.Request{ID: "preview", Media: m}, &in.Rule)
+	return preview, err
+}
+
 func schedule(j *fulfillmentJob, m contract.Media, now time.Time) {
 	j.NextAttempt = time.Time{}
 	updateJob(j, "monitoring", "Checking the library before searching")
