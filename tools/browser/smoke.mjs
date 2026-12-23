@@ -209,6 +209,15 @@ try {
   await page.getByRole("heading", { name: "Library", exact: true }).waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   if (process.env.CASK_BROWSER_SCREENSHOT) await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-mobile.png",fullPage:true});
+  // A new login must get a fresh credential even inside the reuse window.
+  await page.setViewportSize({width:1440,height:900});
+  await page.getByRole("button",{name:"Sign out",exact:true}).click();
+  await page.getByLabel("Email", {exact:true}).fill(email);
+  await page.getByLabel("Password", {exact:true}).fill(password);
+  const freshToken=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/auth/token"&&r.status()===200);
+  await page.getByRole("button",{name:"Sign in",exact:true}).click();
+  await freshToken;
+  await nav.getByRole("button",{name:"Library",exact:true}).waitFor();
   assert.equal(errors.length, 0, errors.join("\n"));
   console.log("PASS: browser login, inventory, integrations, automation, approval/delegation, notifications and mobile layout");
 } finally {

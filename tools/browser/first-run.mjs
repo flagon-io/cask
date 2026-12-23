@@ -9,6 +9,13 @@ const tokenFile=process.env.CASK_SMOKE_SETUP_TOKEN_FILE??"./config/setup-token";
 const browser=await chromium.launch({headless:true,executablePath:process.env.CASK_BROWSER_EXECUTABLE||undefined});
 try{
   const page=await browser.newPage({viewport:{width:1280,height:900}});
+  let issued=0,limited=0;
+  page.on("response",response=>{
+    if(new URL(response.url()).pathname==="/api/auth/token"){
+      issued++;
+      if(response.status()===429)limited++;
+    }
+  });
   await page.goto(base);
   await page.getByRole("heading",{name:"Set up Cask",exact:true}).waitFor();
   const form=page.locator(".login-panel");
@@ -429,6 +436,7 @@ try{
   assert.equal((await (await created).json()).created.length,2);
   await collection.waitFor({state:"detached"});
   await page.getByText("2 movies requested.",{exact:false}).waitFor();
+  const beforeSearch=issued;
   const seriesTitle="Fixture Delegated Series";
   const searchResponse=page.waitForResponse(r=>{
     const u=new URL(r.url());
@@ -447,5 +455,7 @@ try{
   await page.getByText(/2 episodes identified/).waitFor({timeout:30000});
   await page.getByRole("button",{name:"Stop following"}).click();
   await page.getByText(/2 episodes identified/).waitFor({state:"detached"});
+  assert.equal(limited,0,"interactive use should not hit the token rate limit");
+  assert.ok(issued-beforeSearch<6,"requests in one short interaction should share an access token");
   console.log("PASS: mobile collection selection and monitoring a whole series");
 }finally{await browser.close();}

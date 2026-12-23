@@ -122,7 +122,9 @@ export function MonitorDialog({
       })
       .catch(() => {
         if (!controller.signal.aborted)
-          setError("Could not load monitoring settings.");
+          setError(
+            "Could not load monitoring settings. Reopen this dialog to retry.",
+          );
       });
     return () => {
       controller.abort();
@@ -409,8 +411,10 @@ export function MonitorDialog({
                 ))}
             </>
           )}
-          {!settings && !error ? (
-            <p>Checking connections…</p>
+          {!settings ? (
+            error ? null : (
+              <p>Checking connections…</p>
+            )
           ) : !ready ? (
             <div className="notice">
               <p>
