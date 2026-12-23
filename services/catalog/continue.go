@@ -1,0 +1,117 @@
+package catalog
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/flagon-io/cask/services/catalog/contract"
+)
+
+// Read viewer state separately from the shared library snapshot. Only current
+// file generations can be resumed. Never attach progress to cached tracks.
+func (s *Service) continueWatching(ctx context.Context, data snapshot, subject string) ([]contract.ContinueItem, error) {
+	if subject == "" || len(data.files) == 0 {
+		return nil, nil
+	}
+	db, err := s.progressStore()
+	if err != nil {
+		return nil, err
+	}
+	viewer := sha256.Sum256([]byte(subject))
+	rows, err := db.QueryContext(ctx, `SELECT video,seconds,duration,completed,revision,updated_at
+ FROM playback_progress WHERE viewer=? AND seconds>0`, viewer[:])
+	if err != nil {
+		return nil, errPersistence
+	}
+	defer rows.Close()
+	type viewing struct {
+		track contract.PlaybackTrack
+		at    time.Time
+	}
+	latest := map[string]viewing{}
+	type episode struct {
+		title          string
+		season, number int
+	}
+	watched := map[episode]bool{}
+	for rows.Next() {
+		var id string
+		var p contract.PlaybackProgress
+		if rows.Scan(&id, &p.Seconds, &p.Duration, &p.Completed, &p.Revision, &p.UpdatedAt) != nil {
+			return nil, errPersistence
+		}
+		v := data.files[id]
+		if v == nil {
+			continue
+		}
+		at, err := time.Parse(time.RFC3339Nano, p.UpdatedAt)
+		if err != nil {
+			return nil, errPersistence
+		}
+		t := v.track
+		if p.Completed {
+			watched[episode{v.titleID, t.Season, t.Episode}] = true
+		}
+		if before, ok := latest[v.titleID]; !ok || at.After(before.at) || at.Equal(before.at) && id < before.track.ID {
+			t.Progress = &p
+			latest[v.titleID] = viewing{t, at}
+		}
+	}
+	if rows.Err() != nil {
+		return nil, errPersistence
+	}
+	if len(latest) == 0 {
+		return nil, nil
+	}
+
+	// Select the next distinct episode, preferring larger versions as in the
+	// playlist. Never skip over a known gap or replay a completed episode.
+	following := map[string]contract.PlaybackTrack{}
+	for _, v := range data.files {
+		last, ok := latest[v.titleID]
+		if !ok || !last.track.Progress.Completed || last.track.Episode == 0 {
+			continue
+		}
+		t := v.track
+		if t.Season < last.track.Season || t.Season == last.track.Season && t.Episode <= last.track.Episode {
+			continue
+		}
+		if other, exists := following[v.titleID]; !exists || compareTracks(t, other) < 0 {
+			following[v.titleID] = t
+		}
+	}
+	type entry struct {
+		item contract.ContinueItem
+		at   time.Time
+	}
+	var entries []entry
+	for _, item := range data.items {
+		if item.SourceID != localID {
+			continue
+		}
+		id := strings.TrimPrefix(item.ID, localID+":")
+		last, ok := latest[id]
+		if !ok {
+			continue
+		}
+		t := last.track
+		if t.Progress.Completed {
+			n, ok := following[id]
+			if !ok || !((n.Season == t.Season && n.Episode == t.Episode+1) || (n.Season == t.Season+1 && n.Episode == 1)) || watched[episode{id, n.Season, n.Episode}] {
+				continue
+			}
+			t = n
+		}
+		entries = append(entries, entry{contract.ContinueItem{Item: item, Track: t}, last.at})
+	}
+	slices.SortFunc(entries, func(a, b entry) int { return cmp.Or(b.at.Compare(a.at), cmp.Compare(a.item.Item.ID, b.item.Item.ID)) })
+	out := make([]contract.ContinueItem, 0, min(12, len(entries)))
+	for _, v := range entries[:min(12, len(entries))] {
+		out = append(out, v.item)
+	}
+	return out, nil
+}

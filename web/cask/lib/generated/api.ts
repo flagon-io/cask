@@ -1122,6 +1122,11 @@ export interface components {
             /** Format: int64 */
             records: number;
         };
+        ContinueItem: {
+            item: components["schemas"]["Item"];
+            /** @description Resume from progress, or start the next episode when progress is absent. */
+            track: components["schemas"]["PlaybackTrack"];
+        };
         Decision: {
             /**
              * Format: uri
@@ -1365,6 +1370,9 @@ export interface components {
              * @example https://example.com/api/v1/schemas/Inventory.json
              */
             readonly $schema?: string;
+            /** @description Up to twelve local titles in last viewed order for the signed-in viewer. */
+            continue_watching?: components["schemas"]["ContinueItem"][] | null;
+            history_unavailable?: boolean;
             items: components["schemas"]["Item"][] | null;
             /** Format: int64 */
             limit: number;
@@ -3683,6 +3691,8 @@ export interface operations {
     "get-catalog-inventory": {
         parameters: {
             query?: {
+                /** @description Include your unfinished videos and next episodes on the unfiltered first page when playback access is granted. */
+                continue_watching?: boolean;
                 /** @description Limit results to titles with an open link on this player source ID. */
                 player?: string;
                 /** @description Case-insensitive title search */

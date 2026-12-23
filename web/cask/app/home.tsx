@@ -18,6 +18,7 @@ import {
   TableHead,
 } from "@/components/ui/table";
 import { ExploreSkeleton, Rows, SignInSkeleton } from "./skeletons";
+import { ContinueWatching } from "./continue-watching";
 import { PlaybackAccess } from "./playback";
 import { PlexButton } from "./plex-button";
 
@@ -124,6 +125,7 @@ function Library({
   firstRun: boolean;
 }) {
   const [inventory, setInventory] = useState<Inventory>();
+  const [resumeTrack, setResumeTrack] = useState<string>();
   const [selectedItem, setSelectedItem] =
     useState<components["schemas"]["Item"]>();
   const [error, setError] = useState("");
@@ -181,6 +183,7 @@ function Library({
           {
             params: {
               query: {
+                continue_watching: true,
                 player: player || undefined,
                 query: query || undefined,
                 kind: kind || undefined,
@@ -402,6 +405,18 @@ function Library({
                     )}
                   </div>
                 )}
+                {playback && inventory.history_unavailable && (
+                  <p className="library-warning" role="status">Watch history is unavailable. Refresh to try again.</p>
+                )}
+                {playback && !!inventory.continue_watching?.length && (
+                  <ContinueWatching
+                    entries={inventory.continue_watching}
+                    onPlay={({ item, track }) => {
+                      setResumeTrack(track.id);
+                      setSelectedItem(item);
+                    }}
+                  />
+                )}
                 <section className="table-section surface" aria-busy={loading}>
                   <div className="table-toolbar">
                     <div className="section-title library-title">
@@ -607,7 +622,12 @@ function Library({
                 key={selectedItem.id}
                 item={selectedItem}
                 source={sources.find((s) => s.id === selectedItem.sourceId)}
-                onClose={() => setSelectedItem(undefined)}
+                resumeTrack={resumeTrack}
+                onClose={() => {
+                  setSelectedItem(undefined);
+                  setResumeTrack(undefined);
+                  if (playback) reload();
+                }}
               />
             )}
           </main>

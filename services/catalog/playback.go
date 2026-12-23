@@ -63,6 +63,10 @@ func (v *localVideo) open(library string) (*os.File, error) {
 	return f, nil
 }
 
+func compareTracks(a, b contract.PlaybackTrack) int {
+	return cmp.Or(cmp.Compare(a.Season, b.Season), cmp.Compare(a.Episode, b.Episode), cmp.Compare(b.Bytes, a.Bytes), cmp.Compare(a.ID, b.ID))
+}
+
 func (s *Service) playlist(files map[string]*localVideo, subject, key string) (contract.PlaybackList, error) {
 	out := contract.PlaybackList{Tracks: []contract.PlaybackTrack{}}
 	for _, v := range files {
@@ -76,9 +80,7 @@ func (s *Service) playlist(files map[string]*localVideo, subject, key string) (c
 	if len(out.Tracks) == 0 {
 		return out, nil
 	}
-	slices.SortFunc(out.Tracks, func(a, b contract.PlaybackTrack) int {
-		return cmp.Or(cmp.Compare(a.Season, b.Season), cmp.Compare(a.Episode, b.Episode), cmp.Compare(b.Bytes, a.Bytes), cmp.Compare(a.ID, b.ID))
-	})
+	slices.SortFunc(out.Tracks, compareTracks)
 	return out, s.loadProgress(subject, out.Tracks)
 }
 

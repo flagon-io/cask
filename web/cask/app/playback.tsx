@@ -38,12 +38,20 @@ function code(t: Track) {
     ? `S${String(t.season).padStart(2, "0")}E${String(t.episode).padStart(2, "0")}`
     : "Movie";
 }
+export { time as playbackTime, code as episodeCode };
 function nextIndex(list: Track[], current: number) {
   const t = list[current];
   if (!t?.episode) return -1;
-  return list.findIndex(
+  const next = list.findIndex(
     (v, i) => i > current && (v.episode !== t.episode || v.season !== t.season),
   );
+  const candidate = list[next];
+  if (!candidate) return -1;
+  return (candidate.season === t.season &&
+    candidate.episode === t.episode + 1) ||
+    (candidate.season === (t.season ?? 0) + 1 && candidate.episode === 1)
+    ? next
+    : -1;
 }
 function startIndex(list: Track[]) {
   let latest = -1;
@@ -100,17 +108,32 @@ function compatible(t: Track, f: Format) {
 export function DirectPlay({
   title,
   lookup,
+  resumeTrack,
 }: {
+  resumeTrack?: string;
   title: string;
   lookup?: string;
 }) {
   const allowed = useContext(PlaybackAccess);
   return allowed && lookup ? (
-    <LocalTitle key={lookup} title={title} lookup={lookup} />
+    <LocalTitle
+      resumeTrack={resumeTrack}
+      key={lookup}
+      title={title}
+      lookup={lookup}
+    />
   ) : null;
 }
 
-function LocalTitle({ title, lookup }: { title: string; lookup: string }) {
+function LocalTitle({
+  title,
+  lookup,
+  resumeTrack,
+}: {
+  resumeTrack?: string;
+  title: string;
+  lookup: string;
+}) {
   const [tracks, setTracks] = useState<Track[]>();
   const [index, select] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -139,13 +162,21 @@ function LocalTitle({ title, lookup }: { title: string; lookup: string }) {
         if (ctrl.signal.aborted) return;
         if (!data) throw Error();
         setTracks(data.tracks);
-        select(startIndex(data.tracks));
+        const idx = startIndex(data.tracks);
+        select(idx);
+        const current = data.tracks[idx];
+        if (
+          resumeTrack &&
+          current?.id === resumeTrack &&
+          !current.progress?.completed
+        )
+          setPlaying(true);
       } catch {
         if (!ctrl.signal.aborted) setError("Could not check local playback.");
       }
     })();
     return () => ctrl.abort();
-  }, [lookup]);
+  }, [lookup, resumeTrack]);
 
   const id = t?.id;
   const container = t?.container;

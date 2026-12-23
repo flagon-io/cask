@@ -24,13 +24,26 @@ async function checkPlayback(token){
   assert.equal((await partial.arrayBuffer()).byteLength,16);
   assert.equal((await fetch(url,{headers:{...headers,Range:"bytes=999999999-"}})).status,416);
   const body={seconds:5,duration:16,completed:false,revision:0};
+  const inventory="/api/v1/catalog/inventory";
+  const shelf=inventory+"?continue_watching=true";
+  async function checkShelf(){
+    const {continue_watching:entries}=await request(shelf,{token,extraHeaders:{"X-Cask-Subject":"other-viewer"}});
+    assert.equal(entries.length,1);
+    assert.equal(entries[0].track.id,tracks[2].id);
+    assert.equal(entries[0].track.progress.seconds,5);
+    for(const path of [inventory,shelf+"&kind=series",shelf+"&offset=1"])
+      assert.equal((await request(path,{token})).continue_watching,undefined);
+  }
   if(restarting){
+    await checkShelf();
     assert.equal(tracks[2].progress.seconds,5);
     await request(path+"/progress",{method:"PUT",token,body:{...body,seconds:6},expected:409});
     await request(path+"/progress",{method:"PUT",token,body:{...body,seconds:0,revision:1}});
+    assert.equal((await request(shelf,{token})).continue_watching,undefined);
   }else{
     const saved=await request(path+"/progress",{method:"PUT",token,body});
     assert.equal(saved.revision,1);
+    await checkShelf();
     assert.deepEqual(await request(path+"/progress",{method:"PUT",token,body}),saved);
   }
   console.log("PASS: authenticated direct play, range seeking, private progress and revision checks");

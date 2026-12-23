@@ -42,9 +42,13 @@ export async function testDirectPlay(page) {
   await running(6);
   await button("Close player").click();
   await player.waitFor({ state: "detached" });
+  await button("Close details").click();
+  const resume = page.getByRole("button", { name: /Resume Playback Test S01E01 at 0:0[6-9]/ });
+  await resume.waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await resume.scrollIntoViewIfNeeded();
   await page.reload();
-  await button("Playback Test").click();
-  await page.getByRole("button", { name: /Resume at 0:0[6-9]/ }).click();
+  await resume.click();
   await running(5.8);
   await page.setViewportSize({ width: 844, height: 390 });
   await running(5.8);
@@ -56,13 +60,16 @@ export async function testDirectPlay(page) {
   });
   await button("Cancel").click();
   await player.getByText("S01E02", { exact: true }).waitFor();
-  await button("Next S02E01").click();
+  await button("Close player").click();
+  await player.waitFor({ state: "detached" });
+  await button("Close details").click();
+  await button("Play next episode of Playback Test S02E01").click();
   await player.getByText("S02E01", { exact: true }).waitFor();
   await running(0);
   await button("Close player").click();
   await player.waitFor({ state: "detached" });
   await button("Close details").click();
   console.log(
-    "PASS: mobile inline video, byte ranges, resume across reload, landscape, next episode and cancellation",
+    "PASS: mobile inline video, byte ranges, one-tap resume across reload, landscape, next episode, cancellation and up next",
   );
 }
