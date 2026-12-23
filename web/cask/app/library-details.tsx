@@ -62,11 +62,13 @@ export function Players({
 export function LibraryDetails({
   item,
   source,
+  sourceNames,
   resumeTrack,
   onClose,
 }: {
   item: Item;
   source?: Source;
+  sourceNames?: Map<string, string>;
   resumeTrack?: string;
   onClose: () => void;
 }) {
@@ -194,11 +196,19 @@ export function LibraryDetails({
           {media?.genres?.length ? (
             <p className="muted">{media.genres.join(" · ")}</p>
           ) : null}
-          <details className="library-source">
+          <details className="library-source" open={!!item.other_sources?.length}>
             <summary>Library details</summary>
             <dl className="library-facts">
               <dt>Library source</dt>
               <dd>{source?.name ?? item.sourceId}</dd>
+              {!!item.other_sources?.length && (
+                <>
+                  <dt>Also listed by</dt>
+                  <dd>
+                    {item.other_sources.map((id) => sourceNames?.get(id) ?? id).join(", ")}
+                  </dd>
+                </>
+              )}
               {item.kind === "series" && item.fileCount !== undefined && (
                 <>
                   <dt>

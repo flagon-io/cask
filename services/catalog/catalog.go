@@ -18,6 +18,7 @@ import (
 const snapshotTTL = 30 * time.Second
 
 type snapshot struct {
+	groups  map[int]*titleGroup
 	files   map[string]*localVideo
 	sources []contract.Source
 	items   []contract.Item
@@ -74,6 +75,7 @@ func (s *Service) refresh(cfg Config, generation uint64) {
 	defer cancel()
 	fresh := s.scanFiles(ctx, cfg, make(map[string]*localVideo))
 	s.attachPlayers(ctx, cfg, fresh.items)
+	fresh.groups = groupTitles(fresh.items, fresh.sources)
 	available := map[string]bool{}
 	for _, v := range fresh.items {
 		for _, link := range v.Players {
@@ -110,7 +112,17 @@ func (s *Service) pageFor(ctx context.Context, filter contract.Filter, subject s
 	q := strings.ToLower(strings.TrimSpace(filter.Query))
 	items := make([]contract.Item, 0, filter.Limit)
 	total := 0
-	for _, item := range data.items {
+	for i, item := range data.items {
+		var group *titleGroup
+		if filter.GroupTitles && filter.Player == "" {
+			group = data.groups[i]
+			if group != nil {
+				if i != group.primary {
+					continue
+				}
+				item.OtherSources = group.others
+			}
+		}
 		// Use the server's own row to avoid duplicates from managers and local scans.
 		if filter.Player != "" && (item.SourceID != filter.Player || len(item.Players) == 0 || item.Players[0].SourceID != filter.Player) {
 			continue
@@ -118,7 +130,7 @@ func (s *Service) pageFor(ctx context.Context, filter contract.Filter, subject s
 		if filter.Kind != "" && item.Kind != filter.Kind {
 			continue
 		}
-		if q != "" && !strings.Contains(strings.ToLower(item.Title), q) {
+		if q != "" && !strings.Contains(strings.ToLower(item.Title), q) && (group == nil || !group.matches(q)) {
 			continue
 		}
 		if total >= filter.Offset && len(items) < filter.Limit {
@@ -163,7 +175,7 @@ func (s *Service) Handler(token string) http.Handler {
 			http.Error(w, "invalid filter", 400)
 			return
 		}
-		page, err := s.pageFor(r.Context(), contract.Filter{Player: q.Get("player"), Query: q.Get("query"), Kind: kind, Offset: offset, Limit: limit}, r.Header.Get("X-Cask-Subject"))
+		page, err := s.pageFor(r.Context(), contract.Filter{GroupTitles: q.Get("group_titles") == "true", Player: q.Get("player"), Query: q.Get("query"), Kind: kind, Offset: offset, Limit: limit}, r.Header.Get("X-Cask-Subject"))
 		if err != nil {
 			http.Error(w, "inventory unavailable", 503)
 			return

@@ -184,6 +184,7 @@ function Library({
             params: {
               query: {
                 continue_watching: true,
+                group_titles: true,
                 player: player || undefined,
                 query: query || undefined,
                 kind: kind || undefined,
@@ -544,7 +545,19 @@ function Library({
                               </Badge>
                             </TableCell>
                             <TableCell data-label="Source">
-                              {sourceNames.get(item.sourceId) ?? item.sourceId}
+                              {item.other_sources?.length ? (
+                                <Button
+                                  className="library-sources"
+                                  variant="ghost"
+                                  aria-label={`Show all sources for ${item.title}`}
+                                  onClick={() => setSelectedItem(item)}
+                                >
+                                  {sourceNames.get(item.sourceId) ?? item.sourceId}
+                                  <span>+{item.other_sources.length}</span>
+                                </Button>
+                              ) : (
+                                sourceNames.get(item.sourceId) ?? item.sourceId
+                              )}
                             </TableCell>
                           </TableRow>
                         ))}
@@ -613,7 +626,7 @@ function Library({
                 <p className="footnote">
                   {player
                     ? "Watch opens the player in a new tab using your own server account."
-                    : "Each source lists its own titles. The same movie or series can appear more than once."}
+                    : "Matching TMDB titles share a row. Open a title to see its sources and players."}
                 </p>
               </>
             ) : null}
@@ -621,6 +634,7 @@ function Library({
               <LibraryDetails
                 key={selectedItem.id}
                 item={selectedItem}
+                sourceNames={sourceNames}
                 source={sources.find((s) => s.id === selectedItem.sourceId)}
                 resumeTrack={resumeTrack}
                 onClose={() => {

@@ -30,10 +30,12 @@ try {
   assert.ok((await nav.boundingBox()).width>150);
   assert.ok(await page.locator(".brand img").evaluate(img=>img.naturalWidth>0),"Cask logo loaded");
   await page.getByRole("heading", { name: "Library", exact: true }).waitFor();
-  await page.getByRole("cell", { name: /Fixture Movie/ }).waitFor();
+  await page.getByRole("cell", { name: /^Fixture Movie/ }).waitFor();
   await page.getByRole("button",{name:"Fixture Movie",exact:true}).click();
   const libraryDialog=page.getByRole("dialog");
   await libraryDialog.getByRole("heading",{name:"Fixture Movie",exact:true}).waitFor();
+  await libraryDialog.getByText("Also listed by",{exact:true}).waitFor();
+  await libraryDialog.getByText("Movies",{exact:true}).waitFor();
   await libraryDialog.getByRole("button",{name:"Close details",exact:true}).click();
   await libraryDialog.waitFor({state:"detached"});
   const playerFilter=page.getByLabel("Filter by player");

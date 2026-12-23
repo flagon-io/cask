@@ -167,8 +167,12 @@ if(restarting) {
   for(const kind of ["plex","jellyfin","emby"])assert.ok(list.connections.some(c=>c.kind===kind&&c.hasApiKey));
   const combined=await request("/api/v1/catalog/inventory",{token});
   for(const kind of ["plex","jellyfin","emby"])assert.ok(combined.sources.some(s=>s.kind===kind&&s.status==="connected"));
-  assert.ok(combined.items.some(i=>i.tmdbId===2222&&i.sourceRecordId==="42"));
-  assert.equal(combined.items.find(i=>i.tmdbId===2222).players[0].url,"https://watch.example/emby/web/index.html#!/item?id=42&context=home&serverId=fixture");
+  const grouped=await request("/api/v1/catalog/inventory?group_titles=true",{token});
+  assert.equal(grouped.items.filter(i=>i.tmdbId===100).length,1);
+  assert.equal(grouped.items.find(i=>i.tmdbId===100).other_sources.length,2);
+  assert.equal(combined.items.filter(i=>i.tmdbId===100).length,3);
+  assert.ok(combined.items.some(i=>i.tmdbId===100&&i.sourceRecordId==="42"));
+  assert.equal(combined.items.find(i=>i.tmdbId===100&&i.sourceRecordId==="42").players[0].url,"https://watch.example/emby/web/index.html#!/item?id=42&context=home&serverId=fixture");
   assert.ok(combined.items.some(i=>i.players?.some(p=>p.url==="https://watch.example/jellyfin/web/index.html#!/details?id=0123456789abcdef0123456789abcdef&context=home&serverId=fixture")));
   assert.ok(!JSON.stringify(combined).includes("fixture-emby-token"));
   assert.ok(!JSON.stringify(list).includes("fixture-emby-token"));
