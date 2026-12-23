@@ -53,7 +53,7 @@ type MovieClient struct {
 // ReleaseRejection counts the first failed check per release. Raw rejected
 // titles, URLs and provider details stay inside acquisition.
 type ReleaseRejection struct {
-	Reason string `json:"reason" enum:"protocol,identity,missing_id,size,seeders,title,format,resolution,codec,settings,score,language,audio,edition,excluded"`
+	Reason string `json:"reason" enum:"protocol,identity,missing_id,size,seeders,title,format,resolution,codec,settings,score,language,audio,edition,excluded,format_required,format_blocked"`
 	Count  int    `json:"count" minimum:"1"`
 }
 

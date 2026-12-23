@@ -95,7 +95,7 @@ export function MonitorDialog({
       (key.startsWith("score_") && key !== "score_minimum"
         ? Math.max(0, Number(value ?? 0))
         : 0),
-    0,
+    (limits.formats??[]).reduce((n,f)=>n+Math.max(0,f.points),0),
   );
   const target = Number(score);
   const enabled = !!canUpgrade && upgrade;
@@ -105,7 +105,7 @@ export function MonitorDialog({
       ? !!limits.fallback
       : Number.isInteger(target) &&
         target > Math.max(0, limits.score_minimum ?? 0) &&
-        target <= maxScore);
+        target <= Math.min(10000,maxScore));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -666,6 +666,7 @@ export function MonitorDialog({
 }
 
 function stateLabel(item: Monitor) {
+  if (item.fulfillment.transfer_checks_failed) return "Reconnecting";
   if (item.stalled) return "Stalled";
   const s = item.fulfillment.status;
   if (s === "monitoring" && item.installed_quality) return "Watching";
@@ -709,6 +710,7 @@ function controls(item: Monitor): Action[] {
     case "import_failed":
       return item.can_replace ? ["retry", "replace", "remove"] : ["retry", "remove"];
     case "waiting":
+      if(item.fulfillment.transfer_checks_failed && item.fulfillment.next_poll) return ["poll"];
       return item.can_replace ? ["replace"] : [];
     case "submitted":
     case "needs_review":
@@ -1104,6 +1106,8 @@ export function Wanted({
                 </p>
                 <small>
                   {m.fulfillment.message}
+                  {m.fulfillment.progress!==undefined && " · "+Math.floor(m.fulfillment.progress*100)+"%"}
+                  {!!m.fulfillment.transfer_checks_failed && m.fulfillment.next_poll && <> · Next check <time dateTime={m.fulfillment.next_poll}>{new Date(m.fulfillment.next_poll).toLocaleTimeString()}</time></>}
                   {m.fulfillment.next_search_at && m.media.release_date &&
                     m.media.release_date <= today() && (
                       <> · Next check <time dateTime={m.fulfillment.next_search_at}>
@@ -1169,7 +1173,7 @@ export function Wanted({
                         disabled={busy}
                         onClick={() => void change(m, a)}
                       >
-                        {a === "search" ? "Search now" : a === "replace"
+                        {a === "poll" ? "Check transfer" : a === "search" ? "Search now" : a === "replace"
                           ? "Skip release"
                           : a === "retry" &&
                               m.fulfillment.status === "available"

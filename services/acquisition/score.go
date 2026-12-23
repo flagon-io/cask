@@ -39,6 +39,21 @@ func matchesLabels(suffix, raw string) bool {
 	}
 	return false
 }
+func matchesFormat(suffix string, f contract.FormatRule) bool {
+	if matchesLabels(suffix, f.Except) {
+		return false
+	}
+	if !f.All {
+		return matchesLabels(suffix, f.Labels)
+	}
+	for phrase := range strings.SplitSeq(f.Labels, ",") {
+		if !matchesLabels(suffix, phrase) {
+			return false
+		}
+	}
+	return true
+}
+
 func rejectLabels(suffix string, rule *contract.MovieRule) string {
 	if rule == nil {
 		return ""
@@ -52,6 +67,14 @@ func rejectLabels(suffix string, rule *contract.MovieRule) string {
 		return "audio"
 	case rule.EditionLabels != "" && !matchesLabels(suffix, rule.EditionLabels):
 		return "edition"
+	}
+	for _, f := range rule.Formats {
+		if f.Mode == "require" && !matchesFormat(suffix, f) {
+			return "format_required"
+		}
+		if f.Mode == "reject" && matchesFormat(suffix, f) {
+			return "format_blocked"
+		}
 	}
 	return ""
 }
@@ -69,6 +92,12 @@ func scoreRelease(suffix string, rule *contract.MovieRule, hit *contract.MovieCa
 	if rule.ScoreCustom != 0 && matchesLabels(suffix, rule.PreferLabels) {
 		hit.Score += rule.ScoreCustom
 		hit.Breakdown = append(hit.Breakdown, contract.ScoreContribution{Label: "Custom labels", Points: rule.ScoreCustom})
+	}
+	for _, f := range rule.Formats {
+		if f.Mode == "score" && matchesFormat(suffix, f) {
+			hit.Score += f.Points
+			hit.Breakdown = append(hit.Breakdown, contract.ScoreContribution{Label: f.Name, Points: f.Points})
+		}
 	}
 	return hit.Score >= rule.ScoreMinimum
 }

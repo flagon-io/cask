@@ -1,4 +1,5 @@
 "use client";
+import { CustomFormats, validFormats } from "./custom-formats";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,6 +52,8 @@ export function snapshot(v: Limits): Limits {
   return {
     ...Object.fromEntries(weightKeys.map((k) => [k, v[k] || undefined])),
     ...Object.fromEntries(labels.map(([k])=>[k,v[k]||undefined])),
+    formats: v.formats?.length ? v.formats : undefined,
+    upgrade_delta: v.upgrade_delta || undefined,
     quality: v.quality,
     fallback: v.fallback,
     last_choice: v.last_choice,
@@ -67,6 +70,8 @@ export function order(v: Limits) {
 }
 export function validLimits(v: Limits) {
   return (
+    validFormats(v.formats??[]) && Number.isInteger(v.upgrade_delta??0) &&
+    (v.upgrade_delta??0)>=0 && (v.upgrade_delta??0)<=1000 &&
     (!v.score_custom || !!v.prefer_labels) &&
     labels.every(([k])=>!v[k] || (v[k].length<=100 && v[k].split(",").every(x=>/[\p{L}\p{N}]/u.test(x)))) &&
     weightKeys.every(
@@ -422,6 +427,7 @@ export function QualityFields({
         </div>
         <small>Exclusions always win. Set points for Custom labels under Release scoring. File contents can differ from release names.</small>
       </details>
+      <CustomFormats formats={v.formats??[]} change={formats=>edit({formats:formats.length?formats:undefined})} />
       <details className="score-editor">
         <summary>
           Release scoring{" "}
@@ -432,6 +438,11 @@ export function QualityFields({
           negative weight lowers the score. Set a minimum to reject lower
           totals.
         </p>
+        <Label>Minimum upgrade gain
+          <Input type="number" min={0} max={1000} step={1} placeholder="1" value={v.upgrade_delta??""}
+            onChange={e=>edit({upgrade_delta:e.target.value===""?undefined:e.target.valueAsNumber})}/>
+        </Label>
+        <p>Minimum extra points to replace an import at the same resolution. Zero uses one point. Applies only to monitors with a score target.</p>
         <div className="score-grid">
           {weightKeys.map((key) => (
             <Label key={key}>
@@ -459,7 +470,7 @@ export function QualityFields({
           type="button"
           variant="secondary"
           onClick={() =>
-            edit(Object.fromEntries(weightKeys.map((k) => [k, undefined])))
+            edit({...Object.fromEntries(weightKeys.map((k) => [k, undefined])),upgrade_delta:undefined})
           }
         >
           Reset scoring

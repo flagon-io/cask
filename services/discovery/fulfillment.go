@@ -231,6 +231,15 @@ func (s *Service) withFulfillmentLocked(r contract.Request) contract.Request {
 		if j.Display.Status == "monitoring" && !j.NextAttempt.IsZero() {
 			j.Display.NextSearchAt = j.NextAttempt.UTC().Format(time.RFC3339Nano)
 		}
+		if j.Display.Status == "waiting" {
+			j.Display.TransferChecks = j.PollErrors
+			if !j.NextAttempt.IsZero() {
+				j.Display.NextPoll = j.NextAttempt.UTC().Format(time.RFC3339)
+			}
+			if j.Watch != nil {
+				j.Display.Progress = &j.Watch.Progress
+			}
+		}
 		j.Display.HardlinkImports = s.roots.shared
 		j.Display.CanImport = s.roots.remote != "" && j.Selection != nil && j.Hash != "" && (j.Display.Status == "submitted" || j.Display.Status == "import_failed")
 		r.Fulfillment = &j.Display

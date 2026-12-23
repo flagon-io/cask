@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"math/rand/v2"
+	"reflect"
 	"slices"
 	"time"
 
@@ -87,7 +88,7 @@ func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 			return failure(409, "Stop the existing subscription in Wanted before changing its scope. Active monitors will stay in place.")
 		}
 		if sameTitle(f.Series, m) && f.Series.SeasonNumber == m.SeasonNumber {
-			if f.monitorPolicy != policyFor(in) {
+			if !reflect.DeepEqual(f.monitorPolicy, policyFor(in)) {
 				return failure(409, "Already following with different settings. Stop following in Wanted before changing the rule.")
 			}
 			return nil

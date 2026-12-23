@@ -26,7 +26,10 @@ func validUpgrade(rule *acquisition.MovieRule, score int) bool {
 	for _, w := range []int{l.ScoreCustom, l.ScoreWeb, l.ScoreBluray, l.ScoreRemux, l.ScoreHdr, l.ScoreDv, l.ScoreAtmos, l.ScoreLossless, l.ScoreRepack, l.ScoreHevc, l.ScoreAv1} {
 		maxScore += max(0, w)
 	}
-	return score > l.ScoreMinimum && score <= maxScore
+	for _, f := range l.Formats {
+		maxScore += max(0, f.Points)
+	}
+	return score <= 10000 && score > l.ScoreMinimum && score <= maxScore
 }
 
 func (j fulfillmentJob) improves(quality string, score int) bool {
@@ -37,7 +40,7 @@ func (j fulfillmentJob) improves(quality string, score int) bool {
 		return false
 	}
 	now, previous := j.Rule.Rank(quality), j.Rule.Rank(j.Installed.Quality)
-	return now >= 0 && previous >= 0 && (now < previous || now == previous && j.UpgradeScore > 0 && score > j.Installed.Score)
+	return now >= 0 && previous >= 0 && (now < previous || now == previous && j.UpgradeScore > 0 && score-j.Installed.Score >= max(1, j.Rule.UpgradeDelta))
 }
 
 func (j *fulfillmentJob) recordImport(receipt processing.Receipt) (string, string) {

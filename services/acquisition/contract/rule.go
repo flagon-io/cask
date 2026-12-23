@@ -14,25 +14,38 @@ type MovieRule struct {
 	CopyToLibrary bool `json:"copy_to_library"`
 }
 
+// FormatRule matches complete normalized release phrases after the title.
+// An exception suppresses a match, even if every positive term matched.
+type FormatRule struct {
+	Name   string `json:"name" minLength:"1" maxLength:"32"`
+	Labels string `json:"labels" minLength:"1" maxLength:"100" doc:"Comma-separated release phrases"`
+	All    bool   `json:"all,omitempty" doc:"Require every phrase instead of any phrase"`
+	Except string `json:"except,omitempty" maxLength:"100" doc:"Ignore this match if any exception phrase occurs"`
+	Mode   string `json:"mode" enum:"score,require,reject"`
+	Points int    `json:"points" minimum:"-1000" maximum:"1000" doc:"Applied once per matched rule in score mode"`
+}
+
 // QualityLimits is a snapshot. A profile never grants a source, client or import permission.
 type QualityLimits struct {
-	LanguageLabels string `json:"language_labels,omitempty" maxLength:"100" doc:"Require any comma-separated language label after the title."`
-	AudioLabels    string `json:"audio_labels,omitempty" maxLength:"100" doc:"Require any comma-separated audio label after the title."`
-	EditionLabels  string `json:"edition_labels,omitempty" maxLength:"100" doc:"Require any comma-separated edition label after the title."`
-	ExcludeLabels  string `json:"exclude_labels,omitempty" maxLength:"100" doc:"Reject any matching comma-separated release phrase."`
-	PreferLabels   string `json:"prefer_labels,omitempty" maxLength:"100" doc:"Apply the custom score once if any phrase matches."`
-	ScoreCustom    int    `json:"score_custom,omitempty" minimum:"-1000" maximum:"1000"`
-	ScoreWeb       int    `json:"score_web,omitempty" minimum:"-1000" maximum:"1000" doc:"WEB points"`
-	ScoreBluray    int    `json:"score_bluray,omitempty" minimum:"-1000" maximum:"1000" doc:"Blu-ray points"`
-	ScoreRemux     int    `json:"score_remux,omitempty" minimum:"-1000" maximum:"1000" doc:"Remux points"`
-	ScoreHdr       int    `json:"score_hdr,omitempty" minimum:"-1000" maximum:"1000" doc:"HDR points"`
-	ScoreDv        int    `json:"score_dv,omitempty" minimum:"-1000" maximum:"1000" doc:"Dolby Vision points"`
-	ScoreAtmos     int    `json:"score_atmos,omitempty" minimum:"-1000" maximum:"1000" doc:"Atmos points"`
-	ScoreLossless  int    `json:"score_lossless,omitempty" minimum:"-1000" maximum:"1000" doc:"Lossless audio points"`
-	ScoreRepack    int    `json:"score_repack,omitempty" minimum:"-1000" maximum:"1000" doc:"Proper / repack points"`
-	ScoreHevc      int    `json:"score_hevc,omitempty" minimum:"-1000" maximum:"1000" doc:"HEVC points"`
-	ScoreAv1       int    `json:"score_av1,omitempty" minimum:"-1000" maximum:"1000" doc:"AV1 points"`
-	ScoreMinimum   int    `json:"score_minimum,omitempty" minimum:"-1000" maximum:"1000" doc:"Minimum score points"`
+	Formats        []FormatRule `json:"formats,omitempty" maxItems:"8" doc:"Named custom formats evaluated before the minimum score"`
+	UpgradeDelta   int          `json:"upgrade_delta,omitempty" minimum:"0" maximum:"1000" doc:"Minimum score gain for same-resolution upgrades. Zero uses one point."`
+	LanguageLabels string       `json:"language_labels,omitempty" maxLength:"100" doc:"Require any comma-separated language label after the title."`
+	AudioLabels    string       `json:"audio_labels,omitempty" maxLength:"100" doc:"Require any comma-separated audio label after the title."`
+	EditionLabels  string       `json:"edition_labels,omitempty" maxLength:"100" doc:"Require any comma-separated edition label after the title."`
+	ExcludeLabels  string       `json:"exclude_labels,omitempty" maxLength:"100" doc:"Reject any matching comma-separated release phrase."`
+	PreferLabels   string       `json:"prefer_labels,omitempty" maxLength:"100" doc:"Apply the custom score once if any phrase matches."`
+	ScoreCustom    int          `json:"score_custom,omitempty" minimum:"-1000" maximum:"1000"`
+	ScoreWeb       int          `json:"score_web,omitempty" minimum:"-1000" maximum:"1000" doc:"WEB points"`
+	ScoreBluray    int          `json:"score_bluray,omitempty" minimum:"-1000" maximum:"1000" doc:"Blu-ray points"`
+	ScoreRemux     int          `json:"score_remux,omitempty" minimum:"-1000" maximum:"1000" doc:"Remux points"`
+	ScoreHdr       int          `json:"score_hdr,omitempty" minimum:"-1000" maximum:"1000" doc:"HDR points"`
+	ScoreDv        int          `json:"score_dv,omitempty" minimum:"-1000" maximum:"1000" doc:"Dolby Vision points"`
+	ScoreAtmos     int          `json:"score_atmos,omitempty" minimum:"-1000" maximum:"1000" doc:"Atmos points"`
+	ScoreLossless  int          `json:"score_lossless,omitempty" minimum:"-1000" maximum:"1000" doc:"Lossless audio points"`
+	ScoreRepack    int          `json:"score_repack,omitempty" minimum:"-1000" maximum:"1000" doc:"Proper / repack points"`
+	ScoreHevc      int          `json:"score_hevc,omitempty" minimum:"-1000" maximum:"1000" doc:"HEVC points"`
+	ScoreAv1       int          `json:"score_av1,omitempty" minimum:"-1000" maximum:"1000" doc:"AV1 points"`
+	ScoreMinimum   int          `json:"score_minimum,omitempty" minimum:"-1000" maximum:"1000" doc:"Minimum score points"`
 
 	Quality     string `json:"quality" enum:"720p,1080p,2160p"`
 	MinSeeders  int    `json:"min_seeders" minimum:"1" maximum:"10000"`
@@ -59,7 +72,34 @@ func (l QualityLimits) Rank(quality string) int {
 }
 
 func (l QualityLimits) Valid() bool {
-	for _, raw := range []string{l.LanguageLabels, l.AudioLabels, l.EditionLabels, l.ExcludeLabels, l.PreferLabels} {
+	if len(l.Formats) > 8 || l.UpgradeDelta < 0 || l.UpgradeDelta > 1000 {
+		return false
+	}
+	fields := []string{l.LanguageLabels, l.AudioLabels, l.EditionLabels, l.ExcludeLabels, l.PreferLabels}
+	for i, f := range l.Formats {
+		if f.Name == "" || strings.TrimSpace(f.Name) != f.Name || utf8.RuneCountInString(f.Name) > 32 || strings.IndexFunc(f.Name, unicode.IsControl) >= 0 || f.Labels == "" {
+			return false
+		}
+		for _, previous := range l.Formats[:i] {
+			if strings.EqualFold(previous.Name, f.Name) {
+				return false
+			}
+		}
+		switch f.Mode {
+		case "score":
+			if f.Points == 0 || f.Points < -1000 || f.Points > 1000 {
+				return false
+			}
+		case "require", "reject":
+			if f.Points != 0 {
+				return false
+			}
+		default:
+			return false
+		}
+		fields = append(fields, f.Labels, f.Except)
+	}
+	for _, raw := range fields {
 		if raw == "" {
 			continue
 		}

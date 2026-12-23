@@ -1393,6 +1393,22 @@ export interface components {
             searches: number;
             source: string;
         };
+        FormatRule: {
+            /** @description Require every phrase instead of any phrase */
+            all?: boolean;
+            /** @description Ignore this match if any exception phrase occurs */
+            except?: string;
+            /** @description Comma-separated release phrases */
+            labels: string;
+            /** @enum {string} */
+            mode: "score" | "require" | "reject";
+            name: string;
+            /**
+             * Format: int64
+             * @description Applied once per matched rule in score mode
+             */
+            points: number;
+        };
         Fulfillment: {
             /** Format: int64 */
             attempts: number;
@@ -1402,11 +1418,20 @@ export interface components {
             is_native?: boolean;
             message: string;
             /** Format: date-time */
+            next_poll?: string;
+            /** Format: date-time */
             next_search_at?: string;
+            /** Format: double */
+            progress?: number;
             /** Format: int64 */
             revision: number;
             /** @enum {string} */
             status: "available" | "monitoring" | "waiting" | "importing" | "imported" | "import_failed" | "submitted" | "queued" | "dispatching" | "retrying" | "reconciling" | "delegated" | "already_managed" | "blocked" | "needs_review" | "cancelled";
+            /**
+             * Format: int64
+             * @description Consecutive unavailable reads, capped at eight for backoff
+             */
+            transfer_checks_failed?: number;
             /** Format: date-time */
             updated_at: string;
         };
@@ -1637,10 +1662,10 @@ export interface components {
              */
             readonly $schema?: string;
             /**
-             * @description Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
+             * @description Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
              * @enum {string}
              */
-            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "replace" | "search";
+            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "replace" | "search" | "poll";
         };
         MonitorInput: {
             /**
@@ -1844,6 +1869,8 @@ export interface components {
              * @enum {string}
              */
             fallback?: "720p" | "1080p" | "2160p";
+            /** @description Named custom formats evaluated before the minimum score */
+            formats?: components["schemas"]["FormatRule"][] | null;
             /** @description Require any comma-separated language label after the title. */
             language_labels?: string;
             /**
@@ -1920,6 +1947,11 @@ export interface components {
              */
             score_web?: number;
             source_binding: string;
+            /**
+             * Format: int64
+             * @description Minimum score gain for same-resolution upgrades. Zero uses one point.
+             */
+            upgrade_delta?: number;
         };
         MovieSelection: {
             /**
@@ -2084,6 +2116,8 @@ export interface components {
              * @enum {string}
              */
             fallback?: "720p" | "1080p" | "2160p";
+            /** @description Named custom formats evaluated before the minimum score */
+            formats?: components["schemas"]["FormatRule"][] | null;
             /** @description Require any comma-separated language label after the title. */
             language_labels?: string;
             /**
@@ -2160,12 +2194,17 @@ export interface components {
              * @description WEB points
              */
             score_web?: number;
+            /**
+             * Format: int64
+             * @description Minimum score gain for same-resolution upgrades. Zero uses one point.
+             */
+            upgrade_delta?: number;
         };
         ReleaseRejection: {
             /** Format: int64 */
             count: number;
             /** @enum {string} */
-            reason: "protocol" | "identity" | "missing_id" | "size" | "seeders" | "title" | "format" | "resolution" | "codec" | "settings" | "score" | "language" | "audio" | "edition" | "excluded";
+            reason: "protocol" | "identity" | "missing_id" | "size" | "seeders" | "title" | "format" | "resolution" | "codec" | "settings" | "score" | "language" | "audio" | "edition" | "excluded" | "format_required" | "format_blocked";
         };
         Request: {
             /**

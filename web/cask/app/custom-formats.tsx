@@ -1,0 +1,164 @@
+"use client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { SelectField, SelectItem } from "@/components/ui/select";
+import { Plus, Trash2 } from "lucide-react";
+import type { components } from "@/lib/generated/api";
+
+type Format = components["schemas"]["FormatRule"];
+export function validFormats(formats: Format[]) {
+  const phrases = (s: string) =>
+    s.length <= 100 && s.split(",").every((v) => /[\p{L}\p{N}]/u.test(v));
+  return (
+    formats.length <= 8 &&
+    formats.every(
+      (f, i) =>
+        f.name.trim() &&
+        f.name === f.name.trim() &&
+        !formats
+          .slice(0, i)
+          .some((v) => v.name.toLowerCase() === f.name.toLowerCase()) &&
+        phrases(f.labels) &&
+        (!f.except || phrases(f.except)) &&
+        Number.isInteger(f.points) &&
+        Math.abs(f.points) <= 1000 &&
+        (f.mode === "score" ? f.points !== 0 : f.points === 0),
+    )
+  );
+}
+export function CustomFormats({
+  formats,
+  change,
+}: {
+  formats: Format[];
+  change: (formats: Format[]) => void;
+}) {
+  function update(i: number, patch: Partial<Format>) {
+    change(formats.map((f, index) => (index === i ? { ...f, ...patch } : f)));
+  }
+  return (
+    <details className="score-editor">
+      <summary>
+        Custom formats{" "}
+        <small>{formats.length ? formats.length + " of 8" : "Off"}</small>
+      </summary>
+      <p>
+        Match phrases after the title. Separate phrases with commas. Required
+        and blocked formats take precedence over points.
+      </p>
+      {formats.map((f, i) => (
+        <fieldset key={i} className="custom-format">
+          <legend>Format {i + 1}</legend>
+          <div className="format-row">
+            <Label>
+              Format name
+              <Input
+                placeholder="Streaming HDR"
+                value={f.name}
+                maxLength={32}
+                onChange={(e) => update(i, { name: e.target.value })}
+              />
+            </Label>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={"Remove format " + (i + 1)}
+              onClick={() => change(formats.filter((_, index) => i !== index))}
+            >
+              <Trash2 />
+            </Button>
+          </div>
+          <div className="format-row">
+            <Label>
+              Match
+              <SelectField
+                value={f.all ? "all" : "any"}
+                onValueChange={(v) =>
+                  update(i, { all: v === "all" || undefined })
+                }
+              >
+                <SelectItem value="any">Any phrase</SelectItem>
+                <SelectItem value="all">All phrases</SelectItem>
+              </SelectField>
+            </Label>
+            <Label>
+              Release phrases
+              <Input
+                placeholder="WEB, HDR"
+                value={f.labels}
+                maxLength={100}
+                onChange={(e) => update(i, { labels: e.target.value })}
+              />
+            </Label>
+          </div>
+          <Label>
+            Except when present
+            <Input
+              placeholder="Optional exceptions"
+              value={f.except ?? ""}
+              maxLength={100}
+              onChange={(e) =>
+                update(i, { except: e.target.value || undefined })
+              }
+            />
+          </Label>
+          <div className="format-row">
+            <Label>
+              Action
+              <SelectField
+                value={f.mode}
+                onValueChange={(v) =>
+                  update(i, {
+                    mode: v as Format["mode"],
+                    points: v === "score" ? 50 : 0,
+                  })
+                }
+              >
+                <SelectItem value="score">Add points</SelectItem>
+                <SelectItem value="require">Require</SelectItem>
+                <SelectItem value="reject">Block</SelectItem>
+              </SelectField>
+            </Label>
+            {f.mode === "score" && (
+              <Label>
+                Points
+                <Input
+                  type="number"
+                  min={-1000}
+                  max={1000}
+                  value={Number.isNaN(f.points) ? "" : f.points}
+                  onChange={(e) =>
+                    update(i, { points: e.target.valueAsNumber })
+                  }
+                />
+              </Label>
+            )}
+          </div>
+        </fieldset>
+      ))}
+      {!validFormats(formats) && (
+        <p role="alert">
+          Give each format a unique name and at least one phrase. Use nonzero
+          whole points from −1000 to 1000 for scoring.
+        </p>
+      )}
+      {formats.length < 8 && (
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() =>
+            change([
+              ...formats,
+              { name: "", labels: "", mode: "score", points: 50 },
+            ])
+          }
+        >
+          <Plus />
+          Add format
+        </Button>
+      )}
+    </details>
+  );
+}

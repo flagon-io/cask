@@ -2,7 +2,7 @@ package discovery
 
 import (
 	"net/http"
-	"slices"
+	"reflect"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -47,7 +47,7 @@ func (s *Service) saveProfiles(p contract.QualityProfiles) (contract.QualityProf
 	if current.Revision != p.Revision {
 		return contract.QualityProfiles{}, failure(412, "Quality profiles changed. Reload before saving.")
 	}
-	if slices.Equal(current.Items, p.Items) {
+	if len(current.Items) == 0 && len(p.Items) == 0 || reflect.DeepEqual(current.Items, p.Items) {
 		return p, nil
 	}
 	next := s.state
@@ -63,7 +63,7 @@ func (s *Service) registerProfiles(register func(string, bool, func(http.Respons
 	register("GET /v1/quality-profiles", true, func(w http.ResponseWriter, r *http.Request, a actor) { response(w, s.profiles(), nil) })
 	register("PUT /v1/quality-profiles", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var p contract.QualityProfiles
-		if err := decodeLimit(w, r, &p, 16384); err != nil {
+		if err := decodeLimit(w, r, &p, 262144); err != nil {
 			response(w, nil, err)
 			return
 		}
