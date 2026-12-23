@@ -137,6 +137,16 @@ type CompletedFileReader interface {
 	CompletedFile(context.Context, Connection, string) contract.TransferFile
 }
 
+// Only count progress while a client is actively downloading. Missing,
+// paused and post-processing samples must not advance the stall clock.
+func waitingTransfer(progress float64) contract.TransferFile {
+	f := contract.TransferFile{Status: "waiting"}
+	if progress >= 0 && progress < 1 {
+		f.ActiveProgress = &progress
+	}
+	return f
+}
+
 func (s *delugeAdapter) CompletedFile(ctx context.Context, c Connection, hash string) contract.TransferFile {
 	return s.CompletedEpisode(ctx, c, hash, 0, 0)
 }
@@ -150,10 +160,10 @@ func (s *delugeAdapter) CompletedEpisode(ctx context.Context, c Connection, hash
 		return unknown
 	}
 	var info struct {
-		Finished  *bool   `json:"is_finished"`
-		Progress  float64 `json:"progress"`
-		Directory string  `json:"save_path"`
-		State     string  `json:"state"`
+		Finished  *bool    `json:"is_finished"`
+		Progress  *float64 `json:"progress"`
+		Directory string   `json:"save_path"`
+		State     string   `json:"state"`
 		Files     []struct {
 			Path  string `json:"path"`
 			Size  int64  `json:"size"`
@@ -168,7 +178,10 @@ func (s *delugeAdapter) CompletedEpisode(ctx context.Context, c Connection, hash
 	if info.State == "Error" {
 		return contract.TransferFile{Status: "failed"}
 	}
-	if !*info.Finished || info.Progress != 100 || (info.State != "Seeding" && info.State != "Paused") {
+	if !*info.Finished && info.Progress != nil && delugeState(info.State) == "downloading" {
+		return waitingTransfer(*info.Progress / 100)
+	}
+	if !*info.Finished || info.Progress == nil || *info.Progress != 100 || (info.State != "Seeding" && info.State != "Paused") {
 		return contract.TransferFile{Status: "waiting"}
 	}
 	var selected contract.TransferFile

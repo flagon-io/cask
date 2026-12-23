@@ -122,6 +122,9 @@ func (s *qbitAdapter) CompletedEpisode(ctx context.Context, c Connection, hash s
 	if err != nil || record == nil {
 		return unknown
 	}
+	if record.Progress != nil && (qbState(record.State) == "downloading" || strings.EqualFold(record.State, "stalledDL")) {
+		return waitingTransfer(*record.Progress)
+	}
 	switch strings.ToLower(record.State) {
 	case "error", "missingfiles":
 		return contract.TransferFile{Status: "failed"}

@@ -32,15 +32,16 @@ type ScoreContribution struct {
 }
 
 type MovieCandidate struct {
-	Protocol  string              `json:"protocol,omitempty"`
-	Score     int                 `json:"score,omitempty" doc:"Sum of the matched format weights"`
-	Breakdown []ScoreContribution `json:"breakdown,omitempty"`
-	Quality   string              `json:"quality,omitempty" enum:"720p,1080p,2160p"`
-	ID        string              `json:"id"`
-	Source    string              `json:"source"`
-	Title     string              `json:"title"`
-	SizeBytes int64               `json:"size_bytes"`
-	Seeders   int                 `json:"seeders"`
+	ReleaseKey string              `json:"release_key,omitempty" doc:"Opaque content identity scoped to an automated monitor"`
+	Protocol   string              `json:"protocol,omitempty"`
+	Score      int                 `json:"score,omitempty" doc:"Sum of the matched format weights"`
+	Breakdown  []ScoreContribution `json:"breakdown,omitempty"`
+	Quality    string              `json:"quality,omitempty" enum:"720p,1080p,2160p"`
+	ID         string              `json:"id"`
+	Source     string              `json:"source"`
+	Title      string              `json:"title"`
+	SizeBytes  int64               `json:"size_bytes"`
+	Seeders    int                 `json:"seeders"`
 }
 type MovieClient struct {
 	Protocol string `json:"protocol,omitempty"`
@@ -81,7 +82,8 @@ type TransferLookup struct {
 	Hash           string `json:"hash"`
 }
 type TransferFile struct {
-	Usenet bool `json:"usenet,omitempty"`
+	ActiveProgress *float64 `json:"active_progress,omitempty"`
+	Usenet         bool     `json:"usenet,omitempty"`
 	DownloadMapping
 	Status    string `json:"status"`
 	Directory string `json:"directory,omitempty"`

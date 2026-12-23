@@ -12,6 +12,7 @@ type Season struct {
 	Episodes []Episode `json:"episodes" nullable:"false"`
 }
 type MonitorInput struct {
+	AutoReplace  bool                  `json:"auto_replace,omitempty" doc:"Try up to two alternate releases on confirmed client failures for individual monitors with imports enabled."`
 	FollowSeries bool                  `json:"follow_series,omitempty" doc:"Monitor all regular seasons, including future seasons. Omit season and episode selectors."`
 	Upgrade      bool                  `json:"upgrade,omitempty" doc:"Watch this monitor’s own imports for a better resolution or score."`
 	UpgradeScore int                   `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"Stop at the preferred resolution and this minimum score. Zero targets resolution alone."`
@@ -32,6 +33,10 @@ type MonitorRuleWrite struct {
 }
 
 type Monitor struct {
+	AutoReplace      bool                   `json:"auto_replace,omitempty"`
+	BlockedReleases  int                    `json:"blocked_releases,omitempty"`
+	CanReplace       bool                   `json:"can_replace,omitempty"`
+	Stalled          bool                   `json:"stalled,omitempty"`
 	Upgrade          bool                   `json:"upgrade,omitempty"`
 	UpgradeScore     int                    `json:"upgrade_score,omitempty"`
 	InstalledQuality string                 `json:"installed_quality,omitempty"`
@@ -63,7 +68,7 @@ type Monitors struct {
 	Total        int            `json:"total"`
 }
 type MonitorAction struct {
-	Action string `json:"action" enum:"pause,resume,retry,remove,unfollow"`
+	Action string `json:"action" enum:"pause,resume,retry,remove,unfollow,replace"`
 }
 type MonitorWrite struct {
 	MonitorAction

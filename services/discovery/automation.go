@@ -115,7 +115,7 @@ func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomation
 
 // A preview uses the same selection algorithm as the scheduler. Neither path
 // sends an add request. Only the durable fulfillment worker can submit.
-func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acquisition.MovieRule, pack bool) (contract.MoviePreview, acquisition.MovieSelection, error) {
+func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acquisition.MovieRule, pack bool, excluded ...string) (contract.MoviePreview, acquisition.MovieSelection, error) {
 	var preview contract.MoviePreview
 	var selection acquisition.MovieSelection
 	q := movieSearch(r, rule.Quality)
@@ -127,6 +127,16 @@ func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acqui
 	}
 	if opts.Sources != 1 || len(opts.Clients) != 1 {
 		return preview, selection, failure(409, "Source or client changed. Review the movie rule.")
+	}
+	if len(excluded) > 0 {
+		// Older acquisition services cannot prove the listing is different.
+		// Fail closed until the services have been upgraded together.
+		for _, hit := range opts.Items {
+			if !validBinding.MatchString(hit.ReleaseKey) {
+				return preview, selection, failure(409, "Cannot verify alternate releases. Update acquisition.")
+			}
+		}
+		opts.Items = slices.DeleteFunc(opts.Items, func(v acquisition.MovieCandidate) bool { return slices.Contains(excluded, v.ReleaseKey) })
 	}
 	preview.Count = len(opts.Items)
 	preview.Skipped = opts.Skipped
@@ -142,7 +152,7 @@ func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acqui
 			return contract.MoviePreview{}, selection, failure(503, "Unexpected release quality")
 		}
 		selection = acquisition.MovieSelection{ReleaseID: preview.Best.ID, Quality: quality, ClientID: opts.Clients[0].ID, ClientRevision: opts.Clients[0].Revision}
-		if !validSelection(selection) {
+		if !validSelection(selection) || preview.Best.ReleaseKey != "" && !validBinding.MatchString(preview.Best.ReleaseKey) {
 			return contract.MoviePreview{}, selection, failure(503, "Invalid release response")
 		}
 	}
@@ -227,7 +237,7 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 			return err
 		}
 	}
-	preview, selection, err := s.matchRule(ctx, r, j.Rule, j.PackGroup != "")
+	preview, selection, err := s.matchRule(ctx, r, j.Rule, j.PackGroup != "", j.Excluded...)
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -264,6 +274,7 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 		if j.Upgrade {
 			j.SelectedScore = preview.Best.Score
 		}
+		j.ReleaseKey = preview.Best.ReleaseKey
 		j.Selection = &selection
 		updateJob(&j, "queued", "Found a matching "+selection.Quality+" release")
 	}

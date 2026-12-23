@@ -193,6 +193,7 @@ export function MonitorDialog({
       episodes: series && !whole ? chosen : undefined,
       follow_season: series && !usePack && f.has("follow"),
       season_pack: usePack,
+      auto_replace: f.has("auto_replace"),
       upgrade: enabled,
       upgrade_score: enabled ? target : 0,
       rule: {
@@ -508,6 +509,12 @@ export function MonitorDialog({
                 </small>
               )}
               {canUpgrade && (
+                <Label className="monitor-check">
+                  <input name="auto_replace" type="checkbox" />
+                  Try up to two other releases if the client reports failure
+                </Label>
+              )}
+              {canUpgrade && (
                 <>
                   <Label className="monitor-check">
                     <input
@@ -641,6 +648,7 @@ export function MonitorDialog({
 }
 
 function stateLabel(item: Monitor) {
+  if (item.stalled) return "Stalled";
   const s = item.fulfillment.status;
   if (s === "monitoring" && item.installed_quality) return "Watching";
   if (s === "monitoring")
@@ -675,7 +683,9 @@ function controls(item: Monitor): Action[] {
     case "available":
     case "blocked":
     case "import_failed":
-      return ["retry", "remove"];
+      return item.can_replace ? ["retry", "replace", "remove"] : ["retry", "remove"];
+    case "waiting":
+      return item.can_replace ? ["replace"] : [];
     case "submitted":
     case "needs_review":
     case "imported":
@@ -719,6 +729,7 @@ export function Wanted({
   const [loadedRevision, setLoadedRevision] = useState(0);
   // A successful write invalidates every action built from the previous list.
   const busy = saving || loadedRevision !== revision;
+  const [replace, setReplace] = useState("");
   const [remove, setRemove] = useState("");
   const [offset, setOffset] = useState(0);
   const [total, setTotal] = useState(0);
@@ -774,6 +785,7 @@ export function Wanted({
     setItems(undefined);
     setTotal(0);
     setOffset(0);
+    setReplace("");
     setRemove("");
     setLoadError("");
     setError("");
@@ -787,6 +799,10 @@ export function Wanted({
   const filtered = !!(query.trim() || kind || status);
 
   async function change(m: Monitor | Schema["SeasonFollow"], action: Action) {
+    if (action === "replace" && replace !== m.id) {
+      setReplace(m.id);
+      return;
+    }
     if (action === "remove" && remove !== m.id) {
       setRemove(m.id);
       return;
@@ -813,6 +829,7 @@ export function Wanted({
     } finally {
       reload((v) => v + 1);
       setSaving(false);
+      setReplace("");
       setRemove("");
     }
   }
@@ -1018,10 +1035,23 @@ export function Wanted({
                   )}
                 </p>
                 <small>{m.fulfillment.message}</small>
+                {!!m.blocked_releases && (
+                  <small> · Skipped releases {m.blocked_releases}</small>
+                )}
               </div>
               <Badge >{stateLabel(m)}</Badge>
               <div className="actions">
-                {remove === m.id ? (
+                {replace === m.id && m.can_replace ? (
+                  <>
+                    <small>Skip this release for this monitor? The original transfer stays in your client.</small>
+                    <Button disabled={busy} onClick={() => void change(m, "replace")}>
+                      Search for another
+                    </Button>
+                    <Button variant="secondary" onClick={() => setReplace("")}>
+                      Cancel
+                    </Button>
+                  </>
+                ) : remove === m.id ? (
                   <>
                     <small>Keep files and transfers. Remove tracking?</small>
                     <Button
@@ -1057,7 +1087,8 @@ export function Wanted({
                         disabled={busy}
                         onClick={() => void change(m, a)}
                       >
-                        {a === "retry" && m.fulfillment.status === "available"
+                        {a === "replace" ? "Skip release"
+                          : a === "retry" && m.fulfillment.status === "available"
                           ? "Check again"
                           : a[0].toUpperCase() + a.slice(1)}
                       </Button>

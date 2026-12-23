@@ -126,6 +126,17 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 		seeders = *r.Seeders
 	}
 	hit := contract.MovieCandidate{Protocol: r.Protocol, Quality: quality, ID: id, Title: title, Source: c.Name, SizeBytes: *r.SizeBytes, Seeders: seeders}
+	// The dispatch ID pins the exact listing. A failed torrent must also
+	// stay excluded when relisted with a different GUID, size or name.
+	if q.Rule != nil && q.RequestID != "preview" {
+		identity := "torrent:" + hash
+		if r.Protocol == "usenet" {
+			// NZB URLs can contain rotating access keys. SABnzbd also uses
+			// the release name when looking for duplicate submissions.
+			identity = "usenet:" + words(title)
+		}
+		hit.ReleaseKey = adapter.OpaqueID(q.RequestID, identity)
+	}
 	if !scoreRelease(suffix, q.Rule, &hit) {
 		return candidate{}, "score"
 	}

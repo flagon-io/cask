@@ -66,6 +66,9 @@ func TestMovieRuleBoundariesAndBindings(t *testing.T) {
 	if opts.Sources != 1 || len(opts.Clients) != 1 || len(opts.Items) != 2 || opts.Items[0].Title != "Film.2026.1080p.Best" {
 		t.Fatalf("wrong strict matches %#v", opts)
 	}
+	if opts.Items[0].ReleaseKey == "" || opts.Items[0].ReleaseKey != opts.Items[1].ReleaseKey || opts.Items[0].ID == opts.Items[1].ID {
+		t.Fatal("relisting an identical torrent bypassed the exclusion identity")
+	}
 	reasons := map[string]int{"identity": 3, "missing_id": 1, "size": 2, "seeders": 1}
 	for _, v := range opts.Skipped {
 		if reasons[v.Reason] != v.Count {

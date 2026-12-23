@@ -159,6 +159,7 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 	if err := s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("completion"), "POST", lookup, &file); err != nil {
 		file.Status = "unavailable"
 	}
+	j.observeTransfer(file, time.Now().UTC())
 	switch file.Status {
 	case "unavailable", "waiting":
 		message := "Waiting for the client to finish downloading"
@@ -171,11 +172,18 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 		} else {
 			j.PollErrors = 0
 		}
+		if j.stalled() {
+			message = "No progress for two hours. Check the transfer in your client."
+		}
 		j.NextAttempt = time.Now().Add(30*time.Second + time.Duration(rand.IntN(10))*time.Second)
 		return s.saveImport(r.ID, &j, "waiting", message)
 	case "changed":
 		return fail("The download client has changed. Check the transfer manually.")
 	case "failed":
+		if j.AutoReplace && j.eligibleRelease() && len(j.Excluded) < automaticLimit {
+			j.replace(true)
+			return s.saveImport(r.ID, &j, "monitoring", "Client reported failure. Searching for a different release shortly.")
+		}
 		return fail("The client reports a download error. Check the transfer and retry.")
 	case "ready":
 	default:
@@ -198,10 +206,10 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 			return fail("The video filename does not identify the selected episode. Review the download manually.")
 		}
 	}
-	if j.PackGroup != "" || j.Upgrade {
+	if j.PackGroup != "" || j.Upgrade || len(j.Excluded) > 0 {
 		switch s.monitorAvailability(ctx, r.Media, j) {
 		case "on_server", "managed":
-			if j.Upgrade {
+			if j.Upgrade || len(j.Excluded) > 0 {
 				return fail("Another library or manager now has this title. Check it before retrying.")
 			}
 			return s.saveImport(r.ID, &j, "available", "Episode appeared in a connected library or manager. Skipped the import.")
