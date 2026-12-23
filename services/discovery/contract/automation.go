@@ -9,6 +9,7 @@ type MovieAutomation struct {
 type MovieAutomationSettings struct {
 	MovieAutomation
 	Endpoints          acquisition.MovieEndpoints `json:"endpoints"`
+	HardlinkImports    bool                       `json:"hardlink_imports,omitempty"`
 	CanImport          bool                       `json:"can_import"`
 	EndpointsAvailable bool                       `json:"endpoints_available"`
 }

@@ -54,9 +54,10 @@ type MovieOptions struct {
 	Unavailable int                `json:"unavailable"`
 }
 type MovieResult struct {
-	Status  string `json:"status"`
-	Message string `json:"message"`
-	Hash    string `json:"hash,omitempty"`
+	ClientBinding string `json:"client_binding,omitempty"`
+	Status        string `json:"status"`
+	Message       string `json:"message"`
+	Hash          string `json:"hash,omitempty"`
 }
 
 // TransferLookup and TransferFile are private service messages. Never expose
@@ -68,6 +69,7 @@ type TransferLookup struct {
 	Hash           string `json:"hash"`
 }
 type TransferFile struct {
+	DownloadMapping
 	Status    string `json:"status"`
 	Directory string `json:"directory,omitempty"`
 	Path      string `json:"path,omitempty"`

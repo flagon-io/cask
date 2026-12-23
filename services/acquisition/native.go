@@ -106,7 +106,7 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 	}
 	// A refreshed seeder count doesn't change the selection. Any change of
 	// endpoint, identity, info hash, release name or size invalidates it.
-	id := adapter.OpaqueID(c.ID, fmt.Sprintf("%s:%d:%s:%q:%q:%d", q.RequestID, c.Revision, hash, r.Identity, r.Title, *r.SizeBytes))
+	id := adapter.OpaqueID(c.binding(), fmt.Sprintf("%s:%d:%s:%q:%q:%d", q.RequestID, c.Revision, hash, r.Identity, r.Title, *r.SizeBytes))
 	return candidate{contract.MovieCandidate{Quality: quality, ID: id, Title: title, Source: c.Name, SizeBytes: *r.SizeBytes, Seeders: *r.Seeders}, hash}, ""
 }
 func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (contract.MovieOptions, map[string]string, uint64) {
@@ -114,6 +114,18 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 	hashes := map[string]string{}
 	skipped := map[string]int{}
 	connections, generation := s.selectConnections(func(savedConnection) bool { return true })
+	// Manual previews have no saved rule. Bind their opaque release IDs to
+	// the set of destinations available when the administrator made the choice.
+	var destinations []string
+	if q.Rule == nil {
+		for _, c := range connections {
+			if s.canSubmit(c) {
+				destinations = append(destinations, c.binding())
+			}
+		}
+		slices.Sort(destinations)
+	}
+	scope := strings.Join(destinations, ",")
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	for _, c := range connections {
@@ -145,6 +157,9 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 				if reason != "" {
 					skipped[reason]++
 					continue
+				}
+				if scope != "" {
+					hit.ID = adapter.OpaqueID(scope, hit.ID)
 				}
 				hashes[hit.ID] = hit.hash
 				out.Items = append(out.Items, hit.MovieCandidate)
@@ -213,7 +228,11 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 	}
 	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
 	defer cancel()
-	return target.SubmitMagnet(ctx, c.driverConnection(), hash)
+	result := target.SubmitMagnet(ctx, c.driverConnection(), hash)
+	if result.Status == "submitted" {
+		result.ClientBinding = c.binding()
+	}
+	return result
 }
 func (s *Service) registerNative(mux *http.ServeMux, token string) {
 	mux.Handle("GET /v1/movie/endpoints", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { respond(w, s.movieEndpoints(), nil) })))
@@ -251,5 +270,7 @@ func (s *Service) transferFile(ctx context.Context, in contract.TransferLookup) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
 	defer cancel()
-	return reader.CompletedFile(ctx, c.driverConnection(), in.Hash)
+	file := reader.CompletedFile(ctx, c.driverConnection(), in.Hash)
+	file.DownloadMapping = c.DownloadMapping
+	return file
 }

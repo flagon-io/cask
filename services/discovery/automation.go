@@ -32,7 +32,7 @@ func sameRule(a, b *acquisition.MovieRule) bool {
 }
 
 func (s *Service) movieSettings(ctx context.Context) contract.MovieAutomationSettings {
-	out := contract.MovieAutomationSettings{CanImport: s.roots.remote != ""}
+	out := contract.MovieAutomationSettings{HardlinkImports: s.roots.shared, CanImport: s.roots.remote != ""}
 	if s.catalog != nil && s.acquisition != nil {
 		out.EndpointsAvailable = s.catalog.callDelegation(ctx, s.catalog.client, s.acquisition.JoinPath("endpoints"), "GET", nil, &out.Endpoints) == nil
 	}

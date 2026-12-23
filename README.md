@@ -70,6 +70,8 @@ Discover defaults to titles with a known premiere on or before today UTC. Choose
 
 ## Unraid
 
+For a new torrent library, use the [single-share Unraid setup](docs/unraid.md) and [shared template](deploy/unraid/cask-shared.xml). Cask can hardlink completed movies and episodes while the client keeps seeding. The setup below retains separate mounts and independent copies.
+
 The [Unraid template](deploy/unraid/cask.xml) uses `ghcr.io/flagon-io/cask:edge` and defaults to host port 8788. CI publishes this amd64 image only after its Go, web, combined and split deployment tests pass. It also publishes an immutable commit-tagged image for reproducible upgrades. Registry publication requires the organization to allow package creation/publishing, and a first-time GHCR package may require a maintainer to [make the package public](https://github.com/flagon-io/cask/pkgs/container/cask) before anonymous pulls work. The same CI job publishes a checksummed [Unraid image archive in GitHub Releases](https://github.com/flagon-io/cask/releases) so installation does not depend on registry permissions.
 
 ### Install using Unraid's Add Container form
@@ -275,7 +277,7 @@ Cask checks the release again before submission. The size limit applies to the i
 
 TMDB is optional for startup. Cask intentionally does not bundle a shared application credential. Follow the supplied steps in Setup or Discover to obtain and verify your own TMDB Read Access Token; it persists across upgrades. Alternatively provide `CASK_TMDB_READ_TOKEN` through Unraid or Compose (for example via a local, gitignored `.env`). When supplied, the deployment credential takes precedence and cannot be edited in the browser. Removing the environment variable restores any saved credential. Docker administrators can inspect environment variables; protect access to the host. Never commit an API credential. An environment-supplied token is not verified until the first metadata request.
 
-### Optional movie imports and transcoding
+### Optional imports and transcoding with isolated mounts
 
 Imports are disabled by default. To try them with Compose, point two dedicated host directories at the same completed files that your download client sees and a separate, writable library. For example, add these values to your local `.env` and run `docker compose up -d --build` again.
 
@@ -285,7 +287,7 @@ CASK_DOWNLOAD_ROOT=/downloads
 CASK_LIBRARY_PATH=/mnt/user/data/cask-library
 ```
 
-All clients used for imports must see the same files under the same absolute Unix path. Cask uses one shared mapping. Existing deployments can keep `CASK_DELUGE_DOWNLOAD_ROOT` as a fallback when `CASK_DOWNLOAD_ROOT` is empty.
+Clients use the deployment path by default. To map a different Unix path into the mounted downloads directory, use **Settings → Sources & clients → Edit → Import paths**. The optional subfolder is relative to the downloads directory. Existing deployments can keep `CASK_DELUGE_DOWNLOAD_ROOT` as a fallback when `CASK_DOWNLOAD_ROOT` is empty.
 
 In Unraid, the corresponding advanced settings are **Completed downloads**, **Client download root** and **Cask library**. The second value is the path *inside the download client*. If the client saves to `/downloads/complete`, the matching file must be under `complete` in the first directory. Give Cask's PUID and PGID read access to downloads and write access to the library. Use a destination that supports hard links within a directory. Keep both mounts separate from configuration and from each other.
 

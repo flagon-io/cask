@@ -503,3 +503,4 @@ button.account-avatar {padding:0}
 .client-grant {border-top:1px solid var(--border);padding-top:14px}
 .client-grant .check-label {margin:0 0 6px}
 .client-grant small {display:block;line-height:1.45;margin-left:26px;color:var(--muted)}
+.source-options .mapping-example {overflow-wrap:anywhere}

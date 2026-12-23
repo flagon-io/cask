@@ -146,6 +146,11 @@
             "description": "Allow this opt-in client to receive new magnet downloads. Queue observation alone does not grant write access.",
             "type": "boolean"
           },
+          "download_subfolder": {
+            "description": "Relative folder under Cask's read-only downloads mount. Requires a client download root.",
+            "maxLength": 1024,
+            "type": "string"
+          },
           "flaresolverr_url": {
             "description": "Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key.",
             "maxLength": 2048,
@@ -174,6 +179,11 @@
             "type": "integer"
           },
           "name": {
+            "type": "string"
+          },
+          "remote_download_root": {
+            "description": "Absolute Unix path reported by this client. Omit to use the deployment default.",
+            "maxLength": 1024,
             "type": "string"
           },
           "revision": {
@@ -225,6 +235,11 @@
             "description": "Explicitly remove a saved credential",
             "type": "boolean"
           },
+          "download_subfolder": {
+            "description": "Relative folder under Cask's read-only downloads mount. Requires a client download root.",
+            "maxLength": 1024,
+            "type": "string"
+          },
           "flaresolverr_url": {
             "description": "Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key.",
             "maxLength": 2048,
@@ -248,6 +263,11 @@
           "name": {
             "maxLength": 100,
             "minLength": 1,
+            "type": "string"
+          },
+          "remote_download_root": {
+            "description": "Absolute Unix path reported by this client. Omit to use the deployment default.",
+            "maxLength": 1024,
             "type": "string"
           },
           "secret": {
@@ -1150,6 +1170,9 @@
           "can_import": {
             "type": "boolean"
           },
+          "hardlink_imports": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -1889,6 +1912,9 @@
             "$ref": "#/components/schemas/MovieEndpoints"
           },
           "endpoints_available": {
+            "type": "boolean"
+          },
+          "hardlink_imports": {
             "type": "boolean"
           },
           "revision": {

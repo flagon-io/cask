@@ -49,3 +49,9 @@ The discovery service owns the optional movie rule, conditional revisions and se
 A single poller checks at most one due job every three seconds. On restart, read-only searches can resume. A revision check discards results from a cancelled search or replaced rule. A match becomes a durable selection for the existing fulfillment worker, which checks library identity and requests a fresh release and client validation before submission. A lost acknowledgement requires review. Completion lookups use the pinned client binding and returned torrent identity. Only explicitly enabled automatic copies enter the import queue.
 
 Deploy acquisition, discovery, the gateway and web from the same release. Back up the configuration before upgrading. Older builds cannot interpret active monitoring jobs. Restore the matching backup if rolling back.
+
+### Storage layouts
+
+The [shared Unraid layout](unraid.md) opts into one data mount with separate torrent and media directories. The importer links the validated open input descriptor into the pinned library directory on Linux. A link failure is visible and never triggers an unplanned copy. Transcodes always create an independent output. The original isolated layout retains copy semantics. The existing `copy_to_library` API flag requests an original-quality import in either layout. The `hardlink_imports` response identifies shared mode.
+
+Acquisition stores optional per-client path mappings with the connection revision. Discovery validates the mapping again before resolving a relative input under its downloads root. Release previews bind the source and available destinations to their instance identities. New submissions retain the precise client binding through completion and restart. Older submitted jobs without a binding keep their existing revision checks.

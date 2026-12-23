@@ -100,6 +100,12 @@ func (s *Service) validate(c savedConnection) error {
 	if err != nil || u == nil || len(c.URL) > 2048 || !slices.Contains(definition.EndpointSchemes, u.Scheme) || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery || strings.ContainsAny(c.URL, "\x00\r\n") {
 		return fail(400, "Use a complete supported endpoint without credentials, query or fragment")
 	}
+	if !c.DownloadMapping.Valid() {
+		return fail(400, "Use an absolute client directory and a relative downloads subfolder without dot segments or trailing slashes")
+	}
+	if c.RemoteDownloadRoot != "" && !slices.Contains(definition.Capabilities, "download_mapping") {
+		return fail(400, "This connection does not support completed downloads")
+	}
 	if c.AllowSubmissions && !slices.Contains(definition.Capabilities, adapter.SubmissionOptIn) {
 		return fail(400, "This adapter does not support a separate submission grant")
 	}
@@ -215,6 +221,7 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 		AcquisitionConnection: contract.AcquisitionConnection{
 			ID: id, Name: strings.TrimSpace(in.Name), Kind: in.Kind, URL: strings.TrimSpace(in.URL),
 			Enabled: in.Enabled, Username: in.Username, HasSecret: secret != "", Revision: old.Revision + 1,
+			DownloadMapping:  in.DownloadMapping,
 			AllowSubmissions: in.AllowSubmissions, FlareSolverrURL: in.FlareSolverrURL, MovieCategory: in.MovieCategory, SeriesCategory: in.SeriesCategory,
 		},
 		Secret: secret,

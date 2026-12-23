@@ -759,6 +759,8 @@ export interface components {
             readonly $schema?: string;
             /** @description Allow this opt-in client to receive new magnet downloads. Queue observation alone does not grant write access. */
             allow_submissions?: boolean;
+            /** @description Relative folder under Cask's read-only downloads mount. Requires a client download root. */
+            download_subfolder?: string;
             /** @description Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key. */
             flaresolverr_url?: string;
             has_secret: boolean;
@@ -773,6 +775,8 @@ export interface components {
              */
             movie_category?: number;
             name: string;
+            /** @description Absolute Unix path reported by this client. Omit to use the deployment default. */
+            remote_download_root?: string;
             /** Format: int64 */
             revision: number;
             /**
@@ -794,6 +798,8 @@ export interface components {
             allow_submissions?: boolean;
             /** @description Explicitly remove a saved credential */
             clear_secret?: boolean;
+            /** @description Relative folder under Cask's read-only downloads mount. Requires a client download root. */
+            download_subfolder?: string;
             /** @description Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key. */
             flaresolverr_url?: string;
             is_enabled: boolean;
@@ -805,6 +811,8 @@ export interface components {
              */
             movie_category?: number;
             name: string;
+            /** @description Absolute Unix path reported by this client. Omit to use the deployment default. */
+            remote_download_root?: string;
             /** @description API key or password; omit on edit to retain existing credentials */
             secret?: string;
             /**
@@ -1114,6 +1122,7 @@ export interface components {
             /** Format: int64 */
             attempts: number;
             can_import?: boolean;
+            hardlink_imports?: boolean;
             id: string;
             is_native?: boolean;
             message: string;
@@ -1390,6 +1399,7 @@ export interface components {
             can_import: boolean;
             endpoints: components["schemas"]["MovieEndpoints"];
             endpoints_available: boolean;
+            hardlink_imports?: boolean;
             /** Format: int64 */
             revision: number;
             rule?: components["schemas"]["MovieRule"];

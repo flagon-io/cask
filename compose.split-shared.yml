@@ -1,0 +1,17 @@
+# Override compose.split.yml. Only the import worker needs the writable share.
+services:
+  catalog:
+    environment:
+      CASK_LIBRARY_DIR: /library
+    volumes: !override
+      - "${CASK_DATA_PATH:-./data}/media:/library:ro"
+      - "${CASK_CONFIG_PATH:-./config}/integrations:/integrations"
+      - internal-token:/internal
+  discovery:
+    environment:
+      CASK_SHARED_DATA_DIR: /data
+      UMASK: "${UMASK:-002}"
+    volumes: !override
+      - "${CASK_CONFIG_PATH:-./config}/discovery:/discovery"
+      - "${CASK_DATA_PATH:-./data}:/data:rw"
+      - internal-token:/internal:ro

@@ -132,6 +132,9 @@ func NewRegistry(drivers ...Adapter) (*Registry, error) {
 				d.Capabilities = append(d.Capabilities, SubmissionOptIn)
 			}
 		}
+		if _, ok := a.(CompletedFileReader); ok {
+			d.Capabilities = append(d.Capabilities, "download_mapping")
+		}
 		if _, ok := a.(Observer); ok {
 			d.Capabilities = append(d.Capabilities, ObserveCapability)
 		}

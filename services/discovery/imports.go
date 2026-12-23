@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flagon-io/cask/pkg/config"
 	"github.com/flagon-io/cask/pkg/medianame"
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
@@ -18,6 +19,18 @@ import (
 
 type importRoots struct {
 	remote, downloads, library string
+	shared                     bool
+}
+
+func (s *Service) ConfigureStorage(storage config.Storage) error {
+	if storage.Shared && (!filepath.IsAbs(storage.Downloads) || filepath.Dir(storage.Downloads) == "/" || filepath.Dir(storage.Downloads) != filepath.Dir(storage.Library)) {
+		return errors.New("use a dedicated absolute shared data directory")
+	}
+	if err := s.ConfigureImports(storage.ClientRoot, storage.Downloads, storage.Library); err != nil {
+		return err
+	}
+	s.roots.shared = storage.Shared
+	return nil
 }
 
 // ConfigureImports is called once before serving. An empty remote path disables imports.
@@ -28,7 +41,7 @@ func (s *Service) ConfigureImports(remote, downloads, library string) error {
 	if !path.IsAbs(remote) || path.Clean(remote) == "/" || downloads == "" || library == "" || filepath.Clean(downloads) == filepath.Clean(library) {
 		return errors.New("configure a dedicated absolute client download directory and separate library")
 	}
-	s.roots = importRoots{path.Clean(remote), downloads, library}
+	s.roots = importRoots{remote: path.Clean(remote), downloads: downloads, library: library}
 	return nil
 }
 
@@ -73,17 +86,23 @@ func (s *Service) queueImport(id string, in contract.ImportAction) (contract.Req
 	return contract.Request{}, failure(404, "Request not found")
 }
 
-// Only the remote prefix maps to the dedicated, read-only downloads mount.
-// Never accept a browser-supplied path, or an absolute path inside the torrent.
+// Only the administrator-configured prefix maps into the read-only downloads
+// mount. Client responses cannot set the mapping or choose a local root.
 func relativeDownload(remote string, file acquisition.TransferFile) (string, bool) {
-	if remote == "" || !path.IsAbs(file.Directory) || path.Clean(file.Path) != file.Path || strings.Contains(file.Path, "\\") || !filepath.IsLocal(file.Path) || file.Path == "." {
+	if remote == "" || !file.DownloadMapping.Valid() {
+		return "", false
+	}
+	if file.RemoteDownloadRoot != "" {
+		remote = file.RemoteDownloadRoot
+	}
+	if !path.IsAbs(file.Directory) || strings.TrimRight(file.Directory, "/") != path.Clean(file.Directory) || strings.ContainsAny(file.Directory, "\\\x00") || path.Clean(file.Path) != file.Path || strings.Contains(file.Path, "\\") || !filepath.IsLocal(file.Path) || file.Path == "." {
 		return "", false
 	}
 	dir := path.Clean(file.Directory)
 	if dir != remote && !strings.HasPrefix(dir, remote+"/") {
 		return "", false
 	}
-	rel := path.Join(strings.TrimPrefix(strings.TrimPrefix(dir, remote), "/"), file.Path)
+	rel := path.Join(file.DownloadSubfolder, strings.TrimPrefix(strings.TrimPrefix(dir, remote), "/"), file.Path)
 	return rel, filepath.IsLocal(rel)
 }
 
@@ -128,7 +147,7 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 	if s.roots.remote == "" || j.Selection == nil || s.catalog == nil || s.acquisition == nil {
 		return fail("Check the download and library configuration.")
 	}
-	lookup := acquisition.TransferLookup{Hash: j.Hash, ClientID: j.Selection.ClientID, ClientRevision: j.Selection.ClientRevision}
+	lookup := acquisition.TransferLookup{ClientBinding: j.ClientBinding, Hash: j.Hash, ClientID: j.Selection.ClientID, ClientRevision: j.Selection.ClientRevision}
 	if j.Rule != nil {
 		lookup.ClientBinding = j.Rule.ClientBinding
 	}
@@ -168,17 +187,24 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 			return fail("The video filename does not identify the selected episode. Review the download manually.")
 		}
 	}
-	m := processing.Movie{Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.ImportMode == "transcode"}
+	m := processing.Movie{Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.ImportMode == "transcode"}
 	message := "Copying video to the library"
 	if m.Transcode {
 		message = "Converting movie to H.264 and AAC"
+	} else if m.Shared {
+		message = "Hardlinking video into the library"
 	}
 	if saved, err := s.saveImport(r.ID, &j, "importing", message); err != nil || !saved {
 		return saved, err
 	}
 	switch err := processing.Import(ctx, s.roots.downloads, s.roots.library, m); err {
 	case nil:
+		if m.Shared && !m.Transcode {
+			return s.saveImport(r.ID, &j, "imported", "Hardlinked to the library. Both names share the same file.")
+		}
 		return s.saveImport(r.ID, &j, "imported", "Video saved in the library. The download was preserved.")
+	case processing.ErrLink:
+		return fail("Could not hardlink. Check the shared mount, hardlink support and permissions. No copy was made.")
 	case processing.ErrExists:
 		return fail("The destination already exists. No file was replaced.")
 	case processing.ErrSource:

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {readFile,copyFile,constants} from "node:fs/promises";
+import {readFile,copyFile,constants,mkdir,stat} from "node:fs/promises";
 import {randomUUID} from "node:crypto";
 import {chromium} from "playwright";
 
@@ -47,6 +47,17 @@ try{
   await page.getByRole("button",{name:"Add download client",exact:true}).click();
   // Exercise both transfer adapters across the two clean-install CI runs.
   const useQbit=!!process.env.CASK_TMDB_READ_TOKEN;
+  const shared=process.env.CASK_SMOKE_SHARED==="true";
+  const operation=shared?"Hardlink":"Copy";
+  async function checkImport(source,relative){
+    const target=process.env.CASK_LIBRARY_DIR+relative;
+    assert.equal(await readFile(target,"utf8"),"fixture");
+    assert.equal(await readFile(source,"utf8"),"fixture");
+    const [a,b]=await Promise.all([stat(source),stat(target)]);
+    assert.equal(a.dev===b.dev&&a.ino===b.ino,shared,"expected configured import method");
+  }
+  const mapped=useQbit&&process.env.CASK_SMOKE_IMPORT==="true";
+  const downloads=mapped?process.env.CASK_DOWNLOAD_DIR+"/clients/qbit":process.env.CASK_DOWNLOAD_DIR;
   const clientKind=useQbit?"qbittorrent":"deluge";
   const clientName=useQbit?"My qBittorrent":"My Deluge";
   await page.getByLabel("Type",{exact:true}).selectOption(clientKind);
@@ -66,9 +77,19 @@ try{
     await clientCard.getByRole("button",{name:"Edit",exact:true}).click();
     assert.equal(await page.getByLabel("API key",{exact:true}).inputValue(),"");
     await page.getByLabel("Allow new downloads").check();
+    if(mapped){
+      await mkdir(downloads,{recursive:true});
+      await copyFile(process.env.CASK_DOWNLOAD_DIR+"/fixture.mkv",downloads+"/fixture.mkv",constants.COPYFILE_EXCL);
+      await page.getByText("Import paths",{exact:true}).click();
+      await page.getByLabel("Client folder",{exact:true}).fill("/torrents/complete");
+      await page.getByLabel("Cask subfolder",{exact:true}).fill("clients/qbit");
+      await page.getByText("clients/qbit/Film.mkv",{exact:true}).waitFor();
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"mapping fits mobile");
+    }
     if(process.env.CASK_BROWSER_SCREENSHOT)await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-client.png",fullPage:true});
     await page.getByRole("button",{name:"Save connection",exact:true}).click();
     await clientCard.getByText("New downloads allowed",{exact:true}).waitFor();
+    if(mapped)await clientCard.getByText("Custom import paths").waitFor();
     console.log("PASS: qBittorrent starts read-only and requires an explicit grant");
   }
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"download client form fits mobile viewport");
@@ -129,9 +150,8 @@ try{
     await request.getByRole("button",{name:"Import movie"}).click();
     await page.getByRole("dialog").getByRole("button",{name:"Queue import"}).click();
     await request.getByText("Imported",{exact:true}).waitFor();
-    const relative="/Movies/Fixture Second Movie (2026) {tmdb-1001}/Fixture Second Movie (2026) {tmdb-1001}.mkv";
-    assert.equal(await readFile(process.env.CASK_LIBRARY_DIR+relative,"utf8"),"fixture");
-    assert.equal(await readFile(process.env.CASK_DOWNLOAD_DIR+"/fixture.mkv","utf8"),"fixture");
+    const relative=(shared?"/movies/":"/Movies/")+"Fixture Second Movie (2026) {tmdb-1001}/Fixture Second Movie (2026) {tmdb-1001}.mkv";
+    await checkImport(downloads+"/fixture.mkv",relative);
   }else assert.equal(await request.getByRole("button",{name:"Import movie"}).count(),0);
   await page.getByRole("button",{name:"Settings",exact:true}).click();
   await page.getByRole("button",{name:/^Automation Fulfillment/}).click();
@@ -167,7 +187,7 @@ try{
   await page.getByRole("button",{name:"Update",exact:true}).click();
   await page.getByRole("button",{name:"Confirm update",exact:true}).click();
   await page.getByText(/Profile saved/).waitFor();
-  if(process.env.CASK_SMOKE_IMPORT==="true")await page.getByLabel("Copy completed movies to the library").check();
+  if(process.env.CASK_SMOKE_IMPORT==="true")await page.getByLabel(operation+" completed movies to the library").check();
   await page.getByRole("button",{name:"Enable automatic downloads"}).click();
   await page.getByRole("button",{name:"Confirm",exact:true}).click();
   await page.getByText("Automatic downloads enabled for new movie approvals.",{exact:true}).waitFor();
@@ -199,7 +219,7 @@ try{
   await profile.selectOption({label:"Living room"});
   assert.equal(await page.getByLabel("Min seeders").inputValue(),"8");
   assert.equal(await page.getByRole("combobox",{name:"Fallback",exact:true}).inputValue(),"1080p");
-  if(process.env.CASK_SMOKE_IMPORT==="true") assert.equal(await monitors.getByLabel("Copy completed videos into the library").isChecked(),false);
+  if(process.env.CASK_SMOKE_IMPORT==="true") assert.equal(await monitors.getByLabel(operation+" completed videos into the library").isChecked(),false);
   if(process.env.CASK_BROWSER_SCREENSHOT)await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-profile.png"});
   await page.getByRole("button",{name:"Delete profile"}).click();
   await page.getByRole("button",{name:"Confirm deletion"}).click();
@@ -218,8 +238,8 @@ try{
   await monitors.getByLabel("Video codec").selectOption("");
   console.log("PASS: movie and TV preview decisions, rejection reasons and stale-result clearing");
   if(process.env.CASK_SMOKE_IMPORT==="true"){
-    await copyFile(process.env.CASK_DOWNLOAD_DIR+"/fixture.mkv",process.env.CASK_DOWNLOAD_DIR+"/fixture.S01E01.mkv",constants.COPYFILE_EXCL);
-    await monitors.getByLabel("Copy completed videos into the library").check();
+    await copyFile(downloads+"/fixture.mkv",downloads+"/fixture.S01E01.mkv",constants.COPYFILE_EXCL);
+    await monitors.getByLabel(operation+" completed videos into the library").check();
   }
   assert.ok(await monitors.evaluate(el=>el.scrollWidth<=el.clientWidth),"episode form fits mobile");
   await monitors.getByRole("button",{name:"Start monitoring"}).click();
@@ -263,9 +283,8 @@ try{
   await future.getByText("Scheduled",{exact:true}).waitFor();
   await page.locator("article").filter({hasText:"Pilot"}).getByText(process.env.CASK_SMOKE_IMPORT==="true"?"Imported":"Submitted",{exact:true}).waitFor({timeout:45000});
   if(process.env.CASK_SMOKE_IMPORT==="true"){
-    const relative="/TV/Fixture Discovery Series (2024) {tmdb-2000}/Season 01/Fixture Discovery Series (2024) {tmdb-2000} - S01E01.mkv";
-    assert.equal(await readFile(process.env.CASK_LIBRARY_DIR+relative,"utf8"),"fixture");
-    assert.equal(await readFile(process.env.CASK_DOWNLOAD_DIR+"/fixture.S01E01.mkv","utf8"),"fixture");
+    const relative=(shared?"/tv/":"/TV/")+"Fixture Discovery Series (2024) {tmdb-2000}/Season 01/Fixture Discovery Series (2024) {tmdb-2000} - S01E01.mkv";
+    await checkImport(downloads+"/fixture.S01E01.mkv",relative);
   }
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"wanted fits mobile");
   const filter=page.getByRole("searchbox",{name:"Filter monitored titles"});

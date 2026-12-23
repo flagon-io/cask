@@ -138,7 +138,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
           </div>
           {(!source || !client) && <p className="notice">A saved connection changed. Select it again to resume new approvals.</p>}
           <QualityFields value={rule} change={change}/>
-          {(settings.can_import || rule.copy_to_library) && <label className="automation-check"><input type="checkbox" checked={rule.copy_to_library} onChange={e=>change({copy_to_library:e.target.checked})}/>Copy completed movies to the library</label>}
+          {(settings.can_import || rule.copy_to_library) && <label className="automation-check"><input type="checkbox" checked={rule.copy_to_library} onChange={e=>change({copy_to_library:e.target.checked})}/>{settings.hardlink_imports?"Hardlink":"Copy"} completed movies to the library</label>}
           <p className="rule-note">If nothing matches, Cask checks again about every 30 minutes for up to a week. Enable DHT in your client for trackerless magnets.</p>
         </fieldset>
         <TestMovie rule={valid ? rule : undefined}/>

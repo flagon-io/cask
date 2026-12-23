@@ -20,7 +20,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	library.WithLibrary(config.Env("CASK_LIBRARY_DIR", "/library"))
+	library.WithLibrary(config.MediaStorage().Library)
 	if err := server.Run(ctx, "catalog", config.Env("CASK_CATALOG_ADDR", "127.0.0.1:8081"), library.Handler(token)); err != nil {
 		log.Fatal(err)
 	}

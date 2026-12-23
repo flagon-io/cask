@@ -236,6 +236,10 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
   for(const [kind,path,secret] of [["torznab","/torznab/api","fixture-indexer-key"],["newznab","/newznab/api","fixture-indexer-key"],["qbittorrent","/qbittorrent","qbt_1234567890123456789012345678"],["transmission","/transmission/rpc",""],["sabnzbd","/sabnzbd","fixture-sab-key"],["deluge","/deluge","deluge"]]){
     const id=uuidV7(),pathAPI="/api/v1/acquisition/connections/"+id;
     const body={kind,name:"Fixture "+kind,url:acquisitionBase+path,is_enabled:true,secret};
+    if(kind==="deluge"||kind==="torznab"){
+      const invalid={...body,remote_download_root:"/completed",download_subfolder:kind==="deluge"?"../escape":"folder"};
+      await request(pathAPI,{method:"PUT",body:invalid,token,extraHeaders:{"If-None-Match":"*"},expected:400});
+    }
     const saved=await request(pathAPI,{method:"PUT",body,token,extraHeaders:{"If-None-Match":"*"}});
     assert.equal(saved.revision,1);assert.equal(saved.has_secret,!!secret);if(secret&&kind!=="deluge")assert.ok(!JSON.stringify(saved).includes(secret));
     assert.equal("secret" in saved,false);
