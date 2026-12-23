@@ -1,4 +1,5 @@
 "use client";
+import {PlaybackAccess} from "./playback";
 import {PlexButton} from "./plex-button";
 
 import { useEffect, useState } from "react";
@@ -36,6 +37,7 @@ function Library({ subject, email, firstRun }: { subject: string; email: string;
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [playback,allowPlayback]=useState(false);
   const [admin, setAdmin] = useState(false);
   const [view, setView] = useState<View>("discover");
   const [onboarding,setOnboarding]=useState(firstRun);
@@ -44,7 +46,7 @@ function Library({ subject, email, firstRun }: { subject: string; email: string;
   useEffect(() => {
     let active = true;
     authenticatedApiClient().then(client => client.GET("/api/v1/me", {cache:"no-store"}))
-      .then(({data}) => { if (active) setAdmin(data?.admin === true); })
+      .then(({data}) => { if (active) {setAdmin(data?.admin === true);allowPlayback(data?.playback_access===true);} })
       .catch(() => { if (active) setAdmin(false); }).finally(()=>{if(active)setIdentityLoaded(true);});
     return () => { active = false; };
   }, []);
@@ -108,7 +110,7 @@ function Library({ subject, email, firstRun }: { subject: string; email: string;
   if(onboarding&&!identityLoaded)return <main className="login"><div className="login-layout"><Brand/><p role="status" className="muted">Preparing your account…</p></div></main>;
   if(onboarding&&admin)return <div className="onboarding-shell"><div className="onboarding-brand"><Brand/></div><Setup onFinish={()=>{setOnboarding(false);navigate("discover");}} onChanged={reload}/></div>;
   return (
-    <div className="workspace">
+    <PlaybackAccess.Provider value={playback}><div className="workspace">
       <Sidebar view={view} admin={admin} email={email} onNavigate={navigate} onSignOut={()=>void authClient.signOut()}/>
       {view === "settings" && admin ? <SettingsHome onNavigate={navigate}/> : view === "setup" && admin ? <Setup onFinish={()=>navigate("settings")} onChanged={reload}/> : view==="wanted"&&admin?<Wanted onSources={()=>navigate("acquisition")} onDiscover={()=>navigate("discover")}/>:view === "discover" ? <Discovery onWanted={()=>navigate("wanted")} onSources={()=>navigate("acquisition")} admin={admin} onRequests={()=>navigate("requests")} /> : view === "requests" ? <Requests onWanted={()=>navigate("wanted")} onSources={()=>navigate("acquisition")} admin={admin} subject={subject} onManagePermissions={id=>{setPermissionSubject(id);setView("permissions");window.history.pushState(null,"","#permissions");}} /> : view === "permissions" && admin ? <Permissions initialSubject={permissionSubject}/> : view === "automation" && admin ? <Automation onSources={()=>navigate("acquisition")} onConnections={()=>navigate("connections")} onRequests={()=>navigate("requests")}/> : view === "activity" && admin ? <Acquisition mode="activity" onSettings={()=>navigate("acquisition")}/> : view === "acquisition" && admin ? <Acquisition mode="settings"/> : view === "notifications" && admin ? <Notifications/> : view === "connections" && admin ? <Connections onChanged={reload} /> : <main className="library">
         <div className="heading-row">
@@ -164,7 +166,7 @@ function Library({ subject, email, firstRun }: { subject: string; email: string;
         ) : null}
       {selectedItem&&<LibraryDetails key={selectedItem.id} item={selectedItem} source={sources.find(s=>s.id===selectedItem.sourceId)} onClose={()=>setSelectedItem(undefined)}/>}
       </main>}
-    </div>
+    </div></PlaybackAccess.Provider>
   );
 }
 

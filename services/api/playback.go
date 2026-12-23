@@ -1,0 +1,196 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/flagon-io/cask/pkg/auth"
+	"github.com/flagon-io/cask/pkg/requestid"
+	"github.com/flagon-io/cask/services/catalog/contract"
+)
+
+type playbackTitleInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Key           string `path:"key" pattern:"^([a-f0-9]{64}|(movie|series)-[1-9][0-9]{0,9})$" doc:"Local item ID without cask:library: or movie-/series- followed by a TMDB ID."`
+}
+type PlaybackFileInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	ID            string `path:"id" pattern:"^[0-9a-f]{64}$"`
+}
+type playbackProgressInput struct {
+	PlaybackFileInput
+	Body contract.PlaybackWrite
+}
+type playbackStreamInput struct {
+	PlaybackFileInput
+	Cookie  string `header:"Cookie" required:"false" hidden:"true"`
+	Site    string `header:"Sec-Fetch-Site" required:"false" hidden:"true"`
+	Range   string `header:"Range" maxLength:"128" doc:"Single byte range for seeking."`
+	IfRange string `header:"If-Range" maxLength:"256"`
+}
+
+func (cfg Config) canPlay(p auth.Principal) bool {
+	return cfg.isAdmin(p) || cfg.canView(p) && canViewCatalog(p.Subject, cfg.PlaybackViewers)
+}
+
+// Native video elements cannot attach Authorization to range requests.
+// Exchange only the session cookie with the trusted Better Auth service,
+// verify the same signed claims as the JSON API, and never put tokens in URLs.
+func browserAuthorization(ctx context.Context, client *http.Client, webURL, rawCookie string) string {
+	if rawCookie == "" || webURL == "" {
+		return ""
+	}
+	web, err := validURL(webURL, "web URL")
+	if err != nil {
+		return ""
+	}
+	req, err := http.NewRequestWithContext(ctx, "GET", web.JoinPath("api", "auth", "token").String(), nil)
+	if err != nil {
+		return ""
+	}
+	cookies, err := http.ParseCookie(rawCookie)
+	if err != nil {
+		return ""
+	}
+	for _, c := range cookies {
+		if c.Name == "better-auth.session_token" || c.Name == "__Secure-better-auth.session_token" {
+			req.AddCookie(c)
+		}
+	}
+	if req.Header.Get("Cookie") == "" {
+		return ""
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer res.Body.Close()
+	var out struct {
+		Token string `json:"token"`
+	}
+	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 16<<10)).Decode(&out) != nil || out.Token == "" {
+		return ""
+	}
+	return "Bearer " + out.Token
+}
+
+func registerPlayback(api huma.API, cfg Config, base *url.URL, verifier *auth.Verifier, client *http.Client) {
+	target := base.JoinPath("v1", "playback")
+	authorize := func(ctx context.Context, bearer string) (http.Header, error) {
+		p, err := verifier.Verify(ctx, bearer)
+		if err != nil {
+			return nil, huma.Error401Unauthorized("Sign in to play local media")
+		}
+		if !cfg.canPlay(p) {
+			return nil, huma.Error403Forbidden("Local playback access required")
+		}
+		if cfg.InternalToken == "" {
+			return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
+		}
+		h := http.Header{}
+		h.Set("X-Cask-Subject", p.Subject)
+		return h, nil
+	}
+	op := func(id, method, path, summary string) huma.Operation {
+		return huma.Operation{OperationID: id, Method: method, Path: "/api/v1/playback/" + path, Summary: summary, Tags: []string{"Playback"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 422, 503}, MaxBodyBytes: 2048}
+	}
+	huma.Register(api, op("playback-list", "GET", "titles/{key}", "List local videos in episode order with your saved positions"), func(ctx context.Context, i *playbackTitleInput) (*connectionOutput[contract.PlaybackList], error) {
+		h, err := authorize(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[contract.PlaybackList](ctx, client, cfg, target.JoinPath("titles", i.Key), "GET", nil, h, "Catalog")
+	})
+	huma.Register(api, op("playback-format", "GET", "files/{id}/format", "Inspect local media codecs for browser playback"), func(ctx context.Context, i *PlaybackFileInput) (*connectionOutput[contract.PlaybackFormat], error) {
+		h, err := authorize(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[contract.PlaybackFormat](ctx, client, cfg, target.JoinPath("files", i.ID, "format"), "GET", nil, h, "Catalog")
+	})
+	huma.Register(api, op("save-playback-progress", "PUT", "files/{id}/progress", "Save your position or mark a local video finished"), func(ctx context.Context, i *playbackProgressInput) (*connectionOutput[contract.PlaybackProgress], error) {
+		h, err := authorize(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[contract.PlaybackProgress](ctx, client, cfg, target.JoinPath("files", i.ID, "progress"), "PUT", i.Body, h, "Catalog")
+	})
+	// Bound the response header wait but allow an entire feature to stream.
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = 25 * time.Second
+	transport.DisableCompression = true
+	stream := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	session := &http.Client{Timeout: 5 * time.Second, CheckRedirect: stream.CheckRedirect}
+	for _, method := range []string{"GET", "HEAD"} {
+		o := op("playback-stream-"+strings.ToLower(method), method, "files/{id}/stream", "Read local video using an access token or same-origin Better Auth session")
+		o.Security = append(o.Security, map[string][]string{"browserSession": {}})
+		o.Responses = map[string]*huma.Response{
+			"200": {Description: "Video", Content: map[string]*huma.MediaType{"video/*": {Schema: &huma.Schema{Type: "string", Format: "binary"}}}},
+			"206": {Description: "Requested range of video bytes", Content: map[string]*huma.MediaType{"video/*": {Schema: &huma.Schema{Type: "string", Format: "binary"}}}},
+			"415": {Description: "No video stream"}, "416": {Description: "Unsatisfiable or multiple ranges"},
+		}
+		huma.Register(api, o, func(ctx context.Context, i *playbackStreamInput) (*huma.StreamResponse, error) {
+			bearer := i.Authorization
+			if bearer == "" {
+				if i.Site != "" && i.Site != "same-origin" && i.Site != "none" {
+					return nil, huma.Error403Forbidden("Open this video in Cask")
+				}
+				bearer = browserAuthorization(ctx, session, cfg.WebURL, i.Cookie)
+			}
+			h, err := authorize(ctx, bearer)
+			if err != nil {
+				return nil, err
+			}
+			req, err := http.NewRequestWithContext(ctx, method, target.JoinPath("files", i.ID, "stream").String(), nil)
+			if err != nil {
+				return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
+			}
+			req.Header = h
+			req.Header.Set("Authorization", "Bearer "+cfg.InternalToken)
+			if i.Range != "" {
+				req.Header.Set("Range", i.Range)
+			}
+			if i.IfRange != "" {
+				req.Header.Set("If-Range", i.IfRange)
+			}
+			requestid.Propagate(req)
+			res, err := stream.Do(req)
+			if err != nil {
+				return nil, huma.Error503ServiceUnavailable("Cannot open local video")
+			}
+			return &huma.StreamResponse{Body: func(c huma.Context) {
+				defer res.Body.Close()
+				c.SetHeader("Cache-Control", "private, no-store")
+				c.SetHeader("Cross-Origin-Resource-Policy", "same-origin")
+				c.SetHeader("X-Content-Type-Options", "nosniff")
+				if v := res.Header.Get("Content-Range"); v != "" {
+					c.SetHeader("Content-Range", v)
+				}
+				if res.StatusCode != 200 && res.StatusCode != 206 {
+					switch res.StatusCode {
+					case 404, 415, 416:
+						c.SetStatus(res.StatusCode)
+					default:
+						c.SetStatus(503)
+					}
+					return
+				}
+				for _, k := range []string{"Content-Length", "Content-Type", "ETag", "Accept-Ranges", "Last-Modified"} {
+					if v := res.Header.Get(k); v != "" {
+						c.SetHeader(k, v)
+					}
+				}
+				c.SetStatus(res.StatusCode)
+				if method != "HEAD" {
+					_, _ = io.Copy(c.BodyWriter(), res.Body)
+				}
+			}}, nil
+		})
+	}
+}

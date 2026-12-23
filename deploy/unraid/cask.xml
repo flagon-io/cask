@@ -23,6 +23,7 @@
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Numeric UID" Type="Variable" Display="always" Required="true" Mask="false">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Numeric GID" Type="Variable" Display="always" Required="true" Mask="false">100</Config>
   <Config Name="UMASK" Target="UMASK" Default="002" Mode="" Description="File creation mask" Type="Variable" Display="advanced" Required="false" Mask="false">002</Config>
+  <Config Name="Playback viewers" Target="CASK_PLAYBACK_VIEWERS" Default="" Mode="" Description="Account IDs allowed to play all local media. Requires catalog access. Leave blank for administrators only." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="Catalog viewers" Target="CASK_CATALOG_VIEWERS" Default="" Mode="" Description="Comma-separated authorized account IDs; * allows all signed-in accounts" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="Administrator subjects" Target="CASK_ADMIN_SUBJECTS" Default="" Mode="" Description="Explicit existing account IDs for administrator recovery or delegation; no wildcard" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
 </Container>

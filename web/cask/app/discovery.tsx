@@ -1,5 +1,6 @@
 "use client";
 
+import { DirectPlay } from "./playback";
 import { Players } from "./library-details";
 import { useEffect, useRef, useState } from "react";
 import { authenticatedApiClient } from "@/lib/api-client";
@@ -133,6 +134,7 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
         <h2 id="detail-title">{selected.title}</h2>
         <p className="muted">{[detail?.release_date??selected.release_date??selected.year,detail?.runtimeMinutes?`${detail.runtimeMinutes} min`:undefined,detail?.seasonCount?`${detail.seasonCount} seasons`:undefined,detail?.rating?`TMDB ${detail.rating.toFixed(1)}/10`:undefined].filter(Boolean).join(" · ")}</p>
         <Availability media={detail??selected}/>
+        <DirectPlay title={selected.title} lookup={`${selected.kind}-${selected.tmdbId}`}/>
         <Players links={detail?.players}/>
         {detail?.collection_id&&<button className="open-collection" disabled={pending!==undefined} onClick={()=>{setCollection(detail);setSelected(undefined)}}><Layers size={18}/><span>{detail.collection_name||"Movie collection"}</span><ChevronRight size={17}/></button>}
         {detail?.genres?.length?<p className="muted">{detail.genres.join(" · ")}</p>:null}

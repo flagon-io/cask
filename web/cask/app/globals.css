@@ -644,3 +644,34 @@ body:has(dialog[open]) {overflow:hidden}
   .library-detail:not(:has(.detail-art)) .detail-info>:nth-child(n+4) {grid-column:1/-1;margin-top:9px}
   .library-detail:not(:has(.detail-art)) .detail-info .pill {justify-self:start}
 }
+
+.local-play {display:grid;gap:9px;width:100%;min-width:0}
+.local-play select {width:100%;min-width:0;max-width:100%;min-height:40px;text-overflow:ellipsis}
+.watch-buttons {display:flex;gap:8px;flex-wrap:wrap}
+.watch-buttons button {min-height:40px}
+.watch-skeleton {height:40px;width:150px;max-width:100%;background:#ffffff0d;border-radius:8px}
+.cask-cinema {margin:auto;padding:0;border:1px solid var(--border);border-radius:16px;background:#101114;color:var(--text);width:min(1080px,96vw);max-width:none;max-height:98dvh;overflow:hidden}
+.cask-cinema[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.cask-cinema::backdrop {background:#040506f7}
+.cask-cinema :is(header,footer) {display:flex;align-items:center;gap:12px;padding:12px 18px;min-width:0}
+.cask-cinema header div,.cask-cinema footer span {min-width:0;flex:1}
+.cask-cinema h2 {font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:none}
+.cask-cinema footer span {color:var(--muted);font-size:13px}
+.cask-cinema button {min-height:42px;min-width:42px}
+.cask-cinema .screen {background:#000;display:grid;place-items:center;min-height:0;overflow:hidden;aspect-ratio:16/9;width:100%;max-height:calc(96dvh - 148px)}
+.cask-cinema .screen>div {padding:14px;display:grid;gap:12px;text-align:center}
+.cask-cinema video {display:block;object-fit:contain;width:100%;height:100%;min-height:0;min-width:0}
+@media(max-width:760px),(max-height:540px) {
+  .cask-cinema {width:100vw;height:100dvh;max-height:100dvh;border:0;border-radius:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  .cask-cinema .screen {aspect-ratio:auto;height:100%;max-height:none}
+  .cask-cinema :is(header,footer) {gap:7px;padding:6px 10px}
+  .cask-cinema button,.watch-buttons button {min-height:44px}
+  .local-play select {font-size:16px;min-height:44px}
+  .cask-cinema footer {flex-wrap:wrap}
+  .cask-cinema footer span:not(:empty){min-width:98px}
+}
+@media(orientation:landscape) and (max-height:540px) {
+  .cask-cinema header div {display:flex;align-items:center;gap:10px}
+  .cask-cinema :is(header,footer){padding-block:1px}
+  .cask-cinema footer:has(span:empty):not(:has(button)){display:none}
+}

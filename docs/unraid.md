@@ -1,6 +1,8 @@
 # Unraid storage for Cask
 
 For new installations that seed torrents, use the [shared storage template](../deploy/unraid/cask-shared.xml). It follows the [TRaSH Unraid guide](https://trash-guides.info/File-and-Folder-Structure/How-to-set-up/Unraid/) and [hardlink guidance](https://trash-guides.info/File-and-Folder-Structure/Hardlinks-and-Instant-Moves/). Use a single share for downloads and media. Keep application state on a separate appdata mount.
+See [persistence, backup and recovery](storage.md) before replacing a container or moving appdata.
+
 
 ## Prepare the share
 

@@ -106,6 +106,12 @@ jobs:
       - run: docker compose -f compose.yml -f compose.shared.yml config --quiet
       - run: docker compose -f compose.split.yml -f compose.split-shared.yml config --quiet
       - run: docker build -t cask:local .
+      - name: Generate short local playback fixtures
+        run: |
+          mkdir -p "$RUNNER_TEMP/playback"
+          docker run --rm --user "$(id -u):$(id -g)" --entrypoint /bin/sh -v "$RUNNER_TEMP/playback:/media" -v "$PWD/tests/playback-fixture.sh:/fixture.sh:ro" cask:local /fixture.sh /media
+          echo "CASK_LIBRARY_PATH=$RUNNER_TEMP/playback" >> "$GITHUB_ENV"
+          echo "CASK_SMOKE_PLAYBACK=true" >> "$GITHUB_ENV"
       - run: docker compose up -d --no-build --wait --wait-timeout 120
       - run: node tests/smoke.mjs
       - name: Verify persistence across restart

@@ -29,11 +29,14 @@ func (s *Service) WithLibrary(path string) *Service {
 }
 
 func localScan(ctx context.Context, dir string) (contract.Source, []contract.Item) {
+	return indexLibrary(ctx, dir, nil)
+}
+func indexLibrary(ctx context.Context, dir string, files map[string]*localVideo) (contract.Source, []contract.Item) {
 	source := contract.Source{ID: localID, Name: "Cask library", Kind: "local", Status: "connected"}
 	root, err := os.OpenRoot(dir)
 	if err == nil {
 		defer root.Close()
-		items, e := readLibrary(ctx, root)
+		items, e := readLibrary(ctx, root, files)
 		if e == nil {
 			source.Records = len(items)
 			return source, items
@@ -44,7 +47,7 @@ func localScan(ctx context.Context, dir string) (contract.Source, []contract.Ite
 	return source, nil
 }
 
-func readLibrary(ctx context.Context, root *os.Root) ([]contract.Item, error) {
+func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVideo) ([]contract.Item, error) {
 	items := []contract.Item{}
 	indices := map[string]int{}
 	// Read in bounded batches rather than allocating a directory's entire contents.
@@ -159,6 +162,14 @@ func readLibrary(ctx context.Context, root *os.Root) ([]contract.Item, error) {
 						record.IndexedEpisodes = map[[2]int]bool{}
 					}
 					record.IndexedEpisodes[[2]int{season, episode}] = true
+				}
+				if files != nil {
+					if kind == "movie" {
+						season, episode = 0, 0
+					}
+					if kind == "movie" || (season > 0 && episode > 0) {
+						indexVideo(files, *record, path, info, season, episode)
+					}
 				}
 			}
 		}
