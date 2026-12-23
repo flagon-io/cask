@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { order } from "./quality-fields";
 import { CalendarClock, ListChecks, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
@@ -13,7 +14,8 @@ type Frequency = Schema["CheckSchedule"]["frequency"];
 type Monitor = Schema["Monitor"];
 type BatchAction = Schema["MonitorBatch"]["action"];
 
-function Review({
+export function Review({
+  disabled = false,
   title,
   children,
   commit,
@@ -22,6 +24,7 @@ function Review({
   close,
   apply,
 }: {
+  disabled?: boolean;
   title: string;
   children: ReactNode;
   commit: string;
@@ -67,7 +70,7 @@ function Review({
           <Button variant="secondary" disabled={busy} onClick={close}>
             Cancel
           </Button>
-          <Button disabled={busy} onClick={apply}>
+          <Button disabled={busy || disabled} onClick={apply}>
             {busy ? "Saving…" : commit}
           </Button>
         </div>
@@ -244,6 +247,7 @@ function ScheduleForm({
 }
 
 const operations: Record<BatchAction, [string, string]> = {
+  profile: ["Apply profile", "Only the quality settings change."],
   pause: [
     "Pause monitoring",
     "Stops future searches for the selected monitors. Files and current downloads stay in place.",
@@ -281,6 +285,189 @@ function describe(m: Monitor) {
   );
 }
 
+type Follow = Schema["SeasonFollow"];
+function ProfileReview({
+  rows,
+  follow,
+  close,
+  saved,
+}: {
+  rows?: Monitor[];
+  follow?: Follow;
+  close: () => void;
+  saved: (count: number) => void;
+}) {
+  const [profiles, setProfiles] = useState<Schema["QualityProfiles"]>();
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const current = profiles?.items.find((p) => p.name === name);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      try {
+        const c = await authenticatedApiClient();
+        const { data } = await c.GET("/api/v1/quality-profiles", {
+          signal,
+          cache: "no-store",
+        });
+        if (!data) throw Error();
+        if (!signal.aborted) setProfiles(data);
+      } catch {
+        if (!signal.aborted)
+          setError("Could not load profiles. Close and retry.");
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, []);
+  async function apply() {
+    if (!current || !profiles) return;
+    setBusy(true);
+    setError("");
+    try {
+      const c = await authenticatedApiClient();
+      const { data, error } = await c.POST("/api/v1/monitors/batch", {
+        body: {
+          action: "profile",
+          profile: {
+            name: current.name,
+            revision: profiles.revision,
+            future: !!follow,
+          },
+          targets: follow
+            ? [{ id: follow.id, revision: follow.revision }]
+            : (rows ?? []).map((m) => ({
+                id: m.id,
+                revision: m.fulfillment.revision,
+              })),
+        },
+      });
+      if (data) saved(data.count);
+      else setError(error?.detail ?? "Could not apply this profile.");
+    } catch {
+      setError(
+        "Connection interrupted. Refresh to verify the current settings.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Review
+      title={
+        follow
+          ? "Future episode profile"
+          : "Apply profile (" + rows?.length + ")"
+      }
+      commit="Apply profile"
+      disabled={!current}
+      busy={busy}
+      error={error}
+      apply={apply}
+      close={close}
+    >
+      <p>
+        {follow
+          ? "Only new episode monitors inherit this profile. Existing episodes keep their settings."
+          : "Paused and blocked titles stay that way. Active monitors recheck the library before searching."}{" "}
+        Sources, clients and import permissions stay the same.
+      </p>
+      {!profiles ? (
+        !error && <span role="status">Loading profiles…</span>
+      ) : !profiles.items.length ? (
+        <strong>Save a quality profile in Automation first.</strong>
+      ) : (
+        <SelectField
+          aria-label="Saved quality profile"
+          value={name}
+          onValueChange={setName}
+          disabled={busy}
+        >
+          <SelectItem value="">Choose a profile</SelectItem>
+          {profiles.items.map((p) => (
+            <SelectItem key={p.name} value={p.name}>
+              {p.name}
+            </SelectItem>
+          ))}
+        </SelectField>
+      )}
+      {current && (
+        <div className="maintenance-history">
+          <strong>{order(current)}</strong>
+          <span>
+            {current.codec?.toUpperCase() ?? "Any codec"} · {current.min_mib}{" "}
+            MiB to {current.max_gib} GiB · {current.min_seeders}+ seeders
+          </span>
+          <span>
+            {current.formats?.length ?? 0} custom formats · Minimum score{" "}
+            {current.score_minimum ?? 0}
+          </span>
+          {current.require_tmdb && <span>Exact TMDB ID required</span>}
+        </div>
+      )}
+      <ul className="profile-targets">
+        {follow ? (
+          <li>
+            {follow.title} ·{" "}
+            {follow.follow_series ? "Entire series" : "Season " + follow.season}{" "}
+            · {follow.quality}
+          </li>
+        ) : (
+          rows?.map((m) => (
+            <li key={m.id}>
+              {describe(m)} · {m.quality}
+            </li>
+          ))
+        )}
+      </ul>
+    </Review>
+  );
+}
+
+export function FollowProfile({
+  follow,
+  busy,
+  refresh,
+}: {
+  follow: Follow;
+  busy: boolean;
+  refresh: () => void;
+}) {
+  const [snapshot, setSnapshot] = useState<Follow>();
+  const [message, setMessage] = useState("");
+  return (
+    <div>
+      <Button
+        variant="secondary"
+        disabled={busy}
+        onClick={() => {
+          setMessage("");
+          setSnapshot(follow);
+        }}
+      >
+        Future episodes
+      </Button>
+      {message && <small role="status">{message}</small>}
+      {snapshot && (
+        <ProfileReview
+          follow={snapshot}
+          close={() => {
+            setSnapshot(undefined);
+            refresh();
+          }}
+          saved={(n) => {
+            setSnapshot(undefined);
+            setMessage(n ? "Profile applied" : "Already up to date");
+            refresh();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
 // Keep selected revisions stable across cursor navigation and background polls.
 // A review must never silently adopt a new version of a selected monitor.
 export function useMonitorBatch(
@@ -303,7 +490,14 @@ export function useMonitorBatch(
     setSuccess("");
   }
   const ids = new Set(selected.map((m) => m.id));
-  const page = items.filter((m) => action && eligible(m).includes(action));
+  const allowed = (m: Monitor) =>
+    action === "profile"
+      ? !!m.rule &&
+        !m.season_pack &&
+        !m.upgrade &&
+        ["monitoring", "cancelled", "blocked"].includes(m.fulfillment.status)
+      : !!action && eligible(m).includes(action);
+  const page = items.filter(allowed);
   const all = page.length > 0 && page.every((m) => ids.has(m.id));
   const additions = page.filter((m) => !ids.has(m.id));
   async function apply() {
@@ -394,7 +588,7 @@ export function useMonitorBatch(
           {selected.length} selected · {page.length} eligible here
         </span>
         {selected.length > 0 && (
-          <Button variant="ghost" onClick={() => reset(action)}>
+          <Button variant="secondary" onClick={() => reset(action)}>
             Clear selection
           </Button>
         )}
@@ -412,25 +606,44 @@ export function useMonitorBatch(
         >
           <X size={17} />
         </Button>
-        {review && (
-          <Review
-            title={operations[action][0] + " (" + selected.length + ")"}
-            error={error}
-            busy={saving}
-            apply={apply}
+        {review && action === "profile" ? (
+          <ProfileReview
+            rows={selected}
             close={() => {
-              if (error) reset(action);
-              else setReview(false);
+              setReview(false);
+              refresh();
             }}
-            commit={operations[action][0]}
-          >
-            <p>{operations[action][1]}</p>
-            <ul>
-              {selected.map((m) => (
-                <li key={m.id}>{describe(m)}</li>
-              ))}
-            </ul>
-          </Review>
+            saved={(n) => {
+              reset();
+              setSuccess(
+                n
+                  ? n + " updated · " + (selected.length - n) + " unchanged"
+                  : "All selected monitors already use these settings.",
+              );
+              refresh();
+            }}
+          />
+        ) : (
+          review && (
+            <Review
+              title={operations[action][0] + " (" + selected.length + ")"}
+              error={error}
+              busy={saving}
+              apply={apply}
+              close={() => {
+                if (error) reset(action);
+                else setReview(false);
+              }}
+              commit={operations[action][0]}
+            >
+              <p>{operations[action][1]}</p>
+              <ul>
+                {selected.map((m) => (
+                  <li key={m.id}>{describe(m)}</li>
+                ))}
+              </ul>
+            </Review>
+          )
         )}
       </section>
     ) : success ? (
@@ -457,8 +670,7 @@ export function useMonitorBatch(
             disabled={
               busy ||
               !action ||
-              (!checked &&
-                (!eligible(m).includes(action) || selected.length >= 100))
+              (!checked && (!allowed(m) || selected.length >= 100))
             }
             onChange={() =>
               setSelected(

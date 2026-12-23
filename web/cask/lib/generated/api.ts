@@ -1801,8 +1801,10 @@ export interface components {
              */
             readonly $schema?: string;
             /** @enum {string} */
-            action: "pause" | "resume" | "search" | "poll" | "restore";
-            /** @description Distinct monitor IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change. */
+            action: "pause" | "resume" | "search" | "poll" | "restore" | "profile";
+            /** @description Required only for the profile action. Copies quality settings without changing connections or import permissions. */
+            profile?: components["schemas"]["ProfileChoice"];
+            /** @description Distinct monitor or subscription IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change. */
             targets: components["schemas"]["MonitorTarget"][];
         };
         MonitorInput: {
@@ -2213,6 +2215,16 @@ export interface components {
             name: string;
             source_id: string;
             url: string;
+        };
+        ProfileChoice: {
+            /** @description Target subscriptions only. Changes future episodes without editing existing monitors. */
+            future?: boolean;
+            name: string;
+            /**
+             * Format: int64
+             * @description Revision of the saved profile list at review time
+             */
+            revision: number;
         };
         ProfileList: {
             /**

@@ -170,38 +170,46 @@ func (s *Service) editMonitor(ctx context.Context, id string, in contract.Monito
 	if j.Display.Revision != in.Revision {
 		return none, failure(412, "Monitor changed. Reopen it to review the latest settings.")
 	}
+	changed, err := updateSearchRule(&j, s.state.Monitors[i].Media, in.Rule, time.Now().UTC())
+	if err != nil || !changed {
+		return none, err
+	}
+	next := s.state
+	putJob(&next, id, j)
+	return contract.MonitorResult{Count: 1}, s.commit(next)
+}
+
+func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.MovieRule, now time.Time) (bool, error) {
 	if !slices.Contains([]string{"monitoring", "cancelled", "blocked"}, j.Display.Status) {
-		return none, failure(409, "Pause queued searches before editing. Transfers cannot be changed.")
+		return false, failure(409, "Pause queued searches before editing. Transfers cannot be changed.")
 	}
 	if j.Upgrade {
-		return none, failure(409, "Upgrade rules stay fixed for the lifetime of this monitor")
+		return false, failure(409, "Upgrade rules stay fixed for the lifetime of this monitor")
 	}
 	if j.PackGroup != "" {
-		return none, failure(409, "Remove and recreate the pack monitors to change their rule")
+		return false, failure(409, "Remove and recreate the pack monitors to change their rule")
 	}
-	if sameRule(j.Rule, &in.Rule) {
-		return none, nil
+	if sameRule(j.Rule, &rule) {
+		return false, nil
 	}
-	if !in.Rule.CopyToLibrary {
+	if !rule.CopyToLibrary {
 		j.AutoReplace = false
 	}
 	j.ReleaseKey = ""
-	j.Rule = &in.Rule
+	j.Rule = &rule
 	j.Selection = nil
 	j.Searches = 0
 	j.SearchFailures = 0
 	j.NextAttempt = time.Time{}
 	switch j.Display.Status {
 	case "monitoring":
-		schedule(&j, s.state.Monitors[i].Media, time.Now())
+		schedule(j, media, now)
 	case "cancelled":
-		updateJob(&j, "cancelled", "Settings saved. Monitoring is paused.")
+		updateJob(j, "cancelled", "Settings saved. Monitoring is paused.")
 	case "blocked":
-		updateJob(&j, "blocked", "Settings saved. Retry when ready.")
+		updateJob(j, "blocked", "Settings saved. Retry when ready.")
 	}
-	next := s.state
-	putJob(&next, id, j)
-	return contract.MonitorResult{Count: 1}, s.commit(next)
+	return true, nil
 }
 
 func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
@@ -528,7 +536,7 @@ func applyMonitor(m monitorRecord, j *fulfillmentJob, action string, now time.Ti
 // reviewed revisions in one private map before committing any changes.
 func (s *Service) batchMonitors(in contract.MonitorBatch) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
-	if len(in.Targets) < 1 || len(in.Targets) > 100 || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search"}, in.Action) {
+	if len(in.Targets) < 1 || len(in.Targets) > 100 || (in.Action == "profile") != (in.Profile != nil) || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search", "profile"}, in.Action) {
 		return none, failure(400, "Select an action and 1 to 100 monitors")
 	}
 	ids := make(map[string]int, len(in.Targets))
@@ -542,29 +550,81 @@ func (s *Service) batchMonitors(in contract.MonitorBatch) (contract.MonitorResul
 	defer s.mu.Unlock()
 	now := time.Now().UTC()
 	next := s.state
-	next.Jobs = maps.Clone(next.Jobs)
-	for _, m := range next.Monitors {
-		rev, ok := ids[m.ID]
-		if !ok {
-			continue
+	var limits acquisition.QualityLimits
+	if choice := in.Profile; choice != nil {
+		if choice.Revision != next.Profiles.Revision {
+			return none, failure(412, "Saved profiles changed. Review the current profile before applying.")
 		}
-		j := next.Jobs[m.ID]
-		if rev != j.Display.Revision {
-			return none, failure(412, "A selected monitor changed. Refresh and review your selection.")
+		idx := slices.IndexFunc(next.Profiles.Items, func(p contract.ReleaseProfile) bool { return p.Name == choice.Name })
+		if idx < 0 {
+			return none, failure(404, "Saved profile not found")
 		}
-		if err := applyMonitor(m, &j, in.Action, now); err != nil {
-			return none, err
+		limits = next.Profiles.Items[idx].QualityLimits
+	}
+	count := 0
+	if in.Profile != nil && in.Profile.Future {
+		next.Following = slices.Clone(next.Following)
+		for i, f := range next.Following {
+			rev, ok := ids[f.ID]
+			if !ok {
+				continue
+			}
+			if rev != f.Revision {
+				return none, failure(412, "Subscription changed. Review it again.")
+			}
+			delete(ids, f.ID)
+			rule := f.Rule
+			rule.QualityLimits = limits
+			if sameRule(&rule, &f.Rule) {
+				continue
+			}
+			f.Rule = rule
+			if !f.monitorPolicy.valid() {
+				return none, failure(409, "This profile cannot meet the subscription’s upgrade target. Choose a compatible profile.")
+			}
+			f.Revision++
+			next.Following[i] = f
+			count++
 		}
-		next.Jobs[m.ID] = j
-		delete(ids, m.ID)
+	} else {
+		next.Jobs = maps.Clone(next.Jobs)
+		for _, m := range next.Monitors {
+			rev, ok := ids[m.ID]
+			if !ok {
+				continue
+			}
+			j := next.Jobs[m.ID]
+			if rev != j.Display.Revision {
+				return none, failure(412, "A selected monitor changed. Refresh and review your selection.")
+			}
+			delete(ids, m.ID)
+			if in.Profile != nil {
+				rule := *j.Rule
+				rule.QualityLimits = limits
+				changed, err := updateSearchRule(&j, m.Media, rule, now)
+				if err != nil {
+					return none, err
+				}
+				if !changed {
+					continue
+				}
+			} else if err := applyMonitor(m, &j, in.Action, now); err != nil {
+				return none, err
+			}
+			next.Jobs[m.ID] = j
+			count++
+		}
 	}
 	if len(ids) > 0 {
 		return none, failure(404, "A selected monitor no longer exists")
 	}
+	if count == 0 {
+		return none, nil
+	}
 	if err := s.commit(next); err != nil {
 		return none, err
 	}
-	return contract.MonitorResult{Count: len(in.Targets)}, nil
+	return contract.MonitorResult{Count: count}, nil
 }
 func mediaIdentity(m contract.Media) catalog.MediaIdentity {
 	return catalog.MediaIdentity{Kind: m.Kind, TMDBID: m.TMDBID, TVDBID: m.TVDBID, Season: m.SeasonNumber, Episode: m.EpisodeNumber}

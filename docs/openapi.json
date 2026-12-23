@@ -2333,12 +2333,17 @@
               "resume",
               "search",
               "poll",
-              "restore"
+              "restore",
+              "profile"
             ],
             "type": "string"
           },
+          "profile": {
+            "$ref": "#/components/schemas/ProfileChoice",
+            "description": "Required only for the profile action. Copies quality settings without changing connections or import permissions."
+          },
           "targets": {
-            "description": "Distinct monitor IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change.",
+            "description": "Distinct monitor or subscription IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change.",
             "items": {
               "$ref": "#/components/schemas/MonitorTarget"
             },
@@ -3430,6 +3435,31 @@
           "name",
           "kind",
           "url"
+        ],
+        "type": "object"
+      },
+      "ProfileChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "future": {
+            "description": "Target subscriptions only. Changes future episodes without editing existing monitors.",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "revision": {
+            "description": "Revision of the saved profile list at review time",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "revision"
         ],
         "type": "object"
       },
