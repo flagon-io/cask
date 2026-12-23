@@ -16,7 +16,16 @@ try {
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByRole("heading", {name:"Discover",exact:true}).waitFor();
-  await page.getByRole("button",{name:"Library",exact:true}).click();
+  const nav=page.getByRole("navigation",{name:"Main navigation"});
+  await page.getByRole("button",{name:"Collapse sidebar"}).click();
+  await page.reload();
+  await page.getByRole("button",{name:"Expand sidebar"}).waitFor();
+  assert.ok((await nav.boundingBox()).width<65);
+  await nav.getByRole("button",{name:"Library",exact:true}).click();
+  await nav.locator('[aria-current="page"]').getByText("Library").waitFor({state:"attached"});
+  await page.getByRole("button",{name:"Expand sidebar"}).click();
+  assert.ok((await nav.boundingBox()).width>150);
+  assert.ok(await page.locator(".brand img").evaluate(img=>img.naturalWidth>0),"Cask logo loaded");
   await page.getByRole("heading", { name: "Library", exact: true }).waitFor();
   await page.getByRole("cell", { name: /Fixture Movie/ }).waitFor();
   await page.getByRole("button",{name:"Fixture Movie",exact:true}).click();
