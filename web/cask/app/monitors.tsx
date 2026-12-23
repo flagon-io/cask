@@ -542,20 +542,31 @@ export function MonitorDialog({
                     : "This monitor stays stopped until you resume or retry it."
                   : "Cask will send matching releases to your client after the release date and library check. Existing monitors keep their settings."}
               </p>
-              <button
-                className="full"
-                disabled={
-                  !validLimits(limits) ||
-                  !validTarget ||
-                  (series && (!chosen.length || chosen.length > 250))
-                }
-              >
-                {busy
-                  ? "Saving…"
-                  : existing
-                    ? "Save monitor"
-                    : "Start monitoring"}
-              </button>
+              <div className="monitor-submit">
+                <small>
+                  {limits.quality}
+                  {series && (
+                    <span>
+                      {" "}
+                      · {usePack ? "Season pack" : chosen.length + " selected"}
+                    </span>
+                  )}
+                </small>
+                <button
+                  type="submit"
+                  disabled={
+                    !validLimits(limits) ||
+                    !validTarget ||
+                    (series && (!chosen.length || chosen.length > 250))
+                  }
+                >
+                  {busy
+                    ? "Saving…"
+                    : existing
+                      ? "Save monitor"
+                      : "Start monitoring"}
+                </button>
+              </div>
             </>
           )}
         </fieldset>

@@ -2,9 +2,9 @@
 .explore-head,.browse-tools,.shelf-head,.rail-arrows,.explore-head form,.slides,.cover small,.cover small span {display:flex;align-items:center}
 .explore-head {gap:24px; margin-bottom:22px}
 .explore-head h1 {font-size:1.7rem}
-.explore-head form {background:#1a1b21;border:1px solid #2e303a;border-radius:8px;flex:1; max-width:630px;margin-inline:auto}
+.explore-head form {min-width:0;background:#1a1b21;border:1px solid #2e303a;border-radius:8px;flex:1; max-width:630px;margin-inline:auto}
 .explore-head form:focus-within {border-color:var(--accent);box-shadow:0 0 0 3px #a8baff14}
-.explore-head input {background:none;outline:none;border:0;flex:1;padding:8px 0}
+.explore-head input {min-width:0;background:none;outline:none;border:0;flex:1;padding:8px 0}
 .explore-head button,.shelf-head button,.browse-tools .reset {background:none;color:var(--muted);padding:8px 12px}
 .explore-head button:hover,.shelf-head button:hover {color:white}
 .explore-head kbd {margin-right:14px; border:1px solid #3e4049;color:#b5b7c3;border-radius:5px;padding:0 6px}
@@ -42,6 +42,7 @@
 .cover-action.marked {background:var(--accent);color:#101114}
 .cover-action:hover {background:white;color:#101114}
 .cover:focus-within .open-title,.cover:hover .open-title {box-shadow:0 0 0 2px var(--accent)}
+.streaming-credit a {text-decoration:underline;text-underline-offset:3px}
 .explore .discover-streaming {border:0;margin:0 0 28px;padding:0}
 .explore .provider-option {padding:6px 10px;gap:8px;border-radius:7px;min-height:36px}
 .explore .provider-option img {width:22px;height:22px;border-radius:5px}
@@ -71,8 +72,13 @@
 .browse-tools .tabs {width:100%}
 .browse-tools .tabs button {flex:1}
 .browse-tools :is(select,button){flex:1;padding:6px;font-size:.82rem}
-.explore .featured-title{min-height:305px}
-.featured-content{padding:20px 16px 54px}
+.explore .featured-title{min-height:clamp(184px,50vw,236px);margin-bottom:20px}
+.explore .featured-content{padding:16px;gap:6px;min-width:0}
+.explore .featured-title:has(.slides) .featured-content{padding-bottom:42px}
+.explore .featured-overview,.explore-head kbd{display:none}
+.explore .featured-content h2{font-size:1.65rem}
+.explore .featured-content button{padding-inline:12px}
+.explore .featured-meta{font-size:.8rem}
 .slides{left:12px;right:auto;bottom:11px}
 .shelf-head h2,.explore .streaming-header h2{font-size:1.17rem}
 .shelf-head .browse-all{margin-left:auto}
