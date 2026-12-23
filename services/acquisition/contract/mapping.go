@@ -13,7 +13,9 @@ type DownloadMapping struct {
 	DownloadSubfolder  string `json:"download_subfolder,omitempty" maxLength:"1024" doc:"Relative folder under Cask's read-only downloads mount. Requires a client download root."`
 }
 
-func (m DownloadMapping) Valid() bool {
+// ValidDownloadMapping validates the path pair. Keep validators off embedded
+// structs so Huma can prepend $schema to connection responses via reflect.StructOf.
+func ValidDownloadMapping(m DownloadMapping) bool {
 	root, folder := m.RemoteDownloadRoot, m.DownloadSubfolder
 	if root == "" {
 		return folder == ""
@@ -32,9 +34,10 @@ type DownloadFolders struct {
 	SeriesFolder string `json:"series_folder,omitempty" maxLength:"512" doc:"Optional relative directory for new TV episodes under the configured client root."`
 }
 
-func (f DownloadFolders) ValidFor(root string) bool {
+// ValidDownloadFolders checks both destinations against the configured client root.
+func ValidDownloadFolders(f DownloadFolders, root string) bool {
 	for _, folder := range []string{f.MovieFolder, f.SeriesFolder} {
-		if folder != "" && (len(folder) > 512 || len(root)+1+len(folder) > 1024 || !(DownloadMapping{RemoteDownloadRoot: root, DownloadSubfolder: folder}).Valid()) {
+		if folder != "" && (len(folder) > 512 || len(root)+1+len(folder) > 1024 || !ValidDownloadMapping(DownloadMapping{RemoteDownloadRoot: root, DownloadSubfolder: folder})) {
 			return false
 		}
 	}

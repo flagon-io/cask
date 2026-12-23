@@ -45,7 +45,7 @@ func (s *delugeAdapter) SubmitMagnet(ctx context.Context, c Connection, hash str
 func (s *delugeAdapter) SubmitMagnetTo(ctx context.Context, c Connection, hash, destination string) contract.MovieResult {
 	blocked := contract.MovieResult{Status: "blocked", Message: "Could not verify Deluge transfers. Test the connection and try again."}
 	magnet := "magnet:?xt=urn:btih:" + hash
-	if !(contract.DownloadMapping{RemoteDownloadRoot: destination}).Valid() || hash == "" || MagnetHash(magnet) != hash {
+	if !contract.ValidDownloadMapping(contract.DownloadMapping{RemoteDownloadRoot: destination}) || hash == "" || MagnetHash(magnet) != hash {
 		return blocked
 	}
 	call, err := s.session(ctx, c)
