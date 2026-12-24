@@ -7,6 +7,7 @@ import { Panel } from "@/components/ui/panel";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
+import { SubtitleBatch } from "./subtitle-batch";
 import { language } from "./captions";
 import { languages, SubtitlePanel } from "./subtitle-manager";
 
@@ -168,6 +169,24 @@ function CoveragePanel({
           {pending > 0 && " · " + pending + " checking"}
           {failed.length > 0 && " · " + failed.length + " unavailable"}
         </p>
+        {!pending && page.some((v) => v.episode) && (
+          <SubtitleBatch
+            title={title}
+            videos={videos}
+            missing={missing}
+            tag={tag}
+            kind={kind}
+            label={label}
+            added={(id, track) => {
+              const prior = results[id] ?? [];
+              const tracks = prior.some((t) => t.id === track.id)
+                ? prior
+                : [...prior, track];
+              setResults((prev) => ({ ...prev, [id]: tracks }));
+              changed(id, tracks);
+            }}
+          />
+        )}
         {missing.length > 0 && (
           <ul>
             {missing.map((v) => (
