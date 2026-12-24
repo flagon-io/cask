@@ -36,6 +36,7 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
+	Reserve    contract.ReserveSettings             `json:"storage_reserve"`
 	Checks     contract.FileChecks                  `json:"file_checks"`
 	Feeds      map[string]feedCursor                `json:"feeds,omitempty"`
 	Profiles   contract.QualityProfiles             `json:"quality_profiles"`
@@ -81,7 +82,7 @@ func Open(path, providerURL string) (*Service, error) {
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
-	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validProfiles(s.state.Profiles) || !validFeedState(s.state.Feeds) || !validFulfillmentState(s.state) {
+	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || s.state.Reserve.Revision < 0 || s.state.Reserve.GiB < 0 || s.state.Reserve.GiB > 1048576 || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validProfiles(s.state.Profiles) || !validFeedState(s.state.Feeds) || !validFulfillmentState(s.state) {
 		return nil, errors.New("invalid discovery state")
 	}
 	return s, nil
@@ -425,6 +426,7 @@ func (s *Service) Handler(token string) http.Handler {
 		})))
 	}
 	s.registerMonitors(token, register)
+	s.registerReserve(register)
 	s.registerProfiles(register)
 	register("POST /v1/storage/check", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		response(w, s.checkStorage(), nil)

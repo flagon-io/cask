@@ -101,7 +101,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	for idx, m := range s.state.Monitors {
 		j := s.state.Jobs[m.ID]
 		status := monitorStatus(m.Media.ReleaseDate, j.Display.Status, today)
-		if j.fileProblem() || j.stalled() || j.Display.Status == "waiting" && j.PollErrors >= 5 {
+		if j.SpaceHold || j.fileProblem() || j.stalled() || j.Display.Status == "waiting" && j.PollErrors >= 5 {
 			status = "attention"
 		}
 		if filter.kind != "" && m.Media.Kind != filter.kind || !filter.matchesStatus(status, j) {
@@ -501,6 +501,10 @@ func applyMonitor(m monitorRecord, j *fulfillmentJob, action string, now time.Ti
 	}
 	status := j.Display.Status
 	switch {
+	case action == "space" && j.SpaceHold && (status == "waiting" || status == "queued"):
+		j.SpaceHold = false
+		j.NextAttempt = time.Time{}
+		updateJob(j, status, "Rechecking storage")
 	case action == "search" && status == "monitoring":
 		if m.Media.ReleaseDate == "" || m.Media.ReleaseDate > now.Format(time.DateOnly) || !j.NextAttempt.After(now) || j.Selection != nil {
 			return failure(409, "Only a released title waiting for its next search can be checked now.")
@@ -546,7 +550,7 @@ func applyMonitor(m monitorRecord, j *fulfillmentJob, action string, now time.Ti
 // reviewed revisions in one private map before committing any changes.
 func (s *Service) batchMonitors(in contract.MonitorBatch) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
-	if len(in.Targets) < 1 || len(in.Targets) > 100 || (in.Action == "profile") != (in.Profile != nil) || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search", "profile"}, in.Action) {
+	if len(in.Targets) < 1 || len(in.Targets) > 100 || (in.Action == "profile") != (in.Profile != nil) || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search", "profile", "space"}, in.Action) {
 		return none, failure(400, "Select an action and 1 to 100 monitors")
 	}
 	ids := make(map[string]int, len(in.Targets))

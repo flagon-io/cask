@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { Input } from "@/components/ui/input";
+import { useEffect, useState } from "react";
 import { Check, CircleAlert, HardDrive, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -9,7 +10,13 @@ import type { components } from "@/lib/generated/api";
 
 type Report = components["schemas"]["StorageCheck"];
 
-export function StorageCheck({ shared }: { shared: boolean }) {
+export function StorageCheck({
+  shared,
+  configured,
+}: {
+  shared: boolean;
+  configured: boolean;
+}) {
   const [report, setReport] = useState<Report>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -83,6 +90,7 @@ export function StorageCheck({ shared }: { shared: boolean }) {
         {shared ? "the download and library folders" : "the library"}. Media
         stays untouched.
       </p>
+      {configured && <ReserveEditor />}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -100,7 +108,21 @@ export function StorageCheck({ shared }: { shared: boolean }) {
             {(report.free_bytes / 2 ** 30).toLocaleString(undefined, {
               maximumFractionDigits: 1,
             })}{" "}
-            GiB free in the library
+            GiB free{" "}
+            {report.same_filesystem
+              ? "across downloads and library on one filesystem"
+              : "in the library"}
+            {report.same_filesystem === true && !report.shared && (
+              <small> · Copies need space for both files.</small>
+            )}
+          </p>
+        )}
+        {report?.download_free_bytes != null && !report.same_filesystem && (
+          <p>
+            {(report.download_free_bytes / 2 ** 30).toLocaleString(undefined, {
+              maximumFractionDigits: 1,
+            })}{" "}
+            GiB free in downloads
           </p>
         )}
         {checks.map(([name, ok, hint]) => (
@@ -118,5 +140,124 @@ export function StorageCheck({ shared }: { shared: boolean }) {
         ))}
       </div>
     </Card>
+  );
+}
+
+type Policy = components["schemas"]["ReserveSettings"];
+
+function ReserveEditor() {
+  const [policy, setPolicy] = useState<Policy>();
+  const [value, setValue] = useState("");
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [revision, reload] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      try {
+        const c = await authenticatedApiClient();
+        const { data } = await c.GET("/api/v1/storage/reserve", {
+          cache: "no-store",
+          signal,
+        });
+        if (!data) throw Error();
+        if (!signal.aborted) {
+          setPolicy(data);
+          setValue(String(data.gib));
+        }
+      } catch {
+        if (!signal.aborted) setError("Could not load the free space reserve.");
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [revision]);
+  async function save() {
+    if (!policy) return;
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const c = await authenticatedApiClient();
+      const { data, error } = await c.PUT("/api/v1/storage/reserve", {
+        params: { header: { "If-Match": '"rev-' + policy.revision + '"' } },
+        body: { gib: Number(value) },
+      });
+      if (data) {
+        setPolicy(data);
+        setValue(String(data.gib));
+        setNotice(data.gib ? "Reserve saved" : "Reserve disabled");
+      } else setError(error?.detail ?? "Could not save the reserve.");
+    } catch {
+      setError(
+        "Connection interrupted. Check the saved reserve before retrying.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+  const valid =
+    value.trim() !== "" &&
+    Number.isInteger(Number(value)) &&
+    Number(value) >= 0 &&
+    Number(value) <= 1048576;
+  return (
+    <form
+      className="reserve-editor"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!saving && valid) void save();
+      }}
+    >
+      <label htmlFor="reserve-gib">Free space reserve (GiB)</label>
+      <div>
+        <Input
+          id="reserve-gib"
+          type="number"
+          inputMode="numeric"
+          value={value}
+          disabled={!policy || saving}
+          min={0}
+          max={1048576}
+          step={1}
+          required
+          aria-describedby="reserve-hint"
+          onChange={(e) => {
+            setValue(e.target.value);
+            setNotice("");
+          }}
+        />
+        <Button
+          variant="secondary"
+          disabled={saving || !policy || !valid || Number(value) === policy.gib}
+        >
+          {saving ? "Saving…" : "Save reserve"}
+        </Button>
+      </div>
+      <small id="reserve-hint">
+        Keep this much free on each mounted volume. Automatic downloads with
+        imports enabled and library writes wait when space runs low. Set 0 to
+        disable.
+      </small>
+      {notice && <small role="status">{notice}</small>}
+      {error && (
+        <div role="alert" className="error">
+          {error}
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              setError("");
+              setPolicy(undefined);
+              reload((n) => n + 1);
+            }}
+          >
+            Reload reserve
+          </Button>
+        </div>
+      )}
+    </form>
   );
 }

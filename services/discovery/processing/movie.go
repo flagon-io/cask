@@ -18,6 +18,7 @@ import (
 
 // Source captures the pinned input identity. Restoring requires the original input and destination.
 type Movie struct {
+	ReserveBytes                uint64
 	Backup                      *Receipt
 	VerifiedQuality             string
 	Source, Restore             *Receipt
@@ -115,6 +116,11 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	if m.Shared {
 		dirMode, fileMode = 0775, 0664
 	}
+	if m.ReserveBytes != 0 {
+		if free := freeBytes(dst); free == nil || *free < m.ReserveBytes {
+			return ErrSpace
+		}
+	}
 	if m.VerifiedQuality != "" {
 		quality, _, _, err := probeQuality(ctx, file)
 		if err != nil || quality != m.VerifiedQuality {
@@ -145,6 +151,12 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		return ErrExists
 	} else if !os.IsNotExist(err) {
 		return ErrOutput
+	}
+	if m.ReserveBytes != 0 {
+		free := freeBytes(root)
+		if free == nil || *free < m.ReserveBytes || (!m.Shared || m.Transcode) && *free-m.ReserveBytes < uint64(m.Size) {
+			return ErrSpace
+		}
 	}
 	if m.Shared && !m.Transcode {
 		if err := ctx.Err(); err != nil {
@@ -180,8 +192,21 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file", "-f", format, "-i", "/proc/self/fd/3", "-map", "0:V:0", "-map", "0:a?", "-map_metadata", "-1", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-threads", "2", "-c:a", "aac", "-f", "matroska", "pipe:1")
 		cmd.ExtraFiles = []*os.File{file}
 		cmd.Stdout = out
+		var limit *limitedOutput
+		if m.ReserveBytes != 0 {
+			free := freeBytes(root)
+			if free == nil || *free <= m.ReserveBytes {
+				return ErrSpace
+			}
+			limit = &limitedOutput{file: out, remaining: *free - m.ReserveBytes}
+			cmd.Stdout = limit
+		}
 		cmd.Env = []string{"LANG=C"}
-		if cmd.Run() != nil {
+		err := cmd.Run()
+		if limit != nil && limit.full {
+			return ErrSpace
+		}
+		if err != nil {
 			return ErrEncode
 		}
 	} else {
@@ -210,6 +235,11 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	if m.ReserveBytes != 0 {
+		if free := freeBytes(root); free == nil || *free < m.ReserveBytes {
+			return ErrSpace
+		}
 	}
 	return m.publish(root, dir, final, info, func(name string) error {
 		if err := root.Link(temp, name); os.IsExist(err) {
@@ -243,4 +273,20 @@ func (m Movie) destination() (string, string, error) {
 		dir = filepath.Join(strings.ToLower(top), rest)
 	}
 	return dir, name, nil
+}
+
+type limitedOutput struct {
+	file      *os.File
+	remaining uint64
+	full      bool
+}
+
+func (l *limitedOutput) Write(p []byte) (int, error) {
+	if uint64(len(p)) > l.remaining {
+		l.full = true
+		return 0, ErrSpace
+	}
+	n, err := l.file.Write(p)
+	l.remaining -= uint64(n)
+	return n, err
 }

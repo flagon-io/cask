@@ -726,6 +726,7 @@ export function MonitorDialog({
 }
 
 function stateLabel(item: Monitor) {
+  if (item.fulfillment.space_hold) return "Low space";
   if (item.switching) return "Switching";
   if (item.fulfillment.transfer_checks_failed) return "Reconnecting";
   if (item.file_state === "missing") return "File missing";
@@ -757,6 +758,7 @@ function stateLabel(item: Monitor) {
   );
 }
 function controls(item: Monitor): Action[] {
+  if (item.fulfillment.space_hold) return item.fulfillment.status==="queued" ? ["space","pause"] : ["space"];
   if (item.switching) return [];
   switch (item.fulfillment.status) {
     case "monitoring":
@@ -1288,7 +1290,7 @@ export function Wanted({
                           ? "File identity verified at last check."
                           : m.fulfillment.message}
                   {m.fulfillment.progress!==undefined && " · "+Math.floor(m.fulfillment.progress*100)+"%"}
-                  {!!m.fulfillment.transfer_checks_failed && m.fulfillment.next_poll && <> · Next check <time dateTime={m.fulfillment.next_poll}>{new Date(m.fulfillment.next_poll).toLocaleTimeString()}</time></>}
+                  {(!!m.fulfillment.transfer_checks_failed||m.fulfillment.space_hold) && m.fulfillment.next_poll && <> · Next check <time dateTime={m.fulfillment.next_poll}>{new Date(m.fulfillment.next_poll).toLocaleTimeString()}</time></>}
                   {m.fulfillment.next_search_at && m.media.release_date &&
                     m.media.release_date <= today() && (
                       <> · Next check <time dateTime={m.fulfillment.next_search_at}>
@@ -1376,7 +1378,7 @@ export function Wanted({
                         disabled={busy}
                         onClick={() => void change(m, a)}
                       >
-                        {a === "restore"
+                        {a === "space" ? "Check space" : a === "restore"
                           ? "Restore file"
                           : a === "poll"
                             ? "Check transfer"

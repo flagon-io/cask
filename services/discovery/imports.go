@@ -150,6 +150,7 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 	if s.roots.remote == "" || j.Selection == nil || s.catalog == nil || s.acquisition == nil {
 		return fail("Check the download and library configuration.")
 	}
+	j.SpaceHold = false
 	lookup := acquisition.TransferLookup{ClientBinding: j.ClientBinding, Hash: j.Hash, ClientID: j.Selection.ClientID, ClientRevision: j.Selection.ClientRevision}
 	if j.PackGroup != "" {
 		lookup.Season = r.Media.SeasonNumber
@@ -228,7 +229,7 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 			return fail("Cannot verify the library or original file. Check connections and retry.")
 		}
 	}
-	m := processing.Movie{EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.ImportMode == "transcode"}
+	m := processing.Movie{ReserveBytes: uint64(s.reserve().GiB) << 30, EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.ImportMode == "transcode"}
 	var receipt, source, backup processing.Receipt
 	if j.Independent {
 		m.Receipt = &receipt
@@ -286,6 +287,9 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 		}
 		return s.saveImport(r.ID, &j, "imported", "Video saved in the library. The download was preserved.")
 	case processing.ErrSpace:
+		if m.ReserveBytes != 0 {
+			return true, s.holdForSpace(r.ID, j, "waiting", capacityLow)
+		}
 		return fail("Not enough free space to copy the video. Free space and retry the original transfer.")
 	case processing.ErrLink:
 		return fail("Could not hardlink. Check the shared mount, hardlink support and permissions. No copy was made.")

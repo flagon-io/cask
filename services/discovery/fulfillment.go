@@ -29,6 +29,9 @@ const maxDispatchAttempts = 5
 const maxReconcileAttempts = 3
 
 type fulfillmentJob struct {
+	ExpectedBytes     int64                       `json:"expected_bytes,omitempty"`
+	Usenet            bool                        `json:"usenet,omitempty"`
+	SpaceHold         bool                        `json:"space_hold,omitempty"`
 	Adopted           bool                        `json:"adopted,omitempty"`
 	SwitchID          string                      `json:"switch_id,omitempty"`
 	Versions          []archivedRelease           `json:"versions,omitempty"`
@@ -245,6 +248,12 @@ func (s *Service) withFulfillmentLocked(r contract.Request) contract.Request {
 				j.Display.Progress = &j.Watch.Progress
 			}
 		}
+		if j.SpaceHold && (j.Display.Status == "waiting" || j.Display.Status == "queued") {
+			j.Display.SpaceHold = true
+			if !j.NextAttempt.IsZero() {
+				j.Display.NextPoll = j.NextAttempt.UTC().Format(time.RFC3339)
+			}
+		}
 		j.Display.HardlinkImports = s.roots.shared
 		j.Display.CanImport = s.roots.remote != "" && j.Selection != nil && j.Hash != "" && (j.Display.Status == "submitted" || j.Display.Status == "import_failed")
 		r.Fulfillment = &j.Display
@@ -254,6 +263,9 @@ func (s *Service) withFulfillmentLocked(r contract.Request) contract.Request {
 	return r
 }
 func updateJob(j *fulfillmentJob, status, message string) {
+	if status != "queued" && status != "waiting" {
+		j.SpaceHold = false
+	}
 	j.Display.Status = status
 	j.Display.Message = message
 	j.Display.Revision++

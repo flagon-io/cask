@@ -218,6 +218,14 @@ try{
   await page.getByRole("button",{name:/^Automation Fulfillment/}).click();
   await page.getByRole("button",{name:"Check storage",exact:true}).click();
   if(shared){
+    const reserve=page.getByLabel("Free space reserve (GiB)");
+    await reserve.fill("12");
+    await page.getByRole("button",{name:"Save reserve"}).click();
+    await page.getByText("Reserve saved",{exact:true}).waitFor();
+    await reserve.fill("0");
+    await page.getByRole("button",{name:"Save reserve"}).click();
+    await page.getByText("Reserve disabled",{exact:true}).waitFor();
+    console.log("PASS: administrator enables and clears the storage reserve");
     for(const name of ["Downloads","Library","Hardlinks","Atomic swaps","Cleanup"])
       await page.locator(".storage-result").filter({hasText:name+" · Passed"}).waitFor();
   }else{
@@ -356,6 +364,16 @@ try{
     await monitors.getByLabel(operation+" completed videos into the library").check();
   }
   assert.ok(await monitors.evaluate(el=>el.scrollWidth<=el.clientWidth),"episode form fits mobile");
+  // Simulate an administrator changing the policy while the monitor is open.
+  const setReserve=async(gib)=>{
+    const {token}=await (await page.request.get(base+"/api/auth/token")).json();
+    const url=base+"/api/v1/storage/reserve";
+    const headers={Authorization:"Bearer "+token};
+    const {revision}=await (await page.request.get(url,{headers})).json();
+    const saved=await page.request.put(url,{headers:{...headers,"If-Match":'"rev-'+revision+'"'},data:{gib}});
+    assert.equal(saved.status(),200);
+  };
+  if(shared) await setReserve(1048576);
   await monitors.getByRole("button",{name:"Start monitoring"}).click();
   await page.getByRole("heading",{name:"Wanted",exact:true}).waitFor();
   await page.getByText("Following 1 season",{exact:true}).click();
@@ -412,6 +430,14 @@ try{
   console.log("PASS: subscription profile applies to future episodes only, bulk profile preserves paused state");
   await future.getByRole("button",{name:"Resume"}).click();
   await future.getByText("Scheduled",{exact:true}).waitFor();
+  if(shared){
+    const held=page.locator("article.monitor-row").filter({hasText:"Pilot"});
+    await held.getByText("Low space",{exact:true}).waitFor({timeout:45000});
+    await setReserve(0);
+    await held.getByRole("button",{name:"Check space",exact:true}).click();
+    await held.getByText("Imported",{exact:true}).waitFor({timeout:45000});
+    console.log("PASS: low space holds the episode until an administrator clears the reserve and rechecks");
+  }
   await page.locator("article").filter({hasText:"Pilot"}).getByText(process.env.CASK_SMOKE_IMPORT==="true"?"Imported":"Submitted",{exact:true}).waitFor({timeout:45000});
   if(process.env.CASK_SMOKE_IMPORT==="true"){
     const relative=(shared?"/tv/":"/TV/")+"Fixture Discovery Series (2024) {tmdb-2000}/Season 01/Fixture Discovery Series (2024) {tmdb-2000} - S01E01.mkv";

@@ -14,6 +14,11 @@ import (
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
+type ReserveInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	IfMatch       string `header:"If-Match" required:"false"`
+	Body          contract.Reserve
+}
 type StartSearchInput struct {
 	FulfillmentRequestInput
 	Body contract.StartSearch
@@ -84,6 +89,20 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 	op := func(id, method, path, summary string) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{"Fulfillment"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 412, 422, 428, 503}, MaxBodyBytes: 8192}
 	}
+	reserve := discoveryBase.JoinPath("v1", "storage", "reserve")
+	huma.Register(hapi, op("storage-reserve", "GET", "/api/v1/storage/reserve", "Get the configured free space reserve"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.ReserveSettings], error) {
+		return discoveryCall[contract.ReserveSettings](ctx, cfg, verifier, client, reserve, "GET", i.Authorization, nil, true)
+	})
+	huma.Register(hapi, op("set-storage-reserve", "PUT", "/api/v1/storage/reserve", "Set the minimum free space for managed downloads and library imports"), func(ctx context.Context, i *ReserveInput) (*connectionOutput[contract.ReserveSettings], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		rev, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.ReserveSettings](ctx, cfg, verifier, client, reserve, "PUT", i.Authorization, contract.ReserveSettings{Reserve: i.Body, Revision: rev}, true)
+	})
 	huma.Register(hapi, op("check-storage", "POST", "/api/v1/storage/check", "Check import roots, free space, hardlinks and atomic swaps with temporary files"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.StorageCheck], error) {
 		return discoveryCall[contract.StorageCheck](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "storage", "check"), "POST", i.Authorization, nil, true)
 	})

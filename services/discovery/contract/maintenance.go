@@ -34,6 +34,6 @@ type ProfileChoice struct {
 
 type MonitorBatch struct {
 	Profile *ProfileChoice  `json:"profile,omitempty" doc:"Required only for the profile action. Copies quality settings without changing connections or import permissions."`
-	Action  string          `json:"action" enum:"pause,resume,search,poll,restore,profile"`
+	Action  string          `json:"action" enum:"pause,resume,search,poll,restore,profile,space"`
 	Targets []MonitorTarget `json:"targets" nullable:"false" minItems:"1" maxItems:"100" doc:"Distinct monitor or subscription IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change."`
 }
