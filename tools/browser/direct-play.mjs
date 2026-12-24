@@ -35,6 +35,30 @@ export async function testDirectPlay(page) {
   await button("Playback Test").click();
   assert.equal(await page.getByRole("dialog").getByRole("link", { name: /Watch on/ }).count(), 0);
   await page.setViewportSize({width:320,height:660});
+  await button("Check subtitles").click();
+  const coverage = page.getByRole("dialog", {name:"Subtitle coverage"});
+  await coverage.getByText("2 missing · 1 covered").waitFor();
+  const required = coverage.getByLabel("Required language");
+  await choose(required, "fr");
+  await coverage.getByText("1 missing · 2 covered").waitFor();
+  assert.ok(await coverage.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await coverage.getByRole("button",{name:/Manage S02E01/}).click();
+  await page.getByLabel("Choose a subtitle file").setInputFiles({
+    name:"Episode.fr.srt", mimeType:"text/plain",
+    buffer:Buffer.from("1\n00:00:01,000 --> 00:00:09,000\nBonjour")
+  });
+  await button("Import subtitle").click();
+  await page.getByText("Subtitle added.").waitFor();
+  await button("Done").click();
+  await coverage.getByText("0 missing · 3 covered").waitFor();
+  await choose(coverage.getByLabel("Required track type"), "forced");
+  await coverage.getByText("3 missing · 0 covered").waitFor();
+  await coverage.getByRole("button",{name:/Manage S02E01/}).click();
+  await button("Remove French · Cask").click();
+  await button("Remove subtitle").click();
+  await page.getByText("Subtitle removed.").waitFor();
+  await button("Done").click();
+  await button("Close coverage").click();
   await button("Manage subtitles").click();
   const manager=page.getByRole("dialog",{name:"Subtitles",exact:true});
   await manager.getByText("English · SDH · SRT").waitFor();

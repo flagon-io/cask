@@ -9,7 +9,7 @@ import type { components } from "@/lib/generated/api";
 
 type Subtitle = components["schemas"]["PlaybackSubtitle"];
 
-function language(code: string) {
+export function language(code: string) {
   try {
     return Intl.getCanonicalLocales(code)[0] ?? code;
   } catch {
