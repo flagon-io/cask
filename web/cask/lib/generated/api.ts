@@ -2343,6 +2343,8 @@ export interface components {
             updated_at: string;
         };
         PlaybackSubtitle: {
+            /** @description Text stream extracted on demand from this video */
+            embedded?: boolean;
             format: string;
             id: string;
             language: string;

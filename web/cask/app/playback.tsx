@@ -13,7 +13,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { Play, RotateCcw, SkipForward, X } from "lucide-react";
+import { CaptionControls, subtitleLabel } from "./captions";
+import { Captions, Play, RotateCcw, SkipForward, X } from "lucide-react";
 import type { components } from "@/lib/generated/api";
 import { authenticatedApiClient } from "@/lib/api-client";
 
@@ -21,19 +22,6 @@ export const PlaybackAccess = createContext(false);
 type Track = components["schemas"]["PlaybackTrack"];
 type Progress = components["schemas"]["PlaybackProgress"];
 type Format = components["schemas"]["PlaybackFormat"];
-
-function subtitleLabel(s: components["schemas"]["PlaybackSubtitle"]) {
-  let label = "Subtitles";
-  if (s.language !== "und") {
-    try {
-      label = new Intl.DisplayNames(navigator.languages, { type: "language" }).of(s.language) ?? s.language;
-    } catch {
-      label = s.language;
-    }
-  }
-  const variant = s.variant === "forced" ? "Forced" : s.variant?.toUpperCase();
-  return [label, variant, s.format.toUpperCase()].filter(Boolean).join(" · ");
-}
 
 function time(n: number) {
   const seconds = Math.floor(n);
@@ -347,6 +335,7 @@ function Player({
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const video = useRef<HTMLVideoElement>(null);
+  const [captions, showCaptions] = useState(false);
   const [message, setMessage] = useState("");
   const [failure, setFailure] = useState(false);
   const [ended, finish] = useState(false);
@@ -470,11 +459,17 @@ function Player({
         void leave(close);
       }}
     >
+      <section className="cinema-heading">
       <header>
         <div>
           <small>{track.episode ? code(track) : "Movie"}</small>
           <h2>{title}</h2>
         </div>
+        {!!subtitles?.length && !failure && (
+          <Button variant="ghost" className="icon-button caption-toggle" aria-label="Captions" aria-expanded={captions} onClick={() => showCaptions(!captions)}>
+            <Captions size={20} />
+          </Button>
+        )}
         <Button
           type="button"
           className="icon-button"
@@ -485,6 +480,8 @@ function Player({
           <X />
         </Button>
       </header>
+      {!!subtitles?.length && !failure && <CaptionControls video={video} tracks={subtitles} open={captions} />}
+      </section>
       <div className="screen">
         {problem || failure ? (
           <div role="alert">
@@ -544,6 +541,7 @@ function Player({
             {subtitles?.map((s) => (
               <track
                 key={s.id}
+                data-id={s.id}
                 kind={s.variant === "sdh" || s.variant === "cc" ? "captions" : "subtitles"}
                 label={subtitleLabel(s)}
                 srcLang={s.language}

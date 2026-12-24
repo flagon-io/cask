@@ -15,6 +15,7 @@ type PlaybackList struct {
 	Tracks []PlaybackTrack `json:"tracks" nullable:"false"`
 }
 type PlaybackSubtitle struct {
+	Embedded bool   `json:"embedded,omitempty" doc:"Text stream extracted on demand from this video"`
 	ID       string `json:"id"`
 	Language string `json:"language"`
 	Variant  string `json:"variant,omitempty"`

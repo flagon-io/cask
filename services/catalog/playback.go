@@ -26,6 +26,7 @@ type localVideo struct {
 	track                     contract.PlaybackTrack
 	mu                        sync.Mutex
 	format                    *contract.PlaybackFormat
+	embedded                  map[string]int // immutable after successful probe
 }
 
 func indexVideo(files map[string]*localVideo, item contract.Item, path string, info fs.FileInfo, season, episode, end int) {
@@ -150,6 +151,17 @@ func (s *Service) registerPlayback(mux *http.ServeMux, token string) {
 			if track := r.PathValue("track"); track != "" {
 				_, body := v.subtitles(s.library, track)
 				if body == "" {
+					if _, err := v.probe(r.Context(), f); err == nil {
+						if index, ok := v.embedded[track]; ok {
+							body = embeddedVTT(r.Context(), f, index)
+							if body == "" {
+								http.Error(w, "Cannot read embedded text", 422)
+								return
+							}
+						}
+					}
+				}
+				if body == "" {
 					http.NotFound(w, r)
 					return
 				}
@@ -162,7 +174,8 @@ func (s *Service) registerPlayback(mux *http.ServeMux, token string) {
 				return
 			}
 			if operation == "format" {
-				format.Subtitles, _ = v.subtitles(s.library, "")
+				sidecars, _ := v.subtitles(s.library, "")
+				format.Subtitles = append(sidecars, format.Subtitles...)
 				connectionResponse(w, format, nil)
 				return
 			}

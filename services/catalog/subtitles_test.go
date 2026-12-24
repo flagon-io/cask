@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -62,5 +63,72 @@ func TestSubtitleSelectionScopedToVideo(t *testing.T) {
 	put("Show.en.forced.VTT", text+" changed")
 	if _, out := v.subtitles(dir, id); out != "" {
 		t.Fatal("stale subtitle")
+	}
+}
+
+func TestEmbeddedTrackSelection(t *testing.T) {
+	a, ok := embeddedTrack("one", 3, "subrip", "ENG", true, false)
+	b, _ := embeddedTrack("two", 3, "subrip", "ENG", true, false)
+	c, _ := embeddedTrack("one", 4, "ass", "bad/path", false, true)
+	if !ok || len(a.ID) != 64 || !a.Embedded || a.ID == b.ID || a.ID == c.ID || a.Language != "eng" || a.Variant != "forced" || c.Language != "und" || c.Variant != "sdh" {
+		t.Fatal(a, b, c)
+	}
+	for _, codec := range []string{"hdmv_pgs_subtitle", "dvd_subtitle", "aac", ""} {
+		if _, ok := embeddedTrack("one", 5, codec, "en", false, false); ok {
+			t.Fatal(codec)
+		}
+	}
+	buf := mediaBuffer{limit: 10}
+	if _, err := buf.Write(make([]byte, 11)); err == nil || buf.data.Len() != 0 {
+		t.Fatal("accepted oversized output")
+	}
+}
+
+func TestEmbeddedCues(t *testing.T) {
+	for _, tool := range []string{"ffprobe", "ffmpeg"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip(tool + " unavailable")
+		}
+	}
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "cues.srt")
+	if err := os.WriteFile(sub, []byte("1\n00:00:00,000 --> 00:00:01,000\n<i>Hello</i>\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, container := range []string{"mkv", "mp4", "webm"} {
+		t.Run(container, func(t *testing.T) {
+			video := filepath.Join(dir, "movie."+container)
+			vc, sc := "mpeg4", "srt"
+			if container == "mp4" {
+				sc = "mov_text"
+			}
+			if container == "webm" {
+				vc, sc = "libvpx-vp9", "webvtt"
+			}
+			cmd := exec.CommandContext(t.Context(), "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=2", "-i", sub, "-t", "2", "-c:v", vc, "-threads", "1", "-c:s", sc, "-metadata:s:s:0", "language=eng", video)
+			if b, err := cmd.CombinedOutput(); err != nil {
+				t.Fatal(err, string(b))
+			}
+			f, err := os.Open(video)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			v := localVideo{}
+			v.track.ID = "film"
+			v.track.Container = container
+			out, err := v.probe(t.Context(), f)
+			if err != nil || len(out.Subtitles) != 1 || out.Subtitles[0].Language != "eng" {
+				t.Fatal(out, err)
+			}
+			idx, ok := v.embedded[out.Subtitles[0].ID]
+			if !ok || idx != 1 {
+				t.Fatal(v.embedded)
+			}
+			got := embeddedVTT(t.Context(), f, idx)
+			if !strings.HasPrefix(got, "WEBVTT\n\n") || !strings.Contains(got, "\nHello\n") || strings.Contains(got, "<i>") {
+				t.Fatalf("got %q", got)
+			}
+		})
 	}
 }
