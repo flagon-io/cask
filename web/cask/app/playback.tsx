@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { SubtitleCoverage } from "./subtitle-coverage";
 import { SubtitleManager } from "./subtitle-manager";
 import { CaptionControls, subtitleLabel } from "./captions";
 import { Captions, Play, RotateCcw, SkipForward, X } from "lucide-react";
@@ -234,15 +235,27 @@ function LocalTitle({
     );
   }
   const manage = admin && format?.id === t.id && (
-    <SubtitleManager
-      key={t.id}
-      id={t.id}
-      name={title + " · " + code(t) + " · " + t.container.toUpperCase()}
-      tracks={format.subtitles ?? []}
-      changed={(subtitles) => setFormat((current) =>
-        current?.id === t.id ? { ...current, subtitles } : current
+    <>
+      <SubtitleManager
+        key={t.id}
+        id={t.id}
+        name={title + " · " + code(t) + " · " + t.container.toUpperCase()}
+        tracks={format.subtitles ?? []}
+        changed={(subtitles) => setFormat((current) =>
+          current?.id === t.id ? { ...current, subtitles } : current
+        )}
+      />
+      {tracks.length > 1 && (
+        <SubtitleCoverage
+          title={title}
+          videos={tracks}
+          code={code}
+          changed={(id, subtitles) => setFormat((current) =>
+            current?.id === id ? { ...current, subtitles } : current
+          )}
+        />
       )}
-    />
+    </>
   );
   const play = (fromStart: boolean) => {
     setRestart(fromStart);

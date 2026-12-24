@@ -18,7 +18,7 @@ type Props = {
   tracks: Track[];
   changed: (tracks: Track[]) => void;
 };
-const languages = [
+export const languages = [
   "en",
   "es",
   "fr",
@@ -65,7 +65,7 @@ export function SubtitleManager(props: Props) {
   );
 }
 
-function SubtitlePanel({
+export function SubtitlePanel({
   id,
   name,
   tracks,

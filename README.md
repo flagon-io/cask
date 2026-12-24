@@ -68,6 +68,8 @@ Cask remembers the language and caption type you choose in this menu for your ac
 
 Cask extracts embedded text on demand with FFmpeg. Supported formats include SubRip, ASS, SSA, WebVTT and MP4 timed text. Styling is stripped. Image subtitles such as PGS and VobSub require a separate text file. Each video supports up to 32 embedded tracks and 16 adjacent UTF-8 files, with a 512 KiB limit per track. Direct play still requires a browser-compatible video.
 
+**Check subtitles.** On a local title with multiple episodes or versions, administrators can select **Check subtitles** and choose a language and track type. Each page checks up to 24 files. Full dialogue includes SDH and closed captions. Forced tracks count only when requested. Choose **Manage** on a missing file to import captions without changing the playback selection. Refresh to retry unavailable files. Coverage uses track labels and cannot verify timing or translation quality.
+
 **Import subtitles.** As an administrator, open a local title in **Library**, choose the exact episode or movie version, then select **Subtitles → Choose a subtitle file**. Review its language and type before importing. Cask accepts UTF-8 SRT and WebVTT files up to 512 KiB and stores the cleaned cues in the catalog database. Viewers with playback access can use the track immediately in Cask. This works on read-only shares and leaves Plex, Jellyfin, Emby and adjacent files alone.
 
 A video can have up to 16 imported tracks, one per language and type. Repeating the same import is safe. To replace a track, remove its Cask copy first. Captions belong to the specific video file, so check the timing and import them again after replacing the video with a different cut.
