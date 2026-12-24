@@ -450,7 +450,16 @@ try{
     await inspection.getByText(/Cannot verify a single/).waitFor();
     assert.ok(await inspection.getByRole("button",{name:"Start upgrades"}).isDisabled());
     await inspection.getByRole("button",{name:"Close",exact:true}).click();
-    console.log("PASS: invalid video cannot be adopted for upgrades");
+    await page.getByRole("button",{name:"Bulk actions",exact:true}).click();
+    await choose(page.getByRole("combobox",{name:"Bulk action"}),"adopt");
+    await page.getByRole("button",{name:"Select page",exact:true}).click();
+    await page.getByRole("button",{name:"Review (1)",exact:true}).click();
+    const review=page.getByRole("dialog",{name:"Review local upgrades"});
+    await review.getByText(/Skipped · Cannot verify a single/).waitFor();
+    assert.ok(await review.getByRole("button",{name:"Start upgrades (0)"}).isDisabled());
+    await review.getByRole("button",{name:"Cancel"}).click();
+    await page.getByRole("button",{name:"Exit bulk actions"}).click();
+    console.log("PASS: invalid video cannot be adopted individually or in a batch");
   }
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"wanted fits mobile");
   const feeds=page.locator("details.release-feeds");

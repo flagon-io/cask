@@ -245,6 +245,9 @@ if(restarting) {
     await request("/api/v1/storage/check",{method:"POST",token:memberToken,expected:403});
     const previewRule={...limits,source_binding:"a".repeat(64),client_binding:"b".repeat(64),copy_to_library:false};
     delete previewRule.name;
+    const upgradeTarget={id:uuidV7(),revision:1};
+    await request("/api/v1/monitors/upgrades/review",{method:"POST",token:memberToken,body:{targets:[upgradeTarget]},expected:403});
+    await request("/api/v1/monitors/upgrades",{method:"PUT",token:memberToken,body:{targets:[{...upgradeTarget,version_id:"a".repeat(64),target:"1080p"}]},expected:403});
     await request("/api/v1/monitors/preview",{method:"POST",token:memberToken,body:{kind:"movie",tmdb_id:1,rule:previewRule},expected:403});
     await request("/api/v1/monitors/"+uuidV7()+"/rule",{method:"PUT",token:memberToken,extraHeaders:{"If-Match":'"rev-1"'},body:{rule:previewRule},expected:403});
     await request(profilesURL,{token:memberToken,expected:403});

@@ -753,3 +753,9 @@ body:has(dialog[open]) {overflow:hidden}
 .storage-check .reserve-editor input {margin:0;max-width:140px;min-width:0;flex:1 1 78px;height:34px}
 .reserve-editor small {line-height:1.5;color:var(--muted)}
 .reserve-editor small[role=status] {color:var(--accent)}
+.upgrade-list li {display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
+.upgrade-list li>div:first-child {flex:1 1 180px;min-width:0}
+.upgrade-list small {display:block;color:var(--muted);line-height:1.5;margin-top:4px}
+.upgrade-list .cask-select {min-width:95px;max-width:100%}
+.upgrade-actions {display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.upgrade-loading {height:64px;margin:10px 0}

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { order } from "./quality-fields";
 import { CalendarClock, ListChecks, X } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { SelectField, SelectItem } from "@/components/ui/select";
@@ -12,7 +13,7 @@ type Schema = components["schemas"];
 type Checks = Schema["FileChecks"];
 type Frequency = Schema["CheckSchedule"]["frequency"];
 type Monitor = Schema["Monitor"];
-type BatchAction = Schema["MonitorBatch"]["action"];
+type BatchAction = Schema["MonitorBatch"]["action"] | "adopt";
 
 export function Review({
   disabled = false,
@@ -247,6 +248,7 @@ function ScheduleForm({
 }
 
 const operations: Record<BatchAction, [string, string]> = {
+  adopt: ["Upgrade files", "Review verified local videos."],
   profile: ["Apply profile", "Only the quality settings change."],
   pause: [
     "Pause monitoring",
@@ -493,19 +495,27 @@ export function useMonitorBatch(
     setError("");
     setSuccess("");
   }
+  const cap = action === "adopt" ? 12 : 100;
   const ids = new Set(selected.map((m) => m.id));
   const allowed = (m: Monitor) =>
-    action === "profile"
-      ? !!m.rule &&
-        !m.season_pack &&
-        !m.upgrade &&
-        ["monitoring", "cancelled", "blocked"].includes(m.fulfillment.status)
-      : !!action && eligible(m).includes(action);
+    action === "adopt"
+      ? !!m.can_adopt
+      : action === "profile"
+        ? !!m.rule &&
+          !m.season_pack &&
+          !m.upgrade &&
+          ["monitoring", "cancelled", "blocked"].includes(m.fulfillment.status)
+        : !!action && eligible(m).includes(action);
   const page = items.filter(allowed);
-  const all = page.length > 0 && page.every((m) => ids.has(m.id));
+  const all =
+    page.length > 0 &&
+    (page.every((m) => ids.has(m.id)) ||
+      (action === "adopt" &&
+        selected.length === cap &&
+        page.some((m) => ids.has(m.id))));
   const additions = page.filter((m) => !ids.has(m.id));
   async function apply() {
-    if (!action || !selected.length) return;
+    if (!action || action === "adopt" || !selected.length) return;
     setSaving(true);
     setError("");
     try {
@@ -576,20 +586,29 @@ export function useMonitorBatch(
           disabled={
             busy ||
             !page.length ||
-            (!all && selected.length + additions.length > 100)
+            (!all &&
+              (selected.length >= cap ||
+                (action !== "adopt" &&
+                  selected.length + additions.length > cap)))
           }
           onClick={() =>
             setSelected(
               all
                 ? selected.filter((m) => !page.some((x) => x.id === m.id))
-                : [...selected, ...additions],
+                : [...selected, ...additions.slice(0, cap - selected.length)],
             )
           }
         >
-          {all ? "Clear page" : "Select page"}
+          {all
+            ? "Clear page"
+            : action === "adopt" && selected.length + additions.length > cap
+              ? "Select next " + (cap - selected.length)
+              : "Select page"}
         </Button>
         <span aria-live="polite">
-          {selected.length} selected · {page.length} eligible here
+          {selected.length}
+          {action === "adopt" ? " of 12" : ""} selected · {page.length} eligible
+          here
         </span>
         {selected.length > 0 && (
           <Button variant="secondary" onClick={() => reset(action)}>
@@ -610,7 +629,26 @@ export function useMonitorBatch(
         >
           <X size={17} />
         </Button>
-        {review && action === "profile" ? (
+        {review && action === "adopt" ? (
+          <BatchUpgrades
+            rows={selected}
+            close={() => {
+              reset("adopt");
+              refresh();
+            }}
+            saved={(n) => {
+              reset();
+              setSuccess(
+                "Watching " +
+                  n +
+                  " " +
+                  (n === 1 ? "file" : "files") +
+                  " for upgrades.",
+              );
+              refresh();
+            }}
+          />
+        ) : review && action === "profile" ? (
           <ProfileReview
             rows={selected}
             close={() => {
@@ -674,7 +712,7 @@ export function useMonitorBatch(
             disabled={
               busy ||
               !action ||
-              (!checked && (!allowed(m) || selected.length >= 100))
+              (!checked && (!allowed(m) || selected.length >= cap))
             }
             onChange={() =>
               setSelected(
@@ -688,4 +726,216 @@ export function useMonitorBatch(
       );
     },
   };
+}
+
+export function versionDetails(v: Schema["FileVersion"]) {
+  return [
+    v.quality,
+    v.format.toUpperCase(),
+    v.width && v.height ? v.width + " × " + v.height : v.score + " pts",
+    v.bytes < 1024 ** 2
+      ? Math.ceil(v.bytes / 1024) + " KiB"
+      : v.bytes < 1024 ** 3
+        ? Math.round(v.bytes / 1024 ** 2) + " MiB"
+        : (v.bytes / 1024 ** 3).toFixed(2) + " GiB",
+  ].join(" · ");
+}
+
+function BatchUpgrades({
+  rows,
+  close,
+  saved,
+}: {
+  rows: Monitor[];
+  close: () => void;
+  saved: (count: number) => void;
+}) {
+  const [report, setReport] = useState<Schema["UpgradeReport"]>();
+  const [targets, setTargets] = useState<Record<string, string>>({});
+  const [consent, setConsent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  useEffect(() => {
+    const c = new AbortController();
+    void (async () => {
+      try {
+        const api = await authenticatedApiClient();
+        const { data, error } = await api.POST(
+          "/api/v1/monitors/upgrades/review",
+          {
+            signal: c.signal,
+            body: {
+              targets: rows.map((m) => ({
+                id: m.id,
+                revision: m.fulfillment.revision,
+              })),
+            },
+          },
+        );
+        if (c.signal.aborted) return;
+        if (
+          !data ||
+          data.items.length !== rows.length ||
+          data.items.some(
+            (v, i) =>
+              v.id !== rows[i].id ||
+              v.revision !== rows[i].fulfillment.revision,
+          )
+        ) {
+          setProblem(
+            error?.detail ||
+              "Selection changed. Close and review the files again.",
+          );
+          return;
+        }
+        setReport(data);
+      } catch {
+        if (!c.signal.aborted)
+          setProblem(
+            "Could not inspect the files. Check storage and try again.",
+          );
+      }
+    })();
+    return () => c.abort();
+  }, [rows]);
+  const choices: Schema["UpgradeChoice"][] = [];
+  for (const { id, revision, file, problem } of report?.items ?? []) {
+    const target = targets[id];
+    if (file && !problem && (target === "1080p" || target === "2160p")) {
+      choices.push({ id, revision, version_id: file.id, target });
+    }
+  }
+  const ready = report?.items.filter((v) => v.file && !v.problem) ?? [];
+  function select(id: string, value: string) {
+    setConsent(false);
+    setTargets({ ...targets, [id]: value });
+  }
+  function setAll(value: string) {
+    const next: Record<string, string> = {};
+    for (const v of ready) {
+      if (
+        value === "2160p" ||
+        (value === "1080p" && v.file?.quality === "720p")
+      )
+        next[v.id] = value;
+    }
+    setTargets(next);
+    setConsent(false);
+  }
+  async function start() {
+    if (!consent || !choices.length || busy) return;
+    setBusy(true);
+    try {
+      const c = await authenticatedApiClient();
+      const { data, error } = await c.PUT("/api/v1/monitors/upgrades", {
+        body: { targets: choices },
+      });
+      if (!data) {
+        setProblem(
+          error?.detail || "Review the files again before enabling upgrades.",
+        );
+        return;
+      }
+      saved(data.count);
+    } catch {
+      setProblem(
+        "Save could not be confirmed. Close and refresh Wanted before retrying.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Review
+      title="Review local upgrades"
+      commit={"Start upgrades (" + choices.length + ")"}
+      disabled={!consent || !choices.length || !!problem}
+      busy={busy}
+      error={problem}
+      close={close}
+      apply={start}
+    >
+      {!report && !problem && (
+        <div role="status">
+          <p>Checking video resolution and connected managers…</p>
+          {rows.slice(0, 4).map((r) => (
+            <Skeleton key={r.id} className="upgrade-loading" />
+          ))}
+        </div>
+      )}
+      {report && (
+        <>
+          <p>
+            Choose a higher resolution for each file. Cask keeps the source,
+            client and release filters. Replacements must have the same
+            extension and pass a video check.
+          </p>
+          {ready.length > 1 && (
+            <div className="upgrade-actions">
+              {ready.some((v) => v.file?.quality === "720p") && (
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => setAll("1080p")}
+                >
+                  720p to 1080p
+                </Button>
+              )}
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => setAll("2160p")}
+              >
+                All to 2160p
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={busy || !choices.length}
+                onClick={() => setAll("")}
+              >
+                Reset
+              </Button>
+            </div>
+          )}
+          <ul className="upgrade-list">
+            {report.items.map(({ id, file, problem }, i) => (
+              <li key={id}>
+                <div>
+                  <strong>{describe(rows[i])}</strong>
+                  {file && <small>{versionDetails(file)}</small>}
+                  {problem && <small>Skipped · {problem}</small>}
+                </div>
+                {file && !problem && (
+                  <SelectField
+                    aria-label={"Upgrade " + describe(rows[i]) + " to"}
+                    value={targets[id] || ""}
+                    disabled={busy}
+                    onValueChange={(v) => select(id, v)}
+                  >
+                    <SelectItem value="">Skip</SelectItem>
+                    {file.quality === "720p" && (
+                      <SelectItem value="1080p">1080p</SelectItem>
+                    )}
+                    <SelectItem value="2160p">2160p</SelectItem>
+                  </SelectField>
+                )}
+              </li>
+            ))}
+          </ul>
+          {!!ready.length && (
+            <label className="monitor-check version-confirm">
+              <input
+                type="checkbox"
+                checked={consent}
+                disabled={!choices.length || busy}
+                onChange={(e) => setConsent(e.target.checked)}
+              />
+              Let Cask replace the selected files and keep each original as a
+              backup.
+            </label>
+          )}
+        </>
+      )}
+    </Review>
+  );
 }

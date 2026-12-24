@@ -4,23 +4,10 @@ import { Button } from "@/components/ui/button";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
-import { Review } from "./monitor-maintenance";
+import { Review, versionDetails } from "./monitor-maintenance";
 
 type Schema = components["schemas"];
 type Monitor = Schema["Monitor"];
-
-function details(v: Schema["FileVersion"]) {
-  return [
-    v.quality,
-    v.format.toUpperCase(),
-    v.width && v.height ? v.width + " × " + v.height : v.score + " pts",
-    v.bytes < 1024 ** 2
-      ? Math.ceil(v.bytes / 1024) + " KiB"
-      : v.bytes < 1024 ** 3
-        ? Math.round(v.bytes / 1024 ** 2) + " MiB"
-        : (v.bytes / 1024 ** 3).toFixed(2) + " GiB",
-  ].join(" · ");
-}
 
 export function MonitorVersions({
   monitor,
@@ -150,7 +137,7 @@ function VersionsDialog({
       )}
       {info && (
         <>
-          <p>Current · {details(info.active)}</p>
+          <p>Current · {versionDetails(info.active)}</p>
           {info.adoption ? (
             available ? (
               <>
@@ -199,7 +186,7 @@ function VersionsDialog({
                       }}
                     />
                     <span>
-                      {details(v)}
+                      {versionDetails(v)}
                       <small>
                         {v.verified
                           ? new Date(v.archived!).toLocaleString()
