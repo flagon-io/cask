@@ -27,3 +27,23 @@ type VersionWrite struct {
 	VersionAction
 	Revision int `json:"revision"`
 }
+
+type UpgradeReview struct {
+	Targets []MonitorTarget `json:"targets" minItems:"1" maxItems:"12" nullable:"false" doc:"Local movie or episode monitors with library imports enabled."`
+}
+type UpgradeCandidate struct {
+	MonitorTarget
+	File    *FileVersion `json:"file,omitempty"`
+	Problem string       `json:"problem,omitempty" doc:"A skipped file cannot be selected for upgrades."`
+}
+type UpgradeReport struct {
+	Items []UpgradeCandidate `json:"items" nullable:"false"`
+}
+type UpgradeChoice struct {
+	MonitorTarget
+	VersionID string `json:"version_id" pattern:"^[a-f0-9]{64}$" doc:"Verified file ID from the upgrade review."`
+	Target    string `json:"target" enum:"1080p,2160p" doc:"Strictly higher resolution than the inspected video."`
+}
+type UpgradeBatch struct {
+	Targets []UpgradeChoice `json:"targets" minItems:"1" maxItems:"12" nullable:"false" doc:"Only reviewed files explicitly approved for automatic replacement. One stale selection rejects the batch."`
+}

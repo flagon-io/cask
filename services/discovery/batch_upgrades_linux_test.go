@@ -1,0 +1,145 @@
+package discovery
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	catalog "github.com/flagon-io/cask/services/catalog/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+func TestAdoptSelectedVideos(t *testing.T) {
+	for _, cmd := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(cmd); err != nil {
+			t.Skip(cmd + " unavailable")
+		}
+	}
+	ctx := t.Context()
+	db := filepath.Join(t.TempDir(), "state.json")
+	library, downloads := t.TempDir(), t.TempDir()
+	movie := filepath.Join(library, "Movies", "Film (2023) {tmdb-12}", "Film (2023) {tmdb-12}.mkv")
+	combined := filepath.Join(library, "TV", "Show (2024) {tmdb-22}", "Season 01", "Show (2024) {tmdb-22} - S01E03-E04.mkv")
+	generate := func(path, res string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size="+res+":rate=1", "-frames:v", "1", "-c:v", "mpeg4", "-threads", "1", path)
+		if b, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("fixture: %s %v", b, err)
+		}
+	}
+	generate(movie, "1280x720")
+	generate(combined, "1920x1080")
+	var scans atomic.Int32
+	var conflict atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var q catalog.AvailabilityQuery
+		if r.URL.Path != "/v1/availability" || r.URL.Query().Get("fresh") != "true" || r.URL.Query().Get("upgrade") != "true" || json.NewDecoder(r.Body).Decode(&q) != nil {
+			t.Error("unexpected lookup")
+			w.WriteHeader(400)
+			return
+		}
+		scans.Add(1)
+		if len(q.Items) != 3 || q.Items[0].Kind != "movie" || q.Items[1].Episode != 3 || q.Items[2].Episode != 4 {
+			t.Errorf("incomplete lookup %+v", q)
+		}
+		var out catalog.AvailabilityResult
+		for _, v := range q.Items {
+			state := "upgrade_clear"
+			if conflict.Load() && v.Episode == 4 {
+				state = "managed"
+			}
+			out.Items = append(out.Items, catalog.AvailabilityMatch{MediaIdentity: v, State: state})
+		}
+		json.NewEncoder(w).Encode(out)
+	}))
+	defer srv.Close()
+	open := func() *Service {
+		s, err := Open(db, DefaultTMDBURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.ConfigureImports("/downloads", downloads, library) != nil || s.ConnectCatalog(srv.URL, "test") != nil {
+			t.Fatal("setup")
+		}
+		return s
+	}
+	s := open()
+	rule := testMovieRule()
+	rule.CopyToLibrary = true
+	rec := []monitorRecord{{Media: contract.Media{Kind: "movie", Title: "Film", Year: "2023", TMDBID: 12}}, {Media: contract.Media{Kind: "series", Title: "Show", Year: "2024", TMDBID: 22, SeasonNumber: 1, EpisodeNumber: 3, EpisodeEnd: 4}}}
+	if _, err := appendMonitors(&s.state, rec, monitorPolicy{Rule: *rule}); err != nil {
+		t.Fatal(err)
+	}
+	var targets []contract.MonitorTarget
+	for _, m := range s.state.Monitors {
+		j := s.state.Jobs[m.ID]
+		updateJob(&j, "available", "Available")
+		s.state.Jobs[m.ID] = j
+		targets = append(targets, contract.MonitorTarget{ID: m.ID, Revision: j.Display.Revision})
+	}
+	if _, _, err := s.inspectBatch(ctx, []contract.MonitorTarget{targets[0], targets[0]}); err == nil {
+		t.Fatal("duplicate monitor")
+	}
+	report, _, err := s.inspectBatch(ctx, targets)
+	if err != nil || scans.Load() != 1 || len(report.Items) != 2 {
+		t.Fatal(report, err, scans.Load())
+	}
+	batch := contract.UpgradeBatch{}
+	for i, v := range report.Items {
+		if v.Problem != "" || v.File == nil || !v.File.Verified || v.File.Quality != []string{"720p", "1080p"}[i] {
+			t.Fatal(v)
+		}
+		batch.Targets = append(batch.Targets, contract.UpgradeChoice{MonitorTarget: v.MonitorTarget, VersionID: v.File.ID, Target: []string{"1080p", "2160p"}[i]})
+	}
+	checkRejected := func() {
+		t.Helper()
+		if _, err := s.adoptBatch(ctx, batch); err == nil {
+			t.Fatal("unsafe batch accepted")
+		}
+		for _, v := range targets {
+			j := s.state.Jobs[v.ID]
+			if j.Adopted || j.Display.Status != "available" || j.Display.Revision != v.Revision {
+				t.Fatal("partial change", j.Display)
+			}
+		}
+	}
+	conflict.Store(true)
+	checkRejected()
+	conflict.Store(false)
+	batch.Targets[1].Target = "1080p"
+	checkRejected()
+	batch.Targets[1].Target = "2160p"
+	batch.Targets[1].VersionID = strings.Repeat("0", 64)
+	checkRejected()
+	batch.Targets[1].VersionID = report.Items[1].File.ID
+	if err := os.Rename(combined, combined+".saved"); err != nil {
+		t.Fatal(err)
+	}
+	generate(combined, "1920x1080")
+	checkRejected()
+	if err := os.Rename(combined+".saved", combined); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.adoptBatch(ctx, batch); err != nil || got.Count != 2 {
+		t.Fatal(got, err)
+	}
+	s = open()
+	if _, err := s.adoptBatch(ctx, batch); err == nil {
+		t.Fatal("replayed batch")
+	}
+	for i, v := range batch.Targets {
+		j := s.state.Jobs[v.ID]
+		if !j.Adopted || !j.Upgrade || j.Display.Status != "monitoring" || j.Rule.Quality != v.Target || j.Rule.Fallback != report.Items[i].File.Quality || j.Rule.ClientBinding != rule.ClientBinding || j.Installed == nil || !j.Installed.File.Matches(library) {
+			t.Fatal("incorrect state after restart", j.Display)
+		}
+	}
+}

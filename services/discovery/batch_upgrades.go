@@ -1,0 +1,155 @@
+package discovery
+
+import (
+	"context"
+	"maps"
+	"sync"
+	"time"
+
+	catalog "github.com/flagon-io/cask/services/catalog/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+// Resolve every episode in one fresh manager inventory, including both ends
+// of a combined release. 12 monitors × 8 episodes fits the 100-item API.
+func (s *Service) inspectBatch(ctx context.Context, targets []contract.MonitorTarget) (contract.UpgradeReport, []installedRelease, error) {
+	var report contract.UpgradeReport
+	if len(targets) < 1 || len(targets) > 12 {
+		return report, nil, failure(400, "Select between 1 and 12 videos.")
+	}
+	if s.catalog == nil || s.roots.library == "" {
+		return report, nil, failure(409, "Check the library and import settings.")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 16*time.Second)
+	defer cancel()
+	positions := map[string]int{}
+	for i, t := range targets {
+		if _, exists := positions[t.ID]; exists || t.ID == "" || t.Revision < 1 {
+			return report, nil, failure(400, "Select each monitor once with its current revision.")
+		}
+		positions[t.ID] = i
+	}
+	jobs := make([]fulfillmentJob, len(targets))
+	media := make([]contract.Media, len(targets))
+	s.mu.Lock()
+	for _, m := range s.state.Monitors {
+		if i, ok := positions[m.ID]; ok {
+			jobs[i] = s.state.Jobs[m.ID]
+			media[i] = m.Media
+		}
+	}
+	s.mu.Unlock()
+	var q catalog.AvailabilityQuery
+	var owner []int
+	for i, t := range targets {
+		if jobs[i].Display.Revision != t.Revision || !jobs[i].canAdopt() {
+			return report, nil, failure(412, "A monitor changed. Select the files again.")
+		}
+		v := mediaIdentity(media[i])
+		for ep := media[i].EpisodeNumber; ep <= max(media[i].EpisodeNumber, media[i].EpisodeEnd); ep++ {
+			v.Episode = ep
+			q.Items = append(q.Items, v)
+			owner = append(owner, i)
+		}
+	}
+	if s.sharedOffline(jobs[0]) {
+		return report, nil, failure(409, "Shared storage is offline.")
+	}
+	target := *s.catalog.target
+	target.RawQuery = "fresh=true&upgrade=true"
+	var matches catalog.AvailabilityResult
+	if s.catalog.callDelegation(ctx, s.catalog.delegationClient, &target, "POST", q, &matches) != nil || len(matches.Items) != len(q.Items) {
+		return report, nil, failure(503, "Cannot verify connected managers. Try again when they are online.")
+	}
+	report.Items = make([]contract.UpgradeCandidate, len(targets))
+	for i, t := range targets {
+		report.Items[i].MonitorTarget = t
+	}
+	for i, v := range matches.Items {
+		if v.MediaIdentity != q.Items[i] {
+			return contract.UpgradeReport{}, nil, failure(503, "Unexpected library response. Review the files again.")
+		}
+		switch v.State {
+		case "upgrade_clear":
+		case "managed":
+			report.Items[owner[i]].Problem = "Already managed by Sonarr or Radarr."
+		default:
+			report.Items[owner[i]].Problem = "Could not verify exclusive control."
+		}
+	}
+	active := make([]installedRelease, len(targets))
+	var wg sync.WaitGroup
+	for worker := range min(len(targets), 2) {
+		wg.Go(func() {
+			for i := worker; i < len(targets); i += 2 {
+				row := &report.Items[i]
+				if row.Problem != "" {
+					continue
+				}
+				f, a, problem := s.inspectLocal(ctx, row.ID, media[i], jobs[i])
+				if problem != "" {
+					row.Problem = problem
+					continue
+				}
+				if !f.Verified {
+					row.Problem = "The file changed during inspection."
+					continue
+				}
+				active[i] = a
+				row.File = &f
+				if f.Quality == "2160p" {
+					row.Problem = "Already at the highest supported resolution."
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if ctx.Err() != nil {
+		return contract.UpgradeReport{}, nil, failure(503, "Inspection timed out. Try a smaller selection.")
+	}
+	return report, active, nil
+}
+
+// Repeat the entire review on confirmation. No job becomes runnable until
+// every identity, revision and requested target passes and one commit succeeds.
+func (s *Service) adoptBatch(ctx context.Context, in contract.UpgradeBatch) (contract.MonitorResult, error) {
+	var none contract.MonitorResult
+	targets := make([]contract.MonitorTarget, len(in.Targets))
+	for i, t := range in.Targets {
+		targets[i] = t.MonitorTarget
+	}
+	report, active, err := s.inspectBatch(ctx, targets)
+	if err != nil {
+		return none, err
+	}
+	for i, t := range in.Targets {
+		v := report.Items[i]
+		if v.Problem != "" {
+			return none, failure(409, v.Problem)
+		}
+		if v.File == nil || v.File.ID != t.VersionID || !active[i].File.Matches(s.roots.library) {
+			return none, failure(412, "A video changed. Review the selected files again.")
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.state
+	next.Jobs = maps.Clone(next.Jobs)
+	for i, t := range in.Targets {
+		j := next.Jobs[t.ID]
+		if j.Display.Revision != t.Revision || !j.canAdopt() {
+			return none, failure(412, "Monitor changed. Review the selected files again.")
+		}
+		if err := adoptVersion(&j, active[i], t.Target); err != nil {
+			return none, err
+		}
+		next.Jobs[t.ID] = j
+	}
+	if ctx.Err() != nil {
+		return none, ctx.Err()
+	}
+	if err := s.commit(next); err != nil {
+		return none, err
+	}
+	return contract.MonitorResult{Count: len(targets)}, nil
+}

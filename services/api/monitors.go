@@ -47,6 +47,14 @@ type MonitorAddInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.MonitorInput
 }
+type UpgradeReviewInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.UpgradeReview
+}
+type UpgradeBatchInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.UpgradeBatch
+}
 type VersionsInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            string `path:"id" format:"uuid"`
@@ -107,6 +115,12 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 			return nil, err
 		}
 		return discoveryCall[contract.FileChecks](ctx, cfg, verifier, client, monitors.JoinPath("file-checks", "schedule"), "PUT", i.Authorization, contract.ScheduleWrite{CheckSchedule: i.Body, Revision: rev}, true)
+	})
+	huma.Register(hapi, op("review-local-upgrades", "POST", "monitors/upgrades/review", "Inspect local videos and manager conflicts before authorizing upgrades"), func(ctx context.Context, i *UpgradeReviewInput) (*connectionOutput[contract.UpgradeReport], error) {
+		return discoveryCall[contract.UpgradeReport](ctx, cfg, verifier, client, monitors.JoinPath("upgrades", "review"), "POST", i.Authorization, i.Body, true)
+	})
+	huma.Register(hapi, op("enable-local-upgrades", "PUT", "monitors/upgrades", "Authorize strictly higher resolutions for up to twelve verified local videos"), func(ctx context.Context, i *UpgradeBatchInput) (*connectionOutput[contract.MonitorResult], error) {
+		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath("upgrades"), "PUT", i.Authorization, i.Body, true)
 	})
 	huma.Register(hapi, op("batch-monitors", "POST", "monitors/batch", "Apply one action to up to 100 reviewed monitors in a single state change"), func(ctx context.Context, i *MonitorBatchInput) (*connectionOutput[contract.MonitorResult], error) {
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath("batch"), "POST", i.Authorization, i.Body, true)

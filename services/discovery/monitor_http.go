@@ -64,6 +64,24 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 		data, err := s.setSchedule(in, time.Now().UTC())
 		response(w, data, err)
 	})
+	register("POST /v1/monitors/upgrades/review", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.UpgradeReview
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		report, _, err := s.inspectBatch(r.Context(), in.Targets)
+		response(w, report, err)
+	})
+	register("PUT /v1/monitors/upgrades", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.UpgradeBatch
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		data, err := s.adoptBatch(r.Context(), in)
+		response(w, data, err)
+	})
 	register("POST /v1/monitors/batch", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.MonitorBatch
 		if err := decode(w, r, &in); err != nil {

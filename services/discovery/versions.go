@@ -57,17 +57,11 @@ func (s *Service) inspectVersions(ctx context.Context, id string) (contract.File
 	out.Backups = []contract.FileVersion{}
 	out.Adoption = j.canAdopt()
 	if out.Adoption {
-		local, err := processing.Inspect(ctx, s.roots.library, processing.Movie{Title: m.Title, TMDBID: m.TMDBID, Year: m.Year, Season: m.SeasonNumber, Episode: m.EpisodeNumber, EpisodeEnd: m.EpisodeEnd, Shared: s.roots.shared})
-		if err == processing.ErrQuality {
-			return out, active, failure(409, "Cannot verify a single 720p, 1080p or 2160p video stream.")
+		var problem string
+		out.Active, active, problem = s.inspectLocal(ctx, id, m, j)
+		if problem != "" {
+			return out, active, failure(409, problem)
 		}
-		if err != nil || j.Published != nil && j.Published.Library != local.File {
-			return out, active, failure(409, "Expected one matching local file in the standard Cask folder. Check the filename and other versions.")
-		}
-		active = installedRelease{File: local.File, Quality: local.Quality}
-		fingerprint := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s:%#v", id, active))))
-		out.Active = versionInfo(s.roots.library, fingerprint, active)
-		out.Active.Width, out.Active.Height = local.Width, local.Height
 		j.Upgrade = true
 		j.Installed = &active
 	} else {
@@ -109,20 +103,9 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 	}
 	switch {
 	case in.Action == "adopt" && info.Adoption && in.VersionID == info.Active.ID:
-		if !(active.Quality == "720p" && (in.Target == "1080p" || in.Target == "2160p") || active.Quality == "1080p" && in.Target == "2160p") {
-			return none, failure(409, "Choose a higher resolution than the current file.")
+		if err := adoptVersion(&j, active, in.Target); err != nil {
+			return none, err
 		}
-		rule := *j.Rule
-		rule.Quality, rule.Fallback, rule.LastChoice = in.Target, active.Quality, ""
-		if !validUpgrade(&rule, 0) {
-			return none, failure(409, "Cannot use this upgrade rule.")
-		}
-		resetTransfer(&j)
-		j.Adopted, j.Upgrade, j.UpgradeScore = true, true, 0
-		j.Rule = &rule
-		j.Installed = &active
-		j.Published = &publication{Library: active.File}
-		updateJob(&j, "monitoring", "Watching for a verified "+in.Target+" upgrade")
 	case in.Action == "switch" && !info.Adoption && in.Target == "":
 		if !slices.ContainsFunc(info.Backups, func(v contract.FileVersion) bool { return v.ID == in.VersionID && v.Verified }) {
 			return none, failure(409, "The backup is missing or has changed.")
@@ -189,4 +172,39 @@ func (j fulfillmentJob) validVersions() bool {
 		ids[id] = true
 	}
 	return !pending || ids[j.SwitchID]
+}
+
+func (s *Service) inspectLocal(ctx context.Context, id string, m contract.Media, j fulfillmentJob) (contract.FileVersion, installedRelease, string) {
+	var active installedRelease
+	local, err := processing.Inspect(ctx, s.roots.library, processing.Movie{Title: m.Title, TMDBID: m.TMDBID, Year: m.Year, Season: m.SeasonNumber, Episode: m.EpisodeNumber, EpisodeEnd: m.EpisodeEnd, Shared: s.roots.shared})
+	if err == processing.ErrQuality {
+		return contract.FileVersion{}, active, "Cannot verify a single 720p, 1080p or 2160p video stream."
+	}
+	if err != nil || j.Published != nil && j.Published.Library != local.File {
+		return contract.FileVersion{}, active, "Expected one matching local file in the standard Cask folder. Check the filename and other versions."
+	}
+	active = installedRelease{File: local.File, Quality: local.Quality}
+	fingerprint := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s:%#v", id, active))))
+	file := versionInfo(s.roots.library, fingerprint, active)
+	file.Width, file.Height = local.Width, local.Height
+
+	return file, active, ""
+}
+
+func adoptVersion(j *fulfillmentJob, active installedRelease, target string) error {
+	if !(active.Quality == "720p" && (target == "1080p" || target == "2160p") || active.Quality == "1080p" && target == "2160p") {
+		return failure(409, "Choose a higher resolution than the current file.")
+	}
+	rule := *j.Rule
+	rule.Quality, rule.Fallback, rule.LastChoice = target, active.Quality, ""
+	if !validUpgrade(&rule, 0) {
+		return failure(409, "Cannot use this upgrade rule.")
+	}
+	resetTransfer(j)
+	j.Adopted, j.Upgrade, j.UpgradeScore = true, true, 0
+	j.Rule = &rule
+	j.Installed = &active
+	j.Published = &publication{Library: active.File}
+	updateJob(j, "monitoring", "Watching for a verified "+target+" upgrade")
+	return nil
 }

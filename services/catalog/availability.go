@@ -138,7 +138,12 @@ func (s *Service) registerAvailability(mux *http.ServeMux, token string) {
 			cfg, generation := s.config, s.generation
 			s.mu.Unlock()
 			data := s.scan(ctx, cfg)
-			s.probeEpisodes(ctx, cfg, data, q)
+			upgrade := r.URL.Query().Get("upgrade") == "true"
+			// Upgrades use only manager identities and source health. Do not
+			// fetch entire episode lists from every playback server per batch.
+			if !upgrade {
+				s.probeEpisodes(ctx, cfg, data, q)
+			}
 			s.mu.Lock()
 			changed := generation != s.generation
 			s.mu.Unlock()
@@ -146,7 +151,7 @@ func (s *Service) registerAvailability(mux *http.ServeMux, token string) {
 				http.Error(w, "inventory changed or timed out", 503)
 				return
 			}
-			if r.URL.Query().Get("upgrade") == "true" {
+			if upgrade {
 				v = upgradeAvailability(data, q)
 			} else {
 				v = matchAvailability(data, q, true)
