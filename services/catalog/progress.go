@@ -54,6 +54,13 @@ func (s *Service) progressStore() (*sql.DB, error) {
  PRAGMA user_version=1;
  COMMIT;`)
 	}
+	// Additive table. Existing progress and the v1 progress schema are unchanged.
+	if err == nil && version <= 1 {
+		_, err = db.Exec(`CREATE TABLE IF NOT EXISTS imported_subtitles (
+   video TEXT NOT NULL, id TEXT NOT NULL, language TEXT NOT NULL, variant TEXT NOT NULL, vtt TEXT NOT NULL,
+   PRIMARY KEY(video,id), UNIQUE(video,language,variant)
+  ) WITHOUT ROWID`)
+	}
 	if err != nil || version > 1 {
 		db.Close()
 		return nil, errPersistence

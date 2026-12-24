@@ -7,7 +7,7 @@ One persistent config directory is enough for a single Cask installation. Compos
 | Under the config directory | Owner | Contents |
 | --- | --- | --- |
 | `auth.sqlite` and its sidecar files | Better Auth | Accounts, sessions, pending invitations and signing keys |
-| `integrations/playback.sqlite` | Catalog | Per-viewer position, duration, completion and revision. Created on first local playback lookup |
+| `integrations/playback.sqlite` | Catalog | Per-viewer position, duration, completion and revision, plus shared imported captions for individual video files |
 | `integrations/library-matches.json` | Catalog | Manual TMDB matches and review revisions. Created on first save |
 | `integrations/sources.json` | Catalog | Connections and credentials |
 | `discovery/state.json` | Discovery | Requests, monitoring, approvals and import records |
@@ -15,6 +15,8 @@ One persistent config directory is enough for a single Cask installation. Compos
 | `notifications/state.json` | Notifications | Delivery configuration and state |
 
 Keep the **whole directory**, including generated secrets. Split Compose mounts the same subdirectories into their owning services. The catalog rebuilds its in-memory index from your library and connected servers. The database holds no video. Back up media, the deployment settings, any externally supplied secrets and your download clients separately. A changed file path, size or modification time can give a video a new playback ID.
+
+On first playback access after an update, Catalog adds the `imported_subtitles` table to the existing SQLite database. It leaves playback history intact. Embedded tracks and separate files on the media share stay in their original locations. Cask does not copy them into its database. Removing an imported track deletes only the stored copy for that video. Imports for replaced or removed videos remain in the database and are hidden until the same file identity returns.
 
 ## Take a consistent backup
 

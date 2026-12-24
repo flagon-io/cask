@@ -37,6 +37,30 @@ async function checkPlayback(token){
   assert.match(caption.headers.get("content-type"),/^text\/vtt/);
   assert.match(await caption.text(),/00:00:12\.300\n\[Music playing\]/);
   assert.equal((await fetch(base+path+"/subtitles/"+subtitles[0].id,{headers})).status,404);
+  const uploads=path+"/subtitles";
+  const upload={language:"es",variant:"forced",text:"1\n00:00:01,000 --> 00:00:08,000\n<i>Hola</i>"};
+  if(!restarting){
+    await request(uploads,{method:"POST",body:upload,expected:401});
+    await request(uploads,{method:"POST",token,body:{...upload,text:"no cues"},expected:422});
+    const added=await request(uploads,{method:"POST",token,body:upload});
+    assert.ok(added.imported);
+    assert.equal((await request(uploads,{method:"POST",token,body:upload})).id,added.id);
+    await request(uploads,{method:"POST",token,body:{...upload,text:upload.text+"!"},expected:409});
+  }
+  const managed=(await request(path+"/format",{token})).subtitles;
+  assert.equal(managed.length,1);
+  const imported=managed[0];
+  assert.ok(imported.imported && imported.language==="es" && imported.variant==="forced");
+  const importedURL=uploads+"/"+imported.id;
+  assert.equal(await request(importedURL,{token}),"WEBVTT\n\n00:00:01.000 --> 00:00:08.000\nHola\n\n");
+  assert.equal((await request(first+"/subtitles/"+imported.id,{method:"DELETE",token})).removed,false);
+  assert.equal((await request(first+"/subtitles/"+subtitles[0].id,{method:"DELETE",token})).removed,false);
+  if(restarting){
+    assert.equal((await request(importedURL,{method:"DELETE",token})).removed,true);
+    assert.equal((await request(importedURL,{method:"DELETE",token})).removed,false);
+    await request(importedURL,{token,expected:404});
+    console.log("PASS: subtitle import survived restart, scoped removal preserved local subtitles");
+  }
   const head=await fetch(url,{method:"HEAD",headers});
   assert.equal(head.status,200);
   assert.equal(Number(head.headers.get("content-length")),tracks[2].bytes);
@@ -234,6 +258,12 @@ if(restarting) {
     await request("/api/auth/sign-up/email",{method:"POST",body:{name:"Member",email:`member-${randomUUID()}@example.test`,password}});
     const {token:memberToken}=await request("/api/auth/token");
     if(playback)await request("/api/v1/playback/files/"+"1".repeat(64)+"/subtitles/"+"2".repeat(64),{token:memberToken,expected:403});
+    if(playback){
+      const blocked="/api/v1/playback/files/"+"1".repeat(64)+"/subtitles";
+      const memberOptions={token:memberToken,extraHeaders:{"X-Cask-Admin":"true"},expected:403};
+      await request(blocked,{...memberOptions,method:"POST",body:{language:"fr",text:"00:00.100 --> 00:01.000\nHi"}});
+      await request(blocked+"/"+"2".repeat(64),{...memberOptions,method:"DELETE"});
+    }
     if(playback)await request(playlist,{token:memberToken,extraHeaders:{"X-Cask-Admin":"true"},expected:403});
     const member=await request("/api/v1/me",{token:memberToken});
     assert.equal(member.admin,false);
