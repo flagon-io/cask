@@ -765,3 +765,18 @@ body:has(dialog[open]) {overflow:hidden}
 .embedded-tracks>button[data-state=open] svg {transform:rotate(180deg)}
 .embedded-tracks>div>div {display:grid;grid-template-columns:4.25em minmax(0,1fr);gap:8px;padding:6px 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
 .embedded-tracks>div>div span:first-child {color:var(--muted)}
+.cinema-heading {min-width:0}
+.cask-cinema .caption-toggle[aria-expanded=true] {color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.caption-controls {display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;padding:0 16px 10px}
+.caption-controls .cask-select {flex:1 1 180px;min-width:0;max-width:100%}
+.caption-controls .cask-select>span:first-child {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.caption-sync {display:flex;align-items:center;justify-content:space-between;gap:4px;margin:auto}
+.caption-sync output {min-width:70px;text-align:center;font-size:.85rem;font-variant-numeric:tabular-nums}
+.caption-sync button {padding:0}
+.caption-sync {border:1px solid var(--border);border-radius:10px;background:#17181d}
+.caption-sync button:last-child {border-left:1px solid var(--border);border-top-left-radius:0;border-bottom-left-radius:0}
+.caption-notice {display:block;margin:0 16px 8px;color:var(--accent)}
+@media (max-width:540px) {
+ .caption-sync {width:100%}
+ .caption-controls {padding:0 10px 6px;gap:2px}
+}

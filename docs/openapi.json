@@ -3551,6 +3551,10 @@
       "PlaybackSubtitle": {
         "additionalProperties": false,
         "properties": {
+          "embedded": {
+            "description": "Text stream extracted on demand from this video",
+            "type": "boolean"
+          },
           "format": {
             "type": "string"
           },

@@ -1,3 +1,4 @@
+import { choose } from "./select.mjs";
 import assert from "node:assert/strict";
 
 export async function testDirectPlay(page) {
@@ -36,13 +37,24 @@ export async function testDirectPlay(page) {
   await button("Watch in Cask").click();
   await running(0);
   assert.ok(playback.includes(206));
-  assert.equal(await film.locator("track").count(), 1);
+  assert.equal(await film.locator("track").count(), 2);
   await film.evaluate((v) => { v.textTracks[0].mode = "showing"; });
   await page.waitForFunction(() => {
     const track = document.querySelector("video")?.textTracks[0];
     return track?.language === "en" && track.kind === "captions" &&
       track.activeCues?.[0]?.text === "[Music playing]";
   }, null, { timeout: 8000 });
+  await button("Captions").click();
+  const picker=player.getByRole("combobox",{name:"Subtitle track"});
+  await choose(picker, {label:"French · VTT"});
+  await page.waitForFunction(()=>document.querySelector("video")?.textTracks[1].activeCues?.[0]?.text==="Bonjour");
+  await button("Show subtitles 0.25 seconds later").click();
+  const start=()=>film.evaluate(v=>v.textTracks[1].cues[0].startTime);
+  assert.equal(await start(),0.25);
+  await button("Reset subtitle timing").click();
+  assert.equal(await start(),0);
+  await button("Show subtitles 0.25 seconds later").click();
+  if(process.env.CASK_BROWSER_SCREENSHOT)await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-cc.png"});
   await film.evaluate((v) => {
     v.currentTime = 6;
   });
@@ -57,12 +69,18 @@ export async function testDirectPlay(page) {
   await page.reload();
   await resume.click();
   await running(5.8);
+  await page.waitForFunction(()=>document.querySelector("video")?.textTracks[1].activeCues?.[0]?.startTime===0.25);
   await page.setViewportSize({ width: 844, height: 390 });
   await running(5.8);
   await button("Next S01E02").click();
   await player.getByText("S01E02", { exact: true }).waitFor();
   await running(0);
-  assert.equal(await film.evaluate((v) => v.textTracks.length), 0);
+  await page.waitForFunction(()=>Array.from(document.querySelector("video")?.textTracks??[]).some(t=>t.language==="fra"&&t.activeCues?.[0]?.text==="Bonjour"&&t.activeCues[0].startTime<0.1));
+  await button("Captions").click();
+  await choose(picker,{label:"Off"});
+  await button("Captions").click();
+  console.log("PASS: per-file subtitle sync, language recall across episodes and embedded WebVTT");
+
   await film.evaluate((v) => {
     v.currentTime = v.duration - 0.4;
   });
