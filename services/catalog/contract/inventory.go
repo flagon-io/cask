@@ -9,6 +9,9 @@ type PlayerLink struct {
 }
 
 type Item struct {
+	MatchToken        string          `json:"match_token,omitempty" doc:"Review token for eligible local titles without an embedded TMDB tag"`
+	LocalTitle        string          `json:"local_title,omitempty" doc:"Original local title for manually matched records"`
+	MatchAnchor       string          `json:"-"`
 	PosterID          string          `json:"poster_id,omitempty" doc:"Opaque catalog poster key. Request through the authenticated posters endpoint."`
 	Genres            []string        `json:"genres,omitempty"`
 	Recent            int64           `json:"-"`
@@ -59,6 +62,7 @@ type Inventory struct {
 }
 
 type Filter struct {
+	MatchState  string
 	Sort        string
 	Genre       string
 	GroupTitles bool

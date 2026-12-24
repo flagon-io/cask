@@ -1,3 +1,4 @@
+import {seedMatches,matchTitles} from "./library-matches.mjs";
 import {checkPinnedActions} from "./panels.mjs";
 import {choose} from "./select.mjs";
 import assert from "node:assert/strict";
@@ -78,6 +79,7 @@ try{
   }
   const mapped=useQbit&&process.env.CASK_SMOKE_IMPORT==="true";
   const downloads=mapped?process.env.CASK_DOWNLOAD_DIR+"/clients/qbit":process.env.CASK_DOWNLOAD_DIR;
+  if(shared)await seedMatches();
   const movieDir=downloads+"/movies";
   const seriesDir=downloads+"/tv";
   if(process.env.CASK_SMOKE_IMPORT==="true"){
@@ -661,4 +663,5 @@ try{
   assert.equal(limited,0,"interactive use should not hit the token rate limit");
   assert.ok(issued-beforeSearch<6,"requests in one short interaction should share an access token");
   console.log("PASS: mobile collection selection and monitoring a whole series");
+  if(shared)await matchTitles(page);
 }finally{await browser.close();}

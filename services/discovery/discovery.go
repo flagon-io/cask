@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	catalog "github.com/flagon-io/cask/services/catalog/contract"
 	"io"
 	"net/http"
 	"net/url"
@@ -427,6 +428,15 @@ func (s *Service) Handler(token string) http.Handler {
 	}
 	s.registerMonitors(token, register)
 	s.registerReserve(register)
+	register("PUT /v1/library/matches", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in catalog.LocalMatchBatch
+		if err := decodeLimit(w, r, &in, 16384); err != nil {
+			response(w, nil, err)
+			return
+		}
+		data, err := s.matchLibrary(r.Context(), in)
+		response(w, data, err)
+	})
 	s.registerProfiles(register)
 	register("POST /v1/storage/check", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		response(w, s.checkStorage(), nil)

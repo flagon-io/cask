@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -52,6 +53,7 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 	indices := map[string]int{}
 	posters := map[string]string{}
 	folders := map[string]string{}
+	fingerprints := map[string][]string{}
 	// Read in bounded batches rather than allocating a directory's entire contents.
 	remaining := 250000
 	var scan func(string, string, string, int) error
@@ -172,6 +174,9 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 					items = append(items, contract.Item{ID: key, SourceID: localID, Kind: kind, Title: strings.TrimSpace(parts[1]), Year: year, TMDBID: int(id), FileState: "has_files", FileCount: new(int)})
 				}
 				record := &items[idx]
+				if record.TMDBID == 0 && !strings.Contains(strings.ToLower(label+" "+name), "{tmdb-") && parts[3] == "" && record.Title != "" {
+					fingerprints[key] = append(fingerprints[key], fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s\x00%d:%d", path, info.Size(), info.ModTime().UnixNano())))))
+				}
 				(*record.FileCount)++
 				record.Recent = max(record.Recent, info.ModTime().Unix())
 				if kind == "series" {
@@ -199,7 +204,23 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 	}
 	err := scan(".", "", "", 0)
 	for i := range items {
-		items[i].LocalPoster = posters[folders[items[i].ID]]
+		item := &items[i]
+		item.LocalPoster = posters[folders[item.ID]]
+		stamps := fingerprints[item.ID]
+		if len(stamps) != *item.FileCount || item.Kind == "movie" && *item.FileCount != 1 {
+			continue
+		}
+		slices.Sort(stamps)
+		item.MatchAnchor = stamps[0]
+		if item.Kind == "series" {
+			// Bind a show to its directory so adding a new episode keeps the match.
+			info, err := root.Lstat(folders[item.ID])
+			if err != nil || !info.IsDir() {
+				return nil, errors.New("series directory changed")
+			}
+			item.MatchAnchor = seriesAnchor(info, item.ID)
+		}
+		item.MatchToken = matchDigest(item.ID, item.MatchAnchor, strings.Join(stamps, ""))
 	}
 	return items, err
 }

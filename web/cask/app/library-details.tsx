@@ -69,6 +69,7 @@ export function Players({
 }
 
 export function LibraryDetails({
+  match,
   item,
   source,
   sourceNames,
@@ -80,6 +81,7 @@ export function LibraryDetails({
   previous,
   next,
 }: {
+  match?: () => void;
   item: Item;
   source?: Source;
   sourceNames?: Map<string, string>;
@@ -258,6 +260,7 @@ export function LibraryDetails({
               }
             />
             <Players links={item.players} />
+            {match && <Button variant="secondary" onClick={match}>{item.local_title?"Change match":"Match title"}</Button>}
             {loading ? (
               <Lines label="Loading title details" />
             ) : media?.overview ? (

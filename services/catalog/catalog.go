@@ -29,6 +29,8 @@ type snapshot struct {
 	at      time.Time
 }
 type Service struct {
+	matches      map[string]savedMatch
+	matchMu      sync.Mutex
 	historyMu    sync.Mutex
 	progressDB   *sql.DB
 	library      string
@@ -112,6 +114,9 @@ func (s *Service) pageWindow(ctx context.Context, filter contract.Filter, subjec
 	if err != nil {
 		return contract.Inventory{}, err
 	}
+	if filter.MatchState != "" {
+		filter.GroupTitles = false
+	}
 	if filter.Offset < 0 {
 		filter.Offset = 0
 	}
@@ -151,7 +156,7 @@ func (s *Service) pageWindow(ctx context.Context, filter contract.Filter, subjec
 	}
 	page := contract.Inventory{Sources: data.sources, Items: items, Total: total, Offset: start, Limit: filter.Limit, RefreshedAt: data.at.Format(time.RFC3339)}
 	page.Genres = index.genres
-	if subject != "" && filter.Genre == "" && start == 0 && q == "" && filter.Kind == "" && filter.Player == "" {
+	if subject != "" && filter.MatchState == "" && filter.Genre == "" && start == 0 && q == "" && filter.Kind == "" && filter.Player == "" {
 		page.ContinueWatching, err = s.continueWatching(ctx, data, subject)
 		page.HistoryUnavailable = err != nil
 	}
@@ -183,6 +188,12 @@ func (s *Service) Handler(token string) http.Handler {
 			}
 		}
 		kind := q.Get("kind")
+		switch q.Get("match_state") {
+		case "", "unmatched", "manual":
+		default:
+			http.Error(w, "invalid match filter", 400)
+			return
+		}
 		switch q.Get("sort") {
 		case "", "title_desc", "year_desc", "year_asc", "recent":
 		default:
@@ -198,7 +209,7 @@ func (s *Service) Handler(token string) http.Handler {
 			http.Error(w, e.Error(), 422)
 			return
 		}
-		page, err := s.pageWindow(r.Context(), contract.Filter{Sort: q.Get("sort"), Genre: q.Get("genre"), GroupTitles: q.Get("group_titles") == "true", Player: q.Get("player"), Query: q.Get("query"), Kind: kind, Offset: offset, Limit: limit}, r.Header.Get("X-Cask-Subject"), pager)
+		page, err := s.pageWindow(r.Context(), contract.Filter{MatchState: q.Get("match_state"), Sort: q.Get("sort"), Genre: q.Get("genre"), GroupTitles: q.Get("group_titles") == "true", Player: q.Get("player"), Query: q.Get("query"), Kind: kind, Offset: offset, Limit: limit}, r.Header.Get("X-Cask-Subject"), pager)
 		if err != nil {
 			http.Error(w, "inventory unavailable", 503)
 			return
@@ -208,6 +219,7 @@ func (s *Service) Handler(token string) http.Handler {
 		_ = json.NewEncoder(w).Encode(page)
 	})))
 	mux.Handle("GET /v1/posters/{id}", auth.RequireService(token, http.HandlerFunc(s.servePoster)))
+	s.registerMatches(mux, token)
 	s.registerPlayback(mux, token)
 	s.registerConnections(mux, token)
 	s.registerAvailability(mux, token)
@@ -243,6 +255,7 @@ func (s *Service) scanFiles(ctx context.Context, cfg Config, files map[string]*l
 	if s.library != "" {
 		src, local := indexLibrary(ctx, s.library, files)
 		if src.Status == "connected" {
+			s.applyMatches(local, files)
 			fresh.files = files
 		}
 		if len(local) > 0 || src.Status != "connected" {
@@ -291,6 +304,9 @@ func (cache *browseIndexes) lookup(data snapshot, filter contract.Filter, q stri
 	var hits []int
 	genres := map[string]string{}
 	for i, item := range data.items {
+		if filter.MatchState != "" && (item.MatchToken == "" || (filter.MatchState == "manual") != (item.LocalTitle != "")) {
+			continue
+		}
 		var group *titleGroup
 		if filter.GroupTitles && filter.Player == "" {
 			group = data.groups[i]
@@ -308,7 +324,7 @@ func (cache *browseIndexes) lookup(data snapshot, filter contract.Filter, q stri
 		if filter.Kind != "" && item.Kind != filter.Kind {
 			continue
 		}
-		if q != "" && !strings.Contains(strings.ToLower(item.Title), q) && (group == nil || !group.matches(q)) {
+		if q != "" && !strings.Contains(strings.ToLower(item.Title), q) && !strings.Contains(strings.ToLower(item.LocalTitle), q) && (group == nil || !group.matches(q)) {
 			continue
 		}
 		for _, genre := range item.Genres {
