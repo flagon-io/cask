@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,6 +16,15 @@ import (
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
 
+type subtitleInventoryInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Offset        int    `query:"offset" minimum:"0" default:"0"`
+}
+type subtitleSearchInput struct {
+	PlaybackFileInput
+	Language string `query:"language" required:"true" pattern:"^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$"`
+	Kind     string `query:"kind" required:"true" enum:"full,forced,accessible"`
+}
 type playbackTitleInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Key           string `path:"key" pattern:"^([a-f0-9]{64}|(movie|series)-[1-9][0-9]{0,9})$" doc:"Local item ID without cask:library: or movie-/series- followed by a TMDB ID."`
@@ -148,6 +158,24 @@ func registerPlayback(api huma.API, cfg Config, base *url.URL, verifier *auth.Ve
 		}
 		return h, nil
 	}
+	huma.Register(api, op("subtitle-inventory", "GET", "subtitle-inventory", "List local videos for subtitle checks, up to 100 per page"), func(ctx context.Context, i *subtitleInventoryInput) (*connectionOutput[contract.SubtitleInventory], error) {
+		h, err := subtitleAdmin(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		u := target.JoinPath("subtitle-inventory")
+		u.RawQuery = "offset=" + strconv.Itoa(i.Offset)
+		return requestService[contract.SubtitleInventory](ctx, client, cfg, u, "GET", nil, h, "Catalog")
+	})
+	huma.Register(api, op("subtitle-search", "GET", "files/{id}/subtitle-search", "Search OpenSubtitles by linked TMDB ID and language"), func(ctx context.Context, i *subtitleSearchInput) (*connectionOutput[contract.SubtitleSearch], error) {
+		h, err := subtitleAdmin(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		u := target.JoinPath("files", i.ID, "subtitle-search")
+		u.RawQuery = url.Values{"language": {i.Language}, "kind": {i.Kind}}.Encode()
+		return requestService[contract.SubtitleSearch](ctx, client, cfg, u, "GET", nil, h, "Catalog")
+	})
 	upload := op("import-subtitle", "POST", "files/{id}/subtitles", "Import shared text subtitles for a local video without changing media files")
 	upload.MaxBodyBytes = 4 << 20
 	upload.DefaultStatus = 200

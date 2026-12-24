@@ -46,6 +46,7 @@ import {
   type LibrarySort,
 } from "./library-navigation";
 import { LibraryMatches } from "./library-matches";
+import { SubtitleQueue } from "./subtitle-queue";
 import { LibraryDetails, Players } from "./library-details";
 import { Brand, Sidebar, SettingsHome, isSettings, type View } from "./shell";
 import {
@@ -516,6 +517,7 @@ function Library({
                   )}
                 <section aria-label="Library titles" aria-busy={loading}>
                   <div className="library-tools">
+                    {admin && !forbidden && sources.some(s=>s.kind==="local") && <SubtitleQueue key={subject} subject={subject}/>}
                     <div className="tabs" role="group" aria-label="Media type">
                       {(
                         [

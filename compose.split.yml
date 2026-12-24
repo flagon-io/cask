@@ -52,6 +52,7 @@ services:
     <<: *cask
     environment:
       CASK_MODE: catalog
+      CASK_OPENSUBTITLES_API_KEY: "${CASK_OPENSUBTITLES_API_KEY:-}"
       CASK_CATALOG_ADDR: ":8081"
       CASK_INTEGRATIONS_FILE: /integrations/sources.json
       CASK_INTERNAL_TOKEN_FILE: /internal/token

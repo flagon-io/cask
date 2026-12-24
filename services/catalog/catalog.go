@@ -20,13 +20,14 @@ import (
 const snapshotTTL = 30 * time.Second
 
 type snapshot struct {
-	indexes *browseIndexes
-	posters map[string]posterTarget
-	groups  map[int]*titleGroup
-	files   map[string]*localVideo
-	sources []contract.Source
-	items   []contract.Item
-	at      time.Time
+	subtitleIndex func() []contract.SubtitleVideo
+	indexes       *browseIndexes
+	posters       map[string]posterTarget
+	groups        map[int]*titleGroup
+	files         map[string]*localVideo
+	sources       []contract.Source
+	items         []contract.Item
+	at            time.Time
 }
 type Service struct {
 	matches      map[string]savedMatch
@@ -80,6 +81,7 @@ func (s *Service) refresh(cfg Config, generation uint64) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	fresh := s.scanFiles(ctx, cfg, make(map[string]*localVideo))
+	fresh.subtitleIndex = sync.OnceValue(func() []contract.SubtitleVideo { return indexSubtitles(fresh.items, fresh.files) })
 	s.attachPlayers(ctx, cfg, fresh.items)
 	fresh.indexes = &browseIndexes{}
 	fresh.posters = indexPosters(fresh.items)

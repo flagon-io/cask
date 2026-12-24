@@ -21,7 +21,7 @@ type Props = {
 };
 
 const pageSize = 24;
-function matches(track: Track, tag: string, kind: string) {
+export function matches(track: Track, tag: string, kind: string) {
   // Match ISO 639 aliases (fra/fr) and accept regional tracks for a broad request.
   const actual = language(track.language).toLowerCase();
   if (actual !== tag && !actual.startsWith(tag + "-")) return false;
