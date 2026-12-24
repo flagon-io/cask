@@ -187,6 +187,7 @@ func (s *Service) inspectLocal(ctx context.Context, id string, m contract.Media,
 	fingerprint := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s:%#v", id, active))))
 	file := versionInfo(s.roots.library, fingerprint, active)
 	file.Width, file.Height = local.Width, local.Height
+	file.VideoCodec, file.Tracks = local.VideoCodec, local.Tracks
 
 	return file, active, ""
 }

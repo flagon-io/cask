@@ -759,3 +759,9 @@ body:has(dialog[open]) {overflow:hidden}
 .upgrade-list .cask-select {min-width:95px;max-width:100%}
 .upgrade-actions {display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
 .upgrade-loading {height:64px;margin:10px 0}
+.maintenance-dialog .track-empty {display:block;font-size:.8rem;color:var(--muted)}
+.embedded-tracks {font-size:.8rem;line-height:1.5}
+.embedded-tracks>button {display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:0;background:none;border:0;color:var(--accent);font:inherit;cursor:pointer}
+.embedded-tracks>button[data-state=open] svg {transform:rotate(180deg)}
+.embedded-tracks>div>div {display:grid;grid-template-columns:4.25em minmax(0,1fr);gap:8px;padding:6px 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
+.embedded-tracks>div>div span:first-child {color:var(--muted)}

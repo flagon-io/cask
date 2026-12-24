@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { EmbeddedTracks } from "./embedded-tracks";
 import { Button } from "@/components/ui/button";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import { authenticatedApiClient } from "@/lib/api-client";
@@ -138,14 +139,16 @@ function VersionsDialog({
       {info && (
         <>
           <p>Current · {versionDetails(info.active)}</p>
+          <EmbeddedTracks file={info.active} />
           {info.adoption ? (
             available ? (
               <>
                 <p>
                   Cask will search for the selected resolution using this
                   monitor’s source, client and quality limits. It will verify
-                  the new video before replacing this file. The extension must
-                  match.
+                  the resolution and require the same extension. If this file
+                  has audio, the replacement must have an audio track.
+                  Languages may change.
                 </p>
                 <SelectField
                   aria-label="Upgrade to"

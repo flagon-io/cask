@@ -95,7 +95,7 @@ func TestAdoptSelectedVideos(t *testing.T) {
 	}
 	batch := contract.UpgradeBatch{}
 	for i, v := range report.Items {
-		if v.Problem != "" || v.File == nil || !v.File.Verified || v.File.Quality != []string{"720p", "1080p"}[i] {
+		if v.Problem != "" || v.File == nil || !v.File.Verified || v.File.VideoCodec != "mpeg4" || v.File.Quality != []string{"720p", "1080p"}[i] {
 			t.Fatal(v)
 		}
 		batch.Targets = append(batch.Targets, contract.UpgradeChoice{MonitorTarget: v.MonitorTarget, VersionID: v.File.ID, Target: []string{"1080p", "2160p"}[i]})

@@ -122,9 +122,14 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		}
 	}
 	if m.VerifiedQuality != "" {
-		quality, _, _, err := probeQuality(ctx, file)
-		if err != nil || quality != m.VerifiedQuality {
+		video, err := probeVideo(ctx, file)
+		if err != nil || video.Quality != m.VerifiedQuality || m.Transcode {
 			return ErrQuality
+		}
+		if m.Previous != nil {
+			if err := checkAudio(ctx, dst, *m.Previous, video); err != nil {
+				return err
+			}
 		}
 		if _, err := file.Seek(0, io.SeekStart); err != nil {
 			return ErrSource
@@ -276,7 +281,7 @@ func (m Movie) destination() (string, string, error) {
 }
 
 type limitedOutput struct {
-	file      *os.File
+	file      io.Writer
 	remaining uint64
 	full      bool
 }
