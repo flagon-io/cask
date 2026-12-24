@@ -136,6 +136,7 @@ func (s *Service) registerPlayback(mux *http.ServeMux, token string) {
 		connectionResponse(w, p, err)
 	})
 	s.registerSubtitleChanges(register)
+	s.registerSubtitleSearch(register)
 	for _, operation := range []string{"format", "stream", "subtitles/{track}"} {
 		register("GET /v1/playback/files/{id}/"+operation, func(w http.ResponseWriter, r *http.Request, d snapshot, _ string) {
 			v := d.files[r.PathValue("id")]

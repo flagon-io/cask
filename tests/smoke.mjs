@@ -10,6 +10,9 @@ async function checkPlayback(token){
   const {tracks}=await request(playlist,{token});
   assert.deepEqual(tracks.map(t=>[t.season,t.episode]),[[1,1],[1,2],[2,1]]);
   assert.ok(!JSON.stringify(tracks).includes("/TV/"));
+  const queueInventory = await request("/api/v1/playback/subtitle-inventory",{token});
+  assert.ok(queueInventory.videos.some(v=>v.track.id===tracks[2].id && v.searchable));
+  assert.ok(!JSON.stringify(queueInventory).includes("/TV/"));
   const path="/api/v1/playback/files/"+tracks[2].id;
   assert.equal((await request(path+"/format",{token})).video,"vp9");
   const url=base+path+"/stream";
@@ -259,6 +262,8 @@ if(restarting) {
     const {token:memberToken}=await request("/api/auth/token");
     if(playback)await request("/api/v1/playback/files/"+"1".repeat(64)+"/subtitles/"+"2".repeat(64),{token:memberToken,expected:403});
     if(playback){
+      await request("/api/v1/playback/subtitle-inventory",{token:memberToken,expected:403});
+      await request("/api/v1/playback/files/"+"1".repeat(64)+"/subtitle-search?language=en&kind=full",{token:memberToken,expected:403});
       const blocked="/api/v1/playback/files/"+"1".repeat(64)+"/subtitles";
       const memberOptions={token:memberToken,extraHeaders:{"X-Cask-Admin":"true"},expected:403};
       await request(blocked,{...memberOptions,method:"POST",body:{language:"fr",text:"00:00.100 --> 00:01.000\nHi"}});

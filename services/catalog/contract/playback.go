@@ -55,3 +55,25 @@ type PlaybackWrite struct {
 	PlaybackPosition
 	Revision int64 `json:"revision" minimum:"0" doc:"Use the last saved revision or zero for a new file."`
 }
+
+type SubtitleVideo struct {
+	Title      string        `json:"title"`
+	Year       int           `json:"year,omitempty"`
+	Searchable bool          `json:"searchable"`
+	Track      PlaybackTrack `json:"track"`
+}
+type SubtitleInventory struct {
+	Videos     []SubtitleVideo `json:"videos" nullable:"false"`
+	Total      int             `json:"total"`
+	Configured bool            `json:"configured"`
+}
+type SubtitleCandidate struct {
+	Release    string `json:"release"`
+	URL        string `json:"url"`
+	Downloads  int    `json:"downloads"`
+	Accessible bool   `json:"accessible"`
+	Forced     bool   `json:"forced"`
+}
+type SubtitleSearch struct {
+	Results []SubtitleCandidate `json:"results" nullable:"false"`
+}
