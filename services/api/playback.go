@@ -27,6 +27,14 @@ type playbackProgressInput struct {
 	PlaybackFileInput
 	Body contract.PlaybackWrite
 }
+type subtitleImportInput struct {
+	PlaybackFileInput
+	Body contract.SubtitleUpload
+}
+type subtitleDeleteInput struct {
+	PlaybackFileInput
+	Track string `path:"track" pattern:"^[0-9a-f]{64}$"`
+}
 type playbackSubtitleInput struct {
 	PlaybackFileInput
 	Track  string `path:"track" pattern:"^[0-9a-f]{64}$"`
@@ -101,6 +109,9 @@ func registerPlayback(api huma.API, cfg Config, base *url.URL, verifier *auth.Ve
 		}
 		h := http.Header{}
 		h.Set("X-Cask-Subject", p.Subject)
+		if cfg.isAdmin(p) {
+			h.Set("X-Cask-Admin", "true")
+		}
 		return h, nil
 	}
 	op := func(id, method, path, summary string) huma.Operation {
@@ -126,6 +137,33 @@ func registerPlayback(api huma.API, cfg Config, base *url.URL, verifier *auth.Ve
 			return nil, err
 		}
 		return requestService[contract.PlaybackProgress](ctx, client, cfg, target.JoinPath("files", i.ID, "progress"), "PUT", i.Body, h, "Catalog")
+	})
+	subtitleAdmin := func(ctx context.Context, bearer string) (http.Header, error) {
+		h, err := authorize(ctx, bearer)
+		if err != nil {
+			return nil, err
+		}
+		if h.Get("X-Cask-Admin") != "true" {
+			return nil, huma.Error403Forbidden("Administrator access required to manage subtitles")
+		}
+		return h, nil
+	}
+	upload := op("import-subtitle", "POST", "files/{id}/subtitles", "Import shared text subtitles for a local video without changing media files")
+	upload.MaxBodyBytes = 4 << 20
+	upload.DefaultStatus = 200
+	huma.Register(api, upload, func(ctx context.Context, i *subtitleImportInput) (*connectionOutput[contract.PlaybackSubtitle], error) {
+		h, err := subtitleAdmin(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[contract.PlaybackSubtitle](ctx, client, cfg, target.JoinPath("files", i.ID, "subtitles"), "POST", i.Body, h, "Catalog")
+	})
+	huma.Register(api, op("remove-subtitle", "DELETE", "files/{id}/subtitles/{track}", "Remove only a Cask-imported subtitle from a local video"), func(ctx context.Context, i *subtitleDeleteInput) (*connectionOutput[contract.SubtitleRemoval], error) {
+		h, err := subtitleAdmin(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[contract.SubtitleRemoval](ctx, client, cfg, target.JoinPath("files", i.ID, "subtitles", i.Track), "DELETE", nil, h, "Catalog")
 	})
 	// Bound the response header wait but allow an entire feature to stream.
 	transport := http.DefaultTransport.(*http.Transport).Clone()

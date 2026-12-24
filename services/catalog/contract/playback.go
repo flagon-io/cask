@@ -14,7 +14,18 @@ type PlaybackTrack struct {
 type PlaybackList struct {
 	Tracks []PlaybackTrack `json:"tracks" nullable:"false"`
 }
+type SubtitleUpload struct {
+	Language string `json:"language" pattern:"^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$" doc:"Lowercase language tag, or und if unknown"`
+	Variant  string `json:"variant,omitempty" enum:"forced,sdh,cc"`
+	Text     string `json:"text" minLength:"1" maxLength:"524288" doc:"UTF-8 SRT or WebVTT text, at most 512 KiB"`
+}
+
+type SubtitleRemoval struct {
+	Removed bool `json:"removed"`
+}
+
 type PlaybackSubtitle struct {
+	Imported bool   `json:"imported,omitempty" doc:"A shared, Cask-managed track stored outside the media directory"`
 	Embedded bool   `json:"embedded,omitempty" doc:"Text stream extracted on demand from this video"`
 	ID       string `json:"id"`
 	Language string `json:"language"`

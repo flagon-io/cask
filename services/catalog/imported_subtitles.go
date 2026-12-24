@@ -1,0 +1,163 @@
+package catalog
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/flagon-io/cask/services/catalog/contract"
+)
+
+var errInvalidCues = errors.New("Choose valid UTF-8 SRT or WebVTT captions up to 512 KiB with a language and supported track type")
+var errCaptionConflict = errors.New("An imported track already uses this language and type. Remove it before adding a different one")
+var errCaptionLimit = errors.New("Each video can have up to 16 imported tracks")
+var errCaptionStore = errors.New("Cannot access Cask subtitle storage")
+
+// Normalize before comparing so retries and equivalent SRT and WebVTT files
+// reuse one track. The ID binds removal to the exact reviewed text and video.
+func (s *Service) importSubtitle(ctx context.Context, video string, in contract.SubtitleUpload) (contract.PlaybackSubtitle, error) {
+	var none contract.PlaybackSubtitle
+	if !subtitleLanguage.MatchString(in.Language) || !slices.Contains([]string{"", "sdh", "cc", "forced"}, in.Variant) {
+		return none, errInvalidCues
+	}
+	body := subtitleVTT(in.Text)
+	if body == "" {
+		return none, errInvalidCues
+	}
+	id := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join([]string{"cask-vtt", video, in.Language, in.Variant, body}, "\x00"))))
+	track := contract.PlaybackSubtitle{ID: id, Language: in.Language, Variant: in.Variant, Imported: true, Format: "vtt"}
+	db, err := s.progressStore()
+	if err != nil {
+		return none, errCaptionStore
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return none, errCaptionStore
+	}
+	defer tx.Rollback()
+	var total int
+	var existing string
+	if err := tx.QueryRowContext(ctx, `SELECT count(*),coalesce(max(CASE WHEN language=? AND variant=? THEN id END),'')
+ FROM imported_subtitles WHERE video=?`, in.Language, in.Variant, video).Scan(&total, &existing); err != nil {
+		return none, errCaptionStore
+	}
+	switch {
+	case existing == id:
+		return track, nil
+	case existing != "":
+		return none, errCaptionConflict
+	case total >= 16:
+		return none, errCaptionLimit
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO imported_subtitles(video,id,language,variant,vtt) VALUES(?,?,?,?,?)`, video, id, in.Language, in.Variant, body); err != nil || tx.Commit() != nil {
+		return none, errCaptionStore
+	}
+	return track, nil
+}
+
+func (s *Service) importedTracks(ctx context.Context, video string) ([]contract.PlaybackSubtitle, error) {
+	db, err := s.progressStore()
+	if err != nil {
+		return nil, errCaptionStore
+	}
+	rows, err := db.QueryContext(ctx, `SELECT id,language,variant FROM imported_subtitles WHERE video=? ORDER BY language,variant`, video)
+	if err != nil {
+		return nil, errCaptionStore
+	}
+	defer rows.Close()
+	var out []contract.PlaybackSubtitle
+	for rows.Next() {
+		t := contract.PlaybackSubtitle{Imported: true, Format: "vtt"}
+		if err := rows.Scan(&t.ID, &t.Language, &t.Variant); err != nil {
+			return nil, errCaptionStore
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (s *Service) importedText(ctx context.Context, video, id string) (string, error) {
+	db, err := s.progressStore()
+	if err != nil {
+		return "", errCaptionStore
+	}
+	var text string
+	err = db.QueryRowContext(ctx, `SELECT vtt FROM imported_subtitles WHERE video=? AND id=?`, video, id).Scan(&text)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return text, err
+}
+
+func (s *Service) removeSubtitle(ctx context.Context, video, id string) (contract.SubtitleRemoval, error) {
+	db, err := s.progressStore()
+	if err != nil {
+		return contract.SubtitleRemoval{}, errCaptionStore
+	}
+	result, err := db.ExecContext(ctx, `DELETE FROM imported_subtitles WHERE video=? AND id=?`, video, id)
+	if err != nil {
+		return contract.SubtitleRemoval{}, errCaptionStore
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return contract.SubtitleRemoval{}, errCaptionStore
+	}
+	return contract.SubtitleRemoval{Removed: n == 1}, nil
+}
+
+func (s *Service) registerSubtitleChanges(register func(string, func(http.ResponseWriter, *http.Request, snapshot, string))) {
+	change := func(w http.ResponseWriter, r *http.Request, d snapshot, _ string) {
+		if r.Header.Get("X-Cask-Admin") != "true" {
+			http.Error(w, "Forbidden", 403)
+			return
+		}
+		video := r.PathValue("id")
+		v := d.files[video]
+		if v == nil {
+			http.NotFound(w, r)
+			return
+		}
+		f, err := v.open(s.library)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer f.Close()
+		var out any
+		if r.Method == http.MethodDelete {
+			out, err = s.removeSubtitle(r.Context(), video, r.PathValue("track"))
+		} else {
+			var in contract.SubtitleUpload
+			dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20))
+			dec.DisallowUnknownFields()
+			if dec.Decode(&in) != nil || dec.Decode(new(any)) != io.EOF {
+				err = errInvalidCues
+			} else {
+				out, err = s.importSubtitle(r.Context(), video, in)
+			}
+		}
+		if err == nil {
+			connectionResponse(w, out, nil)
+			return
+		}
+		status := 422
+		switch err {
+		case errCaptionConflict, errCaptionLimit:
+			status = 409
+		case errCaptionStore:
+			status = 503
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(map[string]string{"message": err.Error()})
+	}
+	register("POST /v1/playback/files/{id}/subtitles", change)
+	register("DELETE /v1/playback/files/{id}/subtitles/{track}", change)
+}

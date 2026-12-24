@@ -135,6 +135,7 @@ func (s *Service) registerPlayback(mux *http.ServeMux, token string) {
 		}
 		connectionResponse(w, p, err)
 	})
+	s.registerSubtitleChanges(register)
 	for _, operation := range []string{"format", "stream", "subtitles/{track}"} {
 		register("GET /v1/playback/files/{id}/"+operation, func(w http.ResponseWriter, r *http.Request, d snapshot, _ string) {
 			v := d.files[r.PathValue("id")]
@@ -149,7 +150,14 @@ func (s *Service) registerPlayback(mux *http.ServeMux, token string) {
 			}
 			defer f.Close()
 			if track := r.PathValue("track"); track != "" {
-				_, body := v.subtitles(s.library, track)
+				body, err := s.importedText(r.Context(), v.track.ID, track)
+				if err != nil {
+					http.Error(w, "Cannot read subtitle storage", 503)
+					return
+				}
+				if body == "" {
+					_, body = v.subtitles(s.library, track)
+				}
 				if body == "" {
 					if _, err := v.probe(r.Context(), f); err == nil {
 						if index, ok := v.embedded[track]; ok {
@@ -175,7 +183,13 @@ func (s *Service) registerPlayback(mux *http.ServeMux, token string) {
 			}
 			if operation == "format" {
 				sidecars, _ := v.subtitles(s.library, "")
+				imported, err := s.importedTracks(r.Context(), v.track.ID)
+				if err != nil {
+					http.Error(w, "Cannot read subtitle storage", 503)
+					return
+				}
 				format.Subtitles = append(sidecars, format.Subtitles...)
+				format.Subtitles = append(format.Subtitles, imported...)
 				connectionResponse(w, format, nil)
 				return
 			}

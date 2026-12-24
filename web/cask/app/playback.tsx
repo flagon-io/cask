@@ -13,12 +13,13 @@ import {
   useRef,
   useState,
 } from "react";
+import { SubtitleManager } from "./subtitle-manager";
 import { CaptionControls, subtitleLabel } from "./captions";
 import { Captions, Play, RotateCcw, SkipForward, X } from "lucide-react";
 import type { components } from "@/lib/generated/api";
 import { authenticatedApiClient } from "@/lib/api-client";
 
-export const PlaybackAccess = createContext(false);
+export const PlaybackAccess = createContext({ allowed:false, admin:false });
 type Track = components["schemas"]["PlaybackTrack"];
 type Progress = components["schemas"]["PlaybackProgress"];
 type Format = components["schemas"]["PlaybackFormat"];
@@ -115,7 +116,7 @@ export function DirectPlay({
   title: string;
   lookup?: string;
 }) {
-  const allowed = useContext(PlaybackAccess);
+  const {allowed} = useContext(PlaybackAccess);
   return allowed && lookup ? (
     <LocalTitle
       resumeTrack={resumeTrack}
@@ -135,6 +136,7 @@ function LocalTitle({
   title: string;
   lookup: string;
 }) {
+  const {admin} = useContext(PlaybackAccess);
   const [tracks, setTracks] = useState<Track[]>();
   const [index, select] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -231,6 +233,17 @@ function LocalTitle({
       prev?.map((v) => (v.id === id ? { ...v, progress } : v)),
     );
   }
+  const manage = admin && format?.id === t.id && (
+    <SubtitleManager
+      key={t.id}
+      id={t.id}
+      name={title + " · " + code(t) + " · " + t.container.toUpperCase()}
+      tracks={format.subtitles ?? []}
+      changed={(subtitles) => setFormat((current) =>
+        current?.id === t.id ? { ...current, subtitles } : current
+      )}
+    />
+  );
   const play = (fromStart: boolean) => {
     setRestart(fromStart);
     setPlaying(true);
@@ -282,9 +295,10 @@ function LocalTitle({
               Restart
             </Button>
           )}
+          {manage}
         </div>
       ) : (
-        <small role="status">{format.message}</small>
+        <><small role="status">{format.message}</small>{manage}</>
       )}
       {playing && (
         <Player

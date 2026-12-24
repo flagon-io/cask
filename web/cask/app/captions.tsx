@@ -30,7 +30,7 @@ export function subtitleLabel(s: Subtitle) {
     }
   }
   const variant = s.variant === "forced" ? "Forced" : s.variant?.toUpperCase();
-  const source = s.embedded ? "Embedded" : s.format.toUpperCase();
+  const source = s.imported ? "Cask" : s.embedded ? "Embedded" : s.format.toUpperCase();
   return [label, variant, source].filter(Boolean).join(" · ");
 }
 

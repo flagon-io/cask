@@ -337,7 +337,7 @@ function Library({
       </div>
     );
   return (
-    <PlaybackAccess.Provider value={playback}>
+    <PlaybackAccess.Provider value={{allowed: playback, admin}}>
       <div className="workspace">
         <Sidebar
           openAccount={openAccount}
