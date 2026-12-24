@@ -52,6 +52,12 @@ Library opens in poster view. Switch to the list for source and file details. Ca
 
 Cask reads artwork from Plex, Jellyfin and Emby through the catalog service. A local movie or series folder can also contain a `poster.jpg`, `poster.jpeg`, `poster.png` or `poster.webp` file up to 5 MiB. For series, put the image in the show folder above the season folders. When artwork is unavailable, Cask can use a matched TMDB ID and your configured TMDB credential. Titles without artwork remain browsable.
 
+### Match a local library
+
+Administrators can open **Library → Match local titles** beside Refresh, or choose **Match title** on an individual movie or series. Select an untagged title and search by name or enter a TMDB ID such as `#329865`. **Find suggestions** searches TMDB for dated titles on the current page. Only unique exact title and year matches on a single results page are suggested. Review up to 12 at once before saving. The **Linked** tab lets you change or remove a match.
+
+Cask verifies each selection against TMDB, checks the local inventory again, then saves the whole batch together. A stale file or a conflicting local identity stops the batch. A match is metadata only. It affects discovery, player links and download checks without renaming files, granting replacement rights or changing external managers. TV availability still follows the episode numbers in each filename. New episodes in a matched series folder inherit the link. A changed movie needs a new review. Explicit TMDB tags and movie folders containing multiple videos are excluded.
+
 ### Watch from the library
 
 Open a local movie or series in **Library** and choose **Watch in Cask**. Choose a version or episode, seek, or resume on another device signed in as the same user. At the end of an episode you can cancel the countdown or skip ahead. The player offers direct play of compatible local files only. Codec support depends on the browser and device. Cask does not transcode during playback or proxy video from a media server. Links to Plex, Jellyfin and Emby appear only when a connected server has a matching playable item.

@@ -239,6 +239,7 @@ if(restarting) {
     await request("/api/v1/monitors/"+uuidV7()+"/versions",{token:memberToken,expected:403});
     await request("/api/v1/monitors/"+uuidV7()+"/versions",{method:"PUT",token:memberToken,extraHeaders:{"If-Match":'"rev-1"'},body:{action:"adopt",version_id:"version",target:"1080p"},expected:403});
     await request("/api/v1/monitors/check-files",{method:"POST",token:memberToken,expected:403});
+    await request("/api/v1/catalog/matches",{method:"PUT",token:memberToken,body:{changes:[{item_id:"cask:library:"+"a".repeat(64),token:"b".repeat(64),kind:"movie",tmdb_id:1000}]},expected:403});
     await request("/api/v1/storage/reserve",{token:memberToken,expected:403});
     await request("/api/v1/storage/reserve",{method:"PUT",token:memberToken,extraHeaders:{"If-Match":'"rev-0"'},body:{gib:20},expected:403});
     await request("/api/v1/storage/check",{method:"POST",token:memberToken,expected:403});

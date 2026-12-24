@@ -195,6 +195,7 @@ createServer(async (req,res) => {
   }
   if (url.pathname.startsWith("/tmdb/")) {
     if (req.headers.authorization !== "Bearer fixture-tmdb-token") { res.writeHead(401); return res.end(); }
+    const archive={id:9001,title:"Archive Feature",release_date:"1997-01-02"};
     const movie = {id:1000,title:"Fixture Discovery Movie",release_date:"2025-01-01",overview:"A fictional movie for automated testing.",genre_ids:[18],vote_average:8.2,runtime:103,genres:[{name:"Drama"}]};
     const series = {id:2000,name:"Fixture Discovery Series",first_air_date:"2024-01-01",external_ids:{tvdb_id:202},number_of_seasons:3};
     const other = {id:1001,title:"Fixture Second Movie",release_date:"2026-01-01"};
@@ -208,6 +209,8 @@ createServer(async (req,res) => {
     if (path === "/configuration") body={images:{}};
     else if (path.startsWith("/watch/providers/") && url.searchParams.get("watch_region")==="US") body={results:[{provider_id:8,provider_name:"Netflix"},{provider_id:350,provider_name:"Apple TV+"},...Array.from({length:22},(_,i)=>({provider_id:400+i,provider_name:"Studio "+(i+1)}))]};
     else if (path.startsWith("/discover/") && url.searchParams.get("watch_region")==="US" && url.searchParams.get("with_watch_providers")==="8" && url.searchParams.get("with_watch_monetization_types")==="flatrate") body={results:[items[url.searchParams.get("page")==="2"?1:0]],total_pages:2};
+    else if(path==="/movie/9001")body=archive;
+    else if(path==="/search/movie"&&url.searchParams.get("query")==="Archive Feature")body={results:[archive],total_pages:1};
     else if(path==="/search/multi")body={results:[...[movie,other,available,automated].map(m=>({...m,media_type:"movie"})),{...series,media_type:"tv"},{...newSeries,media_type:"tv"}].filter(v=>(v.title??v.name).toLowerCase().includes(url.searchParams.get("query").toLowerCase())),total_pages:1};
     else if(path.startsWith("/discover/")&&!url.searchParams.has("with_watch_providers"))body={results:[...items,{id:4001,title:"Fixture Upcoming Movie",release_date:"2099-02-01"}],total_pages:1};
     else if (path.startsWith("/search/") || path.endsWith("/popular")) body={results:items.filter(v=>!url.searchParams.get("query") || (v.title ?? v.name).toLowerCase().includes(url.searchParams.get("query").toLowerCase())),total_pages:1};

@@ -1,0 +1,195 @@
+package catalog
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/flagon-io/cask/pkg/auth"
+	"github.com/flagon-io/cask/pkg/ident"
+	"github.com/flagon-io/cask/services/catalog/contract"
+)
+
+const maxMatchBytes = 32 << 20
+
+var matchKey = regexp.MustCompile(`^cask:library:[a-f0-9]{64}$`)
+var digest = regexp.MustCompile(`^[a-f0-9]{64}$`)
+
+type savedMatch struct {
+	Anchor   string   `json:"anchor"`
+	Revision string   `json:"revision"`
+	Kind     string   `json:"kind"`
+	TMDBID   int      `json:"tmdb_id"`
+	Title    string   `json:"title"`
+	Year     int      `json:"year"`
+	TVDBID   int      `json:"tvdb_id"`
+	Genres   []string `json:"genres,omitempty"`
+}
+
+func matchDigest(values ...string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(values, "\x00"))))
+}
+func (s *Service) matchPath() string {
+	return filepath.Join(filepath.Dir(s.configPath), "library-matches.json")
+}
+func (s *Service) loadMatches() error {
+	if s.configPath == "" {
+		return nil
+	}
+	f, err := os.Open(s.matchPath())
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return errors.New("cannot read local library matches")
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, maxMatchBytes+1))
+	if err != nil || len(b) > maxMatchBytes || json.Unmarshal(b, &s.matches) != nil || s.matches == nil {
+		return errors.New("invalid local library matches")
+	}
+	for id, m := range s.matches {
+		if !matchKey.MatchString(id) || !ident.ValidV7(m.Revision) || !digest.MatchString(m.Anchor) || !m.valid() {
+			return errors.New("invalid saved title match")
+		}
+	}
+	return nil
+}
+func (m savedMatch) valid() bool {
+	return (m.Kind == "movie" || m.Kind == "series") && m.TMDBID >= 0 && m.TMDBID <= 2147483647 && m.TVDBID >= 0 && m.TVDBID <= 2147483647 && m.Year >= 0 && m.Year <= 9999 && (m.TMDBID == 0 || strings.TrimSpace(m.Title) != "")
+}
+
+// Maps are immutable once published. Neither playback history nor file IDs
+// depend on a match. Both cached and fresh availability apply the same links.
+func (s *Service) applyMatches(items []contract.Item, files map[string]*localVideo) {
+	s.mu.Lock()
+	saved := s.matches
+	s.mu.Unlock()
+	providers := map[string]string{}
+	for i := range items {
+		item := &items[i]
+		m, ok := saved[item.ID]
+		if !ok || item.MatchToken == "" {
+			continue
+		}
+		item.MatchToken = matchDigest(item.MatchToken, m.Revision)
+		if m.Anchor != item.MatchAnchor || m.Kind != item.Kind || m.TMDBID == 0 {
+			continue
+		}
+		item.LocalTitle, item.Title = item.Title, m.Title
+		item.TMDBID, item.TVDBID, item.Year, item.Genres = m.TMDBID, m.TVDBID, m.Year, m.Genres
+		providers[strings.TrimPrefix(item.ID, localID+":")] = fmt.Sprintf("%s-%d", m.Kind, m.TMDBID)
+	}
+	for _, file := range files {
+		if id, ok := providers[file.titleID]; ok {
+			file.providerID = id
+		}
+	}
+}
+
+func (s *Service) registerMatches(mux *http.ServeMux, token string) {
+	mux.Handle("PUT /v1/library/matches", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		if r.Header.Get("X-Cask-Admin") != "true" {
+			w.WriteHeader(403)
+			return
+		}
+		var edits []contract.VerifiedMatch
+		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536))
+		d.DisallowUnknownFields()
+		if d.Decode(&edits) != nil || d.Decode(new(any)) != io.EOF {
+			w.WriteHeader(400)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		status := s.saveMatches(ctx, edits)
+		w.WriteHeader(status)
+		if status == 200 {
+			_ = json.NewEncoder(w).Encode(contract.MatchResult{Updated: len(edits)})
+		}
+	})))
+}
+
+func (s *Service) saveMatches(ctx context.Context, edits []contract.VerifiedMatch) int {
+	if len(edits) < 1 || len(edits) > 12 {
+		return 400
+	}
+	if s.library == "" || s.configPath == "" {
+		return 503
+	}
+	if !s.matchMu.TryLock() {
+		return 409
+	}
+	defer s.matchMu.Unlock()
+	src, items := localScan(ctx, s.library)
+	if src.Status != "connected" {
+		return 503
+	}
+	s.applyMatches(items, nil)
+	current := make(map[string]contract.Item, len(items))
+	type key struct {
+		kind string
+		id   int
+	}
+	owners := map[key]string{}
+	for _, item := range items {
+		current[item.ID] = item
+		if item.TMDBID != 0 {
+			owners[key{item.Kind, item.TMDBID}] = item.ID
+		}
+	}
+	s.mu.Lock()
+	next := maps.Clone(s.matches)
+	s.mu.Unlock()
+	if next == nil {
+		next = map[string]savedMatch{}
+	}
+	for _, e := range edits {
+		item, ok := current[e.ItemID]
+		if !ok || item.Kind != e.Kind || item.MatchToken == "" || item.MatchToken != e.Token {
+			return 412
+		}
+		delete(current, e.ItemID)
+		if e.TMDBID == 0 && item.LocalTitle == "" {
+			return 409
+		}
+		if e.TMDBID > 0 {
+			k := key{e.Kind, e.TMDBID}
+			if id := owners[k]; id != "" && id != item.ID {
+				return 409
+			}
+			owners[k] = item.ID
+		}
+		rev, err := ident.NewV7()
+		if err != nil {
+			return 503
+		}
+		// Keep a revision on unlink so a stale review cannot reapply an old match.
+		m := savedMatch{Anchor: item.MatchAnchor, Revision: rev, Kind: e.Kind, TMDBID: e.TMDBID, Title: e.Title, TVDBID: e.TVDBID, Year: e.Year, Genres: cleanGenres(e.Genres)}
+		if !m.valid() {
+			return 400
+		}
+		next[item.ID] = m
+	}
+	if ctx.Err() != nil || savePrivate(s.matchPath(), next, maxMatchBytes) != nil {
+		return 503
+	}
+	s.mu.Lock()
+	s.matches = next
+	s.generation++
+	s.cache = snapshot{}
+	s.mu.Unlock()
+	return 200
+}

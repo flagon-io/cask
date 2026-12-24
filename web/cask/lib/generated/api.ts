@@ -195,6 +195,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Verify and atomically apply or unlink up to twelve reviewed local titles */
+        put: operations["match-local-library"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/posters/{id}": {
         parameters: {
             query?: never;
@@ -1731,6 +1748,10 @@ export interface components {
             id: string;
             /** @enum {string} */
             kind: "movie" | "series";
+            /** @description Original local title for manually matched records */
+            local_title?: string;
+            /** @description Review token for eligible local titles without an embedded TMDB tag */
+            match_token?: string;
             monitored: boolean;
             /** @description Additional matching source IDs in the grouped library view. File counts belong to the primary source only. */
             other_sources?: string[] | null;
@@ -1747,6 +1768,37 @@ export interface components {
             tvdbId?: number;
             /** Format: int64 */
             year?: number;
+        };
+        LocalMatchBatch: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/LocalMatchBatch.json
+             */
+            readonly $schema?: string;
+            changes: components["schemas"]["LocalMatchChange"][];
+        };
+        LocalMatchChange: {
+            item_id: string;
+            /** @enum {string} */
+            kind: "movie" | "series";
+            /**
+             * Format: int64
+             * @description Verified TMDB title ID, or zero to unlink a manual match
+             */
+            tmdb_id: number;
+            /** @description Opaque match_token from the reviewed local inventory row */
+            token: string;
+        };
+        MatchResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/MatchResult.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            updated: number;
         };
         Media: {
             /**
@@ -4274,6 +4326,8 @@ export interface operations {
                 sort?: "title_desc" | "year_desc" | "year_asc" | "recent";
                 /** @description Case-insensitive genre from the source library. */
                 genre?: string;
+                /** @description Return individual local rows awaiting a match or previously matched by an administrator */
+                match_state?: "unmatched" | "manual";
                 /** @description Group unambiguous matches by media type and TMDB ID before pagination. Player filters keep their own source records. */
                 group_titles?: boolean;
                 /** @description Include your unfinished videos and next episodes on the unfiltered first page when playback access is granted. */
@@ -4314,6 +4368,112 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "match-local-library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalMatchBatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4435,6 +4595,8 @@ export interface operations {
                 sort?: "title_desc" | "year_desc" | "year_asc" | "recent";
                 /** @description Case-insensitive genre from the source library. */
                 genre?: string;
+                /** @description Return individual local rows awaiting a match or previously matched by an administrator */
+                match_state?: "unmatched" | "manual";
                 /** @description Group unambiguous matches by media type and TMDB ID before pagination. Player filters keep their own source records. */
                 group_titles?: boolean;
                 /** @description Include your unfinished videos and next episodes on the unfiltered first page when playback access is granted. */

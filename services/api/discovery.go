@@ -8,9 +8,14 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/flagon-io/cask/pkg/auth"
+	catalog "github.com/flagon-io/cask/services/catalog/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
+type LocalMatchInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          catalog.LocalMatchBatch
+}
 type DiscoverySearchInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Kind          string `query:"kind" enum:"movie,series,all" default:"movie" doc:"All searches movies and series together by title"`
@@ -83,6 +88,11 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 	op := func(id, method, path, summary, tag string) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{tag}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 503}, MaxBodyBytes: 65536}
 	}
+	matches := op("match-local-library", "PUT", "/api/v1/catalog/matches", "Verify and atomically apply or unlink up to twelve reviewed local titles", "Catalog")
+	matches.Errors = append(matches.Errors, 412, 422)
+	huma.Register(hapi, matches, func(ctx context.Context, i *LocalMatchInput) (*connectionOutput[catalog.MatchResult], error) {
+		return discoveryCall[catalog.MatchResult](ctx, cfg, verifier, client, base.JoinPath("v1", "library", "matches"), "PUT", i.Authorization, i.Body, true)
+	})
 	huma.Register(hapi, op("get-request-policy", "GET", "/api/v1/requests/policy", "Read administrator request permissions", "Requests"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.RequestPolicy], error) {
 		return discoveryCall[contract.RequestPolicy](ctx, cfg, verifier, client, base.JoinPath("v1", "request-policy"), "GET", i.Authorization, nil, true)
 	})

@@ -32,6 +32,9 @@ func Open(path string) (*Service, error) {
 		return nil, err
 	}
 	s.configPath = path
+	if err := s.loadMatches(); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 
@@ -49,6 +52,10 @@ func (s *Service) Connections() contract.ConnectionList {
 }
 
 func saveConfig(path string, cfg Config) error {
+	return savePrivate(path, cfg, maxConfigBytes)
+}
+
+func savePrivate(path string, cfg any, limit int) error {
 	if path == "" {
 		return nil
 	}
@@ -56,7 +63,7 @@ func saveConfig(path string, cfg Config) error {
 		return errPersistence
 	}
 	data, err := json.MarshalIndent(cfg, "", "  ")
-	if err != nil || len(data) > maxConfigBytes {
+	if err != nil || len(data) > limit {
 		return errPersistence
 	}
 	// Atomic rename in the same directory. The private temp file is never

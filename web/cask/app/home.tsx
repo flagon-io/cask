@@ -45,9 +45,11 @@ import {
   type Browse,
   type LibrarySort,
 } from "./library-navigation";
+import { LibraryMatches } from "./library-matches";
 import { LibraryDetails, Players } from "./library-details";
 import { Brand, Sidebar, SettingsHome, isSettings, type View } from "./shell";
 import {
+  ScanSearch,
   Film,
   RefreshCw,
   Search,
@@ -145,6 +147,7 @@ function Library({
   firstRun: boolean;
   offerLink: boolean;
 }) {
+  const [matching,setMatching]=useState<true | components["schemas"]["Item"]>();
   const [openAccount] = useState(offerLink);
   const [inventory, setInventory] = useState<Inventory>();
   const [rendered, setRendered] = useState<Browse>();
@@ -405,6 +408,11 @@ function Library({
                 role="group"
                 aria-label="Library view"
               >
+                {admin && sources.some((s)=>s.kind==="local") && (
+                  <Button variant="ghost" aria-label="Match local titles" title="Match local titles" onClick={()=>setMatching(true)}>
+                    <ScanSearch size={17}/>
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   aria-label="Refresh library"
@@ -770,6 +778,7 @@ function Library({
             {selectedItem && !forbidden && !error && (
               <LibraryDetails
                 key={selectedItem.id}
+                match={admin && selectedItem.match_token ? ()=>setMatching(selectedItem) : undefined}
                 item={selectedItem}
                 sourceNames={sourceNames}
                 source={sources.find((s) => s.id === selectedItem.sourceId)}
@@ -790,6 +799,11 @@ function Library({
                 }
               />
             )}
+            {admin && matching && !forbidden && <LibraryMatches
+              single={matching===true?undefined:matching}
+              close={()=>setMatching(undefined)}
+              saved={()=>{if(selectedItem)navigation.close();reload()}}
+            />}
           </main>
         )}
       </div>

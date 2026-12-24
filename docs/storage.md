@@ -8,6 +8,7 @@ One persistent config directory is enough for a single Cask installation. Compos
 | --- | --- | --- |
 | `auth.sqlite` and its sidecar files | Better Auth | Accounts, sessions, pending invitations and signing keys |
 | `integrations/playback.sqlite` | Catalog | Per-viewer position, duration, completion and revision. Created on first local playback lookup |
+| `integrations/library-matches.json` | Catalog | Manual TMDB matches and review revisions. Created on first save |
 | `integrations/sources.json` | Catalog | Connections and credentials |
 | `discovery/state.json` | Discovery | Requests, monitoring, approvals and import records |
 | `acquisition/state.json` | Acquisition | Sources, clients and transfers |
