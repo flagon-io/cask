@@ -38,6 +38,34 @@ export async function testDirectPlay(page) {
   await button("Check subtitles").click();
   const coverage = page.getByRole("dialog", {name:"Subtitle coverage"});
   await coverage.getByText("2 missing · 1 covered").waitFor();
+  const batch = coverage.getByLabel("Choose episode subtitles");
+  const caption = name=>({name,mimeType:"text/plain",buffer:Buffer.from("1\n00:00:01,000 --> 00:00:09,000\nHello")});
+  const reviewBatch = page.getByRole("dialog",{name:"Review episode subtitles"});
+  await batch.setInputFiles(["S01E02.en.srt","Copy.S01E02.en.srt","S01E01.en.srt","S02E01.fr.srt","S02E01.en.forced.srt"].map(caption));
+  await reviewBatch.getByText("0 imported · 5 skipped").waitFor();
+  assert.ok(await button("Import selected (0)").isDisabled());
+  await button("Done").click();
+  await batch.setInputFiles(["S01E02.en.srt","S02E01.en.srt","S05E01.en.srt"].map(caption));
+  assert.ok(await reviewBatch.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  const include = reviewBatch.getByLabel("Import S02E01.en.srt");
+  await include.uncheck();
+  await button("Import selected (1)").click();
+  await reviewBatch.getByText("1 imported · 1 skipped").waitFor();
+  await include.check();
+  await button("Import selected (1)").click();
+  await reviewBatch.getByText("2 imported · 1 skipped").waitFor();
+  await button("Done").click();
+  await coverage.getByText("0 missing · 3 covered").waitFor();
+  await choose(coverage.getByLabel("Required track type"), "forced");
+  for(const code of ["S01E02","S02E01"]){
+    await coverage.getByRole("button",{name:new RegExp("Manage "+code)}).click();
+    await button("Remove English · Cask").click();
+    await button("Remove subtitle").click();
+    await page.getByText("Subtitle removed.").waitFor();
+    await button("Done").click();
+  }
+  await choose(coverage.getByLabel("Required track type"), "full");
+  await coverage.getByText("2 missing · 1 covered").waitFor();
   const required = coverage.getByLabel("Required language");
   await choose(required, "fr");
   await coverage.getByText("1 missing · 2 covered").waitFor();
