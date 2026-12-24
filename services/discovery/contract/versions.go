@@ -1,15 +1,26 @@
 package contract
 
+type EmbeddedTrack struct {
+	Kind     string `json:"kind" enum:"audio,subtitle"`
+	Codec    string `json:"codec"`
+	Language string `json:"language,omitempty" doc:"Reported language tag, when known"`
+	Channels int    `json:"channels,omitempty"`
+	Default  bool   `json:"default,omitempty"`
+	Forced   bool   `json:"forced,omitempty"`
+}
+
 type FileVersion struct {
-	ID       string `json:"id" doc:"Opaque version identifier bound to this monitor"`
-	Quality  string `json:"quality"`
-	Bytes    int64  `json:"bytes"`
-	Score    int    `json:"score"`
-	Width    int    `json:"width,omitempty"`
-	Height   int    `json:"height,omitempty"`
-	Format   string `json:"format"`
-	Archived string `json:"archived,omitempty" format:"date-time"`
-	Verified bool   `json:"verified" doc:"Recorded file identity still matches"`
+	VideoCodec string          `json:"video_codec,omitempty"`
+	Tracks     []EmbeddedTrack `json:"tracks,omitempty" doc:"Embedded audio and subtitle streams from the local upgrade inspection"`
+	ID         string          `json:"id" doc:"Opaque version identifier bound to this monitor"`
+	Quality    string          `json:"quality"`
+	Bytes      int64           `json:"bytes"`
+	Score      int             `json:"score"`
+	Width      int             `json:"width,omitempty"`
+	Height     int             `json:"height,omitempty"`
+	Format     string          `json:"format"`
+	Archived   string          `json:"archived,omitempty" format:"date-time"`
+	Verified   bool            `json:"verified" doc:"Recorded file identity still matches"`
 }
 
 type FileVersions struct {

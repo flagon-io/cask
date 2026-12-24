@@ -1,56 +1,147 @@
 package processing
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/flagon-io/cask/pkg/ident"
 	"github.com/flagon-io/cask/pkg/medianame"
+	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
 var ErrQuality = errors.New("could not verify advertised video resolution")
 var probeSlots = make(chan struct{}, 2)
 
-// Inspect an open descriptor only. Restrict formats and protocols, ignore
-// attached cover art, and reject competing video streams.
-func probeQuality(ctx context.Context, f *os.File) (string, int, int, error) {
+var ErrAudio = errors.New("replacement has no recognized audio track")
+var languageTag = regexp.MustCompile(`^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$`)
+
+type videoInfo struct {
+	Quality       string
+	Width, Height int
+	VideoCodec    string
+	Tracks        []contract.EmbeddedTrack
+}
+
+type LocalFile struct {
+	File Receipt
+	videoInfo
+}
+
+// Inspect only an open descriptor. Limit container types, protocols, runtime,
+// concurrency and bytes captured. Never include stream titles or file paths.
+func probeVideo(ctx context.Context, f *os.File) (videoInfo, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	select {
 	case probeSlots <- struct{}{}:
 		defer func() { <-probeSlots }()
 	case <-ctx.Done():
-		return "", 0, 0, ctx.Err()
+		return videoInfo{}, ctx.Err()
 	}
-	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm", "-probesize", "5000000", "-analyzeduration", "5000000", "-select_streams", "V", "-show_entries", "stream=width,height", "-of", "json", "/proc/self/fd/3")
+	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm", "-probesize", "5000000", "-analyzeduration", "5000000", "-show_entries", "stream=codec_type,codec_name,width,height,channels:stream_tags=language:stream_disposition=attached_pic,timed_thumbnails,still_image,default,forced", "-of", "json", "/proc/self/fd/3")
 	cmd.ExtraFiles = []*os.File{f}
-	var result struct{ Streams []struct{ Width, Height int } }
-	out, err := cmd.Output()
-	if err != nil || len(out) > 65536 || json.Unmarshal(out, &result) != nil || len(result.Streams) != 1 {
-		return "", 0, 0, ErrQuality
+	var buf bytes.Buffer
+	cmd.Stdout = &limitedOutput{file: &buf, remaining: 128 << 10}
+	if err := cmd.Run(); err != nil {
+		return videoInfo{}, ErrQuality
 	}
-	w, h := result.Streams[0].Width, result.Streams[0].Height
-	switch {
-	case w == 1280 && h >= 480 && h <= 720:
-		return "720p", w, h, nil
-	case w == 1920 && h >= 720 && h <= 1080:
-		return "1080p", w, h, nil
-	case w == 3840 && h >= 1440 && h <= 2160:
-		return "2160p", w, h, nil
-	}
-	return "", w, h, ErrQuality
+	return parseVideo(buf.Bytes())
 }
 
-type LocalFile struct {
-	File          Receipt
-	Quality       string
-	Width, Height int
+func parseVideo(data []byte) (videoInfo, error) {
+	var result struct {
+		Streams []struct {
+			Type                    string `json:"codec_type"`
+			Codec                   string `json:"codec_name"`
+			Width, Height, Channels int
+			Tags                    struct{ Language string }
+			Disposition             struct {
+				Cover           int `json:"attached_pic"`
+				Thumbnails      int `json:"timed_thumbnails"`
+				Still           int `json:"still_image"`
+				Default, Forced int
+			}
+		}
+	}
+	if json.Unmarshal(data, &result) != nil || len(result.Streams) > 128 {
+		return videoInfo{}, ErrQuality
+	}
+	var out videoInfo
+	video := false
+	for _, stream := range result.Streams {
+		d := stream.Disposition
+		switch stream.Type {
+		case "video":
+			if d.Cover != 0 || d.Thumbnails != 0 || d.Still != 0 {
+				continue
+			}
+			if video {
+				return videoInfo{}, ErrQuality
+			}
+			video = true
+			out.VideoCodec, out.Width, out.Height = stream.Codec, stream.Width, stream.Height
+		case "audio", "subtitle":
+			language := strings.ToLower(stream.Tags.Language)
+			if language == "und" || !languageTag.MatchString(language) {
+				language = ""
+			}
+			out.Tracks = append(out.Tracks, contract.EmbeddedTrack{
+				Kind: stream.Type, Codec: stream.Codec, Language: language, Channels: stream.Channels, Default: d.Default != 0, Forced: d.Forced != 0,
+			})
+		}
+	}
+	w, h := out.Width, out.Height
+	switch {
+	case w == 1280 && h >= 480 && h <= 720:
+		out.Quality = "720p"
+	case w == 1920 && h >= 720 && h <= 1080:
+		out.Quality = "1080p"
+	case w == 3840 && h >= 1440 && h <= 2160:
+		out.Quality = "2160p"
+	default:
+		return videoInfo{}, ErrQuality
+	}
+	return out, nil
+}
+
+// A file with audio must never be upgraded to a video-only download.
+// Only probe the current file if the proposed replacement lacks audio.
+func checkAudio(ctx context.Context, root *os.Root, previous Receipt, next videoInfo) error {
+	for _, t := range next.Tracks {
+		if t.Kind == "audio" && t.Codec != "" && t.Codec != "unknown" && t.Channels > 0 {
+			return nil
+		}
+	}
+	if !previous.matches(root, previous.Path) {
+		return ErrChanged
+	}
+	f, err := root.Open(previous.Path)
+	if err != nil {
+		return ErrChanged
+	}
+	defer f.Close()
+	stat, err := f.Stat()
+	if err != nil || receipt(previous.Path, stat) != previous {
+		return ErrChanged
+	}
+	original, err := probeVideo(ctx, f)
+	if err != nil {
+		return err
+	}
+	for _, t := range original.Tracks {
+		if t.Kind == "audio" {
+			return ErrAudio
+		}
+	}
+	return nil
 }
 
 // No client-supplied paths. Only adopt one exact, unambiguous canonical
@@ -117,7 +208,7 @@ func Inspect(ctx context.Context, library string, m Movie) (LocalFile, error) {
 	if err != nil || out.File != receipt(out.File.Path, info) {
 		return LocalFile{}, ErrChanged
 	}
-	out.Quality, out.Width, out.Height, err = probeQuality(ctx, f)
+	out.videoInfo, err = probeVideo(ctx, f)
 	if err != nil {
 		return LocalFile{}, err
 	}

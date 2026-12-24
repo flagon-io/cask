@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { order } from "./quality-fields";
 import { CalendarClock, ListChecks, X } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { EmbeddedTracks } from "./embedded-tracks";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { SelectField, SelectItem } from "@/components/ui/select";
@@ -731,7 +732,9 @@ export function useMonitorBatch(
 export function versionDetails(v: Schema["FileVersion"]) {
   return [
     v.quality,
-    v.format.toUpperCase(),
+    [v.format.toUpperCase(), v.video_codec?.toUpperCase()]
+      .filter(Boolean)
+      .join(" · "),
     v.width && v.height ? v.width + " × " + v.height : v.score + " pts",
     v.bytes < 1024 ** 2
       ? Math.ceil(v.bytes / 1024) + " KiB"
@@ -867,8 +870,8 @@ function BatchUpgrades({
         <>
           <p>
             Choose a higher resolution for each file. Cask keeps the source,
-            client and release filters. Replacements must have the same
-            extension and pass a video check.
+            client and release filters. Upgrades must keep the file extension
+            and include audio if the original has it. Languages may change.
           </p>
           {ready.length > 1 && (
             <div className="upgrade-actions">
@@ -903,6 +906,7 @@ function BatchUpgrades({
                 <div>
                   <strong>{describe(rows[i])}</strong>
                   {file && <small>{versionDetails(file)}</small>}
+                  {file && <EmbeddedTracks file={file} />}
                   {problem && <small>Skipped · {problem}</small>}
                 </div>
                 {file && !problem && (

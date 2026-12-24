@@ -1484,6 +1484,17 @@ export interface components {
             /** @description Discord HTTPS webhook; required on creation, empty retains stored credential */
             webhook_url?: string;
         };
+        EmbeddedTrack: {
+            /** Format: int64 */
+            channels?: number;
+            codec: string;
+            default?: boolean;
+            forced?: boolean;
+            /** @enum {string} */
+            kind: "audio" | "subtitle";
+            /** @description Reported language tag, when known */
+            language?: string;
+        };
         Episode: {
             air_date?: string;
             name: string;
@@ -1608,8 +1619,11 @@ export interface components {
             quality: string;
             /** Format: int64 */
             score: number;
+            /** @description Embedded audio and subtitle streams from the local upgrade inspection */
+            tracks?: components["schemas"]["EmbeddedTrack"][] | null;
             /** @description Recorded file identity still matches */
             verified: boolean;
+            video_codec?: string;
             /** Format: int64 */
             width?: number;
         };

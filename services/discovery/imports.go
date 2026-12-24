@@ -264,6 +264,8 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 		return saved, err
 	}
 	switch err := processing.Import(ctx, downloads, s.roots.library, m); err {
+	case processing.ErrAudio:
+		return fail("The upgrade has no recognized audio track. Original retained. Choose another release.")
 	case processing.ErrQuality:
 		return fail("Video resolution differs from the selected upgrade or could not be verified. Original retained.")
 	case processing.ErrChanged:

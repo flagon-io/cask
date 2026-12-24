@@ -135,6 +135,8 @@ In **Discover**, choose **Monitor movie** or **Monitor series → Select episode
 
 Select a higher target resolution and explicitly grant Cask control of that file. This replaces the monitor’s resolution order with the selected target and the detected baseline, keeping the other release filters. The search stops on reaching the target. A changed original, manager conflict, wrong extension or mismatched replacement resolution stops the upgrade. This workflow does not take over a Sonarr or Radarr record.
 
+Before you grant control, expand the track counts to see embedded audio and subtitles, reported languages, codecs, channels and default or forced flags. Cask blocks a replacement with no recognized audio track if the original contained audio. This checks stream metadata only. It cannot confirm the actual dialogue, preserve every language, or guarantee subtitle coverage.
+
 **Upgrade several videos.** Choose **Wanted → Bulk actions → Upgrade files** and select up to 12 eligible monitors. Cask inspects each video and checks for manager conflicts. Each selection starts on **Skip**. Choose the resolutions individually or use the batch controls, then explicitly authorize replacement. Cask checks the files and monitors again before enrolling the group. A changed selection stops the whole update. Once enrolled, searches and downloads run independently for each monitor.
 
 This requires individual movie or episode monitors with imports enabled and one standard Cask file per monitor. A combined episode range counts as one video. Season packs, files already at 2160p and manually linked titles with nonstandard filenames cannot be enrolled this way. Matching a title in Library never grants permission to replace it.

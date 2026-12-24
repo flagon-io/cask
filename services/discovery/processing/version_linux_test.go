@@ -71,3 +71,74 @@ func TestInspectAndExchange(t *testing.T) {
 		}
 	}
 }
+
+func TestVideoTrackMetadata(t *testing.T) {
+	const main = `{"codec_type":"video","codec_name":"hevc","width":1920,"height":800}`
+	const cover = `{"codec_type":"video","width":1280,"height":720,"disposition":{"attached_pic":1}}`
+	const tracks = `{"codec_type":"audio","codec_name":"aac","channels":6,"tags":{"language":"ENG"},"disposition":{"default":1}},
+ {"codec_type":"audio","codec_name":"opus","channels":2,"tags":{"language":"not a language"}},
+ {"codec_type":"subtitle","codec_name":"subrip","tags":{"language":"pt-BR"},"disposition":{"forced":1}}`
+	info, err := parseVideo([]byte(`{"streams":[` + cover + "," + main + "," + tracks + "]}"))
+	if err != nil || info.VideoCodec != "hevc" || info.Quality != "1080p" || len(info.Tracks) != 3 {
+		t.Fatal(info, err)
+	}
+	a, b, s := info.Tracks[0], info.Tracks[1], info.Tracks[2]
+	if a.Language != "eng" || !a.Default || a.Channels != 6 || b.Language != "" || !s.Forced || s.Language != "pt-br" || s.Kind != "subtitle" {
+		t.Fatal(info)
+	}
+	for _, streams := range []string{cover, main + "," + main, tracks, ""} {
+		if _, err := parseVideo([]byte(`{"streams":[` + streams + "]}")); err != ErrQuality {
+			t.Fatal("expected one video", streams)
+		}
+	}
+}
+
+func TestAdoptedUpgradeProtectsAudio(t *testing.T) {
+	for _, tool := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip(tool + " required")
+		}
+	}
+	downloads, library := t.TempDir(), t.TempDir()
+	// Use an empty audio signal to exercise the container metadata.
+	create := func(name, size string, audio bool) int64 {
+		t.Helper()
+		path := filepath.Join(downloads, name)
+		args := []string{"-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=" + size + ":rate=1"}
+		if audio {
+			args = append(args, "-f", "lavfi", "-i", "anullsrc=r=8000:cl=stereo", "-c:a", "pcm_s16le", "-metadata:s:a:0", "language=spa")
+		}
+		args = append(args, "-t", "1", "-c:v", "mpeg4", "-threads", "1", path)
+		if b, err := exec.CommandContext(t.Context(), "ffmpeg", args...).CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, b)
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info.Size()
+	}
+	var old, next, backup Receipt
+	m := Movie{Title: "Film", Year: "2025", TMDBID: 10, Receipt: &old, Path: "film.mkv", Size: create("film.mkv", "1280x720", true)}
+	run := func() error { return Import(t.Context(), downloads, library, m) }
+	if err := run(); err != nil {
+		t.Fatal(err)
+	}
+	info, err := Inspect(t.Context(), library, m)
+	if err != nil || info.VideoCodec != "mpeg4" || len(info.Tracks) != 1 || info.Tracks[0].Language != "spa" || info.Tracks[0].Channels != 2 {
+		t.Fatal(info, err)
+	}
+	m.Path, m.Size = "silent.mkv", create("silent.mkv", "1920x1080", false)
+	m.Previous, m.Receipt, m.Backup, m.VerifiedQuality = &old, &next, &backup, "1080p"
+	for _, shared := range []bool{false, true} {
+		m.Shared = shared
+		if err := run(); err != ErrAudio || !old.Matches(library) || backup.Path != "" || next.Path != "" {
+			t.Fatal("lost audio", err)
+		}
+	}
+	m.Shared = false
+	m.Path, m.Size = "stereo.mkv", create("stereo.mkv", "1920x1080", true)
+	if err := run(); err != nil || !next.Matches(library) || !backup.Matches(library) {
+		t.Fatal("audio replacement failed", err)
+	}
+}

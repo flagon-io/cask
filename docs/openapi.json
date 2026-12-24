@@ -1279,6 +1279,40 @@
         ],
         "type": "object"
       },
+      "EmbeddedTrack": {
+        "additionalProperties": false,
+        "properties": {
+          "channels": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "codec": {
+            "type": "string"
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "forced": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "audio",
+              "subtitle"
+            ],
+            "type": "string"
+          },
+          "language": {
+            "description": "Reported language tag, when known",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "codec"
+        ],
+        "type": "object"
+      },
       "Episode": {
         "additionalProperties": false,
         "properties": {
@@ -1544,9 +1578,22 @@
             "format": "int64",
             "type": "integer"
           },
+          "tracks": {
+            "description": "Embedded audio and subtitle streams from the local upgrade inspection",
+            "items": {
+              "$ref": "#/components/schemas/EmbeddedTrack"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "verified": {
             "description": "Recorded file identity still matches",
             "type": "boolean"
+          },
+          "video_codec": {
+            "type": "string"
           },
           "width": {
             "format": "int64",
