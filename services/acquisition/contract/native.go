@@ -34,6 +34,7 @@ type ScoreContribution struct {
 }
 
 type MovieCandidate struct {
+	Priority   int                 `json:"priority,omitempty" minimum:"0" maximum:"50" doc:"Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules."`
 	ReleaseKey string              `json:"release_key,omitempty" doc:"Opaque content identity scoped to an automated monitor"`
 	Protocol   string              `json:"protocol,omitempty"`
 	Score      int                 `json:"score,omitempty" doc:"Sum of the matched format weights"`

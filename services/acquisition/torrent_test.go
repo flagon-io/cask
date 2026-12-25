@@ -122,3 +122,25 @@ func TestManualTorrentGrouping(t *testing.T) {
 		}
 	}
 }
+
+func TestPriorityGrouping(t *testing.T) {
+	targets := map[string]releaseTarget{}
+	for id, n := range map[string]int{"a": 0, "b": 3, "c": 1} {
+		var c savedConnection
+		c.Priority = n
+		target := releaseTarget{hash: "same", source: c}
+		if id == "c" {
+			target.torrentURL = "/file"
+		}
+		targets[id] = target
+	}
+	for _, order := range []string{"abc", "cba", "bac"} {
+		var items []contract.MovieCandidate
+		for _, r := range order {
+			items = append(items, contract.MovieCandidate{ID: string(r), Protocol: "torrent", SizeBytes: 100})
+		}
+		if got := uniqueTorrents(items, targets); len(got) != 1 || got[0].ID != "b" {
+			t.Fatal(got)
+		}
+	}
+}

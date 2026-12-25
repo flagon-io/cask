@@ -100,10 +100,10 @@ export function ReleasePicker({item, close}: {item: Request; close: (refresh: bo
       {(!options.sources || !client) && <p className="notice">Enable {!options.sources && !client ? "a source and a download client" : !client ? "downloads in a compatible client" : "a search source"} in Settings → Sources &amp; clients.</p>}
       {options.unavailable > 0 && <p className="notice">{options.unavailable} of {options.sources} sources unavailable.</p>}
       {results.length > 0 ? <fieldset disabled={busy} className="release-list">
-        <legend className="muted">{nzb?"Usenet releases":"Torrent releases · most seeders first"}</legend>
+        <legend className="muted">{nzb?"Usenet releases":"Torrent releases · priority, then seeders"}</legend>
         {results.map(r => <Label key={r.id}>
           <input type="radio" name="release" checked={release === r.id} onChange={() => setRelease(r.id)}/>
-          <span>{r.title}<small>{r.source} · {(r.size_bytes / 2 ** 30).toFixed(2)} GiB · {nzb?"NZB":`${r.seeders} seeders`}</small></span>
+          <span>{r.title}<small>{r.source} · Priority {r.priority||25} · {(r.size_bytes / 2 ** 30).toFixed(2)} GiB · {nzb?"NZB":`${r.seeders} seeders`}</small></span>
         </Label>)}
       </fieldset> : client && options.sources > options.unavailable && (
         <div className="notice">

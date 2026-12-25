@@ -131,7 +131,7 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 	if r.Seeders != nil {
 		seeders = *r.Seeders
 	}
-	hit := contract.MovieCandidate{Protocol: r.Protocol, Quality: quality, ID: id, Title: title, Source: c.Name, SizeBytes: *r.SizeBytes, Seeders: seeders}
+	hit := contract.MovieCandidate{Priority: c.rank(), Protocol: r.Protocol, Quality: quality, ID: id, Title: title, Source: c.Name, SizeBytes: *r.SizeBytes, Seeders: seeders}
 	// The dispatch ID pins the exact listing. A failed torrent must also
 	// stay excluded when relisted with a different GUID, size or name.
 	if q.Rule != nil && q.RequestID != "preview" {
@@ -156,7 +156,7 @@ type releaseTarget struct {
 	source                      savedConnection
 }
 
-// Prefer a magnet over a file for the same swarm. Break ties with the
+// Prefer magnets, then higher priority sources. Break ties with the
 // pinned listing ID so concurrent searches and seeder fluctuations cannot
 // silently switch the chosen provider. Keep independent NZB jobs separate.
 func uniqueTorrents(items []contract.MovieCandidate, targets map[string]releaseTarget) []contract.MovieCandidate {
@@ -181,7 +181,8 @@ func uniqueTorrents(items []contract.MovieCandidate, targets map[string]releaseT
 		}
 		old := unique[index]
 		oldFile, newFile := targets[old.ID].torrentURL != "", target.torrentURL != ""
-		if oldFile && !newFile || oldFile == newFile && hit.ID < old.ID {
+		oldRank, newRank := targets[old.ID].source.rank(), target.source.rank()
+		if oldFile && !newFile || oldFile == newFile && (newRank < oldRank || newRank == oldRank && hit.ID < old.ID) {
 			unique[index] = hit
 		}
 	}
@@ -284,6 +285,9 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 		}
 		if a.Score != b.Score {
 			return a.Score > b.Score
+		}
+		if q.Rule == nil && a.Priority != b.Priority {
+			return a.Priority < b.Priority
 		}
 		if a.Seeders != b.Seeders {
 			return a.Seeders > b.Seeders

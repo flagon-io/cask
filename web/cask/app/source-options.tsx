@@ -22,6 +22,9 @@ export function SourceOptions({
   update: (config: Config) => void;
 }) {
   const list = useId();
+  const movie = categories.some(c=>c.id===2000);
+  const tv = categories.some(c=>c.id===5000);
+  const canFill = (movie&&!config.movie_category)||(tv&&!config.series_category);
   const proxy = config.flaresolverr_url !== undefined;
   const canFilter = adapter.capabilities.includes("media_categories");
   if (!adapter.capabilities.includes("flaresolverr")) return null;
@@ -42,6 +45,13 @@ export function SourceOptions({
           <SelectItem value="direct">Direct</SelectItem>
           <SelectItem value="proxy">FlareSolverr</SelectItem>
         </SelectField>
+      </Label>
+      <Label>
+        Indexer priority
+        <Input type="number" min={1} max={50} aria-label="Indexer priority" placeholder="25"
+          value={config.priority||""}
+          onChange={e=>update({...config,priority:e.target.value===""?undefined:Number(e.target.value)})}/>
+        <small>Lower numbers rank first in manual searches. Blank uses 25. Editing a source changes its revision. Review any pinned automation after saving.</small>
       </Label>
       <Label>
         Hourly query limit
@@ -91,6 +101,11 @@ export function SourceOptions({
               ? "Choose an advertised category or enter an ID."
               : "Test this source, then edit it to see suggested IDs."}
           </small>
+          {canFill&&<Button type="button" variant="secondary" onClick={()=>update({
+            ...config,
+            movie_category:config.movie_category||(movie?2000:undefined),
+            series_category:config.series_category||(tv?5000:undefined),
+          })}>Fill advertised categories</Button>}
           <datalist id={list}>
             {categories.map((category) => (
               <option key={category.id} value={category.id}>

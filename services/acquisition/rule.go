@@ -20,6 +20,7 @@ func (s *Service) canSubmit(c savedConnection) bool {
 func (s *Service) movieEndpoints() contract.MovieEndpoints {
 	out := contract.MovieEndpoints{Sources: []contract.MovieEndpoint{}, Clients: []contract.MovieEndpoint{}}
 	connections, _ := s.selectConnections(func(savedConnection) bool { return true })
+	slices.SortStableFunc(connections, func(a, b savedConnection) int { return a.rank() - b.rank() })
 	for _, c := range connections {
 		driver, def, _ := s.registry.Get(c.Kind)
 		endpoint := contract.MovieEndpoint{Protocol: def.Protocols[0], Name: c.Name, Binding: c.binding()}

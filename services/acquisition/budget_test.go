@@ -179,3 +179,30 @@ func TestRateLimitedRecheckNeverCallsClient(t *testing.T) {
 		t.Fatal("stale destination was deferred")
 	}
 }
+
+func TestIndexerPriority(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `<rss><channel><item><title>Example</title><guid>fixture</guid></item></channel></rss>`)
+	}))
+	defer server.Close()
+	path := filepath.Join(t.TempDir(), "state")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, n := range []int{0, 50, 2, 51, -1} {
+		id, _ := ident.NewV7()
+		_, err = s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Priority: n, Name: fmt.Sprint(i), URL: fmt.Sprintf("%s/%d", server.URL, i), Kind: "torznab", Enabled: true, Secret: "fixture"}})
+		if (err != nil) != (n > 50 || n < 0) {
+			t.Fatal(n, err)
+		}
+	}
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.Search(t.Context(), "Example", "", 0, 25, 0)
+	if err != nil || len(out.Items) != 3 || out.Items[0].Priority != 2 || out.Items[1].Priority != 25 || out.Items[2].Priority != 50 || s.movieEndpoints().Sources[0].Name != "2" {
+		t.Fatal(err, out)
+	}
+}

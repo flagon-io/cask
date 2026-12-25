@@ -210,6 +210,13 @@
           "name": {
             "type": "string"
           },
+          "priority": {
+            "description": "Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules.",
+            "format": "int64",
+            "maximum": 50,
+            "minimum": 0,
+            "type": "integer"
+          },
           "queries_used": {
             "description": "Queries charged in the current UTC hour.",
             "format": "int64",
@@ -322,6 +329,13 @@
             "maxLength": 100,
             "minLength": 1,
             "type": "string"
+          },
+          "priority": {
+            "description": "Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules.",
+            "format": "int64",
+            "maximum": 50,
+            "minimum": 0,
+            "type": "integer"
           },
           "remote_download_root": {
             "description": "Absolute Unix path reported by this client. Omit to use the deployment default.",
@@ -443,6 +457,13 @@
           "id": {
             "description": "Opaque observation ID, not an acquisition command or download URL",
             "type": "string"
+          },
+          "priority": {
+            "description": "Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules.",
+            "format": "int64",
+            "maximum": 50,
+            "minimum": 0,
+            "type": "integer"
           },
           "protocol": {
             "description": "Adapter-reported protocol identifier",
@@ -3997,6 +4018,13 @@
           },
           "id": {
             "type": "string"
+          },
+          "priority": {
+            "description": "Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules.",
+            "format": "int64",
+            "maximum": 50,
+            "minimum": 0,
+            "type": "integer"
           },
           "protocol": {
             "type": "string"
