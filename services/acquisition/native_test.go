@@ -330,3 +330,32 @@ func TestStructuredTVSearch(t *testing.T) {
 		})
 	}
 }
+
+func TestDailyRelease(t *testing.T) {
+	q := contract.MovieSearch{Title: "Night News", Year: "2001", TMDBID: 99, Quality: "1080p", Season: 10, Episode: 7, AirDate: "2025-06-01"}
+	c := savedConnection{}
+	for _, format := range []string{"", "1x02", "01x02", "tvsearch"} {
+		c.EpisodeQuery = format
+		if c.indexerQuery(q) != "Night News 2025.06.01" {
+			t.Fatal("wrong daily query", format)
+		}
+	}
+	size, seeds := int64(250000000), 4
+	r := adapter.Release{Title: "Night.News.2025-06-01.1080p.WEB", Protocol: "torrent", SizeBytes: &size, Seeders: &seeds, Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("d", 40)}
+	if _, reason := matchMovie(q, c, r); reason != "" {
+		t.Fatal(reason)
+	}
+	for _, title := range []string{"Night News S10E07 1080p", "Night News 2025.06.01 S10E07 1080p", "Night News 2025.06.01 CAM 1080p", "Night News 2025.06.02 1080p"} {
+		r.Title = title
+		if _, reason := matchMovie(q, c, r); reason == "" {
+			t.Error("accepted", title)
+		}
+	}
+	for _, change := range []func(*contract.MovieSearch){func(p *contract.MovieSearch) { p.AirDate = "2025-02-30" }, func(p *contract.MovieSearch) { p.Season = 0 }, func(p *contract.MovieSearch) { p.EpisodeEnd = 8 }, func(p *contract.MovieSearch) { p.SeasonPack = true }} {
+		v := q
+		change(&v)
+		if validTarget(v) {
+			t.Fatal("accepted bad daily search", v)
+		}
+	}
+}

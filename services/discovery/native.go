@@ -46,6 +46,9 @@ func indexerTitle(m contract.Media) string {
 // normally permits untagged releases. Never mutate the saved profile.
 func searchWithRule(r contract.Request, quality string, rule *acquisition.MovieRule) acquisition.MovieSearch {
 	q := movieSearch(r, quality)
+	if r.Media.Daily {
+		q.AirDate = r.Media.ReleaseDate
+	}
 	if rule != nil && r.Media.SearchTitle != "" {
 		strict := *rule
 		strict.RequireTMDB = true
@@ -141,6 +144,8 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 		client := s.catalog.delegationClient
 		if s.sharedOffline(j) {
 			out.Message = "Shared storage is offline. Check the download and media mounts before retrying."
+		} else if r.Media.Daily && !s.confirmDaily(ctx, r.Media) {
+			out.Message = "The air date changed or could not be verified. Review the episode before retrying."
 		} else {
 			switch s.monitorAvailability(ctx, r.Media, j) {
 			case "changed":

@@ -147,6 +147,13 @@ func feedPrefixes(m contract.Media, pack bool) []string {
 	if m.Kind == "movie" {
 		return []string{title + " " + m.Year + " "}
 	}
+	if m.Daily {
+		if m.ReleaseDate == "" {
+			return nil
+		}
+		date := " " + medianame.Words(m.ReleaseDate) + " "
+		return []string{title + date, title + " " + m.Year + date}
+	}
 	code := fmt.Sprintf(" s%02d", m.SeasonNumber)
 	if !pack {
 		code += fmt.Sprintf("e%02d", m.EpisodeNumber)

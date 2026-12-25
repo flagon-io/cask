@@ -2748,6 +2748,8 @@ export interface components {
             /** Format: int64 */
             collection_id?: number;
             collection_name?: string;
+            /** @description Use a unique air date instead of the episode number for a single TV release. */
+            daily?: boolean;
             date_region?: string;
             /**
              * Format: int64
@@ -2931,6 +2933,8 @@ export interface components {
             auto_replace?: boolean;
             /** @description Monitor one file covering exactly two to eight consecutive aired regular episodes */
             combined?: boolean;
+            /** @description Use a unique air date instead of the episode number for a single TV release. */
+            daily?: boolean;
             episodes?: number[] | null;
             /** @description Follow new episodes in this season. Requires selecting all announced episodes. */
             follow_season?: boolean;
@@ -2978,6 +2982,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/MonitorRuleInput.json
              */
             readonly $schema?: string;
+            /** @description Set true for daily episodes, false for numbered releases. Omit to preserve. */
+            daily?: boolean;
             rule: components["schemas"]["MovieRule"];
             /** @description Override the series name for this search. Empty restores the original title. Omit to preserve. */
             search_title?: string;
@@ -4073,6 +4079,8 @@ export interface components {
             air_time?: components["schemas"]["AirTime"];
             auto_replace?: boolean;
             client_binding?: string;
+            /** @description Use a unique air date instead of the episode number for a single TV release. */
+            daily?: boolean;
             follow_series?: boolean;
             /** Format: uuid */
             id: string;
