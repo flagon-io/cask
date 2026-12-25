@@ -221,49 +221,83 @@ func (s *Service) markRequests(kind string, items []contract.Media) {
 }
 
 func (s *Service) create(ctx context.Context, a actor, input contract.RequestInput) (contract.Request, error) {
-	if s.policy(a) == requestsDisabled {
-		return contract.Request{}, failure(403, "This account is not permitted to request media")
+	var seasons []int
+	if input.Season != nil {
+		seasons = []int{*input.Season}
 	}
-	media, err := s.provider.detail(ctx, s.token(), input.Kind, input.TMDBID)
+	items, err := s.createTitle(ctx, a, input.Kind, input.TMDBID, seasons)
 	if err != nil {
 		return contract.Request{}, err
 	}
-	if input.Season != nil {
-		n := *input.Season
+	return items[0], nil
+}
+
+func (s *Service) requestSeasons(ctx context.Context, a actor, in contract.SeasonBatchInput) (contract.SeasonBatchResult, error) {
+	seasons := slices.Clone(in.Seasons)
+	slices.Sort(seasons)
+	if len(seasons) < 1 || len(seasons) > 20 || len(slices.Compact(seasons)) != len(in.Seasons) {
+		return contract.SeasonBatchResult{}, failure(400, "Choose 1 to 20 distinct seasons")
+	}
+	created, err := s.createTitle(ctx, a, "series", in.TMDBID, seasons)
+	return contract.SeasonBatchResult{Created: created}, err
+}
+
+// An empty selection is reserved for whole-title requests. Validate metadata
+// once, then stage all quota checks, notifications and approvals atomically.
+func (s *Service) createTitle(ctx context.Context, a actor, kind string, id int, seasons []int) ([]contract.Request, error) {
+	if s.policy(a) == requestsDisabled {
+		return nil, failure(403, "This account is not permitted to request media")
+	}
+	media, err := s.provider.detail(ctx, s.token(), kind, id)
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range seasons {
 		if media.Kind != "series" || n < 0 || n > 999 || (n == 0 && !media.HasSpecials) || (n > 0 && !slices.Contains(media.SeasonNumbers, n)) {
-			return contract.Request{}, failure(400, "Choose a listed season for this series")
+			return nil, failure(400, "Choose a listed season for this series")
 		}
 	}
 	if canViewCatalog(ctx) && media.Kind == "movie" {
 		list := []contract.Media{media}
 		s.enrich(ctx, list)
 		if list[0].Availability == "on_server" {
-			return contract.Request{}, failure(409, "This movie is already on a connected media server")
+			return nil, failure(409, "This movie is already on a connected media server")
 		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	policy := s.policyLocked(a)
 	if policy == requestsDisabled {
-		return contract.Request{}, failure(403, "This account is not permitted to request media")
+		return nil, failure(403, "This account is not permitted to request media")
 	}
 	for _, item := range s.state.Requests {
 		if item.Media.Kind == media.Kind && item.Media.TMDBID == media.TMDBID && (item.Status == "pending" || item.Status == "approved") {
-			if item.Season != nil && input.Season != nil && *item.Season != *input.Season {
+			if item.Season != nil && len(seasons) > 0 && !slices.Contains(seasons, *item.Season) {
 				continue
 			}
-			return contract.Request{}, failure(409, "An active request already covers all or part of this selection")
+			return nil, failure(409, "An active request already covers all or part of this selection")
 		}
 	}
 	if media.Kind == "movie" && monitorsTitle(s.state, media) {
-		return contract.Request{}, failure(409, "This movie is already monitored")
+		return nil, failure(409, "This movie is already monitored")
 	}
 	next := s.state
-	item, err := stageRequest(&next, a, media, policy, input.Season)
-	if err != nil {
-		return contract.Request{}, err
+	var created []contract.Request
+	for i := range max(1, len(seasons)) {
+		var season *int
+		if len(seasons) > 0 {
+			season = &seasons[i]
+		}
+		item, err := stageRequest(&next, a, media, policy, season)
+		if err != nil {
+			return nil, err
+		}
+		created = append(created, item)
 	}
-	return item, s.commit(next)
+	if err := s.commit(next); err != nil {
+		return nil, err
+	}
+	return created, nil
 }
 
 func stageRequest(next *state, a actor, media contract.Media, policy string, season *int) (contract.Request, error) {
@@ -730,6 +764,15 @@ func (s *Service) Handler(token string) http.Handler {
 			}
 		}
 		response(w, v, nil)
+	})
+	register("POST /v1/requests/seasons", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.SeasonBatchInput
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.requestSeasons(r.Context(), a, in)
+		response(w, v, err)
 	})
 	register("POST /v1/requests", false, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.RequestInput

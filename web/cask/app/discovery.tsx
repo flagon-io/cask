@@ -87,6 +87,7 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
   const [initialPage, setInitialPage] = useState<RelatedPage>();
   const [selected,setSelected]=useState<Media>();
   const [season,setSeason]=useState<number>();
+  const [batch,setBatch]=useState<number[]>();
   const [detail,setDetail]=useState<Media>();
   const [detailError,setDetailError]=useState("");
   const [detailLoading,setDetailLoading]=useState(false);
@@ -96,7 +97,7 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
     const node=dialog.current;
     if(node&&!node.open)node.showModal();
     const controller=new AbortController();
-    setSeason(undefined);setDetail(selected);setDetailLoading(true);setDetailError("");
+    setBatch(undefined);setSeason(undefined);setDetail(selected);setDetailLoading(true);setDetailError("");
     void (async()=>{
       try {
         const c=await authenticatedApiClient();
@@ -130,6 +131,14 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
     setPending(media.tmdbId);setNotice("");setDetailError("");
     try {
       const c=await authenticatedApiClient();
+      if(batch){
+        const {data,error}=await c.POST("/api/v1/requests/seasons",{body:{tmdb_id:media.tmdbId,seasons:batch}});
+        if(!data){setDetailError(error?.detail??"Could not submit seasons. Check Requests before retrying.");return;}
+        const count=data.created.length;
+        setNotice(media.title+" · "+count+(count===1?" season":" seasons")+(data.created[0]?.status==="approved"?" automatically approved.":" requested."));
+        setSelected(undefined);
+        return;
+      }
       const {data,error,response}=await c.POST("/api/v1/requests",{body:{kind:media.kind,tmdbId:media.tmdbId,season}});
       if(data){
         if(data.season===undefined)setRequested(prev=>({...prev,[mediaKey(media)]:data.status}));
@@ -145,7 +154,8 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
   const activeRequest=selected&&(requested[mediaKey(selected)]??detail?.requestStatus??selected.requestStatus);
   const seasons=detail?.season_numbers??[];
   const covered=detail?.requested_seasons??[];
-  const overlaps=season===undefined?covered.length>0:covered.includes(season);
+  const overlaps=batch?batch.some(n=>covered.includes(n)):season===undefined?covered.length>0:covered.includes(season);
+  const selectable=seasons.filter(n=>!covered.includes(n));
   return <main className="library discovery-page">
     {(configured===false||(!configured&&settingsError))&&<h1>Discover</h1>}
     {settingsError && <p className="notice error" role="alert">{settingsError}</p>}
@@ -193,19 +203,35 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
         {detailError&&<p role="alert" className="notice error">{detailError}</p>}
         {selected.kind==="series"&&!activeRequest&&policy&&policy!=="disabled"&&(seasons.length>0||detail?.has_specials)&&
           <div className="request-scope">
-            <SelectField aria-label="Request scope" value={season??"all"} disabled={detailLoading||pending!==undefined}
-              onValueChange={v=>{setSeason(v==="all"?undefined:Number(v));setDetailError("");}}>
+            <SelectField aria-label="Request scope" value={batch?"batch":season??"all"} disabled={detailLoading||pending!==undefined}
+              onValueChange={v=>{setBatch(v==="batch"?[]:undefined);setSeason(v==="all"||v==="batch"?undefined:Number(v));setDetailError("");}}>
               <SelectItem value="all">Entire series</SelectItem>
+              {seasons.length+(detail?.has_specials?1:0)>1&&<SelectItem value="batch">Choose seasons</SelectItem>}
               {[...seasons,...(detail?.has_specials?[0]:[])].map(n=>
                 <SelectItem value={n} key={n}>{seasonName(n)}{covered.includes(n)?" · Requested":""}</SelectItem>)}
             </SelectField>
+            {batch&&<fieldset className="batch-seasons" disabled={pending!==undefined}>
+              <legend>{batch.length} of 20 selected</legend>
+              <div className="actions">
+                <Button variant="secondary" disabled={!selectable.length||selectable.length>20} onClick={()=>setBatch(selectable)}>Select regular seasons</Button>
+                <Button variant="secondary" disabled={!batch.length} onClick={()=>setBatch([])}>Clear</Button>
+              </div>
+              <div className="season-options">
+                {[...seasons,...(detail?.has_specials?[0]:[])].map(n=>
+                  <Label key={n}>
+                    <input type="checkbox" checked={batch.includes(n)} disabled={covered.includes(n)||(batch.length>=20&&!batch.includes(n))}
+                      onChange={e=>{setBatch(e.target.checked?[...batch,n]:batch.filter(v=>v!==n));setDetailError("");}}/>
+                    {seasonName(n)}{covered.includes(n)?" · Requested":""}
+                  </Label>)}
+              </div>
+            </fieldset>}
             <small className="muted">{overlaps?"An active request overlaps this selection. Choose another season.":
-              season===undefined?"Choose the whole series or one season.":"Each season counts as one series request. An admin sets up monitoring."}</small>
+              batch?"Each season uses one request slot. All selections must fit your quota.":season===undefined?"Choose the whole series or specific seasons.":"Each season counts as one series request. An admin sets up monitoring."}</small>
           </div>}
         {!activeRequest&&!movieAvailable&&<p className="muted">{policy==="auto_approve"?"Your requests are automatically approved.":policy==="approval_required"?"An administrator will review your request.":"Requests are not enabled for this account."}</p>}
         <div className="title-actions">
-          {!movieAvailable&&<Button disabled={detailLoading||pending!==undefined||!policy||policy==="disabled"||!!activeRequest||overlaps} onClick={()=>void request(detail??selected)}>
-            {pending!==undefined?"Requesting…":activeRequest==="approved"?"Approved":activeRequest==="pending"?"Requested":selected.kind==="movie"?"Request movie":season===undefined?"Request series":"Request "+seasonName(season).toLowerCase()}
+          {!movieAvailable&&<Button disabled={detailLoading||pending!==undefined||!policy||policy==="disabled"||!!activeRequest||overlaps||batch?.length===0} onClick={()=>void request(detail??selected)}>
+            {pending!==undefined?"Requesting…":activeRequest==="approved"?"Approved":activeRequest==="pending"?"Requested":selected.kind==="movie"?"Request movie":batch?"Request "+batch.length+(batch.length===1?" season":" seasons"):season===undefined?"Request series":"Request "+seasonName(season).toLowerCase()}
           </Button>}
         {admin&&<Button variant="secondary" disabled={detailLoading||pending!==undefined} onClick={()=>{setMonitor(detail??selected);setSelected(undefined)}}>{selected.kind==="movie"?"Monitor movie":"Monitor series"}</Button>}</div>
       </div></div>

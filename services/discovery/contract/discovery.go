@@ -43,6 +43,14 @@ type Settings struct {
 type SettingsInput struct {
 	Token string `json:"token" maxLength:"4096" writeOnly:"true" doc:"TMDB API Read Access Token; empty clears the saved token"`
 }
+type SeasonBatchInput struct {
+	TMDBID  int   `json:"tmdb_id" minimum:"1" maximum:"2147483647"`
+	Seasons []int `json:"seasons" nullable:"false" minItems:"1" maxItems:"20" uniqueItems:"true" doc:"Listed season numbers, including zero only for specials."`
+}
+type SeasonBatchResult struct {
+	Created []Request `json:"created" nullable:"false" maxItems:"20"`
+}
+
 type RequestInput struct {
 	Season *int   `json:"season,omitempty" minimum:"0" maximum:"999" doc:"One listed season. Zero selects specials. Omit for a whole title."`
 	Kind   string `json:"kind" enum:"movie,series"`

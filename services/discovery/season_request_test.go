@@ -76,3 +76,38 @@ func TestSeasonRequests(t *testing.T) {
 	_, err = request(&three)
 	assertStatus(t, err, 409)
 }
+
+func TestSeasonBatchAtomic(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"id":1,"name":"Series","seasons":[{"season_number":0},{"season_number":1},{"season_number":3}]}`))
+	}))
+	defer up.Close()
+	s, err := Open("", up.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.state.Token = "test-secret"
+	s.state.Policy.Quota = &contract.RequestQuota{Days: 7, Series: 2}
+	submit := func(ns ...int) (contract.SeasonBatchResult, error) {
+		return s.requestSeasons(t.Context(), actor{"owner", false}, contract.SeasonBatchInput{TMDBID: 1, Seasons: ns})
+	}
+	for _, ns := range [][]int{nil, {1, 1}, {1, 2}, {0, -1}, make([]int, 21)} {
+		_, err := submit(ns...)
+		assertStatus(t, err, 400)
+	}
+	_, err = submit(3, 0, 1)
+	assertStatus(t, err, 409)
+	if len(s.state.Requests) != 0 || len(s.state.Outbox) != 0 {
+		t.Fatal("partial quota write")
+	}
+	batch, err := submit(3, 0)
+	if err != nil || len(batch.Created) != 2 || *batch.Created[0].Season != 0 || *batch.Created[1].Season != 3 || batch.Created[0].ID == batch.Created[1].ID {
+		t.Fatal(batch, err)
+	}
+	s.state.Policy.Quota = nil
+	_, err = submit(1, 3)
+	assertStatus(t, err, 409)
+	if len(s.state.Requests) != 2 || len(s.state.Outbox) != 2 {
+		t.Fatal("overlap created extra events")
+	}
+}
