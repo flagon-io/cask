@@ -86,6 +86,26 @@ func TestImportAfterRestart(t *testing.T) {
 	if s.ConfigureImports("/done", src, dst) != nil {
 		t.Fatal("setup")
 	}
+	t.Run("selective processing survives restart", func(t *testing.T) {
+		isolated, err := Open(filepath.Join(t.TempDir(), "state.json"), DefaultTMDBURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := isolated.ConfigureImports("/done", src, dst); err != nil {
+			t.Fatal(err)
+		}
+		isolated.state.Requests = []contract.Request{r}
+		putJob(&isolated.state, id, j)
+		selected := action
+		selected.Mode = "selective"
+		if _, err := isolated.queueImport(id, selected); err != nil {
+			t.Fatal(err)
+		}
+		restored, err := Open(isolated.path, DefaultTMDBURL)
+		if err != nil || restored.state.Jobs[id].ImportMode != "selective" {
+			t.Fatal("lost selection", err)
+		}
+	})
 	for range 2 {
 		item, err := s.queueImport(id, action)
 		if err != nil || item.Fulfillment.Revision != action.Revision+1 {

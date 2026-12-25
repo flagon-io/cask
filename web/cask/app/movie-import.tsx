@@ -53,11 +53,13 @@ export function MovieImport({ item, onQueued }: { item: Request; onQueued: () =>
         ? "Cask will hardlink the completed video. Both names share one file. Editing the contents of either changes both."
         : "Cask will save a separate file in the movie library and leave the download available for seeding."}</p>
       <Label>Video format
-        <SelectField value={mode} disabled={busy} onValueChange={next => setMode(next as Mode)}>
+        <SelectField aria-label="Video format" value={mode} disabled={busy} onValueChange={next => setMode(next as Mode)}>
           <SelectItem value="copy">Keep original quality{shared ? " (hardlink)" : ""}</SelectItem>
+          <SelectItem value="selective">Reuse H.264 and AAC (MKV)</SelectItem>
           <SelectItem value="transcode">Convert to H.264 and AAC (MKV)</SelectItem>
         </SelectField>
       </Label>
+      {mode === "selective" && <p className="notice">Copies H.264 video and each AAC track without re-encoding. Other codecs are converted. Keeps one video and all audio tracks. Subtitles and extra video are dropped. HDR fidelity can change during encoding.</p>}
       {mode === "transcode" && <p className="notice">CPU conversion can take hours. It keeps one video and audio tracks. Subtitles, extra video and HDR fidelity are not preserved.</p>}
       {error && <p className="notice error" role="alert">{error}</p>}
       </div>

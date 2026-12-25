@@ -2087,9 +2087,11 @@
             "type": "string"
           },
           "mode": {
+            "description": "Selective converts only non-H.264 video and non-AAC audio when creating an MKV.",
             "enum": [
               "copy",
-              "transcode"
+              "transcode",
+              "selective"
             ],
             "type": "string"
           }
