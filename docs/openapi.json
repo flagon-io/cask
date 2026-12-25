@@ -2358,6 +2358,10 @@
             "minimum": 0,
             "type": "number"
           },
+          "release_hold": {
+            "description": "Waiting for regional release confirmation.",
+            "type": "boolean"
+          },
           "revision": {
             "format": "int64",
             "type": "integer"
@@ -3610,6 +3614,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "movie_window": {
+            "$ref": "#/components/schemas/MovieWindow",
+            "description": "Wait for a confirmed regional release before the first automatic search."
+          },
           "processing": {
             "$ref": "#/components/schemas/ImportConfig",
             "description": "Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality."
@@ -3642,6 +3650,10 @@
           },
           "is_enabled": {
             "type": "boolean"
+          },
+          "movie_window": {
+            "$ref": "#/components/schemas/MovieWindow",
+            "description": "Wait for a confirmed regional release before the first automatic search."
           },
           "processing": {
             "$ref": "#/components/schemas/ImportConfig",
@@ -3679,6 +3691,10 @@
           },
           "hardlink_imports": {
             "type": "boolean"
+          },
+          "movie_window": {
+            "$ref": "#/components/schemas/MovieWindow",
+            "description": "Wait for a confirmed regional release before the first automatic search."
           },
           "processing": {
             "$ref": "#/components/schemas/ImportConfig",
@@ -3971,6 +3987,10 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "movie_window": {
+            "$ref": "#/components/schemas/MovieWindow",
+            "description": "Wait for a confirmed regional release before the first automatic search."
           },
           "rule": {
             "$ref": "#/components/schemas/MovieRule"

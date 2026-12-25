@@ -63,6 +63,9 @@ func validProcessing(rule *acquisition.MovieRule, p *contract.ImportConfig) bool
 
 func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomationWrite) (contract.MovieAutomation, error) {
 	var empty contract.MovieAutomation
+	if !validWindow("movie", in.MovieWindow) || in.MovieWindow != nil && !in.Enabled {
+		return empty, failure(400, "Enable a rule and select a valid regional release")
+	}
 	if !validProcessing(in.Rule, in.Processing) {
 		return empty, failure(400, "Enable library imports and choose a valid conversion mode and output limit.")
 	}
@@ -90,7 +93,7 @@ func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomation
 	if in.Enabled && getRoute(s.state, "movie").Enabled {
 		return empty, failure(409, "Disable movie delegation before enabling automatic downloads")
 	}
-	if sameRule(current.Rule, in.Rule) && reflect.DeepEqual(current.Processing, in.Processing) {
+	if reflect.DeepEqual(current.MovieWindow, in.MovieWindow) && sameRule(current.Rule, in.Rule) && reflect.DeepEqual(current.Processing, in.Processing) {
 		return current, nil
 	}
 	next := s.state
@@ -115,7 +118,7 @@ func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomation
 			next.Jobs[id] = j
 		}
 	}
-	next.Automation = contract.MovieAutomation{Processing: in.Processing, Rule: in.Rule, Revision: current.Revision + 1}
+	next.Automation = contract.MovieAutomation{MovieWindow: in.MovieWindow, Processing: in.Processing, Rule: in.Rule, Revision: current.Revision + 1}
 	if err := s.commit(next); err != nil {
 		return empty, err
 	}
@@ -198,9 +201,17 @@ func (s *Service) previewRule(ctx context.Context, in contract.MoviePreviewInput
 	if !validRule(&in.Rule) || in.TMDBID <= 0 {
 		return contract.MoviePreview{}, failure(400, "Select a movie and valid quality limits")
 	}
-	media, err := s.provider.detail(ctx, s.token(), "movie", in.TMDBID)
+	media, err := s.provider.monitorDetail(ctx, s.token(), "movie", in.TMDBID, in.MovieWindow)
 	if err != nil {
 		return contract.MoviePreview{}, err
+	}
+	if in.MovieWindow != nil {
+		if media.ReleaseDate == "" {
+			return contract.MoviePreview{}, failure(409, "No confirmed regional release date. Automatic searches will wait.")
+		}
+		if media.ReleaseDate > time.Now().UTC().Format(time.DateOnly) {
+			return contract.MoviePreview{}, failure(409, "Automatic searches start on "+media.ReleaseDate+" UTC after verification.")
+		}
 	}
 	if !movieYear.MatchString(media.Year) {
 		return contract.MoviePreview{}, failure(409, "Choose a movie with a known release year")
@@ -219,6 +230,10 @@ func attachSearch(st *state, r *contract.Request) error {
 	j.Display.Native = true
 	j.Display.Status = "monitoring"
 	j.Display.Message = "Looking for " + qualityOrder(j.Rule)
+	if st.Automation.MovieWindow != nil {
+		j.Display.ReleaseHold = true
+		j.Display.Message = "Checking regional release date"
+	}
 	if !movieYear.MatchString(r.Media.Year) {
 		updateJob(&j, "blocked", "A release year is required for automatic matching.")
 	}
@@ -262,6 +277,11 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 	}
 	if j.Independent {
 		if waiting, err := s.checkMonitor(ctx, &r, j, now); waiting || err != nil {
+			return err
+		}
+	}
+	if !j.Independent && j.Searches == 0 {
+		if waiting, err := s.checkApprovalWindow(ctx, r, j, now); waiting || err != nil {
 			return err
 		}
 	}

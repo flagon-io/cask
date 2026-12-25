@@ -3,9 +3,10 @@ package contract
 import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 
 type MovieAutomation struct {
-	Processing *ImportConfig          `json:"processing,omitempty" doc:"Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality."`
-	Revision   int                    `json:"revision" minimum:"0"`
-	Rule       *acquisition.MovieRule `json:"rule,omitempty"`
+	MovieWindow *MovieWindow           `json:"movie_window,omitempty" doc:"Wait for a confirmed regional release before the first automatic search."`
+	Processing  *ImportConfig          `json:"processing,omitempty" doc:"Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality."`
+	Revision    int                    `json:"revision" minimum:"0"`
+	Rule        *acquisition.MovieRule `json:"rule,omitempty"`
 }
 type MovieAutomationSettings struct {
 	MovieAutomation
@@ -15,9 +16,10 @@ type MovieAutomationSettings struct {
 	EndpointsAvailable bool                       `json:"endpoints_available"`
 }
 type MovieAutomationConfig struct {
-	Processing *ImportConfig          `json:"processing,omitempty" doc:"Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality."`
-	Enabled    bool                   `json:"is_enabled"`
-	Rule       *acquisition.MovieRule `json:"rule,omitempty"`
+	MovieWindow *MovieWindow           `json:"movie_window,omitempty" doc:"Wait for a confirmed regional release before the first automatic search."`
+	Processing  *ImportConfig          `json:"processing,omitempty" doc:"Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality."`
+	Enabled     bool                   `json:"is_enabled"`
+	Rule        *acquisition.MovieRule `json:"rule,omitempty"`
 }
 type MovieAutomationWrite struct {
 	MovieAutomationConfig
@@ -31,8 +33,9 @@ type StartSearchWrite struct {
 	Revision int `json:"revision"`
 }
 type MoviePreviewInput struct {
-	TMDBID int                   `json:"tmdb_id" minimum:"1" maximum:"2147483647"`
-	Rule   acquisition.MovieRule `json:"rule"`
+	MovieWindow *MovieWindow          `json:"movie_window,omitempty" doc:"Wait for a confirmed regional release before the first automatic search."`
+	TMDBID      int                   `json:"tmdb_id" minimum:"1" maximum:"2147483647"`
+	Rule        acquisition.MovieRule `json:"rule"`
 }
 type MoviePreview struct {
 	RetryAt      string                         `json:"retry_at,omitempty" format:"date-time" doc:"Earliest time a delayed release can qualify."`

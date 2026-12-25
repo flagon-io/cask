@@ -2305,6 +2305,8 @@ export interface components {
             next_search_at?: string;
             /** Format: double */
             progress?: number;
+            /** @description Waiting for regional release confirmation. */
+            release_hold?: boolean;
             /** Format: int64 */
             revision: number;
             /** @description Waiting for the configured storage reserve before submission or import */
@@ -2761,6 +2763,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/MovieAutomation.json
              */
             readonly $schema?: string;
+            /** @description Wait for a confirmed regional release before the first automatic search. */
+            movie_window?: components["schemas"]["MovieWindow"];
             /** @description Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality. */
             processing?: components["schemas"]["ImportConfig"];
             /** Format: int64 */
@@ -2775,6 +2779,8 @@ export interface components {
              */
             readonly $schema?: string;
             is_enabled: boolean;
+            /** @description Wait for a confirmed regional release before the first automatic search. */
+            movie_window?: components["schemas"]["MovieWindow"];
             /** @description Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality. */
             processing?: components["schemas"]["ImportConfig"];
             rule?: components["schemas"]["MovieRule"];
@@ -2790,6 +2796,8 @@ export interface components {
             endpoints: components["schemas"]["MovieEndpoints"];
             endpoints_available: boolean;
             hardlink_imports?: boolean;
+            /** @description Wait for a confirmed regional release before the first automatic search. */
+            movie_window?: components["schemas"]["MovieWindow"];
             /** @description Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality. */
             processing?: components["schemas"]["ImportConfig"];
             /** Format: int64 */
@@ -2890,6 +2898,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/MoviePreviewInput.json
              */
             readonly $schema?: string;
+            /** @description Wait for a confirmed regional release before the first automatic search. */
+            movie_window?: components["schemas"]["MovieWindow"];
             rule: components["schemas"]["MovieRule"];
             /** Format: int64 */
             tmdb_id: number;

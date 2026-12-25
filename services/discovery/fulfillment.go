@@ -273,6 +273,7 @@ func (s *Service) withFulfillmentLocked(r contract.Request) contract.Request {
 	return r
 }
 func updateJob(j *fulfillmentJob, status, message string) {
+	j.Display.ReleaseHold = false
 	if status != "queued" && status != "waiting" {
 		j.SpaceHold = false
 	}
@@ -523,7 +524,7 @@ func (s *Service) RunFulfillment(ctx context.Context) {
 	}
 }
 func validFulfillmentState(st state) bool {
-	if !validProcessing(st.Automation.Rule, st.Automation.Processing) || st.Automation.Revision < 0 || st.Automation.Rule != nil && (st.Automation.Revision == 0 || !validRule(st.Automation.Rule) || getRoute(st, "movie").Enabled) {
+	if !validWindow("movie", st.Automation.MovieWindow) || st.Automation.MovieWindow != nil && st.Automation.Rule == nil || !validProcessing(st.Automation.Rule, st.Automation.Processing) || st.Automation.Revision < 0 || st.Automation.Rule != nil && (st.Automation.Revision == 0 || !validRule(st.Automation.Rule) || getRoute(st, "movie").Enabled) {
 		return false
 	}
 	if !validFollows(st) || len(st.Routes) > 2 || len(st.Monitors) > maxRequests || len(st.Jobs) > 2*maxRequests {
