@@ -141,12 +141,12 @@ func TestBatchMonitorsAtomic(t *testing.T) {
 	for _, invalid := range []contract.MonitorBatch{
 		{Action: "pause", Targets: targets}, {Action: "pause"}, {Action: "remove", Targets: targets[:1]}, {Action: "pause", Targets: []contract.MonitorTarget{a, a}}, {Action: "pause", Targets: []contract.MonitorTarget{a, stale}}, {Action: "pause", Targets: []contract.MonitorTarget{a, missing}}, {Action: "search", Targets: targets[:2]},
 	} {
-		if _, err := s.batchMonitors(invalid); err == nil || s.state.Jobs[a.ID].Display.Revision != a.Revision {
+		if _, err := s.batchMonitors(t.Context(), invalid); err == nil || s.state.Jobs[a.ID].Display.Revision != a.Revision {
 			t.Fatal("wrote invalid batch", invalid.Action)
 		}
 	}
 	batch := contract.MonitorBatch{Action: "pause", Targets: targets[:100]}
-	if r, err := s.batchMonitors(batch); err != nil || r.Count != 100 {
+	if r, err := s.batchMonitors(t.Context(), batch); err != nil || r.Count != 100 {
 		t.Fatal(r, err)
 	}
 	s, err = Open(path, DefaultTMDBURL)
@@ -156,14 +156,14 @@ func TestBatchMonitorsAtomic(t *testing.T) {
 	if r := s.monitors(0, 50, monitorFilter{status: "paused"}); r.Total != 100 || len(r.Items) != 50 {
 		t.Fatal(r.Total)
 	}
-	if _, err := s.batchMonitors(batch); err == nil {
+	if _, err := s.batchMonitors(t.Context(), batch); err == nil {
 		t.Fatal("accepted stale replay")
 	}
 	batch.Action = "resume"
 	for i := range batch.Targets {
 		batch.Targets[i].Revision++
 	}
-	if _, err := s.batchMonitors(batch); err != nil {
+	if _, err := s.batchMonitors(t.Context(), batch); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.monitors(0, 100, monitorFilter{status: "upcoming"}); got.Total != 101 {
