@@ -5459,8 +5459,8 @@ export interface operations {
             query?: {
                 /** @description Opaque cursor from Link. Expires after one hour. Omit offset when following a link. */
                 cursor?: string;
-                /** @description Default is title A–Z. Recent uses server added dates or local file modification times. */
-                sort?: "title_desc" | "year_desc" | "year_asc" | "recent";
+                /** @description Added includes dated media-server and local titles only. Default is title A–Z. Recent uses server added dates or local file modification times. */
+                sort?: "title_desc" | "year_desc" | "year_asc" | "recent" | "added";
                 /** @description Case-insensitive genre from the source library. */
                 genre?: string;
                 /** @description Return individual local rows awaiting a match or previously matched by an administrator */
@@ -5728,8 +5728,8 @@ export interface operations {
             query?: {
                 /** @description Opaque cursor from Link. Expires after one hour. Omit offset when following a link. */
                 cursor?: string;
-                /** @description Default is title A–Z. Recent uses server added dates or local file modification times. */
-                sort?: "title_desc" | "year_desc" | "year_asc" | "recent";
+                /** @description Added includes dated media-server and local titles only. Default is title A–Z. Recent uses server added dates or local file modification times. */
+                sort?: "title_desc" | "year_desc" | "year_asc" | "recent" | "added";
                 /** @description Case-insensitive genre from the source library. */
                 genre?: string;
                 /** @description Return individual local rows awaiting a match or previously matched by an administrator */

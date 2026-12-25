@@ -179,6 +179,7 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 				}
 				(*record.FileCount)++
 				record.Recent = max(record.Recent, info.ModTime().Unix())
+				record.Added = record.Recent
 				if kind == "series" {
 					if !exact {
 						record.AmbiguousEpisodes = true

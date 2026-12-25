@@ -1,6 +1,7 @@
 "use client";
 import { pageLinks, type PageLinks } from "@/lib/api-client";
 import { Panel } from "@/components/ui/panel";
+import { HomeActivity, type ActivityProps } from "./home-activity";
 import { RequestConversation } from "./request-conversation";
 import { RequestUsage } from "./request-limits";
 import { SelectField, SelectItem } from "@/components/ui/select";
@@ -72,7 +73,8 @@ function Availability({media}: {media:Media}) {
   return <Badge className={`${media.availability==="on_server"?"good":media.availability==="unknown"?"warn":""}`}>{{on_server:"Available",managed:"Tracked",no_match:"Not in library",unknown:"Availability unknown"}[media.availability]}</Badge>;
 }
 const mediaKey=(media:Media)=>`${media.kind}:${media.tmdbId}`;
-export default function Discovery({ admin, onRequests,onWanted,onSources }: { admin: boolean; onRequests: () => void;onWanted:()=>void;onSources:()=>void }) {
+export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSources }: ActivityProps & { onRequests: () => void;onWanted:()=>void;onSources:()=>void }) {
+  const {admin}=viewer;
  const [monitor,setMonitor]=useState<Media>();
   const [configured, setConfigured] = useState<boolean>();
   const [settingsError, setSettingsError] = useState("");
@@ -160,6 +162,7 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
     {(configured===false||(!configured&&settingsError))&&<h1>Discover</h1>}
     {settingsError && <p className="notice error" role="alert">{settingsError}</p>}
     {configured===undefined && !settingsError && <ExploreSkeleton/>}
+    {configured===false && <HomeActivity viewer={viewer} onLibrary={onLibrary} onRequests={onRequests} notice={notice}/>}
     {configured===false && <section className="surface editor">
       <h2>Set up media discovery</h2>
       {admin ? <form onSubmit={e=>{e.preventDefault();void save(token);}}>
@@ -169,7 +172,7 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
       </form> : <p className="muted">Ask your Cask administrator to configure TMDB.</p>}
     </section>}
 
-    {configured && <Explore policy={policy} requested={requested} onOpen={m=>{setTrail([]);setInitialPage(undefined);setDetail(m);setSelected(m);setNotice("")}} notice={notice} onRequests={onRequests}/>}
+    {configured && <Explore viewer={viewer} onLibrary={onLibrary} policy={policy} requested={requested} onOpen={m=>{setTrail([]);setInitialPage(undefined);setDetail(m);setSelected(m);setNotice("")}} notice={notice} onRequests={onRequests}/>}
     {monitor&&<MonitorDialog media={monitor} onSaved={onWanted} onSources={onSources} onClose={()=>setMonitor(undefined)}/>}
     {collection?.collection_id&&<CollectionPicker id={collection.collection_id} name={collection.collection_name||"Movie collection"} policy={policy}
       back={()=>{setSelected(collection);setCollection(undefined)}}

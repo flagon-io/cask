@@ -477,6 +477,13 @@ try{
   await page.getByRole("button",{name:"Confirm",exact:true}).click();
   await page.getByText("Automatic downloads enabled for new movie approvals.",{exact:true}).waitFor();
   await page.getByRole("button",{name:"Discover",exact:true}).click();
+  const recentRequests=page.getByRole("region",{name:"Recent Requests",exact:true});
+  const recentMovie=recentRequests.getByRole("button",{name:/Fixture Second Movie/});
+  await recentMovie.getByText("Fixture owner",{exact:true}).waitFor();
+  await recentMovie.click();
+  await threadDialog.getByText("Issue resolved",{exact:true}).waitFor();
+  await threadDialog.getByRole("button",{name:"Done"}).click();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"home shelves fit mobile");
   const automatic=page.locator("article",{has:page.getByRole("heading",{name:"Fixture Automatic Movie",exact:true})});
   await automatic.getByRole("button",{name:"Request",exact:true}).click();
   await page.getByRole("dialog").getByRole("button",{name:"Request movie",exact:true}).click();
@@ -773,7 +780,8 @@ try{
     await future.getByText(action==="pause"?"Paused":"Scheduled",{exact:true}).waitFor();
   }
   await page.getByRole("button",{name:"Discover",exact:true}).click();
-  await page.getByRole("button",{name:"View requests",exact:true}).click();
+  await recentRequests.getByText(/of 2 tracked episodes/).first().waitFor();
+  await recentRequests.getByRole("button",{name:"View all Recent Requests"}).click();
   await seasonRequest.getByText(/of 2 tracked episodes available/).waitFor();
   await seasonRequest.getByText(/1 upcoming/).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"episode progress fits mobile");

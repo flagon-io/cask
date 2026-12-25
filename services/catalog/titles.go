@@ -13,6 +13,7 @@ type titleGroup struct {
 	poster  string
 	genres  []string
 	recent  int64
+	added   int64
 	primary int
 	others  []string
 	aliases []string
@@ -100,6 +101,7 @@ candidates:
 				g.poster = item.PosterID
 			}
 			g.genres = append(g.genres, item.Genres...)
+			g.added = max(g.added, item.Added)
 			g.recent = max(g.recent, item.Recent)
 			groups[i] = g
 			if i != g.primary {
@@ -113,6 +115,7 @@ candidates:
 }
 
 func (g *titleGroup) project(item contract.Item) contract.Item {
+	item.Added = g.added
 	item.OtherSources, item.PosterID, item.Genres, item.Recent = g.others, g.poster, g.genres, g.recent
 	return item
 }

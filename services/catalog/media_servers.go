@@ -202,6 +202,7 @@ func plexInventory(ctx context.Context, client *http.Client, source SourceConfig
 				tmdb, tvdb := plexIDs(r)
 				item := serverItem(source, r.Key, kind, r.Title, r.Year, tmdb, tvdb)
 				item.Recent = r.AddedAt
+				item.Added = item.Recent
 				for _, g := range r.Genres {
 					item.Genres = append(item.Genres, g.Tag)
 				}
@@ -311,6 +312,7 @@ func mediaBrowserInventory(ctx context.Context, client *http.Client, source Sour
 			item := serverItem(source, id, kind, r.Name, r.Year, tmdb, tvdb)
 			item.Genres = r.Genres
 			item.Recent = recentTime(r.Created)
+			item.Added = item.Recent
 			item.Players = player(source, r.ServerID, id)
 			result = append(result, item)
 		}

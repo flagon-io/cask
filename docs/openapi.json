@@ -8841,17 +8841,18 @@
             }
           },
           {
-            "description": "Default is title A–Z. Recent uses server added dates or local file modification times.",
+            "description": "Added includes dated media-server and local titles only. Default is title A–Z. Recent uses server added dates or local file modification times.",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
-              "description": "Default is title A–Z. Recent uses server added dates or local file modification times.",
+              "description": "Added includes dated media-server and local titles only. Default is title A–Z. Recent uses server added dates or local file modification times.",
               "enum": [
                 "title_desc",
                 "year_desc",
                 "year_asc",
-                "recent"
+                "recent",
+                "added"
               ],
               "type": "string"
             }
@@ -9292,17 +9293,18 @@
             }
           },
           {
-            "description": "Default is title A–Z. Recent uses server added dates or local file modification times.",
+            "description": "Added includes dated media-server and local titles only. Default is title A–Z. Recent uses server added dates or local file modification times.",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
-              "description": "Default is title A–Z. Recent uses server added dates or local file modification times.",
+              "description": "Added includes dated media-server and local titles only. Default is title A–Z. Recent uses server added dates or local file modification times.",
               "enum": [
                 "title_desc",
                 "year_desc",
                 "year_asc",
-                "recent"
+                "recent",
+                "added"
               ],
               "type": "string"
             }

@@ -304,11 +304,15 @@ export function Shelf({
   );
 }
 
+import { HomeActivity, type ActivityProps } from "./home-activity";
+
 export function Explore({
+  viewer,
+  onLibrary,
   notice,
   onRequests,
   ...actions
-}: Actions & { notice: string; onRequests: () => void }) {
+}: Actions & ActivityProps & { notice: string; onRequests: () => void }) {
   const saved = useSavedSearches();
   const [kind, setKind] = useState<Kind>("movie");
   const [scope, setScope] = useState<Kind | "all">("all");
@@ -780,6 +784,7 @@ export function Explore({
       {actions.policy === "disabled" && (
         <p className="notice">Requests are disabled for your account.</p>
       )}
+      {home && <HomeActivity viewer={viewer} onLibrary={onLibrary} onRequests={onRequests} notice={notice}/>}
       {error ? (
         <section className="surface access" role="alert">
           <p>{error}</p>

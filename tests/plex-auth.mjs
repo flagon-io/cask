@@ -243,6 +243,7 @@ async function run(mode) {
     await rm(join(dir, "other"));
     assert.equal((await approve("login")).signed_in, true);
     await call({ action: "members" }, 403);
+    await call({action:"requesterNames",ids:["other"]},403);
     await call({ action: "household" }, 403);
     await call({ action: "issue", label: "No" }, 403);
     await call({ ...start, purpose: "people" }, 403);
@@ -267,6 +268,7 @@ async function run(mode) {
     const result = await call({action:"members",query:"SAM42@"});
     assert.equal(result.members.length, 1);
     const [sam]=result.members;
+    assert.deepEqual(await call({action:"requesterNames",ids:[sam.id,"unknown"]}),[{id:sam.id,name:sam.name}]);
     assert.equal(sam.role,"member");
     assert.ok(sam.plex && sam.credential && Date.parse(sam.joined));
     assert.deepEqual(Object.keys(sam).sort(),["credential","email","id","joined","name","plex","role"]);

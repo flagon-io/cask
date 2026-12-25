@@ -136,6 +136,16 @@ export function ServiceSkeleton() {
     </div>
   );
 }
+export function ActivitySkeleton({added=false}:{added?:boolean}) {
+  return <div className="shelf activity-row" aria-hidden>
+    <div className="shelf-head"><Block width={150} height={18}/></div>
+    <div className="activity-track">
+      {Array.from({length:added?10:5},(_,i)=>added?
+        <div className="added-tile" key={i}><Skeleton className="art-frame"/><Block width="80%" height={18}/></div>:
+        <Skeleton className="recent-card" key={i}/>)}
+    </div>
+  </div>;
+}
 export function ExploreSkeleton() {
   return (
     <div className="explore">
@@ -157,6 +167,8 @@ export function ExploreSkeleton() {
       <div className="streaming">
         <ServiceSkeleton />
       </div>
+      <ActivitySkeleton added/>
+      <ActivitySkeleton/>
       <Covers home />
     </div>
   );

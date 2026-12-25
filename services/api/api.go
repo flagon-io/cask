@@ -79,7 +79,7 @@ type IdentityOutput struct{ Body IdentityBody }
 
 type InventoryInput struct {
 	Cursor           string `query:"cursor" maxLength:"8192" doc:"Opaque cursor from Link. Expires after one hour. Omit offset when following a link."`
-	Sort             string `query:"sort" enum:"title_desc,year_desc,year_asc,recent" doc:"Default is title A–Z. Recent uses server added dates or local file modification times."`
+	Sort             string `query:"sort" enum:"title_desc,year_desc,year_asc,recent,added" doc:"Added includes dated media-server and local titles only. Default is title A–Z. Recent uses server added dates or local file modification times."`
 	Genre            string `query:"genre" maxLength:"100" doc:"Case-insensitive genre from the source library."`
 	MatchState       string `query:"match_state" enum:"unmatched,manual" doc:"Return individual local rows awaiting a match or previously matched by an administrator"`
 	GroupTitles      bool   `query:"group_titles" doc:"Group unambiguous matches by media type and TMDB ID before pagination. Player filters keep their own source records."`
