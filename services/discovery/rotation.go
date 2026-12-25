@@ -35,18 +35,35 @@ func (q *rotation) consider(key string, r contract.Request, j fulfillmentJob) {
 }
 
 func (s *Service) nextImport(now time.Time) (contract.Request, fulfillmentJob, bool) {
+	return s.nextImportFor(now, false)
+}
+
+func (s *Service) nextImportFor(now time.Time, conversion bool) (contract.Request, fulfillmentJob, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	q := rotation{after: s.lastClient}
+	cursor := &s.lastClient
+	if conversion {
+		cursor = &s.lastConversionClient
+	}
+	q := rotation{after: *cursor}
+	blocked := false
+	if s.state.Reserve.GiB > 0 {
+		for _, job := range s.state.Jobs {
+			if job.Display.Status == "importing" && job.conversion() != conversion {
+				blocked = true
+				break
+			}
+		}
+	}
 	for r := range s.state.work() {
 		j := s.state.Jobs[r.ID]
-		if r.Status != "approved" {
+		if r.Status != "approved" || j.conversion() != conversion {
 			continue
 		}
 		if j.SwitchID != "" || j.Display.Status == "importing" {
 			return r, j, true
 		}
-		if j.Display.Status != "waiting" || j.NextAttempt.After(now) {
+		if blocked || conversion && s.state.Conversions.Paused || j.Display.Status != "waiting" || j.NextAttempt.After(now) {
 			continue
 		}
 		key := j.ClientBinding
@@ -56,7 +73,7 @@ func (s *Service) nextImport(now time.Time) (contract.Request, fulfillmentJob, b
 		q.consider(key, r, j)
 	}
 	if q.request.ID != "" {
-		s.lastClient = q.selected
+		*cursor = q.selected
 	}
 	return q.request, q.job, q.request.ID != ""
 }

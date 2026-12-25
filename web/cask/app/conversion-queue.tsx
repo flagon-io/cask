@@ -1,0 +1,112 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Pause, Play, X } from "lucide-react";
+import { Panel } from "@/components/ui/panel";
+import { Button } from "@/components/ui/button";
+import { authenticatedApiClient } from "@/lib/api-client";
+import type { components } from "@/lib/generated/api";
+
+type Queue = components["schemas"]["ConversionQueue"];
+const labels = {
+  importing: "Processing",
+  waiting: "Waiting",
+  import_failed: "Failed",
+  imported: "Completed",
+};
+
+export function ConversionQueue() {
+  const [open, setOpen] = useState(false);
+  return <>
+    <Button variant="secondary" onClick={() => setOpen(true)}>Conversions</Button>
+    {open && <QueueDialog close={() => setOpen(false)} />}
+  </>;
+}
+
+function QueueDialog({ close }: { close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [queue, setQueue] = useState<Queue>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [offline, setOffline] = useState(false);
+  useEffect(() => { dialog.current?.showModal(); }, []);
+  useEffect(() => {
+    if (busy) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer: number;
+    async function load() {
+      try {
+        const api = await authenticatedApiClient();
+        const { data } = await api.GET("/api/v1/conversions", { signal, cache: "no-store" });
+        if (signal.aborted) return;
+        if (data) setQueue(data);
+        setOffline(!data);
+      } catch {
+        if (!signal.aborted) setOffline(true);
+      } finally {
+        if (!signal.aborted) timer = window.setTimeout(load, 5000);
+      }
+    }
+    void load();
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [busy]);
+
+  async function toggle() {
+    if (!queue || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const api = await authenticatedApiClient();
+      const { data, error } = await api.PUT("/api/v1/conversions", {
+        params: { header: { "If-Match": '"rev-' + queue.revision + '"' } },
+        body: { paused: !queue.paused },
+      });
+      if (data) setQueue(data);
+      else setError(error?.detail ?? "Unable to change the queue.");
+    } catch {
+      setError("Connection interrupted. Check the queue before trying again.");
+    } finally { setBusy(false); }
+  }
+
+  return <Panel ref={dialog} className="title-dialog monitor-dialog maintenance-dialog"
+    aria-label="Movie conversions" onCancel={e => { e.preventDefault(); if (!busy) close(); }}>
+    <div className="dialog-top">
+      <h2>Movie conversions</h2>
+      <Button variant="ghost" size="icon" aria-label="Close conversions" disabled={busy} onClick={close}><X size={18} /></Button>
+    </div>
+    <div className="panel-body">
+      {offline && <p role="alert">Queue unavailable. Retrying in five seconds.</p>}
+      {!offline && !queue && <p>Loading queue…</p>}
+      {queue && <>
+        <strong role="status">{queue.paused ? "Queue paused" : "Queue enabled"}</strong>
+        <p>{queue.active} processing · {queue.waiting} waiting · {queue.failed} failed · {queue.completed} completed</p>
+        {queue.serialized && <p>Library writes run one at a time to protect your free space reserve.</p>}
+        {queue.paused && <p>Current work will finish. Waiting conversions will resume when you enable the queue.</p>}
+        {!queue.items.length && <p>Choose an MKV option when importing a requested movie to see it here.</p>}
+        {queue.failed > 0 && <p>Open the failed movie in Requests to retry its import.</p>}
+        <ul>
+          {queue.items.map((job, i) => (
+            <li key={i}>
+              <strong>{job.title} ({job.year})</strong>
+              <div>{labels[job.status]} · {job.mode === "selective" ? "Reuse H.264 and AAC" : "Full conversion"}</div>
+              <div className="muted">{job.message}</div>
+              <small><time dateTime={job.updated_at}>{new Date(job.updated_at).toLocaleString()}</time></small>
+            </li>
+          ))}
+        </ul>
+        {queue.active + queue.waiting + queue.failed + queue.completed > queue.items.length && <p>Showing 50 jobs, with active work first.</p>}
+      </>}
+    </div>
+    <div className="panel-foot">
+      {error && <p role="alert" className="notice error">{error}</p>}
+      <div className="actions">
+        <Button variant="secondary" disabled={busy} onClick={close}>Done</Button>
+        {queue && <Button disabled={busy || offline} onClick={() => void toggle()}>
+          {queue.paused ? <Play size={15} /> : <Pause size={15} />}
+          {queue.paused ? "Resume queue" : "Pause queue"}
+        </Button>}
+      </div>
+    </div>
+  </Panel>;
+}
