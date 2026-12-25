@@ -314,13 +314,14 @@ export function Shelf({
 import { HomeActivity, type ActivityProps } from "./home-activity";
 
 export function Explore({
+  region, setRegion,
   watch,
   viewer,
   onLibrary,
   notice,
   onRequests,
   ...actions
-}: Actions & ActivityProps & { watch:WatchlistState; notice: string; onRequests: () => void }) {
+}: Actions & ActivityProps & { region:string; setRegion:(v:string)=>void; watch:WatchlistState; notice: string; onRequests: () => void }) {
   const saved = useSavedSearches();
   const [kind, setKind] = useState<Kind>("movie");
   const [scope, setScope] = useState<Kind | "all">("all");
@@ -328,13 +329,6 @@ export function Explore({
   const [query, setQuery] = useState("");
   const [page, setPage] = useState<string>();
   const [links, setLinks] = useState<PageLinks>({});
-  const [region, setRegion] = useState(() => {
-    try {
-      const saved = localStorage.getItem("cask.streaming.region");
-      if (saved && /^[A-Z]{2}$/.test(saved)) return saved;
-    } catch {}
-    return "US";
-  });
   const [providerRetry, retry] = useState(0);
   const [provider, setProvider] = useState(0);
   const [loadingProviders, setLoadingProviders] = useState(true);

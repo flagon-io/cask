@@ -3,7 +3,18 @@ package contract
 
 import catalog "github.com/flagon-io/cask/services/catalog/contract"
 
+type MovieWindow struct {
+	Region string `json:"region" pattern:"^[A-Z]{2}$"`
+	Type   string `json:"type" enum:"premiere,limited,theatrical,digital,physical,tv"`
+}
+type MovieDate struct {
+	Type string `json:"type" enum:"premiere,limited,theatrical,digital,physical,tv"`
+	Date string `json:"date" format:"date"`
+}
 type Media struct {
+	MovieWindow      *MovieWindow         `json:"movie_window,omitempty" doc:"Regional release selected for a direct movie monitor."`
+	DateRegion       string               `json:"date_region,omitempty"`
+	MovieDates       []MovieDate          `json:"movie_dates,omitempty" maxItems:"6"`
 	RequestedSeasons []int                `json:"requested_seasons,omitempty" doc:"Seasons with pending or approved requests. Zero denotes specials."`
 	HasSpecials      bool                 `json:"has_specials,omitempty"`
 	SeasonNumbers    []int                `json:"season_numbers,omitempty"`

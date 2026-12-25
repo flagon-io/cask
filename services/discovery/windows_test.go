@@ -1,0 +1,89 @@
+package discovery
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	catalog "github.com/flagon-io/cask/services/catalog/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+func TestRegionalWindowSchedule(t *testing.T) {
+	var previews atomic.Int32
+	var date atomic.Value
+	date.Store("")
+	rule := testMovieRule()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/movie/42":
+			if r.URL.Query().Get("append_to_response") != "release_dates" {
+				t.Error("missing dates")
+			}
+			_, _ = w.Write([]byte(`{"id":42,"title":"A Film","release_date":"2005-01-03","release_dates":{"results":[
+ {"iso_3166_1":"CA","release_dates":[{"type":4,"release_date":"2005-02-01T00:00:00Z"}]},
+ {"iso_3166_1":"US","release_dates":[{"type":3,"release_date":"2005-02-10T00:00:00Z"},{"type":0,"release_date":"2005-01-01T00:00:00Z"},{"type":3,"release_date":"2005-02-01T00:00:00.000Z"},{"type":4,"release_date":"` + date.Load().(string) + `"}]}]}}`))
+		case "/v1/movie/endpoints":
+			json.NewEncoder(w).Encode(acquisition.MovieEndpoints{Sources: []acquisition.MovieEndpoint{{Binding: rule.SourceBinding}}, Clients: []acquisition.MovieEndpoint{{Binding: rule.ClientBinding}}})
+		case "/v1/availability":
+			json.NewEncoder(w).Encode(catalog.AvailabilityResult{Items: []catalog.AvailabilityMatch{{MediaIdentity: catalog.MediaIdentity{Kind: "movie", TMDBID: 42}, State: "no_match"}}})
+		case "/v1/movie/preview":
+			previews.Add(1)
+			json.NewEncoder(w).Encode(acquisition.MovieOptions{Sources: 1, Items: []acquisition.MovieCandidate{}})
+		default:
+			t.Error(r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer server.Close()
+	path := filepath.Join(t.TempDir(), "state.json")
+	open := func() *Service {
+		s, err := Open(path, server.URL)
+		if err != nil || s.ConnectCatalog(server.URL, "test") != nil || s.ConnectAcquisition(server.URL) != nil || s.SetEnvironmentToken("test") != nil {
+			t.Fatal("setup", err)
+		}
+		return s
+	}
+	s := open()
+	ctx := t.Context()
+	m, err := s.provider.detailRegion(ctx, "test", "movie", 42, "US")
+	if err != nil || len(m.MovieDates) != 1 || m.MovieDates[0].Date != "2005-02-01" || m.MovieDates[0].Type != "theatrical" {
+		t.Fatal(m, err)
+	}
+	in := contract.MonitorInput{Kind: "movie", TMDBID: 42, Rule: *rule, MovieWindow: &contract.MovieWindow{Type: "digital", Region: "US"}}
+	if _, err = s.previewMonitor(ctx, in); err == nil {
+		t.Fatal("previewed before digital release")
+	}
+	if _, err = s.addMonitors(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	run := func(day string) contract.Media {
+		t.Helper()
+		s = open()
+		now, _ := time.Parse(time.DateOnly, day)
+		if err := s.searchOne(ctx, now); err != nil {
+			t.Fatal(err)
+		}
+		return s.state.Monitors[0].Media
+	}
+	if got := run("2098-12-01"); got.ReleaseDate != "" || got.MovieWindow == nil {
+		t.Fatal(got)
+	}
+	date.Store("2099-01-02T00:00:00.000Z")
+	if got := run("2098-12-03"); got.ReleaseDate != "2099-01-02" || got.Year != "2005" {
+		t.Fatal(got)
+	}
+	date.Store("2099-02-02T00:00:00Z")
+	if got := run("2099-01-02"); got.ReleaseDate != "2099-02-02" || previews.Load() != 0 {
+		t.Fatal("searched before revised date", got)
+	}
+	run("2099-02-02")
+	if previews.Load() != 1 {
+		t.Fatal("expected one search at release", previews.Load())
+	}
+}

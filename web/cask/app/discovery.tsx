@@ -3,6 +3,7 @@ import { pageLinks, type PageLinks } from "@/lib/api-client";
 import { Panel } from "@/components/ui/panel";
 import { HomeActivity, type ActivityProps } from "./home-activity";
 import { useWatchlist, SaveTitle, WatchlistError } from "./watchlist";
+import { MovieDates } from "./movie-dates";
 import { RequestConversation } from "./request-conversation";
 import { RequestUsage } from "./request-limits";
 import { SelectField, SelectItem } from "@/components/ui/select";
@@ -76,6 +77,13 @@ function Availability({media}: {media:Media}) {
 const mediaKey=(media:Media)=>`${media.kind}:${media.tmdbId}`;
 export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSources }: ActivityProps & { onRequests: () => void;onWanted:()=>void;onSources:()=>void }) {
   const {admin}=viewer;
+  const [region, setRegion] = useState(() => {
+    try {
+      const saved = localStorage.getItem("cask.streaming.region");
+      if (saved && /^[A-Z]{2}$/.test(saved)) return saved;
+    } catch {}
+    return "US";
+  });
   const watch=useWatchlist();
  const [monitor,setMonitor]=useState<Media>();
   const [configured, setConfigured] = useState<boolean>();
@@ -105,14 +113,14 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
     void (async()=>{
       try {
         const c=await authenticatedApiClient();
-        const {data,error}=await c.GET("/api/v1/discovery/media/{kind}/{id}",{params:{path:{kind:selected.kind,id:selected.tmdbId}},signal:controller.signal,cache:"no-store"});
+        const {data,error}=await c.GET("/api/v1/discovery/media/{kind}/{id}",{params:{path:{kind:selected.kind,id:selected.tmdbId},query:{region:selected.kind==="movie"?region:undefined}},signal:controller.signal,cache:"no-store"});
         if(controller.signal.aborted)return;
         if(data)setDetail(data);else setDetailError(error?.detail??"Could not load title details.");
       } catch {if(!controller.signal.aborted)setDetailError("Could not load title details.");}
       finally {if(!controller.signal.aborted)setDetailLoading(false);}
     })();
     return ()=>{controller.abort();if(node?.open)node.close();};
-  },[selected]);
+  },[selected,region]);
   useEffect(() => {
     let active = true;
     authenticatedApiClient().then(c => c.GET("/api/v1/discovery/settings",{cache:"no-store"}))
@@ -174,7 +182,7 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
       </form> : <p className="muted">Ask your Cask administrator to configure TMDB.</p>}
     </section>}
 
-    {configured && <Explore watch={watch} viewer={viewer} onLibrary={onLibrary} policy={policy} requested={requested} onOpen={m=>{setTrail([]);setInitialPage(undefined);setDetail(m);setSelected(m);setNotice("")}} notice={notice} onRequests={onRequests}/>}
+    {configured && <Explore region={region} setRegion={setRegion} watch={watch} viewer={viewer} onLibrary={onLibrary} policy={policy} requested={requested} onOpen={m=>{setTrail([]);setInitialPage(undefined);setDetail(m);setSelected(m);setNotice("")}} notice={notice} onRequests={onRequests}/>}
     {monitor&&<MonitorDialog media={monitor} onSaved={onWanted} onSources={onSources} onClose={()=>setMonitor(undefined)}/>}
     {collection?.collection_id&&<CollectionPicker id={collection.collection_id} name={collection.collection_name||"Movie collection"} policy={policy}
       back={()=>{setSelected(collection);setCollection(undefined)}}
@@ -234,6 +242,7 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
               batch?"Each season uses one request slot. All selections must fit your quota.":season===undefined?"Choose the whole series or specific seasons.":"Each season counts as one series request. An admin sets up monitoring."}</small>
           </div>}
         {!activeRequest&&!movieAvailable&&<p className="muted">{policy==="auto_approve"?"Your requests are automatically approved.":policy==="approval_required"?"An administrator will review your request.":"Requests are not enabled for this account."}</p>}
+        {detail?.kind==="movie"&&<MovieDates media={detail}/>}
         <WatchlistError watch={watch}/>
         <SaveTitle watch={watch} media={selected}/>
         <div className="title-actions">

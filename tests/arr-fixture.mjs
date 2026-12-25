@@ -226,7 +226,9 @@ createServer(async (req,res) => {
     else if(path==="/person/321/combined_credits") body={id:321,cast:[{...series,media_type:"tv"}],crew:[]};
     else if(path==="/movie/1001/recommendations") body={results:url.searchParams.get("page")==="2"?[archive]:[movie,other,movie],total_pages:2};
     else if(path==="/movie/1001/similar") body={results:[automated],total_pages:1};
-    else if(path==="/movie/9001")body=archive;
+    else if(path==="/movie/9001")body={...archive,...(url.searchParams.get("append_to_response")==="release_dates"?{
+      release_dates:{results:[{iso_3166_1:"US",release_dates:[{type:4,release_date:"2099-04-20T00:00:00.000Z"}]}]}
+    }:{})};
     else if(path==="/search/movie"&&url.searchParams.get("query")==="Archive Feature")body={results:[archive],total_pages:1};
     else if(path==="/search/multi")body={results:[...[movie,other,available,automated].map(m=>({...m,media_type:"movie"})),{...series,media_type:"tv"},{...newSeries,media_type:"tv"}].filter(v=>(v.title??v.name).toLowerCase().includes(url.searchParams.get("query").toLowerCase())),total_pages:1};
     else if(path.startsWith("/discover/")&&!url.searchParams.has("with_watch_providers"))body={results:[...items,{id:4001,title:"Fixture Upcoming Movie",release_date:"2099-02-01"}],total_pages:1};

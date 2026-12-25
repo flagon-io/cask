@@ -292,3 +292,11 @@
 .title-dialog .save-title {margin:8px 0;gap:6px}
 .title-dialog .save-title[aria-pressed=true] {color:var(--accent)}
 @media(max-width:440px){.shelf-head:has(.trend-switch) {gap:5px}.shelf-head:has(.trend-switch) .browse-all {font-size:.75rem;min-height:26px;padding:2px}}
+.movie-dates {margin:12px 0;border-block:1px solid var(--border);padding-block:10px;font-size:.88rem}
+.movie-dates summary {font-weight:600;cursor:pointer}
+.movie-dates small {display:block;font-size:.81rem;margin-top:4px;font-weight:400;color:var(--muted)}
+.movie-dates dl {display:grid;gap:5px;margin-block:12px}
+.movie-dates dl div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px}
+.movie-dates dd {margin:0;font-variant-numeric:tabular-nums}
+.movie-schedule {display:grid;gap:6px;margin-bottom:14px}
+.movie-schedule label {margin:0}

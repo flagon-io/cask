@@ -2999,6 +2999,9 @@
           "collection_name": {
             "type": "string"
           },
+          "date_region": {
+            "type": "string"
+          },
           "episode_end": {
             "description": "Inclusive last episode for a combined file",
             "format": "int64",
@@ -3026,6 +3029,20 @@
               "series"
             ],
             "type": "string"
+          },
+          "movie_dates": {
+            "items": {
+              "$ref": "#/components/schemas/MovieDate"
+            },
+            "maxItems": 6,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "movie_window": {
+            "$ref": "#/components/schemas/MovieWindow",
+            "description": "Regional release selected for a direct movie monitor."
           },
           "overview": {
             "type": "string"
@@ -3412,6 +3429,10 @@
             ],
             "type": "string"
           },
+          "movie_window": {
+            "$ref": "#/components/schemas/MovieWindow",
+            "description": "Wait for the specified regional release. Omit to use the original date."
+          },
           "prefer_packs": {
             "description": "For subscriptions with imports, try a season pack first for newly monitored fully aired seasons with multiple missing episodes.",
             "type": "boolean"
@@ -3760,6 +3781,31 @@
           "id",
           "name",
           "revision"
+        ],
+        "type": "object"
+      },
+      "MovieDate": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "format": "date",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "premiere",
+              "limited",
+              "theatrical",
+              "digital",
+              "physical",
+              "tv"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "date"
         ],
         "type": "object"
       },
@@ -4218,6 +4264,31 @@
           "release_id",
           "client_id",
           "client_revision"
+        ],
+        "type": "object"
+      },
+      "MovieWindow": {
+        "additionalProperties": false,
+        "properties": {
+          "region": {
+            "pattern": "^[A-Z]{2}$",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "premiere",
+              "limited",
+              "theatrical",
+              "digital",
+              "physical",
+              "tv"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "region",
+          "type"
         ],
         "type": "object"
       },
@@ -10489,6 +10560,17 @@
               "maximum": 2147483647,
               "minimum": 1,
               "type": "integer"
+            }
+          },
+          {
+            "description": "Include movie release dates in this region.",
+            "explode": false,
+            "in": "query",
+            "name": "region",
+            "schema": {
+              "description": "Include movie release dates in this region.",
+              "pattern": "^[A-Z]{2}$",
+              "type": "string"
             }
           }
         ],

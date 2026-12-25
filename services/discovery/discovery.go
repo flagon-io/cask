@@ -689,7 +689,7 @@ func (s *Service) Handler(token string) http.Handler {
 			response(w, nil, failure(400, "Invalid title"))
 			return
 		}
-		media, err := s.provider.detail(r.Context(), s.token(), r.PathValue("kind"), id)
+		media, err := s.provider.detailRegion(r.Context(), s.token(), r.PathValue("kind"), id, r.URL.Query().Get("region"))
 		if err != nil {
 			response(w, nil, err)
 			return
