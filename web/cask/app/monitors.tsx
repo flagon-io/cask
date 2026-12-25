@@ -75,6 +75,7 @@ export function MonitorDialog({
     existing && series ? [media.episode_number!] : [],
   );
   const [copy, setCopy] = useState(!!existing?.rule?.copy_to_library);
+  const [preferPacks, setPreferPacks] = useState(false);
   const [upgrade, setUpgrade] = useState(false);
   const [score, setScore] = useState("");
   const [whole, setWhole] = useState(series && !existing);
@@ -108,8 +109,10 @@ export function MonitorDialog({
     episodes.every((ep) => ep.air_date && ep.air_date <= today());
   const usePack = !whole && canPack && pack;
   const needsImport = usePack && chosen.length !== episodes?.length && !copy;
-  const canUpgrade = !existing && settings?.can_import && copy && !usePack;
-  const subscription = whole || (series && season > 0 && following && !usePack);
+  const subscription = whole || (series && season > 0 && following && !usePack && !useCombined);
+  const canManageImports = !existing && settings?.can_import && copy && !usePack;
+  const prefer = !!canManageImports && !!subscription && preferPacks;
+  const canUpgrade = canManageImports && !prefer;
   const maxScore = Object.entries(limits).reduce(
     (sum, [key, value]) =>
       sum +
@@ -218,6 +221,7 @@ export function MonitorDialog({
       combined: useCombined,
       follow_season: series && !usePack && !useCombined && f.has("follow"),
       season_pack: usePack,
+      prefer_packs: prefer && (whole || f.has("follow")),
       auto_replace: f.has("auto_replace"),
       upgrade: enabled,
       upgrade_score: enabled ? target : 0,
@@ -555,6 +559,7 @@ export function MonitorDialog({
                     checked={copy}
                     onChange={(e) => {
                       setCopy(e.target.checked);
+                      setPreferPacks(false);
                       setUpgrade(false);
                     }}
                   />
@@ -567,6 +572,28 @@ export function MonitorDialog({
                   Downloads stay in your client. Configure the completed
                   download path to enable imports.
                 </small>
+              )}
+              {canManageImports && subscription && (
+                <>
+                  <Label className="monitor-check">
+                    <input
+                      type="checkbox"
+                      checked={prefer}
+                      onChange={e => {
+                        setPreferPacks(e.target.checked);
+                        setUpgrade(false);
+                      }}
+                    />
+                    Prefer season packs
+                  </Label>
+                  {prefer && (
+                    <p className="muted">
+                      For a newly monitored, fully aired season with at least two missing episodes,
+                      try one pack first. Size limits apply to the entire pack. If none matches,
+                      search episode by episode. Automatic upgrades and retries with other releases are off.
+                    </p>
+                  )}
+                </>
               )}
               {canUpgrade && subscription && (
                 <p className="muted">
@@ -1131,12 +1158,13 @@ export function Wanted({
                   {f.follow_series ? "Entire series" : "Season " + f.season} ·{" "}
                   {f.quality}
                 </strong>
-                {(f.upgrade || f.auto_replace) && (
+                {(f.prefer_packs || f.upgrade || f.auto_replace) && (
                   <small>
                     {[
                       f.upgrade && (f.upgrade_score
                         ? "Auto-upgrade to " + f.quality + " · " + f.upgrade_score + " pts"
                         : "Auto-upgrade to " + f.quality),
+                      f.prefer_packs && "Prefer season packs",
                       f.auto_replace && "Retry failed downloads",
                     ].filter(Boolean).join(" · ")}
                   </small>

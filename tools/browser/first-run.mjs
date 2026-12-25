@@ -686,6 +686,12 @@ try{
   await entire.getByRole("button",{name:"Entire series",pressed:true}).waitFor();
   if(shared){
     await entire.getByLabel("Hardlink completed videos into the library").check();
+    const preferPacks=entire.getByLabel("Prefer season packs",{exact:true});
+    assert.equal(await preferPacks.isChecked(),false);
+    await preferPacks.check();
+    assert.equal(await entire.getByLabel("Automatically upgrade each episode’s imports").count(),0);
+    assert.equal(await entire.getByLabel(/Try up to two other releases/).count(),0);
+    await preferPacks.uncheck();
     await entire.getByLabel("Automatically upgrade each episode’s imports").check();
     await entire.getByLabel(/Try up to two other releases/).check();
     await choose(entire.getByRole("combobox",{name:"Fallback",exact:true}),"720p");

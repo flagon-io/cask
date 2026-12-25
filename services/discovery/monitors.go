@@ -95,7 +95,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	slices.SortFunc(out.Feeds, func(a, b contract.FeedStatus) int { return strings.Compare(a.Source+"|"+a.Kind, b.Source+"|"+b.Kind) })
 	today := time.Now().UTC().Format(time.DateOnly)
 	for _, f := range s.state.Following {
-		out.Following = append(out.Following, contract.SeasonFollow{FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
+		out.Following = append(out.Following, contract.SeasonFollow{PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
 	var indices []int
 	for idx, m := range s.state.Monitors {
@@ -199,6 +199,7 @@ func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.
 	if !rule.CopyToLibrary {
 		j.AutoReplace = false
 	}
+	j.PackTrial = ""
 	j.ReleaseKey = ""
 	j.Rule = &rule
 	j.Selection = nil
@@ -217,6 +218,9 @@ func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.
 }
 
 func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
+	if in.PreferPacks && (!(in.FollowSeason || in.FollowSeries) || !policyFor(in).valid()) {
+		return nil, failure(400, "Pack preference requires a subscription with imports and no automatic upgrades or replacement.")
+	}
 	if in.Combined && (in.Kind != "series" || in.Season < 1 || in.FollowSeason || in.FollowSeries || in.SeasonPack || in.Specials || len(in.Episodes) < 2 || len(in.Episodes) > 8) {
 		return nil, failure(400, "Select two to eight consecutive aired episodes from one regular season")
 	}
@@ -392,7 +396,7 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 			return result, err
 		}
 	}
-	result, err = appendMonitors(&next, targets, policyFor(in))
+	result, err = appendSubscription(&next, targets, policyFor(in), len(targets))
 	if err != nil || result.Count == 0 && len(next.Following) == len(s.state.Following) {
 		return result, err
 	}

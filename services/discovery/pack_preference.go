@@ -1,0 +1,174 @@
+package discovery
+
+import (
+	"context"
+	"maps"
+	"slices"
+	"time"
+
+	"github.com/flagon-io/cask/pkg/ident"
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	catalog "github.com/flagon-io/cask/services/catalog/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+// A trial is private to a single batch of newly created monitors. Never
+// enroll an existing monitor, even if its quality settings happen to match.
+func appendSubscription(st *state, targets []monitorRecord, policy monitorPolicy, total int) (contract.MonitorResult, error) {
+	old := st.Jobs
+	result, err := appendMonitors(st, targets, policy)
+	if err != nil || !policy.PreferPacks || result.Count != total || total < 2 {
+		return result, err
+	}
+	today := time.Now().UTC().Format(time.DateOnly)
+	for _, m := range targets {
+		if m.Media.ReleaseDate == "" || m.Media.ReleaseDate > today {
+			return result, nil
+		}
+	}
+	group, err := ident.NewV7()
+	if err != nil {
+		return contract.MonitorResult{}, failure(503, "Could not group new episodes")
+	}
+	for id, j := range st.Jobs {
+		if _, existing := old[id]; existing {
+			continue
+		}
+		j.PackTrial = group
+		st.Jobs[id] = j
+	}
+	return result, nil
+}
+
+// Recheck the entire season against fresh metadata and inventory. A stale
+// or incomplete response cannot authorize a shared download.
+func (s *Service) missingForPack(ctx context.Context, r contract.Request, rows []monitorRecord, now time.Time) map[string]bool {
+	if len(rows) < 2 || s.catalog == nil {
+		return nil
+	}
+	season, err := s.season(ctx, r.Media.TMDBID, r.Media.SeasonNumber)
+	if err != nil || len(season.Episodes) != len(rows) {
+		return nil
+	}
+	aired := map[int]bool{}
+	for _, ep := range season.Episodes {
+		if ep.AirDate == "" || ep.AirDate > now.UTC().Format(time.DateOnly) {
+			return nil
+		}
+		aired[ep.Number] = true
+	}
+	target := *s.catalog.target
+	target.RawQuery = "fresh=true"
+	missing := map[string]bool{}
+	for batch := range slices.Chunk(rows, 100) {
+		var query catalog.AvailabilityQuery
+		for _, m := range batch {
+			if !aired[m.Media.EpisodeNumber] {
+				return nil
+			}
+			query.Items = append(query.Items, mediaIdentity(m.Media))
+		}
+		var out catalog.AvailabilityResult
+		if s.catalog.callDelegation(ctx, s.catalog.delegationClient, &target, "POST", query, &out) != nil || len(out.Items) != len(batch) {
+			return nil
+		}
+		for i, v := range out.Items {
+			if v.MediaIdentity != query.Items[i] {
+				return nil
+			}
+			switch v.State {
+			case "no_match":
+				missing[batch[i].ID] = true
+			case "on_server":
+			default:
+				return nil
+			}
+		}
+	}
+	return missing
+}
+
+// Only the normal fulfillment worker may submit a release. Commit a single
+// queued leader and its peers together, or release all jobs to single searches.
+func (s *Service) trySeasonPack(ctx context.Context, r contract.Request, j fulfillmentJob, now time.Time) error {
+	s.mu.Lock()
+	revisions := map[string]int{}
+	var rows []monitorRecord
+	var available []string
+	for _, m := range s.state.Monitors {
+		peer := s.state.Jobs[m.ID]
+		if peer.PackTrial != j.PackTrial {
+			continue
+		}
+		revisions[m.ID] = peer.Display.Revision
+		if !sameTitle(m.Media, r.Media) || m.Media.SeasonNumber != r.Media.SeasonNumber || !sameRule(peer.Rule, j.Rule) {
+			continue
+		}
+		switch peer.Display.Status {
+		case "available":
+			available = append(available, m.ID)
+		case "monitoring":
+			if peer.NextAttempt.After(now) {
+				continue
+			}
+		default:
+			continue
+		}
+		rows = append(rows, m)
+	}
+	s.mu.Unlock()
+	if revisions[r.ID] != j.Display.Revision {
+		return nil
+	}
+	var preview contract.MoviePreview
+	var selection acquisition.MovieSelection
+	var missing map[string]bool
+	if len(rows) == len(revisions) {
+		missing = s.missingForPack(ctx, r, rows, now)
+		for _, id := range available {
+			delete(missing, id)
+		}
+		if missing[r.ID] && len(missing) > 1 {
+			var err error
+			preview, selection, err = s.matchRule(ctx, r, j.Rule, true)
+			if err != nil {
+				preview.Best = nil
+			}
+		}
+	}
+	if ctx.Err() != nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, rev := range revisions {
+		if current := s.state.Jobs[id]; current.PackTrial != j.PackTrial || current.Display.Revision != rev {
+			return nil
+		}
+	}
+	next := s.state
+	next.Jobs = maps.Clone(next.Jobs)
+	for id := range revisions {
+		peer := next.Jobs[id]
+		peer.PackTrial = ""
+		if peer.Display.Status == "monitoring" {
+			if preview.Best != nil && missing[id] {
+				peer.PackGroup = j.PackTrial
+				if id == r.ID {
+					peer.Selection = &selection
+					peer.ExpectedBytes = preview.Best.SizeBytes
+					peer.Usenet = preview.Best.Protocol == "usenet"
+					peer.ReleaseKey = preview.Best.ReleaseKey
+					peer.NextAttempt = time.Time{}
+					updateJob(&peer, "queued", "Found a matching season pack")
+				} else {
+					updateJob(&peer, "monitoring", "Waiting for the shared season pack")
+				}
+			} else {
+				updateJob(&peer, "monitoring", "Checking individual episodes")
+			}
+		}
+		next.Jobs[id] = peer
+	}
+	return s.commit(next)
+}

@@ -17,6 +17,7 @@ const maxFollows = 250
 // Store the exact policy selected at subscription time. Missing fields on
 // older subscriptions preserve the original no-upgrade, no-retry behavior.
 type monitorPolicy struct {
+	PreferPacks  bool                  `json:"prefer_packs,omitempty"`
 	Rule         acquisition.MovieRule `json:"rule"`
 	Upgrade      bool                  `json:"upgrade,omitempty"`
 	UpgradeScore int                   `json:"upgrade_score,omitempty"`
@@ -24,10 +25,13 @@ type monitorPolicy struct {
 }
 
 func policyFor(in contract.MonitorInput) monitorPolicy {
-	return monitorPolicy{Rule: in.Rule, Upgrade: in.Upgrade, UpgradeScore: in.UpgradeScore, AutoReplace: in.AutoReplace}
+	return monitorPolicy{PreferPacks: in.PreferPacks, Rule: in.Rule, Upgrade: in.Upgrade, UpgradeScore: in.UpgradeScore, AutoReplace: in.AutoReplace}
 }
 
 func (p monitorPolicy) valid() bool {
+	if p.PreferPacks && (!p.Rule.CopyToLibrary || p.Upgrade || p.AutoReplace) {
+		return false
+	}
 	if !validRule(&p.Rule) || p.AutoReplace && !p.Rule.CopyToLibrary {
 		return false
 	}
@@ -181,7 +185,7 @@ func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
 		f.Problem = "Too many new episodes. Review the season manually."
 	case len(targets) > 0:
 		candidate := next
-		if _, err := appendMonitors(&candidate, targets, f.monitorPolicy); err != nil {
+		if _, err := appendSubscription(&candidate, targets, f.monitorPolicy, len(season.Episodes)); err != nil {
 			f.Problem = "Could not add episodes. Check the monitor limit."
 		} else {
 			next = candidate

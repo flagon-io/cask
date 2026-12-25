@@ -2087,6 +2087,8 @@ export interface components {
             follow_series?: boolean;
             /** @enum {string} */
             kind: "movie" | "series";
+            /** @description For subscriptions with imports, try a season pack first for newly monitored fully aired seasons with multiple missing episodes. */
+            prefer_packs?: boolean;
             rule: components["schemas"]["MovieRule"];
             /** Format: int64 */
             season?: number;
@@ -2832,6 +2834,7 @@ export interface components {
             known_count?: number;
             /** Format: date-time */
             next_check: string;
+            prefer_packs?: boolean;
             problem?: string;
             quality: string;
             /** Format: int64 */
