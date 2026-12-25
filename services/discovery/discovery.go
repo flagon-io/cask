@@ -55,6 +55,8 @@ type state struct {
 }
 
 type Service struct {
+	conversionID           string
+	conversionProgress     *contract.ConversionProgress
 	lastConversionClient   string
 	lastSource, lastClient string
 	checking               bool

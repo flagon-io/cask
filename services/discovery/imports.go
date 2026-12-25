@@ -274,6 +274,22 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	if saved, err := s.saveImport(r.ID, &j, "importing", message); err != nil || !saved {
 		return saved, err
 	}
+	if m.Transcode {
+		// Progress is ephemeral. Do not rewrite state or advance the job revision
+		// on each FFmpeg report. The worker waits for stderr to drain before return.
+		m.Report = func(p processing.Progress) {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			s.conversionID = r.ID
+			s.conversionProgress = &contract.ConversionProgress{Seconds: p.Seconds, Duration: p.Duration, Speed: p.Speed}
+		}
+		defer func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			s.conversionID = ""
+			s.conversionProgress = nil
+		}()
+	}
 	switch err := processing.Import(ctx, downloads, s.roots.library, m); err {
 	case processing.ErrAudio:
 		return fail("The upgrade has no recognized audio track. Original retained. Choose another release.")

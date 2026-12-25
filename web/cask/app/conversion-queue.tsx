@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play, X } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
 import { Panel } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
 import { authenticatedApiClient } from "@/lib/api-client";
@@ -14,6 +15,28 @@ const labels = {
   import_failed: "Failed",
   imported: "Completed",
 };
+
+function clock(seconds: number) {
+  const n = Math.floor(seconds);
+  const pair = (v: number) => String(v).padStart(2, "0");
+  return [Math.floor(n / 3600), pair(Math.floor(n / 60) % 60), pair(n % 60)].join(":");
+}
+
+function EncodingProgress({ job }: { job: Queue["items"][number] }) {
+  if (!job.progress) return null;
+  const { seconds, duration, speed } = job.progress;
+  const percent = duration ? Math.min(99, Math.floor(100 * seconds / duration)) : undefined;
+  return (
+    <div className="my-2">
+      {percent !== undefined && <Progress value={percent} aria-label={`Conversion progress for ${job.title}`} />}
+      <small>
+        {percent !== undefined && `${percent}% · `}
+        {clock(seconds)}{duration ? ` of ${clock(duration)}` : " processed"}
+        {speed ? ` · ${speed.toLocaleString(undefined, {maximumSignificantDigits: 3})}×` : ""}
+      </small>
+    </div>
+  );
+}
 
 export function ConversionQueue() {
   const [open, setOpen] = useState(false);
@@ -90,6 +113,7 @@ function QueueDialog({ close }: { close: () => void }) {
             <li key={i}>
               <strong>{job.title} ({job.year})</strong>
               <div>{labels[job.status]} · {job.mode === "selective" ? "Reuse H.264 and AAC" : "Full conversion"}</div>
+              <EncodingProgress job={job} />
               <div className="muted">{job.message}</div>
               <small><time dateTime={job.updated_at}>{new Date(job.updated_at).toLocaleString()}</time></small>
             </li>

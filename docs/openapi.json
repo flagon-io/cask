@@ -1043,6 +1043,9 @@
             ],
             "type": "string"
           },
+          "progress": {
+            "$ref": "#/components/schemas/ConversionProgress"
+          },
           "status": {
             "enum": [
               "waiting",
@@ -1070,6 +1073,31 @@
           "status",
           "message",
           "updated_at"
+        ],
+        "type": "object"
+      },
+      "ConversionProgress": {
+        "additionalProperties": false,
+        "properties": {
+          "duration": {
+            "description": "Estimated input duration in seconds when known.",
+            "format": "double",
+            "type": "number"
+          },
+          "seconds": {
+            "description": "Media time processed so far.",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "speed": {
+            "description": "Processing speed relative to real time.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "seconds"
         ],
         "type": "object"
       },

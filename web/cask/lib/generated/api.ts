@@ -1566,12 +1566,30 @@ export interface components {
             message: string;
             /** @enum {string} */
             mode: "transcode" | "selective";
+            progress?: components["schemas"]["ConversionProgress"];
             /** @enum {string} */
             status: "waiting" | "importing" | "import_failed" | "imported";
             title: string;
             /** Format: date-time */
             updated_at: string;
             year: string;
+        };
+        ConversionProgress: {
+            /**
+             * Format: double
+             * @description Estimated input duration in seconds when known.
+             */
+            duration?: number;
+            /**
+             * Format: double
+             * @description Media time processed so far.
+             */
+            seconds: number;
+            /**
+             * Format: double
+             * @description Processing speed relative to real time.
+             */
+            speed?: number;
         };
         ConversionQueue: {
             /**

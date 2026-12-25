@@ -18,6 +18,7 @@ import (
 
 // Source captures the pinned input identity. Restoring requires the original input and destination.
 type Movie struct {
+	Report                      func(Progress)
 	ReserveBytes                uint64
 	Backup                      *Receipt
 	VerifiedQuality             string
@@ -204,10 +205,16 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		// An inherited seekable input descriptor supports MP4 files with trailing
 		// metadata. Restrict demuxers and protocols to prevent network/file fetches.
 		args := []string{"-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file", "-f", format, "-i", "/proc/self/fd/3", "-map", "0:V:0", "-map", "0:a?", "-map_metadata", "-1"}
-		args = append(args, conversionCodecs(source, m.ReuseStreams)...)
+		if m.Report != nil {
+			args = append(args, "-v", "quiet", "-nostats", "-progress", "pipe:2")
+		}
+		args = append(args, conversionCodecs(source.Streams, m.ReuseStreams)...)
 		args = append(args, "-f", "matroska", "pipe:1")
 		cmd := exec.CommandContext(ctx, "ffmpeg", args...)
 		cmd.ExtraFiles = []*os.File{file}
+		if m.Report != nil {
+			cmd.Stderr = &progressWriter{report: m.Report, value: Progress{Duration: positiveNumber(source.Format.Duration)}}
+		}
 		cmd.Stdout = out
 		var limit *limitedOutput
 		if m.ReserveBytes != 0 {
@@ -227,7 +234,7 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			return ErrEncode
 		}
 		converted, err := probeStreams(ctx, out, "matroska,webm")
-		if err != nil || !validConversion(source, converted) {
+		if err != nil || !validConversion(source.Streams, converted.Streams) {
 			return ErrConversionCheck
 		}
 	} else {
