@@ -1420,6 +1420,8 @@ export interface components {
              * @description UTC hour, 0 when manual
              */
             hour: number;
+            /** @description Inspect streams on verified imports during scheduled checks. */
+            streams?: boolean;
             /**
              * Format: int64
              * @description Sunday is 0. Use 0 unless weekly.
@@ -1768,6 +1770,20 @@ export interface components {
              * @description Jobs changed during the check
              */
             skipped: number;
+            /** Format: int64 */
+            streams_deferred?: number;
+            /** Format: int64 */
+            streams_ok?: number;
+            /**
+             * Format: int64
+             * @description No recognized audio stream.
+             */
+            streams_silent?: number;
+            /**
+             * Format: int64
+             * @description Unsupported format or inspection failed.
+             */
+            streams_unknown?: number;
             /** Format: int64 */
             unavailable: number;
             /**
@@ -2137,6 +2153,10 @@ export interface components {
             rule?: components["schemas"]["MovieRule"];
             season_pack?: boolean;
             stalled?: boolean;
+            /** @enum {string} */
+            stream_state?: "ok" | "no_audio" | "unknown";
+            /** Format: date-time */
+            streams_checked?: string;
             switching?: boolean;
             upgrade?: boolean;
             /** Format: int64 */
@@ -6483,7 +6503,7 @@ export interface operations {
                 /** @description Opaque cursor from Link. Omit offset. */
                 cursor?: string;
                 kind?: "movie" | "series";
-                status?: "searching" | "upcoming" | "active" | "submitted" | "available" | "attention" | "import_failed" | "stalled" | "client_unavailable" | "space_hold" | "paused" | "missing" | "changed" | "inaccessible";
+                status?: "searching" | "upcoming" | "active" | "submitted" | "available" | "attention" | "import_failed" | "stalled" | "client_unavailable" | "space_hold" | "paused" | "missing" | "changed" | "inaccessible" | "stream_issues";
                 /** @description Match title, episode name, year, quality or episode code across all monitors before pagination */
                 query?: string;
                 offset?: number;

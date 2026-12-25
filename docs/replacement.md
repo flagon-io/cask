@@ -35,6 +35,8 @@ Each row names a workflow to prove. Partial means only the behaviors in the midd
 
 ## Cross-stack acceptance scenarios
 
+In Wanted → File check schedule, opt into stream checks on a daily or weekly schedule. Each run checks file identities first. It spends up to two minutes inspecting up to 1,000 verified imports, preferring unchecked files and then the oldest inspections. Deferred files keep their last result. Manual checks only verify identities. A changed or missing file clears the old stream result. Filter Wanted by **Stream warnings** to review unsupported formats, failed probes or missing audio. These warnings never trigger restore or replacement.
+
 On an imported monitor, choose **Inspect streams** to read video dimensions, codec, audio channels and embedded subtitle languages. Cask rechecks the recorded file identity and warns when it cannot recognize audio. This on-demand check supports a single 720p, 1080p or 2160p video stream. It does not decode the entire file, schedule repairs or change monitoring.
 
 | Scenario | Required result |

@@ -540,11 +540,15 @@ try{
   const scheduleDialog=page.getByRole("dialog",{name:"File check schedule"});
   await scheduleButton.click();
   await choose(scheduleDialog.getByLabel("Frequency"),"weekly");
+  const streamOption=scheduleDialog.getByLabel("Inspect video and audio streams");
+  assert.equal(await streamOption.isChecked(),false);
+  await streamOption.check();
   await choose(scheduleDialog.getByLabel("Day",{exact:true}),"2");
   await choose(scheduleDialog.getByLabel("Hour (UTC)"),"7");
   await scheduleDialog.getByRole("button",{name:"Save schedule"}).click();
   await page.getByText(/Next file check/).waitFor();
   await scheduleButton.click();
+  assert.equal(await streamOption.isChecked(),true);
   assert.equal(await scheduleDialog.getByLabel("Day",{exact:true}).getAttribute("data-value"),"2");
   assert.equal(await scheduleDialog.getByLabel("Hour (UTC)").getAttribute("data-value"),"7");
   await choose(scheduleDialog.getByLabel("Frequency"),"manual");

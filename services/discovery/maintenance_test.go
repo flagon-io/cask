@@ -204,3 +204,19 @@ func TestCheckHistoryRetention(t *testing.T) {
 		t.Fatal(c)
 	}
 }
+
+func TestStreamCheckOrder(t *testing.T) {
+	if validSchedule(contract.CheckSchedule{Frequency: "manual", Streams: true}) {
+		t.Fatal("manual probes must be disabled")
+	}
+	pending := map[string]fulfillmentJob{
+		"a": {Published: &publication{StreamsChecked: "2026-01-02T00:00:00Z"}},
+		"b": {Published: &publication{StreamsChecked: "2026-01-01T00:00:00Z"}},
+		"c": {Published: &publication{}},
+	}
+	health := map[string]string{"a": "verified", "b": "verified", "c": "verified", "d": "missing"}
+	ids := streamOrder(pending, health)
+	if len(ids) != 3 || ids[0] != "c" || ids[1] != "b" || ids[2] != "a" {
+		t.Fatal(ids)
+	}
+}
