@@ -130,6 +130,8 @@ type MonitorResult struct {
 
 // FeedStatus is only returned to administrators. No feed URL or raw ID is public.
 type FeedStatus struct {
+	Pages       int    `json:"pages,omitempty" minimum:"0" maximum:"20" doc:"Pages read during the last successful check."`
+	PageLimit   int    `json:"page_limit,omitempty" minimum:"0" maximum:"20" doc:"Configured maximum pages per check."`
 	Source      string `json:"source"`
 	Kind        string `json:"kind" enum:"movie,series"`
 	CheckedAt   string `json:"checked_at" format:"date-time"`

@@ -61,6 +61,15 @@ export function SourceOptions({
         />
         <small>Searches, feed pages and final release checks share this budget. Resets on the UTC hour. Blank or zero means unlimited.</small>
       </Label>
+      {canFilter && (
+        <Label>
+          Feed page limit
+          <Input type="number" min={1} max={20} step={1} aria-label="Feed page limit"
+            placeholder="4 pages" value={config.feed_pages ?? ""}
+            onChange={e => update({...config, feed_pages:e.target.value === "" ? undefined : Number(e.target.value)})}/>
+          <small>Check up to {(config.feed_pages ?? 4) * 50} recent releases. Each page costs one query. Checks stop at the previous checkpoint.</small>
+        </Label>
+      )}
       {!!config.hourly_queries && (
         <Label>
           Reserve for manual searches

@@ -30,7 +30,7 @@ type feedScope struct{ source, kind string }
 
 func (f feedScope) key() string { return f.source + "/" + f.kind }
 
-const maxFeedKeys = acquisition.FeedPageLimit * acquisition.FeedPageSize
+const maxFeedKeys = acquisition.MaxFeedPages * acquisition.FeedPageSize
 const maxFeeds = 24 // Twelve current connections, movie and TV categories.
 
 func feedCandidate(r contract.Request, j fulfillmentJob, now time.Time) bool {
@@ -68,10 +68,11 @@ func (s *Service) dueFeed(now time.Time) (feedScope, feedCursor) {
 }
 
 type feedBatch struct {
-	source string
-	items  []acquisition.FeedNotice
-	keys   []string
-	gap    bool
+	pages, limit int
+	source       string
+	items        []acquisition.FeedNotice
+	keys         []string
+	gap          bool
 }
 
 func (s *Service) readFeed(ctx context.Context, scope feedScope, cursor feedCursor) (feedBatch, error) {
@@ -83,7 +84,7 @@ func (s *Service) readFeed(ctx context.Context, scope feedScope, cursor feedCurs
 		seen[key] = true
 	}
 	received := map[string]bool{}
-	for p := 0; p < acquisition.FeedPageLimit; p++ {
+	for p := 0; p < acquisition.MaxFeedPages; p++ {
 		q := acquisition.FeedQuery{SourceBinding: scope.source, Kind: scope.kind, Offset: p * acquisition.FeedPageSize}
 		var page acquisition.FeedPage
 		if err := s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("feed"), "POST", q, &page); err != nil {
@@ -92,6 +93,14 @@ func (s *Service) readFeed(ctx context.Context, scope feedScope, cursor feedCurs
 		if page.Items == nil || len(page.Items) > acquisition.FeedPageSize || page.Source == "" || len(page.Source) > 100 {
 			return feedBatch{}, failure(503, "Invalid feed page")
 		}
+		if page.PageLimit == 0 {
+			page.PageLimit = acquisition.FeedPageLimit
+		}
+		if page.PageLimit < 1 || page.PageLimit > acquisition.MaxFeedPages || p > 0 && (batch.limit != page.PageLimit || batch.source != page.Source) {
+			return feedBatch{}, failure(503, "Invalid or inconsistent feed settings")
+		}
+		batch.pages, batch.limit = p+1, page.PageLimit
+		before := len(received)
 		batch.source = page.Source
 		overlap := false
 		for _, item := range page.Items {
@@ -114,12 +123,14 @@ func (s *Service) readFeed(ctx context.Context, scope feedScope, cursor feedCurs
 		if len(cursor.Seen) == 0 || overlap || !page.More {
 			break
 		}
-		if p == acquisition.FeedPageLimit-1 {
+		// Stop if an indexer ignores the offset and repeats its last page.
+		if batch.pages == batch.limit || p > 0 && len(received) == before {
 			batch.gap = true
+			break
 		}
 	}
 	for _, key := range cursor.Seen {
-		if len(batch.keys) >= maxFeedKeys {
+		if len(batch.keys) >= batch.limit*acquisition.FeedPageSize {
 			break
 		}
 		if !received[key] {
@@ -148,6 +159,35 @@ func feedPrefixes(m contract.Media, pack bool) []string {
 	return []string{title + code + " ", title + " " + m.Year + code + " "}
 }
 
+// Build outside the service lock. Look up each prefix in just the matching
+// TMDB bucket and the bucket for notices without a provider ID.
+type feedTitles map[int][]string
+
+func indexFeed(items []acquisition.FeedNotice, kind string) feedTitles {
+	normalize := medianame.Words
+	if kind == "series" {
+		normalize = medianame.EpisodeWords
+	}
+	out := feedTitles{}
+	for _, item := range items {
+		out[item.TMDBID] = append(out[item.TMDBID], normalize(item.Title))
+	}
+	for _, titles := range out {
+		slices.Sort(titles)
+	}
+	return out
+}
+
+func (f feedTitles) contains(id int, prefix string) bool {
+	for _, titles := range [][]string{f[id], f[0]} {
+		i, _ := slices.BinarySearch(titles, prefix)
+		if i < len(titles) && strings.HasPrefix(titles[i], prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Service) refreshFeed(ctx context.Context, now time.Time) error {
 	if s.acquisition == nil || s.catalog == nil {
 		return nil
@@ -158,6 +198,7 @@ func (s *Service) refreshFeed(ctx context.Context, now time.Time) error {
 		return nil
 	}
 	batch, err := s.readFeed(ctx, scope, prior)
+	titles := indexFeed(batch.items, scope.kind)
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -194,24 +235,19 @@ func (s *Service) refreshFeed(ctx context.Context, now time.Time) error {
 	delay := 15 * time.Minute
 	switch {
 	case err != nil:
+		current.Status.Pages, current.Status.PageLimit = prior.Status.Pages, prior.Status.PageLimit
 		current.Seen = prior.Seen
 		current.Failures = min(3, prior.Failures+1)
 		delay = 15 * time.Minute << (current.Failures - 1)
 		current.Status.Problem = "Feed unavailable. Scheduled title searches continue."
 	default:
+		current.Status.Pages, current.Status.PageLimit = batch.pages, batch.limit
 		current.Seen = batch.keys
 		delay, current.Quiet = feedInterval(prior.Quiet, len(batch.items), batch.gap)
 		current.Status.Source = batch.source
 		current.Status.NewReleases = len(batch.items)
 		if batch.gap {
 			current.Status.Problem = "Feed window exceeded. Scheduled searches cover older titles."
-		}
-		normalize := medianame.Words
-		if scope.kind == "series" {
-			normalize = medianame.EpisodeWords
-		}
-		for i := range batch.items {
-			batch.items[i].Title = normalize(batch.items[i].Title)
 		}
 		if len(batch.items) > 0 {
 			next.Jobs = maps.Clone(s.state.Jobs)
@@ -221,9 +257,7 @@ func (s *Service) refreshFeed(ctx context.Context, now time.Time) error {
 					continue
 				}
 				for _, prefix := range feedPrefixes(r.Media, j.PackGroup != "") {
-					if slices.ContainsFunc(batch.items, func(n acquisition.FeedNotice) bool {
-						return (n.TMDBID == 0 || n.TMDBID == r.Media.TMDBID) && strings.HasPrefix(n.Title, prefix)
-					}) {
+					if titles.contains(r.Media.TMDBID, prefix) {
 						j.NextAttempt = now
 						updateJob(&j, "monitoring", "New release detected. Checking matches.")
 						next.Jobs[r.ID] = j
@@ -262,6 +296,9 @@ func validFeedState(feeds map[string]feedCursor) bool {
 		return false
 	}
 	for key, f := range feeds {
+		if f.Status.Pages < 0 || f.Status.Pages > f.Status.PageLimit || f.Status.PageLimit > acquisition.MaxFeedPages {
+			return false
+		}
 		source, kind, ok := strings.Cut(key, "/")
 		if !ok || !validBinding.MatchString(source) || !validKind(kind) || f.Status.Kind != kind || len(f.Seen) > maxFeedKeys || f.Quiet < 0 || f.Quiet > 3 || f.Failures < 0 || f.Failures > 3 || f.Next.IsZero() || f.Status.NextCheck != f.Next.UTC().Format(time.RFC3339) {
 			return false

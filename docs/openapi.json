@@ -160,6 +160,13 @@
             ],
             "type": "string"
           },
+          "feed_pages": {
+            "description": "Maximum pages of 50 recent releases read per check. Zero uses four pages.",
+            "format": "int64",
+            "maximum": 20,
+            "minimum": 0,
+            "type": "integer"
+          },
           "flaresolverr_url": {
             "description": "Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key.",
             "maxLength": 2048,
@@ -303,6 +310,13 @@
               "tvsearch"
             ],
             "type": "string"
+          },
+          "feed_pages": {
+            "description": "Maximum pages of 50 recent releases read per check. Zero uses four pages.",
+            "format": "int64",
+            "maximum": 20,
+            "minimum": 0,
+            "type": "integer"
           },
           "flaresolverr_url": {
             "description": "Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key.",
@@ -2190,6 +2204,20 @@
           "next_check": {
             "format": "date-time",
             "type": "string"
+          },
+          "page_limit": {
+            "description": "Configured maximum pages per check.",
+            "format": "int64",
+            "maximum": 20,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pages": {
+            "description": "Pages read during the last successful check.",
+            "format": "int64",
+            "maximum": 20,
+            "minimum": 0,
+            "type": "integer"
           },
           "problem": {
             "type": "string"

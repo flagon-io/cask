@@ -44,7 +44,7 @@ function SourceStatus({sources}: {sources:S["AcquisitionSourceStatus"][]}) {
 }
 function Editor({existing,adapters,onSaved,onCancel,categories}: {categories:S["AcquisitionCategory"][];existing?:Connection;adapters:Adapter[];onSaved:(connection:Connection)=>void;onCancel:()=>void}) {
   const initialAdapter=adapters.find(a=>a.id===existing?.kind)??adapters[0];
-  const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username,allow_submissions:existing.allow_submissions,remote_download_root:existing.remote_download_root,download_subfolder:existing.download_subfolder,movie_folder:existing.movie_folder,series_folder:existing.series_folder,flaresolverr_url:existing.flaresolverr_url,priority:existing.priority,hourly_queries:existing.hourly_queries,interactive_reserve:existing.interactive_reserve,movie_category:existing.movie_category,series_category:existing.series_category,episode_query:existing.episode_query}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true});
+  const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username,allow_submissions:existing.allow_submissions,remote_download_root:existing.remote_download_root,download_subfolder:existing.download_subfolder,movie_folder:existing.movie_folder,series_folder:existing.series_folder,flaresolverr_url:existing.flaresolverr_url,priority:existing.priority,hourly_queries:existing.hourly_queries,interactive_reserve:existing.interactive_reserve,movie_category:existing.movie_category,series_category:existing.series_category,episode_query:existing.episode_query,feed_pages:existing.feed_pages}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true});
   const adapter=adapters.find(a=>a.id===body.kind)??initialAdapter;
   const [mode,setMode]=useState(()=>authenticationMode(initialAdapter,existing));
   const [busy,setBusy]=useState(false);
@@ -62,7 +62,7 @@ function Editor({existing,adapters,onSaved,onCancel,categories}: {categories:S["
     if(!next)return;
     const nextMode=authenticationMode(next);
     setMode(nextMode);
-    setBody({...body,kind,movie_folder:undefined,series_folder:undefined,remote_download_root:undefined,download_subfolder:undefined,allow_submissions:undefined,flaresolverr_url:undefined,priority:undefined,hourly_queries:undefined,interactive_reserve:undefined,movie_category:undefined,series_category:undefined,episode_query:undefined,secret:"",username:"",clear_secret:nextMode==="none"&&!!existing});
+    setBody({...body,kind,movie_folder:undefined,series_folder:undefined,remote_download_root:undefined,download_subfolder:undefined,allow_submissions:undefined,flaresolverr_url:undefined,priority:undefined,hourly_queries:undefined,interactive_reserve:undefined,movie_category:undefined,series_category:undefined,episode_query:undefined,feed_pages:undefined,secret:"",username:"",clear_secret:nextMode==="none"&&!!existing});
   }
   async function save() {
     setBusy(true);setError("");

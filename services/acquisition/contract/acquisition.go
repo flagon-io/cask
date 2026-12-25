@@ -10,6 +10,7 @@ type AcquisitionConnectionConfig struct {
 	InteractiveReserve int    `json:"interactive_reserve,omitempty" minimum:"0" maximum:"10000" doc:"Queries per UTC hour reserved for manual searches, manual release checks and rule previews. Cannot exceed the hourly budget."`
 	HourlyQueries      int    `json:"hourly_queries,omitempty" minimum:"0" maximum:"10000" doc:"Search and feed page budget per UTC hour. Zero disables the limit."`
 	MovieCategory      int    `json:"movie_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native movie searches. Zero leaves the search unfiltered."`
+	FeedPages          int    `json:"feed_pages,omitempty" minimum:"0" maximum:"20" doc:"Maximum pages of 50 recent releases read per check. Zero uses four pages."`
 	EpisodeQuery       string `json:"episode_query,omitempty" enum:"1x02,01x02,tvsearch" doc:"Omit for S01E02. Use x labels for single episodes up to 99 or tvsearch for structured title, season and episode parameters."`
 	SeriesCategory     int    `json:"series_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native episode searches. Zero leaves the search unfiltered."`
 	Name               string `json:"name" minLength:"1" maxLength:"100"`
@@ -49,6 +50,7 @@ type AcquisitionConnection struct {
 	InteractiveReserve int    `json:"interactive_reserve,omitempty" minimum:"0" maximum:"10000" doc:"Queries per UTC hour reserved for manual searches, manual release checks and rule previews. Cannot exceed the hourly budget."`
 	HourlyQueries      int    `json:"hourly_queries,omitempty" minimum:"0" maximum:"10000" doc:"Search and feed page budget per UTC hour. Zero disables the limit."`
 	MovieCategory      int    `json:"movie_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native movie searches. Zero leaves the search unfiltered."`
+	FeedPages          int    `json:"feed_pages,omitempty" minimum:"0" maximum:"20" doc:"Maximum pages of 50 recent releases read per check. Zero uses four pages."`
 	EpisodeQuery       string `json:"episode_query,omitempty" enum:"1x02,01x02,tvsearch" doc:"Omit for S01E02. Use x labels for single episodes up to 99 or tvsearch for structured title, season and episode parameters."`
 	SeriesCategory     int    `json:"series_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native episode searches. Zero leaves the search unfiltered."`
 	ID                 string `json:"id" format:"uuid"`

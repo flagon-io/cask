@@ -69,3 +69,50 @@ func TestRecentFeedReadOnlyAndScoped(t *testing.T) {
 		})
 	}
 }
+
+func TestFeedPageLimitPerSource(t *testing.T) {
+	var calls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.URL.Query().Get("offset") != "950" {
+			t.Error("incorrect page offset")
+		}
+		fmt.Fprint(w, "<rss><channel/></rss>")
+	}))
+	defer upstream.Close()
+	path := t.TempDir() + "/sources.json"
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := ident.NewV7()
+	config := contract.AcquisitionConnectionConfig{Name: "Releases", Enabled: true, Kind: "torznab", URL: upstream.URL, Secret: "test"}
+	for _, pages := range []int{-1, 21} {
+		config.FeedPages = pages
+		if _, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: config}); err == nil {
+			t.Fatal("accepted invalid page limit", pages)
+		}
+	}
+	config.FeedPages = 20
+	config.Kind = "deluge"
+	if _, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: config}); err == nil {
+		t.Fatal("accepted feed settings on a client")
+	}
+	config.Kind = "torznab"
+	if _, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: config}); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := contract.FeedQuery{SourceBinding: s.movieEndpoints().Sources[0].Binding, Kind: "series", Offset: 950}
+	page, err := s.feedPage(t.Context(), q)
+	if err != nil || page.PageLimit != 20 {
+		t.Fatal("last page after restart", page, err)
+	}
+	q.Offset = 1000
+	if _, err := s.feedPage(t.Context(), q); err == nil || calls.Load() != 1 {
+		t.Fatal("queried past the configured limit")
+	}
+}

@@ -143,7 +143,7 @@ Cask automatically checks the Torznab and Newznab feeds used by active movie and
 
 **Wanted → Release feeds** shows the last check, next check, new releases, triggered searches and connection problems. A matching title advances a normal search. Quality rules, skipped releases, exact identity checks and the final library check still apply. A feed entry alone cannot submit a download.
 
-The first check reads the latest 50 items. Later checks look back up to 200 entries for a previous checkpoint. Cask saves opaque release IDs with any newly scheduled checks. Incomplete reads keep the previous checkpoint. During outages, feed retries back off to an hour and ordinary title searches continue. Busy or unsupported feeds may miss announcements, so keep the title searches enabled.
+The first check reads the latest 50 items. Later checks look back up to 200 entries by default. In **Settings → Sources & clients**, set **Feed page limit** to 1–20 pages of 50 releases per source. Each page counts toward the hourly query budget. Reads stop at the previous checkpoint, the end of the feed or the configured limit. The entire check has a 45-second deadline. If the indexer repeats a page or the limit leaves a gap, Wanted shows a warning. Review page usage under **Wanted → Release feeds** before raising the limit. Editing a source changes its revision and requires reviewing pinned rules. Cask saves opaque release IDs with any newly scheduled checks. Incomplete reads keep the previous checkpoint. During outages, feed retries back off to an hour and ordinary title searches continue. Busy or unsupported feeds may miss announcements, so keep the title searches enabled.
 
 ### Quality profiles
 

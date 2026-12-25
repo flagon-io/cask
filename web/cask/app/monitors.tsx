@@ -1207,6 +1207,7 @@ export function Wanted({
                   Checked {new Date(feed.checked_at).toLocaleString()} · Next{" "}
                   {new Date(feed.next_check).toLocaleTimeString()}
                 </small>
+                {!!feed.pages && <small>Last successful check · {feed.pages} of {feed.page_limit} pages read</small>}
                 {feed.problem && <small role="status">{feed.problem}</small>}
               </div>
               <small>
