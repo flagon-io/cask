@@ -3,6 +3,7 @@ package adapter
 import (
 	"context"
 	"encoding/base32"
+	"encoding/base64"
 	"encoding/hex"
 	"net/url"
 	"strings"
@@ -43,6 +44,12 @@ func (s *delugeAdapter) SubmitMagnet(ctx context.Context, c Connection, hash str
 }
 
 func (s *delugeAdapter) SubmitMagnetTo(ctx context.Context, c Connection, hash, destination string) contract.MovieResult {
+	return s.addTorrent(ctx, c, hash, destination, nil)
+}
+func (s *delugeAdapter) SubmitTorrent(ctx context.Context, c Connection, t Torrent, destination string) contract.MovieResult {
+	return s.addTorrent(ctx, c, t.hash, destination, t.data)
+}
+func (s *delugeAdapter) addTorrent(ctx context.Context, c Connection, hash, destination string, payload []byte) contract.MovieResult {
 	blocked := contract.MovieResult{Status: "blocked", Message: "Could not verify Deluge transfers. Test the connection and try again."}
 	magnet := "magnet:?xt=urn:btih:" + hash
 	if !contract.ValidDownloadMapping(contract.DownloadMapping{RemoteDownloadRoot: destination}) || hash == "" || MagnetHash(magnet) != hash {
@@ -77,7 +84,11 @@ func (s *delugeAdapter) SubmitMagnetTo(ctx context.Context, c Connection, hash, 
 		}
 	}
 	var added string
-	if call("core.add_torrent_magnet", []any{magnet, options}, &added) != nil || !strings.EqualFold(added, hash) {
+	method, args := "core.add_torrent_magnet", []any{magnet, options}
+	if payload != nil {
+		method, args = "core.add_torrent_file", []any{hash + ".torrent", base64.StdEncoding.EncodeToString(payload), options}
+	}
+	if call(method, args, &added) != nil || !strings.EqualFold(added, hash) {
 		return contract.MovieResult{Status: "needs_review", Message: "Deluge did not confirm the transfer. Check the queue before taking further action."}
 	}
 	return contract.MovieResult{Status: "submitted", Message: "Sent to Deluge. Follow progress in Activity.", Hash: hash}

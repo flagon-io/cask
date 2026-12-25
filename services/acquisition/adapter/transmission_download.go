@@ -2,6 +2,7 @@ package adapter
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"path"
 	"strings"
@@ -27,6 +28,12 @@ func (s *transmissionAdapter) SubmitMagnet(ctx context.Context, c Connection, ha
 }
 
 func (s *transmissionAdapter) SubmitMagnetTo(ctx context.Context, c Connection, hash, destination string) contract.MovieResult {
+	return s.addTorrent(ctx, c, hash, destination, nil)
+}
+func (s *transmissionAdapter) SubmitTorrent(ctx context.Context, c Connection, t Torrent, destination string) contract.MovieResult {
+	return s.addTorrent(ctx, c, t.hash, destination, t.data)
+}
+func (s *transmissionAdapter) addTorrent(ctx context.Context, c Connection, hash, destination string, payload []byte) contract.MovieResult {
 	blocked := contract.MovieResult{Status: "blocked", Message: "Could not verify Transmission transfers. Check the connection and download permission."}
 	magnet := "magnet:?xt=urn:btih:" + hash
 	if !c.AllowSubmissions || hash == "" || MagnetHash(magnet) != hash || !contract.ValidDownloadMapping(contract.DownloadMapping{RemoteDownloadRoot: destination}) {
@@ -49,6 +56,9 @@ func (s *transmissionAdapter) SubmitMagnetTo(ctx context.Context, c Connection, 
 		method, folder, added, dupe, identity = "torrent-add", "download-dir", "torrent-added", "torrent-duplicate", "hashString"
 	}
 	params := map[string]any{"filename": magnet}
+	if payload != nil {
+		params = map[string]any{"metainfo": base64.StdEncoding.EncodeToString(payload)}
+	}
 	if destination != "" {
 		params[folder] = destination
 	}

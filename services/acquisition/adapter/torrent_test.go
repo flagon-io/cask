@@ -1,0 +1,86 @@
+package adapter
+
+import (
+	"crypto/sha1"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"testing"
+)
+
+func testInfoHash(info string) string { return fmt.Sprintf("%x", sha1.Sum([]byte(info))) }
+
+const torrentTail = "4:name4:Demo12:piece lengthi16384e6:pieces20:01234567890123456789e"
+const movieInfo = "d6:lengthi7e" + torrentTail
+const packInfo = "d5:filesld6:lengthi7e4:pathl5:a.mkveee" + torrentTail
+
+func TestVerifyTorrent(t *testing.T) {
+	for _, info := range []string{movieInfo, packInfo} {
+		f, err := verifyTorrent([]byte("d8:announce6:secret4:info"+info+"8:url-list6:secrete"), testInfoHash(info), 7)
+		if err != nil || string(f.data) != "d4:info"+info+"e" {
+			t.Fatal("unexpected upload", err)
+		}
+	}
+	for _, bad := range []string{
+		strings.Replace(movieInfo, "i7e", "i07e", 1),
+		strings.Replace(movieInfo, "4:Demo", "2:..", 1),
+		strings.Replace(movieInfo, "i7e", "i7e6:lengthi7e", 1),
+		strings.Replace(movieInfo, "i16384e", "i1e", 1),
+		strings.TrimSuffix(movieInfo, "e") + "7:privatei1ee",
+		strings.TrimSuffix(movieInfo, "e") + "6:source6:secrete",
+		strings.Replace(packInfo, "5:a.mkv", "2:..", 1),
+		strings.Replace(packInfo, "5:a.mkv", "4:/tmp", 1),
+		strings.Repeat("l", 40) + movieInfo + strings.Repeat("e", 40),
+	} {
+		if _, err := verifyTorrent([]byte("d4:info"+bad+"e"), testInfoHash(bad), 7); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	for _, raw := range []string{"d4:info" + movieInfo + "eextra", "d4:info" + movieInfo, "d4:info" + packInfo + "e", "d4:info" + movieInfo + "4:info" + movieInfo + "e"} {
+		if _, err := verifyTorrent([]byte(raw), testInfoHash(movieInfo), 7); err == nil {
+			t.Error("accepted changed torrent")
+		}
+	}
+	if _, err := verifyTorrent([]byte("d4:info"+movieInfo+"e"), testInfoHash(movieInfo), 8); err == nil {
+		t.Error("accepted changed size")
+	}
+}
+
+func TestQbitTorrentUpload(t *testing.T) {
+	hash := testInfoHash(movieInfo)
+	raw := "d4:info" + movieInfo + "e"
+	file, err := verifyTorrent([]byte(raw), hash, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var writes atomic.Int32
+	q, c := testQbit(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			if writes.Load() == 0 {
+				fmt.Fprint(w, "[]")
+			} else {
+				fmt.Fprintf(w, `[{"hash":"%s"}]`, hash)
+			}
+			return
+		}
+		writes.Add(1)
+		part, h, err := r.FormFile("torrents")
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer part.Close()
+		b, _ := io.ReadAll(part)
+		if h.Filename != hash+".torrent" || string(b) != raw || r.FormValue("savepath") != "/tv" || r.FormValue("urls") != "" {
+			t.Error("unexpected multipart upload")
+		}
+		fmt.Fprint(w, "Ok.")
+	})
+	for _, want := range []string{"submitted", "blocked"} {
+		if res := q.SubmitTorrent(t.Context(), c, file, "/tv"); res.Status != want || writes.Load() != 1 {
+			t.Fatal(res)
+		}
+	}
+}

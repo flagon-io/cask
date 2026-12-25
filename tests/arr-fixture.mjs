@@ -1,7 +1,11 @@
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 
 const movieHash="0123456789abcdef0123456789abcdef01234567";
-const combinedHash="d".repeat(40);
+const combinedName="fixture.S03E01-E02.mkv";
+const combinedInfo=`d6:lengthi1200000000e4:name${combinedName.length}:${combinedName}12:piece lengthi16777216e6:pieces1440:${"x".repeat(1440)}e`;
+const combinedHash=createHash("sha1").update(combinedInfo).digest("hex");
+const combinedTorrent=Buffer.from(`d4:info${combinedInfo}e`);
 const packHash="c".repeat(40);
 const episodeHash="b".repeat(40);
 let nzbQueued=false;
@@ -31,7 +35,7 @@ function feed(url) {
       return ('<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><torznab:response total="1" offset="0"/><item><title>Fixture Linux ISO</title><guid>https://fixture.invalid/private?key=fixture-indexer-key</guid><pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate><torznab:attr name="size" value="1000000"/><torznab:attr name="seeders" value="10"/></item></channel></rss>');
     }
     if(url.searchParams.get("q")==="Fixture Discovery Series S03E01"){
-      return `<rss><channel><item><title>Fixture.Discovery.Series.S03E01E02.1080p.WEB</title><link>magnet:?xt=urn:btih:${combinedHash}</link><size>1200000000</size><attr name="seeders" value="12"/><attr name="tmdbid" value="2000"/></item></channel></rss>`;
+      return `<rss><channel><item><title>Fixture.Discovery.Series.S03E01E02.1080p.WEB</title><enclosure url="/torznab/combined.torrent"/><attr name="infohash" value="${combinedHash}"/><size>1200000000</size><attr name="seeders" value="12"/><attr name="tmdbid" value="2000"/></item></channel></rss>`;
     }
     if(url.searchParams.get("q")==="Fixture Discovery Series S02"){
       return `<rss><channel><item><title>Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB</title><link>magnet:?xt=urn:btih:${packHash}</link><size>1700000000</size><attr name="seeders" value="12"/><attr name="tmdbid" value="2000"/></item></channel></rss>`;
@@ -81,6 +85,7 @@ createServer(async (req,res) => {
     }catch{res.writeHead(400);return res.end();}
   }
   const url = new URL(req.url, "http://fixture");
+  if(req.url==="/torznab/combined.torrent")return res.end(`d7:comment6:secret4:info${combinedInfo}e`);
   if(url.pathname==="/newznab/download"){
     if(url.searchParams.get("token")!=="fixture-fetch"){res.writeHead(403);return res.end();}
     return res.end("<nzb><file><segments><segment bytes='7' number='1'>fixture@example.test</segment></segments></file></nzb>");
@@ -97,7 +102,7 @@ createServer(async (req,res) => {
     if(req.headers.authorization!=="Bearer qbt_1234567890123456789012345678"){res.writeHead(403);return res.end();}
     if(req.method==="POST"&&url.pathname.endsWith("/add")){
       const form=await new Response(req,{headers:{"Content-Type":req.headers["content-type"]}}).formData();
-      const hash=String(form.get("urls")).split("magnet:?xt=urn:btih:")[1];
+      const hash=form.has("torrents")&&Buffer.from(await form.get("torrents").arrayBuffer()).equals(combinedTorrent)?combinedHash:String(form.get("urls")).split("magnet:?xt=urn:btih:")[1];
       const dest=form.get("savepath");
       if(dest!=="/torrents/complete/"+([combinedHash,packHash,episodeHash].includes(hash)?"tv":"movies")||[...form].length!==2||![movieHash,autoHash,episodeHash,packHash,combinedHash].includes(hash)||queuedHashes.has(hash)){res.writeHead(409);return res.end();}
       queuedHashes.set(hash,dest);
@@ -134,7 +139,7 @@ createServer(async (req,res) => {
       if(rpc.method==="core.get_torrent_status"&&[movieHash,autoHash,episodeHash].includes(rpc.params[0]))result={is_finished:true,state:"Seeding",progress:100,save_path:"/data/torrents/"+(rpc.params[0]===episodeHash?"tv":"movies"),files:[{path:rpc.params[0]===episodeHash?"fixture.S01E01.mkv":"fixture.mkv",size:7,index:0}],file_progress:[1]};
       if(rpc.method==="core.get_torrent_status"&&rpc.params[0]===combinedHash&&queuedHashes.has(combinedHash))
         result={is_finished:true,state:"Seeding",progress:100,save_path:"/data/torrents/tv",files:[{path:"fixture.S03E01-E02.mkv",index:0,size:7}],file_progress:[1]};
-      if(rpc.method==="core.add_torrent_magnet"&&rpc.params[0]==="magnet:?xt=urn:btih:"+combinedHash){
+      if(rpc.method==="core.add_torrent_file"&&rpc.params[0]===combinedHash+".torrent"&&rpc.params[1]===combinedTorrent.toString("base64")&&rpc.params[2]?.move_completed_path==="/data/torrents/tv"){
         if(queuedHashes.has(combinedHash))throw Error("duplicate combined episode");
         queuedHashes.set(combinedHash,"/data/torrents/tv");result=combinedHash;
       }

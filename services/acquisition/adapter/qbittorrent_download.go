@@ -62,6 +62,12 @@ func (s *qbitAdapter) SubmitMagnet(ctx context.Context, c Connection, hash strin
 }
 
 func (s *qbitAdapter) SubmitMagnetTo(ctx context.Context, c Connection, hash, destination string) contract.MovieResult {
+	return s.addTorrent(ctx, c, hash, destination, nil)
+}
+func (s *qbitAdapter) SubmitTorrent(ctx context.Context, c Connection, t Torrent, destination string) contract.MovieResult {
+	return s.addTorrent(ctx, c, t.hash, destination, t.data)
+}
+func (s *qbitAdapter) addTorrent(ctx context.Context, c Connection, hash, destination string, payload []byte) contract.MovieResult {
 	blocked := contract.MovieResult{Status: "blocked", Message: "Could not verify qBittorrent transfers. Check the client and submission permission."}
 	magnet := "magnet:?xt=urn:btih:" + hash
 	if !c.AllowSubmissions || !contract.ValidDownloadMapping(contract.DownloadMapping{RemoteDownloadRoot: destination}) || hash == "" || MagnetHash(magnet) != hash {
@@ -79,7 +85,18 @@ func (s *qbitAdapter) SubmitMagnetTo(ctx context.Context, c Connection, hash, de
 	if destination != "" && form.WriteField("savepath", destination) != nil {
 		return blocked
 	}
-	if form.WriteField("urls", magnet) != nil || form.Close() != nil {
+	if payload != nil {
+		part, err := form.CreateFormFile("torrents", hash+".torrent")
+		if err != nil {
+			return blocked
+		}
+		if _, err = part.Write(payload); err != nil {
+			return blocked
+		}
+	} else if form.WriteField("urls", magnet) != nil {
+		return blocked
+	}
+	if form.Close() != nil {
 		return blocked
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint(c, "api", "v2", "torrents", "add").String(), &body)

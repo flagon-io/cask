@@ -74,6 +74,9 @@ func matchesCodec(suffix, want string) bool {
 
 func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (candidate, string) {
 	hash := adapter.MagnetHash(r.Magnet)
+	if r.Protocol == "torrent" && r.TorrentURL != "" {
+		hash = r.InfoHash
+	}
 	if r.Protocol == "usenet" && r.NZBURL != "" {
 		hash = adapter.OpaqueID(c.binding(), r.NZBURL)
 	} else if r.Protocol != "torrent" || hash == "" {
@@ -160,8 +163,9 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 
 // Dispatch details live only for one search. Never serialize provider links.
 type releaseTarget struct {
-	hash, url, name string
-	source          savedConnection
+	hash, url, name, torrentURL string
+	size                        int64
+	source                      savedConnection
 }
 
 func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (contract.MovieOptions, map[string]releaseTarget, uint64) {
@@ -217,7 +221,7 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 				if scope != "" {
 					hit.ID = adapter.OpaqueID(scope, hit.ID)
 				}
-				targets[hit.ID] = releaseTarget{hash: hit.hash, url: item.NZBURL, name: hit.Title, source: c}
+				targets[hit.ID] = releaseTarget{torrentURL: item.TorrentURL, size: hit.SizeBytes, hash: hit.hash, url: item.NZBURL, name: hit.Title, source: c}
 				out.Items = append(out.Items, hit.MovieCandidate)
 			}
 		})
@@ -322,14 +326,33 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 		folder = c.SeriesFolder
 	}
 	var result contract.MovieResult
-	if folder == "" {
+	destination := ""
+	if folder != "" {
+		if !contract.ValidDownloadFolders(c.DownloadFolders, c.RemoteDownloadRoot) {
+			return blocked
+		}
+		destination = path.Join(c.RemoteDownloadRoot, folder)
+	}
+	if release.torrentURL != "" {
+		origin, _, _ := s.registry.Get(release.source.Kind)
+		reader, canRead := origin.(adapter.TorrentSource)
+		client, canUpload := driver.(adapter.TorrentClient)
+		if !canRead || !canUpload {
+			return blocked
+		}
+		file, err := reader.FetchTorrent(ctx, release.source.driverConnection(), release.torrentURL, hash, release.size)
+		if err != nil {
+			return contract.MovieResult{Status: "blocked", Message: "Could not verify a public v1 torrent against the selected hash and size."}
+		}
+		result = client.SubmitTorrent(ctx, c.driverConnection(), file, destination)
+	} else if folder == "" {
 		result = target.SubmitMagnet(ctx, c.driverConnection(), hash)
 	} else {
 		routed, ok := target.(adapter.FolderClient)
-		if !ok || !contract.ValidDownloadFolders(c.DownloadFolders, c.RemoteDownloadRoot) {
+		if !ok {
 			return blocked
 		}
-		result = routed.SubmitMagnetTo(ctx, c.driverConnection(), hash, path.Join(c.RemoteDownloadRoot, folder))
+		result = routed.SubmitMagnetTo(ctx, c.driverConnection(), hash, destination)
 	}
 	if result.Status == "submitted" {
 		result.ClientBinding = c.binding()

@@ -24,7 +24,7 @@ type NZBClient interface {
 	SubmitNZB(context.Context, Connection, string, []byte) contract.MovieResult
 }
 
-func nzbURL(c Connection, raw string) string {
+func downloadURL(c Connection, raw string) string {
 	base := endpoint(c)
 	if raw == "" || len(raw) > 8192 || base == nil || strings.ContainsAny(raw, "\\\r\n") {
 		return ""
@@ -37,7 +37,7 @@ func nzbURL(c Connection, raw string) string {
 }
 
 func (s *indexerAdapter) FetchNZB(ctx context.Context, c Connection, raw string) ([]byte, error) {
-	target := nzbURL(c, raw)
+	target := downloadURL(c, raw)
 	if s.protocol != "usenet" || target == "" {
 		return nil, errUpstream
 	}
