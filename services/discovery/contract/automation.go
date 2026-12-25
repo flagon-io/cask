@@ -3,8 +3,9 @@ package contract
 import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 
 type MovieAutomation struct {
-	Revision int                    `json:"revision" minimum:"0"`
-	Rule     *acquisition.MovieRule `json:"rule,omitempty"`
+	Processing *ImportConfig          `json:"processing,omitempty" doc:"Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality."`
+	Revision   int                    `json:"revision" minimum:"0"`
+	Rule       *acquisition.MovieRule `json:"rule,omitempty"`
 }
 type MovieAutomationSettings struct {
 	MovieAutomation
@@ -14,8 +15,9 @@ type MovieAutomationSettings struct {
 	EndpointsAvailable bool                       `json:"endpoints_available"`
 }
 type MovieAutomationConfig struct {
-	Enabled bool                   `json:"is_enabled"`
-	Rule    *acquisition.MovieRule `json:"rule,omitempty"`
+	Processing *ImportConfig          `json:"processing,omitempty" doc:"Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality."`
+	Enabled    bool                   `json:"is_enabled"`
+	Rule       *acquisition.MovieRule `json:"rule,omitempty"`
 }
 type MovieAutomationWrite struct {
 	MovieAutomationConfig

@@ -145,7 +145,9 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 	j.Hash = out.Hash
 	j.ClientBinding = out.ClientBinding
 	if out.Status == "submitted" && j.Rule != nil && j.Rule.CopyToLibrary && out.Hash != "" {
-		j.ImportMode = "copy"
+		if !j.conversion() {
+			j.ImportMode = "copy"
+		}
 		j.AutoCopy = true
 		j.NextAttempt = time.Time{}
 		updateJob(&j, "waiting", "Waiting for the client to finish downloading")

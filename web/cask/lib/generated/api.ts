@@ -2421,6 +2421,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/MovieAutomation.json
              */
             readonly $schema?: string;
+            /** @description Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality. */
+            processing?: components["schemas"]["ImportConfig"];
             /** Format: int64 */
             revision: number;
             rule?: components["schemas"]["MovieRule"];
@@ -2433,6 +2435,8 @@ export interface components {
              */
             readonly $schema?: string;
             is_enabled: boolean;
+            /** @description Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality. */
+            processing?: components["schemas"]["ImportConfig"];
             rule?: components["schemas"]["MovieRule"];
         };
         MovieAutomationSettings: {
@@ -2446,6 +2450,8 @@ export interface components {
             endpoints: components["schemas"]["MovieEndpoints"];
             endpoints_available: boolean;
             hardlink_imports?: boolean;
+            /** @description Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality. */
+            processing?: components["schemas"]["ImportConfig"];
             /** Format: int64 */
             revision: number;
             rule?: components["schemas"]["MovieRule"];

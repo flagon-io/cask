@@ -379,6 +379,10 @@ func (s *Service) claimFulfillment(now time.Time) (contract.Request, fulfillment
 			case getRoute(s.state, r.Media.Kind).Enabled:
 				updateJob(&j, "blocked", "Delegation is now enabled.")
 			default:
+				// Pin the reviewed processing settings before checking disk space.
+				if p := s.state.Automation.Processing; p != nil && j.Rule != nil && !j.Independent {
+					j.ImportMode, j.MaxOutputGiB = p.Mode, p.MaxOutputGiB
+				}
 				j.Display.Attempts++
 				updateJob(&j, "dispatching", "Checking libraries and the selected release")
 			}
@@ -505,7 +509,7 @@ func (s *Service) RunFulfillment(ctx context.Context) {
 	}
 }
 func validFulfillmentState(st state) bool {
-	if st.Automation.Revision < 0 || st.Automation.Rule != nil && (st.Automation.Revision == 0 || !validRule(st.Automation.Rule) || getRoute(st, "movie").Enabled) {
+	if !validProcessing(st.Automation.Rule, st.Automation.Processing) || st.Automation.Revision < 0 || st.Automation.Rule != nil && (st.Automation.Revision == 0 || !validRule(st.Automation.Rule) || getRoute(st, "movie").Enabled) {
 		return false
 	}
 	if !validFollows(st) || len(st.Routes) > 2 || len(st.Monitors) > maxRequests || len(st.Jobs) > 2*maxRequests {
