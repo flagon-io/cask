@@ -9,7 +9,7 @@ import (
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 )
 
-// SABnzbd reports either a final filename or its job directory. Resolve only
+// A Usenet client reports either a final filename or its job directory. Resolve only
 // this job under the operator's mount. Never select the largest file in a pack.
 func (s *Service) usenetVideo(file acquisition.TransferFile, season, episode int) (string, string, int64, bool) {
 	downloads, remote := s.roots.downloads, s.roots.remote

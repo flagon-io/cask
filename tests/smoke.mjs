@@ -399,6 +399,10 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
   assert.ok(adapters.items.some(a=>a.id==="deluge"&&a.authentication.includes("password")&&a.capabilities.includes("observe_transfers")));
   assert.ok(adapters.items.some(a=>a.id==="torznab"&&a.capabilities.includes("search")));
   assert.ok(adapters.items.some(a=>a.id==="qbittorrent"&&a.capabilities.includes("submit_magnet")&&a.capabilities.includes("submission_opt_in")));
+  const nzbget=adapters.items.find(a=>a.id==="nzbget");
+  for(const capability of ["observe_transfers","submission_opt_in","submit_nzb","download_mapping"]){
+    assert.ok(nzbget.capabilities.includes(capability));
+  }
   const transmission=adapters.items.find(a=>a.id==="transmission");
   for(const capability of ["observe_transfers","submission_opt_in","submit_magnet","download_mapping","download_folders"]){
     assert.ok(transmission.capabilities.includes(capability));

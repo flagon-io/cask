@@ -1,6 +1,6 @@
 # Cask
 
-Cask is a self-hosted media manager. Browse movies and series, review household requests, index local files, and automate movie and episode downloads through your own sources and an external client (Deluge, qBittorrent or SABnzbd). Run it without Radarr, Sonarr, Seerr or a playback server.
+Cask is a self-hosted media manager. Browse movies and series, review household requests, index local files, and automate movie and episode downloads through your own sources and an external client (Deluge, qBittorrent, Transmission, SABnzbd or NZBGet). Run it without Radarr, Sonarr, Seerr or a playback server.
 
 **Edge preview.** See the [replacement audit](docs/replacement.md) before switching off another manager. Keep access on your trusted local network.
 
@@ -92,7 +92,7 @@ See [storage and recovery](docs/storage.md) for the SQLite databases, backup ste
 
 ### Monitor a movie or selected episodes
 
-1. In **Settings → Sources & clients**, configure a Torznab source that returns magnets and Deluge Web, qBittorrent or Transmission. For Usenet, pair Newznab and SABnzbd. For SABnzbd, qBittorrent or Transmission, check **Allow new downloads**. Use sources you are authorized to access. Leave manager delegation off for the title type.
+1. In **Settings → Sources & clients**, configure a Torznab source that returns magnets and Deluge Web, qBittorrent or Transmission. For Usenet, pair Newznab with SABnzbd or NZBGet. For SABnzbd, NZBGet, qBittorrent or Transmission, check **Allow new downloads**. Use sources you are authorized to access. Leave manager delegation off for the title type.
 2. Open a title in **Discover** as an administrator. Choose **Monitor movie** or **Monitor series**. Keep **Entire series** to follow every regular season, or use **Select episodes** to choose up to 250 announced episodes in one season. Select all to optionally follow newly announced episodes for that season. You can also select episodes on an approved series request. Each monitor runs independently of the request and stays active if the request is later cancelled.
 3. Choose a source, client, resolution, seed and size limits. Verify the optional copy setting before selecting **Start monitoring**. This allows Cask to submit matching releases automatically. Enabling the separate movie approval rule is unnecessary. Re-adding an existing monitor leaves its rule unchanged.
 4. Open **Wanted** to review the release calendar, pause or resume searches, retry blocked jobs and inspect transfers. Stop a pending search before removing its monitor. Removing a monitor keeps existing files and client jobs.
@@ -356,7 +356,7 @@ Read [architecture](docs/architecture.md), [engineering playbook alignment](docs
 
 ## Acquisition sources and transfer observation
 
-Administrators can use **Settings → Sources & clients** to configure Torznab and Newznab indexers, qBittorrent, Transmission, SABnzbd and Deluge. Cask does not embed or install transfer clients; connect the separately managed clients you already use. Use only sources and media you are authorized to access.
+Administrators can use **Settings → Sources & clients** to configure Torznab and Newznab indexers, qBittorrent, Transmission, SABnzbd, NZBGet and Deluge. Cask does not embed or install transfer clients; connect the separately managed clients you already use. Use only sources and media you are authorized to access.
 
 | Adapter | Endpoint example | Authentication |
 | --- | --- | --- |
@@ -364,6 +364,7 @@ Administrators can use **Settings → Sources & clients** to configure Torznab a
 | qBittorrent | `http://qbittorrent:8080` (WebUI base) | qBittorrent API key or WebUI username/password |
 | Transmission | `http://transmission:9091/transmission/rpc` | Optional HTTP Basic credentials |
 | SABnzbd | `http://sabnzbd:8080` (WebUI base) | Full API key |
+| NZBGet | `http://nzbget:6789` (Web UI base or full `/jsonrpc` endpoint) | Control username and password, or none if authentication is disabled |
 | Deluge | `http://deluge:8112` (WebUI base) | Existing WebUI password; connect the WebUI to its daemon first |
 
 The adapter list, supported protocols, authentication forms and search/observation capabilities are discovered via the authenticated API. Save a connection, then test it. Indexer capabilities are not proof that search credentials work; perform a release search to verify. In **Activity**, release search optionally filters one source or category ID and displays up to 25 results per source per page. **Activity → Transfers** shows up to 100 records per client, with a ten-second cache. Unavailable sources are reported separately. Credentials are write-only and persisted in `/config/acquisition/state.json` (mode 0600); configure trusted endpoints only. Deleting a connection never deletes upstream jobs.
@@ -376,11 +377,11 @@ In **Settings → Sources & clients**, edit Deluge, qBittorrent or Transmission 
 
 ### Enable Usenet downloads
 
-1. Add a Newznab feed and an external SABnzbd server in **Settings → Sources & clients**. Test both. On the SABnzbd connection, explicitly enable **Allow new downloads**. Without that grant Cask can only observe the queue.
-2. Point SABnzbd's completed directory at the mounted downloads directory. With shared storage, use `/data/usenet/complete` and keep incomplete files in `/data/usenet/incomplete`. If SABnzbd sees another path, set **Client folder** to that path. The optional Cask subfolder is relative to the completed directory. With separate mounts use the normal download root and mapping.
-3. Choose SABnzbd for an approved movie or pair it with Newznab in an automation rule or episode monitor. Resolution, scores, identity, codec and size still apply. Seed counts apply only to torrents. SABnzbd controls categories and unpacking.
+1. Add a Newznab feed and an external SABnzbd or NZBGet server in **Settings → Sources & clients**. Test both. On the client connection, explicitly enable **Allow new downloads**. Without that grant Cask can only observe the queue.
+2. Point the client's completed directory at the mounted downloads directory. With shared storage, use `/data/usenet/complete` and keep incomplete files in `/data/usenet/incomplete`. If the client sees another path, set **Client folder** to that path. The optional Cask subfolder is relative to the completed directory. With separate mounts use the normal download root and mapping.
+3. Choose the client for an approved movie or pair it with Newznab in an automation rule or episode monitor. Resolution, scores, identity, codec and size still apply. Seed counts apply only to torrents. Your client controls categories and unpacking.
 
-Cask fetches a plain NZB from a same-origin link or enclosure after rechecking the release. The URL must work directly without redirects, extra cookies or credentials. The response is bounded to 8 MiB. Cask uploads the file after a release name check against queue and history, then tracks the returned job ID. Keep history available until import. Unexpected responses require manual review. A completed job must resolve to one video or a job directory with one video at its top level. No jobs or downloads are deleted.
+Cask fetches a plain NZB from a same-origin link or enclosure after rechecking the release. The URL must work directly without redirects, extra cookies or credentials. The response is bounded to 8 MiB. Cask uploads the file after a release name check against queue and history, then tracks the returned job ID. Keep history available until import. For NZBGet, Cask matches the returned ID and original NZB filename. Keep each job in a separate completed folder. Unexpected responses require manual review. A completed job must resolve to one video or a job directory with one video at its top level. No jobs or downloads are deleted.
 
 ### Enable Transmission downloads
 

@@ -196,6 +196,7 @@ type indexerAdapter struct {
 }
 type transmissionAdapter struct{ baseAdapter }
 type sabAdapter struct{ baseAdapter }
+type nzbgetAdapter struct{ baseAdapter }
 
 func Builtins() []Adapter {
 	driver := httpDriver{client: newClient()}
@@ -208,6 +209,7 @@ func Builtins() []Adapter {
 		&qbitAdapter{baseAdapter: base("qbittorrent", "qBittorrent", "torrent", "http://qbittorrent:8080", "Web UI base URL.", "api_key", "username_password"), sessions: map[sessionKey]session{}},
 		&transmissionAdapter{base("transmission", "Transmission", "torrent", "http://transmission:9091/transmission/rpc", "Full RPC endpoint.", "none", "username_password")},
 		&sabAdapter{base("sabnzbd", "SABnzbd", "usenet", "http://sabnzbd:8080", "Web UI base URL or full API endpoint.", "api_key")},
+		&nzbgetAdapter{base("nzbget", "NZBGet", "usenet", "http://nzbget:6789", "Web UI base URL or full JSON-RPC endpoint.", "username_password", "none")},
 		&delugeAdapter{base("deluge", "Deluge", "torrent", "http://deluge:8112", "Web UI base URL. Connect the Web UI to your existing daemon first.", "password")},
 	}
 }
