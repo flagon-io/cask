@@ -129,7 +129,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
     </header>
     {delegated ? <p className="rule-setup">Radarr handles approved movies. Disable movie delegation below to use Cask’s download rule.</p>
       : !settings.endpoints_available ? <div className="rule-setup">Could not load sources and clients. <Button variant="secondary" onClick={reload}>Try again</Button></div>
-      : missing ? <div className="rule-setup"><p>Pair Torznab with Deluge or qBittorrent, or Newznab with SABnzbd. Allow new downloads in the client settings.</p><Button variant="secondary" onClick={configure}>Set up sources &amp; clients <ArrowRight size={15}/></Button></div>
+      : missing ? <div className="rule-setup"><p>Pair Torznab with Deluge, qBittorrent or Transmission, or Newznab with SABnzbd. Allow new downloads in the client settings.</p><Button variant="secondary" onClick={configure}>Set up sources &amp; clients <ArrowRight size={15}/></Button></div>
       : <div className="rule-columns">
         <fieldset className="rule-fields" disabled={busy}>
           <div className="form-grid">

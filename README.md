@@ -92,7 +92,7 @@ See [storage and recovery](docs/storage.md) for the SQLite databases, backup ste
 
 ### Monitor a movie or selected episodes
 
-1. In **Settings → Sources & clients**, configure a Torznab source that returns magnets and either Deluge Web or qBittorrent. For Usenet, pair Newznab and SABnzbd. For SABnzbd or qBittorrent, check **Allow new downloads**. Use sources you are authorized to access. Leave manager delegation off for the title type.
+1. In **Settings → Sources & clients**, configure a Torznab source that returns magnets and Deluge Web, qBittorrent or Transmission. For Usenet, pair Newznab and SABnzbd. For SABnzbd, qBittorrent or Transmission, check **Allow new downloads**. Use sources you are authorized to access. Leave manager delegation off for the title type.
 2. Open a title in **Discover** as an administrator. Choose **Monitor movie** or **Monitor series**. Keep **Entire series** to follow every regular season, or use **Select episodes** to choose up to 250 announced episodes in one season. Select all to optionally follow newly announced episodes for that season. You can also select episodes on an approved series request. Each monitor runs independently of the request and stays active if the request is later cancelled.
 3. Choose a source, client, resolution, seed and size limits. Verify the optional copy setting before selecting **Start monitoring**. This allows Cask to submit matching releases automatically. Enabling the separate movie approval rule is unnecessary. Re-adding an existing monitor leaves its rule unchanged.
 4. Open **Wanted** to review the release calendar, pause or resume searches, retry blocked jobs and inspect transfers. Stop a pending search before removing its monitor. Removing a monitor keeps existing files and client jobs.
@@ -372,7 +372,7 @@ Search exposes metadata and opaque observation IDs, not download URLs. Transfer 
 
 ### Sort new downloads by media type
 
-In **Settings → Sources & clients**, edit Deluge or qBittorrent and open **Download folders**. Choose **Use Unraid folders** for `/data/torrents/movies` and `/data/torrents/tv`, or supply your own client folder and relative subfolders. Leave a subfolder empty to use the client default. Existing transfers keep their locations. See [client path examples](docs/unraid.md#route-new-movie-and-tv-downloads) before changing existing rules.
+In **Settings → Sources & clients**, edit Deluge, qBittorrent or Transmission and open **Download folders**. Choose **Use Unraid folders** for `/data/torrents/movies` and `/data/torrents/tv`, or supply your own client folder and relative subfolders. Leave a subfolder empty to use the client default. Existing transfers keep their locations. See [client path examples](docs/unraid.md#route-new-movie-and-tv-downloads) before changing existing rules.
 
 ### Enable Usenet downloads
 
@@ -381,6 +381,14 @@ In **Settings → Sources & clients**, edit Deluge or qBittorrent and open **Dow
 3. Choose SABnzbd for an approved movie or pair it with Newznab in an automation rule or episode monitor. Resolution, scores, identity, codec and size still apply. Seed counts apply only to torrents. SABnzbd controls categories and unpacking.
 
 Cask fetches a plain NZB from a same-origin link or enclosure after rechecking the release. The URL must work directly without redirects, extra cookies or credentials. The response is bounded to 8 MiB. Cask uploads the file after a release name check against queue and history, then tracks the returned job ID. Keep history available until import. Unexpected responses require manual review. A completed job must resolve to one video or a job directory with one video at its top level. No jobs or downloads are deleted.
+
+### Enable Transmission downloads
+
+1. In **Settings → Sources & clients**, enter the full Transmission RPC URL. Set **Username and password** if required by the daemon. Save and test the connection. Existing connections remain read-only.
+2. In **Download folders**, map the completed directory to the Cask downloads mount. Choose optional movie and TV subfolders. Select **Allow new downloads** and save.
+3. Pair the client with Torznab for manual requests or automatic monitoring. Cask sends a hash-only magnet and honors the daemon’s start and pause settings. Check **Activity** if a new transfer is paused.
+
+Cask checks for duplicate hashes and verifies the exact hash after adding. An uncertain response requires manual review. Existing transfers stay untouched. Imports require complete metadata and a fully downloaded, wanted video. For a season pack the requested episode must match exactly one video.
 
 ### Enable qBittorrent downloads
 
@@ -404,7 +412,7 @@ The browser route accepts XML feeds only. A login page, invalid response, timeou
 
 ### Download an approved movie
 
-1. Enable a Torznab source that returns magnets and a download client (Deluge Web connected to its daemon or qBittorrent with **Allow new downloads**). Leave movie delegation off.
+1. Enable a Torznab source that returns magnets and a download client (Deluge Web connected to its daemon, qBittorrent or Transmission with **Allow new downloads**). Leave movie delegation off.
 2. Open **Requests → Find releases** for an approved movie. Choose 720p, 1080p or 2160p. Cask ranks seeded magnets by seeder count, then smaller size, within the first 50 results per source.
 3. Check the title and destination, select a release and choose **Queue download**. Follow the transfer in **Activity**. Cancelling a request leaves any submitted transfer alone.
 
@@ -412,7 +420,7 @@ Cask checks fresh library and manager identities, searches again for the exact s
 
 ### Automatically download approved movies
 
-Automatic downloads are off by default. Start with a trusted Torznab source and a Deluge or write-enabled qBittorrent connection in **Settings → Sources & clients**. Use only authorized sources and downloads. Leave Radarr movie delegation disabled. A Sonarr series route can stay enabled.
+Automatic downloads are off by default. Start with a trusted Torznab source and Deluge, or a write-enabled qBittorrent or Transmission connection in **Settings → Sources & clients**. Use only authorized sources and downloads. Leave Radarr movie delegation disabled. A Sonarr series route can stay enabled.
 
 1. In **Settings → Automation**, choose one source, a client, resolution, minimum seeder count and size range. The initial settings are 1080p, five seeders, 500 MiB to 20 GiB and a required TMDB ID.
 2. Use **Preview a match** to try a movie. The preview searches the selected indexer without adding anything. Cask checks title, year and resolution. With the exact ID option enabled, the indexer must also include a matching `tmdbid` attribute. If you turn that option off, missing IDs are allowed. Conflicting IDs are always rejected.
