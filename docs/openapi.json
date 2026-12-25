@@ -3491,6 +3491,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "search_title": {
+            "description": "Optional series name used by the indexer. Matches must include the same TMDB ID.",
+            "maxLength": 150,
+            "type": "string"
+          },
           "seasonCount": {
             "format": "int64",
             "type": "integer"
@@ -3938,6 +3943,11 @@
           "rule": {
             "$ref": "#/components/schemas/MovieRule"
           },
+          "search_title": {
+            "description": "Optional series name used by the indexer. Matches must include the same TMDB ID.",
+            "maxLength": 150,
+            "type": "string"
+          },
           "season": {
             "format": "int64",
             "maximum": 999,
@@ -4013,6 +4023,11 @@
           },
           "rule": {
             "$ref": "#/components/schemas/MovieRule"
+          },
+          "search_title": {
+            "description": "Override the series name for this search. Empty restores the original title. Omit to preserve.",
+            "maxLength": 150,
+            "type": "string"
           }
         },
         "required": [
@@ -6832,6 +6847,11 @@
           "revision": {
             "format": "int64",
             "type": "integer"
+          },
+          "search_title": {
+            "description": "Optional series name used by the indexer. Matches must include the same TMDB ID.",
+            "maxLength": 150,
+            "type": "string"
           },
           "season": {
             "format": "int64",

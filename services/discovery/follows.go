@@ -67,7 +67,7 @@ func validFollows(st state) bool {
 	for _, f := range st.Following {
 		m := f.Series
 		k := [2]int{m.TMDBID, m.SeasonNumber}
-		if !validAirTime(m.Kind, m.AirTime) || m.AirTime != nil && f.PreferPacks || !ident.ValidV7(f.ID) || ids[f.ID] || seasons[k] || f.Revision < 1 || f.Next.IsZero() || !f.monitorPolicy.valid() || m.Kind != "series" || m.TMDBID < 1 || m.TMDBID > 2147483647 || !f.validScope() || m.EpisodeNumber != 0 || !(f.All && m.Year == "") && !movieYear.MatchString(m.Year) || m.Title == "" {
+		if !validSearchTitle(m.Kind, m.SearchTitle) || !validAirTime(m.Kind, m.AirTime) || m.AirTime != nil && f.PreferPacks || !ident.ValidV7(f.ID) || ids[f.ID] || seasons[k] || f.Revision < 1 || f.Next.IsZero() || !f.monitorPolicy.valid() || m.Kind != "series" || m.TMDBID < 1 || m.TMDBID > 2147483647 || !f.validScope() || m.EpisodeNumber != 0 || !(f.All && m.Year == "") && !movieYear.MatchString(m.Year) || m.Title == "" {
 			return false
 		}
 		ids[f.ID], seasons[k] = true, true
@@ -92,7 +92,7 @@ func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 			return failure(409, "Stop the existing subscription in Wanted before changing its scope. Active monitors will stay in place.")
 		}
 		if sameTitle(f.Series, m) && f.Series.SeasonNumber == m.SeasonNumber {
-			if !reflect.DeepEqual(f.Series.AirTime, m.AirTime) || !reflect.DeepEqual(f.monitorPolicy, policyFor(in)) {
+			if f.Series.SearchTitle != m.SearchTitle || !reflect.DeepEqual(f.Series.AirTime, m.AirTime) || !reflect.DeepEqual(f.monitorPolicy, policyFor(in)) {
 				return failure(409, "Already following with different settings. Stop following in Wanted before changing the rule.")
 			}
 			return nil

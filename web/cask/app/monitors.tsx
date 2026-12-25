@@ -87,6 +87,9 @@ export function MonitorDialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const series = media.kind === "series";
+  const [alias, setAlias] = useState(existing?.media.search_title ?? "");
+  const searchTitle = alias.trim();
+  const validName = !searchTitle || (/[\p{L}\p{Nd}]/u.test(searchTitle) && !/[\u0000-\u001f\u007f-\u009f]/.test(searchTitle));
   const [timed, setTimed] = useState(!!existing?.media.air_time);
   const [clock, setClock] = useState(existing?.media.air_time?.local_time ?? "20:00");
   const [zone, setZone] = useState(() => existing?.media.air_time?.time_zone ?? broadcastZone());
@@ -260,6 +263,7 @@ export function MonitorDialog({
     return {
       tmdb_id: media.tmdbId,
       air_time: airTime,
+      search_title: searchTitle || undefined,
       kind: media.kind,
       movie_window: existing ? media.movie_window : windowType && media.date_region
         ? {type:windowType,region:media.date_region} : undefined,
@@ -296,7 +300,7 @@ export function MonitorDialog({
                 "If-Match": '"rev-' + existing.fulfillment.revision + '"',
               },
             },
-            body: { rule: body.rule },
+            body: { rule: body.rule, search_title: series ? searchTitle : undefined },
           })
         : await c.POST("/api/v1/monitors", {
             body,
@@ -559,6 +563,19 @@ export function MonitorDialog({
                   {timed && <AirTimeFields clock={clock} zone={zone} onTime={setClock} onZone={setZone}/>}
                 </div>
               )}
+              {series && (
+                <Label className="series-search-title">
+                  Indexer title (optional)
+                  <Input aria-label="Indexer title" placeholder={media.title} value={alias}
+                    maxLength={150} onChange={e => setAlias(e.target.value)}
+                    aria-invalid={!validName}/>
+                  <small className={validName ? "muted" : "error"}>
+                    {!validName ? "Use a series name with at least one letter or number."
+                      : searchTitle ? "Only releases with the same TMDB ID qualify. Library naming stays unchanged."
+                      : "Use a regional or translated series name for searches."}
+                  </small>
+                </Label>
+              )}
               {existing?.media.air_time && <small>Broadcast time · {clock} {zone}</small>}
               <div className="rule-fields">
                 <Label>
@@ -722,6 +739,7 @@ export function MonitorDialog({
                     media.tmdbId,
                     windowType,
                     airTime,
+                    searchTitle,
                     season,
                     sample?.number,
                     usePack,
@@ -732,7 +750,7 @@ export function MonitorDialog({
                     limits,
                     connectionRevision,
                   ])}
-                  valid={validLimits(limits) && validTarget && !needsImport}
+                  valid={validName && validLimits(limits) && validTarget && !needsImport}
                   label={
                     useCombined
                       ? "Preview combined file"
@@ -796,7 +814,7 @@ export function MonitorDialog({
                 <Button
                   type="submit"
                   disabled={
-                    busy || !currentSource || !currentClient || needsImport ||
+                    busy || !currentSource || !currentClient || !validName || needsImport ||
                     !validLimits(limits) ||
                     !validTarget ||
                     (series &&
@@ -1241,6 +1259,7 @@ export function Wanted({
                   {f.follow_series ? "Entire series" : "Season " + f.season} ·{" "}
                   {f.quality}
                 </strong>
+                {f.search_title && <small className="indexer-alias">Indexer title · {f.search_title}</small>}
                 {f.air_time && <small>Broadcast time · {f.air_time.local_time} {f.air_time.time_zone}</small>}
                 {(f.prefer_packs || f.upgrade || f.auto_replace) && (
                   <small>
@@ -1376,6 +1395,7 @@ export function Wanted({
               {bulk.active ? bulk.checkbox(m) : <Poster media={m.media} />}
               <div className="monitor-info">
                 <h3>{m.media.title}</h3>
+                {m.media.search_title && <small className="indexer-alias">Indexer title · {m.media.search_title}</small>}
                 {!!m.tags?.length && (
                   <div className="monitor-tags">
                     {m.tags.map(name => (

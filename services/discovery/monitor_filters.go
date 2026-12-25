@@ -119,7 +119,7 @@ func (q monitorSearch) matches(m monitorRecord, quality string) bool {
 	if len(q.words) == 0 {
 		return true
 	}
-	text := strings.Join(monitorTerms(m.Media.Title+" "+m.EpisodeName+" "+m.Media.Year+" "+quality), " ")
+	text := strings.Join(monitorTerms(m.Media.Title+" "+m.Media.SearchTitle+" "+m.EpisodeName+" "+m.Media.Year+" "+quality), " ")
 	for _, term := range q.words {
 		if !strings.Contains(text, term) {
 			return false

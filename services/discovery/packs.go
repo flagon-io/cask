@@ -20,7 +20,7 @@ func (s *Service) reusePack(r contract.Request, j fulfillmentJob, now time.Time)
 	var uncertain bool
 	for _, m := range s.state.Monitors {
 		peer := s.state.Jobs[m.ID]
-		if m.ID == r.ID || peer.PackGroup != j.PackGroup || !sameTitle(r.Media, m.Media) || r.Media.SeasonNumber != m.Media.SeasonNumber || !sameRule(j.Rule, peer.Rule) {
+		if m.ID == r.ID || peer.PackGroup != j.PackGroup || !sameTitle(r.Media, m.Media) || m.Media.SearchTitle != r.Media.SearchTitle || r.Media.SeasonNumber != m.Media.SeasonNumber || !sameRule(j.Rule, peer.Rule) {
 			continue
 		}
 		switch peer.Display.Status {

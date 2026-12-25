@@ -104,7 +104,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	now := time.Now().UTC()
 	today := now.Format(time.DateOnly)
 	for _, f := range s.state.Following {
-		out.Following = append(out.Following, contract.SeasonFollow{AirTime: f.Series.AirTime, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
+		out.Following = append(out.Following, contract.SeasonFollow{SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
 	var indices []int
 	tags := map[string]bool{}
@@ -208,16 +208,28 @@ func (s *Service) editMonitor(ctx context.Context, id string, in contract.Monito
 	if j.Display.Revision != in.Revision {
 		return none, failure(412, "Monitor changed. Reopen it to review the latest settings.")
 	}
-	changed, err := updateSearchRule(&j, s.state.Monitors[i].Media, in.Rule, time.Now().UTC())
+	m := s.state.Monitors[i].Media
+	rename := in.SearchTitle != nil && *in.SearchTitle != m.SearchTitle
+	if rename {
+		if !validSearchTitle(m.Kind, *in.SearchTitle) {
+			return none, failure(400, "Enter a valid series search title")
+		}
+		m.SearchTitle = *in.SearchTitle
+	}
+	changed, err := updateSearchRule(&j, m, in.Rule, time.Now().UTC(), rename)
 	if err != nil || !changed {
 		return none, err
 	}
 	next := s.state
+	if rename {
+		next.Monitors = slices.Clone(next.Monitors)
+		next.Monitors[i].Media = m
+	}
 	putJob(&next, id, j)
 	return contract.MonitorResult{Count: 1}, s.commit(next)
 }
 
-func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.MovieRule, now time.Time) (bool, error) {
+func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.MovieRule, now time.Time, titleChanged bool) (bool, error) {
 	if !slices.Contains([]string{"monitoring", "cancelled", "blocked"}, j.Display.Status) {
 		return false, failure(409, "Pause queued searches before editing. Transfers cannot be changed.")
 	}
@@ -227,7 +239,7 @@ func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.
 	if j.PackGroup != "" {
 		return false, failure(409, "Remove and recreate the pack monitors to change their rule")
 	}
-	if sameRule(j.Rule, &rule) {
+	if !titleChanged && sameRule(j.Rule, &rule) {
 		return false, nil
 	}
 	if !rule.CopyToLibrary {
@@ -252,6 +264,9 @@ func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.
 }
 
 func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
+	if !validSearchTitle(in.Kind, in.SearchTitle) {
+		return nil, failure(400, "Enter a valid series search title")
+	}
 	if !validAirTime(in.Kind, in.AirTime) || in.AirTime != nil && (in.Combined || in.SeasonPack || in.PreferPacks) {
 		return nil, failure(400, "Select a valid time and time zone for individual episodes without season packs")
 	}
@@ -298,6 +313,7 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if !movieYear.MatchString(media.Year) && !in.FollowSeries {
 		return nil, failure(409, "A premiere year is required for matching releases")
 	}
+	media.SearchTitle = in.SearchTitle
 	media.AirTime = in.AirTime
 	media.Overview = ""
 	media.Genres = nil
@@ -754,7 +770,7 @@ func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (
 				if err != nil {
 					return none, err
 				}
-				changed, err := updateSearchRule(&j, m.Media, rule, now)
+				changed, err := updateSearchRule(&j, m.Media, rule, now, false)
 				if err != nil {
 					return none, err
 				}
@@ -829,7 +845,7 @@ func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j f
 }
 
 func validMonitor(m monitorRecord) bool {
-	if !validAirTime(m.Media.Kind, m.Media.AirTime) || m.Media.AirTime != nil && m.Media.EpisodeEnd > 0 || !m.validTags() || !validWindow(m.Media.Kind, m.Media.MovieWindow) {
+	if !validSearchTitle(m.Media.Kind, m.Media.SearchTitle) || !validAirTime(m.Media.Kind, m.Media.AirTime) || m.Media.AirTime != nil && m.Media.EpisodeEnd > 0 || !m.validTags() || !validWindow(m.Media.Kind, m.Media.MovieWindow) {
 		return false
 	}
 	v := m.Media

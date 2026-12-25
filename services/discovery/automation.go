@@ -146,8 +146,7 @@ func retryDeadline(raw string) (time.Time, bool) {
 func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acquisition.MovieRule, pack bool, excluded ...string) (contract.MoviePreview, acquisition.MovieSelection, error) {
 	var preview contract.MoviePreview
 	var selection acquisition.MovieSelection
-	q := movieSearch(r, rule.Quality)
-	q.Rule = rule
+	q := searchWithRule(r, rule.Quality, rule)
 	q.SeasonPack = pack
 	s.attachRuntime(ctx, &q, r.Media)
 	var opts acquisition.MovieOptions
