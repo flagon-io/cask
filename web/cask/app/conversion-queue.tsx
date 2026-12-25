@@ -208,6 +208,7 @@ function QueueDialog({ close, refresh }: { close: () => void; refresh: () => voi
               {"monitor_id" in job ? <>
                 <strong>{job.title}</strong>
                 <div>{labels[job.status]} · Library copy</div>
+                {!!job.max_source_percent && <div>Output limit · {job.max_source_percent}% of original</div>}
                 <small>Wanted → Versions · Monitoring paused</small>
               </> : <>
               <strong>{job.title} ({job.year})</strong>

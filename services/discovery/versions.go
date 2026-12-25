@@ -97,6 +97,9 @@ func resetTransfer(j *fulfillmentJob) {
 
 func (s *Service) changeVersion(ctx context.Context, id string, in contract.VersionWrite) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
+	if in.MaxSourcePercent < 0 || in.MaxSourcePercent > 200 || (in.Action != "stage" && in.MaxSourcePercent != 0) {
+		return none, failure(400, "Only compatible copies accept a size limit of up to 200% of the original.")
+	}
 	info, active, err := s.inspectVersions(ctx, id)
 	if err != nil {
 		return none, err
@@ -119,6 +122,7 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 		}
 		resetTransfer(&j)
 		j.StageID = stage
+		j.StagePercent = in.MaxSourcePercent
 		updateJob(&j, "cancelled", "Queued a compatible copy. Monitoring paused. The original stays active.")
 	case in.Action == "switch" && !info.Adoption && in.Target == "":
 		if !slices.ContainsFunc(info.Backups, func(v contract.FileVersion) bool { return v.ID == in.VersionID && v.Verified }) {
@@ -170,6 +174,12 @@ func (s *Service) switchVersion(ctx context.Context, r contract.Request, j fulfi
 }
 
 func (j fulfillmentJob) validVersions() bool {
+	if j.StagePercent < 0 || j.StagePercent > 200 || (j.StagePercent != 0 && j.StageID == "" && j.StageOutcome == "") {
+		return false
+	}
+	if j.StageOutcome != "" && (j.StageID != "" || !j.Independent || j.Display.Status != "cancelled" || j.StageOutcome != "imported" && j.StageOutcome != "import_failed") {
+		return false
+	}
 	if j.Adopted && !j.Upgrade || len(j.Versions) > 20 || len(j.Versions) > 0 && !j.Upgrade {
 		return false
 	}
@@ -267,6 +277,16 @@ func (s *Service) importStreams(ctx context.Context, id string) (contract.Import
 	return out, nil
 }
 
+// Split before multiplying so even 200% of a signed 64-bit size fits.
+// The writer interprets zero as unlimited, so clamp tiny budgets to one byte.
+func stageByteLimit(size int64, percent int) uint64 {
+	if percent == 0 {
+		return 0
+	}
+	n, p := uint64(max(size, 0)), uint64(percent)
+	return max(1, n/100*p+n%100*p/100)
+}
+
 // Build a hidden alternative. Only the existing reviewed switch operation
 // may exchange the active path with a recorded backup.
 func (s *Service) stageVersion(ctx context.Context, r contract.Request, j fulfillmentJob) (bool, error) {
@@ -302,6 +322,7 @@ func (s *Service) stageVersion(ctx context.Context, r contract.Request, j fulfil
 	pending := j.StageReceipt
 	j.StageReceipt = nil
 	stage := j.StageID
+	percent := j.StagePercent
 	j.StageID = ""
 	finish := func(outcome, message string) (bool, error) {
 		s.mu.Lock()
@@ -311,6 +332,7 @@ func (s *Service) stageVersion(ctx context.Context, r contract.Request, j fulfil
 		}
 		updateJob(&j, "cancelled", message)
 		j.StageOutcome = outcome
+		j.StagePercent = percent
 		next := s.state
 		putJob(&next, r.ID, j)
 		return true, s.commit(next)
@@ -343,6 +365,7 @@ func (s *Service) stageVersion(ctx context.Context, r contract.Request, j fulfil
 	media := r.Media
 	var saved processing.Receipt
 	m := processing.Movie{Report: s.reportConversion, StageID: stage, StageSource: &p, Path: p.Path, Size: p.Size, Receipt: &saved, Title: media.Title, Year: media.Year, TMDBID: media.TMDBID, Season: media.SeasonNumber, Episode: media.EpisodeNumber, EpisodeEnd: media.EpisodeEnd, Shared: s.roots.shared, ReserveBytes: reserve, Transcode: true, ReuseStreams: true, KeepSubtitles: true, Encoder: encoder}
+	m.MaxOutputBytes = stageByteLimit(p.Size, percent)
 	m.BeforePublish = func() bool { return s.monitorAvailability(ctx, media, j) == "no_match" && ctx.Err() == nil }
 	m.StageReady = func(file processing.Receipt) error {
 		s.mu.Lock()
@@ -357,6 +380,14 @@ func (s *Service) stageVersion(ctx context.Context, r contract.Request, j fulfil
 		return s.commit(next)
 	}
 	if err := processing.Import(ctx, s.roots.library, s.roots.library, m); err != nil {
+		switch err {
+		case processing.ErrOutputLimit:
+			return finish("import_failed", fmt.Sprintf("Copy exceeded %d%% of the original size. Choose a higher limit in Versions. Original retained.", percent))
+		case processing.ErrSpace:
+			return finish("import_failed", "Not enough space above the library reserve. Free space and try again in Versions. Original retained.")
+		case processing.ErrSubtitleCopy:
+			return finish("import_failed", "Could not preserve embedded subtitles. Original retained.")
+		}
 		return finish("import_failed", "Could not stage a copy. Check storage, encoder and subtitle compatibility. Original retained.")
 	}
 	return record(saved)

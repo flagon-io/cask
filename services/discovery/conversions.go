@@ -57,7 +57,7 @@ func (s *Service) conversionsLocked() contract.ConversionQueue {
 				title += fmt.Sprintf("–E%02d", m.Media.EpisodeEnd)
 			}
 		}
-		item := contract.LibraryConversion{MonitorID: m.ID, Title: title, Revision: j.Display.Revision, UpdatedAt: j.Display.UpdatedAt, Message: j.Display.Message, Status: j.StageOutcome}
+		item := contract.LibraryConversion{MaxSourcePercent: j.StagePercent, MonitorID: m.ID, Title: title, Revision: j.Display.Revision, UpdatedAt: j.Display.UpdatedAt, Message: j.Display.Message, Status: j.StageOutcome}
 		if j.StageID != "" {
 			item.Status = "waiting"
 			item.CanStop = j.StageReceipt == nil

@@ -48,9 +48,10 @@ type FileVersions struct {
 	Adoption bool          `json:"adoption"`
 }
 type VersionAction struct {
-	Action    string `json:"action" enum:"adopt,switch,stage"`
-	VersionID string `json:"version_id" minLength:"1" maxLength:"64"`
-	Target    string `json:"target,omitempty" enum:"1080p,2160p" doc:"Adoption only. Must exceed the verified resolution."`
+	MaxSourcePercent int    `json:"max_source_percent,omitempty" minimum:"0" maximum:"200" doc:"Compatible copies only. Output byte limit as a percentage of the verified original. Zero disables this limit."`
+	Action           string `json:"action" enum:"adopt,switch,stage"`
+	VersionID        string `json:"version_id" minLength:"1" maxLength:"64"`
+	Target           string `json:"target,omitempty" enum:"1080p,2160p" doc:"Adoption only. Must exceed the verified resolution."`
 }
 type VersionWrite struct {
 	VersionAction

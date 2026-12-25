@@ -34,14 +34,15 @@ type EncoderWrite struct {
 	Revision int `json:"revision"`
 }
 type LibraryConversion struct {
-	MonitorID string              `json:"monitor_id" format:"uuid"`
-	Revision  int                 `json:"revision" minimum:"1"`
-	CanStop   bool                `json:"can_stop,omitempty"`
-	Progress  *ConversionProgress `json:"progress,omitempty"`
-	Title     string              `json:"title"`
-	Status    string              `json:"status" enum:"waiting,importing,import_failed,imported"`
-	Message   string              `json:"message"`
-	UpdatedAt string              `json:"updated_at" format:"date-time"`
+	MaxSourcePercent int                 `json:"max_source_percent,omitempty" minimum:"0" maximum:"200" doc:"Compatible copies only. Output byte limit as a percentage of the verified original. Zero disables this limit."`
+	MonitorID        string              `json:"monitor_id" format:"uuid"`
+	Revision         int                 `json:"revision" minimum:"1"`
+	CanStop          bool                `json:"can_stop,omitempty"`
+	Progress         *ConversionProgress `json:"progress,omitempty"`
+	Title            string              `json:"title"`
+	Status           string              `json:"status" enum:"waiting,importing,import_failed,imported"`
+	Message          string              `json:"message"`
+	UpdatedAt        string              `json:"updated_at" format:"date-time"`
 }
 type ConversionQueue struct {
 	Library      []LibraryConversion `json:"library" nullable:"false" maxItems:"50" doc:"Compatible copies on paused monitors. Counts include both lists."`
