@@ -254,3 +254,8 @@
 .person-bio>div {display:flow-root;margin-top:10px;overflow-wrap:anywhere}
 .person-bio img {width:84px;aspect-ratio:2/3;object-fit:cover;float:left;margin:0 14px 6px 0;border-radius:8px}
 .person-bio p {white-space:pre-line;line-height:1.55;font-size:.91rem;margin-top:6px}
+.season-coverage {margin-top:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.season-coverage>button {justify-self:start}
+.season-coverage li {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--border);font-size:.9rem;overflow-wrap:anywhere}
+.season-coverage li span {text-align:right;font-size:.82rem;flex:none;max-width:36%}
+.season-coverage small {display:block;color:var(--muted);margin-top:3px}

@@ -21,6 +21,7 @@ type RequestCollectionInput struct {
 	Body          contract.CollectionSelection
 }
 type SeasonInput struct {
+	Coverage      bool   `query:"coverage" doc:"Include episode inventory matches when permitted."`
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            int    `path:"id" minimum:"1" maximum:"2147483647"`
 	Season        int    `path:"season" minimum:"0" maximum:"999"`
@@ -96,7 +97,11 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	})
 	monitors := base.JoinPath("v1", "monitors")
 	huma.Register(hapi, op("get-series-season", "GET", "discovery/series/{id}/seasons/{season}", "List a season's episodes and announced air dates"), func(ctx context.Context, i *SeasonInput) (*connectionOutput[contract.Season], error) {
-		return discoveryCall[contract.Season](ctx, cfg, verifier, client, base.JoinPath("v1", "series", strconv.Itoa(i.ID), "seasons", strconv.Itoa(i.Season)), "GET", i.Authorization, nil, false)
+		target := base.JoinPath("v1", "series", strconv.Itoa(i.ID), "seasons", strconv.Itoa(i.Season))
+		if i.Coverage {
+			target.RawQuery = "coverage=true"
+		}
+		return discoveryCall[contract.Season](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, false)
 	})
 	huma.Register(hapi, op("list-monitors", "GET", "monitors", "List direct movie and episode monitors in calendar order"), func(ctx context.Context, i *MonitorListInput) (*pageOutput[contract.Monitors], error) {
 		u := *monitors

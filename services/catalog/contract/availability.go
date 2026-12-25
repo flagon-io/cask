@@ -20,3 +20,11 @@ type AvailabilityMatch struct {
 type AvailabilityResult struct {
 	Items []AvailabilityMatch `json:"items"`
 }
+
+// SeasonLookup is an internal read-only inventory lookup. It never authorizes a grab.
+type SeasonLookup struct {
+	TMDBID   int   `json:"tmdb_id"`
+	TVDBID   int   `json:"tvdb_id,omitempty"`
+	Season   int   `json:"season"`
+	Episodes []int `json:"episodes"`
+}

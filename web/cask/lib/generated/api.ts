@@ -1951,6 +1951,11 @@ export interface components {
         };
         Episode: {
             air_date?: string;
+            /**
+             * @description Episode inventory status, only when requested with catalog access.
+             * @enum {string}
+             */
+            availability?: "on_server" | "managed" | "no_match" | "unknown";
             name: string;
             /** Format: int64 */
             number: number;
@@ -7220,7 +7225,10 @@ export interface operations {
     };
     "get-series-season": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Include episode inventory matches when permitted. */
+                coverage?: boolean;
+            };
             header?: never;
             path: {
                 id: number;

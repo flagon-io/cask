@@ -33,6 +33,9 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 			return
 		}
 		data, err := s.season(r.Context(), id, number)
+		if err == nil && r.URL.Query().Get("coverage") == "true" {
+			s.coverSeason(r.Context(), id, &data)
+		}
 		response(w, data, err)
 	})
 	register("GET /v1/monitors", true, func(w http.ResponseWriter, r *http.Request, a actor) {

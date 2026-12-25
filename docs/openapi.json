@@ -1682,6 +1682,16 @@
           "air_date": {
             "type": "string"
           },
+          "availability": {
+            "description": "Episode inventory status, only when requested with catalog access.",
+            "enum": [
+              "on_server",
+              "managed",
+              "no_match",
+              "unknown"
+            ],
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -11366,6 +11376,16 @@
       "get": {
         "operationId": "get-series-season",
         "parameters": [
+          {
+            "description": "Include episode inventory matches when permitted.",
+            "explode": false,
+            "in": "query",
+            "name": "coverage",
+            "schema": {
+              "description": "Include episode inventory matches when permitted.",
+              "type": "boolean"
+            }
+          },
           {
             "in": "path",
             "name": "id",

@@ -303,6 +303,8 @@ See [progressive migration](docs/coexistence.md) for the adoption roadmap.
 
 Select the bookmark in Discover to save a title search or a filtered catalog. Give it a name, then pin it to show the first page as a live shelf on Discover. **View all** restores the filters, including the streaming service and region. Searches belong to the signed-in account across devices. Each account can save 20 searches and pin three. Pinned shelves make an extra metadata request each time you return home. Saving a search never requests or downloads a title.
 
+Open **Seasons** on a series to browse regular seasons and listed specials. Cask compares air dates to the current UTC date. Members with catalog access also see episode matches from the current inventory. **Show aired gaps** filters to aired episodes with no match. Unknown inventories and series tracked by a manager do not count as gaps. This view never starts a search or download.
+
 Open **Cast & crew** on a title to browse up to 100 cast members and 100 crew members. Choose a person to see their credited movies and series in order of TMDB popularity. Each person appears once per section with one role. Select **Biography** for more information from TMDB.
 
 Select **Trailers** for up to 12 official trailers and teasers listed by TMDB. Cask opens YouTube in a new tab only when you choose a video. It loads no embedded player or YouTube thumbnails.
