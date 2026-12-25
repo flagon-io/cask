@@ -72,7 +72,7 @@ export default function Notifications(){
   function change(patch:Partial<DestinationInput>){setEditor(e=>e?{...e,input:{...e.input,...patch}}:e);}
   function open(destination?:Destination,provider:Provider="discord"){
     setError("");setNotice("");setRemove(undefined);
-    setEditor(destination?{id:destination.id,input:{smtp_mode:destination.smtp_mode,smtp_host:destination.smtp_host,provider:destination.provider??"discord",media_kind:destination.media_kind,approval_filter:destination.approval_filter,name:destination.name,is_enabled:destination.is_enabled,events:destination.events??[],webhook_url:"",revision:destination.revision}}:{id:uuidV7(),input:{...empty,provider,...smtpDefaults(provider),events:[...empty.events]}});
+    setEditor(destination?{id:destination.id,input:{receiver:destination.receiver,smtp_mode:destination.smtp_mode,smtp_host:destination.smtp_host,provider:destination.provider??"discord",media_kind:destination.media_kind,approval_filter:destination.approval_filter,name:destination.name,is_enabled:destination.is_enabled,events:destination.events??[],webhook_url:"",revision:destination.revision}}:{id:uuidV7(),input:{...empty,provider,...smtpDefaults(provider),events:[...empty.events]}});
   }
   async function save(){
     if(!editor)return;setBusy(true);setError("");setNotice("");
@@ -119,10 +119,13 @@ export default function Notifications(){
   const destinations=data?.destinations??[];
   const current=editor?.input.provider??"discord";
   const agent=agents[current];
+  const custom=current==="gotify"||current==="webhook";
+  const receivers=data?.receivers?.filter(r=>r.provider===current)??[];
+  const needsReceiver=custom&&!receivers.some(r=>r.name===editor?.input.receiver);
   const hook=current==="discord"||current==="slack";
   const deliveries=(data?.deliveries??[]).filter(d=>!filter||d.status===filter);
   return <main className="library">
-    <div className="heading-row"><div><h1>Notifications</h1><p className="muted">Choose where to send request updates and which events to include.</p></div><Button onClick={()=>open()} disabled={busy||!data||destinations.length>=8}>Add destination</Button></div>
+    <div className="heading-row"><div><h1>Notifications</h1><p className="muted">Choose where to send request updates and which events to include.</p></div><Button onClick={()=>open()} disabled={busy||!data||destinations.length>=16}>Add destination</Button></div>
     {loadError&&<p className="notice error" role="alert">{loadError}</p>}
     {!editor&&error&&<p className="notice error" role="alert">{error}</p>}
     {notice&&<p className="notice success" role="status">{notice}</p>}
@@ -130,12 +133,12 @@ export default function Notifications(){
     {data&&<section aria-label="Notification providers" className="agent-grid">
       {(Object.keys(agents) as Provider[]).map(id=>{
         const count=destinations.filter(d=>(d.provider??"discord")===id).length;
-        return <Button key={id} variant="secondary" aria-label={"Connect "+agents[id].name} disabled={busy||destinations.length>=8} onClick={()=>open(undefined,id)}>
+        return <Button key={id} variant="secondary" aria-label={"Connect "+agents[id].name} disabled={busy||destinations.length>=16} onClick={()=>open(undefined,id)}>
           <AgentIcon provider={id}/><span>{agents[id].name}<small>{count?count+" configured":"Connect"}</small></span><Plus size={15}/>
         </Button>;
       })}
     </section>}
-    {destinations.length>=8&&<p className="notice">All eight destinations are in use. Remove one to add another.</p>}
+    {destinations.length>=16&&<p className="notice">All 16 destinations are in use. Remove one to add another.</p>}
     {data&&<div className="metrics">
       <div className="surface metric"><span>Active destinations</span><strong>{destinations.filter(d=>d.is_enabled).length}</strong><small>Of {destinations.length} configured</small></div>
       <div className="surface metric"><span>Awaiting delivery</span><strong>{data.queued_count}</strong><small>{backlog} request events awaiting handoff</small></div>
@@ -148,12 +151,22 @@ export default function Notifications(){
       busy={busy}
       error={error}
       onSubmit={e=>{e.preventDefault();void save();}}
-      actions={<Button disabled={busy||!editor.input.events.length}>{busy?"Saving…":"Save destination"}</Button>}
+      actions={<Button disabled={busy||needsReceiver||!editor.input.events.length}>{busy?"Saving…":"Save destination"}</Button>}
     >
-        {!editor.input.revision&&<Label>Provider<SelectField value={current} onValueChange={v=>change({provider:v as Provider,...smtpDefaults(v as Provider),credential:undefined,recipient:undefined,webhook_url:undefined})}>
+        {!editor.input.revision&&<Label>Provider<SelectField value={current} onValueChange={v=>change({provider:v as Provider,...smtpDefaults(v as Provider),receiver:undefined,credential:undefined,recipient:undefined,webhook_url:undefined})}>
           {(Object.keys(agents) as Provider[]).map(id=><SelectItem key={id} value={id}>{agents[id].name}</SelectItem>)}
         </SelectField></Label>}
         <Label>Destination name<Input value={editor.input.name} maxLength={100} required onChange={e=>change({name:e.target.value})} placeholder="Family media requests"/></Label>
+        {custom&&(receivers.length&&(!editor.input.revision||!needsReceiver)?
+          <Label>Receiver<SelectField aria-label="Receiver" disabled={!!editor.input.revision} value={editor.input.receiver??""} onValueChange={receiver=>change({receiver,credential:undefined})}>
+            <SelectItem value="">Choose a receiver</SelectItem>
+            {receivers.map(r=><SelectItem key={r.name} value={r.name}>{r.name}</SelectItem>)}
+          </SelectField></Label>:
+          <div className="notice" role="status">
+            <strong>Set up a receiver first</strong>
+            <p>Add a named HTTPS endpoint to CASK_NOTIFICATION_ENDPOINTS in your deployment and restart Cask. Use the full {current==="gotify"?"Gotify /message":"webhook"} URL.</p>
+            <code style={{overflowWrap:"anywhere"}}>{JSON.stringify({home:{provider:current,url:current==="gotify"?"https://push.example.com/message":"https://events.example.com/cask"}})}</code>
+          </div>)}
         <p className="muted">{agent.hint}</p>
         {current==="email"&&<>
           <Label>SMTP host
@@ -201,7 +214,7 @@ export default function Notifications(){
       <div className="section-title"><h2>Destinations</h2></div>
       {!destinations.length?<p className="muted">Choose a provider above to connect your first destination.</p>:<div className="connection-grid">{destinations.map(d=><article className="surface source connection-card" key={d.id}>
         <div className="source-heading"><div className="source-icon" aria-hidden="true"><AgentIcon provider={d.provider??"discord"}/></div><div><h3>{d.name}</h3><small>{agents[d.provider??"discord"].name} · {d.events?.length??0} events · {d.media_kind==="movie"?"Movies only":d.media_kind==="series"?"Series only":"Movies and series"}{d.approval_filter && " · "+d.approval_filter+" approvals only"}</small></div></div>
-        <Badge className={`${d.is_enabled?"good":"warn"}`}>{d.is_enabled?"Enabled":"Disabled"}</Badge> <small>Credentials saved</small>
+        <Badge className={`${d.is_enabled?"good":"warn"}`}>{d.is_enabled?"Enabled":"Disabled"}</Badge> <small>{d.receiver?"Receiver · "+d.receiver:"Credentials saved"}</small>
         <div className="actions">{remove===d.id?<><span>Remove destination?</span><Button className="danger" disabled={busy} onClick={()=>void removeDestination(d.id)}>Confirm removal</Button><Button variant="secondary" onClick={()=>setRemove(undefined)}>Cancel</Button></>:<><Button disabled={busy||!d.is_enabled} onClick={()=>void sendTest(d)}>Send test</Button><Button variant="secondary" disabled={busy} onClick={()=>open(d)}>Edit</Button><Button variant="secondary" disabled={busy} onClick={()=>setRemove(d.id)}>Remove</Button></>}</div>
       </article>)}</div>}
     </section>}

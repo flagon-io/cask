@@ -2083,7 +2083,9 @@ export interface components {
              * @description Defaults to Discord. Cannot be changed after creation.
              * @enum {string}
              */
-            provider?: "discord" | "slack" | "telegram" | "ntfy" | "pushbullet" | "pushover" | "email";
+            provider?: "discord" | "slack" | "telegram" | "ntfy" | "pushbullet" | "pushover" | "email" | "gotify" | "webhook";
+            /** @description Deployment-defined receiver name for Gotify or Webhook. Immutable. */
+            receiver?: string;
             /** Format: int64 */
             revision: number;
             /**
@@ -2109,7 +2111,7 @@ export interface components {
              * @enum {string}
              */
             approval_filter?: "manual" | "automatic";
-            /** @description SMTP password, Telegram bot token, ntfy.sh topic, Pushbullet access token or Pushover app token. Omit to retain. */
+            /** @description Gotify application token, webhook bearer token, SMTP password, Telegram bot token, ntfy.sh topic, Pushbullet access token or Pushover app token. Omit to retain. */
             credential?: string;
             events: string[] | null;
             is_enabled: boolean;
@@ -2123,7 +2125,9 @@ export interface components {
              * @description Defaults to Discord. Cannot be changed after creation.
              * @enum {string}
              */
-            provider?: "discord" | "slack" | "telegram" | "ntfy" | "pushbullet" | "pushover" | "email";
+            provider?: "discord" | "slack" | "telegram" | "ntfy" | "pushbullet" | "pushover" | "email" | "gotify" | "webhook";
+            /** @description Deployment-defined receiver name for Gotify or Webhook. Immutable. */
+            receiver?: string;
             /** @description Email address, Telegram chat ID or Pushover user key. Omit to retain. */
             recipient?: string;
             /** @description Verified sender email address. */
@@ -3212,6 +3216,12 @@ export interface components {
             failed_count: number;
             /** Format: int64 */
             queued_count: number;
+            receivers?: components["schemas"]["NotificationReceiver"][] | null;
+        };
+        NotificationReceiver: {
+            name: string;
+            /** @enum {string} */
+            provider: "webhook" | "gotify";
         };
         PackOptions: {
             /**

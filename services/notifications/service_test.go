@@ -398,3 +398,80 @@ func TestNotificationAgents(t *testing.T) {
 		}
 	}
 }
+
+func TestNamedReceivers(t *testing.T) {
+	const config = `{"home":{"provider":"gotify","url":"https://push.example.org/message"},"hooks":{"provider":"webhook","url":"https://events.example.org/cask"}}`
+	for _, invalid := range []string{`{"home":{"provider":"gotify","url":"http://example.org/message"}}`, `{"home":{"provider":"webhook","url":"https://user@example.org/path"}}`, `{"home":{"provider":"gotify","url":"https://example.org/wrong"}}`} {
+		if _, err := parseReceivers(invalid); err == nil {
+			t.Fatal("invalid receiver accepted")
+		}
+	}
+	calls := atomic.Int32{}
+	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		var data map[string]any
+		if json.NewDecoder(r.Body).Decode(&data) != nil || r.Method != "POST" {
+			t.Error("expected JSON POST")
+		}
+		switch r.URL.Path {
+		case "/message":
+			if r.Header.Get("X-Gotify-Key") != "token-home" || data["message"] != "Movie @everyone" || data["priority"] != float64(5) {
+				t.Error("invalid Gotify message")
+			}
+		case "/cask":
+			if r.Header.Get("Authorization") != "Bearer token-hooks" || r.Header.Get("Ce-Type") != "request.submitted" || r.Header.Get("Ce-Id") == "" || data["title"] != "Movie @everyone" {
+				t.Error("invalid webhook")
+			}
+		default:
+			t.Error("unexpected path")
+		}
+	}))
+	defer fixture.Close()
+	path := filepath.Join(t.TempDir(), "state.json")
+	s, err := OpenWithReceivers(path, fixture.URL, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := uuid(t)
+	in := contract.DestinationInput{DestinationConfig: contract.DestinationConfig{Name: "test", Provider: "gotify", Credential: "token-home", Enabled: true, Receiver: "hooks", Events: []string{"request.submitted"}}}
+	if _, err = s.Save(id, in); err == nil {
+		t.Fatal("cross provider binding accepted")
+	}
+	in.Receiver = "home"
+	if _, err = s.Save(id, in); err != nil {
+		t.Fatal(err)
+	}
+	in.Provider, in.Receiver, in.Credential = "webhook", "hooks", "token-hooks"
+	if _, err = s.Save(uuid(t), in); err != nil {
+		t.Fatal(err)
+	}
+	e := requestEvent(t, time.Now())
+	for range 2 {
+		if err = s.Ingest(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 3 {
+		if err = s.deliver(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls.Load() != 2 {
+		t.Fatal("expected one call per receiver")
+	}
+	if err = s.Test(uuid(t), id); err != nil {
+		t.Fatal(err)
+	}
+	s, err = OpenWithReceivers(path, fixture.URL, strings.Replace(config, "push.example.org", "other.example.org", 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.deliver(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	out := s.Overview()
+	b, _ := json.Marshal(out)
+	if calls.Load() != 2 || out.FailedCount != 1 || len(out.Receivers) != 2 || strings.Contains(string(b), "token-home") || strings.Contains(string(b), "example.org") {
+		t.Fatal("redirected or exposed credentials")
+	}
+}

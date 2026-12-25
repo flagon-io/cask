@@ -16,7 +16,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	svc, err := notifications.Open(config.Env("CASK_NOTIFICATIONS_FILE", filepath.Join(config.Env("CASK_CONFIG_DIR", "./config"), "notifications", "state.json")), config.Env("CASK_DISCORD_FIXTURE_URL", ""))
+	svc, err := notifications.OpenWithReceivers(config.Env("CASK_NOTIFICATIONS_FILE", filepath.Join(config.Env("CASK_CONFIG_DIR", "./config"), "notifications", "state.json")), config.Env("CASK_DISCORD_FIXTURE_URL", ""), config.Env("CASK_NOTIFICATION_ENDPOINTS", ""))
 	if err != nil {
 		log.Fatal(err)
 	}

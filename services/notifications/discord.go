@@ -29,6 +29,7 @@ func validWebhook(raw string) bool {
 }
 
 type deliveryClient struct {
+	targets map[string]receiver
 	client  *http.Client
 	fixture *url.URL // operator-only fixture transport; never exposed to public API
 }
