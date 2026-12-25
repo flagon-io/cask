@@ -27,7 +27,7 @@ export async function GET() {
         style={{ position: "absolute", right: 8, top: 10, transform: "rotate(10deg)" }}
         alt=""
       />
-      <Lettering height={148} />
+      <Lettering height={190} />
       <div
         style={{
           display: "flex",

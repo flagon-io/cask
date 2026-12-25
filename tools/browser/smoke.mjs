@@ -44,7 +44,25 @@ try {
   await page.getByRole("heading", {name:"Discover",exact:true}).waitFor();
   await mobileChecks(browser,page,base);
   const nav=page.getByRole("navigation",{name:"Main navigation"});
+  for (const name of ["Discover","Library","Requests"]) {
+    await nav.getByRole("button",{name,exact:true}).hover();
+    await page.waitForTimeout(400);
+  }
+  const tips=page.getByRole("tooltip");
   await page.getByRole("button",{name:"Collapse sidebar"}).click();
+  await page.waitForTimeout(450);
+  assert.equal(await tips.count(),0);
+  await nav.getByRole("button",{name:"Library",exact:true}).hover();
+  await page.getByRole("tooltip",{name:"Library",exact:true}).waitFor({timeout:3000});
+  assert.equal(await tips.count(),1);
+  await page.getByRole("button",{name:"Expand sidebar"}).click();
+  await page.getByRole("button",{name:"Collapse sidebar"}).press("Enter");
+  await page.waitForTimeout(450);
+  assert.equal(await tips.count(),0);
+  await nav.getByRole("button",{name:"Requests",exact:true}).focus();
+  await page.getByRole("tooltip",{name:"Requests",exact:true}).waitFor({timeout:3000});
+  await page.keyboard.press("Escape");
+  await tips.waitFor({state:"hidden"});
   await page.reload();
   await page.getByRole("button",{name:"Expand sidebar"}).waitFor();
   assert.ok((await nav.boundingBox()).width<65);

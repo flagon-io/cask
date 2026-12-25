@@ -120,7 +120,7 @@ export function Brand() {
   return (
     <span className="brand" role="img" aria-label="Cask">
       <img src="/icon.svg" width="28" height="28" alt="" />
-      <span><Lettering height={28} /></span>
+      <span><Lettering height={23} /></span>
     </span>
   );
 }
@@ -153,30 +153,34 @@ export function Sidebar({
       localStorage.setItem("cask.sidebar", compact ? "expanded" : "compact");
     } catch {}
   }
-  const nav = (id: View, label: string, Icon: LucideIcon) => (
-    <Tooltip key={id}>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          className={`nav-item ` + (view === id ? "current" : "")}
-          aria-label={label}
-          aria-current={view === id ? "page" : undefined}
-          onClick={() => onNavigate(id)}
-        >
-          <Icon size={17} strokeWidth={1.75} aria-hidden="true" />
-          <span>{label}</span>
-        </Button>
-      </TooltipTrigger>
-      {compact && (
+  // Expanded items must not accumulate hidden Radix hover/focus state.
+  const nav = (id: View, label: string, Icon: LucideIcon) => {
+    const button = (
+      <Button
+        key={id}
+        type="button"
+        className={`nav-item ` + (view === id ? "current" : "")}
+        aria-label={label}
+        aria-current={view === id ? "page" : undefined}
+        onClick={() => onNavigate(id)}
+      >
+        <Icon size={17} strokeWidth={1.75} aria-hidden="true" />
+        <span>{label}</span>
+      </Button>
+    );
+    if (!compact) return button;
+    return (
+      <Tooltip key={id}>
+        <TooltipTrigger asChild>{button}</TooltipTrigger>
         <TooltipContent side="right" sideOffset={12}>
           {label}
         </TooltipContent>
-      )}
-    </Tooltip>
-  );
+      </Tooltip>
+    );
+  };
   const toggleLabel = compact ? "Expand sidebar" : "Collapse sidebar";
   return (
-    <TooltipProvider delayDuration={360}>
+    <TooltipProvider delayDuration={360} skipDelayDuration={0}>
       <aside className="sidebar" data-compact={compact}>
         <div className="sidebar-head">
           <Button

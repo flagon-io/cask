@@ -40,7 +40,7 @@ h1,h2,h3,p { margin:0; } h1 { letter-spacing:-.035em; line-height:1.16; font-wei
 .brand-link { background:transparent; color:var(--text); padding:0 9px; border:0; }
 .brand :is(img,svg) {display:block;flex:none}
 :is(.login-brand,.onboarding-brand) .brand img {width:40px;height:40px}
-:is(.login-brand,.onboarding-brand) .brand svg {width:auto;height:40px}
+:is(.login-brand,.onboarding-brand) .brand svg {width:auto;height:32px}
 .sidebar-nav,.settings-subnav {display:flex; flex-direction:column; gap:2px}
 .nav-caption {font-size:10px;line-height:18px;letter-spacing:.095em;text-transform:uppercase;font-weight:640;color:#91939e;margin:0 11px 5px}
 .nav-caption:not(:first-child){margin-top:20px}
