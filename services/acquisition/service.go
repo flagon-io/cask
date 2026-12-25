@@ -132,6 +132,11 @@ func (s *Service) validate(c savedConnection) error {
 	if c.HourlyQueries < 0 || c.HourlyQueries > 10000 || c.HourlyQueries > 0 && !slices.Contains(definition.Capabilities, adapter.SearchCapability) || c.QueriesUsed < 0 || c.QueriesUsed > 10000 {
 		return fail(400, "Choose a search source and a query budget from 0 to 10000")
 	}
+	if c.FeedPages != 0 {
+		if _, ok := driver.(adapter.FeedReader); !ok || c.FeedPages < 1 || c.FeedPages > contract.MaxFeedPages {
+			return fail(400, "Choose a feed source and a limit between 1 and 20 pages")
+		}
+	}
 	if c.EpisodeQuery != "" && (!slices.Contains(definition.Capabilities, "media_categories") || !slices.Contains([]string{"1x02", "01x02", "tvsearch"}, c.EpisodeQuery)) {
 		return fail(400, "Select a supported episode query format for this indexer")
 	}
@@ -263,6 +268,7 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 		},
 		Secret: secret,
 	}
+	c.FeedPages = in.FeedPages
 	c.EpisodeQuery = in.EpisodeQuery
 	c.Priority = in.Priority
 	c.HourlyQueries = in.HourlyQueries

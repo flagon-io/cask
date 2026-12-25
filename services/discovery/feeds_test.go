@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -176,5 +177,91 @@ func TestAdaptiveFeedIntervals(t *testing.T) {
 			t.Fatal(tc, delay, next)
 		}
 		quiet = next
+	}
+}
+
+func TestFeedHistory(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		limit, pages int
+		gap, invalid bool
+	}{
+		{"initial", 12, 1, false, false},
+		{"legacy default", 0, 4, true, false},
+		{"checkpoint", 12, 6, false, false},
+		{"full window", 20, 20, true, false},
+		{"offset ignored", 20, 2, true, false},
+		{"changed limit", 12, 2, false, true},
+		{"out of range", 21, 1, false, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			old := strings.Repeat("a", 64)
+			var calls atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var q acquisition.FeedQuery
+				p := int(calls.Add(1))
+				if json.NewDecoder(r.Body).Decode(&q) != nil || q.Offset != (p-1)*50 {
+					t.Error("wrong offset", q.Offset)
+				}
+				if tt.name == "offset ignored" {
+					p = 1
+				}
+				page := acquisition.FeedPage{Source: "Releases", PageLimit: tt.limit, More: true}
+				if tt.name == "changed limit" && p > 1 {
+					page.PageLimit--
+				}
+				for i := 0; i < 50; i++ {
+					key := fmt.Sprintf("%064x", p*50+i)
+					if tt.name == "checkpoint" && p == 6 && i == 49 {
+						key = old
+					}
+					page.Items = append(page.Items, acquisition.FeedNotice{Key: key, Title: "Test.2026.1080p"})
+				}
+				_ = json.NewEncoder(w).Encode(page)
+			}))
+			defer srv.Close()
+			s, err := Open("", DefaultTMDBURL)
+			if err != nil || s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil {
+				t.Fatal("open", err)
+			}
+			cursor := feedCursor{Seen: []string{old}}
+			if tt.name == "initial" {
+				cursor.Seen = nil
+			}
+			got, err := s.readFeed(t.Context(), feedScope{source: testMovieRule().SourceBinding, kind: "movie"}, cursor)
+			if (err != nil) != tt.invalid || int(calls.Load()) != tt.pages || got.gap != tt.gap {
+				t.Fatalf("pages %d gap %v err %v", calls.Load(), got.gap, err)
+			}
+			if tt.invalid {
+				if len(got.keys) != 0 {
+					t.Fatal("retained a partial checkpoint")
+				}
+				return
+			}
+			if got.pages != tt.pages || len(got.keys) > got.limit*50 {
+				t.Fatal("invalid checkpoint size", len(got.keys))
+			}
+			want := tt.pages * 50
+			switch tt.name {
+			case "offset ignored":
+				want = 50
+			case "checkpoint":
+				want--
+			}
+			if len(got.items) != want {
+				t.Fatalf("got %d items, want %d", len(got.items), want)
+			}
+		})
+	}
+}
+
+func TestIndexedFeedMatching(t *testing.T) {
+	titles := indexFeed([]acquisition.FeedNotice{
+		{TMDBID: 42, Title: "Show.1x02.1080p"},
+		{TMDBID: 42, Title: "Another.S01E04.720p"},
+		{Title: "Show.S01E03.720p"},
+	}, "series")
+	if !titles.contains(42, "show s01e02 ") || titles.contains(43, "show s01e02 ") || !titles.contains(43, "show s01e03 ") || titles.contains(42, "show s01e0 ") {
+		t.Fatal("lost episode identity", titles)
 	}
 }

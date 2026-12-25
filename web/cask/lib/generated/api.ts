@@ -1525,6 +1525,11 @@ export interface components {
              * @enum {string}
              */
             episode_query?: "1x02" | "01x02" | "tvsearch";
+            /**
+             * Format: int64
+             * @description Maximum pages of 50 recent releases read per check. Zero uses four pages.
+             */
+            feed_pages?: number;
             /** @description Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key. */
             flaresolverr_url?: string;
             has_secret: boolean;
@@ -1600,6 +1605,11 @@ export interface components {
              * @enum {string}
              */
             episode_query?: "1x02" | "01x02" | "tvsearch";
+            /**
+             * Format: int64
+             * @description Maximum pages of 50 recent releases read per check. Zero uses four pages.
+             */
+            feed_pages?: number;
             /** @description Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key. */
             flaresolverr_url?: string;
             /**
@@ -2289,6 +2299,16 @@ export interface components {
             new_releases: number;
             /** Format: date-time */
             next_check: string;
+            /**
+             * Format: int64
+             * @description Configured maximum pages per check.
+             */
+            page_limit?: number;
+            /**
+             * Format: int64
+             * @description Pages read during the last successful check.
+             */
+            pages?: number;
             problem?: string;
             /** Format: int64 */
             searches: number;

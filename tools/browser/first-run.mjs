@@ -156,6 +156,8 @@ try{
     await page.getByText(/Sends the title, season and episode separately/).waitFor();
     await choose(page.getByLabel("Episode query format"),"1x02");
     await page.getByLabel("Indexer priority").fill("7");
+    await page.getByLabel("Feed page limit").fill("12");
+    await page.getByText(/Check up to 600 recent releases/).waitFor();
     await page.getByLabel("Hourly query limit").fill("500");
     await page.getByLabel("Reserve for manual searches").fill("20");
     await page.getByText(/automatic searches can use up to 480/).waitFor();
@@ -175,6 +177,7 @@ try{
     await card.getByText(/Last success/).waitFor();
     await card.getByRole("button",{name:"Edit",exact:true}).click();
     assert.equal(await page.getByLabel("API key",{exact:true}).inputValue(),"");
+    assert.equal(await page.getByLabel("Feed page limit").inputValue(),"12");
     assert.equal(await page.getByLabel("Hourly query limit").inputValue(),"500");
     assert.equal(await page.getByLabel("Reserve for manual searches").inputValue(),"20");
     assert.equal(await page.getByLabel("TV category").inputValue(),"5000");
