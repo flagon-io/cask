@@ -803,6 +803,7 @@ function controls(item: Monitor): Action[] {
     case "available":
     case "blocked":
     case "import_failed":
+      if (item.can_split_pack) return ["retry", "split_pack", "remove"];
       return item.can_replace ? ["retry", "replace", "remove"] : ["retry", "remove"];
     case "waiting":
       if(item.fulfillment.transfer_checks_failed && item.fulfillment.next_poll) return ["poll"];
@@ -964,9 +965,12 @@ export function Wanted({
       setRestore(m.id);
       return;
     }
-    if (action === "replace" && replace !== m.id) {
-      setReplace(m.id);
-      return;
+    if ((action === "replace" || action === "split_pack") && "fulfillment" in m) {
+      const key = m.id + "/" + m.fulfillment.revision;
+      if (replace !== key) {
+        setReplace(key);
+        return;
+      }
     }
     if (action === "remove" && remove !== m.id) {
       setRemove(m.id);
@@ -1357,17 +1361,18 @@ export function Wanted({
                       Cancel
                     </Button>
                   </>
-                ) : replace === m.id && m.can_replace ? (
+                ) : replace === m.id + "/" + m.fulfillment.revision && (m.can_replace || m.can_split_pack) ? (
                   <>
                     <small>
-                      Skip this release for this monitor? The original transfer
-                      stays in your client.
+                      {m.can_split_pack
+                        ? "Search for this episode separately? This can start a new download. Other episodes and the original pack stay untouched."
+                        : "Skip this release for this monitor? The original transfer stays in your client."}
                     </small>
                     <Button
                       disabled={busy}
-                      onClick={() => void change(m, "replace")}
+                      onClick={() => void change(m, m.can_split_pack ? "split_pack" : "replace")}
                     >
-                      Search for another
+                      {m.can_split_pack ? "Confirm episode search" : "Search for another"}
                     </Button>
                     <Button variant="secondary" onClick={() => setReplace("")}>
                       Cancel
@@ -1418,6 +1423,7 @@ export function Wanted({
                             ? "Check transfer"
                             : a === "search"
                               ? "Search now"
+                              : a === "split_pack" ? "Search separately"
                               : a === "replace"
                                 ? "Skip release"
                                 : a === "retry" &&

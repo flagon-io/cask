@@ -193,22 +193,6 @@ func attachSearch(st *state, r *contract.Request) error {
 	r.Fulfillment = &j.Display
 	return nil
 }
-func (s *Service) dueSearch(now time.Time) (contract.Request, fulfillmentJob, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var request contract.Request
-	var job fulfillmentJob
-	for r := range s.state.work() {
-		j := s.state.Jobs[r.ID]
-		if j.Display.Status != "monitoring" || j.NextAttempt.After(now) || r.Status != "approved" {
-			continue
-		}
-		if request.ID == "" || j.NextAttempt.Before(job.NextAttempt) {
-			request, job = r, j
-		}
-	}
-	return request, job, request.ID != ""
-}
 func searchSummary(p contract.MoviePreview) string {
 	if len(p.Skipped) == 0 {
 		return "No releases returned by this source"

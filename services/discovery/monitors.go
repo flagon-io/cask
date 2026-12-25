@@ -128,6 +128,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		j := s.state.Jobs[m.ID]
 		state := s.withFulfillmentLocked(contract.Request{ID: m.ID})
 		row := contract.Monitor{AutoReplace: j.AutoReplace, Stalled: j.stalled(), CanReplace: j.canReplace(), BlockedReleases: len(j.Excluded), Upgrade: j.Upgrade, UpgradeScore: j.UpgradeScore, SeasonPack: j.PackGroup != "", ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Rule: j.Rule, Fulfillment: *state.Fulfillment}
+		row.CanSplitPack = s.state.canSplitPack(j)
 		row.CanAdopt = j.canAdopt() && s.roots.library != ""
 		row.CanSwitch = j.canSwitch()
 		row.Switching = j.SwitchID != ""
@@ -489,6 +490,18 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 	next := s.state
 	if j.SwitchID != "" {
 		return none, failure(409, "A version change is in progress")
+	}
+	if in.Action == "split_pack" {
+		if !s.state.canSplitPack(j) {
+			return none, failure(409, "This episode cannot leave its pack. Check the transfer and remaining episodes.")
+		}
+		j.PackGroup, j.ReleaseKey, j.Hash, j.ClientBinding, j.ImportMode = "", "", "", "", ""
+		j.Selection, j.Watch = nil, nil
+		j.AutoCopy, j.Usenet = false, false
+		j.ExpectedBytes, j.PollErrors, j.Searches, j.SearchFailures = 0, 0, 0, 0
+		schedule(&j, m.Media, time.Now().UTC())
+		putJob(&next, id, j)
+		return contract.MonitorResult{Count: 1}, s.commit(next)
 	}
 	if in.Action == "remove" && slices.Contains([]string{"blocked", "cancelled", "available", "imported", "submitted", "import_failed", "needs_review"}, j.Display.Status) {
 		next.Monitors = slices.Delete(slices.Clone(next.Monitors), i, i+1)
