@@ -2617,6 +2617,13 @@
           "can_stop": {
             "type": "boolean"
           },
+          "max_source_percent": {
+            "description": "Compatible copies only. Output byte limit as a percentage of the verified original. Zero disables this limit.",
+            "format": "int64",
+            "maximum": 200,
+            "minimum": 0,
+            "type": "integer"
+          },
           "message": {
             "type": "string"
           },
@@ -6088,6 +6095,13 @@
               "stage"
             ],
             "type": "string"
+          },
+          "max_source_percent": {
+            "description": "Compatible copies only. Output byte limit as a percentage of the verified original. Zero disables this limit.",
+            "format": "int64",
+            "maximum": 200,
+            "minimum": 0,
+            "type": "integer"
           },
           "target": {
             "description": "Adoption only. Must exceed the verified resolution.",

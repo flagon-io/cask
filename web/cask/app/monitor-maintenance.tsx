@@ -794,6 +794,14 @@ export function useMonitorBatch(
   };
 }
 
+export function videoSize(bytes: number) {
+  return bytes < 1024 ** 2
+      ? Math.ceil(bytes / 1024) + " KiB"
+      : bytes < 1024 ** 3
+        ? Math.round(bytes / 1024 ** 2) + " MiB"
+        : (bytes / 1024 ** 3).toFixed(2) + " GiB";
+}
+
 export function versionDetails(v: Schema["FileVersion"]) {
   return [
     v.quality,
@@ -801,11 +809,7 @@ export function versionDetails(v: Schema["FileVersion"]) {
       .filter(Boolean)
       .join(" · "),
     v.width && v.height ? v.width + " × " + v.height : v.score + " pts",
-    v.bytes < 1024 ** 2
-      ? Math.ceil(v.bytes / 1024) + " KiB"
-      : v.bytes < 1024 ** 3
-        ? Math.round(v.bytes / 1024 ** 2) + " MiB"
-        : (v.bytes / 1024 ** 3).toFixed(2) + " GiB",
+    videoSize(v.bytes),
   ].join(" · ");
 }
 

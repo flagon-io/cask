@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
-import { Review, versionDetails } from "./monitor-maintenance";
+import { Review, versionDetails, videoSize } from "./monitor-maintenance";
 
 type Schema = components["schemas"];
 type Monitor = Schema["Monitor"];
@@ -52,6 +52,7 @@ function VersionsDialog({
 }) {
   const [info, setInfo] = useState<Schema["FileVersions"]>();
   const [choice, select] = useState("");
+  const [percent, setPercent] = useState("0");
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -93,7 +94,7 @@ function VersionsDialog({
           version_id: info.active.id,
         }
       : choice === "stage"
-        ? { action: "stage", version_id: info.active.id }
+        ? { action: "stage", version_id: info.active.id, max_source_percent: Number(percent) }
         : { action: "switch", version_id: choice };
     try {
       const c = await authenticatedApiClient();
@@ -182,6 +183,17 @@ function VersionsDialog({
                       <small>Reuse H.264 and AAC tracks. Convert other codecs and copy embedded subtitles. Extra video and attachments are excluded. HDR can change.</small>
                     </span>
                   </label>
+                  {choice === "stage" && <>
+                    <strong>Maximum copy size</strong>
+                    <SelectField aria-label="Maximum copy size" value={percent} disabled={busy}
+                      onValueChange={value => { setPercent(value); setConsent(false); }}>
+                      <SelectItem value="0">No size cap</SelectItem>
+                      {[50, 75, 100, 125, 150, 200].map(p => (
+                        <SelectItem key={p} value={String(p)}>{p}% of original · {videoSize(Math.max(1, Math.floor(info.active.bytes * p / 100)))}</SelectItem>
+                      ))}
+                    </SelectField>
+                    <small>Encoding stops if the copy exceeds the cap. Your free space reserve still applies.</small>
+                  </>}
                   <p>This uses extra disk space and pauses monitoring. The original stays active. Review the copy here before switching.</p>
                 </div>
               )}

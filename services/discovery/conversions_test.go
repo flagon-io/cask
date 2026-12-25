@@ -162,3 +162,17 @@ func TestStopLibraryWorker(t *testing.T) {
 		t.Fatal("job still active")
 	}
 }
+
+func TestStageByteLimit(t *testing.T) {
+	for _, tc := range []struct {
+		size    int64
+		percent int
+		want    uint64
+	}{
+		{1000, 0, 0}, {1, 1, 1}, {101, 75, 75}, {101, 150, 151}, {1<<63 - 1, 200, 1<<64 - 2},
+	} {
+		if got := stageByteLimit(tc.size, tc.percent); got != tc.want {
+			t.Fatal(tc, got)
+		}
+	}
+}

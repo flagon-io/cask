@@ -2216,6 +2216,11 @@ export interface components {
         };
         LibraryConversion: {
             can_stop?: boolean;
+            /**
+             * Format: int64
+             * @description Compatible copies only. Output byte limit as a percentage of the verified original. Zero disables this limit.
+             */
+            max_source_percent?: number;
             message: string;
             /** Format: uuid */
             monitor_id: string;
@@ -3530,6 +3535,11 @@ export interface components {
             readonly $schema?: string;
             /** @enum {string} */
             action: "adopt" | "switch" | "stage";
+            /**
+             * Format: int64
+             * @description Compatible copies only. Output byte limit as a percentage of the verified original. Zero disables this limit.
+             */
+            max_source_percent?: number;
             /**
              * @description Adoption only. Must exceed the verified resolution.
              * @enum {string}

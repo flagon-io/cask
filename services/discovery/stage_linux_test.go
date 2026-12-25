@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	catalog "github.com/flagon-io/cask/services/catalog/contract"
@@ -83,6 +84,31 @@ func TestStageAndRestoreMKV(t *testing.T) {
 	if ok, err := s.processImport(ctx, true); ok || err != nil || !original.Matches(library) {
 		t.Fatal("stopped copy ran after restart", err)
 	}
+	in.Revision = s.state.Jobs[id].Display.Revision
+	in.MaxSourcePercent = 201
+	if _, err := s.changeVersion(ctx, id, in); err == nil {
+		t.Fatal("unsafe percent accepted")
+	}
+	in.MaxSourcePercent = 1
+	if _, err := s.changeVersion(ctx, id, in); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	if q := s.conversions(); q.Library[0].MaxSourcePercent != 1 {
+		t.Fatal(q)
+	}
+	if ok, err := s.processImport(ctx, true); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	s = open()
+	if q := s.conversions(); q.Failed != 1 || !strings.Contains(q.Library[0].Message, "exceeded 1%") || len(s.state.Jobs[id].Versions) != 0 || !original.Matches(library) {
+		t.Fatal(q)
+	}
+	files, err := os.ReadDir(filepath.Dir(filepath.Join(library, original.Path)))
+	if err != nil || len(files) != 1 {
+		t.Fatal("partial output left behind", files, err)
+	}
+	in.MaxSourcePercent = 100
 	in.Revision = s.state.Jobs[id].Display.Revision
 	if _, err := s.changeVersion(ctx, id, in); err != nil {
 		t.Fatal(err)
