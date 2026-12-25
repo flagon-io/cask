@@ -91,3 +91,34 @@ func TestTorrentFileDispatch(t *testing.T) {
 		t.Fatal(res)
 	}
 }
+
+func TestManualTorrentGrouping(t *testing.T) {
+	targets := map[string]releaseTarget{
+		"a": {hash: "same", torrentURL: "/file"},
+		"b": {hash: "same"},
+		"c": {hash: "same"},
+		"d": {hash: "other"},
+		"e": {hash: "same"},
+	}
+	for _, order := range []string{"abcde", "edcba", "bacde"} {
+		items := []contract.MovieCandidate{{Protocol: "usenet", ID: "1"}, {Protocol: "usenet", ID: "2"}}
+		for i, r := range order {
+			size := int64(10)
+			if r == 'e' {
+				size++
+			}
+			items = append(items, contract.MovieCandidate{Protocol: "torrent", ID: string(r), SizeBytes: size, Seeders: i + 1})
+		}
+		got := uniqueTorrents(items, targets)
+		if len(got) != 5 {
+			t.Fatal(got)
+		}
+		want := map[string]bool{"1": true, "2": true, "b": true, "d": true, "e": true}
+		for _, hit := range got {
+			if !want[hit.ID] {
+				t.Fatal("unstable listing", got)
+			}
+			delete(want, hit.ID)
+		}
+	}
+}

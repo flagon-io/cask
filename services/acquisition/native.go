@@ -168,6 +168,38 @@ type releaseTarget struct {
 	source                      savedConnection
 }
 
+// Prefer a magnet over a file for the same swarm. Break ties with the
+// pinned listing ID so concurrent searches and seeder fluctuations cannot
+// silently switch the chosen provider. Keep independent NZB jobs separate.
+func uniqueTorrents(items []contract.MovieCandidate, targets map[string]releaseTarget) []contract.MovieCandidate {
+	type swarm struct {
+		hash string
+		size int64
+	}
+	positions := make(map[swarm]int)
+	unique := items[:0]
+	for _, hit := range items {
+		if hit.Protocol != "torrent" {
+			unique = append(unique, hit)
+			continue
+		}
+		target := targets[hit.ID]
+		key := swarm{target.hash, hit.SizeBytes}
+		index, ok := positions[key]
+		if !ok {
+			positions[key] = len(unique)
+			unique = append(unique, hit)
+			continue
+		}
+		old := unique[index]
+		oldFile, newFile := targets[old.ID].torrentURL != "", target.torrentURL != ""
+		if oldFile && !newFile || oldFile == newFile && hit.ID < old.ID {
+			unique[index] = hit
+		}
+	}
+	return unique
+}
+
 func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (contract.MovieOptions, map[string]releaseTarget, uint64) {
 	out := contract.MovieOptions{Items: []contract.MovieCandidate{}, Clients: []contract.MovieClient{}}
 	targets := map[string]releaseTarget{}
@@ -227,6 +259,9 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 		})
 	}
 	wg.Wait()
+	if q.Rule == nil {
+		out.Items = uniqueTorrents(out.Items, targets)
+	}
 	for reason, n := range skipped {
 		out.Skipped = append(out.Skipped, contract.ReleaseRejection{Reason: reason, Count: n})
 	}

@@ -24,33 +24,11 @@ type NZBClient interface {
 	SubmitNZB(context.Context, Connection, string, []byte) contract.MovieResult
 }
 
-func downloadURL(c Connection, raw string) string {
-	base := endpoint(c)
-	if raw == "" || len(raw) > 8192 || base == nil || strings.ContainsAny(raw, "\\\r\n") {
-		return ""
-	}
-	u, err := base.Parse(raw)
-	if err != nil || u.Scheme != base.Scheme || !strings.EqualFold(u.Host, base.Host) || u.User != nil || u.Fragment != "" || u.Opaque != "" {
-		return ""
-	}
-	return u.String()
-}
-
 func (s *indexerAdapter) FetchNZB(ctx context.Context, c Connection, raw string) ([]byte, error) {
-	target := downloadURL(c, raw)
-	if s.protocol != "usenet" || target == "" {
+	if s.protocol != "usenet" {
 		return nil, errUpstream
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
-	if err != nil {
-		return nil, errUpstream
-	}
-	req.Header.Set("Accept", "application/x-nzb, application/xml, text/xml")
-	data, _, err := s.read(req)
-	if err != nil {
-		return nil, errUpstream
-	}
-	return data, nil
+	return s.fetchRelease(ctx, c, raw, "application/x-nzb, application/xml, text/xml")
 }
 
 func validNZB(data []byte) bool {

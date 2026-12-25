@@ -44,6 +44,57 @@ func indexerURL(c Connection, params url.Values) *url.URL {
 	u.RawQuery = params.Encode()
 	return u
 }
+func downloadURL(c Connection, raw string) string {
+	base := endpoint(c)
+	if raw == "" || len(raw) > 8192 || base == nil || strings.ContainsAny(raw, "\\\r\n") {
+		return ""
+	}
+	u, err := base.Parse(raw)
+	if err != nil || u.Scheme != base.Scheme || !strings.EqualFold(u.Host, base.Host) || u.User != nil || u.Fragment != "" || u.Opaque != "" {
+		return ""
+	}
+	return u.String()
+}
+
+// Only attach the saved key to a standard get request reconstructed
+// against the configured endpoint. Preserve signed links byte for byte.
+// Search results and dispatch identities never contain the added key.
+func releaseURL(c Connection, raw string) string {
+	target := downloadURL(c, raw)
+	if target == "" || c.Secret == "" {
+		return target
+	}
+	u, err := url.Parse(target)
+	if err != nil {
+		return ""
+	}
+	if u.EscapedPath() != endpoint(c).EscapedPath() {
+		return target
+	}
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil || len(q) != 2 || len(q["t"]) != 1 || q.Get("t") != "get" || len(q["id"]) != 1 || strings.TrimSpace(q.Get("id")) == "" {
+		return target
+	}
+	return indexerURL(c, q).String()
+}
+
+func (s *indexerAdapter) fetchRelease(ctx context.Context, c Connection, raw, accept string) ([]byte, error) {
+	target := releaseURL(c, raw)
+	if target == "" {
+		return nil, errUpstream
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, errUpstream
+	}
+	req.Header.Set("Accept", accept)
+	data, _, err := s.read(req)
+	if err != nil {
+		return nil, errUpstream
+	}
+	return data, nil
+}
+
 func (s *indexerAdapter) indexerGET(ctx context.Context, c Connection, params url.Values) ([]byte, error) {
 	target := indexerURL(c, params)
 	if c.FlareSolverrURL != "" {
