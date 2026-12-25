@@ -27,7 +27,7 @@ import {
   snapshot,
 } from "./quality-fields";
 import { PackEpisodes } from "./pack-episodes";
-import { MonitorVersions } from "./monitor-versions";
+import { ImportStreams, MonitorVersions } from "./monitor-versions";
 import { MonitorPreview } from "./release-preview";
 import { Poster } from "./explore";
 
@@ -1335,6 +1335,7 @@ export function Wanted({
                       </time></>
                     )}
                 </small>
+                {m.can_inspect && <ImportStreams key={m.id + ":" + m.fulfillment.revision} monitor={m} />}
                 {!!m.blocked_releases && (
                   <small> · Skipped releases {m.blocked_releases}</small>
                 )}

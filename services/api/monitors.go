@@ -153,6 +153,9 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		}
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath(i.ID, "pack"), "PUT", i.Authorization, contract.PackWrite{PackSelection: i.Body, Revision: rev}, true)
 	})
+	huma.Register(hapi, op("get-monitor-streams", "GET", "monitors/{id}/streams", "Read video, audio and subtitle details from a recorded import"), func(ctx context.Context, i *VersionsInput) (*connectionOutput[contract.ImportStreams], error) {
+		return discoveryCall[contract.ImportStreams](ctx, cfg, verifier, client, monitors.JoinPath(i.ID, "streams"), "GET", i.Authorization, nil, true)
+	})
 	huma.Register(hapi, op("get-monitor-versions", "GET", "monitors/{id}/versions", "Inspect a local upgrade candidate or verified previous versions"), func(ctx context.Context, i *VersionsInput) (*connectionOutput[contract.FileVersions], error) {
 		return discoveryCall[contract.FileVersions](ctx, cfg, verifier, client, monitors.JoinPath(i.ID, "versions"), "GET", i.Authorization, nil, true)
 	})

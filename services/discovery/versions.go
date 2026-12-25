@@ -209,3 +209,35 @@ func adoptVersion(j *fulfillmentJob, active installedRelease, target string) err
 	updateJob(j, "monitoring", "Watching for a verified "+target+" upgrade")
 	return nil
 }
+
+func (s *Service) importStreams(ctx context.Context, id string) (contract.ImportStreams, error) {
+	var out contract.ImportStreams
+	s.mu.Lock()
+	exists := slices.ContainsFunc(s.state.Monitors, func(m monitorRecord) bool { return m.ID == id })
+	j := s.state.Jobs[id]
+	s.mu.Unlock()
+	if !exists {
+		return out, failure(404, "Monitor not found")
+	}
+	if j.Display.Status != "imported" || j.Published == nil || s.roots.library == "" || s.sharedOffline(j) {
+		return out, failure(409, "No recorded import is available.")
+	}
+	p := j.Published.Library
+	local, err := p.InspectStreams(ctx, s.roots.library)
+	if err == processing.ErrQuality {
+		return out, failure(409, "Could not identify a single 720p, 1080p or 2160p stream. Check the format and ffprobe installation.")
+	}
+	if err != nil {
+		return out, failure(409, "Could not verify the imported file. Run a file check.")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current := s.state.Jobs[id]
+	if current.Display.Revision != j.Display.Revision || current.Published == nil || current.Published.Library != p || current.Display.Status != "imported" {
+		return out, failure(409, "Import changed. Refresh the monitor.")
+	}
+	out.Revision = j.Display.Revision
+	out.RecognizedAudio = local.RecognizedAudio()
+	out.File = contract.FileVersion{ID: "active", Verified: true, Quality: local.Quality, Bytes: p.Size, Format: strings.TrimPrefix(filepath.Ext(p.Path), "."), Width: local.Width, Height: local.Height, VideoCodec: local.VideoCodec, Tracks: local.Tracks}
+	return out, nil
+}

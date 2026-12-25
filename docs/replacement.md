@@ -35,6 +35,8 @@ Each row names a workflow to prove. Partial means only the behaviors in the midd
 
 ## Cross-stack acceptance scenarios
 
+On an imported monitor, choose **Inspect streams** to read video dimensions, codec, audio channels and embedded subtitle languages. Cask rechecks the recorded file identity and warns when it cannot recognize audio. This on-demand check supports a single 720p, 1080p or 2160p video stream. It does not decode the entire file, schedule repairs or change monitoring.
+
 | Scenario | Required result |
 | --- | --- |
 | Request to playback | Approve a household request, check ownership, choose a source, wait out its delay, import, rescan, check the requested subtitle tracks and resume playback. A retry must preserve one request, one transfer and one notification per event. |

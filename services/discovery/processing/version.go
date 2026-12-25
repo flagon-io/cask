@@ -112,13 +112,50 @@ func parseVideo(data []byte) (videoInfo, error) {
 	return out, nil
 }
 
+// Inspect the recorded file only. Verify both the open descriptor and
+// the library entry so a concurrent replacement cannot report stale tracks.
+func (p Receipt) InspectStreams(ctx context.Context, library string) (LocalFile, error) {
+	if p.Health(library) != "verified" {
+		return LocalFile{}, ErrChanged
+	}
+	root, err := os.OpenRoot(library)
+	if err != nil {
+		return LocalFile{}, ErrChanged
+	}
+	defer root.Close()
+	f, err := root.Open(p.Path)
+	if err != nil {
+		return LocalFile{}, ErrChanged
+	}
+	defer f.Close()
+	stat, err := f.Stat()
+	if err != nil || !stat.Mode().IsRegular() || receipt(p.Path, stat) != p {
+		return LocalFile{}, ErrChanged
+	}
+	info, err := probeVideo(ctx, f)
+	if err != nil {
+		return LocalFile{}, err
+	}
+	if p.Health(library) != "verified" {
+		return LocalFile{}, ErrChanged
+	}
+	return LocalFile{File: p, videoInfo: info}, nil
+}
+
+func (v videoInfo) RecognizedAudio() bool {
+	for _, t := range v.Tracks {
+		if t.Kind == "audio" && t.Codec != "" && t.Codec != "unknown" && t.Channels > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // A file with audio must never be upgraded to a video-only download.
 // Only probe the current file if the proposed replacement lacks audio.
 func checkAudio(ctx context.Context, root *os.Root, previous Receipt, next videoInfo) error {
-	for _, t := range next.Tracks {
-		if t.Kind == "audio" && t.Codec != "" && t.Codec != "unknown" && t.Channels > 0 {
-			return nil
-		}
+	if next.RecognizedAudio() {
+		return nil
 	}
 	if !previous.matches(root, previous.Path) {
 		return ErrChanged

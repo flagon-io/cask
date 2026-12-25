@@ -11,7 +11,7 @@ type EmbeddedTrack struct {
 
 type FileVersion struct {
 	VideoCodec string          `json:"video_codec,omitempty"`
-	Tracks     []EmbeddedTrack `json:"tracks,omitempty" doc:"Embedded audio and subtitle streams from the local upgrade inspection"`
+	Tracks     []EmbeddedTrack `json:"tracks,omitempty" doc:"Embedded audio and subtitle streams from the local file inspection"`
 	ID         string          `json:"id" doc:"Opaque version identifier bound to this monitor"`
 	Quality    string          `json:"quality"`
 	Bytes      int64           `json:"bytes"`
@@ -21,6 +21,12 @@ type FileVersion struct {
 	Format     string          `json:"format"`
 	Archived   string          `json:"archived,omitempty" format:"date-time"`
 	Verified   bool            `json:"verified" doc:"Recorded file identity still matches"`
+}
+
+type ImportStreams struct {
+	Revision        int         `json:"revision"`
+	File            FileVersion `json:"file"`
+	RecognizedAudio bool        `json:"recognized_audio"`
 }
 
 type FileVersions struct {
