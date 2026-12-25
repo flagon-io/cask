@@ -5077,6 +5077,21 @@
           "forced": {
             "type": "boolean"
           },
+          "match_reasons": {
+            "description": "Signals used to rank this subtitle.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "match_score": {
+            "description": "Local release label match points. This does not verify subtitle timing.",
+            "format": "int64",
+            "type": "integer"
+          },
           "release": {
             "type": "string"
           },
@@ -5088,6 +5103,7 @@
           }
         },
         "required": [
+          "match_score",
           "release",
           "url",
           "downloads",

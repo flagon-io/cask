@@ -1,12 +1,13 @@
 package catalog
 
 import (
-	"github.com/flagon-io/cask/services/catalog/contract"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/flagon-io/cask/services/catalog/contract"
 )
 
 type subtitleTransport func(*http.Request) (*http.Response, error)
@@ -80,5 +81,37 @@ func TestSubtitleQueuePermissionsAndPaging(t *testing.T) {
 	mux.ServeHTTP(w, req)
 	if w.Code != 503 {
 		t.Fatal("mount outage looked like healthy library")
+	}
+}
+
+func TestSubtitleRanking(t *testing.T) {
+	v := &localVideo{providerID: "series-42", path: "private/Show.S02E07.WEB-DL.1080p.mkv", track: contract.PlaybackTrack{Season: 2, Episode: 7}}
+	transport := subtitleTransport(func(r *http.Request) (*http.Response, error) {
+		if strings.Contains(r.URL.String(), "Show") || strings.Contains(r.URL.String(), "private") {
+			t.Fatal("sent local name")
+		}
+		var rows []string
+		for _, name := range []string{"Show.S02E08", "Show.S02E07E08", "Show.S02E07.BluRay.720p", "No labels", "WEB-DL", "a", "b", "c", "d", "e", "f", "g", "h", "Show S02E07 WEBDL 1080p.srt"} {
+			rows = append(rows, `{"attributes":{"language":"en","release":"`+name+`","url":"https://www.opensubtitles.com/en/subtitles/1","files":[{"file_id":1}]}}`)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"data":[` + strings.Join(rows, ",") + `]}`))}, nil
+	})
+	out, err := searchSubtitles(t.Context(), transport, "key", v, "en", "full")
+	if err != nil || len(out.Results) != 10 || out.Results[0].MatchScore != 100 || out.Results[0].Selection == "" || out.Results[1].MatchScore != 20 || out.Results[2].Release != "No labels" {
+		t.Fatal(out, err)
+	}
+	for _, c := range out.Results {
+		if strings.Contains(c.Release, "E08") {
+			t.Fatal("wrong scope", c)
+		}
+	}
+	var c contract.SubtitleCandidate
+	scoreSubtitle(subtitleWords("Movie.Director's.Cut.Blu-ray.1080p.mkv"), "Movie.Theatrical.WEB-DL.1080p", &c)
+	if c.MatchScore != -50 || len(c.MatchReasons) != 3 {
+		t.Fatal(c)
+	}
+	tie := rankSubtitles([]contract.SubtitleCandidate{{Downloads: 1}, {Downloads: 10}})
+	if tie[0].Downloads != 10 {
+		t.Fatal(tie)
 	}
 }

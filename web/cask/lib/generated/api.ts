@@ -3059,6 +3059,13 @@ export interface components {
             /** Format: int64 */
             downloads: number;
             forced: boolean;
+            /** @description Signals used to rank this subtitle. */
+            match_reasons?: string[] | null;
+            /**
+             * Format: int64
+             * @description Local release label match points. This does not verify subtitle timing.
+             */
+            match_score: number;
             release: string;
             selection?: string;
             url: string;
