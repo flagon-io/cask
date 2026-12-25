@@ -1663,6 +1663,17 @@
             "maxLength": 100,
             "type": "string"
           },
+          "groups": {
+            "description": "Each additional condition requires one of its comma-separated phrases. Every condition must match.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "labels": {
             "description": "Comma-separated release phrases",
             "maxLength": 100,

@@ -43,6 +43,11 @@ func matchesFormat(suffix string, f contract.FormatRule) bool {
 	if matchesLabels(suffix, f.Except) {
 		return false
 	}
+	for _, group := range f.Groups {
+		if !matchesLabels(suffix, group) {
+			return false
+		}
+	}
 	if !f.All {
 		return matchesLabels(suffix, f.Labels)
 	}
