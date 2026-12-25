@@ -282,3 +282,13 @@
 .recent-state:is([data-state="Available"],[data-state="Imported"],[data-state="Tracked episodes ready"]) {background:#80c5ff25;color:#bbe0ff}
 .recent-state:is([data-state="Needs review"],[data-state="Blocked"],[data-state="Low space"],[data-state="Import failed"]) {background:#ffad7324;color:#ffbf91}
 .recent-card img[hidden] {display:none}
+
+.trend-switch {display:flex;gap:2px;padding:2px;border:1px solid var(--border);border-radius:9px}
+.shelf-head .trend-switch button {padding:3px 8px;font-size:.78rem;min-height:24px;height:24px;border-radius:6px}
+.trend-switch button[aria-pressed=true] {background:#ffffff10;color:var(--text)}
+.shelf:has(.trend-switch) .shelf-head {flex-wrap:wrap}
+.watch-tools {display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:0 0 16px}
+.watch-tools .cask-select {width:auto}
+.title-dialog .save-title {margin:8px 0;gap:6px}
+.title-dialog .save-title[aria-pressed=true] {color:var(--accent)}
+@media(max-width:440px){.shelf-head:has(.trend-switch) {gap:5px}.shelf-head:has(.trend-switch) .browse-all {font-size:.75rem;min-height:26px;padding:2px}}
