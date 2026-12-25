@@ -471,11 +471,11 @@ try{
   await choose(page.getByRole("combobox",{name:"First search",exact:true}),"");
   await page.getByText("1080p fallback",{exact:true}).waitFor();
   await page.getByText("WEB +35",{exact:true}).waitFor();
-  await page.locator("summary").filter({hasText:"Release labels"}).click();
+  await page.locator("summary").filter({hasText:/^Release labels/}).click();
   await page.getByLabel("Language",{exact:true}).fill("French, FRA");
   await page.getByText("Required language label missing",{exact:true}).waitFor();
   await page.getByLabel("Language",{exact:true}).fill("");
-  await page.locator("summary").filter({hasText:"Release labels"}).click();
+  await page.locator("summary").filter({hasText:/^Release labels/}).click();
   await page.getByText("Home WEB +15",{exact:true}).waitFor();
   await page.getByLabel("Minimum score").fill("51");
   await page.getByText("Below minimum score",{exact:true}).waitFor();
