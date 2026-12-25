@@ -37,50 +37,77 @@ type LocalFile struct {
 
 // Inspect only an open descriptor. Limit container types, protocols, runtime,
 // concurrency and bytes captured. Never include stream titles or file paths.
-func probeVideo(ctx context.Context, f *os.File) (videoInfo, error) {
+func probeStreams(ctx context.Context, f *os.File, formats string) ([]probeStream, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	select {
 	case probeSlots <- struct{}{}:
 		defer func() { <-probeSlots }()
 	case <-ctx.Done():
-		return videoInfo{}, ctx.Err()
+		return nil, ctx.Err()
 	}
-	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm", "-probesize", "5000000", "-analyzeduration", "5000000", "-show_entries", "stream=codec_type,codec_name,width,height,channels:stream_tags=language:stream_disposition=attached_pic,timed_thumbnails,still_image,default,forced", "-of", "json", "/proc/self/fd/3")
+	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", formats, "-probesize", "5000000", "-analyzeduration", "5000000", "-show_entries", "stream=codec_type,codec_name,width,height,channels:stream_tags=language:stream_disposition=attached_pic,timed_thumbnails,still_image,default,forced", "-of", "json", "/proc/self/fd/3")
 	cmd.ExtraFiles = []*os.File{f}
 	var buf bytes.Buffer
 	cmd.Stdout = &limitedOutput{file: &buf, remaining: 128 << 10}
 	if err := cmd.Run(); err != nil {
-		return videoInfo{}, ErrQuality
+		return nil, ErrQuality
 	}
-	return parseVideo(buf.Bytes())
+	return decodeStreams(buf.Bytes())
+}
+
+const videoFormats = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm"
+
+func probeVideo(ctx context.Context, f *os.File) (videoInfo, error) {
+	streams, err := probeStreams(ctx, f, videoFormats)
+	if err != nil {
+		return videoInfo{}, err
+	}
+	return classifyVideo(streams)
+}
+
+type probeStream struct {
+	Type                    string `json:"codec_type"`
+	Codec                   string `json:"codec_name"`
+	Width, Height, Channels int
+	Tags                    struct{ Language string }
+	Disposition             struct {
+		Cover           int `json:"attached_pic"`
+		Thumbnails      int `json:"timed_thumbnails"`
+		Still           int `json:"still_image"`
+		Default, Forced int
+	}
+}
+
+func (s probeStream) playable() bool {
+	d := s.Disposition
+	return s.Type == "video" && d.Cover == 0 && d.Thumbnails == 0 && d.Still == 0
+}
+
+func decodeStreams(data []byte) ([]probeStream, error) {
+	var result struct{ Streams []probeStream }
+	if json.Unmarshal(data, &result) != nil || len(result.Streams) > 128 {
+		return nil, ErrQuality
+	}
+	return result.Streams, nil
 }
 
 func parseVideo(data []byte) (videoInfo, error) {
-	var result struct {
-		Streams []struct {
-			Type                    string `json:"codec_type"`
-			Codec                   string `json:"codec_name"`
-			Width, Height, Channels int
-			Tags                    struct{ Language string }
-			Disposition             struct {
-				Cover           int `json:"attached_pic"`
-				Thumbnails      int `json:"timed_thumbnails"`
-				Still           int `json:"still_image"`
-				Default, Forced int
-			}
-		}
+	streams, err := decodeStreams(data)
+	if err != nil {
+		return videoInfo{}, err
 	}
-	if json.Unmarshal(data, &result) != nil || len(result.Streams) > 128 {
-		return videoInfo{}, ErrQuality
-	}
+	return classifyVideo(streams)
+}
+
+func classifyVideo(streams []probeStream) (videoInfo, error) {
 	var out videoInfo
 	video := false
-	for _, stream := range result.Streams {
+	for _, stream := range streams {
 		d := stream.Disposition
 		switch stream.Type {
 		case "video":
-			if d.Cover != 0 || d.Thumbnails != 0 || d.Still != 0 {
+			if !stream.playable() {
 				continue
 			}
 			if video {
@@ -300,4 +327,43 @@ func SwapVersion(library string, current, backup Receipt) error {
 		return ErrChanged
 	}
 	return nil
+}
+
+// Match FFmpeg's 0:V:0 and 0:a? mapping without applying upgrade resolution
+// tiers. A phone recording may rotate during conversion.
+func validConversion(source, converted []probeStream) bool {
+	var video *probeStream
+	var audio []int
+	for i, t := range source {
+		if video == nil && t.playable() {
+			video = &source[i]
+		}
+		if t.Type == "audio" {
+			audio = append(audio, t.Channels)
+		}
+	}
+	if video == nil || video.Width <= 0 || video.Height <= 0 {
+		return false
+	}
+	seen := false
+	for _, t := range converted {
+		switch t.Type {
+		case "video":
+			if seen || !t.playable() || t.Codec != "h264" {
+				return false
+			}
+			if !(t.Width == video.Width && t.Height == video.Height || t.Width == video.Height && t.Height == video.Width) {
+				return false
+			}
+			seen = true
+		case "audio":
+			if len(audio) == 0 || t.Codec != "aac" || t.Channels <= 0 || t.Channels != audio[0] {
+				return false
+			}
+			audio = audio[1:]
+		default:
+			return false
+		}
+	}
+	return seen && len(audio) == 0
 }

@@ -152,3 +152,64 @@ func TestSpecialImport(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestConversionStreams(t *testing.T) {
+	video := probeStream{Type: "video", Codec: "h264", Width: 640, Height: 480}
+	audio := probeStream{Type: "audio", Codec: "aac", Channels: 2}
+	original := []probeStream{video, audio, audio}
+	if !validConversion(original, original) {
+		t.Fatal("valid conversion rejected")
+	}
+	for _, bad := range [][]probeStream{
+		{video, audio}, {video, video, audio, audio}, {audio, audio},
+		{video, audio, {Type: "audio", Codec: "aac", Channels: 1}},
+		{video, audio, {Type: "audio", Codec: "opus", Channels: 2}},
+		{{Type: "video", Codec: "hevc", Width: 640, Height: 480}, audio, audio},
+		{{Type: "video", Codec: "h264", Width: 320, Height: 240}, audio, audio},
+	} {
+		if validConversion(original, bad) {
+			t.Fatalf("accepted %+v", bad)
+		}
+	}
+}
+
+func TestVerifyStagedConversion(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("requires Linux")
+	}
+	for _, bin := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(bin); err != nil {
+			t.Skip(bin + " unavailable")
+		}
+	}
+	src, dst := t.TempDir(), t.TempDir()
+	input := filepath.Join(src, "multi.mkv")
+	cmd := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=size=160x90:duration=1", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=1", "-map", "0:v", "-map", "1:a", "-map", "1:a", "-c:v", "mpeg4", "-c:a", "pcm_s16le", input)
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatal(err, string(b))
+	}
+	info, err := os.Stat(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := Movie{Title: "Film", Year: "2025", TMDBID: 1, Path: "multi.mkv", Size: info.Size(), Transcode: true}
+	if err := Import(t.Context(), src, dst, m); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an encoder that exits successfully but writes garbage.
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte("#!/bin/sh\nprintf garbage\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	m.TMDBID++
+	if err := Import(t.Context(), src, dst, m); err != ErrConversionCheck {
+		t.Fatalf("corrupt conversion: %v", err)
+	}
+	if entries, err := os.ReadDir(filepath.Join(dst, "Movies", m.name())); err != nil || len(entries) != 0 {
+		t.Fatal("corrupt file left behind", entries, err)
+	}
+	if current, err := os.Stat(input); err != nil || !os.SameFile(info, current) || current.Size() != info.Size() {
+		t.Fatal("original changed")
+	}
+}
