@@ -766,11 +766,14 @@ try{
   assert.equal(await edit.getByRole("combobox",{name:"Fallback"}).getAttribute("data-value"),"1080p");
   await choose(edit.getByRole("combobox",{name:"Fallback"}),"");
   await choose(edit.getByLabel("Video codec"),"h265");
+  await edit.getByLabel("Indexer title",{exact:true}).fill("Serie regional");
+  await edit.getByText(/Only releases with the same TMDB ID/).waitFor();
   await edit.getByRole("button",{name:"Save monitor"}).click();
   await edit.waitFor({state:"detached"});
   await future.getByText("Settings saved. Monitoring is paused.").waitFor();
   await future.getByRole("button",{name:"Edit",exact:true}).click();
   await edit.getByLabel("Video codec").waitFor();
+  assert.equal(await edit.getByLabel("Indexer title",{exact:true}).inputValue(),"Serie regional");
   assert.equal(await edit.getByLabel("Video codec").getAttribute("data-value"),"h265");
   await edit.getByRole("button",{name:"Close monitor"}).click();
   console.log("PASS: editing one future episode retains paused state, connections and codec");
@@ -1119,6 +1122,7 @@ try{
     await entire.getByLabel(/Try up to two other releases/).check();
     await choose(entire.getByRole("combobox",{name:"Fallback",exact:true}),"720p");
   }
+  await entire.getByLabel("Indexer title",{exact:true}).fill("Regional series");
   await entire.getByLabel("Set broadcast time").check();
   await entire.getByLabel("Air time",{exact:true}).fill("20:30");
   await choose(entire.getByRole("combobox",{name:"Broadcast time zone"}),"America/Denver");
@@ -1127,6 +1131,8 @@ try{
   await entire.getByRole("button",{name:"Start monitoring"}).click();
   await page.getByText(/2 episodes identified/).waitFor({timeout:30000});
   await page.getByText("Broadcast time · 20:30 America/Denver",{exact:true}).waitFor();
+  await page.locator(".follow-row").getByText("Indexer title · Regional series",{exact:true}).waitFor();
+  await page.locator("article.monitor-row").getByText("Indexer title · Regional series",{exact:true}).first().waitFor();
   await page.locator("article.monitor-row").filter({hasText:"20:30 America/Denver"}).first().waitFor();
   if(shared){
     await page.getByText(/Auto-upgrade to .*Retry failed downloads/).waitFor();

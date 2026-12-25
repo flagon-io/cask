@@ -18,6 +18,7 @@ type AirTime struct {
 	TimeZone  string `json:"time_zone" minLength:"1" maxLength:"64" doc:"IANA zone, for example America/Denver, or UTC."`
 }
 type MonitorInput struct {
+	SearchTitle  string                `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`
 	AirTime      *AirTime              `json:"air_time,omitempty" doc:"Interpret episode dates at this local time. Individual episodes and subscriptions only. Omit for midnight UTC."`
 	MovieWindow  *MovieWindow          `json:"movie_window,omitempty" doc:"Wait for the specified regional release. Omit to use the original date."`
 	PreferPacks  bool                  `json:"prefer_packs,omitempty" doc:"For subscriptions with imports, try a season pack first for newly monitored fully aired seasons with multiple missing episodes."`
@@ -36,7 +37,8 @@ type MonitorInput struct {
 	Rule         acquisition.MovieRule `json:"rule"`
 }
 type MonitorRuleInput struct {
-	Rule acquisition.MovieRule `json:"rule"`
+	SearchTitle *string               `json:"search_title,omitempty" maxLength:"150" doc:"Override the series name for this search. Empty restores the original title. Omit to preserve."`
+	Rule        acquisition.MovieRule `json:"rule"`
 }
 type MonitorRuleWrite struct {
 	MonitorRuleInput
@@ -89,6 +91,7 @@ type Monitor struct {
 	Fulfillment      Fulfillment            `json:"fulfillment"`
 }
 type SeasonFollow struct {
+	SearchTitle   string   `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`
 	AirTime       *AirTime `json:"air_time,omitempty"`
 	SourceBinding string   `json:"source_binding,omitempty"`
 	ClientBinding string   `json:"client_binding,omitempty"`

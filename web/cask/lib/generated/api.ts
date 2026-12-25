@@ -2780,6 +2780,8 @@ export interface components {
             requested_seasons?: number[] | null;
             /** Format: int64 */
             runtimeMinutes?: number;
+            /** @description Optional series name used by the indexer. Matches must include the same TMDB ID. */
+            search_title?: string;
             /** Format: int64 */
             seasonCount?: number;
             /** Format: int64 */
@@ -2941,6 +2943,8 @@ export interface components {
             /** @description For subscriptions with imports, try a season pack first for newly monitored fully aired seasons with multiple missing episodes. */
             prefer_packs?: boolean;
             rule: components["schemas"]["MovieRule"];
+            /** @description Optional series name used by the indexer. Matches must include the same TMDB ID. */
+            search_title?: string;
             /** Format: int64 */
             season?: number;
             /** @description Download one complete aired season and import only selected missing episodes. Partial selection requires imports. */
@@ -2975,6 +2979,8 @@ export interface components {
              */
             readonly $schema?: string;
             rule: components["schemas"]["MovieRule"];
+            /** @description Override the series name for this search. Empty restores the original title. Omit to preserve. */
+            search_title?: string;
         };
         MonitorTarget: {
             /** Format: uuid */
@@ -4081,6 +4087,8 @@ export interface components {
             remaining?: number;
             /** Format: int64 */
             revision: number;
+            /** @description Optional series name used by the indexer. Matches must include the same TMDB ID. */
+            search_title?: string;
             /** Format: int64 */
             season: number;
             source_binding?: string;

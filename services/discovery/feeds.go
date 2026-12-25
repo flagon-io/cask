@@ -143,7 +143,7 @@ func (s *Service) readFeed(ctx context.Context, scope feedScope, cursor feedCurs
 // Use the same release prefixes as native acquisition, including optional
 // series years. Only the normal preview can authorize a quality match.
 func feedPrefixes(m contract.Media, pack bool) []string {
-	title := medianame.Words(m.Title)
+	title := medianame.Words(indexerTitle(m))
 	if m.Kind == "movie" {
 		return []string{title + " " + m.Year + " "}
 	}

@@ -101,7 +101,7 @@ func (s *Service) trySeasonPack(ctx context.Context, r contract.Request, j fulfi
 			continue
 		}
 		revisions[m.ID] = peer.Display.Revision
-		if peer.PackTrialSize != j.PackTrialSize || !sameTitle(m.Media, r.Media) || m.Media.SeasonNumber != r.Media.SeasonNumber || !sameRule(peer.Rule, j.Rule) {
+		if peer.PackTrialSize != j.PackTrialSize || !sameTitle(m.Media, r.Media) || m.Media.SearchTitle != r.Media.SearchTitle || m.Media.SeasonNumber != r.Media.SeasonNumber || !sameRule(peer.Rule, j.Rule) {
 			continue
 		}
 		switch peer.Display.Status {
@@ -224,7 +224,7 @@ func (s *Service) groupEpisodes(ctx context.Context, ids map[string]int) (contra
 		}
 		if rule == nil {
 			first, rule = m.Media, j.Rule
-		} else if !sameTitle(first, m.Media) || first.SeasonNumber != m.Media.SeasonNumber || !sameRule(rule, j.Rule) {
+		} else if !sameTitle(first, m.Media) || first.SearchTitle != m.Media.SearchTitle || first.SeasonNumber != m.Media.SeasonNumber || !sameRule(rule, j.Rule) {
 			return none, failure(409, "Select one season with matching quality and connection settings")
 		}
 		count++

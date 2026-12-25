@@ -6,7 +6,10 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/flagon-io/cask/pkg/ident"
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
@@ -28,8 +31,32 @@ func validQuality(q string) bool { return slices.Contains([]string{"720p", "1080
 func validSelection(v acquisition.MovieSelection) bool {
 	return validQuality(v.Quality) && ident.ValidV7(v.ClientID) && v.ClientRevision > 0 && validBinding.MatchString(v.ReleaseID)
 }
+func validSearchTitle(kind, title string) bool {
+	return title == "" || kind == "series" && strings.TrimSpace(title) == title && utf8.RuneCountInString(title) <= 150 && strings.IndexFunc(title, unicode.IsControl) < 0 && strings.IndexFunc(title, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) >= 0
+}
+
+func indexerTitle(m contract.Media) string {
+	if m.Kind == "series" && m.SearchTitle != "" {
+		return m.SearchTitle
+	}
+	return m.Title
+}
+
+// Pin alternate names to provider identity even if an applied profile
+// normally permits untagged releases. Never mutate the saved profile.
+func searchWithRule(r contract.Request, quality string, rule *acquisition.MovieRule) acquisition.MovieSearch {
+	q := movieSearch(r, quality)
+	if rule != nil && r.Media.SearchTitle != "" {
+		strict := *rule
+		strict.RequireTMDB = true
+		rule = &strict
+	}
+	q.Rule = rule
+	return q
+}
+
 func movieSearch(r contract.Request, quality string) acquisition.MovieSearch {
-	return acquisition.MovieSearch{EpisodeEnd: r.Media.EpisodeEnd, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, TMDBID: r.Media.TMDBID, Title: r.Media.Title, Year: r.Media.Year, Quality: quality, RequestID: r.ID}
+	return acquisition.MovieSearch{EpisodeEnd: r.Media.EpisodeEnd, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, TMDBID: r.Media.TMDBID, Title: indexerTitle(r.Media), Year: r.Media.Year, Quality: quality, RequestID: r.ID}
 }
 func (s *Service) movieLocked(id string) (contract.Request, error) {
 	for _, r := range s.state.Requests {
@@ -124,8 +151,7 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 				if reason := s.submissionSpace(r.ID, j); reason != "" {
 					return s.holdForSpace(r.ID, j, "queued", reason)
 				}
-				in := acquisition.MovieDispatch{Search: movieSearch(r, j.Selection.Quality), Selection: *j.Selection}
-				in.Search.Rule = j.Rule
+				in := acquisition.MovieDispatch{Search: searchWithRule(r, j.Selection.Quality, j.Rule), Selection: *j.Selection}
 				in.Search.SeasonPack = j.PackGroup != ""
 				s.attachRuntime(ctx, &in.Search, r.Media)
 				var result acquisition.MovieResult

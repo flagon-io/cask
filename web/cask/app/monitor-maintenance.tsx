@@ -724,6 +724,7 @@ export function useMonitorBatch(
     (!anchor ||
       (anchor.media.tmdbId === m.media.tmdbId &&
         anchor.media.season_number === m.media.season_number &&
+        anchor.media.search_title === m.media.search_title &&
         JSON.stringify(anchor.rule) === JSON.stringify(m.rule)));
   const allowed = (m: Monitor) =>
     action === "add_tag" ? true :
@@ -850,7 +851,7 @@ export function useMonitorBatch(
         {action === "try_pack" && (
           <small>
             {anchor
-              ? "Select at least two episodes from this season with the same quality, indexer and client."
+              ? "Select at least two episodes from this season with the same indexer title, quality, indexer and client."
               : "Start with an aired episode with library imports enabled. Upgrades, automatic replacements and skipped releases are excluded."}
           </small>
         )}
