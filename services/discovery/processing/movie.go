@@ -29,6 +29,7 @@ type Movie struct {
 	TMDBID                      int
 	Size                        int64
 	Transcode                   bool
+	ReuseStreams                bool
 	Shared                      bool
 }
 
@@ -202,7 +203,10 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		}
 		// An inherited seekable input descriptor supports MP4 files with trailing
 		// metadata. Restrict demuxers and protocols to prevent network/file fetches.
-		cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file", "-f", format, "-i", "/proc/self/fd/3", "-map", "0:V:0", "-map", "0:a?", "-map_metadata", "-1", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-threads", "2", "-c:a", "aac", "-f", "matroska", "pipe:1")
+		args := []string{"-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file", "-f", format, "-i", "/proc/self/fd/3", "-map", "0:V:0", "-map", "0:a?", "-map_metadata", "-1"}
+		args = append(args, conversionCodecs(source, m.ReuseStreams)...)
+		args = append(args, "-f", "matroska", "pipe:1")
+		cmd := exec.CommandContext(ctx, "ffmpeg", args...)
 		cmd.ExtraFiles = []*os.File{file}
 		cmd.Stdout = out
 		var limit *limitedOutput
@@ -269,6 +273,33 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		}
 		return nil
 	})
+}
+
+// Match 0:V:0 and address audio by output ordinal, independent of any
+// attachments, alternate video streams or subtitles in the input.
+func conversionCodecs(source []probeStream, reuse bool) []string {
+	args := []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-threads", "2"}
+	for _, stream := range source {
+		if stream.playable() {
+			if reuse && stream.Codec == "h264" {
+				args = []string{"-c:v", "copy"}
+			}
+			break
+		}
+	}
+	index := 0
+	for _, stream := range source {
+		if stream.Type != "audio" {
+			continue
+		}
+		codec := "aac"
+		if reuse && stream.Codec == "aac" {
+			codec = "copy"
+		}
+		args = append(args, fmt.Sprintf("-c:a:%d", index), codec)
+		index++
+	}
+	return args
 }
 
 func (m Movie) destination() (string, string, error) {

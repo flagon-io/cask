@@ -20,7 +20,7 @@ type FulfillmentRouteWrite struct {
 	Revision int `json:"revision"`
 }
 type ImportConfig struct {
-	Mode string `json:"mode" enum:"copy,transcode"`
+	Mode string `json:"mode" enum:"copy,transcode,selective" doc:"Selective converts only non-H.264 video and non-AAC audio when creating an MKV."`
 }
 type ImportAction struct {
 	ImportConfig

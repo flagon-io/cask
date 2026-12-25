@@ -565,7 +565,7 @@ func validFulfillmentState(st state) bool {
 			}
 		}
 		if j.Selection != nil {
-			if slices.Contains([]string{"waiting", "importing", "imported", "import_failed"}, j.Display.Status) && (j.Hash == "" || j.ImportMode != "copy" && j.ImportMode != "transcode") {
+			if slices.Contains([]string{"waiting", "importing", "imported", "import_failed"}, j.Display.Status) && (j.Hash == "" || !validImportMode(j.ImportMode)) {
 				return false
 			}
 			if j.Rule != nil && j.Rule.Rank(j.Selection.Quality) < 0 {

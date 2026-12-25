@@ -45,13 +45,17 @@ func (s *Service) ConfigureImports(remote, downloads, library string) error {
 	return nil
 }
 
+func validImportMode(mode string) bool {
+	return mode == "copy" || mode == "transcode" || mode == "selective"
+}
+
 func (s *Service) queueImport(id string, in contract.ImportAction) (contract.Request, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.roots.remote == "" {
 		return contract.Request{}, failure(409, "Configure the client download root and library mounts before importing")
 	}
-	if in.Mode != "copy" && in.Mode != "transcode" {
+	if !validImportMode(in.Mode) {
 		return contract.Request{}, failure(400, "Choose a processing mode")
 	}
 	for _, r := range s.state.Requests {
@@ -217,7 +221,7 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 			return fail("Cannot verify the library or original file. Check connections and retry.")
 		}
 	}
-	m := processing.Movie{ReserveBytes: uint64(s.reserve().GiB) << 30, EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.ImportMode == "transcode"}
+	m := processing.Movie{ReserveBytes: uint64(s.reserve().GiB) << 30, EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.ImportMode == "transcode" || j.ImportMode == "selective", ReuseStreams: j.ImportMode == "selective"}
 	var receipt, source, backup processing.Receipt
 	if j.Independent {
 		m.Receipt = &receipt
@@ -243,7 +247,9 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 		}
 	}
 	message := "Copying video to the library"
-	if m.Transcode {
+	if m.ReuseStreams {
+		message = "Preparing MKV and reusing H.264 and AAC tracks"
+	} else if m.Transcode {
 		message = "Converting movie to H.264 and AAC"
 	} else if m.Shared {
 		message = "Hardlinking video into the library"
@@ -271,6 +277,9 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 			}
 			status, summary := j.recordImport(receipt)
 			return s.saveImport(r.ID, &j, status, summary)
+		}
+		if m.Transcode {
+			return s.saveImport(r.ID, &j, "imported", "Verified H.264 video and audio track layout. Saved MKV and preserved the download.")
 		}
 		if m.Shared && !m.Transcode {
 			return s.saveImport(r.ID, &j, "imported", "Hardlinked to the library. Both names share the same file.")

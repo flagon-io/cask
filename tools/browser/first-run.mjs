@@ -218,6 +218,11 @@ try{
   assert.equal(await request.getByRole("button",{name:"Find releases"}).count(),0);
   if(process.env.CASK_SMOKE_IMPORT==="true"){
     await request.getByRole("button",{name:"Import movie"}).click();
+    const format=page.getByRole("dialog").getByLabel("Video format");
+    assert.equal(await format.getAttribute("data-value"),"copy");
+    await choose(format,"selective");
+    await page.getByText(/Copies H.264 video and each AAC track/).waitFor();
+    await choose(format,"copy");
     await page.getByRole("dialog").getByRole("button",{name:"Queue import"}).click();
     await request.getByText("Imported",{exact:true}).waitFor();
     const relative=(shared?"/movies/":"/Movies/")+"Fixture Second Movie (2026) {tmdb-1001}/Fixture Second Movie (2026) {tmdb-1001}.mkv";
