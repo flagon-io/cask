@@ -123,11 +123,11 @@ func TestReserveAcrossDispatchAndImport(t *testing.T) {
 		set(0)
 		if status == "waiting" {
 			batch := contract.MonitorBatch{Action: "space", Targets: []contract.MonitorTarget{{ID: id, Revision: j.Display.Revision - 1}}}
-			if _, err := s.batchMonitors(batch); err == nil || !s.state.Jobs[id].SpaceHold {
+			if _, err := s.batchMonitors(t.Context(), batch); err == nil || !s.state.Jobs[id].SpaceHold {
 				t.Fatal("accepted stale selection")
 			}
 			batch.Targets[0].Revision++
-			if _, err := s.batchMonitors(batch); err != nil {
+			if _, err := s.batchMonitors(t.Context(), batch); err != nil {
 				t.Fatal(err)
 			}
 			return

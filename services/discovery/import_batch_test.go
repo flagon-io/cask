@@ -54,23 +54,23 @@ func TestBatchImportRecovery(t *testing.T) {
 		t.Fatal(got.Total)
 	}
 	batch := contract.MonitorBatch{Action: "retry_imports", Targets: targets}
-	if _, err = s.batchMonitors(batch); err == nil || s.state.Jobs[targets[0].ID].Display.Status != "import_failed" {
+	if _, err = s.batchMonitors(t.Context(), batch); err == nil || s.state.Jobs[targets[0].ID].Display.Status != "import_failed" {
 		t.Fatal("mixed batch partially applied")
 	}
 	batch.Targets = targets[:2]
 	batch.Targets[1].Revision++
-	if _, err = s.batchMonitors(batch); err == nil || s.state.Jobs[targets[0].ID].Display.Status != "import_failed" {
+	if _, err = s.batchMonitors(t.Context(), batch); err == nil || s.state.Jobs[targets[0].ID].Display.Status != "import_failed" {
 		t.Fatal("stale batch partially applied")
 	}
 	batch.Targets[1].Revision--
-	if result, err := s.batchMonitors(batch); err != nil || result.Count != 2 {
+	if result, err := s.batchMonitors(t.Context(), batch); err != nil || result.Count != 2 {
 		t.Fatal(result, err)
 	}
 	s, err = Open(path, DefaultTMDBURL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.batchMonitors(batch); err == nil {
+	if _, err := s.batchMonitors(t.Context(), batch); err == nil {
 		t.Fatal("replayed batch")
 	}
 	for _, target := range targets[:2] {

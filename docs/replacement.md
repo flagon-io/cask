@@ -33,6 +33,10 @@ Each row names a workflow to prove. Partial means only the behaviors in the midd
 | Organizr and Homarr · operations | Partial. Cask provides individual service settings and source health. | Surface failed jobs, stale scans, disconnected clients and free space together. Prove that an administrator can trace a stalled title from request to the failing service while a member cannot see the underlying connection. |
 | [Notifiarr](https://github.com/Notifiarr/notifiarr) · reporting | Partial. Durable request event delivery to Discord with per-destination event, media and approval filters, delivery tests, recent history and retry for failed jobs on unchanged destinations. | Per-member preferences, generic webhooks, email and push providers, failure and health alerts and historical replay. Confirm duplicate events do not create duplicate notifications. |
 
+### Repairing search connections
+
+After changing an indexer or download client, use **Wanted → Bulk actions → Change connections** to review up to 100 individual searches. Change future episode settings separately in **Following → Connections**. Test the repair with a paused movie, a future episode and a download already in progress. Verify that a stale selection prevents all changes, the pause and air date survive a restart and the active transfer remains on its original client.
+
 ## Cross-stack acceptance scenarios
 
 In Wanted → File check schedule, opt into stream checks on a daily or weekly schedule. Each run checks file identities first. It spends up to two minutes inspecting up to 1,000 verified imports, preferring unchecked files and then the oldest inspections. Deferred files keep their last result. Manual checks only verify identities. A changed or missing file clears the old stream result. Filter Wanted by **Stream warnings** to review unsupported formats, failed probes or missing audio. These warnings never trigger restore or replacement.

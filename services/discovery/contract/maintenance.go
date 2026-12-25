@@ -41,8 +41,15 @@ type ProfileChoice struct {
 	Future   bool   `json:"future,omitempty" doc:"Target subscriptions only. Changes future episodes without editing existing monitors."`
 }
 
+type MonitorConnections struct {
+	SourceBinding string `json:"source_binding" pattern:"^[a-f0-9]{64}$"`
+	ClientBinding string `json:"client_binding" pattern:"^[a-f0-9]{64}$"`
+	Future        bool   `json:"future,omitempty" doc:"Apply to future episodes of the reviewed subscriptions only."`
+}
+
 type MonitorBatch struct {
-	Profile *ProfileChoice  `json:"profile,omitempty" doc:"Required only for the profile action. Copies quality settings without changing connections or import permissions."`
-	Action  string          `json:"action" enum:"pause,resume,search,poll,restore,profile,space,retry_imports"`
-	Targets []MonitorTarget `json:"targets" nullable:"false" minItems:"1" maxItems:"100" doc:"Distinct monitor or subscription IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change."`
+	Connections *MonitorConnections `json:"connections,omitempty" doc:"Required only for the connections action. Rebind searches to a current indexer and compatible download client."`
+	Profile     *ProfileChoice      `json:"profile,omitempty" doc:"Required only for the profile action. Copies quality settings without changing connections or import permissions."`
+	Action      string              `json:"action" enum:"pause,resume,search,poll,restore,profile,space,retry_imports,connections"`
+	Targets     []MonitorTarget     `json:"targets" nullable:"false" minItems:"1" maxItems:"100" doc:"Distinct monitor or subscription IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change."`
 }
