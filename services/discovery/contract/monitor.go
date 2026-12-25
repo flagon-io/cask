@@ -14,6 +14,7 @@ type Season struct {
 	Episodes []Episode `json:"episodes" nullable:"false"`
 }
 type MonitorInput struct {
+	MovieWindow  *MovieWindow          `json:"movie_window,omitempty" doc:"Wait for the specified regional release. Omit to use the original date."`
 	PreferPacks  bool                  `json:"prefer_packs,omitempty" doc:"For subscriptions with imports, try a season pack first for newly monitored fully aired seasons with multiple missing episodes."`
 	Specials     bool                  `json:"specials,omitempty" doc:"Select individual TMDB specials explicitly with season zero. Never included in regular season subscriptions."`
 	AutoReplace  bool                  `json:"auto_replace,omitempty" doc:"Try up to two alternate releases on confirmed client failures per movie or episode with imports enabled, including new episodes from a subscription."`

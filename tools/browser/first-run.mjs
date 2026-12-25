@@ -202,6 +202,8 @@ try{
   await trending.getByRole("button",{name:"Details for Archive Feature"}).click();
   const saveTitle=page.getByRole("button",{name:"Add to watchlist",exact:true});
   const removeTitle=page.getByRole("button",{name:"Remove from watchlist",exact:true});
+  await page.getByText("Release dates · US",{exact:false}).first().click();
+  await page.getByText("Digital",{exact:true}).waitFor();
   await saveTitle.click();
   await removeTitle.waitFor();
   await page.keyboard.press("Escape");
@@ -936,6 +938,9 @@ try{
     await page.getByRole("button",{name:"Details for Fixture Already Available"}).click();
     await page.getByRole("button",{name:"Monitor movie"}).click();
     const nzb=page.getByRole("dialog");
+    await choose(nzb.getByLabel("Start searching",{exact:true}),"digital");
+    await nzb.getByText(/No date announced/).waitFor();
+    await choose(nzb.getByLabel("Start searching",{exact:true}),"");
     await choose(nzb.getByLabel("Search source"),{label:"NZB source"});
     await choose(nzb.getByLabel("Download client"),{label:"SAB client"});
     assert.equal(await nzb.getByLabel("Min seeders").count(),0);

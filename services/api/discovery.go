@@ -112,6 +112,10 @@ type RelatedInput struct {
 	List string `query:"list" enum:"recommendations,similar" default:"recommendations"`
 	Page int    `query:"page" minimum:"1" maximum:"500" default:"1"`
 }
+type RegionalMediaInput struct {
+	MediaDetailInput
+	Region string `query:"region" pattern:"^[A-Z]{2}$" doc:"Include movie release dates in this region."`
+}
 type MediaDetailInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Kind          string `path:"kind" enum:"movie,series"`
@@ -226,8 +230,12 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 		out.Link = providerLinks("/api/v1/discovery/"+path, q, "page", 1, i.Page, 1, 500, i.Page < out.Body.TotalPages)
 		return out, nil
 	})
-	huma.Register(hapi, op("get-discovery-media", "GET", "/api/v1/discovery/media/{kind}/{id}", "Get canonical movie or series details and availability", "Discovery"), func(ctx context.Context, i *MediaDetailInput) (*connectionOutput[contract.Media], error) {
-		return discoveryCall[contract.Media](ctx, cfg, verifier, client, base.JoinPath("v1", "media", i.Kind, strconv.Itoa(i.ID)), "GET", i.Authorization, nil, false)
+	huma.Register(hapi, op("get-discovery-media", "GET", "/api/v1/discovery/media/{kind}/{id}", "Get canonical movie or series details and availability", "Discovery"), func(ctx context.Context, i *RegionalMediaInput) (*connectionOutput[contract.Media], error) {
+		target := base.JoinPath("v1", "media", i.Kind, strconv.Itoa(i.ID))
+		if i.Region != "" {
+			target.RawQuery = url.Values{"region": {i.Region}}.Encode()
+		}
+		return discoveryCall[contract.Media](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, false)
 	})
 	huma.Register(hapi, op("get-request-conversation", "GET", "/api/v1/requests/{id}/conversation", "Read a private request conversation", "Requests"), func(ctx context.Context, i *ConversationInput) (*connectionOutput[contract.RequestConversation], error) {
 		return discoveryCall[contract.RequestConversation](ctx, cfg, verifier, client, base.JoinPath("v1", "requests", i.ID, "conversation"), "GET", i.Authorization, nil, false)

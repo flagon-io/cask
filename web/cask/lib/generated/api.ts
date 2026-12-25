@@ -2540,6 +2540,7 @@ export interface components {
             /** Format: int64 */
             collection_id?: number;
             collection_name?: string;
+            date_region?: string;
             /**
              * Format: int64
              * @description Inclusive last episode for a combined file
@@ -2551,6 +2552,9 @@ export interface components {
             has_specials?: boolean;
             /** @enum {string} */
             kind: "movie" | "series";
+            movie_dates?: components["schemas"]["MovieDate"][] | null;
+            /** @description Regional release selected for a direct movie monitor. */
+            movie_window?: components["schemas"]["MovieWindow"];
             overview?: string;
             players?: components["schemas"]["PlayerLink"][] | null;
             posterUrl?: string;
@@ -2685,6 +2689,8 @@ export interface components {
             follow_series?: boolean;
             /** @enum {string} */
             kind: "movie" | "series";
+            /** @description Wait for the specified regional release. Omit to use the original date. */
+            movie_window?: components["schemas"]["MovieWindow"];
             /** @description For subscriptions with imports, try a season pack first for newly monitored fully aired seasons with multiple missing episodes. */
             prefer_packs?: boolean;
             rule: components["schemas"]["MovieRule"];
@@ -2816,6 +2822,12 @@ export interface components {
             protocol?: string;
             /** Format: int64 */
             revision: number;
+        };
+        MovieDate: {
+            /** Format: date */
+            date: string;
+            /** @enum {string} */
+            type: "premiere" | "limited" | "theatrical" | "digital" | "physical" | "tv";
         };
         MovieEndpoint: {
             binding: string;
@@ -3019,6 +3031,11 @@ export interface components {
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
             release_id: string;
+        };
+        MovieWindow: {
+            region: string;
+            /** @enum {string} */
+            type: "premiere" | "limited" | "theatrical" | "digital" | "physical" | "tv";
         };
         NotificationOverview: {
             /**
@@ -6562,7 +6579,10 @@ export interface operations {
     };
     "get-discovery-media": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Include movie release dates in this region. */
+                region?: string;
+            };
             header?: never;
             path: {
                 kind: "movie" | "series";

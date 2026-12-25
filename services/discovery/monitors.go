@@ -228,6 +228,9 @@ func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.
 }
 
 func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
+	if !validWindow(in.Kind, in.MovieWindow) {
+		return nil, failure(400, "Select a valid movie release window")
+	}
 	if in.PreferPacks && (!(in.FollowSeason || in.FollowSeries) || !policyFor(in).valid()) {
 		return nil, failure(400, "Pack preference requires a subscription with imports and no automatic upgrades or replacement.")
 	}
@@ -258,7 +261,7 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if err := s.checkMonitorRule(ctx, in.Rule); err != nil {
 		return nil, err
 	}
-	media, err := s.provider.detail(ctx, s.token(), in.Kind, in.TMDBID)
+	media, err := s.provider.monitorDetail(ctx, s.token(), in.Kind, in.TMDBID, in.MovieWindow)
 	if err != nil {
 		return nil, err
 	}
@@ -722,6 +725,9 @@ func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j f
 }
 
 func validMonitor(m monitorRecord) bool {
+	if !validWindow(m.Media.Kind, m.Media.MovieWindow) {
+		return false
+	}
 	v := m.Media
 	if v.ReleaseDate != "" {
 		if _, err := time.Parse(time.DateOnly, v.ReleaseDate); err != nil {
@@ -781,9 +787,9 @@ func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfi
 				m.ReleaseDate = ""
 			}
 		} else {
-			details, err := s.provider.detail(ctx, s.token(), m.Kind, m.TMDBID)
+			details, err := s.provider.monitorDetail(ctx, s.token(), m.Kind, m.TMDBID, m.MovieWindow)
 			if err != nil {
-				return deferJob("monitoring", "Cannot verify the premiere. Retrying in one hour.", time.Hour)
+				return deferJob("monitoring", "Cannot verify the release date. Retrying in one hour.", time.Hour)
 			}
 			m.ReleaseDate = details.ReleaseDate
 			if details.Year != m.Year && details.Year != "" {
@@ -798,7 +804,7 @@ func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfi
 			return deferJob("monitoring", "Scheduled for "+m.ReleaseDate, date.Sub(now))
 		}
 		if m.ReleaseDate != r.Media.ReleaseDate || m.Year != r.Media.Year {
-			return deferJob("monitoring", "Updated premiere information", time.Second)
+			return deferJob("monitoring", "Updated release date information", time.Second)
 		}
 	}
 	switch s.monitorAvailability(ctx, m, j) {

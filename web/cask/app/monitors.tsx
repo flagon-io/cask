@@ -29,6 +29,7 @@ import {
 import { PackEpisodes } from "./pack-episodes";
 import { ImportStreams, MonitorVersions } from "./monitor-versions";
 import { MonitorPreview } from "./release-preview";
+import { MovieSchedule, windowLabels, type WindowType } from "./movie-dates";
 import { Poster } from "./explore";
 
 type Schema = components["schemas"];
@@ -55,6 +56,7 @@ export function MonitorDialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const series = media.kind === "series";
+  const [windowType,selectWindow]=useState<WindowType|"">(media.movie_window?.type??"");
   const [limits, setLimits] = useState(() =>
     existing?.rule ? snapshot(existing.rule) : defaultLimits(series),
   );
@@ -216,6 +218,8 @@ export function MonitorDialog({
     return {
       tmdb_id: media.tmdbId,
       kind: media.kind,
+      movie_window: existing ? media.movie_window : windowType && media.date_region
+        ? {type:windowType,region:media.date_region} : undefined,
       follow_series: whole,
       season: series && !whole ? season : undefined,
       specials: series && !whole && season === 0,
@@ -303,6 +307,8 @@ export function MonitorDialog({
       >
         <div className="panel-body">
         <fieldset disabled={busy}>
+          {!series && !existing && media.date_region &&
+            <MovieSchedule media={media} value={windowType} onChange={selectWindow}/>}
           {series && !existing && requestedSeason === undefined && (
             <div className="series-scope">
               <div role="group" aria-label="Monitoring scope">
@@ -661,6 +667,7 @@ export function MonitorDialog({
                 <MonitorPreview
                   key={JSON.stringify([
                     media.tmdbId,
+                    windowType,
                     season,
                     sample?.number,
                     usePack,
@@ -1312,6 +1319,7 @@ export function Wanted({
                       m.episode_name
                     : m.media.year}{" "}
                   · {m.rule ? order(m.rule) : m.quality}
+                  {m.media.movie_window && " · "+windowLabels[m.media.movie_window.type]+" ("+m.media.movie_window.region+")"}
                   {m.season_pack && " · Season pack"}
                   {m.upgrade && m.fulfillment.status !== "imported" && (
                     <>

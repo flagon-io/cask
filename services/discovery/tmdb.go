@@ -27,7 +27,8 @@ type tmdb struct {
 }
 
 type tmdbMedia struct {
-	Seasons []struct {
+	Regional regionalDates `json:"release_dates"`
+	Seasons  []struct {
 		Number *int `json:"season_number"`
 	} `json:"seasons"`
 	Collection *struct {
@@ -285,11 +286,20 @@ func (t tmdb) titlePage(ctx context.Context, token string, target *url.URL, kind
 	return out, nil
 }
 func (t tmdb) detail(ctx context.Context, token, kind string, id int) (contract.Media, error) {
+	return t.detailRegion(ctx, token, kind, id, "")
+}
+func (t tmdb) detailRegion(ctx context.Context, token, kind string, id int, region string) (contract.Media, error) {
+	if region != "" && (kind != "movie" || !watchRegionPattern.MatchString(region)) {
+		return contract.Media{}, failure(400, "Choose a two-letter movie region")
+	}
 	if !validKind(kind) || id < 1 || id > 2147483647 {
 		return contract.Media{}, failure(400, "Invalid title")
 	}
 	var raw tmdbMedia
 	target := t.base.JoinPath(providerKind(kind), strconv.Itoa(id))
+	if region != "" {
+		target.RawQuery = "append_to_response=release_dates"
+	}
 	if kind == "series" {
 		q := target.Query()
 		q.Set("append_to_response", "external_ids")
@@ -299,6 +309,10 @@ func (t tmdb) detail(ctx context.Context, token, kind string, id int) (contract.
 		return contract.Media{}, err
 	}
 	if media, ok := raw.media(kind); ok && media.TMDBID == id {
+		if region != "" {
+			media.DateRegion = region
+			media.MovieDates = raw.Regional.windows(region)
+		}
 		if kind == "series" {
 			for _, season := range raw.Seasons {
 				if season.Number == nil {

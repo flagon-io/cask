@@ -301,6 +301,8 @@ See [progressive migration](docs/coexistence.md) for the adoption roadmap.
 
 ## Discover and request media
 
+Movie details include regional **Release dates** for the selected streaming region. In **Monitor movie → Start searching**, keep the original date or wait for a regional premiere, limited theatrical, theatrical, digital, physical or TV release. The monitor remembers its region. Unknown dates are checked daily and confirmed dates are rechecked before the first search. Dates use UTC. A date does not guarantee a matching download. This setting applies to direct movie monitors only.
+
 Use **Add to watchlist** in title details to save up to 100 movies and series privately across devices. Saving never submits a request. Open **Your Watchlist → View all** to filter by movies, series, upcoming dates or library matches. **Trending** switches between TMDB’s daily and weekly rankings across both media types.
 
 **Recently Added** shows up to 16 library titles using Plex, Jellyfin or Emby addition dates and local file modification times. Manager registration dates are excluded. Open a poster for library details or use the arrow for the full list. **Recent Requests** shows the latest 12 requests you can access, with requester names, season scope, download progress and tracked episodes. Select a card for its private discussion and decision history. Members see their own requests. Administrators see all requests.
