@@ -34,6 +34,7 @@ import {
   LogOut,
   Settings2,
   SlidersHorizontal,
+  ListChecks,
   Plug,
   ShieldCheck,
   Users,
@@ -55,6 +56,7 @@ export type View =
   | "connections"
   | "acquisition"
   | "members"
+  | "profiles"
   | "permissions"
   | "automation"
   | "notifications"
@@ -96,6 +98,12 @@ export const settingsItems: {
     label: "Members",
     description: "People, invitations and individual request access",
     icon: Users,
+  },
+  {
+    id: "profiles",
+    label: "Quality profiles",
+    description: "Resolution, release scoring, format testing and portable presets",
+    icon: ListChecks,
   },
   {
     id: "permissions",
@@ -296,7 +304,7 @@ export function SettingsHome({
   const sections = [
     {
       heading: "Media & downloads",
-      ids: ["acquisition", "automation", "connections"],
+      ids: ["acquisition", "profiles", "automation", "connections"],
     },
     { heading: "Household", ids: ["members", "permissions", "notifications"] },
     { heading: "Installation", ids: ["setup"] },

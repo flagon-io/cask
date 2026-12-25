@@ -85,6 +85,15 @@ func (s *Service) saveProfiles(p contract.QualityProfiles) (contract.QualityProf
 }
 
 func (s *Service) registerProfiles(register func(string, bool, func(http.ResponseWriter, *http.Request, actor))) {
+	register("POST /v1/quality-profiles/review", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var pack contract.ProfilePack
+		if err := decodeLimit(w, r, &pack, 262144); err != nil {
+			response(w, nil, err)
+			return
+		}
+		out, err := s.reviewProfiles(pack)
+		response(w, out, err)
+	})
 	register("GET /v1/quality-profiles", true, func(w http.ResponseWriter, r *http.Request, a actor) { response(w, s.profiles(), nil) })
 	register("PUT /v1/quality-profiles", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var p contract.QualityProfiles
@@ -95,4 +104,24 @@ func (s *Service) registerProfiles(register func(string, bool, func(http.Respons
 		data, err := s.saveProfiles(p)
 		response(w, data, err)
 	})
+}
+
+func (s *Service) reviewProfiles(pack contract.ProfilePack) (contract.ProfileReview, error) {
+	var out contract.ProfileReview
+	if pack.Format != "cask.quality.v1" || len(pack.Items) == 0 || !validProfiles(contract.QualityProfiles{ProfileList: contract.ProfileList{Items: pack.Items}}) {
+		return out, failure(400, "Use a Cask quality file with 1 to 16 unique profiles, valid limits and valid format patterns.")
+	}
+	saved := s.profiles()
+	out.Revision = saved.Revision
+	for _, p := range pack.Items {
+		item := contract.ReviewedProfile{Profile: p}
+		for _, local := range saved.Items {
+			if strings.EqualFold(local.Name, p.Name) {
+				item.Existing = local.Name
+				break
+			}
+		}
+		out.Items = append(out.Items, item)
+	}
+	return out, nil
 }

@@ -34,6 +34,7 @@ import Connections from "./connections";
 import Members from "./members";
 import Permissions from "./permissions";
 import { Blocklist } from "./blocklist";
+import { ProfileSettings } from "./quality-fields";
 import Notifications from "./notifications";
 import Automation from "./automation";
 import Acquisition from "./acquisition";
@@ -77,6 +78,7 @@ const views: View[] = [
   "members",
   "permissions",
   "automation",
+  "profiles",
   "notifications",
   "setup",
 ];
@@ -391,6 +393,8 @@ function Library({
           <Members subject={subject} onDefaults={() => navigate("permissions")} />
         ) : view === "permissions" && admin ? (
           <Permissions initialSubject={permissionSubject} />
+        ) : view === "profiles" && admin ? (
+          <ProfileSettings/>
         ) : view === "automation" && admin ? (
           <Automation
             onSources={() => navigate("acquisition")}

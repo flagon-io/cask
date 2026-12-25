@@ -25,3 +25,18 @@ type QualityProfiles struct {
 	Revision int              `json:"revision" minimum:"0"`
 	ProfileList
 }
+
+// ProfilePack deliberately omits installation-specific permissions, bindings,
+// history and revision. Imports are reviewed against the local revision.
+type ProfilePack struct {
+	Format string           `json:"format" enum:"cask.quality.v1"`
+	Items  []ReleaseProfile `json:"items" minItems:"1" maxItems:"16" nullable:"false"`
+}
+type ReviewedProfile struct {
+	Profile  ReleaseProfile `json:"profile"`
+	Existing string         `json:"existing,omitempty" doc:"Exact local name if a case-insensitive name matches."`
+}
+type ProfileReview struct {
+	Revision int               `json:"revision"`
+	Items    []ReviewedProfile `json:"items" nullable:"false"`
+}
