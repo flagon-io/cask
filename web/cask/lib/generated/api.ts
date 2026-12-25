@@ -909,7 +909,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Create or update a Discord destination; webhook URLs are write-only */
+        /** Create or update a notification destination; credentials are write-only */
         put: operations["put-notification-destination"];
         post?: never;
         /** Remove a destination and cancel its undelivered jobs */
@@ -2010,6 +2010,11 @@ export interface components {
              */
             media_kind?: "movie" | "series";
             name: string;
+            /**
+             * @description Defaults to Discord. Cannot be changed after creation.
+             * @enum {string}
+             */
+            provider?: "discord" | "slack" | "telegram" | "ntfy" | "pushbullet" | "pushover";
             /** Format: int64 */
             revision: number;
         };
@@ -2025,6 +2030,8 @@ export interface components {
              * @enum {string}
              */
             approval_filter?: "manual" | "automatic";
+            /** @description Telegram bot token, ntfy.sh topic, Pushbullet access token or Pushover app token. Omit to retain. */
+            credential?: string;
             events: string[] | null;
             is_enabled: boolean;
             /**
@@ -2033,7 +2040,14 @@ export interface components {
              */
             media_kind?: "movie" | "series";
             name: string;
-            /** @description Discord HTTPS webhook; required on creation, empty retains stored credential */
+            /**
+             * @description Defaults to Discord. Cannot be changed after creation.
+             * @enum {string}
+             */
+            provider?: "discord" | "slack" | "telegram" | "ntfy" | "pushbullet" | "pushover";
+            /** @description Telegram chat ID or Pushover user key. Omit to retain. */
+            recipient?: string;
+            /** @description Discord or Slack HTTPS webhook; required on creation, empty retains stored credential */
             webhook_url?: string;
         };
         EmbeddedTrack: {

@@ -817,3 +817,13 @@ body:has(dialog[open]) {overflow:hidden}
 .subtitle-replace summary {color:var(--accent);cursor:pointer}
 .subtitle-replace pre {max-height:135px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem;color:var(--muted)}
 .subtitle-manager .subtitle-replace label {display:flex;gap:10px;align-items:center;margin:14px 0 0;cursor:pointer}
+
+.preferences .heading-row {flex-wrap:wrap;gap:16px}
+.settings-search {display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:9px;border:1px solid var(--border);background:#16171a;color:var(--muted);width:min(100%,310px)}
+.settings-search:focus-within {border-color:#ffac19}
+.settings-search input {border:0;outline:0;color:var(--text);background:none;width:100%;min-width:0;font-size:14px}
+.settings-tile>svg:first-child {background:#252529;color:#ffc27d;border-radius:9px;padding:9px;width:36px;height:36px}
+.agent-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));gap:10px;margin:0 0 24px}
+.agent-grid button {justify-content:flex-start;text-align:left;gap:12px;padding:15px;height:auto;min-width:0}
+.agent-grid button>svg:last-child {margin-left:auto;color:var(--muted)}
+.agent-grid small {display:block;font-weight:400;font-size:11px;margin-top:3px}

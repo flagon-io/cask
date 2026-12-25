@@ -43,6 +43,7 @@ func failure(status int, message string) error { return serviceError{status, mes
 
 type destination struct {
 	contract.Destination
+	Recipient   string    `json:"recipient,omitempty"`
 	Webhook     string    `json:"webhook"`
 	ActiveSince time.Time `json:"active_since"`
 	PausedUntil time.Time `json:"paused_until"`
@@ -72,19 +73,19 @@ func (v state) clone() state {
 }
 
 type Service struct {
-	mu      sync.Mutex
-	path    string
-	state   state
-	discord discordClient
-	now     func() time.Time
+	mu     sync.Mutex
+	path   string
+	state  state
+	client deliveryClient
+	now    func() time.Time
 }
 
 func Open(path, fixture string) (*Service, error) {
-	d, err := newDiscordClient(fixture)
+	d, err := newDeliveryClient(fixture)
 	if err != nil {
 		return nil, err
 	}
-	s := &Service{path: path, state: state{Destinations: []destination{}, Jobs: []job{}, Receipts: map[string]string{}}, discord: d, now: time.Now}
+	s := &Service{path: path, state: state{Destinations: []destination{}, Jobs: []job{}, Receipts: map[string]string{}}, client: d, now: time.Now}
 	if path == "" {
 		return s, nil
 	}
@@ -100,8 +101,12 @@ func Open(path, fixture string) (*Service, error) {
 	if err != nil || len(b) > maxState || json.Unmarshal(b, &s.state) != nil || s.state.Receipts == nil || len(s.state.Receipts) > maxReceipts || len(s.state.Destinations) > maxDestinations || len(s.state.Jobs) > maxQueue+maxHistory {
 		return nil, errors.New("Invalid notification state")
 	}
-	for _, d := range s.state.Destinations {
-		if !ident.ValidV7(d.ID) || !validWebhook(d.Webhook) || d.Revision < 1 || !validEvents(d.Events) || !validFilters(d.MediaKind, d.ApprovalFilter, d.Events) {
+	for i := range s.state.Destinations {
+		d := &s.state.Destinations[i]
+		if d.Provider == "" {
+			d.Provider = "discord"
+		}
+		if !ident.ValidV7(d.ID) || !validAgent(d.Provider, d.Webhook, d.Recipient) || d.Revision < 1 || !validEvents(d.Events) || !validFilters(d.MediaKind, d.ApprovalFilter, d.Events) {
 			return nil, errors.New("Invalid saved notification destination")
 		}
 	}
@@ -216,30 +221,53 @@ func (d destination) accepts(e contract.Event) bool {
 
 func (s *Service) Save(id string, in contract.DestinationInput) (contract.Destination, error) {
 	in.Name = strings.TrimSpace(in.Name)
-	if !ident.ValidV7(id) || in.Name == "" || len(in.Name) > 100 || !validEvents(in.Events) || !validFilters(in.MediaKind, in.ApprovalFilter, in.Events) || (in.WebhookURL != "" && !validWebhook(in.WebhookURL)) {
-		return contract.Destination{}, failure(422, "Invalid destination; use a Discord HTTPS webhook and select request events")
+	if !ident.ValidV7(id) || in.Name == "" || len(in.Name) > 100 || !validEvents(in.Events) || !validFilters(in.MediaKind, in.ApprovalFilter, in.Events) {
+		return contract.Destination{}, failure(422, "Choose a name and valid request events")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := s.state.clone()
 	i := findDestination(next, id)
+	if in.Provider == "" {
+		in.Provider = "discord"
+	}
+	hook := in.Provider == "discord" || in.Provider == "slack"
+	if hook && in.Credential != "" || !hook && in.WebhookURL != "" {
+		return contract.Destination{}, failure(422, "Unexpected credential type")
+	}
+	secret := in.Credential
+	if hook {
+		secret = in.WebhookURL
+	}
+	if i >= 0 {
+		old := next.Destinations[i]
+		if old.Provider != in.Provider {
+			return contract.Destination{}, failure(422, "Create a new destination to change provider")
+		}
+		if secret == "" {
+			secret = old.Webhook
+		}
+		if in.Recipient == "" {
+			in.Recipient = old.Recipient
+		}
+	}
+	if !validAgent(in.Provider, secret, in.Recipient) {
+		return contract.Destination{}, failure(422, "Check the credentials and recipient for this provider")
+	}
+	for _, other := range next.Destinations {
+		if other.ID != id && other.Provider == in.Provider && other.Webhook == secret && other.Recipient == in.Recipient {
+			return contract.Destination{}, failure(409, "This destination is already configured")
+		}
+	}
 	now := s.now().UTC()
 	if i < 0 {
 		if in.Revision != 0 {
 			return contract.Destination{}, failure(412, "Destination no longer exists")
 		}
-		if !validWebhook(in.WebhookURL) {
-			return contract.Destination{}, failure(422, "A new destination requires a webhook URL and revision zero")
-		}
-		for _, other := range next.Destinations {
-			if other.Webhook == in.WebhookURL {
-				return contract.Destination{}, failure(409, "This Discord webhook is already configured")
-			}
-		}
 		if len(next.Destinations) >= maxDestinations {
 			return contract.Destination{}, failure(409, "Maximum notification destinations reached")
 		}
-		d := destination{Destination: contract.Destination{MediaKind: in.MediaKind, ApprovalFilter: in.ApprovalFilter, ID: id, Name: in.Name, Enabled: in.Enabled, Events: slices.Clone(in.Events), HasWebhook: true, Revision: 1, CreatedAt: timestamp(now)}, Webhook: in.WebhookURL, ActiveSince: now}
+		d := destination{Destination: contract.Destination{Provider: in.Provider, MediaKind: in.MediaKind, ApprovalFilter: in.ApprovalFilter, ID: id, Name: in.Name, Enabled: in.Enabled, Events: slices.Clone(in.Events), HasWebhook: hook, Revision: 1, CreatedAt: timestamp(now)}, Webhook: secret, Recipient: in.Recipient, ActiveSince: now}
 		next.Destinations = append(next.Destinations, d)
 		return d.Destination, s.commit(next)
 	}
@@ -247,27 +275,18 @@ func (s *Service) Save(id string, in contract.DestinationInput) (contract.Destin
 	if in.Revision == 0 {
 		return contract.Destination{}, failure(412, "Destination already exists")
 	}
-	webhook := in.WebhookURL
-	if webhook == "" {
-		webhook = d.Webhook
-	}
-	for _, other := range next.Destinations {
-		if other.ID != id && other.Webhook == webhook {
-			return contract.Destination{}, failure(409, "This Discord webhook is already configured")
-		}
-	}
 	if in.Revision != d.Revision {
 		return contract.Destination{}, failure(412, "Destination changed. Reload before editing.")
 	}
 	// Idempotent identical update does not revise or cancel deliveries.
-	if d.MediaKind == in.MediaKind && d.ApprovalFilter == in.ApprovalFilter && d.Name == in.Name && d.Enabled == in.Enabled && d.Webhook == webhook && slices.Equal(d.Events, in.Events) {
+	if d.MediaKind == in.MediaKind && d.ApprovalFilter == in.ApprovalFilter && d.Name == in.Name && d.Enabled == in.Enabled && d.Webhook == secret && d.Recipient == in.Recipient && slices.Equal(d.Events, in.Events) {
 		return d.Destination, nil
 	}
 	d.MediaKind, d.ApprovalFilter = in.MediaKind, in.ApprovalFilter
 	d.Name = in.Name
 	d.Enabled = in.Enabled
 	d.Events = slices.Clone(in.Events)
-	d.Webhook = webhook
+	d.Webhook, d.Recipient = secret, in.Recipient
 	d.Revision++
 	d.ActiveSince = now
 	d.PausedUntil = time.Time{}
@@ -428,7 +447,7 @@ func retryDelay(attempt int) time.Duration {
 }
 
 // Run owns exactly one delivery loop per service instance. User handlers never
-// wait on Discord. A successful HTTP message can be duplicated if the remote
+// wait on a provider. A successful HTTP message can be duplicated if the remote
 // accepts it before our durable acknowledgement; the event ID remains stable.
 func (s *Service) Run(ctx context.Context) {
 	ticker := time.NewTicker(500 * time.Millisecond)
@@ -447,10 +466,6 @@ func (s *Service) Run(ctx context.Context) {
 func (s *Service) deliver(ctx context.Context) error {
 	s.mu.Lock()
 	now := s.now().UTC()
-	if now.Before(s.state.GlobalPause) {
-		s.mu.Unlock()
-		return nil
-	}
 	var chosen job
 	var dest destination
 	blocked := map[string]bool{}
@@ -473,7 +488,7 @@ func (s *Service) deliver(ctx context.Context) error {
 			continue
 		}
 		d := s.state.Destinations[i]
-		if now.Before(d.PausedUntil) || now.Before(j.Next) {
+		if (d.Provider == "discord" && now.Before(s.state.GlobalPause)) || now.Before(d.PausedUntil) || now.Before(j.Next) {
 			continue
 		}
 		chosen = j
@@ -484,7 +499,7 @@ func (s *Service) deliver(ctx context.Context) error {
 	if chosen.ID == "" || ctx.Err() != nil {
 		return nil
 	}
-	result := s.discord.send(ctx, dest.Webhook, chosen.Event)
+	result := s.client.dispatch(ctx, dest, chosen.Event)
 	if ctx.Err() != nil {
 		return nil
 	} // keep unacknowledged item for restart
@@ -524,7 +539,7 @@ func (s *Service) deliver(ctx context.Context) error {
 	if result.invalid && di >= 0 {
 		next.Destinations[di].Enabled = false
 		next.Destinations[di].Revision++
-		cancelJobs(&next, j.DestinationID, now, "Discord webhook rejected; destination disabled")
+		cancelJobs(&next, j.DestinationID, now, "Destination credentials rejected; destination disabled")
 	}
 	next.Jobs[i] = j
 	return s.commit(next)

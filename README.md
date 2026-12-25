@@ -351,11 +351,11 @@ Current scope: one route per media type, no season selection, automatic takeover
 
 ## Notifications
 
-Open **Notifications** as an administrator. In your Discord channel settings, create an incoming webhook, copy its HTTPS URL, and add a destination in Cask. Subscribe to pending review, approval, decline or cancellation events. Each destination can receive movies, series or both. You can restrict approval notices to manual or automatic decisions without filtering the other selected events. Click **Send test** and check the delivery history for confirmation. A test is queued, not sent synchronously. Up to eight distinct destinations are supported.
+Open **Notifications** as an administrator. Select Discord or Slack for incoming webhooks, Telegram for a bot and numeric chat ID, Pushbullet for account-wide notes, Pushover for an application token and user or group key, or ntfy.sh for an anonymous topic. Anyone with the ntfy topic can read it. Use a long random value and avoid it for private media. Subscribe to pending review, approval, decline or cancellation events. Each destination can receive movies, series or both. You can restrict approval notices to manual or automatic decisions without filtering the other selected events. Click **Send test** and check the delivery history for confirmation. A test is queued, not sent synchronously. Up to eight distinct destinations are supported.
 
 Request decisions and the event outbox commit together; notifications are dispatched asynchronously. Temporary failures retry with exponential backoff and jitter, and Discord rate limits are respected. Failed deliveries appear in the history and can be retried when the destination is unchanged. Invalidated Discord webhooks disable their destination, avoiding repeated unauthorized calls. Editing or removing a destination cancels queued deliveries; an already-started network call may still complete. New subscriptions do not backfill historic requests.
 
-Cask transmits the media title, event type, time and event ID to Discord, not account IDs, emails, local paths, or account tokens. Webhook URLs are write-only and persisted with mode 0600 in `/config/notifications/state.json`. Protect and back up the configuration directory. Only canonical Discord HTTPS webhook URLs are accepted; redirects are not followed. Delivery is **at least once**: if Discord accepts a message before Cask can persist its acknowledgement, a repeated message is possible. Discord does not offer an idempotency key for ordinary incoming webhooks.
+Cask transmits the media title, event type, time and event ID to Discord, not account IDs, emails, local paths, or account tokens. Provider credentials and recipient keys are write-only and persisted with mode 0600 in `/config/notifications/state.json`. Protect and back up the configuration directory. Only fixed provider hosts are accepted; redirects are not followed. Delivery is **at least once**: if Discord accepts a message before Cask can persist its acknowledgement, a repeated message is possible. Discord does not offer an idempotency key for ordinary incoming webhooks.
 
 The queue is bounded to 2,000 pending deliveries, with 250 retained terminal records and 20,000 deduplication receipts. If the delivery queue is full, request events remain in discovery's durable outbox; its count is shown independently in Notifications. The service is single-instance per state directory. The Discord transport fixture override is for trusted operators running tests only; leave `CASK_DISCORD_FIXTURE_URL` unset in real deployments.
 
@@ -366,7 +366,7 @@ The queue is bounded to 2,000 pending deliveries, with 250 retained terminal rec
 - `services/api`: authoritative public HTTP gateway, not application business logic.
 - `services/catalog`: internal catalog HTTP service, manager adapters and guarded delegation.
 - `services/discovery`: metadata, approval policy, pinned fulfillment jobs, private state, internal HTTP contracts.
-- `services/notifications`: Discord subscriptions, durable delivery queue, retry policies and delivery history.
+- `services/notifications`: Notification subscriptions, durable delivery queue, retry policies and delivery history.
 - `web/cask`: Next.js server and Better Auth session handling.
 - `deploy/docker`: combined image startup and optional service modes.
 
