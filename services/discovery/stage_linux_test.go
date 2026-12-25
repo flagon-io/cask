@@ -70,10 +70,31 @@ func TestStageAndRestoreMKV(t *testing.T) {
 	}
 	s = open()
 	pending := s.state.Jobs[id]
+	if q := s.conversions(); q.Waiting != 1 || len(q.Library) != 1 || !q.Library[0].CanStop {
+		t.Fatal(q)
+	}
+	if _, err := s.stopLibraryConversion(id, pending.Display.Revision-1); err == nil {
+		t.Fatal("stale cancellation")
+	}
+	if q, err := s.stopLibraryConversion(id, pending.Display.Revision); err != nil || q.Waiting != 0 {
+		t.Fatal(q, err)
+	}
+	s = open()
+	if ok, err := s.processImport(ctx, true); ok || err != nil || !original.Matches(library) {
+		t.Fatal("stopped copy ran after restart", err)
+	}
+	in.Revision = s.state.Jobs[id].Display.Revision
+	if _, err := s.changeVersion(ctx, id, in); err != nil {
+		t.Fatal(err)
+	}
+	pending = s.state.Jobs[id]
 	if ok, err := s.processImport(ctx, true); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	s = open()
+	if q := s.conversions(); q.Completed != 1 || len(q.Library) != 1 || q.Library[0].CanStop {
+		t.Fatal(q)
+	}
 	if !original.Matches(library) {
 		t.Fatal("active changed during staging")
 	}
@@ -89,6 +110,9 @@ func TestStageAndRestoreMKV(t *testing.T) {
 		t.Fatal(err)
 	}
 	s = open()
+	if _, err := s.stopLibraryConversion(id, pending.Display.Revision); err == nil || s.conversions().Library[0].CanStop {
+		t.Fatal("cancelled past publication boundary")
+	}
 	if ok, err := s.processImport(ctx, true); !ok || err != nil {
 		t.Fatal(ok, err)
 	}

@@ -136,7 +136,7 @@ func (s *Service) saveImport(id string, j *fulfillmentJob, status, message strin
 			j.Encoder = s.state.Encoder
 		}
 		if s.state.Reserve.GiB > 0 {
-			if s.staging {
+			if s.staging != "" {
 				return false, nil
 			}
 			for otherID, other := range s.state.Jobs {
@@ -305,11 +305,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		m.MaxOutputBytes = uint64(j.MaxOutputGiB) << 30
 		// Progress is ephemeral. Do not rewrite state or advance the job revision
 		// on each FFmpeg report. The worker waits for stderr to drain before return.
-		m.Report = func(p processing.Progress) {
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			s.conversionProgress = &contract.ConversionProgress{Seconds: p.Seconds, Duration: p.Duration, Speed: p.Speed}
-		}
+		m.Report = s.reportConversion
 		defer func() {
 			s.mu.Lock()
 			defer s.mu.Unlock()
@@ -407,4 +403,10 @@ func (s *Service) checkStorage() contract.StorageCheck {
 }
 func (s *Service) sharedOffline(j fulfillmentJob) bool {
 	return s.roots.shared && j.Rule != nil && j.Rule.CopyToLibrary && !processing.RootsAvailable(s.roots.downloads, s.roots.library)
+}
+
+func (s *Service) reportConversion(p processing.Progress) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.conversionProgress = &contract.ConversionProgress{Seconds: p.Seconds, Duration: p.Duration, Speed: p.Speed}
 }

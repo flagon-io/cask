@@ -1196,6 +1196,18 @@
             "maxItems": 50,
             "type": "array"
           },
+          "library": {
+            "description": "Compatible copies on paused monitors. Counts include both lists.",
+            "items": {
+              "$ref": "#/components/schemas/LibraryConversion"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "library_total": {
+            "format": "int64",
+            "type": "integer"
+          },
           "paused": {
             "description": "Hold waiting conversions. Active conversions finish normally.",
             "type": "boolean"
@@ -1215,6 +1227,8 @@
           }
         },
         "required": [
+          "library",
+          "library_total",
           "active",
           "waiting",
           "failed",
@@ -2594,6 +2608,54 @@
           "title",
           "monitored",
           "fileState"
+        ],
+        "type": "object"
+      },
+      "LibraryConversion": {
+        "additionalProperties": false,
+        "properties": {
+          "can_stop": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "monitor_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/ConversionProgress"
+          },
+          "revision": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "waiting",
+              "importing",
+              "import_failed",
+              "imported"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "monitor_id",
+          "revision",
+          "title",
+          "status",
+          "message",
+          "updated_at"
         ],
         "type": "object"
       },
@@ -8881,7 +8943,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Review movie conversion jobs",
+        "summary": "Review request and library conversions",
         "tags": [
           "Fulfillment"
         ]
@@ -9031,7 +9093,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Pause or resume queued movie conversions",
+        "summary": "Pause or resume queued conversions",
         "tags": [
           "Fulfillment"
         ]
@@ -9184,6 +9246,157 @@
           }
         ],
         "summary": "Test and select a video encoder for future conversion starts",
+        "tags": [
+          "Fulfillment"
+        ]
+      }
+    },
+    "/api/v1/conversions/library/{id}/stop": {
+      "put": {
+        "operationId": "stop-library-conversion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversionQueue"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Stop a compatible copy before publication",
         "tags": [
           "Fulfillment"
         ]

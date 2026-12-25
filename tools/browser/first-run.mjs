@@ -204,7 +204,7 @@ try{
   const request=page.locator("article",{has:page.getByRole("heading",{name:"Fixture Second Movie",exact:true})});
   await request.getByText("Requested by you",{exact:true}).waitFor();
   await page.getByText("1 request",{exact:true}).waitFor();
-  const conversions=page.getByRole("dialog",{name:"Movie conversions"});
+  const conversions=page.getByRole("dialog",{name:"Conversions",exact:true});
   const showConversions=page.getByRole("button",{name:"Conversions",exact:true});
   await showConversions.click();
   await conversions.getByRole("button",{name:"Test encoder",exact:true}).click();
@@ -234,6 +234,22 @@ try{
   await conversions.getByRole("button",{name:"Stop conversion"}).click();
   await conversions.getByRole("button",{name:"Confirm stop"}).click();
   await conversions.getByText(/Stopped Encoding fixture/).waitFor();
+  await conversions.getByRole("button",{name:"Done"}).click();
+  const monitorID="0193782c-7300-7000-8900-123456789abc";
+  const libraryQueue={encoder:"cpu",paused:false,revision:2,active:1,waiting:0,failed:0,completed:0,serialized:false,items:[],
+    library_total:1,library:[{monitor_id:monitorID,revision:12,title:"Fixture · S02E03–E04",status:"importing",message:"Original still active.",can_stop:true,updated_at:new Date().toISOString(),progress:{seconds:90,duration:180}}]};
+  await page.route("**/api/v1/conversions",route=>route.fulfill({json:libraryQueue}),{times:1});
+  await page.route("**/api/v1/conversions/library/"+monitorID+"/stop",route=>{
+    assert.equal(route.request().headers()["if-match"],'"rev-12"');
+    return route.fulfill({json:{...libraryQueue,active:0,library_total:0,library:[]}});
+  },{times:1});
+  await showConversions.click();
+  assert.equal(await conversions.getByRole("progressbar",{name:/Fixture · S02E03/}).getAttribute("aria-valuenow"),"50");
+  await conversions.getByRole("button",{name:"Stop conversion"}).click();
+  await conversions.getByText(/Discard the unfinished copy/).waitFor();
+  assert.ok(await conversions.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await conversions.getByRole("button",{name:"Confirm stop"}).click();
+  await conversions.getByText(/Stopped Fixture .*Monitoring remains paused/).waitFor();
   await conversions.getByRole("button",{name:"Done"}).click();
   await request.getByRole("button",{name:"Approve",exact:true}).click();
   await request.getByText("Awaiting fulfillment",{exact:true}).waitFor();

@@ -136,3 +136,29 @@ func TestStopAndPublishAreExclusive(t *testing.T) {
 		cancel()
 	}
 }
+
+func TestStopLibraryWorker(t *testing.T) {
+	s := &Service{}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s.staging = "stage"
+	s.conversionID = "monitor"
+	s.stopEncoder = cancel
+	s.conversionProgress = &contract.ConversionProgress{Seconds: 10}
+	s.state.Monitors = []monitorRecord{{ID: "monitor", Media: contract.Media{Title: "Show", Kind: "series", SeasonNumber: 2, EpisodeNumber: 3, EpisodeEnd: 4}}}
+	j := fulfillmentJob{StageID: s.staging, Independent: true, Display: contract.Fulfillment{Status: "cancelled", Revision: 5}}
+	putJob(&s.state, "monitor", j)
+	q := s.conversions()
+	if q.Active != 1 || len(q.Library) != 1 || q.Library[0].Progress.Seconds != 10 || q.Library[0].Title != "Show · S02E03–E04" {
+		t.Fatal(q)
+	}
+	if _, err := s.stopLibraryConversion("monitor", 5); err != nil || ctx.Err() == nil {
+		t.Fatal("worker not stopped", err)
+	}
+	if ok, err := s.saveImport("monitor", &j, "cancelled", "late write"); ok || err != nil {
+		t.Fatal("stale worker overwrote cancellation")
+	}
+	if s.state.Jobs["monitor"].StageID != "" || s.conversions().Active != 0 {
+		t.Fatal("job still active")
+	}
+}

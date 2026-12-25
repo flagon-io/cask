@@ -10,6 +10,11 @@ import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
 
 type Queue = components["schemas"]["ConversionQueue"];
+type Job = Queue["items"][number] | Queue["library"][number];
+function jobID(job: Job) {
+  return "monitor_id" in job ? job.monitor_id : job.request_id;
+}
+const priority = { importing: 0, waiting: 1, import_failed: 2, imported: 3 };
 const encoderNames = {
   cpu: "CPU (x264)",
   nvenc: "NVIDIA NVENC",
@@ -29,7 +34,7 @@ function clock(seconds: number) {
   return [Math.floor(n / 3600), pair(Math.floor(n / 60) % 60), pair(n % 60)].join(":");
 }
 
-function EncodingProgress({ job }: { job: Queue["items"][number] }) {
+function EncodingProgress({ job }: { job: Job }) {
   if (!job.progress) return null;
   const { seconds, duration, speed } = job.progress;
   const percent = duration ? Math.min(99, Math.floor(100 * seconds / duration)) : undefined;
@@ -87,19 +92,22 @@ function QueueDialog({ close, refresh }: { close: () => void; refresh: () => voi
     return () => { controller.abort(); window.clearTimeout(timer); };
   }, [busy]);
 
-  async function stop(job: Queue["items"][number]) {
+  async function stop(job: Job) {
     if (busy || !job.can_stop) return;
     setBusy(true);
     setError("");
     setStopped("");
     try {
       const api = await authenticatedApiClient();
-      const { data, error } = await api.PUT("/api/v1/conversions/{id}/stop", {
-        params: { path: { id: job.request_id }, header: { "If-Match": '"rev-' + job.revision + '"' } },
-      });
+      const params = { path: { id: jobID(job) }, header: { "If-Match": '"rev-' + job.revision + '"' } };
+      const { data, error } = "monitor_id" in job
+        ? await api.PUT("/api/v1/conversions/library/{id}/stop", { params })
+        : await api.PUT("/api/v1/conversions/{id}/stop", { params });
       if (data) {
         setQueue(data);
-        setStopped(job.title);
+        setStopped("monitor_id" in job
+          ? `Stopped ${job.title}. The original stays active. Monitoring remains paused.`
+          : `Stopped ${job.title}. You can import the original from Requests.`);
         refresh();
       } else setError(error?.detail ?? "Could not stop the conversion.");
     } catch {
@@ -154,10 +162,13 @@ function QueueDialog({ close, refresh }: { close: () => void; refresh: () => voi
     } finally { setBusy(false); }
   }
 
+  const jobs: Job[] = [...(queue?.items ?? []), ...(queue?.library ?? [])];
+  jobs.sort((a, b) => priority[a.status] - priority[b.status] || Date.parse(b.updated_at) - Date.parse(a.updated_at));
+
   return <Panel ref={dialog} className="title-dialog monitor-dialog maintenance-dialog"
-    aria-label="Movie conversions" onCancel={e => { e.preventDefault(); if (!busy) close(); }}>
+    aria-label="Conversions" onCancel={e => { e.preventDefault(); if (!busy) close(); }}>
     <div className="dialog-top">
-      <h2>Movie conversions</h2>
+      <h2>Conversions</h2>
       <Button variant="ghost" size="icon" aria-label="Close conversions" disabled={busy} onClick={close}><X size={18} /></Button>
     </div>
     <div className="panel-body">
@@ -188,22 +199,30 @@ function QueueDialog({ close, refresh }: { close: () => void; refresh: () => voi
           </div>
           {tested === queue.revision && <p role="status">Sample encode passed.</p>}
         </>}
-        {!queue.items.length && <p>Choose an MKV option when importing a requested movie to see it here.</p>}
-        {queue.failed > 0 && <p>Open the failed movie in Requests to retry its import.</p>}
-        {stopped && <p role="status">Stopped {stopped}. You can import the original from Requests.</p>}
+        {!jobs.length && <p>Choose an MKV import in Requests or prepare a compatible copy in Wanted → Versions.</p>}
+        {queue.items.some(job => job.status === "import_failed") && <p>Open the failed movie in Requests to retry its import.</p>}
+        {stopped && <p role="status">{stopped}</p>}
         <ul>
-          {queue.items.map((job) => (
-            <li key={job.request_id}>
+          {jobs.map((job) => (
+            <li key={jobID(job)}>
+              {"monitor_id" in job ? <>
+                <strong>{job.title}</strong>
+                <div>{labels[job.status]} · Library copy</div>
+                <small>Wanted → Versions · Monitoring paused</small>
+              </> : <>
               <strong>{job.title} ({job.year})</strong>
               <div>{labels[job.status]} · {job.mode === "selective" ? "Reuse H.264 and AAC" : "Full conversion"}</div>
               {job.keep_subtitles && <div>Keep embedded subtitles</div>}
               {!!job.max_output_gib && <small>Output limit · {job.max_output_gib} GiB</small>}
+              </>}
               <EncodingProgress job={job} />
               <div className="muted">{job.message}</div>
               <small><time dateTime={job.updated_at}>{new Date(job.updated_at).toLocaleString()}</time></small>
-              {job.can_stop && (confirm === job.request_id + ":" + job.revision ? (
+              {job.can_stop && (confirm === jobID(job) + ":" + job.revision ? (
                 <>
-                  <p>Discard the unfinished conversion? The download stays in your client.</p>
+                  <p>{"monitor_id" in job
+                    ? "Discard the unfinished copy? The original stays active and monitoring remains paused."
+                    : "Discard the unfinished conversion? The download stays in your client."}</p>
                   <div className="actions">
                     <Button variant="secondary" disabled={busy} onClick={() => setConfirm(undefined)}>Keep job</Button>
                     <Button disabled={busy || offline} onClick={() => void stop(job)}>Confirm stop</Button>
@@ -212,13 +231,13 @@ function QueueDialog({ close, refresh }: { close: () => void; refresh: () => voi
               ) : (
                 <div className="actions">
                   <Button variant="secondary" disabled={busy || offline}
-                    onClick={() => setConfirm(job.request_id + ":" + job.revision)}>Stop conversion</Button>
+                    onClick={() => setConfirm(jobID(job) + ":" + job.revision)}>Stop conversion</Button>
                 </div>
               ))}
             </li>
           ))}
         </ul>
-        {queue.active + queue.waiting + queue.failed + queue.completed > queue.items.length && <p>Showing 50 jobs, with active work first.</p>}
+        {queue.active + queue.waiting + queue.failed + queue.completed > jobs.length && <p>Showing up to 50 jobs per source, with active work first.</p>}
       </>}
     </div>
     <div className="panel-foot">

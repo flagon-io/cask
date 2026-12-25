@@ -31,6 +31,7 @@ const maxReconcileAttempts = 3
 
 type fulfillmentJob struct {
 	StageReceipt      *processing.Receipt         `json:"stage_receipt,omitempty"`
+	StageOutcome      string                      `json:"stage_outcome,omitempty"`
 	StageID           string                      `json:"stage_id,omitempty"`
 	KeepSubtitles     bool                        `json:"keep_subtitles,omitempty"`
 	MaxOutputGiB      int                         `json:"max_output_gib,omitempty"`
@@ -273,6 +274,7 @@ func updateJob(j *fulfillmentJob, status, message string) {
 	if status != "queued" && status != "waiting" {
 		j.SpaceHold = false
 	}
+	j.StageOutcome = ""
 	j.Display.Status = status
 	j.Display.Message = message
 	j.Display.Revision++

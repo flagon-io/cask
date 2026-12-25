@@ -33,7 +33,19 @@ type EncoderWrite struct {
 	EncoderChoice
 	Revision int `json:"revision"`
 }
+type LibraryConversion struct {
+	MonitorID string              `json:"monitor_id" format:"uuid"`
+	Revision  int                 `json:"revision" minimum:"1"`
+	CanStop   bool                `json:"can_stop,omitempty"`
+	Progress  *ConversionProgress `json:"progress,omitempty"`
+	Title     string              `json:"title"`
+	Status    string              `json:"status" enum:"waiting,importing,import_failed,imported"`
+	Message   string              `json:"message"`
+	UpdatedAt string              `json:"updated_at" format:"date-time"`
+}
 type ConversionQueue struct {
+	Library      []LibraryConversion `json:"library" nullable:"false" maxItems:"50" doc:"Compatible copies on paused monitors. Counts include both lists."`
+	LibraryTotal int                 `json:"library_total"`
 	EncoderChoice
 	ConversionSettings
 	Active     int              `json:"active"`

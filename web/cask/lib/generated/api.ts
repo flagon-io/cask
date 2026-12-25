@@ -253,9 +253,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Review movie conversion jobs */
+        /** Review request and library conversions */
         get: operations["get-conversions"];
-        /** Pause or resume queued movie conversions */
+        /** Pause or resume queued conversions */
         put: operations["set-conversions"];
         post?: never;
         delete?: never;
@@ -274,6 +274,23 @@ export interface paths {
         get?: never;
         /** Test and select a video encoder for future conversion starts */
         put: operations["set-conversion-encoder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversions/library/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Stop a compatible copy before publication */
+        put: operations["stop-library-conversion"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1662,6 +1679,10 @@ export interface components {
             failed: number;
             /** @description Active jobs first, then waiting, failed and completed. Newest changes first per group. */
             items: components["schemas"]["ConversionItem"][];
+            /** @description Compatible copies on paused monitors. Counts include both lists. */
+            library: components["schemas"]["LibraryConversion"][];
+            /** Format: int64 */
+            library_total: number;
             /** @description Hold waiting conversions. Active conversions finish normally. */
             paused: boolean;
             /** Format: int64 */
@@ -2192,6 +2213,20 @@ export interface components {
             tvdbId?: number;
             /** Format: int64 */
             year?: number;
+        };
+        LibraryConversion: {
+            can_stop?: boolean;
+            message: string;
+            /** Format: uuid */
+            monitor_id: string;
+            progress?: components["schemas"]["ConversionProgress"];
+            /** Format: int64 */
+            revision: number;
+            /** @enum {string} */
+            status: "waiting" | "importing" | "import_failed" | "imported";
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         LocalMatchBatch: {
             /**
@@ -5632,6 +5667,121 @@ export interface operations {
                 "application/json": components["schemas"]["EncoderChoice"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversionQueue"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "stop-library-conversion": {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {

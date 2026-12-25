@@ -49,7 +49,7 @@ func (s *Service) nextImportFor(now time.Time, conversion bool) (contract.Reques
 	blocked := false
 	if s.state.Reserve.GiB > 0 {
 		for _, job := range s.state.Jobs {
-			if job.Display.Status == "importing" && job.conversion() != conversion || !conversion && s.staging {
+			if job.Display.Status == "importing" && job.conversion() != conversion || !conversion && s.staging != "" {
 				blocked = true
 				break
 			}
