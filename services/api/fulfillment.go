@@ -14,6 +14,11 @@ import (
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
+type EncoderInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	IfMatch       string `header:"If-Match" required:"false"`
+	Body          contract.EncoderChoice
+}
 type ConversionInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	IfMatch       string `header:"If-Match" required:"false"`
@@ -95,6 +100,16 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{"Fulfillment"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 412, 422, 428, 503}, MaxBodyBytes: 8192}
 	}
 	conversions := discoveryBase.JoinPath("v1", "conversions")
+	huma.Register(hapi, op("set-conversion-encoder", "PUT", "/api/v1/conversions/encoder", "Test and select a video encoder for future conversion starts"), func(ctx context.Context, i *EncoderInput) (*connectionOutput[contract.ConversionQueue], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		rev, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.ConversionQueue](ctx, cfg, verifier, client, conversions.JoinPath("encoder"), "PUT", i.Authorization, contract.EncoderWrite{EncoderChoice: i.Body, Revision: rev}, true)
+	})
 	huma.Register(hapi, op("get-conversions", "GET", "/api/v1/conversions", "Review movie conversion jobs"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.ConversionQueue], error) {
 		return discoveryCall[contract.ConversionQueue](ctx, cfg, verifier, client, conversions, "GET", i.Authorization, nil, true)
 	})

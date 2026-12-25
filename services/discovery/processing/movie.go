@@ -18,6 +18,7 @@ import (
 
 // Source captures the pinned input identity. Restoring requires the original input and destination.
 type Movie struct {
+	Encoder                     string
 	Report                      func(Progress)
 	ReserveBytes                uint64
 	Backup                      *Receipt
@@ -204,11 +205,17 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		}
 		// An inherited seekable input descriptor supports MP4 files with trailing
 		// metadata. Restrict demuxers and protocols to prevent network/file fetches.
-		args := []string{"-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file", "-f", format, "-i", "/proc/self/fd/3", "-map", "0:V:0", "-map", "0:a?", "-map_metadata", "-1"}
+		device, codecs := conversionCodecs(source.Streams, m.ReuseStreams, m.Encoder)
+		if codecs == nil {
+			return ErrEncode
+		}
+		args := []string{"-nostdin", "-v", "error", "-xerror"}
+		args = append(args, device...)
+		args = append(args, "-protocol_whitelist", "file", "-f", format, "-i", "/proc/self/fd/3", "-map", "0:V:0", "-map", "0:a?", "-map_metadata", "-1")
 		if m.Report != nil {
 			args = append(args, "-v", "quiet", "-nostats", "-progress", "pipe:2")
 		}
-		args = append(args, conversionCodecs(source.Streams, m.ReuseStreams)...)
+		args = append(args, codecs...)
 		args = append(args, "-f", "matroska", "pipe:1")
 		cmd := exec.CommandContext(ctx, "ffmpeg", args...)
 		cmd.ExtraFiles = []*os.File{file}
@@ -284,11 +291,15 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 
 // Match 0:V:0 and address audio by output ordinal, independent of any
 // attachments, alternate video streams or subtitles in the input.
-func conversionCodecs(source []probeStream, reuse bool) []string {
-	args := []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-threads", "2"}
+func conversionCodecs(source []probeStream, reuse bool, encoder string) ([]string, []string) {
+	device, args := encoderArgs(encoder)
+	if args == nil {
+		return nil, nil
+	}
 	for _, stream := range source {
 		if stream.playable() {
 			if reuse && stream.Codec == "h264" {
+				device = nil
 				args = []string{"-c:v", "copy"}
 			}
 			break
@@ -306,7 +317,7 @@ func conversionCodecs(source []probeStream, reuse bool) []string {
 		args = append(args, fmt.Sprintf("-c:a:%d", index), codec)
 		index++
 	}
-	return args
+	return device, args
 }
 
 func (m Movie) destination() (string, string, error) {

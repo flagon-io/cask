@@ -60,7 +60,7 @@ export function MovieImport({ item, onQueued }: { item: Request; onQueued: () =>
         </SelectField>
       </Label>
       {mode === "selective" && <p className="notice">Copies H.264 video and each AAC track without re-encoding. Other codecs are converted. Keeps one video and all audio tracks. Subtitles and extra video are dropped. HDR fidelity can change during encoding.</p>}
-      {mode === "transcode" && <p className="notice">CPU conversion can take hours. It keeps one video and audio tracks. Subtitles, extra video and HDR fidelity are not preserved.</p>}
+      {mode === "transcode" && <p className="notice">Conversion can take hours. Configure the video encoder in Requests → Conversions. It keeps one video and audio tracks. Subtitles, extra video and HDR fidelity are not preserved.</p>}
       {error && <p className="notice error" role="alert">{error}</p>}
       </div>
       <div className="actions panel-foot">

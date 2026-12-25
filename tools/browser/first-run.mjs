@@ -207,6 +207,8 @@ try{
   const conversions=page.getByRole("dialog",{name:"Movie conversions"});
   const showConversions=page.getByRole("button",{name:"Conversions",exact:true});
   await showConversions.click();
+  await conversions.getByRole("button",{name:"Test encoder",exact:true}).click();
+  await conversions.getByText("Sample encode passed.",{exact:true}).waitFor();
   await conversions.getByRole("button",{name:"Pause queue"}).click();
   await conversions.getByText("Queue paused",{exact:true}).waitFor();
   await conversions.getByRole("button",{name:"Done"}).click();
@@ -216,7 +218,7 @@ try{
   assert.ok(await conversions.evaluate(el=>el.scrollWidth<=el.clientWidth));
   await conversions.getByRole("button",{name:"Done"}).click();
   await page.route("**/api/v1/conversions",route=>route.fulfill({json:{
-    paused:false,revision:2,active:1,waiting:0,failed:0,completed:0,serialized:false,
+    encoder:"cpu",paused:false,revision:2,active:1,waiting:0,failed:0,completed:0,serialized:false,
     items:[{title:"Encoding fixture",year:"2026",mode:"selective",status:"importing",message:"Encoding",updated_at:new Date().toISOString(),progress:{seconds:1800,duration:7200,speed:2}}]
   }}),{times:1});
   await showConversions.click();

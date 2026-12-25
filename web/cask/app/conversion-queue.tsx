@@ -3,12 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play, X } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
+import { SelectField, SelectItem } from "@/components/ui/select";
 import { Panel } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
 
 type Queue = components["schemas"]["ConversionQueue"];
+const encoderNames = {
+  cpu: "CPU (x264)",
+  nvenc: "NVIDIA NVENC",
+  vaapi: "VA-API",
+};
+
 const labels = {
   importing: "Processing",
   waiting: "Waiting",
@@ -51,6 +58,9 @@ function QueueDialog({ close }: { close: () => void }) {
   const [queue, setQueue] = useState<Queue>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [choice, setChoice] = useState<{ encoder: Queue["encoder"]; revision: number }>();
+  const [tested, setTested] = useState<number>();
+  const [testing, setTesting] = useState(false);
   const [offline, setOffline] = useState(false);
   useEffect(() => { dialog.current?.showModal(); }, []);
   useEffect(() => {
@@ -74,6 +84,33 @@ function QueueDialog({ close }: { close: () => void }) {
     void load();
     return () => { controller.abort(); window.clearTimeout(timer); };
   }, [busy]);
+
+  async function applyEncoder(encoder: Queue["encoder"]) {
+    if (!queue || busy) return;
+    setBusy(true);
+    setTesting(true);
+    setTested(undefined);
+    setError("");
+    try {
+      const api = await authenticatedApiClient();
+      const { data, error } = await api.PUT("/api/v1/conversions/encoder", {
+        params: { header: { "If-Match": '"rev-' + queue.revision + '"' } },
+        body: { encoder },
+      });
+      if (data) {
+        setQueue(data);
+        setChoice(undefined);
+        setTested(data.revision);
+      } else setError(error?.detail ?? "Could not verify the encoder.");
+    } catch {
+      setError("Connection interrupted. Check the current encoder before trying again.");
+    } finally {
+      setTesting(false);
+      setBusy(false);
+    }
+  }
+
+  const selected = choice && choice.revision === queue?.revision ? choice.encoder : queue?.encoder;
 
   async function toggle() {
     if (!queue || busy) return;
@@ -106,6 +143,26 @@ function QueueDialog({ close }: { close: () => void }) {
         <p>{queue.active} processing · {queue.waiting} waiting · {queue.failed} failed · {queue.completed} completed</p>
         {queue.serialized && <p>Library writes run one at a time to protect your free space reserve.</p>}
         {queue.paused && <p>Current work will finish. Waiting conversions will resume when you enable the queue.</p>}
+        {selected && <>
+          <strong>Video encoder · {encoderNames[queue.encoder]}</strong>
+          <p>Changes apply when a job starts. Selective imports still copy H.264 video.</p>
+          <SelectField aria-label="Video encoder" value={selected} disabled={busy || offline}
+            onValueChange={value => {
+              setChoice({ encoder: value as Queue["encoder"], revision: queue.revision });
+              setTested(undefined);
+              setError("");
+            }}>
+            {Object.entries(encoderNames).map(([value, label]) =>
+              <SelectItem value={value} key={value}>{label}</SelectItem>
+            )}
+          </SelectField>
+          <div className="actions">
+            <Button variant="secondary" disabled={busy || offline} onClick={() => void applyEncoder(selected)}>
+              {testing ? "Testing…" : selected === queue.encoder ? "Test encoder" : "Test and use"}
+            </Button>
+          </div>
+          {tested === queue.revision && <p role="status">Sample encode passed.</p>}
+        </>}
         {!queue.items.length && <p>Choose an MKV option when importing a requested movie to see it here.</p>}
         {queue.failed > 0 && <p>Open the failed movie in Requests to retry its import.</p>}
         <ul>
