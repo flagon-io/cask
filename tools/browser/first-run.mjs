@@ -1042,6 +1042,29 @@ try{
     await page.getByText(/Imported 1080p .*Target reached/).waitFor();
     await checkImport(complete+"/fixture.mkv","/movies/Fixture Already Available (2024) {tmdb-1002}/Fixture Already Available (2024) {tmdb-1002}.mkv");
     console.log("PASS: Newznab and opt-in SABnzbd through completion and shared import");
+  } else {
+    await page.setViewportSize({width:360,height:740});
+    await page.getByRole("button",{name:"Discover",exact:true}).click();
+    await page.getByRole("button",{name:"Details for Fixture Already Available"}).click();
+    await page.getByRole("button",{name:"Monitor movie"}).click();
+    const movie=page.getByRole("dialog");
+    await choose(movie.getByLabel("Start searching",{exact:true}),"digital");
+    await movie.getByText(/No date announced/).waitFor();
+    await movie.getByRole("button",{name:"Start monitoring"}).click();
+    const row=page.locator("article.monitor-row").filter({hasText:"Fixture Already Available"});
+    await row.getByRole("button",{name:"Pause",exact:true}).click();
+    await row.getByRole("button",{name:"Resume",exact:true}).waitFor();
+    await bulkButton.click();
+    await choose(page.getByRole("combobox",{name:"Bulk action"}),"refresh_movies");
+    await row.getByRole("checkbox").check();
+    await page.getByRole("button",{name:"Review (1)",exact:true}).click();
+    const review=page.getByRole("dialog",{name:"Refresh movie metadata (1)"});
+    await review.getByText(/Digital.*Paused/).waitFor();
+    assert.ok(await review.evaluate(el=>el.scrollWidth<=el.clientWidth),"movie review fits mobile");
+    await review.getByRole("button",{name:"Refresh movie metadata",exact:true}).click();
+    await page.getByText("0 updated · 1 unchanged",{exact:true}).waitFor();
+    await row.getByRole("button",{name:"Resume",exact:true}).waitFor();
+    console.log("PASS: regional movie metadata refresh preserves a paused monitor on mobile");
   }
   await page.setViewportSize({width:360,height:740});
   await page.getByRole("button",{name:"Discover",exact:true}).click();

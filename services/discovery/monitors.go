@@ -631,7 +631,7 @@ func (j fulfillmentJob) canRebind() bool {
 // reviewed revisions in one private map before committing any changes.
 func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
-	if len(in.Targets) < 1 || len(in.Targets) > 100 || (in.Action == "connections") != (in.Connections != nil) || (in.Action == "profile") != (in.Profile != nil) || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search", "profile", "space", "retry_imports", "connections", "try_pack", "release", "add_tag", "remove_tag"}, in.Action) {
+	if len(in.Targets) < 1 || len(in.Targets) > 100 || (in.Action == "connections") != (in.Connections != nil) || (in.Action == "profile") != (in.Profile != nil) || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search", "profile", "space", "retry_imports", "connections", "try_pack", "release", "refresh_movies", "add_tag", "remove_tag"}, in.Action) {
 		return none, failure(400, "Select an action and 1 to 100 monitors")
 	}
 	if (in.Action == "release") != (in.Release != nil) || in.Release != nil && (in.Release.Original == (in.Release.Window != nil) || !validWindow("movie", in.Release.Window)) {
@@ -649,6 +649,9 @@ func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (
 	}
 	if in.Tag != "" {
 		return none, failure(400, "Tags require a tag action")
+	}
+	if in.Action == "refresh_movies" {
+		return s.refreshMovies(ctx, ids)
 	}
 	if in.Action == "try_pack" {
 		return s.groupEpisodes(ctx, ids)

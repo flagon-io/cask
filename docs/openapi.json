@@ -3745,6 +3745,7 @@
             "type": "string"
           },
           "action": {
+            "description": "Refresh metadata on up to 12 active or paused movie searches using refresh_movies.",
             "enum": [
               "pause",
               "resume",
@@ -3758,7 +3759,8 @@
               "try_pack",
               "release",
               "add_tag",
-              "remove_tag"
+              "remove_tag",
+              "refresh_movies"
             ],
             "type": "string"
           },
