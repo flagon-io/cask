@@ -81,6 +81,16 @@ export function Review({
   );
 }
 
+export function StreamSummary({ report }: { report: Schema["FileReport"] }) {
+  if (!report.streams_ok && !report.streams_silent && !report.streams_unknown && !report.streams_deferred) return null;
+  return (
+    <span>
+      {report.streams_ok ?? 0} with audio · {report.streams_silent ?? 0} without recognized audio · {report.streams_unknown ?? 0} inconclusive
+      {!!report.streams_deferred && ` · ${report.streams_deferred} deferred`}
+    </span>
+  );
+}
+
 const days = [
   "Sunday",
   "Monday",
@@ -139,6 +149,7 @@ function ScheduleForm({
   const [hour, setHour] = useState(
     original.schedule.frequency === "manual" ? 4 : original.schedule.hour,
   );
+  const [streams, setStreams] = useState(!!original.schedule.streams);
   const [day, setDay] = useState(original.schedule.weekday);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -153,6 +164,7 @@ function ScheduleForm({
           params: { header: { "If-Match": '"rev-' + original.revision + '"' } },
           body: {
             frequency: freq,
+            streams: freq !== "manual" && streams,
             hour: freq === "manual" ? 0 : hour,
             weekday: freq === "weekly" ? day : 0,
           },
@@ -229,6 +241,15 @@ function ScheduleForm({
           </label>
         )}
       </div>
+      {freq !== "manual" && (
+        <>
+          <label className="monitor-check version-confirm">
+            <input type="checkbox" checked={streams} onChange={(e) => setStreams(e.target.checked)} />
+            Inspect video and audio streams
+          </label>
+          <p>Check up to 1,000 verified imports or two minutes per run, starting with unchecked files. Review audio and format warnings in Wanted.</p>
+        </>
+      )}
       {original.last && report && (
         <div className="maintenance-history">
           <strong>Last check · {time(original.last)}</strong>
@@ -236,6 +257,7 @@ function ScheduleForm({
             {report.verified} verified · {report.missing} missing ·{" "}
             {report.changed} changed · {report.unavailable} inaccessible
           </span>
+          <StreamSummary report={report} />
           {!!(report.untracked + report.skipped) && (
             <span>
               {report.untracked} without a file record · {report.skipped}{" "}
@@ -255,6 +277,7 @@ function ScheduleForm({
                 {run.report ? (
                   <>
                     <span>{run.report.verified} verified · {run.report.missing} missing · {run.report.changed} changed · {run.report.unavailable} inaccessible</span>
+                    <StreamSummary report={run.report} />
                     {!!(run.report.untracked + run.report.skipped) && (
                       <span>{run.report.untracked} without a file record · {run.report.skipped} skipped</span>
                     )}

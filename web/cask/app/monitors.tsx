@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { FileSchedule, FollowProfile, useMonitorBatch } from "./monitor-maintenance";
+import { StreamSummary, FileSchedule, FollowProfile, useMonitorBatch } from "./monitor-maintenance";
 import { Rows } from "./skeletons";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -757,6 +757,8 @@ function stateLabel(item: Monitor) {
   if (item.fulfillment.space_hold) return "Low space";
   if (item.switching) return "Switching";
   if (item.fulfillment.transfer_checks_failed) return "Reconnecting";
+  if (item.stream_state === "no_audio") return "Check audio";
+  if (item.stream_state === "unknown") return "Check format";
   if (item.file_state === "missing") return "File missing";
   if (item.file_state === "changed") return "File changed";
   if (item.file_state === "unavailable") return "Check storage";
@@ -834,6 +836,7 @@ const statuses: Record<NonNullable<WantedQuery["status"]>, string> = {
   missing: "File missing",
   changed: "File changed",
   inaccessible: "Inaccessible",
+  stream_issues: "Stream warnings",
 };
 
 export function Wanted({
@@ -1076,6 +1079,7 @@ export function Wanted({
               {report.verified} verified · {report.missing} missing ·{" "}
               {report.changed} changed · {report.unavailable} inaccessible
             </span>
+            <StreamSummary report={report} />
             {!!report.untracked && (
               <small>
                 {report.untracked} older imports have no file record.
@@ -1087,7 +1091,7 @@ export function Wanted({
               </small>
             )}
           </div>
-          {!!(report.missing + report.changed + report.unavailable) && (
+          {!!(report.missing + report.changed + report.unavailable + (report.streams_silent ?? 0) + (report.streams_unknown ?? 0)) && (
             <Button
               variant="secondary"
               onClick={() => {
@@ -1335,6 +1339,14 @@ export function Wanted({
                       </time></>
                     )}
                 </small>
+                {m.streams_checked && (
+                  <p>
+                    {m.stream_state === "ok" ? "Video and audio recognized" :
+                      m.stream_state === "no_audio" ? "No recognized audio track" :
+                      "Could not verify video format. Check the file and ffprobe"}
+                    {" · "}<time dateTime={m.streams_checked}>{new Date(m.streams_checked).toLocaleString()}</time>
+                  </p>
+                )}
                 {m.can_inspect && <ImportStreams key={m.id + ":" + m.fulfillment.revision} monitor={m} />}
                 {!!m.blocked_releases && (
                   <small> · Skipped releases {m.blocked_releases}</small>

@@ -1,10 +1,12 @@
 package discovery
 
 import (
+	"github.com/flagon-io/cask/services/discovery/contract"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/flagon-io/cask/services/discovery/processing"
 )
@@ -46,6 +48,25 @@ func TestImportedStreams(t *testing.T) {
 	if err != nil || got.Revision != 3 || got.RecognizedAudio || got.File.Width != 1280 || got.File.VideoCodec != "mpeg4" || len(got.File.Tracks) != 1 || got.File.Tracks[0].Language != "eng" {
 		t.Fatal(got, err)
 	}
+	now := time.Now().UTC()
+	daily := contract.ScheduleWrite{CheckSchedule: contract.CheckSchedule{Frequency: "daily", Streams: true}}
+	if _, err := s.setSchedule(daily, now.Add(-25*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := s.checkFiles(ctx); err != nil || r.Verified != 1 || s.state.Jobs["m"].Published.StreamState != "" {
+		t.Fatal(r, err)
+	}
+	if r, err := s.scanFiles(ctx, now, true); err != nil || r.Verified != 1 || r.StreamsSilent != 1 || r.StreamsUnknown != 0 {
+		t.Fatal(r, err)
+	}
+	checked := s.state.Jobs["m"]
+	filter := monitorFilter{status: "stream_issues"}
+	if !filter.valid() || !filter.matchesStatus("attention", checked) || checked.canRestore() || checked.Published.StreamState != "no_audio" || checked.Published.StreamsChecked == "" {
+		t.Fatal(checked.Published)
+	}
+	if _, err := s.checkFiles(ctx); err != nil || s.state.Jobs["m"].Display.Revision != checked.Display.Revision {
+		t.Fatal("manual scan lost stream evidence", err)
+	}
 	if err := os.Rename(path, path+".old"); err != nil {
 		t.Fatal(err)
 	}
@@ -57,5 +78,8 @@ func TestImportedStreams(t *testing.T) {
 	}
 	if _, err := s.importStreams(ctx, "m"); err == nil {
 		t.Fatal("accepted symlink")
+	}
+	if r, err := s.checkFiles(ctx); err != nil || r.Changed != 1 || s.state.Jobs["m"].Published.StreamState != "" || filter.matchesStatus("attention", s.state.Jobs["m"]) {
+		t.Fatal(r, err)
 	}
 }

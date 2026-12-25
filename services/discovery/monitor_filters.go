@@ -12,7 +12,7 @@ import (
 type monitorFilter struct{ kind, status, query string }
 
 func (f monitorFilter) valid() bool {
-	return (f.kind == "" || validKind(f.kind)) && slices.Contains([]string{"", "searching", "upcoming", "active", "import_failed", "stalled", "client_unavailable", "space_hold", "submitted", "available", "attention", "paused", "missing", "changed", "inaccessible"}, f.status) &&
+	return (f.kind == "" || validKind(f.kind)) && slices.Contains([]string{"", "searching", "upcoming", "active", "import_failed", "stalled", "client_unavailable", "space_hold", "submitted", "available", "attention", "paused", "missing", "changed", "inaccessible", "stream_issues"}, f.status) &&
 		utf8.ValidString(f.query) && utf8.RuneCountInString(f.query) <= 120 && !strings.ContainsAny(f.query, "\x00\r\n")
 }
 
@@ -28,6 +28,8 @@ func (f monitorFilter) matchesStatus(status string, j fulfillmentJob) bool {
 		return j.SpaceHold
 	case "missing", "changed":
 		return j.fileProblem() && j.Published.Health == f.status
+	case "stream_issues":
+		return j.fileProblem() && j.Published.Health == "verified"
 	case "inaccessible":
 		return j.fileProblem() && j.Published.Health == "unavailable"
 	default:

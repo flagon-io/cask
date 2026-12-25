@@ -669,6 +669,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "streams": {
+            "description": "Inspect streams on verified imports during scheduled checks.",
+            "type": "boolean"
+          },
           "weekday": {
             "description": "Sunday is 0. Use 0 unless weekly.",
             "format": "int64",
@@ -1619,6 +1623,24 @@
           },
           "skipped": {
             "description": "Jobs changed during the check",
+            "format": "int64",
+            "type": "integer"
+          },
+          "streams_deferred": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "streams_ok": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "streams_silent": {
+            "description": "No recognized audio stream.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "streams_unknown": {
+            "description": "Unsupported format or inspection failed.",
             "format": "int64",
             "type": "integer"
           },
@@ -2646,6 +2668,18 @@
           },
           "stalled": {
             "type": "boolean"
+          },
+          "stream_state": {
+            "enum": [
+              "ok",
+              "no_audio",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "streams_checked": {
+            "format": "date-time",
+            "type": "string"
           },
           "switching": {
             "type": "boolean"
@@ -10270,7 +10304,8 @@
                 "paused",
                 "missing",
                 "changed",
-                "inaccessible"
+                "inaccessible",
+                "stream_issues"
               ],
               "type": "string"
             }

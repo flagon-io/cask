@@ -42,6 +42,8 @@ type Monitor struct {
 	Switching        bool                   `json:"switching,omitempty"`
 	Adopted          bool                   `json:"adopted,omitempty"`
 	CanInspect       bool                   `json:"can_inspect,omitempty"`
+	StreamState      string                 `json:"stream_state,omitempty" enum:"ok,no_audio,unknown"`
+	StreamsChecked   string                 `json:"streams_checked,omitempty" format:"date-time"`
 	FileState        string                 `json:"file_state,omitempty" enum:"verified,changed,missing,unavailable" doc:"Last completed check of the imported file"`
 	CanRestore       bool                   `json:"can_restore,omitempty"`
 	AutoReplace      bool                   `json:"auto_replace,omitempty"`
@@ -108,12 +110,16 @@ type FeedStatus struct {
 }
 
 type FileReport struct {
-	Verified    int `json:"verified"`
-	Missing     int `json:"missing"`
-	Changed     int `json:"changed"`
-	Unavailable int `json:"unavailable"`
-	Untracked   int `json:"untracked" doc:"Older imports without file identity evidence"`
-	Skipped     int `json:"skipped" doc:"Jobs changed during the check"`
+	StreamsOK       int `json:"streams_ok,omitempty"`
+	StreamsSilent   int `json:"streams_silent,omitempty" doc:"No recognized audio stream."`
+	StreamsUnknown  int `json:"streams_unknown,omitempty" doc:"Unsupported format or inspection failed."`
+	StreamsDeferred int `json:"streams_deferred,omitempty"`
+	Verified        int `json:"verified"`
+	Missing         int `json:"missing"`
+	Changed         int `json:"changed"`
+	Unavailable     int `json:"unavailable"`
+	Untracked       int `json:"untracked" doc:"Older imports without file identity evidence"`
+	Skipped         int `json:"skipped" doc:"Jobs changed during the check"`
 }
 
 // PackOptions lists aired episodes without any overlapping monitor. Actual

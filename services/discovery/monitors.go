@@ -136,6 +136,8 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		if j.Published != nil && j.Display.Status == "imported" {
 			row.CanInspect = s.roots.library != "" && j.Published.Library.Inode != 0
 			row.FileState = j.Published.Health
+			row.StreamState = j.Published.StreamState
+			row.StreamsChecked = j.Published.StreamsChecked
 			row.CanRestore = j.canRestore()
 		}
 		if j.Installed != nil {

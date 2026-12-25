@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"maps"
 	"math/rand/v2"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/flagon-io/cask/services/discovery/contract"
@@ -14,9 +16,11 @@ import (
 // Private evidence from the original import. Paths and file identities
 // never cross the discovery API.
 type publication struct {
-	Library  processing.Receipt `json:"library"`
-	Download processing.Receipt `json:"download"`
-	Health   string             `json:"health,omitempty"`
+	StreamState    string             `json:"stream_state,omitempty"`
+	StreamsChecked string             `json:"streams_checked,omitempty"`
+	Library        processing.Receipt `json:"library"`
+	Download       processing.Receipt `json:"download"`
+	Health         string             `json:"health,omitempty"`
 }
 
 func (j fulfillmentJob) canRestore() bool {
@@ -24,7 +28,7 @@ func (j fulfillmentJob) canRestore() bool {
 }
 
 func (j fulfillmentJob) fileProblem() bool {
-	return j.Display.Status == "imported" && j.Published != nil && j.Published.Health != "" && j.Published.Health != "verified"
+	return j.Display.Status == "imported" && j.Published != nil && j.Published.Health != "" && (j.Published.Health != "verified" || j.Published.StreamState == "no_audio" || j.Published.StreamState == "unknown")
 }
 
 // Snapshot under the state lock, perform read-only checks outside it, then
@@ -71,6 +75,11 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 		}
 		results[id] = j.Published.Library.Health(s.roots.library)
 	}
+	inspect := scheduled && settings.Schedule.Streams
+	var streams map[string]string
+	if inspect {
+		streams = s.checkStreams(ctx, pending, results)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := s.state
@@ -88,7 +97,7 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 	next.Jobs = maps.Clone(next.Jobs)
 	for id, health := range results {
 		j := next.Jobs[id]
-		if j.Display.Revision != pending[id].Display.Revision || j.Published == nil || j.Display.Status != "imported" {
+		if j.Display.Revision != pending[id].Display.Revision || j.Published == nil || j.Published.Library != pending[id].Published.Library || j.Display.Status != "imported" {
 			report.Skipped++
 			continue
 		}
@@ -102,11 +111,32 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 		default:
 			report.Unavailable++
 		}
-		if j.Published.Health != health {
-			copy := *j.Published
-			copy.Health = health
-			j.Published = &copy
-			updateJob(&j, "imported", j.Display.Message)
+		updated := *j.Published
+		updated.Health = health
+		if health != "verified" {
+			updated.StreamState, updated.StreamsChecked = "", ""
+		} else if inspect {
+			result := streams[id]
+			switch result {
+			case "ok":
+				report.StreamsOK++
+			case "no_audio":
+				report.StreamsSilent++
+			case "unknown":
+				report.StreamsUnknown++
+			default:
+				report.StreamsDeferred++
+			}
+			if result != "" {
+				updated.StreamState = result
+				updated.StreamsChecked = now.UTC().Format(time.RFC3339)
+			}
+		}
+		if updated != *j.Published {
+			if updated.Health != j.Published.Health || updated.StreamState != j.Published.StreamState {
+				updateJob(&j, "imported", j.Display.Message)
+			}
+			j.Published = &updated
 			next.Jobs[id] = j
 		}
 	}
@@ -135,7 +165,7 @@ func validSchedule(p contract.CheckSchedule) bool {
 	}
 	switch p.Frequency {
 	case "manual":
-		return p.Hour == 0 && p.Weekday == 0
+		return !p.Streams && p.Hour == 0 && p.Weekday == 0
 	case "daily":
 		return p.Weekday == 0
 	case "weekly":
@@ -239,4 +269,54 @@ func (s *Service) RunFileChecks(ctx context.Context) {
 		case <-ticker.C:
 		}
 	}
+}
+
+// Prefer unchecked imports, then the oldest completed probe. The persisted
+// timestamps keep large libraries moving forward across worker restarts.
+func streamOrder(pending map[string]fulfillmentJob, health map[string]string) []string {
+	var ids []string
+	for id, h := range health {
+		if h == "verified" {
+			ids = append(ids, id)
+		}
+	}
+	slices.SortFunc(ids, func(a, b string) int {
+		if n := strings.Compare(pending[a].Published.StreamsChecked, pending[b].Published.StreamsChecked); n != 0 {
+			return n
+		}
+		return strings.Compare(a, b)
+	})
+	return ids
+}
+
+func (s *Service) checkStreams(ctx context.Context, pending map[string]fulfillmentJob, health map[string]string) map[string]string {
+	// Reserve time for committing identity checks even if the probes run long.
+	end := time.Now().Add(2 * time.Minute)
+	if deadline, ok := ctx.Deadline(); ok && deadline.Add(-15*time.Second).Before(end) {
+		end = deadline.Add(-15 * time.Second)
+	}
+	ctx, cancel := context.WithDeadline(ctx, end)
+	defer cancel()
+	results := make(map[string]string)
+	for _, id := range streamOrder(pending, health) {
+		if ctx.Err() != nil || len(results) >= 1000 {
+			break
+		}
+		p := pending[id].Published.Library
+		info, err := p.InspectStreams(ctx, s.roots.library)
+		if ctx.Err() != nil {
+			break
+		}
+		switch {
+		case err == processing.ErrChanged:
+			health[id] = p.Health(s.roots.library)
+		case err != nil:
+			results[id] = "unknown"
+		case !info.RecognizedAudio():
+			results[id] = "no_audio"
+		default:
+			results[id] = "ok"
+		}
+	}
+	return results
 }
