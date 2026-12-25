@@ -82,7 +82,7 @@ For a single-file release, choose **Review download**, check the exact video and
 
 **Import subtitles.** As an administrator, open a local title in **Library**, choose the exact episode or movie version, then select **Subtitles → Choose a subtitle file**. Review its language and type before importing. Cask accepts UTF-8 SRT and WebVTT files up to 512 KiB and stores the cleaned cues in the catalog database. Viewers with playback access can use the track immediately in Cask. This works on read-only shares and leaves Plex, Jellyfin, Emby and adjacent files alone.
 
-A video can have up to 16 imported tracks, one per language and type. Repeating the same import is safe. To replace a track, remove its Cask copy first. Captions belong to the specific video file, so check the timing and import them again after replacing the video with a different cut.
+A video can have up to 16 imported tracks, one per language and type. Repeating the same import is safe. To replace a track, upload a new file with the same language and type. Preview the text and confirm **Replace this shared track**. A failed validation or save keeps the old version. If someone changed it in the meantime, reopen the title to review the current track. Captions belong to the specific video file, so check the timing and import them again after replacing the video with a different cut.
 
 **Continue watching** shows up to 12 recently watched local titles on the first page of **Library** when no filters are active. Select a card to resume or start the next available consecutive episode. Each Cask account has its own history. Completed movies and files removed from the index disappear from the row.
 

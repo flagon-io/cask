@@ -15,9 +15,10 @@ type PlaybackList struct {
 	Tracks []PlaybackTrack `json:"tracks" nullable:"false"`
 }
 type SubtitleUpload struct {
-	Language string `json:"language" pattern:"^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$" doc:"Lowercase language tag, or und if unknown"`
-	Variant  string `json:"variant,omitempty" enum:"forced,sdh,cc"`
-	Text     string `json:"text" minLength:"1" maxLength:"524288" doc:"UTF-8 SRT or WebVTT text, at most 512 KiB"`
+	ReplaceID string `json:"replace_id,omitempty" pattern:"^[0-9a-f]{64}$" doc:"Replace this exact Cask import only if it still occupies the same video, language and variant"`
+	Language  string `json:"language" pattern:"^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$" doc:"Lowercase language tag, or und if unknown"`
+	Variant   string `json:"variant,omitempty" enum:"forced,sdh,cc"`
+	Text      string `json:"text" minLength:"1" maxLength:"524288" doc:"UTF-8 SRT or WebVTT text, at most 512 KiB"`
 }
 
 type SubtitleRemoval struct {

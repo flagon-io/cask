@@ -4945,6 +4945,11 @@
             "pattern": "^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$",
             "type": "string"
           },
+          "replace_id": {
+            "description": "Replace this exact Cask import only if it still occupies the same video, language and variant",
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
           "text": {
             "description": "UTF-8 SRT or WebVTT text, at most 512 KiB",
             "maxLength": 524288,

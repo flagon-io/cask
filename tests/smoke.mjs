@@ -62,7 +62,14 @@ async function checkPlayback(token){
   assert.equal((await request(first+"/subtitles/"+imported.id,{method:"DELETE",token})).removed,false);
   assert.equal((await request(first+"/subtitles/"+subtitles[0].id,{method:"DELETE",token})).removed,false);
   if(restarting){
-    assert.equal((await request(importedURL,{method:"DELETE",token})).removed,true);
+    const replacement={...upload,replace_id:imported.id,text:upload.text.replace("Hola","Replacement")};
+    await request(uploads,{method:"POST",token,body:{...replacement,text:"invalid"},expected:422});
+    assert.match(await request(importedURL,{token}),/Hola/);
+    const fresh=await request(uploads,{method:"POST",token,body:replacement});
+    assert.equal((await request(uploads,{method:"POST",token,body:replacement})).id,fresh.id);
+    await request(uploads,{method:"POST",token,body:{...replacement,text:upload.text},expected:409});
+    assert.match(await request(uploads+"/"+fresh.id,{token}),/Replacement/);
+    assert.equal((await request(uploads+"/"+fresh.id,{method:"DELETE",token})).removed,true);
     assert.equal((await request(importedURL,{method:"DELETE",token})).removed,false);
     await request(importedURL,{token,expected:404});
     console.log("PASS: subtitle import survived restart, scoped removal preserved local subtitles");

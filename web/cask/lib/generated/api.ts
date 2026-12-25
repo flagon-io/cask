@@ -2948,6 +2948,8 @@ export interface components {
             readonly $schema?: string;
             /** @description Lowercase language tag, or und if unknown */
             language: string;
+            /** @description Replace this exact Cask import only if it still occupies the same video, language and variant */
+            replace_id?: string;
             /** @description UTF-8 SRT or WebVTT text, at most 512 KiB */
             text: string;
             /** @enum {string} */
