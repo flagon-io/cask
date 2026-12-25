@@ -37,21 +37,21 @@ type LocalFile struct {
 
 // Inspect only an open descriptor. Limit container types, protocols, runtime,
 // concurrency and bytes captured. Never include stream titles or file paths.
-func probeStreams(ctx context.Context, f *os.File, formats string) ([]probeStream, error) {
+func probeStreams(ctx context.Context, f *os.File, formats string) (probeResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	select {
 	case probeSlots <- struct{}{}:
 		defer func() { <-probeSlots }()
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return probeResult{}, ctx.Err()
 	}
-	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", formats, "-probesize", "5000000", "-analyzeduration", "5000000", "-show_entries", "stream=codec_type,codec_name,width,height,channels:stream_tags=language:stream_disposition=attached_pic,timed_thumbnails,still_image,default,forced", "-of", "json", "/proc/self/fd/3")
+	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", formats, "-probesize", "5000000", "-analyzeduration", "5000000", "-show_entries", "format=duration:stream=codec_type,codec_name,width,height,channels:stream_tags=language:stream_disposition=attached_pic,timed_thumbnails,still_image,default,forced", "-of", "json", "/proc/self/fd/3")
 	cmd.ExtraFiles = []*os.File{f}
 	var buf bytes.Buffer
 	cmd.Stdout = &limitedOutput{file: &buf, remaining: 128 << 10}
 	if err := cmd.Run(); err != nil {
-		return nil, ErrQuality
+		return probeResult{}, ErrQuality
 	}
 	return decodeStreams(buf.Bytes())
 }
@@ -63,7 +63,7 @@ func probeVideo(ctx context.Context, f *os.File) (videoInfo, error) {
 	if err != nil {
 		return videoInfo{}, err
 	}
-	return classifyVideo(streams)
+	return classifyVideo(streams.Streams)
 }
 
 type probeStream struct {
@@ -84,12 +84,17 @@ func (s probeStream) playable() bool {
 	return s.Type == "video" && d.Cover == 0 && d.Thumbnails == 0 && d.Still == 0
 }
 
-func decodeStreams(data []byte) ([]probeStream, error) {
-	var result struct{ Streams []probeStream }
+type probeResult struct {
+	Streams []probeStream
+	Format  struct{ Duration string }
+}
+
+func decodeStreams(data []byte) (probeResult, error) {
+	var result probeResult
 	if json.Unmarshal(data, &result) != nil || len(result.Streams) > 128 {
-		return nil, ErrQuality
+		return probeResult{}, ErrQuality
 	}
-	return result.Streams, nil
+	return result, nil
 }
 
 func parseVideo(data []byte) (videoInfo, error) {
@@ -97,7 +102,7 @@ func parseVideo(data []byte) (videoInfo, error) {
 	if err != nil {
 		return videoInfo{}, err
 	}
-	return classifyVideo(streams)
+	return classifyVideo(streams.Streams)
 }
 
 func classifyVideo(streams []probeStream) (videoInfo, error) {

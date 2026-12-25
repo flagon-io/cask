@@ -26,8 +26,13 @@ func TestSelectiveConversion(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := Movie{Title: "Film", Year: "2026", TMDBID: 1, Path: "mixed.mkv", Size: st.Size(), Transcode: true, ReuseStreams: true}
+	var last Progress
+	m.Report = func(p Progress) { last = p }
 	if err := Import(ctx, src, dst, m); err != nil {
 		t.Fatal(err)
+	}
+	if last.Duration < 0.9 || last.Seconds <= 0 {
+		t.Fatal("missing encoder progress", last)
 	}
 	output := filepath.Join(dst, "Movies", m.name(), m.name()+".mkv")
 	packets := func(file, stream string) string {

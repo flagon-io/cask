@@ -215,6 +215,15 @@ try{
   await conversions.getByText("Queue enabled",{exact:true}).waitFor();
   assert.ok(await conversions.evaluate(el=>el.scrollWidth<=el.clientWidth));
   await conversions.getByRole("button",{name:"Done"}).click();
+  await page.route("**/api/v1/conversions",route=>route.fulfill({json:{
+    paused:false,revision:2,active:1,waiting:0,failed:0,completed:0,serialized:false,
+    items:[{title:"Encoding fixture",year:"2026",mode:"selective",status:"importing",message:"Encoding",updated_at:new Date().toISOString(),progress:{seconds:1800,duration:7200,speed:2}}]
+  }}),{times:1});
+  await showConversions.click();
+  const meter=conversions.getByRole("progressbar",{name:"Conversion progress for Encoding fixture"});
+  assert.equal(await meter.getAttribute("aria-valuenow"),"25");
+  await conversions.getByText(/0:30:00 of 2:00:00/).waitFor();
+  await conversions.getByRole("button",{name:"Done"}).click();
   await request.getByRole("button",{name:"Approve",exact:true}).click();
   await request.getByText("Awaiting fulfillment",{exact:true}).waitFor();
   assert.equal(await request.getByRole("button",{name:"Queue delegation",exact:true}).count(),0);
