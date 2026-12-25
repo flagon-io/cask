@@ -73,6 +73,7 @@ export async function testDirectPlay(page) {
   await button("Confirm removal").click();
   await queue.getByLabel("Shared profile name").waitFor();
   await button("Close subtitle queue").click();
+  await testExactBatch(page);
   await button("Playback Test").click();
   assert.equal(await page.getByRole("dialog").getByRole("link", { name: /Watch on/ }).count(), 0);
   await page.setViewportSize({width:320,height:660});
@@ -234,4 +235,60 @@ export async function testDirectPlay(page) {
   console.log(
     "PASS: mobile inline video, byte ranges, one-tap resume across reload, landscape, next episode, cancellation and up next",
   );
+}
+
+// Simulate provider results without a credential, quota charge or library write.
+async function testExactBatch(page) {
+  const downloads = [];
+  const videos = ["unique", "tie", "weak", "covered"].map(id => ({
+    title:"Batch " + id, searchable:true, year:"2025",
+    track:{id, container:"mkv", bytes:1048576, season:1, episode:1},
+  }));
+  const inventory = "**/api/v1/playback/subtitle-inventory*";
+  const files = "**/api/v1/playback/files/**";
+  const hits = new Set();
+  await page.route(inventory, route => route.fulfill({ json:{configured:true, total:videos.length, videos} }));
+  await page.route(files, route => {
+    const request = route.request();
+    const [id, operation] = new URL(request.url()).pathname.split("/").slice(-2);
+    const track = {id:"fixture", language:"en", format:"vtt", imported:true};
+    if (operation === "format") {
+      const covered = id === "covered" && hits.has(id);
+      hits.add(id);
+      return route.fulfill({json:{subtitles:covered ? [track] : []}});
+    }
+    if (operation === "subtitle-search") {
+      const candidate = {selection:"a".repeat(64), release:id, match_score:id === "weak" ? 20 : 100};
+      return route.fulfill({json:{downloads_enabled:true,results:id === "tie" ? [candidate,candidate] : [candidate]}});
+    }
+    if (operation === "subtitle-download") {
+      downloads.push(id);
+      return route.fulfill({json:track});
+    }
+    return route.abort();
+  });
+  try {
+    const click = name => page.getByRole("button",{name,exact:true}).click();
+    await click("Subtitle queue");
+    await click("Scan library");
+    await click("Find exact matches (4)");
+    await click("Search (4)");
+    const modal = page.getByRole("dialog",{name:"Batch subtitle search"});
+    await modal.getByText(/Needs individual review/).waitFor();
+    await modal.getByText(/No exact match/).waitFor();
+    await modal.getByRole("button",{name:"Import (2)"}).waitFor();
+    assert.deepEqual(downloads,[]);
+    await modal.getByRole("checkbox").first().uncheck();
+    await modal.getByRole("button",{name:"Import (1)"}).waitFor();
+    await modal.getByRole("checkbox").first().check();
+    await click("Import (2)");
+    await modal.getByText(/Already covered/).waitFor();
+    assert.deepEqual(downloads,["unique"]);
+    assert.ok(await modal.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await click("Close batch");
+    await click("Close subtitle queue");
+  } finally {
+    await page.unroute(inventory);
+    await page.unroute(files);
+  }
 }

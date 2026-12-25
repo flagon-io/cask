@@ -241,6 +241,139 @@ async function inspect(video: Video, signal: AbortSignal): Promise<Row> {
   return { video, tracks: null };
 }
 
+type BatchItem = { video: Video; rule: Rule; candidate?: Candidate; status: string; selected: boolean };
+
+function BatchSearch({ initial, close, update }: {
+  initial: BatchItem[];
+  close: () => void;
+  update: (row: Row) => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const stop = useRef(false);
+  const [items, setItems] = useState(initial);
+  const [phase, setPhase] = useState<"ready" | "searching" | "review" | "importing" | "done">("ready");
+  const [problem, fail] = useState("");
+  const busy = phase === "searching" || phase === "importing";
+  const selected = items.filter((item) => item.selected).length;
+  useEffect(() => {
+    ref.current?.showModal();
+    return () => { stop.current = true; };
+  }, []);
+  function patch(index: number, changes: Partial<BatchItem>) {
+    setItems((all) => all.map((item, i) => i === index ? { ...item, ...changes } : item));
+  }
+  async function run(download: boolean) {
+    if (busy) return;
+    stop.current = false;
+    fail("");
+    setPhase(download ? "importing" : "searching");
+    try {
+      for (const [i, { video, rule, candidate, selected }] of items.entries()) {
+        if (stop.current || (download && !selected)) continue;
+        const id = video.track.id;
+        const api = await authenticatedApiClient();
+        if (stop.current) break;
+        if (!download) {
+          patch(i, { status: "Searching…" });
+          const { data } = await api.GET("/api/v1/playback/files/{id}/subtitle-search", {
+            params: { path: { id }, query: rule }, cache: "no-store",
+            signal: AbortSignal.timeout(15000),
+          });
+          if (!data) throw Error();
+          if (!data.downloads_enabled) {
+            fail("Enable OpenSubtitles downloads on Catalog before importing.");
+            patch(i, { status: "Downloads disabled" });
+            break;
+          }
+          const exact = data.results.filter((r) => r.match_score === 100);
+          const match = exact.length === 1 && exact[0].selection ? exact[0] : undefined;
+          patch(i, {
+            candidate: match, selected: !!match,
+            status: match ? "Same release name" : exact.length ? "Needs individual review" : "No exact match",
+          });
+          continue;
+        }
+        if (!candidate?.selection) continue;
+        patch(i, { status: "Checking existing tracks…" });
+        const fresh = await inspect(video, AbortSignal.timeout(16000));
+        if (stop.current) break;
+        if (!fresh.tracks) {
+          patch(i, { status: "Video unavailable" });
+          continue;
+        }
+        if (fresh.tracks.some((t) => matches(t, rule.language, rule.kind))) {
+          update(fresh);
+          patch(i, { status: "Already covered" });
+          continue;
+        }
+        patch(i, { status: "Importing…" });
+        const { data, error } = await api.POST("/api/v1/playback/files/{id}/subtitle-download", {
+          params: { path: { id } }, body: { ...rule, selection: candidate.selection },
+          signal: AbortSignal.timeout(30000),
+        });
+        if (!data) {
+          patch(i, { status: "Check before retrying" });
+          fail(error?.detail ?? "Import stopped. Check your provider quota before retrying.");
+          break;
+        }
+        update({ video, tracks: [...fresh.tracks, data] });
+        patch(i, { status: "Imported" });
+      }
+    } catch {
+      fail("Stopped after a connection problem. Rescan before retrying.");
+    } finally {
+      setItems((all) => all.map((item) => ({
+        ...item,
+        status: item.status.endsWith("…") ? "Result unknown" :
+          download && item.candidate && item.status === "Same release name" ? "Skipped" : item.status,
+      })));
+      setPhase(download ? "done" : "review");
+    }
+  }
+  return (
+    <Panel ref={ref} className="title-dialog monitor-dialog maintenance-dialog sq"
+      aria-label="Batch subtitle search"
+      onCancel={(e) => { e.preventDefault(); e.stopPropagation(); if (!busy) close(); }}>
+      <div className="dialog-top"><h2>Batch subtitle search</h2></div>
+      <div className="panel-body">
+        <p>One missing requirement per matched video on this page. Search sends TMDB IDs, episode numbers and subtitle filters to OpenSubtitles.</p>
+        {phase === "review" && <p>Only unique release-name matches are selected. Check timing after import. Each download uses provider quota and adds a shared track.</p>}
+        <ul>
+          {items.map((item, i) => (
+            <li key={item.video.track.id}>
+              <div>
+                <strong>{label(item.video)}</strong>
+                <small>{ruleName(item.rule)} · {item.status}</small>
+                {item.candidate && (phase === "review" ? (
+                  <label className="check-label">
+                    <input type="checkbox" checked={item.selected}
+                      onChange={(e) => patch(i, { selected: e.target.checked })} />
+                    {item.candidate.release}{item.candidate.accessible ? " · SDH" : ""}
+                  </label>
+                ) : <small>{item.candidate.release}</small>)}
+              </div>
+            </li>
+          ))}
+        </ul>
+        {problem && <p role="alert">{problem}</p>}
+      </div>
+      <div className="panel-foot">
+        <div className="actions">
+          {busy ? (
+            <Button variant="secondary" onClick={() => { stop.current = true; }}>Stop after current</Button>
+          ) : (
+            <>
+              <Button variant="secondary" onClick={close}>Close batch</Button>
+              {phase === "ready" && <Button onClick={() => void run(false)}>Search ({items.length})</Button>}
+              {phase === "review" && <Button disabled={!selected || !!problem} onClick={() => void run(true)}>Import ({selected})</Button>}
+            </>
+          )}
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
 function Queue({ subject, close }: { subject: string; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const active = useRef<AbortController | null>(null);
@@ -251,6 +384,7 @@ function Queue({ subject, close }: { subject: string; close: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
   const [editing, edit] = useState<Row>();
+  const [batch, setBatch] = useState<BatchItem[]>();
   const [picked, pick] = useState<Picked>();
   const [notice, notify] = useState("");
   const [filter, filterBy] = useState("");
@@ -354,6 +488,11 @@ function Queue({ subject, close }: { subject: string; close: () => void }) {
       row.video.title.toLowerCase().includes(filter.trim().toLowerCase()),
   );
   const index = Math.min(page, Math.max(0, Math.ceil(visible.length / 10) - 1));
+  const targets = visible.slice(index * 10, index * 10 + 10)
+    .filter(({ row }) => row.tracks && row.video.searchable)
+    .map(({ row, missing }) => ({
+      video: row.video, rule: missing[0], status: "Not searched", selected: false,
+    }));
   const complete = total !== undefined && rows.length === total && !error;
   return (
     <Panel
@@ -439,6 +578,11 @@ function Queue({ subject, close }: { subject: string; close: () => void }) {
                   move(0);
                 }}
               />
+            )}
+            {complete && configured && !busy && targets.length > 0 && (
+              <Button variant="secondary" onClick={() => setBatch(targets)}>
+                Find exact matches ({targets.length})
+              </Button>
             )}
             {failed && unavailable > 0 && (
               <Button
@@ -563,6 +707,13 @@ function Queue({ subject, close }: { subject: string; close: () => void }) {
           )}
         </div>
       </div>
+      {batch && (
+        <BatchSearch initial={batch} close={() => setBatch(undefined)}
+          update={(fresh) => setRows((all) => all.map((r) =>
+            r.video.track.id === fresh.video.track.id ? fresh : r
+          ))}
+        />
+      )}
       {picked && (
         <Download
           picked={picked}
