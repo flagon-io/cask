@@ -29,6 +29,7 @@ const maxDispatchAttempts = 5
 const maxReconcileAttempts = 3
 
 type fulfillmentJob struct {
+	MaxOutputGiB      int                         `json:"max_output_gib,omitempty"`
 	Encoder           string                      `json:"encoder,omitempty"`
 	ExpectedBytes     int64                       `json:"expected_bytes,omitempty"`
 	Usenet            bool                        `json:"usenet,omitempty"`
@@ -529,7 +530,7 @@ func validFulfillmentState(st state) bool {
 		monitored[m.ID] = true
 	}
 	for id, j := range st.Jobs {
-		if !j.validVersions() || !j.validRecovery() {
+		if j.MaxOutputGiB < 0 || j.MaxOutputGiB > 1048576 || !j.validVersions() || !j.validRecovery() {
 			return false
 		}
 		if j.PackTrial != "" && (!ident.ValidV7(j.PackTrial) || !j.Independent || j.PackGroup != "" || j.Route.Kind != "series" || j.Rule == nil || !j.Rule.CopyToLibrary || j.AutoReplace || j.Upgrade || j.Selection != nil) {

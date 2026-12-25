@@ -244,6 +244,11 @@ try{
     assert.equal(await format.getAttribute("data-value"),"copy");
     await choose(format,"selective");
     await page.getByText(/Copies H.264 video and each AAC track/).waitFor();
+    const sizeLimit=page.getByRole("dialog").getByLabel("Maximum output size (GiB)");
+    await sizeLimit.fill("0");
+    assert.ok(await page.getByRole("button",{name:"Queue import"}).isDisabled());
+    await sizeLimit.fill("4");
+    assert.ok(await page.getByRole("button",{name:"Queue import"}).isEnabled());
     await choose(format,"copy");
     await page.getByRole("dialog").getByRole("button",{name:"Queue import"}).click();
     await request.getByText("Imported",{exact:true}).waitFor();

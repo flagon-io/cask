@@ -1580,6 +1580,11 @@ export interface components {
             paused: boolean;
         };
         ConversionItem: {
+            /**
+             * Format: int64
+             * @description Maximum staged MKV size in GiB. Zero disables the limit.
+             */
+            max_output_gib?: number;
             message: string;
             /** @enum {string} */
             mode: "transcode" | "selective";
@@ -2056,6 +2061,11 @@ export interface components {
              * @example https://example.com/api/v1/schemas/ImportConfig.json
              */
             readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Maximum staged MKV size in GiB. Zero disables the limit.
+             */
+            max_output_gib?: number;
             /**
              * @description Selective converts only non-H.264 video and non-AAC audio when creating an MKV.
              * @enum {string}

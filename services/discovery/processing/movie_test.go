@@ -196,6 +196,17 @@ func TestVerifyStagedConversion(t *testing.T) {
 	if err := Import(t.Context(), src, dst, m); err != nil {
 		t.Fatal(err)
 	}
+	m.TMDBID++
+	m.MaxOutputBytes = 100
+	m.ReserveBytes = 1
+	if err := Import(t.Context(), src, dst, m); err != ErrOutputLimit {
+		t.Fatal("expected size failure", err)
+	}
+	if entries, err := os.ReadDir(filepath.Join(dst, "Movies", m.name())); err != nil || len(entries) != 0 {
+		t.Fatal("partial output left behind", entries, err)
+	}
+	m.MaxOutputBytes = 0
+	m.ReserveBytes = 0
 	// Simulate an encoder that exits successfully but writes garbage.
 	bin := t.TempDir()
 	if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte("#!/bin/sh\nprintf garbage\n"), 0700); err != nil {
