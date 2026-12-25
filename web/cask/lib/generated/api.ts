@@ -2814,6 +2814,9 @@ export interface components {
             /** Format: date-time */
             streams_checked?: string;
             switching?: boolean;
+            /** Format: int64 */
+            tag_revision?: number;
+            tags?: string[] | null;
             upgrade?: boolean;
             /** Format: int64 */
             upgrade_score?: number;
@@ -2844,13 +2847,15 @@ export interface components {
              */
             readonly $schema?: string;
             /** @enum {string} */
-            action: "pause" | "resume" | "search" | "poll" | "restore" | "profile" | "space" | "retry_imports" | "connections" | "try_pack" | "release";
+            action: "pause" | "resume" | "search" | "poll" | "restore" | "profile" | "space" | "retry_imports" | "connections" | "try_pack" | "release" | "add_tag" | "remove_tag";
             /** @description Required only for the connections action. Rebind searches to a current indexer and compatible download client. */
             connections?: components["schemas"]["MonitorConnections"];
             /** @description Required only for the profile action. Copies quality settings without changing connections or import permissions. */
             profile?: components["schemas"]["ProfileChoice"];
             /** @description Required only for the release action. Choose the original release or a regional window. */
             release?: components["schemas"]["ReleaseChoice"];
+            /** @description Required for add_tag and remove_tag only. */
+            tag?: string;
             /** @description Distinct monitor or subscription IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change. */
             targets: components["schemas"]["MonitorTarget"][];
         };
@@ -2923,6 +2928,11 @@ export interface components {
             id: string;
             /** Format: int64 */
             revision: number;
+            /**
+             * Format: int64
+             * @description Reviewed tag revision for add_tag and remove_tag. Defaults to zero for a never-tagged monitor.
+             */
+            tag_revision?: number;
         };
         Monitors: {
             /**
@@ -2940,6 +2950,8 @@ export interface components {
              * @description All monitors before filtering
              */
             monitor_count: number;
+            /** @description Distinct tags on all monitors before filtering. */
+            tags?: string[] | null;
             /** Format: int64 */
             total: number;
         };
@@ -4310,12 +4322,22 @@ export interface components {
             problem?: string;
             /** Format: int64 */
             revision: number;
+            /**
+             * Format: int64
+             * @description Reviewed tag revision for add_tag and remove_tag. Defaults to zero for a never-tagged monitor.
+             */
+            tag_revision?: number;
         };
         UpgradeChoice: {
             /** Format: uuid */
             id: string;
             /** Format: int64 */
             revision: number;
+            /**
+             * Format: int64
+             * @description Reviewed tag revision for add_tag and remove_tag. Defaults to zero for a never-tagged monitor.
+             */
+            tag_revision?: number;
             /**
              * @description Strictly higher resolution than the inspected video.
              * @enum {string}
@@ -9227,6 +9249,8 @@ export interface operations {
     "list-monitors": {
         parameters: {
             query?: {
+                /** @description Match this exact tag before pagination. Use - for untagged monitors. */
+                tag?: string;
                 /** @description Opaque cursor from Link. Omit offset. */
                 cursor?: string;
                 kind?: "movie" | "series";

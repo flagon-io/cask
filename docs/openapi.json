@@ -3600,6 +3600,21 @@
           "switching": {
             "type": "boolean"
           },
+          "tag_revision": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "upgrade": {
             "type": "boolean"
           },
@@ -3683,7 +3698,9 @@
               "retry_imports",
               "connections",
               "try_pack",
-              "release"
+              "release",
+              "add_tag",
+              "remove_tag"
             ],
             "type": "string"
           },
@@ -3698,6 +3715,11 @@
           "release": {
             "$ref": "#/components/schemas/ReleaseChoice",
             "description": "Required only for the release action. Choose the original release or a regional window."
+          },
+          "tag": {
+            "description": "Required for add_tag and remove_tag only.",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$",
+            "type": "string"
           },
           "targets": {
             "description": "Distinct monitor or subscription IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change.",
@@ -3887,6 +3909,12 @@
             "format": "int64",
             "minimum": 1,
             "type": "integer"
+          },
+          "tag_revision": {
+            "description": "Reviewed tag revision for add_tag and remove_tag. Defaults to zero for a never-tagged monitor.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -3938,6 +3966,17 @@
             "description": "All monitors before filtering",
             "format": "int64",
             "type": "integer"
+          },
+          "tags": {
+            "description": "Distinct tags on all monitors before filtering.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 128,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "total": {
             "format": "int64",
@@ -7534,6 +7573,12 @@
             "format": "int64",
             "minimum": 1,
             "type": "integer"
+          },
+          "tag_revision": {
+            "description": "Reviewed tag revision for add_tag and remove_tag. Defaults to zero for a never-tagged monitor.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -7552,6 +7597,12 @@
           "revision": {
             "format": "int64",
             "minimum": 1,
+            "type": "integer"
+          },
+          "tag_revision": {
+            "description": "Reviewed tag revision for add_tag and remove_tag. Defaults to zero for a never-tagged monitor.",
+            "format": "int64",
+            "minimum": 0,
             "type": "integer"
           },
           "target": {
@@ -14481,6 +14532,17 @@
       "get": {
         "operationId": "list-monitors",
         "parameters": [
+          {
+            "description": "Match this exact tag before pagination. Use - for untagged monitors.",
+            "explode": false,
+            "in": "query",
+            "name": "tag",
+            "schema": {
+              "description": "Match this exact tag before pagination. Use - for untagged monitors.",
+              "maxLength": 32,
+              "type": "string"
+            }
+          },
           {
             "description": "Opaque cursor from Link. Omit offset.",
             "explode": false,

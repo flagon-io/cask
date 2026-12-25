@@ -18,6 +18,8 @@ import (
 )
 
 type monitorRecord struct {
+	Tags        []string       `json:"tags,omitempty"`
+	TagRevision int            `json:"tag_revision,omitempty"`
 	ID          string         `json:"id"`
 	Media       contract.Media `json:"media"`
 	EpisodeName string         `json:"episode_name,omitempty"`
@@ -103,7 +105,14 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		out.Following = append(out.Following, contract.SeasonFollow{SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
 	var indices []int
+	tags := map[string]bool{}
 	for idx, m := range s.state.Monitors {
+		for _, tag := range m.Tags {
+			tags[tag] = true
+		}
+		if !m.hasTag(filter.tag) {
+			continue
+		}
 		j := s.state.Jobs[m.ID]
 		status := j.monitorState(m.Media.ReleaseDate, today)
 		if filter.kind != "" && m.Media.Kind != filter.kind || !filter.matchesStatus(status, j) {
@@ -114,6 +123,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		}
 		indices = append(indices, idx)
 	}
+	out.Tags = slices.Sorted(maps.Keys(tags))
 	out.Total = len(indices)
 	key := func(idx int) paging.Key {
 		m := s.state.Monitors[idx]
@@ -130,6 +140,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 			row.Skipped = j.skips()
 			row.CanAllow = j.canAllowRelease()
 		}
+		row.Tags, row.TagRevision = m.Tags, m.TagRevision
 		row.CanReschedule = j.canReschedule(m.Media)
 		row.CanTryPack = j.canTryPack(m.Media, today)
 		row.CanSplitPack = s.state.canSplitPack(j)
@@ -606,7 +617,7 @@ func (j fulfillmentJob) canRebind() bool {
 // reviewed revisions in one private map before committing any changes.
 func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
-	if len(in.Targets) < 1 || len(in.Targets) > 100 || (in.Action == "connections") != (in.Connections != nil) || (in.Action == "profile") != (in.Profile != nil) || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search", "profile", "space", "retry_imports", "connections", "try_pack", "release"}, in.Action) {
+	if len(in.Targets) < 1 || len(in.Targets) > 100 || (in.Action == "connections") != (in.Connections != nil) || (in.Action == "profile") != (in.Profile != nil) || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search", "profile", "space", "retry_imports", "connections", "try_pack", "release", "add_tag", "remove_tag"}, in.Action) {
 		return none, failure(400, "Select an action and 1 to 100 monitors")
 	}
 	if (in.Action == "release") != (in.Release != nil) || in.Release != nil && (in.Release.Original == (in.Release.Window != nil) || !validWindow("movie", in.Release.Window)) {
@@ -618,6 +629,12 @@ func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (
 			return none, failure(400, "Choose each monitor just once with its current revision")
 		}
 		ids[t.ID] = t.Revision
+	}
+	if in.Action == "add_tag" || in.Action == "remove_tag" {
+		return s.tagMonitors(in)
+	}
+	if in.Tag != "" {
+		return none, failure(400, "Tags require a tag action")
 	}
 	if in.Action == "try_pack" {
 		return s.groupEpisodes(ctx, ids)
@@ -795,7 +812,7 @@ func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j f
 }
 
 func validMonitor(m monitorRecord) bool {
-	if !validWindow(m.Media.Kind, m.Media.MovieWindow) {
+	if !m.validTags() || !validWindow(m.Media.Kind, m.Media.MovieWindow) {
 		return false
 	}
 	v := m.Media

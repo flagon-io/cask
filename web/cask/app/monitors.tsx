@@ -866,6 +866,8 @@ export function Wanted({
   const [items, setItems] = useState<Monitor[]>();
   const [feeds, setFeeds] = useState<Schema["FeedStatus"][]>([]);
   const [following, setFollowing] = useState<Schema["SeasonFollow"][]>([]);
+  const [tags, setTags] = useState<string[]>([]);
+  const [tag, setTag] = useState("");
   const [kind, setKind] = useState<WantedQuery["kind"]>();
   const [status, setStatus] = useState<WantedQuery["status"]>();
   const [count, setCount] = useState<number>();
@@ -888,7 +890,7 @@ export function Wanted({
   const [checks, setChecks] = useState<Schema["FileChecks"]>();
   const report = showReport ? checks?.report : undefined;
   const refresh = () => reload((v) => v + 1);
-  const bulk = useMonitorBatch(items ?? [], busy, controls, refresh);
+  const bulk = useMonitorBatch(items ?? [], busy, controls, refresh, tags);
   const limit = 50;
   useEffect(() => {
     const controller = new AbortController();
@@ -904,6 +906,7 @@ export function Wanted({
               limit,
               kind,
               status,
+              tag: tag || undefined,
               query: query.trim() || undefined,
             },
           },
@@ -915,6 +918,7 @@ export function Wanted({
           setLoadError("");
           setLoadedRevision(revision);
           setCount(data.monitor_count);
+          setTags(data.tags ?? []);
           setChecks(data.file_checks);
           setItems(data.items ?? []);
           setTotal(data.total);
@@ -937,7 +941,7 @@ export function Wanted({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [revision, page, query, kind, status]);
+  }, [revision, page, query, kind, status, tag]);
   function resetPage() {
     bulk.reset();
     setRestore("");
@@ -951,12 +955,13 @@ export function Wanted({
     setError("");
   }
   function clearFilters() {
+    setTag("");
     setQuery("");
     setKind(undefined);
     setStatus(undefined);
     resetPage();
   }
-  const filtered = !!(query.trim() || kind || status);
+  const filtered = !!(query.trim() || kind || status || tag);
 
   async function verifyFiles() {
     setSaving(true);
@@ -1263,6 +1268,15 @@ export function Wanted({
             </SelectItem>
           ))}
         </SelectField>
+        {(!!tags.length || !!tag) && (
+          <SelectField aria-label="Monitor tag" value={tag}
+            onValueChange={value => { resetPage(); setTag(value); }}>
+            <SelectItem value="">All tags</SelectItem>
+            <SelectItem value="-">Untagged</SelectItem>
+            {tag && tag !== "-" && !tags.includes(tag) && <SelectItem value={tag}>{tag}</SelectItem>}
+            {tags.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}
+          </SelectField>
+        )}
         {bulk.trigger}
         {filtered && (
           <Button type="button" variant="secondary" onClick={clearFilters}>
@@ -1307,6 +1321,17 @@ export function Wanted({
               {bulk.active ? bulk.checkbox(m) : <Poster media={m.media} />}
               <div className="monitor-info">
                 <h3>{m.media.title}</h3>
+                {!!m.tags?.length && (
+                  <div className="monitor-tags">
+                    {m.tags.map(name => (
+                      <Button key={name} variant="ghost" disabled={bulk.active || busy}
+                        aria-label={"Filter by tag " + name} aria-pressed={tag === name}
+                        onClick={() => { resetPage(); setTag(tag === name ? "" : name); }}>
+                        {name}
+                      </Button>
+                    ))}
+                  </div>
+                )}
                 <p>
                   {m.media.episode_number
                     ? "S" +

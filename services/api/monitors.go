@@ -27,6 +27,7 @@ type SeasonInput struct {
 	Season        int    `path:"season" minimum:"0" maximum:"999"`
 }
 type MonitorListInput struct {
+	Tag           string `query:"tag" maxLength:"32" doc:"Match this exact tag before pagination. Use - for untagged monitors."`
 	Cursor        string `query:"cursor" maxLength:"8192" doc:"Opaque cursor from Link. Omit offset."`
 	Kind          string `query:"kind" enum:"movie,series"`
 	Status        string `query:"status" enum:"skipped,searching,upcoming,active,submitted,available,attention,import_failed,stalled,client_unavailable,space_hold,paused,missing,changed,inaccessible,stream_issues,video_conversion,audio_conversion,embedded_subtitles"`
@@ -106,6 +107,9 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	huma.Register(hapi, op("list-monitors", "GET", "monitors", "List direct movie and episode monitors in calendar order"), func(ctx context.Context, i *MonitorListInput) (*pageOutput[contract.Monitors], error) {
 		u := *monitors
 		q := url.Values{"kind": {i.Kind}, "status": {i.Status}, "query": {i.Query}, "limit": {strconv.Itoa(i.Limit)}}
+		if i.Tag != "" {
+			q.Set("tag", i.Tag)
+		}
 		if i.Cursor != "" {
 			if i.Offset != 0 {
 				return nil, huma.Error422UnprocessableEntity("Choose either cursor or offset")

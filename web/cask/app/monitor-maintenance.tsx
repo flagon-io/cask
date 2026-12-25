@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ReleaseRegion, windowLabels, type WindowType } from "./movie-dates";
 import { order } from "./quality-fields";
@@ -299,6 +300,8 @@ function ScheduleForm({
 }
 
 const operations: Record<BatchAction, [string, string]> = {
+  add_tag: ["Add tag", "Use tags to organize Wanted. Search rules, downloads and subscriptions stay unchanged."],
+  remove_tag: ["Remove tag", "Remove one tag from these monitors. Other tags and files stay in place."],
   adopt: ["Upgrade files", "Review verified local videos."],
   release: [
     "Change release window",
@@ -674,6 +677,7 @@ export function useMonitorBatch(
   busy: boolean,
   eligible: (m: Monitor) => string[],
   refresh: () => void,
+  tags: string[],
 ) {
   const [action, setAction] = useState<BatchAction>();
   const [selected, setSelected] = useState<Monitor[]>([]);
@@ -689,8 +693,16 @@ export function useMonitorBatch(
   const changesWindow = (m: Monitor) =>
     !!release && (release.window?.type !== m.media.movie_window?.type ||
       release.window?.region !== m.media.movie_window?.region);
-  const changed = action === "release" ? selected.filter(changesWindow).length : selected.length;
+  const [tag, setTag] = useState("");
+  const tagging = action === "add_tag" || action === "remove_tag";
+  const validTag = /^[a-z0-9][a-z0-9_-]{0,31}$/.test(tag);
+  const tagChanges = (m: Monitor) =>
+    validTag && !!m.tags?.includes(tag) !== (action === "add_tag");
+  const full = action === "add_tag" && selected.some(m => tagChanges(m) && m.tags?.length === 8);
+  const changed = tagging ? selected.filter(tagChanges).length :
+    action === "release" ? selected.filter(changesWindow).length : selected.length;
   function reset(next?: BatchAction) {
+    setTag("");
     setWindowType("");
     setRegion("");
     setAction(next);
@@ -710,6 +722,8 @@ export function useMonitorBatch(
         anchor.media.season_number === m.media.season_number &&
         JSON.stringify(anchor.rule) === JSON.stringify(m.rule)));
   const allowed = (m: Monitor) =>
+    action === "add_tag" ? true :
+    action === "remove_tag" ? !!m.tags?.length :
     action === "release" ? !!m.can_reschedule :
     action === "try_pack" ? matchesSeason(m) :
     action === "connections" ? !!m.can_rebind : action === "retry_imports"
@@ -731,7 +745,7 @@ export function useMonitorBatch(
         page.some((m) => ids.has(m.id))));
   const additions = page.filter((m) => !ids.has(m.id));
   async function apply() {
-    if (!action || action === "adopt" || !changed) return;
+    if (!action || action === "adopt" || !changed || full) return;
     setSaving(true);
     setError("");
     try {
@@ -740,8 +754,10 @@ export function useMonitorBatch(
         body: {
           action,
           release: action === "release" ? release : undefined,
+          tag: tagging ? tag : undefined,
           targets: selected.map((m) => ({
             id: m.id,
+            tag_revision: tagging ? m.tag_revision ?? 0 : undefined,
             revision: m.fulfillment.revision,
           })),
         },
@@ -907,10 +923,31 @@ export function useMonitorBatch(
                 if (error) reset(action);
                 else setReview(false);
               }}
-              disabled={!changed}
-              commit={action === "release" ? "Update movies (" + changed + ")" : operations[action][0]}
+              disabled={!changed || full}
+              commit={tagging ? operations[action][0] + " (" + changed + ")" : action === "release" ? "Update movies (" + changed + ")" : operations[action][0]}
             >
               <p>{operations[action][1]}</p>
+              {action === "add_tag" && (
+                <Label>Tag name
+                  <Input value={tag} maxLength={32} placeholder="family-night" list="wanted-tags"
+                    aria-label="Tag name" autoCapitalize="none" autoComplete="off"
+                    onChange={e => setTag(e.target.value.toLowerCase())}/>
+                  <datalist id="wanted-tags">
+                    {tags.map(name => <option key={name} value={name}/>)}
+                  </datalist>
+                  <small className={tag && !validTag ? "error" : "muted"}>
+                    Start with a letter or digit. Use a–z, 0–9, hyphens or underscores.
+                  </small>
+                </Label>
+              )}
+              {full && <p role="alert">Remove a tag from monitors with eight tags first.</p>}
+              {action === "remove_tag" && (
+                <SelectField aria-label="Tag to remove" value={tag} onValueChange={setTag}>
+                  <SelectItem value="">Choose a tag</SelectItem>
+                  {Array.from(new Set(selected.flatMap(m => m.tags ?? []))).sort().map(name =>
+                    <SelectItem key={name} value={name}>{name}</SelectItem>)}
+                </SelectField>
+              )}
               {action === "release" && (
                 <div className="form-grid">
                   <Label>Start searching
@@ -930,6 +967,12 @@ export function useMonitorBatch(
                 {selected.map((m) => (
                   <li key={m.id}>
                     {describe(m)}
+                    {tagging && (
+                      <p className="muted">
+                        {m.tags?.join(" · ") || "Untagged"}
+                        {validTag && !tagChanges(m) && " · Unchanged"}
+                      </p>
+                    )}
                     {action === "release" && (
                       <p className="muted">
                         {m.media.movie_window

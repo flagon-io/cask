@@ -441,6 +441,10 @@ button.account-avatar {padding:0}
 .monitor-row .poster {border-radius:6px}
 .monitor-info {overflow-wrap:anywhere;display:grid;gap:4px}
 .monitor-info h3 {font-size:1.1rem}
+.monitor-tags {display:flex;flex-wrap:wrap;gap:5px;min-width:0}
+.monitor-tags button {min-height:26px;height:auto;max-width:100%;padding:3px 8px;border:1px solid var(--border);background:#ffffff06;font-size:12px;white-space:normal;overflow-wrap:anywhere}
+.monitor-tags button[aria-pressed=true] {color:var(--accent);border-color:currentColor}
+.wanted-tools .cask-select[aria-label="Monitor tag"] {max-width:16rem}
 .monitor-info p {font-size:.9rem;color:#c2c4d0}
 .monitor-row .actions {margin:0}
 @media(max-width:730px){

@@ -42,7 +42,7 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 		offset, e := param(r, "offset", 0, 0, maxRequests)
 		limit, e2 := param(r, "limit", 50, 1, 100)
 		q := r.URL.Query()
-		filters := monitorFilter{kind: q.Get("kind"), status: q.Get("status"), query: q.Get("query")}
+		filters := monitorFilter{tag: q.Get("tag"), kind: q.Get("kind"), status: q.Get("status"), query: q.Get("query")}
 		if !filters.valid() {
 			response(w, nil, failure(400, "Invalid monitor filter"))
 			return

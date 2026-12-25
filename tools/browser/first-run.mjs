@@ -760,6 +760,31 @@ try{
   assert.equal(await edit.getByLabel("Video codec").getAttribute("data-value"),"h265");
   await edit.getByRole("button",{name:"Close monitor"}).click();
   console.log("PASS: editing one future episode retains paused state, connections and codec");
+  for(const action of ["add_tag","remove_tag"]){
+    await page.getByRole("button",{name:"Bulk actions",exact:true}).click();
+    await choose(page.getByRole("combobox",{name:"Bulk action"}),action);
+    await future.getByRole("checkbox").check();
+    await page.getByRole("button",{name:"Review (1)",exact:true}).click();
+    const adding=action==="add_tag";
+    if(adding){
+      await page.getByLabel("Tag name",{exact:true}).fill("Family-night");
+    }else{
+      await choose(page.getByRole("combobox",{name:"Tag to remove"}),"family-night");
+    }
+    await page.getByRole("button",{name:(adding?"Add":"Remove")+" tag (1)",exact:true}).click();
+    const chip=future.getByRole("button",{name:"Filter by tag family-night"});
+    if(adding){
+      await chip.click();
+      await page.getByText("1 of 2 monitors",{exact:true}).waitFor();
+      await future.getByText("Paused",{exact:true}).waitFor();
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"tag filter fits phone");
+      await page.getByRole("button",{name:"Clear filters"}).click();
+    }else{
+      await chip.waitFor({state:"detached"});
+    }
+    await future.getByText("Paused",{exact:true}).waitFor();
+  }
+  console.log("PASS: add, filter and remove a Wanted tag while paused");
   await page.getByRole("button",{name:"Bulk actions",exact:true}).click();
   await choose(page.getByRole("combobox",{name:"Bulk action"}),"connections");
   await future.getByRole("checkbox").check();

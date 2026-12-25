@@ -31,8 +31,9 @@ type FileChecks struct {
 }
 
 type MonitorTarget struct {
-	ID       string `json:"id" format:"uuid"`
-	Revision int    `json:"revision" minimum:"1"`
+	TagRevision int    `json:"tag_revision,omitempty" minimum:"0" doc:"Reviewed tag revision for add_tag and remove_tag. Defaults to zero for a never-tagged monitor."`
+	ID          string `json:"id" format:"uuid"`
+	Revision    int    `json:"revision" minimum:"1"`
 }
 
 type ProfileChoice struct {
@@ -53,9 +54,10 @@ type ReleaseChoice struct {
 }
 
 type MonitorBatch struct {
+	Tag         string              `json:"tag,omitempty" pattern:"^[a-z0-9][a-z0-9_-]{0,31}$" doc:"Required for add_tag and remove_tag only."`
 	Release     *ReleaseChoice      `json:"release,omitempty" doc:"Required only for the release action. Choose the original release or a regional window."`
 	Connections *MonitorConnections `json:"connections,omitempty" doc:"Required only for the connections action. Rebind searches to a current indexer and compatible download client."`
 	Profile     *ProfileChoice      `json:"profile,omitempty" doc:"Required only for the profile action. Copies quality settings without changing connections or import permissions."`
-	Action      string              `json:"action" enum:"pause,resume,search,poll,restore,profile,space,retry_imports,connections,try_pack,release"`
+	Action      string              `json:"action" enum:"pause,resume,search,poll,restore,profile,space,retry_imports,connections,try_pack,release,add_tag,remove_tag"`
 	Targets     []MonitorTarget     `json:"targets" nullable:"false" minItems:"1" maxItems:"100" doc:"Distinct monitor or subscription IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change."`
 }
