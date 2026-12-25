@@ -342,10 +342,35 @@ try{
   await retryActions.waitFor({state:"detached"});
   await waiting.getByRole("button",{name:"Approve",exact:true}).click();
   await waiting.getByText(/^Next check/).waitFor();
-  const stopped=page.waitForResponse(r=>r.url().endsWith("/stop-search")&&r.request().method()==="PUT");
-  await waiting.getByRole("button",{name:"Stop search"}).click();
-  assert.equal((await stopped).status(),200,"confirmed stop before applying the rule again");
-  await waiting.getByRole("button",{name:"Apply movie rule"}).click();
+  // A search worker may advance the revision between list and click.
+  // Force that conflict once, require fresh reads and an explicit second click.
+  async function searchAction(action,label) {
+    const button=waiting.getByRole("button",{name:label,exact:true});
+    const response=()=>page.waitForResponse(r=>r.url().endsWith("/"+action)&&r.request().method()==="PUT");
+    await page.route("**/api/v1/requests/*/"+action,route=>route.fulfill({status:412,json:{detail:"Revision changed"}}),{times:1});
+    const requests=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/v1/requests"&&r.request().method()==="GET"&&r.ok());
+    const rules=page.waitForResponse(r=>r.url().endsWith("/fulfillment-routes")&&r.ok());
+    const rejected=response();
+    await button.click();
+    assert.equal((await rejected).status(),412);
+    await Promise.all([requests,rules]);
+    const notice=waiting.getByText(/Review the current request and movie rule/);
+    await notice.waitFor();
+    for(let attempt=0;attempt<2;attempt++) {
+      const confirmed=response();
+      await button.click();
+      const code=(await confirmed).status();
+      if(code===412 && attempt===0) {
+        await notice.waitFor();
+        continue;
+      }
+      assert.equal(code,200,label);
+      await notice.waitFor({state:"detached"});
+      break;
+    }
+  }
+  await searchAction("stop-search","Stop search");
+  await searchAction("start-search","Apply movie rule");
   await waiting.getByRole("button",{name:"Stop search"}).waitFor();
   await page.getByRole("button",{name:"Discover",exact:true}).click();
   await page.getByRole("button",{name:"Series",exact:true}).click();
