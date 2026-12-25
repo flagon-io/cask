@@ -3,6 +3,7 @@ import { pageLinks, type PageLinks } from "@/lib/api-client";
 import { Panel } from "@/components/ui/panel";
 import { HomeActivity, type ActivityProps } from "./home-activity";
 import { useWatchlist, SaveTitle, WatchlistError } from "./watchlist";
+import { BlockAction } from "./blocklist";
 import { MovieDates } from "./movie-dates";
 import { RequestConversation } from "./request-conversation";
 import { RequestUsage } from "./request-limits";
@@ -241,15 +242,17 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
             <small className="muted">{overlaps?"An active request overlaps this selection. Choose another season.":
               batch?"Each season uses one request slot. All selections must fit your quota.":season===undefined?"Choose the whole series or specific seasons.":"Each season counts as one series request. An admin sets up monitoring."}</small>
           </div>}
-        {!activeRequest&&!movieAvailable&&<p className="muted">{policy==="auto_approve"?"Your requests are automatically approved.":policy==="approval_required"?"An administrator will review your request.":"Requests are not enabled for this account."}</p>}
+        {detail?.request_blocked&&<p className="notice">Requests are blocked for this title.</p>}
+        {!detail?.request_blocked&&!activeRequest&&!movieAvailable&&<p className="muted">{policy==="auto_approve"?"Your requests are automatically approved.":policy==="approval_required"?"An administrator will review your request.":"Requests are not enabled for this account."}</p>}
         {detail?.kind==="movie"&&<MovieDates media={detail}/>}
         <WatchlistError watch={watch}/>
         <SaveTitle watch={watch} media={selected}/>
         <div className="title-actions">
-          {!movieAvailable&&<Button disabled={detailLoading||pending!==undefined||!policy||policy==="disabled"||!!activeRequest||overlaps||batch?.length===0} onClick={()=>void request(detail??selected)}>
+          {!detail?.request_blocked&&!movieAvailable&&<Button disabled={detailLoading||pending!==undefined||!policy||policy==="disabled"||!!activeRequest||overlaps||batch?.length===0} onClick={()=>void request(detail??selected)}>
             {pending!==undefined?"Requesting…":activeRequest==="approved"?"Approved":activeRequest==="pending"?"Requested":selected.kind==="movie"?"Request movie":batch?"Request "+batch.length+(batch.length===1?" season":" seasons"):season===undefined?"Request series":"Request "+seasonName(season).toLowerCase()}
           </Button>}
         {admin&&<Button variant="secondary" disabled={detailLoading||pending!==undefined} onClick={()=>{setMonitor(detail??selected);setSelected(undefined)}}>{selected.kind==="movie"?"Monitor movie":"Monitor series"}</Button>}</div>
+        {admin&&detail&&<BlockAction media={detail} onChange={list=>setDetail(old=>old&&mediaKey(old)===mediaKey(detail)?{...old,request_blocked:list.items?.some(b=>mediaKey(b.media)===mediaKey(old))}:old)}/>}
       </div></div>
       {pending === undefined && <Related media={detail ?? selected} initial={initialPage} requested={requested} policy={policy}
         onOpen={(next,page)=>{
@@ -430,7 +433,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
           <Button className={movieRule?"secondary":undefined} disabled={pending!==undefined} onClick={()=>setPicker(item)}>Find releases</Button>
         </>}
         {admin&&item.season===undefined&&item.status==="approved"&&(!item.fulfillment?.is_native||(item.fulfillment.status==="blocked"&&enabledRoutes?.includes("movie")))&&((!item.fulfillment&&enabledRoutes?.includes(item.media.kind))||(item.fulfillment&&["blocked","needs_review"].includes(item.fulfillment.status)))&&<Button variant="secondary" disabled={pending!==undefined} onClick={()=>void queue(item)}>{item.fulfillment?.status==="needs_review"?"Check manager":item.fulfillment&&!item.fulfillment.is_native?"Retry delegation":"Queue delegation"}</Button>}
-        {(item.status==="pending" || (admin && item.status==="approved")) && <div className="actions">{admin&&item.status==="pending"&&<><Button disabled={pending!==undefined} onClick={()=>void decide(item,"approved")}>Approve</Button><Button variant="secondary" disabled={pending!==undefined} onClick={()=>void decide(item,"declined")}>Decline</Button></>}<Button variant="secondary" disabled={pending!==undefined||item.fulfillment?.status==="dispatching"||item.fulfillment?.status==="importing"} onClick={()=>void decide(item,"cancelled")}>Cancel request</Button></div>}</div>
+        {(item.status==="pending" || (admin && item.status==="approved")) && <div className="actions">{admin&&item.status==="pending"&&<>{item.media.request_blocked?<small>Unblock this title to approve</small>:<Button disabled={pending!==undefined} onClick={()=>void decide(item,"approved")}>Approve</Button>}<Button variant="secondary" disabled={pending!==undefined} onClick={()=>void decide(item,"declined")}>Decline</Button></>}<Button variant="secondary" disabled={pending!==undefined||item.fulfillment?.status==="dispatching"||item.fulfillment?.status==="importing"} onClick={()=>void decide(item,"cancelled")}>Cancel request</Button></div>}</div>
       </article>)}</div>:<div className="empty"><strong>{status==="replies"?"No replies pending":status==="issues"?"No open issues":status?"No matching requests":"No requests yet"}</strong><p className="muted">{status?"Choose All to see every request.":"Find something to watch in Discover."}</p></div>}
       <div className="pagination"><span className="muted">{list.total} {list.total === 1 ? "request" : "requests"}</span><div><Button variant="secondary" disabled={loading||!links.prev} onClick={()=>{setPage(links.prev);window.scrollTo(0,0);}}>Previous</Button><Button variant="secondary" disabled={loading||!links.next} onClick={()=>{setPage(links.next);window.scrollTo(0,0);}}>Next</Button></div></div>
     </section>}

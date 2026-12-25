@@ -827,3 +827,9 @@ body:has(dialog[open]) {overflow:hidden}
 .agent-grid button {justify-content:flex-start;text-align:left;gap:12px;padding:15px;height:auto;min-width:0}
 .agent-grid button>svg:last-child {margin-left:auto;color:var(--muted)}
 .agent-grid small {display:block;font-weight:400;font-size:11px;margin-top:3px}
+.block-find {display:flex;flex-wrap:wrap;gap:10px;margin:0 0 20px}
+.block-find input {flex:1 1 220px;min-width:0}
+.block-confirm {display:grid;gap:12px;width:min(100%,340px);min-width:0}
+.block-note {overflow-wrap:anywhere;margin:6px 0 0;color:var(--muted);font-size:13px}
+.preferences .request-row {flex-wrap:wrap;gap:14px}
+.preferences .table-toolbar input {max-width:260px}

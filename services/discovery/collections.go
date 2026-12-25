@@ -63,6 +63,7 @@ func (s *Service) collection(ctx context.Context, id int) (contract.Collection, 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, m := range films {
+		m.RequestBlocked = s.state.blocks(m)
 		m.RequestStatus = movieStatus(s.state, m)
 		out.Items = append(out.Items, contract.CollectionMovie{Media: m, Monitored: monitorsTitle(s.state, m)})
 	}
@@ -107,7 +108,7 @@ func (s *Service) requestCollection(ctx context.Context, a actor, id int, in con
 	}
 	next := s.state
 	for _, m := range films {
-		if m.Availability == "on_server" || m.Availability == "managed" || movieStatus(next, m) != "" || monitorsTitle(next, m) {
+		if next.blocks(m) || m.Availability == "on_server" || m.Availability == "managed" || movieStatus(next, m) != "" || monitorsTitle(next, m) {
 			out.Skipped = append(out.Skipped, m.TMDBID)
 			continue
 		}

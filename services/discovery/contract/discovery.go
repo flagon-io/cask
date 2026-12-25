@@ -12,6 +12,7 @@ type MovieDate struct {
 	Date string `json:"date" format:"date"`
 }
 type Media struct {
+	RequestBlocked   bool                 `json:"request_blocked,omitempty"`
 	MovieWindow      *MovieWindow         `json:"movie_window,omitempty" doc:"Regional release selected for a direct movie monitor."`
 	DateRegion       string               `json:"date_region,omitempty"`
 	MovieDates       []MovieDate          `json:"movie_dates,omitempty" maxItems:"6"`

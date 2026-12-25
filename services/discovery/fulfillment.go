@@ -245,6 +245,7 @@ func attachJob(st *state, r *contract.Request) error {
 	return nil
 }
 func (s *Service) withFulfillmentLocked(r contract.Request) contract.Request {
+	r.Media.RequestBlocked = s.state.blocks(r.Media)
 	if j, ok := s.state.Jobs[r.ID]; ok {
 		if (j.Display.Status == "monitoring" || j.Display.Status == "queued" && j.Selection != nil && !j.SpaceHold) && !j.NextAttempt.IsZero() {
 			j.Display.NextSearchAt = j.NextAttempt.UTC().Format(time.RFC3339Nano)
