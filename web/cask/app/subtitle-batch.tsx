@@ -36,12 +36,14 @@ function plan(file: File, { videos, missing, tag, kind }: Props): Row {
     return skip("Choose a nonempty file up to 512 KiB.");
   const name = file.name.toLowerCase();
   const match =
-    /(?:^|[ ._-])s(\d{1,3})e(\d{1,4})\.([a-z]{2,3}(?:-[a-z0-9]{2,8}){0,2})(?:\.(forced|sdh|cc))?\.(?:srt|vtt)$/.exec(
+    /(?:^|[ ._-])(?:s(\d{1,3})e(\d{1,4})|(\d{1,2})x(\d{2}))\.([a-z]{2,3}(?:-[a-z0-9]{2,8}){0,2})(?:\.(forced|sdh|cc))?\.(?:srt|vtt)$/.exec(
       name,
     );
-  if (!match || (name.match(/s\d+e\d+/g) ?? []).length !== 1)
-    return skip("Use one episode and language, like S01E02.en.srt.");
-  const [, season, episode, raw, variant] = match;
+  if (!match || (name.match(/s\d+e\d+|(?:^|[ ._-])\d{1,2}x\d{2}/g) ?? []).length !== 1)
+    return skip("Use one episode and language, like S01E02.en.srt or 1x02.en.srt.");
+  const [, s, e, xs, xe, raw, variant] = match;
+  const season = s ?? xs;
+  const episode = e ?? xe;
   const canonical = language(raw).toLowerCase();
   if (
     canonical !== tag ||

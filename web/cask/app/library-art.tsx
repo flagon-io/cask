@@ -1,4 +1,5 @@
 "use client";
+import { revealShelfCard } from "./shelf-focus";
 
 import { useEffect, useRef, useState } from "react";
 import { Clapperboard, Tv, ArrowUpRight, ChevronRight } from "lucide-react";
@@ -144,7 +145,7 @@ export function PosterGrid({
   open: (item: Item) => void;
 }) {
   return (
-    <div className="library-grid">
+    <div className="library-grid" onFocus={revealShelfCard}>
       {items.map((item) => (
         <Button
           className="library-tile"

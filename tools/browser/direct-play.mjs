@@ -83,11 +83,11 @@ export async function testDirectPlay(page) {
   const batch = coverage.getByLabel("Choose episode subtitles");
   const caption = name=>({name,mimeType:"text/plain",buffer:Buffer.from("1\n00:00:01,000 --> 00:00:09,000\nHello")});
   const reviewBatch = page.getByRole("dialog",{name:"Review episode subtitles"});
-  await batch.setInputFiles(["S01E02.en.srt","Copy.S01E02.en.srt","S01E01.en.srt","S02E01.fr.srt","S02E01.en.forced.srt"].map(caption));
+  await batch.setInputFiles(["S01E02.en.srt","Copy.1x02.en.srt","S01E01.en.srt","S02E01.fr.srt","S02E01.en.forced.srt"].map(caption));
   await reviewBatch.getByText("0 imported · 5 skipped").waitFor();
   assert.ok(await button("Import selected (0)").isDisabled());
   await button("Done").click();
-  await batch.setInputFiles(["S01E02.en.srt","S02E01.en.srt","S05E01.en.srt"].map(caption));
+  await batch.setInputFiles(["1x02.en.srt","S02E01.en.srt","S05E01.en.srt"].map(caption));
   assert.ok(await reviewBatch.evaluate(el=>el.scrollWidth<=el.clientWidth));
   const include = reviewBatch.getByLabel("Import S02E01.en.srt");
   await include.uncheck();

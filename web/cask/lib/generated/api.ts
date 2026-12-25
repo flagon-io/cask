@@ -2748,6 +2748,8 @@ export interface components {
             can_adopt?: boolean;
             can_allow?: boolean;
             can_inspect?: boolean;
+            /** @description Eligible for a reviewed change of indexer and download client. */
+            can_rebind?: boolean;
             can_replace?: boolean;
             can_restore?: boolean;
             /** @description This failed pack episode can return to individual searches. */
@@ -2809,11 +2811,19 @@ export interface components {
              */
             readonly $schema?: string;
             /** @enum {string} */
-            action: "pause" | "resume" | "search" | "poll" | "restore" | "profile" | "space" | "retry_imports";
+            action: "pause" | "resume" | "search" | "poll" | "restore" | "profile" | "space" | "retry_imports" | "connections";
+            /** @description Required only for the connections action. Rebind searches to a current indexer and compatible download client. */
+            connections?: components["schemas"]["MonitorConnections"];
             /** @description Required only for the profile action. Copies quality settings without changing connections or import permissions. */
             profile?: components["schemas"]["ProfileChoice"];
             /** @description Distinct monitor or subscription IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change. */
             targets: components["schemas"]["MonitorTarget"][];
+        };
+        MonitorConnections: {
+            client_binding: string;
+            /** @description Apply to future episodes of the reviewed subscriptions only. */
+            future?: boolean;
+            source_binding: string;
         };
         MonitorInput: {
             /**
@@ -3938,6 +3948,7 @@ export interface components {
         };
         SeasonFollow: {
             auto_replace?: boolean;
+            client_binding?: string;
             follow_series?: boolean;
             /** Format: uuid */
             id: string;
@@ -3954,6 +3965,7 @@ export interface components {
             revision: number;
             /** Format: int64 */
             season: number;
+            source_binding?: string;
             title: string;
             upgrade?: boolean;
             /** Format: int64 */

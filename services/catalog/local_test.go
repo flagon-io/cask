@@ -63,7 +63,7 @@ func TestMissingEpisodeInPartialSeason(t *testing.T) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"Show.S01E01.mkv", "Show.S01E03.mkv"} {
+	for _, name := range []string{"Show.S01E01.mkv", "Show.1x03.mkv"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("video"), 0600); err != nil {
 			t.Fatal(err)
 		}
