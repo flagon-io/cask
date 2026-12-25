@@ -279,3 +279,54 @@ func TestIndexerEpisodeQuery(t *testing.T) {
 		}
 	}
 }
+
+func TestStructuredTVSearch(t *testing.T) {
+	for _, tc := range []struct {
+		name                           string
+		season, episode, end           int
+		pack                           bool
+		label, wantSeason, wantEpisode string
+	}{
+		{"episode", 1, 2, 0, false, "S01E02", "1", "2"},
+		{"special", 0, 3, 0, false, "S00E03", "0", "3"},
+		{"season", 2, 3, 0, true, "S02.COMPLETE", "2", ""},
+		{"combined", 3, 1, 2, false, "S03E01E02", "3", "1"},
+		{"movie", 0, 0, 0, false, "2024", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				p := r.URL.Query()
+				mode, title, cat := "tvsearch", "Test & Co", "5000"
+				if tc.episode == 0 {
+					mode, title, cat = "search", "Test & Co 2024", "2000"
+				}
+				if p.Get("t") != mode || p.Get("q") != title || p.Get("season") != tc.wantSeason || p.Has("season") != (tc.wantSeason != "") || p.Get("ep") != tc.wantEpisode || p.Has("ep") != (tc.wantEpisode != "") || p.Get("cat") != cat || p.Get("limit") != "50" || p.Get("offset") != "0" {
+					t.Error("incorrect search parameters")
+				}
+				fmt.Fprint(w, "<rss><channel>")
+				for i, label := range []string{tc.label, "S09E99"} {
+					fmt.Fprintf(w, `<item><title>Test &amp; Co.%s.1080p.WEB</title><link>magnet:?xt=urn:btih:%s</link><size>1500000000</size><attr name="seeders" value="5"/></item>`, label, strings.Repeat(fmt.Sprint(i+1), 40))
+				}
+				fmt.Fprint(w, "</channel></rss>")
+			}))
+			defer srv.Close()
+			s, err := Open("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			id, _ := ident.NewV7()
+			c, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{
+				Kind: "torznab", Name: "TV", URL: srv.URL, Enabled: true, MovieCategory: 2000, SeriesCategory: 5000, EpisodeQuery: "tvsearch",
+			}})
+			if err != nil || c.EpisodeQuery != "tvsearch" {
+				t.Fatal(c, err)
+			}
+			opts, _, _ := s.movieOptions(t.Context(), contract.MovieSearch{Title: "Test & Co", Year: "2024", TMDBID: 1, Quality: "1080p", RequestID: "test", Season: tc.season, Episode: tc.episode, EpisodeEnd: tc.end, SeasonPack: tc.pack})
+			if calls.Load() != 1 || len(opts.Items) != 1 || !strings.Contains(opts.Items[0].Title, tc.label) {
+				t.Fatal(calls.Load(), opts)
+			}
+		})
+	}
+}

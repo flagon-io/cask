@@ -152,10 +152,11 @@
             "type": "string"
           },
           "episode_query": {
-            "description": "Single-episode query format for this indexer. Omit for S01E02. Packs, combined files and numbers over 99 retain the standard format.",
+            "description": "Omit for S01E02. Use x labels for single episodes up to 99 or tvsearch for structured title, season and episode parameters.",
             "enum": [
               "1x02",
-              "01x02"
+              "01x02",
+              "tvsearch"
             ],
             "type": "string"
           },
@@ -295,10 +296,11 @@
             "type": "string"
           },
           "episode_query": {
-            "description": "Single-episode query format for this indexer. Omit for S01E02. Packs, combined files and numbers over 99 retain the standard format.",
+            "description": "Omit for S01E02. Use x labels for single episodes up to 99 or tvsearch for structured title, season and episode parameters.",
             "enum": [
               "1x02",
-              "01x02"
+              "01x02",
+              "tvsearch"
             ],
             "type": "string"
           },

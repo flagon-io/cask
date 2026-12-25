@@ -113,7 +113,7 @@ function ConnectionCard({connection,adapter,onEdit,onRemove,onTest}: {onTest:()=
     {adapter?.capabilities.includes("submission_opt_in")&&connection.is_enabled&&<p className="muted">{connection.allow_submissions?"New downloads allowed":"Read-only queue"}</p>}
     {connection.remote_download_root&&<p className="muted">Custom import paths</p>}
     {(connection.movie_folder||connection.series_folder)&&<p className="muted">{[connection.movie_folder&&`Movies → ${connection.movie_folder}`,connection.series_folder&&`TV → ${connection.series_folder}`].filter(Boolean).join(" · ")}</p>}
-    {(connection.flaresolverr_url||connection.movie_category||connection.series_category||connection.episode_query)?<p className="muted">{[connection.flaresolverr_url?"Via FlareSolverr":"Direct",connection.movie_category&&`Movies #${connection.movie_category}`,connection.series_category&&`TV #${connection.series_category}`,connection.episode_query&&`Episodes ${connection.episode_query}`].filter(Boolean).join(" · ")}</p>:null}
+    {(connection.flaresolverr_url||connection.movie_category||connection.series_category||connection.episode_query)?<p className="muted">{[connection.flaresolverr_url?"Via FlareSolverr":"Direct",connection.movie_category&&`Movies #${connection.movie_category}`,connection.series_category&&`TV #${connection.series_category}`,connection.episode_query==="tvsearch"?"Structured TV search":connection.episode_query&&`Episodes ${connection.episode_query}`].filter(Boolean).join(" · ")}</p>:null}
     {adapter?.capabilities.includes("search") && <small>Priority {connection.priority||25}</small>}
     {!!connection.hourly_queries && (
       <p className="muted">

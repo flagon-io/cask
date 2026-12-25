@@ -250,7 +250,16 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 			if q.Rule == nil || q.RequestID == "preview" {
 				mode = manualQuery
 			}
-			items, _, err := s.queryIndexer(ctx, c, searcher, mode, c.indexerQuery(q), category, 50, 0)
+			req := indexerRequest{text: c.indexerQuery(q), category: category, limit: 50}
+			if q.Episode > 0 && c.EpisodeQuery == "tvsearch" {
+				// A combined release is discovered by its first episode. The
+				// exact span is still checked against the original title.
+				req.tv = &adapter.TVQuery{Title: q.Title, Season: q.Season, Episode: q.Episode}
+				if q.SeasonPack {
+					req.tv.Episode = 0
+				}
+			}
+			items, _, err := s.queryIndexer(ctx, c, searcher, mode, req)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {

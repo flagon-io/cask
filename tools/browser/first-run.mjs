@@ -152,6 +152,8 @@ try{
     await choose(page.getByLabel("Connection method"),"proxy");
     await page.getByLabel("FlareSolverr URL",{exact:true}).fill((process.env.CASK_FIXTURE_BASE??"http://arr-fixture:7878")+"/browser");
     await page.getByText("Movie and TV categories",{exact:true}).click();
+    await choose(page.getByLabel("Episode query format"),"tvsearch");
+    await page.getByText(/Sends the title, season and episode separately/).waitFor();
     await choose(page.getByLabel("Episode query format"),"1x02");
     await page.getByLabel("Indexer priority").fill("7");
     await page.getByLabel("Hourly query limit").fill("500");

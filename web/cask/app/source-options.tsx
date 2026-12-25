@@ -98,13 +98,16 @@ export function SourceOptions({
           <SelectField aria-label="Episode query format" value={config.episode_query ?? "standard"}
             onValueChange={value => update({
               ...config,
-              episode_query: value === "1x02" || value === "01x02" ? value : undefined,
+              episode_query: value === "1x02" || value === "01x02" || value === "tvsearch" ? value : undefined,
             })}>
             <SelectItem value="standard">S01E02 (default)</SelectItem>
             <SelectItem value="1x02">1x02</SelectItem>
             <SelectItem value="01x02">01x02</SelectItem>
+            <SelectItem value="tvsearch">Structured TV search</SelectItem>
           </SelectField>
-          <small>Use the spelling your indexer expects for single episodes. Packs, combined files and numbers above 99 keep the standard format.</small>
+          <small>{config.episode_query === "tvsearch"
+            ? "Sends the title, season and episode separately. Check for TV support under Test connection. Season packs omit the episode."
+            : "Use the spelling your indexer expects for single episodes. Packs, combined files and numbers above 99 keep the standard format."}</small>
         </Label>
       )}
       {canFilter && (

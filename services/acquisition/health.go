@@ -145,11 +145,28 @@ func (s *Service) cooldownLocked(c savedConnection) error {
 	return nil
 }
 
-func (s *Service) queryIndexer(ctx context.Context, c savedConnection, driver adapter.Searcher, mode queryMode, q string, category, limit, offset int) ([]adapter.Release, bool, error) {
+type indexerRequest struct {
+	text                    string
+	tv                      *adapter.TVQuery
+	category, limit, offset int
+}
+
+func (s *Service) queryIndexer(ctx context.Context, c savedConnection, driver adapter.Searcher, mode queryMode, req indexerRequest) ([]adapter.Release, bool, error) {
 	if err := s.reserveQuery(c, mode); err != nil {
 		return nil, false, err
 	}
-	items, more, err := driver.Search(ctx, c.driverConnection(), q, category, limit, offset)
+	var items []adapter.Release
+	var more bool
+	var err error
+	if req.tv != nil {
+		tv, ok := driver.(adapter.TVSearcher)
+		if !ok {
+			return nil, false, fail(400, "Indexer does not support structured TV queries")
+		}
+		items, more, err = tv.SearchTV(ctx, c.driverConnection(), *req.tv, req.category, req.limit, req.offset)
+	} else {
+		items, more, err = driver.Search(ctx, c.driverConnection(), req.text, req.category, req.limit, req.offset)
+	}
 	s.observeSource(ctx, c, sourceSearch, err)
 	return items, more, err
 }
