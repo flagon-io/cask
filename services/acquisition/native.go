@@ -238,6 +238,7 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 				category = c.SeriesCategory
 			}
 			items, _, err := searcher.Search(ctx, c.driverConnection(), releaseQuery(q), category, 50, 0)
+			s.observeSource(ctx, c, sourceSearch, err)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {

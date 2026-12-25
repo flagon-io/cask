@@ -44,7 +44,11 @@ func (s *Service) feedPage(ctx context.Context, q contract.FeedQuery) (contract.
 	ctx, cancel := context.WithTimeout(ctx, c.readTimeout())
 	defer cancel()
 	items, more, err := reader.Recent(ctx, c.driverConnection(), category, limit, q.Offset)
-	if err != nil || len(items) > limit {
+	if len(items) > limit {
+		err = fail(503, "Invalid feed size")
+	}
+	s.observeSource(ctx, c, sourceFeed, err)
+	if err != nil {
 		return empty, fail(503, "Release feed unavailable")
 	}
 	page := contract.FeedPage{Source: c.Name, Items: []contract.FeedNotice{}, More: more}

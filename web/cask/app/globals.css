@@ -264,6 +264,13 @@ tr:hover td { background:#202229; }
 .acquisition-summary {padding:16px;}
 .acquisition-card details ul {max-height:220px;overflow:auto;padding-left:20px;}
 .acquisition-card details summary {cursor:pointer;}
+.source-health {margin:12px 0;border-block:1px solid var(--border);font-size:.88rem}
+.source-health summary {padding:10px 0;color:var(--accent)}
+.source-health[data-failed=true] summary,.source-health strong {color:#ffb494}
+.source-health dl {margin:0 0 12px;display:grid;gap:12px}
+.source-health dt {font-weight:600}
+.source-health dd {margin:2px 0;color:var(--muted)}
+.source-health small {display:block;margin-top:3px;font-size:.8rem}
 
 .setup-wizard .setup-steps {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:22px 0;}
 .setup-steps button {display:flex;align-items:center;gap:8px;background:#191b21;color:var(--muted);padding:12px;justify-content:flex-start;min-width:0;text-align:left;font-size:.88rem;}

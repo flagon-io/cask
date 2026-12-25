@@ -1176,6 +1176,8 @@ export interface components {
             /** @description Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key. */
             flaresolverr_url?: string;
             has_secret: boolean;
+            /** @description Last observed indexer results for this configuration. Tests, searches and feed checks are independent. */
+            health?: components["schemas"]["SourceHealth"];
             /** Format: uuid */
             id: string;
             is_enabled: boolean;
@@ -2843,6 +2845,21 @@ export interface components {
             records: number;
             /** @enum {string} */
             status: "connected" | "unavailable";
+        };
+        SourceCheck: {
+            /** Format: int64 */
+            consecutive_failures: number;
+            /** @enum {string} */
+            failure?: "credentials" | "timeout" | "unavailable";
+            /** Format: date-time */
+            last_failure?: string;
+            /** Format: date-time */
+            last_success?: string;
+        };
+        SourceHealth: {
+            feed?: components["schemas"]["SourceCheck"];
+            probe?: components["schemas"]["SourceCheck"];
+            search?: components["schemas"]["SourceCheck"];
         };
         StartSearch: {
             /**
