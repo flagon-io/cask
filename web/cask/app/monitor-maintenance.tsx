@@ -271,6 +271,10 @@ const operations: Record<BatchAction, [string, string]> = {
     "Check transfers",
     "Checks the original transfers with their download clients without submitting them again.",
   ],
+  retry_imports: [
+    "Retry imports",
+    "Check the original transfers again, including individual episodes in a shared season pack. No new downloads will start. Review each result in Wanted.",
+  ],
   restore: [
     "Restore files",
     "Rechecks each original download before copying or hardlinking it. Existing library files stay untouched. Each restore reports its own result in Wanted.",
@@ -499,7 +503,9 @@ export function useMonitorBatch(
   const cap = action === "adopt" ? 12 : 100;
   const ids = new Set(selected.map((m) => m.id));
   const allowed = (m: Monitor) =>
-    action === "adopt"
+    action === "retry_imports"
+      ? m.fulfillment.status === "import_failed" && !m.switching
+      : action === "adopt"
       ? !!m.can_adopt
       : action === "profile"
         ? !!m.rule &&
@@ -682,7 +688,12 @@ export function useMonitorBatch(
               <p>{operations[action][1]}</p>
               <ul>
                 {selected.map((m) => (
-                  <li key={m.id}>{describe(m)}</li>
+                  <li key={m.id}>
+                    {describe(m)}
+                    {action === "retry_imports" && (
+                      <p className="muted">{m.fulfillment.message}</p>
+                    )}
+                  </li>
                 ))}
               </ul>
             </Review>

@@ -2063,7 +2063,7 @@ export interface components {
              */
             readonly $schema?: string;
             /** @enum {string} */
-            action: "pause" | "resume" | "search" | "poll" | "restore" | "profile" | "space";
+            action: "pause" | "resume" | "search" | "poll" | "restore" | "profile" | "space" | "retry_imports";
             /** @description Required only for the profile action. Copies quality settings without changing connections or import permissions. */
             profile?: components["schemas"]["ProfileChoice"];
             /** @description Distinct monitor or subscription IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change. */
@@ -6283,7 +6283,7 @@ export interface operations {
                 /** @description Opaque cursor from Link. Omit offset. */
                 cursor?: string;
                 kind?: "movie" | "series";
-                status?: "searching" | "upcoming" | "active" | "submitted" | "available" | "attention" | "paused" | "missing" | "changed" | "inaccessible";
+                status?: "searching" | "upcoming" | "active" | "submitted" | "available" | "attention" | "import_failed" | "stalled" | "client_unavailable" | "space_hold" | "paused" | "missing" | "changed" | "inaccessible";
                 /** @description Match title, episode name, year, quality or episode code across all monitors before pagination */
                 query?: string;
                 offset?: number;

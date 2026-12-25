@@ -535,7 +535,10 @@ func applyMonitor(m monitorRecord, j *fulfillmentJob, action string, now time.Ti
 		j.SearchFailures = 0
 		j.Selection = nil
 		schedule(j, m.Media, now)
-	case action == "retry" && status == "import_failed":
+	case (action == "retry" || action == "retry_imports") && status == "import_failed":
+		if j.Selection == nil || j.Hash == "" || j.ImportMode == "" {
+			return failure(409, "The original transfer is unavailable.")
+		}
 		j.PollErrors = 0
 		j.Watch = nil
 		j.NextAttempt = time.Time{}
@@ -550,7 +553,7 @@ func applyMonitor(m monitorRecord, j *fulfillmentJob, action string, now time.Ti
 // reviewed revisions in one private map before committing any changes.
 func (s *Service) batchMonitors(in contract.MonitorBatch) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
-	if len(in.Targets) < 1 || len(in.Targets) > 100 || (in.Action == "profile") != (in.Profile != nil) || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search", "profile", "space"}, in.Action) {
+	if len(in.Targets) < 1 || len(in.Targets) > 100 || (in.Action == "profile") != (in.Profile != nil) || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search", "profile", "space", "retry_imports"}, in.Action) {
 		return none, failure(400, "Select an action and 1 to 100 monitors")
 	}
 	ids := make(map[string]int, len(in.Targets))

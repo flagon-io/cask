@@ -2579,7 +2579,8 @@
               "poll",
               "restore",
               "profile",
-              "space"
+              "space",
+              "retry_imports"
             ],
             "type": "string"
           },
@@ -9863,6 +9864,10 @@
                 "submitted",
                 "available",
                 "attention",
+                "import_failed",
+                "stalled",
+                "client_unavailable",
+                "space_hold",
                 "paused",
                 "missing",
                 "changed",
