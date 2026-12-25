@@ -21,7 +21,8 @@ import { ReleasePicker } from "./release-picker";
 import { TMDBHelp } from "./setup";
 import { Explore, Poster } from "./explore";
 import { CollectionPicker } from "./collection";
-import { X, Layers, ChevronRight } from "lucide-react";
+import { Related, type RelatedPage } from "./related";
+import { ChevronLeft, X, Layers, ChevronRight } from "lucide-react";
 import type { components } from "@/lib/generated/api";
 
 type Media = components["schemas"]["Media"];
@@ -58,6 +59,8 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
   const [requested, setRequested] = useState<Record<string,string>>({});
   const [policy,setPolicy]=useState<RequestMode>();
   const [collection,setCollection]=useState<Media>();
+  const [trail, setTrail] = useState<{ media: Media; page: RelatedPage }[]>([]);
+  const [initialPage, setInitialPage] = useState<RelatedPage>();
   const [selected,setSelected]=useState<Media>();
   const [detail,setDetail]=useState<Media>();
   const [detailError,setDetailError]=useState("");
@@ -127,7 +130,7 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
       </form> : <p className="muted">Ask your Cask administrator to configure TMDB.</p>}
     </section>}
 
-    {configured && <Explore policy={policy} requested={requested} onOpen={m=>{setDetail(m);setSelected(m);setNotice("")}} notice={notice} onRequests={onRequests}/>}
+    {configured && <Explore policy={policy} requested={requested} onOpen={m=>{setTrail([]);setInitialPage(undefined);setDetail(m);setSelected(m);setNotice("")}} notice={notice} onRequests={onRequests}/>}
     {monitor&&<MonitorDialog media={monitor} onSaved={onWanted} onSources={onSources} onClose={()=>setMonitor(undefined)}/>}
     {collection?.collection_id&&<CollectionPicker id={collection.collection_id} name={collection.collection_name||"Movie collection"} policy={policy}
       back={()=>{setSelected(collection);setCollection(undefined)}}
@@ -139,8 +142,16 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
       }}/>}
     {selected&&<Panel ref={dialog} className="title-dialog" aria-labelledby="detail-title" onCancel={e=>{e.preventDefault();if(pending===undefined)setSelected(undefined);}}>
       {(detail??selected).backdropUrl&&<img className="detail-art" src={(detail??selected).backdropUrl} alt="" referrerPolicy="no-referrer"/>}
-      <div className="dialog-top"><small>{selected.kind==="movie"?"Movie":"Series"}</small><Button className="icon-button" disabled={pending!==undefined} onClick={()=>setSelected(undefined)} aria-label="Close details"><X size={18}/></Button></div>
-      <div className="panel-body"><div className="detail-grid"><Poster media={detail??selected}/><div className="detail-info">
+      <div className="dialog-top">
+        {trail.length > 0 && <Button variant="secondary" disabled={pending!==undefined} onClick={()=>{
+          const previous = trail[trail.length - 1];
+          setTrail(trail.slice(0,-1));
+          setInitialPage(previous.page);
+          setDetail(previous.media);
+          setSelected(previous.media);
+        }}><ChevronLeft size={16}/>Back</Button>}
+        <small>{selected.kind==="movie"?"Movie":"Series"}</small><Button className="icon-button" disabled={pending!==undefined} onClick={()=>setSelected(undefined)} aria-label="Close details"><X size={18}/></Button></div>
+      <div key={mediaKey(selected)} className="panel-body"><div className="detail-grid"><Poster media={detail??selected}/><div className="detail-info">
         <h2 id="detail-title">{selected.title}</h2>
         <p className="muted">{[detail?.release_date??selected.release_date??selected.year,detail?.runtimeMinutes?`${detail.runtimeMinutes} min`:undefined,detail?.seasonCount?`${detail.seasonCount} seasons`:undefined,detail?.rating?`TMDB ${detail.rating.toFixed(1)}/10`:undefined].filter(Boolean).join(" · ")}</p>
         <Availability media={detail??selected}/>
@@ -159,6 +170,13 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
           </Button>}
         {admin&&<Button variant="secondary" disabled={detailLoading||pending!==undefined} onClick={()=>{setMonitor(detail??selected);setSelected(undefined)}}>{selected.kind==="movie"?"Monitor movie":"Monitor series"}</Button>}</div>
       </div></div>
+      {pending === undefined && <Related media={selected} initial={initialPage} requested={requested} policy={policy}
+        onOpen={(next,page)=>{
+          setTrail([...trail.slice(-19), {media: detail ?? selected, page}]);
+          setInitialPage(undefined);
+          setDetail(next);
+          setSelected(next);
+        }} />}
     </div>
     </Panel>}
     <Credits/>

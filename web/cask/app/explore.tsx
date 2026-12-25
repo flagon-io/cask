@@ -186,7 +186,7 @@ function Spotlight({
   );
 }
 
-function Shelf({
+export function Shelf({
   items,
   heading,
   expand,
