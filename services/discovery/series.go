@@ -87,6 +87,7 @@ func (s *Service) refreshSeries(ctx context.Context, now time.Time, f seasonFoll
 	if err != nil {
 		f.Problem = "Some episodes could not be checked. Retrying in an hour."
 	} else if n > 0 {
+		next.applyEpisodeCalendar(f.Series.TMDBID, season, now, nil)
 		known := slices.Clone(f.Seen[n])
 		var targets []monitorRecord
 		for _, ep := range season.Episodes {

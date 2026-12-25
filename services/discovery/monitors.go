@@ -18,11 +18,12 @@ import (
 )
 
 type monitorRecord struct {
-	Tags        []string       `json:"tags,omitempty"`
-	TagRevision int            `json:"tag_revision,omitempty"`
-	ID          string         `json:"id"`
-	Media       contract.Media `json:"media"`
-	EpisodeName string         `json:"episode_name,omitempty"`
+	CalendarCheck time.Time      `json:"calendar_check,omitzero"`
+	Tags          []string       `json:"tags,omitempty"`
+	TagRevision   int            `json:"tag_revision,omitempty"`
+	ID            string         `json:"id"`
+	Media         contract.Media `json:"media"`
+	EpisodeName   string         `json:"episode_name,omitempty"`
 }
 
 func (s *Service) season(ctx context.Context, id, number int) (contract.Season, error) {
@@ -493,7 +494,11 @@ func appendMonitors(next *state, targets []monitorRecord, policy monitorPolicy) 
 		j.Rule = &policy.Rule
 		j.Upgrade, j.UpgradeScore, j.AutoReplace = policy.Upgrade, policy.UpgradeScore, policy.AutoReplace
 		j.Display.Native = true
-		schedule(&j, m.Media, time.Now())
+		now := time.Now().UTC()
+		schedule(&j, m.Media, now)
+		if m.Media.Kind == "series" {
+			m.CalendarCheck = now.Add(24 * time.Hour)
+		}
 		next.Monitors = append(next.Monitors, m)
 		next.Jobs[m.ID] = j
 		result.Count++

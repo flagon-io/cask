@@ -148,7 +148,7 @@ func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
 	}
 	s.mu.Unlock()
 	if f.ID == "" {
-		return nil
+		return s.refreshDistantEpisodes(ctx, now)
 	}
 	if f.All {
 		return s.refreshSeries(ctx, now, f)
@@ -194,6 +194,9 @@ func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
 				f.Known = append(f.Known, m.Media.EpisodeNumber)
 			}
 		}
+	}
+	if err == nil && len(season.Episodes) > 0 {
+		next.applyEpisodeCalendar(f.Series.TMDBID, season, now, nil)
 	}
 	next.Following[i] = f
 	return s.commit(next)
