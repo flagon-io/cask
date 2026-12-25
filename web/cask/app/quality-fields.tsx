@@ -156,7 +156,8 @@ export function QualityFields({
 }) {
   const [profiles, setProfiles] = useState<Profiles>();
   const [selected, select] = useState("");
-  const [action, setAction] = useState<"save" | "delete" | "update">();
+  const [action, setAction] = useState<"save" | "delete" | "update" | "restore">();
+  const [restore, setRestore] = useState<Schema["ProfileVersion"]>();
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -183,10 +184,17 @@ export function QualityFields({
     return () => ctrl.abort();
   }, [attempt]);
   const current = profiles?.items.find((p) => p.name === selected);
+  const existing = restore && profiles?.items.find(
+    (p) => p.name.toLowerCase() === restore.profile.name.toLowerCase(),
+  );
+  const restoreChanges = restore
+    ? profileChanges(existing ?? defaultLimits(series), restore.profile)
+    : [];
   const changes = current ? profileChanges(current, v) : [];
   const modified = changes.length > 0;
   function reset() {
     setAction(undefined);
+    setRestore(undefined);
     setName("");
     setNotice("");
     if (profiles) setError("");
@@ -197,8 +205,8 @@ export function QualityFields({
   }
   async function save() {
     if (!profiles || busy || !action) return;
-    const adding = action === "save";
-    const target = adding ? name.trim() : selected;
+    const adding = action === "save" || (!!restore && !existing);
+    const target = restore ? existing?.name ?? restore.profile.name : adding ? name.trim() : selected;
     if (
       adding &&
       (!target ||
@@ -207,12 +215,12 @@ export function QualityFields({
         ))
     )
       return setError("Choose a new profile name.");
-    const profile = { ...snapshot(v), name: target };
+    const profile = { ...snapshot(restore?.profile ?? v), name: target };
     const items = adding
       ? [...profiles.items, profile]
       : action === "delete"
         ? profiles.items.filter((p) => p.name !== selected)
-        : profiles.items.map((p) => (p.name === selected ? profile : p));
+        : profiles.items.map((p) => (p.name === target ? profile : p));
     setBusy(true);
     setError("");
     try {
@@ -223,10 +231,12 @@ export function QualityFields({
       });
       if (!data) return setError(error?.detail ?? "Could not save profiles.");
       setProfiles(data);
-      select(action === "delete" ? "" : target);
+      if (!restore) select(action === "delete" ? "" : target);
       reset();
       setNotice(
-        action === "delete"
+        restore
+          ? "Profile restored. Editor and existing rules are unchanged."
+          : action === "delete"
           ? "Profile deleted. Existing rules are unchanged."
           : "Profile saved. Existing rules are unchanged.",
       );
@@ -315,9 +325,42 @@ export function QualityFields({
           )}
         </div>
       </div>
+      {!!profiles?.history?.length && !action && (
+        <details className="score-editor">
+          <summary>Profile history <small>{profiles.history.length} of 20</small></summary>
+          <p>Restore a saved profile without changing the editor, active rules or monitors.</p>
+          {profiles.history.map((version, i) => (
+            <div className="profile-version" key={i}>
+              <div>
+                <strong>{version.profile.name} · v{version.revision}</strong>
+                <small>{version.deleted ? "Deleted" : "Updated"} {new Date(version.archived_at).toLocaleString()}</small>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                aria-label={`Review ${version.profile.name} version ${version.revision}`}
+                onClick={() => {
+                  reset();
+                  setRestore(version);
+                  setAction("restore");
+                }}
+              >
+                Review
+              </Button>
+            </div>
+          ))}
+        </details>
+      )}
       {action && (
         <div className="profile-prompt">
-          {action === "save" ? (
+          {restore ? (
+            <>
+              <strong>Restore “{restore.profile.name}” from v{restore.revision}?</strong>
+              {!existing && <p>This recreates the profile. Differences below compare it with the default settings for this editor.</p>}
+              {!existing && profiles && profiles.items.length >= 16 && <p role="alert">Make room for another profile before restoring.</p>}
+              {existing && !restoreChanges.length && <p>This version matches the saved profile.</p>}
+            </>
+          ) : action === "save" ? (
             <Label>
               Profile name
               <Input
@@ -339,12 +382,12 @@ export function QualityFields({
               {action === "update" ? "Update" : "Delete"} “{selected}”?
             </strong>
           )}
-          {action === "update" && (
+          {(action === "update" || restore) && (
             <dl className="profile-diff" aria-label="Profile changes">
-              {changes.map(({ field, before, after }) => (
+              {(restore ? restoreChanges : changes).map(({ field, before, after }) => (
                 <div key={field}>
                   <dt>{field}</dt>
-                  <dd><span>Saved</span>{before}</dd>
+                  <dd><span>{restore && !existing ? "Default" : "Saved"}</span>{before}</dd>
                   <dd><span>New</span>{after}</dd>
                 </div>
               ))}
@@ -360,10 +403,14 @@ export function QualityFields({
             </Button>
             <Button
               type="button"
-              disabled={action === "save" && !name.trim()}
+              disabled={restore
+                ? existing ? !restoreChanges.length : (profiles?.items.length ?? 16) >= 16
+                : action === "save" && !name.trim()}
               onClick={() => void save()}
             >
-              {action === "delete"
+              {restore
+                ? "Confirm restore"
+                : action === "delete"
                 ? "Confirm deletion"
                 : action === "update"
                   ? "Confirm update"

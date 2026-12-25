@@ -3,19 +3,30 @@ package discovery
 import (
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
+func validProfile(v contract.ReleaseProfile) bool {
+	return v.Name != "" && strings.TrimSpace(v.Name) == v.Name && utf8.ValidString(v.Name) && utf8.RuneCountInString(v.Name) <= 40 && strings.IndexFunc(v.Name, unicode.IsControl) < 0 && v.QualityLimits.Valid()
+}
+
 func validProfiles(p contract.QualityProfiles) bool {
-	if p.Revision < 0 || len(p.Items) > 16 {
+	if p.Revision < 0 || len(p.Items) > 16 || len(p.History) > 20 {
 		return false
 	}
+	for _, version := range p.History {
+		if _, err := time.Parse(time.RFC3339, version.ArchivedAt); err != nil || version.Revision < 1 || version.Revision >= p.Revision || !validProfile(version.Profile) {
+			return false
+		}
+	}
 	for i, v := range p.Items {
-		if v.Name == "" || strings.TrimSpace(v.Name) != v.Name || !utf8.ValidString(v.Name) || utf8.RuneCountInString(v.Name) > 40 || strings.IndexFunc(v.Name, unicode.IsControl) >= 0 || !v.QualityLimits.Valid() {
+		if !validProfile(v) {
 			return false
 		}
 		for _, other := range p.Items[:i] {
@@ -38,6 +49,7 @@ func (s *Service) profiles() contract.QualityProfiles {
 }
 
 func (s *Service) saveProfiles(p contract.QualityProfiles) (contract.QualityProfiles, error) {
+	p.History = nil // Only the service can archive a version.
 	if p.Items == nil || !validProfiles(p) {
 		return contract.QualityProfiles{}, failure(400, "Use up to 16 unique profile names, valid limits and distinct resolutions.")
 	}
@@ -48,7 +60,20 @@ func (s *Service) saveProfiles(p contract.QualityProfiles) (contract.QualityProf
 		return contract.QualityProfiles{}, failure(412, "Quality profiles changed. Reload before saving.")
 	}
 	if len(current.Items) == 0 && len(p.Items) == 0 || reflect.DeepEqual(current.Items, p.Items) {
+		p.History = current.History
 		return p, nil
+	}
+	stamp := time.Now().UTC().Format(time.RFC3339)
+	for _, old := range current.Items {
+		index := slices.IndexFunc(p.Items, func(v contract.ReleaseProfile) bool { return strings.EqualFold(old.Name, v.Name) })
+		if index >= 0 && reflect.DeepEqual(old, p.Items[index]) {
+			continue
+		}
+		p.History = append(p.History, contract.ProfileVersion{Revision: current.Revision, ArchivedAt: stamp, Deleted: index < 0, Profile: old})
+	}
+	p.History = append(p.History, current.History...)
+	if len(p.History) > 20 {
+		p.History = p.History[:20]
 	}
 	next := s.state
 	p.Revision++

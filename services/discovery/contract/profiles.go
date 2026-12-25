@@ -12,7 +12,16 @@ type ProfileList struct {
 	Items []ReleaseProfile `json:"items" maxItems:"16" nullable:"false"`
 }
 
+// ProfileVersion captures one replaced or removed profile, never client permissions.
+type ProfileVersion struct {
+	Revision   int            `json:"revision" minimum:"1"`
+	ArchivedAt string         `json:"archived_at" format:"date-time"`
+	Deleted    bool           `json:"deleted"`
+	Profile    ReleaseProfile `json:"profile"`
+}
+
 type QualityProfiles struct {
-	Revision int `json:"revision" minimum:"0"`
+	History  []ProfileVersion `json:"history,omitempty" maxItems:"20" doc:"Most recent replaced and deleted profiles, newest first."`
+	Revision int              `json:"revision" minimum:"0"`
 	ProfileList
 }

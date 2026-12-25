@@ -159,3 +159,52 @@ func TestProfileBatchIsolation(t *testing.T) {
 		}
 	}
 }
+
+func TestQualityHistory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "profiles.json")
+	s, err := Open(path, DefaultTMDBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := contract.ReleaseProfile{Name: "Home", QualityLimits: testMovieRule().QualityLimits}
+	b := a
+	b.Name = "Office"
+	p := contract.QualityProfiles{}
+	for n := 1; n <= 23; n++ {
+		a.MinSeeders = n
+		p.Items = []contract.ReleaseProfile{a, b}
+		p.History = []contract.ProfileVersion{{Revision: 999}}
+		p, err = s.saveProfiles(p)
+		if err != nil || len(p.History) != min(20, n-1) {
+			t.Fatal(n, err, len(p.History))
+		}
+	}
+	stale := p
+	p.Items = []contract.ReleaseProfile{b}
+	p, err = s.saveProfiles(p)
+	if err != nil || len(p.History) != 20 || !p.History[0].Deleted || p.History[0].Profile.MinSeeders != 23 || p.History[19].Revision != 4 {
+		t.Fatal("retention", err)
+	}
+	if _, err := s.saveProfiles(stale); err == nil {
+		t.Fatal("stale restore succeeded")
+	}
+	s, err = Open(path, DefaultTMDBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p = s.profiles()
+	p.Items = []contract.ReleaseProfile{b, p.History[1].Profile}
+	p, err = s.saveProfiles(p)
+	if err != nil || p.Revision != 25 || p.Items[1].MinSeeders != 22 || !reflect.DeepEqual(p.Items[0], b) {
+		t.Fatal("restore", err)
+	}
+	p.Items = []contract.ReleaseProfile{b, p.History[0].Profile}
+	p, err = s.saveProfiles(p)
+	if err != nil || p.History[0].Profile.MinSeeders != 22 || p.History[0].Deleted {
+		t.Fatal("undo restore", err)
+	}
+	same, err := s.saveProfiles(p)
+	if err != nil || !reflect.DeepEqual(same, p) {
+		t.Fatal("no-op changed history", err)
+	}
+}

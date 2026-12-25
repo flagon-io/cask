@@ -2563,6 +2563,14 @@ export interface components {
             readonly $schema?: string;
             items: components["schemas"]["ReleaseProfile"][];
         };
+        ProfileVersion: {
+            /** Format: date-time */
+            archived_at: string;
+            deleted: boolean;
+            profile: components["schemas"]["ReleaseProfile"];
+            /** Format: int64 */
+            revision: number;
+        };
         QualityProfile: {
             /** Format: int64 */
             id: number;
@@ -2575,6 +2583,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/QualityProfiles.json
              */
             readonly $schema?: string;
+            /** @description Most recent replaced and deleted profiles, newest first. */
+            history?: components["schemas"]["ProfileVersion"][] | null;
             items: components["schemas"]["ReleaseProfile"][];
             /** Format: int64 */
             revision: number;
