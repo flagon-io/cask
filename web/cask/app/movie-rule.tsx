@@ -8,6 +8,7 @@ import { ReleaseRegion, windowLabels, type WindowType } from "./movie-dates";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Film, Search, X } from "lucide-react";
 import { defaultLimits, order, QualityFields, validLimits } from "./quality-fields";
+import { LibraryPreview } from "./library-preview";
 import { ReleasePreview } from "./release-preview";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
@@ -17,7 +18,7 @@ type Rule = components["schemas"]["MovieRule"];
 type Preview = components["schemas"]["MoviePreview"];
 type Movie = components["schemas"]["Media"];
 
-function TestMovie({ rule, movieWindow }: { rule?: Rule; movieWindow?:Settings["movie_window"] }) {
+function TestMovie({ rule, movieWindow, converting }: { converting: boolean; rule?: Rule; movieWindow?:Settings["movie_window"] }) {
   const [query, setQuery] = useState("");
   const [movies, setMovies] = useState<Movie[]>([]);
   const [selected, setSelected] = useState<Movie>();
@@ -82,6 +83,7 @@ function TestMovie({ rule, movieWindow }: { rule?: Rule; movieWindow?:Settings["
       {!rule && <p className="muted">Complete the rule to run a preview.</p>}
       {busy && <p className="muted">{selected ? "Checking releases…" : "Searching movies…"}</p>}
       {error && <><p className="notice error">{error}</p><Button variant="secondary" onClick={() => setAttempt(v => v + 1)}>Try again</Button></>}
+      {rule?.copy_to_library && selected && <LibraryPreview media={selected} converting={converting}/>}
       {rule && preview && <ReleasePreview preview={preview} preferred={rule.quality}/>}
     </div>
     <p className="rule-note">Cask ranks by resolution preference, then format score, then seeders, then smaller size. It checks your libraries and download client for duplicates before sending a download.</p>
@@ -184,7 +186,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
           </>}
           <p className="rule-note">Cask keeps looking until a release matches or you stop the search. Older searches run less often. {source?.protocol!=="usenet"&&"Enable DHT in your client for trackerless torrents."}</p>
         </fieldset>
-        <TestMovie movieWindow={movieWindow} rule={valid ? rule : undefined}/>
+        <TestMovie converting={converting} movieWindow={movieWindow} rule={valid ? rule : undefined}/>
       </div>}
     {error && <div role="alert" className="notice error">{error} <Button variant="secondary" onClick={reload}>Reload</Button></div>}
     {notice && <div role="status" className="notice">{notice}</div>}

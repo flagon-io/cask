@@ -373,6 +373,16 @@ func conversionCodecs(source []probeStream, reuse bool, encoder string) ([]strin
 	return device, args
 }
 
+// PreviewName uses the publication path builder without opening a root,
+// probing a file or reserving a name. Return only a relative directory.
+func (m Movie) PreviewName() (string, string, error) {
+	if m.TMDBID <= 0 || strings.TrimSpace(m.Title) == "" || len(m.Year) != 4 || strings.Trim(m.Year, "0123456789") != "" {
+		return "", "", ErrSource
+	}
+	dir, name, err := m.destination()
+	return filepath.ToSlash(dir), name, err
+}
+
 func (m Movie) destination() (string, string, error) {
 	dir := filepath.Join("Movies", m.name())
 	name := m.name()
