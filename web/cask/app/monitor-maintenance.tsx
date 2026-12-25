@@ -303,6 +303,10 @@ const operations: Record<BatchAction, [string, string]> = {
   add_tag: ["Add tag", "Use tags to organize Wanted. Search rules, downloads and subscriptions stay unchanged."],
   remove_tag: ["Remove tag", "Remove one tag from these monitors. Other tags and files stay in place."],
   adopt: ["Upgrade files", "Review verified local videos."],
+  refresh_movies: [
+    "Refresh movie metadata",
+    "Check TMDB for updated titles, dates, posters and movie details. Title or date changes reschedule active searches. Paused movies stay paused. If any lookup fails, nothing changes.",
+  ],
   release: [
     "Change release window",
     "Cask verifies the new date before searching. Paused movies stay paused. Quality settings, connections and skipped releases stay the same.",
@@ -712,7 +716,7 @@ export function useMonitorBatch(
     setSuccess("");
   }
   const RuleEditor = action === "connections" ? ConnectionReview : ProfileReview;
-  const cap = action === "adopt" ? 12 : 100;
+  const cap = action === "adopt" || action === "refresh_movies" ? 12 : 100;
   const ids = new Set(selected.map((m) => m.id));
   const anchor = selected[0];
   const matchesSeason = (m: Monitor) =>
@@ -724,7 +728,7 @@ export function useMonitorBatch(
   const allowed = (m: Monitor) =>
     action === "add_tag" ? true :
     action === "remove_tag" ? !!m.tags?.length :
-    action === "release" ? !!m.can_reschedule :
+    action === "release" || action === "refresh_movies" ? !!m.can_reschedule :
     action === "try_pack" ? matchesSeason(m) :
     action === "connections" ? !!m.can_rebind : action === "retry_imports"
       ? m.fulfillment.status === "import_failed" && !m.switching
@@ -740,7 +744,7 @@ export function useMonitorBatch(
   const all =
     page.length > 0 &&
     (page.every((m) => ids.has(m.id)) ||
-      (action === "adopt" &&
+      (cap < 100 &&
         selected.length === cap &&
         page.some((m) => ids.has(m.id))));
   const additions = page.filter((m) => !ids.has(m.id));
@@ -771,7 +775,9 @@ export function useMonitorBatch(
       }
       reset();
       setSuccess(
-        operations[action][0] +
+        action === "refresh_movies"
+          ? data.count + " updated · " + (selected.length - data.count) + " unchanged"
+          : operations[action][0] +
           " · " +
           data.count +
           " " +
@@ -822,8 +828,7 @@ export function useMonitorBatch(
             (action === "try_pack" && !anchor) ||
             (!all &&
               (selected.length >= cap ||
-                (action !== "adopt" &&
-                  selected.length + additions.length > cap)))
+                (cap === 100 && selected.length + additions.length > cap)))
           }
           onClick={() =>
             setSelected(
@@ -835,11 +840,11 @@ export function useMonitorBatch(
         >
           {all
             ? "Clear page"
-            : action === "adopt" && selected.length + additions.length > cap
+            : cap < 100 && selected.length + additions.length > cap
               ? "Select next " + (cap - selected.length)
               : action === "try_pack" ? "Select matching" : "Select page"}
         </Button>
-        {action === "release" && (
+        {(action === "release" || action === "refresh_movies") && (
           <small>Select active or paused movie searches. Transfers and upgrade monitors keep their schedules.</small>
         )}
         {action === "try_pack" && (
@@ -854,7 +859,7 @@ export function useMonitorBatch(
         )}
         <span aria-live="polite">
           {selected.length}
-          {action === "adopt" ? " of 12" : ""} selected · {page.length} eligible
+          {cap < 100 ? " of " + cap : ""} selected · {page.length} eligible
           here
         </span>
         {selected.length > 0 && (
@@ -973,7 +978,7 @@ export function useMonitorBatch(
                         {validTag && !tagChanges(m) && " · Unchanged"}
                       </p>
                     )}
-                    {action === "release" && (
+                    {(action === "release" || action === "refresh_movies") && (
                       <p className="muted">
                         {m.media.movie_window
                           ? windowLabels[m.media.movie_window.type] + " · " + m.media.movie_window.region

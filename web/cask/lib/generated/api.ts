@@ -2879,8 +2879,11 @@ export interface components {
              * @example https://example.com/api/v1/schemas/MonitorBatch.json
              */
             readonly $schema?: string;
-            /** @enum {string} */
-            action: "pause" | "resume" | "search" | "poll" | "restore" | "profile" | "space" | "retry_imports" | "connections" | "try_pack" | "release" | "add_tag" | "remove_tag";
+            /**
+             * @description Refresh metadata on up to 12 active or paused movie searches using refresh_movies.
+             * @enum {string}
+             */
+            action: "pause" | "resume" | "search" | "poll" | "restore" | "profile" | "space" | "retry_imports" | "connections" | "try_pack" | "release" | "add_tag" | "remove_tag" | "refresh_movies";
             /** @description Required only for the connections action. Rebind searches to a current indexer and compatible download client. */
             connections?: components["schemas"]["MonitorConnections"];
             /** @description Required only for the profile action. Copies quality settings without changing connections or import permissions. */
