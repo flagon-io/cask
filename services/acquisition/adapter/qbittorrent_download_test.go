@@ -178,7 +178,7 @@ func TestQbitOptInAndHashRequired(t *testing.T) {
 
 func TestCompletedPackEpisode(t *testing.T) {
 	for _, tc := range []struct{ name, want string }{
-		{"S02E02", "ready"}, {"S02E01", "ambiguous"}, {"S02E02E03", "ambiguous"}, {"S01E02", "ambiguous"},
+		{"2x02", "ready"}, {"2x02-03", "ambiguous"}, {"S02E02", "ready"}, {"S02E01", "ambiguous"}, {"S02E02E03", "ambiguous"}, {"S01E02", "ambiguous"},
 	} {
 		q, c := testQbit(t, func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/web/api/v2/torrents/info" {

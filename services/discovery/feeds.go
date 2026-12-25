@@ -206,8 +206,12 @@ func (s *Service) refreshFeed(ctx context.Context, now time.Time) error {
 		if batch.gap {
 			current.Status.Problem = "Feed window exceeded. Scheduled searches cover older titles."
 		}
+		normalize := medianame.Words
+		if scope.kind == "series" {
+			normalize = medianame.EpisodeWords
+		}
 		for i := range batch.items {
-			batch.items[i].Title = medianame.Words(batch.items[i].Title)
+			batch.items[i].Title = normalize(batch.items[i].Title)
 		}
 		if len(batch.items) > 0 {
 			next.Jobs = maps.Clone(s.state.Jobs)

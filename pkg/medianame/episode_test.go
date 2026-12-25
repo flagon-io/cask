@@ -34,3 +34,24 @@ func TestCombined(t *testing.T) {
 		}
 	}
 }
+
+func TestAlternateNumbering(t *testing.T) {
+	for _, name := range []string{"Show.1x02.1080p", "Show_01X02_1080p", "Show.s1e2.1080p"} {
+		if sn, ep, has, exact := Episode(name); !has || !exact || sn != 1 || ep != 2 || EpisodeWords(name) != "show s01e02 1080p" {
+			t.Fatal(name)
+		}
+	}
+	for _, name := range []string{"Show.1920x1080.mkv", "16x9.mkv", "Show.1x2.mkv", "AV1x02.mkv"} {
+		if _, _, has, _ := Episode(name); has {
+			t.Fatal(name)
+		}
+	}
+	for _, name := range []string{"Show.1x02.1x03.mkv", "Show.1x02x03", "1x02-03", "1x02.S01E02", "1x02.S01E02E03", "Show.1x02_sample.mkv", "Show.S01.1x02", "Show.1x00", "1x02.Complete", "1x02.Extras"} {
+		if _, _, has, exact := Episode(name); !has || exact {
+			t.Fatal(name)
+		}
+		if _, ok := Combined(name); ok {
+			t.Fatal("accepted compound", name)
+		}
+	}
+}

@@ -25,7 +25,7 @@ func TestMovieSelectionAndSubmission(t *testing.T) {
 	}
 	q := contract.MovieSearch{Title: "The Movie", Year: "2026", Quality: "1080p", RequestID: "test"}
 	size, seeds := int64(12), 3
-	for _, title := range []string{"The Movie 2025 1080p", "The Movie 2026 720p", "The Movie 2026 1080p 2160p", "The Movie 2026 S01E02 1080p", "The Movie 2026 CAM 1080p", "Other The Movie 2026 1080p"} {
+	for _, title := range []string{"The Movie 2025 1080p", "The Movie 2026 720p", "The Movie 2026 1080p 2160p", "The Movie 2026 S01E02 1080p", "The Movie 2026 1x02 1080p", "The Movie 2026 CAM 1080p", "Other The Movie 2026 1080p"} {
 		if _, reason := matchMovie(q, savedConnection{}, adapter.Release{Title: title, Protocol: "torrent", SizeBytes: &size, Seeders: &seeds, Magnet: magnet}); reason == "" {
 			t.Fatal(title)
 		}
@@ -183,6 +183,15 @@ func TestCompletionRequiresExactClientAndCompleteVideo(t *testing.T) {
 			t.Fatalf("got %s want %s", got.Status, tc.status)
 		}
 	}
+	lookup.Season, lookup.Episode = 1, 2
+	for _, other := range []string{"Show.S01E01.mkv", "Show.S01E02.mkv"} {
+		files := []map[string]any{{"index": 0, "path": "Show.1x02.mkv", "size": 30}, {"index": 1, "path": other, "size": 24}}
+		state.Store(map[string]any{"is_finished": true, "state": "Seeding", "progress": 100, "save_path": "/done", "files": files, "file_progress": []float64{1, 1}})
+		got := s.transferFile(t.Context(), lookup)
+		if other == "Show.S01E01.mkv" && (got.Status != "ready" || got.Path != "Show.1x02.mkv") || other == "Show.S01E02.mkv" && got.Status != "ambiguous" {
+			t.Fatal("Deluge episode identity", other, got)
+		}
+	}
 }
 
 func TestEpisodeMatching(t *testing.T) {
@@ -193,6 +202,14 @@ func TestEpisodeMatching(t *testing.T) {
 		t.Fatal("wrong search")
 	}
 	for name, want := range map[string]bool{
+		"A.Show.2x07.1080p.WEB":            true,
+		"A Show (2024) 02X07 1080p":        true,
+		"A Show S2E7 1080p":                true,
+		"A.Show.2x07-08.1080p":             false,
+		"A.Show.2x07.S02E07.1080p":         false,
+		"A.Show.2x07.2x08.1080p":           false,
+		"A.Show.2023.2x07.1080p":           false,
+		"A.Show.2x07.720p":                 false,
 		"A.Show.S02E07.1080p.WEB":          true,
 		"A Show (2024) S02E07 Pilot 1080p": true,
 		"A.Show.2023.S02E07.1080p":         false,
