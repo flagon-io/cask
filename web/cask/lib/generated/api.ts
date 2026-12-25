@@ -2018,6 +2018,28 @@ export interface components {
             /** Format: int64 */
             runtime_minutes?: number;
         };
+        EpisodeProgress: {
+            /** Format: int64 */
+            active: number;
+            /** Format: int64 */
+            attention: number;
+            /** Format: int64 */
+            available: number;
+            following: boolean;
+            /** Format: int64 */
+            paused: number;
+            /** Format: int64 */
+            searching: number;
+            /** Format: int64 */
+            submitted: number;
+            /**
+             * Format: int64
+             * @description Monitored episodes, including each episode in combined files. This is not the number announced.
+             */
+            tracked: number;
+            /** Format: int64 */
+            upcoming: number;
+        };
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
             location?: string;
@@ -3292,6 +3314,7 @@ export interface components {
             conversation_count?: number;
             /** Format: date-time */
             createdAt: string;
+            episode_progress?: components["schemas"]["EpisodeProgress"];
             fulfillment?: components["schemas"]["Fulfillment"];
             id: string;
             /** Format: date-time */

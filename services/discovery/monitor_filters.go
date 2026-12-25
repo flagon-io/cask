@@ -43,6 +43,13 @@ func (f monitorFilter) matchesStatus(status string, j fulfillmentJob) bool {
 	}
 }
 
+func (j fulfillmentJob) monitorState(date, today string) string {
+	if j.SpaceHold || j.fileProblem() || j.stalled() || j.Display.Status == "waiting" && j.PollErrors >= 5 {
+		return "attention"
+	}
+	return monitorStatus(date, j.Display.Status, today)
+}
+
 func monitorStatus(date, status, today string) string {
 	switch status {
 	case "monitoring":

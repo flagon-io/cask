@@ -766,6 +766,11 @@ try{
     await confirmation.getByRole("button",{name:action==="pause"?"Pause monitoring":"Resume monitoring"}).click();
     await future.getByText(action==="pause"?"Paused":"Scheduled",{exact:true}).waitFor();
   }
+  await page.getByRole("button",{name:"Discover",exact:true}).click();
+  await page.getByRole("button",{name:"View requests",exact:true}).click();
+  await seasonRequest.getByText(/of 2 tracked episodes available/).waitFor();
+  await seasonRequest.getByText(/1 upcoming/).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"episode progress fits mobile");
   console.log("PASS: weekly checks persisted, manual mode restored, bulk actions skipped ineligible episodes");
   console.log("PASS: episode code, combined media and status filters, reset and counts");
   console.log("PASS: standalone episode selection, pause/resume, scheduled future episode and aired episode transfer");
