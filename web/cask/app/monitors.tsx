@@ -834,6 +834,7 @@ type WantedQuery = NonNullable<
   operations["list-monitors"]["parameters"]["query"]
 >;
 const statuses: Record<NonNullable<WantedQuery["status"]>, string> = {
+  skipped: "Skipped releases",
   searching: "Searching",
   upcoming: "Upcoming",
   active: "In progress",

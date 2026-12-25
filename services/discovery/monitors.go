@@ -126,6 +126,10 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		j := s.state.Jobs[m.ID]
 		state := s.withFulfillmentLocked(contract.Request{ID: m.ID})
 		row := contract.Monitor{AutoReplace: j.AutoReplace, Stalled: j.stalled(), CanReplace: j.canReplace(), BlockedReleases: len(j.Excluded), Upgrade: j.Upgrade, UpgradeScore: j.UpgradeScore, SeasonPack: j.PackGroup != "", ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Rule: j.Rule, Fulfillment: *state.Fulfillment}
+		if filter.status == "skipped" {
+			row.Skipped = j.skips()
+			row.CanAllow = j.canAllowRelease()
+		}
 		row.CanSplitPack = s.state.canSplitPack(j)
 		row.CanAdopt = j.canAdopt() && s.roots.library != ""
 		row.CanSwitch = j.canSwitch()
@@ -501,6 +505,13 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 	next := s.state
 	if j.SwitchID != "" || j.StageID != "" {
 		return none, failure(409, "A version change is in progress")
+	}
+	if in.Action == "allow_release" {
+		if err := j.allowRelease(in.Position); err != nil {
+			return none, err
+		}
+		putJob(&next, id, j)
+		return contract.MonitorResult{Count: 1}, s.commit(next)
 	}
 	if in.Action == "split_pack" {
 		if !s.state.canSplitPack(j) {

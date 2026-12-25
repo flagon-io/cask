@@ -111,6 +111,29 @@ func TestAlternateReleaseBudgetAcrossRestarts(t *testing.T) {
 	if _, _, ok, _ := s.claimFulfillment(time.Now().Add(time.Hour)); ok {
 		t.Fatal("requeued an excluded release")
 	}
+	list := s.monitors(0, 25, monitorFilter{status: "skipped"})
+	if list.Total != 1 || len(list.Items[0].Skipped) != 3 || !list.Items[0].CanAllow {
+		t.Fatal("missing skipped releases")
+	}
+	row := list.Items[0]
+	allow := contract.MonitorWrite{Revision: row.Fulfillment.Revision, MonitorAction: contract.MonitorAction{Action: "allow_release", Position: 2}}
+	if _, err := s.changeMonitor(id, allow); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.changeMonitor(id, allow); err == nil {
+		t.Fatal("stale release index reused")
+	}
+	s = open()
+	j = s.state.Jobs[id]
+	if len(j.Excluded) != 2 || j.Excluded[0] != key("1") || j.Excluded[1] != key("3") || j.AllowedCount != 1 {
+		t.Fatal("incorrect block removed")
+	}
+	if err := s.searchOne(ctx, time.Now().Add(48*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if s.state.Jobs[id].ReleaseKey != key("2") {
+		t.Fatal("allowed release not eligible")
+	}
 }
 
 func TestStallNeedsContinuousActiveSamples(t *testing.T) {

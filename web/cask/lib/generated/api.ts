@@ -2661,6 +2661,7 @@ export interface components {
             /** Format: int64 */
             blocked_releases?: number;
             can_adopt?: boolean;
+            can_allow?: boolean;
             can_inspect?: boolean;
             can_replace?: boolean;
             can_restore?: boolean;
@@ -2685,6 +2686,7 @@ export interface components {
             /** @description Current search settings for this individual monitor */
             rule?: components["schemas"]["MovieRule"];
             season_pack?: boolean;
+            skipped?: components["schemas"]["SkippedRelease"][] | null;
             staging?: boolean;
             stalled?: boolean;
             /** @enum {string} */
@@ -2707,7 +2709,12 @@ export interface components {
              * @description Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
              * @enum {string}
              */
-            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "split_pack" | "replace" | "search" | "poll" | "restore" | "space";
+            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "split_pack" | "replace" | "search" | "poll" | "restore" | "space" | "allow_release";
+            /**
+             * Format: int64
+             * @description One-based position in skipped for allow_release only. Bound to the reviewed monitor revision.
+             */
+            position?: number;
         };
         MonitorBatch: {
             /**
@@ -3746,6 +3753,15 @@ export interface components {
             readonly $schema?: string;
             /** @description TMDB API Read Access Token; empty clears the saved token */
             token: string;
+        };
+        SkippedRelease: {
+            automatic: boolean;
+            quality?: string;
+            /** Format: int64 */
+            size?: number;
+            title?: string;
+            /** Format: date-time */
+            when?: string;
         };
         Source: {
             has_player?: boolean;
@@ -8803,7 +8819,7 @@ export interface operations {
                 /** @description Opaque cursor from Link. Omit offset. */
                 cursor?: string;
                 kind?: "movie" | "series";
-                status?: "searching" | "upcoming" | "active" | "submitted" | "available" | "attention" | "import_failed" | "stalled" | "client_unavailable" | "space_hold" | "paused" | "missing" | "changed" | "inaccessible" | "stream_issues" | "video_conversion" | "audio_conversion" | "embedded_subtitles";
+                status?: "skipped" | "searching" | "upcoming" | "active" | "submitted" | "available" | "attention" | "import_failed" | "stalled" | "client_unavailable" | "space_hold" | "paused" | "missing" | "changed" | "inaccessible" | "stream_issues" | "video_conversion" | "audio_conversion" | "embedded_subtitles";
                 /** @description Match title, episode name, year, quality or episode code across all monitors before pagination */
                 query?: string;
                 offset?: number;

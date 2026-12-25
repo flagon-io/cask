@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
+import { SkippedReleases } from "./skipped-releases";
 import { Poster } from "./explore";
 
 type Media = components["schemas"]["Media"];
@@ -56,6 +57,7 @@ export function BlockAction({media,list,onChange}:{
 }
 
 export function Blocklist(){
+  const [releases,setReleases]=useState(false);
   const [list,setList]=useState<List>();
   const [query,setQuery]=useState("");
   const [search,setSearch]=useState("");
@@ -96,9 +98,14 @@ export function Blocklist(){
     </article>;
   }
   return <main className="library preferences">
-    <div className="heading-row"><div><h1>Blocklist</h1><p className="muted">Manage household request restrictions. Library access and monitors stay unchanged.</p></div>
-      <Button variant="secondary" onClick={()=>reload(n=>n+1)}>Refresh</Button>
+    <div className="heading-row"><div><h1>Blocklist</h1><p className="muted">Review household request restrictions and releases skipped by individual monitors.</p></div>
+      {!releases&&<Button variant="secondary" onClick={()=>reload(n=>n+1)}>Refresh</Button>}
     </div>
+    <div className="block-find" role="group" aria-label="Blocklist type">
+      <Button variant={releases?"secondary":"default"} aria-pressed={!releases} onClick={()=>setReleases(false)}>Titles</Button>
+      <Button variant={releases?"default":"secondary"} aria-pressed={releases} onClick={()=>setReleases(true)}>Skipped releases</Button>
+    </div>
+    {releases?<SkippedReleases/>:<>
     <form className="block-find" onSubmit={e=>{e.preventDefault();void find();}}>
       <Input aria-label="Find a title to block" placeholder="Find a movie or series to block" value={search} onChange={e=>{setSearch(e.target.value);setResults([]);}} disabled={loading}/>
       <Button disabled={!search.trim()||!list||loading}><Search size={16}/>{loading?"Searching…":"Search"}</Button>
@@ -114,5 +121,6 @@ export function Blocklist(){
       </div>
       {shown.length?shown.map(b=>row(b.media,true,b.reason,b.created_at)):<div className="empty"><strong>{items.length?"No matching titles":"No titles blocked"}</strong><p className="muted">{items.length?"Try another filter.":"Search above or block requests from a title in Discover."}</p></div>}
     </section>}
+    </>}
   </main>;
 }
