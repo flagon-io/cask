@@ -550,6 +550,15 @@ try{
     await assert.rejects(stat(process.env.CASK_LIBRARY_DIR+"/tv/Fixture Discovery Series (2024) {tmdb-2000}/Season 02/Fixture Discovery Series (2024) {tmdb-2000} - S02E03.mkv"),{code:"ENOENT"});
     assert.equal(await readFile(seriesDir+"/fixture.S02E03.mkv","utf8"),"fixture");
     console.log("PASS: imported two selected episodes from one pack and preserved the third");
+    const firstPackRow=page.locator("article.monitor-row").filter({hasText:"S02E01"});
+    await firstPackRow.getByRole("button",{name:"Add from pack",exact:true}).click();
+    const extra=page.getByRole("dialog",{name:"Add from season pack"});
+    await extra.getByRole("checkbox",{name:/Unselected/}).check();
+    assert.equal(await extra.getByRole("checkbox").count(),1);
+    await extra.getByRole("button",{name:"Add 1 episode"}).click();
+    await page.locator("article.monitor-row").filter({hasText:"S02E03"}).getByText("Imported",{exact:true}).waitFor({timeout:45000});
+    await checkImport(seriesDir+"/fixture.S02E03.mkv","/tv/Fixture Discovery Series (2024) {tmdb-2000}/Season 02/Fixture Discovery Series (2024) {tmdb-2000} - S02E03.mkv");
+    console.log("PASS: added an episode later using the original season transfer");
     const doubleFile=seriesDir+"/fixture.S03E01-E02.mkv";
     await copyFile(movieDir+"/fixture.mkv",doubleFile,constants.COPYFILE_EXCL);
     await page.getByRole("button",{name:"Discover",exact:true}).click();

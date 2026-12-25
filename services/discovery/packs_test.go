@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -141,5 +142,87 @@ func TestPackReusesTransferAfterRestart(t *testing.T) {
 		if j.Display.Status != "available" {
 			t.Fatal(j.Display)
 		}
+	}
+
+	// Reopen a partial pack and attach episodes without another search.
+	stateFile = "extend.json"
+	late.Store(false)
+	s = open()
+	batch.Episodes = []int{2}
+	if _, err := s.addMonitors(ctx, batch); err != nil {
+		t.Fatal(err)
+	}
+	id := s.state.Monitors[0].ID
+	if _, err := s.packOptions(ctx, id); err == nil {
+		t.Fatal("unconfirmed pack offered")
+	}
+	if err := s.searchOne(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	r, j, ok, err = s.claimFulfillment(time.Now())
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if err := s.dispatchMovie(ctx, r, j); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "library"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, ep := range []int{2, 3} {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("Show.S01E%02d.mkv", ep)), []byte("0123456789"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ok, err := s.importOne(ctx); err != nil || !ok || s.state.Jobs[id].Display.Status != "imported" {
+		t.Fatal(ok, err, s.state.Jobs[id].Display)
+	}
+	s = open()
+	options, err := s.packOptions(ctx, id)
+	if err != nil || len(options.Episodes) != 2 || options.Episodes[0].Number != 1 || options.Episodes[1].Number != 3 {
+		t.Fatal(options, err)
+	}
+	extend := func(rev int, eps ...int) (contract.MonitorResult, error) {
+		return s.extendPack(ctx, id, contract.PackWrite{Revision: rev, PackSelection: contract.PackSelection{Episodes: eps}})
+	}
+	if _, err := extend(options.Revision-1, 3); err == nil {
+		t.Fatal("stale revision")
+	}
+	for _, bad := range [][]int{{}, {3, 3}, {2, 3}, {3, 4}} {
+		if _, err := extend(options.Revision, bad...); err == nil || len(s.state.Monitors) != 1 {
+			t.Fatal("invalid batch", bad)
+		}
+	}
+	if added, err := extend(options.Revision, 1, 3); err != nil || added.Count != 2 {
+		t.Fatal(added, err)
+	}
+	if _, err := extend(options.Revision, 3); err == nil {
+		t.Fatal("duplicated episode")
+	}
+	if _, err := s.changeMonitor(id, contract.MonitorWrite{Revision: options.Revision, MonitorAction: contract.MonitorAction{Action: "remove"}}); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	for _, job := range s.state.Jobs {
+		if job.Hash != strings.Repeat("a", 40) || job.ClientBinding != rule.ClientBinding || job.Display.Status != "waiting" || job.PackGroup == "" {
+			t.Fatal("lost confirmed transfer", job.Display)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		if ok, err := s.importOne(ctx); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+	}
+	for _, m := range s.state.Monitors {
+		want := "imported"
+		if m.Media.EpisodeNumber == 1 {
+			want = "available"
+		}
+		if got := s.state.Jobs[m.ID].Display.Status; got != want {
+			t.Fatal(m.Media.EpisodeNumber, got, want)
+		}
+	}
+	if submits.Load() != 2 || searches.Load() != 2 {
+		t.Fatal("extension submitted or searched again")
 	}
 }
