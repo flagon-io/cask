@@ -146,7 +146,7 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 	if q.Rule != nil && q.RequestID != "preview" {
 		identity := "torrent:" + hash
 		if r.Protocol == "usenet" {
-			// NZB URLs can contain rotating access keys. SABnzbd also uses
+			// NZB URLs can contain rotating access keys. Usenet clients also use
 			// the release name when looking for duplicate submissions.
 			identity = "usenet:" + words(title)
 		}

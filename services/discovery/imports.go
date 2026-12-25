@@ -200,7 +200,7 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 	if file.Usenet {
 		downloads, relative, file.Size, valid = s.usenetVideo(file, lookup.Season, lookup.Episode)
 		if !valid {
-			return fail("Check the SABnzbd completed folder. Expected one video inside the configured mount.")
+			return fail("Check the Usenet client's completed folder. Expected one video inside the configured mount.")
 		}
 	}
 	if !valid {

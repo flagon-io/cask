@@ -483,7 +483,7 @@ export function MonitorDialog({
           ) : !ready ? (
             <div className="notice">
               <p>
-                Connect Torznab and a torrent client, or Newznab and SABnzbd.
+                Connect Torznab and a torrent client, or Newznab and SABnzbd or NZBGet.
                 Allow new downloads in the client settings.
               </p>
               <Button type="button" variant="secondary" onClick={onSources}>
