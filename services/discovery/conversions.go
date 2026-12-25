@@ -3,11 +3,13 @@ package discovery
 import (
 	"cmp"
 	"context"
-	"github.com/flagon-io/cask/services/discovery/contract"
-	"github.com/flagon-io/cask/services/discovery/processing"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/flagon-io/cask/services/discovery/contract"
+	"github.com/flagon-io/cask/services/discovery/processing"
 )
 
 func (j fulfillmentJob) conversion() bool {
@@ -27,12 +29,8 @@ func (s *Service) conversionsLocked() contract.ConversionQueue {
 		out.Encoder = "cpu"
 	}
 	rank := map[string]int{"importing": 0, "waiting": 1, "import_failed": 2, "imported": 3}
-	for _, r := range s.state.Requests {
-		j := s.state.Jobs[r.ID]
-		if r.Status != "approved" || !j.conversion() {
-			continue
-		}
-		switch j.Display.Status {
+	count := func(status string) {
+		switch status {
 		case "importing":
 			out.Active++
 		case "waiting":
@@ -41,9 +39,59 @@ func (s *Service) conversionsLocked() contract.ConversionQueue {
 			out.Failed++
 		case "imported":
 			out.Completed++
-		default:
+		}
+	}
+	out.Library = []contract.LibraryConversion{}
+	for _, m := range s.state.Monitors {
+		j := s.state.Jobs[m.ID]
+		if j.StageID == "" && j.StageOutcome == "" {
 			continue
 		}
+		title := m.Media.Title
+		if m.Media.Year != "" {
+			title += " (" + m.Media.Year + ")"
+		}
+		if m.Media.EpisodeNumber > 0 {
+			title += fmt.Sprintf(" · S%02dE%02d", m.Media.SeasonNumber, m.Media.EpisodeNumber)
+			if m.Media.EpisodeEnd > m.Media.EpisodeNumber {
+				title += fmt.Sprintf("–E%02d", m.Media.EpisodeEnd)
+			}
+		}
+		item := contract.LibraryConversion{MonitorID: m.ID, Title: title, Revision: j.Display.Revision, UpdatedAt: j.Display.UpdatedAt, Message: j.Display.Message, Status: j.StageOutcome}
+		if j.StageID != "" {
+			item.Status = "waiting"
+			item.CanStop = j.StageReceipt == nil
+			if j.StageReceipt != nil {
+				item.Message = "Verifying the prepared copy."
+			}
+			if s.staging == j.StageID && s.conversionID == m.ID {
+				item.Status = "importing"
+				item.Progress = s.conversionProgress
+				if item.CanStop {
+					item.Message = "Preparing a compatible MKV. Original still active."
+				}
+			}
+		}
+		count(item.Status)
+		out.Library = append(out.Library, item)
+	}
+	slices.SortStableFunc(out.Library, func(a, b contract.LibraryConversion) int {
+		if x := cmp.Compare(rank[a.Status], rank[b.Status]); x != 0 {
+			return x
+		}
+		return strings.Compare(b.UpdatedAt, a.UpdatedAt)
+	})
+	out.LibraryTotal = len(out.Library)
+	out.Library = out.Library[:min(out.LibraryTotal, 50)]
+	for _, r := range s.state.Requests {
+		j := s.state.Jobs[r.ID]
+		if r.Status != "approved" || !j.conversion() {
+			continue
+		}
+		if _, ok := rank[j.Display.Status]; !ok {
+			continue
+		}
+		count(j.Display.Status)
 		var progress *contract.ConversionProgress
 		if r.ID == s.conversionID && j.Display.Status == "importing" {
 			progress = s.conversionProgress
@@ -159,6 +207,32 @@ func (s *Service) stopConversion(id string, revision int) (contract.ConversionQu
 	if active {
 		s.stopEncoder()
 		s.stopEncoder = nil
+	}
+	return s.conversionsLocked(), nil
+}
+
+func (s *Service) stopLibraryConversion(id string, revision int) (contract.ConversionQueue, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var empty contract.ConversionQueue
+	j := s.state.Jobs[id]
+	if !j.Independent || j.StageID == "" || j.StageReceipt != nil {
+		return empty, failure(409, "This copy can no longer be stopped. Check Versions.")
+	}
+	if revision <= 0 || revision != j.Display.Revision {
+		return empty, failure(412, "Conversion changed. Review the refreshed queue.")
+	}
+	// StageReady must persist the receipt under this same lock before linking.
+	active := s.staging == j.StageID
+	j.StageID = ""
+	updateJob(&j, "cancelled", "Compatible copy stopped. Original still active. Monitoring paused.")
+	next := s.state
+	putJob(&next, id, j)
+	if err := s.commit(next); err != nil {
+		return empty, err
+	}
+	if active && s.conversionID == id && s.stopEncoder != nil {
+		s.stopEncoder()
 	}
 	return s.conversionsLocked(), nil
 }

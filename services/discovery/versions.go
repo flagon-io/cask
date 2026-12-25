@@ -271,7 +271,7 @@ func (s *Service) importStreams(ctx context.Context, id string) (contract.Import
 // may exchange the active path with a recorded backup.
 func (s *Service) stageVersion(ctx context.Context, r contract.Request, j fulfillmentJob) (bool, error) {
 	s.mu.Lock()
-	if s.staging || s.state.Conversions.Paused || s.state.Jobs[r.ID].Display.Revision != j.Display.Revision {
+	if s.staging != "" || s.state.Conversions.Paused || s.state.Jobs[r.ID].Display.Revision != j.Display.Revision {
 		s.mu.Unlock()
 		return false, nil
 	}
@@ -284,19 +284,41 @@ func (s *Service) stageVersion(ctx context.Context, r contract.Request, j fulfil
 			}
 		}
 	}
-	s.staging = true
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	s.staging = j.StageID
+	s.conversionID = r.ID
+	s.stopEncoder = cancel
 	encoder := s.state.Encoder
 	s.mu.Unlock()
-	defer func() { s.mu.Lock(); s.staging = false; s.mu.Unlock() }()
+	defer func() {
+		s.mu.Lock()
+		s.staging = ""
+		s.conversionID = ""
+		s.stopEncoder = nil
+		s.conversionProgress = nil
+		s.mu.Unlock()
+	}()
 	pending := j.StageReceipt
 	j.StageReceipt = nil
 	stage := j.StageID
 	j.StageID = ""
-	finish := func(message string) (bool, error) { return s.saveImport(r.ID, &j, "cancelled", message) }
+	finish := func(outcome, message string) (bool, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.state.Jobs[r.ID].Display.Revision != j.Display.Revision {
+			return false, nil
+		}
+		updateJob(&j, "cancelled", message)
+		j.StageOutcome = outcome
+		next := s.state
+		putJob(&next, r.ID, j)
+		return true, s.commit(next)
+	}
 	record := func(saved processing.Receipt) (bool, error) {
 		alternate := installedRelease{File: saved, Quality: j.Installed.Quality, CompatibleCopy: true}
 		j.Versions = append([]archivedRelease{{Release: alternate, Archived: time.Now().UTC()}}, j.Versions...)
-		return finish("Compatible copy ready in Versions. Original still active. Monitoring paused.")
+		return finish("imported", "Compatible copy ready in Versions. Original still active. Monitoring paused.")
 	}
 	// A restart may have interrupted the state commit after the no-replace link.
 	// Only recover the exact inode recorded before publication.
@@ -304,23 +326,23 @@ func (s *Service) stageVersion(ctx context.Context, r contract.Request, j fulfil
 		if pending.Health(s.roots.library) == "verified" {
 			return record(*pending)
 		}
-		return finish("Could not verify the interrupted copy. Check the library. Original retained.")
+		return finish("import_failed", "Could not verify the interrupted copy. Check the library. Original retained.")
 	}
 	if !j.canStage() || s.sharedOffline(j) || s.monitorAvailability(ctx, r.Media, j) != "no_match" {
-		return finish("Cannot verify control of this file. Original retained.")
+		return finish("import_failed", "Cannot verify control of this file. Original retained.")
 	}
 	p := j.Installed.File
 	local, err := p.InspectStreams(ctx, s.roots.library)
 	if err != nil || local.Quality != j.Installed.Quality || !local.RecognizedAudio() {
-		return finish("Could not verify resolution and audio. Original retained.")
+		return finish("import_failed", "Could not verify resolution and audio. Original retained.")
 	}
 	review := local.CodecReview()
 	if !review.EncodeVideo && review.EncodeAudio == 0 {
-		return finish("Already H.264 and AAC. No copy needed.")
+		return finish("imported", "Already H.264 and AAC. No copy needed.")
 	}
 	media := r.Media
 	var saved processing.Receipt
-	m := processing.Movie{StageID: stage, StageSource: &p, Path: p.Path, Size: p.Size, Receipt: &saved, Title: media.Title, Year: media.Year, TMDBID: media.TMDBID, Season: media.SeasonNumber, Episode: media.EpisodeNumber, EpisodeEnd: media.EpisodeEnd, Shared: s.roots.shared, ReserveBytes: reserve, Transcode: true, ReuseStreams: true, KeepSubtitles: true, Encoder: encoder}
+	m := processing.Movie{Report: s.reportConversion, StageID: stage, StageSource: &p, Path: p.Path, Size: p.Size, Receipt: &saved, Title: media.Title, Year: media.Year, TMDBID: media.TMDBID, Season: media.SeasonNumber, Episode: media.EpisodeNumber, EpisodeEnd: media.EpisodeEnd, Shared: s.roots.shared, ReserveBytes: reserve, Transcode: true, ReuseStreams: true, KeepSubtitles: true, Encoder: encoder}
 	m.BeforePublish = func() bool { return s.monitorAvailability(ctx, media, j) == "no_match" && ctx.Err() == nil }
 	m.StageReady = func(file processing.Receipt) error {
 		s.mu.Lock()
@@ -335,7 +357,7 @@ func (s *Service) stageVersion(ctx context.Context, r contract.Request, j fulfil
 		return s.commit(next)
 	}
 	if err := processing.Import(ctx, s.roots.library, s.roots.library, m); err != nil {
-		return finish("Could not stage a copy. Check storage, encoder and subtitle compatibility. Original retained.")
+		return finish("import_failed", "Could not stage a copy. Check storage, encoder and subtitle compatibility. Original retained.")
 	}
 	return record(saved)
 }

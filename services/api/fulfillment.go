@@ -64,6 +64,11 @@ type FulfillmentRouteInput struct {
 	IfMatch string `header:"If-Match" required:"false"`
 	Body    contract.FulfillmentRouteConfig
 }
+type LibraryStopInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	ID            string `path:"id" format:"uuid"`
+	IfMatch       string `header:"If-Match" required:"false"`
+}
 type FulfillmentRequestInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            string `path:"id" pattern:"^[a-f0-9]{32}$"`
@@ -110,6 +115,16 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 		}
 		return discoveryCall[contract.ConversionQueue](ctx, cfg, verifier, client, conversions.JoinPath(i.ID, "stop"), "PUT", i.Authorization, contract.FulfillmentAction{Revision: rev}, true)
 	})
+	huma.Register(hapi, op("stop-library-conversion", "PUT", "/api/v1/conversions/library/{id}/stop", "Stop a compatible copy before publication"), func(ctx context.Context, i *LibraryStopInput) (*connectionOutput[contract.ConversionQueue], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		rev, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.ConversionQueue](ctx, cfg, verifier, client, conversions.JoinPath("library", i.ID, "stop"), "PUT", i.Authorization, contract.FulfillmentAction{Revision: rev}, true)
+	})
 	huma.Register(hapi, op("set-conversion-encoder", "PUT", "/api/v1/conversions/encoder", "Test and select a video encoder for future conversion starts"), func(ctx context.Context, i *EncoderInput) (*connectionOutput[contract.ConversionQueue], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
 			return nil, err
@@ -120,10 +135,10 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 		}
 		return discoveryCall[contract.ConversionQueue](ctx, cfg, verifier, client, conversions.JoinPath("encoder"), "PUT", i.Authorization, contract.EncoderWrite{EncoderChoice: i.Body, Revision: rev}, true)
 	})
-	huma.Register(hapi, op("get-conversions", "GET", "/api/v1/conversions", "Review movie conversion jobs"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.ConversionQueue], error) {
+	huma.Register(hapi, op("get-conversions", "GET", "/api/v1/conversions", "Review request and library conversions"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.ConversionQueue], error) {
 		return discoveryCall[contract.ConversionQueue](ctx, cfg, verifier, client, conversions, "GET", i.Authorization, nil, true)
 	})
-	huma.Register(hapi, op("set-conversions", "PUT", "/api/v1/conversions", "Pause or resume queued movie conversions"), func(ctx context.Context, i *ConversionInput) (*connectionOutput[contract.ConversionQueue], error) {
+	huma.Register(hapi, op("set-conversions", "PUT", "/api/v1/conversions", "Pause or resume queued conversions"), func(ctx context.Context, i *ConversionInput) (*connectionOutput[contract.ConversionQueue], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
 			return nil, err
 		}
