@@ -34,6 +34,14 @@ type WatchProvidersInput struct {
 	Kind          string `query:"kind" enum:"movie,series" default:"movie"`
 	Region        string `query:"region" pattern:"^[A-Z]{2}$" default:"US"`
 }
+type WatchlistInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.WatchlistChange
+}
+type TrendingInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Window        string `query:"window" enum:"day,week" default:"day"`
+}
 type SavedSearchesInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.SavedSearches
@@ -141,6 +149,18 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 		target := base.JoinPath("v1", "watch-providers")
 		target.RawQuery = url.Values{"kind": {i.Kind}, "region": {i.Region}}.Encode()
 		return discoveryCall[contract.WatchProviders](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, false)
+	})
+	watchlist := base.JoinPath("v1", "watchlist")
+	huma.Register(hapi, op("get-watchlist", "GET", "/api/v1/discovery/watchlist", "Get your private watchlist", "Discovery"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.Watchlist], error) {
+		return discoveryCall[contract.Watchlist](ctx, cfg, verifier, client, watchlist, "GET", i.Authorization, nil, false)
+	})
+	huma.Register(hapi, op("update-watchlist", "PUT", "/api/v1/discovery/watchlist", "Save or remove one watchlist title", "Discovery"), func(ctx context.Context, i *WatchlistInput) (*connectionOutput[contract.Watchlist], error) {
+		return discoveryCall[contract.Watchlist](ctx, cfg, verifier, client, watchlist, "PUT", i.Authorization, i.Body, false)
+	})
+	huma.Register(hapi, op("trending", "GET", "/api/v1/discovery/trending", "Get movies and series trending today or this week", "Discovery"), func(ctx context.Context, i *TrendingInput) (*connectionOutput[contract.SearchResult], error) {
+		target := base.JoinPath("v1", "trending")
+		target.RawQuery = url.Values{"window": {i.Window}}.Encode()
+		return discoveryCall[contract.SearchResult](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, false)
 	})
 	saved := base.JoinPath("v1", "saved-searches")
 	huma.Register(hapi, op("get-saved-searches", "GET", "/api/v1/discovery/saved-searches", "List your personal searches and shelves", "Discovery"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.SavedSearches], error) {

@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SavedSearches, useSavedSearches, type Saved } from "./saved-searches";
 import { Streaming } from "./streaming";
+import { WatchlistError, type WatchlistState } from "./watchlist";
 import { Covers } from "./skeletons";
 
 import { useEffect, useState, useRef, type CSSProperties } from "react";
@@ -190,6 +191,8 @@ function Spotlight({
 export function Shelf({
   items,
   heading,
+  controls,
+  toolbar,
   expand,
   requested,
   policy,
@@ -198,6 +201,8 @@ export function Shelf({
 }: {
   items: Media[];
   heading: string;
+  controls?: React.ReactNode;
+  toolbar?: React.ReactNode;
   expand?: () => void;
   mixed?: boolean;
 } & Actions) {
@@ -216,6 +221,7 @@ export function Shelf({
     <section className="shelf" aria-label={heading}>
       <div className="shelf-head">
         <h2>{heading}</h2>
+        {controls}
         {expand && (
           <>
             <Button className="browse-all" onClick={expand}>
@@ -240,6 +246,7 @@ export function Shelf({
           </>
         )}
       </div>
+      {toolbar}
       <div ref={rail} className={expand ? "covers rail" : "covers"}>
         {items.map((m) => {
           const status = requested[mediaKey(m)] ?? m.requestStatus;
@@ -307,12 +314,13 @@ export function Shelf({
 import { HomeActivity, type ActivityProps } from "./home-activity";
 
 export function Explore({
+  watch,
   viewer,
   onLibrary,
   notice,
   onRequests,
   ...actions
-}: Actions & ActivityProps & { notice: string; onRequests: () => void }) {
+}: Actions & ActivityProps & { watch:WatchlistState; notice: string; onRequests: () => void }) {
   const saved = useSavedSearches();
   const [kind, setKind] = useState<Kind>("movie");
   const [scope, setScope] = useState<Kind | "all">("all");
@@ -794,7 +802,9 @@ export function Explore({
         <Covers home={home} />
       ) : (
         <>
+          {home && <PersonalTitles watch={watch} {...actions}/>}
           {home && <Spotlight items={items} onOpen={actions.onOpen} />}
+          {home && <Trending {...actions}/>}
           {home && saved.list?.items.filter(v => v.pinned).map(item =>
             <PersonalShelf key={item.id} item={item} {...actions} expand={() => restore(item)} />
           )}
@@ -914,4 +924,72 @@ function PersonalShelf({ item, expand, ...actions }: Actions & { item: Saved; ex
     <p className="muted">{failed ? "Could not refresh this shelf." : "No matches on the first page."}</p>
   </section>;
   return <Shelf heading={item.name} items={items} mixed={item.kind === "all"} {...actions} expand={expand} />;
+}
+
+function PersonalTitles({watch,...actions}:Actions & {watch:WatchlistState}) {
+  const [expanded,setExpanded]=useState(false);
+  const [filter,setFilter]=useState("all");
+  const all=watch.list?.items??[];
+  const today=new Date().toISOString().slice(0,10);
+  const items=all.filter(m=>filter==="all"||m.kind===filter||
+    (filter==="available"&&m.availability==="on_server")||
+    (filter==="upcoming"&&m.release_date&&m.release_date>today));
+  if (!all.length) return <WatchlistError watch={watch}/>;
+  return <>
+    <WatchlistError watch={watch}/>
+    <Shelf {...actions} heading="Your Watchlist" mixed items={items}
+      expand={expanded?undefined:()=>setExpanded(true)}
+      controls={expanded&&<Button className="browse-all" onClick={()=>{setExpanded(false);setFilter("all");}}>Collapse</Button>}
+      toolbar={expanded&&<div className="watch-tools">
+      <SelectField aria-label="Filter watchlist" value={filter} onValueChange={setFilter}>
+        <SelectItem value="all">All titles</SelectItem>
+        <SelectItem value="movie">Movies</SelectItem>
+        <SelectItem value="series">Series</SelectItem>
+        <SelectItem value="available">In library</SelectItem>
+        <SelectItem value="upcoming">Upcoming</SelectItem>
+      </SelectField>
+      <small>{items.length} of {all.length} saved</small>
+      <Button variant="secondary" disabled={watch.busy} onClick={watch.refresh}>Refresh</Button>
+    </div>}/>
+  </>;
+}
+
+function Trending(actions:Actions) {
+  const [period,setPeriod]=useState<"day"|"week">("day");
+  const [expanded,setExpanded]=useState(false);
+  const [items,setItems]=useState<Media[]>();
+  const [attempt,retry]=useState(0);
+  const [failed,setFailed]=useState(false);
+  useEffect(()=>{
+    const controller=new AbortController();
+    const signal=controller.signal;
+    setFailed(false);
+    void (async()=>{
+      try {
+        const api=await authenticatedApiClient();
+        const {data}=await api.GET("/api/v1/discovery/trending",{params:{query:{window:period}},signal});
+        if(signal.aborted)return;
+        if(!data)throw new Error();
+        setItems(data.items??[]);
+      }catch{
+        if(!signal.aborted)setFailed(true);
+      }
+    })();
+    return ()=>controller.abort();
+  },[period,attempt]);
+  const controls=<>
+    <div className="trend-switch" role="group" aria-label="Trending period">
+      {(["day","week"] as const).map(p=><Button key={p} aria-pressed={p===period} onClick={()=>{
+        if(p!==period){setItems(undefined);setPeriod(p);}
+      }}>{p==="day"?"Today":"Week"}</Button>)}
+    </div>
+    {expanded&&<Button className="browse-all" onClick={()=>setExpanded(false)}>Collapse</Button>}
+  </>;
+  if(!items?.length)return <section className="shelf" aria-label="Trending">
+    <div className="shelf-head"><h2>Trending</h2>{controls}</div>
+    {failed?<Button variant="secondary" onClick={()=>retry(n=>n+1)}>Retry trending titles</Button>:
+      <small className="muted">{items?"No trending titles found.":"Loading trending titles…"}</small>}
+  </section>;
+  return <Shelf key={period} {...actions} items={items} heading="Trending" mixed controls={controls}
+    expand={expanded?undefined:()=>setExpanded(true)}/>;
 }

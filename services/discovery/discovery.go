@@ -38,6 +38,7 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
+	Watchlists       map[string]contract.Watchlist         `json:"watchlists,omitempty"`
 	RequestHistory   map[string][]contract.RequestActivity `json:"request_history,omitempty"`
 	Conversations    map[string][]conversationRecord       `json:"conversations,omitempty"`
 	Saved            map[string]contract.SavedSearches     `json:"saved_searches,omitempty"`
@@ -98,7 +99,7 @@ func Open(path, providerURL string) (*Service, error) {
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
-	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validSavedState(s.state.Saved) || !validEncoder(s.state.Encoder) || s.state.Conversions.Revision < 0 || s.state.Reserve.Revision < 0 || s.state.Reserve.GiB < 0 || s.state.Reserve.GiB > 1048576 || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validSubtitleProfiles(s.state.SubtitleProfiles) || !validProfiles(s.state.Profiles) || !validFeedState(s.state.Feeds) || !validFulfillmentState(s.state) {
+	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validWatchlists(s.state.Watchlists) || !validSavedState(s.state.Saved) || !validEncoder(s.state.Encoder) || s.state.Conversions.Revision < 0 || s.state.Reserve.Revision < 0 || s.state.Reserve.GiB < 0 || s.state.Reserve.GiB > 1048576 || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validSubtitleProfiles(s.state.SubtitleProfiles) || !validProfiles(s.state.Profiles) || !validFeedState(s.state.Feeds) || !validFulfillmentState(s.state) {
 		return nil, errors.New("invalid discovery state")
 	}
 	return s, nil
@@ -522,6 +523,7 @@ func (s *Service) Handler(token string) http.Handler {
 			h(w, r.WithContext(context.WithValue(r.Context(), catalogScopeKey{}, r.Header.Get("X-Cask-Catalog-Access") == "true")), a)
 		})))
 	}
+	s.registerHome(register)
 	s.registerMonitors(token, register)
 	s.registerReserve(register)
 	register("PUT /v1/library/matches", true, func(w http.ResponseWriter, r *http.Request, a actor) {

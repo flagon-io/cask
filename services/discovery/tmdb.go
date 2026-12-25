@@ -235,6 +235,10 @@ func (t tmdb) browse(ctx context.Context, token, kind, query string, page int, r
 	today := time.Now().UTC()
 	f.apply(q, kind, path[0] == "discover", today)
 	target.RawQuery = q.Encode()
+	return t.titlePage(ctx, token, target, kind, query, page, f)
+}
+func (t tmdb) titlePage(ctx context.Context, token string, target *url.URL, kind, query string, page int, f filters) (contract.SearchResult, error) {
+	today := time.Now().UTC()
 	var raw struct {
 		Results    []tmdbMedia `json:"results"`
 		TotalPages int         `json:"total_pages"`

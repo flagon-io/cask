@@ -2,6 +2,7 @@
 import { pageLinks, type PageLinks } from "@/lib/api-client";
 import { Panel } from "@/components/ui/panel";
 import { HomeActivity, type ActivityProps } from "./home-activity";
+import { useWatchlist, SaveTitle, WatchlistError } from "./watchlist";
 import { RequestConversation } from "./request-conversation";
 import { RequestUsage } from "./request-limits";
 import { SelectField, SelectItem } from "@/components/ui/select";
@@ -75,6 +76,7 @@ function Availability({media}: {media:Media}) {
 const mediaKey=(media:Media)=>`${media.kind}:${media.tmdbId}`;
 export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSources }: ActivityProps & { onRequests: () => void;onWanted:()=>void;onSources:()=>void }) {
   const {admin}=viewer;
+  const watch=useWatchlist();
  const [monitor,setMonitor]=useState<Media>();
   const [configured, setConfigured] = useState<boolean>();
   const [settingsError, setSettingsError] = useState("");
@@ -172,7 +174,7 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
       </form> : <p className="muted">Ask your Cask administrator to configure TMDB.</p>}
     </section>}
 
-    {configured && <Explore viewer={viewer} onLibrary={onLibrary} policy={policy} requested={requested} onOpen={m=>{setTrail([]);setInitialPage(undefined);setDetail(m);setSelected(m);setNotice("")}} notice={notice} onRequests={onRequests}/>}
+    {configured && <Explore watch={watch} viewer={viewer} onLibrary={onLibrary} policy={policy} requested={requested} onOpen={m=>{setTrail([]);setInitialPage(undefined);setDetail(m);setSelected(m);setNotice("")}} notice={notice} onRequests={onRequests}/>}
     {monitor&&<MonitorDialog media={monitor} onSaved={onWanted} onSources={onSources} onClose={()=>setMonitor(undefined)}/>}
     {collection?.collection_id&&<CollectionPicker id={collection.collection_id} name={collection.collection_name||"Movie collection"} policy={policy}
       back={()=>{setSelected(collection);setCollection(undefined)}}
@@ -232,6 +234,8 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
               batch?"Each season uses one request slot. All selections must fit your quota.":season===undefined?"Choose the whole series or specific seasons.":"Each season counts as one series request. An admin sets up monitoring."}</small>
           </div>}
         {!activeRequest&&!movieAvailable&&<p className="muted">{policy==="auto_approve"?"Your requests are automatically approved.":policy==="approval_required"?"An administrator will review your request.":"Requests are not enabled for this account."}</p>}
+        <WatchlistError watch={watch}/>
+        <SaveTitle watch={watch} media={selected}/>
         <div className="title-actions">
           {!movieAvailable&&<Button disabled={detailLoading||pending!==undefined||!policy||policy==="disabled"||!!activeRequest||overlaps||batch?.length===0} onClick={()=>void request(detail??selected)}>
             {pending!==undefined?"Requesting…":activeRequest==="approved"?"Approved":activeRequest==="pending"?"Requested":selected.kind==="movie"?"Request movie":batch?"Request "+batch.length+(batch.length===1?" season":" seasons"):season===undefined?"Request series":"Request "+seasonName(season).toLowerCase()}

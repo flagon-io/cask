@@ -215,6 +215,9 @@ createServer(async (req,res) => {
     const path = url.pathname.slice(5);
     let body;
     if (path === "/configuration") body={images:{}};
+    else if (path==="/trending/all/day") body={results:[{...archive,media_type:"movie"}],total_pages:1};
+    else if (path==="/trending/all/week") body={results:[{id:9002,name:"Weekly Feature",media_type:"tv"}],total_pages:1};
+    else if (path==="/tv/9002") body={id:9002,name:"Weekly Feature"};
     else if (path.startsWith("/watch/providers/") && url.searchParams.get("watch_region")==="US") body={results:[{provider_id:8,provider_name:"Netflix"},{provider_id:350,provider_name:"Apple TV+"},...Array.from({length:22},(_,i)=>({provider_id:400+i,provider_name:"Studio "+(i+1)}))]};
     else if (path.startsWith("/discover/") && url.searchParams.get("watch_region")==="US" && url.searchParams.get("with_watch_providers")==="8" && url.searchParams.get("with_watch_monetization_types")==="flatrate") body={results:[items[url.searchParams.get("page")==="2"?1:0]],total_pages:2};
     else if(path==="/movie/1001/videos") body={id:1001,results:[{name:"Fixture trailer",site:"YouTube",type:"Trailer",key:"fixture_123",official:true}]};
