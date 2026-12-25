@@ -33,6 +33,7 @@ import type { components } from "@/lib/generated/api";
 import Connections from "./connections";
 import Members from "./members";
 import Permissions from "./permissions";
+import { Blocklist } from "./blocklist";
 import Notifications from "./notifications";
 import Automation from "./automation";
 import Acquisition from "./acquisition";
@@ -67,6 +68,7 @@ const views: View[] = [
   "discover",
   "library",
   "requests",
+  "blocklist",
   "wanted",
   "activity",
   "settings",
@@ -85,7 +87,7 @@ function currentView(admin: boolean) {
   return admin ||
     (!isSettings(candidate) &&
       candidate !== "activity" &&
-      candidate !== "wanted")
+      candidate !== "blocklist" && candidate !== "wanted")
     ? candidate
     : "discover";
 }
@@ -354,6 +356,8 @@ function Library({
         />
         {view === "settings" && admin ? (
           <SettingsHome onNavigate={navigate} />
+        ) : view === "blocklist" && admin ? (
+          <Blocklist />
         ) : view === "wanted" && admin ? (
           <Wanted
             onSources={() => navigate("acquisition")}

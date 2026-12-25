@@ -54,6 +54,7 @@ type state struct {
 	Automation       contract.MovieAutomation              `json:"movie_automation"`
 	Token            string                                `json:"token"`
 	Requests         []contract.Request                    `json:"requests"`
+	Blocklist        contract.RequestBlocklist             `json:"blocklist"`
 	Policy           contract.RequestPolicy                `json:"policy"`
 	Outbox           []notifications.Event                 `json:"outbox,omitempty"`
 	Routes           map[string]contract.FulfillmentRoute  `json:"fulfillment_routes,omitempty"`
@@ -99,7 +100,7 @@ func Open(path, providerURL string) (*Service, error) {
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
-	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validWatchlists(s.state.Watchlists) || !validSavedState(s.state.Saved) || !validEncoder(s.state.Encoder) || s.state.Conversions.Revision < 0 || s.state.Reserve.Revision < 0 || s.state.Reserve.GiB < 0 || s.state.Reserve.GiB > 1048576 || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validSubtitleProfiles(s.state.SubtitleProfiles) || !validProfiles(s.state.Profiles) || !validFeedState(s.state.Feeds) || !validFulfillmentState(s.state) {
+	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validBlocks(s.state.Blocklist) || !validWatchlists(s.state.Watchlists) || !validSavedState(s.state.Saved) || !validEncoder(s.state.Encoder) || s.state.Conversions.Revision < 0 || s.state.Reserve.Revision < 0 || s.state.Reserve.GiB < 0 || s.state.Reserve.GiB > 1048576 || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validSubtitleProfiles(s.state.SubtitleProfiles) || !validProfiles(s.state.Profiles) || !validFeedState(s.state.Feeds) || !validFulfillmentState(s.state) {
 		return nil, errors.New("invalid discovery state")
 	}
 	return s, nil
@@ -302,6 +303,9 @@ func (s *Service) createTitle(ctx context.Context, a actor, kind string, id int,
 }
 
 func stageRequest(next *state, a actor, media contract.Media, policy string, season *int) (contract.Request, error) {
+	if next.blocks(media) {
+		return contract.Request{}, failure(409, "This title is blocked for requests")
+	}
 	media.SeasonNumbers = nil
 	media.Players = nil
 	media.Availability = ""
@@ -427,6 +431,9 @@ func (s *Service) decide(a actor, id, decision string) (contract.Request, error)
 		}
 		if r.Status != "pending" && !(a.admin && r.Status == "approved" && decision == "cancelled") {
 			return contract.Request{}, failure(409, "This request cannot be changed")
+		}
+		if decision == "approved" && next.blocks(r.Media) {
+			return contract.Request{}, failure(409, "Unblock this title before approval")
 		}
 		if j, ok := next.Jobs[r.ID]; ok && decision == "cancelled" {
 			if j.Display.Status == "dispatching" || j.Display.Status == "importing" {
@@ -695,6 +702,7 @@ func (s *Service) Handler(token string) http.Handler {
 			return
 		}
 		s.mu.Lock()
+		media.RequestBlocked = s.state.blocks(media)
 		for _, item := range s.state.Requests {
 			if item.Media.Kind == media.Kind && item.Media.TMDBID == media.TMDBID && (item.Status == "pending" || item.Status == "approved") {
 				if item.Season != nil {
@@ -802,6 +810,16 @@ func (s *Service) Handler(token string) http.Handler {
 		}
 		data, err := s.setMemberGrant(in)
 		response(w, data, err)
+	})
+	register("GET /v1/request-blocklist", true, func(w http.ResponseWriter, r *http.Request, a actor) { response(w, s.blocksSnapshot(), nil) })
+	register("PUT /v1/request-blocklist", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.BlockChange
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.changeBlock(r.Context(), in)
+		response(w, v, err)
 	})
 	register("GET /v1/request-policy", true, func(w http.ResponseWriter, r *http.Request, a actor) { response(w, s.requestPolicy(), nil) })
 	register("PUT /v1/request-policy", true, func(w http.ResponseWriter, r *http.Request, a actor) {

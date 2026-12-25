@@ -16,6 +16,7 @@ type Result = components["schemas"]["CollectionResult"];
 
 function status({ media, monitored }: Collection["items"][number]) {
   if (media.availability === "on_server") return "In library";
+  if (media.request_blocked) return "Blocked";
   if (media.requestStatus)
     return media.requestStatus === "approved" ? "Approved" : "Requested";
   if (monitored) return "Monitored";

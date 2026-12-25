@@ -21,6 +21,7 @@ import { useLayoutEffect, useState } from "react";
 import { SignInMethods } from "./sign-in-methods";
 
 import {
+  Ban,
   Search,
   CalendarDays,
   Activity,
@@ -46,6 +47,7 @@ import {
 export type View =
   | "discover"
   | "library"
+  | "blocklist"
   | "wanted"
   | "requests"
   | "activity"
@@ -61,6 +63,7 @@ const primary: { id: View; label: string; icon: LucideIcon }[] = [
   { id: "discover", label: "Discover", icon: Compass },
   { id: "library", label: "Library", icon: LibraryBig },
   { id: "requests", label: "Requests", icon: ListVideo },
+  { id: "blocklist", label: "Blocklist", icon: Ban },
   { id: "wanted", label: "Wanted", icon: CalendarDays },
   { id: "activity", label: "Activity", icon: Activity },
 ];

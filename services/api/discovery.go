@@ -121,6 +121,10 @@ type MediaDetailInput struct {
 	Kind          string `path:"kind" enum:"movie,series"`
 	ID            int    `path:"id" minimum:"1" maximum:"2147483647"`
 }
+type BlockChangeInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.BlockChange
+}
 type RequestPolicyInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.RequestPolicy
@@ -136,6 +140,12 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 	matches.Errors = append(matches.Errors, 412, 422)
 	huma.Register(hapi, matches, func(ctx context.Context, i *LocalMatchInput) (*connectionOutput[catalog.MatchResult], error) {
 		return discoveryCall[catalog.MatchResult](ctx, cfg, verifier, client, base.JoinPath("v1", "library", "matches"), "PUT", i.Authorization, i.Body, true)
+	})
+	huma.Register(hapi, op("get-request-blocklist", "GET", "/api/v1/requests/blocklist", "List titles blocked for household requests", "Requests"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.RequestBlocklist], error) {
+		return discoveryCall[contract.RequestBlocklist](ctx, cfg, verifier, client, base.JoinPath("v1", "request-blocklist"), "GET", i.Authorization, nil, true)
+	})
+	huma.Register(hapi, op("update-request-blocklist", "PUT", "/api/v1/requests/blocklist", "Block or unblock a title for requests", "Requests"), func(ctx context.Context, i *BlockChangeInput) (*connectionOutput[contract.RequestBlocklist], error) {
+		return discoveryCall[contract.RequestBlocklist](ctx, cfg, verifier, client, base.JoinPath("v1", "request-blocklist"), "PUT", i.Authorization, i.Body, true)
 	})
 	huma.Register(hapi, op("get-request-policy", "GET", "/api/v1/requests/policy", "Read administrator request permissions", "Requests"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.RequestPolicy], error) {
 		return discoveryCall[contract.RequestPolicy](ctx, cfg, verifier, client, base.JoinPath("v1", "request-policy"), "GET", i.Authorization, nil, true)
