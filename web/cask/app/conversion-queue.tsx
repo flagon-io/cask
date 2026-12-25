@@ -196,6 +196,7 @@ function QueueDialog({ close, refresh }: { close: () => void; refresh: () => voi
             <li key={job.request_id}>
               <strong>{job.title} ({job.year})</strong>
               <div>{labels[job.status]} · {job.mode === "selective" ? "Reuse H.264 and AAC" : "Full conversion"}</div>
+              {job.keep_subtitles && <div>Keep embedded subtitles</div>}
               {!!job.max_output_gib && <small>Output limit · {job.max_output_gib} GiB</small>}
               <EncodingProgress job={job} />
               <div className="muted">{job.message}</div>

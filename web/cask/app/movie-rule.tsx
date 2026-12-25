@@ -99,16 +99,17 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [mode, setMode] = useState<"copy" | "selective" | "transcode">(settings.processing?.mode ?? "copy");
+  const [keep, setKeep] = useState(!!settings.processing?.keep_subtitles);
   const [cap, setCap] = useState(settings.processing?.max_output_gib?.toString() ?? "");
   const converting = rule.copy_to_library && mode !== "copy";
   const invalidCap = converting && cap !== "" && (!/^\d+$/.test(cap) || Number(cap) < 1 || Number(cap) > 1048576);
-  const processing = converting ? { mode, max_output_gib: cap ? Number(cap) : undefined } : undefined;
+  const processing = converting ? { mode, keep_subtitles: keep, max_output_gib: cap ? Number(cap) : undefined } : undefined;
   const [confirm, setConfirm] = useState<"enable" | "disable">();
   const source = sources.find(s => s.binding === rule.source_binding);
   const client = clients.find(c => c.binding === rule.client_binding);
   const missing = !sources.length || !clients.length;
   const valid = !invalidCap && source && client && source.protocol===client.protocol && validLimits(rule) && (!rule.copy_to_library || settings.can_import);
-  const dirty = processing?.mode !== settings.processing?.mode ||
+  const dirty = !!processing?.keep_subtitles !== !!settings.processing?.keep_subtitles || processing?.mode !== settings.processing?.mode ||
     processing?.max_output_gib !== settings.processing?.max_output_gib || !settings.rule || (Object.keys(rule) as (keyof Rule)[]).some(k => settings.rule?.[k] !== rule[k]);
   function change(update: Partial<Rule>) {
     setConfirm(undefined); setNotice(""); setError(""); setRule(old => ({ ...old, ...update }));
@@ -160,12 +161,13 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
               </SelectField>
             </Label>
             {converting && <>
+              <Label className="automation-check"><input type="checkbox" checked={keep} onChange={e => { setKeep(e.target.checked); change({}); }} />Keep embedded subtitles</Label>
               <Label>Maximum output size (GiB)
                 <Input value={cap} inputMode="numeric" placeholder="No limit" aria-invalid={invalidCap}
                   onChange={e => { setCap(e.target.value); change({}); }} />
               </Label>
               {invalidCap && <p role="alert">Enter a whole number from 1 to 1,048,576 or leave blank.</p>}
-              <p className="rule-note">Creates a separate MKV with one video and all audio tracks. Subtitles and extra video are dropped. HDR can change. The original stays in the download folder.</p>
+              <p className="rule-note">Creates a separate MKV with one video and all audio tracks. Extra video is dropped. {keep ? "Incompatible subtitles stop conversion. Attached fonts are excluded." : "Embedded subtitles will be dropped."} HDR can change. The original stays in the download folder.</p>
             </>}
           </>}
           <p className="rule-note">Cask keeps looking until a release matches or you stop the search. Older searches run less often. {source?.protocol!=="usenet"&&"Enable DHT in your client for trackerless torrents."}</p>
@@ -176,7 +178,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
     {notice && <div role="status" className="notice">{notice}</div>}
     {!delegated && (settings.rule || !missing) && <footer>
       {confirm ? <>
-        <p>{confirm === "enable" ? `Send future approved ${order(rule)} movies to ${client?.name}, including automatic approvals?` : "Disable automatic downloads?"} {confirm === "enable" && converting && `Queue ${mode === "selective" ? "selective" : "full"} conversion to MKV${cap ? " up to " + cap + " GiB" : " without a size limit"} for each movie. `}{settings.rule && "Pending searches and waiting automatic imports will stop. Active transfers and conversions continue."}</p>
+        <p>{confirm === "enable" ? `Send future approved ${order(rule)} movies to ${client?.name}, including automatic approvals?` : "Disable automatic downloads?"} {confirm === "enable" && converting && `Queue ${mode === "selective" ? "selective" : "full"} conversion to MKV${cap ? " up to " + cap + " GiB" : " without a size limit"} for each movie. ${keep ? "Keep embedded subtitles." : "Drop embedded subtitles."} `}{settings.rule && "Pending searches and waiting automatic imports will stop. Active transfers and conversions continue."}</p>
         <div className="actions"><Button variant="secondary" disabled={busy} onClick={()=>setConfirm(undefined)}>Cancel</Button>
           <Button disabled={busy} onClick={()=>void save(confirm==="enable")}>{busy ? "Saving…" : "Confirm"}</Button></div>
       </> : <>

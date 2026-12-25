@@ -110,7 +110,7 @@ func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomation
 				continue
 			}
 			j.AutoCopy = false
-			j.ImportMode, j.MaxOutputGiB = "", 0
+			j.ImportMode, j.MaxOutputGiB, j.KeepSubtitles = "", 0, false
 			updateJob(&j, "submitted", "Automatic import stopped after a rule change. The download is still in the client.")
 			next.Jobs[id] = j
 		}

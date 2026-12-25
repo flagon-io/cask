@@ -17,6 +17,7 @@ export function MovieImport({ item, onQueued }: { item: Request; onQueued: () =>
   const dialog = useRef<HTMLDialogElement>(null);
   const shared = item.fulfillment?.hardlink_imports;
   const [mode, setMode] = useState<Mode>("copy");
+  const [keep, setKeep] = useState(false);
   const limitId = useId();
   const [limit, setLimit] = useState("");
   const invalidLimit = mode !== "copy" && limit !== "" &&
@@ -33,7 +34,7 @@ export function MovieImport({ item, onQueued }: { item: Request; onQueued: () =>
       const api = await authenticatedApiClient();
       const {data, error} = await api.PUT("/api/v1/requests/{id}/import", {
         params: {path: {id: item.id}, header: {"If-Match": `"rev-${item.fulfillment.revision}"`}},
-        body: {mode, max_output_gib: mode === "copy" || !limit ? undefined : Number(limit)},
+        body: {mode, keep_subtitles: mode !== "copy" && keep, max_output_gib: mode === "copy" || !limit ? undefined : Number(limit)},
       });
       if (data) {
         dialog.current?.close();
@@ -64,9 +65,11 @@ export function MovieImport({ item, onQueued }: { item: Request; onQueued: () =>
           <SelectItem value="transcode">Convert to H.264 and AAC (MKV)</SelectItem>
         </SelectField>
       </Label>
-      {mode === "selective" && <p className="notice">Copies H.264 video and each AAC track without re-encoding. Other codecs are converted. Keeps one video and all audio tracks. Subtitles and extra video are dropped. HDR fidelity can change during encoding.</p>}
-      {mode === "transcode" && <p className="notice">Conversion can take hours. Configure the video encoder in Requests → Conversions. It keeps one video and audio tracks. Subtitles, extra video and HDR fidelity are not preserved.</p>}
+      {mode === "selective" && <p className="notice">Copies H.264 video and each AAC track without re-encoding. Other codecs are converted. Keeps one video and all audio tracks. Extra video is dropped. HDR fidelity can change during encoding.</p>}
+      {mode === "transcode" && <p className="notice">Conversion can take hours. Configure the video encoder in Requests → Conversions. It keeps one video and audio tracks. Extra video is dropped and HDR fidelity can change.</p>}
       {mode !== "copy" && <>
+        <Label className="automation-check"><input type="checkbox" checked={keep} disabled={busy} onChange={e => setKeep(e.target.checked)} />Keep embedded subtitles</Label>
+        <p className="muted">{keep ? "Incompatible subtitle tracks stop conversion. Attached fonts are excluded." : "Embedded subtitles will be dropped."}</p>
         <Label htmlFor={limitId}>Maximum output size (GiB)</Label>
         <Input id={limitId} value={limit} inputMode="numeric" disabled={busy}
           placeholder="No limit" aria-invalid={invalidLimit}

@@ -89,7 +89,7 @@ export function StreamSummary({ report }: { report: Schema["FileReport"] }) {
       {!!report.streams_deferred && ` · ${report.streams_deferred} deferred`}
       {!!(report.video_conversions || report.audio_conversions || report.subtitle_loss) && <>
         <br />
-        Selective MKV review · {report.video_conversions ?? 0} files need video encoding · {report.audio_conversions ?? 0} need audio encoding · {report.subtitle_loss ?? 0} would lose subtitles
+        Selective MKV review · {report.video_conversions ?? 0} files need video encoding · {report.audio_conversions ?? 0} need audio encoding · {report.subtitle_loss ?? 0} would lose subtitles by default
       </>}
     </span>
   );

@@ -29,6 +29,7 @@ const maxDispatchAttempts = 5
 const maxReconcileAttempts = 3
 
 type fulfillmentJob struct {
+	KeepSubtitles     bool                        `json:"keep_subtitles,omitempty"`
 	MaxOutputGiB      int                         `json:"max_output_gib,omitempty"`
 	Encoder           string                      `json:"encoder,omitempty"`
 	ExpectedBytes     int64                       `json:"expected_bytes,omitempty"`
@@ -381,7 +382,7 @@ func (s *Service) claimFulfillment(now time.Time) (contract.Request, fulfillment
 			default:
 				// Pin the reviewed processing settings before checking disk space.
 				if p := s.state.Automation.Processing; p != nil && j.Rule != nil && !j.Independent {
-					j.ImportMode, j.MaxOutputGiB = p.Mode, p.MaxOutputGiB
+					j.ImportMode, j.MaxOutputGiB, j.KeepSubtitles = p.Mode, p.MaxOutputGiB, p.KeepSubtitles
 				}
 				j.Display.Attempts++
 				updateJob(&j, "dispatching", "Checking libraries and the selected release")

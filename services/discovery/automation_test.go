@@ -25,7 +25,9 @@ func movieApproval(id string) contract.Request {
 func TestMovieRuleScheduleAndRestart(t *testing.T) {
 	t.Run("download only", func(t *testing.T) { exerciseMovieRule(t, nil) })
 	for _, mode := range []string{"selective", "transcode"} {
-		t.Run(mode, func(t *testing.T) { exerciseMovieRule(t, &contract.ImportConfig{Mode: mode, MaxOutputGiB: 6}) })
+		t.Run(mode, func(t *testing.T) {
+			exerciseMovieRule(t, &contract.ImportConfig{Mode: mode, MaxOutputGiB: 6, KeepSubtitles: true})
+		})
 	}
 }
 func exerciseMovieRule(t *testing.T, processing *contract.ImportConfig) {
@@ -130,7 +132,7 @@ func exerciseMovieRule(t *testing.T, processing *contract.ImportConfig) {
 	s = open()
 	if processing != nil {
 		got := s.state.Jobs[id]
-		if got.Display.Status != "waiting" || !got.AutoCopy || got.ImportMode != processing.Mode || got.MaxOutputGiB != 6 || s.conversions().Waiting != 1 || submits.Load() != 1 {
+		if got.Display.Status != "waiting" || !got.AutoCopy || got.ImportMode != processing.Mode || !got.KeepSubtitles || got.MaxOutputGiB != 6 || s.conversions().Waiting != 1 || submits.Load() != 1 {
 			t.Fatal("lost automatic conversion", got)
 		}
 		config.Revision = 1

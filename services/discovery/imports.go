@@ -55,6 +55,9 @@ func (s *Service) queueImport(id string, in contract.ImportAction) (contract.Req
 	if s.roots.remote == "" {
 		return contract.Request{}, failure(409, "Configure the client download root and library mounts before importing")
 	}
+	if in.KeepSubtitles && in.Mode == "copy" {
+		return contract.Request{}, failure(400, "Original quality already retains embedded subtitles.")
+	}
 	if in.MaxOutputGiB < 0 || in.MaxOutputGiB > 1048576 || in.Mode == "copy" && in.MaxOutputGiB != 0 {
 		return contract.Request{}, failure(400, "Set a size limit only for a conversion, up to 1048576 GiB.")
 	}
@@ -70,7 +73,7 @@ func (s *Service) queueImport(id string, in contract.ImportAction) (contract.Req
 			return contract.Request{}, failure(409, "A confirmed native movie download is required")
 		}
 		if j.Display.Revision != in.Revision {
-			if in.Revision > 0 && in.Revision < j.Display.Revision && j.ImportMode == in.Mode && j.MaxOutputGiB == in.MaxOutputGiB {
+			if in.Revision > 0 && in.Revision < j.Display.Revision && j.ImportMode == in.Mode && j.MaxOutputGiB == in.MaxOutputGiB && j.KeepSubtitles == in.KeepSubtitles {
 				return s.withFulfillmentLocked(r), nil
 			}
 			return contract.Request{}, failure(412, "Refresh this request before importing")
@@ -80,6 +83,7 @@ func (s *Service) queueImport(id string, in contract.ImportAction) (contract.Req
 		}
 		j.ImportMode = in.Mode
 		j.MaxOutputGiB = in.MaxOutputGiB
+		j.KeepSubtitles = in.KeepSubtitles
 		j.AutoCopy = false
 		j.PollErrors = 0
 		j.NextAttempt = time.Time{}
@@ -291,6 +295,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		s.mu.Unlock()
 		m.BeforePublish = func() bool { return s.claimPublication(r.ID, j.Display.Revision) }
 		m.Encoder = j.Encoder
+		m.KeepSubtitles = j.KeepSubtitles
 		m.MaxOutputBytes = uint64(j.MaxOutputGiB) << 30
 		// Progress is ephemeral. Do not rewrite state or advance the job revision
 		// on each FFmpeg report. The worker waits for stderr to drain before return.
@@ -348,9 +353,14 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		return fail("Source missing or changed. Check the downloads mount and file size.")
 	case processing.ErrOutputLimit:
 		return fail("Conversion exceeded the selected size limit. The download is intact. Retry with a larger limit or keep the original.")
+	case processing.ErrSubtitleCopy:
+		return fail("Could not retain the embedded subtitle tracks in MKV. Keep original quality to preserve every stream.")
 	case processing.ErrConversionCheck:
 		return fail("Could not verify the converted video and audio tracks. Nothing was published. Try copying the original.")
 	case processing.ErrEncode:
+		if m.KeepSubtitles {
+			return fail("Conversion failed with subtitle copying enabled. Check the encoder and MKV compatibility or keep original quality.")
+		}
 		if m.Encoder != "" && m.Encoder != "cpu" {
 			return fail("Hardware conversion failed. Check device access or select CPU under Conversions before retrying. Original preserved.")
 		}

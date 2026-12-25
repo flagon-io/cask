@@ -232,7 +232,7 @@ export function CodecReview({ review }: { review: Schema["CodecReview"] }) {
     <div>
       <small>Selective MKV would {video}{audio && `, ${audio}`}.</small>
       {review.drop_subtitles > 0 && (
-        <p>Conversion would drop {review.drop_subtitles} embedded subtitle {review.drop_subtitles === 1 ? "track" : "tracks"}.</p>
+        <p>{review.drop_subtitles} embedded subtitle {review.drop_subtitles === 1 ? "track" : "tracks"} · dropped by default. Choose Keep embedded subtitles when converting.</p>
       )}
     </div>
   );

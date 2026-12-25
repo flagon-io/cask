@@ -48,7 +48,7 @@ func (s *Service) conversionsLocked() contract.ConversionQueue {
 		if r.ID == s.conversionID && j.Display.Status == "importing" {
 			progress = s.conversionProgress
 		}
-		out.Items = append(out.Items, contract.ConversionItem{RequestID: r.ID, Revision: j.Display.Revision, CanStop: j.Display.Status == "waiting" || j.Display.Status == "importing" && s.conversionID == r.ID && s.stopEncoder != nil, MaxOutputGiB: j.MaxOutputGiB, Progress: progress, Title: r.Media.Title, Year: r.Media.Year, Mode: j.ImportMode, Status: j.Display.Status, Message: j.Display.Message, UpdatedAt: j.Display.UpdatedAt})
+		out.Items = append(out.Items, contract.ConversionItem{RequestID: r.ID, Revision: j.Display.Revision, CanStop: j.Display.Status == "waiting" || j.Display.Status == "importing" && s.conversionID == r.ID && s.stopEncoder != nil, KeepSubtitles: j.KeepSubtitles, MaxOutputGiB: j.MaxOutputGiB, Progress: progress, Title: r.Media.Title, Year: r.Media.Year, Mode: j.ImportMode, Status: j.Display.Status, Message: j.Display.Message, UpdatedAt: j.Display.UpdatedAt})
 	}
 	slices.SortStableFunc(out.Items, func(a, b contract.ConversionItem) int {
 		if x := cmp.Compare(rank[a.Status], rank[b.Status]); x != 0 {
@@ -147,6 +147,7 @@ func (s *Service) stopConversion(id string, revision int) (contract.ConversionQu
 		return empty, failure(409, "This conversion can no longer be stopped. Check the current job.")
 	}
 	j.ImportMode, j.Encoder, j.MaxOutputGiB = "", "", 0
+	j.KeepSubtitles = false
 	j.AutoCopy = false
 	j.Watch, j.PollErrors, j.NextAttempt = nil, 0, time.Time{}
 	updateJob(&j, "submitted", "Conversion stopped. The original transfer is still available for import.")
