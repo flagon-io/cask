@@ -33,6 +33,7 @@ type MoviePreviewInput struct {
 	Rule   acquisition.MovieRule `json:"rule"`
 }
 type MoviePreview struct {
+	RetryAt      string                         `json:"retry_at,omitempty" format:"date-time" doc:"Earliest time a delayed release can qualify."`
 	Alternatives []acquisition.MovieCandidate   `json:"alternatives,omitempty" doc:"Next three eligible candidates in preference order"`
 	Skipped      []acquisition.ReleaseRejection `json:"skipped,omitempty" doc:"First failed check for each rejected result in the source page"`
 	Count        int                            `json:"count"`

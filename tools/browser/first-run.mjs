@@ -286,9 +286,15 @@ try{
     await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-desktop.png",fullPage:true});
     await page.setViewportSize({width:390,height:844});
   }
+  await page.locator("summary").filter({hasText:"Runtime and delays"}).click();
+  await page.getByLabel("Max MiB/min",{exact:true}).fill("1");
+  await page.getByText("Outside size per minute limits",{exact:true}).waitFor();
+  await page.getByLabel("Usenet delay (min)",{exact:true}).fill("20");
   await page.getByLabel("Also require any of",{exact:true}).fill("HDR, HDR10");
   await page.getByRole("button",{name:"Update",exact:true}).click();
   const diff = page.locator(".profile-diff");
+  await diff.getByText("Max MiB/min",{exact:true}).waitFor();
+  await diff.getByText("Usenet delay (min)",{exact:true}).waitFor();
   await diff.getByText(/And any of WEB, BluRay/).waitFor();
   await diff.getByText(/And any of HDR, HDR10/).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"profile changes fit mobile");

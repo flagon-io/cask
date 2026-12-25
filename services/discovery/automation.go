@@ -122,6 +122,7 @@ func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acqui
 	q := movieSearch(r, rule.Quality)
 	q.Rule = rule
 	q.SeasonPack = pack
+	s.attachRuntime(ctx, &q, r.Media)
 	var opts acquisition.MovieOptions
 	if s.catalog == nil || s.acquisition == nil || s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("preview"), "POST", acquisition.MovieDispatch{Search: q}, &opts) != nil || opts.Unavailable != 0 {
 		return preview, selection, failure(503, "Could not reach the selected source")
@@ -141,6 +142,7 @@ func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acqui
 	}
 	preview.Count = len(opts.Items)
 	preview.Skipped = opts.Skipped
+	preview.RetryAt = opts.RetryAt
 	if preview.Count > 0 {
 		preview.Best = &opts.Items[0]
 		preview.Alternatives = opts.Items[1:min(len(opts.Items), 4)]
@@ -216,7 +218,7 @@ func searchSummary(p contract.MoviePreview) string {
 		total += v.Count
 	}
 	top := p.Skipped[0]
-	label := map[string]string{"format_required": "custom format missing", "format_blocked": "blocked custom format", "language": "language label", "audio": "audio label", "edition": "edition label", "excluded": "excluded label", "protocol": "unsupported download", "identity": "different TMDB ID", "missing_id": "missing TMDB ID", "size": "file size", "seeders": "seeder count", "title": "title or episode mismatch", "format": "unsupported release type", "resolution": "resolution", "score": "below minimum score", "codec": "video codec", "settings": "source settings"}[top.Reason]
+	label := map[string]string{"runtime": "runtime unavailable", "runtime_size": "size per minute", "delayed": "release delay", "unknown_age": "unknown publication date", "format_required": "custom format missing", "format_blocked": "blocked custom format", "language": "language label", "audio": "audio label", "edition": "edition label", "excluded": "excluded label", "protocol": "unsupported download", "identity": "different TMDB ID", "missing_id": "missing TMDB ID", "size": "file size", "seeders": "seeder count", "title": "title or episode mismatch", "format": "unsupported release type", "resolution": "resolution", "score": "below minimum score", "codec": "video codec", "settings": "source settings"}[top.Reason]
 	if label == "" {
 		return "No matching release"
 	}
@@ -287,11 +289,11 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 	case preview.Best == nil:
 		j.SearchFailures = 0
 		updateJob(&j, "monitoring", searchSummary(preview))
-		j.NextAttempt = now.Add(searchInterval(j))
+		j.NextAttempt = nextReleaseSearch(now, j, preview.RetryAt)
 	case !j.improves(selection.Quality, preview.Best.Score):
 		j.SearchFailures = 0
 		updateJob(&j, "monitoring", "No better release yet")
-		j.NextAttempt = now.Add(searchInterval(j))
+		j.NextAttempt = nextReleaseSearch(now, j, preview.RetryAt)
 	default:
 		j.SearchFailures = 0
 		if j.Upgrade {

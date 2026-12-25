@@ -127,6 +127,7 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 				in := acquisition.MovieDispatch{Search: movieSearch(r, j.Selection.Quality), Selection: *j.Selection}
 				in.Search.Rule = j.Rule
 				in.Search.SeasonPack = j.PackGroup != ""
+				s.attachRuntime(ctx, &in.Search, r.Media)
 				var result acquisition.MovieResult
 				if call(ctx, client, s.acquisition.JoinPath("submit"), "POST", in, &result) != nil || (result.Status != "blocked" && result.Status != "submitted" && result.Status != "needs_review") {
 					result = acquisition.MovieResult{Status: "needs_review", Message: "Submission could not be confirmed. Check the download client."}

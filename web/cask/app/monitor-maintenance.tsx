@@ -415,6 +415,12 @@ function ProfileReview({
             {current.formats?.length ?? 0} custom formats · Minimum score{" "}
             {current.score_minimum ?? 0}
           </span>
+          {!!(current.min_mib_per_minute || current.max_mib_per_minute) && (
+            <span>Runtime required · {current.min_mib_per_minute || 0}–{current.max_mib_per_minute || "∞"} MiB/min</span>
+          )}
+          {!!(current.torrent_delay_minutes || current.usenet_delay_minutes) && (
+            <span>Minimum age · Torrent {current.torrent_delay_minutes || 0} min · Usenet {current.usenet_delay_minutes || 0} min</span>
+          )}
           {current.require_tmdb && <span>Exact TMDB ID required</span>}
         </div>
       )}

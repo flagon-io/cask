@@ -3,9 +3,10 @@ package contract
 import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 
 type Episode struct {
-	Number  int    `json:"number"`
-	Name    string `json:"name"`
-	AirDate string `json:"air_date,omitempty"`
+	RuntimeMinutes int    `json:"runtime_minutes,omitempty"`
+	Number         int    `json:"number"`
+	Name           string `json:"name"`
+	AirDate        string `json:"air_date,omitempty"`
 }
 type Season struct {
 	Number   int       `json:"number"`

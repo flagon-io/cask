@@ -3,6 +3,7 @@ package acquisition
 import (
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/flagon-io/cask/services/acquisition/adapter"
 	"github.com/flagon-io/cask/services/acquisition/contract"
@@ -43,8 +44,35 @@ func rejectMetadata(q contract.MovieSearch, r adapter.Release) string {
 		return "missing_id"
 	case r.SizeBytes == nil || *r.SizeBytes <= 0 || rule != nil && (*r.SizeBytes < int64(rule.MinMiB)<<20 || *r.SizeBytes > int64(rule.MaxGiB)<<30):
 		return "size"
+	case rule != nil && rule.UsesRuntime() && (q.RuntimeMinutes < 1 || q.RuntimeMinutes > 20000000):
+		return "runtime"
+	case rule != nil && rule.UsesRuntime() && (*r.SizeBytes < int64(rule.MinPerMinute)*int64(q.RuntimeMinutes)<<20 || rule.MaxPerMinute > 0 && *r.SizeBytes > int64(rule.MaxPerMinute)*int64(q.RuntimeMinutes)<<20):
+		return "runtime_size"
 	case r.Protocol == "torrent" && (r.Seeders == nil || *r.Seeders < 1 || rule != nil && *r.Seeders < rule.MinSeeders):
 		return "seeders"
 	}
 	return ""
+}
+
+// Apply delays only after other filters, so ineligible results never schedule a retry.
+func releaseAge(rule *contract.MovieRule, item adapter.Release, now time.Time) (string, time.Time) {
+	if rule == nil {
+		return "", time.Time{}
+	}
+	delay := rule.TorrentDelay
+	if item.Protocol == "usenet" {
+		delay = rule.UsenetDelay
+	}
+	if delay == 0 {
+		return "", time.Time{}
+	}
+	published, err := time.Parse(time.RFC3339, item.PublishedAt)
+	if err != nil || published.After(now) {
+		return "unknown_age", time.Time{}
+	}
+	at := published.Add(time.Duration(delay) * time.Minute)
+	if now.Before(at) {
+		return "delayed", at
+	}
+	return "", time.Time{}
 }
