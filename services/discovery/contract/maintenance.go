@@ -11,14 +11,22 @@ type ScheduleWrite struct {
 	Revision int `json:"revision"`
 }
 
+type FileCheckRun struct {
+	Finished   string      `json:"finished" format:"date-time"`
+	Scheduled  bool        `json:"scheduled"`
+	DurationMS int64       `json:"duration_ms" minimum:"0"`
+	Report     *FileReport `json:"report,omitempty" doc:"Absent for a scheduled timeout. Partial results are never published."`
+}
+
 type FileChecks struct {
-	Schedule CheckSchedule `json:"schedule"`
-	Revision int           `json:"revision"`
-	Next     string        `json:"next,omitempty" format:"date-time"`
-	Last     string        `json:"last,omitempty" format:"date-time"`
-	Report   *FileReport   `json:"report,omitempty"`
-	Problem  string        `json:"problem,omitempty"`
-	Running  bool          `json:"running,omitempty"`
+	History  []FileCheckRun `json:"history,omitempty" maxItems:"12" doc:"Latest completed checks and scheduled timeouts, newest first."`
+	Schedule CheckSchedule  `json:"schedule"`
+	Revision int            `json:"revision"`
+	Next     string         `json:"next,omitempty" format:"date-time"`
+	Last     string         `json:"last,omitempty" format:"date-time"`
+	Report   *FileReport    `json:"report,omitempty"`
+	Problem  string         `json:"problem,omitempty"`
+	Running  bool           `json:"running,omitempty"`
 }
 
 type MonitorTarget struct {

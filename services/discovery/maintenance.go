@@ -49,6 +49,7 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 		return report, failure(409, "A file check is already running")
 	}
 	s.checking = true
+	started := time.Now()
 	defer func() { s.mu.Lock(); s.checking = false; s.mu.Unlock() }()
 	pending := make(map[string]fulfillmentJob)
 	for _, m := range s.state.Monitors {
@@ -75,6 +76,7 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 	next := s.state
 	if ctx.Err() != nil {
 		if scheduled && next.Checks.Revision == settings.Revision && ctx.Err() == context.DeadlineExceeded {
+			recordCheck(&next.Checks, started, time.Now().UTC(), true, nil)
 			next.Checks.Problem = "File check timed out. Check storage and permissions. Retrying in about 30 minutes."
 			next.Checks.Next = time.Now().UTC().Add(30*time.Minute + time.Duration(rand.IntN(120))*time.Second).Format(time.RFC3339)
 			if err := s.commit(next); err != nil {
@@ -109,6 +111,7 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 		}
 	}
 	finished := time.Now().UTC()
+	recordCheck(&next.Checks, started, finished, scheduled, &report)
 	next.Checks.Last = finished.Format(time.RFC3339)
 	next.Checks.Report = &report
 	next.Checks.Problem = ""
@@ -141,7 +144,22 @@ func validSchedule(p contract.CheckSchedule) bool {
 	return false
 }
 
+const checkHistoryLimit = 12
+
+func recordCheck(c *contract.FileChecks, started, finished time.Time, scheduled bool, report *contract.FileReport) {
+	run := contract.FileCheckRun{Finished: finished.UTC().Format(time.RFC3339Nano), Scheduled: scheduled, DurationMS: max(0, finished.Sub(started).Milliseconds()), Report: report}
+	c.History = append([]contract.FileCheckRun{run}, c.History[:min(len(c.History), checkHistoryLimit-1)]...)
+}
+
 func validChecks(c contract.FileChecks) bool {
+	if len(c.History) > checkHistoryLimit {
+		return false
+	}
+	for _, run := range c.History {
+		if _, err := time.Parse(time.RFC3339Nano, run.Finished); err != nil || run.DurationMS < 0 || (run.Report == nil && !run.Scheduled) {
+			return false
+		}
+	}
 	if c.Revision == 0 && c.Schedule == (contract.CheckSchedule{}) {
 		return c.Next == ""
 	}
