@@ -34,7 +34,7 @@ func TestRegionalWindowSchedule(t *testing.T) {
 			json.NewEncoder(w).Encode(catalog.AvailabilityResult{Items: []catalog.AvailabilityMatch{{MediaIdentity: catalog.MediaIdentity{Kind: "movie", TMDBID: 42}, State: "no_match"}}})
 		case "/v1/movie/preview":
 			previews.Add(1)
-			json.NewEncoder(w).Encode(acquisition.MovieOptions{Sources: 1, Items: []acquisition.MovieCandidate{}})
+			json.NewEncoder(w).Encode(acquisition.MovieOptions{Sources: 1, Clients: []acquisition.MovieClient{{ID: "01942710-1f88-7000-8000-000000000001", Revision: 1}}, Items: []acquisition.MovieCandidate{}})
 		default:
 			t.Error(r.URL.Path)
 			w.WriteHeader(404)
@@ -89,6 +89,19 @@ func TestRegionalWindowSchedule(t *testing.T) {
 	run("2099-01-04")
 	if previews.Load() != 1 {
 		t.Fatal("expected one search at release", previews.Load())
+	}
+
+	// Move a previously searched movie back behind a regional date gate.
+	row := s.monitors(0, 1, monitorFilter{}).Items[0]
+	if !row.CanReschedule {
+		t.Fatal("movie search not eligible", row.Fulfillment)
+	}
+	batch := contract.MonitorBatch{Action: "release", Release: &contract.ReleaseChoice{Window: &contract.MovieWindow{Region: "GB", Type: "physical"}}, Targets: []contract.MonitorTarget{{ID: row.ID, Revision: row.Fulfillment.Revision}}}
+	if _, err := s.batchMonitors(ctx, batch); err != nil {
+		t.Fatal(err)
+	}
+	if got := run("2099-01-05"); got.ReleaseDate != "" || got.MovieWindow.Region != "GB" || previews.Load() != 1 {
+		t.Fatal("old release reused after restart", got)
 	}
 }
 
@@ -235,5 +248,81 @@ func TestResumeOlderMovieDates(t *testing.T) {
 		if !j.NextAttempt.Equal(want) {
 			t.Fatal(i, j.NextAttempt, want)
 		}
+	}
+}
+
+func TestReleaseWindowBatch(t *testing.T) {
+	ctx := t.Context()
+	s := &Service{}
+	rule := testMovieRule()
+	rows := []monitorRecord{
+		{Media: contract.Media{Kind: "movie", TMDBID: 42, Title: "First", ReleaseDate: "2000-01-01"}},
+		{Media: contract.Media{Kind: "movie", TMDBID: 43, Title: "Second", ReleaseDate: "2099-01-01"}},
+	}
+	if _, err := appendMonitors(&s.state, rows, monitorPolicy{Rule: *rule}); err != nil {
+		t.Fatal(err)
+	}
+	first, second := s.state.Monitors[0].ID, s.state.Monitors[1].ID
+	j := s.state.Jobs[first]
+	j.Searches = 33
+	j.Excluded = []string{"blocked"}
+	s.state.Jobs[first] = j
+	paused := s.state.Jobs[second]
+	updateJob(&paused, "cancelled", "Paused")
+	s.state.Jobs[second] = paused
+	batch := contract.MonitorBatch{Action: "release", Targets: []contract.MonitorTarget{{ID: first, Revision: j.Display.Revision}, {ID: second, Revision: paused.Display.Revision}}}
+	window := &contract.MovieWindow{Type: "digital", Region: "US"}
+	for _, bad := range []*contract.ReleaseChoice{nil, {}, {Window: window, Original: true}, {Window: &contract.MovieWindow{Type: "unknown", Region: "US"}}, {Window: &contract.MovieWindow{Type: "digital", Region: "usa"}}} {
+		batch.Release = bad
+		if _, err := s.batchMonitors(ctx, batch); err == nil {
+			t.Fatal("accepted invalid choice", bad)
+		}
+	}
+	batch.Release = &contract.ReleaseChoice{Window: window}
+	batch.Targets[1].Revision++
+	if _, err := s.batchMonitors(ctx, batch); err == nil || s.state.Monitors[0].Media.ReleaseDate == "" || s.state.Jobs[first].Searches != 33 {
+		t.Fatal("stale review partially applied")
+	}
+	batch.Targets[1].Revision--
+	if result, err := s.batchMonitors(ctx, batch); err != nil || result.Count != 2 {
+		t.Fatal(result, err)
+	}
+	for i, m := range s.state.Monitors {
+		job := s.state.Jobs[m.ID]
+		if m.Media.MovieWindow == nil || *m.Media.MovieWindow != *window || m.Media.ReleaseDate != "" || job.Searches != 0 || !job.NextAttempt.IsZero() || !sameRule(job.Rule, rule) {
+			t.Fatal("old date or search reused", m)
+		}
+		batch.Targets[i].Revision = job.Display.Revision
+	}
+	if s.state.Jobs[second].Display.Status != "cancelled" || len(s.state.Jobs[first].Excluded) != 1 {
+		t.Fatal("lost pause or release history")
+	}
+	batch.Release.Window = &contract.MovieWindow{Type: "digital", Region: "US"}
+	if result, err := s.batchMonitors(ctx, batch); err != nil || result.Count != 0 {
+		t.Fatal("repeat changed state", result, err)
+	}
+	batch.Release = &contract.ReleaseChoice{Original: true}
+	if result, err := s.batchMonitors(ctx, batch); err != nil || result.Count != 2 || s.state.Monitors[0].Media.MovieWindow != nil {
+		t.Fatal("could not restore original release", result, err)
+	}
+}
+
+func TestReleaseWindowEligibility(t *testing.T) {
+	m := contract.Media{Kind: "movie"}
+	j := fulfillmentJob{Rule: testMovieRule(), Independent: true}
+	j.Display.Status = "monitoring"
+	if !j.canReschedule(m) || j.canReschedule(contract.Media{Kind: "series"}) {
+		t.Fatal("wrong media eligibility")
+	}
+	for _, status := range []string{"waiting", "imported", "blocked", "queued", "available"} {
+		j.Display.Status = status
+		if j.canReschedule(m) {
+			t.Fatal("ineligible", status)
+		}
+	}
+	j.Display.Status = "cancelled"
+	j.Selection = &acquisition.MovieSelection{}
+	if j.canReschedule(m) {
+		t.Fatal("paused transfer allowed")
 	}
 }

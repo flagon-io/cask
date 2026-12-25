@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { codes } from "./streaming";
 import type { components } from "@/lib/generated/api";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
@@ -48,4 +50,22 @@ export function MovieSchedule({media,value,onChange}:{
       date>new Date().toISOString().slice(0,10)?"Scheduled for "+format(date)+" UTC. Cask will verify the date before searching.":
       "Eligible since "+format(date)+". Cask checks the library before searching."}</small>
   </div>;
+}
+
+export function ReleaseRegion({value,onChange}: {
+  value: string;
+  onChange: (region: string) => void;
+}) {
+  const countries=useMemo(()=>{
+    const names=new Intl.DisplayNames(["en"],{type:"region"});
+    return codes.map(code=>({code,name:names.of(code)??code})).sort((a,b)=>a.name.localeCompare(b.name,"en"));
+  },[]);
+  return (
+    <Label>Release region
+      <SelectField aria-label="Release region" value={value} onValueChange={onChange}>
+        {!value && <SelectItem value="">Select a region</SelectItem>}
+        {countries.map(({code,name})=><SelectItem key={code} value={code}>{name}</SelectItem>)}
+      </SelectField>
+    </Label>
+  );
 }

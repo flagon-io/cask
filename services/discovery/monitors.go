@@ -130,6 +130,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 			row.Skipped = j.skips()
 			row.CanAllow = j.canAllowRelease()
 		}
+		row.CanReschedule = j.canReschedule(m.Media)
 		row.CanTryPack = j.canTryPack(m.Media, today)
 		row.CanSplitPack = s.state.canSplitPack(j)
 		row.CanAdopt = j.canAdopt() && s.roots.library != ""
@@ -605,8 +606,11 @@ func (j fulfillmentJob) canRebind() bool {
 // reviewed revisions in one private map before committing any changes.
 func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
-	if len(in.Targets) < 1 || len(in.Targets) > 100 || (in.Action == "connections") != (in.Connections != nil) || (in.Action == "profile") != (in.Profile != nil) || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search", "profile", "space", "retry_imports", "connections", "try_pack"}, in.Action) {
+	if len(in.Targets) < 1 || len(in.Targets) > 100 || (in.Action == "connections") != (in.Connections != nil) || (in.Action == "profile") != (in.Profile != nil) || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search", "profile", "space", "retry_imports", "connections", "try_pack", "release"}, in.Action) {
 		return none, failure(400, "Select an action and 1 to 100 monitors")
+	}
+	if (in.Action == "release") != (in.Release != nil) || in.Release != nil && (in.Release.Original == (in.Release.Window != nil) || !validWindow("movie", in.Release.Window)) {
+		return none, failure(400, "Choose the original release or one regional release")
 	}
 	ids := make(map[string]int, len(in.Targets))
 	for _, t := range in.Targets {
@@ -688,7 +692,10 @@ func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (
 		}
 	} else {
 		next.Jobs = maps.Clone(next.Jobs)
-		for _, m := range next.Monitors {
+		if in.Release != nil {
+			next.Monitors = slices.Clone(next.Monitors)
+		}
+		for i, m := range next.Monitors {
 			rev, ok := ids[m.ID]
 			if !ok {
 				continue
@@ -698,7 +705,14 @@ func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (
 				return none, failure(412, "A selected monitor changed. Refresh and review your selection.")
 			}
 			delete(ids, m.ID)
-			if in.Profile != nil || in.Connections != nil {
+			if in.Release != nil {
+				if !j.canReschedule(m.Media) {
+					return none, failure(409, "Only active or paused individual movie searches can change release dates")
+				}
+				if !j.rescheduleMovie(&next.Monitors[i].Media, in.Release.Window) {
+					continue
+				}
+			} else if in.Profile != nil || in.Connections != nil {
 				if in.Connections != nil && !j.canRebind() {
 					return none, failure(409, "Only individual searches without transfers or upgrades can change connections")
 				}

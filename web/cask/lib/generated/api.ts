@@ -2770,6 +2770,8 @@ export interface components {
             /** @description Eligible for a reviewed change of indexer and download client. */
             can_rebind?: boolean;
             can_replace?: boolean;
+            /** @description Active or paused individual movie search eligible for a new release date policy. */
+            can_reschedule?: boolean;
             can_restore?: boolean;
             /** @description This failed pack episode can return to individual searches. */
             can_split_pack?: boolean;
@@ -2832,11 +2834,13 @@ export interface components {
              */
             readonly $schema?: string;
             /** @enum {string} */
-            action: "pause" | "resume" | "search" | "poll" | "restore" | "profile" | "space" | "retry_imports" | "connections" | "try_pack";
+            action: "pause" | "resume" | "search" | "poll" | "restore" | "profile" | "space" | "retry_imports" | "connections" | "try_pack" | "release";
             /** @description Required only for the connections action. Rebind searches to a current indexer and compatible download client. */
             connections?: components["schemas"]["MonitorConnections"];
             /** @description Required only for the profile action. Copies quality settings without changing connections or import permissions. */
             profile?: components["schemas"]["ProfileChoice"];
+            /** @description Required only for the release action. Choose the original release or a regional window. */
+            release?: components["schemas"]["ReleaseChoice"];
             /** @description Distinct monitor or subscription IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change. */
             targets: components["schemas"]["MonitorTarget"][];
         };
@@ -3578,6 +3582,12 @@ export interface components {
             next_slot?: string;
             /** Format: int64 */
             used: number;
+        };
+        ReleaseChoice: {
+            /** @description Use the original release date. Mutually exclusive with window. */
+            original?: boolean;
+            /** @description Require this regional release before searching. */
+            window?: components["schemas"]["MovieWindow"];
         };
         ReleaseProfile: {
             /** @description Require any comma-separated audio label after the title. */

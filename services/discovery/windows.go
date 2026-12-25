@@ -173,3 +173,26 @@ func (s *Service) checkApprovalWindow(ctx context.Context, r contract.Request, j
 	putJob(&next, r.ID, j)
 	return true, s.commit(next)
 }
+
+func (j fulfillmentJob) canReschedule(m contract.Media) bool {
+	return m.Kind == "movie" && j.canRebind() && j.Selection == nil && j.Display.Status != "blocked"
+}
+
+// Never reuse a date from a different release window. The regular search
+// worker resolves the new date before any indexer call, including on resume.
+func (j *fulfillmentJob) rescheduleMovie(m *contract.Media, window *contract.MovieWindow) bool {
+	old := m.MovieWindow
+	if old == window || old != nil && window != nil && *old == *window {
+		return false
+	}
+	m.MovieWindow = window
+	m.ReleaseDate = ""
+	j.Searches, j.SearchFailures = 0, 0
+	j.NextAttempt = time.Time{}
+	if j.Display.Status == "cancelled" {
+		updateJob(j, "cancelled", "Release settings saved. Monitoring is paused.")
+	} else {
+		updateJob(j, "monitoring", "Checking the new release date")
+	}
+	return true
+}

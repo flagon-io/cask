@@ -3490,6 +3490,10 @@
           "can_replace": {
             "type": "boolean"
           },
+          "can_reschedule": {
+            "description": "Active or paused individual movie search eligible for a new release date policy.",
+            "type": "boolean"
+          },
           "can_restore": {
             "type": "boolean"
           },
@@ -3660,7 +3664,8 @@
               "space",
               "retry_imports",
               "connections",
-              "try_pack"
+              "try_pack",
+              "release"
             ],
             "type": "string"
           },
@@ -3671,6 +3676,10 @@
           "profile": {
             "$ref": "#/components/schemas/ProfileChoice",
             "description": "Required only for the profile action. Copies quality settings without changing connections or import permissions."
+          },
+          "release": {
+            "$ref": "#/components/schemas/ReleaseChoice",
+            "description": "Required only for the release action. Choose the original release or a regional window."
           },
           "targets": {
             "description": "Distinct monitor or subscription IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change.",
@@ -5538,6 +5547,20 @@
           "limit",
           "used"
         ],
+        "type": "object"
+      },
+      "ReleaseChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "original": {
+            "description": "Use the original release date. Mutually exclusive with window.",
+            "type": "boolean"
+          },
+          "window": {
+            "$ref": "#/components/schemas/MovieWindow",
+            "description": "Require this regional release before searching."
+          }
+        },
         "type": "object"
       },
       "ReleaseProfile": {

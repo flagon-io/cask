@@ -4,8 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-import { codes } from "./streaming";
-import { windowLabels, type WindowType } from "./movie-dates";
+import { ReleaseRegion, windowLabels, type WindowType } from "./movie-dates";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Film, Search, X } from "lucide-react";
 import { defaultLimits, order, QualityFields, validLimits } from "./quality-fields";
@@ -96,10 +95,6 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
   const [windowType,setWindowType]=useState<WindowType|"">(settings.movie_window?.type??"");
   const [region,setRegion]=useState(settings.movie_window?.region??"US");
   const movieWindow=useMemo(()=>windowType?{type:windowType,region}:undefined,[windowType,region]);
-  const countries=useMemo(()=>{
-    const names=new Intl.DisplayNames(["en"],{type:"region"});
-    return codes.map(code=>({code,name:names.of(code)??code})).sort((a,b)=>a.name.localeCompare(b.name,"en"));
-  },[]);
   const [rule, setRule] = useState<Rule>(() => settings.rule ?? {
     source_binding: sources[0]?.binding ?? "", client_binding: clients.find(c=>c.protocol===sources[0]?.protocol)?.binding ?? "",
     ...defaultLimits(), copy_to_library: false,
@@ -163,9 +158,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
               <SelectItem value="">On approval</SelectItem>
               {Object.entries(windowLabels).map(([id,label])=><SelectItem key={id} value={id}>{label} release</SelectItem>)}
             </SelectField></Label>
-            {windowType&&<Label>Release region<SelectField aria-label="Release region" value={region} onValueChange={v=>{setRegion(v);change({});}}>
-              {countries.map(({code,name})=><SelectItem key={code} value={code}>{name}</SelectItem>)}
-            </SelectField></Label>}
+            {windowType&&<ReleaseRegion value={region} onChange={v=>{setRegion(v);change({});}}/>}
           </div>
           {movieWindow&&<p className="rule-note">Cask checks daily for missing dates and verifies the selected release before searching. Applies to new approvals and manually reapplied rules.</p>}
           <QualityFields usenet={source?.protocol==="usenet"} value={rule} change={change}/>
