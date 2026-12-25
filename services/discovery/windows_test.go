@@ -87,3 +87,79 @@ func TestRegionalWindowSchedule(t *testing.T) {
 		t.Fatal("expected one search at release", previews.Load())
 	}
 }
+
+func TestApprovalReleaseWindow(t *testing.T) {
+	rule := testMovieRule()
+	var previews atomic.Int32
+	var missing atomic.Bool
+	missing.Store(true)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/movie/123":
+			if missing.Load() {
+				_, _ = w.Write([]byte(`{"id":123,"title":"Example","release_date":"2026-02-02"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"id":123,"title":"Example","release_date":"2026-02-02","release_dates":{"results":[{"iso_3166_1":"GB","release_dates":[{"type":5,"release_date":"2099-01-01T00:00:00Z"}]}]}}`))
+		case "/v1/movie/endpoints":
+			json.NewEncoder(w).Encode(acquisition.MovieEndpoints{Sources: []acquisition.MovieEndpoint{{Binding: rule.SourceBinding}}, Clients: []acquisition.MovieEndpoint{{Binding: rule.ClientBinding}}})
+		case "/v1/movie/preview":
+			previews.Add(1)
+			json.NewEncoder(w).Encode(acquisition.MovieOptions{Sources: 1, Items: []acquisition.MovieCandidate{}})
+		default:
+			t.Error(r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	path := filepath.Join(t.TempDir(), "state")
+	open := func() *Service {
+		s, err := Open(path, srv.URL)
+		if err != nil || s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil || s.SetEnvironmentToken("test") != nil {
+			t.Fatal("setup", err)
+		}
+		return s
+	}
+	ctx := t.Context()
+	s := open()
+	window := &contract.MovieWindow{Type: "physical", Region: "GB"}
+	cfg := contract.MovieAutomationWrite{MovieAutomationConfig: contract.MovieAutomationConfig{Enabled: true, Rule: rule, MovieWindow: window}}
+	if _, err := s.setAutomation(ctx, cfg); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.previewRule(ctx, contract.MoviePreviewInput{TMDBID: 123, Rule: *rule, MovieWindow: window})
+	assertStatus(t, err, 409)
+	req, err := s.create(ctx, actor{"user", false}, contract.RequestInput{Kind: "movie", TMDBID: 123})
+	if err != nil {
+		t.Fatal(err)
+	}
+	approved, err := s.decide(actor{"admin", true}, req.ID, "approved")
+	if err != nil || approved.Fulfillment == nil || !approved.Fulfillment.ReleaseHold {
+		t.Fatal(approved, err)
+	}
+	check := func(date string) fulfillmentJob {
+		t.Helper()
+		now, _ := time.Parse(time.DateOnly, date)
+		if err := open().searchOne(ctx, now); err != nil {
+			t.Fatal(err)
+		}
+		return open().state.Jobs[req.ID]
+	}
+	if j := check("2098-11-02"); j.NextAttempt.Format(time.DateOnly) != "2098-11-03" || !j.Display.ReleaseHold {
+		t.Fatal(j.Display)
+	}
+	missing.Store(false)
+	if j := check("2098-11-04"); j.NextAttempt.Format(time.DateOnly) != "2099-01-01" || j.Searches != 0 || previews.Load() != 0 {
+		t.Fatal(j.Display)
+	}
+	if j := check("2099-01-01"); j.Display.ReleaseHold || previews.Load() != 1 {
+		t.Fatal(j.Display, previews.Load())
+	}
+	cfg.Revision = 1
+	cfg.MovieWindow = nil
+	s = open()
+	saved, err := s.setAutomation(ctx, cfg)
+	if err != nil || saved.Revision != 2 || s.state.Jobs[req.ID].Display.Status != "blocked" {
+		t.Fatal(saved, err)
+	}
+}

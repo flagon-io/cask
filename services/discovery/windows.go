@@ -81,3 +81,47 @@ func (t tmdb) monitorDetail(ctx context.Context, token, kind string, id int, win
 	m.DateRegion = ""
 	return m, nil
 }
+
+// An approval is bound to a specific automation revision. Recheck that
+// binding after metadata I/O so cancellation or a rule edit wins the race.
+func (s *Service) checkApprovalWindow(ctx context.Context, r contract.Request, j fulfillmentJob, now time.Time) (bool, error) {
+	s.mu.Lock()
+	rule := s.state.Automation
+	s.mu.Unlock()
+	if rule.Revision != j.Route.Revision {
+		return true, nil
+	}
+	if rule.MovieWindow == nil {
+		return false, nil
+	}
+	window := rule.MovieWindow
+	media, err := s.provider.monitorDetail(ctx, s.token(), "movie", r.Media.TMDBID, window)
+	if ctx.Err() != nil {
+		return true, nil
+	}
+	label := window.Region + " " + window.Type
+	message := "Waiting for a confirmed " + label + " release date"
+	retry := now.UTC().Add(24 * time.Hour)
+	if err != nil {
+		message = "Cannot verify the " + label + " release. Retrying in one hour."
+		retry = now.UTC().Add(time.Hour)
+	} else if media.ReleaseDate != "" {
+		if media.ReleaseDate <= now.UTC().Format(time.DateOnly) {
+			return false, nil
+		}
+		retry, _ = time.Parse(time.DateOnly, media.ReleaseDate)
+		message = "Waiting for the " + label + " release on " + media.ReleaseDate
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current := s.state.Jobs[r.ID]
+	if current.Display.ID != j.Display.ID || current.Display.Revision != j.Display.Revision || s.state.Automation.Revision != j.Route.Revision {
+		return true, nil
+	}
+	updateJob(&j, "monitoring", message)
+	j.Display.ReleaseHold = true
+	j.NextAttempt = retry
+	next := s.state
+	putJob(&next, r.ID, j)
+	return true, s.commit(next)
+}

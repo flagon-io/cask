@@ -4,7 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-import { useEffect, useState } from "react";
+import { codes } from "./streaming";
+import { windowLabels, type WindowType } from "./movie-dates";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Film, Search, X } from "lucide-react";
 import { defaultLimits, order, QualityFields, validLimits } from "./quality-fields";
 import { ReleasePreview } from "./release-preview";
@@ -16,7 +18,7 @@ type Rule = components["schemas"]["MovieRule"];
 type Preview = components["schemas"]["MoviePreview"];
 type Movie = components["schemas"]["Media"];
 
-function TestMovie({ rule }: { rule?: Rule }) {
+function TestMovie({ rule, movieWindow }: { rule?: Rule; movieWindow?:Settings["movie_window"] }) {
   const [query, setQuery] = useState("");
   const [movies, setMovies] = useState<Movie[]>([]);
   const [selected, setSelected] = useState<Movie>();
@@ -39,7 +41,7 @@ function TestMovie({ rule }: { rule?: Rule }) {
         const c = await authenticatedApiClient();
         if (selected) {
           const { data, error } = await c.POST("/api/v1/movie-automation/preview", {
-            body: { tmdb_id: selected.tmdbId, rule }, signal, cache: "no-store",
+            body: { tmdb_id: selected.tmdbId, rule, movie_window:movieWindow }, signal, cache: "no-store",
           });
           if (signal.aborted) return;
           if (data) setPreview(data);
@@ -59,7 +61,7 @@ function TestMovie({ rule }: { rule?: Rule }) {
       }
     }, 400);
     return () => { controller.abort(); window.clearTimeout(delay); };
-  }, [rule, selected, query, attempt]);
+  }, [rule, selected, query, attempt, movieWindow]);
 
   return <aside className="rule-test" aria-labelledby="test-heading">
     <h3 id="test-heading">Preview a match</h3>
@@ -91,6 +93,13 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
   settings: Settings; delegated: boolean; configure: () => void; reload: () => void; onChange: (s: Settings) => void;
 }) {
   const { sources, clients } = settings.endpoints;
+  const [windowType,setWindowType]=useState<WindowType|"">(settings.movie_window?.type??"");
+  const [region,setRegion]=useState(settings.movie_window?.region??"US");
+  const movieWindow=useMemo(()=>windowType?{type:windowType,region}:undefined,[windowType,region]);
+  const countries=useMemo(()=>{
+    const names=new Intl.DisplayNames(["en"],{type:"region"});
+    return codes.map(code=>({code,name:names.of(code)??code})).sort((a,b)=>a.name.localeCompare(b.name,"en"));
+  },[]);
   const [rule, setRule] = useState<Rule>(() => settings.rule ?? {
     source_binding: sources[0]?.binding ?? "", client_binding: clients.find(c=>c.protocol===sources[0]?.protocol)?.binding ?? "",
     ...defaultLimits(), copy_to_library: false,
@@ -109,7 +118,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
   const client = clients.find(c => c.binding === rule.client_binding);
   const missing = !sources.length || !clients.length;
   const valid = !invalidCap && source && client && source.protocol===client.protocol && validLimits(rule) && (!rule.copy_to_library || settings.can_import);
-  const dirty = !!processing?.keep_subtitles !== !!settings.processing?.keep_subtitles || processing?.mode !== settings.processing?.mode ||
+  const dirty = movieWindow?.type!==settings.movie_window?.type || movieWindow?.region!==settings.movie_window?.region || !!processing?.keep_subtitles !== !!settings.processing?.keep_subtitles || processing?.mode !== settings.processing?.mode ||
     processing?.max_output_gib !== settings.processing?.max_output_gib || !settings.rule || (Object.keys(rule) as (keyof Rule)[]).some(k => settings.rule?.[k] !== rule[k]);
   function change(update: Partial<Rule>) {
     setConfirm(undefined); setNotice(""); setError(""); setRule(old => ({ ...old, ...update }));
@@ -121,10 +130,10 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
       const c = await authenticatedApiClient();
       const { data, error } = await c.PUT("/api/v1/movie-automation", {
         params: { header: { "If-Match": `"rev-${settings.revision}"` } },
-        body: enable ? { is_enabled: true, rule, processing } : { is_enabled: false },
+        body: enable ? { is_enabled: true, rule, processing, movie_window:movieWindow } : { is_enabled: false },
       });
       if (!data) return setError(error?.detail ?? "Could not save movie automation.");
-      onChange({ ...settings, revision: data.revision, rule: data.rule, processing: data.processing });
+      onChange({ ...settings, revision: data.revision, rule: data.rule, movie_window:data.movie_window, processing: data.processing });
       setNotice(enable ? "Automatic downloads enabled for new movie approvals." : "Automatic downloads disabled.");
     } catch { setError("Could not save the rule. Refresh to check its status."); }
     finally { setBusy(false); setConfirm(undefined); }
@@ -149,6 +158,16 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
           </div>
           {(!source || !client) && <p className="notice">A saved connection changed. Select it again to resume new approvals.</p>}
           {source&&!clients.some(c=>c.protocol===source.protocol)&&<p>Enable a {source.protocol} client in Sources &amp; clients.</p>}
+          <div className="form-grid">
+            <Label>First search<SelectField aria-label="First search" value={windowType} onValueChange={v=>{setWindowType(v as WindowType|"");change({});}}>
+              <SelectItem value="">On approval</SelectItem>
+              {Object.entries(windowLabels).map(([id,label])=><SelectItem key={id} value={id}>{label} release</SelectItem>)}
+            </SelectField></Label>
+            {windowType&&<Label>Release region<SelectField aria-label="Release region" value={region} onValueChange={v=>{setRegion(v);change({});}}>
+              {countries.map(({code,name})=><SelectItem key={code} value={code}>{name}</SelectItem>)}
+            </SelectField></Label>}
+          </div>
+          {movieWindow&&<p className="rule-note">Cask checks daily for missing dates and verifies the selected release before searching. Applies to new approvals and manually reapplied rules.</p>}
           <QualityFields usenet={source?.protocol==="usenet"} value={rule} change={change}/>
           {(settings.can_import || rule.copy_to_library) && <Label className="automation-check"><input type="checkbox" checked={rule.copy_to_library} onChange={e=>change({copy_to_library:e.target.checked})}/>Import completed movies to the library</Label>}
           {rule.copy_to_library && <>
@@ -172,13 +191,13 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
           </>}
           <p className="rule-note">Cask keeps looking until a release matches or you stop the search. Older searches run less often. {source?.protocol!=="usenet"&&"Enable DHT in your client for trackerless torrents."}</p>
         </fieldset>
-        <TestMovie rule={valid ? rule : undefined}/>
+        <TestMovie movieWindow={movieWindow} rule={valid ? rule : undefined}/>
       </div>}
     {error && <div role="alert" className="notice error">{error} <Button variant="secondary" onClick={reload}>Reload</Button></div>}
     {notice && <div role="status" className="notice">{notice}</div>}
     {!delegated && (settings.rule || !missing) && <footer>
       {confirm ? <>
-        <p>{confirm === "enable" ? `Send future approved ${order(rule)} movies to ${client?.name}, including automatic approvals?` : "Disable automatic downloads?"} {confirm === "enable" && converting && `Queue ${mode === "selective" ? "selective" : "full"} conversion to MKV${cap ? " up to " + cap + " GiB" : " without a size limit"} for each movie. ${keep ? "Keep embedded subtitles." : "Drop embedded subtitles."} `}{settings.rule && "Pending searches and waiting automatic imports will stop. Active transfers and conversions continue."}</p>
+        <p>{confirm === "enable" ? `Send future approved ${order(rule)} movies to ${client?.name}, including automatic approvals?` : "Disable automatic downloads?"} {confirm==="enable" && movieWindow && ` Wait for the ${movieWindow.region} ${windowLabels[movieWindow.type]} release. `}{confirm === "enable" && converting && `Queue ${mode === "selective" ? "selective" : "full"} conversion to MKV${cap ? " up to " + cap + " GiB" : " without a size limit"} for each movie. ${keep ? "Keep embedded subtitles." : "Drop embedded subtitles."} `}{settings.rule && "Pending searches and waiting automatic imports will stop. Active transfers and conversions continue."}</p>
         <div className="actions"><Button variant="secondary" disabled={busy} onClick={()=>setConfirm(undefined)}>Cancel</Button>
           <Button disabled={busy} onClick={()=>void save(confirm==="enable")}>{busy ? "Saving…" : "Confirm"}</Button></div>
       </> : <>

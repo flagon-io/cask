@@ -440,6 +440,11 @@ try{
   await page.getByLabel("Test movie title").fill("Fixture Automatic");
   await page.getByRole("button",{name:/Fixture Automatic Movie 2024/}).click();
   await page.getByText("Top match",{exact:true}).waitFor();
+  await choose(page.getByRole("combobox",{name:"First search",exact:true}),"physical");
+  await page.getByText(/No confirmed regional release date/).waitFor();
+  await choose(page.getByRole("combobox",{name:"Release region",exact:true}),"CA");
+  await page.getByText(/No confirmed regional release date/).waitFor();
+  await choose(page.getByRole("combobox",{name:"First search",exact:true}),"");
   await page.getByText("1080p fallback",{exact:true}).waitFor();
   await page.getByText("WEB +35",{exact:true}).waitFor();
   await page.locator("summary").filter({hasText:"Release labels"}).click();

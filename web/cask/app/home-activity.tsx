@@ -54,6 +54,7 @@ function summary(r:Entry) {
   const f=r.fulfillment;
   if(r.media.kind==="movie"&&r.media.availability==="on_server")return {label:"Available"};
   if(!f)return {label:p?.following?"Following":"Approved"};
+  if(f.release_hold)return {label:"Awaiting release",caption:f.message};
   const label=f.space_hold?"Low space":({
     available:"Available", imported:"Imported", waiting:"Downloading", queued:"Queued",
     dispatching:"Starting", importing:"Importing", submitted:"Submitted", monitoring:"Searching",
@@ -141,7 +142,8 @@ export function HomeActivity({viewer:{subject,admin,catalog,name},onLibrary,onRe
             <strong>{m.title}</strong>
             <small className="recent-who"><UserRound size={13}/>{who}</small>
             <span className="recent-state" data-state={label}>{label}</span>
-            {percent!==undefined&&<><progress value={percent} max={100} aria-label={caption}/><small>{caption}</small></>}
+            {percent!==undefined&&<progress value={percent} max={100} aria-label={caption}/>}
+            {caption&&<small>{caption}</small>}
           </span>
           {m.posterUrl&&<img className="recent-poster" onError={e=>{e.currentTarget.hidden=true;}} src={m.posterUrl} loading="lazy" referrerPolicy="no-referrer" alt=""/>}
         </button>;

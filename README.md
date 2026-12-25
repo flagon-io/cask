@@ -301,7 +301,7 @@ See [progressive migration](docs/coexistence.md) for the adoption roadmap.
 
 ## Discover and request media
 
-Movie details include regional **Release dates** for the selected streaming region. In **Monitor movie → Start searching**, keep the original date or wait for a regional premiere, limited theatrical, theatrical, digital, physical or TV release. The monitor remembers its region. Unknown dates are checked daily and confirmed dates are rechecked before the first search. Dates use UTC. A date does not guarantee a matching download. This setting applies to direct movie monitors only.
+Movie details include regional **Release dates** for the selected streaming region. In **Monitor movie → Start searching**, keep the original date or wait for a regional premiere, limited theatrical, theatrical, digital, physical or TV release. The monitor remembers its region. Unknown dates are checked daily and confirmed dates are rechecked before the first search. Dates use UTC. A date does not guarantee a matching download. For approved movies, set **Automation → Movie downloads → First search** separately. The default starts searching on approval. A regional rule waits for that release type in the chosen country, including when a member is automatically approved. Changing the rule stops outstanding automatic searches. Use **Apply movie rule** to restart an eligible request under the new settings.
 
 Use **Add to watchlist** in title details to save up to 100 movies and series privately across devices. Saving never submits a request. Open **Your Watchlist → View all** to filter by movies, series, upcoming dates or library matches. **Trending** switches between TMDB’s daily and weekly rankings across both media types.
 
