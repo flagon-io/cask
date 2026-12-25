@@ -63,6 +63,7 @@ type Service struct {
 	conversionProgress     *contract.ConversionProgress
 	lastConversionClient   string
 	lastSource, lastClient string
+	backlogTurn            map[string]bool
 	checking               bool
 	roots                  importRoots
 	acquisition            *url.URL

@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
@@ -45,5 +46,39 @@ func TestFairWorkRotation(t *testing.T) {
 	s.state.Jobs["future"] = j
 	if r, _, _ := s.nextImport(now); r.ID != "future" {
 		t.Fatal("interrupted import not recovered first")
+	}
+}
+
+func TestNewEpisodesShareBusySources(t *testing.T) {
+	// UTC has already rolled into January although local time is still December.
+	now := time.Date(2026, 12, 31, 20, 0, 0, 0, time.FixedZone("MST", -7*3600))
+	s := &Service{state: state{Jobs: map[string]fulfillmentJob{}}}
+	add := func(id, source, date string, due time.Time, searches int) {
+		s.state.Monitors = append(s.state.Monitors, monitorRecord{ID: id, Media: contract.Media{Kind: "series", EpisodeNumber: 1, ReleaseDate: date}})
+		rule := testMovieRule()
+		rule.SourceBinding = source
+		s.state.Jobs[id] = fulfillmentJob{Rule: rule, Independent: true, Searches: searches, NextAttempt: due, Display: contract.Fulfillment{Status: "monitoring"}}
+	}
+	for i := range 3000 {
+		add(strconv.Itoa(i), "a", "2024-01-01", time.Time{}, 0)
+	}
+	add("older", "b", "2024-01-01", time.Time{}, 0)
+	add("future", "a", "2027-01-01", now.Add(time.Hour), 0)
+	add("repeat", "a", "2027-01-01", now.Add(-3*time.Hour), 1)
+	add("yesterday", "a", "2026-12-31", now.Add(-time.Minute), 0)
+	add("today", "a", "2027-01-01", now, 0)
+	add("other", "b", "2027-01-01", now, 0)
+	// Both classes remain continuously due on both sources.
+	for _, want := range []string{"yesterday", "other", "0", "older", "yesterday", "other", "0", "older"} {
+		r, _, ok := s.dueSearch(now)
+		if !ok || r.ID != want {
+			t.Fatalf("got %q, want %q", r.ID, want)
+		}
+	}
+	j := s.state.Jobs["yesterday"]
+	j.NextAttempt = now.Add(time.Hour)
+	s.state.Jobs["yesterday"] = j
+	if r, _, _ := s.dueSearch(now); r.ID != "today" {
+		t.Fatal("ignored deadline", r.ID)
 	}
 }

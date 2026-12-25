@@ -244,8 +244,8 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
     return()=>controller.abort();
   },[page,revision,status]);
   const hasImports = list?.items?.some(item=>item.fulfillment && ["waiting","importing"].includes(item.fulfillment.status)) ?? false;
-  const hasSearches = list?.items?.some(item=>item.fulfillment?.status==="monitoring") ?? false;
-  const hasActive = list?.items?.some(item=>item.fulfillment && (["queued","dispatching","retrying","reconciling"].includes(item.fulfillment.status)||(item.fulfillment.status==="monitoring"&&!item.fulfillment.next_search_at))) ?? false;
+  const hasSearches = list?.items?.some(item=>item.fulfillment?.status==="monitoring" || !!item.fulfillment?.next_search_at) ?? false;
+  const hasActive = list?.items?.some(item=>item.fulfillment && !item.fulfillment.next_search_at && ["queued","dispatching","retrying","reconciling","monitoring"].includes(item.fulfillment.status)) ?? false;
   useEffect(()=>{
     if(!hasActive&&!hasImports&&!hasSearches)return;
     const timer=window.setInterval(()=>setRevision(v=>v+1),hasActive?3000:hasImports?10000:60000);
