@@ -39,6 +39,7 @@ const two = (n: number) => String(n).padStart(2, "0");
 const today = () => new Date().toISOString().slice(0, 10);
 
 export function MonitorDialog({
+  requestedSeason,
   media,
   existing,
   onClose,
@@ -46,6 +47,7 @@ export function MonitorDialog({
   onSources,
 }: {
   media: Media;
+  requestedSeason?: number;
   existing?: Monitor;
   onClose: () => void;
   onSaved: () => void;
@@ -58,7 +60,7 @@ export function MonitorDialog({
   );
   const [settings, setSettings] = useState<Schema["MovieAutomationSettings"]>();
   const [season, setSeason] = useState(
-    existing ? existing.media.season_number ?? 0 : media.season_numbers?.[0] ?? 1,
+    existing ? existing.media.season_number ?? 0 : requestedSeason ?? media.season_numbers?.[0] ?? 1,
   );
   const [episodes, setEpisodes] = useState<Schema["Episode"][] | undefined>(
     existing && series
@@ -78,7 +80,7 @@ export function MonitorDialog({
   const [preferPacks, setPreferPacks] = useState(false);
   const [upgrade, setUpgrade] = useState(false);
   const [score, setScore] = useState("");
-  const [whole, setWhole] = useState(series && !existing);
+  const [whole, setWhole] = useState(series && !existing && requestedSeason === undefined);
   const [following, setFollowing] = useState(false);
   const [combined, setCombined] = useState(false);
   const sorted = chosen.toSorted((a, b) => a - b);
@@ -301,7 +303,7 @@ export function MonitorDialog({
       >
         <div className="panel-body">
         <fieldset disabled={busy}>
-          {series && !existing && (
+          {series && !existing && requestedSeason === undefined && (
             <div className="series-scope">
               <div role="group" aria-label="Monitoring scope">
                 <Button
@@ -335,7 +337,9 @@ export function MonitorDialog({
           {series && !existing && !whole && (
             <>
               <div className="season-tools">
-                <SelectField
+                {requestedSeason !== undefined ? (
+                  <strong>{requestedSeason === 0 ? "Specials" : "Season " + requestedSeason}</strong>
+                ) : <SelectField
                   aria-label="Season"
                   value={season}
                   onValueChange={(next) => setSeason(+next)}
@@ -354,7 +358,7 @@ export function MonitorDialog({
                   {media.has_specials && (
                     <SelectItem value={0}>Specials</SelectItem>
                   )}
-                </SelectField>
+                </SelectField>}
                 <Button
                   type="button"
                   variant="secondary"

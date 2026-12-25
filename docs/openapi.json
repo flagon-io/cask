@@ -3007,6 +3007,17 @@
             ],
             "type": "string"
           },
+          "requested_seasons": {
+            "description": "Seasons with pending or approved requests. Zero denotes specials.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "runtimeMinutes": {
             "format": "int64",
             "type": "integer"
@@ -5067,6 +5078,13 @@
           "requestedBy": {
             "type": "string"
           },
+          "season": {
+            "description": "One listed season. Zero selects specials. Omit for a whole title.",
+            "format": "int64",
+            "maximum": 999,
+            "minimum": 0,
+            "type": "integer"
+          },
           "status": {
             "enum": [
               "pending",
@@ -5215,6 +5233,13 @@
               "series"
             ],
             "type": "string"
+          },
+          "season": {
+            "description": "One listed season. Zero selects specials. Omit for a whole title.",
+            "format": "int64",
+            "maximum": 999,
+            "minimum": 0,
+            "type": "integer"
           },
           "tmdbId": {
             "format": "int64",

@@ -34,6 +34,10 @@ type Kind = Media["kind"];
 
 type Decision = components["schemas"]["Decision"]["status"];
 
+function seasonName(n:number) {
+  return n === 0 ? "Specials" : "Season " + n;
+}
+
 function Credits() {
   const [failed,setFailed]=useState(false);
   return <footer className="credits" aria-label="Credits">
@@ -63,6 +67,7 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
   const [trail, setTrail] = useState<{ media: Media; page: RelatedPage }[]>([]);
   const [initialPage, setInitialPage] = useState<RelatedPage>();
   const [selected,setSelected]=useState<Media>();
+  const [season,setSeason]=useState<number>();
   const [detail,setDetail]=useState<Media>();
   const [detailError,setDetailError]=useState("");
   const [detailLoading,setDetailLoading]=useState(false);
@@ -72,7 +77,7 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
     const node=dialog.current;
     if(node&&!node.open)node.showModal();
     const controller=new AbortController();
-    setDetail(selected);setDetailLoading(true);setDetailError("");
+    setSeason(undefined);setDetail(selected);setDetailLoading(true);setDetailError("");
     void (async()=>{
       try {
         const c=await authenticatedApiClient();
@@ -106,10 +111,11 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
     setPending(media.tmdbId);setNotice("");setDetailError("");
     try {
       const c=await authenticatedApiClient();
-      const {data,error,response}=await c.POST("/api/v1/requests",{body:{kind:media.kind,tmdbId:media.tmdbId}});
+      const {data,error,response}=await c.POST("/api/v1/requests",{body:{kind:media.kind,tmdbId:media.tmdbId,season}});
       if(data){
-        setRequested(prev=>({...prev,[mediaKey(media)]:data.status}));
-        setNotice(data.status==="approved"?`${media.title} was automatically approved.`:`Requested ${media.title}.`);
+        if(data.season===undefined)setRequested(prev=>({...prev,[mediaKey(media)]:data.status}));
+        const title=media.title+(data.season===undefined?"":" · "+seasonName(data.season));
+        setNotice(data.status==="approved"?`${title} was automatically approved.`:`Requested ${title}.`);
         setSelected(undefined);
       } else setDetailError(error?.detail??(response.status===409?"This title is already requested or available.":"Could not create request."));
     } catch {setDetailError("Could not reach the request service.");}
@@ -118,6 +124,9 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
 
   const movieAvailable=selected?.kind==="movie"&&(detail??selected).availability==="on_server";
   const activeRequest=selected&&(requested[mediaKey(selected)]??detail?.requestStatus??selected.requestStatus);
+  const seasons=detail?.season_numbers??[];
+  const covered=detail?.requested_seasons??[];
+  const overlaps=season===undefined?covered.length>0:covered.includes(season);
   return <main className="library discovery-page">
     {(configured===false||(!configured&&settingsError))&&<h1>Discover</h1>}
     {settingsError && <p className="notice error" role="alert">{settingsError}</p>}
@@ -163,11 +172,21 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
         {detailLoading&&<Lines label="Loading title details"/>}
         <p>{detail?.overview??selected.overview??"No synopsis available."}</p>
         {detailError&&<p role="alert" className="notice error">{detailError}</p>}
-        {selected.kind==="series"&&<p className="muted">Requests cover the full series. Individual seasons may still be missing.</p>}
+        {selected.kind==="series"&&!activeRequest&&policy&&policy!=="disabled"&&(seasons.length>0||detail?.has_specials)&&
+          <div className="request-scope">
+            <SelectField aria-label="Request scope" value={season??"all"} disabled={detailLoading||pending!==undefined}
+              onValueChange={v=>{setSeason(v==="all"?undefined:Number(v));setDetailError("");}}>
+              <SelectItem value="all">Entire series</SelectItem>
+              {[...seasons,...(detail?.has_specials?[0]:[])].map(n=>
+                <SelectItem value={n} key={n}>{seasonName(n)}{covered.includes(n)?" · Requested":""}</SelectItem>)}
+            </SelectField>
+            <small className="muted">{overlaps?"An active request overlaps this selection. Choose another season.":
+              season===undefined?"Choose the whole series or one season.":"Each season counts as one series request. An admin sets up monitoring."}</small>
+          </div>}
         {!activeRequest&&!movieAvailable&&<p className="muted">{policy==="auto_approve"?"Your requests are automatically approved.":policy==="approval_required"?"An administrator will review your request.":"Requests are not enabled for this account."}</p>}
         <div className="title-actions">
-          {!movieAvailable&&<Button disabled={detailLoading||pending!==undefined||!policy||policy==="disabled"||!!activeRequest} onClick={()=>void request(detail??selected)}>
-            {pending!==undefined?"Requesting…":activeRequest==="approved"?"Approved":activeRequest==="pending"?"Requested":selected.kind==="movie"?"Request movie":"Request series"}
+          {!movieAvailable&&<Button disabled={detailLoading||pending!==undefined||!policy||policy==="disabled"||!!activeRequest||overlaps} onClick={()=>void request(detail??selected)}>
+            {pending!==undefined?"Requesting…":activeRequest==="approved"?"Approved":activeRequest==="pending"?"Requested":selected.kind==="movie"?"Request movie":season===undefined?"Request series":"Request "+seasonName(season).toLowerCase()}
           </Button>}
         {admin&&<Button variant="secondary" disabled={detailLoading||pending!==undefined} onClick={()=>{setMonitor(detail??selected);setSelected(undefined)}}>{selected.kind==="movie"?"Monitor movie":"Monitor series"}</Button>}</div>
       </div></div>
@@ -185,7 +204,7 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
 }
 
 export function Requests({ admin,subject,onManagePermissions,onWanted,onSources }: { admin:boolean;subject:string;onManagePermissions:(id:string)=>void;onWanted:()=>void;onSources:()=>void }) {
- const [monitor,setMonitor]=useState<Media>();
+ const [monitor,setMonitor]=useState<Request>();
   const [list,setList]=useState<RequestList>();
   const [thread,setThread]=useState<Request>();
   const [page,setPage]=useState<string>();
@@ -315,7 +334,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
         <Button variant="secondary" onClick={() => reloadRoutes(v => v + 1)}>Retry actions</Button>
       </p>
     )}
-    {monitor&&<MonitorDialog media={monitor} onSaved={onWanted} onSources={onSources} onClose={()=>setMonitor(undefined)}/>}
+    {monitor&&<MonitorDialog media={monitor.media} requestedSeason={monitor.season} onSaved={onWanted} onSources={onSources} onClose={()=>setMonitor(undefined)}/>}
     {thread&&<RequestConversation item={thread} close={()=>{setThread(undefined);setRevision(v=>v+1);}}/>}
     {picker&&<ReleasePicker item={picker} close={refresh=>{setPicker(undefined);if(refresh)setRevision(v=>v+1);}}/>}
     {!!list?.quotas?.length && <RequestUsage quotas={list.quotas}/>}
@@ -324,7 +343,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
     {loading && !list && <Rows label="Loading requests" posters/>}
     {list && <section className="surface table-section"><div className="table-toolbar"><h2>{admin?"All requests":"Your requests"}</h2><Label className="status-filter">Status<SelectField value={status} onValueChange={next=>{setStatus(next as typeof status);setPage(undefined);setLinks({});}}><SelectItem value="">All</SelectItem><SelectItem value="replies">Needs reply</SelectItem><SelectItem value="issues">Open issues</SelectItem><SelectItem value="pending">Pending review</SelectItem><SelectItem value="approved">Approved</SelectItem><SelectItem value="declined">Declined</SelectItem><SelectItem value="cancelled">Cancelled</SelectItem></SelectField></Label></div>
       {list.items?.length?<div className="request-list">{(list.items ?? []).map(item=><article key={item.id} className="request-row">
-        <div className="request-info"><Poster media={item.media}/><div><h3>{item.media.title}</h3><small>{item.media.kind==="movie"?"Movie":"Series"} · {item.media.year ?? "Unknown year"} · {new Date(item.createdAt).toLocaleDateString()}</small>{admin&&<small className="requester">Requested by {item.requestedBy === subject ? "you" : item.requestedBy}</small>}<Availability media={item.media}/>{item.approvalMode==="automatic"&&<small className="requester">Automatically approved</small>}
+        <div className="request-info"><Poster media={item.media}/><div><h3>{item.media.title}{item.season!==undefined&&" · "+seasonName(item.season)}</h3><small>{item.media.kind==="movie"?"Movie":"Series"} · {item.media.year ?? "Unknown year"} · {new Date(item.createdAt).toLocaleDateString()}</small>{admin&&<small className="requester">Requested by {item.requestedBy === subject ? "you" : item.requestedBy}</small>}<Availability media={item.media}/>{item.approvalMode==="automatic"&&<small className="requester">Automatically approved</small>}
           {item.fulfillment&&<div className="fulfillment-state"><Badge className={`${item.fulfillment.space_hold?"warn":["delegated","already_managed","imported"].includes(item.fulfillment.status)?"good":["blocked","needs_review","import_failed"].includes(item.fulfillment.status)?"warn":""}`}>{item.fulfillment.space_hold?"Low space":({available:"Available",monitoring:"Searching",waiting:"Waiting for download",importing:"Importing",imported:"Imported",import_failed:"Import failed",queued:"Queued",submitted:"Submitted",dispatching:item.fulfillment.is_native?"Checking release":"Checking managers",retrying:"Retry scheduled",reconciling:"Reconciling",delegated:"Delegated",already_managed:"Already managed",blocked:"Blocked",needs_review:"Needs review",cancelled:"Cancelled"})[item.fulfillment.status]}</Badge><small>{item.fulfillment.message}</small>{(item.fulfillment.space_hold||!!item.fulfillment.transfer_checks_failed)&&item.fulfillment.next_poll&&<small>Next check {new Date(item.fulfillment.next_poll).toLocaleString()}</small>}{item.fulfillment.next_search_at&&<small className="muted">Next check {new Date(item.fulfillment.next_search_at).toLocaleString()}</small>}</div>}
           {searchConflict === item.id && (
             <p role="alert" className="notice">
@@ -334,21 +353,22 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
                 : " Review the current request and movie rule before trying again."}
             </p>
           )}
-          {item.status==="approved"&&!item.fulfillment&&<small className="muted">Awaiting fulfillment</small>}</div></div>
+          {item.status==="approved"&&!item.fulfillment&&<small className="muted">{item.season===undefined?"Awaiting fulfillment":
+            admin&&enabledRoutes?.includes("series")?"Season requests require native monitoring. Whole-series delegation is enabled.":"Season approved · Monitor in Wanted"}</small>}</div></div>
         <div className="request-controls">
           {item.needs_reply && item.last_message_at && <small className="reply-flag">Needs reply · <time dateTime={item.last_message_at}>{new Date(item.last_message_at).toLocaleString()}</time></small>}
           <Button variant="secondary" onClick={()=>setThread(item)}>
             {item.open_issue ? "Open issue" : "Discussion"}{item.conversation_count ? " ("+item.conversation_count+")" : ""}
           </Button>
           {admin&&<Button variant="secondary" onClick={()=>onManagePermissions(item.requestedBy)}>Set permission</Button>}<Badge className={`${item.status==="approved"?"good":item.status==="pending"?"warn":""}`}>{item.status}</Badge>
-        {admin&&item.status==="approved"&&!item.fulfillment&&item.media.kind==="series"&&enabledRoutes&&!enabledRoutes.includes("series")&&<Button onClick={()=>setMonitor(item.media)}>Monitor series</Button>}
+        {admin&&item.status==="approved"&&!item.fulfillment&&item.media.kind==="series"&&enabledRoutes&&!enabledRoutes.includes("series")&&<Button onClick={()=>setMonitor(item)}>{item.season===undefined?"Monitor series":"Monitor "+seasonName(item.season).toLowerCase()}</Button>}
         {admin&&item.fulfillment?.status==="monitoring"&&<Button variant="secondary" disabled={pending!==undefined || (searchConflict===item.id && (loading || !!error))} onClick={()=>void changeSearch(item,false)}>Stop search</Button>}
         {admin&&item.status==="approved"&&item.fulfillment?.can_import&&<MovieImport item={item} onQueued={()=>setRevision(v=>v+1)}/>}
         {admin&&item.status==="approved"&&item.media.kind==="movie"&&item.media.year&&enabledRoutes&&!enabledRoutes.includes("movie")&&(!item.fulfillment||(item.fulfillment.is_native&&item.fulfillment.status==="blocked"))&&<>
           {movieRule && <Button disabled={pending!==undefined || (searchConflict===item.id && (loading || !!error))} onClick={()=>void changeSearch(item,true)}>Apply movie rule</Button>}
           <Button className={movieRule?"secondary":undefined} disabled={pending!==undefined} onClick={()=>setPicker(item)}>Find releases</Button>
         </>}
-        {admin&&item.status==="approved"&&(!item.fulfillment?.is_native||(item.fulfillment.status==="blocked"&&enabledRoutes?.includes("movie")))&&((!item.fulfillment&&enabledRoutes?.includes(item.media.kind))||(item.fulfillment&&["blocked","needs_review"].includes(item.fulfillment.status)))&&<Button variant="secondary" disabled={pending!==undefined} onClick={()=>void queue(item)}>{item.fulfillment?.status==="needs_review"?"Check manager":item.fulfillment&&!item.fulfillment.is_native?"Retry delegation":"Queue delegation"}</Button>}
+        {admin&&item.season===undefined&&item.status==="approved"&&(!item.fulfillment?.is_native||(item.fulfillment.status==="blocked"&&enabledRoutes?.includes("movie")))&&((!item.fulfillment&&enabledRoutes?.includes(item.media.kind))||(item.fulfillment&&["blocked","needs_review"].includes(item.fulfillment.status)))&&<Button variant="secondary" disabled={pending!==undefined} onClick={()=>void queue(item)}>{item.fulfillment?.status==="needs_review"?"Check manager":item.fulfillment&&!item.fulfillment.is_native?"Retry delegation":"Queue delegation"}</Button>}
         {(item.status==="pending" || (admin && item.status==="approved")) && <div className="actions">{admin&&item.status==="pending"&&<><Button disabled={pending!==undefined} onClick={()=>void decide(item,"approved")}>Approve</Button><Button variant="secondary" disabled={pending!==undefined} onClick={()=>void decide(item,"declined")}>Decline</Button></>}<Button variant="secondary" disabled={pending!==undefined||item.fulfillment?.status==="dispatching"||item.fulfillment?.status==="importing"} onClick={()=>void decide(item,"cancelled")}>Cancel request</Button></div>}</div>
       </article>)}</div>:<div className="empty"><strong>{status==="replies"?"No replies pending":status==="issues"?"No open issues":status?"No matching requests":"No requests yet"}</strong><p className="muted">{status?"Choose All to see every request.":"Find something to watch in Discover."}</p></div>}
       <div className="pagination"><span className="muted">{list.total} {list.total === 1 ? "request" : "requests"}</span><div><Button variant="secondary" disabled={loading||!links.prev} onClick={()=>{setPage(links.prev);window.scrollTo(0,0);}}>Previous</Button><Button variant="secondary" disabled={loading||!links.next} onClick={()=>{setPage(links.next);window.scrollTo(0,0);}}>Next</Button></div></div>

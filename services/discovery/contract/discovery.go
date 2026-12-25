@@ -4,29 +4,30 @@ package contract
 import catalog "github.com/flagon-io/cask/services/catalog/contract"
 
 type Media struct {
-	HasSpecials    bool                 `json:"has_specials,omitempty"`
-	SeasonNumbers  []int                `json:"season_numbers,omitempty"`
-	CollectionID   int                  `json:"collection_id,omitempty"`
-	CollectionName string               `json:"collection_name,omitempty"`
-	Players        []catalog.PlayerLink `json:"players,omitempty"`
-	SeasonNumber   int                  `json:"season_number,omitempty"`
-	EpisodeEnd     int                  `json:"episode_end,omitempty" doc:"Inclusive last episode for a combined file"`
-	EpisodeNumber  int                  `json:"episode_number,omitempty"`
-	Kind           string               `json:"kind" enum:"movie,series"`
-	TMDBID         int                  `json:"tmdbId" minimum:"1"`
-	TVDBID         int                  `json:"tvdbId,omitempty"`
-	Availability   string               `json:"availability,omitempty" enum:"on_server,managed,no_match,unknown" doc:"Observed identity match, visible only to authorized catalog viewers"`
-	Title          string               `json:"title"`
-	ReleaseDate    string               `json:"release_date,omitempty" doc:"Movie premiere or series first air date (YYYY-MM-DD)"`
-	Year           string               `json:"year,omitempty"`
-	Overview       string               `json:"overview,omitempty"`
-	PosterURL      string               `json:"posterUrl,omitempty"`
-	BackdropURL    string               `json:"backdropUrl,omitempty"`
-	Genres         []string             `json:"genres,omitempty"`
-	Rating         float64              `json:"rating,omitempty" minimum:"0" maximum:"10"`
-	RuntimeMinutes int                  `json:"runtimeMinutes,omitempty"`
-	SeasonCount    int                  `json:"seasonCount,omitempty"`
-	RequestStatus  string               `json:"requestStatus,omitempty" enum:"pending,approved" doc:"Active Cask request status, without requester identity"`
+	RequestedSeasons []int                `json:"requested_seasons,omitempty" doc:"Seasons with pending or approved requests. Zero denotes specials."`
+	HasSpecials      bool                 `json:"has_specials,omitempty"`
+	SeasonNumbers    []int                `json:"season_numbers,omitempty"`
+	CollectionID     int                  `json:"collection_id,omitempty"`
+	CollectionName   string               `json:"collection_name,omitempty"`
+	Players          []catalog.PlayerLink `json:"players,omitempty"`
+	SeasonNumber     int                  `json:"season_number,omitempty"`
+	EpisodeEnd       int                  `json:"episode_end,omitempty" doc:"Inclusive last episode for a combined file"`
+	EpisodeNumber    int                  `json:"episode_number,omitempty"`
+	Kind             string               `json:"kind" enum:"movie,series"`
+	TMDBID           int                  `json:"tmdbId" minimum:"1"`
+	TVDBID           int                  `json:"tvdbId,omitempty"`
+	Availability     string               `json:"availability,omitempty" enum:"on_server,managed,no_match,unknown" doc:"Observed identity match, visible only to authorized catalog viewers"`
+	Title            string               `json:"title"`
+	ReleaseDate      string               `json:"release_date,omitempty" doc:"Movie premiere or series first air date (YYYY-MM-DD)"`
+	Year             string               `json:"year,omitempty"`
+	Overview         string               `json:"overview,omitempty"`
+	PosterURL        string               `json:"posterUrl,omitempty"`
+	BackdropURL      string               `json:"backdropUrl,omitempty"`
+	Genres           []string             `json:"genres,omitempty"`
+	Rating           float64              `json:"rating,omitempty" minimum:"0" maximum:"10"`
+	RuntimeMinutes   int                  `json:"runtimeMinutes,omitempty"`
+	SeasonCount      int                  `json:"seasonCount,omitempty"`
+	RequestStatus    string               `json:"requestStatus,omitempty" enum:"pending,approved" doc:"Active Cask request status, without requester identity"`
 }
 type SearchResult struct {
 	Items      []Media `json:"items"`
@@ -43,10 +44,12 @@ type SettingsInput struct {
 	Token string `json:"token" maxLength:"4096" writeOnly:"true" doc:"TMDB API Read Access Token; empty clears the saved token"`
 }
 type RequestInput struct {
+	Season *int   `json:"season,omitempty" minimum:"0" maximum:"999" doc:"One listed season. Zero selects specials. Omit for a whole title."`
 	Kind   string `json:"kind" enum:"movie,series"`
 	TMDBID int    `json:"tmdbId" minimum:"1" maximum:"2147483647"`
 }
 type Request struct {
+	Season            *int         `json:"season,omitempty" minimum:"0" maximum:"999" doc:"One listed season. Zero selects specials. Omit for a whole title."`
 	NeedsReply        bool         `json:"needs_reply,omitempty"`
 	LastMessageAt     string       `json:"last_message_at,omitempty" format:"date-time"`
 	ConversationCount int          `json:"conversation_count,omitempty"`
