@@ -47,6 +47,7 @@ type MediaRequestInput struct {
 	Body          contract.RequestInput
 }
 type MediaRequestListInput struct {
+	NeedsReply    bool   `query:"needs_reply" doc:"Show discussions awaiting your reply, oldest message first."`
 	OpenIssues    bool   `query:"open_issues" doc:"Only requests with an unresolved report."`
 	Cursor        string `query:"cursor" maxLength:"8192" doc:"Opaque cursor from Link. Omit offset."`
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
@@ -223,6 +224,9 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 		}
 		q.Set("limit", strconv.Itoa(i.Limit))
 		q.Set("status", i.Status)
+		if i.NeedsReply {
+			q.Set("needs_reply", "true")
+		}
 		if i.OpenIssues {
 			q.Set("open_issues", "true")
 		}

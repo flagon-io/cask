@@ -190,3 +190,4 @@ html:has(dialog[open]) {overflow:hidden}
 .conversation li strong,.conversation small {display:block}
 .conversation small {color:var(--muted)}
 .conversation li p {white-space:pre-wrap;margin:4px 0}
+.request-controls .reply-flag {color:var(--muted);font-variant-numeric:tabular-nums}

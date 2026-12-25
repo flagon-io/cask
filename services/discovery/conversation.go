@@ -20,6 +20,22 @@ type conversationRecord struct {
 	CreatedAt string `json:"created_at"`
 }
 
+// Admins share a queue. An admin who submitted the request participates
+// as the requester in that thread, so they never owe themselves a reply.
+func needsReply(entries []conversationRecord, owner string, a actor) bool {
+	if len(entries) == 0 {
+		return false
+	}
+	last := entries[len(entries)-1]
+	if last.Action == "resolve" {
+		return false
+	}
+	if last.Subject == owner {
+		return a.admin && a.subject != owner
+	}
+	return a.subject == owner
+}
+
 func openIssue(entries []conversationRecord) string {
 	for _, e := range slices.Backward(entries) {
 		switch e.Action {

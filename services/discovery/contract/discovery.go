@@ -47,6 +47,8 @@ type RequestInput struct {
 	TMDBID int    `json:"tmdbId" minimum:"1" maximum:"2147483647"`
 }
 type Request struct {
+	NeedsReply        bool         `json:"needs_reply,omitempty"`
+	LastMessageAt     string       `json:"last_message_at,omitempty" format:"date-time"`
 	ConversationCount int          `json:"conversation_count,omitempty"`
 	OpenIssue         string       `json:"open_issue,omitempty" enum:"playback,audio,subtitles,file,other"`
 	ID                string       `json:"id"`
