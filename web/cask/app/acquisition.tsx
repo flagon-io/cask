@@ -44,7 +44,7 @@ function SourceStatus({sources}: {sources:S["AcquisitionSourceStatus"][]}) {
 }
 function Editor({existing,adapters,onSaved,onCancel,categories}: {categories:S["AcquisitionCategory"][];existing?:Connection;adapters:Adapter[];onSaved:(connection:Connection)=>void;onCancel:()=>void}) {
   const initialAdapter=adapters.find(a=>a.id===existing?.kind)??adapters[0];
-  const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username,allow_submissions:existing.allow_submissions,remote_download_root:existing.remote_download_root,download_subfolder:existing.download_subfolder,movie_folder:existing.movie_folder,series_folder:existing.series_folder,flaresolverr_url:existing.flaresolverr_url,movie_category:existing.movie_category,series_category:existing.series_category}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true});
+  const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username,allow_submissions:existing.allow_submissions,remote_download_root:existing.remote_download_root,download_subfolder:existing.download_subfolder,movie_folder:existing.movie_folder,series_folder:existing.series_folder,flaresolverr_url:existing.flaresolverr_url,hourly_queries:existing.hourly_queries,movie_category:existing.movie_category,series_category:existing.series_category}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true});
   const adapter=adapters.find(a=>a.id===body.kind)??initialAdapter;
   const [mode,setMode]=useState(()=>authenticationMode(initialAdapter,existing));
   const [busy,setBusy]=useState(false);
@@ -62,7 +62,7 @@ function Editor({existing,adapters,onSaved,onCancel,categories}: {categories:S["
     if(!next)return;
     const nextMode=authenticationMode(next);
     setMode(nextMode);
-    setBody({...body,kind,movie_folder:undefined,series_folder:undefined,remote_download_root:undefined,download_subfolder:undefined,allow_submissions:undefined,flaresolverr_url:undefined,movie_category:undefined,series_category:undefined,secret:"",username:"",clear_secret:nextMode==="none"&&!!existing});
+    setBody({...body,kind,movie_folder:undefined,series_folder:undefined,remote_download_root:undefined,download_subfolder:undefined,allow_submissions:undefined,flaresolverr_url:undefined,hourly_queries:undefined,movie_category:undefined,series_category:undefined,secret:"",username:"",clear_secret:nextMode==="none"&&!!existing});
   }
   async function save() {
     setBusy(true);setError("");
@@ -114,6 +114,12 @@ function ConnectionCard({connection,adapter,onEdit,onRemove,onTest}: {onTest:()=
     {connection.remote_download_root&&<p className="muted">Custom import paths</p>}
     {(connection.movie_folder||connection.series_folder)&&<p className="muted">{[connection.movie_folder&&`Movies → ${connection.movie_folder}`,connection.series_folder&&`TV → ${connection.series_folder}`].filter(Boolean).join(" · ")}</p>}
     {(connection.flaresolverr_url||connection.movie_category||connection.series_category)?<p className="muted">{[connection.flaresolverr_url?"Via FlareSolverr":"Direct",connection.movie_category&&`Movies #${connection.movie_category}`,connection.series_category&&`TV #${connection.series_category}`].filter(Boolean).join(" · ")}</p>:null}
+    {!!connection.hourly_queries && (
+      <p className="muted">
+        {connection.queries_used ?? 0} of {connection.hourly_queries} queries used this hour
+        {(connection.queries_used ?? 0) >= connection.hourly_queries && " · Paused until the next UTC hour"}
+      </p>
+    )}
     {connection.is_enabled && adapter?.capabilities.includes("search") && <SourceHealth health={connection.health} />}
     {probe&&<><p className={`notice ${probe.reachable?"success":"error"}`} role="status">{probe.message}</p>{probe.capabilities&&<details><summary>Capabilities and categories</summary><p>{[probe.capabilities.search?"Search":"",probe.capabilities.movie_search?"Movies":"",probe.capabilities.tv_search?"TV":""].filter(Boolean).join(" · ") || "No advertised search types"}</p><ul>{probe.capabilities.categories?.map(v=><li key={v.id}>{v.id} · {v.name}</li>)}</ul></details>}{probe.observed_transfers!==undefined&&<p>{probe.observed_transfers} observed {probe.observed_transfers===1?"transfer":"transfers"}</p>}</>}
     {error&&<p role="alert" className="notice error">{error}</p>}

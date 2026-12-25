@@ -163,6 +163,13 @@
             "$ref": "#/components/schemas/SourceHealth",
             "description": "Last observed indexer results for this configuration. Tests, searches and feed checks are independent."
           },
+          "hourly_queries": {
+            "description": "Search and feed page budget per UTC hour. Zero disables the limit.",
+            "format": "int64",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -189,6 +196,11 @@
           },
           "name": {
             "type": "string"
+          },
+          "queries_used": {
+            "description": "Queries charged in the current UTC hour.",
+            "format": "int64",
+            "type": "integer"
           },
           "remote_download_root": {
             "description": "Absolute Unix path reported by this client. Omit to use the deployment default.",
@@ -258,6 +270,13 @@
             "description": "Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key.",
             "maxLength": 2048,
             "type": "string"
+          },
+          "hourly_queries": {
+            "description": "Search and feed page budget per UTC hour. Zero disables the limit.",
+            "format": "int64",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
           },
           "is_enabled": {
             "type": "boolean"

@@ -372,6 +372,8 @@ Read [architecture](docs/architecture.md), [engineering playbook alignment](docs
 
 **Settings → Sources & clients** shows the last successful check, last failure and consecutive failures for each indexer. Searches, recent feeds, release file reads and connection tests are tracked separately. A successful test confirms capabilities only. Check **Activity → Release search** to verify real searches. Results reflect actual requests, with no extra polling.
 
+**Hourly query limit** is optional per source. Each search page, RSS page and pre-submission search costs one query, including failed attempts. The counter persists through edits and restarts and resets at the next UTC hour. Zero or blank disables accounting. Leave room for a final search before submission. If Cask cannot verify a release, it does not submit it. Probes and downloading the selected torrent or NZB are outside this limit.
+
 When an indexer responds directly with HTTP 429, Cask pauses that source across searches, recent feeds, tests and file reads. Other sources continue normally. Cask accepts a `Retry-After` duration in seconds or an HTTP date, bounded to one second through 24 hours. A missing or invalid value defaults to one minute. The pause survives restarts. Requests resume on the next scheduled or manual check after the deadline.
 
 Health history resets when the connection changes. Cask stores timestamps, counts and failure categories beside the acquisition configuration in `state.json.health` by default. Repeated successes are saved at most once a minute after the first check. Failures and recoveries are saved immediately. Missing history does not block downloads.

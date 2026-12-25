@@ -43,6 +43,14 @@ export function SourceOptions({
           <SelectItem value="proxy">FlareSolverr</SelectItem>
         </SelectField>
       </Label>
+      <Label>
+        Hourly query limit
+        <Input type="number" min={0} max={10000} aria-label="Hourly query limit"
+          placeholder="Unlimited" value={config.hourly_queries ?? ""}
+          onChange={(e) => update({ ...config, hourly_queries: e.target.value === "" ? undefined : Number(e.target.value) })}
+        />
+        <small>Searches, feed pages and final release checks share this budget. Resets on the UTC hour. Blank or zero means unlimited.</small>
+      </Label>
       {proxy && (
         <Label>
           FlareSolverr URL

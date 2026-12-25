@@ -6,6 +6,7 @@ type AcquisitionConnectionConfig struct {
 	DownloadFolders
 	AllowSubmissions bool   `json:"allow_submissions,omitempty" doc:"Allow this opt-in client to receive new downloads. Queue observation alone does not grant write access."`
 	FlareSolverrURL  string `json:"flaresolverr_url,omitempty" maxLength:"2048" doc:"Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key."`
+	HourlyQueries    int    `json:"hourly_queries,omitempty" minimum:"0" maximum:"10000" doc:"Search and feed page budget per UTC hour. Zero disables the limit."`
 	MovieCategory    int    `json:"movie_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native movie searches. Zero leaves the search unfiltered."`
 	SeriesCategory   int    `json:"series_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native episode searches. Zero leaves the search unfiltered."`
 	Name             string `json:"name" minLength:"1" maxLength:"100"`
@@ -34,11 +35,13 @@ type SourceHealth struct {
 	Probe    *SourceCheck `json:"probe,omitempty"`
 }
 type AcquisitionConnection struct {
-	Health *SourceHealth `json:"health,omitempty" doc:"Last observed indexer results for this configuration. Tests, searches and feed checks are independent."`
+	QueriesUsed int           `json:"queries_used,omitempty" doc:"Queries charged in the current UTC hour."`
+	Health      *SourceHealth `json:"health,omitempty" doc:"Last observed indexer results for this configuration. Tests, searches and feed checks are independent."`
 	DownloadMapping
 	DownloadFolders
 	AllowSubmissions bool   `json:"allow_submissions,omitempty" doc:"Allow this opt-in client to receive new magnet downloads. Queue observation alone does not grant write access."`
 	FlareSolverrURL  string `json:"flaresolverr_url,omitempty" maxLength:"2048" doc:"Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key."`
+	HourlyQueries    int    `json:"hourly_queries,omitempty" minimum:"0" maximum:"10000" doc:"Search and feed page budget per UTC hour. Zero disables the limit."`
 	MovieCategory    int    `json:"movie_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native movie searches. Zero leaves the search unfiltered."`
 	SeriesCategory   int    `json:"series_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native episode searches. Zero leaves the search unfiltered."`
 	ID               string `json:"id" format:"uuid"`
