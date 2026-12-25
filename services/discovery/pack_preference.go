@@ -120,6 +120,7 @@ func (s *Service) trySeasonPack(ctx context.Context, r contract.Request, j fulfi
 	if revisions[r.ID] != j.Display.Revision {
 		return nil
 	}
+	var retry time.Time
 	var preview contract.MoviePreview
 	var selection acquisition.MovieSelection
 	var missing map[string]bool
@@ -132,6 +133,9 @@ func (s *Service) trySeasonPack(ctx context.Context, r contract.Request, j fulfi
 			var err error
 			preview, selection, err = s.matchRule(ctx, r, j.Rule, true)
 			if err != nil {
+				if hold, ok := err.(queryHold); ok {
+					retry = hold.until
+				}
 				preview.Best = nil
 			}
 		}
@@ -150,6 +154,16 @@ func (s *Service) trySeasonPack(ctx context.Context, r contract.Request, j fulfi
 	next.Jobs = maps.Clone(next.Jobs)
 	for id := range revisions {
 		peer := next.Jobs[id]
+		if !retry.IsZero() {
+			// Keep one shared deadline so the first episode to wake still sees
+			// the whole trial, even after a restart.
+			if peer.Display.Status == "monitoring" {
+				peer.NextAttempt = retry
+				updateJob(&peer, "monitoring", "Source query limit reached. Season pack search will resume automatically.")
+				next.Jobs[id] = peer
+			}
+			continue
+		}
 		peer.PackTrial = ""
 		if peer.Display.Status == "monitoring" {
 			if preview.Best != nil && missing[id] {

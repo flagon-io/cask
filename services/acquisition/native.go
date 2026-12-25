@@ -247,6 +247,9 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 			defer mu.Unlock()
 			if err != nil {
 				out.Unavailable++
+				if q.Rule != nil {
+					out.QueryRetryAt = queryDeadline(err)
+				}
 				return
 			}
 			for _, item := range items {
@@ -321,6 +324,11 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 		return blocked
 	}
 	opts, targets, generation := s.movieOptions(ctx, in.Search)
+	// Only a single bound source can prove the selected release was
+	// unavailable due to throttling. No client call has been made yet.
+	if in.Search.Rule != nil && opts.QueryRetryAt != "" && opts.Sources == 1 && opts.Unavailable == 1 && len(opts.Clients) == 1 && opts.Clients[0].ID == in.Selection.ClientID && opts.Clients[0].Revision == in.Selection.ClientRevision {
+		return contract.MovieResult{Status: "deferred", QueryRetryAt: opts.QueryRetryAt}
+	}
 	// Pin the submitted resolution to the release that actually won the preview.
 	if !slices.ContainsFunc(opts.Items, func(hit contract.MovieCandidate) bool {
 		return hit.ID == in.Selection.ReleaseID && hit.Quality == in.Selection.Quality

@@ -1,8 +1,11 @@
 package acquisition
 
 import (
+	"errors"
 	"slices"
 	"time"
+
+	"github.com/flagon-io/cask/services/acquisition/adapter"
 )
 
 func (c savedConnection) usageAt(now time.Time) savedConnection {
@@ -12,6 +15,25 @@ func (c savedConnection) usageAt(now time.Time) savedConnection {
 		c.InteractiveUsed = 0
 	}
 	return c
+}
+
+type budgetHold struct {
+	until  time.Time
+	reason string
+}
+
+func (e budgetHold) Error() string { return e.reason + ". Resets at " + e.until.Format(time.RFC3339) }
+
+func queryDeadline(err error) string {
+	var local budgetHold
+	var upstream *adapter.RateLimit
+	switch {
+	case errors.As(err, &local):
+		return local.until.Format(time.RFC3339Nano)
+	case errors.As(err, &upstream):
+		return upstream.Until.UTC().Format(time.RFC3339Nano)
+	}
+	return ""
 }
 
 type queryMode int
@@ -42,14 +64,14 @@ func (s *Service) reserveQuery(c savedConnection, mode queryMode) error {
 		now := time.Now()
 		current = current.usageAt(now)
 		if current.QueriesUsed >= current.HourlyQueries {
-			return fail(429, "Hourly query limit reached. Resets at "+now.UTC().Truncate(time.Hour).Add(time.Hour).Format(time.RFC3339))
+			return budgetHold{until: now.UTC().Truncate(time.Hour).Add(time.Hour), reason: "Hourly query limit reached"}
 		}
 		// Manual calls consume the reserve first. Only the remaining shared
 		// capacity is available to feed reads and automatic searches.
 		if mode == manualQuery {
 			current.InteractiveUsed++
 		} else if current.QueriesUsed-current.InteractiveUsed >= current.HourlyQueries-current.InteractiveReserve {
-			return fail(429, "Remaining queries reserved for manual searches. Resets at "+now.UTC().Truncate(time.Hour).Add(time.Hour).Format(time.RFC3339))
+			return budgetHold{until: now.UTC().Truncate(time.Hour).Add(time.Hour), reason: "Remaining queries reserved for manual searches"}
 		}
 		current.QueriesUsed++
 		next := state{Connections: slices.Clone(s.state.Connections)}

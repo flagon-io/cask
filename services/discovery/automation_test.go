@@ -34,7 +34,8 @@ func exerciseMovieRule(t *testing.T, processing *contract.ImportConfig) {
 	rule := testMovieRule()
 	rule.CopyToLibrary = processing != nil
 	client, _ := ident.NewV7()
-	var calls, submits atomic.Int32
+	var calls, submits, checks atomic.Int32
+	until := time.Now().UTC().Add(time.Hour)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer test" {
 			t.Error("missing authentication")
@@ -50,7 +51,10 @@ func exerciseMovieRule(t *testing.T, processing *contract.ImportConfig) {
 				t.Error("wrong preview")
 			}
 			opts := acquisition.MovieOptions{Sources: 1, Clients: []acquisition.MovieClient{{ID: client, Revision: 4}}}
-			if calls.Add(1) > 1 {
+			if calls.Add(1) == 1 {
+				opts.Unavailable = 1
+				opts.QueryRetryAt = until.Format(time.RFC3339Nano)
+			} else if calls.Load() > 2 {
 				opts.Items = []acquisition.MovieCandidate{{ID: strings.Repeat("e", 64)}}
 			}
 			_ = json.NewEncoder(w).Encode(opts)
@@ -63,6 +67,10 @@ func exerciseMovieRule(t *testing.T, processing *contract.ImportConfig) {
 			var input acquisition.MovieDispatch
 			if json.NewDecoder(r.Body).Decode(&input) != nil || !sameRule(rule, input.Search.Rule) || input.Selection.ClientID != client || input.Selection.ClientRevision != 4 {
 				t.Error("wrong submission")
+			}
+			if checks.Add(1) == 1 {
+				_ = json.NewEncoder(w).Encode(acquisition.MovieResult{Status: "deferred", QueryRetryAt: until.Format(time.RFC3339Nano)})
+				return
 			}
 			submits.Add(1)
 			_ = json.NewEncoder(w).Encode(acquisition.MovieResult{Status: "submitted", Hash: strings.Repeat("f", 40)})
@@ -112,11 +120,23 @@ func exerciseMovieRule(t *testing.T, processing *contract.ImportConfig) {
 		t.Fatal(err)
 	}
 	s = open()
+	held := s.state.Jobs[id]
+	if held.NextAttempt.Before(until) || held.NextAttempt.After(until.Add(time.Minute)) || held.Searches != 0 || held.SearchFailures != 0 || held.Display.Status != "monitoring" {
+		t.Fatal("incorrect quota hold", held)
+	}
+	if err := s.searchOne(ctx, until.Add(-time.Second)); err != nil || calls.Load() != 1 {
+		t.Fatal("ignored quota hold")
+	}
+	now = held.NextAttempt
+	if err := s.searchOne(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
 	job := s.state.Jobs[id]
 	if job.Display.Status != "monitoring" || job.NextAttempt.Before(now.Add(30*time.Minute)) || job.NextAttempt.After(now.Add(32*time.Minute)) || s.withFulfillmentLocked(req).Fulfillment.NextSearchAt == "" {
 		t.Fatal("missing next search")
 	}
-	if err := s.searchOne(ctx, now); err != nil || calls.Load() != 1 {
+	if err := s.searchOne(ctx, now); err != nil || calls.Load() != 2 {
 		t.Fatal("early polling")
 	}
 	if err := s.searchOne(ctx, job.NextAttempt); err != nil {
@@ -128,6 +148,21 @@ func exerciseMovieRule(t *testing.T, processing *contract.ImportConfig) {
 	}
 	if ok, err := s.fulfillOne(ctx); !ok || err != nil {
 		t.Fatal("submission", err)
+	}
+	s = open()
+	held = s.state.Jobs[id]
+	if held.Display.Status != "queued" || held.NextAttempt.Before(until) || held.Display.Attempts != 0 || held.Selection == nil || submits.Load() != 0 || s.withFulfillmentLocked(req).Fulfillment.NextSearchAt == "" {
+		t.Fatal("lost deferred submission", held)
+	}
+	if ok, err := s.fulfillOne(ctx); ok || err != nil {
+		t.Fatal("premature submission", err)
+	}
+	r, j, ok, err := s.claimFulfillment(held.NextAttempt)
+	if !ok || err != nil || *j.Selection != *held.Selection {
+		t.Fatal("lost selection", err)
+	}
+	if err := s.dispatchMovie(ctx, r, j); err != nil {
+		t.Fatal(err)
 	}
 	s = open()
 	if processing != nil {

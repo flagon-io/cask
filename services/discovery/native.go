@@ -129,7 +129,20 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 				in.Search.SeasonPack = j.PackGroup != ""
 				s.attachRuntime(ctx, &in.Search, r.Media)
 				var result acquisition.MovieResult
-				if call(ctx, client, s.acquisition.JoinPath("submit"), "POST", in, &result) != nil || (result.Status != "blocked" && result.Status != "submitted" && result.Status != "needs_review") {
+				err := call(ctx, client, s.acquisition.JoinPath("submit"), "POST", in, &result)
+				// The worker may retry only an explicit pre-submission hold. A
+				// transport failure or contradictory receipt requires manual review.
+				if err == nil && result.Status == "deferred" && j.Rule != nil && result.Hash == "" && result.ClientBinding == "" {
+					if until, ok := retryDeadline(result.QueryRetryAt); ok {
+						j.NextAttempt = until
+						if j.Display.Attempts > 0 {
+							j.Display.Attempts--
+						}
+						_, err := s.saveImport(r.ID, &j, "queued", "Source query limit reached. The selected release will be checked again before submission.")
+						return err
+					}
+				}
+				if err != nil || (result.Status != "blocked" && result.Status != "submitted" && result.Status != "needs_review") {
 					result = acquisition.MovieResult{Status: "needs_review", Message: "Submission could not be confirmed. Check the download client."}
 				}
 				out = result
@@ -141,6 +154,7 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 	if s.state.Jobs[r.ID].Display.Revision != j.Display.Revision {
 		return nil
 	}
+	j.NextAttempt = time.Time{}
 	updateJob(&j, out.Status, out.Message)
 	j.Hash = out.Hash
 	j.ClientBinding = out.ClientBinding

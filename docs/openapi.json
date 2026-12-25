@@ -3644,6 +3644,11 @@
             },
             "type": "array"
           },
+          "query_retry_at": {
+            "description": "Earliest retry after a source quota or rate limit, before any client submission.",
+            "format": "date-time",
+            "type": "string"
+          },
           "retry_at": {
             "description": "Earliest time a delayed release can qualify.",
             "format": "date-time",

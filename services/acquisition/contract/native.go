@@ -60,14 +60,16 @@ type ReleaseRejection struct {
 }
 
 type MovieOptions struct {
-	RetryAt     string             `json:"retry_at,omitempty" format:"date-time" doc:"Earliest time a delayed release can qualify."`
-	Skipped     []ReleaseRejection `json:"skipped,omitempty"`
-	Items       []MovieCandidate   `json:"items" nullable:"false"`
-	Clients     []MovieClient      `json:"clients" nullable:"false"`
-	Sources     int                `json:"sources"`
-	Unavailable int                `json:"unavailable"`
+	QueryRetryAt string             `json:"query_retry_at,omitempty" format:"date-time" doc:"Earliest retry after a source quota or rate limit, before any client submission."`
+	RetryAt      string             `json:"retry_at,omitempty" format:"date-time" doc:"Earliest time a delayed release can qualify."`
+	Skipped      []ReleaseRejection `json:"skipped,omitempty"`
+	Items        []MovieCandidate   `json:"items" nullable:"false"`
+	Clients      []MovieClient      `json:"clients" nullable:"false"`
+	Sources      int                `json:"sources"`
+	Unavailable  int                `json:"unavailable"`
 }
 type MovieResult struct {
+	QueryRetryAt  string `json:"query_retry_at,omitempty" format:"date-time" doc:"Earliest retry after a source quota or rate limit, before any client submission."`
 	ClientBinding string `json:"client_binding,omitempty"`
 	Status        string `json:"status"`
 	Message       string `json:"message"`
