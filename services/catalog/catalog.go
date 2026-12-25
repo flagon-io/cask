@@ -149,6 +149,8 @@ func (s *Service) pageWindow(ctx context.Context, filter contract.Filter, subjec
 			if v.Year <= 0 {
 				key.Rank = 1 << 62
 			}
+		case "added":
+			key.Rank = ^v.Added
 		case "recent":
 			key.Rank = ^v.Recent
 		}
@@ -198,7 +200,7 @@ func (s *Service) Handler(token string) http.Handler {
 			return
 		}
 		switch q.Get("sort") {
-		case "", "title_desc", "year_desc", "year_asc", "recent":
+		case "", "title_desc", "year_desc", "year_asc", "recent", "added":
 		default:
 			http.Error(w, "invalid sort", 400)
 			return
@@ -320,6 +322,10 @@ func (cache *browseIndexes) lookup(data snapshot, filter contract.Filter, q stri
 				item = group.project(item)
 			}
 		}
+		// Manager registration dates do not mean a file was added.
+		if filter.Sort == "added" && item.Added <= 0 {
+			continue
+		}
 		// Use the server's own row to avoid duplicates from managers and local scans.
 		if filter.Player != "" && (item.SourceID != filter.Player || len(item.Players) == 0 || item.Players[0].SourceID != filter.Player) {
 			continue
@@ -346,6 +352,9 @@ func (cache *browseIndexes) lookup(data snapshot, filter contract.Filter, q stri
 		} else {
 			sort.SliceStable(hits, func(i, j int) bool {
 				a, b := itemAt(hits[i]), itemAt(hits[j])
+				if filter.Sort == "added" {
+					return a.Added > b.Added
+				}
 				if filter.Sort == "recent" {
 					return a.Recent > b.Recent
 				}

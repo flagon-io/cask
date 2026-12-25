@@ -11,7 +11,7 @@ import type { components } from "@/lib/generated/api";
 
 type Item = components["schemas"]["Item"];
 export type LibrarySort =
-  "" | "recent" | "year_asc" | "year_desc" | "title_desc";
+  "" | "added" | "recent" | "year_asc" | "year_desc" | "title_desc";
 export type Browse = {
   query: string;
   player: string;

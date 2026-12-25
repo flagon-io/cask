@@ -14,6 +14,7 @@ type Item struct {
 	MatchAnchor       string          `json:"-"`
 	PosterID          string          `json:"poster_id,omitempty" doc:"Opaque catalog poster key. Request through the authenticated posters endpoint."`
 	Genres            []string        `json:"genres,omitempty"`
+	Added             int64           `json:"-"`
 	Recent            int64           `json:"-"`
 	LocalPoster       string          `json:"-"`
 	OtherSources      []string        `json:"other_sources,omitempty" doc:"Additional matching source IDs in the grouped library view. File counts belong to the primary source only."`

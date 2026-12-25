@@ -138,11 +138,13 @@ function WorkspaceSkeleton() {
 }
 
 function Library({
+  name,
   subject,
   email,
   firstRun,
   offerLink,
 }: {
+  name: string;
   subject: string;
   email: string;
   firstRun: boolean;
@@ -170,6 +172,7 @@ function Library({
   }
   const [revision, setRevision] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [catalog, allowCatalog] = useState(false);
   const [playback, allowPlayback] = useState(false);
   const [admin, setAdmin] = useState(false);
   const [view, setView] = useState<View>(() => currentView(true));
@@ -198,6 +201,7 @@ function Library({
         if (active) {
           setView(currentView(data?.admin === true));
           setAdmin(data?.admin === true);
+          allowCatalog(data?.catalogAccess === true);
           allowPlayback(data?.playback_access === true);
         }
       })
@@ -357,9 +361,14 @@ function Library({
           />
         ) : view === "discover" ? (
           <Discovery
+            viewer={{subject,admin,catalog,name}}
+            onLibrary={(item) => {
+              navigate("library");
+              change({sort:"added",query:"",kind:"",player:"",genre:""}, "replace");
+              if (item) open(item);
+            }}
             onWanted={() => navigate("wanted")}
             onSources={() => navigate("acquisition")}
-            admin={admin}
             onRequests={() => navigate("requests")}
           />
         ) : view === "requests" ? (
@@ -623,6 +632,7 @@ function Library({
                         <SelectItem value="">Title A–Z</SelectItem>
                         <SelectItem value="title_desc">Title Z–A</SelectItem>
                         <SelectItem value="recent">Recent</SelectItem>
+                        <SelectItem value="added">Recently added</SelectItem>
                         <SelectItem value="year_desc">Newest</SelectItem>
                         <SelectItem value="year_asc">Oldest</SelectItem>
                       </SelectField>
@@ -928,6 +938,7 @@ export default function Home({ returning }: { returning: boolean }) {
     return (
       <Library
         key={session.user.id}
+        name={session.user.name}
         subject={session.user.id}
         email={session.user.email}
         firstRun={firstRun}

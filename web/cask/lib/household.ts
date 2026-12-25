@@ -60,6 +60,11 @@ export class Household {
       )
       .all();
   }
+  requesterNames(ids: string[]) {
+    const params = ids.map(() => "?").join(",");
+    return this.db.prepare(`SELECT id,name FROM "user" WHERE id IN (${params})`).all(...ids);
+  }
+
   directory(query: string, cursor: string) {
     const rows = this.db
       .prepare(
