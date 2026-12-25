@@ -129,6 +129,12 @@
 }
 
 .library-page .sq {width:min(580px,calc(100% - 24px))}
+.sq-shared {min-width:0;margin:12px 0;overflow-wrap:anywhere}
+.sq-shared summary {cursor:pointer;color:var(--accent)}
+.sq-shared summary small {margin-left:8px;color:var(--muted)}
+.sq-shared form,.sq-preset {display:grid;gap:6px;grid-template-columns:minmax(0,1fr);padding:12px 0;border-top:1px solid var(--border)}
+.sq-shared form button {white-space:normal;height:auto;min-height:34px}
+.sq-preset small {color:var(--muted)}
 .sq-rule,.sq-tools,.sq-tools form {display:flex;align-items:center;gap:8px;margin-block:8px;min-width:0}
 .sq-rule .cask-select {min-width:0;flex:1;width:0}
 .sq-rule .cask-select span:first-child {overflow:hidden;text-overflow:ellipsis}
