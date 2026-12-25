@@ -327,10 +327,17 @@ try{
   await waiting.getByRole("button",{name:"Request",exact:true}).click();
   await page.getByRole("dialog").getByRole("button",{name:"Request movie",exact:true}).click();
   await page.getByRole("dialog").waitFor({state:"detached"});
+  // A failed route lookup must be recoverable without a full page reload.
+  await page.route("**/api/v1/fulfillment-routes",route=>route.fulfill({status:503,json:{detail:"Unavailable"}}),{times:1});
   await page.getByRole("button",{name:"View requests",exact:true}).click();
+  const retryActions=page.getByRole("button",{name:"Retry actions",exact:true});
+  await retryActions.click();
+  await retryActions.waitFor({state:"detached"});
   await waiting.getByRole("button",{name:"Approve",exact:true}).click();
   await waiting.getByText(/^Next check/).waitFor();
+  const stopped=page.waitForResponse(r=>r.url().endsWith("/stop-search")&&r.request().method()==="PUT");
   await waiting.getByRole("button",{name:"Stop search"}).click();
+  assert.equal((await stopped).status(),200,"confirmed stop before applying the rule again");
   await waiting.getByRole("button",{name:"Apply movie rule"}).click();
   await waiting.getByRole("button",{name:"Stop search"}).waitFor();
   await page.getByRole("button",{name:"Discover",exact:true}).click();
