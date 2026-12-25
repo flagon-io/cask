@@ -186,3 +186,17 @@ func (s *Service) extendPack(ctx context.Context, id string, in contract.PackWri
 	}
 	return result, nil
 }
+
+// Keep evidence of the accepted transfer until all peers have attached.
+// Otherwise a pending peer could mistake a detached leader for a new pack.
+func (st state) canSplitPack(j fulfillmentJob) bool {
+	if !j.Independent || j.PackGroup == "" || j.Display.Status != "import_failed" || j.Restoring || j.Published != nil || j.SwitchID != "" || j.Selection == nil || j.Hash == "" || j.Rule == nil || !j.Rule.CopyToLibrary || j.Rule.ClientBinding != j.ClientBinding {
+		return false
+	}
+	for _, peer := range st.Jobs {
+		if peer.PackGroup == j.PackGroup && (peer.Hash != j.Hash || peer.ClientBinding != j.ClientBinding || peer.Selection == nil) {
+			return false
+		}
+	}
+	return true
+}

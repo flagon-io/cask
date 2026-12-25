@@ -54,16 +54,17 @@ type state struct {
 }
 
 type Service struct {
-	checking         bool
-	roots            importRoots
-	acquisition      *url.URL
-	mu               sync.Mutex
-	state            state
-	path             string
-	provider         tmdb
-	environmentToken string
-	catalog          *catalogClient
-	relay            *notificationRelay
+	lastSource, lastClient string
+	checking               bool
+	roots                  importRoots
+	acquisition            *url.URL
+	mu                     sync.Mutex
+	state                  state
+	path                   string
+	provider               tmdb
+	environmentToken       string
+	catalog                *catalogClient
+	relay                  *notificationRelay
 }
 
 func Open(path, providerURL string) (*Service, error) {

@@ -19,6 +19,7 @@ import (
 // existing search. Persist the IDs and affected jobs together, before any
 // search runs, so replay cannot schedule another check after a restart.
 type feedCursor struct {
+	Quiet    int                 `json:"quiet,omitempty"`
 	Next     time.Time           `json:"next"`
 	Failures int                 `json:"failures,omitempty"`
 	Seen     []string            `json:"seen,omitempty"`
@@ -199,6 +200,7 @@ func (s *Service) refreshFeed(ctx context.Context, now time.Time) error {
 		current.Status.Problem = "Feed unavailable. Scheduled title searches continue."
 	default:
 		current.Seen = batch.keys
+		delay, current.Quiet = feedInterval(prior.Quiet, len(batch.items), batch.gap)
 		current.Status.Source = batch.source
 		current.Status.NewReleases = len(batch.items)
 		if batch.gap {
@@ -257,7 +259,7 @@ func validFeedState(feeds map[string]feedCursor) bool {
 	}
 	for key, f := range feeds {
 		source, kind, ok := strings.Cut(key, "/")
-		if !ok || !validBinding.MatchString(source) || !validKind(kind) || f.Status.Kind != kind || len(f.Seen) > maxFeedKeys || f.Failures < 0 || f.Failures > 3 || f.Next.IsZero() || f.Status.NextCheck != f.Next.UTC().Format(time.RFC3339) {
+		if !ok || !validBinding.MatchString(source) || !validKind(kind) || f.Status.Kind != kind || len(f.Seen) > maxFeedKeys || f.Quiet < 0 || f.Quiet > 3 || f.Failures < 0 || f.Failures > 3 || f.Next.IsZero() || f.Status.NextCheck != f.Next.UTC().Format(time.RFC3339) {
 			return false
 		}
 		if _, err := time.Parse(time.RFC3339, f.Status.CheckedAt); err != nil {
@@ -270,4 +272,18 @@ func validFeedState(feeds map[string]feedCursor) bool {
 		}
 	}
 	return true
+}
+
+func feedInterval(quiet, releases int, gap bool) (time.Duration, int) {
+	if gap || releases >= acquisition.FeedPageSize {
+		return 5 * time.Minute, 0
+	}
+	if releases > 0 {
+		return 15 * time.Minute, 0
+	}
+	quiet = min(3, quiet+1)
+	if quiet == 3 {
+		return 30 * time.Minute, quiet
+	}
+	return 15 * time.Minute, quiet
 }

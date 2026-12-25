@@ -106,18 +106,6 @@ func relativeDownload(remote string, file acquisition.TransferFile) (string, boo
 	return rel, filepath.IsLocal(rel)
 }
 
-func (s *Service) nextImport(now time.Time) (contract.Request, fulfillmentJob, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for r := range s.state.work() {
-		j := s.state.Jobs[r.ID]
-		if r.Status == "approved" && (j.SwitchID != "" || j.Display.Status == "importing" || j.Display.Status == "waiting" && !j.NextAttempt.After(now)) {
-			return r, j, true
-		}
-	}
-	return contract.Request{}, fulfillmentJob{}, false
-}
-
 // Never hold the state lock during RPC, copying or encoding. Cancellation
 // during a poll invalidates its revision before it can start processing.
 func (s *Service) saveImport(id string, j *fulfillmentJob, status, message string) (bool, error) {

@@ -1,0 +1,79 @@
+package discovery
+
+import (
+	"time"
+
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+// Each single worker takes one due item per connection in binding order.
+// No queue copy or persisted cursor is needed. A restart resets only the
+// starting connection, never the deadlines or the transfer identities.
+type rotation struct {
+	after, selected string
+	request         contract.Request
+	job             fulfillmentJob
+}
+
+func (q *rotation) consider(key string, r contract.Request, j fulfillmentJob) {
+	if q.request.ID != "" {
+		// Visit keys above the cursor before wrapping to the lowest key.
+		switch {
+		case key == q.selected:
+			if !j.NextAttempt.Before(q.job.NextAttempt) {
+				return
+			}
+		case (key > q.after) != (q.selected > q.after):
+			if key <= q.after {
+				return
+			}
+		case key > q.selected:
+			return
+		}
+	}
+	q.selected, q.request, q.job = key, r, j
+}
+
+func (s *Service) nextImport(now time.Time) (contract.Request, fulfillmentJob, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	q := rotation{after: s.lastClient}
+	for r := range s.state.work() {
+		j := s.state.Jobs[r.ID]
+		if r.Status != "approved" {
+			continue
+		}
+		if j.SwitchID != "" || j.Display.Status == "importing" {
+			return r, j, true
+		}
+		if j.Display.Status != "waiting" || j.NextAttempt.After(now) {
+			continue
+		}
+		key := j.ClientBinding
+		if j.Selection != nil {
+			key = j.Selection.ClientID
+		}
+		q.consider(key, r, j)
+	}
+	if q.request.ID != "" {
+		s.lastClient = q.selected
+	}
+	return q.request, q.job, q.request.ID != ""
+}
+
+func (s *Service) dueSearch(now time.Time) (contract.Request, fulfillmentJob, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	q := rotation{after: s.lastSource}
+	for r := range s.state.work() {
+		j := s.state.Jobs[r.ID]
+		if r.Status != "approved" || j.Display.Status != "monitoring" || j.NextAttempt.After(now) || j.Rule == nil {
+			continue
+		}
+		q.consider(j.Rule.SourceBinding, r, j)
+	}
+	if q.request.ID != "" {
+		s.lastSource = q.selected
+	}
+	return q.request, q.job, q.request.ID != ""
+}

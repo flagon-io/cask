@@ -96,7 +96,7 @@ func TestFeedReplayAndRecovery(t *testing.T) {
 		t.Fatal("early feed read")
 	}
 	repeat := refresh(first.Next)
-	if repeat.Status.Searches != 0 || repeat.Status.NewReleases != 0 || !s.state.Jobs[r.ID].NextAttempt.Equal(next) {
+	if repeat.Quiet != 1 || repeat.Status.Searches != 0 || repeat.Status.NewReleases != 0 || !s.state.Jobs[r.ID].NextAttempt.Equal(next) {
 		t.Fatal("replayed a release")
 	}
 	failed := refresh(repeat.Next)
@@ -158,5 +158,23 @@ func TestFeedPauseWhileReading(t *testing.T) {
 		if (i == 0 || i == 3) != j.NextAttempt.Equal(now) || i == 1 && j.Display.Status != "cancelled" {
 			t.Fatalf("wrong job after feed: %d %s", i, j.Display.Status)
 		}
+	}
+}
+
+func TestAdaptiveFeedIntervals(t *testing.T) {
+	quiet := 0
+	for _, tc := range []struct {
+		releases       int
+		gap            bool
+		minutes, count int
+	}{
+		{0, false, 15, 1}, {0, false, 15, 2}, {0, false, 30, 3}, {0, false, 30, 3},
+		{1, false, 15, 0}, {0, false, 15, 1}, {acquisition.FeedPageSize, false, 5, 0}, {0, true, 5, 0},
+	} {
+		delay, next := feedInterval(quiet, tc.releases, tc.gap)
+		if delay != time.Duration(tc.minutes)*time.Minute || next != tc.count {
+			t.Fatal(tc, delay, next)
+		}
+		quiet = next
 	}
 }

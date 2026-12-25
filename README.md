@@ -125,7 +125,7 @@ Direct monitors use the same single-writer discovery state file as requests, wit
 
 ### Recent releases
 
-Cask automatically checks the Torznab and Newznab feeds used by active movie and series searches, including approved movies and upgrade monitors. The reader checks each source and media type about every 15 minutes after its first title search. It uses your configured categories and connection method. Pause the monitors or stop the searches to stop checking an unused feed.
+Cask automatically checks the Torznab and Newznab feeds used by active movie and series searches, including approved movies and upgrade monitors. After the first title search, the reader checks each source and media type independently. It waits about 15 minutes normally, 5 minutes after a full page of new items or a gap, and 30 minutes after three quiet checks. A new release resets the quiet count. Title searches rotate among due indexers and transfer checks rotate among due download clients. Restarting resets the rotation position but keeps scheduled times. It uses your configured categories and connection method. Pause the monitors or stop the searches to stop checking an unused feed.
 
 **Wanted → Release feeds** shows the last check, next check, new releases, triggered searches and connection problems. A matching title advances a normal search. Quality rules, skipped releases, exact identity checks and the final library check still apply. A feed entry alone cannot submit a download.
 
@@ -178,6 +178,8 @@ This requires individual movie or episode monitors with imports enabled and one 
 **Keep free space available.** In **Settings → Automation → Storage**, set a reserve in GiB for each mounted filesystem. Zero (the default) disables it. Before submitting automatic downloads with library imports enabled, Cask budgets the full reported size of each pending transfer once, including season packs. Copies on the same filesystem need room for both files. Shared hardlinks need one. Cask also checks space at import time, including manual copies and transcodes.
 
 If space runs low, **Wanted → Needs attention** shows held monitors. Cask checks again in about five minutes or you can select **Check space** for one monitor or a group under **Bulk actions**. Accepted transfers keep their original client identity. No second download is submitted. Check that both mounts are readable if capacity is unknown. The estimate covers the mounted folders, excludes manual download submissions and cannot reserve blocks against other writers. Allow extra headroom for client scratch files, Usenet extraction and Unraid pool limits.
+
+**Recover one episode from a failed pack import.** In **Wanted → Failed imports**, use **Search separately** to detach an episode and confirm a new individual search under its existing quality rule. This can start a new download. Other episodes and the original client transfer stay in place. The option requires a confirmed transfer shared by all remaining pack monitors. Use **Retry** instead to recheck the original pack.
 
 **Recover failed imports.** In **Wanted**, filter by **Failed imports** after fixing the underlying problem. Choose **Bulk actions → Retry imports**, select up to 100 monitors and review their failure messages. Cask rechecks the original transfers, including shared season packs, without starting new downloads. A stale or ineligible selection cancels the entire batch. Each accepted import reports its own outcome. Separate filters show stalled downloads, failed transfer checks and low space.
 

@@ -2060,6 +2060,8 @@ export interface components {
             can_adopt?: boolean;
             can_replace?: boolean;
             can_restore?: boolean;
+            /** @description This failed pack episode can return to individual searches. */
+            can_split_pack?: boolean;
             can_switch?: boolean;
             episode_name?: string;
             /**
@@ -2092,10 +2094,10 @@ export interface components {
              */
             readonly $schema?: string;
             /**
-             * @description Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
+             * @description Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
              * @enum {string}
              */
-            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "replace" | "search" | "poll" | "restore" | "space";
+            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "split_pack" | "replace" | "search" | "poll" | "restore" | "space";
         };
         MonitorBatch: {
             /**

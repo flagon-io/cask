@@ -98,3 +98,59 @@ func TestTransferProblemFilters(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitFailedPackEpisode(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	s, err := Open(path, DefaultTMDBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := testMovieRule()
+	rule.CopyToLibrary = true
+	group, _ := ident.NewV7()
+	client, _ := ident.NewV7()
+	var records []monitorRecord
+	for n := 1; n <= 2; n++ {
+		records = append(records, monitorRecord{Media: contract.Media{Kind: "series", TMDBID: 12, Title: "Show", Year: "2025", ReleaseDate: "2025-03-01", SeasonNumber: 1, EpisodeNumber: n}})
+	}
+	if _, err = appendMonitors(&s.state, records, monitorPolicy{Rule: *rule}); err != nil {
+		t.Fatal(err)
+	}
+	a, b := s.state.Monitors[0].ID, s.state.Monitors[1].ID
+	j, peer := s.state.Jobs[a], s.state.Jobs[b]
+	j.PackGroup, peer.PackGroup = group, group
+	j.Hash = strings.Repeat("f", 40)
+	j.ClientBinding = rule.ClientBinding
+	j.Selection = &acquisition.MovieSelection{ReleaseID: strings.Repeat("e", 64), Quality: "1080p", ClientID: client, ClientRevision: 4}
+	j.ImportMode = "copy"
+	j.AutoCopy = true
+	updateJob(&j, "import_failed", "Episode missing")
+	s.state.Jobs[a], s.state.Jobs[b] = j, peer
+	action := contract.MonitorWrite{Revision: j.Display.Revision, MonitorAction: contract.MonitorAction{Action: "split_pack"}}
+	if _, err = s.changeMonitor(a, action); err == nil {
+		t.Fatal("detached before peer joined")
+	}
+	usePack(&peer, j)
+	s.state.Jobs[b] = peer
+	if rows := s.monitors(0, 10, monitorFilter{status: "import_failed"}); rows.Total != 1 || !rows.Items[0].CanSplitPack {
+		t.Fatal("missing recovery control")
+	}
+	if _, err = s.changeMonitor(a, action); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path, DefaultTMDBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.changeMonitor(a, action); err == nil {
+		t.Fatal("accepted stale revision")
+	}
+	got := s.state.Jobs[a]
+	if got.Display.Status != "monitoring" || got.PackGroup != "" || got.Hash != "" || got.Selection != nil || got.AutoCopy || !sameRule(got.Rule, rule) {
+		t.Fatal("did not return to episode search")
+	}
+	other := s.state.Jobs[b]
+	if other.PackGroup != group || other.Hash != peer.Hash || other.Display != peer.Display || *other.Selection != *peer.Selection {
+		t.Fatal("altered peer")
+	}
+}
