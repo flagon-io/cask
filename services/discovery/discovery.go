@@ -298,30 +298,57 @@ func (s *Service) list(a actor, offset, limit int) contract.RequestList {
 	return s.listFiltered(a, offset, limit, "")
 }
 func (s *Service) listFiltered(a actor, offset, limit int, status string) contract.RequestList {
-	return s.requestWindow(a, offset, limit, status, false, nil)
+	return s.requestWindow(a, offset, limit, requestFilter{status: status}, nil)
 }
-func (s *Service) requestWindow(a actor, offset, limit int, status string, issues bool, pager *paging.Pager) contract.RequestList {
+
+type requestFilter struct {
+	status          string
+	issues, replies bool
+}
+
+func (s *Service) requestWindow(a actor, offset, limit int, filter requestFilter, pager *paging.Pager) contract.RequestList {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := contract.RequestList{Quotas: memberUsage(&s.state, a, time.Now().UTC()), Items: []contract.Request{}, Offset: offset, Limit: limit}
-	var indices []int
+	type row struct {
+		index int
+		key   paging.Key
+	}
+	var rows []row
 	for i, r := range s.state.Requests {
-		if (!a.admin && r.RequestedBy != a.subject) || (status != "" && r.Status != status) || issues && openIssue(s.state.Conversations[r.ID]) == "" {
+		if (!a.admin && r.RequestedBy != a.subject) || (filter.status != "" && r.Status != filter.status) {
 			continue
 		}
-		indices = append(indices, i)
-	}
-	key := func(i int) paging.Key {
-		r := s.state.Requests[indices[i]]
-		return paging.Key{Name: r.CreatedAt, ID: r.ID}
-	}
-	sort.Slice(indices, func(i, j int) bool { return key(i).Compare(key(j)) > 0 })
-	out.Total = len(indices)
-	start, end := pager.Window(out.Total, offset, limit, true, key)
-	out.Offset = start
-	for _, i := range indices[start:end] {
-		r := s.withFulfillmentLocked(s.state.Requests[i])
 		entries := s.state.Conversations[r.ID]
+		if filter.issues && openIssue(entries) == "" || filter.replies && !needsReply(entries, r.RequestedBy, a) {
+			continue
+		}
+		key := paging.Key{Name: r.CreatedAt, ID: r.ID}
+		if filter.replies {
+			at, _ := time.Parse(time.RFC3339Nano, entries[len(entries)-1].CreatedAt)
+			key = paging.Key{Rank: at.UnixNano(), ID: r.ID}
+		}
+		rows = append(rows, row{i, key})
+	}
+	key := func(i int) paging.Key { return rows[i].key }
+	// Oldest unanswered first in the reply queue, newest requests elsewhere.
+	descending := !filter.replies
+	sort.Slice(rows, func(i, j int) bool {
+		if descending {
+			return key(i).Compare(key(j)) > 0
+		}
+		return key(i).Compare(key(j)) < 0
+	})
+	out.Total = len(rows)
+	start, end := pager.Window(out.Total, offset, limit, descending, key)
+	out.Offset = start
+	for _, item := range rows[start:end] {
+		r := s.withFulfillmentLocked(s.state.Requests[item.index])
+		entries := s.state.Conversations[r.ID]
+		r.NeedsReply = needsReply(entries, r.RequestedBy, a)
+		if len(entries) > 0 {
+			r.LastMessageAt = entries[len(entries)-1].CreatedAt
+		}
 		r.ConversationCount = len(entries)
 		r.OpenIssue = openIssue(entries)
 		out.Items = append(out.Items, r)
@@ -672,7 +699,12 @@ func (s *Service) Handler(token string) http.Handler {
 			response(w, nil, failure(422, e.Error()))
 			return
 		}
-		v := s.requestWindow(a, offset, limit, status, r.URL.Query().Get("open_issues") == "true", pager)
+		filter := requestFilter{
+			status:  status,
+			issues:  r.URL.Query().Get("open_issues") == "true",
+			replies: r.URL.Query().Get("needs_reply") == "true",
+		}
+		v := s.requestWindow(a, offset, limit, filter, pager)
 		if canViewCatalog(r.Context()) {
 			media := make([]contract.Media, 0, len(v.Items))
 			for _, item := range v.Items {

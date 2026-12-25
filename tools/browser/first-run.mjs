@@ -285,6 +285,11 @@ try{
   assert.ok(await threadDialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
   await threadDialog.getByRole("button",{name:"Done"}).click();
   await request.getByRole("button",{name:"Discussion (3)",exact:true}).waitFor();
+  const requestStatus=page.locator(".status-filter").getByRole("combobox");
+  await choose(requestStatus,"replies");
+  await page.getByText("No replies pending",{exact:true}).waitFor();
+  await choose(requestStatus,"");
+  await request.getByRole("button",{name:"Discussion (3)",exact:true}).waitFor();
   const conversions=page.getByRole("dialog",{name:"Conversions",exact:true});
   const showConversions=page.getByRole("button",{name:"Conversions",exact:true});
   await showConversions.click();

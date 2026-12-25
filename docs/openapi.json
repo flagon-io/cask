@@ -5044,8 +5044,15 @@
           "id": {
             "type": "string"
           },
+          "last_message_at": {
+            "format": "date-time",
+            "type": "string"
+          },
           "media": {
             "$ref": "#/components/schemas/Media"
+          },
+          "needs_reply": {
+            "type": "boolean"
           },
           "open_issue": {
             "enum": [
@@ -18048,6 +18055,16 @@
       "get": {
         "operationId": "list-media-requests",
         "parameters": [
+          {
+            "description": "Show discussions awaiting your reply, oldest message first.",
+            "explode": false,
+            "in": "query",
+            "name": "needs_reply",
+            "schema": {
+              "description": "Show discussions awaiting your reply, oldest message first.",
+              "type": "boolean"
+            }
+          },
           {
             "description": "Only requests with an unresolved report.",
             "explode": false,

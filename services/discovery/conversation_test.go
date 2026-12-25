@@ -60,7 +60,9 @@ func TestPrivateRequestConversation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	issues := func(a actor) contract.RequestList { return s.requestWindow(a, 0, 1, "approved", true, nil) }
+	issues := func(a actor) contract.RequestList {
+		return s.requestWindow(a, 0, 1, requestFilter{status: "approved", issues: true}, nil)
+	}
 	list := issues(admin)
 	if list.Total != 1 || list.Items[0].OpenIssue != "audio" || list.Items[0].ConversationCount != 2 || issues(other).Total != 0 {
 		t.Fatal(list)
@@ -145,5 +147,51 @@ func TestConcurrentComments(t *testing.T) {
 	}
 	if conflicts != 1 || len(s.state.Conversations[req.ID]) != 1 {
 		t.Fatal("expected exactly one write at revision zero")
+	}
+}
+
+func TestReplyQueues(t *testing.T) {
+	s, err := Open("", DefaultTMDBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, other := actor{"member", false}, actor{"other", false}
+	admin, second := actor{"admin", true}, actor{"second", true}
+	newer, older := strings.Repeat("b", 32), strings.Repeat("a", 32)
+	s.state.Requests = []contract.Request{movieApproval(newer), movieApproval(older)}
+	for i := range s.state.Requests {
+		s.state.Requests[i].RequestedBy = owner.subject
+	}
+	post := func(a actor, id, action, category string, rev int) {
+		t.Helper()
+		key, _ := ident.NewV7()
+		_, err := s.conversation(a, id, &contract.ConversationWrite{ID: key, Revision: rev, Text: "Test", Action: action, Category: category})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	queue := func(a actor) contract.RequestList { return s.requestWindow(a, 0, 1, requestFilter{replies: true}, nil) }
+	post(owner, older, "report", "audio", 0)
+	s.state.Conversations[older][0].CreatedAt = "2025-01-01T01:01:01Z"
+	post(owner, newer, "comment", "", 0)
+	if queue(owner).Total != 0 || queue(other).Total != 0 || queue(actor{owner.subject, true}).Total != 0 {
+		t.Fatal("routed to wrong member")
+	}
+	for _, viewer := range []actor{admin, second} {
+		list := queue(viewer)
+		if list.Total != 2 || len(list.Items) != 1 || list.Items[0].ID != older || !list.Items[0].NeedsReply || list.Items[0].LastMessageAt == "" {
+			t.Fatal(list)
+		}
+	}
+	post(admin, older, "comment", "", 1)
+	if queue(second).Total != 1 || queue(admin).Items[0].ID != newer || queue(owner).Total != 1 || queue(other).Total != 0 {
+		t.Fatal("reply should leave the shared queue")
+	}
+	if s.requestWindow(owner, 0, 1, requestFilter{replies: true, issues: true}, nil).Total != 1 {
+		t.Fatal("missing unresolved reply")
+	}
+	post(owner, older, "resolve", "", 2)
+	if queue(owner).Total != 0 || queue(admin).Total != 1 {
+		t.Fatal("resolution should clear both sides")
 	}
 }

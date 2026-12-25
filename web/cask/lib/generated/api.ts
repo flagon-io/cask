@@ -3292,7 +3292,10 @@ export interface components {
             createdAt: string;
             fulfillment?: components["schemas"]["Fulfillment"];
             id: string;
+            /** Format: date-time */
+            last_message_at?: string;
             media: components["schemas"]["Media"];
+            needs_reply?: boolean;
             /** @enum {string} */
             open_issue?: "playback" | "audio" | "subtitles" | "file" | "other";
             requestedBy: string;
@@ -12239,6 +12242,8 @@ export interface operations {
     "list-media-requests": {
         parameters: {
             query?: {
+                /** @description Show discussions awaiting your reply, oldest message first. */
+                needs_reply?: boolean;
                 /** @description Only requests with an unresolved report. */
                 open_issues?: boolean;
                 /** @description Opaque cursor from Link. Omit offset. */
