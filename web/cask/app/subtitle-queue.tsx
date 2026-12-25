@@ -90,6 +90,9 @@ function Provider({
           <a href={r.url} target="_blank" rel="noopener noreferrer">
             {r.release} <ExternalLink size={13} />
             <small>
+              {r.match_reasons?.length ? r.match_reasons.join(" · ") : "No comparable release labels"}
+            </small>
+            <small>
               {r.downloads.toLocaleString()} downloads
               {r.accessible ? " · SDH" : ""}
               {r.forced ? " · Forced" : ""}
@@ -172,6 +175,7 @@ function Download({
       <div className="panel-body">
         <p>{label(row.video)}</p>
         <strong>{candidate.release}</strong>
+        {!!candidate.match_reasons?.length && <p>{candidate.match_reasons.join(" · ")}</p>}
         <p>
           {ruleName(rule)}
           {candidate.accessible && rule.kind === "full" ? " · SDH" : ""}

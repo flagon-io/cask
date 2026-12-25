@@ -74,13 +74,15 @@ type SubtitleDownload struct {
 	Selection string `json:"selection" pattern:"^[a-f0-9]{64}$" doc:"Reviewed single-file release for this video and filter"`
 }
 type SubtitleCandidate struct {
-	Selection  string `json:"selection,omitempty"`
-	FileID     int    `json:"-"`
-	Release    string `json:"release"`
-	URL        string `json:"url"`
-	Downloads  int    `json:"downloads"`
-	Accessible bool   `json:"accessible"`
-	Forced     bool   `json:"forced"`
+	MatchScore   int      `json:"match_score" doc:"Local release label match points. This does not verify subtitle timing."`
+	MatchReasons []string `json:"match_reasons,omitempty" doc:"Signals used to rank this subtitle."`
+	Selection    string   `json:"selection,omitempty"`
+	FileID       int      `json:"-"`
+	Release      string   `json:"release"`
+	URL          string   `json:"url"`
+	Downloads    int      `json:"downloads"`
+	Accessible   bool     `json:"accessible"`
+	Forced       bool     `json:"forced"`
 }
 type SubtitleSearch struct {
 	DownloadsEnabled bool                `json:"downloads_enabled,omitempty"`

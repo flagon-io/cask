@@ -9,11 +9,13 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/flagon-io/cask/pkg/medianame"
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
 
@@ -163,6 +165,7 @@ func searchSubtitles(ctx context.Context, transport http.RoundTripper, key strin
 	if err != nil || len(body) > 1<<20 || json.Unmarshal(body, &payload) != nil || payload.Data == nil {
 		return out, errProvider
 	}
+	local := subtitleWords(filepath.Base(v.path))
 	for _, row := range payload.Data {
 		a := row.Attributes
 		if !strings.EqualFold(a.Language, lang) || a.Forced != (kind == "forced") || kind == "accessible" && !a.Accessible {
@@ -175,6 +178,9 @@ func searchSubtitles(ctx context.Context, transport http.RoundTripper, key strin
 		u.RawQuery = ""
 		u.Fragment = ""
 		release := strings.TrimSpace(a.Release)
+		if season, episode, labelled, exact := medianame.Episode(release); labelled && (media != "series" || !exact || season != v.track.Season || episode != v.track.Episode) {
+			continue
+		}
 		if release == "" {
 			release = "Subtitle release"
 		}
@@ -185,9 +191,8 @@ func searchSubtitles(ctx context.Context, transport http.RoundTripper, key strin
 			c.FileID = a.Files[0].ID
 			c.Selection = subtitleSelection(v, lang, kind, *c)
 		}
-		if len(out.Results) == 10 {
-			break
-		}
+		scoreSubtitle(local, a.Release, &out.Results[len(out.Results)-1])
 	}
+	out.Results = rankSubtitles(out.Results)
 	return out, nil
 }
