@@ -2049,9 +2049,19 @@ export interface components {
              * @description Defaults to Discord. Cannot be changed after creation.
              * @enum {string}
              */
-            provider?: "discord" | "slack" | "telegram" | "ntfy" | "pushbullet" | "pushover";
+            provider?: "discord" | "slack" | "telegram" | "ntfy" | "pushbullet" | "pushover" | "email";
             /** Format: int64 */
             revision: number;
+            /**
+             * @description Email only. Create a new destination to change servers.
+             * @enum {string}
+             */
+            smtp_host?: "smtp.gmail.com" | "smtp.mail.yahoo.com" | "smtp.mail.me.com" | "smtp.fastmail.com" | "smtp.sendgrid.net" | "smtp.mailgun.org" | "smtp-relay.brevo.com";
+            /**
+             * @description Required STARTTLS on 587 or implicit TLS on 465.
+             * @enum {string}
+             */
+            smtp_mode?: "starttls" | "tls";
         };
         DestinationConfig: {
             /**
@@ -2065,7 +2075,7 @@ export interface components {
              * @enum {string}
              */
             approval_filter?: "manual" | "automatic";
-            /** @description Telegram bot token, ntfy.sh topic, Pushbullet access token or Pushover app token. Omit to retain. */
+            /** @description SMTP password, Telegram bot token, ntfy.sh topic, Pushbullet access token or Pushover app token. Omit to retain. */
             credential?: string;
             events: string[] | null;
             is_enabled: boolean;
@@ -2079,9 +2089,22 @@ export interface components {
              * @description Defaults to Discord. Cannot be changed after creation.
              * @enum {string}
              */
-            provider?: "discord" | "slack" | "telegram" | "ntfy" | "pushbullet" | "pushover";
-            /** @description Telegram chat ID or Pushover user key. Omit to retain. */
+            provider?: "discord" | "slack" | "telegram" | "ntfy" | "pushbullet" | "pushover" | "email";
+            /** @description Email address, Telegram chat ID or Pushover user key. Omit to retain. */
             recipient?: string;
+            /** @description Verified sender email address. */
+            sender?: string;
+            /**
+             * @description Email only. Create a new destination to change servers.
+             * @enum {string}
+             */
+            smtp_host?: "smtp.gmail.com" | "smtp.mail.yahoo.com" | "smtp.mail.me.com" | "smtp.fastmail.com" | "smtp.sendgrid.net" | "smtp.mailgun.org" | "smtp-relay.brevo.com";
+            /**
+             * @description Required STARTTLS on 587 or implicit TLS on 465.
+             * @enum {string}
+             */
+            smtp_mode?: "starttls" | "tls";
+            smtp_user?: string;
             /** @description Discord or Slack HTTPS webhook; required on creation, empty retains stored credential */
             webhook_url?: string;
         };

@@ -42,6 +42,8 @@ func (e serviceError) Error() string           { return e.message }
 func failure(status int, message string) error { return serviceError{status, message} }
 
 type destination struct {
+	SMTPUser string `json:"smtp_user,omitempty"`
+	Sender   string `json:"sender,omitempty"`
 	contract.Destination
 	Recipient   string    `json:"recipient,omitempty"`
 	Webhook     string    `json:"webhook"`
@@ -106,7 +108,7 @@ func Open(path, fixture string) (*Service, error) {
 		if d.Provider == "" {
 			d.Provider = "discord"
 		}
-		if !ident.ValidV7(d.ID) || !validAgent(d.Provider, d.Webhook, d.Recipient) || d.Revision < 1 || !validEvents(d.Events) || !validFilters(d.MediaKind, d.ApprovalFilter, d.Events) {
+		if !ident.ValidV7(d.ID) || !d.validEndpoint() || d.Revision < 1 || !validEvents(d.Events) || !validFilters(d.MediaKind, d.ApprovalFilter, d.Events) {
 			return nil, errors.New("Invalid saved notification destination")
 		}
 	}
@@ -244,6 +246,18 @@ func (s *Service) Save(id string, in contract.DestinationInput) (contract.Destin
 		if old.Provider != in.Provider {
 			return contract.Destination{}, failure(422, "Create a new destination to change provider")
 		}
+		if old.SMTPHost != in.SMTPHost {
+			return contract.Destination{}, failure(422, "Create a new destination to change SMTP servers")
+		}
+		if in.SMTPUser == "" {
+			in.SMTPUser = old.SMTPUser
+		}
+		if in.Sender == "" {
+			in.Sender = old.Sender
+		}
+		if secret == "" && in.SMTPUser != old.SMTPUser {
+			return contract.Destination{}, failure(422, "Enter a new password when changing the username")
+		}
 		if secret == "" {
 			secret = old.Webhook
 		}
@@ -251,11 +265,12 @@ func (s *Service) Save(id string, in contract.DestinationInput) (contract.Destin
 			in.Recipient = old.Recipient
 		}
 	}
-	if !validAgent(in.Provider, secret, in.Recipient) {
+	endpoint := destination{Destination: contract.Destination{Provider: in.Provider, SMTPHost: in.SMTPHost, SMTPMode: in.SMTPMode}, SMTPUser: in.SMTPUser, Sender: in.Sender, Webhook: secret, Recipient: in.Recipient}
+	if !endpoint.validEndpoint() {
 		return contract.Destination{}, failure(422, "Check the credentials and recipient for this provider")
 	}
 	for _, other := range next.Destinations {
-		if other.ID != id && other.Provider == in.Provider && other.Webhook == secret && other.Recipient == in.Recipient {
+		if other.ID != id && other.Provider == in.Provider && other.Recipient == in.Recipient && (other.Webhook == secret || in.Provider == "email") {
 			return contract.Destination{}, failure(409, "This destination is already configured")
 		}
 	}
@@ -267,7 +282,9 @@ func (s *Service) Save(id string, in contract.DestinationInput) (contract.Destin
 		if len(next.Destinations) >= maxDestinations {
 			return contract.Destination{}, failure(409, "Maximum notification destinations reached")
 		}
-		d := destination{Destination: contract.Destination{Provider: in.Provider, MediaKind: in.MediaKind, ApprovalFilter: in.ApprovalFilter, ID: id, Name: in.Name, Enabled: in.Enabled, Events: slices.Clone(in.Events), HasWebhook: hook, Revision: 1, CreatedAt: timestamp(now)}, Webhook: secret, Recipient: in.Recipient, ActiveSince: now}
+		d := endpoint
+		d.Destination = contract.Destination{SMTPHost: in.SMTPHost, SMTPMode: in.SMTPMode, Provider: in.Provider, MediaKind: in.MediaKind, ApprovalFilter: in.ApprovalFilter, ID: id, Name: in.Name, Enabled: in.Enabled, Events: slices.Clone(in.Events), HasWebhook: hook, Revision: 1, CreatedAt: timestamp(now)}
+		d.ActiveSince = now
 		next.Destinations = append(next.Destinations, d)
 		return d.Destination, s.commit(next)
 	}
@@ -279,13 +296,14 @@ func (s *Service) Save(id string, in contract.DestinationInput) (contract.Destin
 		return contract.Destination{}, failure(412, "Destination changed. Reload before editing.")
 	}
 	// Idempotent identical update does not revise or cancel deliveries.
-	if d.MediaKind == in.MediaKind && d.ApprovalFilter == in.ApprovalFilter && d.Name == in.Name && d.Enabled == in.Enabled && d.Webhook == secret && d.Recipient == in.Recipient && slices.Equal(d.Events, in.Events) {
+	if d.SMTPUser == in.SMTPUser && d.Sender == in.Sender && d.SMTPMode == in.SMTPMode && d.MediaKind == in.MediaKind && d.ApprovalFilter == in.ApprovalFilter && d.Name == in.Name && d.Enabled == in.Enabled && d.Webhook == secret && d.Recipient == in.Recipient && slices.Equal(d.Events, in.Events) {
 		return d.Destination, nil
 	}
 	d.MediaKind, d.ApprovalFilter = in.MediaKind, in.ApprovalFilter
 	d.Name = in.Name
 	d.Enabled = in.Enabled
 	d.Events = slices.Clone(in.Events)
+	d.SMTPUser, d.Sender, d.SMTPMode = in.SMTPUser, in.Sender, in.SMTPMode
 	d.Webhook, d.Recipient = secret, in.Recipient
 	d.Revision++
 	d.ActiveSince = now

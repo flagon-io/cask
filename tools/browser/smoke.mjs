@@ -446,6 +446,24 @@ try {
   await telegram.getByRole("button",{name:"Remove",exact:true}).click();
   await telegram.getByRole("button",{name:"Confirm removal",exact:true}).click();
   await telegram.waitFor({state:"detached"});
+  await page.getByRole("button",{name:"Connect Email",exact:true}).click();
+  await page.getByLabel("Destination name",{exact:true}).fill("Fixture mail");
+  await choose(page.getByRole("combobox",{name:"SMTP host",exact:true}),"smtp.fastmail.com");
+  await choose(page.getByRole("combobox",{name:"Encryption",exact:true}),"tls");
+  await page.getByLabel("Sender address",{exact:true}).fill("sender@example.com");
+  await page.getByLabel("SMTP username",{exact:true}).fill("fixture");
+  await page.getByLabel("SMTP password",{exact:true}).fill("fixture-only");
+  await page.getByLabel("Recipient address",{exact:true}).fill("receiver@example.com");
+  await page.getByLabel("Enable destination").uncheck();
+  await page.getByRole("button",{name:"Save destination",exact:true}).click();
+  const mailCard=page.locator("article",{has:page.getByRole("heading",{name:"Fixture mail",exact:true})});
+  await mailCard.getByRole("button",{name:"Edit",exact:true}).click();
+  for (const name of ["Sender address","SMTP username","SMTP password","Recipient address"])
+    assert.equal(await page.getByLabel(name,{exact:true}).inputValue(),"");
+  await page.getByRole("button",{name:"Cancel",exact:true}).click();
+  await mailCard.getByRole("button",{name:"Remove",exact:true}).click();
+  await mailCard.getByRole("button",{name:"Confirm removal",exact:true}).click();
+  await mailCard.waitFor({state:"detached"});
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button",{name:"Settings",exact:true}).click();
   await page.getByRole("button",{name:/^Automation Fulfillment/}).click();
