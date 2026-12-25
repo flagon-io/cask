@@ -35,6 +35,9 @@ export function ReleasePreview({
   const best = preview.best;
   return (
     <div className="release-preview">
+      {preview.retry_at && (
+        <p>First release clears its delay <time dateTime={preview.retry_at}>{new Date(preview.retry_at).toLocaleString()}</time></p>
+      )}
       {best ? (
         <div className="best-release">
           <h3>

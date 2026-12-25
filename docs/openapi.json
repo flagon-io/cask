@@ -1329,6 +1329,10 @@
           "number": {
             "format": "int64",
             "type": "integer"
+          },
+          "runtime_minutes": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -3065,6 +3069,11 @@
             },
             "type": "array"
           },
+          "retry_at": {
+            "description": "Earliest time a delayed release can qualify.",
+            "format": "date-time",
+            "type": "string"
+          },
           "skipped": {
             "items": {
               "$ref": "#/components/schemas/ReleaseRejection"
@@ -3119,6 +3128,11 @@
           "count": {
             "format": "int64",
             "type": "integer"
+          },
+          "retry_at": {
+            "description": "Earliest time a delayed release can qualify.",
+            "format": "date-time",
+            "type": "string"
           },
           "skipped": {
             "description": "First failed check for each rejected result in the source page",
@@ -3238,10 +3252,24 @@
             "minimum": 1,
             "type": "integer"
           },
+          "max_mib_per_minute": {
+            "description": "Maximum MiB per minute of TMDB runtime, zero disables.",
+            "format": "int64",
+            "maximum": 1024,
+            "minimum": 0,
+            "type": "integer"
+          },
           "min_mib": {
             "format": "int64",
             "maximum": 524288,
             "minimum": 1,
+            "type": "integer"
+          },
+          "min_mib_per_minute": {
+            "description": "Minimum MiB per minute of TMDB runtime, zero disables.",
+            "format": "int64",
+            "maximum": 1024,
+            "minimum": 0,
             "type": "integer"
           },
           "min_seeders": {
@@ -3353,10 +3381,24 @@
             "pattern": "^[a-f0-9]{64}$",
             "type": "string"
           },
+          "torrent_delay_minutes": {
+            "description": "Minimum torrent age in minutes.",
+            "format": "int64",
+            "maximum": 10080,
+            "minimum": 0,
+            "type": "integer"
+          },
           "upgrade_delta": {
             "description": "Minimum score gain for same-resolution upgrades. Zero uses one point.",
             "format": "int64",
             "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "usenet_delay_minutes": {
+            "description": "Minimum NZB age in minutes.",
+            "format": "int64",
+            "maximum": 10080,
             "minimum": 0,
             "type": "integer"
           }
@@ -3976,10 +4018,24 @@
             "minimum": 1,
             "type": "integer"
           },
+          "max_mib_per_minute": {
+            "description": "Maximum MiB per minute of TMDB runtime, zero disables.",
+            "format": "int64",
+            "maximum": 1024,
+            "minimum": 0,
+            "type": "integer"
+          },
           "min_mib": {
             "format": "int64",
             "maximum": 524288,
             "minimum": 1,
+            "type": "integer"
+          },
+          "min_mib_per_minute": {
+            "description": "Minimum MiB per minute of TMDB runtime, zero disables.",
+            "format": "int64",
+            "maximum": 1024,
+            "minimum": 0,
             "type": "integer"
           },
           "min_seeders": {
@@ -4092,10 +4148,24 @@
             "minimum": -1000,
             "type": "integer"
           },
+          "torrent_delay_minutes": {
+            "description": "Minimum torrent age in minutes.",
+            "format": "int64",
+            "maximum": 10080,
+            "minimum": 0,
+            "type": "integer"
+          },
           "upgrade_delta": {
             "description": "Minimum score gain for same-resolution upgrades. Zero uses one point.",
             "format": "int64",
             "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "usenet_delay_minutes": {
+            "description": "Minimum NZB age in minutes.",
+            "format": "int64",
+            "maximum": 10080,
             "minimum": 0,
             "type": "integer"
           }
@@ -4123,6 +4193,10 @@
               "protocol",
               "identity",
               "missing_id",
+              "runtime",
+              "runtime_size",
+              "delayed",
+              "unknown_age",
               "size",
               "seeders",
               "title",

@@ -1,0 +1,58 @@
+package discovery
+
+import (
+	"context"
+	"time"
+
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+func (s *Service) attachRuntime(ctx context.Context, q *acquisition.MovieSearch, m contract.Media) {
+	if q.Rule == nil || !q.Rule.UsesRuntime() {
+		return
+	}
+	if q.Episode == 0 {
+		if m.RuntimeMinutes == 0 {
+			var err error
+			m, err = s.provider.detail(ctx, s.token(), "movie", q.TMDBID)
+			if err != nil {
+				return
+			}
+		}
+		q.RuntimeMinutes = m.RuntimeMinutes
+		return
+	}
+	season, err := s.season(ctx, q.TMDBID, q.Season)
+	if err == nil {
+		q.RuntimeMinutes = releaseRuntime(*q, season.Episodes)
+	}
+}
+
+// Use the entire download scope, including episodes already in the library.
+func releaseRuntime(q acquisition.MovieSearch, episodes []contract.Episode) int {
+	end := max(q.Episode, q.EpisodeEnd)
+	total, count := 0, 0
+	for _, ep := range episodes {
+		if !q.SeasonPack && (ep.Number < q.Episode || ep.Number > end) {
+			continue
+		}
+		if ep.RuntimeMinutes <= 0 {
+			return 0
+		}
+		total += ep.RuntimeMinutes
+		count++
+	}
+	if !q.SeasonPack && count != end-q.Episode+1 {
+		return 0
+	}
+	return total
+}
+
+func nextReleaseSearch(now time.Time, j fulfillmentJob, retry string) time.Time {
+	next := now.Add(searchInterval(j))
+	if at, err := time.Parse(time.RFC3339, retry); err == nil && at.Before(next) && at.After(now) {
+		return now.Add(max(time.Minute, at.Sub(now)))
+	}
+	return next
+}

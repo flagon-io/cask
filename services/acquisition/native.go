@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/flagon-io/cask/pkg/auth"
 	"github.com/flagon-io/cask/pkg/medianame"
@@ -246,6 +247,16 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 			}
 			for _, item := range items {
 				hit, reason := matchMovie(q, c, item)
+				if reason == "" {
+					var retry time.Time
+					reason, retry = releaseAge(q.Rule, item, time.Now())
+					if !retry.IsZero() {
+						at := retry.UTC().Format(time.RFC3339)
+						if out.RetryAt == "" || at < out.RetryAt {
+							out.RetryAt = at
+						}
+					}
+				}
 				if reason != "" {
 					skipped[reason]++
 					continue

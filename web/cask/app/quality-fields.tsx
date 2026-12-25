@@ -20,6 +20,12 @@ const labels = [
  ["exclude_labels","Exclude","Dubbed, 3D"],
  ["prefer_labels","Custom score matches","IMAX, Hybrid"],
 ] as const;
+const releaseLimits = [
+  ["min_mib_per_minute", "Min MiB/min", 1024],
+  ["max_mib_per_minute", "Max MiB/min", 1024],
+  ["torrent_delay_minutes", "Torrent delay (min)", 10080],
+  ["usenet_delay_minutes", "Usenet delay (min)", 10080],
+] as const;
 const weights = {
   score_custom: "Custom labels",
   score_web: "WEB",
@@ -52,6 +58,7 @@ export function snapshot(v: Limits): Limits {
   return {
     ...Object.fromEntries(weightKeys.map((k) => [k, v[k] || undefined])),
     ...Object.fromEntries(labels.map(([k])=>[k,v[k]||undefined])),
+    ...Object.fromEntries(releaseLimits.map(([key]) => [key, v[key] || undefined])),
     formats: v.formats?.length ? v.formats : undefined,
     upgrade_delta: v.upgrade_delta || undefined,
     quality: v.quality,
@@ -70,6 +77,11 @@ export function order(v: Limits) {
 }
 export function validLimits(v: Limits) {
   return (
+    releaseLimits.every(([key, , max]) => {
+      const n = v[key] ?? 0;
+      return Number.isInteger(n) && n >= 0 && n <= max;
+    }) &&
+    (!v.max_mib_per_minute || (v.min_mib_per_minute ?? 0) <= v.max_mib_per_minute) &&
     validFormats(v.formats??[]) && Number.isInteger(v.upgrade_delta??0) &&
     (v.upgrade_delta??0)>=0 && (v.upgrade_delta??0)<=1000 &&
     (!v.score_custom || !!v.prefer_labels) &&
@@ -101,6 +113,9 @@ function profileChanges(saved: Limits, draft: Limits) {
   compare("Max size", (v) => v.max_gib + " GiB");
   compare("Require TMDB ID", (v) => v.require_tmdb ? "Yes" : "No");
   compare("Minimum upgrade gain", (v) => v.upgrade_delta ? String(v.upgrade_delta) : "Default (1)");
+  for (const [key, title] of releaseLimits) {
+    compare(title, (v) => v[key] ? String(v[key]) : "Off");
+  }
   for (const [key, title] of labels) {
     if ((saved[key] || "") !== (draft[key] || "")) {
       changes.push({field: title, before: saved[key] || "—", after: draft[key] || "—"});
@@ -235,7 +250,7 @@ export function QualityFields({
               );
               reset();
               select(next);
-              change(choice ? snapshot(choice) : defaultLimits(series));
+              change(snapshot(choice ?? defaultLimits(series)));
             }}
           >
             <SelectItem value="">Custom</SelectItem>
@@ -479,6 +494,24 @@ export function QualityFields({
           </Label>
         ))}
       </div>
+      <details className="score-editor">
+        <summary>Runtime and delays <small>{releaseLimits.some(([key]) => v[key]) ? "Custom" : "Off"}</small></summary>
+        <p>Size per minute uses TMDB runtime for the entire release. Both the total and per-minute limits must pass. Missing runtime blocks a match when either rate is set.</p>
+        <div className="quality-grid">
+          {releaseLimits.map(([key, label, max]) => (
+            <Label key={key}>
+              {label}
+              <Input type="number" min={0} max={max} placeholder="Off"
+                value={v[key] ?? ""}
+                onChange={(e) => edit({ [key]: e.target.value === "" ? undefined : e.target.valueAsNumber })}
+              />
+            </Label>
+          ))}
+        </div>
+        <small>Delays require a publication date. Other eligible releases can still win. Leave blank or use zero to disable. Maximum 1,024 MiB/min and 7 days (10,080 minutes).</small>
+        {!!v.max_mib_per_minute && (v.min_mib_per_minute ?? 0) > v.max_mib_per_minute &&
+          <p role="alert">Maximum size per minute must be at least the minimum.</p>}
+      </details>
       <details className="score-editor">
         <summary>Release labels <small>{labels.some(([key])=>v[key])?"Custom":"Any"}</small></summary>
         <p>Match phrases in the release name after the title. Commas separate alternatives within each field. Every filled language, audio and edition field must match.</p>

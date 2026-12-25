@@ -1589,6 +1589,8 @@ export interface components {
             name: string;
             /** Format: int64 */
             number: number;
+            /** Format: int64 */
+            runtime_minutes?: number;
         };
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
@@ -2233,6 +2235,11 @@ export interface components {
             readonly $schema?: string;
             clients: components["schemas"]["MovieClient"][];
             items: components["schemas"]["MovieCandidate"][];
+            /**
+             * Format: date-time
+             * @description Earliest time a delayed release can qualify.
+             */
+            retry_at?: string;
             skipped?: components["schemas"]["ReleaseRejection"][] | null;
             /** Format: int64 */
             sources: number;
@@ -2251,6 +2258,11 @@ export interface components {
             best?: components["schemas"]["MovieCandidate"];
             /** Format: int64 */
             count: number;
+            /**
+             * Format: date-time
+             * @description Earliest time a delayed release can qualify.
+             */
+            retry_at?: string;
             /** @description First failed check for each rejected result in the source page */
             skipped?: components["schemas"]["ReleaseRejection"][] | null;
         };
@@ -2295,8 +2307,18 @@ export interface components {
             last_choice?: "720p" | "1080p" | "2160p";
             /** Format: int64 */
             max_gib: number;
+            /**
+             * Format: int64
+             * @description Maximum MiB per minute of TMDB runtime, zero disables.
+             */
+            max_mib_per_minute?: number;
             /** Format: int64 */
             min_mib: number;
+            /**
+             * Format: int64
+             * @description Minimum MiB per minute of TMDB runtime, zero disables.
+             */
+            min_mib_per_minute?: number;
             /** Format: int64 */
             min_seeders: number;
             /** @description Apply the custom score once if any phrase matches. */
@@ -2364,9 +2386,19 @@ export interface components {
             source_binding: string;
             /**
              * Format: int64
+             * @description Minimum torrent age in minutes.
+             */
+            torrent_delay_minutes?: number;
+            /**
+             * Format: int64
              * @description Minimum score gain for same-resolution upgrades. Zero uses one point.
              */
             upgrade_delta?: number;
+            /**
+             * Format: int64
+             * @description Minimum NZB age in minutes.
+             */
+            usenet_delay_minutes?: number;
         };
         MovieSelection: {
             /**
@@ -2587,8 +2619,18 @@ export interface components {
             last_choice?: "720p" | "1080p" | "2160p";
             /** Format: int64 */
             max_gib: number;
+            /**
+             * Format: int64
+             * @description Maximum MiB per minute of TMDB runtime, zero disables.
+             */
+            max_mib_per_minute?: number;
             /** Format: int64 */
             min_mib: number;
+            /**
+             * Format: int64
+             * @description Minimum MiB per minute of TMDB runtime, zero disables.
+             */
+            min_mib_per_minute?: number;
             /** Format: int64 */
             min_seeders: number;
             name: string;
@@ -2656,15 +2698,25 @@ export interface components {
             score_web?: number;
             /**
              * Format: int64
+             * @description Minimum torrent age in minutes.
+             */
+            torrent_delay_minutes?: number;
+            /**
+             * Format: int64
              * @description Minimum score gain for same-resolution upgrades. Zero uses one point.
              */
             upgrade_delta?: number;
+            /**
+             * Format: int64
+             * @description Minimum NZB age in minutes.
+             */
+            usenet_delay_minutes?: number;
         };
         ReleaseRejection: {
             /** Format: int64 */
             count: number;
             /** @enum {string} */
-            reason: "protocol" | "identity" | "missing_id" | "size" | "seeders" | "title" | "format" | "resolution" | "codec" | "settings" | "score" | "language" | "audio" | "edition" | "excluded" | "format_required" | "format_blocked";
+            reason: "protocol" | "identity" | "missing_id" | "runtime" | "runtime_size" | "delayed" | "unknown_age" | "size" | "seeders" | "title" | "format" | "resolution" | "codec" | "settings" | "score" | "language" | "audio" | "edition" | "excluded" | "format_required" | "format_blocked";
         };
         Request: {
             /**

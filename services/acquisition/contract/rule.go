@@ -28,6 +28,10 @@ type FormatRule struct {
 
 // QualityLimits is a snapshot. A profile never grants a source, client or import permission.
 type QualityLimits struct {
+	MinPerMinute   int          `json:"min_mib_per_minute,omitempty" minimum:"0" maximum:"1024" doc:"Minimum MiB per minute of TMDB runtime, zero disables."`
+	MaxPerMinute   int          `json:"max_mib_per_minute,omitempty" minimum:"0" maximum:"1024" doc:"Maximum MiB per minute of TMDB runtime, zero disables."`
+	TorrentDelay   int          `json:"torrent_delay_minutes,omitempty" minimum:"0" maximum:"10080" doc:"Minimum torrent age in minutes."`
+	UsenetDelay    int          `json:"usenet_delay_minutes,omitempty" minimum:"0" maximum:"10080" doc:"Minimum NZB age in minutes."`
 	Formats        []FormatRule `json:"formats,omitempty" maxItems:"8" doc:"Named custom formats evaluated before the minimum score"`
 	UpgradeDelta   int          `json:"upgrade_delta,omitempty" minimum:"0" maximum:"1000" doc:"Minimum score gain for same-resolution upgrades. Zero uses one point."`
 	LanguageLabels string       `json:"language_labels,omitempty" maxLength:"100" doc:"Require any comma-separated language label after the title."`
@@ -72,7 +76,12 @@ func (l QualityLimits) Rank(quality string) int {
 	return -1
 }
 
+func (l QualityLimits) UsesRuntime() bool { return l.MinPerMinute > 0 || l.MaxPerMinute > 0 }
+
 func (l QualityLimits) Valid() bool {
+	if l.MinPerMinute < 0 || l.MinPerMinute > 1024 || l.MaxPerMinute < 0 || l.MaxPerMinute > 1024 || (l.MaxPerMinute > 0 && l.MaxPerMinute < l.MinPerMinute) || l.TorrentDelay < 0 || l.TorrentDelay > 10080 || l.UsenetDelay < 0 || l.UsenetDelay > 10080 {
+		return false
+	}
 	if len(l.Formats) > 8 || l.UpgradeDelta < 0 || l.UpgradeDelta > 1000 {
 		return false
 	}

@@ -2,16 +2,17 @@ package contract
 
 // MovieSearch is constructed by discovery from a saved, approved request.
 type MovieSearch struct {
-	EpisodeEnd int        `json:"episode_end,omitempty"`
-	SeasonPack bool       `json:"season_pack,omitempty"`
-	Season     int        `json:"season,omitempty"`
-	Episode    int        `json:"episode,omitempty"`
-	TMDBID     int        `json:"tmdb_id"`
-	Rule       *MovieRule `json:"rule,omitempty"`
-	Title      string     `json:"title"`
-	Year       string     `json:"year"`
-	Quality    string     `json:"quality"`
-	RequestID  string     `json:"request_id"`
+	RuntimeMinutes int        `json:"runtime_minutes,omitempty"`
+	EpisodeEnd     int        `json:"episode_end,omitempty"`
+	SeasonPack     bool       `json:"season_pack,omitempty"`
+	Season         int        `json:"season,omitempty"`
+	Episode        int        `json:"episode,omitempty"`
+	TMDBID         int        `json:"tmdb_id"`
+	Rule           *MovieRule `json:"rule,omitempty"`
+	Title          string     `json:"title"`
+	Year           string     `json:"year"`
+	Quality        string     `json:"quality"`
+	RequestID      string     `json:"request_id"`
 }
 type MovieSelection struct {
 	Quality        string `json:"quality" enum:"720p,1080p,2160p"`
@@ -54,11 +55,12 @@ type MovieClient struct {
 // ReleaseRejection counts the first failed check per release. Raw rejected
 // titles, URLs and provider details stay inside acquisition.
 type ReleaseRejection struct {
-	Reason string `json:"reason" enum:"protocol,identity,missing_id,size,seeders,title,format,resolution,codec,settings,score,language,audio,edition,excluded,format_required,format_blocked"`
+	Reason string `json:"reason" enum:"protocol,identity,missing_id,runtime,runtime_size,delayed,unknown_age,size,seeders,title,format,resolution,codec,settings,score,language,audio,edition,excluded,format_required,format_blocked"`
 	Count  int    `json:"count" minimum:"1"`
 }
 
 type MovieOptions struct {
+	RetryAt     string             `json:"retry_at,omitempty" format:"date-time" doc:"Earliest time a delayed release can qualify."`
 	Skipped     []ReleaseRejection `json:"skipped,omitempty"`
 	Items       []MovieCandidate   `json:"items" nullable:"false"`
 	Clients     []MovieClient      `json:"clients" nullable:"false"`

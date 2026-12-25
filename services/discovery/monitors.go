@@ -34,6 +34,7 @@ func (s *Service) season(ctx context.Context, id, number int) (contract.Season, 
 			Number  int    `json:"episode_number"`
 			Season  *int   `json:"season_number"`
 			Name    string `json:"name"`
+			Runtime int    `json:"runtime"`
 			AirDate string `json:"air_date"`
 		} `json:"episodes"`
 	}
@@ -54,7 +55,10 @@ func (s *Service) season(ctx context.Context, id, number int) (contract.Season, 
 		if _, err := time.Parse(time.DateOnly, ep.AirDate); err != nil {
 			ep.AirDate = ""
 		}
-		out.Episodes = append(out.Episodes, contract.Episode{Number: ep.Number, Name: shorten(ep.Name, 160), AirDate: ep.AirDate})
+		if ep.Runtime < 0 || ep.Runtime >= 10000 {
+			ep.Runtime = 0
+		}
+		out.Episodes = append(out.Episodes, contract.Episode{RuntimeMinutes: ep.Runtime, Number: ep.Number, Name: shorten(ep.Name, 160), AirDate: ep.AirDate})
 	}
 	return out, nil
 }
