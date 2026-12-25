@@ -1349,9 +1349,9 @@ export function Wanted({
                           : m.fulfillment.message}
                   {m.fulfillment.progress!==undefined && " · "+Math.floor(m.fulfillment.progress*100)+"%"}
                   {(!!m.fulfillment.transfer_checks_failed||m.fulfillment.space_hold) && m.fulfillment.next_poll && <> · Next check <time dateTime={m.fulfillment.next_poll}>{new Date(m.fulfillment.next_poll).toLocaleTimeString()}</time></>}
-                  {m.fulfillment.next_search_at && m.media.release_date &&
-                    m.media.release_date <= today() && (
-                      <> · Next check <time dateTime={m.fulfillment.next_search_at}>
+                  {m.fulfillment.next_search_at && (
+                      <> · {m.media.kind === "movie" && (!m.media.release_date || m.media.release_date > today())
+                        ? "Next date check" : "Next check"} <time dateTime={m.fulfillment.next_search_at}>
                         {new Date(m.fulfillment.next_search_at).toLocaleString(undefined, {dateStyle:"medium",timeStyle:"short"})}
                       </time></>
                     )}

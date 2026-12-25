@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -82,6 +83,52 @@ func (t tmdb) monitorDetail(ctx context.Context, token, kind string, id int, win
 	return m, nil
 }
 
+// Reconfirm distant dates daily so an earlier release does not wait for
+// the old date. Near release, keep the exact UTC boundary.
+func movieDateCheck(now, release time.Time) time.Time {
+	tomorrow := now.UTC().Add(24 * time.Hour)
+	if release.Before(tomorrow) {
+		return release
+	}
+	return tomorrow
+}
+
+// Older state files could schedule the next metadata lookup months away.
+// Shorten only first-search movie release waits, never source cooldowns,
+// paused searches, episode deadlines or transfer checks.
+func (s *Service) resumeMovieDates(now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.state
+	changed := false
+	for r := range s.state.work() {
+		j := s.state.Jobs[r.ID]
+		if r.Media.Kind != "movie" || r.Status != "approved" || j.Display.Status != "monitoring" || j.Rule == nil || j.Searches != 0 || j.Selection != nil || !j.NextAttempt.After(now.Add(24*time.Hour)) {
+			continue
+		}
+		if j.Independent {
+			release, err := time.Parse(time.DateOnly, r.Media.ReleaseDate)
+			if err != nil || !j.NextAttempt.Equal(release) {
+				continue
+			}
+		} else if !j.Display.ReleaseHold {
+			continue
+		}
+		if !changed {
+			next.Jobs = maps.Clone(s.state.Jobs)
+			changed = true
+		}
+		j.NextAttempt = movieDateCheck(now, j.NextAttempt)
+		j.Display.Revision++
+		j.Display.UpdatedAt = now.UTC().Format(time.RFC3339Nano)
+		next.Jobs[r.ID] = j
+	}
+	if !changed {
+		return nil
+	}
+	return s.commit(next)
+}
+
 // An approval is bound to a specific automation revision. Recheck that
 // binding after metadata I/O so cancellation or a rule edit wins the race.
 func (s *Service) checkApprovalWindow(ctx context.Context, r contract.Request, j fulfillmentJob, now time.Time) (bool, error) {
@@ -109,7 +156,8 @@ func (s *Service) checkApprovalWindow(ctx context.Context, r contract.Request, j
 		if media.ReleaseDate <= now.UTC().Format(time.DateOnly) {
 			return false, nil
 		}
-		retry, _ = time.Parse(time.DateOnly, media.ReleaseDate)
+		release, _ := time.Parse(time.DateOnly, media.ReleaseDate)
+		retry = movieDateCheck(now, release)
 		message = "Waiting for the " + label + " release on " + media.ReleaseDate
 	}
 	s.mu.Lock()
