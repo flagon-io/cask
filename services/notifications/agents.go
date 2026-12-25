@@ -4,13 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"github.com/flagon-io/cask/services/notifications/contract"
 	"io"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/flagon-io/cask/services/notifications/contract"
 )
 
 var (
@@ -47,6 +48,9 @@ func (d deliveryClient) dispatch(ctx context.Context, dest destination, e contra
 	if !dest.validEndpoint() {
 		return outcome{message: "Invalid credentials", invalid: true}
 	}
+	if !d.permits(dest) {
+		return outcome{message: "Receiver removed or changed. Recreate this destination.", invalid: true}
+	}
 	if dest.Provider == "email" {
 		if d.fixture != nil {
 			return outcome{message: "Email delivery disabled in fixture mode"}
@@ -62,6 +66,15 @@ func (d deliveryClient) dispatch(ctx context.Context, dest destination, e contra
 	var endpoint string
 	var body any
 	switch dest.Provider {
+	case "gotify":
+		endpoint = dest.TargetURL
+		body = map[string]any{"title": title, "message": details, "priority": 5}
+	case "webhook":
+		endpoint = dest.TargetURL
+		body = e.Data
+		if e.Type == "notification.test" {
+			body = map[string]string{"title": details}
+		}
 	case "slack":
 		endpoint = key
 		safe := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(text)
@@ -89,6 +102,20 @@ func (d deliveryClient) dispatch(ctx context.Context, dest destination, e contra
 		return outcome{message: "Could not build notification"}
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if dest.Provider == "gotify" {
+		req.Header.Set("X-Gotify-Key", key)
+	}
+	if dest.Provider == "webhook" {
+		req.Header.Set("Authorization", "Bearer "+key)
+		req.Header.Set("Ce-Specversion", "1.0")
+		req.Header.Set("Ce-Source", "/discovery")
+		req.Header.Set("Ce-Id", e.ID)
+		req.Header.Set("Ce-Type", e.Type)
+		req.Header.Set("Ce-Time", e.Time.UTC().Format(time.RFC3339Nano))
+		if e.Subject != "" {
+			req.Header.Set("Ce-Subject", e.Subject)
+		}
+	}
 	if dest.Provider == "pushbullet" {
 		req.Header.Set("Access-Token", key)
 	}

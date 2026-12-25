@@ -38,7 +38,7 @@ func main() {
 	if err := discoveryService.ConnectCatalog(config.Env("CASK_CATALOG_URL", "http://127.0.0.1:8081"), token); err != nil {
 		log.Fatal(err)
 	}
-	notify, err := notifications.Open(config.Env("CASK_NOTIFICATIONS_FILE", filepath.Join(config.Env("CASK_CONFIG_DIR", "./config"), "notifications", "state.json")), config.Env("CASK_DISCORD_FIXTURE_URL", ""))
+	notify, err := notifications.OpenWithReceivers(config.Env("CASK_NOTIFICATIONS_FILE", filepath.Join(config.Env("CASK_CONFIG_DIR", "./config"), "notifications", "state.json")), config.Env("CASK_DISCORD_FIXTURE_URL", ""), config.Env("CASK_NOTIFICATION_ENDPOINTS", ""))
 	if err != nil {
 		log.Fatal(err)
 	}

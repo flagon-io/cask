@@ -1708,8 +1708,15 @@
               "ntfy",
               "pushbullet",
               "pushover",
-              "email"
+              "email",
+              "gotify",
+              "webhook"
             ],
+            "type": "string"
+          },
+          "receiver": {
+            "description": "Deployment-defined receiver name for Gotify or Webhook. Immutable.",
+            "maxLength": 40,
             "type": "string"
           },
           "revision": {
@@ -1770,7 +1777,7 @@
             "type": "string"
           },
           "credential": {
-            "description": "SMTP password, Telegram bot token, ntfy.sh topic, Pushbullet access token or Pushover app token. Omit to retain.",
+            "description": "Gotify application token, webhook bearer token, SMTP password, Telegram bot token, ntfy.sh topic, Pushbullet access token or Pushover app token. Omit to retain.",
             "maxLength": 256,
             "type": "string",
             "writeOnly": true
@@ -1811,8 +1818,15 @@
               "ntfy",
               "pushbullet",
               "pushover",
-              "email"
+              "email",
+              "gotify",
+              "webhook"
             ],
+            "type": "string"
+          },
+          "receiver": {
+            "description": "Deployment-defined receiver name for Gotify or Webhook. Immutable.",
+            "maxLength": 40,
             "type": "string"
           },
           "recipient": {
@@ -4601,6 +4615,15 @@
           "queued_count": {
             "format": "int64",
             "type": "integer"
+          },
+          "receivers": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationReceiver"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -4608,6 +4631,26 @@
           "deliveries",
           "queued_count",
           "failed_count"
+        ],
+        "type": "object"
+      },
+      "NotificationReceiver": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "webhook",
+              "gotify"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "provider"
         ],
         "type": "object"
       },

@@ -25,6 +25,12 @@ func validAddress(s string) bool {
 	return err == nil && addr.Address == s
 }
 func (d destination) validEndpoint() bool {
+	if d.Provider == "gotify" || d.Provider == "webhook" {
+		return receiverName.MatchString(d.Receiver) && validReceiver(receiver{Provider: d.Provider, URL: d.TargetURL}) && receiverToken.MatchString(d.Webhook) && d.SMTPMode == "" && d.SMTPHost == "" && d.SMTPUser == "" && d.Sender == "" && d.Recipient == ""
+	}
+	if d.Receiver != "" || d.TargetURL != "" {
+		return false
+	}
 	if d.Provider != "email" {
 		return d.SMTPMode == "" && d.SMTPHost == "" && d.SMTPUser == "" && d.Sender == "" && validAgent(d.Provider, d.Webhook, d.Recipient)
 	}

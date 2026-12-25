@@ -23,7 +23,7 @@ import (
 )
 
 const (
-	maxDestinations = 8
+	maxDestinations = 16
 	maxReceipts     = 20000 // existing discovery history allows at most 15,000 events
 	maxQueue        = 2000
 	maxHistory      = 250
@@ -42,8 +42,9 @@ func (e serviceError) Error() string           { return e.message }
 func failure(status int, message string) error { return serviceError{status, message} }
 
 type destination struct {
-	SMTPUser string `json:"smtp_user,omitempty"`
-	Sender   string `json:"sender,omitempty"`
+	TargetURL string `json:"target_url,omitempty"`
+	SMTPUser  string `json:"smtp_user,omitempty"`
+	Sender    string `json:"sender,omitempty"`
 	contract.Destination
 	Recipient   string    `json:"recipient,omitempty"`
 	Webhook     string    `json:"webhook"`
@@ -83,7 +84,14 @@ type Service struct {
 }
 
 func Open(path, fixture string) (*Service, error) {
+	return OpenWithReceivers(path, fixture, "")
+}
+func OpenWithReceivers(path, fixture, raw string) (*Service, error) {
 	d, err := newDeliveryClient(fixture)
+	if err != nil {
+		return nil, err
+	}
+	d.targets, err = parseReceivers(raw)
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +191,7 @@ func pending(v state) int {
 func (s *Service) Overview() contract.NotificationOverview {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := contract.NotificationOverview{Destinations: []contract.Destination{}, Deliveries: []contract.Delivery{}}
+	out := contract.NotificationOverview{Receivers: s.client.receivers(), Destinations: []contract.Destination{}, Deliveries: []contract.Delivery{}}
 	for _, d := range s.state.Destinations {
 		out.Destinations = append(out.Destinations, d.Destination)
 	}
@@ -241,8 +249,12 @@ func (s *Service) Save(id string, in contract.DestinationInput) (contract.Destin
 	if hook {
 		secret = in.WebhookURL
 	}
+	target := s.client.targets[in.Receiver]
 	if i >= 0 {
 		old := next.Destinations[i]
+		if old.Receiver != in.Receiver || old.TargetURL != target.URL {
+			return contract.Destination{}, failure(422, "Receiver changed. Create a new destination with a fresh token.")
+		}
 		if old.Provider != in.Provider {
 			return contract.Destination{}, failure(422, "Create a new destination to change provider")
 		}
@@ -265,12 +277,12 @@ func (s *Service) Save(id string, in contract.DestinationInput) (contract.Destin
 			in.Recipient = old.Recipient
 		}
 	}
-	endpoint := destination{Destination: contract.Destination{Provider: in.Provider, SMTPHost: in.SMTPHost, SMTPMode: in.SMTPMode}, SMTPUser: in.SMTPUser, Sender: in.Sender, Webhook: secret, Recipient: in.Recipient}
-	if !endpoint.validEndpoint() {
+	endpoint := destination{TargetURL: target.URL, Destination: contract.Destination{Receiver: in.Receiver, Provider: in.Provider, SMTPHost: in.SMTPHost, SMTPMode: in.SMTPMode}, SMTPUser: in.SMTPUser, Sender: in.Sender, Webhook: secret, Recipient: in.Recipient}
+	if !endpoint.validEndpoint() || !s.client.permits(endpoint) {
 		return contract.Destination{}, failure(422, "Check the credentials and recipient for this provider")
 	}
 	for _, other := range next.Destinations {
-		if other.ID != id && other.Provider == in.Provider && other.Recipient == in.Recipient && (other.Webhook == secret || in.Provider == "email") {
+		if other.ID != id && other.Provider == in.Provider && other.TargetURL == target.URL && other.Recipient == in.Recipient && (other.Webhook == secret || in.Provider == "email") {
 			return contract.Destination{}, failure(409, "This destination is already configured")
 		}
 	}
@@ -283,7 +295,7 @@ func (s *Service) Save(id string, in contract.DestinationInput) (contract.Destin
 			return contract.Destination{}, failure(409, "Maximum notification destinations reached")
 		}
 		d := endpoint
-		d.Destination = contract.Destination{SMTPHost: in.SMTPHost, SMTPMode: in.SMTPMode, Provider: in.Provider, MediaKind: in.MediaKind, ApprovalFilter: in.ApprovalFilter, ID: id, Name: in.Name, Enabled: in.Enabled, Events: slices.Clone(in.Events), HasWebhook: hook, Revision: 1, CreatedAt: timestamp(now)}
+		d.Destination = contract.Destination{Receiver: in.Receiver, SMTPHost: in.SMTPHost, SMTPMode: in.SMTPMode, Provider: in.Provider, MediaKind: in.MediaKind, ApprovalFilter: in.ApprovalFilter, ID: id, Name: in.Name, Enabled: in.Enabled, Events: slices.Clone(in.Events), HasWebhook: hook, Revision: 1, CreatedAt: timestamp(now)}
 		d.ActiveSince = now
 		next.Destinations = append(next.Destinations, d)
 		return d.Destination, s.commit(next)

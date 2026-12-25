@@ -96,6 +96,7 @@ services:
       CASK_MODE: notifications
       CASK_NOTIFICATIONS_ADDR: ":8083"
       CASK_NOTIFICATIONS_FILE: /notifications/state.json
+      CASK_NOTIFICATION_ENDPOINTS: "${CASK_NOTIFICATION_ENDPOINTS:-}"
       CASK_DISCORD_FIXTURE_URL: "${CASK_DISCORD_FIXTURE_URL:-}"
       CASK_INTERNAL_TOKEN_FILE: /internal/token
       PUID: "${PUID:-1000}"
