@@ -2850,15 +2850,21 @@ export interface components {
             /** Format: int64 */
             consecutive_failures: number;
             /** @enum {string} */
-            failure?: "credentials" | "timeout" | "unavailable";
+            failure?: "credentials" | "timeout" | "unavailable" | "rate_limit";
             /** Format: date-time */
             last_failure?: string;
             /** Format: date-time */
             last_success?: string;
         };
         SourceHealth: {
+            download?: components["schemas"]["SourceCheck"];
             feed?: components["schemas"]["SourceCheck"];
             probe?: components["schemas"]["SourceCheck"];
+            /**
+             * Format: date-time
+             * @description Earliest retry after an indexer HTTP 429. Past timestamps do not block requests.
+             */
+            retry_at?: string;
             search?: components["schemas"]["SourceCheck"];
         };
         StartSearch: {

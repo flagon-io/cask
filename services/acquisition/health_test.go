@@ -110,3 +110,76 @@ func TestSourceHealthLifecycle(t *testing.T) {
 		t.Fatal("invalid diagnostics blocked startup")
 	}
 }
+
+func TestIndexerCooldown(t *testing.T) {
+	var limited, other atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/limited" {
+			if limited.Add(1) == 1 {
+				w.Header().Set("Retry-After", "600")
+				http.Error(w, "sensitive", 429)
+				return
+			}
+		} else {
+			other.Add(1)
+		}
+		fmt.Fprint(w, "<rss><channel></channel></rss>")
+	}))
+	defer srv.Close()
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "indexers.json")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var source savedConnection
+	for _, name := range []string{"limited", "other"} {
+		id, _ := ident.NewV7()
+		_, err = s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Name: name, Kind: "torznab", URL: srv.URL + "/" + name, Enabled: true}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name == "limited" {
+			source, _ = s.connection(id)
+		}
+	}
+	if _, err := s.Search(ctx, "Example", "", 0, 10, 0); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.connection(source.ID)
+	if got.Health == nil || got.Health.RetryAt == "" || got.Health.Search.Failure != "rate_limit" {
+		t.Fatal("missing persisted deadline")
+	}
+	if p, err := s.Probe(ctx, source.ID); err != nil || p.Reachable || !strings.Contains(p.Message, "Retry after") {
+		t.Fatal("probe ignored pause", p, err)
+	}
+	if _, err := s.feedPage(ctx, contract.FeedQuery{Kind: "movie", SourceBinding: source.binding()}); err == nil {
+		t.Fatal("feed ignored pause")
+	}
+	options, _, _ := s.movieOptions(ctx, contract.MovieSearch{Title: "Example", Year: "2026", Quality: "1080p"})
+	if options.Unavailable != 1 || options.Sources != 2 {
+		t.Fatal(options)
+	}
+	if _, err := s.Search(ctx, "Example", "", 0, 10, 0); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = s.connection(source.ID)
+	if limited.Load() != 1 || other.Load() != 3 || got.Health.Search.Failures != 1 || got.Health.Feed != nil || got.Health.Probe != nil {
+		t.Fatal("skips counted as traffic or failures")
+	}
+	// Simulate expiry without sleeping or making external requests.
+	h := s.health[source.binding()]
+	h.RetryAt = "2020-01-01T00:00:00Z"
+	s.health[source.binding()] = h
+	if _, err := s.Search(ctx, "Example", source.ID, 0, 10, 0); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = s.connection(source.ID)
+	if limited.Load() != 2 || got.Health.Search.Failures != 0 || got.Health.Search.LastSuccess == "" {
+		t.Fatal("source did not recover")
+	}
+}

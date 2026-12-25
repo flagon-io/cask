@@ -4681,7 +4681,8 @@
             "enum": [
               "credentials",
               "timeout",
-              "unavailable"
+              "unavailable",
+              "rate_limit"
             ],
             "type": "string"
           },
@@ -4702,11 +4703,19 @@
       "SourceHealth": {
         "additionalProperties": false,
         "properties": {
+          "download": {
+            "$ref": "#/components/schemas/SourceCheck"
+          },
           "feed": {
             "$ref": "#/components/schemas/SourceCheck"
           },
           "probe": {
             "$ref": "#/components/schemas/SourceCheck"
+          },
+          "retry_at": {
+            "description": "Earliest retry after an indexer HTTP 429. Past timestamps do not block requests.",
+            "format": "date-time",
+            "type": "string"
           },
           "search": {
             "$ref": "#/components/schemas/SourceCheck"

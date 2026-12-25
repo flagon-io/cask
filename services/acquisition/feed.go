@@ -43,6 +43,9 @@ func (s *Service) feedPage(ctx context.Context, q contract.FeedQuery) (contract.
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.readTimeout())
 	defer cancel()
+	if err := s.cooldown(c); err != nil {
+		return empty, fail(429, err.Error())
+	}
 	items, more, err := reader.Recent(ctx, c.driverConnection(), category, limit, q.Offset)
 	if len(items) > limit {
 		err = fail(503, "Invalid feed size")

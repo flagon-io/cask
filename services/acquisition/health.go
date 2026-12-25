@@ -18,6 +18,7 @@ const (
 	sourceSearch sourceOperation = iota
 	sourceFeed
 	sourceProbe
+	sourceDownload
 )
 
 // Health is disposable observation data. Never let missing or corrupt
@@ -78,6 +79,8 @@ func (s *Service) observeSource(ctx context.Context, c savedConnection, op sourc
 	switch op {
 	case sourceFeed:
 		slot = &health.Feed
+	case sourceDownload:
+		slot = &health.Download
 	case sourceProbe:
 		slot = &health.Probe
 	}
@@ -97,7 +100,14 @@ func (s *Service) observeSource(ctx context.Context, c savedConnection, op sourc
 		next.LastFailure = now
 		next.Failures = min(next.Failures+1, 1000000)
 		next.Failure = "unavailable"
-		if adapter.CredentialsRejected(err) {
+		var limited *adapter.RateLimit
+		if errors.As(err, &limited) {
+			next.Failure = "rate_limit"
+			previous, _ := time.Parse(time.RFC3339Nano, health.RetryAt)
+			if limited.Until.After(previous) {
+				health.RetryAt = limited.Until.UTC().Format(time.RFC3339Nano)
+			}
+		} else if adapter.CredentialsRejected(err) {
 			next.Failure = "credentials"
 		} else if ctx.Err() == context.DeadlineExceeded {
 			next.Failure = "timeout"
@@ -115,4 +125,27 @@ func (s *Service) observeSource(ctx context.Context, c savedConnection, op sourc
 			s.healthSaved = checked
 		}
 	}
+}
+
+// A skipped call is not another failed check. Keep the original retry
+// deadline until it expires, even if another in-flight request succeeds.
+func (s *Service) cooldown(c savedConnection) error {
+	s.mu.Lock()
+	raw := s.health[c.binding()].RetryAt
+	s.mu.Unlock()
+	if raw != "" {
+		if until, e := time.Parse(time.RFC3339Nano, raw); e == nil && until.After(time.Now()) {
+			return &adapter.RateLimit{Until: until}
+		}
+	}
+	return nil
+}
+
+func (s *Service) queryIndexer(ctx context.Context, c savedConnection, driver adapter.Searcher, q string, category, limit, offset int) ([]adapter.Release, bool, error) {
+	if err := s.cooldown(c); err != nil {
+		return nil, false, err
+	}
+	items, more, err := driver.Search(ctx, c.driverConnection(), q, category, limit, offset)
+	s.observeSource(ctx, c, sourceSearch, err)
+	return items, more, err
 }
