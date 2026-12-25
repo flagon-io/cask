@@ -1961,6 +1961,7 @@ export interface components {
             archived?: string;
             /** Format: int64 */
             bytes: number;
+            compatible_copy?: boolean;
             format: string;
             /** Format: int64 */
             height?: number;
@@ -1987,6 +1988,7 @@ export interface components {
             active: components["schemas"]["FileVersion"];
             adoption: boolean;
             backups: components["schemas"]["FileVersion"][];
+            can_stage?: boolean;
             /** Format: int64 */
             revision: number;
         };
@@ -2325,6 +2327,7 @@ export interface components {
             /** @description Current search settings for this individual monitor */
             rule?: components["schemas"]["MovieRule"];
             season_pack?: boolean;
+            staging?: boolean;
             stalled?: boolean;
             /** @enum {string} */
             stream_state?: "ok" | "no_audio" | "unknown";
@@ -3491,7 +3494,7 @@ export interface components {
              */
             readonly $schema?: string;
             /** @enum {string} */
-            action: "adopt" | "switch";
+            action: "adopt" | "switch" | "stage";
             /**
              * @description Adoption only. Must exceed the verified resolution.
              * @enum {string}

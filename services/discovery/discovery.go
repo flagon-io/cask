@@ -56,6 +56,7 @@ type state struct {
 }
 
 type Service struct {
+	staging                bool
 	stopEncoder            context.CancelFunc
 	testingEncoder         bool
 	conversionID           string

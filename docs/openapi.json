@@ -1939,6 +1939,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "compatible_copy": {
+            "type": "boolean"
+          },
           "format": {
             "type": "string"
           },
@@ -2012,6 +2015,9 @@
               "$ref": "#/components/schemas/FileVersion"
             },
             "type": "array"
+          },
+          "can_stage": {
+            "type": "boolean"
           },
           "revision": {
             "format": "int64",
@@ -2943,6 +2949,9 @@
             "description": "Current search settings for this individual monitor"
           },
           "season_pack": {
+            "type": "boolean"
+          },
+          "staging": {
             "type": "boolean"
           },
           "stalled": {
@@ -6013,7 +6022,8 @@
           "action": {
             "enum": [
               "adopt",
-              "switch"
+              "switch",
+              "stage"
             ],
             "type": "string"
           },

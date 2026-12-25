@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flagon-io/cask/pkg/ident"
 	"github.com/flagon-io/cask/services/discovery/contract"
 	"github.com/flagon-io/cask/services/discovery/processing"
 )
@@ -24,12 +25,16 @@ func (j fulfillmentJob) canAdopt() bool {
 }
 
 func (j fulfillmentJob) canSwitch() bool {
-	return j.Independent && j.Upgrade && j.Installed != nil && len(j.Versions) > 0 && j.SwitchID == "" && !j.Restoring &&
+	return j.Independent && j.Upgrade && j.Installed != nil && (len(j.Versions) > 0 || j.canStage()) && j.StageID == "" && j.SwitchID == "" && !j.Restoring &&
 		slices.Contains([]string{"imported", "monitoring", "cancelled", "blocked"}, j.Display.Status)
 }
 
+func (j fulfillmentJob) canStage() bool {
+	return j.Independent && j.Upgrade && j.Installed != nil && !j.Installed.CompatibleCopy && filepath.Ext(j.Installed.File.Path) == ".mkv" && j.StageID == "" && j.SwitchID == "" && !j.Restoring && len(j.Versions) < 20 && !slices.ContainsFunc(j.Versions, func(v archivedRelease) bool { return v.Release.CompatibleCopy }) && (j.Display.Status == "imported" || j.Display.Status == "cancelled")
+}
+
 func versionInfo(library, id string, v installedRelease) contract.FileVersion {
-	return contract.FileVersion{ID: id, Quality: v.Quality, Bytes: v.File.Size, Score: v.Score, Format: strings.TrimPrefix(filepath.Ext(v.File.Path), "."), Verified: v.File.Health(library) == "verified"}
+	return contract.FileVersion{CompatibleCopy: v.CompatibleCopy, ID: id, Quality: v.Quality, Bytes: v.File.Size, Score: v.Score, Format: strings.TrimPrefix(filepath.Ext(v.File.Path), "."), Verified: v.File.Health(library) == "verified"}
 }
 
 // Snapshot before file and catalog I/O. Confirmation repeats the inspection
@@ -56,6 +61,7 @@ func (s *Service) inspectVersions(ctx context.Context, id string) (contract.File
 	out.Revision = j.Display.Revision
 	out.Backups = []contract.FileVersion{}
 	out.Adoption = j.canAdopt()
+	out.CanStage = j.canStage()
 	if out.Adoption {
 		var problem string
 		out.Active, active, problem = s.inspectLocal(ctx, id, m, j)
@@ -106,6 +112,14 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 		if err := adoptVersion(&j, active, in.Target); err != nil {
 			return none, err
 		}
+	case in.Action == "stage" && info.CanStage && j.canStage() && in.Target == "" && in.VersionID == info.Active.ID:
+		stage, err := ident.NewV7()
+		if err != nil {
+			return none, failure(503, "Could not prepare version")
+		}
+		resetTransfer(&j)
+		j.StageID = stage
+		updateJob(&j, "cancelled", "Queued a compatible copy. Monitoring paused. The original stays active.")
 	case in.Action == "switch" && !info.Adoption && in.Target == "":
 		if !slices.ContainsFunc(info.Backups, func(v contract.FileVersion) bool { return v.ID == in.VersionID && v.Verified }) {
 			return none, failure(409, "The backup is missing or has changed.")
@@ -158,6 +172,16 @@ func (s *Service) switchVersion(ctx context.Context, r contract.Request, j fulfi
 func (j fulfillmentJob) validVersions() bool {
 	if j.Adopted && !j.Upgrade || len(j.Versions) > 20 || len(j.Versions) > 0 && !j.Upgrade {
 		return false
+	}
+	if j.StageReceipt != nil && (j.StageID == "" || j.StageReceipt.VersionID() != j.StageID || j.Installed == nil || filepath.Dir(j.StageReceipt.Path) != filepath.Dir(j.Installed.File.Path)) {
+		return false
+	}
+	if j.StageID != "" {
+		candidate := j
+		candidate.StageID = ""
+		if !ident.ValidV7(j.StageID) || j.Display.Status != "cancelled" || !candidate.canStage() {
+			return false
+		}
 	}
 	pending := j.SwitchID != ""
 	if pending && (j.Installed == nil || j.Display.Status != "cancelled") {
@@ -241,4 +265,77 @@ func (s *Service) importStreams(ctx context.Context, id string) (contract.Import
 	out.Review = local.CodecReview()
 	out.File = contract.FileVersion{ID: "active", Verified: true, Quality: local.Quality, Bytes: p.Size, Format: strings.TrimPrefix(filepath.Ext(p.Path), "."), Width: local.Width, Height: local.Height, VideoCodec: local.VideoCodec, Tracks: local.Tracks}
 	return out, nil
+}
+
+// Build a hidden alternative. Only the existing reviewed switch operation
+// may exchange the active path with a recorded backup.
+func (s *Service) stageVersion(ctx context.Context, r contract.Request, j fulfillmentJob) (bool, error) {
+	s.mu.Lock()
+	if s.staging || s.state.Conversions.Paused || s.state.Jobs[r.ID].Display.Revision != j.Display.Revision {
+		s.mu.Unlock()
+		return false, nil
+	}
+	reserve := uint64(s.state.Reserve.GiB) << 30
+	if reserve > 0 {
+		for _, other := range s.state.Jobs {
+			if other.Display.Status == "importing" {
+				s.mu.Unlock()
+				return false, nil
+			}
+		}
+	}
+	s.staging = true
+	encoder := s.state.Encoder
+	s.mu.Unlock()
+	defer func() { s.mu.Lock(); s.staging = false; s.mu.Unlock() }()
+	pending := j.StageReceipt
+	j.StageReceipt = nil
+	stage := j.StageID
+	j.StageID = ""
+	finish := func(message string) (bool, error) { return s.saveImport(r.ID, &j, "cancelled", message) }
+	record := func(saved processing.Receipt) (bool, error) {
+		alternate := installedRelease{File: saved, Quality: j.Installed.Quality, CompatibleCopy: true}
+		j.Versions = append([]archivedRelease{{Release: alternate, Archived: time.Now().UTC()}}, j.Versions...)
+		return finish("Compatible copy ready in Versions. Original still active. Monitoring paused.")
+	}
+	// A restart may have interrupted the state commit after the no-replace link.
+	// Only recover the exact inode recorded before publication.
+	if pending != nil {
+		if pending.Health(s.roots.library) == "verified" {
+			return record(*pending)
+		}
+		return finish("Could not verify the interrupted copy. Check the library. Original retained.")
+	}
+	if !j.canStage() || s.sharedOffline(j) || s.monitorAvailability(ctx, r.Media, j) != "no_match" {
+		return finish("Cannot verify control of this file. Original retained.")
+	}
+	p := j.Installed.File
+	local, err := p.InspectStreams(ctx, s.roots.library)
+	if err != nil || local.Quality != j.Installed.Quality || !local.RecognizedAudio() {
+		return finish("Could not verify resolution and audio. Original retained.")
+	}
+	review := local.CodecReview()
+	if !review.EncodeVideo && review.EncodeAudio == 0 {
+		return finish("Already H.264 and AAC. No copy needed.")
+	}
+	media := r.Media
+	var saved processing.Receipt
+	m := processing.Movie{StageID: stage, StageSource: &p, Path: p.Path, Size: p.Size, Receipt: &saved, Title: media.Title, Year: media.Year, TMDBID: media.TMDBID, Season: media.SeasonNumber, Episode: media.EpisodeNumber, EpisodeEnd: media.EpisodeEnd, Shared: s.roots.shared, ReserveBytes: reserve, Transcode: true, ReuseStreams: true, KeepSubtitles: true, Encoder: encoder}
+	m.BeforePublish = func() bool { return s.monitorAvailability(ctx, media, j) == "no_match" && ctx.Err() == nil }
+	m.StageReady = func(file processing.Receipt) error {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		job := s.state.Jobs[r.ID]
+		if job.StageID != stage || job.Display.Revision != j.Display.Revision {
+			return processing.ErrChanged
+		}
+		job.StageReceipt = &file
+		next := s.state
+		putJob(&next, r.ID, job)
+		return s.commit(next)
+	}
+	if err := processing.Import(ctx, s.roots.library, s.roots.library, m); err != nil {
+		return finish("Could not stage a copy. Check storage, encoder and subtitle compatibility. Original retained.")
+	}
+	return record(saved)
 }

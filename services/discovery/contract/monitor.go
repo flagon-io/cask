@@ -37,6 +37,7 @@ type MonitorRuleWrite struct {
 }
 
 type Monitor struct {
+	Staging          bool                   `json:"staging,omitempty"`
 	Review           *CodecReview           `json:"review,omitempty"`
 	CanAdopt         bool                   `json:"can_adopt,omitempty"`
 	CanSwitch        bool                   `json:"can_switch,omitempty"`
