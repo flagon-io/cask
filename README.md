@@ -137,6 +137,8 @@ In **Settings → Automation** or the monitor dialog, set a preferred resolution
 
 Choose **Update** to compare each changed setting with the saved value before confirming. **Discard edits** restores the selected profile locally. Use **Save as** to keep both versions.
 
+**Profile history** retains the last 20 replaced or deleted profiles across the installation. Versions are labeled with the revision of the saved list before each change. Review the differences and confirm to restore one profile, including a deleted one. Restoring a previous version archives the one it replaces. The editor keeps its draft. Select the restored profile again or discard edits to use the saved settings. Existing monitors and download rules remain unchanged.
+
 **Apply a saved profile** from **Wanted → Bulk actions → Apply profile**. Select up to 100 searching, upcoming, paused or blocked monitors, review the titles, then choose a saved profile. Cask copies the quality limits. Sources, clients, import permissions and release dates are preserved. Active transfers, season packs and automatic upgrade monitors are excluded. Changes to the profile or selected monitors invalidate a pending review.
 
 For a season or series subscription, open **Following → Future episodes** instead. New episodes inherit the selected quality settings on the next refresh. Existing episodes keep their current profiles. Incompatible upgrade targets are rejected. Later profile edits and deletion do not change either copy.

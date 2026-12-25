@@ -3868,6 +3868,33 @@
         ],
         "type": "object"
       },
+      "ProfileVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "archived_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ReleaseProfile"
+          },
+          "revision": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "archived_at",
+          "deleted",
+          "profile"
+        ],
+        "type": "object"
+      },
       "QualityProfile": {
         "additionalProperties": false,
         "properties": {
@@ -3896,6 +3923,17 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "history": {
+            "description": "Most recent replaced and deleted profiles, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/ProfileVersion"
+            },
+            "maxItems": 20,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "items": {
             "items": {

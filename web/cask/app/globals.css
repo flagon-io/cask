@@ -477,6 +477,9 @@ button.account-avatar {padding:0}
 .profile-actions {gap:7px}
 .profile-actions button {display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px 9px;min-height:34px;font-size:.86rem}
 .profile-prompt {min-width:0;display:grid;gap:12px;padding:14px;border:1px solid var(--border);background:#191b23;border-radius:9px;overflow-wrap:anywhere}
+.profile-version {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
+.profile-version>div {display:grid;gap:3px;min-width:0}
+.profile-version small {color:var(--muted)}
 .profile-diff {margin:0;min-width:0;font-size:.875rem}
 .profile-diff>div {border-top:1px solid var(--border);padding:10px 0;display:grid;gap:5px}
 .profile-diff dt {font-weight:600}
