@@ -151,6 +151,14 @@
             "maxLength": 1024,
             "type": "string"
           },
+          "episode_query": {
+            "description": "Single-episode query format for this indexer. Omit for S01E02. Packs, combined files and numbers over 99 retain the standard format.",
+            "enum": [
+              "1x02",
+              "01x02"
+            ],
+            "type": "string"
+          },
           "flaresolverr_url": {
             "description": "Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key.",
             "maxLength": 2048,
@@ -284,6 +292,14 @@
           "download_subfolder": {
             "description": "Relative folder under Cask's read-only downloads mount. Requires a client download root.",
             "maxLength": 1024,
+            "type": "string"
+          },
+          "episode_query": {
+            "description": "Single-episode query format for this indexer. Omit for S01E02. Packs, combined files and numbers over 99 retain the standard format.",
+            "enum": [
+              "1x02",
+              "01x02"
+            ],
             "type": "string"
           },
           "flaresolverr_url": {

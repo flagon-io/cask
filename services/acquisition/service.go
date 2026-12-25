@@ -132,6 +132,9 @@ func (s *Service) validate(c savedConnection) error {
 	if c.HourlyQueries < 0 || c.HourlyQueries > 10000 || c.HourlyQueries > 0 && !slices.Contains(definition.Capabilities, adapter.SearchCapability) || c.QueriesUsed < 0 || c.QueriesUsed > 10000 {
 		return fail(400, "Choose a search source and a query budget from 0 to 10000")
 	}
+	if c.EpisodeQuery != "" && (!slices.Contains(definition.Capabilities, "media_categories") || (c.EpisodeQuery != "1x02" && c.EpisodeQuery != "01x02")) {
+		return fail(400, "Select a supported episode query format for this indexer")
+	}
 	if c.MovieCategory != 0 || c.SeriesCategory != 0 {
 		if !slices.Contains(definition.Capabilities, "media_categories") || c.MovieCategory < 0 || c.MovieCategory > 9999999 || c.SeriesCategory < 0 || c.SeriesCategory > 9999999 {
 			return fail(400, "Choose valid movie and episode categories for a supported source")
@@ -260,6 +263,7 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 		},
 		Secret: secret,
 	}
+	c.EpisodeQuery = in.EpisodeQuery
 	c.Priority = in.Priority
 	c.HourlyQueries = in.HourlyQueries
 	c.InteractiveReserve = in.InteractiveReserve
