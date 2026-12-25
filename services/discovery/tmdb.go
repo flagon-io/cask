@@ -322,3 +322,37 @@ func (t tmdb) detail(ctx context.Context, token, kind string, id int) (contract.
 	}
 	return contract.Media{}, failure(404, "Title not found")
 }
+
+func (t tmdb) related(ctx context.Context, token, kind string, id int, list string, page int) (contract.SearchResult, error) {
+	var out contract.SearchResult
+	if !validKind(kind) || id < 1 || id > 2147483647 || page < 1 || page > 500 || (list != "similar" && list != "recommendations") {
+		return out, failure(400, "Invalid related title query")
+	}
+	target := t.base.JoinPath(providerKind(kind), strconv.Itoa(id), list)
+	q := target.Query()
+	q.Set("page", strconv.Itoa(page))
+	q.Set("include_adult", "false")
+	target.RawQuery = q.Encode()
+	var raw struct {
+		Results    []tmdbMedia `json:"results"`
+		TotalPages int         `json:"total_pages"`
+	}
+	if err := t.get(ctx, token, target, &raw); err != nil {
+		return out, err
+	}
+	if raw.Results == nil || len(raw.Results) > 100 {
+		return out, failure(503, "Invalid metadata provider response")
+	}
+	out = contract.SearchResult{Page: page, TotalPages: min(max(raw.TotalPages, 0), 500), Items: []contract.Media{}}
+	seen := map[int]bool{id: true}
+	for _, m := range raw.Results {
+		if seen[m.ID] || m.ID > 2147483647 || m.MediaType != "" && m.MediaType != providerKind(kind) {
+			continue
+		}
+		if v, ok := m.media(kind); ok {
+			seen[m.ID] = true
+			out.Items = append(out.Items, v)
+		}
+	}
+	return out, nil
+}

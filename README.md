@@ -299,6 +299,8 @@ See [progressive migration](docs/coexistence.md) for the adoption roadmap.
 
 ## Discover and request media
 
+Open a movie or series and choose **Recommendations** or **Similar titles**. These TMDB lists are specific to the title and independent of your Discover filters. Open a result to check availability, play or request it. **Back** returns to the previous title and list page. Cask only fetches a list when you open it or return to it.
+
 1. Open **Discover** as the owner and paste your own TMDB API Read Access Token from [TMDB API settings](https://www.themoviedb.org/settings/api). Cask tests the token before saving it; no rebuild or restart is necessary.
 2. Browse popular movies or series, search by title, or browse a regional subscription streaming catalog (e.g. Netflix or Apple TV+). Select a service logo above the results or open **Browse** to find a service, pin favorites, or change your region. Pins are saved for your account in this browser. Select **All** to clear the service filter. JustWatch supplies availability data via TMDB. Streaming subscriptions and playback are separate. Select a title to see details, synopsis, rating, genres, runtime or season count when provided by TMDB, and confirm a request using the canonical provider ID.
 3. Open **Requests** to review and approve, decline or cancel. Eligible members can submit requests, view only their own and cancel pending requests; administrators see all requests and decide them. Administrators can also cancel an approved request.

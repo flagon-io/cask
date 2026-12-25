@@ -193,6 +193,11 @@ func (s *Service) browse(ctx context.Context, kind, query string, page int, regi
 	if err != nil {
 		return out, err
 	}
+	s.markRequests(kind, out.Items)
+	return out, nil
+}
+
+func (s *Service) markRequests(kind string, items []contract.Media) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	type identity struct {
@@ -205,10 +210,9 @@ func (s *Service) browse(ctx context.Context, kind, query string, page int, regi
 			active[identity{item.Media.Kind, item.Media.TMDBID}] = item.Status
 		}
 	}
-	for i := range out.Items {
-		out.Items[i].RequestStatus = active[identity{out.Items[i].Kind, out.Items[i].TMDBID}]
+	for i := range items {
+		items[i].RequestStatus = active[identity{items[i].Kind, items[i].TMDBID}]
 	}
-	return out, nil
 }
 
 func (s *Service) create(ctx context.Context, a actor, input contract.RequestInput) (contract.Request, error) {
@@ -521,6 +525,23 @@ func (s *Service) Handler(token string) http.Handler {
 			s.enrich(r.Context(), v.Items)
 		}
 		response(w, v, err)
+	})
+	register("GET /v1/media/{kind}/{id}/related", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		id, err := strconv.Atoi(r.PathValue("id"))
+		page, pageErr := param(r, "page", 1, 1, 500)
+		if err != nil || pageErr != nil {
+			response(w, nil, failure(400, "Invalid title or page"))
+			return
+		}
+		kind := r.PathValue("kind")
+		out, err := s.provider.related(r.Context(), s.token(), kind, id, r.URL.Query().Get("list"), page)
+		if err == nil {
+			s.markRequests(kind, out.Items)
+			if canViewCatalog(r.Context()) {
+				s.enrich(r.Context(), out.Items)
+			}
+		}
+		response(w, out, err)
 	})
 	register("GET /v1/media/{kind}/{id}", false, func(w http.ResponseWriter, r *http.Request, a actor) {
 		id, err := strconv.Atoi(r.PathValue("id"))
