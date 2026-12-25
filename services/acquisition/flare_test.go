@@ -45,7 +45,7 @@ func TestFeedRouting(t *testing.T) {
 		result := `<caps><searching><search available="yes"/></searching></caps>`
 		if u.Query().Get("t") == "search" {
 			query := u.Query().Get("q")
-			category, ok := map[string]string{"A & B": "42", "Test S01E03": "5000", "Test 2026": "2000"}[query]
+			category, ok := map[string]string{"A & B": "42", "Test 01x03": "5000", "Test 2026": "2000"}[query]
 			if !ok || category != u.Query().Get("cat") {
 				t.Error("wrong query or category")
 			}
@@ -60,7 +60,7 @@ func TestFeedRouting(t *testing.T) {
 		t.Fatal(err)
 	}
 	id, _ := ident.NewV7()
-	input := contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Kind: "torznab", Name: "Main", Enabled: true, URL: target.URL + "/api", Secret: "secret&key", FlareSolverrURL: proxy.URL + "/proxy/v1/", MovieCategory: 2000, SeriesCategory: 5000}}
+	input := contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Kind: "torznab", Name: "Main", Enabled: true, URL: target.URL + "/api", Secret: "secret&key", FlareSolverrURL: proxy.URL + "/proxy/v1/", MovieCategory: 2000, SeriesCategory: 5000, EpisodeQuery: "01x02"}}
 	if _, err := s.Put(id, input); err != nil {
 		t.Fatal(err)
 	}
@@ -116,6 +116,8 @@ func TestInvalidFeedOptions(t *testing.T) {
 		{Kind: "deluge", Secret: "fixture", FlareSolverrURL: "https://proxy.invalid"},
 		{Kind: "torznab", MovieCategory: 10000000},
 		{Kind: "newznab", SeriesCategory: -1},
+		{Kind: "torznab", EpisodeQuery: "arbitrary"},
+		{Kind: "deluge", Secret: "fixture", EpisodeQuery: "1x02"},
 	} {
 		config.Name = "Source"
 		config.URL = "http://fixture.invalid"

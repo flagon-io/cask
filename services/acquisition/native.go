@@ -32,6 +32,21 @@ func releaseQuery(q contract.MovieSearch) string {
 	}
 	return q.Title + " " + q.Year
 }
+
+// Change only the outgoing search term. Result matching, release identity
+// and submission checks still use the canonical episode coordinates.
+func (c savedConnection) indexerQuery(q contract.MovieSearch) string {
+	if !q.SeasonPack && q.EpisodeEnd == 0 && q.Episode > 0 && q.Episode <= 99 && q.Season <= 99 {
+		switch c.EpisodeQuery {
+		case "1x02":
+			return fmt.Sprintf("%s %dx%02d", q.Title, q.Season, q.Episode)
+		case "01x02":
+			return fmt.Sprintf("%s %02dx%02d", q.Title, q.Season, q.Episode)
+		}
+	}
+	return releaseQuery(q)
+}
+
 func validTarget(q contract.MovieSearch) bool {
 	if q.EpisodeEnd != 0 && (q.SeasonPack || q.Season < 1 || q.Episode < 1 || q.EpisodeEnd <= q.Episode || q.EpisodeEnd > 9999 || q.EpisodeEnd-q.Episode >= 8) {
 		return false
@@ -235,7 +250,7 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 			if q.Rule == nil || q.RequestID == "preview" {
 				mode = manualQuery
 			}
-			items, _, err := s.queryIndexer(ctx, c, searcher, mode, releaseQuery(q), category, 50, 0)
+			items, _, err := s.queryIndexer(ctx, c, searcher, mode, c.indexerQuery(q), category, 50, 0)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {

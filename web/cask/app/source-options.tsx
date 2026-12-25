@@ -93,6 +93,21 @@ export function SourceOptions({
         </Label>
       )}
       {canFilter && (
+        <Label>
+          Episode query format
+          <SelectField aria-label="Episode query format" value={config.episode_query ?? "standard"}
+            onValueChange={value => update({
+              ...config,
+              episode_query: value === "1x02" || value === "01x02" ? value : undefined,
+            })}>
+            <SelectItem value="standard">S01E02 (default)</SelectItem>
+            <SelectItem value="1x02">1x02</SelectItem>
+            <SelectItem value="01x02">01x02</SelectItem>
+          </SelectField>
+          <small>Use the spelling your indexer expects for single episodes. Packs, combined files and numbers above 99 keep the standard format.</small>
+        </Label>
+      )}
+      {canFilter && (
         <details open={!!config.movie_category || !!config.series_category}>
           <summary>Movie and TV categories</summary>
           <small>

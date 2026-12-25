@@ -40,10 +40,10 @@ function feed(url) {
     if(url.searchParams.get("q")==="Fixture Discovery Series S02"){
       return `<rss><channel><item><title>Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB</title><link>magnet:?xt=urn:btih:${packHash}</link><size>1700000000</size><attr name="seeders" value="12"/><attr name="tmdbid" value="2000"/></item></channel></rss>`;
     }
-    if(url.searchParams.get("q")==="Fixture Discovery Series S00E01"){
+    if(["Fixture Discovery Series S00E01","Fixture Discovery Series 0x01"].includes(url.searchParams.get("q"))){
       return `<rss><channel><item><title>Fixture.Discovery.Series.S00E01.1080p.WEB</title><link>magnet:?xt=urn:btih:${"a".repeat(40)}</link><size>750000000</size><attr name="seeders" value="12"/><attr name="tmdbid" value="2000"/></item></channel></rss>`;
     }
-    if(url.searchParams.get("q")==="Fixture Discovery Series S01E01"){
+    if(["Fixture Discovery Series S01E01","Fixture Discovery Series 1x01"].includes(url.searchParams.get("q"))){
       return (`<rss xmlns:torznab="urn:test"><channel><item><title>Fixture.Discovery.Series.S01E01.1080p.WEB</title><link>magnet:?xt=urn:btih:${episodeHash}</link><size>750000000</size><torznab:attr name="seeders" value="12"/><torznab:attr name="tmdbid" value="2000"/></item></channel></rss>`);
     }
     if(url.searchParams.get("q")==="Fixture Second Movie 2026"){
@@ -66,7 +66,9 @@ createServer(async (req,res) => {
       const input=JSON.parse(raw);
       const target=new URL(input.url);
       const q=target.searchParams;
-      const category=/ S[0-9]+(E[0-9]+)?$/.test(q.get("q"))?"5000":"2000";
+      // The provisioned indexer accepts only x-form single-episode queries.
+      if (/ S0[01]E01$/.test(q.get("q"))) throw Error();
+      const category=/ (S[0-9]+(E[0-9]+)?|[0-9]+x[0-9]+)$/.test(q.get("q"))?"5000":"2000";
       if(req.method!=="POST"||input.cmd!=="request.get"||target.pathname!=="/torznab/api"||
         q.get("apikey")!=="fixture-indexer-key"||q.get("t")==="search"&&q.get("cat")!==category)throw Error();
       const response='<html><body><div id="webkit-xml-viewer-source-xml">'+feed(target)+'</div></body></html>';

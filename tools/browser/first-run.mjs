@@ -152,6 +152,7 @@ try{
     await choose(page.getByLabel("Connection method"),"proxy");
     await page.getByLabel("FlareSolverr URL",{exact:true}).fill((process.env.CASK_FIXTURE_BASE??"http://arr-fixture:7878")+"/browser");
     await page.getByText("Movie and TV categories",{exact:true}).click();
+    await choose(page.getByLabel("Episode query format"),"1x02");
     await page.getByLabel("Indexer priority").fill("7");
     await page.getByLabel("Hourly query limit").fill("500");
     await page.getByLabel("Reserve for manual searches").fill("20");
@@ -177,6 +178,7 @@ try{
     assert.equal(await page.getByLabel("TV category").inputValue(),"5000");
     assert.ok(await page.locator("datalist option").count()>0);
     assert.equal(await page.getByLabel("Indexer priority").inputValue(),"7");
+    assert.equal(await page.getByLabel("Episode query format").getAttribute("data-value"),"1x02");
     await page.getByLabel("Movie category").fill("");
     await page.getByRole("button",{name:"Fill advertised categories"}).click();
     assert.equal(await page.getByLabel("Movie category").inputValue(),"2000");

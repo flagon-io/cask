@@ -252,3 +252,30 @@ func TestSeasonPackScope(t *testing.T) {
 		}
 	}
 }
+
+func TestIndexerEpisodeQuery(t *testing.T) {
+	for _, tc := range []struct {
+		format               string
+		season, episode, end int
+		pack                 bool
+		want                 string
+	}{
+		{"", 1, 2, 0, false, "S01E02"},
+		{"1x02", 1, 2, 0, false, "1x02"},
+		{"01x02", 1, 2, 0, false, "01x02"},
+		{"1x02", 0, 9, 0, false, "0x09"},
+		{"01x02", 99, 99, 0, false, "99x99"},
+		{"1x02", 100, 3, 0, false, "S100E03"},
+		{"1x02", 3, 100, 0, false, "S03E100"},
+		{"1x02", 1, 2, 3, false, "S01E02"},
+		{"1x02", 1, 2, 0, true, "S01"},
+		{"1x02", 0, 0, 0, false, "2024"},
+	} {
+		var c savedConnection
+		c.EpisodeQuery = tc.format
+		q := contract.MovieSearch{Title: "Test", Year: "2024", Season: tc.season, Episode: tc.episode, EpisodeEnd: tc.end, SeasonPack: tc.pack}
+		if got := c.indexerQuery(q); got != "Test "+tc.want {
+			t.Errorf("%+v got %q", tc, got)
+		}
+	}
+}
