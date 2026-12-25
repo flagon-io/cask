@@ -1,6 +1,7 @@
 "use client";
 import { pageLinks, type PageLinks } from "@/lib/api-client";
 import { Panel } from "@/components/ui/panel";
+import { RequestConversation } from "./request-conversation";
 import { RequestUsage } from "./request-limits";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -186,9 +187,10 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
 export function Requests({ admin,subject,onManagePermissions,onWanted,onSources }: { admin:boolean;subject:string;onManagePermissions:(id:string)=>void;onWanted:()=>void;onSources:()=>void }) {
  const [monitor,setMonitor]=useState<Media>();
   const [list,setList]=useState<RequestList>();
+  const [thread,setThread]=useState<Request>();
   const [page,setPage]=useState<string>();
   const [links,setLinks]=useState<PageLinks>({});
-  const [status,setStatus]=useState<Request["status"]|"">("");
+  const [status,setStatus]=useState<Request["status"]|"issues"|"">("");
   const [revision,setRevision]=useState(0);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState("");
@@ -230,7 +232,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
     void (async()=>{
       try {
         const c=await authenticatedApiClient(page);
-        const {data,error,response}=await c.GET("/api/v1/requests",{params:{query:{limit:25,status:status||undefined}},cache:"no-store",signal:controller.signal});
+        const {data,error,response}=await c.GET("/api/v1/requests",{params:{query:{limit:25,status:status==="issues"?undefined:status||undefined,open_issues:status==="issues"||undefined}},cache:"no-store",signal:controller.signal});
         if(controller.signal.aborted)return;
         if(data){
           const navigation=pageLinks(response);
@@ -309,12 +311,13 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
       </p>
     )}
     {monitor&&<MonitorDialog media={monitor} onSaved={onWanted} onSources={onSources} onClose={()=>setMonitor(undefined)}/>}
+    {thread&&<RequestConversation item={thread} close={()=>{setThread(undefined);setRevision(v=>v+1);}}/>}
     {picker&&<ReleasePicker item={picker} close={refresh=>{setPicker(undefined);if(refresh)setRevision(v=>v+1);}}/>}
     {!!list?.quotas?.length && <RequestUsage quotas={list.quotas}/>}
     <details className="account-id"><summary>Your account ID</summary><code>{subject}</code></details>
     {error && <p role="alert" className="notice error">{error}</p>}
     {loading && !list && <Rows label="Loading requests" posters/>}
-    {list && <section className="surface table-section"><div className="table-toolbar"><h2>{admin?"All requests":"Your requests"}</h2><Label className="status-filter">Status<SelectField value={status} onValueChange={next=>{setStatus(next as Request["status"]|"");setPage(undefined);setLinks({});}}><SelectItem value="">All</SelectItem><SelectItem value="pending">Pending review</SelectItem><SelectItem value="approved">Approved</SelectItem><SelectItem value="declined">Declined</SelectItem><SelectItem value="cancelled">Cancelled</SelectItem></SelectField></Label></div>
+    {list && <section className="surface table-section"><div className="table-toolbar"><h2>{admin?"All requests":"Your requests"}</h2><Label className="status-filter">Status<SelectField value={status} onValueChange={next=>{setStatus(next as typeof status);setPage(undefined);setLinks({});}}><SelectItem value="">All</SelectItem><SelectItem value="issues">Open issues</SelectItem><SelectItem value="pending">Pending review</SelectItem><SelectItem value="approved">Approved</SelectItem><SelectItem value="declined">Declined</SelectItem><SelectItem value="cancelled">Cancelled</SelectItem></SelectField></Label></div>
       {list.items?.length?<div className="request-list">{(list.items ?? []).map(item=><article key={item.id} className="request-row">
         <div className="request-info"><Poster media={item.media}/><div><h3>{item.media.title}</h3><small>{item.media.kind==="movie"?"Movie":"Series"} · {item.media.year ?? "Unknown year"} · {new Date(item.createdAt).toLocaleDateString()}</small>{admin&&<small className="requester">Requested by {item.requestedBy === subject ? "you" : item.requestedBy}</small>}<Availability media={item.media}/>{item.approvalMode==="automatic"&&<small className="requester">Automatically approved</small>}
           {item.fulfillment&&<div className="fulfillment-state"><Badge className={`${item.fulfillment.space_hold?"warn":["delegated","already_managed","imported"].includes(item.fulfillment.status)?"good":["blocked","needs_review","import_failed"].includes(item.fulfillment.status)?"warn":""}`}>{item.fulfillment.space_hold?"Low space":({available:"Available",monitoring:"Searching",waiting:"Waiting for download",importing:"Importing",imported:"Imported",import_failed:"Import failed",queued:"Queued",submitted:"Submitted",dispatching:item.fulfillment.is_native?"Checking release":"Checking managers",retrying:"Retry scheduled",reconciling:"Reconciling",delegated:"Delegated",already_managed:"Already managed",blocked:"Blocked",needs_review:"Needs review",cancelled:"Cancelled"})[item.fulfillment.status]}</Badge><small>{item.fulfillment.message}</small>{(item.fulfillment.space_hold||!!item.fulfillment.transfer_checks_failed)&&item.fulfillment.next_poll&&<small>Next check {new Date(item.fulfillment.next_poll).toLocaleString()}</small>}{item.fulfillment.next_search_at&&<small className="muted">Next check {new Date(item.fulfillment.next_search_at).toLocaleString()}</small>}</div>}
@@ -327,7 +330,11 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
             </p>
           )}
           {item.status==="approved"&&!item.fulfillment&&<small className="muted">Awaiting fulfillment</small>}</div></div>
-        <div className="request-controls">{admin&&<Button variant="secondary" onClick={()=>onManagePermissions(item.requestedBy)}>Set permission</Button>}<Badge className={`${item.status==="approved"?"good":item.status==="pending"?"warn":""}`}>{item.status}</Badge>
+        <div className="request-controls">
+          <Button variant="secondary" onClick={()=>setThread(item)}>
+            {item.open_issue ? "Open issue" : "Discussion"}{item.conversation_count ? " ("+item.conversation_count+")" : ""}
+          </Button>
+          {admin&&<Button variant="secondary" onClick={()=>onManagePermissions(item.requestedBy)}>Set permission</Button>}<Badge className={`${item.status==="approved"?"good":item.status==="pending"?"warn":""}`}>{item.status}</Badge>
         {admin&&item.status==="approved"&&!item.fulfillment&&item.media.kind==="series"&&enabledRoutes&&!enabledRoutes.includes("series")&&<Button onClick={()=>setMonitor(item.media)}>Monitor series</Button>}
         {admin&&item.fulfillment?.status==="monitoring"&&<Button variant="secondary" disabled={pending!==undefined || (searchConflict===item.id && (loading || !!error))} onClick={()=>void changeSearch(item,false)}>Stop search</Button>}
         {admin&&item.status==="approved"&&item.fulfillment?.can_import&&<MovieImport item={item} onQueued={()=>setRevision(v=>v+1)}/>}

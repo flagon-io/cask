@@ -301,6 +301,8 @@ See [progressive migration](docs/coexistence.md) for the adoption roadmap.
 
 ## Discover and request media
 
+In **Requests**, open **Discussion** to leave a comment or report a playback, audio, subtitle, file or other problem. Only the requester and administrators can read or reply. Expand **Request history** to see when the request was submitted, approved, declined or cancelled. Older requests show only the timestamps Cask retained. Use **Status → Open issues** to find unresolved reports. Either participant can resolve the issue with optional notes. Each request keeps its own discussion, even when another member requests the same title. Messages stay out of Discord. Each discussion supports one open issue at a time and up to 100 entries, with the last reserved for resolution.
+
 Select the bookmark in Discover to save a title search or a filtered catalog. Give it a name, then pin it to show the first page as a live shelf on Discover. **View all** restores the filters, including the streaming service and region. Searches belong to the signed-in account across devices. Each account can save 20 searches and pin three. Pinned shelves make an extra metadata request each time you return home. Saving a search never requests or downloads a title.
 
 Open **Seasons** on a series to browse regular seasons and listed specials. Cask compares air dates to the current UTC date. Members with catalog access also see episode matches from the current inventory. **Show aired gaps** filters to aired episodes with no match. Unknown inventories and series tracked by a manager do not count as gaps. This view never starts a search or download.
