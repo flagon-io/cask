@@ -20,6 +20,7 @@ import (
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	catalog "github.com/flagon-io/cask/services/catalog/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
+	"github.com/flagon-io/cask/services/discovery/processing"
 )
 
 var validSourceID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,47}$`)
@@ -29,6 +30,8 @@ const maxDispatchAttempts = 5
 const maxReconcileAttempts = 3
 
 type fulfillmentJob struct {
+	StageReceipt      *processing.Receipt         `json:"stage_receipt,omitempty"`
+	StageID           string                      `json:"stage_id,omitempty"`
 	KeepSubtitles     bool                        `json:"keep_subtitles,omitempty"`
 	MaxOutputGiB      int                         `json:"max_output_gib,omitempty"`
 	Encoder           string                      `json:"encoder,omitempty"`

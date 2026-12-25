@@ -92,7 +92,9 @@ function VersionsDialog({
           target: choice as "1080p" | "2160p",
           version_id: info.active.id,
         }
-      : { action: "switch", version_id: choice };
+      : choice === "stage"
+        ? { action: "stage", version_id: info.active.id }
+        : { action: "switch", version_id: choice };
     try {
       const c = await authenticatedApiClient();
       const { data, error } = await c.PUT("/api/v1/monitors/{id}/versions", {
@@ -116,11 +118,11 @@ function VersionsDialog({
     info &&
     (info.adoption
       ? info.active.quality !== "2160p"
-      : info.backups.some((v) => v.verified));
+      : info.can_stage || info.backups.some((v) => v.verified));
   return (
     <Review
       title={monitor.can_adopt ? "Upgrade local file" : "Previous versions"}
-      commit={monitor.can_adopt ? "Start upgrades" : "Switch version"}
+      commit={monitor.can_adopt ? "Start upgrades" : choice === "stage" ? "Prepare copy" : "Switch version"}
       disabled={!consent || !choice}
       error={error}
       busy={busy}
@@ -138,7 +140,7 @@ function VersionsDialog({
       )}
       {info && (
         <>
-          <p>Current · {versionDetails(info.active)}</p>
+          <p>Current · {info.active.compatible_copy && "Compatible copy · "}{versionDetails(info.active)}</p>
           <EmbeddedTracks file={info.active} />
           {info.adoption ? (
             available ? (
@@ -171,10 +173,19 @@ function VersionsDialog({
             )
           ) : (
             <>
-              <p>
-                Choose a backup. Switching pauses monitoring and saves the
-                current file in the selected backup’s place.
-              </p>
+              {info.can_stage && (
+                <div className="version-list">
+                  <label>
+                    <input type="radio" name="version" checked={choice === "stage"} disabled={busy}
+                      onChange={() => { select("stage"); setConsent(false); }} />
+                    <span>Prepare a compatible MKV
+                      <small>Reuse H.264 and AAC tracks. Convert other codecs and copy embedded subtitles. Extra video and attachments are excluded. HDR can change.</small>
+                    </span>
+                  </label>
+                  <p>This uses extra disk space and pauses monitoring. The original stays active. Review the copy here before switching.</p>
+                </div>
+              )}
+              {!!info.backups.length && <p>Switching pauses monitoring and keeps the current file as a backup.</p>}
               <div className="version-list">
                 {info.backups.map((v) => (
                   <label key={v.id}>
@@ -189,7 +200,7 @@ function VersionsDialog({
                       }}
                     />
                     <span>
-                      {versionDetails(v)}
+                      {v.compatible_copy && "Compatible copy · "}{versionDetails(v)}
                       <small>
                         {v.verified
                           ? new Date(v.archived!).toLocaleString()
@@ -211,7 +222,7 @@ function VersionsDialog({
               />
               {info.adoption
                 ? "Let Cask manage and replace this file. Keep the original as a backup."
-                : "Switch to this version and pause monitoring."}
+                : choice === "stage" ? "Prepare a separate copy and pause monitoring." : "Switch to this version and pause monitoring."}
             </label>
           )}
         </>

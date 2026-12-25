@@ -131,7 +131,8 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		row.CanSplitPack = s.state.canSplitPack(j)
 		row.CanAdopt = j.canAdopt() && s.roots.library != ""
 		row.CanSwitch = j.canSwitch()
-		row.Switching = j.SwitchID != ""
+		row.Staging = j.StageID != ""
+		row.Switching = j.SwitchID != "" || row.Staging
 		row.Adopted = j.Adopted
 		if j.Published != nil && j.Display.Status == "imported" {
 			row.CanInspect = s.roots.library != "" && j.Published.Library.Inode != 0
@@ -494,7 +495,7 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 		return none, failure(412, "Monitor changed. Refresh before continuing.")
 	}
 	next := s.state
-	if j.SwitchID != "" {
+	if j.SwitchID != "" || j.StageID != "" {
 		return none, failure(409, "A version change is in progress")
 	}
 	if in.Action == "split_pack" {
@@ -523,7 +524,7 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 }
 
 func applyMonitor(m monitorRecord, j *fulfillmentJob, action string, now time.Time) error {
-	if j.SwitchID != "" {
+	if j.SwitchID != "" || j.StageID != "" {
 		return failure(409, "A version change is in progress")
 	}
 	status := j.Display.Status

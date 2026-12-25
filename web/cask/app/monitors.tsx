@@ -755,6 +755,7 @@ export function MonitorDialog({
 
 function stateLabel(item: Monitor) {
   if (item.fulfillment.space_hold) return "Low space";
+  if (item.staging) return "Preparing copy";
   if (item.switching) return "Switching";
   if (item.fulfillment.transfer_checks_failed) return "Reconnecting";
   if (item.stream_state === "no_audio") return "Check audio";

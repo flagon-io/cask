@@ -18,6 +18,9 @@ import (
 
 // Source captures the pinned input identity. Restoring requires the original input and destination.
 type Movie struct {
+	StageReady                  func(Receipt) error
+	StageID                     string
+	StageSource                 *Receipt
 	KeepSubtitles               bool
 	BeforePublish               func() bool
 	MaxOutputBytes              uint64
@@ -100,6 +103,11 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	if err != nil || !os.SameFile(before, stat) {
 		return ErrSource
 	}
+	if m.StageID != "" {
+		if !ident.ValidV7(m.StageID) || m.StageSource == nil || !m.Transcode || ext != ".mkv" || m.Previous != nil || m.Restore != nil || downloads != library || *m.StageSource != receipt(m.Path, stat) || m.StageSource.Health(library) != "verified" {
+			return ErrChanged
+		}
+	}
 	if m.Source != nil {
 		current := receipt(m.Path, stat)
 		if m.Restore != nil && (*m.Source != current || current.Inode == 0) {
@@ -144,7 +152,11 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			return ErrSource
 		}
 	}
-	if m.Restore != nil {
+	if m.StageID != "" {
+		if filepath.Join(dir, name+ext) != m.Path {
+			return ErrChanged
+		}
+	} else if m.Restore != nil {
 		if m.Previous != nil || m.Restore.Path != filepath.Join(dir, name+ext) || m.Restore.Health(library) != "missing" {
 			return ErrChanged
 		}
@@ -157,6 +169,9 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	}
 	defer root.Close()
 	final := name + ext
+	if m.StageID != "" {
+		final = ".cask-" + m.StageID + ".previous"
+	}
 	if m.Previous != nil {
 		if m.Previous.Path != filepath.Join(dir, final) || !m.Previous.matches(root, final) {
 			return ErrChanged
@@ -297,8 +312,19 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			return ErrSpace
 		}
 	}
+	if m.StageID != "" && m.StageSource.Health(library) != "verified" {
+		return ErrChanged
+	}
 	if m.Transcode && m.BeforePublish != nil && !m.BeforePublish() {
 		return context.Canceled
+	}
+	if m.StageID != "" {
+		if m.StageReady == nil || m.StageSource.Health(library) != "verified" {
+			return ErrChanged
+		}
+		if err := m.StageReady(receipt(filepath.Join(dir, final), info)); err != nil {
+			return err
+		}
 	}
 	return m.publish(root, dir, final, info, func(name string) error {
 		if m.Transcode && !receipt(temp, info).matches(root, temp) {

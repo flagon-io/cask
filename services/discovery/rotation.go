@@ -49,7 +49,7 @@ func (s *Service) nextImportFor(now time.Time, conversion bool) (contract.Reques
 	blocked := false
 	if s.state.Reserve.GiB > 0 {
 		for _, job := range s.state.Jobs {
-			if job.Display.Status == "importing" && job.conversion() != conversion {
+			if job.Display.Status == "importing" && job.conversion() != conversion || !conversion && s.staging {
 				blocked = true
 				break
 			}
@@ -57,6 +57,10 @@ func (s *Service) nextImportFor(now time.Time, conversion bool) (contract.Reques
 	}
 	for r := range s.state.work() {
 		j := s.state.Jobs[r.ID]
+		if conversion && r.Status == "approved" && j.StageID != "" && !blocked && !s.state.Conversions.Paused {
+			q.consider("stage", r, j)
+			continue
+		}
 		if r.Status != "approved" || j.conversion() != conversion {
 			continue
 		}

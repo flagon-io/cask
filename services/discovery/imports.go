@@ -136,6 +136,9 @@ func (s *Service) saveImport(id string, j *fulfillmentJob, status, message strin
 			j.Encoder = s.state.Encoder
 		}
 		if s.state.Reserve.GiB > 0 {
+			if s.staging {
+				return false, nil
+			}
 			for otherID, other := range s.state.Jobs {
 				if otherID != id && other.Display.Status == "importing" {
 					return false, nil
@@ -159,6 +162,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	r, j, ok := s.nextImportFor(time.Now(), conversion)
 	if !ok {
 		return false, nil
+	}
+	if j.StageID != "" && conversion {
+		return s.stageVersion(ctx, r, j)
 	}
 	if j.SwitchID != "" {
 		return s.switchVersion(ctx, r, j)
