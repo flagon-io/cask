@@ -1497,6 +1497,33 @@
         ],
         "type": "object"
       },
+      "FileCheckRun": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_ms": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "finished": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "report": {
+            "$ref": "#/components/schemas/FileReport",
+            "description": "Absent for a scheduled timeout. Partial results are never published."
+          },
+          "scheduled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "finished",
+          "scheduled",
+          "duration_ms"
+        ],
+        "type": "object"
+      },
       "FileChecks": {
         "additionalProperties": false,
         "properties": {
@@ -1508,6 +1535,17 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "history": {
+            "description": "Latest completed checks and scheduled timeouts, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/FileCheckRun"
+            },
+            "maxItems": 12,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "last": {
             "format": "date-time",

@@ -170,3 +170,37 @@ func TestBatchMonitorsAtomic(t *testing.T) {
 		t.Fatal("lost future dates", got.Total)
 	}
 }
+
+func TestCheckHistoryRetention(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	s, err := Open(path, DefaultTMDBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range checkHistoryLimit + 3 {
+		if _, err := s.checkFiles(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := s.state.Checks
+	if len(before.History) != checkHistoryLimit {
+		t.Fatal("unbounded history")
+	}
+	now := time.Now().UTC()
+	if _, err := s.setSchedule(contract.ScheduleWrite{CheckSchedule: contract.CheckSchedule{Frequency: "daily"}}, now.Add(-48*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithDeadline(t.Context(), now.Add(-time.Minute))
+	defer cancel()
+	if _, err := s.scanFiles(ctx, now, true); err == nil {
+		t.Fatal("expected timeout")
+	}
+	s, err = Open(path, DefaultTMDBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := s.fileChecksLocked()
+	if c.Last != before.Last || c.Report == nil || len(c.History) != checkHistoryLimit || !c.History[0].Scheduled || c.History[0].Report != nil || c.History[1].Finished != before.History[0].Finished || c.History[1].Report == nil || c.History[1].Scheduled {
+		t.Fatal(c)
+	}
+}

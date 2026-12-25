@@ -654,6 +654,13 @@ try{
     assert.equal(await readFile(original+".test-backup","utf8"),"fixture");
     await page.getByRole("button",{name:"Check files",exact:true}).click();
     await combinedRow.getByText("File identity verified at last check.").waitFor();
+    await scheduleButton.click();
+    await scheduleDialog.locator("summary").filter({hasText:"Check history"}).click();
+    const runs=scheduleDialog.locator(".check-history li");
+    await runs.first().getByText(/0 missing/).waitFor();
+    await runs.nth(1).getByText(/1 missing/).waitFor();
+    await scheduleDialog.press("Escape");
+    await scheduleDialog.waitFor({state:"detached"});
     console.log("PASS: missing combined import restored from the same transfer and reverified");
     const complete=process.env.CASK_DOWNLOAD_DIR+"/../usenet/complete/job";
     await mkdir(complete,{recursive:true});

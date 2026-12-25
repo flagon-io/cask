@@ -736,6 +736,10 @@ body:has(dialog[open]) {overflow:hidden}
 .maintenance-summary,.batch-result,.batch-tools {display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 14px;font-size:.82rem}
 .maintenance-summary,.batch-tools span {color:var(--muted)}
 .maintenance-summary button {padding:0;background:none;color:inherit;min-height:26px;font-size:inherit;text-decoration:underline;text-underline-offset:4px}
+.check-history {margin-top:16px;min-width:0}
+.check-history summary {cursor:pointer;color:var(--accent)}
+.check-history ol {margin:0;padding:0;list-style:none}
+.check-history .maintenance-history {margin-top:10px;padding-top:10px}
 .maintenance-history {display:grid;gap:5px;font-size:.82rem;margin-top:18px;border-top:1px solid var(--border);padding-top:14px}
 .maintenance-history span {color:var(--muted)}
 .batch-tools {padding:10px 12px}

@@ -244,6 +244,27 @@ function ScheduleForm({
           )}
         </div>
       )}
+      {!!original.history?.length && (
+        <details className="check-history">
+          <summary>Check history ({original.history.length})</summary>
+          <ol>
+            {original.history.map((run, index) => (
+              <li key={index} className="maintenance-history">
+                <strong>{run.scheduled ? "Scheduled" : "Manual"} · {time(run.finished)}</strong>
+                <span>{run.duration_ms < 1000 ? run.duration_ms + " ms" : (run.duration_ms / 1000).toFixed(1) + " s"}</span>
+                {run.report ? (
+                  <>
+                    <span>{run.report.verified} verified · {run.report.missing} missing · {run.report.changed} changed · {run.report.unavailable} inaccessible</span>
+                    {!!(run.report.untracked + run.report.skipped) && (
+                      <span>{run.report.untracked} without a file record · {run.report.skipped} skipped</span>
+                    )}
+                  </>
+                ) : <strong>Timed out · No results saved</strong>}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
     </Review>
   );
 }

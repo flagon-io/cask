@@ -1691,6 +1691,15 @@ export interface components {
             searches: number;
             source: string;
         };
+        FileCheckRun: {
+            /** Format: int64 */
+            duration_ms: number;
+            /** Format: date-time */
+            finished: string;
+            /** @description Absent for a scheduled timeout. Partial results are never published. */
+            report?: components["schemas"]["FileReport"];
+            scheduled: boolean;
+        };
         FileChecks: {
             /**
              * Format: uri
@@ -1698,6 +1707,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/FileChecks.json
              */
             readonly $schema?: string;
+            /** @description Latest completed checks and scheduled timeouts, newest first. */
+            history?: components["schemas"]["FileCheckRun"][] | null;
             /** Format: date-time */
             last?: string;
             /** Format: date-time */
