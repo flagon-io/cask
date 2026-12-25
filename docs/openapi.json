@@ -3483,6 +3483,10 @@
           "can_inspect": {
             "type": "boolean"
           },
+          "can_rebind": {
+            "description": "Eligible for a reviewed change of indexer and download client.",
+            "type": "boolean"
+          },
           "can_replace": {
             "type": "boolean"
           },
@@ -3650,9 +3654,14 @@
               "restore",
               "profile",
               "space",
-              "retry_imports"
+              "retry_imports",
+              "connections"
             ],
             "type": "string"
+          },
+          "connections": {
+            "$ref": "#/components/schemas/MonitorConnections",
+            "description": "Required only for the connections action. Rebind searches to a current indexer and compatible download client."
           },
           "profile": {
             "$ref": "#/components/schemas/ProfileChoice",
@@ -3671,6 +3680,28 @@
         "required": [
           "action",
           "targets"
+        ],
+        "type": "object"
+      },
+      "MonitorConnections": {
+        "additionalProperties": false,
+        "properties": {
+          "client_binding": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "future": {
+            "description": "Apply to future episodes of the reviewed subscriptions only.",
+            "type": "boolean"
+          },
+          "source_binding": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_binding",
+          "client_binding"
         ],
         "type": "object"
       },
@@ -6557,6 +6588,9 @@
           "auto_replace": {
             "type": "boolean"
           },
+          "client_binding": {
+            "type": "string"
+          },
           "follow_series": {
             "type": "boolean"
           },
@@ -6592,6 +6626,9 @@
           "season": {
             "format": "int64",
             "type": "integer"
+          },
+          "source_binding": {
+            "type": "string"
           },
           "title": {
             "type": "string"

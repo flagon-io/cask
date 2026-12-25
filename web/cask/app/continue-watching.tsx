@@ -1,4 +1,5 @@
 "use client";
+import { revealShelfCard } from "./shelf-focus";
 
 import { ChevronLeft, ChevronRight, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -71,7 +72,7 @@ export function ContinueWatching({
           </>
         )}
       </div>
-      <div ref={rail} className="continue-rail">
+      <div ref={rail} className="continue-rail" onFocus={revealShelfCard}>
         {entries.map((entry) => {
           const { item, track } = entry;
           const p = track.progress;

@@ -696,6 +696,8 @@ try{
     assert.equal(saved.status(),200);
   };
   if(shared) await setReserve(1048576);
+  const originalSource = await monitors.locator('input[name="source"]').inputValue();
+  const originalClient = await monitors.locator('input[name="client"]').inputValue();
   await monitors.getByRole("button",{name:"Start monitoring"}).click();
   await page.getByRole("heading",{name:"Wanted",exact:true}).waitFor();
   await page.getByText("Following 1 season",{exact:true}).click();
@@ -705,6 +707,18 @@ try{
     await modal.getByRole("button",{name:"Apply profile",exact:true}).click();
     await modal.waitFor({state:"detached"});
   };
+  const checkConnectionsReview = async () => {
+    const dialog = page.getByRole("dialog");
+    await choose(dialog.getByLabel("New indexer"), originalSource);
+    await choose(dialog.getByLabel("New download client"), originalClient);
+    await dialog.getByText("Already using these connections.").waitFor();
+    assert.ok(await dialog.getByRole("button",{name:"Apply changes (0)"}).isDisabled());
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth),"connection review fits mobile");
+    await dialog.getByRole("button",{name:"Cancel"}).click();
+    await dialog.waitFor({state:"detached"});
+  };
+  await page.locator(".follow-row").getByRole("button",{name:"Connections",exact:true}).click();
+  await checkConnectionsReview();
   await page.getByRole("button",{name:"Future episodes",exact:true}).click();
   await applyHD();
   await page.locator(".follow-row strong").filter({hasText:"1080p"}).waitFor();
@@ -743,6 +757,11 @@ try{
   await edit.getByRole("button",{name:"Close monitor"}).click();
   console.log("PASS: editing one future episode retains paused state, connections and codec");
   await page.getByRole("button",{name:"Bulk actions",exact:true}).click();
+  await choose(page.getByRole("combobox",{name:"Bulk action"}),"connections");
+  await future.getByRole("checkbox").check();
+  await page.getByRole("button",{name:"Review (1)",exact:true}).click();
+  await checkConnectionsReview();
+  await page.getByRole("button",{name:"Clear selection",exact:true}).click();
   await choose(page.getByRole("combobox",{name:"Bulk action"}),"profile");
   await future.getByRole("checkbox").check();
   await page.getByRole("button",{name:"Review (1)",exact:true}).click();

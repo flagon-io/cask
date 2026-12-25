@@ -1,3 +1,4 @@
+import {checkShelves} from "./shelves.mjs";
 import {checkConnections} from "./connections.mjs";
 import {choose} from "./select.mjs";
 import {mobileChecks} from "./mobile.mjs";
@@ -43,6 +44,7 @@ try {
   await recovery.waitFor({state:"detached"});
   await page.getByRole("heading", {name:"Discover",exact:true}).waitFor();
   await mobileChecks(browser,page,base);
+  await checkShelves(page,base);
   const nav=page.getByRole("navigation",{name:"Main navigation"});
   for (const name of ["Discover","Library","Requests"]) {
     await nav.getByRole("button",{name,exact:true}).hover();

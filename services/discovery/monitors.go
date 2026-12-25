@@ -100,7 +100,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	slices.SortFunc(out.Feeds, func(a, b contract.FeedStatus) int { return strings.Compare(a.Source+"|"+a.Kind, b.Source+"|"+b.Kind) })
 	today := time.Now().UTC().Format(time.DateOnly)
 	for _, f := range s.state.Following {
-		out.Following = append(out.Following, contract.SeasonFollow{PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
+		out.Following = append(out.Following, contract.SeasonFollow{SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
 	var indices []int
 	for idx, m := range s.state.Monitors {
@@ -125,7 +125,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		m := s.state.Monitors[idx]
 		j := s.state.Jobs[m.ID]
 		state := s.withFulfillmentLocked(contract.Request{ID: m.ID})
-		row := contract.Monitor{AutoReplace: j.AutoReplace, Stalled: j.stalled(), CanReplace: j.canReplace(), BlockedReleases: len(j.Excluded), Upgrade: j.Upgrade, UpgradeScore: j.UpgradeScore, SeasonPack: j.PackGroup != "", ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Rule: j.Rule, Fulfillment: *state.Fulfillment}
+		row := contract.Monitor{CanRebind: j.canRebind(), AutoReplace: j.AutoReplace, Stalled: j.stalled(), CanReplace: j.canReplace(), BlockedReleases: len(j.Excluded), Upgrade: j.Upgrade, UpgradeScore: j.UpgradeScore, SeasonPack: j.PackGroup != "", ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Rule: j.Rule, Fulfillment: *state.Fulfillment}
 		if filter.status == "skipped" {
 			row.Skipped = j.skips()
 			row.CanAllow = j.canAllowRelease()
@@ -356,6 +356,9 @@ func schedule(j *fulfillmentJob, m contract.Media, now time.Time) {
 		if m.ReleaseDate != "" {
 			date, _ := time.Parse(time.DateOnly, m.ReleaseDate)
 			j.NextAttempt = date
+			if m.Kind == "movie" {
+				j.NextAttempt = movieDateCheck(now, date)
+			}
 			j.Display.Message = "Scheduled for " + m.ReleaseDate
 		}
 	}
@@ -592,11 +595,16 @@ func applyMonitor(m monitorRecord, j *fulfillmentJob, action string, now time.Ti
 	return nil
 }
 
+func (j fulfillmentJob) canRebind() bool {
+	return j.Independent && j.Rule != nil && !j.Upgrade && j.Hash == "" && j.PackTrial == "" && j.PackGroup == "" && j.SwitchID == "" &&
+		slices.Contains([]string{"monitoring", "cancelled", "blocked"}, j.Display.Status)
+}
+
 // Batch writes share the same state transitions as single writes. Stage the
 // reviewed revisions in one private map before committing any changes.
-func (s *Service) batchMonitors(in contract.MonitorBatch) (contract.MonitorResult, error) {
+func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
-	if len(in.Targets) < 1 || len(in.Targets) > 100 || (in.Action == "profile") != (in.Profile != nil) || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search", "profile", "space", "retry_imports"}, in.Action) {
+	if len(in.Targets) < 1 || len(in.Targets) > 100 || (in.Action == "connections") != (in.Connections != nil) || (in.Action == "profile") != (in.Profile != nil) || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search", "profile", "space", "retry_imports", "connections"}, in.Action) {
 		return none, failure(400, "Select an action and 1 to 100 monitors")
 	}
 	ids := make(map[string]int, len(in.Targets))
@@ -605,6 +613,21 @@ func (s *Service) batchMonitors(in contract.MonitorBatch) (contract.MonitorResul
 			return none, failure(400, "Choose each monitor just once with its current revision")
 		}
 		ids[t.ID] = t.Revision
+	}
+	// Resolve both revisions once over HTTP, outside the discovery lock.
+	// Each subsequent dispatch still rechecks its exact bindings.
+	var endpoints contract.MovieAutomationSettings
+	if c := in.Connections; c != nil {
+		if !validBinding.MatchString(c.SourceBinding) || !validBinding.MatchString(c.ClientBinding) {
+			return none, failure(400, "Select an indexer and a download client")
+		}
+		endpoints = s.movieSettings(ctx)
+		if !endpoints.EndpointsAvailable {
+			return none, failure(503, "Could not verify transfer settings")
+		}
+		if !compatibleEndpoints(endpoints.Endpoints, &acquisition.MovieRule{SourceBinding: c.SourceBinding, ClientBinding: c.ClientBinding}) {
+			return none, failure(409, "Connections changed or use different protocols. Review the current indexer and client.")
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -621,8 +644,19 @@ func (s *Service) batchMonitors(in contract.MonitorBatch) (contract.MonitorResul
 		}
 		limits = next.Profiles.Items[idx].QualityLimits
 	}
+	revisedRule := func(rule acquisition.MovieRule) (acquisition.MovieRule, error) {
+		if c := in.Connections; c != nil {
+			if rule.CopyToLibrary && !endpoints.CanImport {
+				return rule, failure(409, "Configure download and library folders before changing import connections")
+			}
+			rule.SourceBinding, rule.ClientBinding = c.SourceBinding, c.ClientBinding
+		} else {
+			rule.QualityLimits = limits
+		}
+		return rule, nil
+	}
 	count := 0
-	if in.Profile != nil && in.Profile.Future {
+	if in.Profile != nil && in.Profile.Future || in.Connections != nil && in.Connections.Future {
 		next.Following = slices.Clone(next.Following)
 		for i, f := range next.Following {
 			rev, ok := ids[f.ID]
@@ -633,8 +667,10 @@ func (s *Service) batchMonitors(in contract.MonitorBatch) (contract.MonitorResul
 				return none, failure(412, "Subscription changed. Review it again.")
 			}
 			delete(ids, f.ID)
-			rule := f.Rule
-			rule.QualityLimits = limits
+			rule, err := revisedRule(f.Rule)
+			if err != nil {
+				return none, err
+			}
 			if sameRule(&rule, &f.Rule) {
 				continue
 			}
@@ -658,9 +694,14 @@ func (s *Service) batchMonitors(in contract.MonitorBatch) (contract.MonitorResul
 				return none, failure(412, "A selected monitor changed. Refresh and review your selection.")
 			}
 			delete(ids, m.ID)
-			if in.Profile != nil {
-				rule := *j.Rule
-				rule.QualityLimits = limits
+			if in.Profile != nil || in.Connections != nil {
+				if in.Connections != nil && !j.canRebind() {
+					return none, failure(409, "Only individual searches without transfers or upgrades can change connections")
+				}
+				rule, err := revisedRule(*j.Rule)
+				if err != nil {
+					return none, err
+				}
 				changed, err := updateSearchRule(&j, m.Media, rule, now)
 				if err != nil {
 					return none, err
@@ -812,6 +853,9 @@ func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfi
 		}
 		if m.ReleaseDate > now.UTC().Format(time.DateOnly) {
 			date, _ := time.Parse(time.DateOnly, m.ReleaseDate)
+			if m.Kind == "movie" {
+				date = movieDateCheck(now, date)
+			}
 			return deferJob("monitoring", "Scheduled for "+m.ReleaseDate, date.Sub(now))
 		}
 		if m.ReleaseDate != r.Media.ReleaseDate || m.Year != r.Media.Year {

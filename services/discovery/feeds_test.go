@@ -116,7 +116,7 @@ func TestFeedPauseWhileReading(t *testing.T) {
 		close(start)
 		<-finish
 		_ = json.NewEncoder(w).Encode(acquisition.FeedPage{Source: "TV", Items: []acquisition.FeedNotice{
-			{Key: strings.Repeat("a", 64), Title: "A.Show.2023.S01E01.1080p"},
+			{Key: strings.Repeat("a", 64), Title: "A.Show.2023.1x01.1080p"},
 			{Key: strings.Repeat("b", 64), Title: "A.Show.S01E02.1080p"},
 			{Key: strings.Repeat("c", 64), Title: "A.Show.S01.1080p"},
 			{Key: strings.Repeat("d", 64), Title: "A.Show.S01E03.1080p", TMDBID: 900},
