@@ -180,3 +180,13 @@ html:has(dialog[open]) {overflow:hidden}
   .plex-access .plex-flow {width:100%}
   .plex-access .plex-button {min-height:44px}
 }
+
+.title-dialog.conversation {width:min(520px,calc(100% - 24px));overflow-wrap:anywhere}
+.conversation .dialog-top {justify-content:space-between}
+.conversation .panel-foot {display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+.conversation .panel-foot .actions {margin:0;justify-content:space-between;flex-wrap:wrap}
+.conversation textarea {display:block;width:100%;font:inherit;font-size:16px;border-radius:7px;background:#101116;color:inherit;padding:10px;border:1px solid var(--border);resize:vertical;max-height:22dvh}
+.conversation li {margin-top:12px;border-top:1px solid var(--border);padding-top:10px}
+.conversation li strong,.conversation small {display:block}
+.conversation small {color:var(--muted)}
+.conversation li p {white-space:pre-wrap;margin:4px 0}

@@ -47,14 +47,16 @@ type RequestInput struct {
 	TMDBID int    `json:"tmdbId" minimum:"1" maximum:"2147483647"`
 }
 type Request struct {
-	ID           string       `json:"id"`
-	Media        Media        `json:"media"`
-	RequestedBy  string       `json:"requestedBy"`
-	Status       string       `json:"status" enum:"pending,approved,declined,cancelled"`
-	CreatedAt    string       `json:"createdAt" format:"date-time"`
-	UpdatedAt    string       `json:"updatedAt" format:"date-time"`
-	ApprovalMode string       `json:"approvalMode,omitempty" enum:"manual,automatic"`
-	Fulfillment  *Fulfillment `json:"fulfillment,omitempty"`
+	ConversationCount int          `json:"conversation_count,omitempty"`
+	OpenIssue         string       `json:"open_issue,omitempty" enum:"playback,audio,subtitles,file,other"`
+	ID                string       `json:"id"`
+	Media             Media        `json:"media"`
+	RequestedBy       string       `json:"requestedBy"`
+	Status            string       `json:"status" enum:"pending,approved,declined,cancelled"`
+	CreatedAt         string       `json:"createdAt" format:"date-time"`
+	UpdatedAt         string       `json:"updatedAt" format:"date-time"`
+	ApprovalMode      string       `json:"approvalMode,omitempty" enum:"manual,automatic"`
+	Fulfillment       *Fulfillment `json:"fulfillment,omitempty"`
 }
 type QuotaUsage struct {
 	Kind     string `json:"kind" enum:"movie,series"`

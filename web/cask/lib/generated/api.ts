@@ -1161,6 +1161,24 @@ export interface paths {
         patch: operations["decide-media-request"];
         trace?: never;
     };
+    "/api/v1/requests/{id}/conversation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a private request conversation */
+        get: operations["get-request-conversation"];
+        /** Comment on a request, report a problem or resolve it */
+        put: operations["update-request-conversation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/requests/{id}/download": {
         parameters: {
             query?: never;
@@ -1737,6 +1755,44 @@ export interface components {
             name: string;
             portrait?: string;
             role?: string;
+        };
+        ConversationEntry: {
+            /** @enum {string} */
+            action: "comment" | "report" | "resolve";
+            admin: boolean;
+            /** @enum {string} */
+            category?: "playback" | "audio" | "subtitles" | "file" | "other";
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: uuid
+             * @description Client UUIDv7, reused on retry.
+             */
+            id: string;
+            mine: boolean;
+            /** Format: int64 */
+            revision: number;
+            text: string;
+        };
+        ConversationWrite: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ConversationWrite.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            action: "comment" | "report" | "resolve";
+            /** @enum {string} */
+            category?: "playback" | "audio" | "subtitles" | "file" | "other";
+            /**
+             * Format: uuid
+             * @description Client UUIDv7, reused on retry.
+             */
+            id: string;
+            /** Format: int64 */
+            revision: number;
+            text: string;
         };
         ConversionControl: {
             /**
@@ -3230,16 +3286,42 @@ export interface components {
             readonly $schema?: string;
             /** @enum {string} */
             approvalMode?: "manual" | "automatic";
+            /** Format: int64 */
+            conversation_count?: number;
             /** Format: date-time */
             createdAt: string;
             fulfillment?: components["schemas"]["Fulfillment"];
             id: string;
             media: components["schemas"]["Media"];
+            /** @enum {string} */
+            open_issue?: "playback" | "audio" | "subtitles" | "file" | "other";
             requestedBy: string;
             /** @enum {string} */
             status: "pending" | "approved" | "declined" | "cancelled";
             /** Format: date-time */
             updatedAt: string;
+        };
+        RequestActivity: {
+            /** @enum {string} */
+            action: "submitted" | "approved" | "declined" | "cancelled";
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            role?: "requester" | "admin" | "automatic";
+        };
+        RequestConversation: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/RequestConversation.json
+             */
+            readonly $schema?: string;
+            activity: components["schemas"]["RequestActivity"][];
+            items: components["schemas"]["ConversationEntry"][];
+            /** @enum {string} */
+            open_issue?: "playback" | "audio" | "subtitles" | "file" | "other";
+            /** Format: int64 */
+            revision: number;
         };
         RequestGrant: {
             /** @enum {string} */
@@ -12157,6 +12239,8 @@ export interface operations {
     "list-media-requests": {
         parameters: {
             query?: {
+                /** @description Only requests with an unresolved report. */
+                open_issues?: boolean;
                 /** @description Opaque cursor from Link. Omit offset. */
                 cursor?: string;
                 offset?: number;
@@ -12681,6 +12765,200 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Request"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-request-conversation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestConversation"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "update-request-conversation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationWrite"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestConversation"];
                 };
             };
             /** @description Bad Request */

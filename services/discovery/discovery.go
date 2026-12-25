@@ -37,23 +37,25 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
-	Saved            map[string]contract.SavedSearches    `json:"saved_searches,omitempty"`
-	Encoder          string                               `json:"encoder,omitempty"`
-	Conversions      contract.ConversionSettings          `json:"conversions"`
-	SubtitleProfiles contract.SubtitleProfiles            `json:"subtitle_profiles"`
-	Reserve          contract.ReserveSettings             `json:"storage_reserve"`
-	Checks           contract.FileChecks                  `json:"file_checks"`
-	Feeds            map[string]feedCursor                `json:"feeds,omitempty"`
-	Profiles         contract.QualityProfiles             `json:"quality_profiles"`
-	Following        []seasonFollow                       `json:"following,omitempty"`
-	Monitors         []monitorRecord                      `json:"monitors,omitempty"`
-	Automation       contract.MovieAutomation             `json:"movie_automation"`
-	Token            string                               `json:"token"`
-	Requests         []contract.Request                   `json:"requests"`
-	Policy           contract.RequestPolicy               `json:"policy"`
-	Outbox           []notifications.Event                `json:"outbox,omitempty"`
-	Routes           map[string]contract.FulfillmentRoute `json:"fulfillment_routes,omitempty"`
-	Jobs             map[string]fulfillmentJob            `json:"fulfillment_jobs,omitempty"`
+	RequestHistory   map[string][]contract.RequestActivity `json:"request_history,omitempty"`
+	Conversations    map[string][]conversationRecord       `json:"conversations,omitempty"`
+	Saved            map[string]contract.SavedSearches     `json:"saved_searches,omitempty"`
+	Encoder          string                                `json:"encoder,omitempty"`
+	Conversions      contract.ConversionSettings           `json:"conversions"`
+	SubtitleProfiles contract.SubtitleProfiles             `json:"subtitle_profiles"`
+	Reserve          contract.ReserveSettings              `json:"storage_reserve"`
+	Checks           contract.FileChecks                   `json:"file_checks"`
+	Feeds            map[string]feedCursor                 `json:"feeds,omitempty"`
+	Profiles         contract.QualityProfiles              `json:"quality_profiles"`
+	Following        []seasonFollow                        `json:"following,omitempty"`
+	Monitors         []monitorRecord                       `json:"monitors,omitempty"`
+	Automation       contract.MovieAutomation              `json:"movie_automation"`
+	Token            string                                `json:"token"`
+	Requests         []contract.Request                    `json:"requests"`
+	Policy           contract.RequestPolicy                `json:"policy"`
+	Outbox           []notifications.Event                 `json:"outbox,omitempty"`
+	Routes           map[string]contract.FulfillmentRoute  `json:"fulfillment_routes,omitempty"`
+	Jobs             map[string]fulfillmentJob             `json:"fulfillment_jobs,omitempty"`
 }
 
 type Service struct {
@@ -296,15 +298,15 @@ func (s *Service) list(a actor, offset, limit int) contract.RequestList {
 	return s.listFiltered(a, offset, limit, "")
 }
 func (s *Service) listFiltered(a actor, offset, limit int, status string) contract.RequestList {
-	return s.requestWindow(a, offset, limit, status, nil)
+	return s.requestWindow(a, offset, limit, status, false, nil)
 }
-func (s *Service) requestWindow(a actor, offset, limit int, status string, pager *paging.Pager) contract.RequestList {
+func (s *Service) requestWindow(a actor, offset, limit int, status string, issues bool, pager *paging.Pager) contract.RequestList {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := contract.RequestList{Quotas: memberUsage(&s.state, a, time.Now().UTC()), Items: []contract.Request{}, Offset: offset, Limit: limit}
 	var indices []int
 	for i, r := range s.state.Requests {
-		if (!a.admin && r.RequestedBy != a.subject) || (status != "" && r.Status != status) {
+		if (!a.admin && r.RequestedBy != a.subject) || (status != "" && r.Status != status) || issues && openIssue(s.state.Conversations[r.ID]) == "" {
 			continue
 		}
 		indices = append(indices, i)
@@ -318,7 +320,11 @@ func (s *Service) requestWindow(a actor, offset, limit int, status string, pager
 	start, end := pager.Window(out.Total, offset, limit, true, key)
 	out.Offset = start
 	for _, i := range indices[start:end] {
-		out.Items = append(out.Items, s.withFulfillmentLocked(s.state.Requests[i]))
+		r := s.withFulfillmentLocked(s.state.Requests[i])
+		entries := s.state.Conversations[r.ID]
+		r.ConversationCount = len(entries)
+		r.OpenIssue = openIssue(entries)
+		out.Items = append(out.Items, r)
 	}
 	return out
 }
@@ -361,11 +367,13 @@ func (s *Service) decide(a actor, id, decision string) (contract.Request, error)
 				putJob(&next, r.ID, j)
 			}
 		}
+		updated := time.Now().UTC().Format(time.RFC3339Nano)
+		recordDecision(&next, r, decision, a, updated)
 		r.Status = decision
 		if decision == "approved" {
 			r.ApprovalMode = "manual"
 		}
-		r.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+		r.UpdatedAt = updated
 		if err := attachJob(&next, &r); err != nil {
 			return contract.Request{}, err
 		}
@@ -627,6 +635,20 @@ func (s *Service) Handler(token string) http.Handler {
 		}
 		response(w, media, nil)
 	})
+	for _, method := range []string{"GET", "PUT"} {
+		register(method+" /v1/requests/{id}/conversation", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+			var in *contract.ConversationWrite
+			if method == "PUT" {
+				in = &contract.ConversationWrite{}
+				if err := decode(w, r, in); err != nil {
+					response(w, nil, err)
+					return
+				}
+			}
+			out, err := s.conversation(a, r.PathValue("id"), in)
+			response(w, out, err)
+		})
+	}
 	register("GET /v1/requests", false, func(w http.ResponseWriter, r *http.Request, a actor) {
 		offset, err := param(r, "offset", 0, 0, maxRequests)
 		if err != nil {
@@ -650,7 +672,7 @@ func (s *Service) Handler(token string) http.Handler {
 			response(w, nil, failure(422, e.Error()))
 			return
 		}
-		v := s.requestWindow(a, offset, limit, status, pager)
+		v := s.requestWindow(a, offset, limit, status, r.URL.Query().Get("open_issues") == "true", pager)
 		if canViewCatalog(r.Context()) {
 			media := make([]contract.Media, 0, len(v.Items))
 			for _, item := range v.Items {

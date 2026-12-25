@@ -47,11 +47,20 @@ type MediaRequestInput struct {
 	Body          contract.RequestInput
 }
 type MediaRequestListInput struct {
+	OpenIssues    bool   `query:"open_issues" doc:"Only requests with an unresolved report."`
 	Cursor        string `query:"cursor" maxLength:"8192" doc:"Opaque cursor from Link. Omit offset."`
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Offset        int    `query:"offset" minimum:"0" maximum:"5000" default:"0"`
 	Limit         int    `query:"limit" minimum:"1" maximum:"100" default:"25"`
 	Status        string `query:"status" enum:"pending,approved,declined,cancelled"`
+}
+type ConversationInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	ID            string `path:"id" pattern:"^[a-f0-9]{32}$"`
+}
+type ConversationWriteInput struct {
+	ConversationInput
+	Body contract.ConversationWrite
 }
 type MediaDecisionInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
@@ -195,6 +204,12 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 	huma.Register(hapi, op("get-discovery-media", "GET", "/api/v1/discovery/media/{kind}/{id}", "Get canonical movie or series details and availability", "Discovery"), func(ctx context.Context, i *MediaDetailInput) (*connectionOutput[contract.Media], error) {
 		return discoveryCall[contract.Media](ctx, cfg, verifier, client, base.JoinPath("v1", "media", i.Kind, strconv.Itoa(i.ID)), "GET", i.Authorization, nil, false)
 	})
+	huma.Register(hapi, op("get-request-conversation", "GET", "/api/v1/requests/{id}/conversation", "Read a private request conversation", "Requests"), func(ctx context.Context, i *ConversationInput) (*connectionOutput[contract.RequestConversation], error) {
+		return discoveryCall[contract.RequestConversation](ctx, cfg, verifier, client, base.JoinPath("v1", "requests", i.ID, "conversation"), "GET", i.Authorization, nil, false)
+	})
+	huma.Register(hapi, op("update-request-conversation", "PUT", "/api/v1/requests/{id}/conversation", "Comment on a request, report a problem or resolve it", "Requests"), func(ctx context.Context, i *ConversationWriteInput) (*connectionOutput[contract.RequestConversation], error) {
+		return discoveryCall[contract.RequestConversation](ctx, cfg, verifier, client, base.JoinPath("v1", "requests", i.ID, "conversation"), "PUT", i.Authorization, i.Body, false)
+	})
 	huma.Register(hapi, op("list-media-requests", "GET", "/api/v1/requests", "List own requests, or all requests as administrator", "Requests"), func(ctx context.Context, i *MediaRequestListInput) (*pageOutput[contract.RequestList], error) {
 		target := base.JoinPath("v1", "requests")
 		q := target.Query()
@@ -208,6 +223,9 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 		}
 		q.Set("limit", strconv.Itoa(i.Limit))
 		q.Set("status", i.Status)
+		if i.OpenIssues {
+			q.Set("open_issues", "true")
+		}
 		target.RawQuery = q.Encode()
 		return paged(discoveryCall[contract.RequestList](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, false))
 	})
