@@ -176,22 +176,34 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
   const [pending,setPending]=useState<string>();
   const [enabledRoutes,setEnabledRoutes]=useState<Kind[]>();
   const [movieRule,setMovieRule]=useState<number>();
+  const [routeAttempt, reloadRoutes] = useState(0);
+  const [routesFailed, setRoutesFailed] = useState(false);
+  function refreshRequests() {
+    setRevision(v => v + 1);
+    reloadRoutes(v => v + 1);
+  }
   const [picker,setPicker]=useState<Request>();
   useEffect(()=>{
+    setEnabledRoutes(undefined);
+    setMovieRule(undefined);
+    setRoutesFailed(false);
     if(!admin)return;
     const controller=new AbortController();
     void(async()=>{
       try{
         const client=await authenticatedApiClient();
         const {data}=await client.GET("/api/v1/fulfillment-routes",{cache:"no-store",signal:controller.signal});
-        if(data&&!controller.signal.aborted){
+        if (!data) throw new Error();
+        if (!controller.signal.aborted) {
           setEnabledRoutes((data.routes??[]).filter(route=>route.is_enabled).map(route=>route.kind));
           setMovieRule(data.movie_rule_revision);
         }
-      }catch{/* Hide new delegation actions when route availability is unknown. */}
+      } catch {
+        if (!controller.signal.aborted) setRoutesFailed(true);
+      }
     })();
     return ()=>controller.abort();
-  },[admin]);
+  },[admin, routeAttempt]);
   useEffect(()=>{
     const controller=new AbortController();
     setLoading(true);setError("");
@@ -228,8 +240,16 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
       const {data,error} = start && movieRule
         ? await c.PUT("/api/v1/requests/{id}/start-search", {params,body:{rule_revision:movieRule}})
         : await c.PUT("/api/v1/requests/{id}/stop-search", {params});
-      if(!data) setError(error?.detail ?? "Could not change the search.");
-      else setRevision(v=>v+1);
+      if (!data) {
+        setError(error?.detail ?? "Could not change the search.");
+        return;
+      }
+      // Use the confirmed revision even if the following list refresh fails.
+      setList(previous => previous?.items ? {
+        ...previous,
+        items: previous.items.map(row => row.id === data.id ? data : row),
+      } : previous);
+      setRevision(v => v + 1);
     } catch { setError("Could not reach automation."); }
     finally { setPending(undefined); }
   }
@@ -253,7 +273,13 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
     finally {setPending(undefined);}
   }
   return <main className="library">
-    <div className="heading-row"><div><h1>Requests</h1><p className="muted">{admin?"Review and track media requests.":"Track your media requests."}</p></div><Button variant="secondary" disabled={loading} onClick={()=>setRevision(v=>v+1)}>Refresh</Button></div>
+    <div className="heading-row"><div><h1>Requests</h1><p className="muted">{admin?"Review and track media requests.":"Track your media requests."}</p></div><Button variant="secondary" disabled={loading} onClick={refreshRequests}>Refresh</Button></div>
+    {admin && routesFailed && (
+      <p role="alert" className="notice error">
+        Could not load download actions.{" "}
+        <Button variant="secondary" onClick={() => reloadRoutes(v => v + 1)}>Retry actions</Button>
+      </p>
+    )}
     {monitor&&<MonitorDialog media={monitor} onSaved={onWanted} onSources={onSources} onClose={()=>setMonitor(undefined)}/>}
     {picker&&<ReleasePicker item={picker} close={refresh=>{setPicker(undefined);if(refresh)setRevision(v=>v+1);}}/>}
     {!!list?.quotas?.length && <RequestUsage quotas={list.quotas}/>}
