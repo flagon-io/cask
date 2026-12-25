@@ -79,3 +79,7 @@ func CleanTitle(c Connection, v string) string {
 	}
 	return v
 }
+
+// CredentialsRejected identifies an authentication failure without exposing
+// the provider response or credentials to the caller.
+func CredentialsRejected(err error) bool { return errors.Is(err, errCredentials) }

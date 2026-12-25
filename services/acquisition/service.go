@@ -40,11 +40,14 @@ type state struct {
 	Connections []savedConnection `json:"connections"`
 }
 type Service struct {
-	writeMu  sync.Mutex
-	mu       sync.Mutex
-	path     string
-	state    state
-	registry *adapter.Registry
+	healthMu    sync.Mutex
+	healthSaved time.Time
+	health      map[string]contract.SourceHealth
+	writeMu     sync.Mutex
+	mu          sync.Mutex
+	path        string
+	state       state
+	registry    *adapter.Registry
 	// Serialize queue refreshes so polling clients cannot multiply legacy login attempts.
 	queueMu         sync.Mutex
 	queueCache      contract.AcquisitionTransferOverview
@@ -62,7 +65,7 @@ func OpenWithAdapters(path string, drivers ...adapter.Adapter) (*Service, error)
 	if err != nil {
 		return nil, err
 	}
-	s := &Service{path: path, state: state{Connections: []savedConnection{}}, registry: registry}
+	s := &Service{health: make(map[string]contract.SourceHealth), path: path, state: state{Connections: []savedConnection{}}, registry: registry}
 	if path == "" {
 		return s, nil
 	}
@@ -85,6 +88,7 @@ func OpenWithAdapters(path string, drivers ...adapter.Adapter) (*Service, error)
 		}
 		seen[c.ID] = true
 	}
+	s.loadHealth()
 	return s, nil
 }
 func (s *Service) Adapters() contract.AcquisitionAdapters { return s.registry.List() }
@@ -150,26 +154,32 @@ func (s *Service) commit(next state) error {
 		if err != nil || len(data) > maxStateBytes {
 			return fail(503, "Could not persist acquisition configuration")
 		}
-		dir := filepath.Dir(s.path)
-		if os.MkdirAll(dir, 0700) != nil {
-			return fail(503, "Could not persist acquisition configuration")
-		}
-		f, err := os.CreateTemp(dir, ".acquisition-*")
-		if err != nil {
-			return fail(503, "Could not persist acquisition configuration")
-		}
-		defer os.Remove(f.Name())
-		_, err = f.Write(data)
-		if err == nil {
-			err = f.Sync()
-		}
-		closeErr := f.Close()
-		if err != nil || closeErr != nil || os.Rename(f.Name(), s.path) != nil {
-			return fail(503, "Could not persist acquisition configuration")
+		if err := writeSnapshot(s.path, data); err != nil {
+			return err
 		}
 	}
 	s.state = next
 	s.generation++
+	return nil
+}
+func writeSnapshot(path string, data []byte) error {
+	dir := filepath.Dir(path)
+	if os.MkdirAll(dir, 0700) != nil {
+		return fail(503, "Could not persist acquisition configuration")
+	}
+	f, err := os.CreateTemp(dir, ".acquisition-*")
+	if err != nil {
+		return fail(503, "Could not persist acquisition configuration")
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	closeErr := f.Close()
+	if err != nil || closeErr != nil || os.Rename(f.Name(), path) != nil {
+		return fail(503, "Could not persist acquisition configuration")
+	}
 	return nil
 }
 func (s *Service) Connections() contract.AcquisitionConnections {
@@ -177,7 +187,7 @@ func (s *Service) Connections() contract.AcquisitionConnections {
 	defer s.mu.Unlock()
 	out := contract.AcquisitionConnections{Items: make([]contract.AcquisitionConnection, 0, len(s.state.Connections))}
 	for _, c := range s.state.Connections {
-		out.Items = append(out.Items, c.AcquisitionConnection)
+		out.Items = append(out.Items, s.withHealth(c).AcquisitionConnection)
 	}
 	return out
 }
@@ -186,7 +196,7 @@ func (s *Service) connection(id string) (savedConnection, bool) {
 	defer s.mu.Unlock()
 	for _, c := range s.state.Connections {
 		if c.ID == id {
-			return c, true
+			return s.withHealth(c), true
 		}
 	}
 	return savedConnection{}, false
@@ -326,6 +336,7 @@ func (s *Service) Probe(ctx context.Context, id string) (contract.AcquisitionPro
 	out := contract.AcquisitionProbe{Reachable: true}
 	if d, ok := driver.(adapter.Searcher); ok {
 		caps, err := d.Capabilities(ctx, c.driverConnection())
+		s.observeSource(ctx, c, sourceProbe, err)
 		if err != nil {
 			return contract.AcquisitionProbe{Message: adapter.CleanTitle(c.driverConnection(), err.Error())}, nil
 		}

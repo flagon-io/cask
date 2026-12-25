@@ -159,6 +159,10 @@
           "has_secret": {
             "type": "boolean"
           },
+          "health": {
+            "$ref": "#/components/schemas/SourceHealth",
+            "description": "Last observed indexer results for this configuration. Tests, searches and feed checks are independent."
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -4663,6 +4667,51 @@
           "status",
           "records"
         ],
+        "type": "object"
+      },
+      "SourceCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "consecutive_failures": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "failure": {
+            "enum": [
+              "credentials",
+              "timeout",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "last_failure": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_success": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "consecutive_failures"
+        ],
+        "type": "object"
+      },
+      "SourceHealth": {
+        "additionalProperties": false,
+        "properties": {
+          "feed": {
+            "$ref": "#/components/schemas/SourceCheck"
+          },
+          "probe": {
+            "$ref": "#/components/schemas/SourceCheck"
+          },
+          "search": {
+            "$ref": "#/components/schemas/SourceCheck"
+          }
+        },
         "type": "object"
       },
       "StartSearch": {

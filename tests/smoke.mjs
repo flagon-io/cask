@@ -249,6 +249,9 @@ if(restarting) {
   if(process.env.CASK_SMOKE_FIXTURE==="true"){
     assert.equal((await request("/api/v1/discovery/settings",{token})).configured,true);
     const acquisition=await request("/api/v1/acquisition/connections",{token});
+    const sourceHealth=acquisition.items.find(c=>c.kind==="torznab")?.health;
+    assert.ok(sourceHealth?.search?.last_success && sourceHealth?.probe?.last_success);
+    assert.equal(sourceHealth.search.consecutive_failures,0);
     assert.equal(acquisition.items.length,6);assert.ok(acquisition.items.some(c=>c.kind==="torznab"&&c.has_secret));
     assert.ok(!JSON.stringify(acquisition).includes("fixture-indexer-key"));
     assert.equal((await request("/api/v1/acquisition/transfers",{token})).items.length,4);

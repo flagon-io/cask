@@ -13,6 +13,7 @@ import { Cards, Rows } from "./skeletons";
 
 import { useEffect, useState } from "react";
 import { authenticatedApiClient } from "@/lib/api-client";
+import { SourceHealth } from "./source-health";
 import { ClientPaths, SourceOptions } from "./source-options";
 import { uuidV7 } from "@/lib/uuid";
 import type { components } from "@/lib/generated/api";
@@ -101,11 +102,11 @@ function Editor({existing,adapters,onSaved,onCancel,categories}: {categories:S["
     {credentialsChanged&&mode!=="none"&&<p className="notice">Re-enter the credential after changing the endpoint, connection method or account.</p>}
   </EditorSheet>;
 }
-function ConnectionCard({connection,adapter,onEdit,onRemove}: {connection:Connection;adapter?:Adapter;onEdit:(categories:S["AcquisitionCategory"][])=>void;onRemove:()=>void}) {
+function ConnectionCard({connection,adapter,onEdit,onRemove,onTest}: {onTest:()=>void;connection:Connection;adapter?:Adapter;onEdit:(categories:S["AcquisitionCategory"][])=>void;onRemove:()=>void}) {
   const [probe,setProbe]=useState<Probe>();const [busy,setBusy]=useState(false);const [error,setError]=useState("");
   async function test() {
     setBusy(true);setError("");setProbe(undefined);
-    try {const c=await authenticatedApiClient();const {data,error}=await c.GET("/api/v1/acquisition/connections/{id}/probe",{params:{path:{id:connection.id}},cache:"no-store"});if(data)setProbe(data);else setError(error?.detail??"Could not test connection.");}
+    try {const c=await authenticatedApiClient();const {data,error}=await c.GET("/api/v1/acquisition/connections/{id}/probe",{params:{path:{id:connection.id}},cache:"no-store"});if(data){setProbe(data);onTest();}else setError(error?.detail??"Could not test connection.");}
     catch{setError("Could not reach acquisition.");}finally{setBusy(false);}
   }
   return <article className="surface acquisition-card"><div className="heading-row"><h3>{connection.name}</h3><Badge className={`${connection.is_enabled?"good":""}`}>{connection.is_enabled?"Enabled":"Disabled"}</Badge></div><p className="muted">{adapter?.name??connection.kind} · {connection.has_secret?"Credential stored":"No credential"}</p><p className="connection-url">{connection.url}</p>
@@ -113,6 +114,7 @@ function ConnectionCard({connection,adapter,onEdit,onRemove}: {connection:Connec
     {connection.remote_download_root&&<p className="muted">Custom import paths</p>}
     {(connection.movie_folder||connection.series_folder)&&<p className="muted">{[connection.movie_folder&&`Movies → ${connection.movie_folder}`,connection.series_folder&&`TV → ${connection.series_folder}`].filter(Boolean).join(" · ")}</p>}
     {(connection.flaresolverr_url||connection.movie_category||connection.series_category)?<p className="muted">{[connection.flaresolverr_url?"Via FlareSolverr":"Direct",connection.movie_category&&`Movies #${connection.movie_category}`,connection.series_category&&`TV #${connection.series_category}`].filter(Boolean).join(" · ")}</p>:null}
+    {connection.is_enabled && adapter?.capabilities.includes("search") && <SourceHealth health={connection.health} />}
     {probe&&<><p className={`notice ${probe.reachable?"success":"error"}`} role="status">{probe.message}</p>{probe.capabilities&&<details><summary>Capabilities and categories</summary><p>{[probe.capabilities.search?"Search":"",probe.capabilities.movie_search?"Movies":"",probe.capabilities.tv_search?"TV":""].filter(Boolean).join(" · ") || "No advertised search types"}</p><ul>{probe.capabilities.categories?.map(v=><li key={v.id}>{v.id} · {v.name}</li>)}</ul></details>}{probe.observed_transfers!==undefined&&<p>{probe.observed_transfers} observed {probe.observed_transfers===1?"transfer":"transfers"}</p>}</>}
     {error&&<p role="alert" className="notice error">{error}</p>}
     <div className="actions"><Button variant="secondary" disabled={busy} onClick={()=>void test()}>{busy?"Testing…":"Test connection"}</Button><Button variant="secondary" onClick={()=>onEdit(probe?.capabilities?.categories??[])}>Edit</Button><Button variant="secondary" onClick={onRemove}>Remove</Button></div>
@@ -331,7 +333,7 @@ export default function Acquisition({embedded=false,mode="settings",onSettings}:
       {mode==="settings"&&<div className="actions heading-actions"><Button variant="secondary" disabled={!adapters.some(a=>a.capabilities.includes("search"))} onClick={()=>setEditing("new-source")}>Add search source</Button><Button disabled={!adapters.some(a=>a.capabilities.includes("observe_transfers"))} onClick={()=>setEditing("new-client")}>Add download client</Button></div>}{mode==="activity"&&onSettings&&<Button variant="secondary" onClick={onSettings}>Manage sources & clients</Button>}
     </div>
     {error&&<p role="alert" className="notice error">{error} <Button variant="secondary" onClick={()=>{setError("");setRevision(v=>v+1);}}>Reload</Button></p>}
-    {mode==="settings"&&<>{editing&&availableAdapters.length>0&&<Editor categories={categories} adapters={availableAdapters} key={typeof editing==="string"?editing:editing.id} existing={typeof editing==="string"?undefined:editing} onCancel={()=>setEditing(undefined)} onSaved={()=>{setEditing(undefined);setRevision(v=>v+1);}}/>}{!connections&&!error&&<Cards label="Loading connections"/>}{connections?.length?<div className="connection-grid">{connections.map(c=><ConnectionCard key={c.id+":"+c.revision} connection={c} adapter={adapters.find(a=>a.id===c.kind)} onEdit={(values)=>{setCategories(values);setEditing(c);}} onRemove={()=>void remove(c)}/>)}</div>:connections&&<div className="surface empty">No sources or download clients configured.</div>}</>}
+    {mode==="settings"&&<>{editing&&availableAdapters.length>0&&<Editor categories={categories} adapters={availableAdapters} key={typeof editing==="string"?editing:editing.id} existing={typeof editing==="string"?undefined:editing} onCancel={()=>setEditing(undefined)} onSaved={()=>{setEditing(undefined);setRevision(v=>v+1);}}/>}{!connections&&!error&&<Cards label="Loading connections"/>}{connections?.length?<div className="connection-grid">{connections.map(c=><ConnectionCard key={c.id+":"+c.revision} connection={c} onTest={()=>setRevision(v=>v+1)} adapter={adapters.find(a=>a.id===c.kind)} onEdit={(values)=>{setCategories(values);setEditing(c);}} onRemove={()=>void remove(c)}/>)}</div>:connections&&<div className="surface empty">No sources or download clients configured.</div>}</>}
     {mode==="activity"&&<Tabs defaultValue="transfers">
       <TabsList className="tabs acquisition-tabs" aria-label="Activity">
         <TabsTrigger value="transfers">Transfers</TabsTrigger>

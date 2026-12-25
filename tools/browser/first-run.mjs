@@ -163,6 +163,9 @@ try{
     const card=page.locator("article",{has:page.getByRole("heading",{name:"Movie source",exact:true})});
     await card.getByRole("button",{name:"Test connection",exact:true}).click();
     await card.getByText(/Capabilities reached through FlareSolverr/).waitFor();
+    await card.getByText("Source health",{exact:true}).click();
+    await card.getByText("Connection test",{exact:true}).waitFor();
+    await card.getByText(/Last success/).waitFor();
     await card.getByRole("button",{name:"Edit",exact:true}).click();
     assert.equal(await page.getByLabel("API key",{exact:true}).inputValue(),"");
     assert.equal(await page.getByLabel("TV category").inputValue(),"5000");

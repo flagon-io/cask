@@ -25,6 +25,7 @@ func (s *Service) search(ctx context.Context, c savedConnection, q string, categ
 		return nil, false, fail(400, "Adapter does not support search")
 	}
 	rows, truncated, err := driver.Search(ctx, c.driverConnection(), q, category, limit, offset)
+	s.observeSource(ctx, c, sourceSearch, err)
 	if err != nil {
 		return nil, false, err
 	}

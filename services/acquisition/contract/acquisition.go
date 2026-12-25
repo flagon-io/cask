@@ -20,7 +20,19 @@ type AcquisitionConnectionWrite struct {
 	AcquisitionConnectionConfig
 	Revision int `json:"revision"`
 }
+type SourceCheck struct {
+	LastSuccess string `json:"last_success,omitempty" format:"date-time"`
+	LastFailure string `json:"last_failure,omitempty" format:"date-time"`
+	Failures    int    `json:"consecutive_failures" minimum:"0"`
+	Failure     string `json:"failure,omitempty" enum:"credentials,timeout,unavailable"`
+}
+type SourceHealth struct {
+	Search *SourceCheck `json:"search,omitempty"`
+	Feed   *SourceCheck `json:"feed,omitempty"`
+	Probe  *SourceCheck `json:"probe,omitempty"`
+}
 type AcquisitionConnection struct {
+	Health *SourceHealth `json:"health,omitempty" doc:"Last observed indexer results for this configuration. Tests, searches and feed checks are independent."`
 	DownloadMapping
 	DownloadFolders
 	AllowSubmissions bool   `json:"allow_submissions,omitempty" doc:"Allow this opt-in client to receive new magnet downloads. Queue observation alone does not grant write access."`

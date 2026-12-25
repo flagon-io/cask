@@ -356,6 +356,10 @@ Read [architecture](docs/architecture.md), [engineering playbook alignment](docs
 
 ## Acquisition sources and transfer observation
 
+**Settings → Sources & clients** shows the last successful check, last failure and consecutive failures for each indexer. Search, recent feed and connection tests are tracked separately. A successful test confirms capabilities only. Check **Activity → Release search** to verify real searches. Results reflect actual requests, with no extra polling.
+
+Health history resets when the connection changes. Cask stores timestamps, counts and failure categories beside the acquisition configuration in `state.json.health` by default. Repeated successes are saved at most once a minute after the first check. Failures and recoveries are saved immediately. Missing history does not block downloads.
+
 Administrators can use **Settings → Sources & clients** to configure Torznab and Newznab indexers, qBittorrent, Transmission, SABnzbd, NZBGet and Deluge. Cask does not embed or install transfer clients; connect the separately managed clients you already use. Use only sources and media you are authorized to access.
 
 | Adapter | Endpoint example | Authentication |
