@@ -44,8 +44,14 @@ func validAgent(provider, secret, to string) bool {
 // errors, URLs or response bodies in user-visible delivery history.
 func (d deliveryClient) dispatch(ctx context.Context, dest destination, e contract.Event) outcome {
 	key := dest.Webhook
-	if !validAgent(dest.Provider, key, dest.Recipient) {
+	if !dest.validEndpoint() {
 		return outcome{message: "Invalid credentials", invalid: true}
+	}
+	if dest.Provider == "email" {
+		if d.fixture != nil {
+			return outcome{message: "Email delivery disabled in fixture mode"}
+		}
+		return sendEmail(ctx, dest, e)
 	}
 	if dest.Provider == "discord" {
 		return d.send(ctx, key, e)

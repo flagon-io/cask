@@ -18,6 +18,14 @@ type Overview = components["schemas"]["NotificationOverview"];
 type Destination = components["schemas"]["Destination"];
 type DestinationInput = Omit<components["schemas"]["DestinationConfig"], "events"> & {events:string[];revision:number};
 type Delivery = components["schemas"]["Delivery"];
+const relays: NonNullable<DestinationInput["smtp_host"]>[] = [
+  "smtp.gmail.com", "smtp.mail.yahoo.com", "smtp.mail.me.com",
+  "smtp.fastmail.com", "smtp.sendgrid.net", "smtp.mailgun.org", "smtp-relay.brevo.com",
+];
+function smtpDefaults(provider:Provider):Partial<DestinationInput> {
+  return {smtp_host:provider==="email"?relays[0]:undefined,
+    smtp_mode:provider==="email"?"starttls":undefined, smtp_user:undefined, sender:undefined};
+}
 const events = [
   ["request.submitted", "Pending review"],
   ["request.approved", "Approved"],
@@ -64,7 +72,7 @@ export default function Notifications(){
   function change(patch:Partial<DestinationInput>){setEditor(e=>e?{...e,input:{...e.input,...patch}}:e);}
   function open(destination?:Destination,provider:Provider="discord"){
     setError("");setNotice("");setRemove(undefined);
-    setEditor(destination?{id:destination.id,input:{provider:destination.provider??"discord",media_kind:destination.media_kind,approval_filter:destination.approval_filter,name:destination.name,is_enabled:destination.is_enabled,events:destination.events??[],webhook_url:"",revision:destination.revision}}:{id:uuidV7(),input:{...empty,provider,events:[...empty.events]}});
+    setEditor(destination?{id:destination.id,input:{smtp_mode:destination.smtp_mode,smtp_host:destination.smtp_host,provider:destination.provider??"discord",media_kind:destination.media_kind,approval_filter:destination.approval_filter,name:destination.name,is_enabled:destination.is_enabled,events:destination.events??[],webhook_url:"",revision:destination.revision}}:{id:uuidV7(),input:{...empty,provider,...smtpDefaults(provider),events:[...empty.events]}});
   }
   async function save(){
     if(!editor)return;setBusy(true);setError("");setNotice("");
@@ -142,13 +150,29 @@ export default function Notifications(){
       onSubmit={e=>{e.preventDefault();void save();}}
       actions={<Button disabled={busy||!editor.input.events.length}>{busy?"Saving…":"Save destination"}</Button>}
     >
-        {!editor.input.revision&&<Label>Provider<SelectField value={current} onValueChange={v=>change({provider:v as Provider,credential:undefined,recipient:undefined,webhook_url:undefined})}>
+        {!editor.input.revision&&<Label>Provider<SelectField value={current} onValueChange={v=>change({provider:v as Provider,...smtpDefaults(v as Provider),credential:undefined,recipient:undefined,webhook_url:undefined})}>
           {(Object.keys(agents) as Provider[]).map(id=><SelectItem key={id} value={id}>{agents[id].name}</SelectItem>)}
         </SelectField></Label>}
         <Label>Destination name<Input value={editor.input.name} maxLength={100} required onChange={e=>change({name:e.target.value})} placeholder="Family media requests"/></Label>
         <p className="muted">{agent.hint}</p>
+        {current==="email"&&<>
+          <Label>SMTP host
+            <SelectField aria-label="SMTP host" disabled={!!editor.input.revision} value={editor.input.smtp_host??relays[0]} onValueChange={v=>change({smtp_host:v as DestinationInput["smtp_host"],smtp_user:undefined,credential:undefined})}>
+              {relays.map(host=><SelectItem key={host} value={host}>{host}</SelectItem>)}
+            </SelectField>
+          </Label>
+          <Label>Encryption
+            <SelectField aria-label="Encryption" value={editor.input.smtp_mode??"starttls"} onValueChange={v=>change({smtp_mode:v as DestinationInput["smtp_mode"]})}>
+              <SelectItem value="starttls">STARTTLS required · 587</SelectItem>
+              <SelectItem value="tls">Implicit TLS · 465</SelectItem>
+            </SelectField>
+          </Label>
+          <Label>Sender address<Input type="email" maxLength={254} autoComplete="off" required={!editor.input.revision} value={editor.input.sender??""} placeholder={editor.input.revision?"Leave blank to keep saved address":"cask@example.com"} onChange={e=>change({sender:e.target.value})}/></Label>
+          <Label>SMTP username<Input maxLength={254} autoComplete="off" required={!editor.input.revision} value={editor.input.smtp_user??""} placeholder={editor.input.revision?"Leave blank to keep saved username":"Your SMTP login"} onChange={e=>change({smtp_user:e.target.value})}/></Label>
+          {!!editor.input.revision&&<small>Changing the login requires a new password. To switch hosts, create a new destination.</small>}
+        </>}
         <Label>{agent.label}<Input key={current} value={(hook?editor.input.webhook_url:editor.input.credential)??""} onChange={e=>change(hook?{webhook_url:e.target.value}:{credential:e.target.value})} maxLength={hook?512:256} required={!editor.input.revision} type="password" autoComplete="off" placeholder={editor.input.revision?"Leave blank to keep saved value":agent.label}/></Label>
-        {agent.recipient&&<Label>{agent.recipient}<Input type="password" autoComplete="off" value={editor.input.recipient??""} onChange={e=>change({recipient:e.target.value})} maxLength={64} required={!editor.input.revision} placeholder={editor.input.revision?"Leave blank to keep saved value":agent.recipient}/></Label>}
+        {agent.recipient&&<Label>{agent.recipient}<Input type={current==="email"?"email":"password"} autoComplete="off" value={editor.input.recipient??""} onChange={e=>change({recipient:e.target.value})} maxLength={current==="email"?254:64} required={!editor.input.revision} placeholder={editor.input.revision?"Leave blank to keep saved value":agent.recipient}/></Label>}
         <p className="muted">Messages include the media title and event. Saved credentials stay hidden.</p>
         <Label>Media type
           <SelectField value={editor.input.media_kind ?? ""} onValueChange={v=>change({media_kind: v==="movie" || v==="series" ? v : undefined})}>

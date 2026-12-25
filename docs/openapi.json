@@ -1707,13 +1707,35 @@
               "telegram",
               "ntfy",
               "pushbullet",
-              "pushover"
+              "pushover",
+              "email"
             ],
             "type": "string"
           },
           "revision": {
             "format": "int64",
             "type": "integer"
+          },
+          "smtp_host": {
+            "description": "Email only. Create a new destination to change servers.",
+            "enum": [
+              "smtp.gmail.com",
+              "smtp.mail.yahoo.com",
+              "smtp.mail.me.com",
+              "smtp.fastmail.com",
+              "smtp.sendgrid.net",
+              "smtp.mailgun.org",
+              "smtp-relay.brevo.com"
+            ],
+            "type": "string"
+          },
+          "smtp_mode": {
+            "description": "Required STARTTLS on 587 or implicit TLS on 465.",
+            "enum": [
+              "starttls",
+              "tls"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -1748,7 +1770,7 @@
             "type": "string"
           },
           "credential": {
-            "description": "Telegram bot token, ntfy.sh topic, Pushbullet access token or Pushover app token. Omit to retain.",
+            "description": "SMTP password, Telegram bot token, ntfy.sh topic, Pushbullet access token or Pushover app token. Omit to retain.",
             "maxLength": 256,
             "type": "string",
             "writeOnly": true
@@ -1788,13 +1810,46 @@
               "telegram",
               "ntfy",
               "pushbullet",
-              "pushover"
+              "pushover",
+              "email"
             ],
             "type": "string"
           },
           "recipient": {
-            "description": "Telegram chat ID or Pushover user key. Omit to retain.",
-            "maxLength": 64,
+            "description": "Email address, Telegram chat ID or Pushover user key. Omit to retain.",
+            "maxLength": 254,
+            "type": "string",
+            "writeOnly": true
+          },
+          "sender": {
+            "description": "Verified sender email address.",
+            "maxLength": 254,
+            "type": "string",
+            "writeOnly": true
+          },
+          "smtp_host": {
+            "description": "Email only. Create a new destination to change servers.",
+            "enum": [
+              "smtp.gmail.com",
+              "smtp.mail.yahoo.com",
+              "smtp.mail.me.com",
+              "smtp.fastmail.com",
+              "smtp.sendgrid.net",
+              "smtp.mailgun.org",
+              "smtp-relay.brevo.com"
+            ],
+            "type": "string"
+          },
+          "smtp_mode": {
+            "description": "Required STARTTLS on 587 or implicit TLS on 465.",
+            "enum": [
+              "starttls",
+              "tls"
+            ],
+            "type": "string"
+          },
+          "smtp_user": {
+            "maxLength": 254,
             "type": "string",
             "writeOnly": true
           },

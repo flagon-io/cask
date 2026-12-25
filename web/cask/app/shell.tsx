@@ -112,7 +112,7 @@ export const settingsItems: {
   {
     id: "notifications",
     label: "Notifications",
-    description: "Discord, Slack, Telegram, ntfy.sh, Pushbullet and Pushover",
+    description: "Email (SMTP), Discord, Slack, Telegram, ntfy.sh, Pushbullet and Pushover",
     icon: Bell,
   },
 ];

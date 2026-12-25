@@ -823,8 +823,8 @@ body:has(dialog[open]) {overflow:hidden}
 .settings-search:focus-within {border-color:#ffac19}
 .settings-search input {border:0;outline:0;color:var(--text);background:none;width:100%;min-width:0;font-size:14px}
 .settings-tile>svg:first-child {background:#252529;color:#ffc27d;border-radius:9px;padding:9px;width:36px;height:36px}
-.agent-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));gap:10px;margin:0 0 24px}
-.agent-grid button {justify-content:flex-start;text-align:left;gap:12px;padding:15px;height:auto;min-width:0}
+.agent-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:10px;margin:0 0 24px}
+.agent-grid button {justify-content:flex-start;text-align:left;gap:7px;padding:14px 9px;height:auto;min-width:0}
 .agent-grid button>svg:last-child {margin-left:auto;color:var(--muted)}
 .agent-grid small {display:block;font-weight:400;font-size:11px;margin-top:3px}
 .block-find {display:flex;flex-wrap:wrap;gap:10px;margin:0 0 20px}

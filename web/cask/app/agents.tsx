@@ -1,4 +1,4 @@
-import { Hash, Smartphone } from "lucide-react";
+import { Mail, Hash, Smartphone } from "lucide-react";
 import { siDiscord, siNtfy, siPushbullet, siTelegram } from "simple-icons";
 import type { components } from "@/lib/generated/api";
 
@@ -13,6 +13,7 @@ type Agent = {
 };
 
 export const agents: Record<Provider, Agent> = {
+  email: { name:"Email", label:"SMTP password", recipient:"Recipient address", hint:"Use a verified sender and one recipient. Enter your SMTP credentials or an app password. Choose the encryption mode your provider supports.", color:"#ffb57a" },
   discord: { name:"Discord", label:"Discord webhook URL", hint:"In your channel settings, open Integrations and create a webhook. Paste its URL here.", path:siDiscord.path, color:"#98a3ff" },
   slack: { name:"Slack", label:"Slack webhook URL", hint:"Enable Incoming Webhooks in your Slack app, choose a channel and paste its hooks.slack.com URL.", color:"#e199d4" },
   telegram: { name:"Telegram", label:"Bot token", recipient:"Chat ID", hint:"Create a bot with BotFather. Start a conversation or add the bot to a group. Use the numeric chat ID, including any leading minus sign.", path:siTelegram.path, color:"#6cc5ff" },
@@ -25,6 +26,6 @@ export function AgentIcon({provider}:{provider:Provider}) {
   const {path,color}=agents[provider];
   return <span aria-hidden="true" style={{color}}>
     {path ? <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d={path}/></svg>
-      : provider==="slack"?<Hash size={20}/>:<Smartphone size={20}/>}
+      : provider==="email"?<Mail size={20}/>:provider==="slack"?<Hash size={20}/>:<Smartphone size={20}/>}
   </span>;
 }

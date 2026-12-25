@@ -24,13 +24,17 @@ type Event struct {
 	Data    MediaEvent `json:"data"`
 }
 type DestinationConfig struct {
-	Provider       string   `json:"provider,omitempty" enum:"discord,slack,telegram,ntfy,pushbullet,pushover" doc:"Defaults to Discord. Cannot be changed after creation."`
+	SMTPUser       string   `json:"smtp_user,omitempty" maxLength:"254" writeOnly:"true"`
+	Sender         string   `json:"sender,omitempty" maxLength:"254" writeOnly:"true" doc:"Verified sender email address."`
+	SMTPHost       string   `json:"smtp_host,omitempty" enum:"smtp.gmail.com,smtp.mail.yahoo.com,smtp.mail.me.com,smtp.fastmail.com,smtp.sendgrid.net,smtp.mailgun.org,smtp-relay.brevo.com" doc:"Email only. Create a new destination to change servers."`
+	SMTPMode       string   `json:"smtp_mode,omitempty" enum:"starttls,tls" doc:"Required STARTTLS on 587 or implicit TLS on 465."`
+	Provider       string   `json:"provider,omitempty" enum:"discord,slack,telegram,ntfy,pushbullet,pushover,email" doc:"Defaults to Discord. Cannot be changed after creation."`
 	MediaKind      string   `json:"media_kind,omitempty" enum:"movie,series" doc:"Only send requests for this media kind. Omit for both."`
 	ApprovalFilter string   `json:"approval_filter,omitempty" enum:"manual,automatic" doc:"Restrict approval events only. Other subscribed events are unchanged."`
 	Name           string   `json:"name" minLength:"1" maxLength:"100"`
 	Enabled        bool     `json:"is_enabled"`
-	Credential     string   `json:"credential,omitempty" maxLength:"256" writeOnly:"true" doc:"Telegram bot token, ntfy.sh topic, Pushbullet access token or Pushover app token. Omit to retain."`
-	Recipient      string   `json:"recipient,omitempty" maxLength:"64" writeOnly:"true" doc:"Telegram chat ID or Pushover user key. Omit to retain."`
+	Credential     string   `json:"credential,omitempty" maxLength:"256" writeOnly:"true" doc:"SMTP password, Telegram bot token, ntfy.sh topic, Pushbullet access token or Pushover app token. Omit to retain."`
+	Recipient      string   `json:"recipient,omitempty" maxLength:"254" writeOnly:"true" doc:"Email address, Telegram chat ID or Pushover user key. Omit to retain."`
 	WebhookURL     string   `json:"webhook_url,omitempty" maxLength:"512" writeOnly:"true" doc:"Discord or Slack HTTPS webhook; required on creation, empty retains stored credential"`
 	Events         []string `json:"events" minItems:"1" maxItems:"4"`
 }
@@ -41,7 +45,9 @@ type DestinationInput struct {
 	Revision int `json:"revision"`
 }
 type Destination struct {
-	Provider       string   `json:"provider,omitempty" enum:"discord,slack,telegram,ntfy,pushbullet,pushover" doc:"Defaults to Discord. Cannot be changed after creation."`
+	SMTPHost       string   `json:"smtp_host,omitempty" enum:"smtp.gmail.com,smtp.mail.yahoo.com,smtp.mail.me.com,smtp.fastmail.com,smtp.sendgrid.net,smtp.mailgun.org,smtp-relay.brevo.com" doc:"Email only. Create a new destination to change servers."`
+	SMTPMode       string   `json:"smtp_mode,omitempty" enum:"starttls,tls" doc:"Required STARTTLS on 587 or implicit TLS on 465."`
+	Provider       string   `json:"provider,omitempty" enum:"discord,slack,telegram,ntfy,pushbullet,pushover,email" doc:"Defaults to Discord. Cannot be changed after creation."`
 	MediaKind      string   `json:"media_kind,omitempty" enum:"movie,series" doc:"Only send requests for this media kind. Omit for both."`
 	ApprovalFilter string   `json:"approval_filter,omitempty" enum:"manual,automatic" doc:"Restrict approval events only. Other subscribed events are unchanged."`
 	ID             string   `json:"id" format:"uuid"`
