@@ -59,6 +59,12 @@ type VersionsInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            string `path:"id" format:"uuid"`
 }
+type ExtendPackInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	ID            string `path:"id" format:"uuid"`
+	IfMatch       string `header:"If-Match" required:"false"`
+	Body          contract.PackSelection
+}
 type ChangeVersionInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            string `path:"id" format:"uuid"`
@@ -133,6 +139,19 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	})
 	huma.Register(hapi, op("add-monitors", "POST", "monitors", "Monitor a movie, select episodes, or follow a season or entire series"), func(ctx context.Context, i *MonitorAddInput) (*connectionOutput[contract.MonitorResult], error) {
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors, "POST", i.Authorization, i.Body, true)
+	})
+	huma.Register(hapi, op("get-pack-options", "GET", "monitors/{id}/pack", "List unmonitored aired episodes for an imported season pack"), func(ctx context.Context, i *VersionsInput) (*connectionOutput[contract.PackOptions], error) {
+		return discoveryCall[contract.PackOptions](ctx, cfg, verifier, client, monitors.JoinPath(i.ID, "pack"), "GET", i.Authorization, nil, true)
+	})
+	huma.Register(hapi, op("extend-season-pack", "PUT", "monitors/{id}/pack", "Check additional episodes against the original season transfer without submitting a download"), func(ctx context.Context, i *ExtendPackInput) (*connectionOutput[contract.MonitorResult], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		rev, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath(i.ID, "pack"), "PUT", i.Authorization, contract.PackWrite{PackSelection: i.Body, Revision: rev}, true)
 	})
 	huma.Register(hapi, op("get-monitor-versions", "GET", "monitors/{id}/versions", "Inspect a local upgrade candidate or verified previous versions"), func(ctx context.Context, i *VersionsInput) (*connectionOutput[contract.FileVersions], error) {
 		return discoveryCall[contract.FileVersions](ctx, cfg, verifier, client, monitors.JoinPath(i.ID, "versions"), "GET", i.Authorization, nil, true)

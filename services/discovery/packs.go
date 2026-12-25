@@ -1,6 +1,8 @@
 package discovery
 
 import (
+	"context"
+	"slices"
 	"time"
 
 	"github.com/flagon-io/cask/services/discovery/contract"
@@ -43,17 +45,7 @@ func (s *Service) reusePack(r contract.Request, j fulfillmentJob, now time.Time)
 				uncertain = true
 				continue
 			}
-			j.ExpectedBytes, j.Usenet = peer.ExpectedBytes, peer.Usenet
-			j.Selection = peer.Selection
-			j.Hash = peer.Hash
-			j.ClientBinding = peer.ClientBinding
-			j.NextAttempt = time.Time{}
-			updateJob(&j, "submitted", "Using the confirmed season pack")
-			if j.Rule.CopyToLibrary {
-				j.AutoCopy = true
-				j.ImportMode = "copy"
-				updateJob(&j, "waiting", "Waiting for the season pack")
-			}
+			usePack(&j, peer)
 			next := s.state
 			putJob(&next, r.ID, j)
 			return true, s.commit(next)
@@ -70,4 +62,127 @@ func (s *Service) reusePack(r contract.Request, j fulfillmentJob, now time.Time)
 	next := s.state
 	putJob(&next, r.ID, j)
 	return true, s.commit(next)
+}
+
+func usePack(j *fulfillmentJob, peer fulfillmentJob) {
+	j.ExpectedBytes, j.Usenet = peer.ExpectedBytes, peer.Usenet
+	j.Selection = peer.Selection
+	j.Hash = peer.Hash
+	j.ClientBinding = peer.ClientBinding
+	j.NextAttempt = time.Time{}
+	updateJob(j, "submitted", "Using the confirmed season pack")
+	if j.Rule.CopyToLibrary {
+		j.AutoCopy = true
+		j.ImportMode = "copy"
+		updateJob(j, "waiting", "Waiting for the season pack")
+	}
+}
+
+// An imported episode is evidence of a confirmed transfer. Never fall back
+// to searching for a new one if this monitor changes or disappears.
+func (s *Service) packLocked(id string, revision int) (monitorRecord, fulfillmentJob, error) {
+	j, ok := s.state.Jobs[id]
+	if !ok {
+		return monitorRecord{}, j, failure(404, "Pack monitor not found")
+	}
+	if revision != 0 && j.Display.Revision != revision {
+		return monitorRecord{}, j, failure(412, "Pack changed. Reopen the episode list.")
+	}
+	if j.Independent && j.PackGroup != "" && j.Display.Status == "imported" && j.Rule != nil && j.Rule.CopyToLibrary && j.Hash != "" && j.Selection != nil && j.ClientBinding == j.Rule.ClientBinding {
+		for _, m := range s.state.Monitors {
+			if m.ID == id && m.Media.Kind == "series" && m.Media.SeasonNumber > 0 {
+				return m, j, nil
+			}
+		}
+	}
+	return monitorRecord{}, j, failure(409, "Choose an imported episode from a season pack.")
+}
+
+func (s *Service) packOptions(ctx context.Context, id string) (contract.PackOptions, error) {
+	s.mu.Lock()
+	m, j, err := s.packLocked(id, 0)
+	s.mu.Unlock()
+	if err != nil {
+		return contract.PackOptions{}, err
+	}
+	season, err := s.season(ctx, m.Media.TMDBID, m.Media.SeasonNumber)
+	if err != nil {
+		return contract.PackOptions{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, _, err = s.packLocked(id, j.Display.Revision); err != nil {
+		return contract.PackOptions{}, err
+	}
+	out := contract.PackOptions{Revision: j.Display.Revision, Episodes: []contract.Episode{}}
+	today := time.Now().UTC().Format(time.DateOnly)
+	for _, ep := range season.Episodes {
+		if ep.AirDate == "" || ep.AirDate > today {
+			continue
+		}
+		if !slices.ContainsFunc(s.state.Monitors, func(other monitorRecord) bool {
+			return sameTitle(m.Media, other.Media) && m.Media.SeasonNumber == other.Media.SeasonNumber && covers(other.Media, ep.Number)
+		}) {
+			out.Episodes = append(out.Episodes, ep)
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) extendPack(ctx context.Context, id string, in contract.PackWrite) (contract.MonitorResult, error) {
+	var none contract.MonitorResult
+	if in.Revision < 1 || len(in.Episodes) == 0 || len(in.Episodes) > 250 {
+		return none, failure(400, "Select 1 to 250 episodes and a current pack revision.")
+	}
+	options, err := s.packOptions(ctx, id)
+	if err != nil {
+		return none, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, peer, err := s.packLocked(id, in.Revision)
+	if err != nil {
+		return none, err
+	}
+	if options.Revision != in.Revision || s.roots.remote == "" || getRoute(s.state, "series").Enabled {
+		return none, failure(409, "Check the pack and library settings.")
+	}
+	for _, r := range s.state.Requests {
+		if sameTitle(m.Media, r.Media) && (r.Status == "pending" || r.Status == "approved" && s.state.Jobs[r.ID].Display.ID != "") {
+			return none, failure(409, "Review the active request first.")
+		}
+	}
+	var targets []monitorRecord
+	for _, ep := range options.Episodes {
+		if slices.Contains(in.Episodes, ep.Number) {
+			media := m.Media
+			media.EpisodeNumber, media.ReleaseDate = ep.Number, ep.AirDate
+			targets = append(targets, monitorRecord{Media: media, EpisodeName: ep.Name})
+		}
+	}
+	if len(targets) != len(in.Episodes) {
+		return none, failure(409, "Choose distinct aired episodes that are not already monitored. Reopen the episode list.")
+	}
+	next := s.state
+	result, err := appendMonitors(&next, targets, monitorPolicy{Rule: *peer.Rule})
+	if err != nil {
+		return none, err
+	}
+	if result.Count != len(targets) {
+		return none, failure(409, "Episode selection changed. Reopen the episode list.")
+	}
+	// Commit new jobs directly in the import queue. No intermediate search
+	// is durable, even if the parent is removed immediately after this write.
+	for key, j := range next.Jobs {
+		if _, old := s.state.Jobs[key]; old {
+			continue
+		}
+		j.PackGroup = peer.PackGroup
+		usePack(&j, peer)
+		next.Jobs[key] = j
+	}
+	if err := s.commit(next); err != nil {
+		return none, err
+	}
+	return result, nil
 }

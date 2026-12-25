@@ -26,6 +26,7 @@ import {
   order,
   snapshot,
 } from "./quality-fields";
+import { PackEpisodes } from "./pack-episodes";
 import { MonitorVersions } from "./monitor-versions";
 import { MonitorPreview } from "./release-preview";
 import { Poster } from "./explore";
@@ -1370,6 +1371,7 @@ export function Wanted({
                           Edit
                         </Button>
                       )}
+                    <PackEpisodes monitor={m} busy={busy} refresh={refresh} />
                     <MonitorVersions monitor={m} busy={busy} refresh={refresh} />
                     {controls(m).map((a) => (
                       <Button

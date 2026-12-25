@@ -110,3 +110,17 @@ type FileReport struct {
 	Untracked   int `json:"untracked" doc:"Older imports without file identity evidence"`
 	Skipped     int `json:"skipped" doc:"Jobs changed during the check"`
 }
+
+// PackOptions lists aired episodes without any overlapping monitor. Actual
+// file availability and library ownership are rechecked before each import.
+type PackOptions struct {
+	Revision int       `json:"revision"`
+	Episodes []Episode `json:"episodes" nullable:"false"`
+}
+type PackSelection struct {
+	Episodes []int `json:"episodes" minItems:"1" maxItems:"250" uniqueItems:"true"`
+}
+type PackWrite struct {
+	PackSelection
+	Revision int `json:"revision"`
+}
