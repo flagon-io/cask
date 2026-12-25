@@ -1521,10 +1521,10 @@ export interface components {
             /** @description Relative folder under Cask's read-only downloads mount. Requires a client download root. */
             download_subfolder?: string;
             /**
-             * @description Single-episode query format for this indexer. Omit for S01E02. Packs, combined files and numbers over 99 retain the standard format.
+             * @description Omit for S01E02. Use x labels for single episodes up to 99 or tvsearch for structured title, season and episode parameters.
              * @enum {string}
              */
-            episode_query?: "1x02" | "01x02";
+            episode_query?: "1x02" | "01x02" | "tvsearch";
             /** @description Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key. */
             flaresolverr_url?: string;
             has_secret: boolean;
@@ -1596,10 +1596,10 @@ export interface components {
             /** @description Relative folder under Cask's read-only downloads mount. Requires a client download root. */
             download_subfolder?: string;
             /**
-             * @description Single-episode query format for this indexer. Omit for S01E02. Packs, combined files and numbers over 99 retain the standard format.
+             * @description Omit for S01E02. Use x labels for single episodes up to 99 or tvsearch for structured title, season and episode parameters.
              * @enum {string}
              */
-            episode_query?: "1x02" | "01x02";
+            episode_query?: "1x02" | "01x02" | "tvsearch";
             /** @description Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key. */
             flaresolverr_url?: string;
             /**

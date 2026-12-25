@@ -54,6 +54,18 @@ type Searcher interface {
 	Search(context.Context, Connection, string, int, int, int) ([]Release, bool, error)
 }
 
+// TVSearcher accepts separate series and episode coordinates. Episode zero
+// means a season pack, while season zero identifies specials.
+type TVSearcher interface {
+	Searcher
+	SearchTV(context.Context, Connection, TVQuery, int, int, int) ([]Release, bool, error)
+}
+
+type TVQuery struct {
+	Title           string
+	Season, Episode int
+}
+
 // MagnetClient is opt-in and can only create a new transfer.
 type MagnetClient interface {
 	Adapter

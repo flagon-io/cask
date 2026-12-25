@@ -132,7 +132,7 @@ func (s *Service) validate(c savedConnection) error {
 	if c.HourlyQueries < 0 || c.HourlyQueries > 10000 || c.HourlyQueries > 0 && !slices.Contains(definition.Capabilities, adapter.SearchCapability) || c.QueriesUsed < 0 || c.QueriesUsed > 10000 {
 		return fail(400, "Choose a search source and a query budget from 0 to 10000")
 	}
-	if c.EpisodeQuery != "" && (!slices.Contains(definition.Capabilities, "media_categories") || (c.EpisodeQuery != "1x02" && c.EpisodeQuery != "01x02")) {
+	if c.EpisodeQuery != "" && (!slices.Contains(definition.Capabilities, "media_categories") || !slices.Contains([]string{"1x02", "01x02", "tvsearch"}, c.EpisodeQuery)) {
 		return fail(400, "Select a supported episode query format for this indexer")
 	}
 	if c.MovieCategory != 0 || c.SeriesCategory != 0 {
