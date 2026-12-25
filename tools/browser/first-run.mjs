@@ -224,9 +224,16 @@ try{
   const movie=page.locator("article",{has:page.getByRole("heading",{name:"Fixture Second Movie",exact:true})});
   await movie.getByRole("button",{name:"Request",exact:true}).click();
   const detailsDialog=page.getByRole("dialog");
+  await detailsDialog.getByRole("button",{name:"Trailers",exact:true}).click();
+  const trailer=detailsDialog.getByRole("link",{name:/Fixture trailer/});
+  assert.equal(await trailer.getAttribute("href"),"https://www.youtube.com/watch?v=fixture_123");
+  assert.equal(await trailer.getAttribute("target"),"_blank");
   await detailsDialog.getByRole("button",{name:"Cast & crew",exact:true}).click();
   await detailsDialog.getByText("Director",{exact:true}).waitFor();
   await detailsDialog.getByRole("button",{name:/Taylor Fixture/}).click();
+  await detailsDialog.getByRole("button",{name:"Biography",exact:true}).click();
+  await detailsDialog.getByText("A fictional performer.",{exact:true}).waitFor();
+  assert.ok(await detailsDialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
   await detailsDialog.getByRole("button",{name:"Details for Fixture Discovery Series"}).click();
   await detailsDialog.getByRole("button",{name:"Request series",exact:true}).waitFor();
   await detailsDialog.getByRole("button",{name:"Back",exact:true}).click();

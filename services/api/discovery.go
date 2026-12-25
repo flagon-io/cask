@@ -76,6 +76,10 @@ func discoveryCall[T any](ctx context.Context, cfg Config, verifier *auth.Verifi
 	return requestService[T](ctx, client, cfg, target, method, body, h, "Discovery")
 }
 
+type PersonDetailInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	ID            int    `path:"id" minimum:"1" maximum:"2147483647"`
+}
 type PersonTitlesInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            int    `path:"id" minimum:"1" maximum:"2147483647"`
@@ -151,6 +155,12 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 		}
 		out.Link = providerLinks("/api/v1/discovery/search", q, "page", 1, i.Page, 1, 500, i.Page < out.Body.TotalPages)
 		return out, nil
+	})
+	huma.Register(hapi, op("list-title-trailers", "GET", "/api/v1/discovery/media/{kind}/{id}/trailers", "Find official movie or series trailers and teasers", "Discovery"), func(ctx context.Context, i *MediaDetailInput) (*connectionOutput[contract.TitleTrailers], error) {
+		return discoveryCall[contract.TitleTrailers](ctx, cfg, verifier, client, base.JoinPath("v1", "media", i.Kind, strconv.Itoa(i.ID), "trailers"), "GET", i.Authorization, nil, false)
+	})
+	huma.Register(hapi, op("get-person-details", "GET", "/api/v1/discovery/people/{id}", "Read a contributor biography", "Discovery"), func(ctx context.Context, i *PersonDetailInput) (*connectionOutput[contract.PersonDetails], error) {
+		return discoveryCall[contract.PersonDetails](ctx, cfg, verifier, client, base.JoinPath("v1", "people", strconv.Itoa(i.ID)), "GET", i.Authorization, nil, false)
 	})
 	huma.Register(hapi, op("get-title-credits", "GET", "/api/v1/discovery/media/{kind}/{id}/credits", "Browse cast and crew for a movie or series", "Discovery"), func(ctx context.Context, i *MediaDetailInput) (*connectionOutput[contract.TitleCredits], error) {
 		return discoveryCall[contract.TitleCredits](ctx, cfg, verifier, client, base.JoinPath("v1", "media", i.Kind, strconv.Itoa(i.ID), "credits"), "GET", i.Authorization, nil, false)

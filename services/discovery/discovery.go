@@ -541,6 +541,24 @@ func (s *Service) Handler(token string) http.Handler {
 		}
 		response(w, v, err)
 	})
+	register("GET /v1/media/{kind}/{id}/trailers", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		id, err := strconv.Atoi(r.PathValue("id"))
+		if err != nil {
+			response(w, nil, failure(400, "Invalid title"))
+			return
+		}
+		out, err := s.provider.trailers(r.Context(), s.token(), r.PathValue("kind"), id)
+		response(w, out, err)
+	})
+	register("GET /v1/people/{id}", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		id, err := strconv.Atoi(r.PathValue("id"))
+		if err != nil {
+			response(w, nil, failure(400, "Invalid person"))
+			return
+		}
+		out, err := s.provider.person(r.Context(), s.token(), id)
+		response(w, out, err)
+	})
 	register("GET /v1/media/{kind}/{id}/credits", false, func(w http.ResponseWriter, r *http.Request, a actor) {
 		id, err := strconv.Atoi(r.PathValue("id"))
 		if err != nil {
