@@ -50,6 +50,6 @@ type MonitorConnections struct {
 type MonitorBatch struct {
 	Connections *MonitorConnections `json:"connections,omitempty" doc:"Required only for the connections action. Rebind searches to a current indexer and compatible download client."`
 	Profile     *ProfileChoice      `json:"profile,omitempty" doc:"Required only for the profile action. Copies quality settings without changing connections or import permissions."`
-	Action      string              `json:"action" enum:"pause,resume,search,poll,restore,profile,space,retry_imports,connections"`
+	Action      string              `json:"action" enum:"pause,resume,search,poll,restore,profile,space,retry_imports,connections,try_pack"`
 	Targets     []MonitorTarget     `json:"targets" nullable:"false" minItems:"1" maxItems:"100" doc:"Distinct monitor or subscription IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change."`
 }

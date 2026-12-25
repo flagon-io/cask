@@ -42,17 +42,17 @@ func appendSubscription(st *state, targets []monitorRecord, policy monitorPolicy
 
 // Recheck the entire season against fresh metadata and inventory. A stale
 // or incomplete response cannot authorize a shared download.
-func (s *Service) missingForPack(ctx context.Context, r contract.Request, rows []monitorRecord, now time.Time) map[string]bool {
-	if len(rows) < 2 || s.catalog == nil {
+func (s *Service) missingForPack(ctx context.Context, r contract.Request, rows []monitorRecord, reviewed int, now time.Time) map[string]bool {
+	if len(rows) < 2 || reviewed != 0 && reviewed != len(rows) || s.catalog == nil {
 		return nil
 	}
 	season, err := s.season(ctx, r.Media.TMDBID, r.Media.SeasonNumber)
-	if err != nil || len(season.Episodes) != len(rows) {
+	if err != nil || reviewed == 0 && len(season.Episodes) != len(rows) {
 		return nil
 	}
 	aired := map[int]bool{}
 	for _, ep := range season.Episodes {
-		if ep.AirDate == "" || ep.AirDate > now.UTC().Format(time.DateOnly) {
+		if aired[ep.Number] || ep.AirDate == "" || ep.AirDate > now.UTC().Format(time.DateOnly) {
 			return nil
 		}
 		aired[ep.Number] = true
@@ -101,7 +101,7 @@ func (s *Service) trySeasonPack(ctx context.Context, r contract.Request, j fulfi
 			continue
 		}
 		revisions[m.ID] = peer.Display.Revision
-		if !sameTitle(m.Media, r.Media) || m.Media.SeasonNumber != r.Media.SeasonNumber || !sameRule(peer.Rule, j.Rule) {
+		if peer.PackTrialSize != j.PackTrialSize || !sameTitle(m.Media, r.Media) || m.Media.SeasonNumber != r.Media.SeasonNumber || !sameRule(peer.Rule, j.Rule) {
 			continue
 		}
 		switch peer.Display.Status {
@@ -125,7 +125,7 @@ func (s *Service) trySeasonPack(ctx context.Context, r contract.Request, j fulfi
 	var selection acquisition.MovieSelection
 	var missing map[string]bool
 	if len(rows) == len(revisions) {
-		missing = s.missingForPack(ctx, r, rows, now)
+		missing = s.missingForPack(ctx, r, rows, j.PackTrialSize, now)
 		for _, id := range available {
 			delete(missing, id)
 		}
@@ -164,7 +164,7 @@ func (s *Service) trySeasonPack(ctx context.Context, r contract.Request, j fulfi
 			}
 			continue
 		}
-		peer.PackTrial = ""
+		peer.PackTrial, peer.PackTrialSize = "", 0
 		if peer.Display.Status == "monitoring" {
 			if preview.Best != nil && missing[id] {
 				peer.PackGroup = j.PackTrial
@@ -185,4 +185,90 @@ func (s *Service) trySeasonPack(ctx context.Context, r contract.Request, j fulfi
 		next.Jobs[id] = peer
 	}
 	return s.commit(next)
+}
+
+func (j fulfillmentJob) canTryPack(m contract.Media, today string) bool {
+	return m.Kind == "series" && m.SeasonNumber > 0 && m.EpisodeNumber > 0 && m.EpisodeEnd == 0 &&
+		m.ReleaseDate != "" && m.ReleaseDate <= today && j.canRebind() && j.Display.Status == "monitoring" &&
+		j.Rule.CopyToLibrary && !j.AutoReplace && j.Selection == nil && len(j.Excluded) == 0 && j.AllowedCount == 0
+}
+
+// Unlike subscription trials, only the reviewed subset is enrolled. Persist
+// its size so an edit or removal before the worker runs invalidates the trial.
+func (s *Service) groupEpisodes(ctx context.Context, ids map[string]int) (contract.MonitorResult, error) {
+	var none contract.MonitorResult
+	if len(ids) < 2 {
+		return none, failure(400, "Select at least two episodes")
+	}
+	settings := s.movieSettings(ctx)
+	if !settings.EndpointsAvailable {
+		return none, failure(503, "Could not verify transfer settings")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	today := time.Now().UTC().Format(time.DateOnly)
+	var first contract.Media
+	var rule *acquisition.MovieRule
+	count := 0
+	for _, m := range s.state.Monitors {
+		rev, ok := ids[m.ID]
+		if !ok {
+			continue
+		}
+		j := s.state.Jobs[m.ID]
+		if rev != j.Display.Revision {
+			return none, failure(412, "A selected monitor changed. Refresh and review your selection.")
+		}
+		if !j.canTryPack(m.Media, today) {
+			return none, failure(409, "Select active individual episode searches with library imports enabled")
+		}
+		if rule == nil {
+			first, rule = m.Media, j.Rule
+		} else if !sameTitle(first, m.Media) || first.SeasonNumber != m.Media.SeasonNumber || !sameRule(rule, j.Rule) {
+			return none, failure(409, "Select one season with matching quality and connection settings")
+		}
+		count++
+	}
+	if count != len(ids) {
+		return none, failure(404, "A selected monitor no longer exists")
+	}
+	if !settings.CanImport || !compatibleEndpoints(settings.Endpoints, rule) {
+		return none, failure(409, "Review your import folders, indexer and download client")
+	}
+	for _, m := range s.state.Monitors {
+		if sameTitle(first, m.Media) && first.SeasonNumber == m.Media.SeasonNumber {
+			if j := s.state.Jobs[m.ID]; j.PackGroup != "" || j.PackTrial != "" {
+				return none, failure(409, "This season already has a pack or a pending pack search")
+			}
+		}
+	}
+	group, err := ident.NewV7()
+	if err != nil {
+		return none, failure(503, "Could not group episodes")
+	}
+	next := s.state
+	next.Jobs = maps.Clone(next.Jobs)
+	for id := range ids {
+		j := next.Jobs[id]
+		j.PackTrial, j.PackTrialSize = group, count
+		j.NextAttempt = time.Time{}
+		updateJob(&j, "monitoring", "Checking for a season pack")
+		next.Jobs[id] = j
+	}
+	return contract.MonitorResult{Count: count}, s.commit(next)
+}
+
+// The caller owns a private Jobs map.
+func (st *state) finishIdleTrial(group string) {
+	for _, j := range st.Jobs {
+		if j.PackTrial == group && j.Display.Status == "monitoring" {
+			return
+		}
+	}
+	for id, j := range st.Jobs {
+		if j.PackTrial == group {
+			j.PackTrial, j.PackTrialSize = "", 0
+			st.Jobs[id] = j
+		}
+	}
 }

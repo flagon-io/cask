@@ -298,6 +298,10 @@ function ScheduleForm({
 
 const operations: Record<BatchAction, [string, string]> = {
   adopt: ["Upgrade files", "Review verified local videos."],
+  try_pack: [
+    "Try season pack",
+    "Cask checks the full season has aired and at least two selected episodes are missing. Size limits apply to the whole download. Only selected missing episodes are imported. If no pack qualifies, individual searches resume.",
+  ],
   connections: ["Change connections", "Choose an indexer and a compatible download client."],
   profile: ["Apply profile", "Only the quality settings change."],
   pause: [
@@ -681,7 +685,15 @@ export function useMonitorBatch(
   const RuleEditor = action === "connections" ? ConnectionReview : ProfileReview;
   const cap = action === "adopt" ? 12 : 100;
   const ids = new Set(selected.map((m) => m.id));
+  const anchor = selected[0];
+  const matchesSeason = (m: Monitor) =>
+    !!m.can_try_pack &&
+    (!anchor ||
+      (anchor.media.tmdbId === m.media.tmdbId &&
+        anchor.media.season_number === m.media.season_number &&
+        JSON.stringify(anchor.rule) === JSON.stringify(m.rule)));
   const allowed = (m: Monitor) =>
+    action === "try_pack" ? matchesSeason(m) :
     action === "connections" ? !!m.can_rebind : action === "retry_imports"
       ? m.fulfillment.status === "import_failed" && !m.switching
       : action === "adopt"
@@ -772,6 +784,7 @@ export function useMonitorBatch(
           disabled={
             busy ||
             !page.length ||
+            (action === "try_pack" && !anchor) ||
             (!all &&
               (selected.length >= cap ||
                 (action !== "adopt" &&
@@ -789,8 +802,15 @@ export function useMonitorBatch(
             ? "Clear page"
             : action === "adopt" && selected.length + additions.length > cap
               ? "Select next " + (cap - selected.length)
-              : "Select page"}
+              : action === "try_pack" ? "Select matching" : "Select page"}
         </Button>
+        {action === "try_pack" && (
+          <small>
+            {anchor
+              ? "Select at least two episodes from this season with the same quality, indexer and client."
+              : "Start with an aired episode with library imports enabled. Upgrades, automatic replacements and skipped releases are excluded."}
+          </small>
+        )}
         {action === "connections" && !page.length && (
           <small>Choose individual active, paused or blocked searches. Transfers, packs and upgrade monitors keep their connections.</small>
         )}
@@ -805,7 +825,7 @@ export function useMonitorBatch(
           </Button>
         )}
         <Button
-          disabled={busy || !selected.length}
+          disabled={busy || !selected.length || (action === "try_pack" && selected.length < 2)}
           onClick={() => setReview(true)}
         >
           Review ({selected.length})

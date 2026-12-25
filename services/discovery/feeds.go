@@ -34,7 +34,7 @@ const maxFeedKeys = acquisition.FeedPageLimit * acquisition.FeedPageSize
 const maxFeeds = 24 // Twelve current connections, movie and TV categories.
 
 func feedCandidate(r contract.Request, j fulfillmentJob, now time.Time) bool {
-	return r.Status == "approved" && j.Display.Status == "monitoring" && j.Rule != nil && j.Selection == nil && j.Searches > 0 &&
+	return r.Status == "approved" && j.Display.Status == "monitoring" && j.Rule != nil && j.Selection == nil && j.PackTrial == "" && j.Searches > 0 &&
 		(!j.Independent || r.Media.ReleaseDate != "" && r.Media.ReleaseDate <= now.UTC().Format(time.DateOnly))
 }
 

@@ -2774,6 +2774,8 @@ export interface components {
             /** @description This failed pack episode can return to individual searches. */
             can_split_pack?: boolean;
             can_switch?: boolean;
+            /** @description Eligible for a one-time season pack search with matching episode monitors. */
+            can_try_pack?: boolean;
             episode_name?: string;
             /**
              * @description Last completed check of the imported file
@@ -2830,7 +2832,7 @@ export interface components {
              */
             readonly $schema?: string;
             /** @enum {string} */
-            action: "pause" | "resume" | "search" | "poll" | "restore" | "profile" | "space" | "retry_imports" | "connections";
+            action: "pause" | "resume" | "search" | "poll" | "restore" | "profile" | "space" | "retry_imports" | "connections" | "try_pack";
             /** @description Required only for the connections action. Rebind searches to a current indexer and compatible download client. */
             connections?: components["schemas"]["MonitorConnections"];
             /** @description Required only for the profile action. Copies quality settings without changing connections or import permissions. */
