@@ -1,7 +1,9 @@
 package discovery
 
 import (
+	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -80,5 +82,70 @@ func TestNewEpisodesShareBusySources(t *testing.T) {
 	s.state.Jobs["yesterday"] = j
 	if r, _, _ := s.dueSearch(now); r.ID != "today" {
 		t.Fatal("ignored deadline", r.ID)
+	}
+}
+
+func TestWorkerRotationAcrossRestarts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "discovery.json")
+	open := func() *Service {
+		s, err := Open(path, DefaultTMDBURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	s := open()
+	now := time.Now().UTC().Add(time.Hour)
+	clients := []string{"00000000-0000-7000-8000-000000000001", "00000000-0000-7000-8000-000000000002"}
+	for i, key := range []string{"a", "b"} {
+		rule := testMovieRule()
+		rule.SourceBinding = strings.Repeat(key, 64)
+		rule.CopyToLibrary = true
+		for ep := 1; ep <= 4; ep++ {
+			m := contract.Media{Kind: "series", TMDBID: i + 1, Title: "Series", Year: "2025", ReleaseDate: "2025-01-01", SeasonNumber: 1, EpisodeNumber: ep}
+			if ep == 1 {
+				m.ReleaseDate = now.Format(time.DateOnly)
+			}
+			if _, err := appendMonitors(&s.state, []monitorRecord{{Media: m}}, monitorPolicy{Rule: *rule}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, m := range s.state.Monitors {
+		j := s.state.Jobs[m.ID]
+		j.NextAttempt = now
+		if ep := m.Media.EpisodeNumber; ep > 2 {
+			j.Selection = &acquisition.MovieSelection{Quality: "1080p", ClientID: clients[m.Media.TMDBID-1], ClientRevision: 1, ReleaseID: strings.Repeat("e", 64)}
+			j.Hash = strings.Repeat("f", 40)
+			j.ImportMode = "copy"
+			if ep == 4 {
+				j.ImportMode = "selective"
+			}
+			updateJob(&j, "waiting", "Checking transfer")
+		}
+		s.state.Jobs[m.ID] = j
+	}
+	for i := range 8 {
+		if _, _, ok := s.dueSearch(now.Add(-time.Minute)); ok {
+			t.Fatal("bypassed deadline")
+		}
+		r, _, ok := s.dueSearch(now)
+		if !ok || r.Media.TMDBID != i%2+1 || r.Media.EpisodeNumber != i/2%2+1 {
+			t.Fatalf("turn %d: wrong search %+v", i, r.Media)
+		}
+		r, _, ok = s.nextImport(now)
+		if !ok || r.Media.TMDBID != i%2+1 || r.Media.EpisodeNumber != 3 {
+			t.Fatalf("turn %d: wrong poll %+v", i, r.Media)
+		}
+		if i%2 == 0 {
+			r, _, ok = s.nextImportFor(now, true)
+			if !ok || r.Media.TMDBID != i/2%2+1 || r.Media.EpisodeNumber != 4 {
+				t.Fatalf("turn %d: wrong conversion %+v", i, r.Media)
+			}
+		}
+		if err := s.commit(s.state); err != nil {
+			t.Fatal(err)
+		}
+		s = open()
 	}
 }
