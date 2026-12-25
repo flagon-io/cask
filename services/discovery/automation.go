@@ -345,6 +345,7 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 		}
 		j.ExpectedBytes = preview.Best.SizeBytes
 		j.Usenet = preview.Best.Protocol == "usenet"
+		j.ReleaseTitle = shorten(preview.Best.Title, 180)
 		j.ReleaseKey = preview.Best.ReleaseKey
 		j.Selection = &selection
 		updateJob(&j, "queued", "Found a matching "+selection.Quality+" release")

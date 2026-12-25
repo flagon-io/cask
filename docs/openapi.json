@@ -3300,6 +3300,9 @@
           "can_adopt": {
             "type": "boolean"
           },
+          "can_allow": {
+            "type": "boolean"
+          },
           "can_inspect": {
             "type": "boolean"
           },
@@ -3358,6 +3361,16 @@
           },
           "season_pack": {
             "type": "boolean"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedRelease"
+            },
+            "maxItems": 20,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "staging": {
             "type": "boolean"
@@ -3421,9 +3434,17 @@
               "search",
               "poll",
               "restore",
-              "space"
+              "space",
+              "allow_release"
             ],
             "type": "string"
+          },
+          "position": {
+            "description": "One-based position in skipped for allow_release only. Bound to the reviewed monitor revision.",
+            "format": "int64",
+            "maximum": 20,
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "required": [
@@ -6137,6 +6158,32 @@
         },
         "required": [
           "token"
+        ],
+        "type": "object"
+      },
+      "SkippedRelease": {
+        "additionalProperties": false,
+        "properties": {
+          "automatic": {
+            "type": "boolean"
+          },
+          "quality": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "when": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "automatic"
         ],
         "type": "object"
       },
@@ -13723,6 +13770,7 @@
             "name": "status",
             "schema": {
               "enum": [
+                "skipped",
                 "searching",
                 "upcoming",
                 "active",

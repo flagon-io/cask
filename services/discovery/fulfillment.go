@@ -47,6 +47,9 @@ type fulfillmentJob struct {
 	Restoring         bool                        `json:"restoring,omitempty"`
 	AutoReplace       bool                        `json:"auto_replace,omitempty"`
 	ReleaseKey        string                      `json:"release_key,omitempty"`
+	ReleaseTitle      string                      `json:"release_title,omitempty"`
+	AllowedCount      int                         `json:"allowed_count,omitempty"`
+	Skipped           []contract.SkippedRelease   `json:"skipped,omitempty"`
 	Excluded          []string                    `json:"excluded,omitempty"`
 	Watch             *transferWatch              `json:"transfer_watch,omitempty"`
 	Upgrade           bool                        `json:"upgrade,omitempty"`

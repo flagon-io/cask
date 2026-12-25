@@ -212,7 +212,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	case "changed":
 		return fail("The download client has changed. Check the transfer manually.")
 	case "failed":
-		if j.AutoReplace && j.eligibleRelease() && len(j.Excluded) < automaticLimit {
+		if j.AutoReplace && j.eligibleRelease() && (len(j.Excluded)+j.AllowedCount) < automaticLimit {
 			j.replace(true)
 			return s.saveImport(r.ID, &j, "monitoring", "Client reported failure. Searching for a different release shortly.")
 		}
@@ -243,10 +243,10 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 			return fail("The video filename does not identify the selected episode. Review the download manually.")
 		}
 	}
-	if j.Restoring || r.Media.EpisodeEnd > 0 || j.PackGroup != "" || j.Upgrade || len(j.Excluded) > 0 {
+	if j.Restoring || r.Media.EpisodeEnd > 0 || j.PackGroup != "" || j.Upgrade || (len(j.Excluded)+j.AllowedCount) > 0 {
 		switch s.monitorAvailability(ctx, r.Media, j) {
 		case "on_server", "managed":
-			if j.Restoring || r.Media.EpisodeEnd > 0 || j.Upgrade || len(j.Excluded) > 0 {
+			if j.Restoring || r.Media.EpisodeEnd > 0 || j.Upgrade || (len(j.Excluded)+j.AllowedCount) > 0 {
 				return fail("Another library or manager now has this title. Check it before retrying.")
 			}
 			return s.saveImport(r.ID, &j, "available", "Episode appeared in a connected library or manager. Skipped the import.")

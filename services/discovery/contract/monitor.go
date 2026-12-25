@@ -38,7 +38,17 @@ type MonitorRuleWrite struct {
 	Revision int `json:"revision"`
 }
 
+type SkippedRelease struct {
+	Title     string `json:"title,omitempty"`
+	Quality   string `json:"quality,omitempty"`
+	Size      int64  `json:"size,omitempty"`
+	When      string `json:"when,omitempty" format:"date-time"`
+	Automatic bool   `json:"automatic"`
+}
+
 type Monitor struct {
+	Skipped          []SkippedRelease       `json:"skipped,omitempty" maxItems:"20"`
+	CanAllow         bool                   `json:"can_allow,omitempty"`
 	Staging          bool                   `json:"staging,omitempty"`
 	Review           *CodecReview           `json:"review,omitempty"`
 	CanAdopt         bool                   `json:"can_adopt,omitempty"`
@@ -92,7 +102,8 @@ type Monitors struct {
 	Total        int            `json:"total"`
 }
 type MonitorAction struct {
-	Action string `json:"action" enum:"pause,resume,retry,remove,unfollow,split_pack,replace,search,poll,restore,space" doc:"Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply."`
+	Position int    `json:"position,omitempty" minimum:"1" maximum:"20" doc:"One-based position in skipped for allow_release only. Bound to the reviewed monitor revision."`
+	Action   string `json:"action" enum:"pause,resume,retry,remove,unfollow,split_pack,replace,search,poll,restore,space,allow_release" doc:"Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply."`
 }
 type MonitorWrite struct {
 	MonitorAction
