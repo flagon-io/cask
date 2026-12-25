@@ -101,9 +101,10 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		}
 	}
 	slices.SortFunc(out.Feeds, func(a, b contract.FeedStatus) int { return strings.Compare(a.Source+"|"+a.Kind, b.Source+"|"+b.Kind) })
-	today := time.Now().UTC().Format(time.DateOnly)
+	now := time.Now().UTC()
+	today := now.Format(time.DateOnly)
 	for _, f := range s.state.Following {
-		out.Following = append(out.Following, contract.SeasonFollow{SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
+		out.Following = append(out.Following, contract.SeasonFollow{AirTime: f.Series.AirTime, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
 	var indices []int
 	tags := map[string]bool{}
@@ -115,7 +116,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 			continue
 		}
 		j := s.state.Jobs[m.ID]
-		status := j.monitorState(m.Media.ReleaseDate, today)
+		status := j.monitorState(m.Media, now)
 		if filter.kind != "" && m.Media.Kind != filter.kind || !filter.matchesStatus(status, j) {
 			continue
 		}
@@ -140,6 +141,11 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		if filter.status == "skipped" {
 			row.Skipped = j.skips()
 			row.CanAllow = j.canAllowRelease()
+		}
+		if m.Media.AirTime != nil {
+			if at := releaseInstant(m.Media); !at.IsZero() {
+				row.AirsAt = at.Format(time.RFC3339)
+			}
 		}
 		row.Tags, row.TagRevision = m.Tags, m.TagRevision
 		row.CanReschedule = j.canReschedule(m.Media)
@@ -246,6 +252,9 @@ func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.
 }
 
 func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
+	if !validAirTime(in.Kind, in.AirTime) || in.AirTime != nil && (in.Combined || in.SeasonPack || in.PreferPacks) {
+		return nil, failure(400, "Select a valid time and time zone for individual episodes without season packs")
+	}
 	if !validWindow(in.Kind, in.MovieWindow) {
 		return nil, failure(400, "Select a valid movie release window")
 	}
@@ -289,6 +298,7 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if !movieYear.MatchString(media.Year) && !in.FollowSeries {
 		return nil, failure(409, "A premiere year is required for matching releases")
 	}
+	media.AirTime = in.AirTime
 	media.Overview = ""
 	media.Genres = nil
 	media.BackdropURL = ""
@@ -355,7 +365,7 @@ func (s *Service) previewMonitor(ctx context.Context, in contract.MonitorInput) 
 		return contract.MoviePreview{}, err
 	}
 	m := targets[0].Media
-	if m.ReleaseDate == "" || m.ReleaseDate > time.Now().UTC().Format(time.DateOnly) {
+	if !released(m, time.Now()) {
 		return contract.MoviePreview{}, failure(409, "Search is available after the confirmed release date")
 	}
 	preview, _, err := s.matchRule(ctx, contract.Request{ID: "preview", Media: m}, &in.Rule, in.SeasonPack)
@@ -365,10 +375,9 @@ func (s *Service) previewMonitor(ctx context.Context, in contract.MonitorInput) 
 func schedule(j *fulfillmentJob, m contract.Media, now time.Time) {
 	j.NextAttempt = time.Time{}
 	updateJob(j, "monitoring", "Checking the library before searching")
-	if m.ReleaseDate == "" || m.ReleaseDate > now.UTC().Format(time.DateOnly) {
+	if !released(m, now) {
 		updateJob(j, "monitoring", "Waiting for a confirmed release date")
-		if m.ReleaseDate != "" {
-			date, _ := time.Parse(time.DateOnly, m.ReleaseDate)
+		if date := releaseInstant(m); !date.IsZero() {
 			j.NextAttempt = date
 			if m.Kind == "movie" {
 				j.NextAttempt = movieDateCheck(now, date)
@@ -570,7 +579,7 @@ func applyMonitor(m monitorRecord, j *fulfillmentJob, action string, now time.Ti
 		j.NextAttempt = time.Time{}
 		updateJob(j, status, "Rechecking storage")
 	case action == "search" && status == "monitoring":
-		if m.Media.ReleaseDate == "" || m.Media.ReleaseDate > now.Format(time.DateOnly) || !j.NextAttempt.After(now) || j.Selection != nil {
+		if !released(m.Media, now) || !j.NextAttempt.After(now) || j.Selection != nil {
 			return failure(409, "Only a released title waiting for its next search can be checked now.")
 		}
 		// Reuse the single search worker. A revision change also invalidates
@@ -817,7 +826,7 @@ func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j f
 }
 
 func validMonitor(m monitorRecord) bool {
-	if !m.validTags() || !validWindow(m.Media.Kind, m.Media.MovieWindow) {
+	if !validAirTime(m.Media.Kind, m.Media.AirTime) || m.Media.AirTime != nil && m.Media.EpisodeEnd > 0 || !m.validTags() || !validWindow(m.Media.Kind, m.Media.MovieWindow) {
 		return false
 	}
 	v := m.Media
@@ -893,11 +902,11 @@ func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfi
 				m.Year = details.Year
 			}
 		}
-		if m.ReleaseDate == "" {
+		date := releaseInstant(m)
+		if date.IsZero() {
 			return deferJob("monitoring", "Waiting for a confirmed date", 24*time.Hour)
 		}
-		if m.ReleaseDate > now.UTC().Format(time.DateOnly) {
-			date, _ := time.Parse(time.DateOnly, m.ReleaseDate)
+		if date.After(now) {
 			if m.Kind == "movie" {
 				date = movieDateCheck(now, date)
 			}

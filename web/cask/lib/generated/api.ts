@@ -1740,6 +1740,12 @@ export interface components {
             observed_at: string;
             sources: components["schemas"]["AcquisitionSourceStatus"][] | null;
         };
+        AirTime: {
+            /** @description Local broadcast time in 24-hour HH:MM format. */
+            local_time: string;
+            /** @description IANA zone, for example America/Denver, or UTC. */
+            time_zone: string;
+        };
         BlockChange: {
             /**
              * Format: uri
@@ -2696,6 +2702,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/Media.json
              */
             readonly $schema?: string;
+            /** @description Local broadcast schedule for a direct episode monitor. */
+            air_time?: components["schemas"]["AirTime"];
             /**
              * @description Observed identity match, visible only to authorized catalog viewers
              * @enum {string}
@@ -2771,6 +2779,11 @@ export interface components {
         };
         Monitor: {
             adopted?: boolean;
+            /**
+             * Format: date-time
+             * @description Broadcast instant for a timed episode with a confirmed air date.
+             */
+            airs_at?: string;
             auto_replace?: boolean;
             /** Format: int64 */
             blocked_releases?: number;
@@ -2872,6 +2885,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/MonitorInput.json
              */
             readonly $schema?: string;
+            /** @description Interpret episode dates at this local time. Individual episodes and subscriptions only. Omit for midnight UTC. */
+            air_time?: components["schemas"]["AirTime"];
             /** @description Try up to two alternate releases on confirmed client failures per movie or episode with imports enabled, including new episodes from a subscription. */
             auto_replace?: boolean;
             /** @description Monitor one file covering exactly two to eight consecutive aired regular episodes */
@@ -4011,6 +4026,7 @@ export interface components {
             created: components["schemas"]["Request"][];
         };
         SeasonFollow: {
+            air_time?: components["schemas"]["AirTime"];
             auto_replace?: boolean;
             client_binding?: string;
             follow_series?: boolean;

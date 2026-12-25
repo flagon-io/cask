@@ -11,7 +11,7 @@ import (
 
 // Only untouched single episode searches can inherit a new calendar date.
 // A cooldown, submitted download or paused job keeps its own deadline.
-func (m monitorRecord) awaitingAirDate(j fulfillmentJob, today string) bool {
+func (m monitorRecord) awaitingAirDate(j fulfillmentJob, now time.Time) bool {
 	if m.Media.Kind != "series" || m.Media.EpisodeEnd != 0 || j.Display.Status != "monitoring" || j.Searches != 0 ||
 		j.Selection != nil || j.PackTrial != "" || j.PackGroup != "" || j.Hash != "" {
 		return false
@@ -19,8 +19,8 @@ func (m monitorRecord) awaitingAirDate(j fulfillmentJob, today string) bool {
 	if m.Media.ReleaseDate == "" {
 		return j.NextAttempt.IsZero()
 	}
-	date, err := time.Parse(time.DateOnly, m.Media.ReleaseDate)
-	return err == nil && m.Media.ReleaseDate > today && j.NextAttempt.Equal(date)
+	date := releaseInstant(m.Media)
+	return date.After(now) && j.NextAttempt.Equal(date)
 }
 
 // Reuse one season result across existing monitors, including those created
@@ -31,13 +31,13 @@ func (st *state) applyEpisodeCalendar(series int, season contract.Season, now ti
 		episodes[ep.Number] = ep
 	}
 	copied, jobsCopied := false, false
-	today := now.UTC().Format(time.DateOnly)
+
 	for i, m := range st.Monitors {
 		if m.Media.TMDBID != series || m.Media.SeasonNumber != season.Number {
 			continue
 		}
 		j := st.Jobs[m.ID]
-		if reviewed != nil && reviewed[m.ID] != j.Display.Revision || !m.awaitingAirDate(j, today) {
+		if reviewed != nil && reviewed[m.ID] != j.Display.Revision || !m.awaitingAirDate(j, now) {
 			continue
 		}
 		ep, ok := episodes[m.Media.EpisodeNumber]
@@ -77,12 +77,12 @@ func (st *state) applyEpisodeCalendar(series int, season contract.Season, now ti
 // dates and unknown dates already have a first-search check within a day.
 func (s *Service) refreshDistantEpisodes(ctx context.Context, now time.Time) error {
 	s.mu.Lock()
-	today := now.UTC().Format(time.DateOnly)
+
 	var title, season int
 	var earliest time.Time
 	for _, m := range s.state.Monitors {
 		j := s.state.Jobs[m.ID]
-		if m.CalendarCheck.After(now) || !j.NextAttempt.After(now.Add(24*time.Hour)) || !m.awaitingAirDate(j, today) {
+		if m.CalendarCheck.After(now) || !j.NextAttempt.After(now.Add(24*time.Hour)) || !m.awaitingAirDate(j, now) {
 			continue
 		}
 		if title == 0 || m.CalendarCheck.Before(earliest) {
@@ -95,7 +95,7 @@ func (s *Service) refreshDistantEpisodes(ctx context.Context, now time.Time) err
 	}
 	reviewed := map[string]int{}
 	for _, m := range s.state.Monitors {
-		if m.Media.TMDBID == title && m.Media.SeasonNumber == season && m.awaitingAirDate(s.state.Jobs[m.ID], today) {
+		if m.Media.TMDBID == title && m.Media.SeasonNumber == season && m.awaitingAirDate(s.state.Jobs[m.ID], now) {
 			reviewed[m.ID] = s.state.Jobs[m.ID].Display.Revision
 		}
 	}

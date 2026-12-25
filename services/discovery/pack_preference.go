@@ -188,7 +188,7 @@ func (s *Service) trySeasonPack(ctx context.Context, r contract.Request, j fulfi
 }
 
 func (j fulfillmentJob) canTryPack(m contract.Media, today string) bool {
-	return m.Kind == "series" && m.SeasonNumber > 0 && m.EpisodeNumber > 0 && m.EpisodeEnd == 0 &&
+	return m.Kind == "series" && m.AirTime == nil && m.SeasonNumber > 0 && m.EpisodeNumber > 0 && m.EpisodeEnd == 0 &&
 		m.ReleaseDate != "" && m.ReleaseDate <= today && j.canRebind() && j.Display.Status == "monitoring" &&
 		j.Rule.CopyToLibrary && !j.AutoReplace && j.Selection == nil && len(j.Excluded) == 0 && j.AllowedCount == 0
 }

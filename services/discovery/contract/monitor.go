@@ -13,7 +13,12 @@ type Season struct {
 	Number   int       `json:"number"`
 	Episodes []Episode `json:"episodes" nullable:"false"`
 }
+type AirTime struct {
+	LocalTime string `json:"local_time" pattern:"^([01][0-9]|2[0-3]):[0-5][0-9]$" doc:"Local broadcast time in 24-hour HH:MM format."`
+	TimeZone  string `json:"time_zone" minLength:"1" maxLength:"64" doc:"IANA zone, for example America/Denver, or UTC."`
+}
 type MonitorInput struct {
+	AirTime      *AirTime              `json:"air_time,omitempty" doc:"Interpret episode dates at this local time. Individual episodes and subscriptions only. Omit for midnight UTC."`
 	MovieWindow  *MovieWindow          `json:"movie_window,omitempty" doc:"Wait for the specified regional release. Omit to use the original date."`
 	PreferPacks  bool                  `json:"prefer_packs,omitempty" doc:"For subscriptions with imports, try a season pack first for newly monitored fully aired seasons with multiple missing episodes."`
 	Specials     bool                  `json:"specials,omitempty" doc:"Select individual TMDB specials explicitly with season zero. Never included in regular season subscriptions."`
@@ -47,6 +52,7 @@ type SkippedRelease struct {
 }
 
 type Monitor struct {
+	AirsAt           string                 `json:"airs_at,omitempty" format:"date-time" doc:"Broadcast instant for a timed episode with a confirmed air date."`
 	Tags             []string               `json:"tags,omitempty" maxItems:"8"`
 	TagRevision      int                    `json:"tag_revision,omitempty" minimum:"0"`
 	CanReschedule    bool                   `json:"can_reschedule,omitempty" doc:"Active or paused individual movie search eligible for a new release date policy."`
@@ -83,22 +89,23 @@ type Monitor struct {
 	Fulfillment      Fulfillment            `json:"fulfillment"`
 }
 type SeasonFollow struct {
-	SourceBinding string `json:"source_binding,omitempty"`
-	ClientBinding string `json:"client_binding,omitempty"`
-	PreferPacks   bool   `json:"prefer_packs,omitempty"`
-	Upgrade       bool   `json:"upgrade,omitempty"`
-	UpgradeScore  int    `json:"upgrade_score,omitempty"`
-	AutoReplace   bool   `json:"auto_replace,omitempty"`
-	FollowSeries  bool   `json:"follow_series,omitempty"`
-	Remaining     int    `json:"remaining,omitempty"`
-	KnownCount    int    `json:"known_count,omitempty"`
-	ID            string `json:"id" format:"uuid"`
-	Revision      int    `json:"revision"`
-	Title         string `json:"title"`
-	Season        int    `json:"season"`
-	Quality       string `json:"quality"`
-	NextCheck     string `json:"next_check" format:"date-time"`
-	Problem       string `json:"problem,omitempty"`
+	AirTime       *AirTime `json:"air_time,omitempty"`
+	SourceBinding string   `json:"source_binding,omitempty"`
+	ClientBinding string   `json:"client_binding,omitempty"`
+	PreferPacks   bool     `json:"prefer_packs,omitempty"`
+	Upgrade       bool     `json:"upgrade,omitempty"`
+	UpgradeScore  int      `json:"upgrade_score,omitempty"`
+	AutoReplace   bool     `json:"auto_replace,omitempty"`
+	FollowSeries  bool     `json:"follow_series,omitempty"`
+	Remaining     int      `json:"remaining,omitempty"`
+	KnownCount    int      `json:"known_count,omitempty"`
+	ID            string   `json:"id" format:"uuid"`
+	Revision      int      `json:"revision"`
+	Title         string   `json:"title"`
+	Season        int      `json:"season"`
+	Quality       string   `json:"quality"`
+	NextCheck     string   `json:"next_check" format:"date-time"`
+	Problem       string   `json:"problem,omitempty"`
 }
 type Monitors struct {
 	Tags         []string       `json:"tags,omitempty" maxItems:"128" doc:"Distinct tags on all monitors before filtering."`

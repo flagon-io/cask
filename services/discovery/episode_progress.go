@@ -45,7 +45,7 @@ func (st *state) episodeProgress(items []contract.Request) {
 			}
 		}
 	}
-	today := time.Now().UTC().Format(time.DateOnly)
+	now := time.Now().UTC()
 	for _, m := range st.Monitors {
 		p := find(m.Media)
 		if p == nil {
@@ -53,7 +53,7 @@ func (st *state) episodeProgress(items []contract.Request) {
 		}
 		n := 1 + max(0, m.Media.EpisodeEnd-m.Media.EpisodeNumber)
 		p.Tracked += n
-		switch st.Jobs[m.ID].monitorState(m.Media.ReleaseDate, today) {
+		switch st.Jobs[m.ID].monitorState(m.Media, now) {
 		case "available":
 			p.Available += n
 		case "upcoming":

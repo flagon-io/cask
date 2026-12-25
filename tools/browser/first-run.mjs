@@ -1082,9 +1082,15 @@ try{
     await entire.getByLabel(/Try up to two other releases/).check();
     await choose(entire.getByRole("combobox",{name:"Fallback",exact:true}),"720p");
   }
+  await entire.getByLabel("Set broadcast time").check();
+  await entire.getByLabel("Air time",{exact:true}).fill("20:30");
+  await choose(entire.getByRole("combobox",{name:"Broadcast time zone"}),"America/Denver");
+  assert.equal(await entire.getByLabel("Prefer season packs").count(),0);
   assert.ok(await entire.evaluate(el=>el.scrollWidth<=el.clientWidth));
   await entire.getByRole("button",{name:"Start monitoring"}).click();
   await page.getByText(/2 episodes identified/).waitFor({timeout:30000});
+  await page.getByText("Broadcast time · 20:30 America/Denver",{exact:true}).waitFor();
+  await page.locator("article.monitor-row").filter({hasText:"20:30 America/Denver"}).first().waitFor();
   if(shared){
     await page.getByText(/Auto-upgrade to .*Retry failed downloads/).waitFor();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"subscription settings fit on mobile");
