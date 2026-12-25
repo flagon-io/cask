@@ -14,17 +14,24 @@ type MovieRule struct {
 	CopyToLibrary bool `json:"copy_to_library"`
 }
 
+// FormatAlternative is an OR branch. Its groups are joined by AND,
+// and the comma-separated phrases in a group are joined by OR.
+type FormatAlternative struct {
+	Groups []string `json:"groups" nullable:"false" minItems:"1" maxItems:"3" doc:"Match at least one phrase in each group."`
+}
+
 // FormatRule matches complete normalized release phrases after the title.
 // An exception suppresses a match, even if every positive term matched.
 type FormatRule struct {
-	Regex  bool     `json:"regex,omitempty" doc:"Interpret labels as a case-insensitive Go regular expression over normalized release text. Cannot combine with all."`
-	Name   string   `json:"name" minLength:"1" maxLength:"32"`
-	Labels string   `json:"labels" minLength:"1" maxLength:"100" doc:"Comma-separated release phrases"`
-	All    bool     `json:"all,omitempty" doc:"Require every phrase instead of any phrase"`
-	Groups []string `json:"groups,omitempty" maxItems:"3" doc:"Each additional condition requires one of its comma-separated phrases. Every condition must match."`
-	Except string   `json:"except,omitempty" maxLength:"100" doc:"Ignore this match if any exception phrase occurs"`
-	Mode   string   `json:"mode" enum:"score,require,reject"`
-	Points int      `json:"points" minimum:"-1000" maximum:"1000" doc:"Applied once per matched rule in score mode"`
+	Alternatives []FormatAlternative `json:"alternatives,omitempty" maxItems:"3" doc:"Additional ways to match this format. Exceptions apply to every branch. Score only once."`
+	Regex        bool                `json:"regex,omitempty" doc:"Interpret labels as a case-insensitive Go regular expression over normalized release text. Cannot combine with all."`
+	Name         string              `json:"name" minLength:"1" maxLength:"32"`
+	Labels       string              `json:"labels" minLength:"1" maxLength:"100" doc:"Comma-separated release phrases"`
+	All          bool                `json:"all,omitempty" doc:"Require every phrase instead of any phrase"`
+	Groups       []string            `json:"groups,omitempty" maxItems:"3" doc:"Each additional condition requires one of its comma-separated phrases. Every condition must match."`
+	Except       string              `json:"except,omitempty" maxLength:"100" doc:"Ignore this match if any exception phrase occurs"`
+	Mode         string              `json:"mode" enum:"score,require,reject"`
+	Points       int                 `json:"points" minimum:"-1000" maximum:"1000" doc:"Applied once per matched rule in score mode"`
 }
 
 // QualityLimits is a snapshot. A profile never grants a source, client or import permission.
@@ -107,6 +114,20 @@ func (l QualityLimits) Valid() bool {
 			}
 		default:
 			return false
+		}
+		if len(f.Alternatives) > 3 {
+			return false
+		}
+		for _, alt := range f.Alternatives {
+			if len(alt.Groups) < 1 || len(alt.Groups) > 3 {
+				return false
+			}
+			for _, g := range alt.Groups {
+				if g == "" {
+					return false
+				}
+				fields = append(fields, g)
+			}
 		}
 		if len(f.Groups) > 3 {
 			return false

@@ -67,7 +67,12 @@ func sourceReadClient(client *http.Client) *http.Client {
 
 func registerAcquisition(hapi huma.API, cfg Config, base *url.URL, verifier *auth.Verifier, client *http.Client) {
 	op := func(id, method, path, summary string) huma.Operation {
-		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{"Acquisition"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 412, 422, 428, 503}, MaxBodyBytes: 16384}
+		limit := int64(16384)
+		switch id {
+		case "test-release-format":
+			limit = 65536
+		}
+		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{"Acquisition"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 412, 422, 428, 503}, MaxBodyBytes: limit}
 	}
 	huma.Register(hapi, op("test-release-format", "POST", "/api/v1/acquisition/format-test", "Test release labels, resolution, codec and scoring without searching or downloading"), func(ctx context.Context, i *FormatTestInput) (*connectionOutput[contract.FormatResult], error) {
 		return acquisitionCall[contract.FormatResult](ctx, cfg, verifier, client, base.JoinPath("v1", "format-test"), "POST", i.Authorization, i.Body)

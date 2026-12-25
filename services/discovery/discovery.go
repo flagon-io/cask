@@ -487,6 +487,10 @@ func response(w http.ResponseWriter, value any, err error) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 func decode(w http.ResponseWriter, r *http.Request, out any) error {
+	switch out.(type) {
+	case *contract.MonitorInput, *contract.MonitorRuleWrite, *contract.MovieAutomationWrite, *contract.MoviePreviewInput:
+		return decodeLimit(w, r, out, 65536)
+	}
 	return decodeLimit(w, r, out, 8192)
 }
 func decodeLimit(w http.ResponseWriter, r *http.Request, out any, limit int64) error {

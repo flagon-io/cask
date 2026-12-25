@@ -26,7 +26,12 @@ func respond(w http.ResponseWriter, value any, err error) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 func decode(w http.ResponseWriter, r *http.Request, out any) error {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384))
+	limit := int64(16384)
+	switch out.(type) {
+	case *contract.FormatSample, *contract.MovieDispatch:
+		limit = 65536
+	}
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	d.DisallowUnknownFields()
 	if d.Decode(out) != nil || d.Decode(new(any)) != io.EOF {
 		return fail(400, "Invalid acquisition request")

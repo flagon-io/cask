@@ -42,14 +42,34 @@ func matchesLabels(suffix, raw string) bool {
 	return false
 }
 func matchesFormat(suffix string, f contract.FormatRule) bool {
+	return matchingBranch(suffix, f) >= 0
+}
+
+func matchingBranch(suffix string, f contract.FormatRule) int {
 	if matchesLabels(suffix, f.Except) {
-		return false
+		return -1
 	}
-	for _, group := range f.Groups {
+	if matchesGroups(suffix, f.Groups) && matchesPrimary(suffix, f) {
+		return 0
+	}
+	for i, alt := range f.Alternatives {
+		if len(alt.Groups) > 0 && matchesGroups(suffix, alt.Groups) {
+			return i + 1
+		}
+	}
+	return -1
+}
+
+func matchesGroups(suffix string, groups []string) bool {
+	for _, group := range groups {
 		if !matchesLabels(suffix, group) {
 			return false
 		}
 	}
+	return true
+}
+
+func matchesPrimary(suffix string, f contract.FormatRule) bool {
 	if f.Regex {
 		re := f.Pattern()
 		return re != nil && re.MatchString(suffix)
@@ -133,7 +153,8 @@ func testFormat(in contract.FormatSample) (contract.FormatResult, error) {
 	result.Normalized = suffix
 	result.Matched = []string{}
 	for _, f := range rule.Formats {
-		if matchesFormat(suffix, f) {
+		if branch := matchingBranch(suffix, f); branch >= 0 {
+			result.Matches = append(result.Matches, contract.FormatMatch{Name: f.Name, Branch: branch})
 			result.Matched = append(result.Matched, f.Name)
 		}
 	}

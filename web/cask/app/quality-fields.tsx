@@ -137,6 +137,8 @@ function profileChanges(saved: Limits, draft: Limits) {
         action,
         (f.regex ? "Pattern " : f.all ? "All of " : "Any of ") + f.labels,
         ...(f.groups ?? []).map((g) => "And any of " + g),
+        ...(f.alternatives ?? []).map(({ groups }) =>
+          "Or " + groups.map(g => "any of (" + g + ")").join(" and ")),
         ...(f.except ? ["Except " + f.except] : []),
       ].join(" · ");
     });

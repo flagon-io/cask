@@ -2434,6 +2434,18 @@ export interface components {
             /** Format: int64 */
             revision: number;
         };
+        FormatAlternative: {
+            /** @description Match at least one phrase in each group. */
+            groups: string[];
+        };
+        FormatMatch: {
+            /**
+             * Format: int64
+             * @description First matching branch. Zero is the primary condition, 1–3 are alternatives.
+             */
+            branch: number;
+            name: string;
+        };
         FormatResult: {
             /**
              * Format: uri
@@ -2443,6 +2455,7 @@ export interface components {
             readonly $schema?: string;
             breakdown: components["schemas"]["ScoreContribution"][];
             matched: string[];
+            matches?: components["schemas"]["FormatMatch"][] | null;
             normalized: string;
             /** @enum {string} */
             rejection?: "format" | "resolution" | "codec" | "excluded" | "language" | "audio" | "edition" | "format_required" | "format_blocked" | "score";
@@ -2452,6 +2465,8 @@ export interface components {
         FormatRule: {
             /** @description Require every phrase instead of any phrase */
             all?: boolean;
+            /** @description Additional ways to match this format. Exceptions apply to every branch. Score only once. */
+            alternatives?: components["schemas"]["FormatAlternative"][] | null;
             /** @description Ignore this match if any exception phrase occurs */
             except?: string;
             /** @description Each additional condition requires one of its comma-separated phrases. Every condition must match. */
