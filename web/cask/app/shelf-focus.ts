@@ -11,7 +11,9 @@ export function revealShelfCard({ currentTarget: rail, target }: FocusEvent<HTML
 
   const viewport = rail.getBoundingClientRect();
   const rect = card.getBoundingClientRect();
-  const inset = parseFloat(getComputedStyle(rail).paddingLeft) - 0.5;
+  const style = getComputedStyle(rail);
+  // Leave room for the edge fade and navigation buttons on service shelves.
+  const inset = Math.max(parseFloat(style.paddingLeft), parseFloat(style.scrollPaddingLeft) || 0) - 0.5;
   if (rect.left >= viewport.left + inset && rect.right <= viewport.right - inset) return;
 
   rail.scrollBy({

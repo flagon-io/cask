@@ -11,11 +11,46 @@ export async function checkShelves(desktop, base) {
   try {
     await page.route("**/api/v1/catalog/inventory**", route =>
       route.fulfill({json:{items, sources:[], total:items.length}}));
+    const services = Array.from({length:18}, (_, i) => ({
+      id:i+1, name:i === 1 ? "Amazon Prime Video" : "Studio "+i,
+    }));
+    await page.route("**/api/v1/discovery/watch-providers**", route =>
+      route.fulfill({json:{items:services}}));
     await page.goto(base);
     const tiles = page.locator("button.added-tile");
     await tiles.nth(items.length-1).waitFor();
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({width, height:850});
+      const providers = page.locator(".stream-rail button");
+      await providers.last().waitFor();
+      const prime = page.getByRole("button",{name:"Amazon Prime Video",exact:true});
+      assert.ok(await prime.locator(".stream-label").evaluate(el => el.scrollWidth <= el.clientWidth),
+        "Service name truncated at "+width+"px");
+      await providers.first().hover();
+      const inset = await providers.first().evaluate(async el => {
+        const logo = el.querySelector(".stream-logo");
+        await Promise.all(logo.getAnimations().map(a => a.finished));
+        return logo.getBoundingClientRect().top - el.parentElement.getBoundingClientRect().top;
+      });
+      assert.ok(inset >= 4, "Selected service outline clipped at "+width+"px");
+      await providers.first().focus();
+      for (const key of ["Tab", "Shift+Tab"]) {
+        for (let step = 1; step <= services.length; step++) {
+          await page.keyboard.press(key);
+          const index = key === "Tab" ? step : services.length - step;
+          const visible = await providers.nth(index).evaluate(el => {
+            const rail = el.parentElement;
+            const box = rail.getBoundingClientRect();
+            const rect = el.getBoundingClientRect();
+            const fade = innerWidth > 690 ? 54 : 20;
+            const left = rail.scrollLeft > 2 ? fade : 0;
+            const right = rail.scrollWidth - rail.clientWidth - rail.scrollLeft > 2 ? fade : 0;
+            return el === document.activeElement && rect.left >= box.left + left - 1 &&
+              rect.right <= box.right - right + 1;
+          });
+          assert.ok(visible, key+" clipped service "+index+" at "+width+"px");
+        }
+      }
       for (const tile of [tiles.first(), tiles.nth(5), tiles.last()]) {
         await tile.evaluate(el => el.scrollIntoView({inline:"start", behavior:"instant"}));
         await tile.hover();

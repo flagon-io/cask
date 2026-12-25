@@ -1,5 +1,6 @@
 "use client";
 
+import { revealShelfCard } from "./shelf-focus";
 import {
   useEffect,
   useMemo,
@@ -160,7 +161,8 @@ export function Streaming({
     if (active) {
       const x =
         active.getBoundingClientRect().left - el.getBoundingClientRect().left;
-      if (x < 32 || x + active.offsetWidth > el.clientWidth - 32)
+      const inset = parseFloat(getComputedStyle(el).scrollPaddingLeft);
+      if (x < inset || x + active.offsetWidth > el.clientWidth - inset)
         el.scrollLeft += x - (el.clientWidth - active.offsetWidth) / 2;
     }
     measure();
@@ -221,7 +223,7 @@ export function Streaming({
           data-left={edges.left}
           data-right={edges.right}
         >
-          <div className="stream-rail" ref={rail}>
+          <div className="stream-rail" ref={rail} onFocus={revealShelfCard}>
             {ordered.map((p) => (
               <Button
                 key={p.id}
