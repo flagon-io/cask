@@ -17,12 +17,13 @@ type MovieRule struct {
 // FormatRule matches complete normalized release phrases after the title.
 // An exception suppresses a match, even if every positive term matched.
 type FormatRule struct {
-	Name   string `json:"name" minLength:"1" maxLength:"32"`
-	Labels string `json:"labels" minLength:"1" maxLength:"100" doc:"Comma-separated release phrases"`
-	All    bool   `json:"all,omitempty" doc:"Require every phrase instead of any phrase"`
-	Except string `json:"except,omitempty" maxLength:"100" doc:"Ignore this match if any exception phrase occurs"`
-	Mode   string `json:"mode" enum:"score,require,reject"`
-	Points int    `json:"points" minimum:"-1000" maximum:"1000" doc:"Applied once per matched rule in score mode"`
+	Name   string   `json:"name" minLength:"1" maxLength:"32"`
+	Labels string   `json:"labels" minLength:"1" maxLength:"100" doc:"Comma-separated release phrases"`
+	All    bool     `json:"all,omitempty" doc:"Require every phrase instead of any phrase"`
+	Groups []string `json:"groups,omitempty" maxItems:"3" doc:"Each additional condition requires one of its comma-separated phrases. Every condition must match."`
+	Except string   `json:"except,omitempty" maxLength:"100" doc:"Ignore this match if any exception phrase occurs"`
+	Mode   string   `json:"mode" enum:"score,require,reject"`
+	Points int      `json:"points" minimum:"-1000" maximum:"1000" doc:"Applied once per matched rule in score mode"`
 }
 
 // QualityLimits is a snapshot. A profile never grants a source, client or import permission.
@@ -96,6 +97,15 @@ func (l QualityLimits) Valid() bool {
 			}
 		default:
 			return false
+		}
+		if len(f.Groups) > 3 {
+			return false
+		}
+		for _, group := range f.Groups {
+			if group == "" {
+				return false
+			}
+			fields = append(fields, group)
 		}
 		fields = append(fields, f.Labels, f.Except)
 	}

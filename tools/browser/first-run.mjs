@@ -250,6 +250,11 @@ try{
   await page.getByLabel("Format name",{exact:true}).fill("Home WEB");
   await page.getByLabel("Release phrases",{exact:true}).fill("WEB, 1080p");
   await choose(page.getByRole("combobox",{name:"Match",exact:true}),"all");
+  const addCondition = page.getByRole("button",{name:"Add condition",exact:true});
+  await addCondition.click();
+  await page.getByLabel("Also require any of",{exact:true}).fill("WEB, BluRay");
+  await addCondition.click();
+  await page.getByRole("button",{name:"Remove condition 2 from format 1"}).click();
   await page.getByLabel("Points",{exact:true}).fill("15");
   await page.getByRole("button",{name:"Save profile",exact:true}).click();
   await page.getByLabel("Profile name").fill("Living room");
@@ -326,6 +331,7 @@ try{
   await choose(profile,{label:"Living room"});
   await checkPinnedActions(monitors);
   assert.equal(await monitors.getByLabel("Format name",{exact:true}).inputValue(),"Home WEB");
+  assert.equal(await monitors.getByLabel("Also require any of",{exact:true}).inputValue(),"WEB, BluRay");
   assert.equal(await monitors.getByLabel("Minimum upgrade gain").inputValue(),"10");
   assert.equal(await page.getByLabel("Min seeders").inputValue(),"8");
   assert.equal(await page.getByRole("combobox",{name:"Fallback",exact:true}).getAttribute("data-value"),"1080p");

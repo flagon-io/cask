@@ -20,6 +20,8 @@ export function validFormats(formats: Format[]) {
           .slice(0, i)
           .some((v) => v.name.toLowerCase() === f.name.toLowerCase()) &&
         phrases(f.labels) &&
+        (f.groups?.length ?? 0) <= 3 &&
+        (f.groups ?? []).every(phrases) &&
         (!f.except || phrases(f.except)) &&
         Number.isInteger(f.points) &&
         Math.abs(f.points) <= 1000 &&
@@ -44,7 +46,8 @@ export function CustomFormats({
         <small>{formats.length ? formats.length + " of 8" : "Off"}</small>
       </summary>
       <p>
-        Match phrases after the title. Separate phrases with commas. Required
+        Match phrases after the title. Separate phrases with commas. Each
+        extra condition needs at least one match. Required
         and blocked formats take precedence over points.
       </p>
       {formats.map((f, i) => (
@@ -93,6 +96,50 @@ export function CustomFormats({
               />
             </Label>
           </div>
+          {(f.groups ?? []).map((group, index) => (
+            <div className="format-row" key={index}>
+              <Label>
+                Also require any of
+                <Input
+                  placeholder="HDR, HDR10, Dolby Vision"
+                  value={group}
+                  maxLength={100}
+                  onChange={(e) =>
+                    update(i, {
+                      groups: f.groups?.map((v, j) =>
+                        j === index ? e.target.value : v,
+                      ),
+                    })
+                  }
+                />
+              </Label>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={`Remove condition ${index + 1} from format ${i + 1}`}
+                onClick={() =>
+                  update(i, {
+                    groups: f.groups?.length === 1
+                      ? undefined
+                      : f.groups?.filter((_, j) => index !== j),
+                  })
+                }
+              >
+                <Trash2 />
+              </Button>
+            </div>
+          ))}
+          {(f.groups?.length ?? 0) < 3 && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => update(i, { groups: [...(f.groups ?? []), ""] })}
+            >
+              <Plus />
+              Add condition
+            </Button>
+          )}
           <Label>
             Except when present
             <Input
@@ -140,7 +187,7 @@ export function CustomFormats({
       ))}
       {!validFormats(formats) && (
         <p role="alert">
-          Give each format a unique name and at least one phrase. Use nonzero
+          Give each format a unique name and each condition at least one phrase. Use nonzero
           whole points from −1000 to 1000 for scoring.
         </p>
       )}

@@ -117,3 +117,48 @@ func TestCombinedEpisodeSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestCompoundFormats(t *testing.T) {
+	f := contract.FormatRule{Name: "Cinema", Labels: "WEB, BluRay", Groups: []string{"HDR, HDR10", "Atmos, TrueHD", "ENG, French"}, Except: "DV", Mode: "score", Points: 55}
+	r := &contract.MovieRule{QualityLimits: contract.QualityLimits{Quality: "1080p", MinSeeders: 1, MinMiB: 20, MaxGiB: 10, Formats: []contract.FormatRule{f}}}
+	if !r.Valid() {
+		t.Fatal("rejected compound format")
+	}
+	for title, match := range map[string]bool{
+		"BluRay.HDR10.TrueHD.French":            true,
+		"WEB.BluRay.HDR.HDR10.Atmos.TrueHD.ENG": true,
+		"WEB.HDR.Atmos.French.DV":               false,
+		"HDR.Atmos.French":                      false,
+		"WEB.SDR.TrueHD.French":                 false,
+		"WEB.HDR.Atmosphere.ENG":                false,
+		"WEB.HDR.Atmos":                         false,
+	} {
+		suffix := words(title)
+		var hit contract.MovieCandidate
+		want := 0
+		if match {
+			want = f.Points
+		}
+		if !scoreRelease(suffix, r, &hit) || hit.Score != want {
+			t.Errorf("%s: score %d, want %d", title, hit.Score, want)
+		}
+		for _, mode := range []string{"require", "reject"} {
+			rule := *r
+			rule.Formats = []contract.FormatRule{f}
+			rule.Formats[0].Mode, rule.Formats[0].Points = mode, 0
+			if blocked := rejectLabels(suffix, &rule) != ""; blocked != (match == (mode == "reject")) {
+				t.Errorf("%s %s blocked=%t", title, mode, blocked)
+			}
+		}
+	}
+	f.All = true
+	if matchesFormat(words("WEB HDR Atmos ENG"), f) || !matchesFormat(words("WEB BluRay HDR Atmos ENG"), f) {
+		t.Fatal("lost all-phrases constraint")
+	}
+	for _, groups := range [][]string{{""}, {"HDR,"}, {" ", "Atmos"}, {"x", "y", "z", "w"}, {strings.Repeat("a", 101)}, {"HDR\nDV"}} {
+		r.Formats[0].Groups = groups
+		if r.Valid() {
+			t.Errorf("accepted invalid groups %q", groups)
+		}
+	}
+}

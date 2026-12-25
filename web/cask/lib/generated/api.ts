@@ -1734,6 +1734,8 @@ export interface components {
             all?: boolean;
             /** @description Ignore this match if any exception phrase occurs */
             except?: string;
+            /** @description Each additional condition requires one of its comma-separated phrases. Every condition must match. */
+            groups?: string[] | null;
             /** @description Comma-separated release phrases */
             labels: string;
             /** @enum {string} */
