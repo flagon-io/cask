@@ -344,6 +344,14 @@ if(restarting) {
       assert.equal(privateDetail.players,undefined);
       const hidden=await request("/api/v1/discovery/collections/77",{token:memberToken});
       assert.ok(hidden.items.every(v=>!v.media.players&&!v.media.availability));
+      // The first approval was manual. Switch this destination to automatic
+      // approvals before exercising household policy and series exclusion.
+      const autoDestination=await request("/api/v1/notification-destinations/"+state.destinationId,{
+        method:"PUT",token,extraHeaders:{"If-Match":'"rev-1"'},
+        body:{name:"Fixture Discord",media_kind:"movie",approval_filter:"automatic",is_enabled:true,events:["request.submitted","request.approved","request.cancelled"]},
+      });
+      assert.equal(autoDestination.revision,2);
+      assert.equal(autoDestination.approval_filter,"automatic");
       const own=await request("/api/v1/requests",{method:"POST",token:memberToken,body:{kind:"series",tmdbId:2000}});
       await request("/api/v1/requests/"+own.id,{method:"PATCH",token:memberToken,body:{status:"approved"},expected:403});
       assert.equal((await request("/api/v1/requests/"+own.id,{method:"PATCH",token:memberToken,body:{status:"cancelled"}})).status,"cancelled");
@@ -362,7 +370,8 @@ if(restarting) {
       assert.equal((await request("/api/v1/requests",{token})).quotas,undefined);
       await request("/api/v1/requests",{method:"POST",token:memberToken,body:{kind:"movie",tmdbId:1001},expected:409});
       assert.equal(filtered.total,1);assert.equal(filtered.items[0].id,approved.id);
-      await waitNotifications(token,v=>v.deliveries.some(d=>d.event_type==="request.approved"&&d.title==="Fixture Automatic Movie"&&d.status==="delivered"));
+      const routed=await waitNotifications(token,v=>v.deliveries.some(d=>d.event_type==="request.approved"&&d.title==="Fixture Automatic Movie"&&d.status==="delivered"));
+      assert.ok(!routed.deliveries.some(d=>d.title===own.media.title),"movie-only destination excluded series");
     }
     await request("/api/v1/catalog/connections",{method:"POST",token:memberToken,body:{kind:"radarr",name:"Forbidden",url:"http://localhost",apiKey:"not-a-secret"},expected:403});
   }
