@@ -47,9 +47,15 @@ type MonitorConnections struct {
 	Future        bool   `json:"future,omitempty" doc:"Apply to future episodes of the reviewed subscriptions only."`
 }
 
+type ReleaseChoice struct {
+	Original bool         `json:"original,omitempty" doc:"Use the original release date. Mutually exclusive with window."`
+	Window   *MovieWindow `json:"window,omitempty" doc:"Require this regional release before searching."`
+}
+
 type MonitorBatch struct {
+	Release     *ReleaseChoice      `json:"release,omitempty" doc:"Required only for the release action. Choose the original release or a regional window."`
 	Connections *MonitorConnections `json:"connections,omitempty" doc:"Required only for the connections action. Rebind searches to a current indexer and compatible download client."`
 	Profile     *ProfileChoice      `json:"profile,omitempty" doc:"Required only for the profile action. Copies quality settings without changing connections or import permissions."`
-	Action      string              `json:"action" enum:"pause,resume,search,poll,restore,profile,space,retry_imports,connections,try_pack"`
+	Action      string              `json:"action" enum:"pause,resume,search,poll,restore,profile,space,retry_imports,connections,try_pack,release"`
 	Targets     []MonitorTarget     `json:"targets" nullable:"false" minItems:"1" maxItems:"100" doc:"Distinct monitor or subscription IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change."`
 }

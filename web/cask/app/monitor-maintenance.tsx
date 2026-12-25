@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Label } from "@/components/ui/label";
+import { ReleaseRegion, windowLabels, type WindowType } from "./movie-dates";
 import { order } from "./quality-fields";
 import { CalendarClock, ListChecks, X } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -298,6 +300,10 @@ function ScheduleForm({
 
 const operations: Record<BatchAction, [string, string]> = {
   adopt: ["Upgrade files", "Review verified local videos."],
+  release: [
+    "Change release window",
+    "Cask verifies the new date before searching. Paused movies stay paused. Quality settings, connections and skipped releases stay the same.",
+  ],
   try_pack: [
     "Try season pack",
     "Cask checks the full season has aired and at least two selected episodes are missing. Size limits apply to the whole download. Only selected missing episodes are imported. If no pack qualifies, individual searches resume.",
@@ -675,7 +681,18 @@ export function useMonitorBatch(
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [windowType, setWindowType] = useState<WindowType | "original" | "">("");
+  const [region, setRegion] = useState("");
+  const release = windowType === "original"
+    ? { original: true }
+    : windowType && region ? { window: { type: windowType, region } } : undefined;
+  const changesWindow = (m: Monitor) =>
+    !!release && (release.window?.type !== m.media.movie_window?.type ||
+      release.window?.region !== m.media.movie_window?.region);
+  const changed = action === "release" ? selected.filter(changesWindow).length : selected.length;
   function reset(next?: BatchAction) {
+    setWindowType("");
+    setRegion("");
     setAction(next);
     setSelected([]);
     setReview(false);
@@ -693,6 +710,7 @@ export function useMonitorBatch(
         anchor.media.season_number === m.media.season_number &&
         JSON.stringify(anchor.rule) === JSON.stringify(m.rule)));
   const allowed = (m: Monitor) =>
+    action === "release" ? !!m.can_reschedule :
     action === "try_pack" ? matchesSeason(m) :
     action === "connections" ? !!m.can_rebind : action === "retry_imports"
       ? m.fulfillment.status === "import_failed" && !m.switching
@@ -713,7 +731,7 @@ export function useMonitorBatch(
         page.some((m) => ids.has(m.id))));
   const additions = page.filter((m) => !ids.has(m.id));
   async function apply() {
-    if (!action || action === "adopt" || !selected.length) return;
+    if (!action || action === "adopt" || !changed) return;
     setSaving(true);
     setError("");
     try {
@@ -721,6 +739,7 @@ export function useMonitorBatch(
       const { data, error } = await c.POST("/api/v1/monitors/batch", {
         body: {
           action,
+          release: action === "release" ? release : undefined,
           targets: selected.map((m) => ({
             id: m.id,
             revision: m.fulfillment.revision,
@@ -804,6 +823,9 @@ export function useMonitorBatch(
               ? "Select next " + (cap - selected.length)
               : action === "try_pack" ? "Select matching" : "Select page"}
         </Button>
+        {action === "release" && (
+          <small>Select active or paused movie searches. Transfers and upgrade monitors keep their schedules.</small>
+        )}
         {action === "try_pack" && (
           <small>
             {anchor
@@ -885,13 +907,39 @@ export function useMonitorBatch(
                 if (error) reset(action);
                 else setReview(false);
               }}
-              commit={operations[action][0]}
+              disabled={!changed}
+              commit={action === "release" ? "Update movies (" + changed + ")" : operations[action][0]}
             >
               <p>{operations[action][1]}</p>
+              {action === "release" && (
+                <div className="form-grid">
+                  <Label>Start searching
+                    <SelectField aria-label="Start searching" value={windowType}
+                      onValueChange={v => setWindowType(v as typeof windowType)}>
+                      {!windowType && <SelectItem value="">Choose a release</SelectItem>}
+                      <SelectItem value="original">Original release</SelectItem>
+                      {Object.entries(windowLabels).map(([id,label]) =>
+                        <SelectItem key={id} value={id}>{label}</SelectItem>)}
+                    </SelectField>
+                  </Label>
+                  {windowType && windowType !== "original" &&
+                    <ReleaseRegion value={region} onChange={setRegion}/>}
+                </div>
+              )}
               <ul>
                 {selected.map((m) => (
                   <li key={m.id}>
                     {describe(m)}
+                    {action === "release" && (
+                      <p className="muted">
+                        {m.media.movie_window
+                          ? windowLabels[m.media.movie_window.type] + " · " + m.media.movie_window.region
+                          : "Original release"}
+                        {m.media.release_date && " · " + m.media.release_date}
+                        {m.fulfillment.status === "cancelled" && " · Paused"}
+                        {release && !changesWindow(m) && " · Unchanged"}
+                      </p>
+                    )}
                     {action === "retry_imports" && (
                       <p className="muted">{m.fulfillment.message}</p>
                     )}

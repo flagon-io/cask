@@ -47,6 +47,7 @@ type SkippedRelease struct {
 }
 
 type Monitor struct {
+	CanReschedule    bool                   `json:"can_reschedule,omitempty" doc:"Active or paused individual movie search eligible for a new release date policy."`
 	CanTryPack       bool                   `json:"can_try_pack,omitempty" doc:"Eligible for a one-time season pack search with matching episode monitors."`
 	CanRebind        bool                   `json:"can_rebind,omitempty" doc:"Eligible for a reviewed change of indexer and download client."`
 	Skipped          []SkippedRelease       `json:"skipped,omitempty" maxItems:"20"`
