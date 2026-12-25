@@ -47,6 +47,8 @@ type SkippedRelease struct {
 }
 
 type Monitor struct {
+	Tags             []string               `json:"tags,omitempty" maxItems:"8"`
+	TagRevision      int                    `json:"tag_revision,omitempty" minimum:"0"`
 	CanReschedule    bool                   `json:"can_reschedule,omitempty" doc:"Active or paused individual movie search eligible for a new release date policy."`
 	CanTryPack       bool                   `json:"can_try_pack,omitempty" doc:"Eligible for a one-time season pack search with matching episode monitors."`
 	CanRebind        bool                   `json:"can_rebind,omitempty" doc:"Eligible for a reviewed change of indexer and download client."`
@@ -99,6 +101,7 @@ type SeasonFollow struct {
 	Problem       string `json:"problem,omitempty"`
 }
 type Monitors struct {
+	Tags         []string       `json:"tags,omitempty" maxItems:"128" doc:"Distinct tags on all monitors before filtering."`
 	FileChecks   FileChecks     `json:"file_checks"`
 	Feeds        []FeedStatus   `json:"feeds,omitempty"`
 	MonitorCount int            `json:"monitor_count" doc:"All monitors before filtering"`
