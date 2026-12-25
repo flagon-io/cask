@@ -526,6 +526,31 @@ func (s *Service) Handler(token string) http.Handler {
 		}
 		response(w, v, err)
 	})
+	register("GET /v1/media/{kind}/{id}/credits", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		id, err := strconv.Atoi(r.PathValue("id"))
+		if err != nil {
+			response(w, nil, failure(400, "Invalid title"))
+			return
+		}
+		out, err := s.provider.credits(r.Context(), s.token(), r.PathValue("kind"), id)
+		response(w, out, err)
+	})
+	register("GET /v1/people/{id}/titles", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		id, err := strconv.Atoi(r.PathValue("id"))
+		page, pageErr := param(r, "page", 1, 1, 500)
+		if err != nil || pageErr != nil {
+			response(w, nil, failure(400, "Invalid person or page"))
+			return
+		}
+		out, err := s.provider.filmography(r.Context(), s.token(), id, page)
+		if err == nil {
+			s.markRequests("all", out.Items)
+			if canViewCatalog(r.Context()) {
+				s.enrich(r.Context(), out.Items)
+			}
+		}
+		response(w, out, err)
+	})
 	register("GET /v1/media/{kind}/{id}/related", false, func(w http.ResponseWriter, r *http.Request, a actor) {
 		id, err := strconv.Atoi(r.PathValue("id"))
 		page, pageErr := param(r, "page", 1, 1, 500)

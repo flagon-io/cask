@@ -199,6 +199,15 @@ try{
   const movie=page.locator("article",{has:page.getByRole("heading",{name:"Fixture Second Movie",exact:true})});
   await movie.getByRole("button",{name:"Request",exact:true}).click();
   const detailsDialog=page.getByRole("dialog");
+  await detailsDialog.getByRole("button",{name:"Cast & crew",exact:true}).click();
+  await detailsDialog.getByText("Director",{exact:true}).waitFor();
+  await detailsDialog.getByRole("button",{name:/Taylor Fixture/}).click();
+  await detailsDialog.getByRole("button",{name:"Details for Fixture Discovery Series"}).click();
+  await detailsDialog.getByRole("button",{name:"Request series",exact:true}).waitFor();
+  await detailsDialog.getByRole("button",{name:"Back",exact:true}).click();
+  await detailsDialog.getByRole("button",{name:"Details for Fixture Discovery Series"}).waitFor();
+  await detailsDialog.getByRole("button",{name:"All credits",exact:true}).click();
+  await detailsDialog.getByText("Pilot",{exact:true}).waitFor();
   await detailsDialog.getByRole("button",{name:"Similar titles",exact:true}).click();
   await detailsDialog.getByRole("button",{name:"Details for Fixture Automatic Movie"}).waitFor();
   await detailsDialog.getByRole("button",{name:"Recommendations",exact:true}).click();
