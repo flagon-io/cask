@@ -49,7 +49,13 @@ type FormatSample struct {
 	Limits QualityLimits `json:"limits"`
 	Suffix string        `json:"suffix" minLength:"1" maxLength:"512" doc:"Release text following movie/year or episode identity. No indexer query is performed."`
 }
+type FormatMatch struct {
+	Name   string `json:"name"`
+	Branch int    `json:"branch" minimum:"0" maximum:"3" doc:"First matching branch. Zero is the primary condition, 1–3 are alternatives."`
+}
+
 type FormatResult struct {
+	Matches    []FormatMatch       `json:"matches,omitempty"`
 	Normalized string              `json:"normalized"`
 	Rejection  string              `json:"rejection,omitempty" enum:"format,resolution,codec,excluded,language,audio,edition,format_required,format_blocked,score"`
 	Matched    []string            `json:"matched" nullable:"false"`

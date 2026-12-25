@@ -22,6 +22,9 @@ export function validFormats(formats: Format[]) {
         (f.regex ? !f.all && !!f.labels.trim() && new TextEncoder().encode(f.labels).length <= 100 : phrases(f.labels)) &&
         (f.groups?.length ?? 0) <= 3 &&
         (f.groups ?? []).every(phrases) &&
+        (f.alternatives?.length ?? 0) <= 3 &&
+        (f.alternatives ?? []).every(({ groups }) =>
+          groups.length >= 1 && groups.length <= 3 && groups.every(phrases)) &&
         (!f.except || phrases(f.except)) &&
         Number.isInteger(f.points) &&
         Math.abs(f.points) <= 1000 &&
@@ -29,6 +32,61 @@ export function validFormats(formats: Format[]) {
     )
   );
 }
+function Alternatives({ format, change }: {
+  format: Format;
+  change: (next: Format["alternatives"]) => void;
+}) {
+  const options = format.alternatives ?? [];
+  function setGroups(index: number, groups: string[]) {
+    if (!groups.length) {
+      change(options.length > 1 ? options.filter((_, i) => i !== index) : undefined);
+      return;
+    }
+    change(options.map((option, i) => i === index ? { groups } : option));
+  }
+  return (
+    <>
+      {options.map(({ groups }, i) => (
+        <fieldset className="format-alternative" key={i}>
+          <legend>Or · Alternative {i + 1}</legend>
+          {groups.map((group, j) => (
+            <div className="format-row" key={j}>
+              <Label>
+                {j ? "And any of" : "Any of"}
+                <Input
+                  aria-label={`Alternative ${i + 1} condition ${j + 1}`}
+                  value={group}
+                  maxLength={100}
+                  placeholder={j ? "Atmos, TrueHD" : "BluRay, Remux"}
+                  onChange={e => setGroups(i, groups.map((g, k) => j === k ? e.target.value : g))}
+                />
+              </Label>
+              <Button type="button" variant="ghost" size="icon"
+                aria-label={groups.length === 1 ? `Remove alternative ${i + 1}` :
+                  `Remove condition ${j + 1} from alternative ${i + 1}`}
+                onClick={() => setGroups(i, groups.filter((_, k) => j !== k))}>
+                <Trash2 />
+              </Button>
+            </div>
+          ))}
+          {groups.length < 3 && (
+            <Button type="button" variant="secondary"
+              aria-label={`Add condition to alternative ${i + 1}`}
+              onClick={() => setGroups(i, [...groups, ""])}>
+              <Plus /> Add condition
+            </Button>
+          )}
+        </fieldset>
+      ))}
+      {options.length < 3 && (
+        <Button type="button" variant="secondary" onClick={() => change([...options, { groups: [""] }])}>
+          <Plus /> Add alternative
+        </Button>
+      )}
+    </>
+  );
+}
+
 export function CustomFormats({
   formats,
   change,
@@ -47,8 +105,8 @@ export function CustomFormats({
       </summary>
       <p>
         Match phrases after the title. Separate phrases with commas. Each
-        extra condition needs at least one match. Required
-        and blocked formats take precedence over points.
+        extra condition needs at least one match. An alternative can match
+        on its own. Exceptions apply to every alternative. Each format scores once.
       </p>
       {formats.map((f, i) => (
         <fieldset key={i} className="custom-format">
@@ -142,6 +200,7 @@ export function CustomFormats({
               Add condition
             </Button>
           )}
+          <Alternatives format={f} change={alternatives => update(i, { alternatives })} />
           <Label>
             Except when present
             <Input

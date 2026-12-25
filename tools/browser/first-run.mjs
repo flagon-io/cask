@@ -459,6 +459,10 @@ try{
   await page.getByLabel("Also require any of",{exact:true}).fill("WEB, BluRay");
   await addCondition.click();
   await page.getByRole("button",{name:"Remove condition 2 from format 1"}).click();
+  await page.getByRole("button",{name:"Add alternative",exact:true}).click();
+  await page.getByLabel("Alternative 1 condition 1").fill("BluRay, Remux");
+  await page.getByRole("button",{name:"Add condition to alternative 1"}).click();
+  await page.getByLabel("Alternative 1 condition 2").fill("Atmos, TrueHD");
   await page.getByLabel("Points",{exact:true}).fill("15");
   await choose(page.getByRole("combobox",{name:"Match",exact:true}),"regex");
   await page.getByLabel("Release pattern",{exact:true}).fill("web (dl|rip)");
@@ -466,6 +470,11 @@ try{
   await page.getByLabel("Sample release labels",{exact:true}).fill("1080p.WEB-DL");
   await page.getByRole("button",{name:"Test labels",exact:true}).click();
   await page.getByText("Label checks passed · 50 points",{exact:true}).waitFor();
+  await page.getByText("Home WEB · Primary conditions",{exact:true}).waitFor();
+  await page.getByLabel("Sample release labels",{exact:true}).fill("1080p.BluRay.Atmos");
+  await page.getByRole("button",{name:"Test labels",exact:true}).click();
+  await page.getByText("Home WEB · Alternative 1",{exact:true}).waitFor();
+  await page.getByText("Label checks passed · 15 points",{exact:true}).waitFor();
   await page.locator("summary").filter({hasText:"Test release labels"}).click();
   await choose(page.getByRole("combobox",{name:"Match",exact:true}),"all");
   await page.getByLabel("Release phrases",{exact:true}).fill("WEB, 1080p");
@@ -633,6 +642,8 @@ try{
   await choose(profile,{label:"Living room"});
   await checkPinnedActions(monitors);
   assert.equal(await monitors.getByLabel("Format name",{exact:true}).inputValue(),"Home WEB");
+  assert.equal(await monitors.getByLabel("Alternative 1 condition 2").inputValue(),"Atmos, TrueHD");
+  assert.ok(await monitors.evaluate(el=>el.scrollWidth <= el.clientWidth),"format alternatives fit the dialog");
   assert.equal(await monitors.getByLabel("Also require any of",{exact:true}).inputValue(),"WEB, BluRay");
   assert.equal(await monitors.getByLabel("Minimum upgrade gain").inputValue(),"10");
   assert.equal(await page.getByLabel("Min seeders").inputValue(),"8");

@@ -53,6 +53,10 @@ export function FormatTest({ limits, valid }: {
         <strong>{result.data.rejection ? reasons[result.data.rejection] : "Label checks passed"} · {result.data.score} points</strong>
         <p>Normalized text · {result.data.normalized}</p>
         {!!result.data.matched.length && <p>Matching formats · {result.data.matched.join(", ")}</p>}
+        {result.data.matches?.map(match =>
+          limits.formats?.some(f => f.name === match.name && f.alternatives?.length) && (
+            <p key={match.name}>{match.name} · {match.branch ? "Alternative " + match.branch : "Primary conditions"}</p>
+          ))}
         {result.data.breakdown.map((b,i)=><div key={i}>{b.label} {b.points>0?"+":""}{b.points}</div>)}
       </div>}
     </details>

@@ -196,3 +196,39 @@ func TestPatternEvaluation(t *testing.T) {
 		}
 	}
 }
+
+func TestFormatAlternatives(t *testing.T) {
+	f := contract.FormatRule{Name: "Preferred", Labels: "WEB", Groups: []string{"HDR,HDR10"}, Except: "DV", Mode: "score", Points: 50,
+		Alternatives: []contract.FormatAlternative{{Groups: []string{"BluRay,Remux", "Atmos,TrueHD"}}, {Groups: []string{"AV1", "HEVC,HDR10", "ENG"}}}}
+	rule := contract.QualityLimits{Quality: "1080p", MinSeeders: 1, MinMiB: 1, MaxGiB: 10, Formats: []contract.FormatRule{f}}
+	for suffix, want := range map[string]int{"WEB HDR": 0, "BluRay Atmos": 1, "AV1 HDR10 ENG": 2, "WEB HDR Remux TrueHD": 0, "Remux Atmos AV1 HDR10 ENG": 1, "WEB Atmos": -1, "DV BluRay Atmos": -1, "WEB HDR DV": -1, "BluRay Atmosphere": -1} {
+		got, err := testFormat(contract.FormatSample{Limits: rule, Suffix: "1080p " + suffix})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want < 0 {
+			if len(got.Matches) != 0 || got.Score != 0 {
+				t.Fatal(suffix, got)
+			}
+		} else if len(got.Matches) != 1 || got.Matches[0].Branch != want || got.Score != 50 || len(got.Breakdown) != 1 {
+			t.Fatal(suffix, got)
+		}
+	}
+	for _, tc := range []struct{ mode, suffix, reason string }{{"require", "WEB Atmos", "format_required"}, {"require", "BluRay Atmos", ""}, {"reject", "BluRay Atmos", "format_blocked"}, {"reject", "BluRay Atmos DV", ""}} {
+		rule.Formats[0].Mode, rule.Formats[0].Points = tc.mode, 0
+		got, err := testFormat(contract.FormatSample{Limits: rule, Suffix: "1080p " + tc.suffix})
+		if err != nil || got.Rejection != tc.reason {
+			t.Fatal(tc, got, err)
+		}
+	}
+	for _, bad := range [][]string{nil, {""}, {"HDR", " "}, {"one", "two", "three", "four"}, {"WEB,,HDR"}} {
+		rule.Formats[0].Alternatives = []contract.FormatAlternative{{Groups: bad}}
+		if rule.Valid() {
+			t.Fatal("accepted invalid alternative", bad)
+		}
+	}
+	rule.Formats[0].Alternatives = []contract.FormatAlternative{{Groups: []string{"a"}}, {Groups: []string{"b"}}, {Groups: []string{"c"}}, {Groups: []string{"d"}}}
+	if rule.Valid() {
+		t.Fatal("accepted more than three alternatives")
+	}
+}

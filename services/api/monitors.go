@@ -88,7 +88,12 @@ type MonitorChangeInput struct {
 
 func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.Verifier, client *http.Client) {
 	op := func(id, method, path, summary string) huma.Operation {
-		return huma.Operation{OperationID: id, Method: method, Path: "/api/v1/" + path, Summary: summary, Tags: []string{"Monitoring"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 412, 422, 428, 503}, MaxBodyBytes: 8192}
+		limit := int64(8192)
+		switch id {
+		case "add-monitors", "edit-monitor-rule", "preview-monitor":
+			limit = 65536
+		}
+		return huma.Operation{OperationID: id, Method: method, Path: "/api/v1/" + path, Summary: summary, Tags: []string{"Monitoring"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 412, 422, 428, 503}, MaxBodyBytes: limit}
 	}
 	huma.Register(hapi, op("get-collection", "GET", "discovery/collections/{id}", "List films and request status in release order"), func(ctx context.Context, i *CollectionInput) (*connectionOutput[contract.Collection], error) {
 		return discoveryCall[contract.Collection](ctx, cfg, verifier, client, base.JoinPath("v1", "collections", strconv.Itoa(i.ID)), "GET", i.Authorization, nil, false)

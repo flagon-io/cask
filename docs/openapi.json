@@ -2507,6 +2507,44 @@
         ],
         "type": "object"
       },
+      "FormatAlternative": {
+        "additionalProperties": false,
+        "properties": {
+          "groups": {
+            "description": "Match at least one phrase in each group.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "groups"
+        ],
+        "type": "object"
+      },
+      "FormatMatch": {
+        "additionalProperties": false,
+        "properties": {
+          "branch": {
+            "description": "First matching branch. Zero is the primary condition, 1–3 are alternatives.",
+            "format": "int64",
+            "maximum": 3,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "branch"
+        ],
+        "type": "object"
+      },
       "FormatResult": {
         "additionalProperties": false,
         "properties": {
@@ -2530,6 +2568,15 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/FormatMatch"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "normalized": {
             "type": "string"
@@ -2568,6 +2615,17 @@
           "all": {
             "description": "Require every phrase instead of any phrase",
             "type": "boolean"
+          },
+          "alternatives": {
+            "description": "Additional ways to match this format. Exceptions apply to every branch. Score only once.",
+            "items": {
+              "$ref": "#/components/schemas/FormatAlternative"
+            },
+            "maxItems": 3,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "except": {
             "description": "Ignore this match if any exception phrase occurs",
