@@ -52,6 +52,7 @@ var ErrExists = errors.New("destination exists")
 var ErrSource = errors.New("invalid or incomplete source")
 var ErrOutput = errors.New("library write failed")
 var ErrSpace = errors.New("insufficient free space for copy")
+var ErrConversionCheck = errors.New("converted streams could not be verified")
 var ErrEncode = errors.New("video conversion failed")
 
 // Import never removes a download. Publish only a complete, synced output via
@@ -183,7 +184,7 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		return ErrOutput
 	}
 	temp := ".cask-" + id + ".partial"
-	out, err := root.OpenFile(temp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, fileMode)
+	out, err := root.OpenFile(temp, os.O_CREATE|os.O_EXCL|os.O_RDWR, fileMode)
 	if err != nil {
 		return ErrOutput
 	}
@@ -192,6 +193,13 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Hour)
 	defer cancel()
 	if m.Transcode {
+		source, err := probeStreams(ctx, file, videoFormats)
+		if err != nil {
+			return ErrEncode
+		}
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			return ErrSource
+		}
 		// An inherited seekable input descriptor supports MP4 files with trailing
 		// metadata. Restrict demuxers and protocols to prevent network/file fetches.
 		cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file", "-f", format, "-i", "/proc/self/fd/3", "-map", "0:V:0", "-map", "0:a?", "-map_metadata", "-1", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-threads", "2", "-c:a", "aac", "-f", "matroska", "pipe:1")
@@ -207,12 +215,16 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			cmd.Stdout = limit
 		}
 		cmd.Env = []string{"LANG=C"}
-		err := cmd.Run()
+		err = cmd.Run()
 		if limit != nil && limit.full {
 			return ErrSpace
 		}
 		if err != nil {
 			return ErrEncode
+		}
+		converted, err := probeStreams(ctx, out, "matroska,webm")
+		if err != nil || !validConversion(source, converted) {
+			return ErrConversionCheck
 		}
 	} else {
 		buf := make([]byte, 1024*1024)
@@ -247,6 +259,9 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		}
 	}
 	return m.publish(root, dir, final, info, func(name string) error {
+		if m.Transcode && !receipt(temp, info).matches(root, temp) {
+			return ErrOutput
+		}
 		if err := root.Link(temp, name); os.IsExist(err) {
 			return ErrExists
 		} else if err != nil {

@@ -287,6 +287,8 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 		return fail("The destination already exists. No file was replaced.")
 	case processing.ErrSource:
 		return fail("Source missing or changed. Check the downloads mount and file size.")
+	case processing.ErrConversionCheck:
+		return fail("Could not verify the converted video and audio tracks. Nothing was published. Try copying the original.")
 	case processing.ErrEncode:
 		return fail("FFmpeg could not convert this video. Try copying the original.")
 	default:
