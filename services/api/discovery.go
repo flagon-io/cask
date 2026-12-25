@@ -72,6 +72,11 @@ func discoveryCall[T any](ctx context.Context, cfg Config, verifier *auth.Verifi
 	return requestService[T](ctx, client, cfg, target, method, body, h, "Discovery")
 }
 
+type PersonTitlesInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	ID            int    `path:"id" minimum:"1" maximum:"2147483647"`
+	Page          int    `query:"page" minimum:"1" maximum:"500" default:"1"`
+}
 type RelatedInput struct {
 	MediaDetailInput
 	List string `query:"list" enum:"recommendations,similar" default:"recommendations"`
@@ -134,6 +139,22 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 			return nil, err
 		}
 		out.Link = providerLinks("/api/v1/discovery/search", q, "page", 1, i.Page, 1, 500, i.Page < out.Body.TotalPages)
+		return out, nil
+	})
+	huma.Register(hapi, op("get-title-credits", "GET", "/api/v1/discovery/media/{kind}/{id}/credits", "Browse cast and crew for a movie or series", "Discovery"), func(ctx context.Context, i *MediaDetailInput) (*connectionOutput[contract.TitleCredits], error) {
+		return discoveryCall[contract.TitleCredits](ctx, cfg, verifier, client, base.JoinPath("v1", "media", i.Kind, strconv.Itoa(i.ID), "credits"), "GET", i.Authorization, nil, false)
+	})
+	huma.Register(hapi, op("list-person-titles", "GET", "/api/v1/discovery/people/{id}/titles", "Browse movies and series credited to a person by popularity", "Discovery"), func(ctx context.Context, i *PersonTitlesInput) (*pageOutput[contract.SearchResult], error) {
+		path := "people/" + strconv.Itoa(i.ID) + "/titles"
+		target := base.JoinPath("v1", path)
+		q := target.Query()
+		q.Set("page", strconv.Itoa(i.Page))
+		target.RawQuery = q.Encode()
+		out, err := paged(discoveryCall[contract.SearchResult](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, false))
+		if err != nil {
+			return nil, err
+		}
+		out.Link = providerLinks("/api/v1/discovery/"+path, q, "page", 1, i.Page, 1, 500, i.Page < out.Body.TotalPages)
 		return out, nil
 	})
 	huma.Register(hapi, op("list-related-media", "GET", "/api/v1/discovery/media/{kind}/{id}/related", "Browse recommendations or similar titles", "Discovery"), func(ctx context.Context, i *RelatedInput) (*pageOutput[contract.SearchResult], error) {

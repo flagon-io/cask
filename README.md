@@ -299,6 +299,8 @@ See [progressive migration](docs/coexistence.md) for the adoption roadmap.
 
 ## Discover and request media
 
+Open **Cast & crew** on a title to browse up to 100 cast members and 100 crew members. Choose a person to see their credited movies and series in order of TMDB popularity. Each person appears once per section with one role.
+
 Open a movie or series and choose **Recommendations** or **Similar titles**. These TMDB lists are specific to the title and independent of your Discover filters. Open a result to check availability, play or request it. **Back** returns to the previous title and list page. Cask only fetches a list when you open it or return to it.
 
 1. Open **Discover** as the owner and paste your own TMDB API Read Access Token from [TMDB API settings](https://www.themoviedb.org/settings/api). Cask tests the token before saving it; no rebuild or restart is necessary.

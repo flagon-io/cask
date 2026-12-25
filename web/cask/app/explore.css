@@ -225,3 +225,13 @@
 .related-titles .covers {--n:4;--gap:12px}
 @media(max-width:600px){.related-titles .covers{--n:3}}
 @media(max-width:440px){.related-titles .covers{--n:2}}
+.person-heading,.credit-list button {display:flex;align-items:center;gap:10px}
+.person-heading {margin-top:16px;overflow-wrap:anywhere}
+.credit-list {margin:16px 0}
+.credit-list h3 {font-size:1rem;margin-bottom:6px}
+.credit-list>div {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:4px}
+.credit-list button {justify-content:flex-start;min-width:0;padding:7px;text-align:left;white-space:normal;color:var(--text);background:#ffffff05}
+.credit-list button:hover {background:#ffffff10}
+.credit-list img,.credit-list span:first-child {width:38px;height:38px;flex:none;object-fit:cover;object-position:center 25%;display:grid;place-items:center;background:#ffffff0e;border-radius:50%}
+.credit-list span:last-child {overflow-wrap:anywhere;min-width:0}
+.credit-list small {display:block;color:var(--muted);font-weight:400}

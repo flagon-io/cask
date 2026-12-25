@@ -217,6 +217,8 @@ createServer(async (req,res) => {
     if (path === "/configuration") body={images:{}};
     else if (path.startsWith("/watch/providers/") && url.searchParams.get("watch_region")==="US") body={results:[{provider_id:8,provider_name:"Netflix"},{provider_id:350,provider_name:"Apple TV+"},...Array.from({length:22},(_,i)=>({provider_id:400+i,provider_name:"Studio "+(i+1)}))]};
     else if (path.startsWith("/discover/") && url.searchParams.get("watch_region")==="US" && url.searchParams.get("with_watch_providers")==="8" && url.searchParams.get("with_watch_monetization_types")==="flatrate") body={results:[items[url.searchParams.get("page")==="2"?1:0]],total_pages:2};
+    else if(path==="/movie/1001/credits") body={id:1001,cast:[{id:321,name:"Taylor Fixture",character:"Pilot"}],crew:[{id:322,name:"River Fixture",job:"Director"}]};
+    else if(path==="/person/321/combined_credits") body={id:321,cast:[{...series,media_type:"tv"}],crew:[]};
     else if(path==="/movie/1001/recommendations") body={results:url.searchParams.get("page")==="2"?[archive]:[movie,other,movie],total_pages:2};
     else if(path==="/movie/1001/similar") body={results:[automated],total_pages:1};
     else if(path==="/movie/9001")body=archive;
