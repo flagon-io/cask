@@ -58,8 +58,9 @@ const capacityUnknown = "Cannot verify storage capacity. Checking again in five 
 const capacityLow = "Waiting for free space above the storage reserve. Checking again in five minutes."
 
 type spaceNeed struct {
-	bytes  int64
-	usenet bool
+	conversion bool
+	bytes      int64
+	usenet     bool
 }
 
 // The single dispatch worker checks the bytes pinned by the release ID.
@@ -81,7 +82,7 @@ func (s *Service) submissionSpace(id string, j fulfillmentJob) string {
 }
 
 func pendingSpace(jobs map[string]fulfillmentJob, id string, j fulfillmentJob) []spaceNeed {
-	needs := []spaceNeed{{j.ExpectedBytes, j.Usenet}}
+	needs := []spaceNeed{{bytes: j.ExpectedBytes, usenet: j.Usenet, conversion: j.conversion()}}
 	seen := map[string]bool{}
 	for key, v := range jobs {
 		if key == id || v.Restoring || v.ExpectedBytes < 1 || v.Hash == "" || (v.Display.Status != "waiting" && v.Display.Status != "importing") {
@@ -92,7 +93,7 @@ func pendingSpace(jobs map[string]fulfillmentJob, id string, j fulfillmentJob) [
 			continue
 		}
 		seen[transfer] = true
-		needs = append(needs, spaceNeed{v.ExpectedBytes, v.Usenet})
+		needs = append(needs, spaceNeed{bytes: v.ExpectedBytes, usenet: v.Usenet, conversion: v.conversion()})
 	}
 	return needs
 }
@@ -139,7 +140,7 @@ func checkBudget(roots importRoots, reserve uint64, needs []spaceNeed, probe fun
 			return capacityUnknown
 		}
 		size := uint64(need.bytes)
-		if !charge(downloads, size) || !roots.shared && !charge(library, size) {
+		if !charge(downloads, size) || (!roots.shared || need.conversion) && !charge(library, size) {
 			return capacityLow
 		}
 	}

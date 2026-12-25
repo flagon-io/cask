@@ -23,7 +23,14 @@ func movieApproval(id string) contract.Request {
 }
 
 func TestMovieRuleScheduleAndRestart(t *testing.T) {
+	t.Run("download only", func(t *testing.T) { exerciseMovieRule(t, nil) })
+	for _, mode := range []string{"selective", "transcode"} {
+		t.Run(mode, func(t *testing.T) { exerciseMovieRule(t, &contract.ImportConfig{Mode: mode, MaxOutputGiB: 6}) })
+	}
+}
+func exerciseMovieRule(t *testing.T, processing *contract.ImportConfig) {
 	rule := testMovieRule()
+	rule.CopyToLibrary = processing != nil
 	client, _ := ident.NewV7()
 	var calls, submits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -68,6 +75,7 @@ func TestMovieRuleScheduleAndRestart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		s.roots.remote = "/downloads"
 		if s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil {
 			t.Fatal("clients")
 		}
@@ -77,7 +85,7 @@ func TestMovieRuleScheduleAndRestart(t *testing.T) {
 	s := open()
 	old := movieApproval(strings.Repeat("a", 32))
 	s.state.Requests = []contract.Request{old}
-	config := contract.MovieAutomationWrite{MovieAutomationConfig: contract.MovieAutomationConfig{Enabled: true, Rule: rule}}
+	config := contract.MovieAutomationWrite{MovieAutomationConfig: contract.MovieAutomationConfig{Enabled: true, Rule: rule, Processing: processing}}
 	if _, err := s.setAutomation(ctx, config); err != nil {
 		t.Fatal(err)
 	}
@@ -120,6 +128,22 @@ func TestMovieRuleScheduleAndRestart(t *testing.T) {
 		t.Fatal("submission", err)
 	}
 	s = open()
+	if processing != nil {
+		got := s.state.Jobs[id]
+		if got.Display.Status != "waiting" || !got.AutoCopy || got.ImportMode != processing.Mode || got.MaxOutputGiB != 6 || s.conversions().Waiting != 1 || submits.Load() != 1 {
+			t.Fatal("lost automatic conversion", got)
+		}
+		config.Revision = 1
+		config.Processing = &contract.ImportConfig{Mode: processing.Mode, MaxOutputGiB: 7}
+		if changed, err := s.setAutomation(ctx, config); err != nil || changed.Revision != 2 {
+			t.Fatal("processing change", changed, err)
+		}
+		s = open()
+		if s.state.Jobs[id].Display.Status != "submitted" || s.conversions().Waiting != 0 || s.state.Jobs[id].Hash != got.Hash {
+			t.Fatal("waiting job survived rule change or lost transfer")
+		}
+		return
+	}
 	if ok, err := s.fulfillOne(ctx); ok || err != nil || submits.Load() != 1 || s.state.Jobs[id].Display.Status != "submitted" {
 		t.Fatal("duplicate after restart")
 	}

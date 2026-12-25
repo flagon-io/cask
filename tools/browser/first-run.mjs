@@ -353,7 +353,16 @@ try{
   assert.deepEqual(await diff.locator("dt").allTextContents(),["Min seeders"]);
   await page.getByRole("button",{name:"Confirm update",exact:true}).click();
   await page.getByText(/Profile saved/).waitFor();
-  if(process.env.CASK_SMOKE_IMPORT==="true")await page.getByLabel(operation+" completed movies to the library").check();
+  if(process.env.CASK_SMOKE_IMPORT==="true"){
+    await page.getByLabel("Import completed movies to the library").check();
+    const format=page.getByLabel("Automatic import format");
+    assert.equal(await format.getAttribute("data-value"),"copy");
+    await choose(format,"selective");
+    await page.getByLabel("Maximum output size (GiB)").fill("6");
+    await page.getByRole("button",{name:"Enable automatic downloads"}).click();
+    await page.getByText(/Queue selective conversion to MKV up to 6 GiB/).waitFor();
+    await choose(format,"copy");
+  }
   await page.getByRole("button",{name:"Enable automatic downloads"}).click();
   await page.getByRole("button",{name:"Confirm",exact:true}).click();
   await page.getByText("Automatic downloads enabled for new movie approvals.",{exact:true}).waitFor();

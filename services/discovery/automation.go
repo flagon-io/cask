@@ -57,8 +57,15 @@ func compatibleEndpoints(endpoints acquisition.MovieEndpoints, rule *acquisition
 	return false
 }
 
+func validProcessing(rule *acquisition.MovieRule, p *contract.ImportConfig) bool {
+	return p == nil || rule != nil && rule.CopyToLibrary && (p.Mode == "transcode" || p.Mode == "selective") && p.MaxOutputGiB >= 0 && p.MaxOutputGiB <= 1048576
+}
+
 func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomationWrite) (contract.MovieAutomation, error) {
 	var empty contract.MovieAutomation
+	if !validProcessing(in.Rule, in.Processing) {
+		return empty, failure(400, "Enable library imports and choose a valid conversion mode and output limit.")
+	}
 	if in.Enabled != (in.Rule != nil) || in.Enabled && !validRule(in.Rule) {
 		return empty, failure(400, "Choose a source, client and valid quality limits")
 	}
@@ -83,7 +90,7 @@ func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomation
 	if in.Enabled && getRoute(s.state, "movie").Enabled {
 		return empty, failure(409, "Disable movie delegation before enabling automatic downloads")
 	}
-	if sameRule(current.Rule, in.Rule) {
+	if sameRule(current.Rule, in.Rule) && reflect.DeepEqual(current.Processing, in.Processing) {
 		return current, nil
 	}
 	next := s.state
@@ -103,11 +110,12 @@ func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomation
 				continue
 			}
 			j.AutoCopy = false
-			updateJob(&j, "submitted", "Automatic copy stopped after a rule change. The download is still in the client.")
+			j.ImportMode, j.MaxOutputGiB = "", 0
+			updateJob(&j, "submitted", "Automatic import stopped after a rule change. The download is still in the client.")
 			next.Jobs[id] = j
 		}
 	}
-	next.Automation = contract.MovieAutomation{Rule: in.Rule, Revision: current.Revision + 1}
+	next.Automation = contract.MovieAutomation{Processing: in.Processing, Rule: in.Rule, Revision: current.Revision + 1}
 	if err := s.commit(next); err != nil {
 		return empty, err
 	}

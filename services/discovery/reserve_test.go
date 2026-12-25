@@ -16,18 +16,19 @@ func TestReserveBudget(t *testing.T) {
 		needs                                     []spaceNeed
 		want                                      string
 	}{
-		{"copy at boundary", false, 1, 30, 30, []spaceNeed{{10, false}}, ""},
-		{"copy charges twice", false, 1, 29, 29, []spaceNeed{{10, false}}, capacityLow},
-		{"separate disks", false, 2, 20, 20, []spaceNeed{{10, false}}, ""},
-		{"download disk full", false, 2, 19, 100, []spaceNeed{{10, false}}, capacityLow},
-		{"media disk full", false, 2, 100, 19, []spaceNeed{{10, false}}, capacityLow},
-		{"shared hardlink", true, 1, 20, 20, []spaceNeed{{10, false}}, ""},
-		{"shared usenet folder", true, 1, 20, 20, []spaceNeed{{10, true}}, ""},
-		{"shared device mismatch", true, 2, 20, 20, []spaceNeed{{10, false}}, capacityUnknown},
-		{"unavailable", false, 0, 0, 100, []spaceNeed{{10, false}}, capacityUnknown},
-		{"missing size", false, 2, 20, 20, []spaceNeed{{0, false}}, capacityUnknown},
-		{"outstanding transfers", true, 1, 20, 20, []spaceNeed{{5, true}, {6, false}}, capacityLow},
-		{"cannot overflow", false, 1, math.MaxUint64, math.MaxUint64, []spaceNeed{{math.MaxInt64, false}}, capacityLow},
+		{"copy at boundary", false, 1, 30, 30, []spaceNeed{{bytes: 10, usenet: false}}, ""},
+		{"copy charges twice", false, 1, 29, 29, []spaceNeed{{bytes: 10, usenet: false}}, capacityLow},
+		{"separate disks", false, 2, 20, 20, []spaceNeed{{bytes: 10, usenet: false}}, ""},
+		{"download disk full", false, 2, 19, 100, []spaceNeed{{bytes: 10, usenet: false}}, capacityLow},
+		{"media disk full", false, 2, 100, 19, []spaceNeed{{bytes: 10, usenet: false}}, capacityLow},
+		{"shared conversion needs output space", true, 1, 29, 29, []spaceNeed{{bytes: 10, conversion: true}}, capacityLow},
+		{"shared hardlink", true, 1, 20, 20, []spaceNeed{{bytes: 10, usenet: false}}, ""},
+		{"shared usenet folder", true, 1, 20, 20, []spaceNeed{{bytes: 10, usenet: true}}, ""},
+		{"shared device mismatch", true, 2, 20, 20, []spaceNeed{{bytes: 10, usenet: false}}, capacityUnknown},
+		{"unavailable", false, 0, 0, 100, []spaceNeed{{bytes: 10, usenet: false}}, capacityUnknown},
+		{"missing size", false, 2, 20, 20, []spaceNeed{{bytes: 0, usenet: false}}, capacityUnknown},
+		{"outstanding transfers", true, 1, 20, 20, []spaceNeed{{bytes: 5, usenet: true}, {bytes: 6, usenet: false}}, capacityLow},
+		{"cannot overflow", false, 1, math.MaxUint64, math.MaxUint64, []spaceNeed{{bytes: math.MaxInt64, usenet: false}}, capacityLow},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			roots := importRoots{downloads: "/data/torrents", library: "/data/media", shared: tc.shared}
@@ -66,7 +67,7 @@ func TestPendingSpaceChargesOncePerClientTransfer(t *testing.T) {
 	pack.Restoring = true
 	jobs["restore"] = pack
 	needs := pendingSpace(jobs, "new", fulfillmentJob{ExpectedBytes: 20, Usenet: true})
-	if len(needs) != 3 || needs[0] != (spaceNeed{20, true}) || needs[1].bytes+needs[2].bytes != 400 {
+	if len(needs) != 3 || needs[0] != (spaceNeed{bytes: 20, usenet: true}) || needs[1].bytes+needs[2].bytes != 400 {
 		t.Fatal(needs)
 	}
 }

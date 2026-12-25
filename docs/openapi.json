@@ -3223,6 +3223,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "processing": {
+            "$ref": "#/components/schemas/ImportConfig",
+            "description": "Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality."
+          },
           "revision": {
             "format": "int64",
             "minimum": 0,
@@ -3251,6 +3255,10 @@
           },
           "is_enabled": {
             "type": "boolean"
+          },
+          "processing": {
+            "$ref": "#/components/schemas/ImportConfig",
+            "description": "Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality."
           },
           "rule": {
             "$ref": "#/components/schemas/MovieRule"
@@ -3284,6 +3292,10 @@
           },
           "hardlink_imports": {
             "type": "boolean"
+          },
+          "processing": {
+            "$ref": "#/components/schemas/ImportConfig",
+            "description": "Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality."
           },
           "revision": {
             "format": "int64",
