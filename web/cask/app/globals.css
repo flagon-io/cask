@@ -477,6 +477,11 @@ button.account-avatar {padding:0}
 .profile-actions {gap:7px}
 .profile-actions button {display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px 9px;min-height:34px;font-size:.86rem}
 .profile-prompt {min-width:0;display:grid;gap:12px;padding:14px;border:1px solid var(--border);background:#191b23;border-radius:9px;overflow-wrap:anywhere}
+.profile-diff {margin:0;min-width:0;font-size:.875rem}
+.profile-diff>div {border-top:1px solid var(--border);padding:10px 0;display:grid;gap:5px}
+.profile-diff dt {font-weight:600}
+.profile-diff dd {margin:0;display:grid;grid-template-columns:4em minmax(0,1fr);gap:5px;white-space:pre-wrap}
+.profile-diff dd:first-of-type,.profile-diff dd span {color:var(--muted)}
 .profile-prompt .profile-actions {justify-content:flex-end}
 .monitor-dialog .quality-fields {margin:16px 0}
 .movie-rule .quality-fields {margin-bottom:18px}

@@ -286,12 +286,22 @@ try{
     await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-desktop.png",fullPage:true});
     await page.setViewportSize({width:390,height:844});
   }
+  await page.getByLabel("Also require any of",{exact:true}).fill("HDR, HDR10");
+  await page.getByRole("button",{name:"Update",exact:true}).click();
+  const diff = page.locator(".profile-diff");
+  await diff.getByText(/And any of WEB, BluRay/).waitFor();
+  await diff.getByText(/And any of HDR, HDR10/).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"profile changes fit mobile");
+  await page.getByRole("button",{name:"Discard edits",exact:true}).click();
+  assert.equal(await page.getByLabel("Also require any of",{exact:true}).inputValue(),"WEB, BluRay");
+  assert.equal(await page.getByRole("button",{name:"Update",exact:true}).count(),0);
   await page.getByLabel("Min seeders").fill("99");
   await page.getByText(/No matching release/).waitFor();
   await page.getByText("Too few or unknown seeders",{exact:true}).waitFor();
   await page.getByLabel("Min seeders").fill("8");
   await page.getByText("Top match",{exact:true}).waitFor();
   await page.getByRole("button",{name:"Update",exact:true}).click();
+  assert.deepEqual(await diff.locator("dt").allTextContents(),["Min seeders"]);
   await page.getByRole("button",{name:"Confirm update",exact:true}).click();
   await page.getByText(/Profile saved/).waitFor();
   if(process.env.CASK_SMOKE_IMPORT==="true")await page.getByLabel(operation+" completed movies to the library").check();

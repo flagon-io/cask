@@ -87,6 +87,47 @@ export function validLimits(v: Limits) {
   );
 }
 
+function profileChanges(saved: Limits, draft: Limits) {
+  const changes: { field: string; before: string; after: string }[] = [];
+  function compare(field: string, render: (limits: Limits) => string) {
+    const before = render(saved);
+    const after = render(draft);
+    if (before !== after) changes.push({ field, before, after });
+  }
+  compare("Resolution order", order);
+  compare("Codec", (v) => v.codec ?? "Any");
+  compare("Min seeders", (v) => String(v.min_seeders));
+  compare("Min size", (v) => v.min_mib + " MiB");
+  compare("Max size", (v) => v.max_gib + " GiB");
+  compare("Require TMDB ID", (v) => v.require_tmdb ? "Yes" : "No");
+  compare("Minimum upgrade gain", (v) => v.upgrade_delta ? String(v.upgrade_delta) : "Default (1)");
+  for (const [key, title] of labels) {
+    if ((saved[key] || "") !== (draft[key] || "")) {
+      changes.push({field: title, before: saved[key] || "—", after: draft[key] || "—"});
+    }
+  }
+  for (const key of weightKeys) {
+    compare(weights[key], (v) => String(v[key] ?? 0));
+  }
+  const count = Math.max(saved.formats?.length ?? 0, draft.formats?.length ?? 0);
+  for (let i = 0; i < count; i++) {
+    compare("Format " + (i + 1), (v) => {
+      const f = v.formats?.[i];
+      if (!f) return "—";
+      const action = f.mode === "score" ? f.points + " points" :
+        f.mode === "require" ? "Require" : "Block";
+      return [
+        f.name,
+        action,
+        (f.all ? "All of " : "Any of ") + f.labels,
+        ...(f.groups ?? []).map((g) => "And any of " + g),
+        ...(f.except ? ["Except " + f.except] : []),
+      ].join(" · ");
+    });
+  }
+  return changes;
+}
+
 export function QualityFields({
   value: v,
   change,
@@ -127,9 +168,8 @@ export function QualityFields({
     return () => ctrl.abort();
   }, [attempt]);
   const current = profiles?.items.find((p) => p.name === selected);
-  const modified =
-    current &&
-    JSON.stringify(snapshot(v)) !== JSON.stringify(snapshot(current));
+  const changes = current ? profileChanges(current, v) : [];
+  const modified = changes.length > 0;
   function reset() {
     setAction(undefined);
     setName("");
@@ -208,6 +248,18 @@ export function QualityFields({
           </SelectField>
         </Label>
         <div className="profile-actions">
+          {modified && current && (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                reset();
+                change(snapshot(current));
+              }}
+            >
+              Discard edits
+            </Button>
+          )}
           {modified && (
             <Button
               type="button"
@@ -271,6 +323,17 @@ export function QualityFields({
             <strong>
               {action === "update" ? "Update" : "Delete"} “{selected}”?
             </strong>
+          )}
+          {action === "update" && (
+            <dl className="profile-diff" aria-label="Profile changes">
+              {changes.map(({ field, before, after }) => (
+                <div key={field}>
+                  <dt>{field}</dt>
+                  <dd><span>Saved</span>{before}</dd>
+                  <dd><span>New</span>{after}</dd>
+                </div>
+              ))}
+            </dl>
           )}
           <p>
             Saved profiles only apply when you select them. Current monitors and
