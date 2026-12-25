@@ -48,20 +48,32 @@ type RequestInput struct {
 	Kind   string `json:"kind" enum:"movie,series"`
 	TMDBID int    `json:"tmdbId" minimum:"1" maximum:"2147483647"`
 }
+type EpisodeProgress struct {
+	Tracked   int  `json:"tracked" doc:"Monitored episodes, including each episode in combined files. This is not the number announced."`
+	Available int  `json:"available"`
+	Upcoming  int  `json:"upcoming"`
+	Attention int  `json:"attention"`
+	Paused    int  `json:"paused"`
+	Searching int  `json:"searching"`
+	Submitted int  `json:"submitted"`
+	Active    int  `json:"active"`
+	Following bool `json:"following"`
+}
 type Request struct {
-	Season            *int         `json:"season,omitempty" minimum:"0" maximum:"999" doc:"One listed season. Zero selects specials. Omit for a whole title."`
-	NeedsReply        bool         `json:"needs_reply,omitempty"`
-	LastMessageAt     string       `json:"last_message_at,omitempty" format:"date-time"`
-	ConversationCount int          `json:"conversation_count,omitempty"`
-	OpenIssue         string       `json:"open_issue,omitempty" enum:"playback,audio,subtitles,file,other"`
-	ID                string       `json:"id"`
-	Media             Media        `json:"media"`
-	RequestedBy       string       `json:"requestedBy"`
-	Status            string       `json:"status" enum:"pending,approved,declined,cancelled"`
-	CreatedAt         string       `json:"createdAt" format:"date-time"`
-	UpdatedAt         string       `json:"updatedAt" format:"date-time"`
-	ApprovalMode      string       `json:"approvalMode,omitempty" enum:"manual,automatic"`
-	Fulfillment       *Fulfillment `json:"fulfillment,omitempty"`
+	EpisodeProgress   *EpisodeProgress `json:"episode_progress,omitempty"`
+	Season            *int             `json:"season,omitempty" minimum:"0" maximum:"999" doc:"One listed season. Zero selects specials. Omit for a whole title."`
+	NeedsReply        bool             `json:"needs_reply,omitempty"`
+	LastMessageAt     string           `json:"last_message_at,omitempty" format:"date-time"`
+	ConversationCount int              `json:"conversation_count,omitempty"`
+	OpenIssue         string           `json:"open_issue,omitempty" enum:"playback,audio,subtitles,file,other"`
+	ID                string           `json:"id"`
+	Media             Media            `json:"media"`
+	RequestedBy       string           `json:"requestedBy"`
+	Status            string           `json:"status" enum:"pending,approved,declined,cancelled"`
+	CreatedAt         string           `json:"createdAt" format:"date-time"`
+	UpdatedAt         string           `json:"updatedAt" format:"date-time"`
+	ApprovalMode      string           `json:"approvalMode,omitempty" enum:"manual,automatic"`
+	Fulfillment       *Fulfillment     `json:"fulfillment,omitempty"`
 }
 type QuotaUsage struct {
 	Kind     string `json:"kind" enum:"movie,series"`

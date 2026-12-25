@@ -192,3 +192,5 @@ html:has(dialog[open]) {overflow:hidden}
 .conversation li p {white-space:pre-wrap;margin:4px 0}
 .request-controls .reply-flag {color:var(--muted);font-variant-numeric:tabular-nums}
 .request-scope {display:grid;gap:6px;max-width:24rem;margin:12px 0}
+.episode-progress {display:grid;gap:4px;margin-top:6px;max-width:23rem}
+.episode-progress progress {width:100%;height:6px;accent-color:currentColor}

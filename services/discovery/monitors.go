@@ -105,10 +105,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	var indices []int
 	for idx, m := range s.state.Monitors {
 		j := s.state.Jobs[m.ID]
-		status := monitorStatus(m.Media.ReleaseDate, j.Display.Status, today)
-		if j.SpaceHold || j.fileProblem() || j.stalled() || j.Display.Status == "waiting" && j.PollErrors >= 5 {
-			status = "attention"
-		}
+		status := j.monitorState(m.Media.ReleaseDate, today)
 		if filter.kind != "" && m.Media.Kind != filter.kind || !filter.matchesStatus(status, j) {
 			continue
 		}

@@ -38,6 +38,25 @@ function seasonName(n:number) {
   return n === 0 ? "Specials" : "Season " + n;
 }
 
+function EpisodeProgress({progress:p}:{progress:NonNullable<Request["episode_progress"]>}) {
+  const counts = [
+    p.searching && p.searching+" searching",
+    p.active && p.active+" in progress",
+    p.submitted && p.submitted+" submitted",
+    p.upcoming && p.upcoming+" upcoming",
+    p.paused && p.paused+" paused",
+    p.attention && p.attention+" need review",
+    p.following && "Following new episodes",
+  ].filter(Boolean);
+  return <div className="episode-progress">
+    {p.tracked>0&&<>
+      <small>{p.available} of {p.tracked} tracked episodes available</small>
+      <progress aria-label="Tracked episodes available" value={p.available} max={p.tracked}/>
+    </>}
+    {counts.length>0&&<small>{counts.join(" · ")}</small>}
+  </div>;
+}
+
 function Credits() {
   const [failed,setFailed]=useState(false);
   return <footer className="credits" aria-label="Credits">
@@ -269,8 +288,8 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
     })();
     return()=>controller.abort();
   },[page,revision,status]);
-  const hasImports = list?.items?.some(item=>item.fulfillment && ["waiting","importing"].includes(item.fulfillment.status)) ?? false;
-  const hasSearches = list?.items?.some(item=>item.fulfillment?.status==="monitoring" || !!item.fulfillment?.next_search_at) ?? false;
+  const hasImports = list?.items?.some(item=>item.episode_progress?.active || item.fulfillment && ["waiting","importing"].includes(item.fulfillment.status)) ?? false;
+  const hasSearches = list?.items?.some(item=>item.episode_progress || item.fulfillment?.status==="monitoring" || !!item.fulfillment?.next_search_at) ?? false;
   const hasActive = list?.items?.some(item=>item.fulfillment && !item.fulfillment.next_search_at && ["queued","dispatching","retrying","reconciling","monitoring"].includes(item.fulfillment.status)) ?? false;
   useEffect(()=>{
     if(!hasActive&&!hasImports&&!hasSearches)return;
@@ -353,8 +372,8 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
                 : " Review the current request and movie rule before trying again."}
             </p>
           )}
-          {item.status==="approved"&&!item.fulfillment&&<small className="muted">{item.season===undefined?"Awaiting fulfillment":
-            admin&&enabledRoutes?.includes("series")?"Season requests require native monitoring. Whole-series delegation is enabled.":"Season approved · Monitor in Wanted"}</small>}</div></div>
+          {item.episode_progress?<EpisodeProgress progress={item.episode_progress}/>:item.status==="approved"&&!item.fulfillment&&<small className="muted">{item.season===undefined?"Awaiting fulfillment":
+            admin&&enabledRoutes?.includes("series")?"Season requests require native monitoring. Whole-series delegation is enabled.":"Awaiting episode selection"}</small>}</div></div>
         <div className="request-controls">
           {item.needs_reply && item.last_message_at && <small className="reply-flag">Needs reply · <time dateTime={item.last_message_at}>{new Date(item.last_message_at).toLocaleString()}</time></small>}
           <Button variant="secondary" onClick={()=>setThread(item)}>

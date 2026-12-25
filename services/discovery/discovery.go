@@ -363,6 +363,7 @@ func (s *Service) requestWindow(a actor, offset, limit int, filter requestFilter
 		r.OpenIssue = openIssue(entries)
 		out.Items = append(out.Items, r)
 	}
+	s.state.episodeProgress(out.Items)
 	return out
 }
 func (s *Service) decide(a actor, id, decision string) (contract.Request, error) {
