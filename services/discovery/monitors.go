@@ -356,6 +356,9 @@ func schedule(j *fulfillmentJob, m contract.Media, now time.Time) {
 		if m.ReleaseDate != "" {
 			date, _ := time.Parse(time.DateOnly, m.ReleaseDate)
 			j.NextAttempt = date
+			if m.Kind == "movie" {
+				j.NextAttempt = movieDateCheck(now, date)
+			}
 			j.Display.Message = "Scheduled for " + m.ReleaseDate
 		}
 	}
@@ -850,6 +853,9 @@ func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfi
 		}
 		if m.ReleaseDate > now.UTC().Format(time.DateOnly) {
 			date, _ := time.Parse(time.DateOnly, m.ReleaseDate)
+			if m.Kind == "movie" {
+				date = movieDateCheck(now, date)
+			}
 			return deferJob("monitoring", "Scheduled for "+m.ReleaseDate, date.Sub(now))
 		}
 		if m.ReleaseDate != r.Media.ReleaseDate || m.Year != r.Media.Year {

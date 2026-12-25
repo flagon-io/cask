@@ -358,6 +358,9 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 	return s.commit(next)
 }
 func (s *Service) RunMovieSearches(ctx context.Context) {
+	if err := s.resumeMovieDates(time.Now().UTC()); err != nil {
+		slog.Warn("could not advance upcoming movie date checks")
+	}
 	// A single poller limits indexer load even after an extended outage.
 	tick := time.NewTicker(3 * time.Second)
 	defer tick.Stop()
