@@ -207,6 +207,14 @@ func TestVerifyStagedConversion(t *testing.T) {
 	}
 	m.MaxOutputBytes = 0
 	m.ReserveBytes = 0
+	m.BeforePublish = func() bool { return false }
+	if err := Import(t.Context(), src, dst, m); err != context.Canceled {
+		t.Fatal("published cancelled conversion", err)
+	}
+	if entries, err := os.ReadDir(filepath.Join(dst, "Movies", m.name())); err != nil || len(entries) != 0 {
+		t.Fatal("cancelled output left behind", entries, err)
+	}
+	m.BeforePublish = nil
 	// Simulate an encoder that exits successfully but writes garbage.
 	bin := t.TempDir()
 	if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte("#!/bin/sh\nprintf garbage\n"), 0700); err != nil {

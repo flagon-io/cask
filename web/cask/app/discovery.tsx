@@ -283,7 +283,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
     finally {setPending(undefined);}
   }
   return <main className="library">
-    <div className="heading-row"><div><h1>Requests</h1><p className="muted">{admin?"Review and track media requests.":"Track your media requests."}</p></div><div className="actions heading-actions">{admin && <ConversionQueue />}<Button variant="secondary" disabled={loading} onClick={refreshRequests}>Refresh</Button></div></div>
+    <div className="heading-row"><div><h1>Requests</h1><p className="muted">{admin?"Review and track media requests.":"Track your media requests."}</p></div><div className="actions heading-actions">{admin && <ConversionQueue refresh={refreshRequests} />}<Button variant="secondary" disabled={loading} onClick={refreshRequests}>Refresh</Button></div></div>
     {admin && routesFailed && (
       <p role="alert" className="notice error">
         Could not load download actions.{" "}

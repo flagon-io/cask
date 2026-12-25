@@ -18,6 +18,7 @@ import (
 
 // Source captures the pinned input identity. Restoring requires the original input and destination.
 type Movie struct {
+	BeforePublish               func() bool
 	MaxOutputBytes              uint64
 	Encoder                     string
 	Report                      func(Progress)
@@ -287,6 +288,9 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		if free := freeBytes(root); free == nil || *free < m.ReserveBytes {
 			return ErrSpace
 		}
+	}
+	if m.Transcode && m.BeforePublish != nil && !m.BeforePublish() {
+		return context.Canceled
 	}
 	return m.publish(root, dir, final, info, func(name string) error {
 		if m.Transcode && !receipt(temp, info).matches(root, temp) {

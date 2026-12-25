@@ -45,15 +45,15 @@ function EncodingProgress({ job }: { job: Queue["items"][number] }) {
   );
 }
 
-export function ConversionQueue() {
+export function ConversionQueue({ refresh }: { refresh: () => void }) {
   const [open, setOpen] = useState(false);
   return <>
     <Button variant="secondary" onClick={() => setOpen(true)}>Conversions</Button>
-    {open && <QueueDialog close={() => setOpen(false)} />}
+    {open && <QueueDialog refresh={refresh} close={() => setOpen(false)} />}
   </>;
 }
 
-function QueueDialog({ close }: { close: () => void }) {
+function QueueDialog({ close, refresh }: { close: () => void; refresh: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [queue, setQueue] = useState<Queue>();
   const [busy, setBusy] = useState(false);
@@ -61,6 +61,8 @@ function QueueDialog({ close }: { close: () => void }) {
   const [choice, setChoice] = useState<{ encoder: Queue["encoder"]; revision: number }>();
   const [tested, setTested] = useState<number>();
   const [testing, setTesting] = useState(false);
+  const [confirm, setConfirm] = useState<string>();
+  const [stopped, setStopped] = useState("");
   const [offline, setOffline] = useState(false);
   useEffect(() => { dialog.current?.showModal(); }, []);
   useEffect(() => {
@@ -84,6 +86,29 @@ function QueueDialog({ close }: { close: () => void }) {
     void load();
     return () => { controller.abort(); window.clearTimeout(timer); };
   }, [busy]);
+
+  async function stop(job: Queue["items"][number]) {
+    if (busy || !job.can_stop) return;
+    setBusy(true);
+    setError("");
+    setStopped("");
+    try {
+      const api = await authenticatedApiClient();
+      const { data, error } = await api.PUT("/api/v1/conversions/{id}/stop", {
+        params: { path: { id: job.request_id }, header: { "If-Match": '"rev-' + job.revision + '"' } },
+      });
+      if (data) {
+        setQueue(data);
+        setStopped(job.title);
+        refresh();
+      } else setError(error?.detail ?? "Could not stop the conversion.");
+    } catch {
+      setError("Connection interrupted. Check the queue before trying again.");
+    } finally {
+      setConfirm(undefined);
+      setBusy(false);
+    }
+  }
 
   async function applyEncoder(encoder: Queue["encoder"]) {
     if (!queue || busy) return;
@@ -165,15 +190,30 @@ function QueueDialog({ close }: { close: () => void }) {
         </>}
         {!queue.items.length && <p>Choose an MKV option when importing a requested movie to see it here.</p>}
         {queue.failed > 0 && <p>Open the failed movie in Requests to retry its import.</p>}
+        {stopped && <p role="status">Stopped {stopped}. You can import the original from Requests.</p>}
         <ul>
-          {queue.items.map((job, i) => (
-            <li key={i}>
+          {queue.items.map((job) => (
+            <li key={job.request_id}>
               <strong>{job.title} ({job.year})</strong>
               <div>{labels[job.status]} · {job.mode === "selective" ? "Reuse H.264 and AAC" : "Full conversion"}</div>
               {!!job.max_output_gib && <small>Output limit · {job.max_output_gib} GiB</small>}
               <EncodingProgress job={job} />
               <div className="muted">{job.message}</div>
               <small><time dateTime={job.updated_at}>{new Date(job.updated_at).toLocaleString()}</time></small>
+              {job.can_stop && (confirm === job.request_id + ":" + job.revision ? (
+                <>
+                  <p>Discard the unfinished conversion? The download stays in your client.</p>
+                  <div className="actions">
+                    <Button variant="secondary" disabled={busy} onClick={() => setConfirm(undefined)}>Keep job</Button>
+                    <Button disabled={busy || offline} onClick={() => void stop(job)}>Confirm stop</Button>
+                  </div>
+                </>
+              ) : (
+                <div className="actions">
+                  <Button variant="secondary" disabled={busy || offline}
+                    onClick={() => setConfirm(job.request_id + ":" + job.revision)}>Stop conversion</Button>
+                </div>
+              ))}
             </li>
           ))}
         </ul>

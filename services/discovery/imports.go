@@ -282,6 +282,14 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		return saved, err
 	}
 	if m.Transcode {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		defer cancel()
+		s.mu.Lock()
+		s.conversionID = r.ID
+		s.stopEncoder = cancel
+		s.mu.Unlock()
+		m.BeforePublish = func() bool { return s.claimPublication(r.ID, j.Display.Revision) }
 		m.Encoder = j.Encoder
 		m.MaxOutputBytes = uint64(j.MaxOutputGiB) << 30
 		// Progress is ephemeral. Do not rewrite state or advance the job revision
@@ -289,12 +297,12 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		m.Report = func(p processing.Progress) {
 			s.mu.Lock()
 			defer s.mu.Unlock()
-			s.conversionID = r.ID
 			s.conversionProgress = &contract.ConversionProgress{Seconds: p.Seconds, Duration: p.Duration, Speed: p.Speed}
 		}
 		defer func() {
 			s.mu.Lock()
 			defer s.mu.Unlock()
+			s.stopEncoder = nil
 			s.conversionID = ""
 			s.conversionProgress = nil
 		}()

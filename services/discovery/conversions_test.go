@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 	"time"
@@ -103,5 +104,35 @@ func TestEncoderGuard(t *testing.T) {
 	s.state.Encoder = "cpu"
 	if s.state.Jobs["test"].Encoder != "vaapi" {
 		t.Fatal("active encoder changed")
+	}
+}
+
+func TestStopAndPublishAreExclusive(t *testing.T) {
+	for _, publishFirst := range []bool{false, true} {
+		s := &Service{}
+		ctx, cancel := context.WithCancel(t.Context())
+		s.conversionID = "active"
+		s.stopEncoder = cancel
+		for _, id := range []string{"active", "other"} {
+			s.state.Requests = append(s.state.Requests, contract.Request{ID: id, Status: "approved", Media: contract.Media{Kind: "movie"}})
+			putJob(&s.state, id, fulfillmentJob{ImportMode: "selective", Display: contract.Fulfillment{Status: "importing", Revision: 3}})
+		}
+		if _, err := s.stopConversion("other", 3); err == nil {
+			t.Fatal("wrong worker")
+		}
+		if _, err := s.stopConversion("active", 2); err == nil || ctx.Err() != nil {
+			t.Fatal("stale stop")
+		}
+		if publishFirst && !s.claimPublication("active", 3) {
+			t.Fatal("publication rejected")
+		}
+		_, err := s.stopConversion("active", 3)
+		if publishFirst != (err != nil) || publishFirst != (ctx.Err() == nil) {
+			t.Fatal("stop outcome", err)
+		}
+		if s.claimPublication("active", 3) {
+			t.Fatal("published after cancellation or double claim")
+		}
+		cancel()
 	}
 }
