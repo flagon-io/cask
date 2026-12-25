@@ -1,0 +1,49 @@
+package discovery
+
+import (
+	"context"
+	"time"
+
+	catalog "github.com/flagon-io/cask/services/catalog/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+// A missing or inconsistent inventory must not turn into a list of missing episodes.
+func (s *Service) coverSeason(ctx context.Context, id int, season *contract.Season) {
+	if !canViewCatalog(ctx) || len(season.Episodes) == 0 {
+		return
+	}
+	q := catalog.SeasonLookup{TMDBID: id, Season: season.Number}
+	for i, ep := range season.Episodes {
+		season.Episodes[i].Availability = "unknown"
+		q.Episodes = append(q.Episodes, ep.Number)
+	}
+	if s.catalog == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	series, err := s.provider.detail(ctx, s.token(), "series", id)
+	if err != nil {
+		return
+	}
+	q.TVDBID = series.TVDBID
+	var out catalog.AvailabilityResult
+	if s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.catalog.target.JoinPath("season"), "POST", q, &out) != nil || len(out.Items) != len(q.Episodes) {
+		return
+	}
+	for i, v := range out.Items {
+		expected := catalog.MediaIdentity{Kind: "series", TMDBID: id, TVDBID: q.TVDBID, Season: q.Season, Episode: q.Episodes[i]}
+		if v.MediaIdentity != expected {
+			return
+		}
+		switch v.State {
+		case "on_server", "unknown", "managed", "no_match":
+		default:
+			return
+		}
+	}
+	for i, v := range out.Items {
+		season.Episodes[i].Availability = v.State
+	}
+}

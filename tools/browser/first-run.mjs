@@ -236,6 +236,13 @@ try{
   assert.ok(await detailsDialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
   await detailsDialog.getByRole("button",{name:"Details for Fixture Discovery Series"}).click();
   await detailsDialog.getByRole("button",{name:"Request series",exact:true}).waitFor();
+  await detailsDialog.getByRole("button",{name:"Seasons",exact:true}).click();
+  const coveragePanel=detailsDialog.getByRole("region",{name:"Season details"});
+  await coveragePanel.getByText("1. Pilot",{exact:true}).waitFor();
+  await coveragePanel.getByText(/Upcoming · 2099-05-02/).waitFor();
+  await choose(coveragePanel.getByLabel("Browse season"),"2");
+  await coveragePanel.getByText("1. Return",{exact:true}).waitFor();
+  assert.ok(await detailsDialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
   await detailsDialog.getByRole("button",{name:"Back",exact:true}).click();
   await detailsDialog.getByRole("button",{name:"Details for Fixture Discovery Series"}).waitFor();
   await detailsDialog.getByRole("button",{name:"All credits",exact:true}).click();

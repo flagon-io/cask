@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
@@ -62,8 +63,19 @@ func TestPartialServerSeason(t *testing.T) {
 			if matchAvailability(data, q, true).Items[1].State != "unknown" {
 				t.Fatal("series alone is insufficient")
 			}
+			data.at = time.Now()
+			s.cache = data
+			view, err := s.seasonView(t.Context(), contract.SeasonLookup{TMDBID: 99, Season: 1, Episodes: []int{1, 2, 3, 4}})
+			if err != nil || len(view.Items) != 4 || data.items[0].IndexedEpisodes != nil {
+				t.Fatal("season view mutated cache", err)
+			}
 			s.probeEpisodes(t.Context(), cfg, data, q)
 			got := matchAvailability(data, q, true)
+			for i, match := range got.Items {
+				if view.Items[i].State != match.State {
+					t.Fatal("coverage differs from probe", view, got)
+				}
+			}
 			if kind == "plex" {
 				count := 3
 				data.items[0].FileCount = &count

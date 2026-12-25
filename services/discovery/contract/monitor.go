@@ -3,6 +3,7 @@ package contract
 import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 
 type Episode struct {
+	Availability   string `json:"availability,omitempty" enum:"on_server,managed,no_match,unknown" doc:"Episode inventory status, only when requested with catalog access."`
 	RuntimeMinutes int    `json:"runtime_minutes,omitempty"`
 	Number         int    `json:"number"`
 	Name           string `json:"name"`

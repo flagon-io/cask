@@ -121,6 +121,7 @@ func matchAvailability(data snapshot, q contract.AvailabilityQuery, standalone b
 	return out
 }
 func (s *Service) registerAvailability(mux *http.ServeMux, token string) {
+	mux.Handle("POST /v1/availability/season", auth.RequireService(token, http.HandlerFunc(s.serveSeason)))
 	mux.Handle("POST /v1/availability", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var q contract.AvailabilityQuery
 		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384))

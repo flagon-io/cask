@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
 import type { RequestMode } from "./permissions";
+import { SeasonCoverage } from "./season-coverage";
 import { Biography, Trailers } from "./title-extras";
 import { Shelf } from "./explore";
 
@@ -12,7 +13,7 @@ type Media = components["schemas"]["Media"];
 type Results = components["schemas"]["SearchResult"];
 type Contributor = components["schemas"]["Contributor"];
 type Credits = components["schemas"]["TitleCredits"];
-const names = { trailers: "Trailers", credits: "Cast & crew", recommendations: "Recommendations", similar: "Similar titles" };
+const names = { seasons: "Seasons", trailers: "Trailers", credits: "Cast & crew", recommendations: "Recommendations", similar: "Similar titles" };
 type List = keyof typeof names;
 export type RelatedPage = { list: List; page: number; person?: Contributor };
 
@@ -37,7 +38,7 @@ export function Related({ media, initial, policy, requested, onOpen }: {
   }
 
   useEffect(() => {
-    if (!query || query.list === "trailers") return;
+    if (!query || query.list === "trailers" || query.list === "seasons") return;
     const controller = new AbortController();
     const { signal } = controller;
     void (async () => {
@@ -72,12 +73,12 @@ export function Related({ media, initial, policy, requested, onOpen }: {
   }, [kind, tmdbId, query, credits]);
 
   useEffect(() => {
-    if (query?.list === "trailers" || results || error || (query?.list === "credits" && !query.person && credits)) section.current?.scrollIntoView({ block: "start" });
+    if (query?.list === "seasons" || query?.list === "trailers" || results || error || (query?.list === "credits" && !query.person && credits)) section.current?.scrollIntoView({ block: "start" });
   }, [results, error, credits, query]);
 
   return <div ref={section} className="related-titles">
     <div className="actions" role="group" aria-label="Explore related titles">
-      {(["recommendations", "similar", "credits", "trailers"] as const).map(list =>
+      {(["seasons", "recommendations", "similar", "credits", "trailers"] as const).filter(list => list !== "seasons" || kind === "series").map(list =>
         <Button key={list} variant={query?.list === list ? "default" : "secondary"}
           aria-pressed={query?.list === list}
           onClick={() => query?.list === list ? setQuery(undefined) : show({ list, page: 1 })}>
@@ -91,7 +92,8 @@ export function Related({ media, initial, policy, requested, onOpen }: {
     </div>}
     {query?.person && <Biography key={query.person.id} id={query.person.id} />}
     {query?.list === "trailers" && <Trailers media={media} />}
-    {query && query.list !== "trailers" && (error ? <div role="alert">{error} <Button variant="secondary" onClick={() => show({...query})}>Retry</Button></div>
+    {query?.list === "seasons" && <SeasonCoverage media={media} />}
+    {query && query.list !== "seasons" && query.list !== "trailers" && (error ? <div role="alert">{error} <Button variant="secondary" onClick={() => show({...query})}>Retry</Button></div>
       : query.list === "credits" && !query.person
         ? credits ? <CreditList credits={credits} choose={person => show({list: "credits", person, page: 1})} />
           : <p role="status">Loading credits…</p>

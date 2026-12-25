@@ -46,6 +46,7 @@ func (s *Service) season(ctx context.Context, id, number int) (contract.Season, 
 		return out, failure(503, "Invalid season response")
 	}
 	out.Number = number
+	out.Episodes = []contract.Episode{}
 	seen := map[int]bool{}
 	for _, ep := range raw.Episodes {
 		if ep.Season == nil || *ep.Season != number || ep.Number < 1 || ep.Number > 9999 || seen[ep.Number] {

@@ -170,7 +170,7 @@ export default function Discovery({ admin, onRequests,onWanted,onSources }: { ad
           </Button>}
         {admin&&<Button variant="secondary" disabled={detailLoading||pending!==undefined} onClick={()=>{setMonitor(detail??selected);setSelected(undefined)}}>{selected.kind==="movie"?"Monitor movie":"Monitor series"}</Button>}</div>
       </div></div>
-      {pending === undefined && <Related media={selected} initial={initialPage} requested={requested} policy={policy}
+      {pending === undefined && <Related media={detail ?? selected} initial={initialPage} requested={requested} policy={policy}
         onOpen={(next,page)=>{
           setTrail([...trail.slice(-19), {media: detail ?? selected, page}]);
           setInitialPage(undefined);
