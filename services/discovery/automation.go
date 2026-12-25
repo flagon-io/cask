@@ -270,6 +270,26 @@ func searchInterval(j fulfillmentJob) time.Duration {
 	}
 }
 
+// One confirmed source-wide limit covers the already-due backlog on that
+// exact connection revision. Preserve first searches (including date and
+// library checks), pack reuse, transfers and future retry deadlines.
+func (st *state) holdBacklog(id string, job fulfillmentJob, now, until time.Time) {
+	hold := func(j fulfillmentJob) fulfillmentJob {
+		j.NextAttempt = until
+		updateJob(&j, "monitoring", "Source query limit reached. Search will resume automatically.")
+		return j
+	}
+	putJob(st, id, hold(job)) // Clone the job map once for the whole change.
+	for key, j := range st.Jobs {
+		if key == id || j.Display.Status != "monitoring" || j.Rule == nil ||
+			j.Rule.SourceBinding != job.Rule.SourceBinding || j.Searches == 0 ||
+			j.NextAttempt.After(now) || j.Selection != nil || j.PackTrial != "" || j.PackGroup != "" {
+			continue
+		}
+		st.Jobs[key] = hold(j)
+	}
+}
+
 func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 	r, j, ok := s.dueSearch(now)
 	if !ok {
@@ -306,10 +326,8 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 		return nil
 	}
 	if hold, ok := err.(queryHold); ok {
-		j.NextAttempt = hold.until
-		updateJob(&j, "monitoring", "Source query limit reached. Search will resume automatically.")
 		next := s.state
-		putJob(&next, r.ID, j)
+		next.holdBacklog(r.ID, j, now, hold.until)
 		return s.commit(next)
 	}
 	if j.Searches < 1<<31-1 {
