@@ -4794,6 +4794,9 @@
           "release": {
             "type": "string"
           },
+          "selection": {
+            "type": "string"
+          },
           "url": {
             "type": "string"
           }
@@ -4804,6 +4807,43 @@
           "downloads",
           "accessible",
           "forced"
+        ],
+        "type": "object"
+      },
+      "SubtitleDownload": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/SubtitleDownload.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "full",
+              "forced",
+              "accessible"
+            ],
+            "type": "string"
+          },
+          "language": {
+            "pattern": "^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$",
+            "type": "string"
+          },
+          "selection": {
+            "description": "Reviewed single-file release for this video and filter",
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "language",
+          "kind",
+          "selection"
         ],
         "type": "object"
       },
@@ -4872,6 +4912,9 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "downloads_enabled": {
+            "type": "boolean"
           },
           "results": {
             "items": {
@@ -13207,6 +13250,140 @@
           }
         ],
         "summary": "Read local video using an access token or same-origin Better Auth session",
+        "tags": [
+          "Playback"
+        ]
+      }
+    },
+    "/api/v1/playback/files/{id}/subtitle-download": {
+      "post": {
+        "operationId": "download-subtitle",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubtitleDownload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackSubtitle"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Download and import a reviewed OpenSubtitles release using provider quota",
         "tags": [
           "Playback"
         ]

@@ -23,6 +23,9 @@ var errCaptionStore = errors.New("Cannot access Cask subtitle storage")
 // Normalize before comparing so retries and equivalent SRT and WebVTT files
 // reuse one track. The ID binds removal to the exact reviewed text and video.
 func (s *Service) importSubtitle(ctx context.Context, video string, in contract.SubtitleUpload) (contract.PlaybackSubtitle, error) {
+	return s.saveSubtitle(ctx, video, in, "")
+}
+func (s *Service) saveSubtitle(ctx context.Context, video string, in contract.SubtitleUpload, selection string) (contract.PlaybackSubtitle, error) {
 	var none contract.PlaybackSubtitle
 	if !subtitleLanguage.MatchString(in.Language) || !slices.Contains([]string{"", "sdh", "cc", "forced"}, in.Variant) {
 		return none, errInvalidCues
@@ -56,7 +59,15 @@ func (s *Service) importSubtitle(ctx context.Context, video string, in contract.
 	case total >= 16:
 		return none, errCaptionLimit
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO imported_subtitles(video,id,language,variant,vtt) VALUES(?,?,?,?,?)`, video, id, in.Language, in.Variant, body); err != nil || tx.Commit() != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO imported_subtitles(video,id,language,variant,vtt) VALUES(?,?,?,?,?)`, video, id, in.Language, in.Variant, body); err != nil {
+		return none, errCaptionStore
+	}
+	if selection != "" {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO subtitle_downloads(video,selection,track) VALUES(?,?,?)`, video, selection, id); err != nil {
+			return none, errCaptionStore
+		}
+	}
+	if tx.Commit() != nil {
 		return none, errCaptionStore
 	}
 	return track, nil
@@ -131,7 +142,20 @@ func (s *Service) registerSubtitleChanges(register func(string, func(http.Respon
 		}
 		defer f.Close()
 		var out any
-		if r.Method == http.MethodDelete {
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/subtitle-download") {
+			var in contract.SubtitleDownload
+			dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
+			dec.DisallowUnknownFields()
+			if !downloadsEnabled() {
+				http.Error(w, "Forbidden", 403)
+				return
+			}
+			if dec.Decode(&in) != nil || dec.Decode(new(any)) != io.EOF || !validDownload(in) {
+				err = errSelection
+			} else {
+				out, err = s.downloadSubtitle(r.Context(), http.DefaultTransport, v, in)
+			}
+		} else if r.Method == http.MethodDelete {
 			out, err = s.removeSubtitle(r.Context(), video, r.PathValue("track"))
 		} else {
 			var in contract.SubtitleUpload
@@ -149,7 +173,7 @@ func (s *Service) registerSubtitleChanges(register func(string, func(http.Respon
 		}
 		status := 422
 		switch err {
-		case errCaptionConflict, errCaptionLimit:
+		case errCaptionConflict, errCaptionLimit, errSelection, errDownloadBusy:
 			status = 409
 		case errCaptionStore:
 			status = 503
@@ -158,6 +182,7 @@ func (s *Service) registerSubtitleChanges(register func(string, func(http.Respon
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(map[string]string{"message": err.Error()})
 	}
+	register("POST /v1/playback/files/{id}/subtitle-download", change)
 	register("POST /v1/playback/files/{id}/subtitles", change)
 	register("DELETE /v1/playback/files/{id}/subtitles/{track}", change)
 }

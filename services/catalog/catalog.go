@@ -30,19 +30,20 @@ type snapshot struct {
 	at            time.Time
 }
 type Service struct {
-	matches      map[string]savedMatch
-	matchMu      sync.Mutex
-	historyMu    sync.Mutex
-	progressDB   *sql.DB
-	library      string
-	config       Config
-	configPath   string
-	generation   uint64
-	client       *http.Client
-	mu           sync.Mutex
-	delegationMu sync.Mutex
-	cache        snapshot
-	refreshing   chan struct{}
+	matches            map[string]savedMatch
+	matchMu            sync.Mutex
+	historyMu          sync.Mutex
+	subtitleDownloadMu sync.Mutex
+	progressDB         *sql.DB
+	library            string
+	config             Config
+	configPath         string
+	generation         uint64
+	client             *http.Client
+	mu                 sync.Mutex
+	delegationMu       sync.Mutex
+	cache              snapshot
+	refreshing         chan struct{}
 }
 
 func New(cfg Config) (*Service, error) {

@@ -67,7 +67,14 @@ type SubtitleInventory struct {
 	Total      int             `json:"total"`
 	Configured bool            `json:"configured"`
 }
+type SubtitleDownload struct {
+	Language  string `json:"language" pattern:"^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$"`
+	Kind      string `json:"kind" enum:"full,forced,accessible"`
+	Selection string `json:"selection" pattern:"^[a-f0-9]{64}$" doc:"Reviewed single-file release for this video and filter"`
+}
 type SubtitleCandidate struct {
+	Selection  string `json:"selection,omitempty"`
+	FileID     int    `json:"-"`
 	Release    string `json:"release"`
 	URL        string `json:"url"`
 	Downloads  int    `json:"downloads"`
@@ -75,5 +82,6 @@ type SubtitleCandidate struct {
 	Forced     bool   `json:"forced"`
 }
 type SubtitleSearch struct {
-	Results []SubtitleCandidate `json:"results" nullable:"false"`
+	DownloadsEnabled bool                `json:"downloads_enabled,omitempty"`
+	Results          []SubtitleCandidate `json:"results" nullable:"false"`
 }
