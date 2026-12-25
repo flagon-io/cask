@@ -38,6 +38,7 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
+	Rotation         workerRotation                        `json:"worker_rotation,omitzero"`
 	Watchlists       map[string]contract.Watchlist         `json:"watchlists,omitempty"`
 	RequestHistory   map[string][]contract.RequestActivity `json:"request_history,omitempty"`
 	Conversations    map[string][]conversationRecord       `json:"conversations,omitempty"`
@@ -62,24 +63,22 @@ type state struct {
 }
 
 type Service struct {
-	staging                string
-	stopEncoder            context.CancelFunc
-	testingEncoder         bool
-	conversionID           string
-	conversionProgress     *contract.ConversionProgress
-	lastConversionClient   string
-	lastSource, lastClient string
-	backlogTurn            map[string]bool
-	checking               bool
-	roots                  importRoots
-	acquisition            *url.URL
-	mu                     sync.Mutex
-	state                  state
-	path                   string
-	provider               tmdb
-	environmentToken       string
-	catalog                *catalogClient
-	relay                  *notificationRelay
+	staging            string
+	stopEncoder        context.CancelFunc
+	testingEncoder     bool
+	conversionID       string
+	conversionProgress *contract.ConversionProgress
+	turns              workerRotation
+	checking           bool
+	roots              importRoots
+	acquisition        *url.URL
+	mu                 sync.Mutex
+	state              state
+	path               string
+	provider           tmdb
+	environmentToken   string
+	catalog            *catalogClient
+	relay              *notificationRelay
 }
 
 func Open(path, providerURL string) (*Service, error) {
@@ -100,15 +99,18 @@ func Open(path, providerURL string) (*Service, error) {
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
-	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validBlocks(s.state.Blocklist) || !validWatchlists(s.state.Watchlists) || !validSavedState(s.state.Saved) || !validEncoder(s.state.Encoder) || s.state.Conversions.Revision < 0 || s.state.Reserve.Revision < 0 || s.state.Reserve.GiB < 0 || s.state.Reserve.GiB > 1048576 || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validSubtitleProfiles(s.state.SubtitleProfiles) || !validProfiles(s.state.Profiles) || !validFeedState(s.state.Feeds) || !validFulfillmentState(s.state) {
+	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validBlocks(s.state.Blocklist) || !validWatchlists(s.state.Watchlists) || !validSavedState(s.state.Saved) || !validEncoder(s.state.Encoder) || s.state.Conversions.Revision < 0 || s.state.Reserve.Revision < 0 || s.state.Reserve.GiB < 0 || s.state.Reserve.GiB > 1048576 || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validSubtitleProfiles(s.state.SubtitleProfiles) || !validProfiles(s.state.Profiles) || !s.state.Rotation.valid() || !validFeedState(s.state.Feeds) || !validFulfillmentState(s.state) {
 		return nil, errors.New("invalid discovery state")
 	}
+	s.turns = s.state.Rotation
 	return s, nil
 }
 func validToken(token string) bool {
 	return len(token) <= 4096 && !strings.ContainsAny(token, " \t\r\n\x00")
 }
 func (s *Service) commit(next state) error {
+	// Checkpoint scheduling hints with the next normal state write.
+	next.Rotation = s.turns
 	if s.path != "" {
 		data, err := json.Marshal(next)
 		if err != nil || len(data) > maxStateBytes {

@@ -3,12 +3,33 @@ package discovery
 import (
 	"time"
 
+	"github.com/flagon-io/cask/pkg/ident"
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
+// Hints only. Resuming a turn never makes a future job eligible. Backlog
+// is replaced, never mutated in place, so committed snapshots stay immutable.
+type workerRotation struct {
+	Source     string          `json:"source,omitempty"`
+	Client     string          `json:"client,omitempty"`
+	Conversion string          `json:"conversion,omitempty"`
+	Backlog    map[string]bool `json:"backlog,omitempty"`
+}
+
+func (w workerRotation) valid() bool {
+	if w.Source != "" && !validBinding.MatchString(w.Source) || len(w.Backlog) > 2*maxRequests {
+		return false
+	}
+	for key := range w.Backlog {
+		if !validBinding.MatchString(key) {
+			return false
+		}
+	}
+	validClient := func(key string) bool { return key == "" || ident.ValidV7(key) || validBinding.MatchString(key) }
+	return validClient(w.Client) && (w.Conversion == "stage" || validClient(w.Conversion))
+}
+
 // Each single worker takes one due item per connection in binding order.
-// No queue copy or persisted cursor is needed. A restart resets only the
-// starting connection, never the deadlines or the transfer identities.
 type rotation struct {
 	after, selected string
 	request         contract.Request
@@ -41,9 +62,9 @@ func (s *Service) nextImport(now time.Time) (contract.Request, fulfillmentJob, b
 func (s *Service) nextImportFor(now time.Time, conversion bool) (contract.Request, fulfillmentJob, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	cursor := &s.lastClient
+	cursor := &s.turns.Client
 	if conversion {
-		cursor = &s.lastConversionClient
+		cursor = &s.turns.Conversion
 	}
 	q := rotation{after: *cursor}
 	blocked := false
@@ -87,19 +108,24 @@ func (s *Service) dueSearch(now time.Time) (contract.Request, fulfillmentJob, bo
 	defer s.mu.Unlock()
 	// Select the next source independently of priority. Within that source
 	// alternate first searches for newly aired episodes with other due work.
-	// Keep only live source bindings in the in-memory fairness cursor.
-	q := rotation{after: s.lastSource}
+	// Keep only live source bindings even while all their jobs are cooling down.
+	q := rotation{after: s.turns.Source}
 	var recent, backlog rotation
 	active := make(map[string]bool)
 	today := now.UTC().Format(time.DateOnly)
 	yesterday := now.UTC().AddDate(0, 0, -1).Format(time.DateOnly)
 	for r := range s.state.work() {
 		j := s.state.Jobs[r.ID]
-		if r.Status != "approved" || j.Display.Status != "monitoring" || j.NextAttempt.After(now) || j.Rule == nil {
+		if r.Status != "approved" || j.Display.Status != "monitoring" || j.Rule == nil {
 			continue
 		}
 		key := j.Rule.SourceBinding
-		active[key] = s.backlogTurn[key]
+		if s.turns.Backlog[key] {
+			active[key] = true
+		}
+		if j.NextAttempt.After(now) {
+			continue
+		}
 		previous := q.selected
 		q.consider(key, r, j)
 		if q.selected != key {
@@ -115,15 +141,15 @@ func (s *Service) dueSearch(now time.Time) (contract.Request, fulfillmentJob, bo
 			backlog.consider(key, r, j)
 		}
 	}
-	s.backlogTurn = active
+	s.turns.Backlog = active
 	if q.request.ID == "" {
 		return contract.Request{}, fulfillmentJob{}, false
 	}
-	s.lastSource = q.selected
+	s.turns.Source = q.selected
 	if recent.request.ID != "" && (backlog.request.ID == "" || !active[q.selected]) {
 		active[q.selected] = true
 		return recent.request, recent.job, true
 	}
-	active[q.selected] = false
+	delete(active, q.selected)
 	return backlog.request, backlog.job, true
 }

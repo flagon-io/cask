@@ -18,7 +18,7 @@ import (
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
-var unsafeRelease = regexp.MustCompile(`\b(cam|hdcam|camrip|telesync|ts|s[0-9]{1,4}(e[0-9]+)*|season|sample)\b`)
+var unsafeRelease = regexp.MustCompile(`\b(cam|hdcam|camrip|telesync|ts|[0-9]{1,2}x[0-9]{2}|s[0-9]{1,4}(e[0-9]+)*|season|sample)\b`)
 var numericRange = regexp.MustCompile(`^[0-9]{1,4}(?: |$)`)
 var packExtra = regexp.MustCompile(`\b(?:e[0-9]+|[0-9]+x[0-9]+|episodes?|specials?|extras?|vol(?:ume)?|part|pt[0-9]*)\b`)
 var episodeExtra = regexp.MustCompile(`\b(?:(?:e[0-9]+)+|[0-9]+x[0-9]+|episodes?|pack|complete|specials?|extras?)\b`)
@@ -90,7 +90,12 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 	if !validTarget(q) {
 		return candidate{}, "title"
 	}
-	suffix, ok := strings.CutPrefix(words(title), words(releaseQuery(q))+" ")
+	normalize := words
+	if q.Episode > 0 && !q.SeasonPack && q.EpisodeEnd == 0 {
+		normalize = medianame.EpisodeWords
+	}
+	normalized := normalize(title)
+	suffix, ok := strings.CutPrefix(normalized, words(releaseQuery(q))+" ")
 	if q.EpisodeEnd > 0 {
 		span, valid := medianame.Combined(title)
 		if !valid || span.Season != q.Season || span.First != q.Episode || span.Last != q.EpisodeEnd {
@@ -104,14 +109,14 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 		}
 	} else if q.SeasonPack {
 		if !ok {
-			suffix, ok = strings.CutPrefix(words(title), fmt.Sprintf("%s %s s%02d ", words(q.Title), q.Year, q.Season))
+			suffix, ok = strings.CutPrefix(normalized, fmt.Sprintf("%s %s s%02d ", words(q.Title), q.Year, q.Season))
 		}
 		if ok && (packExtra.MatchString(suffix) || numericRange.MatchString(suffix)) {
 			return candidate{}, "format"
 		}
 	} else if q.Episode > 0 {
 		if !ok {
-			suffix, ok = strings.CutPrefix(words(title), fmt.Sprintf("%s %s s%02de%02d ", words(q.Title), q.Year, q.Season, q.Episode))
+			suffix, ok = strings.CutPrefix(normalized, fmt.Sprintf("%s %s s%02de%02d ", words(q.Title), q.Year, q.Season, q.Episode))
 		}
 		if ok && (episodeExtra.MatchString(suffix) || numericRange.MatchString(suffix)) {
 			return candidate{}, "format"
