@@ -1358,6 +1358,16 @@ export interface components {
             hourly_queries?: number;
             /** Format: uuid */
             id: string;
+            /**
+             * Format: int64
+             * @description Queries per UTC hour reserved for manual searches, manual release checks and rule previews. Cannot exceed the hourly budget.
+             */
+            interactive_reserve?: number;
+            /**
+             * Format: int64
+             * @description Manual queries charged against this hour’s total.
+             */
+            interactive_used?: number;
             is_enabled: boolean;
             /** @description Registered acquisition adapter ID; list available adapters to discover supported kinds */
             kind: string;
@@ -1408,6 +1418,11 @@ export interface components {
              * @description Search and feed page budget per UTC hour. Zero disables the limit.
              */
             hourly_queries?: number;
+            /**
+             * Format: int64
+             * @description Queries per UTC hour reserved for manual searches, manual release checks and rule previews. Cannot exceed the hourly budget.
+             */
+            interactive_reserve?: number;
             is_enabled: boolean;
             /** @description Registered acquisition adapter ID; list available adapters to discover supported kinds */
             kind: string;

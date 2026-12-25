@@ -174,6 +174,19 @@
             "format": "uuid",
             "type": "string"
           },
+          "interactive_reserve": {
+            "description": "Queries per UTC hour reserved for manual searches, manual release checks and rule previews. Cannot exceed the hourly budget.",
+            "format": "int64",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "interactive_used": {
+            "description": "Manual queries charged against this hour’s total.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "is_enabled": {
             "type": "boolean"
           },
@@ -273,6 +286,13 @@
           },
           "hourly_queries": {
             "description": "Search and feed page budget per UTC hour. Zero disables the limit.",
+            "format": "int64",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "interactive_reserve": {
+            "description": "Queries per UTC hour reserved for manual searches, manual release checks and rule previews. Cannot exceed the hourly budget.",
             "format": "int64",
             "maximum": 10000,
             "minimum": 0,
