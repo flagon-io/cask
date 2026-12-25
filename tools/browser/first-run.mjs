@@ -219,12 +219,21 @@ try{
   await conversions.getByRole("button",{name:"Done"}).click();
   await page.route("**/api/v1/conversions",route=>route.fulfill({json:{
     encoder:"cpu",paused:false,revision:2,active:1,waiting:0,failed:0,completed:0,serialized:false,
-    items:[{title:"Encoding fixture",year:"2026",mode:"selective",status:"importing",message:"Encoding",updated_at:new Date().toISOString(),progress:{seconds:1800,duration:7200,speed:2}}]
+    items:[{request_id:"a".repeat(32),revision:7,can_stop:true,title:"Encoding fixture",year:"2026",mode:"selective",status:"importing",message:"Encoding",updated_at:new Date().toISOString(),progress:{seconds:1800,duration:7200,speed:2}}]
   }}),{times:1});
   await showConversions.click();
   const meter=conversions.getByRole("progressbar",{name:"Conversion progress for Encoding fixture"});
   assert.equal(await meter.getAttribute("aria-valuenow"),"25");
   await conversions.getByText(/0:30:00 of 2:00:00/).waitFor();
+  await page.route("**/api/v1/conversions/*/stop",route=>{
+    assert.equal(route.request().headers()["if-match"],'"rev-7"');
+    return route.fulfill({json:{encoder:"cpu",paused:false,revision:2,active:0,waiting:0,failed:0,completed:0,serialized:false,items:[]}});
+  },{times:1});
+  await conversions.getByRole("button",{name:"Stop conversion"}).click();
+  await conversions.getByRole("button",{name:"Keep job"}).click();
+  await conversions.getByRole("button",{name:"Stop conversion"}).click();
+  await conversions.getByRole("button",{name:"Confirm stop"}).click();
+  await conversions.getByText(/Stopped Encoding fixture/).waitFor();
   await conversions.getByRole("button",{name:"Done"}).click();
   await request.getByRole("button",{name:"Approve",exact:true}).click();
   await request.getByText("Awaiting fulfillment",{exact:true}).waitFor();

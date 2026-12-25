@@ -113,6 +113,29 @@ func TestImportAfterRestart(t *testing.T) {
 		if err != nil || restored.state.Jobs[id].ImportMode != "selective" || restored.state.Jobs[id].MaxOutputGiB != 3 {
 			t.Fatal("lost selection", err)
 		}
+		queued := restored.state.Jobs[id]
+		if _, err := restored.stopConversion(id, queued.Display.Revision); err != nil {
+			t.Fatal(err)
+		}
+		if saved, err := restored.saveImport(id, &queued, "importing", "late worker"); err != nil || saved {
+			t.Fatal("stale worker started", err)
+		}
+		reopened, err := Open(isolated.path, DefaultTMDBURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := reopened.ConfigureImports("/done", src, dst); err != nil {
+			t.Fatal(err)
+		}
+		ready := reopened.withFulfillmentLocked(r)
+		if !ready.Fulfillment.CanImport || reopened.state.Jobs[id].Hash != j.Hash {
+			t.Fatal("lost transfer")
+		}
+		retry := action
+		retry.Revision = ready.Fulfillment.Revision
+		if _, err := reopened.queueImport(id, retry); err != nil {
+			t.Fatal(err)
+		}
 	})
 	for range 2 {
 		item, err := s.queueImport(id, action)

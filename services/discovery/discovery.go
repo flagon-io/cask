@@ -56,6 +56,7 @@ type state struct {
 }
 
 type Service struct {
+	stopEncoder            context.CancelFunc
 	testingEncoder         bool
 	conversionID           string
 	conversionProgress     *contract.ConversionProgress
@@ -654,6 +655,15 @@ func (s *Service) Handler(token string) http.Handler {
 		}
 		v, err := s.stopSearch(r.PathValue("id"), in.Revision)
 		response(w, v, err)
+	})
+	register("PUT /v1/conversions/{id}/stop", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.FulfillmentAction
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		out, err := s.stopConversion(r.PathValue("id"), in.Revision)
+		response(w, out, err)
 	})
 	register("PUT /v1/conversions/encoder", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.EncoderWrite
