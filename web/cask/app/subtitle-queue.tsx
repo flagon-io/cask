@@ -241,7 +241,7 @@ async function inspect(video: Video, signal: AbortSignal): Promise<Row> {
   return { video, tracks: null };
 }
 
-type BatchItem = { video: Video; rule: Rule; candidate?: Candidate; status: string; selected: boolean };
+type BatchItem = { planned: boolean; video: Video; rule: Rule; candidate?: Candidate; status: string; selected: boolean };
 
 function BatchSearch({ initial, close, update }: {
   initial: BatchItem[];
@@ -251,6 +251,10 @@ function BatchSearch({ initial, close, update }: {
   const ref = useRef<HTMLDialogElement>(null);
   const stop = useRef(false);
   const [items, setItems] = useState(initial);
+  const planned = items.filter(item => item.planned).length;
+  const requirements = Array.from(new Map(initial.map(item =>
+    [item.rule.language + "/" + item.rule.kind, item.rule] as const
+  )).values());
   const [phase, setPhase] = useState<"ready" | "searching" | "review" | "importing" | "done">("ready");
   const [problem, fail] = useState("");
   const busy = phase === "searching" || phase === "importing";
@@ -263,13 +267,13 @@ function BatchSearch({ initial, close, update }: {
     setItems((all) => all.map((item, i) => i === index ? { ...item, ...changes } : item));
   }
   async function run(download: boolean) {
-    if (busy) return;
+    if (busy || planned === 0 || planned > 10) return;
     stop.current = false;
     fail("");
     setPhase(download ? "importing" : "searching");
     try {
       for (const [i, { video, rule, candidate, selected }] of items.entries()) {
-        if (stop.current || (download && !selected)) continue;
+        if (stop.current || !items[i].planned || (download && !selected)) continue;
         const id = video.track.id;
         const api = await authenticatedApiClient();
         if (stop.current) break;
@@ -336,14 +340,36 @@ function BatchSearch({ initial, close, update }: {
       onCancel={(e) => { e.preventDefault(); e.stopPropagation(); if (!busy) close(); }}>
       <div className="dialog-top"><h2>Batch subtitle search</h2></div>
       <div className="panel-body">
-        <p>One missing requirement per matched video on this page. Search sends TMDB IDs, episode numbers and subtitle filters to OpenSubtitles.</p>
+        {phase === "ready" && <>
+          <p>Choose up to ten searches. Each sends the TMDB ID, episode numbers and subtitle filters to OpenSubtitles. The first missing requirement per video is selected by default.</p>
+          {requirements.length > 1 && (
+            <div className="actions">
+              {requirements.map(rule => (
+                <Button variant="secondary" key={rule.language + rule.kind} onClick={() => setItems(items.map(item => ({
+                  ...item, planned: item.rule.language === rule.language && item.rule.kind === rule.kind,
+                })))}>
+                  Only {ruleName(rule)}
+                </Button>
+              ))}
+              {items.length <= 10 && <Button variant="secondary" onClick={() => setItems(items.map(item => ({...item, planned:true})))}>Select all</Button>}
+            </div>
+          )}
+          <Button variant="ghost" onClick={() => setItems(items.map(item => ({...item, planned:false})))}>Clear selection</Button>
+        </>}
         {phase === "review" && <p>Only unique release-name matches are selected. Check timing after import. Each download uses provider quota and adds a shared track.</p>}
         <ul>
-          {items.map((item, i) => (
-            <li key={item.video.track.id}>
+          {items.map((item, i) => phase !== "ready" && !item.planned ? null : (
+            <li key={item.video.track.id + "/" + item.rule.language + "/" + item.rule.kind}>
               <div>
                 <strong>{label(item.video)}</strong>
-                <small>{ruleName(item.rule)} · {item.status}</small>
+                {phase === "ready" ? (
+                  <label className="check-label">
+                    <input type="checkbox" checked={item.planned} disabled={!item.planned && planned >= 10}
+                      aria-label={label(item.video) + " · " + ruleName(item.rule)}
+                      onChange={e => patch(i, { planned: e.target.checked })} />
+                    {ruleName(item.rule)}
+                  </label>
+                ) : <small>{ruleName(item.rule)} · {item.status}</small>}
                 {item.candidate && (phase === "review" ? (
                   <label className="check-label">
                     <input type="checkbox" checked={item.selected}
@@ -364,7 +390,7 @@ function BatchSearch({ initial, close, update }: {
           ) : (
             <>
               <Button variant="secondary" onClick={close}>Close batch</Button>
-              {phase === "ready" && <Button onClick={() => void run(false)}>Search ({items.length})</Button>}
+              {phase === "ready" && <Button disabled={!planned || planned > 10} onClick={() => void run(false)}>Search ({planned})</Button>}
               {phase === "review" && <Button disabled={!selected || !!problem} onClick={() => void run(true)}>Import ({selected})</Button>}
             </>
           )}
@@ -490,9 +516,11 @@ function Queue({ subject, close }: { subject: string; close: () => void }) {
   const index = Math.min(page, Math.max(0, Math.ceil(visible.length / 10) - 1));
   const targets = visible.slice(index * 10, index * 10 + 10)
     .filter(({ row }) => row.tracks && row.video.searchable)
-    .map(({ row, missing }) => ({
-      video: row.video, rule: missing[0], status: "Not searched", selected: false,
-    }));
+    .flatMap(({ row, missing }) => missing
+      .filter((rule, i) => missing.findIndex(r => r.language === rule.language && r.kind === rule.kind) === i)
+      .map((rule, i) => ({
+        video: row.video, rule, planned: i === 0, status: "Not searched", selected: false,
+      })));
   const complete = total !== undefined && rows.length === total && !error;
   return (
     <Panel
@@ -581,7 +609,7 @@ function Queue({ subject, close }: { subject: string; close: () => void }) {
             )}
             {complete && configured && !busy && targets.length > 0 && (
               <Button variant="secondary" onClick={() => setBatch(targets)}>
-                Find exact matches ({targets.length})
+                Find exact matches ({targets.filter(item => item.planned).length})
               </Button>
             )}
             {failed && unavailable > 0 && (
