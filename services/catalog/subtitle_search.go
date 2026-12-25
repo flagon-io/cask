@@ -95,6 +95,7 @@ func (s *Service) registerSubtitleSearch(register func(string, func(http.Respons
 			http.Error(w, "Subtitle search unavailable", 503)
 			return
 		}
+		results.DownloadsEnabled = downloadsEnabled()
 		connectionResponse(w, results, nil)
 	})
 }
@@ -146,6 +147,9 @@ func searchSubtitles(ctx context.Context, transport http.RoundTripper, key strin
 	var payload struct {
 		Data []struct {
 			Attributes struct {
+				Files []struct {
+					ID int `json:"file_id"`
+				}
 				Language   string
 				Release    string
 				URL        string
@@ -176,6 +180,11 @@ func searchSubtitles(ctx context.Context, transport http.RoundTripper, key strin
 		}
 		chars := []rune(release)
 		out.Results = append(out.Results, contract.SubtitleCandidate{Release: string(chars[:min(len(chars), 180)]), URL: u.String(), Accessible: a.Accessible, Forced: a.Forced, Downloads: a.Downloads})
+		if len(a.Files) == 1 && a.Files[0].ID > 0 {
+			c := &out.Results[len(out.Results)-1]
+			c.FileID = a.Files[0].ID
+			c.Selection = subtitleSelection(v, lang, kind, *c)
+		}
 		if len(out.Results) == 10 {
 			break
 		}

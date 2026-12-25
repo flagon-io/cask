@@ -61,6 +61,14 @@ func (s *Service) progressStore() (*sql.DB, error) {
    PRIMARY KEY(video,id), UNIQUE(video,language,variant)
   ) WITHOUT ROWID`)
 	}
+	if err == nil && version <= 1 {
+		_, err = db.Exec(`CREATE TABLE IF NOT EXISTS subtitle_downloads (
+ video TEXT NOT NULL, selection TEXT NOT NULL, track TEXT NOT NULL,
+ PRIMARY KEY(video,selection)
+ ) WITHOUT ROWID;
+ CREATE TRIGGER IF NOT EXISTS forget_subtitle_download AFTER DELETE ON imported_subtitles
+ BEGIN DELETE FROM subtitle_downloads WHERE video=OLD.video AND track=OLD.id; END;`)
+	}
 	if err != nil || version > 1 {
 		db.Close()
 		return nil, errPersistence

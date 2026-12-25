@@ -28,7 +28,18 @@ function label(v: Video) {
     .join(" · ");
 }
 
-function Provider({ id, rule }: { id: string; rule: Rule }) {
+type Picked = { row: Row; candidate: Candidate; rule: Rule };
+function Provider({
+  row,
+  rule,
+  review,
+}: {
+  row: Row;
+  rule: Rule;
+  review: (picked: Picked) => void;
+}) {
+  const id = row.video.track.id;
+  const [enabled, enable] = useState(false);
   const [results, setResults] = useState<Candidate[]>();
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState(false);
@@ -38,6 +49,7 @@ function Provider({ id, rule }: { id: string; rule: Rule }) {
     const ctrl = new AbortController();
     active.current = ctrl;
     setBusy(true);
+    setResults(undefined);
     fail(false);
     try {
       const api = await authenticatedApiClient();
@@ -50,6 +62,7 @@ function Provider({ id, rule }: { id: string; rule: Rule }) {
         },
       );
       if (!data) throw Error();
+      enable(!!data.downloads_enabled);
       setResults(data.results);
     } catch {
       if (!ctrl.signal.aborted) fail(true);
@@ -72,16 +85,117 @@ function Provider({ id, rule }: { id: string; rule: Rule }) {
       )}
       {results?.length === 0 && <p>No matching releases found.</p>}
       {results?.map((r, i) => (
-        <a key={i} href={r.url} target="_blank" rel="noopener noreferrer">
-          {r.release} <ExternalLink size={13} />
-          <small>
-            {r.downloads.toLocaleString()} downloads
-            {r.accessible ? " · SDH" : ""}
-            {r.forced ? " · Forced" : ""}
-          </small>
-        </a>
+        <div key={i}>
+          <a href={r.url} target="_blank" rel="noopener noreferrer">
+            {r.release} <ExternalLink size={13} />
+            <small>
+              {r.downloads.toLocaleString()} downloads
+              {r.accessible ? " · SDH" : ""}
+              {r.forced ? " · Forced" : ""}
+            </small>
+          </a>
+          {enabled &&
+            (r.selection ? (
+              <Button
+                variant="secondary"
+                onClick={() => review({ row, candidate: r, rule })}
+              >
+                Review download
+              </Button>
+            ) : (
+              <small>Use the provider site for this release.</small>
+            ))}
+        </div>
       ))}
     </div>
+  );
+}
+
+function Download({
+  picked,
+  close,
+  done,
+}: {
+  picked: Picked;
+  close: () => void;
+  done: (track: Track) => void;
+}) {
+  const { row, candidate, rule } = picked;
+  const ref = useRef<HTMLDialogElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, fail] = useState("");
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  async function submit() {
+    if (!candidate.selection || busy) return;
+    setBusy(true);
+    fail("");
+    try {
+      const api = await authenticatedApiClient();
+      const { data, error } = await api.POST(
+        "/api/v1/playback/files/{id}/subtitle-download",
+        {
+          params: { path: { id: row.video.track.id } },
+          body: { ...rule, selection: candidate.selection },
+        },
+      );
+      if (data) {
+        done(data);
+        return;
+      }
+      fail(
+        error?.detail ??
+          "Download unavailable. Check your configuration and quota.",
+      );
+    } catch {
+      fail("Could not confirm the import. Rescan before using more quota.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Panel
+      ref={ref}
+      className="title-dialog monitor-dialog maintenance-dialog subtitle-manager"
+      aria-label="Review subtitle download"
+      onCancel={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!busy) close();
+      }}
+    >
+      <div className="dialog-top">
+        <h2>Review download</h2>
+      </div>
+      <div className="panel-body">
+        <p>{label(row.video)}</p>
+        <strong>{candidate.release}</strong>
+        <p>
+          {ruleName(rule)}
+          {candidate.accessible && rule.kind === "full" ? " · SDH" : ""}
+        </p>
+        <p>
+          This uses OpenSubtitles download quota, even if the file fails
+          validation. Check the release and timing for your copy.
+        </p>
+        <p>
+          The imported track is shared with everyone who can play this video.
+          Existing tracks stay in place.
+        </p>
+        {problem && <p role="alert">{problem}</p>}
+      </div>
+      <div className="panel-foot">
+        <div className="actions">
+          <Button variant="secondary" disabled={busy} onClick={close}>
+            Cancel
+          </Button>
+          <Button disabled={busy} onClick={() => void submit()}>
+            {busy ? "Downloading…" : "Download and import"}
+          </Button>
+        </div>
+      </div>
+    </Panel>
   );
 }
 
@@ -132,6 +246,8 @@ function Queue({ subject, close }: { subject: string; close: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
   const [editing, edit] = useState<Row>();
+  const [picked, pick] = useState<Picked>();
+  const [notice, notify] = useState("");
   const [filter, filterBy] = useState("");
   const [page, move] = useState(0);
   const [failed, showFailed] = useState(false);
@@ -146,6 +262,7 @@ function Queue({ subject, close }: { subject: string; close: () => void }) {
     const signal = ctrl.signal;
     setBusy(true);
     fail("");
+    notify("");
     move(0);
     const output = mode === "start" ? [] : [...rows];
     if (mode === "start") {
@@ -270,6 +387,7 @@ function Queue({ subject, close }: { subject: string; close: () => void }) {
         />
         {total !== undefined && (
           <>
+            {notice && <p role="status">{notice}</p>}
             <div className="sq-summary">
               <small role="status">
                 {rows.length} of {total} checked · {rows.length - issues.length}{" "}
@@ -368,7 +486,12 @@ function Queue({ subject, close }: { subject: string; close: () => void }) {
                                 missing.map((rule) => (
                                   <Provider
                                     key={rule.language + rule.kind}
-                                    id={row.video.track.id}
+                                    row={row}
+                                    review={(selection) => {
+                                      active.current?.abort();
+                                      notify("");
+                                      pick(selection);
+                                    }}
                                     rule={rule}
                                   />
                                 ))
@@ -428,6 +551,24 @@ function Queue({ subject, close }: { subject: string; close: () => void }) {
           )}
         </div>
       </div>
+      {picked && (
+        <Download
+          picked={picked}
+          close={() => pick(undefined)}
+          done={(track) => {
+            setRows((prev) =>
+              prev.map((r) =>
+                r.video.track.id !== picked.row.video.track.id ||
+                r.tracks?.some((t) => t.id === track.id)
+                  ? r
+                  : { ...r, tracks: [...(r.tracks ?? []), track] },
+              ),
+            );
+            notify("Subtitle imported for " + label(picked.row.video) + ".");
+            pick(undefined);
+          }}
+        />
+      )}
       {editing && (
         <SubtitlePanel
           id={editing.video.track.id}

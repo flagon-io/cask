@@ -37,6 +37,10 @@ type playbackProgressInput struct {
 	PlaybackFileInput
 	Body contract.PlaybackWrite
 }
+type subtitleDownloadInput struct {
+	PlaybackFileInput
+	Body contract.SubtitleDownload
+}
 type subtitleImportInput struct {
 	PlaybackFileInput
 	Body contract.SubtitleUpload
@@ -175,6 +179,15 @@ func registerPlayback(api huma.API, cfg Config, base *url.URL, verifier *auth.Ve
 		u := target.JoinPath("files", i.ID, "subtitle-search")
 		u.RawQuery = url.Values{"language": {i.Language}, "kind": {i.Kind}}.Encode()
 		return requestService[contract.SubtitleSearch](ctx, client, cfg, u, "GET", nil, h, "Catalog")
+	})
+	download := op("download-subtitle", "POST", "files/{id}/subtitle-download", "Download and import a reviewed OpenSubtitles release using provider quota")
+	download.DefaultStatus = 200
+	huma.Register(api, download, func(ctx context.Context, i *subtitleDownloadInput) (*connectionOutput[contract.PlaybackSubtitle], error) {
+		h, err := subtitleAdmin(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[contract.PlaybackSubtitle](ctx, client, cfg, target.JoinPath("files", i.ID, "subtitle-download"), "POST", i.Body, h, "Catalog")
 	})
 	upload := op("import-subtitle", "POST", "files/{id}/subtitles", "Import shared text subtitles for a local video without changing media files")
 	upload.MaxBodyBytes = 4 << 20

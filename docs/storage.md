@@ -16,7 +16,7 @@ One persistent config directory is enough for a single Cask installation. Compos
 
 Keep the **whole directory**, including generated secrets. Split Compose mounts the same subdirectories into their owning services. The catalog rebuilds its in-memory index from your library and connected servers. The database holds no video. Back up media, the deployment settings, any externally supplied secrets and your download clients separately. A changed file path, size or modification time can give a video a new playback ID.
 
-On first playback access after an update, Catalog adds the `imported_subtitles` table to the existing SQLite database. It leaves playback history intact. Embedded tracks and separate files on the media share stay in their original locations. Cask does not copy them into its database. Removing an imported track deletes only the stored copy for that video. Imports for replaced or removed videos remain in the database and are hidden until the same file identity returns.
+On first playback access after an update, Catalog adds the `imported_subtitles` table to the existing SQLite database. It leaves playback history intact. Embedded tracks and separate files on the media share stay in their original locations. Cask does not copy them into its database. Catalog adds a SQLite table named `subtitle_downloads` to record successful provider selections in the same transaction as the imported cues. It stores video, selection and track IDs. Removing an imported track deletes the stored copy for that video and its associated receipt. Imports for replaced or removed videos remain in the database and are hidden until the same file identity returns.
 
 ## Take a consistent backup
 

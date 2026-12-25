@@ -14,6 +14,9 @@ async function checkPlayback(token){
   assert.ok(queueInventory.videos.some(v=>v.track.id===tracks[2].id && v.searchable));
   assert.ok(!JSON.stringify(queueInventory).includes("/TV/"));
   const path="/api/v1/playback/files/"+tracks[2].id;
+  if (!queueInventory.configured) {
+    await request(path+"/subtitle-download",{method:"POST",token,body:{language:"en",kind:"full",selection:"0".repeat(64)},expected:403});
+  }
   assert.equal((await request(path+"/format",{token})).video,"vp9");
   const url=base+path+"/stream";
   assert.equal((await fetch(url)).status,401);
@@ -264,6 +267,7 @@ if(restarting) {
     if(playback){
       await request("/api/v1/playback/subtitle-inventory",{token:memberToken,expected:403});
       await request("/api/v1/playback/files/"+"1".repeat(64)+"/subtitle-search?language=en&kind=full",{token:memberToken,expected:403});
+      await request("/api/v1/playback/files/"+"1".repeat(64)+"/subtitle-download",{method:"POST",token:memberToken,body:{language:"en",kind:"full",selection:"0".repeat(64)},expected:403});
       const blocked="/api/v1/playback/files/"+"1".repeat(64)+"/subtitles";
       const memberOptions={token:memberToken,extraHeaders:{"X-Cask-Admin":"true"},expected:403};
       await request(blocked,{...memberOptions,method:"POST",body:{language:"fr",text:"00:00.100 --> 00:01.000\nHi"}});
