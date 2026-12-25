@@ -37,6 +37,7 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
+	Saved            map[string]contract.SavedSearches    `json:"saved_searches,omitempty"`
 	Encoder          string                               `json:"encoder,omitempty"`
 	Conversions      contract.ConversionSettings          `json:"conversions"`
 	SubtitleProfiles contract.SubtitleProfiles            `json:"subtitle_profiles"`
@@ -94,7 +95,7 @@ func Open(path, providerURL string) (*Service, error) {
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
-	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validEncoder(s.state.Encoder) || s.state.Conversions.Revision < 0 || s.state.Reserve.Revision < 0 || s.state.Reserve.GiB < 0 || s.state.Reserve.GiB > 1048576 || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validSubtitleProfiles(s.state.SubtitleProfiles) || !validProfiles(s.state.Profiles) || !validFeedState(s.state.Feeds) || !validFulfillmentState(s.state) {
+	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validSavedState(s.state.Saved) || !validEncoder(s.state.Encoder) || s.state.Conversions.Revision < 0 || s.state.Reserve.Revision < 0 || s.state.Reserve.GiB < 0 || s.state.Reserve.GiB > 1048576 || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validSubtitleProfiles(s.state.SubtitleProfiles) || !validProfiles(s.state.Profiles) || !validFeedState(s.state.Feeds) || !validFulfillmentState(s.state) {
 		return nil, errors.New("invalid discovery state")
 	}
 	return s, nil
@@ -500,6 +501,19 @@ func (s *Service) Handler(token string) http.Handler {
 	register("GET /v1/watch-providers", false, func(w http.ResponseWriter, r *http.Request, a actor) {
 		v, err := s.provider.watchProviders(r.Context(), s.token(), r.URL.Query().Get("kind"), r.URL.Query().Get("region"))
 		response(w, v, err)
+	})
+	register("GET /v1/saved-searches", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		out, err := s.savedSearches(a, nil)
+		response(w, out, err)
+	})
+	register("PUT /v1/saved-searches", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.SavedSearches
+		if err := decodeLimit(w, r, &in, 65536); err != nil {
+			response(w, nil, err)
+			return
+		}
+		out, err := s.savedSearches(a, &in)
+		response(w, out, err)
 	})
 	register("GET /v1/search", false, func(w http.ResponseWriter, r *http.Request, a actor) {
 		page, err := param(r, "page", 1, 1, 500)

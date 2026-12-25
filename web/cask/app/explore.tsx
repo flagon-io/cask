@@ -4,6 +4,7 @@ import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SavedSearches, useSavedSearches, type Saved } from "./saved-searches";
 import { Streaming } from "./streaming";
 import { Covers } from "./skeletons";
 
@@ -308,6 +309,7 @@ export function Explore({
   onRequests,
   ...actions
 }: Actions & { notice: string; onRequests: () => void }) {
+  const saved = useSavedSearches();
   const [kind, setKind] = useState<Kind>("movie");
   const [scope, setScope] = useState<Kind | "all">("all");
   const [draft, setDraft] = useState("");
@@ -353,6 +355,23 @@ export function Explore({
     ...genres.common,
     ...(type === "all" ? {} : genres[type]),
   }).sort((a, b) => a[1].localeCompare(b[1]));
+  function restore(item: Saved) {
+    setKind(item.kind === "series" ? "series" : "movie");
+    setScope(item.kind);
+    setDraft(item.query);
+    setQuery(item.query);
+    setPage(undefined);
+    setRegion(item.region);
+    setProvider(item.provider_id);
+    setRelease(item.release);
+    setSort(item.sort);
+    setYear(item.year);
+    setGenre(item.genre);
+    setRating(item.min_rating);
+    toggle(false);
+    expand(true);
+    root.current?.scrollIntoView();
+  }
   function search(text: string) {
     setQuery(text.trim());
     setPage(undefined);
@@ -426,7 +445,6 @@ export function Explore({
         if (data) {
           const items = data.items ?? [];
           setProviders(items);
-          setProvider((id) => (items.some((p) => p.id === id) ? id : 0));
         } else
           setProviderError(
             error?.detail ?? "Could not load streaming providers.",
@@ -581,6 +599,15 @@ export function Explore({
           ) : (
             <kbd>/</kbd>
           )}
+          <SavedSearches store={saved} apply={restore} pending={draft.trim() !== query}
+            label={item => {
+              const options: Record<number,string> = {...genres.common,...genres.movie,...genres.series};
+              const providerName = region === item.region && kind === item.kind
+                ? providers.find(p => p.id === item.provider_id)?.name : undefined;
+              return [item.genre && (options[item.genre] ?? "Genre " + item.genre),
+                item.provider_id && (providerName ?? "Service " + item.provider_id) + " · " + item.region].filter(Boolean).join(" · ");
+            }}
+            current={{kind:type,query,release,sort:query ? "popular" : sort,region,provider_id:provider,year,genre,min_rating:rating}} />
         </form>
         <Button className="my-requests" onClick={onRequests}>
           View requests <ArrowRight size={15} />
@@ -740,6 +767,11 @@ export function Explore({
           }}
         />
       )}
+      {!!provider && !service && !loadingProviders && !providerError && (
+        <p className="notice" role="status">This service is no longer listed in {region}. The search still uses this filter.{" "}
+          <Button variant="secondary" onClick={() => chooseProvider(0)}>Clear service</Button>
+        </p>
+      )}
       {notice && (
         <p role="status" className="notice">
           {notice}
@@ -758,6 +790,9 @@ export function Explore({
       ) : (
         <>
           {home && <Spotlight items={items} onOpen={actions.onOpen} />}
+          {home && saved.list?.items.filter(v => v.pinned).map(item =>
+            <PersonalShelf key={item.id} item={item} {...actions} expand={() => restore(item)} />
+          )}
           <div aria-live="polite">
             {items.length ? (
               <Shelf
@@ -842,4 +877,36 @@ export function Explore({
       )}
     </div>
   );
+}
+
+
+function PersonalShelf({ item, expand, ...actions }: Actions & { item: Saved; expand: () => void }) {
+  const [items, setItems] = useState<Media[]>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const { kind, query, sort, release, region, provider_id, year, genre, min_rating } = item;
+    void (async () => {
+      try {
+        const api = await authenticatedApiClient();
+        const { data } = await api.GET("/api/v1/discovery/search", {
+          params: { query: { kind, query, sort, release, region, provider_id, year, genre, min_rating } },
+          signal, cache: "no-store",
+        });
+        if (signal.aborted) return;
+        setFailed(!data);
+        setItems(data?.items ?? []);
+      } catch {
+        if (!signal.aborted) { setFailed(true); setItems([]); }
+      }
+    })();
+    return () => controller.abort();
+  }, [item]);
+  if (!items) return null;
+  if (!items.length) return <section className="shelf">
+    <div className="shelf-head"><h2>{item.name}</h2><Button onClick={expand}>Open search</Button></div>
+    <p className="muted">{failed ? "Could not refresh this shelf." : "No matches on the first page."}</p>
+  </section>;
+  return <Shelf heading={item.name} items={items} mixed={item.kind === "all"} {...actions} expand={expand} />;
 }

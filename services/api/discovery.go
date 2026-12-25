@@ -34,6 +34,10 @@ type WatchProvidersInput struct {
 	Kind          string `query:"kind" enum:"movie,series" default:"movie"`
 	Region        string `query:"region" pattern:"^[A-Z]{2}$" default:"US"`
 }
+type SavedSearchesInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.SavedSearches
+}
 type DiscoverySettingsInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.SettingsInput
@@ -119,6 +123,13 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 		target := base.JoinPath("v1", "watch-providers")
 		target.RawQuery = url.Values{"kind": {i.Kind}, "region": {i.Region}}.Encode()
 		return discoveryCall[contract.WatchProviders](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, false)
+	})
+	saved := base.JoinPath("v1", "saved-searches")
+	huma.Register(hapi, op("get-saved-searches", "GET", "/api/v1/discovery/saved-searches", "List your personal searches and shelves", "Discovery"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.SavedSearches], error) {
+		return discoveryCall[contract.SavedSearches](ctx, cfg, verifier, client, saved, "GET", i.Authorization, nil, false)
+	})
+	huma.Register(hapi, op("save-searches", "PUT", "/api/v1/discovery/saved-searches", "Replace your personal searches at the reviewed revision", "Discovery"), func(ctx context.Context, i *SavedSearchesInput) (*connectionOutput[contract.SavedSearches], error) {
+		return discoveryCall[contract.SavedSearches](ctx, cfg, verifier, client, saved, "PUT", i.Authorization, i.Body, false)
 	})
 	huma.Register(hapi, op("search-discovery", "GET", "/api/v1/discovery/search", "Search or browse popular movies and series", "Discovery"), func(ctx context.Context, i *DiscoverySearchInput) (*pageOutput[contract.SearchResult], error) {
 		target := base.JoinPath("v1", "search")

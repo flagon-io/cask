@@ -301,6 +301,8 @@ See [progressive migration](docs/coexistence.md) for the adoption roadmap.
 
 ## Discover and request media
 
+Select the bookmark in Discover to save a title search or a filtered catalog. Give it a name, then pin it to show the first page as a live shelf on Discover. **View all** restores the filters, including the streaming service and region. Searches belong to the signed-in account across devices. Each account can save 20 searches and pin three. Pinned shelves make an extra metadata request each time you return home. Saving a search never requests or downloads a title.
+
 Open **Cast & crew** on a title to browse up to 100 cast members and 100 crew members. Choose a person to see their credited movies and series in order of TMDB popularity. Each person appears once per section with one role.
 
 Open a movie or series and choose **Recommendations** or **Similar titles**. These TMDB lists are specific to the title and independent of your Discover filters. Open a result to check availability, play or request it. **Back** returns to the previous title and list page. Cask only fetches a list when you open it or return to it.
