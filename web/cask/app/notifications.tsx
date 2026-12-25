@@ -1,4 +1,6 @@
 "use client";
+import { agents, AgentIcon, type Provider } from "./agents";
+import { Plus } from "lucide-react";
 import { EditorSheet } from "@/components/ui/editor-sheet";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -23,7 +25,7 @@ const events = [
   ["request.cancelled", "Cancelled"],
 ] as const;
 const eventLabel=(event:string)=>event==="notification.test"?"Test message":events.find(([id])=>id===event)?.[1]??event;
-const empty:DestinationInput={name:"",is_enabled:true,webhook_url:"",events:events.map(([id])=>id),revision:0};
+const empty:DestinationInput={name:"",is_enabled:true,provider:"discord",events:events.map(([id])=>id),revision:0};
 
 export default function Notifications(){
   const [data,setData]=useState<Overview>();
@@ -60,9 +62,9 @@ export default function Notifications(){
   },[revision]);
   const reload=()=>setRevision(n=>n+1);
   function change(patch:Partial<DestinationInput>){setEditor(e=>e?{...e,input:{...e.input,...patch}}:e);}
-  function open(destination?:Destination){
+  function open(destination?:Destination,provider:Provider="discord"){
     setError("");setNotice("");setRemove(undefined);
-    setEditor(destination?{id:destination.id,input:{media_kind:destination.media_kind,approval_filter:destination.approval_filter,name:destination.name,is_enabled:destination.is_enabled,events:destination.events??[],webhook_url:"",revision:destination.revision}}:{id:uuidV7(),input:{...empty,events:[...empty.events]}});
+    setEditor(destination?{id:destination.id,input:{provider:destination.provider??"discord",media_kind:destination.media_kind,approval_filter:destination.approval_filter,name:destination.name,is_enabled:destination.is_enabled,events:destination.events??[],webhook_url:"",revision:destination.revision}}:{id:uuidV7(),input:{...empty,provider,events:[...empty.events]}});
   }
   async function save(){
     if(!editor)return;setBusy(true);setError("");setNotice("");
@@ -107,13 +109,25 @@ export default function Notifications(){
     finally{setBusy(false);}
   }
   const destinations=data?.destinations??[];
+  const current=editor?.input.provider??"discord";
+  const agent=agents[current];
+  const hook=current==="discord"||current==="slack";
   const deliveries=(data?.deliveries??[]).filter(d=>!filter||d.status===filter);
   return <main className="library">
-    <div className="heading-row"><div><h1>Notifications</h1><p className="muted">Send request updates to your Discord channels.</p></div><Button onClick={()=>open()} disabled={busy||!data||destinations.length>=8}>Add destination</Button></div>
+    <div className="heading-row"><div><h1>Notifications</h1><p className="muted">Choose where to send request updates and which events to include.</p></div><Button onClick={()=>open()} disabled={busy||!data||destinations.length>=8}>Add destination</Button></div>
     {loadError&&<p className="notice error" role="alert">{loadError}</p>}
     {!editor&&error&&<p className="notice error" role="alert">{error}</p>}
     {notice&&<p className="notice success" role="status">{notice}</p>}
     {loading&&!data&&<Rows label="Loading notifications"/>}
+    {data&&<section aria-label="Notification providers" className="agent-grid">
+      {(Object.keys(agents) as Provider[]).map(id=>{
+        const count=destinations.filter(d=>(d.provider??"discord")===id).length;
+        return <Button key={id} variant="secondary" aria-label={"Connect "+agents[id].name} disabled={busy||destinations.length>=8} onClick={()=>open(undefined,id)}>
+          <AgentIcon provider={id}/><span>{agents[id].name}<small>{count?count+" configured":"Connect"}</small></span><Plus size={15}/>
+        </Button>;
+      })}
+    </section>}
+    {destinations.length>=8&&<p className="notice">All eight destinations are in use. Remove one to add another.</p>}
     {data&&<div className="metrics">
       <div className="surface metric"><span>Active destinations</span><strong>{destinations.filter(d=>d.is_enabled).length}</strong><small>Of {destinations.length} configured</small></div>
       <div className="surface metric"><span>Awaiting delivery</span><strong>{data.queued_count}</strong><small>{backlog} request events awaiting handoff</small></div>
@@ -121,16 +135,21 @@ export default function Notifications(){
     </div>}
     {editor&&<EditorSheet
       kind="notifications"
-      title={editor.input.revision===0?"Add Discord destination":"Edit destination"}
+      title={editor.input.revision===0?"Add "+agent.name+" destination":"Edit "+agent.name+" destination"}
       onDismiss={()=>{setEditor(undefined);setError("")}}
       busy={busy}
       error={error}
       onSubmit={e=>{e.preventDefault();void save();}}
       actions={<Button disabled={busy||!editor.input.events.length}>{busy?"Saving…":"Save destination"}</Button>}
     >
+        {!editor.input.revision&&<Label>Provider<SelectField value={current} onValueChange={v=>change({provider:v as Provider,credential:undefined,recipient:undefined,webhook_url:undefined})}>
+          {(Object.keys(agents) as Provider[]).map(id=><SelectItem key={id} value={id}>{agents[id].name}</SelectItem>)}
+        </SelectField></Label>}
         <Label>Destination name<Input value={editor.input.name} maxLength={100} required onChange={e=>change({name:e.target.value})} placeholder="Family media requests"/></Label>
-        <Label>Discord webhook URL<Input value={editor.input.webhook_url??""} onChange={e=>change({webhook_url:e.target.value})} maxLength={512} required={editor.input.revision===0} type="password" autoComplete="off" placeholder={editor.input.revision===0?"https://discord.com/api/webhooks/…":"Leave blank to keep the saved webhook"}/></Label>
-        <p className="muted">Create a webhook in Discord's channel settings. Cask sends the media title and event status, never account IDs or emails. The secret URL is never displayed again.</p>
+        <p className="muted">{agent.hint}</p>
+        <Label>{agent.label}<Input key={current} value={(hook?editor.input.webhook_url:editor.input.credential)??""} onChange={e=>change(hook?{webhook_url:e.target.value}:{credential:e.target.value})} maxLength={hook?512:256} required={!editor.input.revision} type="password" autoComplete="off" placeholder={editor.input.revision?"Leave blank to keep saved value":agent.label}/></Label>
+        {agent.recipient&&<Label>{agent.recipient}<Input type="password" autoComplete="off" value={editor.input.recipient??""} onChange={e=>change({recipient:e.target.value})} maxLength={64} required={!editor.input.revision} placeholder={editor.input.revision?"Leave blank to keep saved value":agent.recipient}/></Label>}
+        <p className="muted">Messages include the media title and event. Saved credentials stay hidden.</p>
         <Label>Media type
           <SelectField value={editor.input.media_kind ?? ""} onValueChange={v=>change({media_kind: v==="movie" || v==="series" ? v : undefined})}>
             <SelectItem value="">Movies and series</SelectItem>
@@ -156,9 +175,9 @@ export default function Notifications(){
     </EditorSheet>}
     {data&&<section className="source-section">
       <div className="section-title"><h2>Destinations</h2></div>
-      {!destinations.length?<div className="surface access"><h3>No destinations configured</h3><p className="muted">Connect Discord to receive notifications when someone requests or approves media.</p><Button onClick={()=>open()}>Connect Discord</Button></div>:<div className="connection-grid">{destinations.map(d=><article className="surface source connection-card" key={d.id}>
-        <div className="source-heading"><div className="source-icon" aria-hidden="true">D</div><div><h3>{d.name}</h3><small>Discord · {d.events?.length??0} events · {d.media_kind==="movie"?"Movies only":d.media_kind==="series"?"Series only":"Movies and series"}{d.approval_filter && " · "+d.approval_filter+" approvals only"}</small></div></div>
-        <Badge className={`${d.is_enabled?"good":"warn"}`}>{d.is_enabled?"Enabled":"Disabled"}</Badge> <small>Webhook saved</small>
+      {!destinations.length?<p className="muted">Choose a provider above to connect your first destination.</p>:<div className="connection-grid">{destinations.map(d=><article className="surface source connection-card" key={d.id}>
+        <div className="source-heading"><div className="source-icon" aria-hidden="true"><AgentIcon provider={d.provider??"discord"}/></div><div><h3>{d.name}</h3><small>{agents[d.provider??"discord"].name} · {d.events?.length??0} events · {d.media_kind==="movie"?"Movies only":d.media_kind==="series"?"Series only":"Movies and series"}{d.approval_filter && " · "+d.approval_filter+" approvals only"}</small></div></div>
+        <Badge className={`${d.is_enabled?"good":"warn"}`}>{d.is_enabled?"Enabled":"Disabled"}</Badge> <small>Credentials saved</small>
         <div className="actions">{remove===d.id?<><span>Remove destination?</span><Button className="danger" disabled={busy} onClick={()=>void removeDestination(d.id)}>Confirm removal</Button><Button variant="secondary" onClick={()=>setRemove(undefined)}>Cancel</Button></>:<><Button disabled={busy||!d.is_enabled} onClick={()=>void sendTest(d)}>Send test</Button><Button variant="secondary" disabled={busy} onClick={()=>open(d)}>Edit</Button><Button variant="secondary" disabled={busy} onClick={()=>setRemove(d.id)}>Remove</Button></>}</div>
       </article>)}</div>}
     </section>}
@@ -166,6 +185,6 @@ export default function Notifications(){
       <div className="table-toolbar"><div className="section-title"><h2>Delivery history</h2><Button variant="secondary" onClick={reload}>Refresh</Button></div><Label className="status-filter">Status<SelectField value={filter} onValueChange={next=>setFilter(next as Delivery["status"]|"")}><SelectItem value="">All</SelectItem><SelectItem value="queued">Queued</SelectItem><SelectItem value="delivered">Delivered</SelectItem><SelectItem value="failed">Failed</SelectItem><SelectItem value="cancelled">Cancelled</SelectItem></SelectField></Label></div>
       {deliveries.length?<div className="request-list">{deliveries.map(d=><article className="request-row" key={d.id}><div className="delivery-details"><h3>{d.title}</h3><small>{d.destination_name} · {eventLabel(d.event_type)} · {new Date(d.created_at).toLocaleString()}</small>{d.error&&<p className="notice error">{d.error}</p>}{d.status==="queued"&&d.next_attempt_at&&<small>Next attempt: {new Date(d.next_attempt_at).toLocaleString()}</small>}</div><div className="request-controls"><small>{d.attempts} {d.attempts===1?"attempt":"attempts"}</small><Badge className={`${d.status==="delivered"?"good":d.status==="failed"||d.status==="queued"?"warn":""}`}>{d.status}</Badge>{d.can_retry&&<Button variant="secondary" disabled={busy} onClick={()=>void retry(d)}>Retry delivery</Button>}</div></article>)}</div>:<div className="empty"><strong>No {filter||""} deliveries yet</strong><p className="muted">Send a test or submit a media request.</p></div>}
     </section>}
-    <p className="footnote">History shows the latest 250 deliveries; transient errors retry automatically. Discord delivery is at least once, so a timeout may produce a duplicate.</p>
+    <p className="footnote">History shows the latest 250 deliveries; transient errors retry automatically. A timeout may result in a duplicate message.</p>
   </main>;
 }

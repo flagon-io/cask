@@ -28,13 +28,13 @@ func validWebhook(raw string) bool {
 	return err == nil && u.Scheme == "https" && u.Host == "discord.com" && u.User == nil && u.RawQuery == "" && !u.ForceQuery && u.Fragment == "" && u.RawPath == "" && webhookPath.MatchString(u.Path) && len(raw) <= 512
 }
 
-type discordClient struct {
+type deliveryClient struct {
 	client  *http.Client
 	fixture *url.URL // operator-only fixture transport; never exposed to public API
 }
 
-func newDiscordClient(fixture string) (discordClient, error) {
-	d := discordClient{client: &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Transport: &http.Transport{
+func newDeliveryClient(fixture string) (deliveryClient, error) {
+	d := deliveryClient{client: &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Transport: &http.Transport{
 		DialContext:         (&net.Dialer{Timeout: 2 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
 		TLSHandshakeTimeout: 3 * time.Second, ResponseHeaderTimeout: 5 * time.Second, MaxIdleConnsPerHost: 2, IdleConnTimeout: 60 * time.Second,
 	}}}
@@ -80,7 +80,7 @@ func truncate(s string, n int) string {
 	}
 	return string([]rune(s)[:n])
 }
-func (d discordClient) send(ctx context.Context, webhook string, event contract.Event) outcome {
+func (d deliveryClient) send(ctx context.Context, webhook string, event contract.Event) outcome {
 	if !validWebhook(webhook) {
 		return outcome{message: "Invalid Discord webhook", invalid: true}
 	}
@@ -91,18 +91,7 @@ func (d discordClient) send(ctx context.Context, webhook string, event contract.
 	q := u.Query()
 	q.Set("wait", "true")
 	u.RawQuery = q.Encode()
-	title := map[string]string{"request.submitted": "Media requested", "request.approved": "Request approved", "request.declined": "Request declined", "request.cancelled": "Request cancelled", "notification.test": "Cask notification test"}[event.Type]
-	details := event.Data.Title
-	if event.Type == "notification.test" {
-		details = "Your Cask Discord destination is working."
-	}
-	color := 0x9ece90
-	if event.Type == "request.declined" || event.Type == "request.cancelled" {
-		color = 0xd5a66d
-	}
-	if event.Type == "request.approved" && event.Data.ApprovalMode == "automatic" {
-		title = "Request automatically approved"
-	}
+	title, details, color := message(event)
 	// No pings, links containing private values, or response content in logs/history.
 	body := map[string]any{"username": "Cask", "allowed_mentions": map[string]any{"parse": []string{}},
 		"embeds": []any{map[string]any{"title": title, "description": truncate(details, 1000), "color": color, "timestamp": event.Time.UTC().Format(time.RFC3339Nano), "footer": map[string]string{"text": "Event " + event.ID}}}}
@@ -141,4 +130,20 @@ func (d discordClient) send(ctx context.Context, webhook string, event contract.
 		return outcome{message: "Discord temporarily unavailable", retry: true}
 	}
 	return outcome{message: "Discord rejected the message"}
+}
+
+func message(event contract.Event) (string, string, int) {
+	title := map[string]string{"request.submitted": "Media requested", "request.approved": "Request approved", "request.declined": "Request declined", "request.cancelled": "Request cancelled", "notification.test": "Cask notification test"}[event.Type]
+	details := event.Data.Title
+	if event.Type == "notification.test" {
+		details = "Your Cask notification destination is working."
+	}
+	color := 0x9ece90
+	if event.Type == "request.declined" || event.Type == "request.cancelled" {
+		color = 0xd5a66d
+	}
+	if event.Type == "request.approved" && event.Data.ApprovalMode == "automatic" {
+		title = "Request automatically approved"
+	}
+	return title, details, color
 }

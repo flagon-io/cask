@@ -202,7 +202,7 @@ func TestExternalRedirectNotFollowed(t *testing.T) {
 	defer target.Close()
 	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, target.URL, 307) }))
 	defer fixture.Close()
-	d, err := newDiscordClient(fixture.URL)
+	d, err := newDeliveryClient(fixture.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,5 +305,96 @@ func TestDestinationRequestFilters(t *testing.T) {
 	}
 	if validFilters("other", "", in.Events) || validFilters("movie", "other", in.Events) || validFilters("series", "automatic", []string{"request.submitted"}) {
 		t.Fatal("invalid filter")
+	}
+}
+
+func TestNotificationAgents(t *testing.T) {
+	for _, tc := range []struct{ name, secret, to, path, field string }{
+		{"slack", "https://hooks.slack.com/services/T12345678/B12345678/abcdefghijklmnopqrst", "", "/services/T12345678/B12345678/abcdefghijklmnopqrst", "text"},
+		{"telegram", "1234567:abcdefghijklmnopqrstuvwxyz12345", "-123456789", "/bot1234567:abcdefghijklmnopqrstuvwxyz12345/sendMessage", "text"},
+		{"ntfy", "long-random-test-topic", "", "/", "message"},
+		{"pushbullet", "o.abcdefghijklmnopqrstuv", "", "/v2/pushes", "body"},
+		{"pushover", strings.Repeat("a", 30), strings.Repeat("b", 30), "/1/messages.json", "message"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := atomic.Int32{}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var data map[string]any
+				if r.Method != "POST" || r.URL.Path != tc.path || json.NewDecoder(r.Body).Decode(&data) != nil || data[tc.field] == nil {
+					t.Error("wrong delivery format")
+				}
+				switch tc.name {
+				case "pushbullet":
+					if r.Header.Get("Access-Token") != tc.secret {
+						t.Error("missing token")
+					}
+				case "telegram":
+					if data["chat_id"] != tc.to {
+						t.Error("missing chat")
+					}
+				case "pushover":
+					if data["user"] != tc.to || data["token"] != tc.secret {
+						t.Error("missing user or token")
+					}
+				case "ntfy":
+					if data["topic"] != tc.secret {
+						t.Error("missing topic")
+					}
+				}
+				calls.Add(1)
+			}))
+			defer server.Close()
+			path := filepath.Join(t.TempDir(), "state.json")
+			s, err := Open(path, server.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			id := uuid(t)
+			in := contract.DestinationInput{DestinationConfig: contract.DestinationConfig{Name: tc.name, Provider: tc.name, Enabled: true, Events: []string{"request.submitted"}, Credential: tc.secret, Recipient: tc.to}}
+			if tc.name == "slack" {
+				in.WebhookURL, in.Credential = in.Credential, ""
+			}
+			if _, err = s.Save(id, in); err != nil {
+				t.Fatal(err)
+			}
+			if _, err = s.Save(uuid(t), in); err == nil {
+				t.Fatal("accepted duplicate")
+			}
+			in.Revision = 1
+			in.Name = "renamed"
+			in.WebhookURL, in.Credential, in.Recipient = "", "", ""
+			if _, err = s.Save(id, in); err != nil {
+				t.Fatal(err)
+			}
+			if err = s.Test(uuid(t), id); err != nil {
+				t.Fatal(err)
+			}
+			s, err = Open(path, server.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = s.Ingest(requestEvent(t, time.Now())); err != nil {
+				t.Fatal(err)
+			}
+			s.state.GlobalPause = time.Now().Add(time.Hour)
+			for range 2 {
+				if err = s.deliver(context.Background()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			overview := s.Overview()
+			if calls.Load() != 2 || overview.QueuedCount != 0 || overview.FailedCount != 0 {
+				t.Fatal("expected test and real delivery")
+			}
+			b, _ := json.Marshal(overview)
+			if strings.Contains(string(b), tc.secret) || tc.to != "" && strings.Contains(string(b), tc.to) {
+				t.Fatal("credential exposed")
+			}
+		})
+	}
+	for _, p := range []string{"slack", "telegram", "ntfy", "pushover", "pushbullet", "unknown"} {
+		if validAgent(p, "https://other.invalid/secret", "") {
+			t.Fatal("arbitrary host accepted")
+		}
 	}
 }

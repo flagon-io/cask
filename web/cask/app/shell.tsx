@@ -21,6 +21,7 @@ import { useLayoutEffect, useState } from "react";
 import { SignInMethods } from "./sign-in-methods";
 
 import {
+  Search,
   CalendarDays,
   Activity,
   Bell,
@@ -108,7 +109,7 @@ export const settingsItems: {
   {
     id: "notifications",
     label: "Notifications",
-    description: "Events and delivery destinations",
+    description: "Discord, Slack, Telegram, ntfy.sh, Pushbullet and Pushover",
     icon: Bell,
   },
 ];
@@ -283,6 +284,8 @@ export function SettingsHome({
 }: {
   onNavigate: (v: View) => void;
 }) {
+  const [query,setQuery]=useState("");
+  const matches=settingsItems.filter(i=>(i.label+" "+i.description).toLowerCase().includes(query.trim().toLowerCase()));
   const sections = [
     {
       heading: "Media & downloads",
@@ -294,9 +297,11 @@ export function SettingsHome({
   return (
     <main className="library preferences">
       <div className="heading-row">
-        <h1>Settings</h1>
+        <div><h1>Settings</h1><p className="muted">Manage your library, integrations and household.</p></div>
+        <label className="settings-search"><Search size={16}/><input type="search" aria-label="Find a setting" placeholder="Find a setting or integration" value={query} onChange={e=>setQuery(e.target.value)}/></label>
       </div>
-      {sections.map(({ heading, ids }) => (
+      {!matches.length&&<div className="empty"><strong>No matching settings</strong><Button variant="secondary" onClick={()=>setQuery("")}>Clear search</Button></div>}
+      {sections.map(section=>({...section,ids:section.ids.filter(id=>matches.some(item=>item.id===id))})).filter(section=>section.ids.length>0).map(({ heading, ids }) => (
         <section className="preference-group" key={heading}>
           <h2>{heading}</h2>
           <div className="surface">

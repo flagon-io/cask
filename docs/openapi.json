@@ -1649,6 +1649,18 @@
           "name": {
             "type": "string"
           },
+          "provider": {
+            "description": "Defaults to Discord. Cannot be changed after creation.",
+            "enum": [
+              "discord",
+              "slack",
+              "telegram",
+              "ntfy",
+              "pushbullet",
+              "pushover"
+            ],
+            "type": "string"
+          },
           "revision": {
             "format": "int64",
             "type": "integer"
@@ -1685,6 +1697,12 @@
             ],
             "type": "string"
           },
+          "credential": {
+            "description": "Telegram bot token, ntfy.sh topic, Pushbullet access token or Pushover app token. Omit to retain.",
+            "maxLength": 256,
+            "type": "string",
+            "writeOnly": true
+          },
           "events": {
             "items": {
               "type": "string"
@@ -1712,8 +1730,26 @@
             "minLength": 1,
             "type": "string"
           },
+          "provider": {
+            "description": "Defaults to Discord. Cannot be changed after creation.",
+            "enum": [
+              "discord",
+              "slack",
+              "telegram",
+              "ntfy",
+              "pushbullet",
+              "pushover"
+            ],
+            "type": "string"
+          },
+          "recipient": {
+            "description": "Telegram chat ID or Pushover user key. Omit to retain.",
+            "maxLength": 64,
+            "type": "string",
+            "writeOnly": true
+          },
           "webhook_url": {
-            "description": "Discord HTTPS webhook; required on creation, empty retains stored credential",
+            "description": "Discord or Slack HTTPS webhook; required on creation, empty retains stored credential",
             "maxLength": 512,
             "type": "string",
             "writeOnly": true
@@ -16704,7 +16740,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create or update a Discord destination; webhook URLs are write-only",
+        "summary": "Create or update a notification destination; credentials are write-only",
         "tags": [
           "Notifications"
         ]

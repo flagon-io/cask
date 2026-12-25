@@ -50,7 +50,7 @@ func registerNotifications(hapi huma.API, cfg Config, base *url.URL, verifier *a
 	huma.Register(hapi, op("get-notifications", "GET", "/api/v1/notifications", "List notification destinations and delivery history"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.NotificationOverview], error) {
 		return notificationCall[contract.NotificationOverview](ctx, cfg, verifier, client, base.JoinPath("v1", "overview"), "GET", i.Authorization, nil)
 	})
-	huma.Register(hapi, op("put-notification-destination", "PUT", "/api/v1/notification-destinations/{id}", "Create or update a Discord destination; webhook URLs are write-only"), func(ctx context.Context, i *DestinationWriteInput) (*destinationOutput, error) {
+	huma.Register(hapi, op("put-notification-destination", "PUT", "/api/v1/notification-destinations/{id}", "Create or update a notification destination; credentials are write-only"), func(ctx context.Context, i *DestinationWriteInput) (*destinationOutput, error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
 			return nil, err
 		}
