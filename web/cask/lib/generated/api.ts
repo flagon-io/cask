@@ -607,6 +607,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/monitors/{id}/streams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read video, audio and subtitle details from a recorded import */
+        get: operations["get-monitor-streams"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/monitors/{id}/versions": {
         parameters: {
             query?: never;
@@ -1774,7 +1791,7 @@ export interface components {
             quality: string;
             /** Format: int64 */
             score: number;
-            /** @description Embedded audio and subtitle streams from the local upgrade inspection */
+            /** @description Embedded audio and subtitle streams from the local file inspection */
             tracks?: components["schemas"]["EmbeddedTrack"][] | null;
             /** @description Recorded file identity still matches */
             verified: boolean;
@@ -1915,6 +1932,18 @@ export interface components {
             readonly $schema?: string;
             /** @enum {string} */
             mode: "copy" | "transcode";
+        };
+        ImportStreams: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ImportStreams.json
+             */
+            readonly $schema?: string;
+            file: components["schemas"]["FileVersion"];
+            recognized_audio: boolean;
+            /** Format: int64 */
+            revision: number;
         };
         Inventory: {
             /**
@@ -2084,6 +2113,7 @@ export interface components {
             /** Format: int64 */
             blocked_releases?: number;
             can_adopt?: boolean;
+            can_inspect?: boolean;
             can_replace?: boolean;
             can_restore?: boolean;
             /** @description This failed pack episode can return to individual searches. */
@@ -7747,6 +7777,119 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MonitorResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-monitor-streams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportStreams"];
                 };
             };
             /** @description Bad Request */

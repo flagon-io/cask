@@ -219,3 +219,55 @@ function VersionsDialog({
     </Review>
   );
 }
+
+export function ImportStreams({ monitor }: { monitor: Monitor }) {
+  const [open, setOpen] = useState(false);
+  const [result, setResult] = useState<Schema["ImportStreams"]>();
+  const [error, setError] = useState("");
+  const id = monitor.id;
+  const revision = monitor.fulfillment.revision;
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    async function inspect() {
+      try {
+        const client = await authenticatedApiClient();
+        const { data, error } = await client.GET("/api/v1/monitors/{id}/streams", {
+          params: { path: { id } },
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (!data) setError(error?.detail ?? "Could not read streams.");
+        else if (data.revision !== revision) setError("Monitor changed. Refresh and try again.");
+        else setResult(data);
+      } catch {
+        if (!controller.signal.aborted) setError("Could not reach the library.");
+      }
+    }
+    void inspect();
+    return () => controller.abort();
+  }, [id, revision, open]);
+  return (
+    <div>
+      <Button variant="secondary" aria-expanded={open} onClick={() => {
+        setResult(undefined);
+        setError("");
+        setOpen(!open);
+      }}>
+        {open ? "Hide streams" : "Inspect streams"}
+      </Button>
+      {open && (
+        <div aria-live="polite">
+          {result ? (
+            <>
+              <p>{versionDetails(result.file)}</p>
+              {!result.recognized_audio && <small>No audio with a known codec and channel count.</small>}
+              <EmbeddedTracks file={result.file} />
+            </>
+          ) : <small>{error || "Reading streams…"}</small>}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -41,6 +41,7 @@ type Monitor struct {
 	CanSwitch        bool                   `json:"can_switch,omitempty"`
 	Switching        bool                   `json:"switching,omitempty"`
 	Adopted          bool                   `json:"adopted,omitempty"`
+	CanInspect       bool                   `json:"can_inspect,omitempty"`
 	FileState        string                 `json:"file_state,omitempty" enum:"verified,changed,missing,unavailable" doc:"Last completed check of the imported file"`
 	CanRestore       bool                   `json:"can_restore,omitempty"`
 	AutoReplace      bool                   `json:"auto_replace,omitempty"`

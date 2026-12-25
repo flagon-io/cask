@@ -126,6 +126,10 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 		data, err := s.extendPack(r.Context(), r.PathValue("id"), in)
 		response(w, data, err)
 	})
+	register("GET /v1/monitors/{id}/streams", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		data, err := s.importStreams(r.Context(), r.PathValue("id"))
+		response(w, data, err)
+	})
 	register("GET /v1/monitors/{id}/versions", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		data, err := s.versions(r.Context(), r.PathValue("id"))
 		response(w, data, err)

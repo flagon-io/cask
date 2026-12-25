@@ -637,6 +637,9 @@ try{
     await pack.getByRole("button",{name:"Start monitoring"}).click();
     const combinedRow=page.locator("article.monitor-row").filter({hasText:"S03E01–E02"});
     await combinedRow.getByText("Imported",{exact:true}).waitFor({timeout:45000});
+    await combinedRow.getByRole("button",{name:"Inspect streams"}).click();
+    await combinedRow.getByText(/Could not identify a single/).waitFor();
+    await combinedRow.getByRole("button",{name:"Hide streams"}).click();
     await checkImport(doubleFile,"/tv/Fixture Discovery Series (2024) {tmdb-2000}/Season 03/Fixture Discovery Series (2024) {tmdb-2000} - S03E01-E02.mkv");
     console.log("PASS: one combined episode monitor imported one verified hardlink for both episodes");
     const imported="/tv/Fixture Discovery Series (2024) {tmdb-2000}/Season 03/Fixture Discovery Series (2024) {tmdb-2000} - S03E01-E02.mkv";
