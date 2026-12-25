@@ -1608,6 +1608,7 @@ export interface components {
         };
         ConversionItem: {
             can_stop?: boolean;
+            keep_subtitles?: boolean;
             /**
              * Format: int64
              * @description Maximum staged MKV size in GiB. Zero disables the limit.
@@ -2107,6 +2108,7 @@ export interface components {
              * @example https://example.com/api/v1/schemas/ImportConfig.json
              */
             readonly $schema?: string;
+            keep_subtitles?: boolean;
             /**
              * Format: int64
              * @description Maximum staged MKV size in GiB. Zero disables the limit.

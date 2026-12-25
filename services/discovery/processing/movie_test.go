@@ -157,7 +157,7 @@ func TestConversionStreams(t *testing.T) {
 	video := probeStream{Type: "video", Codec: "h264", Width: 640, Height: 480}
 	audio := probeStream{Type: "audio", Codec: "aac", Channels: 2}
 	original := []probeStream{video, audio, audio}
-	if !validConversion(original, original) {
+	if !validConversion(original, original, false) {
 		t.Fatal("valid conversion rejected")
 	}
 	for _, bad := range [][]probeStream{
@@ -167,7 +167,7 @@ func TestConversionStreams(t *testing.T) {
 		{{Type: "video", Codec: "hevc", Width: 640, Height: 480}, audio, audio},
 		{{Type: "video", Codec: "h264", Width: 320, Height: 240}, audio, audio},
 	} {
-		if validConversion(original, bad) {
+		if validConversion(original, bad, false) {
 			t.Fatalf("accepted %+v", bad)
 		}
 	}

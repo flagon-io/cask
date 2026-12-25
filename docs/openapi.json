@@ -1067,6 +1067,9 @@
           "can_stop": {
             "type": "boolean"
           },
+          "keep_subtitles": {
+            "type": "boolean"
+          },
           "max_output_gib": {
             "description": "Maximum staged MKV size in GiB. Zero disables the limit.",
             "format": "int64",
@@ -2342,6 +2345,9 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "keep_subtitles": {
+            "type": "boolean"
           },
           "max_output_gib": {
             "description": "Maximum staged MKV size in GiB. Zero disables the limit.",

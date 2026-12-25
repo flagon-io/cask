@@ -18,6 +18,7 @@ import (
 
 // Source captures the pinned input identity. Restoring requires the original input and destination.
 type Movie struct {
+	KeepSubtitles               bool
 	BeforePublish               func() bool
 	MaxOutputBytes              uint64
 	Encoder                     string
@@ -57,6 +58,7 @@ var ErrExists = errors.New("destination exists")
 var ErrSource = errors.New("invalid or incomplete source")
 var ErrOutput = errors.New("library write failed")
 var ErrSpace = errors.New("insufficient free space for copy")
+var ErrSubtitleCopy = errors.New("could not verify copied subtitles")
 var ErrOutputLimit = errors.New("converted output exceeded size limit")
 var ErrConversionCheck = errors.New("converted streams could not be verified")
 var ErrEncode = errors.New("video conversion failed")
@@ -218,6 +220,9 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		if m.Report != nil {
 			args = append(args, "-v", "quiet", "-nostats", "-progress", "pipe:2")
 		}
+		if m.KeepSubtitles {
+			args = append(args, subtitleArgs(source.Streams)...)
+		}
 		args = append(args, codecs...)
 		args = append(args, "-f", "matroska", "pipe:1")
 		cmd := exec.CommandContext(ctx, "ffmpeg", args...)
@@ -254,7 +259,10 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			return ErrEncode
 		}
 		converted, err := probeStreams(ctx, out, "matroska,webm")
-		if err != nil || !validConversion(source.Streams, converted.Streams) {
+		if err == nil && m.KeepSubtitles && !sameSubtitles(source.Streams, converted.Streams) {
+			return ErrSubtitleCopy
+		}
+		if err != nil || !validConversion(source.Streams, converted.Streams, m.KeepSubtitles) {
 			return ErrConversionCheck
 		}
 	} else {
@@ -331,6 +339,9 @@ func conversionCodecs(source []probeStream, reuse bool, encoder string) ([]strin
 			codec = "copy"
 		}
 		args = append(args, fmt.Sprintf("-c:a:%d", index), codec)
+		if lang := strings.ToLower(stream.Tags.Language); languageTag.MatchString(lang) {
+			args = append(args, fmt.Sprintf("-metadata:s:a:%d", index), "language="+lang)
+		}
 		index++
 	}
 	return device, args

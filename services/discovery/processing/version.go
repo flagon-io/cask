@@ -336,7 +336,7 @@ func SwapVersion(library string, current, backup Receipt) error {
 
 // Match FFmpeg's 0:V:0 and 0:a? mapping without applying upgrade resolution
 // tiers. A phone recording may rotate during conversion.
-func validConversion(source, converted []probeStream) bool {
+func validConversion(source, converted []probeStream, keepSubtitles bool) bool {
 	var video *probeStream
 	var audio []int
 	for i, t := range source {
@@ -366,6 +366,10 @@ func validConversion(source, converted []probeStream) bool {
 				return false
 			}
 			audio = audio[1:]
+		case "subtitle":
+			if !keepSubtitles {
+				return false
+			}
 		default:
 			return false
 		}
@@ -373,7 +377,7 @@ func validConversion(source, converted []probeStream) bool {
 	return seen && len(audio) == 0
 }
 
-// A selective job copies H.264 and AAC. It maps no embedded subtitles.
+// A selective job copies H.264 and AAC. Embedded subtitles are omitted by default.
 // Report potential work separately from stream health and file integrity.
 func (v videoInfo) CodecReview() contract.CodecReview {
 	r := contract.CodecReview{VideoCodec: v.VideoCodec, EncodeVideo: v.VideoCodec != "" && v.VideoCodec != "unknown" && v.VideoCodec != "h264"}

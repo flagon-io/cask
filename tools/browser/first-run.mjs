@@ -254,6 +254,9 @@ try{
     await choose(format,"selective");
     await page.getByText(/Copies H.264 video and each AAC track/).waitFor();
     const sizeLimit=page.getByRole("dialog").getByLabel("Maximum output size (GiB)");
+    const keep=page.getByRole("dialog").getByLabel("Keep embedded subtitles");
+    assert.equal(await keep.isChecked(),false);
+    await keep.check();
     await sizeLimit.fill("0");
     assert.ok(await page.getByRole("button",{name:"Queue import"}).isDisabled());
     await sizeLimit.fill("4");
@@ -358,9 +361,10 @@ try{
     const format=page.getByLabel("Automatic import format");
     assert.equal(await format.getAttribute("data-value"),"copy");
     await choose(format,"selective");
+    await page.getByLabel("Keep embedded subtitles").check();
     await page.getByLabel("Maximum output size (GiB)").fill("6");
     await page.getByRole("button",{name:"Enable automatic downloads"}).click();
-    await page.getByText(/Queue selective conversion to MKV up to 6 GiB/).waitFor();
+    await page.getByText(/Queue selective conversion to MKV up to 6 GiB.*Keep embedded subtitles/).waitFor();
     await choose(format,"copy");
   }
   await page.getByRole("button",{name:"Enable automatic downloads"}).click();
