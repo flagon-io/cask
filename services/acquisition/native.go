@@ -237,8 +237,7 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 			if q.Episode > 0 {
 				category = c.SeriesCategory
 			}
-			items, _, err := searcher.Search(ctx, c.driverConnection(), releaseQuery(q), category, 50, 0)
-			s.observeSource(ctx, c, sourceSearch, err)
+			items, _, err := s.queryIndexer(ctx, c, searcher, releaseQuery(q), category, 50, 0)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -332,6 +331,11 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 		return blocked
 	}
 	driver, _, _ := s.registry.Get(c.Kind)
+	if release.url != "" || release.torrentURL != "" {
+		if err := s.cooldown(release.source); err != nil {
+			return contract.MovieResult{Status: "blocked", Message: err.Error()}
+		}
+	}
 	if release.url != "" {
 		client, canSubmit := driver.(adapter.NZBClient)
 		origin, _, _ := s.registry.Get(release.source.Kind)
@@ -342,6 +346,7 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 		ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
 		defer cancel()
 		payload, err := reader.FetchNZB(ctx, release.source.driverConnection(), release.url)
+		s.observeSource(ctx, release.source, sourceDownload, err)
 		if err != nil {
 			return contract.MovieResult{Status: "blocked", Message: "Could not retrieve the NZB from the selected source."}
 		}
@@ -377,6 +382,7 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 			return blocked
 		}
 		file, err := reader.FetchTorrent(ctx, release.source.driverConnection(), release.torrentURL, hash, release.size)
+		s.observeSource(ctx, release.source, sourceDownload, err)
 		if err != nil {
 			return contract.MovieResult{Status: "blocked", Message: "Could not verify a public v1 torrent against the selected hash and size."}
 		}

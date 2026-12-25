@@ -335,6 +335,9 @@ func (s *Service) Probe(ctx context.Context, id string) (contract.AcquisitionPro
 	driver, _, _ := s.registry.Get(c.Kind)
 	out := contract.AcquisitionProbe{Reachable: true}
 	if d, ok := driver.(adapter.Searcher); ok {
+		if err := s.cooldown(c); err != nil {
+			return contract.AcquisitionProbe{Message: err.Error()}, nil
+		}
 		caps, err := d.Capabilities(ctx, c.driverConnection())
 		s.observeSource(ctx, c, sourceProbe, err)
 		if err != nil {

@@ -24,12 +24,14 @@ type SourceCheck struct {
 	LastSuccess string `json:"last_success,omitempty" format:"date-time"`
 	LastFailure string `json:"last_failure,omitempty" format:"date-time"`
 	Failures    int    `json:"consecutive_failures" minimum:"0"`
-	Failure     string `json:"failure,omitempty" enum:"credentials,timeout,unavailable"`
+	Failure     string `json:"failure,omitempty" enum:"credentials,timeout,unavailable,rate_limit"`
 }
 type SourceHealth struct {
-	Search *SourceCheck `json:"search,omitempty"`
-	Feed   *SourceCheck `json:"feed,omitempty"`
-	Probe  *SourceCheck `json:"probe,omitempty"`
+	RetryAt  string       `json:"retry_at,omitempty" format:"date-time" doc:"Earliest retry after an indexer HTTP 429. Past timestamps do not block requests."`
+	Download *SourceCheck `json:"download,omitempty"`
+	Search   *SourceCheck `json:"search,omitempty"`
+	Feed     *SourceCheck `json:"feed,omitempty"`
+	Probe    *SourceCheck `json:"probe,omitempty"`
 }
 type AcquisitionConnection struct {
 	Health *SourceHealth `json:"health,omitempty" doc:"Last observed indexer results for this configuration. Tests, searches and feed checks are independent."`

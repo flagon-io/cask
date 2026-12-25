@@ -88,11 +88,7 @@ func (s *indexerAdapter) fetchRelease(ctx context.Context, c Connection, raw, ac
 		return nil, errUpstream
 	}
 	req.Header.Set("Accept", accept)
-	data, _, err := s.read(req)
-	if err != nil {
-		return nil, errUpstream
-	}
-	return data, nil
+	return s.readIndexer(req)
 }
 
 func (s *indexerAdapter) indexerGET(ctx context.Context, c Connection, params url.Values) ([]byte, error) {
@@ -105,8 +101,7 @@ func (s *indexerAdapter) indexerGET(ctx context.Context, c Connection, params ur
 		return nil, errUpstream
 	}
 	req.Header.Set("Accept", "application/xml, text/xml, application/rss+xml")
-	b, _, err := s.read(req)
-	return b, err
+	return s.readIndexer(req)
 }
 
 // Strict decoding and bounded response sizes keep malformed RSS from being
