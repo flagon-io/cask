@@ -10,7 +10,7 @@ import (
 
 func TestNZBOriginAndSubmission(t *testing.T) {
 	for _, raw := range []string{"//elsewhere.test/path", "http://feed.test/api", "https://user@feed.test/api", "https://feed.test:9001/api", "file:///tmp/a", ""} {
-		if nzbURL(Connection{URL: "https://feed.test/api"}, raw) != "" {
+		if downloadURL(Connection{URL: "https://feed.test/api"}, raw) != "" {
 			t.Fatal("unsafe origin", raw)
 		}
 	}

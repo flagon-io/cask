@@ -192,6 +192,8 @@ func (s *indexerAdapter) Search(ctx context.Context, c Connection, q string, cat
 		var size *int64
 		var seeders *int
 		tmdbID := 0
+		var hash string
+		invalidHash := false
 		magnet := r.Link
 		if strings.HasPrefix(r.Enclosure.URL, "magnet:?") {
 			magnet = r.Enclosure.URL
@@ -218,6 +220,12 @@ func (s *indexerAdapter) Search(ctx context.Context, c Connection, q string, cat
 				} else {
 					tmdbID = id
 				}
+			case "infohash":
+				h := MagnetHash("magnet:?xt=urn:btih:" + a.Value)
+				if h == "" || (len(a.Value) != 32 && len(a.Value) != 40) || hash != "" && hash != h {
+					invalidHash = true
+				}
+				hash = h
 			case "magneturl":
 				magnet = a.Value
 			case "size":
@@ -245,16 +253,28 @@ func (s *indexerAdapter) Search(ctx context.Context, c Connection, q string, cat
 			continue
 		}
 		seen[id] = true
-		var nzb string
+		var nzb, torrent string
+		if s.protocol == "torrent" {
+			if invalidHash || hash != "" && strings.HasPrefix(magnet, "magnet:") && MagnetHash(magnet) != hash {
+				continue
+			}
+			if hash != "" && !strings.HasPrefix(magnet, "magnet:") {
+				raw := r.Enclosure.URL
+				if raw == "" {
+					raw = r.Link
+				}
+				torrent = downloadURL(c, raw)
+			}
+		}
 		if s.protocol == "usenet" {
 			raw := r.Enclosure.URL
 			if raw == "" {
 				raw = r.Link
 			}
-			nzb = nzbURL(c, raw)
+			nzb = downloadURL(c, raw)
 			magnet = ""
 		}
-		items = append(items, Release{NZBURL: nzb, TMDBID: tmdbID, Identity: id, Magnet: magnet, Protocol: s.protocol, Title: title, SizeBytes: size, Seeders: seeders, PublishedAt: publishTime(r.Published), Categories: categories})
+		items = append(items, Release{TorrentURL: torrent, InfoHash: hash, NZBURL: nzb, TMDBID: tmdbID, Identity: id, Magnet: magnet, Protocol: s.protocol, Title: title, SizeBytes: size, Seeders: seeders, PublishedAt: publishTime(r.Published), Categories: categories})
 		if len(items) == limit {
 			break
 		}

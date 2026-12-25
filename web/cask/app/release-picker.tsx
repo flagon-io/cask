@@ -94,13 +94,13 @@ export function ReleasePicker({item, close}: {item: Request; close: (refresh: bo
       {(!options.sources || !client) && <p className="notice">Enable {!options.sources && !client ? "a source and a download client" : !client ? "downloads in a compatible client" : "a search source"} in Settings → Sources &amp; clients.</p>}
       {options.unavailable > 0 && <p className="notice">{options.unavailable} of {options.sources} sources unavailable.</p>}
       {results.length > 0 ? <fieldset disabled={busy} className="release-list">
-        <legend className="muted">{nzb?"Usenet releases":"Magnet releases · most seeders first"}</legend>
+        <legend className="muted">{nzb?"Usenet releases":"Torrent releases · most seeders first"}</legend>
         {results.map(r => <Label key={r.id}>
           <input type="radio" name="release" checked={release === r.id} onChange={() => setRelease(r.id)}/>
           <span>{r.title}<small>{r.source} · {(r.size_bytes / 2 ** 30).toFixed(2)} GiB · {nzb?"NZB":`${r.seeders} seeders`}</small></span>
         </Label>)}
       </fieldset> : options.sources > options.unavailable && <p>No {quality} releases matched this title and client. Try another client or resolution.</p>}
-      {client && results.length > 0 && <small className="muted">{nzb?"Your client handles repair and unpacking.":"Uses DHT for peer discovery."} Cancelling the request later leaves the transfer running.</small>}
+      {client && results.length > 0 && <small className="muted">{nzb?"Your client handles repair and unpacking.":"Enable DHT for peer discovery. Cask strips trackers and web seeds."} Cancelling the request later leaves the transfer running.</small>}
     </>}
     </div>
     <div className="actions panel-foot">

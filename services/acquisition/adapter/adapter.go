@@ -26,7 +26,7 @@ type Connection struct {
 type Release struct {
 	TMDBID                                 int
 	Identity, Protocol, Title, PublishedAt string
-	Magnet, NZBURL                         string `json:"-"`
+	Magnet, NZBURL, TorrentURL, InfoHash   string `json:"-"`
 	SizeBytes                              *int64
 	Seeders                                *int
 	Categories                             []int
