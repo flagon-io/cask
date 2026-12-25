@@ -10,7 +10,12 @@ import (
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
-func TestQbitSubmissionGrant(t *testing.T) {
+func TestTorrentSubmissionGrant(t *testing.T) {
+	for _, kind := range []string{"qbittorrent", "transmission"} {
+		t.Run(kind, func(t *testing.T) { checkTorrentGrant(t, kind) })
+	}
+}
+func checkTorrentGrant(t *testing.T, kind string) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	open := func() *Service {
 		s, err := Open(path)
@@ -31,7 +36,11 @@ func TestQbitSubmissionGrant(t *testing.T) {
 	}))
 	defer srv.Close()
 	source := put(t, s, "torznab", srv.URL+"/indexer", "", "secret")
-	client := put(t, s, "qbittorrent", srv.URL, "", "qbt_1234567890123456789012345678")
+	secret := "qbt_1234567890123456789012345678"
+	if kind == "transmission" {
+		secret = ""
+	}
+	client := put(t, s, kind, srv.URL, "", secret)
 	search := contract.MovieSearch{Title: "The Movie", Year: "2026", Quality: "1080p", RequestID: "test"}
 	check := func(allowed bool) {
 		t.Helper()

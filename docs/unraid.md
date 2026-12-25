@@ -17,7 +17,7 @@ See [persistence, backup and recovery](storage.md) before replacing a container 
 | --- | --- | --- | --- |
 | Cask | `/mnt/user/appdata/cask` | `/config` | Read/write |
 | Cask | `/mnt/user/data` | `/data` | Read/write |
-| Deluge or qBittorrent | `/mnt/user/data/torrents` | `/data/torrents` | Read/write |
+| Deluge, qBittorrent or Transmission | `/mnt/user/data/torrents` | `/data/torrents` | Read/write |
 | Plex, Jellyfin or Emby | `/mnt/user/data/media` | `/data/media` | Read-only |
 
 The shared template sets `CASK_SHARED_DATA_DIR=/data` and uses `/data/torrents` as the default client path. Give Cask one data mount. Separate Docker mounts for the download and library folders can prevent hardlinks even on the same disk. Configure the downloader’s default save directory under its torrents mount. A shared user-defined Docker network lets Cask reach a client by its container name.
@@ -37,7 +37,7 @@ In **Download folders**, select **Use Unraid folders** to fill in `/data/torrent
 | TV file seen by client | `/data/torrents/tv/Show.S01E01.mkv` | `/downloads/series/Show.S01E01.mkv` |
 | TV file seen by Cask | `/data/torrents/tv/Show.S01E01.mkv` | `/data/torrents/deluge/series/Show.S01E01.mkv` |
 
-Deluge keeps its incomplete directory when **Move completed** is on. Cask sets the final location for that transfer. If the setting cannot be read, Cask blocks the submission. With the option off, Cask sets the download location directly. qBittorrent receives an explicit save path for each routed transfer, overriding automatic folder selection for that transfer. This feature sets folders only. It leaves existing downloads, global settings, labels and categories alone.
+Deluge keeps its incomplete directory when **Move completed** is on. Cask sets the final location for that transfer. If the setting cannot be read, Cask blocks the submission. With the option off, Cask sets the download location directly. Transmission and qBittorrent receive an explicit save path for each routed transfer, overriding automatic folder selection for that transfer. This feature sets folders only. It leaves existing downloads, global settings, labels and categories alone.
 
 ## Compose
 

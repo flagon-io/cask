@@ -4,26 +4,37 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"strings"
 )
 
 type transmissionRecord struct {
-	Hash           string   `json:"hashString"`
-	ModernHash     string   `json:"hash_string"`
-	Name           string   `json:"name"`
-	Status         *int     `json:"status"`
-	Error          int      `json:"error"`
-	Progress       *float64 `json:"percentDone"`
-	ModernProgress *float64 `json:"percent_done"`
-	Size           *int64   `json:"totalSize"`
-	ModernSize     *int64   `json:"total_size"`
-	Rate           *int64   `json:"rateDownload"`
-	ModernRate     *int64   `json:"rate_download"`
-	ETA            *int64   `json:"eta"`
+	Directory       string             `json:"downloadDir"`
+	ModernDirectory string             `json:"download_dir"`
+	Left            *int64             `json:"leftUntilDone"`
+	ModernLeft      *int64             `json:"left_until_done"`
+	Metadata        *float64           `json:"metadataPercentComplete"`
+	ModernMetadata  *float64           `json:"metadata_percent_complete"`
+	Files           []transmissionFile `json:"files"`
+	Stats           []transmissionStat `json:"fileStats"`
+	ModernStats     []transmissionStat `json:"file_stats"`
+	Hash            string             `json:"hashString"`
+	ModernHash      string             `json:"hash_string"`
+	Name            string             `json:"name"`
+	Status          *int               `json:"status"`
+	Error           *int               `json:"error"`
+	Progress        *float64           `json:"percentDone"`
+	ModernProgress  *float64           `json:"percent_done"`
+	Size            *int64             `json:"totalSize"`
+	ModernSize      *int64             `json:"total_size"`
+	Rate            *int64             `json:"rateDownload"`
+	ModernRate      *int64             `json:"rate_download"`
+	ETA             *int64             `json:"eta"`
 }
 
-func transmissionState(code *int, err int) string {
-	if err != 0 {
+func transmissionState(code, err *int) string {
+	if err != nil && *err == 3 {
 		return "failed"
 	}
 	if code == nil {
@@ -43,99 +54,125 @@ func transmissionState(code *int, err int) string {
 	}
 	return "unknown"
 }
-func (s *transmissionAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, bool, error) {
-	// 4.1+ JSON-RPC 2.0 and earlier 4.x RPC are both read-only. Fallback
-	// only on an explicit RPC-level rejection; never replay mutations.
-	var sid string
-	call := func(modern bool) ([]byte, error) {
-		var payload any
-		if modern {
-			payload = map[string]any{"jsonrpc": "2.0", "id": 1, "method": "torrent_get", "params": map[string]any{"fields": []string{"hash_string", "name", "status", "error", "percent_done", "total_size", "rate_download", "eta"}}}
-		} else {
-			payload = map[string]any{"method": "torrent-get", "arguments": map[string]any{"fields": []string{"hashString", "name", "status", "error", "percentDone", "totalSize", "rateDownload", "eta"}}}
+
+// A session belongs to one operation and one client. Only reads negotiate
+// the RPC dialect and retry a CSRF challenge. Never replay a torrent add.
+type transmissionRPC struct {
+	driver     *transmissionAdapter
+	connection Connection
+	sid        string
+	legacy     bool
+}
+
+func (rpc *transmissionRPC) call(ctx context.Context, method string, params map[string]any, read bool) (json.RawMessage, error) {
+	payload := map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+	if rpc.legacy {
+		payload = map[string]any{"method": method, "arguments": params}
+	}
+	raw, _ := json.Marshal(payload)
+	c := rpc.connection
+	for attempt := 0; attempt < 2; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint(c).String(), bytes.NewReader(raw))
+		if err != nil {
+			return nil, errUpstream
 		}
-		raw, _ := json.Marshal(payload)
-		for attempt := 0; attempt < 2; attempt++ {
-			req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint(c).String(), bytes.NewReader(raw))
-			if err != nil {
-				return nil, errUpstream
-			}
-			req.Header.Set("Content-Type", "application/json")
-			if c.Username != "" {
-				req.SetBasicAuth(c.Username, c.Secret)
-			}
-			if sid != "" {
-				req.Header.Set("X-Transmission-Session-Id", sid)
-			}
-			b, res, err := s.read(req)
-			if err == nil {
-				return b, nil
-			}
-			if res == nil || res.StatusCode != 409 || res.Header.Get("X-Transmission-Session-Id") == "" {
+		req.Header.Set("Content-Type", "application/json")
+		if c.Username != "" {
+			req.SetBasicAuth(c.Username, c.Secret)
+		}
+		if rpc.sid != "" {
+			req.Header.Set("X-Transmission-Session-Id", rpc.sid)
+		}
+		b, res, err := rpc.driver.read(req)
+		if err != nil {
+			if !read || res == nil || res.StatusCode != 409 {
 				return nil, err
 			}
-			sid = res.Header.Get("X-Transmission-Session-Id")
-			if len(sid) > 4096 {
+			rpc.sid = res.Header.Get("X-Transmission-Session-Id")
+			if rpc.sid == "" || len(rpc.sid) > 4096 {
 				return nil, errUpstream
 			}
+			continue
 		}
-		return nil, errUpstream
+		var env struct {
+			JSONRPC string          `json:"jsonrpc"`
+			ID      *int            `json:"id"`
+			Result  json.RawMessage `json:"result"`
+			Error   *struct {
+				Code int `json:"code"`
+			} `json:"error"`
+			Arguments json.RawMessage `json:"arguments"`
+		}
+		if json.Unmarshal(b, &env) != nil {
+			return nil, errUpstream
+		}
+		var message string
+		legacy := env.JSONRPC == "" && json.Unmarshal(env.Result, &message) == nil && message != ""
+		if rpc.legacy {
+			if !legacy || message != "success" || env.Error != nil {
+				return nil, errUpstream
+			}
+			return env.Arguments, nil
+		}
+		if read && (legacy && message != "success" || env.JSONRPC == "2.0" && env.Error != nil && (env.Error.Code == -32601 || env.Error.Code == -32600 || env.Error.Code == -32602)) {
+			rpc.legacy = true
+			return nil, errLegacyRPC
+		}
+		if env.JSONRPC != "2.0" || env.Error != nil || env.ID == nil || *env.ID != 1 {
+			return nil, errUpstream
+		}
+		return env.Result, nil
 	}
-	type response struct {
+	return nil, errUpstream
+}
+
+var errLegacyRPC = errors.New("use legacy Transmission RPC")
+
+func (rpc *transmissionRPC) get(ctx context.Context, hash string, modern, legacy []string) ([]transmissionRecord, error) {
+	params := map[string]any{}
+	if hash != "" {
+		params["ids"] = []string{hash}
+	}
+	method := "torrent_get"
+	params["fields"] = modern
+	if rpc.legacy {
+		method = "torrent-get"
+		params["fields"] = legacy
+	}
+	raw, err := rpc.call(ctx, method, params, true)
+	if err == errLegacyRPC {
+		return rpc.get(ctx, hash, modern, legacy)
+	}
+	if err != nil {
+		return nil, err
+	}
+	var result struct {
 		Torrents []transmissionRecord `json:"torrents"`
 	}
-	type envelope struct {
-		JSONRPC string          `json:"jsonrpc"`
-		Result  json.RawMessage `json:"result"`
-		Error   *struct {
-			Code int `json:"code"`
-		} `json:"error"`
-		Arguments *response `json:"arguments"`
+	if json.Unmarshal(raw, &result) != nil || result.Torrents == nil {
+		return nil, errUpstream
 	}
-	b, err := call(true)
+	for i := range result.Torrents {
+		r := &result.Torrents[i]
+		if !rpc.legacy {
+			r.Hash, r.Progress, r.Size, r.Rate = r.ModernHash, r.ModernProgress, r.ModernSize, r.ModernRate
+			r.Directory, r.Left, r.Metadata, r.Stats = r.ModernDirectory, r.ModernLeft, r.ModernMetadata, r.ModernStats
+		}
+	}
+	if hash != "" && (len(result.Torrents) > 1 || len(result.Torrents) == 1 && !strings.EqualFold(result.Torrents[0].Hash, hash)) {
+		return nil, errUpstream
+	}
+	return result.Torrents, nil
+}
+func (s *transmissionAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, bool, error) {
+	rpc := transmissionRPC{driver: s, connection: c}
+	records, err := rpc.get(ctx, "", []string{"hash_string", "name", "status", "error", "percent_done", "total_size", "rate_download", "eta"}, []string{"hashString", "name", "status", "error", "percentDone", "totalSize", "rateDownload", "eta"})
 	if err != nil {
 		return nil, false, err
-	}
-	var env envelope
-	if json.Unmarshal(b, &env) != nil {
-		return nil, false, errUpstream
-	}
-	var records []transmissionRecord
-	if env.JSONRPC == "2.0" && env.Error == nil {
-		var r response
-		if json.Unmarshal(env.Result, &r) != nil {
-			return nil, false, errUpstream
-		}
-		records = r.Torrents
-	} else {
-		// Old servers return a string result (often "method name not
-		// recognized") when presented with the newer envelope.
-		var legacyResult string
-		if !(env.JSONRPC == "2.0" && env.Error != nil && (env.Error.Code == -32601 || env.Error.Code == -32600 || env.Error.Code == -32602)) && json.Unmarshal(env.Result, &legacyResult) != nil {
-			return nil, false, errUpstream
-		}
-		b, err = call(false)
-		if err != nil {
-			return nil, false, err
-		}
-		env = envelope{}
-		if json.Unmarshal(b, &env) != nil || json.Unmarshal(env.Result, &legacyResult) != nil || legacyResult != "success" || env.Arguments == nil {
-			return nil, false, errUpstream
-		}
-		records = env.Arguments.Torrents
-	}
-	if records == nil {
-		return nil, false, errUpstream
 	}
 	items := []Transfer{}
 	seen := map[string]bool{}
 	for _, r := range records {
-		if r.ModernHash != "" {
-			r.Hash = r.ModernHash
-			r.Progress = r.ModernProgress
-			r.Size = r.ModernSize
-			r.Rate = r.ModernRate
-		}
 		if r.Hash == "" || r.Name == "" || seen[r.Hash] {
 			continue
 		}

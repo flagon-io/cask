@@ -399,6 +399,10 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
   assert.ok(adapters.items.some(a=>a.id==="deluge"&&a.authentication.includes("password")&&a.capabilities.includes("observe_transfers")));
   assert.ok(adapters.items.some(a=>a.id==="torznab"&&a.capabilities.includes("search")));
   assert.ok(adapters.items.some(a=>a.id==="qbittorrent"&&a.capabilities.includes("submit_magnet")&&a.capabilities.includes("submission_opt_in")));
+  const transmission=adapters.items.find(a=>a.id==="transmission");
+  for(const capability of ["observe_transfers","submission_opt_in","submit_magnet","download_mapping","download_folders"]){
+    assert.ok(transmission.capabilities.includes(capability));
+  }
   for(const [kind,path,secret] of [["torznab","/torznab/api","fixture-indexer-key"],["newznab","/newznab/api","fixture-indexer-key"],["qbittorrent","/qbittorrent","qbt_1234567890123456789012345678"],["transmission","/transmission/rpc",""],["sabnzbd","/sabnzbd","fixture-sab-key"],["deluge","/deluge","deluge"]]){
     const id=uuidV7(),pathAPI="/api/v1/acquisition/connections/"+id;
     const body={kind,name:"Fixture "+kind,url:acquisitionBase+path,is_enabled:true,secret};
@@ -413,6 +417,7 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
     assert.equal(new URL(saved.$schema,base).pathname,schemaPath);
     const current=await request(pathAPI,{token});
     assert.equal(current.$schema,saved.$schema);
+    if(kind==="transmission")assert.ok(!current.allow_submissions);
     assert.equal("secret" in current,false);
     if(kind==="deluge"){
       const schema=await request(schemaPath);
