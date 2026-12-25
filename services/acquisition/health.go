@@ -131,8 +131,12 @@ func (s *Service) observeSource(ctx context.Context, c savedConnection, op sourc
 // deadline until it expires, even if another in-flight request succeeds.
 func (s *Service) cooldown(c savedConnection) error {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cooldownLocked(c)
+}
+
+func (s *Service) cooldownLocked(c savedConnection) error {
 	raw := s.health[c.binding()].RetryAt
-	s.mu.Unlock()
 	if raw != "" {
 		if until, e := time.Parse(time.RFC3339Nano, raw); e == nil && until.After(time.Now()) {
 			return &adapter.RateLimit{Until: until}
@@ -141,8 +145,8 @@ func (s *Service) cooldown(c savedConnection) error {
 	return nil
 }
 
-func (s *Service) queryIndexer(ctx context.Context, c savedConnection, driver adapter.Searcher, q string, category, limit, offset int) ([]adapter.Release, bool, error) {
-	if err := s.reserveQuery(c); err != nil {
+func (s *Service) queryIndexer(ctx context.Context, c savedConnection, driver adapter.Searcher, mode queryMode, q string, category, limit, offset int) ([]adapter.Release, bool, error) {
+	if err := s.reserveQuery(c, mode); err != nil {
 		return nil, false, err
 	}
 	items, more, err := driver.Search(ctx, c.driverConnection(), q, category, limit, offset)

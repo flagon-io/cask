@@ -378,6 +378,8 @@ Read [architecture](docs/architecture.md), [engineering playbook alignment](docs
 
 **Settings → Sources & clients** shows the last successful check, last failure and consecutive failures for each indexer. Searches, recent feeds, release file reads and connection tests are tracked separately. A successful test confirms capabilities only. Check **Activity → Release search** to verify real searches. Results reflect actual requests, with no extra polling.
 
+**Reserve for manual searches** protects part of an indexer's hourly budget for manual searches, rule previews and final checks on manually selected releases. With a limit of 100 and a reserve of 10, feeds and automation can spend up to 90 queries combined. Manual queries can use all remaining capacity. Reserving the full budget stops automation for that source. The default reserve is zero. Provider cooldowns apply to both groups.
+
 **Hourly query limit** is optional per source. Each search page, RSS page and pre-submission search costs one query, including failed attempts. The counter persists through edits and restarts and resets at the next UTC hour. Zero or blank disables accounting. Leave room for a final search before submission. If Cask cannot verify a release, it does not submit it. Probes and downloading the selected torrent or NZB are outside this limit.
 
 When an indexer responds directly with HTTP 429, Cask pauses that source across searches, recent feeds, tests and file reads. Other sources continue normally. Cask accepts a `Retry-After` duration in seconds or an HTTP date, bounded to one second through 24 hours. A missing or invalid value defaults to one minute. The pause survives restarts. Requests resume on the next scheduled or manual check after the deadline.

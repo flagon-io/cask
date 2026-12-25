@@ -54,7 +54,7 @@ func TestQueryBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	current, _ := s.connection(id)
-	if current.QueriesUsed != 4 || s.reserveQuery(current) == nil || s.reserveQuery(old) == nil {
+	if current.QueriesUsed != 4 || s.reserveQuery(current, manualQuery) == nil || s.reserveQuery(old, manualQuery) == nil {
 		t.Fatal("lost usage after restart or edit")
 	}
 	if current.usageAt(time.Now().Add(time.Hour)).QueriesUsed != 0 {
@@ -66,7 +66,73 @@ func TestQueryBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	current, _ = s.connection(id)
-	if err := s.reserveQuery(current); err != nil {
+	if err := s.reserveQuery(current, manualQuery); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestInteractiveReserve(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		fmt.Fprint(w, "<rss><channel></channel></rss>")
+	}))
+	defer srv.Close()
+	path := filepath.Join(t.TempDir(), "state")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := ident.NewV7()
+	in := contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Name: "Shared", URL: srv.URL, Enabled: true, Kind: "torznab", HourlyQueries: 6, InteractiveReserve: 7, Secret: "fixture"}}
+	if _, err = s.Put(id, in); err == nil {
+		t.Fatal("reserve larger than budget")
+	}
+	in.InteractiveReserve = 3
+	if _, err = s.Put(id, in); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := s.connection(id)
+	ctx := t.Context()
+	// Manual usage before the backlog starts comes out of the reserve first.
+	if _, err = s.Search(ctx, "film", id, 0, 10, 0); err != nil {
+		t.Fatal(err)
+	}
+	q := contract.MovieSearch{Title: "Film", Year: "2025", Quality: "1080p", RequestID: "automatic", Rule: &contract.MovieRule{SourceBinding: c.binding()}}
+	var wg sync.WaitGroup
+	for range 10 {
+		wg.Go(func() { s.movieOptions(ctx, q) })
+		wg.Go(func() { _, _ = s.feedPage(ctx, contract.FeedQuery{Kind: "movie", SourceBinding: c.binding()}) })
+	}
+	wg.Wait()
+	if calls.Load() != 4 {
+		t.Fatal("backlog spent reserve", calls.Load())
+	}
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Revision = 1
+	in.Name = "Renamed"
+	if _, err = s.Put(id, in); err != nil {
+		t.Fatal(err)
+	}
+	c, _ = s.connection(id)
+	q.Rule.SourceBinding = c.binding()
+	if opts, _, _ := s.movieOptions(ctx, q); opts.Unavailable != 1 || calls.Load() != 4 {
+		t.Fatal("edit or restart reset cap", opts)
+	}
+	q.RequestID = "preview"
+	s.movieOptions(ctx, q)
+	q.Rule = nil
+	q.RequestID = "manual"
+	s.movieOptions(ctx, q)
+	_, _ = s.Search(ctx, "film", id, 0, 10, 0)
+	c, _ = s.connection(id)
+	if calls.Load() != 6 || c.InteractiveUsed != 3 || c.QueriesUsed != 6 {
+		t.Fatal("incorrect total", calls.Load(), c.InteractiveUsed, c.QueriesUsed)
+	}
+	if next := c.usageAt(time.Now().Add(time.Hour)); next.InteractiveUsed != 0 || next.QueriesUsed != 0 {
+		t.Fatal("usage carried over")
 	}
 }

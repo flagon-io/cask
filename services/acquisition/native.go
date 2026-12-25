@@ -238,7 +238,11 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 			if q.Episode > 0 {
 				category = c.SeriesCategory
 			}
-			items, _, err := s.queryIndexer(ctx, c, searcher, releaseQuery(q), category, 50, 0)
+			mode := backgroundQuery
+			if q.Rule == nil || q.RequestID == "preview" {
+				mode = manualQuery
+			}
+			items, _, err := s.queryIndexer(ctx, c, searcher, mode, releaseQuery(q), category, 50, 0)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {

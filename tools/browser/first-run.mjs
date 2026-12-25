@@ -153,6 +153,8 @@ try{
     await page.getByLabel("FlareSolverr URL",{exact:true}).fill((process.env.CASK_FIXTURE_BASE??"http://arr-fixture:7878")+"/browser");
     await page.getByText("Movie and TV categories",{exact:true}).click();
     await page.getByLabel("Hourly query limit").fill("500");
+    await page.getByLabel("Reserve for manual searches").fill("20");
+    await page.getByText(/automatic searches can use up to 480/).waitFor();
     await page.getByLabel("Movie category").fill("2000");
     await page.getByLabel("TV category").fill("5000");
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"source options fit mobile");
@@ -170,6 +172,7 @@ try{
     await card.getByRole("button",{name:"Edit",exact:true}).click();
     assert.equal(await page.getByLabel("API key",{exact:true}).inputValue(),"");
     assert.equal(await page.getByLabel("Hourly query limit").inputValue(),"500");
+    assert.equal(await page.getByLabel("Reserve for manual searches").inputValue(),"20");
     assert.equal(await page.getByLabel("TV category").inputValue(),"5000");
     assert.ok(await page.locator("datalist option").count()>0);
     await choose(page.getByLabel("Connection method"),"direct");

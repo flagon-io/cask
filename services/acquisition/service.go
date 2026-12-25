@@ -123,6 +123,9 @@ func (s *Service) validate(c savedConnection) error {
 	if c.FlareSolverrURL != "" && !slices.Contains(definition.Capabilities, "flaresolverr") {
 		return fail(400, "This connection cannot use FlareSolverr")
 	}
+	if c.InteractiveReserve < 0 || c.InteractiveReserve > c.HourlyQueries || c.InteractiveUsed < 0 || c.InteractiveUsed > c.QueriesUsed {
+		return fail(400, "The manual query reserve must be between zero and the hourly limit.")
+	}
 	if c.HourlyQueries < 0 || c.HourlyQueries > 10000 || c.HourlyQueries > 0 && !slices.Contains(definition.Capabilities, adapter.SearchCapability) || c.QueriesUsed < 0 || c.QueriesUsed > 10000 {
 		return fail(400, "Choose a search source and a query budget from 0 to 10000")
 	}
@@ -255,6 +258,8 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 		Secret: secret,
 	}
 	c.HourlyQueries = in.HourlyQueries
+	c.InteractiveReserve = in.InteractiveReserve
+	c.InteractiveUsed = old.InteractiveUsed
 	c.QueriesUsed, c.BudgetHour = old.QueriesUsed, old.BudgetHour
 	c.Instance = old.Instance
 	if pos < 0 {

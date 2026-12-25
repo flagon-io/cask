@@ -47,10 +47,20 @@ export function SourceOptions({
         Hourly query limit
         <Input type="number" min={0} max={10000} aria-label="Hourly query limit"
           placeholder="Unlimited" value={config.hourly_queries ?? ""}
-          onChange={(e) => update({ ...config, hourly_queries: e.target.value === "" ? undefined : Number(e.target.value) })}
+          onChange={(e) => update({ ...config, interactive_reserve: Number(e.target.value) > 0 ? config.interactive_reserve : undefined, hourly_queries: e.target.value === "" ? undefined : Number(e.target.value) })}
         />
         <small>Searches, feed pages and final release checks share this budget. Resets on the UTC hour. Blank or zero means unlimited.</small>
       </Label>
+      {!!config.hourly_queries && (
+        <Label>
+          Reserve for manual searches
+          <Input type="number" min={0} max={config.hourly_queries} aria-label="Reserve for manual searches"
+            placeholder="None" value={config.interactive_reserve ?? ""}
+            onChange={e => update({ ...config, interactive_reserve: e.target.value === "" ? undefined : Number(e.target.value) })}
+          />
+          <small>Feeds and automatic searches can use up to {Math.max(0, config.hourly_queries - (config.interactive_reserve ?? 0))} queries per hour. Manual searches and rule previews can use any remaining queries.</small>
+        </Label>
+      )}
       {proxy && (
         <Label>
           FlareSolverr URL
