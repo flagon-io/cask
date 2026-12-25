@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/flagon-io/cask/pkg/ident"
@@ -64,7 +65,15 @@ func appendEvent(next *state, r contract.Request) error {
 	if r.Status == "cancelled" && r.ApprovalMode == "automatic" {
 		version = 2
 	}
-	event := notifications.Event{ID: id, Type: typ, Subject: r.ID, Time: at.UTC(), Data: notifications.MediaEvent{ID: r.ID, Title: r.Media.Title, Kind: r.Media.Kind, TMDBID: r.Media.TMDBID, Status: r.Status, ApprovalMode: r.ApprovalMode, Version: version}}
+	title := r.Media.Title
+	if r.Season != nil {
+		if *r.Season == 0 {
+			title += " · Specials"
+		} else {
+			title += " · Season " + strconv.Itoa(*r.Season)
+		}
+	}
+	event := notifications.Event{ID: id, Type: typ, Subject: r.ID, Time: at.UTC(), Data: notifications.MediaEvent{ID: r.ID, Title: title, Kind: r.Media.Kind, TMDBID: r.Media.TMDBID, Status: r.Status, ApprovalMode: r.ApprovalMode, Version: version}}
 	next.Outbox = append(slices.Clone(next.Outbox), event)
 	return nil
 }

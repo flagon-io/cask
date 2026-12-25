@@ -2489,6 +2489,8 @@ export interface components {
              * @enum {string}
              */
             requestStatus?: "pending" | "approved";
+            /** @description Seasons with pending or approved requests. Zero denotes specials. */
+            requested_seasons?: number[] | null;
             /** Format: int64 */
             runtimeMinutes?: number;
             /** Format: int64 */
@@ -3299,6 +3301,11 @@ export interface components {
             /** @enum {string} */
             open_issue?: "playback" | "audio" | "subtitles" | "file" | "other";
             requestedBy: string;
+            /**
+             * Format: int64
+             * @description One listed season. Zero selects specials. Omit for a whole title.
+             */
+            season?: number;
             /** @enum {string} */
             status: "pending" | "approved" | "declined" | "cancelled";
             /** Format: date-time */
@@ -3342,6 +3349,11 @@ export interface components {
             readonly $schema?: string;
             /** @enum {string} */
             kind: "movie" | "series";
+            /**
+             * Format: int64
+             * @description One listed season. Zero selects specials. Omit for a whole title.
+             */
+            season?: number;
             /** Format: int64 */
             tmdbId: number;
         };

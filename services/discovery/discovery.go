@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -210,7 +211,7 @@ func (s *Service) markRequests(kind string, items []contract.Media) {
 	}
 	active := make(map[identity]string)
 	for _, item := range s.state.Requests {
-		if (item.Media.Kind == kind || kind == "all") && (item.Status == "pending" || item.Status == "approved") {
+		if item.Season == nil && (item.Media.Kind == kind || kind == "all") && (item.Status == "pending" || item.Status == "approved") {
 			active[identity{item.Media.Kind, item.Media.TMDBID}] = item.Status
 		}
 	}
@@ -227,6 +228,12 @@ func (s *Service) create(ctx context.Context, a actor, input contract.RequestInp
 	if err != nil {
 		return contract.Request{}, err
 	}
+	if input.Season != nil {
+		n := *input.Season
+		if media.Kind != "series" || n < 0 || n > 999 || (n == 0 && !media.HasSpecials) || (n > 0 && !slices.Contains(media.SeasonNumbers, n)) {
+			return contract.Request{}, failure(400, "Choose a listed season for this series")
+		}
+	}
 	if canViewCatalog(ctx) && media.Kind == "movie" {
 		list := []contract.Media{media}
 		s.enrich(ctx, list)
@@ -242,21 +249,24 @@ func (s *Service) create(ctx context.Context, a actor, input contract.RequestInp
 	}
 	for _, item := range s.state.Requests {
 		if item.Media.Kind == media.Kind && item.Media.TMDBID == media.TMDBID && (item.Status == "pending" || item.Status == "approved") {
-			return contract.Request{}, failure(409, "An active request already exists for this title")
+			if item.Season != nil && input.Season != nil && *item.Season != *input.Season {
+				continue
+			}
+			return contract.Request{}, failure(409, "An active request already covers all or part of this selection")
 		}
 	}
 	if media.Kind == "movie" && monitorsTitle(s.state, media) {
 		return contract.Request{}, failure(409, "This movie is already monitored")
 	}
 	next := s.state
-	item, err := stageRequest(&next, a, media, policy)
+	item, err := stageRequest(&next, a, media, policy, input.Season)
 	if err != nil {
 		return contract.Request{}, err
 	}
 	return item, s.commit(next)
 }
 
-func stageRequest(next *state, a actor, media contract.Media, policy string) (contract.Request, error) {
+func stageRequest(next *state, a actor, media contract.Media, policy string, season *int) (contract.Request, error) {
 	media.SeasonNumbers = nil
 	media.Players = nil
 	media.Availability = ""
@@ -277,7 +287,7 @@ func stageRequest(next *state, a actor, media contract.Media, policy string) (co
 	now := at.Format(time.RFC3339Nano)
 	// Keep the canonical title and image, not the full provider synopsis.
 	media.Overview = ""
-	item := contract.Request{ID: hex.EncodeToString(raw[:]), Media: media, RequestedBy: a.subject, Status: "pending", CreatedAt: now, UpdatedAt: now}
+	item := contract.Request{Season: season, ID: hex.EncodeToString(raw[:]), Media: media, RequestedBy: a.subject, Status: "pending", CreatedAt: now, UpdatedAt: now}
 	if policy == autoApprove {
 		item.Status = "approved"
 		item.ApprovalMode = "automatic"
@@ -650,8 +660,11 @@ func (s *Service) Handler(token string) http.Handler {
 		s.mu.Lock()
 		for _, item := range s.state.Requests {
 			if item.Media.Kind == media.Kind && item.Media.TMDBID == media.TMDBID && (item.Status == "pending" || item.Status == "approved") {
-				media.RequestStatus = item.Status
-				break
+				if item.Season != nil {
+					media.RequestedSeasons = append(media.RequestedSeasons, *item.Season)
+				} else {
+					media.RequestStatus = item.Status
+				}
 			}
 		}
 		s.mu.Unlock()

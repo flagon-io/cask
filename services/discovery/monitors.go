@@ -369,6 +369,9 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 	}
 	for _, r := range s.state.Requests {
 		if sameTitle(r.Media, targets[0].Media) && (r.Status == "approved" || r.Status == "pending") {
+			if r.Season != nil && !in.FollowSeries && *r.Season != in.Season {
+				continue
+			}
 			if r.Status == "pending" || s.state.Jobs[r.ID].Display.ID != "" {
 				return result, failure(409, "Review the active request or fulfillment job first")
 			}

@@ -74,7 +74,7 @@ export function RequestConversation({ item, close }: { item: Schema["Request"]; 
     onCancel={event => { event.preventDefault(); if (!busy) close(); }}>
     <div className="dialog-top"><h2>Request discussion</h2><Button variant="secondary" onClick={close} disabled={busy}>Done</Button></div>
     <div className="panel-body">
-      <h3>{item.media.title}</h3>
+      <h3>{item.media.title}{item.season !== undefined && (item.season === 0 ? " · Specials" : " · Season " + item.season)}</h3>
       <small>Visible only to the requester and administrators.</small>
       {thread && <>
         {thread.open_issue && <p className="notice">Open issue · {labels[thread.open_issue]}</p>}

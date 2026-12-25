@@ -111,7 +111,7 @@ func (s *Service) requestCollection(ctx context.Context, a actor, id int, in con
 			out.Skipped = append(out.Skipped, m.TMDBID)
 			continue
 		}
-		item, err := stageRequest(&next, a, m, policy)
+		item, err := stageRequest(&next, a, m, policy, nil)
 		if err != nil {
 			return contract.CollectionResult{}, err
 		}

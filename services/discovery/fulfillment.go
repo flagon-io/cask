@@ -222,7 +222,8 @@ func newJob(route contract.FulfillmentRoute) (fulfillmentJob, error) {
 	return fulfillmentJob{Route: route, Display: contract.Fulfillment{ID: id, Status: "queued", Revision: 1, Message: "Waiting for manager delegation", UpdatedAt: time.Now().UTC().Format(time.RFC3339Nano)}}, nil
 }
 func attachJob(st *state, r *contract.Request) error {
-	if r.Status != "approved" {
+	// Manager delegation adds a whole title. A season requires native monitoring.
+	if r.Status != "approved" || r.Season != nil {
 		return nil
 	}
 	if monitorsTitle(*st, r.Media) {
@@ -297,6 +298,9 @@ func (s *Service) queueFulfillment(id string, revision int) (contract.Request, e
 	for _, r := range s.state.Requests {
 		if r.ID != id {
 			continue
+		}
+		if r.Season != nil {
+			return contract.Request{}, failure(409, "Monitor the requested season in Cask instead of delegating the whole series")
 		}
 		if r.Status != "approved" {
 			return contract.Request{}, failure(409, "Only approved requests may be delegated")
@@ -532,6 +536,11 @@ func validFulfillmentState(st state) bool {
 	}
 	requests := make(map[string]string, len(st.Requests))
 	for _, r := range st.Requests {
+		if r.Season != nil {
+			if _, exists := st.Jobs[r.ID]; exists || r.Media.Kind != "series" || *r.Season < 0 || *r.Season > 999 {
+				return false
+			}
+		}
 		requests[r.ID] = r.Media.Kind
 	}
 	monitored := map[string]bool{}

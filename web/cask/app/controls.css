@@ -191,3 +191,4 @@ html:has(dialog[open]) {overflow:hidden}
 .conversation small {color:var(--muted)}
 .conversation li p {white-space:pre-wrap;margin:4px 0}
 .request-controls .reply-flag {color:var(--muted);font-variant-numeric:tabular-nums}
+.request-scope {display:grid;gap:6px;max-width:24rem;margin:12px 0}
