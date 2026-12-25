@@ -8,6 +8,7 @@ import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
 import { matches } from "./subtitle-coverage";
 import { SubtitlePanel } from "./subtitle-manager";
+import { SharedSubtitleProfiles } from "./shared-subtitle-profiles";
 import { Profiles, ruleName, type Rule } from "./subtitle-profiles";
 import { episodeCode } from "./playback";
 
@@ -379,6 +380,13 @@ function Queue({ subject, close }: { subject: string; close: () => void }) {
         </p>
         <Profiles
           subject={subject}
+          rules={rules}
+          change={(next) => {
+            change(next);
+            move(0);
+          }}
+        />
+        <SharedSubtitleProfiles
           rules={rules}
           change={(next) => {
             change(next);

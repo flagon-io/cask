@@ -23,6 +23,7 @@ type profilesOutput struct {
 }
 
 func registerProfiles(api huma.API, cfg Config, base *url.URL, verifier *auth.Verifier, client *http.Client) {
+	registerSubtitleProfiles(api, cfg, base, verifier, client)
 	op := func(id, method, summary string) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: "/api/v1/quality-profiles", Summary: summary, Tags: []string{"Fulfillment"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 412, 422, 428, 503}, MaxBodyBytes: 262144}
 	}

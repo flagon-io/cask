@@ -37,19 +37,20 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
-	Reserve    contract.ReserveSettings             `json:"storage_reserve"`
-	Checks     contract.FileChecks                  `json:"file_checks"`
-	Feeds      map[string]feedCursor                `json:"feeds,omitempty"`
-	Profiles   contract.QualityProfiles             `json:"quality_profiles"`
-	Following  []seasonFollow                       `json:"following,omitempty"`
-	Monitors   []monitorRecord                      `json:"monitors,omitempty"`
-	Automation contract.MovieAutomation             `json:"movie_automation"`
-	Token      string                               `json:"token"`
-	Requests   []contract.Request                   `json:"requests"`
-	Policy     contract.RequestPolicy               `json:"policy"`
-	Outbox     []notifications.Event                `json:"outbox,omitempty"`
-	Routes     map[string]contract.FulfillmentRoute `json:"fulfillment_routes,omitempty"`
-	Jobs       map[string]fulfillmentJob            `json:"fulfillment_jobs,omitempty"`
+	SubtitleProfiles contract.SubtitleProfiles            `json:"subtitle_profiles"`
+	Reserve          contract.ReserveSettings             `json:"storage_reserve"`
+	Checks           contract.FileChecks                  `json:"file_checks"`
+	Feeds            map[string]feedCursor                `json:"feeds,omitempty"`
+	Profiles         contract.QualityProfiles             `json:"quality_profiles"`
+	Following        []seasonFollow                       `json:"following,omitempty"`
+	Monitors         []monitorRecord                      `json:"monitors,omitempty"`
+	Automation       contract.MovieAutomation             `json:"movie_automation"`
+	Token            string                               `json:"token"`
+	Requests         []contract.Request                   `json:"requests"`
+	Policy           contract.RequestPolicy               `json:"policy"`
+	Outbox           []notifications.Event                `json:"outbox,omitempty"`
+	Routes           map[string]contract.FulfillmentRoute `json:"fulfillment_routes,omitempty"`
+	Jobs             map[string]fulfillmentJob            `json:"fulfillment_jobs,omitempty"`
 }
 
 type Service struct {
@@ -83,7 +84,7 @@ func Open(path, providerURL string) (*Service, error) {
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
-	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || s.state.Reserve.Revision < 0 || s.state.Reserve.GiB < 0 || s.state.Reserve.GiB > 1048576 || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validProfiles(s.state.Profiles) || !validFeedState(s.state.Feeds) || !validFulfillmentState(s.state) {
+	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || s.state.Reserve.Revision < 0 || s.state.Reserve.GiB < 0 || s.state.Reserve.GiB > 1048576 || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validSubtitleProfiles(s.state.SubtitleProfiles) || !validProfiles(s.state.Profiles) || !validFeedState(s.state.Feeds) || !validFulfillmentState(s.state) {
 		return nil, errors.New("invalid discovery state")
 	}
 	return s, nil
@@ -438,6 +439,7 @@ func (s *Service) Handler(token string) http.Handler {
 		response(w, data, err)
 	})
 	s.registerProfiles(register)
+	s.registerSubtitleProfiles(register)
 	register("POST /v1/storage/check", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		response(w, s.checkStorage(), nil)
 	})
