@@ -837,6 +837,9 @@ const statuses: Record<NonNullable<WantedQuery["status"]>, string> = {
   changed: "File changed",
   inaccessible: "Inaccessible",
   stream_issues: "Stream warnings",
+  video_conversion: "Video outside H.264",
+  audio_conversion: "Audio outside AAC",
+  embedded_subtitles: "Embedded subtitles",
 };
 
 export function Wanted({

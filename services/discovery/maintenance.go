@@ -16,11 +16,12 @@ import (
 // Private evidence from the original import. Paths and file identities
 // never cross the discovery API.
 type publication struct {
-	StreamState    string             `json:"stream_state,omitempty"`
-	StreamsChecked string             `json:"streams_checked,omitempty"`
-	Library        processing.Receipt `json:"library"`
-	Download       processing.Receipt `json:"download"`
-	Health         string             `json:"health,omitempty"`
+	Review         contract.CodecReview `json:"review,omitzero"`
+	StreamState    string               `json:"stream_state,omitempty"`
+	StreamsChecked string               `json:"streams_checked,omitempty"`
+	Library        processing.Receipt   `json:"library"`
+	Download       processing.Receipt   `json:"download"`
+	Health         string               `json:"health,omitempty"`
 }
 
 func (j fulfillmentJob) canRestore() bool {
@@ -76,7 +77,7 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 		results[id] = j.Published.Library.Health(s.roots.library)
 	}
 	inspect := scheduled && settings.Schedule.Streams
-	var streams map[string]string
+	var streams map[string]streamResult
 	if inspect {
 		streams = s.checkStreams(ctx, pending, results)
 	}
@@ -115,8 +116,9 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 		updated.Health = health
 		if health != "verified" {
 			updated.StreamState, updated.StreamsChecked = "", ""
+			updated.Review = contract.CodecReview{}
 		} else if inspect {
-			result := streams[id]
+			result := streams[id].state
 			switch result {
 			case "ok":
 				report.StreamsOK++
@@ -128,12 +130,22 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 				report.StreamsDeferred++
 			}
 			if result != "" {
+				updated.Review = streams[id].review
+				if updated.Review.EncodeVideo {
+					report.VideoConversions++
+				}
+				if updated.Review.EncodeAudio > 0 {
+					report.AudioConversions++
+				}
+				if updated.Review.DropSubtitles > 0 {
+					report.SubtitleLoss++
+				}
 				updated.StreamState = result
 				updated.StreamsChecked = now.UTC().Format(time.RFC3339)
 			}
 		}
 		if updated != *j.Published {
-			if updated.Health != j.Published.Health || updated.StreamState != j.Published.StreamState {
+			if updated.Review != j.Published.Review || updated.Health != j.Published.Health || updated.StreamState != j.Published.StreamState {
 				updateJob(&j, "imported", j.Display.Message)
 			}
 			j.Published = &updated
@@ -289,7 +301,12 @@ func streamOrder(pending map[string]fulfillmentJob, health map[string]string) []
 	return ids
 }
 
-func (s *Service) checkStreams(ctx context.Context, pending map[string]fulfillmentJob, health map[string]string) map[string]string {
+type streamResult struct {
+	state  string
+	review contract.CodecReview
+}
+
+func (s *Service) checkStreams(ctx context.Context, pending map[string]fulfillmentJob, health map[string]string) map[string]streamResult {
 	// Reserve time for committing identity checks even if the probes run long.
 	end := time.Now().Add(2 * time.Minute)
 	if deadline, ok := ctx.Deadline(); ok && deadline.Add(-15*time.Second).Before(end) {
@@ -297,7 +314,7 @@ func (s *Service) checkStreams(ctx context.Context, pending map[string]fulfillme
 	}
 	ctx, cancel := context.WithDeadline(ctx, end)
 	defer cancel()
-	results := make(map[string]string)
+	results := make(map[string]streamResult)
 	for _, id := range streamOrder(pending, health) {
 		if ctx.Err() != nil || len(results) >= 1000 {
 			break
@@ -311,11 +328,11 @@ func (s *Service) checkStreams(ctx context.Context, pending map[string]fulfillme
 		case err == processing.ErrChanged:
 			health[id] = p.Health(s.roots.library)
 		case err != nil:
-			results[id] = "unknown"
+			results[id] = streamResult{state: "unknown"}
 		case !info.RecognizedAudio():
-			results[id] = "no_audio"
+			results[id] = streamResult{state: "no_audio", review: info.CodecReview()}
 		default:
-			results[id] = "ok"
+			results[id] = streamResult{state: "ok", review: info.CodecReview()}
 		}
 	}
 	return results

@@ -220,6 +220,24 @@ function VersionsDialog({
   );
 }
 
+export function CodecReview({ review }: { review: Schema["CodecReview"] }) {
+  const video = !review.video_codec || review.video_codec === "unknown"
+    ? "require video review"
+    : review.encode_video ? `encode ${review.video_codec.toUpperCase()} to H.264` : "copy H.264";
+  const audio = [
+    review.copy_audio && `copy ${review.copy_audio} AAC ${review.copy_audio === 1 ? "track" : "tracks"}`,
+    review.encode_audio && `encode ${review.encode_audio} audio ${review.encode_audio === 1 ? "track" : "tracks"} to AAC`,
+  ].filter(Boolean).join(", ");
+  return (
+    <div>
+      <small>Selective MKV would {video}{audio && `, ${audio}`}.</small>
+      {review.drop_subtitles > 0 && (
+        <p>Conversion would drop {review.drop_subtitles} embedded subtitle {review.drop_subtitles === 1 ? "track" : "tracks"}.</p>
+      )}
+    </div>
+  );
+}
+
 export function ImportStreams({ monitor }: { monitor: Monitor }) {
   const [open, setOpen] = useState(false);
   const [result, setResult] = useState<Schema["ImportStreams"]>();
@@ -250,6 +268,7 @@ export function ImportStreams({ monitor }: { monitor: Monitor }) {
   }, [id, revision, open]);
   return (
     <div>
+      {!open && monitor.review && <CodecReview review={monitor.review} />}
       <Button variant="secondary" aria-expanded={open} onClick={() => {
         setResult(undefined);
         setError("");
@@ -263,6 +282,7 @@ export function ImportStreams({ monitor }: { monitor: Monitor }) {
             <>
               <p>{versionDetails(result.file)}</p>
               {!result.recognized_audio && <small>No audio with a known codec and channel count.</small>}
+              {result.review && <CodecReview review={result.review} />}
               <EmbeddedTracks file={result.file} />
             </>
           ) : <small>{error || "Reading streams…"}</small>}

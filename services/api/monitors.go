@@ -28,7 +28,7 @@ type SeasonInput struct {
 type MonitorListInput struct {
 	Cursor        string `query:"cursor" maxLength:"8192" doc:"Opaque cursor from Link. Omit offset."`
 	Kind          string `query:"kind" enum:"movie,series"`
-	Status        string `query:"status" enum:"searching,upcoming,active,submitted,available,attention,import_failed,stalled,client_unavailable,space_hold,paused,missing,changed,inaccessible,stream_issues"`
+	Status        string `query:"status" enum:"searching,upcoming,active,submitted,available,attention,import_failed,stalled,client_unavailable,space_hold,paused,missing,changed,inaccessible,stream_issues,video_conversion,audio_conversion,embedded_subtitles"`
 	Query         string `query:"query" maxLength:"120" doc:"Match title, episode name, year, quality or episode code across all monitors before pagination"`
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Offset        int    `query:"offset" minimum:"0" maximum:"5000" default:"0"`

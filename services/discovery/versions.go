@@ -238,6 +238,7 @@ func (s *Service) importStreams(ctx context.Context, id string) (contract.Import
 	}
 	out.Revision = j.Display.Revision
 	out.RecognizedAudio = local.RecognizedAudio()
+	out.Review = local.CodecReview()
 	out.File = contract.FileVersion{ID: "active", Verified: true, Quality: local.Quality, Bytes: p.Size, Format: strings.TrimPrefix(filepath.Ext(p.Path), "."), Width: local.Width, Height: local.Height, VideoCodec: local.VideoCodec, Tracks: local.Tracks}
 	return out, nil
 }

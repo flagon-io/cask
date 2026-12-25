@@ -12,7 +12,7 @@ import (
 type monitorFilter struct{ kind, status, query string }
 
 func (f monitorFilter) valid() bool {
-	return (f.kind == "" || validKind(f.kind)) && slices.Contains([]string{"", "searching", "upcoming", "active", "import_failed", "stalled", "client_unavailable", "space_hold", "submitted", "available", "attention", "paused", "missing", "changed", "inaccessible", "stream_issues"}, f.status) &&
+	return (f.kind == "" || validKind(f.kind)) && slices.Contains([]string{"", "searching", "upcoming", "active", "import_failed", "stalled", "client_unavailable", "space_hold", "submitted", "available", "attention", "paused", "missing", "changed", "inaccessible", "stream_issues", "video_conversion", "audio_conversion", "embedded_subtitles"}, f.status) &&
 		utf8.ValidString(f.query) && utf8.RuneCountInString(f.query) <= 120 && !strings.ContainsAny(f.query, "\x00\r\n")
 }
 
@@ -28,6 +28,12 @@ func (f monitorFilter) matchesStatus(status string, j fulfillmentJob) bool {
 		return j.SpaceHold
 	case "missing", "changed":
 		return j.fileProblem() && j.Published.Health == f.status
+	case "video_conversion", "audio_conversion", "embedded_subtitles":
+		if j.Display.Status != "imported" || j.Published == nil || j.Published.Health != "verified" {
+			return false
+		}
+		review := j.Published.Review
+		return f.status == "video_conversion" && review.EncodeVideo || f.status == "audio_conversion" && review.EncodeAudio > 0 || f.status == "embedded_subtitles" && review.DropSubtitles > 0
 	case "stream_issues":
 		return j.fileProblem() && j.Published.Health == "verified"
 	case "inaccessible":
