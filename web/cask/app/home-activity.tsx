@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight, UserRound } from "lucide-react";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
+import { ActivitySkeleton } from "./skeletons";
 import { LibraryArt } from "./library-art";
 import { plexRequest } from "./plex-button";
 import { RequestConversation } from "./request-conversation";
@@ -64,6 +65,8 @@ function summary(r:Entry) {
 }
 
 export function HomeActivity({viewer:{subject,admin,catalog,name},onLibrary,onRequests,notice}:ActivityProps & {onRequests:()=>void;notice:string}) {
+  const [loadingLibrary,loadLibrary]=useState(catalog);
+  const [loadingRequests,loadRequests]=useState(true);
   const [items,setItems]=useState<Item[]>([]);
   const [requests,setRequests]=useState<Entry[]>([]);
   const [names,setNames]=useState<Map<string,string>>(new Map());
@@ -74,14 +77,15 @@ export function HomeActivity({viewer:{subject,admin,catalog,name},onLibrary,onRe
     const controller=new AbortController();
     const signal=controller.signal;
     async function load(){
-      if(document.hidden)return;
+
       const api=await authenticatedApiClient();
       const {data}=await api.GET("/api/v1/catalog/inventory",{params:{query:{sort:"added",group_titles:true,limit:16}},cache:"no-store",signal});
       if(!signal.aborted)setItems(data?.items??[]);
     }
-    const refresh=()=>void load().catch(()=>{ /* Optional inventory can be offline. */ });
+    const refresh=()=>void load().catch(()=>{ /* Optional inventory can be offline. */ })
+      .finally(()=>{if(!signal.aborted)loadLibrary(false);});
     refresh();
-    const timer=setInterval(refresh,120000);
+    const timer=setInterval(()=>{if(!document.hidden)refresh();},120000);
     return ()=>{controller.abort();clearInterval(timer);};
   },[catalog,revision]);
   useEffect(()=>{
@@ -97,7 +101,12 @@ export function HomeActivity({viewer:{subject,admin,catalog,name},onLibrary,onRe
         if(data)setRequests(data.items??[]);
         else if(response.status===403||response.status===401)setRequests([]);
       } catch { /* Keep the last successful page during transient failures. */ }
-      finally { if(!signal.aborted)timer=setTimeout(refresh,30000); }
+      finally {
+        if(!signal.aborted){
+          loadRequests(false);
+          timer=setTimeout(refresh,30000);
+        }
+      }
     }
     void refresh();
     return ()=>{controller.abort();clearTimeout(timer);};
@@ -113,13 +122,13 @@ export function HomeActivity({viewer:{subject,admin,catalog,name},onLibrary,onRe
     return ()=>controller.abort();
   },[ids,admin]);
   return <>
-    {items.length>0&&<Row title="Recently Added" all={()=>onLibrary()}>
+    {loadingLibrary?<ActivitySkeleton added/>:items.length>0&&<Row title="Recently Added" all={()=>onLibrary()}>
       {items.map(item=><button className="added-tile" key={item.id} onClick={()=>onLibrary(item)} aria-label={"Open in library: "+item.title}>
         <span className="art-frame"><LibraryArt item={item}/><span className="added-kind">{item.kind}</span></span>
         <strong>{item.title}</strong>
       </button>)}
     </Row>}
-    {requests.length>0&&<Row title="Recent Requests" all={onRequests}>
+    {loadingRequests?<ActivitySkeleton/>:requests.length>0&&<Row title="Recent Requests" all={onRequests}>
       {requests.map(r=>{
         const {label,percent,caption}=summary(r);
         const {media:m}=r;

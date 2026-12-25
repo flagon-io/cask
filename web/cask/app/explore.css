@@ -263,9 +263,10 @@
 .activity-row .shelf-head {gap:5px}
 .activity-row .shelf-head .browse-all {margin-left:0;display:grid;place-items:center}
 .activity-track {display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;padding:4px;margin:-4px}
-.activity-track>button {scroll-snap-align:start;flex:none;display:flex;text-align:left;white-space:normal;height:auto;min-width:0;padding:0;background:none;border:0;color:var(--text);outline-offset:2px}
+.activity-track>button,.activity-track>.added-tile,.activity-track>.recent-card {scroll-snap-align:start;flex:none;display:flex;text-align:left;white-space:normal;height:auto;min-width:0;padding:0;background:none;border:0;color:var(--text);outline-offset:2px}
 .activity-track .added-tile {flex-direction:column;align-items:stretch;justify-content:flex-start;width:clamp(120px,13vw,174px);gap:9px}
-.added-tile strong {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:.85rem}
+.activity-track>.recent-card.bone {opacity:.55}
+.added-tile strong {line-height:18px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:.85rem}
 .added-tile:hover .art-frame {box-shadow:0 0 0 2px var(--accent)}
 .added-kind {position:absolute;left:8px;top:8px;text-transform:uppercase;font-size:10px;letter-spacing:.05em;padding:4px 7px;border-radius:5px;background:#10121dcc;color:#fff}
 .activity-track .recent-card {width:min(350px,92%);min-height:174px;position:relative;isolation:isolate;overflow:hidden;align-items:center;justify-content:space-between;gap:10px;padding:15px;background:#191b23;border:1px solid #ffffff1c;border-radius:12px}
