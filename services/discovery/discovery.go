@@ -37,6 +37,7 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
+	Conversions      contract.ConversionSettings          `json:"conversions"`
 	SubtitleProfiles contract.SubtitleProfiles            `json:"subtitle_profiles"`
 	Reserve          contract.ReserveSettings             `json:"storage_reserve"`
 	Checks           contract.FileChecks                  `json:"file_checks"`
@@ -54,6 +55,7 @@ type state struct {
 }
 
 type Service struct {
+	lastConversionClient   string
 	lastSource, lastClient string
 	checking               bool
 	roots                  importRoots
@@ -85,7 +87,7 @@ func Open(path, providerURL string) (*Service, error) {
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
-	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || s.state.Reserve.Revision < 0 || s.state.Reserve.GiB < 0 || s.state.Reserve.GiB > 1048576 || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validSubtitleProfiles(s.state.SubtitleProfiles) || !validProfiles(s.state.Profiles) || !validFeedState(s.state.Feeds) || !validFulfillmentState(s.state) {
+	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || s.state.Conversions.Revision < 0 || s.state.Reserve.Revision < 0 || s.state.Reserve.GiB < 0 || s.state.Reserve.GiB > 1048576 || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validSubtitleProfiles(s.state.SubtitleProfiles) || !validProfiles(s.state.Profiles) || !validFeedState(s.state.Feeds) || !validFulfillmentState(s.state) {
 		return nil, errors.New("invalid discovery state")
 	}
 	return s, nil
@@ -648,6 +650,18 @@ func (s *Service) Handler(token string) http.Handler {
 		}
 		v, err := s.stopSearch(r.PathValue("id"), in.Revision)
 		response(w, v, err)
+	})
+	register("GET /v1/conversions", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		response(w, s.conversions(), nil)
+	})
+	register("PUT /v1/conversions", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.ConversionSettings
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		out, err := s.setConversions(in)
+		response(w, out, err)
 	})
 	register("PUT /v1/requests/{id}/import", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.ImportAction

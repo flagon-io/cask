@@ -118,6 +118,20 @@ func (s *Service) saveImport(id string, j *fulfillmentJob, status, message strin
 	if s.state.Jobs[id].Display.Revision != j.Display.Revision {
 		return false, nil
 	}
+	// Check at the durable transition as well as selection. An admin can
+	// pause while the worker is waiting for the download client to respond.
+	if status == "importing" {
+		if j.conversion() && s.state.Conversions.Paused {
+			return false, nil
+		}
+		if s.state.Reserve.GiB > 0 {
+			for otherID, other := range s.state.Jobs {
+				if otherID != id && other.Display.Status == "importing" {
+					return false, nil
+				}
+			}
+		}
+	}
 	updateJob(j, status, message)
 	next := s.state
 	putJob(&next, id, *j)
@@ -128,7 +142,10 @@ func (s *Service) saveImport(id string, j *fulfillmentJob, status, message strin
 }
 
 func (s *Service) importOne(ctx context.Context) (bool, error) {
-	r, j, ok := s.nextImport(time.Now())
+	return s.processImport(ctx, false)
+}
+func (s *Service) processImport(ctx context.Context, conversion bool) (bool, error) {
+	r, j, ok := s.nextImportFor(time.Now(), conversion)
 	if !ok {
 		return false, nil
 	}
@@ -221,7 +238,7 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 			return fail("Cannot verify the library or original file. Check connections and retry.")
 		}
 	}
-	m := processing.Movie{ReserveBytes: uint64(s.reserve().GiB) << 30, EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.ImportMode == "transcode" || j.ImportMode == "selective", ReuseStreams: j.ImportMode == "selective"}
+	m := processing.Movie{ReserveBytes: uint64(s.reserve().GiB) << 30, EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.conversion(), ReuseStreams: j.ImportMode == "selective"}
 	var receipt, source, backup processing.Receipt
 	if j.Independent {
 		m.Receipt = &receipt
@@ -307,8 +324,14 @@ func (s *Service) importOne(ctx context.Context) (bool, error) {
 
 // One local worker bounds disk and CPU usage independently of fulfillment.
 func (s *Service) RunImports(ctx context.Context) {
+	done := make(chan struct{})
+	go func() { defer close(done); s.importWorker(ctx, true) }()
+	s.importWorker(ctx, false)
+	<-done
+}
+func (s *Service) importWorker(ctx context.Context, conversion bool) {
 	for ctx.Err() == nil {
-		processed, err := s.importOne(ctx)
+		processed, err := s.processImport(ctx, conversion)
 		if err != nil {
 			slog.Warn("could not save import state")
 		} else if processed {

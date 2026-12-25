@@ -1,0 +1,85 @@
+package discovery
+
+import (
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+func TestConversionControlRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	s, err := Open(path, DefaultTMDBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hold := contract.ConversionSettings{ConversionControl: contract.ConversionControl{Paused: true}}
+	if q, err := s.setConversions(hold); err != nil || !q.Paused || q.Revision != 1 {
+		t.Fatal(q, err)
+	}
+	s, err = Open(path, DefaultTMDBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.conversions().Paused {
+		t.Fatal("lost pause")
+	}
+	if _, err := s.setConversions(contract.ConversionSettings{}); err == nil {
+		t.Fatal("accepted stale resume")
+	}
+	if q, err := s.setConversions(contract.ConversionSettings{Revision: 1}); err != nil || q.Paused || q.Revision != 2 {
+		t.Fatal(q, err)
+	}
+}
+
+func TestConversionIsolation(t *testing.T) {
+	s := &Service{}
+	s.state.Jobs = map[string]fulfillmentJob{}
+	for _, mode := range []string{"copy", "selective", "transcode"} {
+		s.state.Requests = append(s.state.Requests, contract.Request{ID: mode, Status: "approved", Media: contract.Media{Title: mode}})
+		s.state.Jobs[mode] = fulfillmentJob{ImportMode: mode, Display: contract.Fulfillment{Status: "waiting", Revision: 1}}
+	}
+	now := time.Now()
+	r, j, ok := s.nextImportFor(now, true)
+	if !ok || r.ID != "selective" {
+		t.Fatal(r)
+	}
+	s.state.Conversions.Paused = true
+	if saved, err := s.saveImport(r.ID, &j, "importing", "started"); err != nil || saved {
+		t.Fatal("started while paused")
+	}
+	if _, _, ok := s.nextImportFor(now, true); ok {
+		t.Fatal("polled while paused")
+	}
+	s.state.Conversions.Paused = false
+	if saved, err := s.saveImport(r.ID, &j, "importing", "started"); err != nil || !saved {
+		t.Fatal(err)
+	}
+	copyRequest, copyJob, ok := s.nextImport(now)
+	if !ok || copyRequest.ID != "copy" {
+		t.Fatal("conversion blocked ordinary worker")
+	}
+	s.state.Reserve.GiB = 1
+	if _, _, ok := s.nextImport(now); ok {
+		t.Fatal("competing for reserved space")
+	}
+	if saved, err := s.saveImport("copy", &copyJob, "importing", "started"); err != nil || saved {
+		t.Fatal("concurrent reserve use")
+	}
+	s.state.Conversions.Paused = true
+	if q := s.conversions(); q.Active != 1 || q.Waiting != 1 || len(q.Items) != 2 || q.Items[0].Title != "selective" {
+		t.Fatal(q)
+	}
+	if saved, err := s.saveImport(r.ID, &j, "imported", "complete"); err != nil || !saved {
+		t.Fatal("pause prevented completion")
+	}
+	if _, _, ok := s.nextImport(now); !ok {
+		t.Fatal("ordinary worker still blocked")
+	}
+	j.Display.Status = "importing"
+	s.state.Jobs[r.ID] = j
+	if ok, err := s.processImport(t.Context(), true); err != nil || !ok || s.conversions().Failed != 1 {
+		t.Fatal("lost interrupted conversion", err)
+	}
+}

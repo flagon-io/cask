@@ -204,6 +204,17 @@ try{
   const request=page.locator("article",{has:page.getByRole("heading",{name:"Fixture Second Movie",exact:true})});
   await request.getByText("Requested by you",{exact:true}).waitFor();
   await page.getByText("1 request",{exact:true}).waitFor();
+  const conversions=page.getByRole("dialog",{name:"Movie conversions"});
+  const showConversions=page.getByRole("button",{name:"Conversions",exact:true});
+  await showConversions.click();
+  await conversions.getByRole("button",{name:"Pause queue"}).click();
+  await conversions.getByText("Queue paused",{exact:true}).waitFor();
+  await conversions.getByRole("button",{name:"Done"}).click();
+  await showConversions.click();
+  await conversions.getByRole("button",{name:"Resume queue"}).click();
+  await conversions.getByText("Queue enabled",{exact:true}).waitFor();
+  assert.ok(await conversions.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await conversions.getByRole("button",{name:"Done"}).click();
   await request.getByRole("button",{name:"Approve",exact:true}).click();
   await request.getByText("Awaiting fulfillment",{exact:true}).waitFor();
   assert.equal(await request.getByRole("button",{name:"Queue delegation",exact:true}).count(),0);
