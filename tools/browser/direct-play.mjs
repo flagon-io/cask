@@ -262,28 +262,36 @@ async function testExactBatch(page) {
       return route.fulfill({json:{downloads_enabled:true,results:id === "tie" ? [candidate,candidate] : [candidate]}});
     }
     if (operation === "subtitle-download") {
-      downloads.push(id);
-      return route.fulfill({json:track});
+      const {language}=request.postDataJSON();
+      downloads.push([id,language]);
+      return route.fulfill({json:{...track,language}});
     }
     return route.abort();
   });
   try {
     const click = name => page.getByRole("button",{name,exact:true}).click();
     await click("Subtitle queue");
+    await click("Add requirement");
+    await choose(page.getByLabel("Language 2"),"fr");
     await click("Scan library");
     await click("Find exact matches (4)");
-    await click("Search (4)");
+    await click("Only French · Full dialogue");
+    await click("Clear selection");
+    assert.ok(await page.getByRole("button",{name:"Search (0)",exact:true}).isDisabled());
+    await click("Only English · Full dialogue");
+    await page.getByRole("checkbox",{name:/Batch unique.*French/}).check();
+    await click("Search (5)");
     const modal = page.getByRole("dialog",{name:"Batch subtitle search"});
     await modal.getByText(/Needs individual review/).waitFor();
     await modal.getByText(/No exact match/).waitFor();
-    await modal.getByRole("button",{name:"Import (2)"}).waitFor();
+    await modal.getByRole("button",{name:"Import (3)"}).waitFor();
     assert.deepEqual(downloads,[]);
     await modal.getByRole("checkbox").first().uncheck();
-    await modal.getByRole("button",{name:"Import (1)"}).waitFor();
+    await modal.getByRole("button",{name:"Import (2)"}).waitFor();
     await modal.getByRole("checkbox").first().check();
-    await click("Import (2)");
+    await click("Import (3)");
     await modal.getByText(/Already covered/).waitFor();
-    assert.deepEqual(downloads,["unique"]);
+    assert.deepEqual(downloads,[["unique","en"],["unique","fr"]]);
     assert.ok(await modal.evaluate(el=>el.scrollWidth<=el.clientWidth));
     await click("Close batch");
     await click("Close subtitle queue");
