@@ -1567,6 +1567,11 @@ export interface components {
              * @example https://example.com/api/v1/schemas/Destination.json
              */
             readonly $schema?: string;
+            /**
+             * @description Restrict approval events only. Other subscribed events are unchanged.
+             * @enum {string}
+             */
+            approval_filter?: "manual" | "automatic";
             /** Format: date-time */
             created_at: string;
             events: string[] | null;
@@ -1574,6 +1579,11 @@ export interface components {
             /** Format: uuid */
             id: string;
             is_enabled: boolean;
+            /**
+             * @description Only send requests for this media kind. Omit for both.
+             * @enum {string}
+             */
+            media_kind?: "movie" | "series";
             name: string;
             /** Format: int64 */
             revision: number;
@@ -1585,8 +1595,18 @@ export interface components {
              * @example https://example.com/api/v1/schemas/DestinationConfig.json
              */
             readonly $schema?: string;
+            /**
+             * @description Restrict approval events only. Other subscribed events are unchanged.
+             * @enum {string}
+             */
+            approval_filter?: "manual" | "automatic";
             events: string[] | null;
             is_enabled: boolean;
+            /**
+             * @description Only send requests for this media kind. Omit for both.
+             * @enum {string}
+             */
+            media_kind?: "movie" | "series";
             name: string;
             /** @description Discord HTTPS webhook; required on creation, empty retains stored credential */
             webhook_url?: string;

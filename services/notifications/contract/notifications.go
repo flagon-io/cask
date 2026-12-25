@@ -24,10 +24,12 @@ type Event struct {
 	Data    MediaEvent `json:"data"`
 }
 type DestinationConfig struct {
-	Name       string   `json:"name" minLength:"1" maxLength:"100"`
-	Enabled    bool     `json:"is_enabled"`
-	WebhookURL string   `json:"webhook_url,omitempty" maxLength:"512" writeOnly:"true" doc:"Discord HTTPS webhook; required on creation, empty retains stored credential"`
-	Events     []string `json:"events" minItems:"1" maxItems:"4"`
+	MediaKind      string   `json:"media_kind,omitempty" enum:"movie,series" doc:"Only send requests for this media kind. Omit for both."`
+	ApprovalFilter string   `json:"approval_filter,omitempty" enum:"manual,automatic" doc:"Restrict approval events only. Other subscribed events are unchanged."`
+	Name           string   `json:"name" minLength:"1" maxLength:"100"`
+	Enabled        bool     `json:"is_enabled"`
+	WebhookURL     string   `json:"webhook_url,omitempty" maxLength:"512" writeOnly:"true" doc:"Discord HTTPS webhook; required on creation, empty retains stored credential"`
+	Events         []string `json:"events" minItems:"1" maxItems:"4"`
 }
 
 // DestinationInput is the internal mutation contract; the gateway translates HTTP preconditions.
@@ -36,13 +38,15 @@ type DestinationInput struct {
 	Revision int `json:"revision"`
 }
 type Destination struct {
-	ID         string   `json:"id" format:"uuid"`
-	Name       string   `json:"name"`
-	Enabled    bool     `json:"is_enabled"`
-	Events     []string `json:"events"`
-	HasWebhook bool     `json:"has_webhook"`
-	Revision   int      `json:"revision"`
-	CreatedAt  string   `json:"created_at" format:"date-time"`
+	MediaKind      string   `json:"media_kind,omitempty" enum:"movie,series" doc:"Only send requests for this media kind. Omit for both."`
+	ApprovalFilter string   `json:"approval_filter,omitempty" enum:"manual,automatic" doc:"Restrict approval events only. Other subscribed events are unchanged."`
+	ID             string   `json:"id" format:"uuid"`
+	Name           string   `json:"name"`
+	Enabled        bool     `json:"is_enabled"`
+	Events         []string `json:"events"`
+	HasWebhook     bool     `json:"has_webhook"`
+	Revision       int      `json:"revision"`
+	CreatedAt      string   `json:"created_at" format:"date-time"`
 }
 type Delivery struct {
 	ID              string `json:"id" format:"uuid"`

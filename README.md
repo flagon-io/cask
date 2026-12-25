@@ -325,7 +325,7 @@ Current scope: one route per media type, no season selection, automatic takeover
 
 ## Notifications
 
-Open **Notifications** as an administrator. In your Discord channel settings, create an incoming webhook, copy its HTTPS URL, and add a destination in Cask. Choose the request events to subscribe to: pending review, approved (manual or automatic), declined, or cancelled. Click **Send test** and check the delivery history for confirmation. A test is queued, not sent synchronously. Up to eight distinct destinations are supported.
+Open **Notifications** as an administrator. In your Discord channel settings, create an incoming webhook, copy its HTTPS URL, and add a destination in Cask. Subscribe to pending review, approval, decline or cancellation events. Each destination can receive movies, series or both. You can restrict approval notices to manual or automatic decisions without filtering the other selected events. Click **Send test** and check the delivery history for confirmation. A test is queued, not sent synchronously. Up to eight distinct destinations are supported.
 
 Request decisions and the event outbox commit together; notifications are dispatched asynchronously. Temporary failures retry with exponential backoff and jitter, and Discord rate limits are respected. Failed deliveries appear in the history and can be retried when the destination is unchanged. Invalidated Discord webhooks disable their destination, avoiding repeated unauthorized calls. Editing or removing a destination cancels queued deliveries; an already-started network call may still complete. New subscriptions do not backfill historic requests.
 

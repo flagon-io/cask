@@ -18,7 +18,7 @@ type DestinationInput = Omit<components["schemas"]["DestinationConfig"], "events
 type Delivery = components["schemas"]["Delivery"];
 const events = [
   ["request.submitted", "Pending review"],
-  ["request.approved", "Approved (manual or automatic)"],
+  ["request.approved", "Approved"],
   ["request.declined", "Declined"],
   ["request.cancelled", "Cancelled"],
 ] as const;
@@ -62,7 +62,7 @@ export default function Notifications(){
   function change(patch:Partial<DestinationInput>){setEditor(e=>e?{...e,input:{...e.input,...patch}}:e);}
   function open(destination?:Destination){
     setError("");setNotice("");setRemove(undefined);
-    setEditor(destination?{id:destination.id,input:{name:destination.name,is_enabled:destination.is_enabled,events:destination.events??[],webhook_url:"",revision:destination.revision}}:{id:uuidV7(),input:{...empty,events:[...empty.events]}});
+    setEditor(destination?{id:destination.id,input:{media_kind:destination.media_kind,approval_filter:destination.approval_filter,name:destination.name,is_enabled:destination.is_enabled,events:destination.events??[],webhook_url:"",revision:destination.revision}}:{id:uuidV7(),input:{...empty,events:[...empty.events]}});
   }
   async function save(){
     if(!editor)return;setBusy(true);setError("");setNotice("");
@@ -131,14 +131,33 @@ export default function Notifications(){
         <Label>Destination name<Input value={editor.input.name} maxLength={100} required onChange={e=>change({name:e.target.value})} placeholder="Family media requests"/></Label>
         <Label>Discord webhook URL<Input value={editor.input.webhook_url??""} onChange={e=>change({webhook_url:e.target.value})} maxLength={512} required={editor.input.revision===0} type="password" autoComplete="off" placeholder={editor.input.revision===0?"https://discord.com/api/webhooks/…":"Leave blank to keep the saved webhook"}/></Label>
         <p className="muted">Create a webhook in Discord's channel settings. Cask sends the media title and event status, never account IDs or emails. The secret URL is never displayed again.</p>
-        <fieldset className="event-list"><legend>Request events</legend>{events.map(([id,label])=><Label key={id} className="check-label"><input type="checkbox" checked={editor.input.events.includes(id)} onChange={e=>change({events:e.target.checked?[...editor.input.events,id]:editor.input.events.filter(v=>v!==id)})}/>{label}</Label>)}</fieldset>
+        <Label>Media type
+          <SelectField value={editor.input.media_kind ?? ""} onValueChange={v=>change({media_kind: v==="movie" || v==="series" ? v : undefined})}>
+            <SelectItem value="">Movies and series</SelectItem>
+            <SelectItem value="movie">Movies only</SelectItem>
+            <SelectItem value="series">Series only</SelectItem>
+          </SelectField>
+        </Label>
+        <fieldset className="event-list"><legend>Request events</legend>{events.map(([id,label])=><Label key={id} className="check-label"><input type="checkbox" checked={editor.input.events.includes(id)} onChange={e=>change({
+          events:e.target.checked?[...editor.input.events,id]:editor.input.events.filter(v=>v!==id),
+          approval_filter:id==="request.approved" && !e.target.checked ? undefined : editor.input.approval_filter,
+        })}/>{label}</Label>)}</fieldset>
+        {editor.input.events.includes("request.approved") && (
+          <Label>Approval notifications
+            <SelectField value={editor.input.approval_filter ?? ""} onValueChange={v=>change({approval_filter:v==="manual" || v==="automatic" ? v : undefined})}>
+              <SelectItem value="">All approvals</SelectItem>
+              <SelectItem value="manual">Manual approvals only</SelectItem>
+              <SelectItem value="automatic">Automatic approvals only</SelectItem>
+            </SelectField>
+          </Label>
+        )}
         <Label className="check-label"><input type="checkbox" checked={editor.input.is_enabled} onChange={e=>change({is_enabled:e.target.checked})}/> Enable destination</Label>
-        <p className="muted">Changes cancel queued deliveries for this destination; only future matching events will be sent.</p>
+        <p className="muted">Changes cancel queued deliveries for this destination. Only future matching events will be sent.</p>
     </EditorSheet>}
     {data&&<section className="source-section">
       <div className="section-title"><h2>Destinations</h2></div>
       {!destinations.length?<div className="surface access"><h3>No destinations configured</h3><p className="muted">Connect Discord to receive notifications when someone requests or approves media.</p><Button onClick={()=>open()}>Connect Discord</Button></div>:<div className="connection-grid">{destinations.map(d=><article className="surface source connection-card" key={d.id}>
-        <div className="source-heading"><div className="source-icon" aria-hidden="true">D</div><div><h3>{d.name}</h3><small>Discord · {d.events?.length??0} events</small></div></div>
+        <div className="source-heading"><div className="source-icon" aria-hidden="true">D</div><div><h3>{d.name}</h3><small>Discord · {d.events?.length??0} events · {d.media_kind==="movie"?"Movies only":d.media_kind==="series"?"Series only":"Movies and series"}{d.approval_filter && " · "+d.approval_filter+" approvals only"}</small></div></div>
         <Badge className={`${d.is_enabled?"good":"warn"}`}>{d.is_enabled?"Enabled":"Disabled"}</Badge> <small>Webhook saved</small>
         <div className="actions">{remove===d.id?<><span>Remove destination?</span><Button className="danger" disabled={busy} onClick={()=>void removeDestination(d.id)}>Confirm removal</Button><Button variant="secondary" onClick={()=>setRemove(undefined)}>Cancel</Button></>:<><Button disabled={busy||!d.is_enabled} onClick={()=>void sendTest(d)}>Send test</Button><Button variant="secondary" disabled={busy} onClick={()=>open(d)}>Edit</Button><Button variant="secondary" disabled={busy} onClick={()=>setRemove(d.id)}>Remove</Button></>}</div>
       </article>)}</div>}
