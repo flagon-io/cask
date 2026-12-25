@@ -19,13 +19,17 @@ import (
 func TestSubscriptionPackPreference(t *testing.T) {
 	for _, tc := range []struct {
 		name                    string
-		whole, match            bool
+		whole, match, reviewed  bool
 		present, packs, singles int
 	}{
-		{"series", true, true, 1, 1, 0},
-		{"season", false, true, 1, 1, 0},
-		{"no matching pack", true, false, 1, 1, 2},
-		{"single gap", false, true, 2, 0, 1},
+		{"series", true, true, false, 1, 1, 0},
+		{"reviewed subset", false, true, true, 1, 1, 0},
+		{"reviewed fallback", false, false, true, 1, 1, 2},
+		{"reviewed one missing", false, true, true, 2, 0, 1},
+		{"reviewed both available", false, true, true, 3, 0, 0},
+		{"season", false, true, false, 1, 1, 0},
+		{"no matching pack", true, false, false, 1, 1, 2},
+		{"single gap", false, true, false, 2, 0, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -102,11 +106,14 @@ func TestSubscriptionPackPreference(t *testing.T) {
 				return s
 			}
 			s := open()
-			in := contract.MonitorInput{Kind: "series", TMDBID: 43, PreferPacks: true, FollowSeries: tc.whole, Rule: *rule}
+			in := contract.MonitorInput{Kind: "series", TMDBID: 43, PreferPacks: !tc.reviewed, FollowSeries: tc.whole, Rule: *rule}
 			if !tc.whole {
 				in.Season = 1
 				in.Episodes = []int{1, 2, 3}
-				in.FollowSeason = true
+				in.FollowSeason = !tc.reviewed
+				if tc.reviewed {
+					in.Episodes = []int{2, 3}
+				}
 			}
 			if _, err := s.addMonitors(ctx, in); err != nil {
 				t.Fatal(err)
@@ -119,7 +126,33 @@ func TestSubscriptionPackPreference(t *testing.T) {
 				}
 			}
 			s = open()
-			if len(s.state.Monitors) != 3 || !s.monitors(0, 10, monitorFilter{}).Following[0].PreferPacks {
+			if tc.reviewed {
+				batch := contract.MonitorBatch{Action: "try_pack"}
+				for _, row := range s.monitors(0, 10, monitorFilter{}).Items {
+					if !row.CanTryPack {
+						t.Fatal("not eligible")
+					}
+					batch.Targets = append(batch.Targets, contract.MonitorTarget{ID: row.ID, Revision: row.Fulfillment.Revision})
+				}
+				if len(batch.Targets) != 2 {
+					t.Fatal("unexpected selection")
+				}
+				batch.Targets[1].Revision++
+				if _, err := s.batchMonitors(ctx, batch); err == nil {
+					t.Fatal("accepted stale review")
+				}
+				batch.Targets[1].Revision--
+				result, err := s.batchMonitors(ctx, batch)
+				if err != nil || result.Count != 2 {
+					t.Fatal(result, err)
+				}
+				s = open()
+				for _, row := range s.monitors(0, 10, monitorFilter{}).Items {
+					if row.CanTryPack || s.state.Jobs[row.ID].PackTrialSize != 2 {
+						t.Fatal("lost pending trial")
+					}
+				}
+			} else if len(s.state.Monitors) != 3 || !s.monitors(0, 10, monitorFilter{}).Following[0].PreferPacks {
 				t.Fatal("lost subscription")
 			}
 			if tc.whole {
@@ -159,12 +192,12 @@ func TestSubscriptionPackPreference(t *testing.T) {
 			if int(packs.Load()) != tc.packs || int(singles.Load()) != tc.singles {
 				t.Fatal(packs.Load(), singles.Load())
 			}
-			if tc.singles == 0 && submits.Load() != 1 {
-				t.Fatal("expected exactly one transfer")
+			if (tc.match && tc.packs == 1 && submits.Load() != 1) || (tc.packs == 0 && submits.Load() != 0) {
+				t.Fatal("unexpected transfers", submits.Load())
 			}
 			for _, m := range s.state.Monitors {
 				j := s.state.Jobs[m.ID]
-				if j.PackTrial != "" {
+				if j.PackTrial != "" || j.PackTrialSize != 0 {
 					t.Fatal("unfinished pack trial")
 				}
 				if m.Media.EpisodeNumber <= tc.present {
@@ -211,5 +244,37 @@ func TestPackPreferenceBoundaries(t *testing.T) {
 				t.Fatal("enrolled incomplete or existing season")
 			}
 		}
+	}
+}
+
+func TestReviewedPackEligibility(t *testing.T) {
+	rule := testMovieRule()
+	rule.CopyToLibrary = true
+	m := contract.Media{Kind: "series", TMDBID: 42, SeasonNumber: 1, EpisodeNumber: 2, ReleaseDate: "2024-01-01"}
+	j := fulfillmentJob{Rule: rule, Independent: true}
+	j.Display.Status = "monitoring"
+	const today = "2025-01-01"
+	if !j.canTryPack(m, today) {
+		t.Fatal("eligible episode rejected")
+	}
+	for name, change := range map[string]func(*fulfillmentJob, *contract.Media){
+		"special":          func(_ *fulfillmentJob, m *contract.Media) { m.SeasonNumber = 0 },
+		"combined":         func(_ *fulfillmentJob, m *contract.Media) { m.EpisodeEnd = 3 },
+		"upcoming":         func(_ *fulfillmentJob, m *contract.Media) { m.ReleaseDate = "2099-01-01" },
+		"skip history":     func(j *fulfillmentJob, _ *contract.Media) { j.AllowedCount = 1 },
+		"excluded":         func(j *fulfillmentJob, _ *contract.Media) { j.Excluded = []string{"bad"} },
+		"auto replacement": func(j *fulfillmentJob, _ *contract.Media) { j.AutoReplace = true },
+		"upgrade":          func(j *fulfillmentJob, _ *contract.Media) { j.Upgrade = true },
+		"transfer":         func(j *fulfillmentJob, _ *contract.Media) { j.Hash = "active" },
+		"paused":           func(j *fulfillmentJob, _ *contract.Media) { j.Display.Status = "cancelled" },
+		"no import":        func(j *fulfillmentJob, _ *contract.Media) { j.Rule = testMovieRule(); j.Rule.CopyToLibrary = false },
+	} {
+		t.Run(name, func(t *testing.T) {
+			job, media := j, m
+			change(&job, &media)
+			if job.canTryPack(media, today) {
+				t.Fatal("ineligible monitor accepted")
+			}
+		})
 	}
 }

@@ -3500,6 +3500,10 @@
           "can_switch": {
             "type": "boolean"
           },
+          "can_try_pack": {
+            "description": "Eligible for a one-time season pack search with matching episode monitors.",
+            "type": "boolean"
+          },
           "episode_name": {
             "type": "string"
           },
@@ -3655,7 +3659,8 @@
               "profile",
               "space",
               "retry_imports",
-              "connections"
+              "connections",
+              "try_pack"
             ],
             "type": "string"
           },

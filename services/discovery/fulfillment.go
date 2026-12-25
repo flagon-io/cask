@@ -56,6 +56,7 @@ type fulfillmentJob struct {
 	UpgradeScore      int                         `json:"upgrade_score,omitempty"`
 	SelectedScore     int                         `json:"selected_score,omitempty"`
 	Installed         *installedRelease           `json:"installed,omitempty"`
+	PackTrialSize     int                         `json:"pack_trial_size,omitempty"`
 	PackTrial         string                      `json:"pack_trial,omitempty"`
 	PackGroup         string                      `json:"pack_group,omitempty"`
 	ClientBinding     string                      `json:"client_binding,omitempty"`
@@ -559,6 +560,9 @@ func validFulfillmentState(st state) bool {
 	}
 	for id, j := range st.Jobs {
 		if j.MaxOutputGiB < 0 || j.MaxOutputGiB > 1048576 || !j.validVersions() || !j.validRecovery() {
+			return false
+		}
+		if j.PackTrialSize != 0 && (j.PackTrial == "" || j.PackTrialSize < 2 || j.PackTrialSize > 100) {
 			return false
 		}
 		if j.PackTrial != "" && (!ident.ValidV7(j.PackTrial) || !j.Independent || j.PackGroup != "" || j.Route.Kind != "series" || j.Rule == nil || !j.Rule.CopyToLibrary || j.AutoReplace || j.Upgrade || j.Selection != nil) {

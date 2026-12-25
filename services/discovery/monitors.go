@@ -130,6 +130,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 			row.Skipped = j.skips()
 			row.CanAllow = j.canAllowRelease()
 		}
+		row.CanTryPack = j.canTryPack(m.Media, today)
 		row.CanSplitPack = s.state.canSplitPack(j)
 		row.CanAdopt = j.canAdopt() && s.roots.library != ""
 		row.CanSwitch = j.canSwitch()
@@ -213,7 +214,7 @@ func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.
 	if !rule.CopyToLibrary {
 		j.AutoReplace = false
 	}
-	j.PackTrial = ""
+	j.PackTrial, j.PackTrialSize = "", 0
 	j.ReleaseKey = ""
 	j.Rule = &rule
 	j.Selection = nil
@@ -434,7 +435,7 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 			}
 			if prior, old := s.state.Jobs[monitor.ID]; old {
 				// Never take over another monitor or submit a second pack.
-				if prior.PackGroup != "" || slices.Contains(in.Episodes, monitor.Media.EpisodeNumber) {
+				if prior.PackGroup != "" || prior.PackTrial != "" || slices.Contains(in.Episodes, monitor.Media.EpisodeNumber) {
 					return contract.MonitorResult{}, failure(409, "A pack or selected episode is already monitored. Review Wanted first.")
 				}
 				continue
@@ -604,7 +605,7 @@ func (j fulfillmentJob) canRebind() bool {
 // reviewed revisions in one private map before committing any changes.
 func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
-	if len(in.Targets) < 1 || len(in.Targets) > 100 || (in.Action == "connections") != (in.Connections != nil) || (in.Action == "profile") != (in.Profile != nil) || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search", "profile", "space", "retry_imports", "connections"}, in.Action) {
+	if len(in.Targets) < 1 || len(in.Targets) > 100 || (in.Action == "connections") != (in.Connections != nil) || (in.Action == "profile") != (in.Profile != nil) || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search", "profile", "space", "retry_imports", "connections", "try_pack"}, in.Action) {
 		return none, failure(400, "Select an action and 1 to 100 monitors")
 	}
 	ids := make(map[string]int, len(in.Targets))
@@ -613,6 +614,9 @@ func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (
 			return none, failure(400, "Choose each monitor just once with its current revision")
 		}
 		ids[t.ID] = t.Revision
+	}
+	if in.Action == "try_pack" {
+		return s.groupEpisodes(ctx, ids)
 	}
 	// Resolve both revisions once over HTTP, outside the discovery lock.
 	// Each subsequent dispatch still rechecks its exact bindings.
@@ -816,6 +820,11 @@ func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfi
 			}
 		}
 		putJob(&next, r.ID, j)
+		// If every episode was already present or blocked, no remaining
+		// search will enter trySeasonPack to release this trial.
+		if j.PackTrial != "" && status != "monitoring" {
+			next.finishIdleTrial(j.PackTrial)
+		}
 		return true, s.commit(next)
 	}
 	if s.sharedOffline(j) {
