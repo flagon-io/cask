@@ -426,6 +426,12 @@ button.account-avatar {padding:0}
 .monitor-dialog .rule-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0 10px}
 .monitor-dialog .rule-fields label {margin:0;min-width:0;font-size:.85rem}
 .monitor-dialog .rule-fields :is(input,.cask-select){width:100%;min-width:0;padding:9px}
+.air-options {margin:14px 0}
+.air-settings {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:10px;margin:14px 0}
+.air-settings small {grid-column:1/-1}
+.air-settings :is(label,input,.cask-select) {width:100%;min-width:0;max-width:100%}
+.air-settings [data-slot=select-value] {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:510px){.air-settings {grid-template-columns:minmax(0,1fr)}}
 .monitor-check {display:flex;align-items:center;gap:10px;cursor:pointer}
 .monitor-dialog p.muted {font-size:.86rem;margin:12px 0 6px}
 .following {margin:0 0 20px;padding:13px 16px;border:1px solid var(--border);border-radius:10px}

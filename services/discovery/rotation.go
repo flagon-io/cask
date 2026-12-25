@@ -135,7 +135,11 @@ func (s *Service) dueSearch(now time.Time) (contract.Request, fulfillmentJob, bo
 			recent, backlog = rotation{}, rotation{}
 		}
 		m := r.Media
-		if m.Kind == "series" && m.EpisodeNumber > 0 && (m.ReleaseDate == today || m.ReleaseDate == yesterday) && j.Searches == 0 && j.Installed == nil && j.SearchFailures == 0 {
+		day := m.ReleaseDate
+		if m.AirTime != nil && day != "" {
+			day = releaseInstant(m).Format(time.DateOnly)
+		}
+		if m.Kind == "series" && m.EpisodeNumber > 0 && (day == today || day == yesterday) && j.Searches == 0 && j.Installed == nil && j.SearchFailures == 0 {
 			recent.consider(key, r, j)
 		} else {
 			backlog.consider(key, r, j)

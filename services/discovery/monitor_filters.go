@@ -5,8 +5,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
 type monitorFilter struct{ kind, status, query, tag string }
@@ -45,11 +48,17 @@ func (f monitorFilter) matchesStatus(status string, j fulfillmentJob) bool {
 	}
 }
 
-func (j fulfillmentJob) monitorState(date, today string) string {
+func (j fulfillmentJob) monitorState(m contract.Media, now time.Time) string {
 	if j.SpaceHold || j.fileProblem() || j.stalled() || j.Display.Status == "waiting" && j.PollErrors >= 5 {
 		return "attention"
 	}
-	return monitorStatus(date, j.Display.Status, today)
+	if j.Display.Status == "monitoring" && m.AirTime != nil {
+		if !released(m, now) {
+			return "upcoming"
+		}
+		return "searching"
+	}
+	return monitorStatus(m.ReleaseDate, j.Display.Status, now.UTC().Format(time.DateOnly))
 }
 
 func monitorStatus(date, status, today string) string {

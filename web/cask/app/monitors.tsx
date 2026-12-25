@@ -39,6 +39,37 @@ type Action = Schema["MonitorAction"]["action"];
 const two = (n: number) => String(n).padStart(2, "0");
 const today = () => new Date().toISOString().slice(0, 10);
 
+function hasAired(item: Monitor) {
+  return item.airs_at
+    ? Date.parse(item.airs_at) <= Date.now()
+    : !!item.media.release_date && item.media.release_date <= today();
+}
+
+function broadcastZone() {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+}
+
+function AirTimeFields({clock, zone, onTime, onZone}: {
+  clock: string; zone: string; onTime: (v:string) => void; onZone: (v:string) => void;
+}) {
+  const [zones] = useState(() =>
+    Array.from(new Set(["UTC", zone, ...Intl.supportedValuesOf("timeZone")])));
+  return (
+    <div className="air-settings">
+      <Label>Air time
+        <Input type="time" aria-label="Air time" value={clock} required
+          onChange={e => onTime(e.target.value)}/>
+      </Label>
+      <Label>Broadcast time zone
+        <SelectField aria-label="Broadcast time zone" value={zone} onValueChange={onZone}>
+          {zones.map(z => <SelectItem key={z} value={z}>{z.replaceAll("_", " ")}</SelectItem>)}
+        </SelectField>
+      </Label>
+      <small className="muted">Cask waits until this time on each episode’s listed date. New episodes inherit it. Use individual files for timed searches.</small>
+    </div>
+  );
+}
+
 export function MonitorDialog({
   requestedSeason,
   media,
@@ -56,6 +87,10 @@ export function MonitorDialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const series = media.kind === "series";
+  const [timed, setTimed] = useState(!!existing?.media.air_time);
+  const [clock, setClock] = useState(existing?.media.air_time?.local_time ?? "20:00");
+  const [zone, setZone] = useState(() => existing?.media.air_time?.time_zone ?? broadcastZone());
+  const airTime = timed ? {local_time: clock, time_zone: zone} : undefined;
   const [windowType,selectWindow]=useState<WindowType|"">(media.movie_window?.type??"");
   const [limits, setLimits] = useState(() =>
     existing?.rule ? snapshot(existing.rule) : defaultLimits(series),
@@ -87,7 +122,7 @@ export function MonitorDialog({
   const [combined, setCombined] = useState(false);
   const sorted = chosen.toSorted((a, b) => a - b);
   const canCombine =
-    !existing &&
+    !timed && !existing &&
     !whole &&
     series &&
     season > 0 &&
@@ -103,7 +138,7 @@ export function MonitorDialog({
   const useCombined = !!canCombine && combined;
   const [pack, setPack] = useState(false);
   const canPack =
-    season > 0 &&
+    !timed && season > 0 &&
     !!series &&
     !existing &&
     !!episodes &&
@@ -115,7 +150,7 @@ export function MonitorDialog({
   const needsImport = usePack && chosen.length !== episodes?.length && !copy;
   const subscription = whole || (series && season > 0 && following && !usePack && !useCombined);
   const canManageImports = !existing && settings?.can_import && copy && !usePack;
-  const prefer = !!canManageImports && !!subscription && preferPacks;
+  const prefer = !timed && !!canManageImports && !!subscription && preferPacks;
   const canUpgrade = canManageImports && !prefer;
   const maxScore = Object.entries(limits).reduce(
     (sum, [key, value]) =>
@@ -210,13 +245,21 @@ export function MonitorDialog({
     settings.endpoints.sources.length &&
     settings.endpoints.clients.length;
   const [connectionRevision, resetPreview] = useState(0);
+  // A broadcast date can already be tomorrow in the selected zone.
+  // Discovery verifies the exact instant before it contacts the indexer.
+  const broadcastDate = timed
+    ? new Intl.DateTimeFormat("sv-SE", { timeZone: zone, year: "numeric", month: "2-digit",
+        day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date())
+    : today();
   const sample = episodes?.find(
-    (ep) => chosen.includes(ep.number) && ep.air_date && ep.air_date <= today(),
+    (ep) => chosen.includes(ep.number) && ep.air_date &&
+      (timed ? clock && ep.air_date + " " + clock <= broadcastDate : ep.air_date <= broadcastDate),
   );
   function monitorInput(form: HTMLFormElement): Schema["MonitorInput"] {
     const f = new FormData(form);
     return {
       tmdb_id: media.tmdbId,
+      air_time: airTime,
       kind: media.kind,
       movie_window: existing ? media.movie_window : windowType && media.date_region
         ? {type:windowType,region:media.date_region} : undefined,
@@ -507,6 +550,16 @@ export function MonitorDialog({
             </div>
           ) : (
             <>
+              {series && !existing && !usePack && !useCombined && !prefer && (
+                <div className="air-options">
+                  <Label className="monitor-check">
+                    <input type="checkbox" checked={timed} onChange={e => setTimed(e.target.checked)}/>
+                    Set broadcast time
+                  </Label>
+                  {timed && <AirTimeFields clock={clock} zone={zone} onTime={setClock} onZone={setZone}/>}
+                </div>
+              )}
+              {existing?.media.air_time && <small>Broadcast time · {clock} {zone}</small>}
               <div className="rule-fields">
                 <Label>
                   Search source
@@ -583,7 +636,7 @@ export function MonitorDialog({
                   download path to enable imports.
                 </small>
               )}
-              {canManageImports && subscription && (
+              {!timed && canManageImports && subscription && (
                 <>
                   <Label className="monitor-check">
                     <input
@@ -668,6 +721,7 @@ export function MonitorDialog({
                   key={JSON.stringify([
                     media.tmdbId,
                     windowType,
+                    airTime,
                     season,
                     sample?.number,
                     usePack,
@@ -778,7 +832,7 @@ function stateLabel(item: Monitor) {
   const s = item.fulfillment.status;
   if (s === "monitoring" && item.installed_quality) return "Watching";
   if (s === "monitoring")
-    return !item.media.release_date || item.media.release_date > today()
+    return !hasAired(item)
       ? "Scheduled"
       : "Searching";
   return (
@@ -804,8 +858,7 @@ function controls(item: Monitor): Action[] {
   if (item.switching) return [];
   switch (item.fulfillment.status) {
     case "monitoring":
-      return item.media.release_date &&
-        item.media.release_date <= today() &&
+      return hasAired(item) &&
         item.fulfillment.next_search_at &&
         Date.parse(item.fulfillment.next_search_at) > Date.now()
         ? ["search", "pause"]
@@ -1187,6 +1240,7 @@ export function Wanted({
                   {f.follow_series ? "Entire series" : "Season " + f.season} ·{" "}
                   {f.quality}
                 </strong>
+                {f.air_time && <small>Broadcast time · {f.air_time.local_time} {f.air_time.time_zone}</small>}
                 {(f.prefer_packs || f.upgrade || f.auto_replace) && (
                   <small>
                     {[
@@ -1346,6 +1400,7 @@ export function Wanted({
                     : m.media.year}{" "}
                   · {m.rule ? order(m.rule) : m.quality}
                   {m.media.movie_window && " · "+windowLabels[m.media.movie_window.type]+" ("+m.media.movie_window.region+")"}
+                  {m.media.air_time && " · " + m.media.air_time.local_time + " " + m.media.air_time.time_zone}
                   {m.season_pack && " · Season pack"}
                   {m.upgrade && m.fulfillment.status !== "imported" && (
                     <>

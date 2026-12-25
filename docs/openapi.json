@@ -701,6 +701,27 @@
         ],
         "type": "object"
       },
+      "AirTime": {
+        "additionalProperties": false,
+        "properties": {
+          "local_time": {
+            "description": "Local broadcast time in 24-hour HH:MM format.",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "type": "string"
+          },
+          "time_zone": {
+            "description": "IANA zone, for example America/Denver, or UTC.",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "local_time",
+          "time_zone"
+        ],
+        "type": "object"
+      },
       "BlockChange": {
         "additionalProperties": false,
         "properties": {
@@ -3264,6 +3285,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "air_time": {
+            "$ref": "#/components/schemas/AirTime",
+            "description": "Local broadcast schedule for a direct episode monitor."
+          },
           "availability": {
             "description": "Observed identity match, visible only to authorized catalog viewers",
             "enum": [
@@ -3484,6 +3509,11 @@
         "properties": {
           "adopted": {
             "type": "boolean"
+          },
+          "airs_at": {
+            "description": "Broadcast instant for a timed episode with a confirmed air date.",
+            "format": "date-time",
+            "type": "string"
           },
           "auto_replace": {
             "type": "boolean"
@@ -3770,6 +3800,10 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "air_time": {
+            "$ref": "#/components/schemas/AirTime",
+            "description": "Interpret episode dates at this local time. Individual episodes and subscriptions only. Omit for midnight UTC."
           },
           "auto_replace": {
             "description": "Try up to two alternate releases on confirmed client failures per movie or episode with imports enabled, including new episodes from a subscription.",
@@ -6670,6 +6704,9 @@
       "SeasonFollow": {
         "additionalProperties": false,
         "properties": {
+          "air_time": {
+            "$ref": "#/components/schemas/AirTime"
+          },
           "auto_replace": {
             "type": "boolean"
           },
