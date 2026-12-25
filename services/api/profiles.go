@@ -11,6 +11,10 @@ import (
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
+type ProfileReviewInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.ProfilePack
+}
 type ProfileWriteInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	IfMatch       string `header:"If-Match" required:"false"`
@@ -34,6 +38,11 @@ func registerProfiles(api huma.API, cfg Config, base *url.URL, verifier *auth.Ve
 		}
 		return &profilesOutput{Body: out.Body, ETag: `"rev-` + strconv.Itoa(out.Body.Revision) + `"`, CacheControl: "no-store"}, nil
 	}
+	review := op("review-quality-profiles", "POST", "Validate a portable profile file and identify local overrides without saving")
+	review.Path += "/review"
+	huma.Register(api, review, func(ctx context.Context, i *ProfileReviewInput) (*connectionOutput[contract.ProfileReview], error) {
+		return discoveryCall[contract.ProfileReview](ctx, cfg, verifier, client, base.JoinPath("v1", "quality-profiles", "review"), "POST", i.Authorization, i.Body, true)
+	})
 	huma.Register(api, op("get-quality-profiles", "GET", "List saved quality defaults for movie and episode monitoring"), func(ctx context.Context, i *IdentityInput) (*profilesOutput, error) {
 		return call(ctx, "GET", i.Authorization, nil)
 	})

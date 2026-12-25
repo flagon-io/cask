@@ -833,3 +833,7 @@ body:has(dialog[open]) {overflow:hidden}
 .block-note {overflow-wrap:anywhere;margin:6px 0 0;color:var(--muted);font-size:13px}
 .preferences .request-row {flex-wrap:wrap;gap:14px}
 .preferences .table-toolbar input {max-width:260px}
+.profile-settings {padding:clamp(12px,3vw,28px);min-width:0}
+.profile-choice {display:grid;min-width:0;gap:6px;border-top:1px solid var(--border);padding-top:12px}
+.profile-choice summary {cursor:pointer;font-size:.85rem;color:var(--accent)}
+.profile-choice small {color:var(--muted)}

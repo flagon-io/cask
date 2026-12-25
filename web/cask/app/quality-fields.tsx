@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BookmarkPlus, Trash2 } from "lucide-react";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
@@ -147,11 +147,13 @@ function profileChanges(saved: Limits, draft: Limits) {
 export function QualityFields({
   value: v,
   change,
+  portable = false,
   series = false,
   usenet = false,
 }: {
   value: Limits;
   change: (v: Limits) => void;
+  portable?: boolean;
   series?: boolean;
   usenet?: boolean;
 }) {
@@ -250,6 +252,11 @@ export function QualityFields({
   const valid = validLimits(v);
   return (
     <fieldset className="quality-fields" disabled={busy}>
+      {portable&&profiles&&!action&&<ProfileTransfer key={profiles.revision} profiles={profiles} lock={setBusy} saved={next=>{
+        reset();
+        setProfiles(next);
+        setNotice("Profiles imported. Your current draft is unchanged.");
+      }}/>}
       <div className="profile-bar">
         <Label>
           Quality profile
@@ -643,4 +650,149 @@ export function QualityFields({
       )}
     </fieldset>
   );
+}
+
+export function ProfileSettings() {
+  const [draft, setDraft] = useState<Limits>(() => defaultLimits());
+  return (
+    <main className="library preferences">
+      <div className="heading-row">
+        <div>
+          <h1>Quality profiles</h1>
+          <p className="muted">Build reusable defaults for movies and series. Saved changes leave active rules and monitors untouched.</p>
+        </div>
+      </div>
+      <section className="surface profile-settings">
+        <QualityFields value={draft} change={setDraft} portable/>
+      </section>
+    </main>
+  );
+}
+
+const starters: Schema["ProfilePack"] = {
+  format: "cask.quality.v1",
+  items: [
+    { ...defaultLimits(), name: "Movie · HD", fallback: "720p", score_bluray: 20, score_web: 10 },
+    { ...defaultLimits(true), name: "Series · HD", fallback: "720p", score_web: 20, score_repack: 10 },
+    { ...defaultLimits(), name: "Movie · UHD", quality: "2160p", fallback: "1080p", max_gib: 60, score_hdr: 15, score_lossless: 10 },
+    { ...defaultLimits(true), name: "Series · Compact", quality: "720p", max_gib: 2, score_hevc: 10 },
+  ],
+};
+
+function ProfileTransfer({profiles, saved, lock}:{
+  profiles: Profiles;
+  saved: (p: Profiles) => void;
+  lock: (busy: boolean) => void;
+}) {
+  const [review, setReview] = useState<Schema["ProfileReview"]>();
+  const [checked, setChecked] = useState<string[]>([]);
+  const [error, setError] = useState("");
+
+  const input = useRef<HTMLInputElement>(null);
+
+  function download() {
+    const pack: Schema["ProfilePack"] = {
+      format: "cask.quality.v1",
+      items: profiles.items.map(p=>({ name:p.name, ...snapshot(p) })),
+    };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(pack)], {type:"application/json"}));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "cask-quality.json";
+    link.click();
+    window.setTimeout(()=>URL.revokeObjectURL(url), 1000);
+  }
+
+  async function inspect(file?: File) {
+    lock(true);
+    setReview(undefined);
+
+    setError("");
+    try {
+      if (file && file.size > 262144) return setError("Choose a file up to 256 KiB.");
+      const body = file ? JSON.parse(await file.text()) : starters;
+      if (body?.format !== starters.format || !Array.isArray(body.items))
+        return setError("Choose a Cask quality profile file.");
+      const api = await authenticatedApiClient();
+      const { data, error } = await api.POST("/api/v1/quality-profiles/review", {body});
+      if (!data) return setError(error?.detail ?? "Could not validate profiles.");
+      if (data.revision !== profiles.revision) return setError("Profiles changed. Reload before reviewing.");
+      setReview(data);
+      setChecked(data.items.filter(row=>!row.existing).map(row=>row.profile.name));
+    } catch (e) {
+      setError(e instanceof SyntaxError ? "Invalid JSON file." : "Could not review this file.");
+    } finally {
+      lock(false);
+    }
+  }
+
+  const rows = review?.items.map(({profile,existing})=>{
+    const previous = profiles.items.find(p=>p.name===existing);
+    return {profile,previous,diff:profileChanges(previous??defaultLimits(),profile)};
+  }) ?? [];
+  const selected = rows.filter(row=>checked.includes(row.profile.name));
+  const total = profiles.items.length + selected.filter(row=>!row.previous).length;
+
+  async function apply() {
+    if (!review || review.revision!==profiles.revision || !selected.length || total>16) return;
+    const items = [...profiles.items];
+    for (const {profile,previous} of selected) {
+      if (previous) items[items.indexOf(previous)] = {...profile, name:previous.name};
+      else items.push(profile);
+    }
+    setError("");
+    lock(true);
+    try {
+      const api = await authenticatedApiClient();
+      const { data, error } = await api.PUT("/api/v1/quality-profiles", {
+        body:{items}, params:{header:{"If-Match":`"rev-${review.revision}"`}},
+      });
+      if (!data) return setError(error?.detail ?? "Could not import profiles.");
+      setReview(undefined);
+
+      saved(data);
+    } catch {
+      setError("Could not confirm import. Reload to check saved profiles.");
+    } finally {
+      lock(false);
+    }
+  }
+
+  return <div className="profile-prompt">
+    <strong>Profile library · {profiles.items.length} of 16</strong>
+    <p>Share saved quality settings without connections, credentials or history. Review the differences before saving.</p>
+    <div className="profile-actions">
+      <Button type="button" variant="secondary" onClick={()=>void inspect()}>Starter profiles</Button>
+      <Button type="button" variant="secondary" onClick={()=>input.current?.click()}>Import JSON</Button>
+      <input hidden ref={input} type="file" accept=".json,application/json" aria-label="Quality profile file"
+        onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void inspect(file);}}/>
+      <Button type="button" variant="secondary" disabled={!profiles.items.length} onClick={download}>Export JSON</Button>
+    </div>
+
+    {error&&<p role="alert" className="profile-error">{error}</p>}
+    {review&&<>
+      <p>New profiles are compared with the movie defaults. Existing profiles stay unchanged unless you select their replacements.</p>
+      {rows.map(({profile,previous,diff})=><div key={profile.name} className="profile-choice">
+        <Label className="automation-check">
+          <input type="checkbox" checked={checked.includes(profile.name)} disabled={!!previous&&!diff.length}
+            onChange={e=>setChecked(e.target.checked?[...checked,profile.name]:checked.filter(n=>n!==profile.name))}/>
+          {previous?(diff.length?"Replace ":"Unchanged ")+previous.name:"Add "+profile.name}
+        </Label>
+        <small>{order(profile)} · {profile.min_mib} MiB to {profile.max_gib} GiB · {profile.min_seeders} seeders</small>
+        {!!diff.length&&<details>
+          <summary>{diff.length} {diff.length===1?"difference":"differences"}</summary>
+          <dl className="profile-diff">{diff.map(change=><div key={change.field}>
+            <dt>{change.field}</dt>
+            <dd><span>{previous?"Saved":"Default"}</span>{change.before}</dd>
+            <dd><span>New</span>{change.after}</dd>
+          </div>)}</dl>
+        </details>}
+      </div>)}
+      {total>16&&<p role="alert">Deselect {total-16} new profiles to fit the library.</p>}
+      <div className="profile-actions">
+        <Button type="button" variant="secondary" onClick={()=>{setReview(undefined);setError("");}}>Cancel import</Button>
+        <Button type="button" disabled={!selected.length||total>16} onClick={()=>void apply()}>Import selected ({selected.length})</Button>
+      </div>
+    </>}
+  </div>;
 }

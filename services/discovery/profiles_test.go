@@ -208,3 +208,35 @@ func TestQualityHistory(t *testing.T) {
 		t.Fatal("no-op changed history", err)
 	}
 }
+
+func TestReviewQualityPack(t *testing.T) {
+	s, err := Open("", DefaultTMDBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := contract.ReleaseProfile{Name: "Living Room", QualityLimits: testMovieRule().QualityLimits}
+	if _, err = s.saveProfiles(contract.QualityProfiles{ProfileList: contract.ProfileList{Items: []contract.ReleaseProfile{local}}}); err != nil {
+		t.Fatal(err)
+	}
+	incoming := local
+	incoming.Name = "living room"
+	incoming.MinSeeders = 17
+	incoming.Formats = []acquisition.FormatRule{{Regex: true, Name: "Source", Labels: "web (dl|rip)", Mode: "score", Points: 10}}
+	pack := contract.ProfilePack{Format: "cask.quality.v1", Items: []contract.ReleaseProfile{incoming}}
+	report, err := s.reviewProfiles(pack)
+	if err != nil || report.Revision != 1 || len(report.Items) != 1 || report.Items[0].Existing != local.Name || report.Items[0].Profile.MinSeeders != 17 {
+		t.Fatal(report, err)
+	}
+	if saved := s.profiles(); saved.Revision != 1 || len(saved.History) > 0 || !reflect.DeepEqual(saved.Items[0], local) {
+		t.Fatal("review changed saved settings")
+	}
+	for _, invalid := range []contract.ProfilePack{{Format: pack.Format}, {Format: "other", Items: pack.Items}, {Format: pack.Format, Items: []contract.ReleaseProfile{local, incoming}}} {
+		if _, err := s.reviewProfiles(invalid); err == nil {
+			t.Fatal("invalid pack accepted")
+		}
+	}
+	pack.Items[0].Formats[0].Labels = "("
+	if _, err := s.reviewProfiles(pack); err == nil {
+		t.Fatal("invalid pattern accepted")
+	}
+}
