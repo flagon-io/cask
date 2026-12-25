@@ -1196,6 +1196,14 @@
             "readOnly": true,
             "type": "string"
           },
+          "approval_filter": {
+            "description": "Restrict approval events only. Other subscribed events are unchanged.",
+            "enum": [
+              "manual",
+              "automatic"
+            ],
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -1218,6 +1226,14 @@
           },
           "is_enabled": {
             "type": "boolean"
+          },
+          "media_kind": {
+            "description": "Only send requests for this media kind. Omit for both.",
+            "enum": [
+              "movie",
+              "series"
+            ],
+            "type": "string"
           },
           "name": {
             "type": "string"
@@ -1250,6 +1266,14 @@
             "readOnly": true,
             "type": "string"
           },
+          "approval_filter": {
+            "description": "Restrict approval events only. Other subscribed events are unchanged.",
+            "enum": [
+              "manual",
+              "automatic"
+            ],
+            "type": "string"
+          },
           "events": {
             "items": {
               "type": "string"
@@ -1263,6 +1287,14 @@
           },
           "is_enabled": {
             "type": "boolean"
+          },
+          "media_kind": {
+            "description": "Only send requests for this media kind. Omit for both.",
+            "enum": [
+              "movie",
+              "series"
+            ],
+            "type": "string"
           },
           "name": {
             "maxLength": 100,

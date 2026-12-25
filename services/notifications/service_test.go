@@ -256,3 +256,54 @@ func TestDeadLetterAndDeliberateReplay(t *testing.T) {
 		t.Fatal(err, s.Overview())
 	}
 }
+
+func TestDestinationRequestFilters(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	s, err := Open(path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := uuid(t)
+	in := contract.DestinationInput{DestinationConfig: contract.DestinationConfig{Name: "TV", Enabled: true, WebhookURL: webhook, Events: []string{"request.submitted", "request.approved"}, MediaKind: "series", ApprovalFilter: "manual"}}
+	if _, err := s.Save(id, in); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		kind, mode string
+		count      int
+	}{
+		{"movie", "manual", 0}, {"series", "automatic", 0}, {"series", "manual", 1}, {"series", "", 2}, {"movie", "", 2},
+	} {
+		e := requestEvent(t, time.Now())
+		e.Data.Kind = tc.kind
+		if tc.mode != "" {
+			e.Type = "request.approved"
+			e.Data.Status = "approved"
+			e.Data.ApprovalMode = tc.mode
+		}
+		for range 2 {
+			if err := s.Ingest(e); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := s.Overview().QueuedCount; got != tc.count {
+			t.Fatalf("%+v got %d", tc, got)
+		}
+	}
+	in.Revision = 1
+	in.WebhookURL = ""
+	if same, err := s.Save(id, in); err != nil || same.Revision != 1 || s.Overview().QueuedCount != 2 {
+		t.Fatal(same, err)
+	}
+	in.ApprovalFilter = "automatic"
+	if changed, err := s.Save(id, in); err != nil || changed.Revision != 2 || s.Overview().QueuedCount != 0 {
+		t.Fatal(changed, err)
+	}
+	if validFilters("other", "", in.Events) || validFilters("movie", "other", in.Events) || validFilters("series", "automatic", []string{"request.submitted"}) {
+		t.Fatal("invalid filter")
+	}
+}

@@ -101,7 +101,7 @@ func Open(path, fixture string) (*Service, error) {
 		return nil, errors.New("Invalid notification state")
 	}
 	for _, d := range s.state.Destinations {
-		if !ident.ValidV7(d.ID) || !validWebhook(d.Webhook) || d.Revision < 1 || !validEvents(d.Events) {
+		if !ident.ValidV7(d.ID) || !validWebhook(d.Webhook) || d.Revision < 1 || !validEvents(d.Events) || !validFilters(d.MediaKind, d.ApprovalFilter, d.Events) {
 			return nil, errors.New("Invalid saved notification destination")
 		}
 	}
@@ -197,9 +197,26 @@ func (s *Service) Overview() contract.NotificationOverview {
 	}
 	return out
 }
+func validFilters(kind, approval string, events []string) bool {
+	if kind != "" && kind != "movie" && kind != "series" {
+		return false
+	}
+	return approval == "" || (approval == "automatic" || approval == "manual") && slices.Contains(events, "request.approved")
+}
+
+func (d destination) accepts(e contract.Event) bool {
+	if !d.Enabled || e.Time.Before(d.ActiveSince) || !slices.Contains(d.Events, e.Type) {
+		return false
+	}
+	if d.MediaKind != "" && d.MediaKind != e.Data.Kind {
+		return false
+	}
+	return e.Type != "request.approved" || d.ApprovalFilter == "" || d.ApprovalFilter == e.Data.ApprovalMode
+}
+
 func (s *Service) Save(id string, in contract.DestinationInput) (contract.Destination, error) {
 	in.Name = strings.TrimSpace(in.Name)
-	if !ident.ValidV7(id) || in.Name == "" || len(in.Name) > 100 || !validEvents(in.Events) || (in.WebhookURL != "" && !validWebhook(in.WebhookURL)) {
+	if !ident.ValidV7(id) || in.Name == "" || len(in.Name) > 100 || !validEvents(in.Events) || !validFilters(in.MediaKind, in.ApprovalFilter, in.Events) || (in.WebhookURL != "" && !validWebhook(in.WebhookURL)) {
 		return contract.Destination{}, failure(422, "Invalid destination; use a Discord HTTPS webhook and select request events")
 	}
 	s.mu.Lock()
@@ -222,7 +239,7 @@ func (s *Service) Save(id string, in contract.DestinationInput) (contract.Destin
 		if len(next.Destinations) >= maxDestinations {
 			return contract.Destination{}, failure(409, "Maximum notification destinations reached")
 		}
-		d := destination{Destination: contract.Destination{ID: id, Name: in.Name, Enabled: in.Enabled, Events: slices.Clone(in.Events), HasWebhook: true, Revision: 1, CreatedAt: timestamp(now)}, Webhook: in.WebhookURL, ActiveSince: now}
+		d := destination{Destination: contract.Destination{MediaKind: in.MediaKind, ApprovalFilter: in.ApprovalFilter, ID: id, Name: in.Name, Enabled: in.Enabled, Events: slices.Clone(in.Events), HasWebhook: true, Revision: 1, CreatedAt: timestamp(now)}, Webhook: in.WebhookURL, ActiveSince: now}
 		next.Destinations = append(next.Destinations, d)
 		return d.Destination, s.commit(next)
 	}
@@ -243,9 +260,10 @@ func (s *Service) Save(id string, in contract.DestinationInput) (contract.Destin
 		return contract.Destination{}, failure(412, "Destination changed. Reload before editing.")
 	}
 	// Idempotent identical update does not revise or cancel deliveries.
-	if d.Name == in.Name && d.Enabled == in.Enabled && d.Webhook == webhook && slices.Equal(d.Events, in.Events) {
+	if d.MediaKind == in.MediaKind && d.ApprovalFilter == in.ApprovalFilter && d.Name == in.Name && d.Enabled == in.Enabled && d.Webhook == webhook && slices.Equal(d.Events, in.Events) {
 		return d.Destination, nil
 	}
+	d.MediaKind, d.ApprovalFilter = in.MediaKind, in.ApprovalFilter
 	d.Name = in.Name
 	d.Enabled = in.Enabled
 	d.Events = slices.Clone(in.Events)
@@ -323,7 +341,7 @@ func (s *Service) Ingest(e contract.Event) error {
 	var jobs []job
 	now := s.now().UTC()
 	for _, d := range next.Destinations {
-		if d.Enabled && !e.Time.Before(d.ActiveSince) && slices.Contains(d.Events, e.Type) {
+		if d.accepts(e) {
 			j, err := newJob(d, e, now)
 			if err != nil {
 				return err

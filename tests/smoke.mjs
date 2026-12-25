@@ -267,7 +267,7 @@ if(restarting) {
     assert.equal(policy.memberDefault,"approval_required");
     assert.equal(policy.grants[0].subject,"fixture-override");
     const notifications=await request("/api/v1/notifications",{token});
-    assert.ok(notifications.destinations.some(d=>d.id===state.destinationId&&d.has_webhook));
+    assert.ok(notifications.destinations.some(d=>d.id===state.destinationId&&d.has_webhook&&d.media_kind==="movie"&&d.approval_filter==="manual"));
     assert.ok(notifications.deliveries.some(d=>d.event_type==="request.approved"&&d.status==="delivered"));
     assert.equal((await request("/api/v1/discovery/media/movie/1002",{token})).availability,"on_server");
     assert.equal((await request("/api/v1/discovery/media/series/2001",{token})).availability,"on_server");
@@ -464,7 +464,7 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
   assert.equal(search.items[0].title,"Fixture Discovery Movie");
   const destinationId=uuidV7();
   const webhook="https://discord.com/api/webhooks/123456789012345678/fixture-secret-not-a-real-token";
-  const destinationBody={name:"Fixture Discord",is_enabled:true,webhook_url:webhook,events:["request.submitted","request.approved","request.cancelled"]};
+  const destinationBody={name:"Fixture Discord",media_kind:"movie",approval_filter:"manual",is_enabled:true,webhook_url:webhook,events:["request.submitted","request.approved","request.cancelled"]};
   const destination=await request("/api/v1/notification-destinations/"+destinationId,{method:"PUT",token,body:destinationBody,extraHeaders:{"If-None-Match":"*"}});
   assert.equal(destination.has_webhook,true);assert.ok(!JSON.stringify(destination).includes("fixture-secret"));
   await request("/api/v1/notification-destinations/"+destinationId,{method:"PUT",token,body:destinationBody,extraHeaders:{"If-None-Match":"*"},expected:412});
