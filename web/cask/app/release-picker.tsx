@@ -1,6 +1,7 @@
 "use client";
 import { Panel } from "@/components/ui/panel";
 import { SelectField, SelectItem } from "@/components/ui/select";
+import { ReleaseRejections } from "./release-rejections";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 
@@ -24,6 +25,11 @@ export function ReleasePicker({item, close}: {item: Request; close: (refresh: bo
   const [attempt, setAttempt] = useState(0);
   const client = options?.clients.find(c => c.id === destination);
   const results=options?.items.filter(r=>!client||r.protocol===client.protocol)??[];
+  const skipped = options?.skipped ?? [];
+  const skippedCount = skipped.reduce((sum, row) => sum + row.count, 0);
+  const alternative = options?.clients.find(c =>
+    c.protocol !== client?.protocol && options.items.some(r => r.protocol === c.protocol)
+  );
   const nzb=client?.protocol==="usenet";
 
   useEffect(() => {
@@ -99,7 +105,25 @@ export function ReleasePicker({item, close}: {item: Request; close: (refresh: bo
           <input type="radio" name="release" checked={release === r.id} onChange={() => setRelease(r.id)}/>
           <span>{r.title}<small>{r.source} · {(r.size_bytes / 2 ** 30).toFixed(2)} GiB · {nzb?"NZB":`${r.seeders} seeders`}</small></span>
         </Label>)}
-      </fieldset> : options.sources > options.unavailable && <p>No {quality} releases matched this title and client. Try another client or resolution.</p>}
+      </fieldset> : client && options.sources > options.unavailable && (
+        <div className="notice">
+          <p>No {quality} matches for {client.name}.</p>
+          {alternative ? (
+            <Button variant="secondary" disabled={busy} onClick={() => {
+              setRelease("");
+              setDestination(alternative.id);
+            }}>
+              View {alternative.protocol === "usenet" ? "Usenet" : "torrent"} matches with {alternative.name}
+            </Button>
+          ) : <p>Try another resolution.</p>}
+        </div>
+      )}
+      {skippedCount > 0 && (
+        <details className="skipped" key={quality}>
+          <summary>{skippedCount} {skippedCount === 1 ? "release" : "releases"} skipped across all sources</summary>
+          <ReleaseRejections skipped={skipped} />
+        </details>
+      )}
       {client && results.length > 0 && <small className="muted">{nzb?"Your client handles repair and unpacking.":"Enable DHT for peer discovery. Cask strips trackers and web seeds."} Cancelling the request later leaves the transfer running.</small>}
     </>}
     </div>

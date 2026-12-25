@@ -381,7 +381,7 @@ In **Settings → Sources & clients**, edit Deluge, qBittorrent or Transmission 
 2. Point the client's completed directory at the mounted downloads directory. With shared storage, use `/data/usenet/complete` and keep incomplete files in `/data/usenet/incomplete`. If the client sees another path, set **Client folder** to that path. The optional Cask subfolder is relative to the completed directory. With separate mounts use the normal download root and mapping.
 3. Choose the client for an approved movie or pair it with Newznab in an automation rule or episode monitor. Resolution, scores, identity, codec and size still apply. Seed counts apply only to torrents. Your client controls categories and unpacking.
 
-Cask fetches a plain NZB from a same-origin link or enclosure after rechecking the release. The URL must work directly without redirects, extra cookies or credentials. The response is bounded to 8 MiB. Cask uploads the file after a release name check against queue and history, then tracks the returned job ID. Keep history available until import. For NZBGet, Cask matches the returned ID and original NZB filename. Keep each job in a separate completed folder. Unexpected responses require manual review. A completed job must resolve to one video or a job directory with one video at its top level. No jobs or downloads are deleted.
+Cask fetches a plain NZB from a same-origin link or enclosure after rechecking the release. The URL must work directly without redirects or extra cookies. For standard API downloads, Cask uses the indexer's saved key as described below. The response is bounded to 8 MiB. Cask uploads the file after a release name check against queue and history, then tracks the returned job ID. Keep history available until import. For NZBGet, Cask matches the returned ID and original NZB filename. Keep each job in a separate completed folder. Unexpected responses require manual review. A completed job must resolve to one video or a job directory with one video at its top level. No jobs or downloads are deleted.
 
 ### Enable Transmission downloads
 
@@ -414,14 +414,18 @@ The browser route accepts XML feeds only. A login page, invalid response, timeou
 ### Download an approved movie
 
 1. Enable a Torznab source that returns magnets or public v1 torrent files and a download client (Deluge Web connected to its daemon, qBittorrent or Transmission with **Allow new downloads**). Leave movie delegation off.
-2. Open **Requests → Find releases** for an approved movie. Choose 720p, 1080p or 2160p. Cask ranks seeded torrents by seeder count, then smaller size, within the first 50 results per source.
+2. Open **Requests → Find releases** for an approved movie. Choose 720p, 1080p or 2160p. Cask ranks seeded torrents by seeder count, then smaller size, within the first 50 results per source. Manual searches group torrents with the same info hash and size, preferring a magnet. Expand the skipped count to see why other listings did not match. If a different client has matches, switch to it without repeating the search.
 3. Check the title and destination, select a release and choose **Queue download**. Follow the transfer in **Activity**. Cancelling a request leaves any submitted transfer alone.
 
 Cask checks fresh library and manager identities, searches again for the exact selection and checks the selected client for duplicates. Unavailable libraries block submission. An ambiguous submission requires a manual check in the client and is never automatically replayed. For torrents, enable DHT and use a public swarm. Cask prefers hash-only v1 magnets. Tracker-only releases remain unsupported. The release match uses title, year and resolution, so review it before sending.
 
+### Authenticated indexer downloads
+
+For both Newznab and Torznab, Cask adds the saved indexer API key when a release points to the configured API endpoint with exactly `t=get` and one nonempty `id`. For example, a feed at `https://indexer.example/api` can return `/api?t=get&id=123`. Existing signed links keep their own query parameters. Other paths never receive the saved key from Cask. The download client receives file content only.
+
 ### Use Torznab torrent files
 
-When a result has no magnet, the feed must provide an `infohash` attribute, the total payload size and a same-origin enclosure or link. Cask fetches the selected file only at submission, without redirects or additional credentials. It checks the original v1 info hash, size, piece count and file paths before uploading to Deluge, qBittorrent or Transmission. The client receives only the validated info dictionary. Trackers, web seeds and source URLs stay out of the upload.
+When a result has no magnet, the feed must provide an `infohash` attribute, the total payload size and a same-origin enclosure or link. Cask fetches the selected file only at submission and never follows redirects. It checks the original v1 info hash, size, piece count and file paths before uploading to Deluge, qBittorrent or Transmission. The client receives only the validated info dictionary. Trackers, web seeds and source URLs stay out of the upload.
 
 Use standard public v1 files up to 8 MiB. Private torrents, v2 or hybrid files and unsupported info extensions are rejected. A failed check leaves the client queue unchanged.
 

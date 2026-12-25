@@ -476,6 +476,8 @@ button.account-avatar {padding:0}
 @media(max-width:450px){.quality-grid {gap:6px}.quality-grid label{font-size:.8rem}.quality-grid :is(input,.cask-select){padding-inline:5px}}
 .release-preview {overflow-wrap:anywhere}
 .skipped {margin-top:18px;border-top:1px solid var(--border);padding-top:14px}
+.release-picker .skipped {margin:14px 0;font-size:.88rem;color:var(--muted)}
+.release-picker .skipped summary {cursor:pointer;color:var(--accent);padding:4px 0}
 .skipped h4 {font-size:.95rem;margin:0 0 7px}
 .skipped dl {margin:0 0 8px}
 .skipped dl div {display:flex;justify-content:space-between;gap:14px;align-items:baseline;padding:5px 0;color:#d6d7dd;font-size:.88rem}

@@ -35,7 +35,7 @@ function feed(url) {
       return ('<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><torznab:response total="1" offset="0"/><item><title>Fixture Linux ISO</title><guid>https://fixture.invalid/private?key=fixture-indexer-key</guid><pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate><torznab:attr name="size" value="1000000"/><torznab:attr name="seeders" value="10"/></item></channel></rss>');
     }
     if(url.searchParams.get("q")==="Fixture Discovery Series S03E01"){
-      return `<rss><channel><item><title>Fixture.Discovery.Series.S03E01E02.1080p.WEB</title><enclosure url="/torznab/combined.torrent"/><attr name="infohash" value="${combinedHash}"/><size>1200000000</size><attr name="seeders" value="12"/><attr name="tmdbid" value="2000"/></item></channel></rss>`;
+      return `<rss><channel><item><title>Fixture.Discovery.Series.S03E01E02.1080p.WEB</title><enclosure url="/torznab/api?t=get&amp;id=combined"/><attr name="infohash" value="${combinedHash}"/><size>1200000000</size><attr name="seeders" value="12"/><attr name="tmdbid" value="2000"/></item></channel></rss>`;
     }
     if(url.searchParams.get("q")==="Fixture Discovery Series S02"){
       return `<rss><channel><item><title>Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB</title><link>magnet:?xt=urn:btih:${packHash}</link><size>1700000000</size><attr name="seeders" value="12"/><attr name="tmdbid" value="2000"/></item></channel></rss>`;
@@ -47,7 +47,8 @@ function feed(url) {
       return (`<rss xmlns:torznab="urn:test"><channel><item><title>Fixture.Discovery.Series.S01E01.1080p.WEB</title><link>magnet:?xt=urn:btih:${episodeHash}</link><size>750000000</size><torznab:attr name="seeders" value="12"/><torznab:attr name="tmdbid" value="2000"/></item></channel></rss>`);
     }
     if(url.searchParams.get("q")==="Fixture Second Movie 2026"){
-      return (`<rss xmlns:torznab="urn:test"><channel><item><title>Fixture.Second.Movie.2026.1080p</title><link>magnet:?xt=urn:btih:${movieHash}&amp;tr=https://fixture.invalid/private</link><size>2147483648</size><torznab:attr name="seeders" value="14"/></item></channel></rss>`);
+      return (`<rss xmlns:torznab="urn:test"><channel><item><title>Fixture.Second.Movie.2026.1080p</title><link>magnet:?xt=urn:btih:${movieHash}&amp;tr=https://fixture.invalid/private</link><size>2147483648</size><torznab:attr name="seeders" value="14"/></item>
+      <item><title>Fixture.Second.Movie.2026.720p</title><link>magnet:?xt=urn:btih:${autoHash}</link><size>1000000000</size><attr name="seeders" value="6"/></item></channel></rss>`);
     }
     if(url.searchParams.get("q")==="Fixture Automatic Movie 2024"){
       const item=(hash,tag,seeders,size,tmdb)=>`<item><title>Fixture.Automatic.Movie.2024.1080p.${tag}</title><link>magnet:?xt=urn:btih:${hash}</link><size>${size}</size><torznab:attr name="seeders" value="${seeders}"/><torznab:attr name="tmdbid" value="${tmdb}"/></item>`;
@@ -85,16 +86,18 @@ createServer(async (req,res) => {
     }catch{res.writeHead(400);return res.end();}
   }
   const url = new URL(req.url, "http://fixture");
-  if(req.url==="/torznab/combined.torrent")return res.end(`d7:comment6:secret4:info${combinedInfo}e`);
-  if(url.pathname==="/newznab/download"){
-    if(url.searchParams.get("token")!=="fixture-fetch"){res.writeHead(403);return res.end();}
-    return res.end("<nzb><file><segments><segment bytes='7' number='1'>fixture@example.test</segment></segments></file></nzb>");
-  }
   if (["/torznab/api","/newznab/api"].includes(url.pathname)) {
     if(req.method!=="GET"||url.searchParams.get("apikey")!=="fixture-indexer-key"){res.writeHead(403);return res.end();}
+    if(url.searchParams.get("t")==="get"){
+      if(url.pathname==="/torznab/api"&&url.searchParams.get("id")==="combined")
+        return res.end(`d7:comment6:secret4:info${combinedInfo}e`);
+      if(url.pathname==="/newznab/api"&&url.searchParams.get("id")==="movie")
+        return res.end("<nzb><file><segments><segment bytes='7' number='1'>fixture@example.test</segment></segments></file></nzb>");
+      res.writeHead(404);return res.end();
+    }
     res.setHeader("Content-Type","application/xml");
     if(url.pathname==="/newznab/api"&&url.searchParams.get("q")==="Fixture Already Available 2024"){
-      return res.end('<rss><channel><item><title>Fixture.Already.Available.2024.1080p.WEB</title><enclosure url="/newznab/download?token=fixture-fetch"/><size>1600000000</size><attr name="tmdbid" value="1002"/></item></channel></rss>');
+      return res.end('<rss><channel><item><title>Fixture.Already.Available.2024.1080p.WEB</title><enclosure url="/newznab/api?t=get&amp;id=movie"/><size>1600000000</size><attr name="tmdbid" value="1002"/></item></channel></rss>');
     }
     return res.end(feed(url));
   }

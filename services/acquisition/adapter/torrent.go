@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha1" // BitTorrent v1 info hash
 	"encoding/hex"
-	"net/http"
 	"strconv"
 	"strings"
 	"unicode"
@@ -27,16 +26,10 @@ type TorrentClient interface {
 }
 
 func (s *indexerAdapter) FetchTorrent(ctx context.Context, c Connection, raw, hash string, size int64) (Torrent, error) {
-	target := downloadURL(c, raw)
-	if s.protocol != "torrent" || target == "" {
+	if s.protocol != "torrent" {
 		return Torrent{}, errUpstream
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
-	if err != nil {
-		return Torrent{}, errUpstream
-	}
-	req.Header.Set("Accept", "application/x-bittorrent, application/octet-stream")
-	data, _, err := s.read(req)
+	data, err := s.fetchRelease(ctx, c, raw, "application/x-bittorrent, application/octet-stream")
 	if err != nil {
 		return Torrent{}, err
 	}

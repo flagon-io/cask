@@ -1,0 +1,38 @@
+import type { components } from "@/lib/generated/api";
+
+type Schema = components["schemas"];
+const reasons: Record<Schema["ReleaseRejection"]["reason"], string> = {
+  language:"Required language label missing",
+  audio:"Required audio label missing",
+  edition:"Required edition label missing",
+  format_required: "Required custom format missing",
+  format_blocked: "Blocked custom format",
+  excluded:"Excluded release label",
+  score: "Below minimum score",
+  protocol: "No supported download link",
+  identity: "TMDB ID conflicts with the title",
+  missing_id: "TMDB ID missing",
+  size: "Unknown size or outside limits",
+  seeders: "Too few or unknown seeders",
+  title: "Title, year or episode mismatch",
+  format: "Sample, wrong scope or unsupported format",
+  resolution: "Missing, conflicting or excluded resolution",
+  codec: "Missing or incompatible codec label",
+  settings: "Invalid search settings",
+};
+
+export function ReleaseRejections({ skipped }: { skipped: Schema["ReleaseRejection"][] }) {
+  return (
+    <>
+      <dl>
+        {skipped.map(({ reason, count }) => (
+          <div key={reason}>
+            <dt>{reasons[reason]}</dt>
+            <dd>{count}</dd>
+          </div>
+        ))}
+      </dl>
+      <small>Each release counts once, under its first failed check.</small>
+    </>
+  );
+}

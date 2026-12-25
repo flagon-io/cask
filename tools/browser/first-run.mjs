@@ -204,6 +204,8 @@ try{
   assert.equal(await request.getByRole("button",{name:"Queue delegation",exact:true}).count(),0);
   await request.getByRole("button",{name:"Find releases"}).click();
   const picker=page.getByRole("dialog");
+  await picker.getByText("1 release skipped across all sources",{exact:true}).click();
+  await picker.getByText("Missing, conflicting or excluded resolution",{exact:true}).waitFor();
   await picker.getByRole("radio",{name:/Fixture.Second.Movie/}).check();
   assert.ok(await picker.evaluate(el=>el.scrollWidth<=el.clientWidth),"release picker fits mobile viewport");
   await picker.getByRole("button",{name:"Queue download"}).click();
