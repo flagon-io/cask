@@ -43,7 +43,7 @@ func (s *Service) feedPage(ctx context.Context, q contract.FeedQuery) (contract.
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.readTimeout())
 	defer cancel()
-	if err := s.cooldown(c); err != nil {
+	if err := s.reserveQuery(c); err != nil {
 		return empty, fail(429, err.Error())
 	}
 	items, more, err := reader.Recent(ctx, c.driverConnection(), category, limit, q.Offset)

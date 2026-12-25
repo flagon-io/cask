@@ -1214,6 +1214,11 @@ export interface components {
             has_secret: boolean;
             /** @description Last observed indexer results for this configuration. Tests, searches and feed checks are independent. */
             health?: components["schemas"]["SourceHealth"];
+            /**
+             * Format: int64
+             * @description Search and feed page budget per UTC hour. Zero disables the limit.
+             */
+            hourly_queries?: number;
             /** Format: uuid */
             id: string;
             is_enabled: boolean;
@@ -1227,6 +1232,11 @@ export interface components {
             /** @description Optional relative directory for new movies under the configured client root. */
             movie_folder?: string;
             name: string;
+            /**
+             * Format: int64
+             * @description Queries charged in the current UTC hour.
+             */
+            queries_used?: number;
             /** @description Absolute Unix path reported by this client. Omit to use the deployment default. */
             remote_download_root?: string;
             /** Format: int64 */
@@ -1256,6 +1266,11 @@ export interface components {
             download_subfolder?: string;
             /** @description Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key. */
             flaresolverr_url?: string;
+            /**
+             * Format: int64
+             * @description Search and feed page budget per UTC hour. Zero disables the limit.
+             */
+            hourly_queries?: number;
             is_enabled: boolean;
             /** @description Registered acquisition adapter ID; list available adapters to discover supported kinds */
             kind: string;

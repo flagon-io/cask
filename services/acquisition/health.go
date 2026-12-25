@@ -46,7 +46,7 @@ func (s *Service) withHealth(c savedConnection) savedConnection {
 	if h, ok := s.health[c.binding()]; ok {
 		c.Health = &h
 	}
-	return c
+	return c.usageAt(time.Now())
 }
 
 // Record completed reads separately so a successful capabilities probe
@@ -142,7 +142,7 @@ func (s *Service) cooldown(c savedConnection) error {
 }
 
 func (s *Service) queryIndexer(ctx context.Context, c savedConnection, driver adapter.Searcher, q string, category, limit, offset int) ([]adapter.Release, bool, error) {
-	if err := s.cooldown(c); err != nil {
+	if err := s.reserveQuery(c); err != nil {
 		return nil, false, err
 	}
 	items, more, err := driver.Search(ctx, c.driverConnection(), q, category, limit, offset)

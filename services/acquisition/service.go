@@ -32,7 +32,8 @@ func (e serviceError) Error() string        { return e.message }
 func fail(status int, message string) error { return serviceError{status, message} }
 
 type savedConnection struct {
-	Instance string `json:"instance,omitempty"`
+	BudgetHour int64  `json:"budget_hour,omitempty"`
+	Instance   string `json:"instance,omitempty"`
 	contract.AcquisitionConnection
 	Secret string `json:"secret,omitempty"`
 }
@@ -122,6 +123,9 @@ func (s *Service) validate(c savedConnection) error {
 	if c.FlareSolverrURL != "" && !slices.Contains(definition.Capabilities, "flaresolverr") {
 		return fail(400, "This connection cannot use FlareSolverr")
 	}
+	if c.HourlyQueries < 0 || c.HourlyQueries > 10000 || c.HourlyQueries > 0 && !slices.Contains(definition.Capabilities, adapter.SearchCapability) || c.QueriesUsed < 0 || c.QueriesUsed > 10000 {
+		return fail(400, "Choose a search source and a query budget from 0 to 10000")
+	}
 	if c.MovieCategory != 0 || c.SeriesCategory != 0 {
 		if !slices.Contains(definition.Capabilities, "media_categories") || c.MovieCategory < 0 || c.MovieCategory > 9999999 || c.SeriesCategory < 0 || c.SeriesCategory > 9999999 {
 			return fail(400, "Choose valid movie and episode categories for a supported source")
@@ -149,6 +153,14 @@ func (s *Service) validate(c savedConnection) error {
 	return nil
 }
 func (s *Service) commit(next state) error {
+	if err := s.persist(next); err != nil {
+		return err
+	}
+	s.generation++
+	return nil
+}
+
+func (s *Service) persist(next state) error {
 	if s.path != "" {
 		data, err := json.Marshal(next)
 		if err != nil || len(data) > maxStateBytes {
@@ -159,7 +171,6 @@ func (s *Service) commit(next state) error {
 		}
 	}
 	s.state = next
-	s.generation++
 	return nil
 }
 func writeSnapshot(path string, data []byte) error {
@@ -243,6 +254,8 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 		},
 		Secret: secret,
 	}
+	c.HourlyQueries = in.HourlyQueries
+	c.QueriesUsed, c.BudgetHour = old.QueriesUsed, old.BudgetHour
 	c.Instance = old.Instance
 	if pos < 0 {
 		instance, err := ident.NewV7()
@@ -268,14 +281,14 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 		comparison := c
 		comparison.Revision = old.Revision
 		if comparison == old {
-			return old.AcquisitionConnection, nil
+			return old.usageAt(time.Now()).AcquisitionConnection, nil
 		}
 		next.Connections[pos] = c
 	}
 	if err := s.commit(next); err != nil {
 		return contract.AcquisitionConnection{}, err
 	}
-	return c.AcquisitionConnection, nil
+	return c.usageAt(time.Now()).AcquisitionConnection, nil
 }
 func (s *Service) Delete(id string, revision int) error {
 	s.writeMu.Lock()
