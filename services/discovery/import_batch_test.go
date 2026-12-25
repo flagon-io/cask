@@ -1,0 +1,100 @@
+package discovery
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/flagon-io/cask/pkg/ident"
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+func TestBatchImportRecovery(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	s, err := Open(path, DefaultTMDBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := testMovieRule()
+	rule.CopyToLibrary = true
+	client, _ := ident.NewV7()
+	group, _ := ident.NewV7()
+	var records []monitorRecord
+	for n := 1; n <= 3; n++ {
+		records = append(records, monitorRecord{Media: contract.Media{Kind: "series", TMDBID: 12, Title: "Show", Year: "2025", ReleaseDate: "2025-03-01", SeasonNumber: 1, EpisodeNumber: n}})
+	}
+	if _, err = appendMonitors(&s.state, records, monitorPolicy{Rule: *rule}); err != nil {
+		t.Fatal(err)
+	}
+	selection := acquisition.MovieSelection{ReleaseID: strings.Repeat("e", 64), Quality: "1080p", ClientID: client, ClientRevision: 4}
+	var targets []contract.MonitorTarget
+	for i, m := range s.state.Monitors {
+		j := s.state.Jobs[m.ID]
+		j.PackGroup = group
+		j.Hash = strings.Repeat("f", 40)
+		j.ClientBinding = rule.ClientBinding
+		j.Selection = &selection
+		j.ImportMode = "copy"
+		j.AutoCopy = true
+		j.PollErrors = 2
+		j.NextAttempt = time.Now().UTC().Add(time.Hour)
+		updateJob(&j, "import_failed", "Missing download")
+		if i == 2 {
+			updateJob(&j, "waiting", "Checking transfer")
+		}
+		s.state.Jobs[m.ID] = j
+		targets = append(targets, contract.MonitorTarget{ID: m.ID, Revision: j.Display.Revision})
+	}
+	if got := s.monitors(0, 10, monitorFilter{status: "import_failed"}); got.Total != 2 {
+		t.Fatal(got.Total)
+	}
+	if got := s.monitors(0, 10, monitorFilter{status: "client_unavailable"}); got.Total != 1 {
+		t.Fatal(got.Total)
+	}
+	batch := contract.MonitorBatch{Action: "retry_imports", Targets: targets}
+	if _, err = s.batchMonitors(batch); err == nil || s.state.Jobs[targets[0].ID].Display.Status != "import_failed" {
+		t.Fatal("mixed batch partially applied")
+	}
+	batch.Targets = targets[:2]
+	batch.Targets[1].Revision++
+	if _, err = s.batchMonitors(batch); err == nil || s.state.Jobs[targets[0].ID].Display.Status != "import_failed" {
+		t.Fatal("stale batch partially applied")
+	}
+	batch.Targets[1].Revision--
+	if result, err := s.batchMonitors(batch); err != nil || result.Count != 2 {
+		t.Fatal(result, err)
+	}
+	s, err = Open(path, DefaultTMDBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.batchMonitors(batch); err == nil {
+		t.Fatal("replayed batch")
+	}
+	for _, target := range targets[:2] {
+		j := s.state.Jobs[target.ID]
+		if j.Display.Status != "waiting" || j.Display.Revision != target.Revision+1 || j.PollErrors != 0 || !j.NextAttempt.IsZero() || j.Hash != strings.Repeat("f", 40) || j.PackGroup != group || j.ClientBinding != rule.ClientBinding || j.Selection == nil || *j.Selection != selection {
+			t.Fatal("lost original transfer", j)
+		}
+	}
+	if s.state.Jobs[targets[2].ID].PollErrors != 2 {
+		t.Fatal("unselected job changed")
+	}
+}
+
+func TestTransferProblemFilters(t *testing.T) {
+	now := time.Now()
+	for status, job := range map[string]fulfillmentJob{
+		"import_failed":      {Display: contract.Fulfillment{Status: "import_failed"}},
+		"client_unavailable": {Display: contract.Fulfillment{Status: "waiting"}, PollErrors: 1},
+		"stalled":            {Display: contract.Fulfillment{Status: "waiting"}, Watch: &transferWatch{Since: now.Add(-2 * time.Hour), Checked: now}},
+		"space_hold":         {SpaceHold: true},
+	} {
+		f := monitorFilter{status: status}
+		if !f.valid() || !f.matchesStatus("attention", job) || f.matchesStatus("attention", fulfillmentJob{}) {
+			t.Error(status)
+		}
+	}
+}
