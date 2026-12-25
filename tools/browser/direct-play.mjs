@@ -110,6 +110,22 @@ export async function testDirectPlay(page) {
   await choose(coverage.getByLabel("Required track type"), "forced");
   await coverage.getByText("3 missing · 0 covered").waitFor();
   await coverage.getByRole("button",{name:/Manage S02E01/}).click();
+  await page.getByLabel("Choose a subtitle file").setInputFiles({
+    name:"Revised.fr.srt",mimeType:"text/plain",
+    buffer:Buffer.from("1\n00:00:01,000 --> 00:00:09,000\nBonjour encore")
+  });
+  const replace = button("Replace subtitle");
+  assert.ok(await replace.isDisabled());
+  await page.getByText("Preview new file").click();
+  await page.locator("pre").filter({hasText:"Bonjour encore"}).waitFor();
+  const consent=page.getByLabel("Replace this shared track");
+  await consent.check();
+  await choose(page.getByLabel("Subtitle type"),"forced");
+  await choose(page.getByLabel("Subtitle type"),"");
+  assert.ok(await replace.isDisabled());
+  await consent.check();
+  await replace.click();
+  await page.getByText("Subtitle replaced.").waitFor();
   await button("Remove French · Cask").click();
   await button("Remove subtitle").click();
   await page.getByText("Subtitle removed.").waitFor();

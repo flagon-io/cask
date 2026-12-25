@@ -83,6 +83,15 @@ export function SubtitlePanel({
   const [error, fail] = useState("");
   const [notice, notify] = useState("");
   const tag = language === "other" ? custom : language;
+  const existing =
+    file &&
+    tracks.find(
+      (t) =>
+        t.imported &&
+        t.language === tag &&
+        (t.variant ?? "") === (variant ?? ""),
+    );
+  const [confirmed, confirmTrack] = useState<string>();
   const editing = !!file || !!removing;
   useEffect(() => {
     ref.current?.showModal();
@@ -90,6 +99,7 @@ export function SubtitlePanel({
   function clear() {
     fail("");
     notify("");
+    confirmTrack(undefined);
     setFile(undefined);
     remove(undefined);
   }
@@ -133,7 +143,7 @@ export function SubtitlePanel({
     }
   }
   async function submit() {
-    if (busy) return;
+    if (busy || (existing && confirmed !== existing.id)) return;
     setBusy(true);
     fail("");
     try {
@@ -155,7 +165,12 @@ export function SubtitlePanel({
           "/api/v1/playback/files/{id}/subtitles",
           {
             params: { path: { id } },
-            body: { text: file.text, language: tag, variant },
+            body: {
+              text: file.text,
+              language: tag,
+              variant,
+              replace_id: existing?.id,
+            },
           },
         );
         if (!data) {
@@ -163,9 +178,20 @@ export function SubtitlePanel({
           return;
         }
         const exists = tracks.some((t) => t.id === data.id);
-        if (!exists) changed([...tracks, data]);
+        if (!exists)
+          changed(
+            existing
+              ? tracks.map((t) => (t.id === existing.id ? data : t))
+              : [...tracks, data],
+          );
         clear();
-        notify(exists ? "Already imported." : "Subtitle added.");
+        notify(
+          exists
+            ? "Already imported."
+            : existing
+              ? "Subtitle replaced."
+              : "Subtitle added.",
+        );
       }
       ref.current?.querySelector(".panel-body")?.scrollTo(0, 0);
     } catch {
@@ -223,7 +249,10 @@ export function SubtitlePanel({
                 aria-label="Subtitle language"
                 disabled={busy}
                 value={language}
-                onValueChange={choose}
+                onValueChange={(v) => {
+                  confirmTrack(undefined);
+                  choose(v);
+                }}
               >
                 {languages.map((c) => (
                   <SelectItem key={c} value={c}>
@@ -244,9 +273,10 @@ export function SubtitlePanel({
                   value={custom}
                   disabled={busy}
                   maxLength={21}
-                  onChange={(e) =>
-                    setCustom(e.currentTarget.value.trim().toLowerCase())
-                  }
+                  onChange={(e) => {
+                    confirmTrack(undefined);
+                    setCustom(e.currentTarget.value.trim().toLowerCase());
+                  }}
                 />
               </label>
             )}
@@ -256,7 +286,10 @@ export function SubtitlePanel({
                 aria-label="Subtitle type"
                 disabled={busy}
                 value={variant ?? ""}
-                onValueChange={(v) => setVariant(variants.find((t) => t === v))}
+                onValueChange={(v) => {
+                  confirmTrack(undefined);
+                  setVariant(variants.find((t) => t === v));
+                }}
               >
                 <SelectItem value="">Standard</SelectItem>
                 <SelectItem value="forced">Forced</SelectItem>
@@ -266,10 +299,39 @@ export function SubtitlePanel({
                 <SelectItem value="cc">Closed captions (CC)</SelectItem>
               </SelectField>
             </label>
-            <p>
-              Everyone with playback access can use this track. Cask stores
-              plain text separately from your media.
-            </p>
+            {existing && (
+              <div className="subtitle-replace">
+                <strong>{subtitleLabel(existing)}</strong>
+                <p>
+                  Everyone will see the new version. The previous Cask copy will
+                  be removed after validation.
+                </p>
+                <details>
+                  <summary>Preview new file</summary>
+                  <pre>
+                    {file.text.slice(0, 500)}
+                    {file.text.length > 500 ? "…" : ""}
+                  </pre>
+                </details>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={confirmed === existing.id}
+                    disabled={busy}
+                    onChange={(e) =>
+                      confirmTrack(e.target.checked ? existing.id : undefined)
+                    }
+                  />
+                  Replace this shared track
+                </label>
+              </div>
+            )}
+            {!existing && (
+              <p>
+                Everyone with playback access can use this track. Cask stores
+                plain text separately from your media.
+              </p>
+            )}
           </>
         ) : (
           <>
@@ -334,14 +396,20 @@ export function SubtitlePanel({
             <Button
               type="button"
               variant={removing ? "destructive" : "default"}
-              disabled={busy || (!removing && !validLanguage.test(tag))}
+              disabled={
+                busy ||
+                (!removing && !validLanguage.test(tag)) ||
+                (!!existing && confirmed !== existing.id)
+              }
               onClick={() => void submit()}
             >
               {busy
                 ? "Saving…"
                 : removing
                   ? "Remove subtitle"
-                  : "Import subtitle"}
+                  : existing
+                    ? "Replace subtitle"
+                    : "Import subtitle"}
             </Button>
           )}
         </div>

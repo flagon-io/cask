@@ -16,7 +16,8 @@ import (
 )
 
 var errInvalidCues = errors.New("Choose valid UTF-8 SRT or WebVTT captions up to 512 KiB with a language and supported track type")
-var errCaptionConflict = errors.New("An imported track already uses this language and type. Remove it before adding a different one")
+var errCaptionConflict = errors.New("An imported track already uses this language and type. Review the existing track before replacing it")
+var errStaleSubtitle = errors.New("The original track changed or was removed. Reopen this title and review it again")
 var errCaptionLimit = errors.New("Each video can have up to 16 imported tracks")
 var errCaptionStore = errors.New("Cannot access Cask subtitle storage")
 
@@ -54,6 +55,15 @@ func (s *Service) saveSubtitle(ctx context.Context, video string, in contract.Su
 	switch {
 	case existing == id:
 		return track, nil
+	case in.ReplaceID != "":
+		if existing != in.ReplaceID {
+			return none, errStaleSubtitle
+		}
+		// Remove only the reviewed row in this transaction. A failed insert also
+		// rolls back the receipt cleanup performed by the delete trigger.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM imported_subtitles WHERE video=? AND id=?`, video, existing); err != nil {
+			return none, errCaptionStore
+		}
 	case existing != "":
 		return none, errCaptionConflict
 	case total >= 16:
@@ -173,7 +183,7 @@ func (s *Service) registerSubtitleChanges(register func(string, func(http.Respon
 		}
 		status := 422
 		switch err {
-		case errCaptionConflict, errCaptionLimit, errSelection, errDownloadBusy:
+		case errCaptionConflict, errStaleSubtitle, errCaptionLimit, errSelection, errDownloadBusy:
 			status = 409
 		case errCaptionStore:
 			status = 503

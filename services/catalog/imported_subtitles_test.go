@@ -145,3 +145,72 @@ func TestSubtitleManagementRequiresAdminAndCurrentVideo(t *testing.T) {
 	}
 	post("this-is-a-test-token-with-32-characters", "true", 404)
 }
+
+func TestReviewedReplacementRollback(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "sources.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := s.progressStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := t.Context()
+	original := contract.SubtitleUpload{Text: "00:01.000 --> 00:03.000\nOriginal", Language: "en"}
+	old, err := s.saveSubtitle(ctx, "test", original, "receipt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := contract.SubtitleUpload{Language: "en", Text: "00:01.000 --> 00:03.000\nUpdated", ReplaceID: old.ID}
+	if _, err := s.importSubtitle(ctx, "other", next); err != errStaleSubtitle {
+		t.Fatal("cross-file change", err)
+	}
+	other := next
+	other.Variant = "sdh"
+	if _, err := s.importSubtitle(ctx, "test", other); err != errStaleSubtitle {
+		t.Fatal("wrong variant", err)
+	}
+	for i := range 15 {
+		extra := original
+		extra.Language = "a" + string('a'+rune(i))
+		if _, err := s.importSubtitle(ctx, "test", extra); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`CREATE TRIGGER fail_save BEFORE INSERT ON imported_subtitles BEGIN SELECT RAISE(ABORT,'fixture'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.importSubtitle(ctx, "test", next); err != errCaptionStore {
+		t.Fatal(err)
+	}
+	if text, err := s.importedText(ctx, "test", old.ID); err != nil || !strings.Contains(text, "Original") {
+		t.Fatal("lost old track", err)
+	}
+	receipts := func(want int) {
+		t.Helper()
+		var n int
+		if err := db.QueryRow("SELECT count(*) FROM subtitle_downloads WHERE selection='receipt'").Scan(&n); err != nil || n != want {
+			t.Fatal("wrong receipt count", n, err)
+		}
+	}
+	receipts(1)
+	if _, err := db.Exec("DROP TRIGGER fail_save"); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := s.importSubtitle(ctx, "test", next)
+	if err != nil || fresh.ID == old.ID {
+		t.Fatal(fresh, err)
+	}
+	receipts(0)
+	if retry, err := s.importSubtitle(ctx, "test", next); err != nil || retry != fresh {
+		t.Fatal("retry failed", err)
+	}
+	next.Text += "!"
+	if _, err := s.importSubtitle(ctx, "test", next); err != errStaleSubtitle {
+		t.Fatal("stale replacement", err)
+	}
+	if rows, err := s.importedTracks(ctx, "test"); err != nil || len(rows) != 16 {
+		t.Fatal(len(rows), err)
+	}
+}
