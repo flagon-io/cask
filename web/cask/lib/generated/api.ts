@@ -1555,6 +1555,11 @@ export interface components {
             name: string;
             /**
              * Format: int64
+             * @description Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules.
+             */
+            priority?: number;
+            /**
+             * Format: int64
              * @description Queries charged in the current UTC hour.
              */
             queries_used?: number;
@@ -1608,6 +1613,11 @@ export interface components {
             /** @description Optional relative directory for new movies under the configured client root. */
             movie_folder?: string;
             name: string;
+            /**
+             * Format: int64
+             * @description Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules.
+             */
+            priority?: number;
             /** @description Absolute Unix path reported by this client. Omit to use the deployment default. */
             remote_download_root?: string;
             /** @description API key or password; omit on edit to retain existing credentials */
@@ -1650,6 +1660,11 @@ export interface components {
             connection_id: string;
             /** @description Opaque observation ID, not an acquisition command or download URL */
             id: string;
+            /**
+             * Format: int64
+             * @description Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules.
+             */
+            priority?: number;
             /** @description Adapter-reported protocol identifier */
             protocol: string;
             /** Format: date-time */
@@ -2963,6 +2978,11 @@ export interface components {
         MovieCandidate: {
             breakdown?: components["schemas"]["ScoreContribution"][] | null;
             id: string;
+            /**
+             * Format: int64
+             * @description Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules.
+             */
+            priority?: number;
             protocol?: string;
             /** @enum {string} */
             quality?: "720p" | "1080p" | "2160p";

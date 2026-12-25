@@ -123,6 +123,9 @@ func (s *Service) validate(c savedConnection) error {
 	if c.FlareSolverrURL != "" && !slices.Contains(definition.Capabilities, "flaresolverr") {
 		return fail(400, "This connection cannot use FlareSolverr")
 	}
+	if c.Priority < 0 || c.Priority > 50 || c.Priority != 0 && !slices.Contains(definition.Capabilities, adapter.SearchCapability) {
+		return fail(400, "Choose priority 1 to 50 for a search source or clear it to use 25")
+	}
 	if c.InteractiveReserve < 0 || c.InteractiveReserve > c.HourlyQueries || c.InteractiveUsed < 0 || c.InteractiveUsed > c.QueriesUsed {
 		return fail(400, "The manual query reserve must be between zero and the hourly limit.")
 	}
@@ -257,6 +260,7 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 		},
 		Secret: secret,
 	}
+	c.Priority = in.Priority
 	c.HourlyQueries = in.HourlyQueries
 	c.InteractiveReserve = in.InteractiveReserve
 	c.InteractiveUsed = old.InteractiveUsed
@@ -382,6 +386,13 @@ func (s *Service) Probe(ctx context.Context, id string) (contract.AcquisitionPro
 	}
 	return out, nil
 }
+func (c savedConnection) rank() int {
+	if c.Priority == 0 {
+		return 25
+	}
+	return c.Priority
+}
+
 func (s *Service) Search(ctx context.Context, q string, source string, category, limit, offset int) (contract.AcquisitionSearchResult, error) {
 	q = strings.TrimSpace(q)
 	if q == "" || len(q) > 200 || strings.ContainsAny(q, "\x00\r\n") || category < 0 || category > 9999999 || limit < 1 || limit > 50 || offset < 0 || offset > 5000 {
@@ -396,6 +407,7 @@ func (s *Service) Search(ctx context.Context, q string, source string, category,
 	if source != "" && len(cs) == 0 {
 		return contract.AcquisitionSearchResult{}, fail(404, "Enabled indexer not found")
 	}
+	sort.SliceStable(cs, func(i, j int) bool { return cs[i].rank() < cs[j].rank() })
 	out := contract.AcquisitionSearchResult{Items: []contract.AcquisitionRelease{}, Sources: []contract.AcquisitionSourceStatus{}, ObservedAt: time.Now().UTC().Format(time.RFC3339Nano)}
 	type result struct {
 		items  []contract.AcquisitionRelease
@@ -416,7 +428,13 @@ func (s *Service) Search(ctx context.Context, q string, source string, category,
 		out.Items = append(out.Items, r.items...)
 		out.Sources = append(out.Sources, r.status)
 	}
-	sort.SliceStable(out.Items, func(i, j int) bool { return out.Items[i].PublishedAt > out.Items[j].PublishedAt })
+	sort.SliceStable(out.Items, func(i, j int) bool {
+		a, b := out.Items[i], out.Items[j]
+		if a.Priority != b.Priority {
+			return a.Priority < b.Priority
+		}
+		return a.PublishedAt > b.PublishedAt
+	})
 	return out, nil
 }
 func (s *Service) Queue(ctx context.Context) (contract.AcquisitionTransferOverview, error) {

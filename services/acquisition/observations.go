@@ -58,7 +58,7 @@ func (s *Service) search(ctx context.Context, c savedConnection, q string, categ
 			v := *r.Seeders
 			seeders = &v
 		}
-		items = append(items, contract.AcquisitionRelease{ID: id, ConnectionID: c.ID, SourceName: c.Name, Protocol: r.Protocol, Title: title, SizeBytes: nonnegative(r.SizeBytes), Seeders: seeders, PublishedAt: published, Categories: categories})
+		items = append(items, contract.AcquisitionRelease{Priority: c.rank(), ID: id, ConnectionID: c.ID, SourceName: c.Name, Protocol: r.Protocol, Title: title, SizeBytes: nonnegative(r.SizeBytes), Seeders: seeders, PublishedAt: published, Categories: categories})
 		if len(items) == limit {
 			break
 		}
