@@ -135,6 +135,8 @@ The first check reads the latest 50 items. Later checks look back up to 200 entr
 
 In **Settings → Automation** or the monitor dialog, set a preferred resolution and up to two different fallbacks. Choose **Save profile** to reuse these settings for movies and episodes. For example, choose 2160p first and 1080p as the fallback. Cask selects an eligible 1080p release immediately if no 2160p release qualifies. Leave both fallbacks empty for an exact match. Existing rules retain their original resolution.
 
+Choose **Update** to compare each changed setting with the saved value before confirming. **Discard edits** restores the selected profile locally. Use **Save as** to keep both versions.
+
 **Apply a saved profile** from **Wanted → Bulk actions → Apply profile**. Select up to 100 searching, upcoming, paused or blocked monitors, review the titles, then choose a saved profile. Cask copies the quality limits. Sources, clients, import permissions and release dates are preserved. Active transfers, season packs and automatic upgrade monitors are excluded. Changes to the profile or selected monitors invalidate a pending review.
 
 For a season or series subscription, open **Following → Future episodes** instead. New episodes inherit the selected quality settings on the next refresh. Existing episodes keep their current profiles. Incompatible upgrade targets are rejected. Later profile edits and deletion do not change either copy.
