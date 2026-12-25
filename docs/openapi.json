@@ -2650,6 +2650,10 @@
             ],
             "type": "string"
           },
+          "prefer_packs": {
+            "description": "For subscriptions with imports, try a season pack first for newly monitored fully aired seasons with multiple missing episodes.",
+            "type": "boolean"
+          },
           "rule": {
             "$ref": "#/components/schemas/MovieRule"
           },
@@ -4582,6 +4586,9 @@
           "next_check": {
             "format": "date-time",
             "type": "string"
+          },
+          "prefer_packs": {
+            "type": "boolean"
           },
           "problem": {
             "type": "string"

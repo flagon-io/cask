@@ -246,6 +246,9 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 			return err
 		}
 	}
+	if j.PackTrial != "" {
+		return s.trySeasonPack(ctx, r, j, now)
+	}
 	if j.PackGroup != "" {
 		if handled, err := s.reusePack(r, j, now); handled {
 			return err
