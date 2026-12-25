@@ -42,6 +42,10 @@ type DiscoverySettingsInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.SettingsInput
 }
+type SeasonRequestsInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.SeasonBatchInput
+}
 type MediaRequestInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.RequestInput
@@ -232,6 +236,9 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 		}
 		target.RawQuery = q.Encode()
 		return paged(discoveryCall[contract.RequestList](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, false))
+	})
+	huma.Register(hapi, op("create-season-requests", "POST", "/api/v1/requests/seasons", "Submit a set of individual season requests atomically", "Requests"), func(ctx context.Context, i *SeasonRequestsInput) (*connectionOutput[contract.SeasonBatchResult], error) {
+		return discoveryCall[contract.SeasonBatchResult](ctx, cfg, verifier, client, base.JoinPath("v1", "requests", "seasons"), "POST", i.Authorization, i.Body, false)
 	})
 	huma.Register(hapi, op("create-media-request", "POST", "/api/v1/requests", "Create a media request under the account approval policy", "Requests"), func(ctx context.Context, i *MediaRequestInput) (*connectionOutput[contract.Request], error) {
 		return discoveryCall[contract.Request](ctx, cfg, verifier, client, base.JoinPath("v1", "requests"), "POST", i.Authorization, i.Body, false)

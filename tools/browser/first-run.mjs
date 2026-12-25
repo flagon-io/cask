@@ -530,10 +530,16 @@ try{
   await page.getByRole("button",{name:"Discover",exact:true}).click();
   await page.getByRole("button",{name:"Series",exact:true}).click();
   await page.getByRole("button",{name:"Details for Fixture Discovery Series",exact:true}).click();
-  await choose(page.getByLabel("Request scope"),"1");
-  await page.getByRole("button",{name:"Request season 1",exact:true}).click();
+  await choose(page.getByLabel("Request scope"),"batch");
+  const seasonOptions=page.locator(".batch-seasons");
+  await seasonOptions.getByLabel("Season 1",{exact:true}).check();
+  await seasonOptions.getByLabel("Specials",{exact:true}).check();
+  await page.getByRole("button",{name:"Request 2 seasons",exact:true}).click();
   await page.getByRole("button",{name:"View requests",exact:true}).click();
   const seasonRequest=page.locator("article",{has:page.getByRole("heading",{name:"Fixture Discovery Series · Season 1",exact:true})});
+  const specialRequest=page.locator("article",{has:page.getByRole("heading",{name:"Fixture Discovery Series · Specials",exact:true})});
+  await specialRequest.getByRole("button",{name:"Approve",exact:true}).click();
+  await specialRequest.getByRole("button",{name:"Monitor specials",exact:true}).waitFor();
   await seasonRequest.getByRole("button",{name:"Approve",exact:true}).click();
   await seasonRequest.getByRole("button",{name:"Monitor season 1",exact:true}).click();
   await page.getByRole("dialog").getByText("Tomorrow",{exact:true}).waitFor();
