@@ -80,7 +80,7 @@
 .library-detail .poster .library-art {border-radius:0}
 .related-library {margin-top:16px;border-top:1px solid var(--border);min-width:0}
 .related-library>button {background:none;font-size:15px;padding:12px 0;color:var(--text)}
-.related-library .library-grid {display:flex;gap:14px;overflow-x:auto;padding:5px;scroll-snap-type:x proximity;scrollbar-width:thin}
+.related-library .library-grid {display:flex;gap:14px;overflow-x:auto;padding:5px;scroll-snap-type:x proximity;scroll-padding-inline:5px;scrollbar-width:thin}
 .related-library .library-tile {flex:0 0 123px;scroll-snap-align:start}
 @container (max-width:925px) {
   .library-tools .search {order:0;max-width:none;flex:1}
