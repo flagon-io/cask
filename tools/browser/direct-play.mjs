@@ -41,7 +41,7 @@ export async function testDirectPlay(page) {
   await button("Add requirement").click();
   await choose(queue.getByLabel("Language 2"),"fr");
   await queue.locator("summary").filter({hasText:"Save profile"}).click();
-  await queue.getByLabel("Profile name").fill("Family");
+  await queue.getByLabel("Profile name",{exact:true}).fill("Family");
   await button("Save").click();
   await button("Close subtitle queue").click();
   await button("Subtitle queue").click();
