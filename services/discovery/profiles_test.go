@@ -97,13 +97,13 @@ func TestProfileBatchIsolation(t *testing.T) {
 	}
 	choice := contract.ProfileChoice{Name: p.Name, Revision: profiles.Revision, Future: true}
 	batch := contract.MonitorBatch{Action: "profile", Profile: &choice, Targets: []contract.MonitorTarget{{ID: f.ID, Revision: f.Revision}}}
-	if r, err := s.batchMonitors(batch); err != nil || r.Count != 1 {
+	if r, err := s.batchMonitors(t.Context(), batch); err != nil || r.Count != 1 {
 		t.Fatal(r, err)
 	}
 	if updated := s.state.Following[0]; updated.Rule.Quality != "2160p" || updated.Revision != f.Revision+1 || !updated.AutoReplace || !updated.Rule.CopyToLibrary {
 		t.Fatal("subscription not updated")
 	}
-	if _, err := s.batchMonitors(batch); err == nil {
+	if _, err := s.batchMonitors(t.Context(), batch); err == nil {
 		t.Fatal("stale subscription")
 	}
 	batch.Targets = nil
@@ -118,12 +118,12 @@ func TestProfileBatchIsolation(t *testing.T) {
 		}
 		batch.Targets = append(batch.Targets, contract.MonitorTarget{ID: m.ID, Revision: j.Display.Revision})
 	}
-	if _, err := s.batchMonitors(batch); err == nil {
+	if _, err := s.batchMonitors(t.Context(), batch); err == nil {
 		t.Fatal("subscription action took over monitors")
 	}
 	choice.Future = false
 	choice.Revision++
-	if _, err := s.batchMonitors(batch); err == nil {
+	if _, err := s.batchMonitors(t.Context(), batch); err == nil {
 		t.Fatal("stale profile")
 	}
 	choice.Revision--
@@ -131,15 +131,15 @@ func TestProfileBatchIsolation(t *testing.T) {
 	second := s.state.Jobs[last]
 	second.PackGroup = "locked"
 	putJob(&s.state, last, second)
-	if _, err := s.batchMonitors(batch); err == nil || !sameRule(s.state.Jobs[batch.Targets[0].ID].Rule, rule) {
+	if _, err := s.batchMonitors(t.Context(), batch); err == nil || !sameRule(s.state.Jobs[batch.Targets[0].ID].Rule, rule) {
 		t.Fatal("partial update")
 	}
 	second.PackGroup = ""
 	putJob(&s.state, last, second)
-	if r, err := s.batchMonitors(batch); err != nil || r.Count != 2 {
+	if r, err := s.batchMonitors(t.Context(), batch); err != nil || r.Count != 2 {
 		t.Fatal(r, err)
 	}
-	if _, err := s.batchMonitors(batch); err == nil {
+	if _, err := s.batchMonitors(t.Context(), batch); err == nil {
 		t.Fatal("stale replay")
 	}
 	profiles.Items = []contract.ReleaseProfile{}

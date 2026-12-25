@@ -38,3 +38,28 @@ func TestSABImportScope(t *testing.T) {
 		t.Fatal("cross-protocol path accepted")
 	}
 }
+
+func TestUsenetAlternateEpisodeLabel(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "Season")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	s := Service{roots: importRoots{downloads: root, remote: "/done"}}
+	job := acquisition.TransferFile{Usenet: true, Directory: "/done", Path: "Season"}
+	write := func(name string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("video"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("Show.S01E01.mkv")
+	write("Show.1x02.mkv")
+	if _, path, _, ok := s.usenetVideo(job, 1, 2); !ok || path != "Season/Show.1x02.mkv" {
+		t.Fatal(path)
+	}
+	write("Show.S01E02.mkv")
+	if _, _, _, ok := s.usenetVideo(job, 1, 2); ok {
+		t.Fatal("ambiguous duplicate selected")
+	}
+}

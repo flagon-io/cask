@@ -47,6 +47,7 @@ type SkippedRelease struct {
 }
 
 type Monitor struct {
+	CanRebind        bool                   `json:"can_rebind,omitempty" doc:"Eligible for a reviewed change of indexer and download client."`
 	Skipped          []SkippedRelease       `json:"skipped,omitempty" maxItems:"20"`
 	CanAllow         bool                   `json:"can_allow,omitempty"`
 	Staging          bool                   `json:"staging,omitempty"`
@@ -78,20 +79,22 @@ type Monitor struct {
 	Fulfillment      Fulfillment            `json:"fulfillment"`
 }
 type SeasonFollow struct {
-	PreferPacks  bool   `json:"prefer_packs,omitempty"`
-	Upgrade      bool   `json:"upgrade,omitempty"`
-	UpgradeScore int    `json:"upgrade_score,omitempty"`
-	AutoReplace  bool   `json:"auto_replace,omitempty"`
-	FollowSeries bool   `json:"follow_series,omitempty"`
-	Remaining    int    `json:"remaining,omitempty"`
-	KnownCount   int    `json:"known_count,omitempty"`
-	ID           string `json:"id" format:"uuid"`
-	Revision     int    `json:"revision"`
-	Title        string `json:"title"`
-	Season       int    `json:"season"`
-	Quality      string `json:"quality"`
-	NextCheck    string `json:"next_check" format:"date-time"`
-	Problem      string `json:"problem,omitempty"`
+	SourceBinding string `json:"source_binding,omitempty"`
+	ClientBinding string `json:"client_binding,omitempty"`
+	PreferPacks   bool   `json:"prefer_packs,omitempty"`
+	Upgrade       bool   `json:"upgrade,omitempty"`
+	UpgradeScore  int    `json:"upgrade_score,omitempty"`
+	AutoReplace   bool   `json:"auto_replace,omitempty"`
+	FollowSeries  bool   `json:"follow_series,omitempty"`
+	Remaining     int    `json:"remaining,omitempty"`
+	KnownCount    int    `json:"known_count,omitempty"`
+	ID            string `json:"id" format:"uuid"`
+	Revision      int    `json:"revision"`
+	Title         string `json:"title"`
+	Season        int    `json:"season"`
+	Quality       string `json:"quality"`
+	NextCheck     string `json:"next_check" format:"date-time"`
+	Problem       string `json:"problem,omitempty"`
 }
 type Monitors struct {
 	FileChecks   FileChecks     `json:"file_checks"`

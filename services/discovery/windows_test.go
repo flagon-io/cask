@@ -82,7 +82,11 @@ func TestRegionalWindowSchedule(t *testing.T) {
 	if got := run("2099-01-02"); got.ReleaseDate != "2099-02-02" || previews.Load() != 0 {
 		t.Fatal("searched before revised date", got)
 	}
-	run("2099-02-02")
+	date.Store("2099-01-04T00:00:00Z")
+	if got := run("2099-01-03"); got.ReleaseDate != "2099-01-04" || previews.Load() != 0 {
+		t.Fatal("missed earlier date or searched prematurely", got)
+	}
+	run("2099-01-04")
 	if previews.Load() != 1 {
 		t.Fatal("expected one search at release", previews.Load())
 	}
@@ -149,7 +153,7 @@ func TestApprovalReleaseWindow(t *testing.T) {
 		t.Fatal(j.Display)
 	}
 	missing.Store(false)
-	if j := check("2098-11-04"); j.NextAttempt.Format(time.DateOnly) != "2099-01-01" || j.Searches != 0 || previews.Load() != 0 {
+	if j := check("2098-11-04"); j.NextAttempt.Format(time.DateOnly) != "2098-11-05" || j.Searches != 0 || previews.Load() != 0 {
 		t.Fatal(j.Display)
 	}
 	if j := check("2099-01-01"); j.Display.ReleaseHold || previews.Load() != 1 {
@@ -161,5 +165,75 @@ func TestApprovalReleaseWindow(t *testing.T) {
 	saved, err := s.setAutomation(ctx, cfg)
 	if err != nil || saved.Revision != 2 || s.state.Jobs[req.ID].Display.Status != "blocked" {
 		t.Fatal(saved, err)
+	}
+}
+
+func TestMovieDateRefreshDeadlines(t *testing.T) {
+	now := time.Date(2028, 1, 2, 15, 0, 0, 0, time.FixedZone("MST", -7*3600))
+	for _, tc := range []struct {
+		kind, date string
+		wait       time.Duration
+	}{
+		{"movie", "2028-01-03", 2 * time.Hour},
+		{"movie", "2028-01-09", 24 * time.Hour},
+		{"series", "2028-01-09", 146 * time.Hour},
+	} {
+		var j fulfillmentJob
+		schedule(&j, contract.Media{Kind: tc.kind, ReleaseDate: tc.date}, now)
+		if !j.NextAttempt.Equal(now.Add(tc.wait)) {
+			t.Fatalf("%s %s: %s", tc.kind, tc.date, j.NextAttempt)
+		}
+	}
+}
+
+func TestResumeOlderMovieDates(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state")
+	s, err := Open(path, DefaultTMDBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2027, 1, 1, 3, 0, 0, 0, time.UTC)
+	release := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i := 1; i <= 4; i++ {
+		m := contract.Media{Kind: "movie", Title: "Example", Year: "2099", TMDBID: i, ReleaseDate: "2099-01-01"}
+		if _, err := appendMonitors(&s.state, []monitorRecord{{Media: m}}, monitorPolicy{Rule: *testMovieRule()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, m := range s.state.Monitors {
+		j := s.state.Jobs[m.ID]
+		j.NextAttempt = release
+		switch i {
+		case 1:
+			updateJob(&j, "cancelled", "Paused")
+		case 2:
+			j.NextAttempt = release.Add(time.Hour)
+		case 3:
+			j.Searches = 1
+		}
+		s.state.Jobs[m.ID] = j
+	}
+	if err := s.resumeMovieDates(now); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path, DefaultTMDBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.resumeMovieDates(now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	for i, m := range s.state.Monitors {
+		j := s.state.Jobs[m.ID]
+		want := release
+		if i == 0 {
+			want = now.Add(24 * time.Hour)
+		}
+		if i == 2 {
+			want = release.Add(time.Hour)
+		}
+		if !j.NextAttempt.Equal(want) {
+			t.Fatal(i, j.NextAttempt, want)
+		}
 	}
 }

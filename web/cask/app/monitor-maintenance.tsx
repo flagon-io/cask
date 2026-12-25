@@ -298,6 +298,7 @@ function ScheduleForm({
 
 const operations: Record<BatchAction, [string, string]> = {
   adopt: ["Upgrade files", "Review verified local videos."],
+  connections: ["Change connections", "Choose an indexer and a compatible download client."],
   profile: ["Apply profile", "Only the quality settings change."],
   pause: [
     "Pause monitoring",
@@ -345,6 +346,122 @@ function describe(m: Monitor) {
 }
 
 type Follow = Schema["SeasonFollow"];
+function ConnectionReview({
+  rows = [], follow, close, saved,
+}: {
+  rows?: Monitor[];
+  follow?: Follow;
+  close: () => void;
+  saved: (count: number) => void;
+}) {
+  const [settings, setSettings] = useState<Schema["MovieAutomationSettings"]>();
+  const [source, setSource] = useState("");
+  const [client, setClient] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      try {
+        const api = await authenticatedApiClient();
+        const { data } = await api.GET("/api/v1/movie-automation", { signal, cache: "no-store" });
+        if (!data?.endpoints_available) throw Error();
+        if (!signal.aborted) setSettings(data);
+      } catch {
+        if (!signal.aborted) setError("Could not verify connections. Close and try again.");
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, []);
+
+  const targets = follow ? [{
+    id: follow.id, revision: follow.revision, rule: follow,
+    label: follow.title + (follow.follow_series ? " · Entire series" : " · Season " + follow.season),
+  }] : rows.map(m => ({
+    id: m.id, revision: m.fulfillment.revision, rule: m.rule, label: describe(m),
+  }));
+  const { sources = [], clients = [] } = settings?.endpoints ?? {};
+  const indexer = sources.find(s => s.binding === source);
+  const compatible = clients.filter(c => indexer && c.protocol === indexer.protocol);
+  const ready = !!indexer && compatible.some(c => c.binding === client);
+  const changed = (rule: typeof targets[number]["rule"]) =>
+    rule?.source_binding !== source || rule?.client_binding !== client;
+  const count = ready ? targets.filter(t => changed(t.rule)).length : 0;
+  const needsMounts = settings && !settings.can_import && rows.some(m => m.rule?.copy_to_library);
+
+  async function apply() {
+    if (!count || busy || needsMounts) return;
+    setBusy(true);
+    setError("");
+    try {
+      const api = await authenticatedApiClient();
+      const { data, error } = await api.POST("/api/v1/monitors/batch", {
+        body: {
+          action: "connections",
+          connections: { source_binding: source, client_binding: client, future: !!follow },
+          targets: targets.map(({ id, revision }) => ({ id, revision })),
+        },
+      });
+      if (data) saved(data.count);
+      else setError(error?.detail ?? "Could not update connections. Refresh and review your selection.");
+    } catch {
+      setError("Connection interrupted. Refresh to verify your settings.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Review title={follow ? "Future episode connections" : "Change connections"}
+      commit={ready ? "Apply changes (" + count + ")" : "Apply changes"}
+      disabled={!count || !!needsMounts} busy={busy} error={error} apply={apply} close={close}>
+      <p>{follow
+        ? "Only new episodes will use this pair. Existing monitors keep their connections."
+        : "Active searches will recheck the library. Paused and blocked titles keep their status."}
+        {" "}Quality, import settings and skipped releases stay in place.</p>
+      {!settings ? (
+        !error && <span role="status">Checking connections…</span>
+      ) : needsMounts ? (
+        <strong>Configure the download and library folders for these imports first.</strong>
+      ) : !sources.length || !clients.length ? (
+        <strong>Enable an indexer and a download client in Settings first.</strong>
+      ) : (
+        <>
+          <SelectField aria-label="New indexer" value={source} disabled={busy}
+            onValueChange={v => { setSource(v); setClient(""); setError(""); }}>
+            <SelectItem value="">Choose an indexer</SelectItem>
+            {sources.map(s => <SelectItem key={s.binding} value={s.binding}>{s.name}</SelectItem>)}
+          </SelectField>
+          <SelectField aria-label="New download client" value={client}
+            disabled={busy || !compatible.length} className="mt-2"
+            onValueChange={v => { setClient(v); setError(""); }}>
+            <SelectItem value="">Choose a download client</SelectItem>
+            {compatible.map(c => <SelectItem key={c.binding} value={c.binding}>{c.name}</SelectItem>)}
+          </SelectField>
+          <div role="status" className="muted mt-2 text-sm">
+            {indexer && !compatible.length ? "No compatible client. Choose another indexer or enable a matching client."
+              : ready && !count ? "Already using these connections."
+              : "Only clients matching the indexer protocol are available."}
+          </div>
+          <ul className="profile-targets">
+            {targets.map(({id, label, rule}) => (
+              <li key={id}>{label}
+                <small className="track-empty">
+                  {sources.find(s => s.binding === rule?.source_binding)?.name ?? "Indexer changed or missing"}
+                  {" → "}
+                  {clients.find(c => c.binding === rule?.client_binding)?.name ?? "Client changed or missing"}
+                  {ready && (changed(rule) ? " · Will change" : " · Unchanged")}
+                </small>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Review>
+  );
+}
+
 function ProfileReview({
   rows,
   follow,
@@ -501,22 +618,29 @@ export function FollowProfile({
   refresh: () => void;
 }) {
   const [snapshot, setSnapshot] = useState<Follow>();
+  const [connections, setConnections] = useState(false);
+  const Editor = connections ? ConnectionReview : ProfileReview;
   const [message, setMessage] = useState("");
   return (
-    <div>
+    <div className="flex flex-wrap items-center gap-2">
       <Button
         variant="secondary"
         disabled={busy}
         onClick={() => {
           setMessage("");
+          setConnections(false);
           setSnapshot(follow);
         }}
       >
         Future episodes
       </Button>
+      <Button variant="secondary" disabled={busy}
+        onClick={() => {setMessage(""); setConnections(true); setSnapshot(follow);}}>
+        Connections
+      </Button>
       {message && <small role="status">{message}</small>}
       {snapshot && (
-        <ProfileReview
+        <Editor
           follow={snapshot}
           close={() => {
             setSnapshot(undefined);
@@ -524,7 +648,7 @@ export function FollowProfile({
           }}
           saved={(n) => {
             setSnapshot(undefined);
-            setMessage(n ? "Profile applied" : "Already up to date");
+            setMessage(n ? (connections ? "Connections updated" : "Profile applied") : "Already up to date");
             refresh();
           }}
         />
@@ -554,10 +678,11 @@ export function useMonitorBatch(
     setError("");
     setSuccess("");
   }
+  const RuleEditor = action === "connections" ? ConnectionReview : ProfileReview;
   const cap = action === "adopt" ? 12 : 100;
   const ids = new Set(selected.map((m) => m.id));
   const allowed = (m: Monitor) =>
-    action === "retry_imports"
+    action === "connections" ? !!m.can_rebind : action === "retry_imports"
       ? m.fulfillment.status === "import_failed" && !m.switching
       : action === "adopt"
       ? !!m.can_adopt
@@ -666,6 +791,9 @@ export function useMonitorBatch(
               ? "Select next " + (cap - selected.length)
               : "Select page"}
         </Button>
+        {action === "connections" && !page.length && (
+          <small>Choose individual active, paused or blocked searches. Transfers, packs and upgrade monitors keep their connections.</small>
+        )}
         <span aria-live="polite">
           {selected.length}
           {action === "adopt" ? " of 12" : ""} selected · {page.length} eligible
@@ -709,8 +837,8 @@ export function useMonitorBatch(
               refresh();
             }}
           />
-        ) : review && action === "profile" ? (
-          <ProfileReview
+        ) : review && (action === "profile" || action === "connections") ? (
+          <RuleEditor
             rows={selected}
             close={() => {
               setReview(false);
