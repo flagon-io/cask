@@ -21,7 +21,15 @@ type ConversionItem struct {
 	Message   string              `json:"message"`
 	UpdatedAt string              `json:"updated_at" format:"date-time"`
 }
+type EncoderChoice struct {
+	Encoder string `json:"encoder" enum:"cpu,nvenc,vaapi"`
+}
+type EncoderWrite struct {
+	EncoderChoice
+	Revision int `json:"revision"`
+}
 type ConversionQueue struct {
+	EncoderChoice
 	ConversionSettings
 	Active     int              `json:"active"`
 	Waiting    int              `json:"waiting"`

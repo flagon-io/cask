@@ -83,3 +83,25 @@ func TestConversionIsolation(t *testing.T) {
 		t.Fatal("lost interrupted conversion", err)
 	}
 }
+
+func TestEncoderGuard(t *testing.T) {
+	s := &Service{}
+	s.state.Encoder = "vaapi"
+	in := contract.EncoderWrite{EncoderChoice: contract.EncoderChoice{Encoder: "nvenc"}}
+	t.Setenv("PATH", t.TempDir())
+	if _, err := s.setEncoder(t.Context(), in); err == nil || s.conversions().Encoder != "vaapi" || s.testingEncoder {
+		t.Fatal("failed test changed encoder")
+	}
+	s.state.Conversions.Revision = 1
+	if _, err := s.setEncoder(t.Context(), in); err == nil {
+		t.Fatal("accepted stale selection")
+	}
+	j := fulfillmentJob{ImportMode: "transcode"}
+	if ok, err := s.saveImport("test", &j, "importing", "converting"); err != nil || !ok || j.Encoder != "vaapi" {
+		t.Fatal("encoder not pinned", err)
+	}
+	s.state.Encoder = "cpu"
+	if s.state.Jobs["test"].Encoder != "vaapi" {
+		t.Fatal("active encoder changed")
+	}
+}

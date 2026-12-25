@@ -29,6 +29,7 @@ const maxDispatchAttempts = 5
 const maxReconcileAttempts = 3
 
 type fulfillmentJob struct {
+	Encoder           string                      `json:"encoder,omitempty"`
 	ExpectedBytes     int64                       `json:"expected_bytes,omitempty"`
 	Usenet            bool                        `json:"usenet,omitempty"`
 	SpaceHold         bool                        `json:"space_hold,omitempty"`

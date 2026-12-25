@@ -37,6 +37,7 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
+	Encoder          string                               `json:"encoder,omitempty"`
 	Conversions      contract.ConversionSettings          `json:"conversions"`
 	SubtitleProfiles contract.SubtitleProfiles            `json:"subtitle_profiles"`
 	Reserve          contract.ReserveSettings             `json:"storage_reserve"`
@@ -55,6 +56,7 @@ type state struct {
 }
 
 type Service struct {
+	testingEncoder         bool
 	conversionID           string
 	conversionProgress     *contract.ConversionProgress
 	lastConversionClient   string
@@ -89,7 +91,7 @@ func Open(path, providerURL string) (*Service, error) {
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
-	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || s.state.Conversions.Revision < 0 || s.state.Reserve.Revision < 0 || s.state.Reserve.GiB < 0 || s.state.Reserve.GiB > 1048576 || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validSubtitleProfiles(s.state.SubtitleProfiles) || !validProfiles(s.state.Profiles) || !validFeedState(s.state.Feeds) || !validFulfillmentState(s.state) {
+	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validEncoder(s.state.Encoder) || s.state.Conversions.Revision < 0 || s.state.Reserve.Revision < 0 || s.state.Reserve.GiB < 0 || s.state.Reserve.GiB > 1048576 || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validSubtitleProfiles(s.state.SubtitleProfiles) || !validProfiles(s.state.Profiles) || !validFeedState(s.state.Feeds) || !validFulfillmentState(s.state) {
 		return nil, errors.New("invalid discovery state")
 	}
 	return s, nil
@@ -652,6 +654,15 @@ func (s *Service) Handler(token string) http.Handler {
 		}
 		v, err := s.stopSearch(r.PathValue("id"), in.Revision)
 		response(w, v, err)
+	})
+	register("PUT /v1/conversions/encoder", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.EncoderWrite
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		out, err := s.setEncoder(r.Context(), in)
+		response(w, out, err)
 	})
 	register("GET /v1/conversions", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		response(w, s.conversions(), nil)

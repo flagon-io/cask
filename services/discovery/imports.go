@@ -124,6 +124,9 @@ func (s *Service) saveImport(id string, j *fulfillmentJob, status, message strin
 		if j.conversion() && s.state.Conversions.Paused {
 			return false, nil
 		}
+		if j.conversion() {
+			j.Encoder = s.state.Encoder
+		}
 		if s.state.Reserve.GiB > 0 {
 			for otherID, other := range s.state.Jobs {
 				if otherID != id && other.Display.Status == "importing" {
@@ -275,6 +278,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		return saved, err
 	}
 	if m.Transcode {
+		m.Encoder = j.Encoder
 		// Progress is ephemeral. Do not rewrite state or advance the job revision
 		// on each FFmpeg report. The worker waits for stderr to drain before return.
 		m.Report = func(p processing.Progress) {
@@ -332,6 +336,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	case processing.ErrConversionCheck:
 		return fail("Could not verify the converted video and audio tracks. Nothing was published. Try copying the original.")
 	case processing.ErrEncode:
+		if m.Encoder != "" && m.Encoder != "cpu" {
+			return fail("Hardware conversion failed. Check device access or select CPU under Conversions before retrying. Original preserved.")
+		}
 		return fail("FFmpeg could not convert this video. Try copying the original.")
 	default:
 		return fail("Could not publish this file. Check available space, permissions and hard link support.")
