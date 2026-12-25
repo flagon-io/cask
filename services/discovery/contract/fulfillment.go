@@ -20,7 +20,8 @@ type FulfillmentRouteWrite struct {
 	Revision int `json:"revision"`
 }
 type ImportConfig struct {
-	Mode string `json:"mode" enum:"copy,transcode,selective" doc:"Selective converts only non-H.264 video and non-AAC audio when creating an MKV."`
+	MaxOutputGiB int    `json:"max_output_gib,omitempty" minimum:"0" maximum:"1048576" doc:"Maximum staged MKV size in GiB. Zero disables the limit."`
+	Mode         string `json:"mode" enum:"copy,transcode,selective" doc:"Selective converts only non-H.264 video and non-AAC audio when creating an MKV."`
 }
 type ImportAction struct {
 	ImportConfig

@@ -97,12 +97,20 @@ func TestImportAfterRestart(t *testing.T) {
 		isolated.state.Requests = []contract.Request{r}
 		putJob(&isolated.state, id, j)
 		selected := action
+		selected.MaxOutputGiB = 3
+		if _, err := isolated.queueImport(id, selected); err == nil {
+			t.Fatal("copy accepted conversion limit")
+		}
 		selected.Mode = "selective"
 		if _, err := isolated.queueImport(id, selected); err != nil {
 			t.Fatal(err)
 		}
+		selected.MaxOutputGiB = 4
+		if _, err := isolated.queueImport(id, selected); err == nil {
+			t.Fatal("stale size change treated as replay")
+		}
 		restored, err := Open(isolated.path, DefaultTMDBURL)
-		if err != nil || restored.state.Jobs[id].ImportMode != "selective" {
+		if err != nil || restored.state.Jobs[id].ImportMode != "selective" || restored.state.Jobs[id].MaxOutputGiB != 3 {
 			t.Fatal("lost selection", err)
 		}
 	})

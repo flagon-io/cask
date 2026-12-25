@@ -3,9 +3,10 @@ import { X } from "lucide-react";
 import { Panel } from "@/components/ui/panel";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
 
@@ -16,19 +17,23 @@ export function MovieImport({ item, onQueued }: { item: Request; onQueued: () =>
   const dialog = useRef<HTMLDialogElement>(null);
   const shared = item.fulfillment?.hardlink_imports;
   const [mode, setMode] = useState<Mode>("copy");
+  const limitId = useId();
+  const [limit, setLimit] = useState("");
+  const invalidLimit = mode !== "copy" && limit !== "" &&
+    (!/^\d+$/.test(limit) || Number(limit) < 1 || Number(limit) > 1048576);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => { setError(""); }, [item.fulfillment?.revision]);
 
   async function submit() {
-    if (busy || !item.fulfillment) return;
+    if (busy || invalidLimit || !item.fulfillment) return;
     setBusy(true);
     setError("");
     try {
       const api = await authenticatedApiClient();
       const {data, error} = await api.PUT("/api/v1/requests/{id}/import", {
         params: {path: {id: item.id}, header: {"If-Match": `"rev-${item.fulfillment.revision}"`}},
-        body: {mode},
+        body: {mode, max_output_gib: mode === "copy" || !limit ? undefined : Number(limit)},
       });
       if (data) {
         dialog.current?.close();
@@ -61,11 +66,20 @@ export function MovieImport({ item, onQueued }: { item: Request; onQueued: () =>
       </Label>
       {mode === "selective" && <p className="notice">Copies H.264 video and each AAC track without re-encoding. Other codecs are converted. Keeps one video and all audio tracks. Subtitles and extra video are dropped. HDR fidelity can change during encoding.</p>}
       {mode === "transcode" && <p className="notice">Conversion can take hours. Configure the video encoder in Requests → Conversions. It keeps one video and audio tracks. Subtitles, extra video and HDR fidelity are not preserved.</p>}
+      {mode !== "copy" && <>
+        <Label htmlFor={limitId}>Maximum output size (GiB)</Label>
+        <Input id={limitId} value={limit} inputMode="numeric" disabled={busy}
+          placeholder="No limit" aria-invalid={invalidLimit}
+          onChange={event => setLimit(event.target.value)} />
+        {invalidLimit
+          ? <p role="alert" className="notice error">Enter a whole number from 1 to 1,048,576 or leave blank.</p>
+          : <small>Stops the conversion if the new file exceeds this size. The download stays intact.</small>}
+      </>}
       {error && <p className="notice error" role="alert">{error}</p>}
       </div>
       <div className="actions panel-foot">
         <Button variant="secondary" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</Button>
-        <Button disabled={busy} onClick={submit}>{busy ? "Queuing…" : "Queue import"}</Button>
+        <Button disabled={busy || invalidLimit} onClick={submit}>{busy ? "Queuing…" : "Queue import"}</Button>
       </div>
     </Panel>
   </>;

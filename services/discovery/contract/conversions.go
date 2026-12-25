@@ -13,13 +13,14 @@ type ConversionProgress struct {
 	Speed    float64 `json:"speed,omitempty" doc:"Processing speed relative to real time."`
 }
 type ConversionItem struct {
-	Progress  *ConversionProgress `json:"progress,omitempty"`
-	Title     string              `json:"title"`
-	Year      string              `json:"year"`
-	Mode      string              `json:"mode" enum:"transcode,selective"`
-	Status    string              `json:"status" enum:"waiting,importing,import_failed,imported"`
-	Message   string              `json:"message"`
-	UpdatedAt string              `json:"updated_at" format:"date-time"`
+	MaxOutputGiB int                 `json:"max_output_gib,omitempty" minimum:"0" maximum:"1048576" doc:"Maximum staged MKV size in GiB. Zero disables the limit."`
+	Progress     *ConversionProgress `json:"progress,omitempty"`
+	Title        string              `json:"title"`
+	Year         string              `json:"year"`
+	Mode         string              `json:"mode" enum:"transcode,selective"`
+	Status       string              `json:"status" enum:"waiting,importing,import_failed,imported"`
+	Message      string              `json:"message"`
+	UpdatedAt    string              `json:"updated_at" format:"date-time"`
 }
 type EncoderChoice struct {
 	Encoder string `json:"encoder" enum:"cpu,nvenc,vaapi"`

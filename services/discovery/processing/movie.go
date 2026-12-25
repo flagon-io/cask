@@ -18,6 +18,7 @@ import (
 
 // Source captures the pinned input identity. Restoring requires the original input and destination.
 type Movie struct {
+	MaxOutputBytes              uint64
 	Encoder                     string
 	Report                      func(Progress)
 	ReserveBytes                uint64
@@ -55,6 +56,7 @@ var ErrExists = errors.New("destination exists")
 var ErrSource = errors.New("invalid or incomplete source")
 var ErrOutput = errors.New("library write failed")
 var ErrSpace = errors.New("insufficient free space for copy")
+var ErrOutputLimit = errors.New("converted output exceeded size limit")
 var ErrConversionCheck = errors.New("converted streams could not be verified")
 var ErrEncode = errors.New("video conversion failed")
 
@@ -232,9 +234,19 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			limit = &limitedOutput{file: out, remaining: *free - m.ReserveBytes}
 			cmd.Stdout = limit
 		}
+		// Whichever constraint is reached first determines recovery. A
+		// per-movie limit requires a new decision, not an automatic space retry.
+		capped := m.MaxOutputBytes > 0 && (limit == nil || m.MaxOutputBytes <= limit.remaining)
+		if capped {
+			limit = &limitedOutput{file: out, remaining: m.MaxOutputBytes}
+			cmd.Stdout = limit
+		}
 		cmd.Env = []string{"LANG=C"}
 		err = cmd.Run()
 		if limit != nil && limit.full {
+			if capped {
+				return ErrOutputLimit
+			}
 			return ErrSpace
 		}
 		if err != nil {

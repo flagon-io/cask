@@ -47,7 +47,7 @@ func (s *Service) conversionsLocked() contract.ConversionQueue {
 		if r.ID == s.conversionID && j.Display.Status == "importing" {
 			progress = s.conversionProgress
 		}
-		out.Items = append(out.Items, contract.ConversionItem{Progress: progress, Title: r.Media.Title, Year: r.Media.Year, Mode: j.ImportMode, Status: j.Display.Status, Message: j.Display.Message, UpdatedAt: j.Display.UpdatedAt})
+		out.Items = append(out.Items, contract.ConversionItem{MaxOutputGiB: j.MaxOutputGiB, Progress: progress, Title: r.Media.Title, Year: r.Media.Year, Mode: j.ImportMode, Status: j.Display.Status, Message: j.Display.Message, UpdatedAt: j.Display.UpdatedAt})
 	}
 	slices.SortStableFunc(out.Items, func(a, b contract.ConversionItem) int {
 		if x := cmp.Compare(rank[a.Status], rank[b.Status]); x != 0 {

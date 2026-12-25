@@ -170,6 +170,7 @@ function QueueDialog({ close }: { close: () => void }) {
             <li key={i}>
               <strong>{job.title} ({job.year})</strong>
               <div>{labels[job.status]} · {job.mode === "selective" ? "Reuse H.264 and AAC" : "Full conversion"}</div>
+              {!!job.max_output_gib && <small>Output limit · {job.max_output_gib} GiB</small>}
               <EncodingProgress job={job} />
               <div className="muted">{job.message}</div>
               <small><time dateTime={job.updated_at}>{new Date(job.updated_at).toLocaleString()}</time></small>
