@@ -120,21 +120,8 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 	if !ok {
 		return candidate{}, "title"
 	}
-	if unsafeRelease.MatchString(suffix) {
-		return candidate{}, "format"
-	}
-	qualities := resolutions.FindAllString(suffix, 2)
-	if len(qualities) != 1 {
-		return candidate{}, "resolution"
-	}
-	quality := qualities[0]
-	if q.Rule == nil && quality != q.Quality || q.Rule != nil && q.Rule.Rank(quality) < 0 {
-		return candidate{}, "resolution"
-	}
-	if q.Rule != nil && !matchesCodec(suffix, q.Rule.Codec) {
-		return candidate{}, "codec"
-	}
-	if reason := rejectLabels(suffix, q.Rule); reason != "" {
+	quality, reason := checkSuffix(suffix, q.Quality, q.Rule)
+	if reason != "" {
 		return candidate{}, reason
 	}
 	// A refreshed seeder count doesn't change the selection. Any change of
@@ -468,4 +455,26 @@ func (s *Service) transferFile(ctx context.Context, in contract.TransferLookup) 
 	}
 	file.DownloadMapping = c.DownloadMapping
 	return file
+}
+
+// The offline sample and live candidate path share all suffix gates.
+func checkSuffix(suffix, preferred string, rule *contract.MovieRule) (string, string) {
+	if unsafeRelease.MatchString(suffix) {
+		return "", "format"
+	}
+	qualities := resolutions.FindAllString(suffix, 2)
+	if len(qualities) != 1 {
+		return "", "resolution"
+	}
+	quality := qualities[0]
+	if rule == nil && quality != preferred || rule != nil && rule.Rank(quality) < 0 {
+		return "", "resolution"
+	}
+	if rule != nil && !matchesCodec(suffix, rule.Codec) {
+		return "", "codec"
+	}
+	if reason := rejectLabels(suffix, rule); reason != "" {
+		return "", reason
+	}
+	return quality, ""
 }

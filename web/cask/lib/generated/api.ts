@@ -74,6 +74,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/acquisition/format-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test release labels, resolution, codec and scoring without searching or downloading */
+        post: operations["test-release-format"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/acquisition/releases": {
         parameters: {
             query?: never;
@@ -2345,6 +2362,21 @@ export interface components {
             /** Format: int64 */
             revision: number;
         };
+        FormatResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/FormatResult.json
+             */
+            readonly $schema?: string;
+            breakdown: components["schemas"]["ScoreContribution"][];
+            matched: string[];
+            normalized: string;
+            /** @enum {string} */
+            rejection?: "format" | "resolution" | "codec" | "excluded" | "language" | "audio" | "edition" | "format_required" | "format_blocked" | "score";
+            /** Format: int64 */
+            score: number;
+        };
         FormatRule: {
             /** @description Require every phrase instead of any phrase */
             all?: boolean;
@@ -2362,6 +2394,19 @@ export interface components {
              * @description Applied once per matched rule in score mode
              */
             points: number;
+            /** @description Interpret labels as a case-insensitive Go regular expression over normalized release text. Cannot combine with all. */
+            regex?: boolean;
+        };
+        FormatSample: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/FormatSample.json
+             */
+            readonly $schema?: string;
+            limits: components["schemas"]["QualityLimits"];
+            /** @description Release text following movie/year or episode identity. No indexer query is performed. */
+            suffix: string;
         };
         Fulfillment: {
             /** Format: int64 */
@@ -3302,6 +3347,126 @@ export interface components {
             profile: components["schemas"]["ReleaseProfile"];
             /** Format: int64 */
             revision: number;
+        };
+        QualityLimits: {
+            /** @description Require any comma-separated audio label after the title. */
+            audio_labels?: string;
+            /**
+             * @description Require an unambiguous codec label in the release title
+             * @enum {string}
+             */
+            codec?: "h264" | "h265" | "av1";
+            /** @description Require any comma-separated edition label after the title. */
+            edition_labels?: string;
+            /** @description Reject any matching comma-separated release phrase. */
+            exclude_labels?: string;
+            /**
+             * @description Second choice when no eligible preferred release exists
+             * @enum {string}
+             */
+            fallback?: "720p" | "1080p" | "2160p";
+            /** @description Named custom formats evaluated before the minimum score */
+            formats?: components["schemas"]["FormatRule"][] | null;
+            /** @description Require any comma-separated language label after the title. */
+            language_labels?: string;
+            /**
+             * @description Third choice, requires a distinct fallback
+             * @enum {string}
+             */
+            last_choice?: "720p" | "1080p" | "2160p";
+            /** Format: int64 */
+            max_gib: number;
+            /**
+             * Format: int64
+             * @description Maximum MiB per minute of TMDB runtime, zero disables.
+             */
+            max_mib_per_minute?: number;
+            /** Format: int64 */
+            min_mib: number;
+            /**
+             * Format: int64
+             * @description Minimum MiB per minute of TMDB runtime, zero disables.
+             */
+            min_mib_per_minute?: number;
+            /** Format: int64 */
+            min_seeders: number;
+            /** @description Apply the custom score once if any phrase matches. */
+            prefer_labels?: string;
+            /** @enum {string} */
+            quality: "720p" | "1080p" | "2160p";
+            require_tmdb: boolean;
+            /**
+             * Format: int64
+             * @description Atmos points
+             */
+            score_atmos?: number;
+            /**
+             * Format: int64
+             * @description AV1 points
+             */
+            score_av1?: number;
+            /**
+             * Format: int64
+             * @description Blu-ray points
+             */
+            score_bluray?: number;
+            /** Format: int64 */
+            score_custom?: number;
+            /**
+             * Format: int64
+             * @description Dolby Vision points
+             */
+            score_dv?: number;
+            /**
+             * Format: int64
+             * @description HDR points
+             */
+            score_hdr?: number;
+            /**
+             * Format: int64
+             * @description HEVC points
+             */
+            score_hevc?: number;
+            /**
+             * Format: int64
+             * @description Lossless audio points
+             */
+            score_lossless?: number;
+            /**
+             * Format: int64
+             * @description Minimum score points
+             */
+            score_minimum?: number;
+            /**
+             * Format: int64
+             * @description Remux points
+             */
+            score_remux?: number;
+            /**
+             * Format: int64
+             * @description Proper / repack points
+             */
+            score_repack?: number;
+            /**
+             * Format: int64
+             * @description WEB points
+             */
+            score_web?: number;
+            /**
+             * Format: int64
+             * @description Minimum torrent age in minutes.
+             */
+            torrent_delay_minutes?: number;
+            /**
+             * Format: int64
+             * @description Minimum score gain for same-resolution upgrades. Zero uses one point.
+             */
+            upgrade_delta?: number;
+            /**
+             * Format: int64
+             * @description Minimum NZB age in minutes.
+             */
+            usenet_delay_minutes?: number;
         };
         QualityProfile: {
             /** Format: int64 */
@@ -4731,6 +4896,121 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AcquisitionProbe"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "test-release-format": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormatSample"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormatResult"];
                 };
             };
             /** @description Bad Request */

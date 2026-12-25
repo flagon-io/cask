@@ -162,3 +162,37 @@ func TestCompoundFormats(t *testing.T) {
 		}
 	}
 }
+
+func TestPatternEvaluation(t *testing.T) {
+	in := contract.FormatSample{Suffix: "1080p.WEB-DL.HEVC.WEB-Rip", Limits: contract.QualityLimits{
+		Quality: "1080p", MinSeeders: 1, MinMiB: 100, MaxGiB: 10, ScoreWeb: 35, Formats: []contract.FormatRule{{Name: "Streaming", Regex: true, Labels: `WEB (dl|rip)\b`, Groups: []string{"HEVC,H265"}, Except: "DV", Mode: "score", Points: 15}}}}
+	result, err := testFormat(in)
+	if err != nil || result.Rejection != "" || len(result.Matched) != 1 || len(result.Breakdown) != 2 || result.Score != 50 || result.Normalized != "1080p web dl hevc web rip" {
+		t.Fatal(result, err)
+	}
+	in.Limits.Formats[0].Mode = "reject"
+	in.Limits.Formats[0].Points = 0
+	result, err = testFormat(in)
+	if err != nil || result.Rejection != "format_blocked" {
+		t.Fatal(result, err)
+	}
+	in.Suffix += ".DV"
+	result, err = testFormat(in)
+	if err != nil || result.Rejection != "" || len(result.Matched) > 0 {
+		t.Fatal(result, err)
+	}
+	in.Limits.Formats[0].Mode = "require"
+	result, err = testFormat(in)
+	if err != nil || result.Rejection != "format_required" {
+		t.Fatal(result, err)
+	}
+	for _, pattern := range []string{"(", ".*", "(a){300}", strings.Repeat("a", 101), `(x)\1`} {
+		in.Limits.Formats[0].Labels = pattern
+		if in.Limits.Valid() {
+			t.Fatalf("accepted invalid pattern %s", pattern)
+		}
+		if _, err = testFormat(in); err == nil {
+			t.Fatal("invalid sample accepted")
+		}
+	}
+}
