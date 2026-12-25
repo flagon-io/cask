@@ -28,6 +28,21 @@ export async function checkShelves(desktop, base) {
         });
         assert.ok(gaps.every(gap => gap >= 3.5), "Clipped poster at "+width+"px: "+gaps);
       }
+      // Tab can land on a sliver of the next poster without scrolling it.
+      await tiles.first().focus();
+      for (const key of ["Tab", "Shift+Tab"]) {
+        for (let step = 1; step < items.length; step++) {
+          await page.keyboard.press(key);
+          const index = key === "Tab" ? step : items.length - 1 - step;
+          const visible = await tiles.nth(index).evaluate(el => {
+            const rect = el.getBoundingClientRect();
+            const rail = el.parentElement.getBoundingClientRect();
+            return el === document.activeElement && rect.left >= rail.left + 3.5 &&
+              rect.right <= rail.right - 3.5;
+          });
+          assert.ok(visible, key+" clipped poster "+index+" at "+width+"px");
+        }
+      }
     }
   } finally {
     await page.close();

@@ -1,4 +1,5 @@
 "use client";
+import { revealShelfCard } from "./shelf-focus";
 import { pageLinks, type PageLinks } from "@/lib/api-client";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -247,7 +248,7 @@ export function Shelf({
         )}
       </div>
       {toolbar}
-      <div ref={rail} className={expand ? "covers rail" : "covers"}>
+      <div ref={rail} className={expand ? "covers rail" : "covers"} onFocus={revealShelfCard}>
         {items.map((m) => {
           const status = requested[mediaKey(m)] ?? m.requestStatus;
           const label =

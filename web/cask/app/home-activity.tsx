@@ -1,4 +1,5 @@
 "use client";
+import { revealShelfCard } from "./shelf-focus";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight, UserRound } from "lucide-react";
@@ -40,7 +41,7 @@ function Row({ title, all, children }: { title: string; all: () => void; childre
         <button aria-label={"Next "+title} disabled={!edges.right} onClick={()=>move(1)}><ChevronRight size={17}/></button>
       </div>}
     </div>
-    <div className="activity-track" ref={rail}>{children}</div>
+    <div className="activity-track" onFocus={revealShelfCard} ref={rail}>{children}</div>
   </section>;
 }
 
