@@ -64,6 +64,15 @@ func (s *Service) Handler(token string) http.Handler {
 			h(w, r)
 		})))
 	}
+	register("POST /v1/format-test", func(w http.ResponseWriter, r *http.Request) {
+		var in contract.FormatSample
+		if err := decode(w, r, &in); err != nil {
+			respond(w, nil, err)
+			return
+		}
+		result, err := testFormat(in)
+		respond(w, result, err)
+	})
 	register("GET /v1/adapters", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Adapters(), nil) })
 	register("GET /v1/connections", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Connections(), nil) })
 	register("GET /v1/connections/{id}", func(w http.ResponseWriter, r *http.Request) {

@@ -17,6 +17,7 @@ type MovieRule struct {
 // FormatRule matches complete normalized release phrases after the title.
 // An exception suppresses a match, even if every positive term matched.
 type FormatRule struct {
+	Regex  bool     `json:"regex,omitempty" doc:"Interpret labels as a case-insensitive Go regular expression over normalized release text. Cannot combine with all."`
 	Name   string   `json:"name" minLength:"1" maxLength:"32"`
 	Labels string   `json:"labels" minLength:"1" maxLength:"100" doc:"Comma-separated release phrases"`
 	All    bool     `json:"all,omitempty" doc:"Require every phrase instead of any phrase"`
@@ -116,7 +117,14 @@ func (l QualityLimits) Valid() bool {
 			}
 			fields = append(fields, group)
 		}
-		fields = append(fields, f.Labels, f.Except)
+		if f.Regex {
+			if f.Pattern() == nil {
+				return false
+			}
+		} else {
+			fields = append(fields, f.Labels)
+		}
+		fields = append(fields, f.Except)
 	}
 	for _, raw := range fields {
 		if raw == "" {

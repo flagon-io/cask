@@ -1,7 +1,7 @@
 import type { components } from "@/lib/generated/api";
 
 type Schema = components["schemas"];
-const reasons: Record<Schema["ReleaseRejection"]["reason"], string> = {
+export const reasons: Record<Schema["ReleaseRejection"]["reason"], string> = {
   language:"Required language label missing",
   audio:"Required audio label missing",
   edition:"Required edition label missing",

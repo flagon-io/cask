@@ -1,0 +1,58 @@
+package contract
+
+import (
+	"regexp"
+	"regexp/syntax"
+	"strings"
+	"sync"
+	"unicode"
+	"unicode/utf8"
+)
+
+// Quality rules run repeatedly across candidates and service boundaries.
+// Bound both compiled program size and retention, including counted repeats.
+var patterns = struct {
+	sync.Mutex
+	entries map[string]*regexp.Regexp
+}{entries: make(map[string]*regexp.Regexp)}
+
+func (f FormatRule) Pattern() *regexp.Regexp {
+	if !f.Regex || f.All || len(f.Labels) > 100 || !utf8.ValidString(f.Labels) || strings.TrimSpace(f.Labels) == "" || strings.IndexFunc(f.Labels, unicode.IsControl) >= 0 {
+		return nil
+	}
+	patterns.Lock()
+	defer patterns.Unlock()
+	if re := patterns.entries[f.Labels]; re != nil {
+		return re
+	}
+	expression := "(?i)" + f.Labels
+	parsed, err := syntax.Parse(expression, syntax.Perl)
+	if err != nil {
+		return nil
+	}
+	program, err := syntax.Compile(parsed.Simplify())
+	if err != nil || len(program.Inst) > 256 {
+		return nil
+	}
+	re, err := regexp.Compile(expression)
+	if err != nil || re.MatchString("") {
+		return nil
+	}
+	if len(patterns.entries) >= 64 {
+		clear(patterns.entries)
+	}
+	patterns.entries[f.Labels] = re
+	return re
+}
+
+type FormatSample struct {
+	Limits QualityLimits `json:"limits"`
+	Suffix string        `json:"suffix" minLength:"1" maxLength:"512" doc:"Release text following movie/year or episode identity. No indexer query is performed."`
+}
+type FormatResult struct {
+	Normalized string              `json:"normalized"`
+	Rejection  string              `json:"rejection,omitempty" enum:"format,resolution,codec,excluded,language,audio,edition,format_required,format_blocked,score"`
+	Matched    []string            `json:"matched" nullable:"false"`
+	Score      int                 `json:"score"`
+	Breakdown  []ScoreContribution `json:"breakdown" nullable:"false"`
+}

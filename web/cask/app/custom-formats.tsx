@@ -19,7 +19,7 @@ export function validFormats(formats: Format[]) {
         !formats
           .slice(0, i)
           .some((v) => v.name.toLowerCase() === f.name.toLowerCase()) &&
-        phrases(f.labels) &&
+        (f.regex ? !f.all && !!f.labels.trim() && new TextEncoder().encode(f.labels).length <= 100 : phrases(f.labels)) &&
         (f.groups?.length ?? 0) <= 3 &&
         (f.groups ?? []).every(phrases) &&
         (!f.except || phrases(f.except)) &&
@@ -77,25 +77,27 @@ export function CustomFormats({
             <Label>
               Match
               <SelectField
-                value={f.all ? "all" : "any"}
+                value={f.regex ? "regex" : f.all ? "all" : "any"}
                 onValueChange={(v) =>
-                  update(i, { all: v === "all" || undefined })
+                  update(i, { all: v === "all" || undefined, regex: v === "regex" || undefined })
                 }
               >
                 <SelectItem value="any">Any phrase</SelectItem>
                 <SelectItem value="all">All phrases</SelectItem>
+                <SelectItem value="regex">Regular expression</SelectItem>
               </SelectField>
             </Label>
             <Label>
-              Release phrases
+              {f.regex ? "Release pattern" : "Release phrases"}
               <Input
-                placeholder="WEB, HDR"
+                placeholder={f.regex ? "web (dl|rip)" : "WEB, HDR"}
                 value={f.labels}
                 maxLength={100}
                 onChange={(e) => update(i, { labels: e.target.value })}
               />
             </Label>
           </div>
+          {f.regex && <small>Go regular expression, up to 100 bytes. Case-insensitive by default. Punctuation becomes spaces. Try web (dl|rip) in Test release labels. Conditions and exceptions still use phrases.</small>}
           {(f.groups ?? []).map((group, index) => (
             <div className="format-row" key={index}>
               <Label>

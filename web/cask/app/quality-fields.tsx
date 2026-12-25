@@ -1,4 +1,5 @@
 "use client";
+import { FormatTest } from "./format-test";
 import { CustomFormats, validFormats } from "./custom-formats";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -134,7 +135,7 @@ function profileChanges(saved: Limits, draft: Limits) {
       return [
         f.name,
         action,
-        (f.all ? "All of " : "Any of ") + f.labels,
+        (f.regex ? "Pattern " : f.all ? "All of " : "Any of ") + f.labels,
         ...(f.groups ?? []).map((g) => "And any of " + g),
         ...(f.except ? ["Except " + f.except] : []),
       ].join(" · ");
@@ -619,6 +620,7 @@ export function QualityFields({
           Reset scoring
         </Button>
       </details>
+      <FormatTest limits={snapshot(v)} valid={valid}/>
       {!valid && (
         <p className="profile-error">
           Check the size range, seeders and whole-number scores (−1000 to 1000).

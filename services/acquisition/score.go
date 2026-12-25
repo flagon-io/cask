@@ -2,7 +2,9 @@ package acquisition
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
@@ -47,6 +49,10 @@ func matchesFormat(suffix string, f contract.FormatRule) bool {
 		if !matchesLabels(suffix, group) {
 			return false
 		}
+	}
+	if f.Regex {
+		re := f.Pattern()
+		return re != nil && re.MatchString(suffix)
 	}
 	if !f.All {
 		return matchesLabels(suffix, f.Labels)
@@ -105,4 +111,37 @@ func scoreRelease(suffix string, rule *contract.MovieRule, hit *contract.MovieCa
 		}
 	}
 	return hit.Score >= rule.ScoreMinimum
+}
+
+// Score even rejected examples so administrators can see why a positive
+// score is insufficient. Live acquisition still stops at the first rejection.
+func testFormat(in contract.FormatSample) (contract.FormatResult, error) {
+	var result contract.FormatResult
+	if len(in.Limits.Formats) > 8 {
+		return result, fail(400, "Use up to eight formats")
+	}
+	for i, f := range in.Limits.Formats {
+		if f.Regex && f.Pattern() == nil {
+			return result, fail(400, "Check the regular expression in format "+strconv.Itoa(i+1)+". Use a short Go pattern that does not match empty text.")
+		}
+	}
+	suffix := words(in.Suffix)
+	if suffix == "" || utf8.RuneCountInString(in.Suffix) > 512 || !in.Limits.Valid() {
+		return result, fail(400, "Enter valid quality limits and release text")
+	}
+	rule := &contract.MovieRule{QualityLimits: in.Limits}
+	result.Normalized = suffix
+	result.Matched = []string{}
+	for _, f := range rule.Formats {
+		if matchesFormat(suffix, f) {
+			result.Matched = append(result.Matched, f.Name)
+		}
+	}
+	_, result.Rejection = checkSuffix(suffix, "", rule)
+	hit := contract.MovieCandidate{Breakdown: []contract.ScoreContribution{}}
+	if !scoreRelease(suffix, rule, &hit) && result.Rejection == "" {
+		result.Rejection = "score"
+	}
+	result.Score, result.Breakdown = hit.Score, hit.Breakdown
+	return result, nil
 }

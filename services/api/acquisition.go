@@ -26,6 +26,10 @@ type AcquisitionDeleteInput struct {
 	AcquisitionIDInput
 	IfMatch string `header:"If-Match" required:"false"`
 }
+type FormatTestInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.FormatSample
+}
 type AcquisitionSearchInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Query         string `query:"query" minLength:"1" maxLength:"200" required:"true"`
@@ -65,6 +69,9 @@ func registerAcquisition(hapi huma.API, cfg Config, base *url.URL, verifier *aut
 	op := func(id, method, path, summary string) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{"Acquisition"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 412, 422, 428, 503}, MaxBodyBytes: 16384}
 	}
+	huma.Register(hapi, op("test-release-format", "POST", "/api/v1/acquisition/format-test", "Test release labels, resolution, codec and scoring without searching or downloading"), func(ctx context.Context, i *FormatTestInput) (*connectionOutput[contract.FormatResult], error) {
+		return acquisitionCall[contract.FormatResult](ctx, cfg, verifier, client, base.JoinPath("v1", "format-test"), "POST", i.Authorization, i.Body)
+	})
 	huma.Register(hapi, op("list-acquisition-adapters", "GET", "/api/v1/acquisition/adapters", "Discover installed acquisition adapters, protocols and authentication"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.AcquisitionAdapters], error) {
 		return acquisitionCall[contract.AcquisitionAdapters](ctx, cfg, verifier, client, base.JoinPath("v1", "adapters"), "GET", i.Authorization, nil)
 	})
