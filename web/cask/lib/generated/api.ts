@@ -2648,6 +2648,11 @@ export interface components {
             items: components["schemas"]["MovieCandidate"][];
             /**
              * Format: date-time
+             * @description Earliest retry after a source quota or rate limit, before any client submission.
+             */
+            query_retry_at?: string;
+            /**
+             * Format: date-time
              * @description Earliest time a delayed release can qualify.
              */
             retry_at?: string;

@@ -119,7 +119,7 @@ func TestInteractiveReserve(t *testing.T) {
 	}
 	c, _ = s.connection(id)
 	q.Rule.SourceBinding = c.binding()
-	if opts, _, _ := s.movieOptions(ctx, q); opts.Unavailable != 1 || calls.Load() != 4 {
+	if opts, _, _ := s.movieOptions(ctx, q); opts.QueryRetryAt == "" || opts.Unavailable != 1 || calls.Load() != 4 {
 		t.Fatal("edit or restart reset cap", opts)
 	}
 	q.RequestID = "preview"
@@ -134,5 +134,48 @@ func TestInteractiveReserve(t *testing.T) {
 	}
 	if next := c.usageAt(time.Now().Add(time.Hour)); next.InteractiveUsed != 0 || next.QueriesUsed != 0 {
 		t.Fatal("usage carried over")
+	}
+}
+
+func TestRateLimitedRecheckNeverCallsClient(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/indexer" {
+			t.Error("contacted client before fresh release check")
+		}
+		calls.Add(1)
+		w.Header().Set("Retry-After", "900")
+		w.WriteHeader(429)
+	}))
+	defer srv.Close()
+	s, _ := Open("")
+	clientID, _ := ident.NewV7()
+	sourceID, _ := ident.NewV7()
+	for id, c := range map[string]contract.AcquisitionConnectionConfig{
+		clientID: {Name: "Client", Kind: "deluge", URL: srv.URL, Enabled: true, Secret: "fixture"},
+		sourceID: {Name: "Source", Kind: "torznab", URL: srv.URL + "/indexer", Enabled: true, Secret: "fixture", HourlyQueries: 10, InteractiveReserve: 2},
+	} {
+		if _, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: c}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	source, _ := s.connection(sourceID)
+	client, _ := s.connection(clientID)
+	q := contract.MovieSearch{Title: "Film", Year: "2025", Quality: "1080p", RequestID: "job", Rule: &contract.MovieRule{SourceBinding: source.binding(), ClientBinding: client.binding()}}
+	in := contract.MovieDispatch{Search: q, Selection: contract.MovieSelection{Quality: q.Quality, ClientID: clientID, ClientRevision: 1}}
+	for range 2 {
+		res := s.dispatch(t.Context(), in)
+		until, err := time.Parse(time.RFC3339Nano, res.QueryRetryAt)
+		if res.Status != "deferred" || err != nil || time.Until(until) < 14*time.Minute {
+			t.Fatal(res, err)
+		}
+	}
+	_, _ = s.Search(t.Context(), "Film", sourceID, 0, 10, 0)
+	if calls.Load() != 1 {
+		t.Fatal("bypassed cooldown", calls.Load())
+	}
+	in.Selection.ClientRevision++
+	if s.dispatch(t.Context(), in).Status != "blocked" {
+		t.Fatal("stale destination was deferred")
 	}
 }

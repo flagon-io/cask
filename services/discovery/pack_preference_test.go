@@ -33,6 +33,8 @@ func TestSubscriptionPackPreference(t *testing.T) {
 			rule.CopyToLibrary = true
 			cid, _ := ident.NewV7()
 			var packs, singles, submits atomic.Int32
+			var throttled atomic.Bool
+			until := time.Now().UTC().Add(time.Hour)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				send := json.NewEncoder(w).Encode
 				switch r.URL.Path {
@@ -69,6 +71,12 @@ func TestSubscriptionPackPreference(t *testing.T) {
 					}
 					opts := acquisition.MovieOptions{Sources: 1, Clients: []acquisition.MovieClient{{ID: cid, Revision: 1}}}
 					if in.Search.SeasonPack {
+						if tc.whole && !throttled.Swap(true) {
+							opts.Unavailable = 1
+							opts.QueryRetryAt = until.Format(time.RFC3339Nano)
+							send(opts)
+							return
+						}
 						packs.Add(1)
 						if tc.match {
 							opts.Items = []acquisition.MovieCandidate{{ID: strings.Repeat("c", 64), Quality: "1080p", SizeBytes: 2000}}
@@ -113,6 +121,24 @@ func TestSubscriptionPackPreference(t *testing.T) {
 			s = open()
 			if len(s.state.Monitors) != 3 || !s.monitors(0, 10, monitorFilter{}).Following[0].PreferPacks {
 				t.Fatal("lost subscription")
+			}
+			if tc.whole {
+				for range 3 {
+					if err := s.searchOne(ctx, now); err != nil {
+						t.Fatal(err)
+					}
+					s = open()
+				}
+				if !throttled.Load() || packs.Load() != 0 || singles.Load() != 0 {
+					t.Fatal("trial lost during throttle")
+				}
+				for _, m := range s.state.Monitors {
+					peer := s.state.Jobs[m.ID]
+					if m.Media.EpisodeNumber > tc.present && (peer.PackTrial == "" || peer.NextAttempt.Before(until)) {
+						t.Fatal("missing trial after restart", peer)
+					}
+				}
+				now = until.Add(time.Minute)
 			}
 			for range 6 {
 				if err := s.searchOne(ctx, now); err != nil {

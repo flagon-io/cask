@@ -122,6 +122,22 @@ func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomation
 	return next.Automation, nil
 }
 
+type queryHold struct{ until time.Time }
+
+func (h queryHold) Error() string { return "Source query limit reached" }
+
+func retryDeadline(raw string) (time.Time, bool) {
+	t, err := time.Parse(time.RFC3339Nano, raw)
+	now := time.Now()
+	if err != nil || t.Before(now.Add(-time.Minute)) || t.After(now.Add(25*time.Hour)) {
+		return time.Time{}, false
+	}
+	if t.Before(now) {
+		t = now
+	}
+	return t.UTC().Add(time.Duration(1+rand.IntN(60)) * time.Second), true
+}
+
 // A preview uses the same selection algorithm as the scheduler. Neither path
 // sends an add request. Only the durable fulfillment worker can submit.
 func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acquisition.MovieRule, pack bool, excluded ...string) (contract.MoviePreview, acquisition.MovieSelection, error) {
@@ -132,7 +148,16 @@ func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acqui
 	q.SeasonPack = pack
 	s.attachRuntime(ctx, &q, r.Media)
 	var opts acquisition.MovieOptions
-	if s.catalog == nil || s.acquisition == nil || s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("preview"), "POST", acquisition.MovieDispatch{Search: q}, &opts) != nil || opts.Unavailable != 0 {
+	if s.catalog == nil || s.acquisition == nil || s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("preview"), "POST", acquisition.MovieDispatch{Search: q}, &opts) != nil {
+		return preview, selection, failure(503, "Could not reach the selected source")
+	}
+	if opts.Unavailable != 0 {
+		if until, ok := retryDeadline(opts.QueryRetryAt); ok && opts.Sources == 1 && opts.Unavailable == 1 {
+			if r.ID == "preview" {
+				return preview, selection, failure(503, "Source query limit reached. Try again after "+until.Format(time.RFC3339))
+			}
+			return preview, selection, queryHold{until: until}
+		}
 		return preview, selection, failure(503, "Could not reach the selected source")
 	}
 	if opts.Sources != 1 || len(opts.Clients) != 1 {
@@ -259,6 +284,13 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 	current := s.state.Jobs[r.ID]
 	if current.Display.ID != j.Display.ID || current.Display.Revision != j.Display.Revision || (!j.Independent && s.state.Automation.Revision != j.Route.Revision) {
 		return nil
+	}
+	if hold, ok := err.(queryHold); ok {
+		j.NextAttempt = hold.until
+		updateJob(&j, "monitoring", "Source query limit reached. Search will resume automatically.")
+		next := s.state
+		putJob(&next, r.ID, j)
+		return s.commit(next)
 	}
 	if j.Searches < 1<<31-1 {
 		j.Searches++
