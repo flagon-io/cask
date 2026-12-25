@@ -372,3 +372,22 @@ func validConversion(source, converted []probeStream) bool {
 	}
 	return seen && len(audio) == 0
 }
+
+// A selective job copies H.264 and AAC. It maps no embedded subtitles.
+// Report potential work separately from stream health and file integrity.
+func (v videoInfo) CodecReview() contract.CodecReview {
+	r := contract.CodecReview{VideoCodec: v.VideoCodec, EncodeVideo: v.VideoCodec != "" && v.VideoCodec != "unknown" && v.VideoCodec != "h264"}
+	for _, t := range v.Tracks {
+		switch t.Kind {
+		case "audio":
+			if t.Codec == "aac" {
+				r.CopyAudio++
+			} else {
+				r.EncodeAudio++
+			}
+		case "subtitle":
+			r.DropSubtitles++
+		}
+	}
+	return r
+}

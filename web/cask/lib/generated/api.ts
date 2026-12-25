@@ -1480,6 +1480,16 @@ export interface components {
              */
             weekday: number;
         };
+        CodecReview: {
+            /** Format: int64 */
+            copy_audio: number;
+            /** Format: int64 */
+            drop_subtitles: number;
+            /** Format: int64 */
+            encode_audio: number;
+            encode_video: boolean;
+            video_codec: string;
+        };
         Collection: {
             /**
              * Format: uri
@@ -1897,6 +1907,11 @@ export interface components {
              * @example https://example.com/api/v1/schemas/FileReport.json
              */
             readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Files with at least one non-AAC audio track.
+             */
+            audio_conversions?: number;
             /** Format: int64 */
             changed: number;
             /** Format: int64 */
@@ -1920,6 +1935,11 @@ export interface components {
              * @description Unsupported format or inspection failed.
              */
             streams_unknown?: number;
+            /**
+             * Format: int64
+             * @description Files with embedded subtitles excluded from MKV conversions.
+             */
+            subtitle_loss?: number;
             /** Format: int64 */
             unavailable: number;
             /**
@@ -1929,6 +1949,11 @@ export interface components {
             untracked: number;
             /** Format: int64 */
             verified: number;
+            /**
+             * Format: int64
+             * @description Files with known video codecs other than H.264.
+             */
+            video_conversions?: number;
         };
         FileVersion: {
             /** Format: date-time */
@@ -2102,6 +2127,7 @@ export interface components {
             readonly $schema?: string;
             file: components["schemas"]["FileVersion"];
             recognized_audio: boolean;
+            review: components["schemas"]["CodecReview"];
             /** Format: int64 */
             revision: number;
         };
@@ -2293,6 +2319,7 @@ export interface components {
             installed_score?: number;
             media: components["schemas"]["Media"];
             quality: string;
+            review?: components["schemas"]["CodecReview"];
             /** @description Current search settings for this individual monitor */
             rule?: components["schemas"]["MovieRule"];
             season_pack?: boolean;
@@ -7113,7 +7140,7 @@ export interface operations {
                 /** @description Opaque cursor from Link. Omit offset. */
                 cursor?: string;
                 kind?: "movie" | "series";
-                status?: "searching" | "upcoming" | "active" | "submitted" | "available" | "attention" | "import_failed" | "stalled" | "client_unavailable" | "space_hold" | "paused" | "missing" | "changed" | "inaccessible" | "stream_issues";
+                status?: "searching" | "upcoming" | "active" | "submitted" | "available" | "attention" | "import_failed" | "stalled" | "client_unavailable" | "space_hold" | "paused" | "missing" | "changed" | "inaccessible" | "stream_issues" | "video_conversion" | "audio_conversion" | "embedded_subtitles";
                 /** @description Match title, episode name, year, quality or episode code across all monitors before pagination */
                 query?: string;
                 offset?: number;

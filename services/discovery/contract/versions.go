@@ -23,7 +23,17 @@ type FileVersion struct {
 	Verified   bool            `json:"verified" doc:"Recorded file identity still matches"`
 }
 
+// CodecReview describes selective MKV output without starting a conversion.
+type CodecReview struct {
+	VideoCodec    string `json:"video_codec"`
+	EncodeVideo   bool   `json:"encode_video"`
+	EncodeAudio   int    `json:"encode_audio"`
+	CopyAudio     int    `json:"copy_audio"`
+	DropSubtitles int    `json:"drop_subtitles"`
+}
+
 type ImportStreams struct {
+	Review          CodecReview `json:"review"`
 	Revision        int         `json:"revision"`
 	File            FileVersion `json:"file"`
 	RecognizedAudio bool        `json:"recognized_audio"`

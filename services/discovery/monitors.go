@@ -137,6 +137,9 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 			row.CanInspect = s.roots.library != "" && j.Published.Library.Inode != 0
 			row.FileState = j.Published.Health
 			row.StreamState = j.Published.StreamState
+			if j.Published.Review != (contract.CodecReview{}) {
+				row.Review = &j.Published.Review
+			}
 			row.StreamsChecked = j.Published.StreamsChecked
 			row.CanRestore = j.canRestore()
 		}

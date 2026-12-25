@@ -56,10 +56,19 @@ func TestImportedStreams(t *testing.T) {
 	if r, err := s.checkFiles(ctx); err != nil || r.Verified != 1 || s.state.Jobs["m"].Published.StreamState != "" {
 		t.Fatal(r, err)
 	}
-	if r, err := s.scanFiles(ctx, now, true); err != nil || r.Verified != 1 || r.StreamsSilent != 1 || r.StreamsUnknown != 0 {
+	if r, err := s.scanFiles(ctx, now, true); err != nil || r.Verified != 1 || r.StreamsSilent != 1 || r.StreamsUnknown != 0 || r.VideoConversions != 1 || r.AudioConversions != 0 || r.SubtitleLoss != 1 {
 		t.Fatal(r, err)
 	}
 	checked := s.state.Jobs["m"]
+	if checked.Published.Review != got.Review || !got.Review.EncodeVideo || got.Review.DropSubtitles != 1 {
+		t.Fatal("inconsistent conversion review", got.Review)
+	}
+	for key, want := range map[string]bool{"video_conversion": true, "audio_conversion": false, "embedded_subtitles": true} {
+		f := monitorFilter{status: key}
+		if !f.valid() || f.matchesStatus("attention", checked) != want {
+			t.Fatal(key)
+		}
+	}
 	filter := monitorFilter{status: "stream_issues"}
 	if !filter.valid() || !filter.matchesStatus("attention", checked) || checked.canRestore() || checked.Published.StreamState != "no_audio" || checked.Published.StreamsChecked == "" {
 		t.Fatal(checked.Published)
@@ -79,7 +88,7 @@ func TestImportedStreams(t *testing.T) {
 	if _, err := s.importStreams(ctx, "m"); err == nil {
 		t.Fatal("accepted symlink")
 	}
-	if r, err := s.checkFiles(ctx); err != nil || r.Changed != 1 || s.state.Jobs["m"].Published.StreamState != "" || filter.matchesStatus("attention", s.state.Jobs["m"]) {
+	if r, err := s.checkFiles(ctx); err != nil || r.Changed != 1 || s.state.Jobs["m"].Published.Review != (contract.CodecReview{}) || s.state.Jobs["m"].Published.StreamState != "" || filter.matchesStatus("attention", s.state.Jobs["m"]) {
 		t.Fatal(r, err)
 	}
 }

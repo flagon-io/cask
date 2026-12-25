@@ -82,6 +82,14 @@ func TestVideoTrackMetadata(t *testing.T) {
 	if err != nil || info.VideoCodec != "hevc" || info.Quality != "1080p" || len(info.Tracks) != 3 {
 		t.Fatal(info, err)
 	}
+	review := info.CodecReview()
+	if !review.EncodeVideo || review.CopyAudio != 1 || review.EncodeAudio != 1 || review.DropSubtitles != 1 {
+		t.Fatal(review)
+	}
+	info.VideoCodec = "h264"
+	if info.CodecReview().EncodeVideo {
+		t.Fatal("would re-encode compatible video")
+	}
 	a, b, s := info.Tracks[0], info.Tracks[1], info.Tracks[2]
 	if a.Language != "eng" || !a.Default || a.Channels != 6 || b.Language != "" || !s.Forced || s.Language != "pt-br" || s.Kind != "subtitle" {
 		t.Fatal(info)

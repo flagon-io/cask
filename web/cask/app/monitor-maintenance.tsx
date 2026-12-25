@@ -87,6 +87,10 @@ export function StreamSummary({ report }: { report: Schema["FileReport"] }) {
     <span>
       {report.streams_ok ?? 0} with audio · {report.streams_silent ?? 0} without recognized audio · {report.streams_unknown ?? 0} inconclusive
       {!!report.streams_deferred && ` · ${report.streams_deferred} deferred`}
+      {!!(report.video_conversions || report.audio_conversions || report.subtitle_loss) && <>
+        <br />
+        Selective MKV review · {report.video_conversions ?? 0} files need video encoding · {report.audio_conversions ?? 0} need audio encoding · {report.subtitle_loss ?? 0} would lose subtitles
+      </>}
     </span>
   );
 }

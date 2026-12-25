@@ -688,6 +688,37 @@
         ],
         "type": "object"
       },
+      "CodecReview": {
+        "additionalProperties": false,
+        "properties": {
+          "copy_audio": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "drop_subtitles": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "encode_audio": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "encode_video": {
+            "type": "boolean"
+          },
+          "video_codec": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "video_codec",
+          "encode_video",
+          "encode_audio",
+          "copy_audio",
+          "drop_subtitles"
+        ],
+        "type": "object"
+      },
       "Collection": {
         "additionalProperties": false,
         "properties": {
@@ -1824,6 +1855,11 @@
             "readOnly": true,
             "type": "string"
           },
+          "audio_conversions": {
+            "description": "Files with at least one non-AAC audio track.",
+            "format": "int64",
+            "type": "integer"
+          },
           "changed": {
             "format": "int64",
             "type": "integer"
@@ -1855,6 +1891,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "subtitle_loss": {
+            "description": "Files with embedded subtitles excluded from MKV conversions.",
+            "format": "int64",
+            "type": "integer"
+          },
           "unavailable": {
             "format": "int64",
             "type": "integer"
@@ -1865,6 +1906,11 @@
             "type": "integer"
           },
           "verified": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "video_conversions": {
+            "description": "Files with known video codecs other than H.264.",
             "format": "int64",
             "type": "integer"
           }
@@ -2337,12 +2383,16 @@
           "recognized_audio": {
             "type": "boolean"
           },
+          "review": {
+            "$ref": "#/components/schemas/CodecReview"
+          },
           "revision": {
             "format": "int64",
             "type": "integer"
           }
         },
         "required": [
+          "review",
           "revision",
           "file",
           "recognized_audio"
@@ -2878,6 +2928,9 @@
           },
           "quality": {
             "type": "string"
+          },
+          "review": {
+            "$ref": "#/components/schemas/CodecReview"
           },
           "rule": {
             "$ref": "#/components/schemas/MovieRule",
@@ -11123,7 +11176,10 @@
                 "missing",
                 "changed",
                 "inaccessible",
-                "stream_issues"
+                "stream_issues",
+                "video_conversion",
+                "audio_conversion",
+                "embedded_subtitles"
               ],
               "type": "string"
             }
