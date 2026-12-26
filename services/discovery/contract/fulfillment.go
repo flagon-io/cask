@@ -20,9 +20,10 @@ type FulfillmentRouteWrite struct {
 	Revision int `json:"revision"`
 }
 type ImportConfig struct {
-	KeepSubtitles bool   `json:"keep_subtitles,omitempty"`
-	MaxOutputGiB  int    `json:"max_output_gib,omitempty" minimum:"0" maximum:"1048576" doc:"Maximum staged MKV size in GiB. Zero disables the limit."`
-	Mode          string `json:"mode" enum:"copy,transcode,selective" doc:"Selective converts only non-H.264 video and non-AAC audio when creating an MKV."`
+	FilenameTemplate string `json:"filename_template,omitempty" maxLength:"96" doc:"Movie filename template pinned to this import. Empty uses the default."`
+	KeepSubtitles    bool   `json:"keep_subtitles,omitempty"`
+	MaxOutputGiB     int    `json:"max_output_gib,omitempty" minimum:"0" maximum:"1048576" doc:"Maximum staged MKV size in GiB. Zero disables the limit."`
+	Mode             string `json:"mode" enum:"copy,transcode,selective" doc:"Selective converts only non-H.264 video and non-AAC audio when creating an MKV."`
 }
 type ImportAction struct {
 	ImportConfig
@@ -34,19 +35,20 @@ type FulfillmentAction struct {
 
 // Fulfillment is independent of request approval and never asserts playback.
 type Fulfillment struct {
-	ReleaseHold     bool     `json:"release_hold,omitempty" doc:"Waiting for regional release confirmation."`
-	SpaceHold       bool     `json:"space_hold,omitempty" doc:"Waiting for the configured storage reserve before submission or import"`
-	TransferChecks  int      `json:"transfer_checks_failed,omitempty" doc:"Consecutive unavailable reads, capped at eight for backoff"`
-	NextPoll        string   `json:"next_poll,omitempty" format:"date-time"`
-	Progress        *float64 `json:"progress,omitempty" minimum:"0" maximum:"1"`
-	NextSearchAt    string   `json:"next_search_at,omitempty" format:"date-time"`
-	HardlinkImports bool     `json:"hardlink_imports,omitempty"`
-	CanImport       bool     `json:"can_import,omitempty"`
-	Native          bool     `json:"is_native,omitempty"`
-	ID              string   `json:"id"`
-	Status          string   `json:"status" enum:"available,monitoring,waiting,importing,imported,import_failed,submitted,queued,dispatching,retrying,reconciling,delegated,already_managed,blocked,needs_review,cancelled"`
-	Revision        int      `json:"revision"`
-	Attempts        int      `json:"attempts"`
-	Message         string   `json:"message"`
-	UpdatedAt       string   `json:"updated_at" format:"date-time"`
+	FilenameTemplate string   `json:"filename_template,omitempty" maxLength:"96" doc:"Movie filename template pinned to this import. Empty uses the default."`
+	ReleaseHold      bool     `json:"release_hold,omitempty" doc:"Waiting for regional release confirmation."`
+	SpaceHold        bool     `json:"space_hold,omitempty" doc:"Waiting for the configured storage reserve before submission or import"`
+	TransferChecks   int      `json:"transfer_checks_failed,omitempty" doc:"Consecutive unavailable reads, capped at eight for backoff"`
+	NextPoll         string   `json:"next_poll,omitempty" format:"date-time"`
+	Progress         *float64 `json:"progress,omitempty" minimum:"0" maximum:"1"`
+	NextSearchAt     string   `json:"next_search_at,omitempty" format:"date-time"`
+	HardlinkImports  bool     `json:"hardlink_imports,omitempty"`
+	CanImport        bool     `json:"can_import,omitempty"`
+	Native           bool     `json:"is_native,omitempty"`
+	ID               string   `json:"id"`
+	Status           string   `json:"status" enum:"available,monitoring,waiting,importing,imported,import_failed,submitted,queued,dispatching,retrying,reconciling,delegated,already_managed,blocked,needs_review,cancelled"`
+	Revision         int      `json:"revision"`
+	Attempts         int      `json:"attempts"`
+	Message          string   `json:"message"`
+	UpdatedAt        string   `json:"updated_at" format:"date-time"`
 }

@@ -4,7 +4,7 @@ import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 
 type MovieAutomation struct {
 	MovieWindow *MovieWindow           `json:"movie_window,omitempty" doc:"Wait for a confirmed regional release before the first automatic search."`
-	Processing  *ImportConfig          `json:"processing,omitempty" doc:"Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality."`
+	Processing  *ImportConfig          `json:"processing,omitempty" doc:"Processing and filename settings for approved movies. Omit for original quality with the default name."`
 	Revision    int                    `json:"revision" minimum:"0"`
 	Rule        *acquisition.MovieRule `json:"rule,omitempty"`
 }
@@ -17,7 +17,7 @@ type MovieAutomationSettings struct {
 }
 type MovieAutomationConfig struct {
 	MovieWindow *MovieWindow           `json:"movie_window,omitempty" doc:"Wait for a confirmed regional release before the first automatic search."`
-	Processing  *ImportConfig          `json:"processing,omitempty" doc:"Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality."`
+	Processing  *ImportConfig          `json:"processing,omitempty" doc:"Processing and filename settings for approved movies. Omit for original quality with the default name."`
 	Enabled     bool                   `json:"is_enabled"`
 	Rule        *acquisition.MovieRule `json:"rule,omitempty"`
 }

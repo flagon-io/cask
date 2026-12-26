@@ -26,7 +26,7 @@ func TestMovieRuleScheduleAndRestart(t *testing.T) {
 	t.Run("download only", func(t *testing.T) { exerciseMovieRule(t, nil) })
 	for _, mode := range []string{"selective", "transcode"} {
 		t.Run(mode, func(t *testing.T) {
-			exerciseMovieRule(t, &contract.ImportConfig{Mode: mode, MaxOutputGiB: 6, KeepSubtitles: true})
+			exerciseMovieRule(t, &contract.ImportConfig{FilenameTemplate: "{title} [{year}]", Mode: mode, MaxOutputGiB: 6, KeepSubtitles: true})
 		})
 	}
 }
@@ -167,7 +167,7 @@ func exerciseMovieRule(t *testing.T, processing *contract.ImportConfig) {
 	s = open()
 	if processing != nil {
 		got := s.state.Jobs[id]
-		if got.Display.Status != "waiting" || !got.AutoCopy || got.ImportMode != processing.Mode || !got.KeepSubtitles || got.MaxOutputGiB != 6 || s.conversions().Waiting != 1 || submits.Load() != 1 {
+		if got.Display.FilenameTemplate != processing.FilenameTemplate || got.Display.Status != "waiting" || !got.AutoCopy || got.ImportMode != processing.Mode || !got.KeepSubtitles || got.MaxOutputGiB != 6 || s.conversions().Waiting != 1 || submits.Load() != 1 {
 			t.Fatal("lost automatic conversion", got)
 		}
 		config.Revision = 1
@@ -176,7 +176,7 @@ func exerciseMovieRule(t *testing.T, processing *contract.ImportConfig) {
 			t.Fatal("processing change", changed, err)
 		}
 		s = open()
-		if s.state.Jobs[id].Display.Status != "submitted" || s.conversions().Waiting != 0 || s.state.Jobs[id].Hash != got.Hash {
+		if s.state.Jobs[id].Display.FilenameTemplate != "" || s.state.Jobs[id].Display.Status != "submitted" || s.conversions().Waiting != 0 || s.state.Jobs[id].Hash != got.Hash {
 			t.Fatal("waiting job survived rule change or lost transfer")
 		}
 		return

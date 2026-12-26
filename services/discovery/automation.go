@@ -12,6 +12,7 @@ import (
 
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
+	"github.com/flagon-io/cask/services/discovery/processing"
 )
 
 func qualityOrder(r *acquisition.MovieRule) string {
@@ -58,7 +59,16 @@ func compatibleEndpoints(endpoints acquisition.MovieEndpoints, rule *acquisition
 }
 
 func validProcessing(rule *acquisition.MovieRule, p *contract.ImportConfig) bool {
-	return p == nil || rule != nil && rule.CopyToLibrary && (p.Mode == "transcode" || p.Mode == "selective") && p.MaxOutputGiB >= 0 && p.MaxOutputGiB <= 1048576
+	if p == nil {
+		return true
+	}
+	if rule == nil || !rule.CopyToLibrary || !processing.ValidTemplate(p.FilenameTemplate, false) {
+		return false
+	}
+	if p.Mode == "copy" {
+		return p.FilenameTemplate != "" && !p.KeepSubtitles && p.MaxOutputGiB == 0
+	}
+	return (p.Mode == "transcode" || p.Mode == "selective") && p.MaxOutputGiB >= 0 && p.MaxOutputGiB <= 1048576
 }
 
 func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomationWrite) (contract.MovieAutomation, error) {
@@ -67,7 +77,7 @@ func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomation
 		return empty, failure(400, "Enable a rule and select a valid regional release")
 	}
 	if !validProcessing(in.Rule, in.Processing) {
-		return empty, failure(400, "Enable library imports and choose a valid conversion mode and output limit.")
+		return empty, failure(400, "Enable imports and check the filename template, conversion mode and output limit.")
 	}
 	if in.Enabled != (in.Rule != nil) || in.Enabled && !validRule(in.Rule) {
 		return empty, failure(400, "Choose a source, client and valid quality limits")
@@ -113,6 +123,7 @@ func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomation
 				continue
 			}
 			j.AutoCopy = false
+			j.Display.FilenameTemplate = ""
 			j.ImportMode, j.MaxOutputGiB, j.KeepSubtitles = "", 0, false
 			updateJob(&j, "submitted", "Automatic import stopped after a rule change. The download is still in the client.")
 			next.Jobs[id] = j

@@ -401,6 +401,7 @@ func (s *Service) claimFulfillment(now time.Time) (contract.Request, fulfillment
 			default:
 				// Pin the reviewed processing settings before checking disk space.
 				if p := s.state.Automation.Processing; p != nil && j.Rule != nil && !j.Independent {
+					j.Display.FilenameTemplate = p.FilenameTemplate
 					j.ImportMode, j.MaxOutputGiB, j.KeepSubtitles = p.Mode, p.MaxOutputGiB, p.KeepSubtitles
 				}
 				j.Display.Attempts++
@@ -559,6 +560,9 @@ func validFulfillmentState(st state) bool {
 		monitored[m.ID] = true
 	}
 	for id, j := range st.Jobs {
+		if j.Display.FilenameTemplate != "" && (j.Independent || requests[id] != "movie" || !processing.ValidTemplate(j.Display.FilenameTemplate, false)) {
+			return false
+		}
 		if j.MaxOutputGiB < 0 || j.MaxOutputGiB > 1048576 || !j.validVersions() || !j.validRecovery() {
 			return false
 		}

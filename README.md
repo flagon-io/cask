@@ -135,7 +135,7 @@ Cask checks the premiere or air date before the first search. The default is mid
 | `{title}.{id}.{episode}` | `Night Garden.{tmdb-123}.S02E03.mkv` |
 | `{title} [{year}] - {episode}` | `Night Garden [2024] - S02E03-E04.mkv` |
 
-Folders retain their standard title, year and TMDB identity. Cask supplies the extension. Each monitor keeps its template for imports, restoration and upgrades. A subscription passes it to new monitors. Existing files stay in place. Automatic movie request rules retain the default names.
+Folders retain their standard title, year and TMDB identity. Cask supplies the extension. Each monitor keeps its template for imports, restoration and upgrades. A subscription passes it to new monitors. Existing files stay in place. For approved movie requests, set a template in the automatic movie rule or choose one under **Import movie**. Use **Preview library names** with a test movie or the submitted download. Conversion keeps the same stem and uses MKV. Changing the automatic rule stops pending automatic imports and leaves the download in the client for manual review.
 
 **Preview library names** shows the relative directory and filenames the importer would use for a movie or selected episodes. Enable copying or hardlinking in a monitor, then choose the button. For automatic movie rules, select a test movie with importing enabled. A combined file gets one range name. Separately imported episodes each get a name, even from a pack. Examples use MKV. Unconverted videos retain the source extension. Preview uses the current title details and layout, makes no indexer request and does not reserve a path. Import checks the actual destination before writing.
 

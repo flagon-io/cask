@@ -102,15 +102,28 @@ func TestImportAfterRestart(t *testing.T) {
 			t.Fatal("copy accepted conversion limit")
 		}
 		selected.Mode = "selective"
+		selected.FilenameTemplate = "{title} - {episode}"
+		if _, err := isolated.queueImport(id, selected); err == nil {
+			t.Fatal("accepted TV name for movie")
+		}
+		selected.FilenameTemplate = "{title}.{year}"
 		if _, err := isolated.queueImport(id, selected); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := isolated.queueImport(id, selected); err != nil {
+			t.Fatal("replay", err)
+		}
+		selected.FilenameTemplate = "{title}"
+		if _, err := isolated.queueImport(id, selected); err == nil {
+			t.Fatal("stale filename change treated as replay")
+		}
+		selected.FilenameTemplate = "{title}.{year}"
 		selected.MaxOutputGiB = 4
 		if _, err := isolated.queueImport(id, selected); err == nil {
 			t.Fatal("stale size change treated as replay")
 		}
 		restored, err := Open(isolated.path, DefaultTMDBURL)
-		if err != nil || restored.state.Jobs[id].ImportMode != "selective" || restored.state.Jobs[id].MaxOutputGiB != 3 {
+		if err != nil || restored.state.Jobs[id].Display.FilenameTemplate != "{title}.{year}" || restored.state.Jobs[id].ImportMode != "selective" || restored.state.Jobs[id].MaxOutputGiB != 3 {
 			t.Fatal("lost selection", err)
 		}
 		queued := restored.state.Jobs[id]
