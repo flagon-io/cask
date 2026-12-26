@@ -161,6 +161,9 @@ func (s *Service) saveImport(id string, j *fulfillmentJob, status, message strin
 	if s.state.Jobs[id].Display.Revision != j.Display.Revision {
 		return false, nil
 	}
+	if status == "imported" && s.state.Jobs[id].Display.Status != "importing" {
+		return false, nil
+	}
 	// Check at the durable transition as well as selection. An admin can
 	// pause while the worker is waiting for the download client to respond.
 	if status == "importing" {
@@ -184,6 +187,16 @@ func (s *Service) saveImport(id string, j *fulfillmentJob, status, message strin
 	updateJob(j, status, message)
 	next := s.state
 	putJob(&next, id, *j)
+	if status == "imported" && !j.Independent {
+		for _, request := range next.Requests {
+			if request.ID == id && request.Status == "approved" && request.Media.Kind == "movie" {
+				if err := appendRequestEvent(&next, request, "request.imported", j.Display.UpdatedAt); err != nil {
+					return false, err
+				}
+				break
+			}
+		}
+	}
 	if err := s.commit(next); err != nil {
 		return false, err
 	}

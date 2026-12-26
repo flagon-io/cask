@@ -29,6 +29,7 @@ function smtpDefaults(provider:Provider):Partial<DestinationInput> {
 const events = [
   ["request.submitted", "Pending review"],
   ["request.approved", "Approved"],
+  ["request.imported", "Movie imported"],
   ["request.declined", "Declined"],
   ["request.cancelled", "Cancelled"],
 ] as const;

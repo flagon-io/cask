@@ -24,14 +24,14 @@ import (
 
 const (
 	maxDestinations = 16
-	maxReceipts     = 20000 // existing discovery history allows at most 15,000 events
+	maxReceipts     = 25000 // Up to 20,000 request events plus notification tests.
 	maxQueue        = 2000
 	maxHistory      = 250
 	maxState        = 16 << 20
 	maxAttempts     = 7
 )
 
-var eventTypes = []string{"request.submitted", "request.approved", "request.declined", "request.cancelled"}
+var eventTypes = []string{"request.submitted", "request.approved", "request.declined", "request.cancelled", "request.imported"}
 
 type serviceError struct {
 	status  int
@@ -367,7 +367,10 @@ func validEvent(e contract.Event) bool {
 	if _, err := hex.DecodeString(d.ID); err != nil {
 		return false
 	}
-	want := map[string]string{"request.submitted": "pending", "request.approved": "approved", "request.declined": "declined", "request.cancelled": "cancelled"}[e.Type]
+	if e.Type == "request.imported" && (d.Kind != "movie" || d.Version > 2) {
+		return false
+	}
+	want := map[string]string{"request.submitted": "pending", "request.approved": "approved", "request.declined": "declined", "request.cancelled": "cancelled", "request.imported": "approved"}[e.Type]
 	return d.Status == want && (d.ApprovalMode == "" || d.ApprovalMode == "manual" || d.ApprovalMode == "automatic")
 }
 func (s *Service) Ingest(e contract.Event) error {

@@ -37,7 +37,7 @@ type DestinationConfig struct {
 	Credential     string   `json:"credential,omitempty" maxLength:"256" writeOnly:"true" doc:"Gotify application token, webhook bearer token, SMTP password, Telegram bot token, ntfy.sh topic, Pushbullet access token or Pushover app token. Omit to retain."`
 	Recipient      string   `json:"recipient,omitempty" maxLength:"254" writeOnly:"true" doc:"Email address, Telegram chat ID or Pushover user key. Omit to retain."`
 	WebhookURL     string   `json:"webhook_url,omitempty" maxLength:"512" writeOnly:"true" doc:"Discord or Slack HTTPS webhook; required on creation, empty retains stored credential"`
-	Events         []string `json:"events" minItems:"1" maxItems:"4"`
+	Events         []string `json:"events" minItems:"1" maxItems:"5" doc:"Choose request.submitted, request.approved, request.declined, request.cancelled or request.imported (native movie imports)."`
 }
 
 // DestinationInput is the internal mutation contract; the gateway translates HTTP preconditions.

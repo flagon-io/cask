@@ -116,6 +116,7 @@ func TestImportConflictAndReviewedRetry(t *testing.T) {
 			s := open()
 			id := strings.Repeat("a", 32)
 			s.state.Requests = []contract.Request{movieApproval(id)}
+			s.state.Requests[0].ApprovalMode = "manual"
 			j, _ := newJob(contract.FulfillmentRoute{Kind: "movie"})
 			client, _ := ident.NewV7()
 			j.Selection = &acquisition.MovieSelection{Quality: "1080p", ClientID: client, ClientRevision: 1, ReleaseID: strings.Repeat("c", 64)}
@@ -136,6 +137,9 @@ func TestImportConflictAndReviewedRetry(t *testing.T) {
 			run()
 			if got := s.state.Jobs[id]; got.Display.Status != "import_failed" || got.Hash != j.Hash || got.Selection == nil {
 				t.Fatal("lost job", got.Display)
+			}
+			if len(s.state.Outbox) != 0 {
+				t.Fatal("failed import emitted a notification")
 			}
 			if ok, _ := s.importOne(t.Context()); ok || polls.Load() != 1 {
 				t.Fatal("blind retry")
@@ -161,6 +165,20 @@ func TestImportConflictAndReviewedRetry(t *testing.T) {
 			run()
 			if got := s.state.Jobs[id]; got.Display.Status != "imported" || polls.Load() != 2 {
 				t.Fatal("retry", got.Display)
+			}
+			if len(s.state.Outbox) != 1 || s.state.Requests[0].Status != "approved" {
+				t.Fatal("import event or approval record lost")
+			}
+			e := s.state.Outbox[0]
+			if e.Type != "request.imported" || e.Subject != id || e.Data.Status != "approved" || e.Data.Version != 2 || e.Data.ApprovalMode != "manual" {
+				t.Fatal("incorrect import event")
+			}
+			replay := s.state.Jobs[id]
+			if ok, err := s.saveImport(id, &replay, "imported", "duplicate"); ok || err != nil || len(s.state.Outbox) != 1 {
+				t.Fatal("replayed import event", err)
+			}
+			if _, err := s.decide(actor{"owner", true}, id, "cancelled"); err != nil || len(s.state.Outbox) != 2 || s.state.Outbox[1].Data.Version != 3 {
+				t.Fatal("post-import cancellation lost its sequence", err)
 			}
 			for _, file := range []string{src, filepath.Join(library, "Movies", "Test (2026) {tmdb-123}", "Test (2026) {tmdb-123}.mkv")} {
 				if b, err := os.ReadFile(file); err != nil || string(b) != "data" {
