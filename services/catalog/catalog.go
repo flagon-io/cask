@@ -20,6 +20,7 @@ import (
 const snapshotTTL = 30 * time.Second
 
 type snapshot struct {
+	comparison    func() []comparisonSet
 	subtitleIndex func() []contract.SubtitleVideo
 	indexes       *browseIndexes
 	posters       map[string]posterTarget
@@ -42,6 +43,7 @@ type Service struct {
 	client             *http.Client
 	mu                 sync.Mutex
 	delegationMu       sync.Mutex
+	managersReadOnly   bool
 	cache              snapshot
 	refreshing         chan struct{}
 }
@@ -87,6 +89,7 @@ func (s *Service) refresh(cfg Config, generation uint64) {
 	fresh.indexes = &browseIndexes{}
 	fresh.posters = indexPosters(fresh.items)
 	fresh.groups = groupTitles(fresh.items, fresh.sources)
+	fresh.comparison = sync.OnceValue(func() []comparisonSet { return compareSources(fresh) })
 	available := map[string]bool{}
 	for _, v := range fresh.items {
 		for _, link := range v.Players {
@@ -224,6 +227,9 @@ func (s *Service) Handler(token string) http.Handler {
 		_ = json.NewEncoder(w).Encode(page)
 	})))
 	mux.Handle("GET /v1/posters/{id}", auth.RequireService(token, http.HandlerFunc(s.servePoster)))
+	mux.Handle("GET /v1/comparison", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.serveComparison(w, r, token)
+	})))
 	s.registerMatches(mux, token)
 	s.registerPlayback(mux, token)
 	s.registerConnections(mux, token)

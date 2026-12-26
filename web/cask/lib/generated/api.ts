@@ -142,6 +142,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Compare manager and library inventories by provider ID */
+        get: operations["compare-catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/connections": {
         parameters: {
             query?: never;
@@ -1968,6 +1985,51 @@ export interface components {
              */
             readonly $schema?: string;
             movie_ids: number[] | null;
+        };
+        Comparison: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/Comparison.json
+             */
+            readonly $schema?: string;
+            /** @description Group counts by status before status selection and pagination. */
+            counts: {
+                [key: string]: number;
+            };
+            groups: components["schemas"]["ComparisonGroup"][] | null;
+            /** @description The operator has blocked Radarr and Sonarr delegation. */
+            managers_read_only: boolean;
+            /** Format: date-time */
+            refreshed_at: string;
+            sources: components["schemas"]["Source"][] | null;
+            /** Format: int64 */
+            total: number;
+        };
+        ComparisonGroup: {
+            /** @description Representative inventory record ID for this snapshot */
+            id: string;
+            /** @enum {string} */
+            kind: "movie" | "series";
+            /** Format: int64 */
+            record_count: number;
+            /** @description Up to twelve observations linked by provider ID. Conflicting groups are for review only. */
+            records: components["schemas"]["ComparisonRecord"][] | null;
+            /** @enum {string} */
+            status: "conflict" | "duplicate" | "unidentified" | "incomplete" | "manager_only" | "library_only" | "shared";
+        };
+        ComparisonRecord: {
+            /** Format: int64 */
+            file_count?: number;
+            monitored?: boolean;
+            source_id: string;
+            title: string;
+            /** Format: int64 */
+            tmdb_id?: number;
+            /** Format: int64 */
+            tvdb_id?: number;
+            /** Format: int64 */
+            year?: number;
         };
         ConfiguredAccess: {
             admin: boolean;
@@ -5919,6 +5981,79 @@ export interface operations {
             };
             /** @description Precondition Required */
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "compare-catalog": {
+        parameters: {
+            query?: {
+                kind?: "movie" | "series";
+                status?: "conflict" | "duplicate" | "unidentified" | "incomplete" | "manager_only" | "library_only" | "shared";
+                query?: string;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    Link?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

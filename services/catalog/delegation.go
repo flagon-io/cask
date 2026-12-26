@@ -20,6 +20,7 @@ import (
 )
 
 var errOptionsUnavailable = errors.New("could not read quality profiles and root folders from the selected manager")
+var errManagersReadOnly = errors.New("Radarr and Sonarr delegation is disabled by CASK_MANAGERS_READ_ONLY")
 
 func sourceBinding(src SourceConfig) string {
 	sum := sha256.Sum256([]byte(src.ID + "\x00" + src.Kind + "\x00" + src.URL))
@@ -87,6 +88,9 @@ func (s *Service) arrJSON(ctx context.Context, src SourceConfig, method, path st
 	return res.StatusCode, nil
 }
 func (s *Service) options(ctx context.Context, src SourceConfig) (contract.DelegationOptions, error) {
+	if s.managersReadOnly {
+		return contract.DelegationOptions{}, errManagersReadOnly
+	}
 	kind := mediaKind(src)
 	if kind == "" {
 		return contract.DelegationOptions{}, errors.New("only Radarr and Sonarr support delegation")
@@ -157,13 +161,19 @@ func result(status, message string) contract.DelegationResult {
 	return contract.DelegationResult{Status: status, Message: message}
 }
 func matchIdentity(kind string, tmdb, tvdb int, item contract.Item) bool {
-	return item.Kind == kind && ((kind == "movie" && item.TMDBID == tmdb) || (kind == "series" && item.TVDBID == tvdb))
+	return item.Kind == kind && ((kind == "movie" && item.TMDBID == tmdb) ||
+		(kind == "series" && item.TVDBID == tvdb && (item.TMDBID == 0 || item.TMDBID == tmdb)))
 }
 
 // delegate serializes Cask's external mutation with connection edits. It
 // performs only a create (never modifies/deletes a remote record), after
 // checking every configured same-kind manager for conflicting identity.
 func (s *Service) delegate(ctx context.Context, in contract.DelegationInput) contract.DelegationResult {
+	// Existing routes and queued jobs can predate the operator setting.
+	// Reconciliation only reads inventory and returns before creation.
+	if s.managersReadOnly && !in.ReconcileOnly {
+		return result("blocked", errManagersReadOnly.Error())
+	}
 	s.delegationMu.Lock()
 	defer s.delegationMu.Unlock()
 	if ctx.Err() != nil {
@@ -207,11 +217,10 @@ func (s *Service) delegate(ctx context.Context, in contract.DelegationInput) con
 			continue
 		}
 		for _, item := range checks[i].items {
-			if in.Kind == "series" && ((item.TVDBID == in.TVDBID && item.TMDBID > 0 && item.TMDBID != in.TMDBID) || (item.TMDBID == in.TMDBID && item.TVDBID > 0 && item.TVDBID != in.TVDBID)) {
-				return result("blocked", "Manager contains conflicting series provider identities; no changes were made")
-			}
 			if matchIdentity(in.Kind, in.TMDBID, in.TVDBID, item) {
 				found++
+			} else if in.Kind == "series" && (item.TMDBID == in.TMDBID || item.TVDBID == in.TVDBID) {
+				return result("blocked", "A Sonarr series shares a provider ID but the other ID is missing or conflicting. Review the series before delegating.")
 			}
 		}
 	}

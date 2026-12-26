@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -13,12 +15,63 @@ import (
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
 
+func TestManagersReadOnly(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || (r.URL.Path != "/api/v3/movie" && r.URL.Path != "/api/v3/series") {
+			t.Errorf("unexpected manager operation %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(405)
+			return
+		}
+		_, _ = w.Write([]byte(`[{"id":1,"title":"Existing","tmdbId":10,"tvdbId":20}]`))
+	}))
+	defer up.Close()
+	path := filepath.Join(t.TempDir(), "sources.json")
+	t.Setenv("CASK_MANAGERS_READ_ONLY", "typo")
+	if _, err := Open(path); err == nil {
+		t.Fatal("invalid operator setting allowed startup")
+	}
+	t.Setenv("CASK_MANAGERS_READ_ONLY", "true")
+	for _, kind := range []string{"radarr", "sonarr"} {
+		src := SourceConfig{ID: kind, Name: kind, Kind: kind, URL: up.URL, APIKey: "fixture"}
+		b, err := json.Marshal(Config{Sources: []SourceConfig{src}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, b, 0600); err != nil {
+			t.Fatal(err)
+		}
+		s, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if page, err := s.Page(t.Context(), contract.Filter{Limit: 10}); err != nil || page.Total != 1 {
+			t.Fatalf("%s inventory unavailable: %v", kind, err)
+		}
+		if _, err := s.options(t.Context(), src); err != errManagersReadOnly {
+			t.Fatalf("%s route setup: %v", kind, err)
+		}
+		in := contract.DelegationInput{Kind: mediaKind(src), TMDBID: 11, TVDBID: 21,
+			Target: contract.DelegationTarget{SourceID: src.ID, Binding: sourceBinding(src), QualityProfileID: 1, RootFolderID: 2, RootFolderPath: "/media"}}
+		if got := s.delegate(t.Context(), in); got.Status != "blocked" || got.Message != errManagersReadOnly.Error() {
+			t.Fatalf("%s queued job: %+v", kind, got)
+		}
+		in.ReconcileOnly = true
+		if got := s.delegate(t.Context(), in); got.Status != "not_found" {
+			t.Fatalf("%s missing reconciliation: %+v", kind, got)
+		}
+		in.TMDBID, in.TVDBID = 10, 20
+		if got := s.delegate(t.Context(), in); got.Status != "already_managed" {
+			t.Fatalf("%s existing reconciliation: %+v", kind, got)
+		}
+	}
+}
+
 func TestDelegateExactIdentityAndNoBlindWrites(t *testing.T) {
 	var mu sync.Mutex
 	var writes int
 	movies := []arrRecord{}
 	series := []arrRecord{}
-	var unavailable, wrongLookup, ambiguous bool
+	var unavailable, wrongLookup, ambiguous, conflictingResponse bool
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -107,6 +160,9 @@ func TestDelegateExactIdentityAndNoBlindWrites(t *testing.T) {
 				t.Errorf("invalid series payload %v", p)
 			}
 			created := arrRecord{ID: writes, TVDBID: 200, Title: "Fixture Series"}
+			if conflictingResponse {
+				created.TMDBID = 11
+			}
 			series = append(series, created)
 			w.WriteHeader(201)
 			_ = json.NewEncoder(w).Encode(created)
@@ -171,8 +227,31 @@ func TestDelegateExactIdentityAndNoBlindWrites(t *testing.T) {
 	want("blocked", 2)
 	in.TVDBID = 200
 	in.Target.SearchOnAdd = true
+	for _, existing := range []arrRecord{
+		{ID: 1, Title: "Missing TVDB", TMDBID: 10},
+		{ID: 1, Title: "Different TVDB", TMDBID: 10, TVDBID: 201},
+		{ID: 1, Title: "Different TMDB", TMDBID: 11, TVDBID: 200},
+	} {
+		mu.Lock()
+		series = []arrRecord{existing}
+		mu.Unlock()
+		want("blocked", 2)
+		in.ReconcileOnly = true
+		want("blocked", 2)
+		in.ReconcileOnly = false
+	}
+	mu.Lock()
+	series = []arrRecord{}
+	mu.Unlock()
 	want("delegated", 3)
 	want("already_managed", 3)
+	mu.Lock()
+	series = []arrRecord{}
+	conflictingResponse = true
+	mu.Unlock()
+	want("uncertain", 4)
+	in.ReconcileOnly = true
+	want("blocked", 4)
 	req := httptest.NewRequest("PUT", "/v1/delegation", strings.NewReader("{}"))
 	rec := httptest.NewRecorder()
 	s.Handler(token).ServeHTTP(rec, req)

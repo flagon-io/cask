@@ -117,6 +117,30 @@ func TestCatalogAuthorizationAndForwarding(t *testing.T) {
 			}
 		}
 	})
+	t.Run("comparison requires an administrator", func(t *testing.T) {
+		c := cfg
+		c.AdminSubjects = "owner"
+		h, err := Handler(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			auth   string
+			status int
+		}{{"", 401}, {sign("allowed"), 403}, {sign("owner"), 200}} {
+			req := httptest.NewRequest("GET", "/api/v1/catalog/comparison?kind=movie", nil)
+			req.Header.Set("Authorization", tc.auth)
+			req.Header.Set("X-Cask-Admin", "true")
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			if w.Code != tc.status || tc.status == 200 && (!strings.Contains(w.Body.String(), "unidentified") || w.Header().Get("Cache-Control") != "no-store") {
+				t.Fatalf("comparison: %d %s", w.Code, w.Body.String())
+			}
+		}
+		if calls.Load() != 1 {
+			t.Fatal("comparison bypassed inventory cache")
+		}
+	})
 	cfg.InternalToken = "wrong-token-but-long-enough-to-be-valid"
 	handler, err = Handler(cfg)
 	if err != nil {
