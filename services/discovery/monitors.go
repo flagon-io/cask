@@ -679,8 +679,7 @@ func applyMonitor(m monitorRecord, j *fulfillmentJob, action string, now time.Ti
 		j.NextAttempt = time.Time{}
 		updateJob(j, "waiting", "Checking the original download before restoring the file")
 	case action == "poll" && status == "waiting" && j.PollErrors > 0 && j.NextAttempt.After(now):
-		j.NextAttempt = time.Time{}
-		updateJob(j, "waiting", "Checking the original transfer")
+		j.requestPoll()
 	case action == "replace" && j.canReplace():
 		j.replace(false)
 	case action == "pause" && (status == "monitoring" || status == "queued"):

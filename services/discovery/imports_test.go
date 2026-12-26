@@ -65,7 +65,10 @@ func TestImportAfterRestart(t *testing.T) {
 			w.WriteHeader(400)
 			return
 		}
-		if n := polls.Add(1); n <= 9 {
+		if n := polls.Add(1); n == 1 {
+			_ = json.NewEncoder(w).Encode(acquisition.TransferFile{Status: "unavailable"})
+			return
+		} else if n <= 9 {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		} else if n == 10 {
@@ -174,6 +177,9 @@ func TestImportAfterRestart(t *testing.T) {
 			t.Fatal("idempotency")
 		}
 	}
+	if _, err := s.checkRequestTransfer(id, s.state.Jobs[id].Display.Revision); err == nil {
+		t.Fatal("expedited a healthy transfer")
+	}
 	for n := 1; n <= 9; n++ {
 		if ok, err := s.importOne(t.Context()); err != nil || !ok {
 			t.Fatal(err)
@@ -189,8 +195,34 @@ func TestImportAfterRestart(t *testing.T) {
 		if ok, _ := s.importOne(t.Context()); ok {
 			t.Fatal("did not back off")
 		}
-		j.NextAttempt = time.Time{}
-		putJob(&s.state, id, j)
+		prefix := "Acquisition service unavailable"
+		if n == 1 {
+			prefix = "Client or transfer unavailable"
+		}
+		if !strings.HasPrefix(j.Display.Message, prefix) {
+			t.Fatal("incorrect outage diagnosis", j.Display.Message)
+		}
+		rev := j.Display.Revision
+		if _, err := s.checkRequestTransfer(id, rev-1); err == nil || err.(serviceError).status != 412 {
+			t.Fatal("stale check accepted", err)
+		}
+		result, err := s.checkRequestTransfer(id, rev)
+		if err != nil || result.Fulfillment.Revision != rev+1 || result.Fulfillment.NextPoll != "" || polls.Load() != int32(n) {
+			t.Fatal("failed to queue a status read", result, err)
+		}
+		s = open()
+		if s.ConfigureImports("/done", src, dst) != nil {
+			t.Fatal("setup")
+		}
+		if got := s.state.Jobs[id]; !got.NextAttempt.IsZero() || got.Hash != j.Hash || got.ClientBinding != j.ClientBinding || got.PollErrors != j.PollErrors || got.ImportMode != j.ImportMode {
+			t.Fatal("transfer or retry state changed across restart")
+		}
+		if _, err := s.checkRequestTransfer(id, rev); err == nil || err.(serviceError).status != 412 {
+			t.Fatal("replayed check was not rejected", err)
+		}
+		if item, err := s.checkRequestTransfer(id, rev+1); err != nil || item.Fulfillment.Revision != rev+1 {
+			t.Fatal("scheduled a second check", err)
+		}
 	}
 	if ok, err := s.importOne(t.Context()); !ok || err != nil || s.state.Jobs[id].Display.Status != "waiting" {
 		t.Fatal("incomplete file")
