@@ -90,6 +90,10 @@ export function SourceOptions({
           <small>Check up to {(config.feed_pages ?? 4) * 50} recent releases. Each page costs one query. Checks stop at the previous checkpoint.</small>
         </Label>
       )}
+      {canFilter && <Label className="check-label span-two">
+        <input type="checkbox" checked={!!config.resume_feed} onChange={e=>update({...config,resume_feed:e.target.checked})}/>
+        Resume missed feed pages across up to five checks
+      </Label>}
       {!!config.hourly_queries && (
         <Label>
           Reserve for manual searches

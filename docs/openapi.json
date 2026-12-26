@@ -272,6 +272,10 @@
             "maxLength": 1024,
             "type": "string"
           },
+          "resume_feed": {
+            "description": "Resume a missed release window over up to five scheduled checks.",
+            "type": "boolean"
+          },
           "revision": {
             "format": "int64",
             "type": "integer"
@@ -428,6 +432,10 @@
             "description": "Absolute Unix path reported by this client. Omit to use the deployment default.",
             "maxLength": 1024,
             "type": "string"
+          },
+          "resume_feed": {
+            "description": "Resume a missed release window over up to five scheduled checks.",
+            "type": "boolean"
           },
           "secret": {
             "description": "API key or password; omit on edit to retain existing credentials",
@@ -2345,6 +2353,13 @@
           },
           "problem": {
             "type": "string"
+          },
+          "resume_page": {
+            "description": "Next page of an unfinished feed backfill, counting from one.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
           },
           "searches": {
             "format": "int64",

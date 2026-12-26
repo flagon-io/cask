@@ -142,6 +142,7 @@ type MonitorResult struct {
 
 // FeedStatus is only returned to administrators. No feed URL or raw ID is public.
 type FeedStatus struct {
+	ResumePage  int    `json:"resume_page,omitempty" minimum:"0" maximum:"100" doc:"Next page of an unfinished feed backfill, counting from one."`
 	Pages       int    `json:"pages,omitempty" minimum:"0" maximum:"20" doc:"Pages read during the last successful check."`
 	PageLimit   int    `json:"page_limit,omitempty" minimum:"0" maximum:"20" doc:"Configured maximum pages per check."`
 	Source      string `json:"source"`

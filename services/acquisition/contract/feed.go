@@ -11,6 +11,7 @@ type FeedQuery struct {
 const FeedPageSize = 50
 const FeedPageLimit = 4 // Default for existing connections and older services.
 const MaxFeedPages = 20
+const MaxFeedWindows = 5
 
 // FeedNotice is only a hint to re-run a search. The raw GUID, delivery URL,
 // credentials and download selection never cross this boundary.
@@ -21,6 +22,7 @@ type FeedNotice struct {
 }
 
 type FeedPage struct {
+	Resume    bool         `json:"resume,omitempty"`
 	PageLimit int          `json:"page_limit,omitempty"`
 	Source    string       `json:"source"`
 	Items     []FeedNotice `json:"items"`
