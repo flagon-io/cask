@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -16,6 +17,134 @@ import (
 	catalog "github.com/flagon-io/cask/services/catalog/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
+
+func TestAutomaticPackFailureRecovery(t *testing.T) {
+	for _, mode := range []string{"budget", "opt-out", "invalid", "ambiguous", "changed", "unavailable", "appeared"} {
+		t.Run(mode, func(t *testing.T) {
+			rule := testMovieRule()
+			rule.CopyToLibrary = true
+			client, _ := ident.NewV7()
+			var polls, searches, submissions atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				send := json.NewEncoder(w).Encode
+				switch r.URL.Path {
+				case "/tv/43":
+					w.Write([]byte(`{"id":43,"name":"Show","first_air_date":"2024-01-01","number_of_seasons":1}`))
+				case "/tv/43/season/1":
+					w.Write([]byte(`{"season_number":1,"episodes":[{"season_number":1,"episode_number":1,"air_date":"2024-01-01"},{"season_number":1,"episode_number":2,"air_date":"2024-01-02"}]}`))
+				case "/v1/movie/endpoints":
+					send(acquisition.MovieEndpoints{Sources: []acquisition.MovieEndpoint{{Binding: rule.SourceBinding}}, Clients: []acquisition.MovieEndpoint{{Binding: rule.ClientBinding}}})
+				case "/v1/availability":
+					var query catalog.AvailabilityQuery
+					json.NewDecoder(r.Body).Decode(&query)
+					var out catalog.AvailabilityResult
+					for _, m := range query.Items {
+						state := "no_match"
+						if mode == "appeared" && polls.Load() == 2 && m.Episode == 1 {
+							state = "on_server"
+						}
+						out.Items = append(out.Items, catalog.AvailabilityMatch{MediaIdentity: m, State: state})
+					}
+					send(out)
+				case "/v1/movie/preview", "/v1/movie/submit":
+					var in acquisition.MovieDispatch
+					if json.NewDecoder(r.Body).Decode(&in) != nil || !in.Search.SeasonPack || len(in.Search.SkippedPacks) != int(submissions.Load()) {
+						t.Error("missing pack exclusions", r.URL.Path)
+					}
+					if r.URL.Path == "/v1/movie/preview" {
+						key := fmt.Sprintf("%064d", searches.Add(1))
+						send(acquisition.MovieOptions{Sources: 1, Clients: []acquisition.MovieClient{{ID: client, Revision: 1}}, Items: []acquisition.MovieCandidate{{ID: key, ReleaseKey: key, Quality: "1080p", Title: "Test pack"}}})
+					} else {
+						send(acquisition.MovieResult{Status: "submitted", Hash: fmt.Sprintf("pack-%d", submissions.Add(1)), ClientBinding: rule.ClientBinding})
+					}
+				case "/v1/movie/completion":
+					status := "failed"
+					if polls.Add(1) == 1 && slices.Contains([]string{"invalid", "ambiguous", "changed", "unavailable"}, mode) {
+						status = mode
+					}
+					send(acquisition.TransferFile{Status: status})
+				default:
+					t.Error(r.URL.Path)
+				}
+			}))
+			defer srv.Close()
+			dir := t.TempDir()
+			open := func() *Service {
+				s, err := Open(filepath.Join(dir, "state.json"), srv.URL)
+				if err != nil || s.SetEnvironmentToken("test") != nil || s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil || s.ConfigureImports("/done", dir, filepath.Join(dir, "media")) != nil {
+					t.Fatal("configuration", err)
+				}
+				return s
+			}
+			s := open()
+			ctx := t.Context()
+			in := contract.MonitorInput{Kind: "series", TMDBID: 43, Season: 1, Episodes: []int{1, 2}, SeasonPack: true, Rule: *rule, AutoReplace: mode != "opt-out"}
+			if result, err := s.addMonitors(ctx, in); err != nil || result.Count != 2 {
+				t.Fatal(result, err)
+			}
+			limit := 0
+			if mode == "budget" {
+				limit = 2
+			}
+			for attempt := 0; attempt <= limit; attempt++ {
+				now := time.Now().Add(time.Hour)
+				if err := s.searchOne(ctx, now); err != nil {
+					t.Fatal(err)
+				}
+				if ok, err := s.fulfillOne(ctx); !ok || err != nil {
+					t.Fatal("submit", err)
+				}
+				if err := s.searchOne(ctx, now); err != nil {
+					t.Fatal(err)
+				}
+				for n := 0; n < 2; n++ {
+					if ok, err := s.importOne(ctx); !ok || err != nil {
+						t.Fatal("poll", attempt, n, err)
+					}
+					s = open()
+					if n == 0 {
+						if searches.Load() != int32(attempt+1) || len(s.state.PackSkips) != min(1, attempt) {
+							t.Fatal("early replacement")
+						}
+						if mode == "budget" && attempt < limit {
+							var failed, waiting int
+							for _, j := range s.state.Jobs {
+								if j.Display.Status == "import_failed" && j.PackClientFailed {
+									failed++
+								}
+								if j.Display.Status == "waiting" && !j.PackClientFailed {
+									waiting++
+								}
+							}
+							if failed != 1 || waiting != 1 {
+								t.Fatal("lost pending group failure after restart")
+							}
+						}
+					}
+				}
+				for _, j := range s.state.Jobs {
+					if attempt < limit {
+						if j.Display.Status != "monitoring" || j.PackRetries != attempt+1 || j.NextAttempt.Before(time.Now()) || j.Hash != "" || j.PackClientFailed {
+							t.Fatal("replacement not scheduled", j)
+						}
+					} else if j.Display.Status != "import_failed" && !(mode == "unavailable" && j.Display.Status == "waiting") {
+						t.Fatal("unsafe automatic replacement", j)
+					}
+				}
+			}
+			if submissions.Load() != int32(limit+1) || searches.Load() != submissions.Load() || polls.Load() != 2*submissions.Load() {
+				t.Fatal("duplicate transfer")
+			}
+			if limit == 0 {
+				if len(s.state.PackSkips) != 0 {
+					t.Fatal("unexpected skip")
+				}
+			} else if len(s.state.PackSkips) != 1 || len(s.state.PackSkips[0].Details) != 2 || !s.state.PackSkips[0].Details[1].Automatic {
+				t.Fatal("incorrect retry history")
+			}
+		})
+	}
+}
 
 func TestReplaceFailedPack(t *testing.T) {
 	rule := testMovieRule()

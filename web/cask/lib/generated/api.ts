@@ -3315,7 +3315,7 @@ export interface components {
             absolute_start?: number;
             /** @description Interpret episode dates at this local time. Individual episodes and subscriptions only. Omit for midnight UTC. */
             air_time?: components["schemas"]["AirTime"];
-            /** @description Try up to two alternate releases on confirmed client failures per movie or episode with imports enabled, including new episodes from a subscription. */
+            /** @description Try up to two alternatives on confirmed client failures per movie, episode or explicitly selected season pack. Requires imports. Incompatible with prefer_packs. */
             auto_replace?: boolean;
             /** @description Monitor one file covering exactly two to eight consecutive aired regular episodes */
             combined?: boolean;

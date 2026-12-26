@@ -32,6 +32,9 @@ RUN --network=none timeout 300s node nzbget.mjs && touch /tmp/nzbget.ok
 FROM news AS nzb-season
 RUN --network=none timeout 300s node nzbget.mjs --series && touch /tmp/nzb-season.ok
 
+FROM news AS nzb-retry
+RUN --network=none timeout 360s node nzbget.mjs --series --automatic && touch /tmp/nzb-retry.ok
+
 FROM browser AS torrent
 COPY tools/browser/torrent-peer.mjs tools/browser/transmission.mjs ./
 
@@ -57,6 +60,7 @@ COPY --from=discover /tmp/discover.ok /
 COPY --from=comparison /tmp/comparison.ok /
 COPY --from=nzbget /tmp/nzbget.ok /
 COPY --from=nzb-season /tmp/nzb-season.ok /
+COPY --from=nzb-retry /tmp/nzb-retry.ok /
 COPY --from=transmission /tmp/transmission.ok /
 COPY --from=season /tmp/season.ok /
 COPY --from=skipped /tmp/skipped.ok /

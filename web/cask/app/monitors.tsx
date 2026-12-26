@@ -777,6 +777,12 @@ export function MonitorDialog({
                   releases. Existing monitors keep their own settings.
                 </p>
               )}
+              {usePack && copy && settings?.can_import && (
+                <Label className="monitor-check" key="pack-recovery">
+                  <input name="auto_replace" type="checkbox" />
+                  Try up to two other packs if the client reports failure for every selected episode
+                </Label>
+              )}
               {canUpgrade && (
                 <Label className="monitor-check">
                   <input name="auto_replace" type="checkbox" />
@@ -1539,6 +1545,7 @@ export function Wanted({
                   {m.media.daily && " · Daily"}
                   {m.media.air_time && " · " + m.media.air_time.local_time + " " + m.media.air_time.time_zone}
                   {m.season_pack && " · Season pack"}
+                  {m.season_pack && m.auto_replace && " · Automatic pack retries enabled"}
                   {m.upgrade && m.fulfillment.status !== "imported" && (
                     <>
                       {" "}

@@ -302,6 +302,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	case "changed":
 		return fail("The download client has changed. Check the transfer manually.")
 	case "failed":
+		if j.AutoReplace && j.PackGroup != "" && !j.Restoring && j.PackRetries < automaticLimit {
+			return s.packDownloadFailed(ctx, r.ID, j)
+		}
 		if j.AutoReplace && j.eligibleRelease() && (len(j.Excluded)+j.AllowedCount) < automaticLimit {
 			j.replace(true)
 			return s.saveImport(r.ID, &j, "monitoring", "Client reported failure. Searching for a different release shortly.")

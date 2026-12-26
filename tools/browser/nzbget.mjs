@@ -7,7 +7,8 @@ import {choose} from "./select.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
 
 const series=process.argv.includes("--series");
-const fixture=await serveNews(video,series);
+const automatic=process.argv.includes("--automatic");
+const fixture=await serveNews(video,series,automatic);
 // Only this isolated operator fixture controls the client. Cask gets no
 // pause/resume action and must keep following the original job.
 async function clientRPC(method,params=[]){
@@ -34,6 +35,7 @@ try{
     "Server1.JoinGroup=no","Server1.Encryption=no","ArticleTimeout=150",
     "ConfigTemplate=/etc/nzbget.conf",
     "Unpack=no","ParCheck=manual","DiskSpace=0","OutputMode=log",
+    ...(automatic?["HealthCheck=none","ArticleRetries=1"]:[]),
   ].flatMap(opt=>["-o",opt])]);
   const app=await startCask();
   browser=await chromium.launch({executablePath:"/usr/bin/chromium"});
@@ -45,6 +47,10 @@ try{
   else await checkMovie(app,member);
 }catch(error){
   console.error("Fixture counts",fixture.stats);
+  if(series){
+    console.error("History statuses",(await clientRPC("history",[false])).map(j=>j.Status));
+    if(owner)console.error(await owner.locator("article.monitor-row").allTextContents());
+  }
   if(owner)console.error(await row(owner).locator(".fulfillment-state").allTextContents());
   throw error;
 }finally{
@@ -114,23 +120,34 @@ async function checkSeason(app,member){
   await dialog.getByRole("checkbox",{name:/Unselected/}).uncheck();
   await dialog.getByLabel("Search for a season pack").check();
   await dialog.getByLabel("Hardlink completed videos into the library").check();
+  const retry=dialog.getByLabel(/Try up to two other packs/);
+  assert.equal(await retry.isChecked(),false);
+  if(automatic)await retry.check();
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
   await button(dialog,"Preview season pack").click();
   await dialog.getByText(firstTitle,{exact:true}).waitFor();
   await button(dialog,"Start monitoring").click();
   for(const n of [1,2]){
-    await monitor(n).getByText("Import failed",{exact:true}).waitFor({timeout:85000});
+    const expected=automatic?/Trying alternative 1 of 2/:"Import failed";
+    await monitor(n).getByText(expected,{exact:true}).waitFor({timeout:85000});
     await assert.rejects(stat(dest(n)),{code:"ENOENT"});
   }
   const old=await clientRPC("history",[false]);
   assert.equal(old.length,1);
   assert.equal(fixture.stats.fetches,1);
-  await button(monitor(1),"Replace pack").click();
-  const review=owner.getByRole("dialog",{name:"Replace season pack"});
-  await review.getByText("Search together for E01, E02").waitFor();
-  await button(review,"Search for another pack").click();
-  await review.waitFor({state:"detached"});
-  for(let i=0;i<120&&fixture.stats.articles[5]===0;i++)await sleep(250);
+  if(automatic){
+    assert.match(old[0].Status,/^FAILURE\//);
+    app=await restart(app);
+    await owner.reload();
+    console.log("PASS: confirmed client failure scheduled one automatic retry before restart");
+  }else{
+    await button(monitor(1),"Replace pack").click();
+    const review=owner.getByRole("dialog",{name:"Replace season pack"});
+    await review.getByText("Search together for E01, E02").waitFor();
+    await button(review,"Search for another pack").click();
+    await review.waitFor({state:"detached"});
+  }
+  for(let i=0;i<480&&fixture.stats.articles[5]===0;i++)await sleep(250);
   assert.deepEqual(fixture.stats,{fetches:2,articles:[1,1,1,1,1,1]});
   const queued=await clientRPC("listgroups");
   assert.equal(queued.length,1);
@@ -149,7 +166,7 @@ async function checkSeason(app,member){
     assert.ok(source.ino===copy.ino&&source.dev===copy.dev);
     assert.ok(video.equals(await readFile(dest(n))));
   }
-  assert.ok(video.equals(await readFile(complete+firstTitle+"/"+firstTitle+".bin")));
+  if(!automatic)assert.ok(video.equals(await readFile(complete+firstTitle+"/"+firstTitle+".bin")));
   assert.deepEqual((await clientRPC("history",[false])).map(j=>j.NZBID),[id,old[0].NZBID]);
   assert.deepEqual(fixture.stats,{fetches:2,articles:[1,1,1,1,1,1]});
   await member.bringToFront();

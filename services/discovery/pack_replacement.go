@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"maps"
+	"math/rand/v2"
 	"slices"
 	"time"
 
@@ -154,11 +155,58 @@ func (s *Service) packReplacement(id string) (contract.PackReplacementReview, er
 }
 
 func (s *Service) replacePack(ctx context.Context, id string, in contract.PackReplacementWrite) (contract.MonitorResult, error) {
+	return s.startPackReplacement(ctx, id, in, nil)
+}
+
+// Keep the final client failure and the new search in one commit. Until that
+// succeeds a restart can safely repeat the read-only transfer check.
+func (s *Service) packDownloadFailed(ctx context.Context, id string, j fulfillmentJob) (bool, error) {
+	updateJob(&j, "import_failed", "The client reported a failed pack download. Check the transfer before retrying.")
+	j.PackClientFailed = true
+	if _, err := s.startPackReplacement(ctx, id, contract.PackReplacementWrite{}, &j); err == nil {
+		return true, nil
+	}
+	// Other episodes may still be polling. If the group cannot be replaced
+	// safely, leave the failure visible for the operator.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if current := s.state.Jobs[id]; current.Display.ID != j.Display.ID || current.Display.Revision+1 != j.Display.Revision {
+		return false, nil
+	}
+	next := s.state
+	putJob(&next, id, j)
+	return true, s.commit(next)
+}
+
+func (s *Service) startPackReplacement(ctx context.Context, id string, in contract.PackReplacementWrite, pending *fulfillmentJob) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
+	automatic := pending != nil
 	check := func() (packReview, error) {
-		p, err := s.state.reviewPack(id)
+		st := s.state
+		if automatic {
+			current := st.Jobs[id]
+			if current.Display.ID != pending.Display.ID || current.Display.Revision+1 != pending.Display.Revision {
+				return packReview{}, failure(412, "The transfer changed during the client check")
+			}
+			putJob(&st, id, *pending)
+		}
+		p, err := st.reviewPack(id)
 		if err != nil {
 			return p, err
+		}
+		if automatic {
+			if len(p.view.Kept) != 0 {
+				return p, failure(409, "Review partial pack downloads manually")
+			}
+			for _, m := range p.rows {
+				j := st.Jobs[m.ID]
+				if !j.AutoReplace || !j.PackClientFailed || j.PackRetries >= automaticLimit {
+					return p, failure(409, "Automatic replacement requires confirmed client failures on all episodes")
+				}
+			}
+			if in.Revision == 0 {
+				in = p.view.PackReplacementWrite
+			}
 		}
 		if p.view.PackReplacementWrite != in {
 			return p, failure(412, "The pack changed. Review the episodes again.")
@@ -208,7 +256,8 @@ func (s *Service) replacePack(ctx context.Context, id string, in contract.PackRe
 	h := &next.PackSkips[i]
 	h.Revision++
 	h.Keys = append(slices.Clone(h.Keys), p.key)
-	h.Details = append(slices.Clone(h.Details), contract.SkippedRelease{Title: p.view.Release, Quality: p.job.Selection.Quality, Size: p.job.ExpectedBytes, When: now.Format(time.RFC3339Nano)})
+	h.Details = append(slices.Clone(h.Details), contract.SkippedRelease{Title: p.view.Release, Quality: p.job.Selection.Quality, Size: p.job.ExpectedBytes, When: now.Format(time.RFC3339Nano), Automatic: automatic})
+	retryAt := now.Add(time.Minute + time.Duration(rand.IntN(30))*time.Second)
 	for _, m := range p.rows {
 		prior := next.Jobs[m.ID]
 		j, err := newJob(prior.Route)
@@ -218,6 +267,12 @@ func (s *Service) replacePack(ctx context.Context, id string, in contract.PackRe
 		j.Independent, j.Display.Native, j.Rule, j.PackGroup = true, true, prior.Rule, group
 		j.Display.Revision = prior.Display.Revision
 		schedule(&j, m.Media, now)
+		if automatic {
+			j.AutoReplace = true
+			j.PackRetries = prior.PackRetries + 1
+			j.NextAttempt = retryAt
+			j.Display.Message = fmt.Sprintf("Pack download failed. Trying alternative %d of %d shortly.", j.PackRetries, automaticLimit)
+		}
 		next.Jobs[m.ID] = j
 	}
 	return contract.MonitorResult{Count: len(p.rows)}, s.commit(next)

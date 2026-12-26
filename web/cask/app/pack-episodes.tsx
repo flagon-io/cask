@@ -90,6 +90,7 @@ function ReplacePackDialog({monitor, close}: {monitor: Schema["Monitor"]; close:
       {plan.kept.length > 0 && <p>Keep existing files for {episodeList(plan.kept)}</p>}
       <p className="muted">Cask will skip this pack for the season and may download another full pack.
         Only the failed episodes will be imported. The original transfer stays in your client.</p>
+      {monitor.auto_replace && <p className="muted">This manual search turns off automatic pack retries.</p>}
     </>}
   </Review>;
 }

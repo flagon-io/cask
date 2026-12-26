@@ -49,6 +49,8 @@ type fulfillmentJob struct {
 	Published         *publication                `json:"publication,omitempty"`
 	Restoring         bool                        `json:"restoring,omitempty"`
 	AutoReplace       bool                        `json:"auto_replace,omitempty"`
+	PackRetries       int                         `json:"pack_retries,omitempty"`
+	PackClientFailed  bool                        `json:"pack_client_failed,omitempty"`
 	ReleaseKey        string                      `json:"release_key,omitempty"`
 	ReleaseTitle      string                      `json:"release_title,omitempty"`
 	AllowedCount      int                         `json:"allowed_count,omitempty"`
@@ -281,6 +283,7 @@ func (s *Service) withFulfillmentLocked(r contract.Request) contract.Request {
 	return r
 }
 func updateJob(j *fulfillmentJob, status, message string) {
+	j.PackClientFailed = false
 	if status != "dispatching" && j.DispatchID != "" {
 		j.DispatchID = ""
 		j.ReconcileAttempts = 0

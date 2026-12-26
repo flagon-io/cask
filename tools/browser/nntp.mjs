@@ -32,7 +32,7 @@ function article(video,number,start,end,name){
   return Buffer.from(lines.join("\r\n"),"latin1");
 }
 
-export async function serveNews(video,series){
+export async function serveNews(video,series,missing=false){
   const half=Math.floor(video.length/2);
   const parts=[];
   function file(name){
@@ -58,6 +58,7 @@ export async function serveNews(video,series){
       if(!match||Number(match[2])>parts.length)return socket.write("500 unsupported\r\n");
       const [,type,id]=match;
       stats.articles[id-1]++;
+      if(missing&&Number(id)<=2)return socket.write("430 No such article\r\n");
       if(Number(id)===parts.length)await hold.promise;
       if(socket.destroyed)return;
       const key=id+" <"+id+"@movie.test>";
