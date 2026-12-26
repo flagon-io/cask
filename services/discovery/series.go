@@ -17,14 +17,31 @@ func (f seasonFollow) count() int {
 	return n
 }
 
-// TMDB can skip or backfill seasons. Compare announced numbers, never positions.
-func (f seasonFollow) seasons(numbers []int) []int {
-	i, _ := slices.BinarySearch(numbers, max(1, f.FromSeason))
-	return slices.Clone(numbers[i:])
+func validStart(all bool, start *contract.SeriesStart, from int) bool {
+	if from != 0 {
+		return all && start == nil && from >= 1 && from <= 999
+	}
+	return start == nil || all && start.Season >= 1 && start.Season <= 999 && start.Episode >= 1 && start.Episode <= 9999
+}
+
+// Keep the boundary independent of provider order and air date changes.
+// Never spend a refresh tick or the 5,000 episode allowance on older seasons.
+func (f seasonFollow) regularSeasons(numbers []int) []int {
+	return slices.DeleteFunc(slices.Clone(numbers), func(n int) bool {
+		return !f.includesSeason(n)
+	})
+}
+
+func (f seasonFollow) includesSeason(n int) bool {
+	return n >= max(1, f.FromSeason) && (f.StartAt == nil || n >= f.StartAt.Season)
+}
+
+func (f seasonFollow) includes(season, episode int) bool {
+	return f.includesSeason(season) && (f.StartAt == nil || season > f.StartAt.Season || season == f.StartAt.Season && episode >= f.StartAt.Episode)
 }
 
 func (f seasonFollow) validScope() bool {
-	if f.FromSeason < 0 || f.FromSeason > 999 || !f.All && f.FromSeason != 0 {
+	if !validStart(f.All, f.StartAt, f.FromSeason) {
 		return false
 	}
 	if !f.All {
@@ -35,18 +52,18 @@ func (f seasonFollow) validScope() bool {
 	}
 	last := max(1, f.FromSeason) - 1
 	for _, n := range f.Pending {
-		if n <= last || n > 999 {
+		if n <= last || n > 999 || !f.includesSeason(n) {
 			return false
 		}
 		last = n
 	}
 	for n, eps := range f.Seen {
-		if n < max(1, f.FromSeason) || n > 999 || len(eps) > 2000 {
+		if !f.includesSeason(n) || n > 999 || len(eps) > 2000 {
 			return false
 		}
 		visited := map[int]bool{}
 		for _, ep := range eps {
-			if ep < 1 || ep > 9999 || visited[ep] {
+			if ep < 1 || ep > 9999 || visited[ep] || !f.includes(n, ep) {
 				return false
 			}
 			visited[ep] = true
@@ -68,7 +85,7 @@ func (s *Service) refreshSeries(ctx context.Context, now time.Time, f seasonFoll
 				f.Series.Year = media.Year
 			}
 			if f.Series.Year != "" {
-				f.Pending = f.seasons(media.SeasonNumbers)
+				f.Pending = f.regularSeasons(media.SeasonNumbers)
 			} else {
 				f.Problem = "Waiting for a confirmed premiere year."
 			}
@@ -100,7 +117,7 @@ func (s *Service) refreshSeries(ctx context.Context, now time.Time, f seasonFoll
 		known := slices.Clone(f.Seen[n])
 		var targets []monitorRecord
 		for _, ep := range season.Episodes {
-			if slices.Contains(known, ep.Number) {
+			if !f.includes(n, ep.Number) || slices.Contains(known, ep.Number) {
 				continue
 			}
 			m := f.Series
@@ -110,9 +127,14 @@ func (s *Service) refreshSeries(ctx context.Context, now time.Time, f seasonFoll
 		}
 		if len(targets) > 0 {
 			candidate := next
+			policy := f.monitorPolicy
+			if f.StartAt != nil && n == f.StartAt.Season && f.StartAt.Episode > 1 {
+				// Even a sparse provider listing must not enable a whole pack here.
+				policy.PreferPacks = false
+			}
 			if f.count()+len(targets) > maxRequests || len(known) > 2000 {
 				f.Problem = "Series limit reached. Review monitored episodes."
-			} else if _, err := appendSubscription(&candidate, targets, f.monitorPolicy, len(season.Episodes)); err != nil {
+			} else if _, err := appendSubscription(&candidate, targets, policy, len(season.Episodes)); err != nil {
 				f.Problem = "Could not add episodes. Check the monitor limit."
 			} else {
 				next = candidate

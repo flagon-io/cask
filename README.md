@@ -158,6 +158,8 @@ Under **Entire series**, use **Start at season** to follow a continuing show fro
 
 In **Wanted → Following**, choose **Pause discovery** to suspend new episode checks without losing your place. **Resume discovery** queues the next check, including unfinished seasons. **Check now** brings a scheduled check forward. These controls leave existing monitors, air-date updates, downloads and files alone. **Stop following** removes the subscription and its history of previously identified episodes.
 
+**Continue a series.** Under **Monitor series → Start from**, choose a regular season and the first episode you want. For example, starting at S02E03 monitors episode 3 onward in season 2 and every later regular season, including episodes announced later. Earlier episodes stay outside the subscription even if their air dates change. If you prefer packs, a season starting after episode 1 uses individual searches. Existing monitors keep their settings. To change the starting point, stop following under **Wanted → Following** and create a new subscription. Review any existing monitors separately.
+
 **Filename template** appears when you enable imports on a new movie or series monitor. Leave it blank for the standard Cask name or choose **Use short name**. Start a custom name with `{title}`. Optionally add `{year}` or `{id}` once each. Use spaces, dots, dashes or underscores between fields. The year can use parentheses or square brackets. TV names must end with `{episode}`, which includes the full range for a combined file.
 
 | Template | Example file |

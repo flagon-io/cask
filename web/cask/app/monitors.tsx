@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { StreamSummary, FileSchedule, FollowProfile, useMonitorBatch } from "./monitor-maintenance";
+import { StreamSummary, FileSchedule, FollowProfile, followScope, useMonitorBatch } from "./monitor-maintenance";
 import { FulfillmentHistory } from "./fulfillment-history";
 import { Rows } from "./skeletons";
 import { useEffect, useRef, useState } from "react";
@@ -124,11 +124,28 @@ export function MonitorDialog({
   const [preferPacks, setPreferPacks] = useState(false);
   const [upgrade, setUpgrade] = useState(false);
   const [score, setScore] = useState("");
-  const [whole, setWhole] = useState(series && !existing && requestedSeason === undefined);
   const [fromSeason,setFromSeason] = useState(1);
   const regularSeasons = media.season_numbers?.length ? media.season_numbers
     : Array.from({length:Math.min(media.seasonCount || 0,999)},(_,i)=>i+1);
   const nextSeason = (regularSeasons.at(-1) ?? 0) + 1;
+  const [scope, setScope] = useState<"all" | "from" | "pick">(
+    series && !existing && requestedSeason === undefined ? "all" : "pick",
+  );
+  const whole = scope !== "pick";
+  const continuing = scope === "from";
+  const [first, setFirst] = useState(0);
+  const startAt = continuing && first ? { season, episode: first } : undefined;
+  const seriesLabel = startAt ? "From S" + two(season) + "E" + two(first)
+    : continuing ? "Choose an episode" : fromSeason > 1 ? "Season " + fromSeason + " onward" : "Entire series";
+  function changeScope(mode: typeof scope) {
+    if (mode === scope) return;
+    setScope(mode);
+    setEpisodes(undefined);
+    setFirst(0);
+    setAbsolute(false);
+    setStart("");
+    if (mode === "from" && season === 0) setSeason(media.season_numbers?.[0] ?? 1);
+  }
   const [byDate, setByDate] = useState(!!existing?.media.daily);
   const dailyAllowed = series && (whole || season > 0) && !existing?.media.episode_end;
   const daily = dailyAllowed && byDate;
@@ -219,7 +236,7 @@ export function MonitorDialog({
     };
   }, []);
   useEffect(() => {
-    if (!series || existing || whole) return;
+    if (!series || existing || (whole && !continuing)) return;
     const controller = new AbortController();
     setEpisodes(undefined);
     choose([]);
@@ -248,7 +265,7 @@ export function MonitorDialog({
         }
       });
     return () => controller.abort();
-  }, [season, series, media.tmdbId, existing, whole]);
+  }, [season, series, media.tmdbId, existing, whole, continuing]);
   const [sourceID, setSourceID] = useState(existing?.rule?.source_binding);
   const [clientID, setClientID] = useState(existing?.rule?.client_binding);
   const currentSource = settings?.endpoints.sources.find(
@@ -312,7 +329,8 @@ export function MonitorDialog({
       movie_window: existing ? media.movie_window : windowType && media.date_region
         ? {type:windowType,region:media.date_region} : undefined,
       follow_series: whole,
-      from_season: whole && fromSeason>1 ? fromSeason : undefined,
+      from_season: scope === "all" && fromSeason>1 ? fromSeason : undefined,
+      start_at: startAt,
       season: series && !whole ? season : undefined,
       specials: series && !whole && season === 0,
       episodes: series && !whole ? chosen : undefined,
@@ -332,6 +350,7 @@ export function MonitorDialog({
     };
   }
   async function save(form: HTMLFormElement) {
+    if (continuing && !startAt) return;
     const body = monitorInput(form);
     setBusy(true);
     setError("");
@@ -406,20 +425,30 @@ export function MonitorDialog({
               <div role="group" aria-label="Monitoring scope">
                 <Button
                   type="button"
-                  aria-pressed={whole}
-                  onClick={() => {setWhole(true);setAbsolute(false);setStart("");}}
+                  aria-pressed={whole && !continuing}
+                  onClick={() => changeScope("all")}
                 >
                   Entire series
                 </Button>
                 <Button
                   type="button"
+                  aria-pressed={continuing}
+                  onClick={() => changeScope("from")}
+                >
+                  Start from
+                </Button>
+                <Button
+                  type="button"
                   aria-pressed={!whole}
-                  onClick={() => setWhole(false)}
+                  onClick={() => changeScope("pick")}
                 >
                   Select episodes
                 </Button>
               </div>
-              {whole && (
+              {continuing && (
+                <p>Choose the first episode to monitor. Cask follows it, later episodes in this season and all later regular seasons. Existing monitors keep their settings.</p>
+              )}
+              {whole && !continuing && (
                 <div className="season-tools">
                   <SelectField aria-label="Start at season" value={fromSeason} onValueChange={v=>setFromSeason(Number(v))}>
                     <SelectItem value={1}>All regular seasons</SelectItem>
@@ -434,7 +463,7 @@ export function MonitorDialog({
               )}
             </div>
           )}
-          {series && !existing && !whole && (
+          {series && !existing && (!whole || continuing) && (
             <>
               <div className="season-tools">
                 {requestedSeason !== undefined ? (
@@ -442,17 +471,25 @@ export function MonitorDialog({
                 ) : <SelectField
                   aria-label="Season"
                   value={season}
-                  onValueChange={(next) => {setSeason(+next);setAbsolute(false);setStart("");}}
+                  onValueChange={(next) => {
+                    if (+next === season) return;
+                    setFirst(0);
+                    setEpisodes(undefined);
+                    setSeason(+next);
+                    setAbsolute(false);
+                    setStart("");
+                  }}
                 >
                   {(regularSeasons.length ? regularSeasons : [1]).map((n) => (
                     <SelectItem value={n} key={n}>
                       Season {n}
                     </SelectItem>
                   ))}
-                  {media.has_specials && (
+                  {!continuing && media.has_specials && (
                     <SelectItem value={0}>Specials</SelectItem>
                   )}
                 </SelectField>}
+                {!continuing && <>
                 <Button
                   type="button"
                   variant="secondary"
@@ -478,6 +515,7 @@ export function MonitorDialog({
                 >
                   Clear
                 </Button>
+                </>}
               </div>
               <div className="episode-list">
                 {!episodes ? (
@@ -488,9 +526,11 @@ export function MonitorDialog({
                   episodes.map((ep) => (
                     <Label key={ep.number}>
                       <input
-                        type="checkbox"
-                        checked={chosen.includes(ep.number)}
+                        type={continuing ? "radio" : "checkbox"}
+                        name={continuing ? "first_episode" : undefined}
+                        checked={continuing ? first === ep.number : chosen.includes(ep.number)}
                         onChange={(e) => {
+                          if (continuing) { setFirst(ep.number); return; }
                           setCombined(false);
                           setPack(false);
                           setFollowing(false);
@@ -508,6 +548,9 @@ export function MonitorDialog({
                   ))
                 )}
               </div>
+              {continuing ? (
+                <small>{first ? "First episode included. Later seasons are followed automatically." : "Select a starting episode."}</small>
+              ) : <>
               <small>{chosen.length} selected · Maximum 250 at a time</small>
               {canCombine && (
                 <div>
@@ -577,6 +620,7 @@ export function MonitorDialog({
                 ) : (
                   <small> · Select all to follow new episodes</small>
                 ))}
+              </>}
             </>
           )}
           {!settings ? (
@@ -906,7 +950,7 @@ export function MonitorDialog({
                       {" "}
                       ·{" "}
                       {whole
-                        ? "Entire series"
+                        ? seriesLabel
                         : useCombined
                           ? "Combined file"
                           : usePack
@@ -920,7 +964,7 @@ export function MonitorDialog({
                   disabled={
                     busy || !currentSource || !currentClient || !templateOK || !numberingOK || !validName || needsImport ||
                     !validLimits(limits) ||
-                    !validTarget ||
+                    !validTarget || (continuing && !startAt) ||
                     (series &&
                       !whole &&
                       (!chosen.length || chosen.length > 250))
@@ -1364,7 +1408,7 @@ export function Wanted({
               <div className="monitor-info">
                 <strong>
                   {f.title} ·{" "}
-                  {f.follow_series ? (f.from_season ? "Season "+f.from_season+" onward" : "Entire series") : "Season " + f.season} ·{" "}
+                  {followScope(f)} ·{" "}
                   {f.quality}
                 </strong>
                 {f.filename_template && <small>Filenames · {f.filename_template}</small>}

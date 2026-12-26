@@ -367,6 +367,13 @@ function describe(m: Monitor) {
 }
 
 type Follow = Schema["SeasonFollow"];
+
+export function followScope(follow: Pick<Follow, "from_season" | "start_at" | "follow_series" | "season">) {
+  if (follow.from_season) return "Season " + follow.from_season + " onward";
+  const from = follow.start_at;
+  if (from) return "From S" + String(from.season).padStart(2, "0") + "E" + String(from.episode).padStart(2, "0");
+  return follow.follow_series ? "Entire series" : "Season " + follow.season;
+}
 function ConnectionReview({
   rows = [], follow, close, saved,
 }: {
@@ -399,7 +406,7 @@ function ConnectionReview({
 
   const targets = follow ? [{
     id: follow.id, revision: follow.revision, rule: follow,
-    label: follow.title + (follow.follow_series ? " · Entire series" : " · Season " + follow.season),
+    label: follow.title + " · " + followScope(follow),
   }] : rows.map(m => ({
     id: m.id, revision: m.fulfillment.revision, rule: m.rule, label: describe(m),
   }));
@@ -614,7 +621,7 @@ function ProfileReview({
         {follow ? (
           <li>
             {follow.title} ·{" "}
-            {follow.follow_series ? "Entire series" : "Season " + follow.season}{" "}
+            {followScope(follow)}{" "}
             · {follow.quality}
           </li>
         ) : (

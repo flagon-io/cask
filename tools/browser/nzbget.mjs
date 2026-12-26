@@ -10,6 +10,7 @@ import {once} from "node:events";
 
 const subtitles=process.argv.includes("--subtitles")?
   await (await import("./subtitle-provider.mjs")).subtitleProvider():null;
+const continuing=process.argv.includes("--continue-series");
 const series=process.argv.includes("--series");
 const automatic=process.argv.includes("--automatic");
 const fixture=await serveNews(video,series,automatic);
@@ -55,7 +56,7 @@ let browser;
 let owner;
 try{
   if(interrupt)await once(relay.listen(6789,"127.0.0.1"),"listening");
-  run("node",["arr-fixture.mjs"]);
+  run("node",["arr-fixture.mjs"],continuing?{CASK_FIXTURE_CONTINUING:"1"}:{});
   run("nzbget",["-n","-s",...[
     "MainDir=/tmp/nzbget","DestDir=/data/usenet/complete","InterDir=/tmp/inter",
     "TempDir=/tmp/tmp","QueueDir=/tmp/queue","NzbDir=/tmp/nzb",
@@ -72,7 +73,8 @@ try{
   await configure(owner,"nzbget");
   console.log("Configured local Newznab, opt-in NZBGet and automatic movie imports");
   const member=await session(browser,false);
-  if(series)await checkSeason(app,member);
+  if(continuing)await checkContinuing(app);
+  else if(series)await checkSeason(app,member);
   else await checkMovie(app,member);
 }catch(error){
   console.error("Fixture counts",fixture.stats);
@@ -89,6 +91,39 @@ try{
   shutdown();
   fixture.close();
   await browser?.close();
+}
+
+async function checkContinuing(app){
+  await owner.bringToFront();
+  await owner.goto("http://127.0.0.1:8080/");
+  await button(owner,"Series").click();
+  await button(owner,"Details for Fixture Delegated Series").click();
+  await button(owner,"Monitor series").click();
+  const dialog=owner.getByRole("dialog");
+  await button(dialog,"Start from").click();
+  const save=button(dialog,"Start monitoring");
+  await dialog.getByRole("radio",{name:/Season opener/}).check();
+  await choose(dialog.getByLabel("Season",{exact:true}),2);
+  const start=dialog.getByRole("radio",{name:/Return home/});
+  await start.waitFor();
+  assert.equal(await save.isEnabled(),false,"season change must clear starting episode");
+  await start.check();
+  await dialog.getByText(/From S02E02/).first().waitFor();
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await save.click();
+  const follow=owner.locator(".follow-row").filter({hasText:"From S02E02"});
+  await follow.getByText(/1 episode identified/).waitFor({timeout:35000});
+  await restart(app);
+  await owner.reload();
+  await follow.getByText(/1 episode identified/).waitFor();
+  const monitors=owner.locator("article.monitor-row");
+  await monitors.filter({hasText:"S02E02"}).first().waitFor();
+  assert.equal(await monitors.count(),1);
+  assert.equal((await clientRPC("listgroups")).length,0);
+  await button(follow,"Stop following").click();
+  await follow.waitFor({state:"detached"});
+  assert.equal(await monitors.count(),1);
+  console.log("PASS: mobile subscription from S02E02 retained its starting point through restart and skipped the back catalog");
 }
 
 async function checkMovie(app,member){

@@ -45,8 +45,9 @@ func (p monitorPolicy) valid() bool {
 // Remember the announced numbers separately from active jobs. Removing a
 // monitor is deliberate and a later metadata refresh must not recreate it.
 type seasonFollow struct {
-	Paused     bool `json:"paused,omitempty"`
-	FromSeason int  `json:"from_season,omitempty"`
+	Paused     bool                  `json:"paused,omitempty"`
+	FromSeason int                   `json:"from_season,omitempty"`
+	StartAt    *contract.SeriesStart `json:"start_at,omitempty"`
 	// Progress protects background writes without invalidating a viewer's stop action.
 	Progress uint64         `json:"progress,omitempty"`
 	All      bool           `json:"all,omitempty"`
@@ -95,7 +96,7 @@ func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 			return failure(409, "Stop the existing subscription in Wanted before changing its scope. Active monitors will stay in place.")
 		}
 		if sameTitle(f.Series, m) && f.Series.SeasonNumber == m.SeasonNumber {
-			if max(1, f.FromSeason) != max(1, in.FromSeason) || f.Series.FilenameTemplate != m.FilenameTemplate || f.Series.AbsoluteStart != m.AbsoluteStart || f.Series.Daily != m.Daily || f.Series.SearchTitle != m.SearchTitle || !reflect.DeepEqual(f.Series.AirTime, m.AirTime) || !reflect.DeepEqual(f.monitorPolicy, policyFor(in)) {
+			if !reflect.DeepEqual(f.StartAt, in.StartAt) || max(1, f.FromSeason) != max(1, in.FromSeason) || f.Series.FilenameTemplate != m.FilenameTemplate || f.Series.AbsoluteStart != m.AbsoluteStart || f.Series.Daily != m.Daily || f.Series.SearchTitle != m.SearchTitle || !reflect.DeepEqual(f.Series.AirTime, m.AirTime) || !reflect.DeepEqual(f.monitorPolicy, policyFor(in)) {
 				return failure(409, "Already following with different settings. Stop following in Wanted before changing the rule.")
 			}
 			return nil
@@ -116,8 +117,12 @@ func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 		if in.FromSeason > 1 {
 			f.FromSeason = in.FromSeason
 		}
+		if in.StartAt != nil {
+			start := *in.StartAt
+			f.StartAt = &start
+		}
 		if m.Year != "" {
-			f.Pending = f.seasons(m.SeasonNumbers)
+			f.Pending = f.regularSeasons(m.SeasonNumbers)
 		} else {
 			f.Problem = "Waiting for a confirmed premiere year."
 		}

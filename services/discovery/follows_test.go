@@ -343,7 +343,7 @@ func TestFollowFromSeason(t *testing.T) {
 	if f.validScope() {
 		t.Fatal("accepted excluded season in persisted queue")
 	}
-	for _, in := range []contract.MonitorInput{{Kind: "movie", FromSeason: 1}, {Kind: "series", FollowSeason: true, FromSeason: 3}, {Kind: "series", FollowSeries: true, FromSeason: 1000}} {
+	for _, in := range []contract.MonitorInput{{Kind: "series", FollowSeries: true, FromSeason: 2, StartAt: &contract.SeriesStart{Season: 3, Episode: 1}}, {Kind: "movie", FromSeason: 1}, {Kind: "series", FollowSeason: true, FromSeason: 3}, {Kind: "series", FollowSeries: true, FromSeason: 1000}} {
 		_, err := s.monitorTargets(t.Context(), in)
 		assertStatus(t, err, 400)
 	}

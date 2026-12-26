@@ -106,7 +106,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	now := time.Now().UTC()
 	today := now.Format(time.DateOnly)
 	for _, f := range s.state.Following {
-		out.Following = append(out.Following, contract.SeasonFollow{Paused: f.Paused, FromSeason: f.FromSeason, FilenameTemplate: f.Series.FilenameTemplate, AbsoluteStart: f.Series.AbsoluteStart, Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
+		out.Following = append(out.Following, contract.SeasonFollow{StartAt: f.StartAt, Paused: f.Paused, FromSeason: f.FromSeason, FilenameTemplate: f.Series.FilenameTemplate, AbsoluteStart: f.Series.AbsoluteStart, Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
 	var indices []int
 	tags := map[string]bool{}
@@ -294,11 +294,11 @@ func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.
 }
 
 func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
+	if !validStart(in.FollowSeries, in.StartAt, in.FromSeason) {
+		return nil, failure(400, "Choose a regular starting episode for a series subscription")
+	}
 	if in.FilenameTemplate != "" && (!in.Rule.CopyToLibrary || !processing.ValidTemplate(in.FilenameTemplate, in.Kind == "series")) {
 		return nil, failure(400, "Enable imports and enter a valid filename template")
-	}
-	if in.FromSeason < 0 || in.FromSeason > 999 || in.FromSeason != 0 && !in.FollowSeries {
-		return nil, failure(400, "Choose a starting season from 1 to 999 for series subscriptions only")
 	}
 	if in.AbsoluteStart != 0 && (in.AbsoluteStart < 1 || in.AbsoluteStart > 9999 || in.Kind != "series" || in.Season < 1 || in.Daily || in.Combined || in.Specials || in.FollowSeries || in.PreferPacks || in.SeasonPack) {
 		return nil, failure(400, "Use absolute numbering for individual episodes in one regular season")
@@ -348,6 +348,18 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	media, err := s.provider.monitorDetail(ctx, s.token(), in.Kind, in.TMDBID, in.MovieWindow)
 	if err != nil {
 		return nil, err
+	}
+	if start := in.StartAt; start != nil {
+		if !slices.Contains(media.SeasonNumbers, start.Season) {
+			return nil, failure(409, "Starting season is no longer listed. Refresh the series.")
+		}
+		season, err := s.season(ctx, in.TMDBID, start.Season)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(season.Episodes, func(ep contract.Episode) bool { return ep.Number == start.Episode }) {
+			return nil, failure(409, "Starting episode is no longer listed. Refresh the season.")
+		}
 	}
 	if in.Specials && !media.HasSpecials {
 		return nil, failure(409, "Specials are no longer listed. Refresh the series.")

@@ -3450,6 +3450,8 @@ export interface components {
             season_pack?: boolean;
             /** @description Select individual TMDB specials explicitly with season zero. Never included in regular season subscriptions. */
             specials?: boolean;
+            /** @description Optional inclusive starting episode for follow_series. Earlier episodes and seasons are excluded from this subscription. */
+            start_at?: components["schemas"]["SeriesStart"];
             /** Format: int64 */
             tmdb_id: number;
             /** @description Watch each new monitor’s own imports for a better resolution or score, including future episodes. */
@@ -4708,6 +4710,7 @@ export interface components {
             /** Format: int64 */
             season: number;
             source_binding?: string;
+            start_at?: components["schemas"]["SeriesStart"];
             title: string;
             upgrade?: boolean;
             /** Format: int64 */
@@ -4734,6 +4737,12 @@ export interface components {
             titles: string[];
             /** Format: int64 */
             tmdb_id: number;
+        };
+        SeriesStart: {
+            /** Format: int64 */
+            episode: number;
+            /** Format: int64 */
+            season: number;
         };
         Settings: {
             /**

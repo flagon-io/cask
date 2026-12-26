@@ -4651,6 +4651,10 @@
             "description": "Select individual TMDB specials explicitly with season zero. Never included in regular season subscriptions.",
             "type": "boolean"
           },
+          "start_at": {
+            "$ref": "#/components/schemas/SeriesStart",
+            "description": "Optional inclusive starting episode for follow_series. Earlier episodes and seasons are excluded from this subscription."
+          },
           "tmdb_id": {
             "format": "int64",
             "maximum": 2147483647,
@@ -7880,6 +7884,9 @@
           "source_binding": {
             "type": "string"
           },
+          "start_at": {
+            "$ref": "#/components/schemas/SeriesStart"
+          },
           "title": {
             "type": "string"
           },
@@ -7960,6 +7967,28 @@
           "tmdb_id",
           "titles",
           "numbering"
+        ],
+        "type": "object"
+      },
+      "SeriesStart": {
+        "additionalProperties": false,
+        "properties": {
+          "episode": {
+            "format": "int64",
+            "maximum": 9999,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "season": {
+            "format": "int64",
+            "maximum": 999,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "season",
+          "episode"
         ],
         "type": "object"
       },
