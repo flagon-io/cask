@@ -225,6 +225,7 @@ createServer(async (req,res) => {
     const path = url.pathname.slice(5);
     let body;
     if (path === "/configuration") body={images:{}};
+    else if(path==="/list/42") body={id:"42",name:"Favorites",item_count:3,items:[archive,{id:9002,name:"Weekly Feature",media_type:"tv"},{...archive,id:9003,adult:true}]};
     else if (path==="/trending/all/day") body={results:[{...archive,media_type:"movie"}],total_pages:1};
     else if (path==="/trending/all/week") body={results:[{id:9002,name:"Weekly Feature",media_type:"tv"}],total_pages:1};
     else if (path==="/tv/9002") body={id:9002,name:"Weekly Feature"};
