@@ -240,10 +240,10 @@ export function CollectionPicker({
                       ? "Automatically approved"
                       : "Requires approval"}
             </small>
-            {onMonitorMovies && available.length > 0 && (
-              <Button variant="secondary" disabled={!movies.length || busy || movies.some(m => !m.year)}
-                onClick={() => onMonitorMovies({source:"collection",source_id:id,name:list.name,items:movies})}>
-                Monitor selected
+            {onMonitorMovies && list.items.length > 0 && (
+              <Button variant="secondary" disabled={busy || movies.some(m => !m.year)}
+                onClick={() => onMonitorMovies({source:"collection",source_id:id,name:list.name,items:movies,sample:movies[0] ?? list.items[0].media})}>
+                {movies.length ? "Monitor selected" : "Follow future movies"}
               </Button>
             )}
             {onMonitorMovies && movies.some(m => !m.year) && <small>Monitoring requires a year for every movie.</small>}

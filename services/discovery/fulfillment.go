@@ -169,6 +169,9 @@ func (s *Service) setRoute(ctx context.Context, kind string, in contract.Fulfill
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if in.Enabled && kind == "movie" && len(s.state.MovieFollowing) > 0 {
+		return contract.FulfillmentRoute{}, failure(409, "Stop following movie lists and collections before enabling delegation")
+	}
 	if in.Enabled && kind == "series" && len(s.state.Following) > 0 {
 		return contract.FulfillmentRoute{}, failure(409, "Stop following seasons before enabling series delegation")
 	}
@@ -573,7 +576,7 @@ func validFulfillmentState(st state) bool {
 	if !validWindow("movie", st.Automation.MovieWindow) || st.Automation.MovieWindow != nil && st.Automation.Rule == nil || !validProcessing(st.Automation.Rule, st.Automation.Processing) || st.Automation.Revision < 0 || st.Automation.Rule != nil && (st.Automation.Revision == 0 || !validRule(st.Automation.Rule) || getRoute(st, "movie").Enabled) {
 		return false
 	}
-	if !validFollows(st) || len(st.Routes) > 2 || len(st.Monitors) > maxRequests || len(st.Jobs) > 2*maxRequests {
+	if !validFollows(st) || !validMovieFollows(st) || len(st.Routes) > 2 || len(st.Monitors) > maxRequests || len(st.Jobs) > 2*maxRequests {
 		return false
 	}
 	for key, r := range st.Routes {

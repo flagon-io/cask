@@ -149,10 +149,10 @@ export function WatchlistImport({watch,onMonitorMovies}:{
               </label>;
             })}
           </div>
-          {monitoring && onMonitorMovies ? <Button type="button" disabled={busy || !titles.length} onClick={()=>{
+          {monitoring && onMonitorMovies ? <Button type="button" disabled={busy} onClick={()=>{
             setOpen(false);
-            onMonitorMovies({source:"list",source_id:preview.list_id,name:preview.name || "List "+preview.list_id,items:titles});
-          }}>Monitor selected</Button> :
+            onMonitorMovies({source:"list",source_id:preview.list_id,name:preview.name || "List "+preview.list_id,items:titles,sample:titles[0] ?? movies[0]});
+          }}>{titles.length ? "Monitor selected" : "Follow future movies"}</Button> :
           <Button type="button" onClick={()=>void save()} disabled={busy || watch.busy || !titles.length || titles.length>remaining}>
             {pending==="save" ? "Saving…" : "Add to watchlist"}
           </Button>}

@@ -3376,10 +3376,10 @@ export interface components {
              */
             readonly $schema?: string;
             /**
-             * @description Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
+             * @description Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
              * @enum {string}
              */
-            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "pause_follow" | "resume_follow" | "check_follow" | "split_pack" | "replace" | "search" | "check_release" | "poll" | "restore" | "space" | "allow_release";
+            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "pause_follow" | "resume_follow" | "check_follow" | "check_source" | "split_pack" | "replace" | "search" | "check_release" | "poll" | "restore" | "space" | "allow_release";
             /**
              * Format: int64
              * @description One-based position in skipped for allow_release only. Bound to the reviewed monitor revision.
@@ -3534,6 +3534,7 @@ export interface components {
              * @description All monitors before filtering
              */
             monitor_count: number;
+            movie_following?: components["schemas"]["MovieFollow"][] | null;
             /** @description Distinct tags on all monitors before filtering. */
             tags?: string[] | null;
             /** Format: int64 */
@@ -3636,6 +3637,30 @@ export interface components {
             clients: components["schemas"]["MovieEndpoint"][];
             sources: components["schemas"]["MovieEndpoint"][];
         };
+        MovieFollow: {
+            /** Format: int64 */
+            added: number;
+            /** Format: date-time */
+            checked_at: string;
+            id: string;
+            import: boolean;
+            movie_window?: components["schemas"]["MovieWindow"];
+            name: string;
+            /** Format: date-time */
+            next_check: string;
+            problem?: string;
+            quality: string;
+            /** Format: int64 */
+            revision: number;
+            /** Format: int64 */
+            skipped: number;
+            /** @enum {string} */
+            source: "list" | "collection";
+            /** Format: int64 */
+            source_id: number;
+            /** Format: int64 */
+            waiting: number;
+        };
         MovieMonitorSelection: {
             /**
              * Format: uri
@@ -3645,7 +3670,9 @@ export interface components {
             readonly $schema?: string;
             auto_replace?: boolean;
             filename_template?: string;
-            movie_ids: number[] | null;
+            /** @description Monitor new movies added to this source daily. Pass an empty movie_ids array for future additions only. */
+            follow?: boolean;
+            movie_ids: number[];
             movie_window?: components["schemas"]["MovieWindow"];
             rule: components["schemas"]["MovieRule"];
             /** @enum {string} */

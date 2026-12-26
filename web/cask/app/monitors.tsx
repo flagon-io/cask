@@ -73,6 +73,7 @@ function AirTimeFields({clock, zone, onTime, onZone}: {
 }
 
 export type MovieSelection = {
+  sample: Media;
   source: "collection" | "list";
   source_id: number;
   name: string;
@@ -98,6 +99,7 @@ export function MonitorDialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const series = media.kind === "series";
+  const [followMovies, setFollowMovies] = useState(selection?.items.length === 0);
   const [alias, setAlias] = useState(existing?.media.search_title ?? "");
   const searchTitle = alias.trim();
   const validName = !searchTitle || (/[\p{L}\p{Nd}]/u.test(searchTitle) && !/[\u0000-\u001f\u007f-\u009f]/.test(searchTitle));
@@ -370,6 +372,7 @@ export function MonitorDialog({
         const {data, error} = await c.POST("/api/v1/monitors/movie-selection", {
           body: {
             source: selection.source, source_id: selection.source_id,
+            follow: followMovies,
             movie_ids: selection.items.map(m => m.tmdbId),
             rule, filename_template, movie_window, auto_replace, upgrade, upgrade_score,
           },
@@ -412,7 +415,7 @@ export function MonitorDialog({
       <div className="dialog-top">
         <div>
           <small>
-            {selection ? "Monitor selected movies" : <>
+            {selection ? "Monitor movie " + selection.source : <>
             {existing
               ? series
                 ? "Edit S" + two(season) + "E" + two(media.episode_number!)
@@ -444,8 +447,16 @@ export function MonitorDialog({
         <fieldset disabled={busy}>
           {selection && <div className="movie-selection">
             <strong>{selection.items.length} {selection.items.length === 1 ? "movie" : "movies"} selected</strong>
-            <ul>{selection.items.map(m => <li key={m.tmdbId}>{m.title} ({m.year})</li>)}</ul>
-            <small>Each new monitor can download independently. Existing rules stay unchanged. Future additions are excluded.</small>
+            {selection.items.length > 0 && <>
+              <ul>{selection.items.map(m => <li key={m.tmdbId}>{m.title} ({m.year})</li>)}</ul>
+              <small>Each new monitor can download independently. Existing rules stay unchanged.</small>
+            </>}
+            <Label className="monitor-check">
+              <input type="checkbox" checked={followMovies} disabled={!selection.items.length}
+                onChange={e=>setFollowMovies(e.target.checked)}/>
+              Monitor future movies daily
+            </Label>
+            {followMovies && <small>New movies added to this {selection.source} can download automatically using this rule. Current movies left out of the selection stay excluded. Stop following in Wanted.</small>}
           </div>}
           {!series && !existing && media.date_region &&
             <MovieSchedule batch={!!selection} media={media} value={windowType} onChange={selectWindow}/>}
@@ -1119,6 +1130,7 @@ export function Wanted({
   const [editing, setEditing] = useState<Monitor>();
   const [items, setItems] = useState<Monitor[]>();
   const [feeds, setFeeds] = useState<Schema["FeedStatus"][]>([]);
+  const [movieFollowing, setMovieFollowing] = useState<Schema["MovieFollow"][]>([]);
   const [following, setFollowing] = useState<Schema["SeasonFollow"][]>([]);
   const [tags, setTags] = useState<string[]>([]);
   const [tag, setTag] = useState("");
@@ -1178,6 +1190,8 @@ export function Wanted({
           setTotal(data.total);
           setFeeds(data.feeds ?? []);
           setFollowing(data.following ?? []);
+          setMovieFollowing(data.movie_following ?? []);
+          if (data.movie_following?.some(f=>Date.parse(f.next_check)<=Date.now())) wait=2500;
           if (data.following?.some((f) => !f.paused && (f.remaining || Date.parse(f.next_check)<=Date.now()))) wait = 2500;
           const navigation = pageLinks(response);
           setLinks(navigation);
@@ -1238,7 +1252,7 @@ export function Wanted({
     }
   }
 
-  async function change(m: Monitor | Schema["SeasonFollow"], action: Action) {
+  async function change(m: Monitor | Schema["SeasonFollow"] | Schema["MovieFollow"], action: Action) {
     if (action === "restore" && restore !== m.id) {
       setRestore(m.id);
       return;
@@ -1419,6 +1433,29 @@ export function Wanted({
               </small>
             </div>
           ))}
+        </details>
+      )}
+      {movieFollowing.length > 0 && (
+        <details className="following movie-following" open>
+          <summary>Movie lists and collections ({movieFollowing.length})</summary>
+          {movieFollowing.map(f => (
+            <div key={f.id} className="follow-row">
+              <div className="monitor-info">
+                <strong>{f.name || "TMDB list"} · {f.source} #{f.source_id}</strong>
+                <small>{f.quality} · {f.import ? "Import to library" : "Download only"}
+                  {f.movie_window && " · "+windowLabels[f.movie_window.type]+" in "+f.movie_window.region}</small>
+                <small>Checked {new Date(f.checked_at).toLocaleString()} · Next {new Date(f.next_check).toLocaleString()}</small>
+                {f.problem ? <small role="alert">{f.problem}</small> :
+                  <small>Last check · {f.added} added · {f.skipped} already covered or blocked · {f.waiting} awaiting a year</small>}
+              </div>
+              <div className="follow-actions">
+                <Button variant="secondary" disabled={busy || Date.parse(f.next_check)<=Date.now()}
+                  onClick={()=>void change(f,"check_source")}>Check now</Button>
+                <Button variant="secondary" disabled={busy} onClick={()=>void change(f,"unfollow")}>Stop following</Button>
+              </div>
+            </div>
+          ))}
+          <small>Stopping keeps existing monitors and downloads.</small>
         </details>
       )}
       {following.length > 0 && (

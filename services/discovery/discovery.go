@@ -54,6 +54,7 @@ type state struct {
 	Feeds            map[string]feedCursor                 `json:"feeds,omitempty"`
 	Profiles         contract.QualityProfiles              `json:"quality_profiles"`
 	Following        []seasonFollow                        `json:"following,omitempty"`
+	MovieFollowing   []movieFollow                         `json:"movie_following,omitempty"`
 	Monitors         []monitorRecord                       `json:"monitors,omitempty"`
 	Automation       contract.MovieAutomation              `json:"movie_automation"`
 	Token            string                                `json:"token"`
@@ -504,7 +505,7 @@ func response(w http.ResponseWriter, value any, err error) {
 }
 func decode(w http.ResponseWriter, r *http.Request, out any) error {
 	switch out.(type) {
-	case *contract.MonitorInput, *contract.MonitorRuleWrite, *contract.MovieAutomationWrite, *contract.MoviePreviewInput:
+	case *contract.MovieMonitorSelection, *contract.MonitorInput, *contract.MonitorRuleWrite, *contract.MovieAutomationWrite, *contract.MoviePreviewInput:
 		return decodeLimit(w, r, out, 65536)
 	}
 	return decodeLimit(w, r, out, 8192)

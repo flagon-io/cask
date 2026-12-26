@@ -190,7 +190,7 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
 
     {configured && <Explore onMonitorMovies={onMonitorMovies} region={region} setRegion={setRegion} watch={watch} viewer={viewer} onLibrary={onLibrary} policy={policy} requested={requested} onOpen={m=>{setTrail([]);setInitialPage(undefined);setDetail(m);setSelected(m);setNotice("")}} notice={notice} onRequests={onRequests}/>}
     {monitor&&<MonitorDialog media={monitor} onSaved={onWanted} onSources={onSources} onClose={()=>setMonitor(undefined)}/>}
-    {selection && <MonitorDialog selection={selection} media={{...selection.items[0],date_region:region}}
+    {selection && <MonitorDialog selection={selection} media={{...selection.sample,date_region:region}}
       onSaved={onWanted} onSources={onSources} onClose={()=>setSelection(undefined)}/>}
     {collection?.collection_id&&<CollectionPicker onMonitorMovies={onMonitorMovies} subject={viewer.subject} id={collection.collection_id} name={collection.collection_name||"Movie collection"} policy={policy}
       back={()=>{setSelected(collection);setCollection(undefined)}}

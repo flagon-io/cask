@@ -105,6 +105,9 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	slices.SortFunc(out.Feeds, func(a, b contract.FeedStatus) int { return strings.Compare(a.Source+"|"+a.Kind, b.Source+"|"+b.Kind) })
 	now := time.Now().UTC()
 	today := now.Format(time.DateOnly)
+	for _, f := range s.state.MovieFollowing {
+		out.MovieFollowing = append(out.MovieFollowing, f.display())
+	}
 	for _, f := range s.state.Following {
 		out.Following = append(out.Following, contract.SeasonFollow{StartAt: f.StartAt, Paused: f.Paused, FromSeason: f.FromSeason, FilenameTemplate: f.Series.FilenameTemplate, AbsoluteStart: f.Series.AbsoluteStart, Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
@@ -633,6 +636,14 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var none contract.MonitorResult
+	if in.Action == "unfollow" || in.Action == "check_source" {
+		if i := slices.IndexFunc(s.state.MovieFollowing, func(f movieFollow) bool { return f.ID == id }); i >= 0 {
+			return s.changeMovieFollowLocked(i, in)
+		}
+		if in.Action == "check_source" {
+			return none, failure(404, "Movie subscription not found")
+		}
+	}
 	switch in.Action {
 	case "unfollow", "pause_follow", "resume_follow", "check_follow":
 		return s.changeFollowLocked(id, in.Revision, in.Action, time.Now())

@@ -207,6 +207,9 @@ func (s *Service) RunMetadataRefresh(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-ticker.C:
+			if err := s.syncMovieFollow(ctx, now.UTC()); err != nil && ctx.Err() == nil {
+				slog.Warn("movie subscription update interrupted")
+			}
 			if err := s.refreshDueMovie(ctx, now.UTC()); err != nil && ctx.Err() == nil {
 				slog.Warn("movie metadata refresh interrupted or superseded")
 			}

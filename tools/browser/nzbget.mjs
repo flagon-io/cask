@@ -87,7 +87,8 @@ try{
   await configure(owner,"nzbget");
   console.log("Configured local Newznab, opt-in NZBGet and automatic movie imports");
   const member=await session(browser,false);
-  if(process.argv.includes("--collections"))await checkCollections(app,member);
+  if(process.argv.includes("--movie-follow"))await checkMovieFollow(app,member);
+  else if(process.argv.includes("--collections"))await checkCollections(app,member);
   else if(continuing)await checkContinuing(app);
   else if(series)await checkSeason(app,member);
   else await checkMovie(app,member);
@@ -108,6 +109,50 @@ try{
   await browser?.close();
 }
 
+async function checkMovieFollow(app,member){
+  const base="http://127.0.0.1:8080";
+  await owner.bringToFront();
+  await owner.goto(base+"/");
+  await button(owner,"Import TMDB list").click();
+  const list=owner.getByRole("dialog",{name:"Import TMDB list"});
+  await list.getByLabel("TMDB list ID").fill("45");
+  await button(list,"Preview").click();
+  await button(list,"Set up movie monitoring").click();
+  await button(list,"Clear all").click();
+  await button(list,"Follow future movies").click();
+  const review=owner.locator("dialog").filter({has:owner.locator(".movie-selection")});
+  assert.ok(await review.getByLabel("Monitor future movies daily").isChecked());
+  await review.getByLabel("Min MiB",{exact:true}).fill("1");
+  await review.locator('input[name="copy"]').check();
+  await button(review,"Start monitoring").click();
+  const follow=owner.locator(".movie-following .follow-row").filter({hasText:"Movie nights"});
+  const rows=owner.locator("article.monitor-row");
+  await follow.waitFor();
+  assert.equal(await rows.count(),0);
+  await restart(app);
+  await owner.reload();
+  await follow.waitFor();
+  assert.ok(await follow.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  writeFileSync("/tmp/new-list-movie","fixture");
+  fixture.release();
+  const capture=owner.waitForRequest(r=>r.url().includes("/api/v1/monitors/")&&r.method()==="PUT");
+  await button(follow,"Check now").click();
+  const refresh=await capture;
+  const {token}=await (await member.request.get(base+"/api/auth/token")).json();
+  assert.equal((await member.request.put(refresh.url(),{data:refresh.postDataJSON(),
+    headers:{Authorization:"Bearer "+token,"If-Match":refresh.headers()["if-match"]}})).status(),403);
+  await follow.getByText(/1 added/).waitFor({timeout:35000});
+  await rows.filter({hasText:"Fixture Automatic Movie"}).getByText("Imported",{exact:true}).waitFor({timeout:95000});
+  assert.equal(await rows.count(),1);
+  assert.equal(fixture.stats.fetches,1);
+  const title="Fixture Automatic Movie (2024) {tmdb-1003}";
+  assert.ok(video.equals(await readFile("/data/media/movies/"+title+"/"+title+".webm")));
+  await button(follow,"Stop following").click();
+  await follow.waitFor({state:"detached"});
+  assert.equal(await rows.count(),1);
+  console.log("PASS: future-only list survived restart, skipped the original and the TV entry, imported a new movie once and retained it after unfollow");
+}
+
 async function checkCollections(app,member){
   const base="http://127.0.0.1:8080";
   await owner.bringToFront();
@@ -121,6 +166,8 @@ async function checkCollections(app,member){
   await button(picker,"Monitor selected").click();
   const review=owner.locator("dialog").filter({has:owner.locator(".movie-selection")});
   await review.getByText("Fixture Future (2099)").waitFor();
+  assert.equal(await review.getByLabel("Monitor future movies daily").isChecked(),false);
+  await review.getByLabel("Monitor future movies daily").check();
   const capture=owner.waitForRequest(r=>r.url().endsWith("/monitors/movie-selection")&&r.method()==="POST");
   await button(review,"Start monitoring").click();
   const data=(await capture).postDataJSON();
@@ -131,6 +178,7 @@ async function checkCollections(app,member){
   const rows=owner.locator("article.monitor-row");
   const future=rows.filter({hasText:"Fixture Future"});
   await future.waitFor();
+  await owner.locator(".movie-following").getByText(/Fixture Collection/).waitFor();
   assert.equal(await rows.count(),1);
   await button(owner,"Discover").click();
   await button(owner,"Import TMDB list").click();

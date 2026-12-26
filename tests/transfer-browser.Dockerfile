@@ -39,6 +39,9 @@ RUN --network=none openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=
     -keyout /tmp/provider.key -out /tmp/provider.crt && \
     timeout 360s node nzbget.mjs --subtitles && touch /tmp/nzb-subtitles.ok
 
+FROM news AS movie-follow
+RUN --network=none timeout 180s node nzbget.mjs --movie-follow && touch /tmp/movie-follow.ok
+
 FROM news AS collections
 RUN --network=none timeout 180s node nzbget.mjs --collections && touch /tmp/collections.ok
 
@@ -72,6 +75,7 @@ RUN --network=none timeout 330s node transmission.mjs --series --replace-pack &&
 
 # Run every clean installation when no individual target is specified.
 FROM scratch AS checks
+COPY --from=movie-follow /tmp/movie-follow.ok /
 COPY --from=discover /tmp/discover.ok /
 COPY --from=comparison /tmp/comparison.ok /
 COPY --from=collections /tmp/collections.ok /
