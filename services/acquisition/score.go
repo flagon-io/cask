@@ -49,11 +49,11 @@ func matchingBranch(suffix string, f contract.FormatRule) int {
 	if matchesLabels(suffix, f.Except) {
 		return -1
 	}
-	if matchesGroups(suffix, f.Groups) && matchesPrimary(suffix, f) {
+	if !matchesLabels(suffix, f.PrimaryExcept) && matchesGroups(suffix, f.Groups) && matchesPrimary(suffix, f) {
 		return 0
 	}
 	for i, alt := range f.Alternatives {
-		if len(alt.Groups) > 0 && matchesGroups(suffix, alt.Groups) {
+		if len(alt.Groups) > 0 && !matchesLabels(suffix, alt.Except) && matchesGroups(suffix, alt.Groups) {
 			return i + 1
 		}
 	}

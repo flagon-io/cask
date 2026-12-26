@@ -232,3 +232,33 @@ func TestFormatAlternatives(t *testing.T) {
 		t.Fatal("accepted more than three alternatives")
 	}
 }
+
+func TestBranchExclusions(t *testing.T) {
+	f := contract.FormatRule{Name: "Source", Labels: "WEB", PrimaryExcept: "Dubbed, HD Cam", Except: "Sample", Mode: "score", Points: 25, Alternatives: []contract.FormatAlternative{
+		{Groups: []string{"BluRay"}, Except: "Extended"},
+		{Groups: []string{"Atmos"}, Except: "French"},
+	}}
+	for input, want := range map[string]int{
+		"web dubbed bluray": 1, "web hd cam": -1, "web dubbed bluray extended atmos": 2,
+		"web dubbed bluray extended atmos french": -1, "web bluray extended": 0,
+		"web bluray atmos sample": -1, "bluray extendedcut": 1, "web dubbed": -1,
+	} {
+		if got := matchingBranch(input, f); got != want {
+			t.Errorf("%s matched %d, want %d", input, got, want)
+		}
+	}
+	for _, bad := range []string{"HDR,,ENG", "!!!", "WEB\nRIP", strings.Repeat("a", 101)} {
+		for _, primary := range []bool{true, false} {
+			v := f
+			v.Alternatives = []contract.FormatAlternative{{Groups: []string{"HDR"}}}
+			if primary {
+				v.PrimaryExcept = bad
+			} else {
+				v.Alternatives[0].Except = bad
+			}
+			if (contract.QualityLimits{Quality: "1080p", MinSeeders: 1, MinMiB: 1, MaxGiB: 10, Formats: []contract.FormatRule{v}}).Valid() {
+				t.Fatal("accepted invalid exception", bad)
+			}
+		}
+	}
+}

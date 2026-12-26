@@ -23,8 +23,9 @@ export function validFormats(formats: Format[]) {
         (f.groups?.length ?? 0) <= 3 &&
         (f.groups ?? []).every(phrases) &&
         (f.alternatives?.length ?? 0) <= 3 &&
-        (f.alternatives ?? []).every(({ groups }) =>
-          groups.length >= 1 && groups.length <= 3 && groups.every(phrases)) &&
+        (f.alternatives ?? []).every(({ groups, except }) =>
+          (!except || phrases(except)) && groups.length >= 1 && groups.length <= 3 && groups.every(phrases)) &&
+        (!f.primary_except || phrases(f.primary_except)) &&
         (!f.except || phrases(f.except)) &&
         Number.isInteger(f.points) &&
         Math.abs(f.points) <= 1000 &&
@@ -42,11 +43,11 @@ function Alternatives({ format, change }: {
       change(options.length > 1 ? options.filter((_, i) => i !== index) : undefined);
       return;
     }
-    change(options.map((option, i) => i === index ? { groups } : option));
+    change(options.map((option, i) => i === index ? { ...option, groups } : option));
   }
   return (
     <>
-      {options.map(({ groups }, i) => (
+      {options.map(({ groups, except }, i) => (
         <fieldset className="format-alternative" key={i}>
           <legend>Or · Alternative {i + 1}</legend>
           {groups.map((group, j) => (
@@ -76,6 +77,12 @@ function Alternatives({ format, change }: {
               <Plus /> Add condition
             </Button>
           )}
+          <Label>
+            Skip this alternative if present
+            <Input aria-label={`Alternative ${i + 1} exceptions`} placeholder="Optional phrases"
+              maxLength={100} value={except ?? ""}
+              onChange={e=>change(options.map((option,k)=>k===i ? {...option,except:e.target.value || undefined} : option))}/>
+          </Label>
         </fieldset>
       ))}
       {options.length < 3 && (
@@ -106,7 +113,7 @@ export function CustomFormats({
       <p>
         Match phrases after the title. Separate phrases with commas. Each
         extra condition needs at least one match. An alternative can match
-        on its own. Exceptions apply to every alternative. Each format scores once.
+        on its own. Skip a single match or exclude the entire format. Each format scores once.
       </p>
       {formats.map((f, i) => (
         <fieldset key={i} className="custom-format">
@@ -200,9 +207,16 @@ export function CustomFormats({
               Add condition
             </Button>
           )}
+          {(!!f.alternatives?.length || !!f.primary_except) && (
+            <Label>
+              Skip primary conditions if present
+              <Input placeholder="Optional phrases" maxLength={100} value={f.primary_except ?? ""}
+                onChange={e=>update(i,{primary_except:e.target.value || undefined})}/>
+            </Label>
+          )}
           <Alternatives format={f} change={alternatives => update(i, { alternatives })} />
           <Label>
-            Except when present
+            Exclude entire format if present
             <Input
               placeholder="Optional exceptions"
               value={f.except ?? ""}

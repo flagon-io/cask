@@ -2634,6 +2634,11 @@
       "FormatAlternative": {
         "additionalProperties": false,
         "properties": {
+          "except": {
+            "description": "Skip just this alternative if any listed phrase occurs.",
+            "maxLength": 100,
+            "type": "string"
+          },
           "groups": {
             "description": "Match at least one phrase in each group.",
             "items": {
@@ -2741,7 +2746,7 @@
             "type": "boolean"
           },
           "alternatives": {
-            "description": "Additional ways to match this format. Exceptions apply to every branch. Score only once.",
+            "description": "Additional ways to match this format. Format-wide exceptions apply to every branch. Score only once.",
             "items": {
               "$ref": "#/components/schemas/FormatAlternative"
             },
@@ -2792,6 +2797,11 @@
             "maximum": 1000,
             "minimum": -1000,
             "type": "integer"
+          },
+          "primary_except": {
+            "description": "Skip just the primary conditions if any listed phrase occurs.",
+            "maxLength": 100,
+            "type": "string"
           },
           "regex": {
             "description": "Interpret labels as a case-insensitive Go regular expression over normalized release text. Cannot combine with all.",

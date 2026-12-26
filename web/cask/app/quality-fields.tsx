@@ -137,9 +137,10 @@ function profileChanges(saved: Limits, draft: Limits) {
         action,
         (f.regex ? "Pattern " : f.all ? "All of " : "Any of ") + f.labels,
         ...(f.groups ?? []).map((g) => "And any of " + g),
-        ...(f.alternatives ?? []).map(({ groups }) =>
-          "Or " + groups.map(g => "any of (" + g + ")").join(" and ")),
-        ...(f.except ? ["Except " + f.except] : []),
+        ...(f.primary_except ? ["Skip primary for " + f.primary_except] : []),
+        ...(f.alternatives ?? []).map(({ groups, except }) =>
+          "Or " + groups.map(g => "any of (" + g + ")").join(" and ") + (except ? " unless " + except : "")),
+        ...(f.except ? ["Exclude format for " + f.except] : []),
       ].join(" · ");
     });
   }
