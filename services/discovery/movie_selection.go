@@ -140,8 +140,8 @@ func (s *Service) monitorMovies(ctx context.Context, in contract.MovieMonitorSel
 	if !validMovieSelection(in) {
 		return none, failure(400, "Check the movie rule, release window and filename template")
 	}
-	if len(in.MovieIDs) == 0 && !in.Follow || len(in.MovieIDs) > 100 {
-		return none, failure(400, "Choose up to 100 movies or follow future additions")
+	if len(in.MovieIDs) == 0 && !in.Follow || len(in.MovieIDs) > maxMovieSource {
+		return none, failure(400, "Choose up to 500 movies or follow future additions")
 	}
 	wanted := map[int]bool{}
 	for _, id := range in.MovieIDs {

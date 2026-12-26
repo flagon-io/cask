@@ -133,7 +133,7 @@ func (s *Service) syncMovieFollow(ctx context.Context, now time.Time) error {
 	source, err := s.selectionMovies(ctx, in)
 	var candidates []movieCandidate
 	waiting := 0
-	problem := "Could not refresh the TMDB source. Check its visibility and 100-entry limit."
+	problem := "Could not refresh the TMDB source. Check its visibility and 500-entry limit."
 	if err == nil {
 		wanted := map[int]bool{}
 		for _, m := range source.films {

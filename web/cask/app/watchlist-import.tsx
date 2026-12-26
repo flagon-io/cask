@@ -16,6 +16,7 @@ export function WatchlistImport({watch,onMonitorMovies}:{
   watch:WatchlistState;
   onMonitorMovies?:(selection:import("./monitors").MovieSelection)=>void;
 }) {
+  const [filter,setFilter] = useState("");
   const [monitoring,setMonitoring] = useState(false);
   const [open,setOpen] = useState(false);
   const [pending,setPending] = useState<"preview"|"follow"|"save">();
@@ -25,16 +26,25 @@ export function WatchlistImport({watch,onMonitorMovies}:{
   const [preview,setPreview] = useState<Preview>();
   const [selected,setSelected] = useState<string[]>([]);
   const following = watch.list?.following;
-  const remaining = monitoring ? 100 : 100 - (watch.list?.items.length ?? 0);
+  const spaces = 100 - (watch.list?.items.length ?? 0);
+  const remaining = monitoring ? preview?.items.length ?? 0 : spaces;
   const movies = preview?.items.filter(m=>m.kind==="movie" && m.year) ?? [];
   const available = monitoring ? movies : preview?.items.filter(m=>!watch.has(m)) ?? [];
-  const titles = available.filter(m=>selected.includes(key(m)));
+  const chosen = new Set(selected);
+  const titles = available.filter(m=>chosen.has(key(m)));
+  const query = filter.trim().toLowerCase();
+  const rows = monitoring ? movies : preview?.items ?? [];
+  const visible = rows.filter(m=>!query || (m.title+" "+(m.year ?? "")).toLowerCase().includes(query));
+  const keys = visible.filter(m=>monitoring || !watch.has(m)).map(key);
+  const missing = keys.filter(k=>!chosen.has(k));
+  const clear = keys.some(k=>chosen.has(k));
   const valid = /^[1-9]\d{0,9}$/.test(id) && Number(id)<=2147483647;
 
   async function load() {
     if (!valid || busy) return;
     setError("");
     setPending("preview");
+    setFilter("");
     setMonitoring(false);
     setPreview(undefined);
     try {
@@ -43,7 +53,7 @@ export function WatchlistImport({watch,onMonitorMovies}:{
       if (!data) return setError(error?.detail ?? "Could not load this TMDB list.");
       setPreview(data);
       const available = data.items.filter(m=>!watch.has(m));
-      setSelected(available.length<=remaining ? available.map(key) : []);
+      setSelected(available.length<=spaces ? available.map(key) : []);
     } catch {
       setError("Could not reach Discovery. Try again.");
     } finally { setPending(undefined); }
@@ -125,23 +135,28 @@ export function WatchlistImport({watch,onMonitorMovies}:{
             onClick={()=>{
               setError("");
               setMonitoring(!monitoring);
-              setSelected(monitoring ? [] : movies.map(key));
+              setFilter("");
+              setSelected(monitoring || movies.length>100 ? [] : movies.map(key));
             }}>
             {monitoring ? "Back to watchlist" : "Set up movie monitoring"}
           </Button>}
           {monitoring && <small>Only movies with a premiere year are shown. Monitoring leaves your watchlist unchanged.</small>}
+          {rows.length>20 && <Input type="search" value={filter} disabled={busy}
+            aria-label="Filter list titles" placeholder="Filter by title or year"
+            onChange={e=>setFilter(e.target.value)}/>}
           <div className="list-count">
-            <small aria-live="polite">{titles.length} selected{!monitoring && " · "+remaining+" spaces"}</small>
-            {available.length>0 && <Button type="button" variant="secondary"
-              disabled={busy || watch.busy || (!titles.length && available.length>remaining)}
-              onClick={()=>setSelected(titles.length ? [] : available.map(key))}>
-              {titles.length ? "Clear all" : "Select all"}
+            <small aria-live="polite">{titles.length} selected{query && " · "+visible.length+" shown"}{!monitoring && " · "+remaining+" spaces"}</small>
+            {keys.length>0 && <Button type="button" variant="secondary"
+              disabled={busy || watch.busy || (!clear && titles.length+missing.length>remaining)}
+              onClick={()=>setSelected(clear ? selected.filter(k=>!keys.includes(k)) : [...selected,...missing])}>
+              {query ? clear ? "Clear shown" : "Select shown" : clear ? "Clear all" : "Select all"}
             </Button>}
           </div>
           <div className="list-choices">
-            {(monitoring ? movies : preview.items).map(m=>{
+            {!visible.length && <small>No matching titles.</small>}
+            {visible.map(m=>{
               const saved = !monitoring && watch.has(m);
-              const checked = selected.includes(key(m));
+              const checked = chosen.has(key(m));
               return <label key={key(m)}>
                 <input type="checkbox" checked={saved || checked} disabled={saved || busy || (!checked && titles.length>=remaining)}
                   onChange={()=>setSelected(checked ? selected.filter(k=>k!==key(m)) : [...selected,key(m)])}/>

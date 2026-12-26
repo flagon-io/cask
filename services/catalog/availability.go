@@ -11,13 +11,18 @@ import (
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
 
-const maxAvailabilityItems = 100
+const maxAvailabilityItems = 500
 
 func validLookup(q contract.AvailabilityQuery) bool {
 	if len(q.Items) == 0 || len(q.Items) > maxAvailabilityItems {
 		return false
 	}
 	for _, item := range q.Items {
+		// Large movie selections use a single inventory snapshot. Keep
+		// episode scans and mixed queries at their existing bound.
+		if len(q.Items) > 100 && item.Kind != "movie" {
+			return false
+		}
 		if (item.Season != 0 || item.Episode != 0) && (item.Kind != "series" || item.Season < 0 || item.Season > 999 || item.Episode < 1 || item.Episode > 9999) {
 			return false
 		}
@@ -147,7 +152,7 @@ func (s *Service) registerAvailability(mux *http.ServeMux, token string) {
 	mux.Handle("POST /v1/availability/season", auth.RequireService(token, http.HandlerFunc(s.serveSeason)))
 	mux.Handle("POST /v1/availability", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var q contract.AvailabilityQuery
-		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384))
+		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10))
 		d.DisallowUnknownFields()
 		if d.Decode(&q) != nil || d.Decode(new(any)) != io.EOF || !validLookup(q) {
 			http.Error(w, "invalid availability query", 400)
