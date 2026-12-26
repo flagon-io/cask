@@ -491,6 +491,7 @@ Go 1.27.5, Node.js 26.15.1 (LTS), Next.js 16.5.3, TypeScript 7.1.2. The standalo
 - `make up`: start the combined image.
 - `make split`: start independently deployed HTTP services using `compose.split.yml`. Stop the combined deployment before switching, since both bind port 8080 and use the same configuration mount.
 - `make smoke`: exercise the full gateway/web/auth stack on a **fresh disposable** instance, with its setup token readable from the configured host path.
+- `docker build --output=type=cacheonly -f tests/nzbget.Dockerfile .` runs the NZBGet integration test. Docker downloads the dependencies during setup. The test runs without external networking, uses a local news server and verifies the downloaded bytes and job identity after client restarts.
 
 The browser accesses Go and Better Auth on a single origin; domain requests go directly to the Go gateway. Do not expose the internal catalog, discovery, notifications, or Next.js ports publicly. CI is configured to exercise both deployment modes, the generated contract, authentication, connection operations, restart persistence, fixture-backed inventory, discovery and request smoke tests and a Chromium browser smoke test.
 
