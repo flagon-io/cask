@@ -104,7 +104,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	now := time.Now().UTC()
 	today := now.Format(time.DateOnly)
 	for _, f := range s.state.Following {
-		out.Following = append(out.Following, contract.SeasonFollow{Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
+		out.Following = append(out.Following, contract.SeasonFollow{AbsoluteStart: f.Series.AbsoluteStart, Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
 	var indices []int
 	tags := map[string]bool{}
@@ -216,6 +216,13 @@ func (s *Service) editMonitor(ctx context.Context, id string, in contract.Monito
 		}
 		m.Daily = *in.Daily
 	}
+	renumber := in.AbsoluteStart != nil && *in.AbsoluteStart != m.AbsoluteStart
+	if renumber {
+		m.AbsoluteStart = *in.AbsoluteStart
+	}
+	if !validAbsolute(m) {
+		return none, failure(400, "Check the absolute numbering for this episode")
+	}
 	rename := in.SearchTitle != nil && *in.SearchTitle != m.SearchTitle
 	if rename {
 		if !validSearchTitle(m.Kind, *in.SearchTitle) {
@@ -223,12 +230,12 @@ func (s *Service) editMonitor(ctx context.Context, id string, in contract.Monito
 		}
 		m.SearchTitle = *in.SearchTitle
 	}
-	changed, err := updateSearchRule(&j, m, in.Rule, time.Now().UTC(), rename || changeDateMode)
+	changed, err := updateSearchRule(&j, m, in.Rule, time.Now().UTC(), rename || changeDateMode || renumber)
 	if err != nil || !changed {
 		return none, err
 	}
 	next := s.state
-	if rename || changeDateMode {
+	if rename || changeDateMode || renumber {
 		next.Monitors = slices.Clone(next.Monitors)
 		next.Monitors[i].Media = m
 	}
@@ -271,6 +278,9 @@ func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.
 }
 
 func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
+	if in.AbsoluteStart != 0 && (in.AbsoluteStart < 1 || in.AbsoluteStart > 9999 || in.Kind != "series" || in.Season < 1 || in.Daily || in.Combined || in.Specials || in.FollowSeries || in.PreferPacks || in.SeasonPack) {
+		return nil, failure(400, "Use absolute numbering for individual episodes in one regular season")
+	}
 	if in.Daily && (in.Kind != "series" || in.Specials || in.Combined || in.SeasonPack || in.PreferPacks) {
 		return nil, failure(400, "Use air-date matching for individual regular episodes or subscriptions")
 	}
@@ -323,6 +333,7 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if !movieYear.MatchString(media.Year) && !in.FollowSeries {
 		return nil, failure(409, "A premiere year is required for matching releases")
 	}
+	media.AbsoluteStart = in.AbsoluteStart
 	media.Daily = in.Daily
 	media.SearchTitle = in.SearchTitle
 	media.AirTime = in.AirTime
@@ -360,6 +371,9 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 		m := media
 		m.SeasonNumber = in.Season
 		m.EpisodeNumber = ep.Number
+		if !validAbsolute(m) {
+			return nil, failure(400, "Absolute episode numbers cannot exceed 9999")
+		}
 		m.ReleaseDate = ep.AirDate
 		if m.Daily && m.ReleaseDate != "" && !uniqueAirDate(season, m) {
 			return nil, failure(409, "More than one episode shares this date. Use numbered releases for this season.")
@@ -859,6 +873,9 @@ func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j f
 }
 
 func validMonitor(m monitorRecord) bool {
+	if !validAbsolute(m.Media) {
+		return false
+	}
 	if m.Media.Daily && (m.Media.Kind != "series" || m.Media.SeasonNumber < 1 || m.Media.EpisodeEnd != 0) {
 		return false
 	}
@@ -969,4 +986,8 @@ func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfi
 	default:
 		return deferJob("monitoring", "Unable to confirm a missing file. Checking again in 30 minutes.", 30*time.Minute)
 	}
+}
+
+func validAbsolute(m contract.Media) bool {
+	return m.AbsoluteStart == 0 || (m.AbsoluteStart > 0 && m.AbsoluteStart <= 9999 && m.Kind == "series" && m.SeasonNumber > 0 && m.EpisodeNumber > 0 && m.EpisodeNumber <= 10000-m.AbsoluteStart && m.EpisodeEnd == 0 && !m.Daily)
 }

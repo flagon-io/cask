@@ -67,7 +67,7 @@ func validFollows(st state) bool {
 	for _, f := range st.Following {
 		m := f.Series
 		k := [2]int{m.TMDBID, m.SeasonNumber}
-		if m.Daily && f.PreferPacks || !validSearchTitle(m.Kind, m.SearchTitle) || !validAirTime(m.Kind, m.AirTime) || m.AirTime != nil && f.PreferPacks || !ident.ValidV7(f.ID) || ids[f.ID] || seasons[k] || f.Revision < 1 || f.Next.IsZero() || !f.monitorPolicy.valid() || m.Kind != "series" || m.TMDBID < 1 || m.TMDBID > 2147483647 || !f.validScope() || m.EpisodeNumber != 0 || !(f.All && m.Year == "") && !movieYear.MatchString(m.Year) || m.Title == "" {
+		if m.AbsoluteStart != 0 && (m.AbsoluteStart < 1 || m.AbsoluteStart > 9999 || f.All || m.Daily || f.PreferPacks) || m.Daily && f.PreferPacks || !validSearchTitle(m.Kind, m.SearchTitle) || !validAirTime(m.Kind, m.AirTime) || m.AirTime != nil && f.PreferPacks || !ident.ValidV7(f.ID) || ids[f.ID] || seasons[k] || f.Revision < 1 || f.Next.IsZero() || !f.monitorPolicy.valid() || m.Kind != "series" || m.TMDBID < 1 || m.TMDBID > 2147483647 || !f.validScope() || m.EpisodeNumber != 0 || !(f.All && m.Year == "") && !movieYear.MatchString(m.Year) || m.Title == "" {
 			return false
 		}
 		ids[f.ID], seasons[k] = true, true
@@ -92,7 +92,7 @@ func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 			return failure(409, "Stop the existing subscription in Wanted before changing its scope. Active monitors will stay in place.")
 		}
 		if sameTitle(f.Series, m) && f.Series.SeasonNumber == m.SeasonNumber {
-			if f.Series.Daily != m.Daily || f.Series.SearchTitle != m.SearchTitle || !reflect.DeepEqual(f.Series.AirTime, m.AirTime) || !reflect.DeepEqual(f.monitorPolicy, policyFor(in)) {
+			if f.Series.AbsoluteStart != m.AbsoluteStart || f.Series.Daily != m.Daily || f.Series.SearchTitle != m.SearchTitle || !reflect.DeepEqual(f.Series.AirTime, m.AirTime) || !reflect.DeepEqual(f.monitorPolicy, policyFor(in)) {
 				return failure(409, "Already following with different settings. Stop following in Wanted before changing the rule.")
 			}
 			return nil
@@ -181,6 +181,8 @@ func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
 	case err != nil || len(season.Episodes) == 0:
 		f.Problem = "Could not refresh episode metadata. Retrying in an hour."
 		f.Next = now.UTC().Add(time.Hour + time.Duration(rand.IntN(90))*time.Second)
+	case slices.ContainsFunc(targets, func(t monitorRecord) bool { return !validAbsolute(t.Media) }):
+		f.Problem = "Absolute episode numbers exceed 9999. Review the season numbering."
 	case len(targets) > 250 || len(f.Known)+len(targets) > 2000:
 		f.Problem = "Too many new episodes. Review the season manually."
 	case len(targets) > 0:

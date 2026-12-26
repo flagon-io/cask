@@ -359,3 +359,31 @@ func TestDailyRelease(t *testing.T) {
 		}
 	}
 }
+
+func TestAbsoluteRelease(t *testing.T) {
+	q := contract.MovieSearch{Title: "A Show", Year: "2020", TMDBID: 40, Quality: "1080p", Season: 2, Episode: 3, Absolute: 15}
+	c := savedConnection{}
+	for _, format := range []string{"", "tvsearch", "01x02", "1x02"} {
+		c.EpisodeQuery = format
+		if c.indexerQuery(q) != "A Show 15" {
+			t.Fatal(format)
+		}
+	}
+	size, seeds := int64(250000000), 4
+	r := adapter.Release{Title: "[Fans] A Show - 015v2 [1080p WEB]", Protocol: "torrent", SizeBytes: &size, Seeders: &seeds, Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("d", 40)}
+	if _, reason := matchMovie(q, c, r); reason != "" {
+		t.Fatal(reason)
+	}
+	for _, r.Title = range []string{"A Show - 16 [1080p]", "A Show - 015 - 016 [1080p]", "Another Show - 15 [1080p]", "A Show - 15 [720p]", "A Show S02E03 1080p"} {
+		if _, reason := matchMovie(q, c, r); reason == "" {
+			t.Fatal(r.Title)
+		}
+	}
+	for _, change := range []func(*contract.MovieSearch){func(q *contract.MovieSearch) { q.EpisodeEnd = 4 }, func(q *contract.MovieSearch) { q.SeasonPack = true }, func(q *contract.MovieSearch) { q.Absolute = 10000 }, func(q *contract.MovieSearch) { q.AirDate = "2026-01-01" }, func(q *contract.MovieSearch) { q.Season = 0 }} {
+		v := q
+		change(&v)
+		if validTarget(v) {
+			t.Fatal(v)
+		}
+	}
+}

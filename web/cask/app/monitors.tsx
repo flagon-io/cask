@@ -125,11 +125,16 @@ export function MonitorDialog({
   const [byDate, setByDate] = useState(!!existing?.media.daily);
   const dailyAllowed = series && (whole || season > 0) && !existing?.media.episode_end;
   const daily = dailyAllowed && byDate;
+  const [useAbsolute, setAbsolute] = useState(!!existing?.media.absolute_start);
+  const [start, setStart] = useState(String(existing?.media.absolute_start ?? ""));
+  const absolute = dailyAllowed && !whole && !daily && useAbsolute;
+  const baseNumber = absolute ? Number(start) : 0;
+  const numberingOK = !absolute || (/^[1-9]\d{0,3}$/.test(start) && baseNumber + (chosen.length ? Math.max(...chosen) : 1) <= 10000);
   const [following, setFollowing] = useState(false);
   const [combined, setCombined] = useState(false);
   const sorted = chosen.toSorted((a, b) => a - b);
   const canCombine =
-    !daily && !timed && !existing &&
+    !absolute && !daily && !timed && !existing &&
     !whole &&
     series &&
     season > 0 &&
@@ -145,7 +150,7 @@ export function MonitorDialog({
   const useCombined = !!canCombine && combined;
   const [pack, setPack] = useState(false);
   const canPack =
-    !daily && !timed && season > 0 &&
+    !absolute && !daily && !timed && season > 0 &&
     !!series &&
     !existing &&
     !!episodes &&
@@ -157,7 +162,7 @@ export function MonitorDialog({
   const needsImport = usePack && chosen.length !== episodes?.length && !copy;
   const subscription = whole || (series && season > 0 && following && !usePack && !useCombined);
   const canManageImports = !existing && settings?.can_import && copy && !usePack;
-  const prefer = !daily && !timed && !!canManageImports && !!subscription && preferPacks;
+  const prefer = !absolute && !daily && !timed && !!canManageImports && !!subscription && preferPacks;
   const canUpgrade = canManageImports && !prefer;
   const maxScore = Object.entries(limits).reduce(
     (sum, [key, value]) =>
@@ -269,6 +274,7 @@ export function MonitorDialog({
       air_time: airTime,
       search_title: searchTitle || undefined,
       daily: daily || undefined,
+      absolute_start: baseNumber || undefined,
       kind: media.kind,
       movie_window: existing ? media.movie_window : windowType && media.date_region
         ? {type:windowType,region:media.date_region} : undefined,
@@ -305,7 +311,7 @@ export function MonitorDialog({
                 "If-Match": '"rev-' + existing.fulfillment.revision + '"',
               },
             },
-            body: { rule: body.rule, daily: dailyAllowed ? daily : undefined, search_title: series ? searchTitle : undefined },
+            body: { rule: body.rule, absolute_start: dailyAllowed ? baseNumber : undefined, daily: dailyAllowed ? daily : undefined, search_title: series ? searchTitle : undefined },
           })
         : await c.POST("/api/v1/monitors", {
             body,
@@ -367,7 +373,7 @@ export function MonitorDialog({
                 <Button
                   type="button"
                   aria-pressed={whole}
-                  onClick={() => setWhole(true)}
+                  onClick={() => {setWhole(true);setAbsolute(false);setStart("");}}
                 >
                   Entire series
                 </Button>
@@ -400,7 +406,7 @@ export function MonitorDialog({
                 ) : <SelectField
                   aria-label="Season"
                   value={season}
-                  onValueChange={(next) => setSeason(+next)}
+                  onValueChange={(next) => {setSeason(+next);setAbsolute(false);setStart("");}}
                 >
                   {(media.season_numbers?.length
                     ? media.season_numbers
@@ -559,7 +565,24 @@ export function MonitorDialog({
             </div>
           ) : (
             <>
-              {dailyAllowed && !usePack && !useCombined && !prefer && (
+              {dailyAllowed && !whole && !daily && !usePack && !useCombined && !prefer && (
+                <div className="air-options">
+                  <Label className="monitor-check">
+                    <input type="checkbox" checked={absolute} onChange={e=>setAbsolute(e.target.checked)}/>
+                    Match absolute episode numbers
+                  </Label>
+                  {absolute && <>
+                    <Label>Release number for episode 1
+                      <Input type="number" min={1} max={9999} required value={start} placeholder="13"
+                        aria-invalid={!!start && !numberingOK} onChange={e=>setStart(e.target.value)}/>
+                    </Label>
+                    <small>{numberingOK
+                      ? "S"+two(season)+"E01 matches “"+(searchTitle || media.title)+" - "+two(baseNumber)+"”. Each episode adds one. Library names stay season-based."
+                      : "Enter the first release number for this season. All mapped numbers must be between 1 and 9999."}</small>
+                  </>}
+                </div>
+              )}
+              {dailyAllowed && !absolute && !usePack && !useCombined && !prefer && (
                 <div className="air-options">
                   <Label className="monitor-check">
                     <input type="checkbox" checked={daily} onChange={e => setByDate(e.target.checked)}/>
@@ -671,7 +694,7 @@ export function MonitorDialog({
                 <LibraryPreview media={media} season={series ? season : undefined}
                   episodes={series ? chosen : undefined} combined={useCombined}/>
               )}
-              {!daily && !timed && canManageImports && subscription && (
+              {!absolute && !daily && !timed && canManageImports && subscription && (
                 <>
                   <Label className="monitor-check">
                     <input
@@ -758,7 +781,7 @@ export function MonitorDialog({
                     windowType,
                     airTime,
                     searchTitle,
-                    daily,
+                    daily, baseNumber,
                     season,
                     sample?.number,
                     usePack,
@@ -769,9 +792,9 @@ export function MonitorDialog({
                     limits,
                     connectionRevision,
                   ])}
-                  valid={validName && validLimits(limits) && validTarget && !needsImport}
+                  valid={numberingOK && validName && validLimits(limits) && validTarget && !needsImport}
                   label={
-                    daily && sample ? "Preview " + sample.air_date : useCombined
+                    absolute && sample && numberingOK ? "Preview absolute " + two(baseNumber + sample.number - 1) : daily && sample ? "Preview " + sample.air_date : useCombined
                       ? "Preview combined file"
                       : usePack
                         ? "Preview season pack"
@@ -833,7 +856,7 @@ export function MonitorDialog({
                 <Button
                   type="submit"
                   disabled={
-                    busy || !currentSource || !currentClient || !validName || needsImport ||
+                    busy || !currentSource || !currentClient || !numberingOK || !validName || needsImport ||
                     !validLimits(limits) ||
                     !validTarget ||
                     (series &&
@@ -1278,6 +1301,7 @@ export function Wanted({
                   {f.follow_series ? "Entire series" : "Season " + f.season} ·{" "}
                   {f.quality}
                 </strong>
+                {!!f.absolute_start && <small>Absolute · Episode 1 starts at {f.absolute_start}</small>}
                 {f.daily && <small>Daily · Air-date matching</small>}
                 {f.search_title && <small className="indexer-alias">Indexer title · {f.search_title}</small>}
                 {f.air_time && <small>Broadcast time · {f.air_time.local_time} {f.air_time.time_zone}</small>}
@@ -1441,6 +1465,7 @@ export function Wanted({
                     : m.media.year}{" "}
                   · {m.rule ? order(m.rule) : m.quality}
                   {m.media.movie_window && " · "+windowLabels[m.media.movie_window.type]+" ("+m.media.movie_window.region+")"}
+                  {!!m.media.absolute_start && " · Absolute " + (m.media.absolute_start + m.media.episode_number! - 1)}
                   {m.media.daily && " · Daily"}
                   {m.media.air_time && " · " + m.media.air_time.local_time + " " + m.media.air_time.time_zone}
                   {m.season_pack && " · Season pack"}

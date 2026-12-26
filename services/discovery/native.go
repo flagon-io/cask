@@ -46,6 +46,9 @@ func indexerTitle(m contract.Media) string {
 // normally permits untagged releases. Never mutate the saved profile.
 func searchWithRule(r contract.Request, quality string, rule *acquisition.MovieRule) acquisition.MovieSearch {
 	q := movieSearch(r, quality)
+	if r.Media.AbsoluteStart > 0 {
+		q.Absolute = r.Media.AbsoluteStart + r.Media.EpisodeNumber - 1
+	}
 	if r.Media.Daily {
 		q.AirDate = r.Media.ReleaseDate
 	}

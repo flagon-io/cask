@@ -3443,6 +3443,13 @@
             "readOnly": true,
             "type": "string"
           },
+          "absolute_start": {
+            "description": "Absolute release number of episode one in this season. Zero disables absolute matching.",
+            "format": "int64",
+            "maximum": 9999,
+            "minimum": 0,
+            "type": "integer"
+          },
           "air_time": {
             "$ref": "#/components/schemas/AirTime",
             "description": "Local broadcast schedule for a direct episode monitor."
@@ -3970,6 +3977,13 @@
             "readOnly": true,
             "type": "string"
           },
+          "absolute_start": {
+            "description": "Absolute release number of episode one in this season. Zero disables absolute matching.",
+            "format": "int64",
+            "maximum": 9999,
+            "minimum": 0,
+            "type": "integer"
+          },
           "air_time": {
             "$ref": "#/components/schemas/AirTime",
             "description": "Interpret episode dates at this local time. Individual episodes and subscriptions only. Omit for midnight UTC."
@@ -4100,6 +4114,13 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "absolute_start": {
+            "description": "Absolute release number of episode one in this season. Zero disables absolute matching.",
+            "format": "int64",
+            "maximum": 9999,
+            "minimum": 0,
+            "type": "integer"
           },
           "daily": {
             "description": "Set true for daily episodes, false for numbered releases. Omit to preserve.",
@@ -6984,6 +7005,13 @@
       "SeasonFollow": {
         "additionalProperties": false,
         "properties": {
+          "absolute_start": {
+            "description": "Absolute release number of episode one in this season. Zero disables absolute matching.",
+            "format": "int64",
+            "maximum": 9999,
+            "minimum": 0,
+            "type": "integer"
+          },
           "air_time": {
             "$ref": "#/components/schemas/AirTime"
           },
