@@ -57,6 +57,8 @@ These scenarios span multiple rows and remain acceptance targets until each step
 
 ## Delivery order and proof
 
+[Import conflict tests](../services/discovery/import_identity_test.go) simulate both torrent and Usenet completion. They verify that a late manager claim, a new library copy or an inconclusive inventory stops publication, survives restart and permits a reviewed retry of the original transfer. [Processing tests](../services/discovery/processing/movie_test.go) also replace the input during the final check and verify no staged file remains. These fixtures cover the import boundary. Real provider selection, transfer and playback need separate evidence.
+
 1. **One complete movie lifecycle.** Test a fresh install with only an authorized source, a transfer client and local storage. Follow an approval from eligibility through ranking, transfer, verification, import and rescan. Repeat with a stalled transfer, mismatched file, full disk and restart. Then repeat with an NZB client. The [browser setup test](../tools/browser/first-run.mjs) covers only part of this path with fixtures.
 2. **One complete series lifecycle.** Persist episode identities and monitored scope. Exercise a weekly show, a pack overlapping an existing episode and a double episode. Surface gaps on a calendar and in a wanted queue. Demand the same safety as movies.
 3. **Shared automation.** Use one policy evaluator for preview, manual search and background jobs. Record a reason for every rejection and decision. Make replay safe after an ambiguous client response. Separate a premiere date, a reported streaming offer, a candidate release and a verified file.

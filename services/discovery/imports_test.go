@@ -13,6 +13,7 @@ import (
 
 	"github.com/flagon-io/cask/pkg/ident"
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	catalog "github.com/flagon-io/cask/services/catalog/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
@@ -40,7 +41,20 @@ func TestImportAfterRestart(t *testing.T) {
 	}
 	statePath := filepath.Join(t.TempDir(), "state.json")
 	var polls atomic.Int32
+	var checks atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/availability" {
+			var q catalog.AvailabilityQuery
+			if r.Header.Get("Authorization") != "Bearer internal" || r.URL.Query().Get("fresh") != "true" ||
+				json.NewDecoder(r.Body).Decode(&q) != nil || len(q.Items) != 1 || q.Items[0] != (catalog.MediaIdentity{Kind: "movie", TMDBID: 9}) {
+				t.Error("invalid availability check")
+				w.WriteHeader(400)
+				return
+			}
+			checks.Add(1)
+			_ = json.NewEncoder(w).Encode(catalog.AvailabilityResult{Items: []catalog.AvailabilityMatch{{MediaIdentity: q.Items[0], State: "no_match"}}})
+			return
+		}
 		var lookup acquisition.TransferLookup
 		if r.URL.Path != "/v1/movie/completion" || r.Header.Get("Authorization") != "Bearer internal" || json.NewDecoder(r.Body).Decode(&lookup) != nil || lookup.ClientBinding != strings.Repeat("a", 64) || lookup.ClientRevision != 2 || lookup.Hash != strings.Repeat("b", 40) {
 			t.Error("bad lookup")
@@ -193,7 +207,7 @@ func TestImportAfterRestart(t *testing.T) {
 	if ok, err := s.importOne(t.Context()); !ok || err != nil || s.state.Jobs[id].Display.Status != "imported" {
 		t.Fatal("import failed")
 	}
-	if ok, _ := open().importOne(t.Context()); ok || polls.Load() != 11 {
+	if ok, _ := open().importOne(t.Context()); ok || polls.Load() != 11 || checks.Load() != 2 {
 		t.Fatal("replayed import")
 	}
 	j = s.state.Jobs[id]
