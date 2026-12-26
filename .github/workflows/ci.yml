@@ -141,7 +141,7 @@ jobs:
               mkdir -p "$CASK_LIBRARY_PATH"
               if [ "$mode" = provisioned ]; then
                 export CASK_TMDB_READ_TOKEN=fixture-tmdb-token
-                export COMPOSE_FILE="compose.yml:compose.shared.yml:tests/compose.fixture.yml"
+                export COMPOSE_FILE="compose.yml:compose.shared.yml:tests/compose.fixture.yml:tests/compose.pack-restart.yml"
                 export CASK_SMOKE_IMPORT=true CASK_SMOKE_SHARED=true
                 export CASK_SMOKE_NZB_CLIP="$RUNNER_TEMP/playback/TV/Playback Test (2025) {tmdb-82462}/Playback Test S01E02.webm"
                 export CASK_SMOKE_PACK_CLIP="$RUNNER_TEMP/playback/TV/Playback Test (2025) {tmdb-82462}/Playback Test S01E01.webm"
@@ -171,6 +171,12 @@ jobs:
                 fi
               fi
               docker compose up -d --no-build --wait --wait-timeout 120
+              if [ "$mode" = provisioned ]; then
+                CASK_TEST_CONTAINER=$(docker compose ps -q cask)
+                CASK_TEST_CLIENT=$(docker compose ps -q arr-fixture)
+                test -n "$CASK_TEST_CONTAINER" && test -n "$CASK_TEST_CLIENT"
+                export CASK_TEST_CONTAINER CASK_TEST_CLIENT
+              fi
               node tools/browser/first-run.mjs
               docker compose down -v --remove-orphans
             )

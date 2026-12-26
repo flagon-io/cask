@@ -1,0 +1,10 @@
+# Only the disposable combined browser installation receives this label.
+services:
+  cask:
+    labels:
+      io.flagon.cask.test: pack-restart
+  arr-fixture:
+    labels:
+      io.flagon.cask.test: pack-client
+    environment:
+      CASK_FIXTURE_PACK_RESTART: "true"
