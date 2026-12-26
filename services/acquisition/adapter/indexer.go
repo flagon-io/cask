@@ -239,15 +239,15 @@ func publishTime(v string) string {
 	}
 	return ""
 }
-func (s *indexerAdapter) Recent(ctx context.Context, c Connection, category, limit, offset int) ([]Release, bool, error) {
+func (s *indexerAdapter) Recent(ctx context.Context, c Connection, category []int, limit, offset int) ([]Release, bool, error) {
 	return s.Search(ctx, c, "", category, limit, offset)
 }
 
-func (s *indexerAdapter) Search(ctx context.Context, c Connection, q string, category, limit, offset int) ([]Release, bool, error) {
+func (s *indexerAdapter) Search(ctx context.Context, c Connection, q string, category []int, limit, offset int) ([]Release, bool, error) {
 	return s.searchPage(ctx, c, url.Values{"t": {"search"}}, q, category, limit, offset)
 }
 
-func (s *indexerAdapter) SearchTV(ctx context.Context, c Connection, tv TVQuery, category, limit, offset int) ([]Release, bool, error) {
+func (s *indexerAdapter) SearchTV(ctx context.Context, c Connection, tv TVQuery, category []int, limit, offset int) ([]Release, bool, error) {
 	params := url.Values{"t": {"tvsearch"}, "season": {strconv.Itoa(tv.Season)}}
 	if tv.Episode > 0 {
 		params.Set("ep", strconv.Itoa(tv.Episode))
@@ -255,15 +255,19 @@ func (s *indexerAdapter) SearchTV(ctx context.Context, c Connection, tv TVQuery,
 	return s.searchPage(ctx, c, params, tv.Title, category, limit, offset)
 }
 
-func (s *indexerAdapter) searchPage(ctx context.Context, c Connection, params url.Values, q string, category, limit, offset int) ([]Release, bool, error) {
+func (s *indexerAdapter) searchPage(ctx context.Context, c Connection, params url.Values, q string, category []int, limit, offset int) ([]Release, bool, error) {
 	params.Set("o", "xml")
 	params.Set("limit", strconv.Itoa(limit))
 	params.Set("offset", strconv.Itoa(offset))
 	if q != "" {
 		params.Set("q", q)
 	}
-	if category > 0 {
-		params.Set("cat", strconv.Itoa(category))
+	if len(category) > 0 {
+		ids := make([]string, len(category))
+		for i, id := range category {
+			ids[i] = strconv.Itoa(id)
+		}
+		params.Set("cat", strings.Join(ids, ","))
 	}
 	b, err := s.indexerGET(ctx, c, params)
 	if err != nil {

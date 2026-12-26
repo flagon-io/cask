@@ -25,7 +25,7 @@ func (directAdapter) Validate(adapter.Connection) error { return nil }
 func (directAdapter) Capabilities(context.Context, adapter.Connection) (contract.AcquisitionCapabilities, error) {
 	return contract.AcquisitionCapabilities{Search: true, Categories: []contract.AcquisitionCategory{}}, nil
 }
-func (directAdapter) Search(_ context.Context, c adapter.Connection, _ string, _, _, _ int) ([]adapter.Release, bool, error) {
+func (directAdapter) Search(_ context.Context, c adapter.Connection, _ string, _ []int, _, _ int) ([]adapter.Release, bool, error) {
 	return []adapter.Release{{Identity: "https://example/private?key=" + c.Secret, Protocol: "direct", Title: "Fixture " + c.Secret}, {Identity: "bad", Protocol: "unregistered", Title: "Should not appear"}}, false, nil
 }
 func (directAdapter) Observe(_ context.Context, c adapter.Connection) ([]adapter.Transfer, bool, error) {

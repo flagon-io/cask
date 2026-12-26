@@ -44,10 +44,7 @@ func (s *Service) feedPage(ctx context.Context, q contract.FeedQuery) (contract.
 	if !ok {
 		return empty, fail(409, "Source does not offer recent releases")
 	}
-	category := c.MovieCategory
-	if q.Kind == "series" {
-		category = c.SeriesCategory
-	}
+	category := c.categories(q.Kind == "series")
 	ctx, cancel := context.WithTimeout(ctx, c.readTimeout())
 	defer cancel()
 	if err := s.reserveQuery(c, backgroundQuery); err != nil {

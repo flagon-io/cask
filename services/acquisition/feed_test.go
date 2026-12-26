@@ -24,7 +24,7 @@ func TestRecentFeedReadOnlyAndScoped(t *testing.T) {
 				if r.Method != "GET" || query.Get("t") != "search" || query.Has("q") || query.Get("limit") != "50" || query.Get("offset") != "50" || query.Get("apikey") != "private-token" {
 					t.Error("bad recent releases query")
 				}
-				if kind == "torznab" && query.Get("cat") != "5000" {
+				if kind == "torznab" && query.Get("cat") != "5000,5040,5070" {
 					t.Error("lost series category")
 				}
 				fmt.Fprint(w, `<rss><channel><item><title>Show.S01E03.1080p private-token</title><guid>https://private.invalid/key</guid><link>https://private.invalid/file</link><attr name="tmdbid" value="23"/></item></channel></rss>`)
@@ -35,6 +35,7 @@ func TestRecentFeedReadOnlyAndScoped(t *testing.T) {
 			config := contract.AcquisitionConnectionConfig{Name: "Source", Enabled: true, Kind: kind, URL: upstream.URL, Secret: "private-token"}
 			if kind == "torznab" {
 				config.SeriesCategory = 5000
+				config.AdditionalSeriesCategories = []int{5070, 5040}
 				config.MovieCategory = 2000
 			}
 			if _, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: config}); err != nil {

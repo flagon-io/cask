@@ -75,9 +75,10 @@ createServer(async (req,res) => {
       const q=target.searchParams;
       // The provisioned indexer accepts only x-form single-episode queries.
       if (/ S0[01]E01$/.test(q.get("q"))) throw Error();
-      const category=q.get("q")==="Fixture Discovery Series 13" || / (S[0-9]+(E[0-9]+)?|[0-9]+x[0-9]+|[0-9]{4}[.][0-9]{2}[.][0-9]{2})$/.test(q.get("q"))?"5000":"2000";
+      const tv=q.get("q")==="Fixture Discovery Series 13" || / (S[0-9]+(E[0-9]+)?|[0-9]+x[0-9]+|[0-9]{4}[.][0-9]{2}[.][0-9]{2})$/.test(q.get("q"));
+      const categories=q.has("q") ? [tv?"5000,5070":"2000"] : ["2000","5000,5070"];
       if(req.method!=="POST"||input.cmd!=="request.get"||target.pathname!=="/torznab/api"||
-        q.get("apikey")!=="fixture-indexer-key"||q.get("t")==="search"&&q.get("cat")!==category)throw Error();
+        q.get("apikey")!=="fixture-indexer-key"||q.get("t")==="search"&&!categories.includes(q.get("cat")))throw Error();
       const response='<html><body><div id="webkit-xml-viewer-source-xml">'+feed(target)+'</div></body></html>';
       res.setHeader("Content-Type","application/json");
       return res.end(JSON.stringify({status:"ok",solution:{status:200,url:input.url,response}}));

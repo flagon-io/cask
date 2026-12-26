@@ -864,3 +864,9 @@ body:has(dialog[open]) {overflow:hidden}
 .filename-options summary {cursor:pointer;font-size:.875rem;font-weight:500}
 .filename-options small {display:block;margin:6px 0}
 .filename-options .actions {display:flex;flex-wrap:wrap;gap:4px}
+
+.category-list {display:grid;gap:6px;align-content:start;min-width:0}
+.category-list>button {justify-self:start}
+.category-row {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;align-items:center}
+.category-row button {padding:0 8px}
+.category-list input {min-width:0;width:100%}

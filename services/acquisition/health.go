@@ -146,9 +146,10 @@ func (s *Service) cooldownLocked(c savedConnection) error {
 }
 
 type indexerRequest struct {
-	text                    string
-	tv                      *adapter.TVQuery
-	category, limit, offset int
+	text          string
+	tv            *adapter.TVQuery
+	category      []int
+	limit, offset int
 }
 
 func (s *Service) queryIndexer(ctx context.Context, c savedConnection, driver adapter.Searcher, mode queryMode, req indexerRequest) ([]adapter.Release, bool, error) {

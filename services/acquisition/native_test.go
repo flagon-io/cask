@@ -298,9 +298,9 @@ func TestStructuredTVSearch(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)
 				p := r.URL.Query()
-				mode, title, cat := "tvsearch", "Test & Co", "5000"
+				mode, title, cat := "tvsearch", "Test & Co", "5000,5040,5070"
 				if tc.episode == 0 {
-					mode, title, cat = "search", "Test & Co 2024", "2000"
+					mode, title, cat = "search", "Test & Co 2024", "2000,2040"
 				}
 				if p.Get("t") != mode || p.Get("q") != title || p.Get("season") != tc.wantSeason || p.Has("season") != (tc.wantSeason != "") || p.Get("ep") != tc.wantEpisode || p.Has("ep") != (tc.wantEpisode != "") || p.Get("cat") != cat || p.Get("limit") != "50" || p.Get("offset") != "0" {
 					t.Error("incorrect search parameters")
@@ -318,7 +318,7 @@ func TestStructuredTVSearch(t *testing.T) {
 			}
 			id, _ := ident.NewV7()
 			c, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{
-				Kind: "torznab", Name: "TV", URL: srv.URL, Enabled: true, MovieCategory: 2000, SeriesCategory: 5000, EpisodeQuery: "tvsearch",
+				Kind: "torznab", Name: "TV", URL: srv.URL, Enabled: true, MovieCategory: 2000, SeriesCategory: 5000, AdditionalMovieCategories: []int{2040}, AdditionalSeriesCategories: []int{5070, 5040}, EpisodeQuery: "tvsearch",
 			}})
 			if err != nil || c.EpisodeQuery != "tvsearch" {
 				t.Fatal(c, err)

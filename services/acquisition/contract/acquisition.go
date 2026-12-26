@@ -2,7 +2,9 @@
 package contract
 
 type AcquisitionConnectionConfig struct {
-	Priority int `json:"priority,omitempty" minimum:"0" maximum:"50" doc:"Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules."`
+	AdditionalMovieCategories  []int `json:"additional_movie_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra movie category IDs sent alongside movie_category. Requires a primary ID."`
+	AdditionalSeriesCategories []int `json:"additional_series_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra TV category IDs sent alongside series_category. Requires a primary ID."`
+	Priority                   int   `json:"priority,omitempty" minimum:"0" maximum:"50" doc:"Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules."`
 	DownloadMapping
 	DownloadFolders
 	AllowSubmissions   bool   `json:"allow_submissions,omitempty" doc:"Allow this opt-in client to receive new downloads. Queue observation alone does not grant write access."`
@@ -39,10 +41,12 @@ type SourceHealth struct {
 	Probe    *SourceCheck `json:"probe,omitempty"`
 }
 type AcquisitionConnection struct {
-	Priority        int           `json:"priority,omitempty" minimum:"0" maximum:"50" doc:"Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules."`
-	InteractiveUsed int           `json:"interactive_used,omitempty" minimum:"0" doc:"Manual queries charged against this hour’s total."`
-	QueriesUsed     int           `json:"queries_used,omitempty" doc:"Queries charged in the current UTC hour."`
-	Health          *SourceHealth `json:"health,omitempty" doc:"Last observed indexer results for this configuration. Tests, searches and feed checks are independent."`
+	AdditionalMovieCategories  []int         `json:"additional_movie_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra movie category IDs sent alongside movie_category. Requires a primary ID."`
+	AdditionalSeriesCategories []int         `json:"additional_series_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra TV category IDs sent alongside series_category. Requires a primary ID."`
+	Priority                   int           `json:"priority,omitempty" minimum:"0" maximum:"50" doc:"Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules."`
+	InteractiveUsed            int           `json:"interactive_used,omitempty" minimum:"0" doc:"Manual queries charged against this hour’s total."`
+	QueriesUsed                int           `json:"queries_used,omitempty" doc:"Queries charged in the current UTC hour."`
+	Health                     *SourceHealth `json:"health,omitempty" doc:"Last observed indexer results for this configuration. Tests, searches and feed checks are independent."`
 	DownloadMapping
 	DownloadFolders
 	AllowSubmissions   bool   `json:"allow_submissions,omitempty" doc:"Allow this opt-in client to receive new magnet downloads. Queue observation alone does not grant write access."`

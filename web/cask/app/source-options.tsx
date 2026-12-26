@@ -4,11 +4,26 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+import { Plus, X } from "lucide-react";
 import { useId } from "react";
 import type { components } from "@/lib/generated/api";
 
 type Schema = components["schemas"];
 type Config = Schema["AcquisitionConnectionConfig"];
+
+function categoryProblem(primary?: number, extra: number[] = []) {
+  if (!extra.length) return "";
+  if (!primary) return "Choose a primary ID or remove the extra IDs.";
+  const ids = [primary, ...extra];
+  if (ids.some(n => !Number.isInteger(n) || n < 1 || n > 9999999))
+    return "Enter an ID from 1 to 9999999.";
+  return new Set(ids).size !== ids.length ? "Choose each ID only once." : "";
+}
+
+export function validCategoryLists(config: Config) {
+  return !categoryProblem(config.movie_category, config.additional_movie_categories ?? []) &&
+    !categoryProblem(config.series_category, config.additional_series_categories ?? []);
+}
 
 export function SourceOptions({
   adapter,
@@ -125,7 +140,7 @@ export function SourceOptions({
         </Label>
       )}
       {canFilter && (
-        <details open={!!config.movie_category || !!config.series_category}>
+        <details open={!!config.movie_category || !!config.series_category || !validCategoryLists(config)}>
           <summary>Movie and TV categories</summary>
           <small>
             Leave blank to search all categories.{" "}
@@ -147,29 +162,31 @@ export function SourceOptions({
             ))}
           </datalist>
           <div className="form-grid">
-            {(["movie_category", "series_category"] as const).map((field) => (
-              <Label key={field}>
-                {field === "movie_category" ? "Movie category" : "TV category"}
-                <Input
-                  type="number"
-                  inputMode="numeric"
-                  list={list}
-                  min={1}
-                  max={9999999}
-                  placeholder="All categories"
-                  value={config[field] ?? ""}
-                  onChange={(e) =>
-                    update({
-                      ...config,
-                      [field]:
-                        e.target.value === ""
-                          ? undefined
-                          : Number(e.target.value),
-                    })
-                  }
-                />
-              </Label>
-            ))}
+            {(["movie_category", "series_category"] as const).map((field) => {
+              const movie = field === "movie_category";
+              const label = movie ? "Movie" : "TV";
+              const key = movie ? "additional_movie_categories" : "additional_series_categories";
+              const extra = config[key] ?? [];
+              const change = (values: number[]) => update({...config, [key]:values.length ? values : undefined});
+              const problem = categoryProblem(config[field], extra);
+              return <div key={field} className="category-list">
+                <Label>{label} category
+                  <Input type="number" inputMode="numeric" list={list} min={1} max={9999999}
+                    placeholder="All categories" value={config[field] ?? ""}
+                    onChange={e=>update({...config, [field]:e.target.value === "" ? undefined : Number(e.target.value)})}/>
+                </Label>
+                {extra.map((id,i)=><div className="category-row" key={i}>
+                  <Input type="number" inputMode="numeric" list={list} min={1} max={9999999}
+                    required aria-label={label+" ID "+(i+2)} value={id || ""} placeholder="Category ID"
+                    onChange={e=>change(extra.map((v,n)=>n===i ? Number(e.target.value) : v))}/>
+                  <Button type="button" variant="ghost" aria-label={"Remove "+label+" ID "+(i+2)}
+                    onClick={()=>change(extra.filter((_,n)=>n!==i))}><X size={15}/></Button>
+                </div>)}
+                {problem && <small role="alert" className="error">{problem}</small>}
+                {!!config[field] && extra.length < 7 && <Button type="button" variant="ghost" disabled={!!problem}
+                  onClick={()=>change([...extra,0])}><Plus size={14}/>Add {label} ID</Button>}
+              </div>;
+            })}
           </div>
         </details>
       )}

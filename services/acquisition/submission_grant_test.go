@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/flagon-io/cask/services/acquisition/contract"
@@ -74,7 +75,7 @@ func checkTorrentGrant(t *testing.T, kind string) {
 		}
 		s = open()
 		current, ok := s.connection(client.ID)
-		if !ok || current.AcquisitionConnection != saved {
+		if !ok || !reflect.DeepEqual(current.AcquisitionConnection, saved) {
 			t.Fatal("did not persist connection")
 		}
 		client = saved

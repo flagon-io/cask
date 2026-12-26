@@ -68,7 +68,7 @@ func TestUnavailableProxyIsNotAnEmptyResult(t *testing.T) {
 	tests := []string{"error", "invalid", "wrong", "mismatch", "denied", "html", "redirect"}
 	for _, mode := range tests {
 		c := Connection{URL: srv.URL + "/source", Secret: "private-info", FlareSolverrURL: srv.URL + "/" + mode}
-		if _, _, err := d.Search(t.Context(), c, "title", 0, 25, 0); err == nil || strings.Contains(err.Error(), "private-info") {
+		if _, _, err := d.Search(t.Context(), c, "title", nil, 25, 0); err == nil || strings.Contains(err.Error(), "private-info") {
 			t.Fatal(mode, err)
 		}
 	}

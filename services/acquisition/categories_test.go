@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/flagon-io/cask/pkg/ident"
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
@@ -73,5 +76,49 @@ func TestDetectDraftCategories(t *testing.T) {
 	fail.Store(true)
 	if probe(key, "true").Code != 503 || calls.Load() != 3 || len(s.Connections().Items) != 0 || s.generation != 0 {
 		t.Fatal("draft mutated the connection list or retried")
+	}
+}
+
+func TestMultipleCategorySettings(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "sources.json")
+	s, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := ident.NewV7()
+	in := contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Kind: "newznab", Enabled: true, Name: "Index", URL: "https://index.invalid/api", Secret: "private-token", MovieCategory: 2040, SeriesCategory: 5040}}
+	for _, extra := range [][]int{{2040}, {1, 1}, {0}, {-1}, {10000000}, {1, 2, 3, 4, 5, 6, 7, 8}} {
+		in.AdditionalMovieCategories = extra
+		if _, err := s.Put(id, in); err == nil {
+			t.Fatal("accepted", extra)
+		}
+	}
+	in.AdditionalMovieCategories = []int{2060, 2050}
+	in.MovieCategory = 0
+	if _, err := s.Put(id, in); err == nil {
+		t.Fatal("missing primary")
+	}
+	in.MovieCategory = 2040
+	v, err := s.Put(id, in)
+	if err != nil || !slices.Equal(v.AdditionalMovieCategories, []int{2050, 2060}) {
+		t.Fatal(v, err)
+	}
+	in.AdditionalMovieCategories[0] = 999
+	v.AdditionalMovieCategories[0] = 888
+	s.Connections().Items[0].AdditionalMovieCategories[0] = 777
+	in.Revision = v.Revision
+	in.Secret = ""
+	in.AdditionalMovieCategories = []int{2050, 2060}
+	saved, err := s.Put(id, in)
+	if err != nil || saved.Revision != v.Revision {
+		t.Fatal("reordering changed source revision", err)
+	}
+	s, err = Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, ok := s.connection(id)
+	if !ok || !slices.Equal(conn.categories(false), []int{2040, 2050, 2060}) || !slices.Equal(conn.categories(true), []int{5040}) {
+		t.Fatal("lost movie or TV scope")
 	}
 }

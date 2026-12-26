@@ -261,10 +261,7 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 		wg.Go(func() {
 			ctx, cancel := context.WithTimeout(ctx, c.readTimeout())
 			defer cancel()
-			category := c.MovieCategory
-			if q.Episode > 0 {
-				category = c.SeriesCategory
-			}
+			category := c.categories(q.Episode > 0)
 			mode := backgroundQuery
 			if q.Rule == nil || q.RequestID == "preview" {
 				mode = manualQuery
