@@ -61,7 +61,7 @@ export async function testRequestPlaybackScope(context, base) {
     assert.deepEqual(probes,tracks.map(t=>t.id));
     await dialog.getByRole("button",{name:"Close playback options"}).click();
     console.log("PASS: per-episode subtitle checks distinguish forced, dialogue and unavailable files");
-    await page.route("**/api/v1/me",route=>route.fulfill({json:{admin:false,catalogAccess:true,playback_access:false}}));
+    await page.route("**/api/v1/me",async route=>route.fulfill({json:{...(await (await route.fetch()).json()),admin:false,catalogAccess:true,playback_access:false}}));
     await page.reload();
     await page.getByRole("heading",{name:"Season fixture · Season 1"}).waitFor();
     assert.equal(await options.count(),0);
@@ -69,7 +69,7 @@ export async function testRequestPlaybackScope(context, base) {
 
     // All provider calls stay inside the browser fixture. Only the selected
     // episode and missing track may enter the reviewed download flow.
-    await page.route("**/api/v1/me",route=>route.fulfill({json:{admin:true,catalogAccess:true,playback_access:true}}));
+    await page.route("**/api/v1/me",async route=>route.fulfill({json:{...(await (await route.fetch()).json()),admin:true,catalogAccess:true,playback_access:true}}));
     const searches=[], downloads=[];
     const selection="a".repeat(64);
     await page.route("**/api/v1/playback/files/*/subtitle-search**",route=>{

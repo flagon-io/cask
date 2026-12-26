@@ -40,7 +40,7 @@ export async function checkHealth(desktop, base) {
     await main.getByRole("button",{name:/^Download clients/}).click();
     await page.getByRole("heading",{name:"Activity",exact:true}).waitFor();
     // Render the same deep link with member permissions.
-    await page.route("**/api/v1/me",route=>route.fulfill({json:{admin:false,catalogAccess:false}}));
+    await page.route("**/api/v1/me",async route=>route.fulfill({json:{...(await (await route.fetch()).json()),admin:false,catalogAccess:false}}));
     await page.goto("about:blank");
     const before=calls;
     await page.goto(base+"#health");

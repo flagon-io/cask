@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import {once} from "node:events";
+import {checkHealth} from "./health.mjs";
+import {testRequestPlaybackScope} from "./request-playback.mjs";
+import {chromium} from "playwright";
+import {button,run,session,shutdown,startCask} from "./transfer-setup.mjs";
+
+let browser;
+try {
+  run("node",["arr-fixture.mjs"]);
+  const app=await startCask(2);
+  browser=await chromium.launch({executablePath:"/usr/bin/chromium"});
+  const owner=await session(browser,true);
+  const member=await session(browser,false);
+  const heading=(page,name)=>page.getByRole("heading",{name,exact:true,level:1});
+  const me="**/api/v1/me";
+  const sessionURL="**/api/auth/get-session**";
+  const outage=route=>route.fulfill({status:503,json:{message:"Service unavailable"}});
+  const wanted=heading(owner,"Wanted");
+  const discover=heading(member,"Discover");
+  await Promise.all([heading(owner,"Discover").waitFor(),discover.waitFor()]);
+  for (const page of [owner,member]) {
+    await page.evaluate(()=>history.replaceState(null,"","#wanted"));
+  }
+  const stopped=once(app,"exit",{signal:AbortSignal.timeout(15000)});
+  app.kill("SIGTERM");
+  assert.deepEqual(await stopped,[0,null]);
+  await startCask(2);
+
+  let reads=0,memberReads=0;
+  owner.on("request",r=>{if(new URL(r.url()).pathname==="/api/v1/monitors")reads++});
+  member.on("request",r=>{if(new URL(r.url()).pathname==="/api/v1/monitors")memberReads++});
+  await owner.route(me,outage,{times:1});
+  await member.route(sessionURL,outage,{times:1});
+  const monitorRead=()=>owner.waitForResponse(r=>new URL(r.url()).pathname==="/api/v1/monitors" && r.ok());
+  const firstRead=monitorRead();
+  await Promise.all([owner.reload(),member.reload()]);
+  await Promise.race([wanted.waitFor(),heading(owner,"Discover").waitFor().then(()=>{
+    throw new Error("Temporary identity failure redirected the owner to Discover");
+  })]);
+  await Promise.all([discover.waitFor(),firstRead]);
+  assert.equal(memberReads,0);
+  assert.equal(new URL(owner.url()).hash,"#wanted");
+  console.log("PASS: concurrent owner and member sessions recovered after restart and retained the correct access");
+
+  const before=reads;
+  let attempts=0;
+  await owner.route(me,route=>{
+    attempts++;
+    return outage(route);
+  });
+  await owner.reload();
+  const retry=button(owner,"Retry access check");
+  await retry.waitFor({timeout:20000});
+  assert.equal(attempts,4);
+  assert.equal(reads,before);
+  assert.equal(await wanted.count(),0);
+  assert.equal(await heading(owner,"Discover").count(),0);
+  await owner.unroute(me);
+  await Promise.all([monitorRead(), retry.click()]);
+  await wanted.waitFor();
+  assert.ok(reads>before);
+  console.log("PASS: bounded retries surfaced a recoverable outage without assuming member permissions");
+
+  let failedSessionReads=0;
+  await member.route(sessionURL,route=>{
+    failedSessionReads++;
+    return outage(route);
+  });
+  await member.reload();
+  const retrySession=button(member,"Retry access check");
+  await retrySession.waitFor({timeout:20000});
+  assert.equal(failedSessionReads,4);
+  assert.equal(await member.getByLabel("Password",{exact:true}).count(),0);
+  await member.unroute(sessionURL);
+  await retrySession.click();
+  await discover.waitFor();
+  assert.equal(memberReads,0);
+  console.log("PASS: session outage kept sign-in hidden and manual retry restored the member session");
+
+  await member.route(me,route=>route.fulfill({json:{
+    subject:"different-account",admin:true,catalogAccess:true,playback_access:true
+  }}),{times:1});
+  await member.reload();
+  await retrySession.waitFor();
+  assert.equal(memberReads,0);
+  assert.equal(await heading(member,"Wanted").count(),0);
+  console.log("PASS: mismatched identity did not open the admin route or read monitors");
+
+  let rejected=0,issued=0;
+  owner.on("response",r=>{if(new URL(r.url()).pathname==="/api/auth/token" && r.ok())issued++});
+  await owner.route(me,route=>{
+    rejected++;
+    return route.fulfill({status:401,json:{detail:"Temporary verifier outage"}});
+  },{times:1});
+  await owner.reload();
+  await wanted.waitFor();
+  assert.equal(rejected,1);
+  assert.equal(issued,2);
+  console.log("PASS: fresh identity verification restored Wanted after a temporary 401");
+
+  const base=new URL(owner.url()).origin;
+  await checkHealth(owner,base);
+  await testRequestPlaybackScope(member.context(),base);
+} finally {
+  shutdown();
+  await browser?.close();
+}

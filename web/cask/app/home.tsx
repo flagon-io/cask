@@ -145,6 +145,30 @@ function WorkspaceSkeleton() {
   );
 }
 
+const accessDelays = [350, 1300, 3600];
+
+function accessDelay(attempt: number) {
+  return accessDelays[attempt] + Math.floor(Math.random() * 250);
+}
+
+function AccessUnavailable({retry}: {retry: () => void}) {
+  return (
+    <main className="login">
+      <div className="login-layout">
+        <div className="login-brand"><Brand /></div>
+        <Card className="login-panel">
+          <h1>Account check unavailable</h1>
+          <p className="login-description" role="alert">
+            Cask couldn’t verify your access. Retry to return to this page.
+          </p>
+          <Button className="full" onClick={retry}>Retry access check</Button>
+          <Button className="full" variant="secondary" onClick={()=>void authClient.signOut()}>Sign out</Button>
+        </Card>
+      </div>
+    </main>
+  );
+}
+
 function Library({
   name,
   subject,
@@ -187,6 +211,8 @@ function Library({
   const [view, setView] = useState<View>(() => currentView(true));
   const [onboarding, setOnboarding] = useState(firstRun);
   const [identityLoaded, setIdentityLoaded] = useState(false);
+  const [identityFailed, setIdentityFailed] = useState(false);
+  const [identityRevision, retryIdentity] = useState(0);
   const navigation = useLibraryNavigation(
     view === "library" && identityLoaded,
     rendered,
@@ -203,33 +229,55 @@ function Library({
   }, [selectedItem, playback, view]);
   const [permissionSubject, setPermissionSubject] = useState("");
   useEffect(() => {
-    let active = true;
-    authenticatedApiClient()
-      .then((client) => client.GET("/api/v1/me", { cache: "no-store" }))
-      .then(({ data }) => {
-        if (active) {
-          setView(currentView(data?.admin === true));
-          setAdmin(data?.admin === true);
-          allowCatalog(data?.catalogAccess === true);
-          allowPlayback(data?.playback_access === true);
+    const controller = new AbortController();
+    const {signal} = controller;
+    let timer: ReturnType<typeof setTimeout>;
+    let attempt = 0;
+    let refreshedToken = false;
+    async function verify() {
+      let status = 0;
+      try {
+        const client = await authenticatedApiClient();
+        if (signal.aborted) return;
+        const {data, response} = await client.GET("/api/v1/me", {
+          cache: "no-store",
+          signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+        });
+        if (signal.aborted) return;
+        if (data && data.subject === subject && typeof data.admin === "boolean") {
+          setView(currentView(data.admin));
+          setAdmin(data.admin);
+          allowCatalog(data.catalogAccess === true);
+          allowPlayback(data.playback_access === true);
+          setIdentityLoaded(true);
+          return;
         }
-      })
-      .catch(() => {
-        if (active) {
-          setView(currentView(false));
-          setAdmin(false);
-        }
-      })
-      .finally(() => {
-        if (active) setIdentityLoaded(true);
-      });
+        status = response.status;
+      } catch {
+        if (signal.aborted) return;
+      }
+      // A failed identity read says nothing about the account's role.
+      // A 401 invalidates the token lease. Allow the gateway's five-second
+      // key refresh interval to pass before trying one fresh token.
+      const refresh = status === 401 && !refreshedToken;
+      if (attempt === accessDelays.length || !(refresh || !status || status === 408 || status >= 500)) {
+        setIdentityFailed(true);
+        return;
+      }
+      if (refresh) refreshedToken = true;
+      const delay = refresh ? 5100 + Math.floor(Math.random() * 250) : accessDelay(attempt);
+      attempt++;
+      timer = setTimeout(verify, delay);
+    }
+    void verify();
     return () => {
-      active = false;
+      controller.abort();
+      clearTimeout(timer);
     };
-  }, []);
+  }, [subject, identityRevision]);
 
   useEffect(() => {
-    if (view !== "library") return;
+    if (view !== "library" || !identityLoaded) return;
     const controller = new AbortController();
     setLoading(true);
     setError("");
@@ -279,7 +327,7 @@ function Library({
       }
     })();
     return () => controller.abort();
-  }, [view, browse, revision, change]);
+  }, [view, browse, revision, change, identityLoaded]);
 
   useEffect(() => {
     if (!identityLoaded || onboarding) return;
@@ -323,6 +371,10 @@ function Library({
       window.history.pushState(null, "", `#${next}`);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
+  if (identityFailed) return <AccessUnavailable retry={() => {
+    setIdentityFailed(false);
+    retryIdentity(v => v + 1);
+  }}/>;
   if (onboarding && !identityLoaded)
     return (
       <main className="login">
@@ -842,7 +894,22 @@ function Library({
 }
 
 export default function Home({ returning }: { returning: boolean }) {
-  const { data: session, isPending } = authClient.useSession();
+  const { data: session, isPending, error: sessionError, refetch } = authClient.useSession();
+  const sessionAttempts = useRef(0);
+  const unavailable = !session && !!sessionError && sessionError.status !== 401;
+  useEffect(() => {
+    if (isPending) return;
+    if (!unavailable) {
+      sessionAttempts.current = 0;
+      return;
+    }
+    if (sessionAttempts.current >= accessDelays.length) return;
+    const timer = setTimeout(() => {
+      sessionAttempts.current++;
+      void refetch();
+    }, accessDelay(sessionAttempts.current));
+    return () => clearTimeout(timer);
+  }, [isPending, unavailable, sessionError, refetch]);
   const [apiStatus, setApiStatus] = useState("Checking");
   const [firstRun, setFirstRun] = useState(false);
   const [signUp, setSignUp] = useState(false);
@@ -883,7 +950,7 @@ export default function Home({ returning }: { returning: boolean }) {
   const choosing = initialSetup || joining;
   const creating = choosing || signUp;
   useEffect(() => {
-    if (session) return;
+    if (session || isPending || unavailable) return;
     const controller = new AbortController();
     setSetup(undefined);
     setSetupError(false);
@@ -908,7 +975,7 @@ export default function Home({ returning }: { returning: boolean }) {
         if (!controller.signal.aborted) setSetupError(true);
       });
     return () => controller.abort();
-  }, [session?.user.id, setupRevision]);
+  }, [session?.user.id, setupRevision, isPending, unavailable]);
 
   useEffect(() => {
     apiClient
@@ -951,7 +1018,12 @@ export default function Home({ returning }: { returning: boolean }) {
     }
   }
 
-  if (isPending && returning) return <WorkspaceSkeleton />;
+  if (unavailable && sessionAttempts.current >= accessDelays.length)
+    return <AccessUnavailable retry={() => {
+      sessionAttempts.current = 0;
+      void refetch();
+    }}/>;
+  if (unavailable || (isPending && returning)) return <WorkspaceSkeleton />;
   if (session)
     return (
       <Library
