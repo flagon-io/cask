@@ -870,3 +870,8 @@ body:has(dialog[open]) {overflow:hidden}
 .category-row {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;align-items:center}
 .category-row button {padding:0 8px}
 .category-list input {min-width:0;width:100%}
+.system-health .settings-tile {height:auto;min-height:66px}
+.system-health .settings-tile span {min-width:0;overflow-wrap:anywhere}
+.system-health .settings-tile small {white-space:normal}
+.system-health .settings-tile .health-issue {color:var(--accent)}
+.system-health .storage-check {margin-top:24px}

@@ -12,8 +12,10 @@ type Report = components["schemas"]["StorageCheck"];
 
 export function StorageCheck({
   shared,
+  readOnly = false,
   configured,
 }: {
+  readOnly?: boolean;
   shared: boolean;
   configured: boolean;
 }) {
@@ -90,7 +92,7 @@ export function StorageCheck({
         {shared ? "the download and library folders" : "the library"}. Media
         stays untouched.
       </p>
-      {configured && <ReserveEditor />}
+      {configured && !readOnly && <ReserveEditor />}
       {error && (
         <p className="error" role="alert">
           {error}

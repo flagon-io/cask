@@ -157,6 +157,12 @@ Broadcast times are supplied by the administrator. Existing monitors keep their 
 
 Direct monitors use the same single-writer discovery state file as requests, with up to 5,000 additional monitors. Unmatched searches stay active. The first 47 checks schedule another search in about 30 minutes, checks 48–119 in two hours, and later checks in six hours. **Wanted → Search now** advances a released title’s next check without changing the rule or its skipped releases. For jobs already stopped by the old search limit, use **Retry** in Wanted or **Apply movie rule** in Requests. Upgrading Cask never reactivates stopped jobs. Connection changes can invalidate a rule. Use **Change connections** for eligible searches after an indexer or download client changes. Configure import mounts below to copy eligible completed videos. Episode imports require a single matching season and episode label in the completed video filename. Ambiguous files stay in downloads for review. Series imports use `TV/Title (year) {tmdb-id}/Season 01/Title (year) {tmdb-id} - S01E01.mkv` with the actual file extension.
 
+### System health
+
+Open **Settings → System health** as an administrator. Review unavailable library sources, inventory snapshots older than 24 hours, disconnected download clients, failed transfers, recorded source errors, Wanted issues, conversion failures and retained notification failures. Select a row to open the corresponding controls. If monitors need attention, the Wanted row opens that filter.
+
+**Refresh** reads the services again. Source checks show recorded results and do not issue test searches. A service that cannot respond appears separately so you can still inspect the others. **Check storage** runs the existing temporary file checks on demand and reports available space. Manage the storage reserve in **Automation**.
+
 ### Recent releases
 
 Cask automatically checks the Torznab and Newznab feeds used by active movie and series searches, including approved movies and upgrade monitors. After the first title search, the reader checks each source and media type independently. It waits about 15 minutes normally, 5 minutes after a full page of new items or a gap, and 30 minutes after three quiet checks. A new release resets the quiet count. Title searches rotate among due indexers and transfer checks rotate among due download clients. Restarting resets the rotation position but keeps scheduled times. It uses your configured categories and connection method. Pause the monitors or stop the searches to stop checking an unused feed.
