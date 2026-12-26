@@ -166,16 +166,26 @@ func mapCategories(roots []xmlCategory) contract.CategoryMapping {
 	counts := map[int]int{}
 	movies, series := 0, 0
 	for _, cat := range roots {
+		// IDs are shared across both levels. A child collision makes the
+		// parent unsafe to suggest even when its translated name is unique.
+		for _, child := range cat.Children {
+			if id, err := strconv.Atoi(child.ID); err == nil {
+				counts[id]++
+			}
+		}
 		id, err := strconv.Atoi(cat.ID)
 		if err != nil || id < 1 || id > 9999999 {
 			continue
 		}
 		counts[id]++
 		switch strings.ToLower(strings.Join(strings.Fields(cat.Name), " ")) {
-		case "movie", "movies", "film", "films":
+		case "movie", "movies", "film", "films", "filme", "filmes", "película", "peliculas", "películas", "pelicula",
+			"filmy", "filmer", "elokuvat", "фильмы", "фільми", "ταινίες", "filmler", "映画", "电影", "電影", "영화":
 			movies++
 			out.Movie = id
-		case "tv", "tv shows", "television", "tv series", "series":
+		case "tv", "tv shows", "television", "tv series", "series", "séries", "séries tv", "séries télévisées", "télévision",
+			"serien", "tv-serien", "fernsehen", "series de televisión", "televisión", "séries de tv", "televisão", "serie tv",
+			"seriale", "tv-series", "tv-serier", "tv-sarjat", "сериалы", "серіали", "σειρές", "diziler", "テレビドラマ", "电视剧", "電視劇", "드라마":
 			series++
 			out.Series = id
 		}
