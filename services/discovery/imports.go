@@ -61,6 +61,9 @@ func (s *Service) queueImport(id string, in contract.ImportAction) (contract.Req
 	if in.MaxOutputGiB < 0 || in.MaxOutputGiB > 1048576 || in.Mode == "copy" && in.MaxOutputGiB != 0 {
 		return contract.Request{}, failure(400, "Set a size limit only for a conversion, up to 1048576 GiB.")
 	}
+	if !processing.ValidTemplate(in.FilenameTemplate, false) {
+		return contract.Request{}, failure(400, "Check the movie filename template")
+	}
 	if !validImportMode(in.Mode) {
 		return contract.Request{}, failure(400, "Choose a processing mode")
 	}
@@ -73,7 +76,7 @@ func (s *Service) queueImport(id string, in contract.ImportAction) (contract.Req
 			return contract.Request{}, failure(409, "A confirmed native movie download is required")
 		}
 		if j.Display.Revision != in.Revision {
-			if in.Revision > 0 && in.Revision < j.Display.Revision && j.ImportMode == in.Mode && j.MaxOutputGiB == in.MaxOutputGiB && j.KeepSubtitles == in.KeepSubtitles {
+			if in.Revision > 0 && in.Revision < j.Display.Revision && j.Display.FilenameTemplate == in.FilenameTemplate && j.ImportMode == in.Mode && j.MaxOutputGiB == in.MaxOutputGiB && j.KeepSubtitles == in.KeepSubtitles {
 				return s.withFulfillmentLocked(r), nil
 			}
 			return contract.Request{}, failure(412, "Refresh this request before importing")
@@ -81,6 +84,7 @@ func (s *Service) queueImport(id string, in contract.ImportAction) (contract.Req
 		if j.Display.Status != "submitted" && j.Display.Status != "import_failed" {
 			return contract.Request{}, failure(409, "This download already has an import job")
 		}
+		j.Display.FilenameTemplate = in.FilenameTemplate
 		j.ImportMode = in.Mode
 		j.MaxOutputGiB = in.MaxOutputGiB
 		j.KeepSubtitles = in.KeepSubtitles
@@ -264,7 +268,11 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 			return fail("Cannot verify the library or original file. Check connections and retry.")
 		}
 	}
-	m := processing.Movie{FilenameTemplate: r.Media.FilenameTemplate, ReserveBytes: uint64(s.reserve().GiB) << 30, EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.conversion(), ReuseStreams: j.ImportMode == "selective"}
+	template := r.Media.FilenameTemplate
+	if !j.Independent {
+		template = j.Display.FilenameTemplate
+	}
+	m := processing.Movie{FilenameTemplate: template, ReserveBytes: uint64(s.reserve().GiB) << 30, EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.conversion(), ReuseStreams: j.ImportMode == "selective"}
 	var receipt, source, backup processing.Receipt
 	if j.Independent {
 		m.Receipt = &receipt

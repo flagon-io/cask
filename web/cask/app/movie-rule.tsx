@@ -8,7 +8,7 @@ import { ReleaseRegion, windowLabels, type WindowType } from "./movie-dates";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Film, Search, X } from "lucide-react";
 import { defaultLimits, order, QualityFields, validLimits } from "./quality-fields";
-import { LibraryPreview } from "./library-preview";
+import { FilenameField, LibraryPreview, validFilename } from "./library-preview";
 import { ReleasePreview } from "./release-preview";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
@@ -18,7 +18,7 @@ type Rule = components["schemas"]["MovieRule"];
 type Preview = components["schemas"]["MoviePreview"];
 type Movie = components["schemas"]["Media"];
 
-function TestMovie({ rule, movieWindow, converting }: { converting: boolean; rule?: Rule; movieWindow?:Settings["movie_window"] }) {
+function TestMovie({ rule, movieWindow, converting, template }: { template: string; converting: boolean; rule?: Rule; movieWindow?:Settings["movie_window"] }) {
   const [query, setQuery] = useState("");
   const [movies, setMovies] = useState<Movie[]>([]);
   const [selected, setSelected] = useState<Movie>();
@@ -83,7 +83,7 @@ function TestMovie({ rule, movieWindow, converting }: { converting: boolean; rul
       {!rule && <p className="muted">Complete the rule to run a preview.</p>}
       {busy && <p className="muted">{selected ? "Checking releases…" : "Searching movies…"}</p>}
       {error && <><p className="notice error">{error}</p><Button variant="secondary" onClick={() => setAttempt(v => v + 1)}>Try again</Button></>}
-      {rule?.copy_to_library && selected && <LibraryPreview media={selected} converting={converting}/>}
+      {rule?.copy_to_library && selected && <LibraryPreview template={template} media={selected} converting={converting}/>}
       {rule && preview && <ReleasePreview preview={preview} preferred={rule.quality}/>}
     </div>
     <p className="rule-note">Cask ranks by resolution preference, then format score, then seeders, then smaller size. It checks your libraries and download client for duplicates before sending a download.</p>
@@ -104,18 +104,22 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [filename,setFilename] = useState(settings.processing?.filename_template ?? "");
+  const template = rule.copy_to_library ? filename : "";
   const [mode, setMode] = useState<"copy" | "selective" | "transcode">(settings.processing?.mode ?? "copy");
   const [keep, setKeep] = useState(!!settings.processing?.keep_subtitles);
   const [cap, setCap] = useState(settings.processing?.max_output_gib?.toString() ?? "");
   const converting = rule.copy_to_library && mode !== "copy";
   const invalidCap = converting && cap !== "" && (!/^\d+$/.test(cap) || Number(cap) < 1 || Number(cap) > 1048576);
-  const processing = converting ? { mode, keep_subtitles: keep, max_output_gib: cap ? Number(cap) : undefined } : undefined;
+  const processing: Settings["processing"] = converting || template
+    ? {mode, filename_template:template || undefined, keep_subtitles:converting && keep, max_output_gib:converting && cap ? Number(cap) : undefined}
+    : undefined;
   const [confirm, setConfirm] = useState<"enable" | "disable">();
   const source = sources.find(s => s.binding === rule.source_binding);
   const client = clients.find(c => c.binding === rule.client_binding);
   const missing = !sources.length || !clients.length;
-  const valid = !invalidCap && source && client && source.protocol===client.protocol && validLimits(rule) && (!rule.copy_to_library || settings.can_import);
-  const dirty = movieWindow?.type!==settings.movie_window?.type || movieWindow?.region!==settings.movie_window?.region || !!processing?.keep_subtitles !== !!settings.processing?.keep_subtitles || processing?.mode !== settings.processing?.mode ||
+  const valid = validFilename(template,false) && !invalidCap && source && client && source.protocol===client.protocol && validLimits(rule) && (!rule.copy_to_library || settings.can_import);
+  const dirty = template !== (settings.processing?.filename_template ?? "") || movieWindow?.type!==settings.movie_window?.type || movieWindow?.region!==settings.movie_window?.region || !!processing?.keep_subtitles !== !!settings.processing?.keep_subtitles || processing?.mode !== settings.processing?.mode ||
     processing?.max_output_gib !== settings.processing?.max_output_gib || !settings.rule || (Object.keys(rule) as (keyof Rule)[]).some(k => settings.rule?.[k] !== rule[k]);
   function change(update: Partial<Rule>) {
     setConfirm(undefined); setNotice(""); setError(""); setRule(old => ({ ...old, ...update }));
@@ -166,6 +170,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
           <QualityFields usenet={source?.protocol==="usenet"} value={rule} change={change}/>
           {(settings.can_import || rule.copy_to_library) && <Label className="automation-check"><input type="checkbox" checked={rule.copy_to_library} onChange={e=>change({copy_to_library:e.target.checked})}/>Import completed movies to the library</Label>}
           {rule.copy_to_library && <>
+            <FilenameField series={false} value={filename} change={value=>{setFilename(value);setConfirm(undefined);}}/>
             <Label>Automatic import format
               <SelectField aria-label="Automatic import format" value={mode} disabled={busy}
                 onValueChange={value => { setMode(value as typeof mode); change({}); }}>
@@ -186,13 +191,13 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
           </>}
           <p className="rule-note">Cask keeps looking until a release matches or you stop the search. Older searches run less often. {source?.protocol!=="usenet"&&"Enable DHT in your client for trackerless torrents."}</p>
         </fieldset>
-        <TestMovie converting={converting} movieWindow={movieWindow} rule={valid ? rule : undefined}/>
+        <TestMovie template={template} converting={converting} movieWindow={movieWindow} rule={valid ? rule : undefined}/>
       </div>}
     {error && <div role="alert" className="notice error">{error} <Button variant="secondary" onClick={reload}>Reload</Button></div>}
     {notice && <div role="status" className="notice">{notice}</div>}
     {!delegated && (settings.rule || !missing) && <footer>
       {confirm ? <>
-        <p>{confirm === "enable" ? `Send future approved ${order(rule)} movies to ${client?.name}, including automatic approvals?` : "Disable automatic downloads?"} {confirm==="enable" && movieWindow && ` Wait for the ${movieWindow.region} ${windowLabels[movieWindow.type]} release. `}{confirm === "enable" && converting && `Queue ${mode === "selective" ? "selective" : "full"} conversion to MKV${cap ? " up to " + cap + " GiB" : " without a size limit"} for each movie. ${keep ? "Keep embedded subtitles." : "Drop embedded subtitles."} `}{settings.rule && "Pending searches and waiting automatic imports will stop. Active transfers and conversions continue."}</p>
+        <p>{confirm === "enable" && template && <>Filenames will use <code>{template}</code>. </>}{confirm === "enable" ? `Send future approved ${order(rule)} movies to ${client?.name}, including automatic approvals?` : "Disable automatic downloads?"} {confirm==="enable" && movieWindow && ` Wait for the ${movieWindow.region} ${windowLabels[movieWindow.type]} release. `}{confirm === "enable" && converting && `Queue ${mode === "selective" ? "selective" : "full"} conversion to MKV${cap ? " up to " + cap + " GiB" : " without a size limit"} for each movie. ${keep ? "Keep embedded subtitles." : "Drop embedded subtitles."} `}{settings.rule && "Pending searches and waiting automatic imports will stop. Active transfers and conversions continue."}</p>
         <div className="actions"><Button variant="secondary" disabled={busy} onClick={()=>setConfirm(undefined)}>Cancel</Button>
           <Button disabled={busy} onClick={()=>void save(confirm==="enable")}>{busy ? "Saving…" : "Confirm"}</Button></div>
       </> : <>

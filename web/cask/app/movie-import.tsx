@@ -1,4 +1,5 @@
 "use client";
+import { FilenameField, LibraryPreview, validFilename } from "./library-preview";
 import { X } from "lucide-react";
 import { Panel } from "@/components/ui/panel";
 import { SelectField, SelectItem } from "@/components/ui/select";
@@ -16,6 +17,8 @@ type Mode = components["schemas"]["ImportConfig"]["mode"];
 export function MovieImport({ item, onQueued }: { item: Request; onQueued: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const shared = item.fulfillment?.hardlink_imports;
+  const [template,setTemplate] = useState(item.fulfillment?.filename_template ?? "");
+  const templateOK = validFilename(template,false);
   const [mode, setMode] = useState<Mode>("copy");
   const [keep, setKeep] = useState(false);
   const limitId = useId();
@@ -27,14 +30,14 @@ export function MovieImport({ item, onQueued }: { item: Request; onQueued: () =>
   useEffect(() => { setError(""); }, [item.fulfillment?.revision]);
 
   async function submit() {
-    if (busy || invalidLimit || !item.fulfillment) return;
+    if (busy || !templateOK || invalidLimit || !item.fulfillment) return;
     setBusy(true);
     setError("");
     try {
       const api = await authenticatedApiClient();
       const {data, error} = await api.PUT("/api/v1/requests/{id}/import", {
         params: {path: {id: item.id}, header: {"If-Match": `"rev-${item.fulfillment.revision}"`}},
-        body: {mode, keep_subtitles: mode !== "copy" && keep, max_output_gib: mode === "copy" || !limit ? undefined : Number(limit)},
+        body: {mode, filename_template:template || undefined, keep_subtitles: mode !== "copy" && keep, max_output_gib: mode === "copy" || !limit ? undefined : Number(limit)},
       });
       if (data) {
         dialog.current?.close();
@@ -58,6 +61,8 @@ export function MovieImport({ item, onQueued }: { item: Request; onQueued: () =>
       <p>{shared && mode === "copy"
         ? "Cask will hardlink the completed video. Both names share one file. Editing the contents of either changes both."
         : "Cask will save a separate file in the movie library and leave the download available for seeding."}</p>
+      <FilenameField series={false} value={template} change={setTemplate}/>
+      {templateOK && <LibraryPreview media={item.media} template={template} converting={mode!=="copy"}/>}
       <Label>Video format
         <SelectField aria-label="Video format" value={mode} disabled={busy} onValueChange={next => setMode(next as Mode)}>
           <SelectItem value="copy">Keep original quality{shared ? " (hardlink)" : ""}</SelectItem>
@@ -82,7 +87,7 @@ export function MovieImport({ item, onQueued }: { item: Request; onQueued: () =>
       </div>
       <div className="actions panel-foot">
         <Button variant="secondary" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</Button>
-        <Button disabled={busy || invalidLimit} onClick={submit}>{busy ? "Queuing…" : "Queue import"}</Button>
+        <Button disabled={busy || !templateOK || invalidLimit} onClick={submit}>{busy ? "Queuing…" : "Queue import"}</Button>
       </div>
     </Panel>
   </>;

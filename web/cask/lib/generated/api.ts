@@ -2565,6 +2565,8 @@ export interface components {
             /** Format: int64 */
             attempts: number;
             can_import?: boolean;
+            /** @description Movie filename template pinned to this import. Empty uses the default. */
+            filename_template?: string;
             hardlink_imports?: boolean;
             id: string;
             is_native?: boolean;
@@ -2663,6 +2665,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/ImportConfig.json
              */
             readonly $schema?: string;
+            /** @description Movie filename template pinned to this import. Empty uses the default. */
+            filename_template?: string;
             keep_subtitles?: boolean;
             /**
              * Format: int64
@@ -3114,7 +3118,7 @@ export interface components {
             readonly $schema?: string;
             /** @description Wait for a confirmed regional release before the first automatic search. */
             movie_window?: components["schemas"]["MovieWindow"];
-            /** @description Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality. */
+            /** @description Processing and filename settings for approved movies. Omit for original quality with the default name. */
             processing?: components["schemas"]["ImportConfig"];
             /** Format: int64 */
             revision: number;
@@ -3130,7 +3134,7 @@ export interface components {
             is_enabled: boolean;
             /** @description Wait for a confirmed regional release before the first automatic search. */
             movie_window?: components["schemas"]["MovieWindow"];
-            /** @description Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality. */
+            /** @description Processing and filename settings for approved movies. Omit for original quality with the default name. */
             processing?: components["schemas"]["ImportConfig"];
             rule?: components["schemas"]["MovieRule"];
         };
@@ -3147,7 +3151,7 @@ export interface components {
             hardlink_imports?: boolean;
             /** @description Wait for a confirmed regional release before the first automatic search. */
             movie_window?: components["schemas"]["MovieWindow"];
-            /** @description Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality. */
+            /** @description Processing and filename settings for approved movies. Omit for original quality with the default name. */
             processing?: components["schemas"]["ImportConfig"];
             /** Format: int64 */
             revision: number;

@@ -420,7 +420,15 @@ try{
   assert.equal(await request.getByRole("button",{name:"Find releases"}).count(),0);
   if(process.env.CASK_SMOKE_IMPORT==="true"){
     await request.getByRole("button",{name:"Import movie"}).click();
-    const format=page.getByRole("dialog").getByLabel("Video format");
+    const importer=page.getByRole("dialog");
+    await importer.getByText("Filename template",{exact:true}).click();
+    await importer.getByLabel("Filename without extension").fill("{title} - {episode}");
+    assert.ok(await importer.getByRole("button",{name:"Queue import"}).isDisabled());
+    await importer.getByRole("button",{name:"Use short name"}).click();
+    await importer.getByRole("button",{name:"Preview library names"}).click();
+    await importer.getByText("Fixture Second Movie (2026).mkv",{exact:true}).waitFor();
+    assert.ok(await importer.evaluate(el=>el.scrollWidth<=el.clientWidth),"movie import preview fits mobile");
+    const format=importer.getByLabel("Video format");
     assert.equal(await format.getAttribute("data-value"),"copy");
     await choose(format,"selective");
     await page.getByText(/Copies H.264 video and each AAC track/).waitFor();
@@ -435,8 +443,9 @@ try{
     await choose(format,"copy");
     await page.getByRole("dialog").getByRole("button",{name:"Queue import"}).click();
     await request.getByText("Imported",{exact:true}).waitFor();
-    const relative=(shared?"/movies/":"/Movies/")+"Fixture Second Movie (2026) {tmdb-1001}/Fixture Second Movie (2026) {tmdb-1001}.mkv";
+    const relative=(shared?"/movies/":"/Movies/")+"Fixture Second Movie (2026) {tmdb-1001}/Fixture Second Movie (2026).mkv";
     await checkImport(movieDir+"/fixture.mkv",relative);
+    console.log("PASS: manual movie import matches the reviewed short filename");
   }else assert.equal(await request.getByRole("button",{name:"Import movie"}).count(),0);
   await page.getByRole("button",{name:"Settings",exact:true}).click();
   await page.getByRole("button",{name:/^Automation Fulfillment/}).click();
@@ -552,6 +561,11 @@ try{
   await page.getByText(/Profile saved/).waitFor();
   if(process.env.CASK_SMOKE_IMPORT==="true"){
     await page.getByLabel("Import completed movies to the library").check();
+    await page.getByText("Filename template",{exact:true}).click();
+    await page.getByLabel("Filename without extension").fill("{title} [{year}]");
+    await page.getByRole("button",{name:"Preview library names"}).click();
+    await page.getByText("Fixture Automatic Movie [2024].mkv",{exact:true}).waitFor();
+    console.log("PASS: automatic movie naming preview uses the test title");
     const format=page.getByLabel("Automatic import format");
     assert.equal(await format.getAttribute("data-value"),"copy");
     await choose(format,"selective");

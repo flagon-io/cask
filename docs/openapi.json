@@ -2792,6 +2792,11 @@
           "can_import": {
             "type": "boolean"
           },
+          "filename_template": {
+            "description": "Movie filename template pinned to this import. Empty uses the default.",
+            "maxLength": 96,
+            "type": "string"
+          },
           "hardlink_imports": {
             "type": "boolean"
           },
@@ -3046,6 +3051,11 @@
             ],
             "format": "uri",
             "readOnly": true,
+            "type": "string"
+          },
+          "filename_template": {
+            "description": "Movie filename template pinned to this import. Empty uses the default.",
+            "maxLength": 96,
             "type": "string"
           },
           "keep_subtitles": {
@@ -4261,7 +4271,7 @@
           },
           "processing": {
             "$ref": "#/components/schemas/ImportConfig",
-            "description": "Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality."
+            "description": "Processing and filename settings for approved movies. Omit for original quality with the default name."
           },
           "revision": {
             "format": "int64",
@@ -4298,7 +4308,7 @@
           },
           "processing": {
             "$ref": "#/components/schemas/ImportConfig",
-            "description": "Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality."
+            "description": "Processing and filename settings for approved movies. Omit for original quality with the default name."
           },
           "rule": {
             "$ref": "#/components/schemas/MovieRule"
@@ -4339,7 +4349,7 @@
           },
           "processing": {
             "$ref": "#/components/schemas/ImportConfig",
-            "description": "Optional selective or full MKV conversion for automatically imported approved movies. Omit for original quality."
+            "description": "Processing and filename settings for approved movies. Omit for original quality with the default name."
           },
           "revision": {
             "format": "int64",
