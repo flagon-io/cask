@@ -1590,6 +1590,9 @@ export function Wanted({
                   </p>
                 )}
                 {m.can_inspect && <ImportStreams key={m.id + ":" + m.fulfillment.revision} monitor={m} />}
+                {m.pack_removal_blocked && (
+                  <p>Keep this monitor until the other episodes join the pack or you remove their monitors. It holds the only record of the submission.</p>
+                )}
                 {!!m.blocked_releases && (
                   <small> · Skipped releases {m.blocked_releases}</small>
                 )}
@@ -1633,7 +1636,7 @@ export function Wanted({
                       Cancel
                     </Button>
                   </>
-                ) : remove === m.id ? (
+                ) : remove === m.id && !m.pack_removal_blocked ? (
                   <>
                     <small>Keep files and transfers. Remove tracking?</small>
                     <Button
@@ -1665,7 +1668,7 @@ export function Wanted({
                       )}
                     <PackEpisodes monitor={m} busy={busy} refresh={refresh} />
                     <MonitorVersions monitor={m} busy={busy} refresh={refresh} />
-                    {controls(m).map((a) => (
+                    {controls(m).filter(a => a !== "remove" || !m.pack_removal_blocked).map((a) => (
                       <Button
                         key={a}
                         variant="secondary"

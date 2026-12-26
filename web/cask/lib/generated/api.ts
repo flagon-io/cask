@@ -3128,6 +3128,8 @@ export interface components {
             installed_score?: number;
             media: components["schemas"]["Media"];
             metadata_schedule?: components["schemas"]["MetadataSchedule"];
+            /** @description Other episode monitors still rely on this sole record of the pack submission. */
+            pack_removal_blocked?: boolean;
             quality: string;
             review?: components["schemas"]["CodecReview"];
             /** @description Current search settings for this individual monitor */

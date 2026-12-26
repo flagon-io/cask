@@ -18,6 +18,33 @@ import (
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
+func TestUncertainPackRemoval(t *testing.T) {
+	group, _ := ident.NewV7()
+	leader := fulfillmentJob{PackGroup: group}
+	updateJob(&leader, "needs_review", "Check submission")
+	peer := fulfillmentJob{PackGroup: group}
+	updateJob(&peer, "cancelled", "Monitoring paused")
+	s := &Service{state: state{
+		Monitors: []monitorRecord{{ID: "leader"}, {ID: "peer"}},
+		Jobs:     map[string]fulfillmentJob{"leader": leader, "peer": peer},
+	}}
+	remove := func(id string) error {
+		_, err := s.changeMonitor(id, contract.MonitorWrite{
+			Revision: s.state.Jobs[id].Display.Revision, MonitorAction: contract.MonitorAction{Action: "remove"},
+		})
+		return err
+	}
+	if remove("leader") == nil || len(s.state.Monitors) != 2 {
+		t.Fatal("resuming a paused peer could submit an uncertain pack again")
+	}
+	if err := remove("peer"); err != nil {
+		t.Fatal(err)
+	}
+	if err := remove("leader"); err != nil || len(s.state.Monitors) != 0 {
+		t.Fatal("could not remove the last monitor", err)
+	}
+}
+
 func TestPackReusesTransferAfterRestart(t *testing.T) {
 	rule := testMovieRule()
 	rule.CopyToLibrary = true

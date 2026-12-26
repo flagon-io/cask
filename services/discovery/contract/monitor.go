@@ -102,6 +102,7 @@ type Monitor struct {
 	InstalledQuality string                 `json:"installed_quality,omitempty"`
 	InstalledScore   int                    `json:"installed_score,omitempty"`
 	SeasonPack       bool                   `json:"season_pack,omitempty"`
+	PackRequired     bool                   `json:"pack_removal_blocked,omitempty" doc:"Other episode monitors still rely on this sole record of the pack submission."`
 	Rule             *acquisition.MovieRule `json:"rule,omitempty" doc:"Current search settings for this individual monitor"`
 	ID               string                 `json:"id" format:"uuid"`
 	Media            Media                  `json:"media"`

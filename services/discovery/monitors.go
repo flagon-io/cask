@@ -156,6 +156,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		}
 		row.CanTryPack = j.canTryPack(m.Media, today)
 		row.CanSplitPack = s.state.canSplitPack(j)
+		row.PackRequired = s.state.packRemovalBlocked(m.ID, j)
 		row.CanAdopt = j.canAdopt() && s.roots.library != ""
 		row.CanSwitch = j.canSwitch()
 		row.Staging = j.StageID != ""
@@ -637,6 +638,9 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 		return contract.MonitorResult{Count: 1}, s.commit(next)
 	}
 	if in.Action == "remove" && slices.Contains([]string{"blocked", "cancelled", "available", "imported", "submitted", "import_failed", "needs_review"}, j.Display.Status) {
+		if s.state.packRemovalBlocked(id, j) {
+			return none, failure(409, "This is the only record of the pack submission. Wait for the other episodes to join it or remove their monitors first.")
+		}
 		next.Monitors = slices.Delete(slices.Clone(next.Monitors), i, i+1)
 		next.Jobs = maps.Clone(next.Jobs)
 		delete(next.Jobs, id)

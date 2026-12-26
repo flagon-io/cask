@@ -4127,6 +4127,10 @@
           "metadata_schedule": {
             "$ref": "#/components/schemas/MetadataSchedule"
           },
+          "pack_removal_blocked": {
+            "description": "Other episode monitors still rely on this sole record of the pack submission.",
+            "type": "boolean"
+          },
           "quality": {
             "type": "string"
           },
