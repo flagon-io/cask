@@ -135,12 +135,17 @@ func matchAvailability(data snapshot, q contract.AvailabilityQuery, standalone b
 		if item.Kind == "movie" && match == "on_server" && (len(q.Items) == 1 || item.MovieEdition != "") {
 			known := complete["movie"]
 			for _, v := range movieFiles[item.TMDBID] {
-				if sources[v.SourceID].Kind != "local" {
+				switch sources[v.SourceID].Kind {
+				case "local":
+					if v.FileCount == nil || *v.FileCount == 0 || *v.FileCount != len(v.MovieEditions) {
+						known = false
+					}
+				case "plex", "jellyfin", "emby":
+					// Remote metadata can confirm presence, never absence.
+					known = false
+				default:
 					known = false
 					continue
-				}
-				if v.FileCount == nil || *v.FileCount == 0 || *v.FileCount != len(v.MovieEditions) {
-					known = false
 				}
 				for _, id := range v.MovieEditions {
 					if slices.Contains(editions, id) {

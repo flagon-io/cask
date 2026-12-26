@@ -3129,6 +3129,8 @@ export interface components {
             /** @description Review token for refreshing local metadata without relinking a title. */
             metadata_token?: string;
             monitored: boolean;
+            /** @description Recognized movie cuts reported by the primary source. */
+            movie_editions?: string[] | null;
             /** @description Additional matching source IDs in the grouped library view. File counts belong to the primary source only. */
             other_sources?: string[] | null;
             players?: components["schemas"]["PlayerLink"][] | null;
@@ -4197,6 +4199,8 @@ export interface components {
         PlayerLink: {
             /** @enum {string} */
             kind: "plex" | "jellyfin" | "emby";
+            /** @description Recognized cuts reported for this player destination. */
+            movie_editions?: string[] | null;
             name: string;
             source_id: string;
             url: string;

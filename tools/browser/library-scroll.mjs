@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { chromium } from "playwright";
 import {
   button,
@@ -9,7 +11,7 @@ import {
   startCask,
 } from "./transfer-setup.mjs";
 
-let browser;
+let browser, plex;
 try {
   const root = "/data/media";
   await mkdir(root + "/movies", { recursive: true });
@@ -139,7 +141,44 @@ try {
   console.log(
     "PASS: continuous list, cancelled in-flight filter change and manual paging round trip",
   );
+  // Two Plex records with the same TMDB ID must open distinct player destinations.
+  plex = createServer((req, res) => {
+    assert.equal(req.method, "GET");
+    assert.equal(req.headers["x-plex-token"], "fixture-secret");
+    const path = new URL(req.url, "http://fixture").pathname;
+    const records = ["Extended Edition", "Director's Cut"].map((editionTitle, i) => ({
+      ratingKey: String(91 + i), type: "movie", title: "A Cut Above",
+      editionTitle, Guid: [{ id: "tmdb://428" }],
+    }));
+    const data = {
+      "/identity": { machineIdentifier: "fixture" },
+      "/library/sections": { size: 1, Directory: [{ key: "1", type: "movie" }] },
+      "/library/sections/1/all": { size: 2, Metadata: records },
+    }[path];
+    if (path === "/photo/:/transcode") return res.writeHead(404).end();
+    assert.ok(data, path);
+    res.end(JSON.stringify({ MediaContainer: data }));
+  }).listen(0, "127.0.0.1");
+  await once(plex, "listening");
+  const base = "http://127.0.0.1:8080";
+  const { token } = await (await page.request.get(base + "/api/auth/token")).json();
+  const saved = await page.request.post(base + "/api/v1/catalog/connections", {
+    headers: { Authorization: "Bearer " + token },
+    data: { name: "Fixture", kind: "plex", apiKey: "fixture-secret",
+      url: "http://127.0.0.1:" + plex.address().port },
+  });
+  assert.ok(saved.ok(), "save fixture " + saved.status());
+  await page.reload();
+  await button(page, "A Cut Above").first().click();
+  const details = page.locator(".library-detail");
+  for (const [cut, id] of [["Extended", "91"], ["Director's Cut", "92"]]) {
+    const link = details.getByRole("link", { name: "Watch on Plex · " + cut });
+    assert.ok((await link.getAttribute("href")).endsWith("%2F" + id));
+  }
+  assert.ok(await details.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  console.log("PASS: two Plex cuts retained distinct viewer links on mobile");
 } finally {
+  plex?.close();
   shutdown();
   await browser?.close();
 }

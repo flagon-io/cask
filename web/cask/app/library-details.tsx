@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Lines } from "./skeletons";
 
+import { editionLabels } from "./movie-editions";
 import { DirectPlay } from "./playback";
 import { useEffect, useRef, useState } from "react";
 import { LibraryArt, RelatedLibrary } from "./library-art";
@@ -42,6 +43,7 @@ export function Players({
     <div className={choose ? "player-list compact" : "player-list"}>
       {links.map((link) => {
         const label = names[link.kind];
+        const cuts = editionLabels(link.movie_editions);
         const multiple = links.some(
           (other) =>
             other.kind === link.kind && other.source_id !== link.source_id,
@@ -49,7 +51,7 @@ export function Players({
         if (!/^https?:\/\//i.test(link.url)) return null;
         return (
           <a
-            key={link.source_id}
+            key={link.source_id + ":" + link.url}
             href={link.url}
             target="_blank"
             rel="noopener noreferrer"
@@ -59,6 +61,7 @@ export function Players({
             <span>
               Watch on {label}
               {multiple && ` · ${link.name}`}
+              {cuts && ` · ${cuts}`}
             </span>
             <ArrowUpRight size={15} aria-hidden />
           </a>
@@ -302,6 +305,12 @@ export function LibraryDetails({
                         .map((id) => sourceNames?.get(id) ?? id)
                         .join(", ")}
                     </dd>
+                  </>
+                )}
+                {editionLabels(item.movie_editions) && (
+                  <>
+                    <dt>Source editions</dt>
+                    <dd>{editionLabels(item.movie_editions)}</dd>
                   </>
                 )}
                 {item.kind === "series" && item.fileCount !== undefined && (

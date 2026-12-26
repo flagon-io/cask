@@ -3750,6 +3750,16 @@
           "monitored": {
             "type": "boolean"
           },
+          "movie_editions": {
+            "description": "Recognized movie cuts reported by the primary source.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "other_sources": {
             "description": "Additional matching source IDs in the grouped library view. File counts belong to the primary source only.",
             "items": {
@@ -6533,6 +6543,16 @@
               "emby"
             ],
             "type": "string"
+          },
+          "movie_editions": {
+            "description": "Recognized cuts reported for this player destination.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "name": {
             "type": "string"

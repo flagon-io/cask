@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/url"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/flagon-io/cask/services/catalog/contract"
@@ -82,12 +83,24 @@ func (s *Service) attachPlayers(ctx context.Context, cfg Config, items []contrac
 				}
 				item.Players = player(src, server, item.SourceRecordID)
 			}
+			if len(item.Players) > 0 {
+				item.Players[0].MovieEditions = item.MovieEditions
+			}
 			if len(item.Players) == 0 || item.TMDBID <= 0 {
 				continue
 			}
 			k := identity{item.Kind, item.TMDBID}
 			list := links[k]
-			if len(list) == 0 || list[len(list)-1].link.SourceID != src.ID {
+			// Keep one destination per distinct cut on a server, plus at
+			// most one unlabelled record. Preserve the first link for series.
+			duplicate := false
+			for j := len(list) - 1; j >= 0 && list[j].link.SourceID == src.ID; j-- {
+				if slices.Equal(list[j].link.MovieEditions, item.MovieEditions) {
+					duplicate = true
+					break
+				}
+			}
+			if !duplicate {
 				links[k] = append(list, match{item.Players[0], item.TVDBID})
 			}
 		}
@@ -95,7 +108,7 @@ func (s *Service) attachPlayers(ctx context.Context, cfg Config, items []contrac
 	for i := range items {
 		item := &items[i]
 		for _, v := range links[identity{item.Kind, item.TMDBID}] {
-			if v.link.SourceID == item.SourceID || (v.tvdb != 0 && item.TVDBID != 0 && item.TVDBID != v.tvdb) {
+			if v.link.SourceID == item.SourceID && slices.Equal(v.link.MovieEditions, item.MovieEditions) || (v.tvdb != 0 && item.TVDBID != 0 && item.TVDBID != v.tvdb) {
 				continue
 			}
 			item.Players = append(item.Players, v.link)

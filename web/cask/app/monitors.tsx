@@ -34,14 +34,11 @@ import { MonitorPreview } from "./release-preview";
 import { MovieSchedule, windowLabels, type WindowType } from "./movie-dates";
 import { Poster } from "./explore";
 
+import { editions, type Edition } from "./movie-editions";
+
 type Schema = components["schemas"];
 type Media = Schema["Media"];
 type Monitor = Schema["Monitor"];
-type Edition = NonNullable<Media["movie_edition"]>;
-const editions: Record<Edition, string> = {
-  theatrical: "Theatrical", extended: "Extended", directors_cut: "Director's Cut",
-  final_cut: "Final Cut", unrated: "Unrated",
-};
 type Action = Schema["MonitorAction"]["action"];
 const two = (n: number) => String(n).padStart(2, "0");
 const today = () => new Date().toISOString().slice(0, 10);

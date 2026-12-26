@@ -81,3 +81,24 @@ func LibraryEdition(name string) string {
 	}
 	return ""
 }
+
+// EditionID accepts a standalone version label, never a substring of a
+// title, release name or arbitrary server annotation.
+func EditionID(label string) string {
+	if len(label) > 64 || strings.ContainsAny(label, "/\\") {
+		return ""
+	}
+	switch Words(label) {
+	case "theatrical", "theatrical cut", "theatrical edition", "theatrical version":
+		return "theatrical"
+	case "extended", "extended cut", "extended edition", "extended version":
+		return "extended"
+	case "director s cut", "directors cut", "director cut":
+		return "directors_cut"
+	case "final cut":
+		return "final_cut"
+	case "unrated", "unrated cut", "unrated edition", "unrated version":
+		return "unrated"
+	}
+	return ""
+}
