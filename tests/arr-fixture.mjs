@@ -273,7 +273,13 @@ createServer(async (req,res) => {
     else if(path==="/tv/2000/season/3")body={season_number:3,episodes:[{season_number:3,episode_number:1,name:"Double feature",air_date:"2026-01-01"},{season_number:3,episode_number:2,name:"Finale",air_date:"2026-01-08"}]};
     else if(path==="/tv/2000/season/2")body={season_number:2,episodes:[{season_number:2,episode_number:1,name:"Return",air_date:"2025-01-01"},{season_number:2,episode_number:2,name:"Departure",air_date:"2025-01-08"},{season_number:2,episode_number:3,name:"Unselected",air_date:"2025-01-15"}]};
     else if(path==="/tv/2000/season/1")body={season_number:1,episodes:[{season_number:1,episode_number:1,name:"Pilot",air_date:"2024-01-01"},{season_number:1,episode_number:2,name:"Tomorrow",air_date:"2099-05-02"}]};
-    else if (path === "/tv/2000") body={...series,seasons:[{season_number:0},{season_number:1},{season_number:2},{season_number:3}]};
+    else if (path === "/tv/2000") {
+      body={...series,seasons:[{season_number:0,episode_count:1},{season_number:1,episode_count:2},{season_number:2,episode_count:3},{season_number:3,episode_count:2}]};
+      if(url.searchParams.get("append_to_response")==="alternative_titles"){
+        body.original_name="Serie Original";
+        body.alternative_titles={id:2000,results:[{title:"Serie Original"},{title:"Alternate Series"}]};
+      }
+    }
     else if (path === "/tv/2000/season/0") body={season_number:0,episodes:[{season_number:0,episode_number:1,name:"Behind the scenes",air_date:"2024-01-01"}]};
     else if (path === "/tv/2001") body=librarySeries;
     else if (path === "/tv/2002") body=newSeries;

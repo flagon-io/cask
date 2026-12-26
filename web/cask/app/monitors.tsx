@@ -262,6 +262,31 @@ export function MonitorDialog({
     settings?.endpoints_available &&
     settings.endpoints.sources.length &&
     settings.endpoints.clients.length;
+  const [suggestions, setSuggestions] = useState<Schema["SeriesSearchOptions"] | null>();
+  useEffect(() => {
+    if (!series || !ready) return;
+    const controller = new AbortController();
+    setSuggestions(undefined);
+    authenticatedApiClient()
+      .then((client) => client.GET("/api/v1/discovery/series/{id}/search-options", {
+        params: { path: { id: media.tmdbId } },
+        signal: controller.signal,
+        cache: "no-store",
+      }))
+      .then(({ data }) => {
+        if (!controller.signal.aborted)
+          setSuggestions(data?.tmdb_id === media.tmdbId ? data : null);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSuggestions(null);
+      });
+    return () => controller.abort();
+  }, [media.tmdbId, ready, series]);
+  const estimate = suggestions?.numbering.find((n) =>
+    n.season === season && (existing
+      ? (media.episode_number ?? 0) <= n.episodes
+      : episodes?.length === n.episodes && episodes.every(ep => ep.number <= n.episodes)),
+  );
   const [connectionRevision, resetPreview] = useState(0);
   // A broadcast date can already be tomorrow in the selected zone.
   // Discovery verifies the exact instant before it contacts the indexer.
@@ -576,6 +601,21 @@ export function MonitorDialog({
                     Match absolute episode numbers
                   </Label>
                   {absolute && <>
+                    {estimate ? (
+                      <div className="numbering-estimate">
+                        <small>
+                          Counting regular seasons only, season {season} runs from {estimate.first} to {estimate.first + estimate.episodes - 1}.
+                          Check the release order before applying.
+                        </small>
+                        <Button type="button" variant="secondary"
+                          disabled={baseNumber === estimate.first}
+                          onClick={() => setStart(String(estimate.first))}>
+                          Use {estimate.first}
+                        </Button>
+                      </div>
+                    ) : suggestions !== undefined && (
+                      <small>Continuous numbering could not be verified. Enter the release number manually.</small>
+                    )}
                     <Label>Release number for episode 1
                       <Input type="number" min={1} max={9999} required value={start} placeholder="13"
                         aria-invalid={!!start && !numberingOK} onChange={e=>setStart(e.target.value)}/>
@@ -604,7 +644,15 @@ export function MonitorDialog({
                   {timed && <AirTimeFields clock={clock} zone={zone} onTime={setClock} onZone={setZone}/>}
                 </div>
               )}
-              {series && (
+              {series && <div className="series-search-title">
+                {!!suggestions?.titles.length && (
+                  <SelectField aria-label="Suggested indexer titles"
+                    value={suggestions.titles.includes(alias) ? alias : ""}
+                    onValueChange={setAlias}>
+                    <SelectItem value="">Choose a TMDB title</SelectItem>
+                    {suggestions.titles.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}
+                  </SelectField>
+                )}
                 <Label className="series-search-title">
                   Indexer title (optional)
                   <Input aria-label="Indexer title" placeholder={media.title} value={alias}
@@ -616,7 +664,8 @@ export function MonitorDialog({
                       : "Use a regional or translated series name for searches."}
                   </small>
                 </Label>
-              )}
+                {suggestions === null && <small>TMDB suggestions unavailable. You can still enter a title.</small>}
+              </div>}
               {existing?.media.air_time && <small>Broadcast time · {clock} {zone}</small>}
               <div className="rule-fields">
                 <Label>

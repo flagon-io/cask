@@ -107,6 +107,9 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		return discoveryCall[contract.CollectionResult](ctx, cfg, verifier, client, base.JoinPath("v1", "collections", strconv.Itoa(i.ID), "requests"), "POST", i.Authorization, i.Body, false)
 	})
 	monitors := base.JoinPath("v1", "monitors")
+	huma.Register(hapi, op("get-series-search-options", "GET", "discovery/series/{id}/search-options", "Find alternative titles and estimate continuous episode numbering for review"), func(ctx context.Context, i *CollectionInput) (*connectionOutput[contract.SeriesSearchOptions], error) {
+		return discoveryCall[contract.SeriesSearchOptions](ctx, cfg, verifier, client, base.JoinPath("v1", "series", strconv.Itoa(i.ID), "search-options"), "GET", i.Authorization, nil, true)
+	})
 	huma.Register(hapi, op("get-series-season", "GET", "discovery/series/{id}/seasons/{season}", "List a season's episodes and announced air dates"), func(ctx context.Context, i *SeasonInput) (*connectionOutput[contract.Season], error) {
 		target := base.JoinPath("v1", "series", strconv.Itoa(i.ID), "seasons", strconv.Itoa(i.Season))
 		if i.Coverage {

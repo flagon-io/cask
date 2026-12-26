@@ -807,6 +807,13 @@ try{
   const absolute=monitors.getByLabel("Match absolute episode numbers");
   await absolute.check();
   const firstNumber=monitors.getByLabel("Release number for episode 1");
+  await monitors.getByRole("button",{name:"Use 1",exact:true}).click();
+  assert.equal(await firstNumber.inputValue(),"1");
+  const titleChoices=monitors.getByRole("combobox",{name:"Suggested indexer titles"});
+  await choose(titleChoices,"Alternate Series");
+  assert.equal(await monitors.getByLabel("Indexer title",{exact:true}).inputValue(),"Alternate Series");
+  await choose(titleChoices,"");
+  assert.equal(await monitors.getByLabel("Indexer title",{exact:true}).inputValue(),"");
   await firstNumber.fill("9999");
   assert.ok(await monitors.getByRole("button",{name:"Start monitoring"}).isDisabled());
   await firstNumber.fill("13");
