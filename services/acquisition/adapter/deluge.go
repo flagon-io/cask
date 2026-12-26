@@ -53,8 +53,17 @@ type delugeCall func(string, []any, any) error
 func (s *delugeAdapter) session(ctx context.Context, c Connection) (delugeCall, error) {
 	var cookie *http.Cookie
 	call := func(method string, params []any, out any) error {
+		callCtx := ctx
+		if method == "core.add_torrent_magnet" || method == "core.add_torrent_file" {
+			var cancel context.CancelFunc
+			callCtx, cancel = submissionContext(ctx)
+			defer cancel()
+			if callCtx.Err() != nil {
+				return errUpstream
+			}
+		}
 		raw, _ := json.Marshal(map[string]any{"method": method, "params": params, "id": 1})
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint(c, "json").String(), bytes.NewReader(raw))
+		req, err := http.NewRequestWithContext(callCtx, http.MethodPost, endpoint(c, "json").String(), bytes.NewReader(raw))
 		if err != nil {
 			return errUpstream
 		}
