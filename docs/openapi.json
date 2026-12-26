@@ -3691,11 +3691,18 @@
             "type": "string"
           },
           "local_title": {
-            "description": "Original local title for manually matched records",
+            "description": "Original local title for matched or refreshed records",
             "type": "string"
           },
           "match_token": {
             "description": "Review token for eligible local titles without an embedded TMDB tag",
+            "type": "string"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/LocalMetadata"
+          },
+          "metadata_token": {
+            "description": "Review token for refreshing local metadata without relinking a title.",
             "type": "string"
           },
           "monitored": {
@@ -3910,6 +3917,10 @@
             ],
             "type": "string"
           },
+          "refresh": {
+            "description": "Use metadata_token to refresh this existing TMDB identity. Zero ID clears saved metadata on an embedded tag without unlinking it.",
+            "type": "boolean"
+          },
           "tmdb_id": {
             "description": "Verified TMDB title ID, or zero to unlink a manual match",
             "format": "int64",
@@ -3918,7 +3929,7 @@
             "type": "integer"
           },
           "token": {
-            "description": "Opaque match_token from the reviewed local inventory row",
+            "description": "Opaque match_token or metadata_token from the reviewed local inventory row",
             "pattern": "^[a-f0-9]{64}$",
             "type": "string"
           }
@@ -3929,6 +3940,32 @@
           "kind",
           "tmdb_id"
         ],
+        "type": "object"
+      },
+      "LocalMetadata": {
+        "additionalProperties": false,
+        "properties": {
+          "overview": {
+            "maxLength": 1600,
+            "type": "string"
+          },
+          "poster_url": {
+            "maxLength": 512,
+            "type": "string"
+          },
+          "rating": {
+            "format": "double",
+            "type": "number"
+          },
+          "runtime_minutes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "season_count": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "MatchResult": {
@@ -12097,15 +12134,16 @@
             }
           },
           {
-            "description": "Return individual local rows awaiting a match or previously matched by an administrator",
+            "description": "Return individual local rows awaiting a match, manually linked, or eligible for a metadata refresh",
             "explode": false,
             "in": "query",
             "name": "match_state",
             "schema": {
-              "description": "Return individual local rows awaiting a match or previously matched by an administrator",
+              "description": "Return individual local rows awaiting a match, manually linked, or eligible for a metadata refresh",
               "enum": [
                 "unmatched",
-                "manual"
+                "manual",
+                "metadata"
               ],
               "type": "string"
             }
@@ -12400,7 +12438,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Verify and atomically apply or unlink up to twelve reviewed local titles",
+        "summary": "Verify and atomically match, refresh or unlink up to twelve reviewed local titles",
         "tags": [
           "Catalog"
         ]
@@ -12549,15 +12587,16 @@
             }
           },
           {
-            "description": "Return individual local rows awaiting a match or previously matched by an administrator",
+            "description": "Return individual local rows awaiting a match, manually linked, or eligible for a metadata refresh",
             "explode": false,
             "in": "query",
             "name": "match_state",
             "schema": {
-              "description": "Return individual local rows awaiting a match or previously matched by an administrator",
+              "description": "Return individual local rows awaiting a match, manually linked, or eligible for a metadata refresh",
               "enum": [
                 "unmatched",
-                "manual"
+                "manual",
+                "metadata"
               ],
               "type": "string"
             }

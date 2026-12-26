@@ -182,7 +182,7 @@ function Library({
   firstRun: boolean;
   offerLink: boolean;
 }) {
-  const [matching,setMatching]=useState<true | components["schemas"]["Item"]>();
+  const [matching,setMatching]=useState<true | {item:components["schemas"]["Item"]; refresh?:boolean}>();
   const [openAccount] = useState(offerLink);
   const [attention,setAttention] = useState(false);
   const [inventory, setInventory] = useState<Inventory>();
@@ -860,7 +860,8 @@ function Library({
             {selectedItem && !forbidden && !error && (
               <LibraryDetails
                 key={selectedItem.id}
-                match={admin && selectedItem.match_token ? ()=>setMatching(selectedItem) : undefined}
+                match={admin && selectedItem.match_token ? ()=>setMatching({item:selectedItem}) : undefined}
+                refresh={admin && selectedItem.metadata_token ? ()=>setMatching({item:selectedItem,refresh:true}) : undefined}
                 item={selectedItem}
                 sourceNames={sourceNames}
                 source={sources.find((s) => s.id === selectedItem.sourceId)}
@@ -882,7 +883,8 @@ function Library({
               />
             )}
             {admin && matching && !forbidden && <LibraryMatches
-              single={matching===true?undefined:matching}
+              single={matching===true?undefined:matching.item}
+              refreshOnly={matching!==true && matching.refresh}
               close={()=>setMatching(undefined)}
               saved={()=>{if(selectedItem)navigation.close();reload()}}
             />}

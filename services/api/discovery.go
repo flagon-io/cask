@@ -154,7 +154,7 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 	op := func(id, method, path, summary, tag string) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{tag}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 503}, MaxBodyBytes: 65536}
 	}
-	matches := op("match-local-library", "PUT", "/api/v1/catalog/matches", "Verify and atomically apply or unlink up to twelve reviewed local titles", "Catalog")
+	matches := op("match-local-library", "PUT", "/api/v1/catalog/matches", "Verify and atomically match, refresh or unlink up to twelve reviewed local titles", "Catalog")
 	matches.Errors = append(matches.Errors, 412, 422)
 	huma.Register(hapi, matches, func(ctx context.Context, i *LocalMatchInput) (*connectionOutput[catalog.MatchResult], error) {
 		return discoveryCall[catalog.MatchResult](ctx, cfg, verifier, client, base.JoinPath("v1", "library", "matches"), "PUT", i.Authorization, i.Body, true)

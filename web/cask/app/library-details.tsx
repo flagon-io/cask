@@ -70,6 +70,7 @@ export function Players({
 
 export function LibraryDetails({
   match,
+  refresh,
   item,
   source,
   sourceNames,
@@ -81,6 +82,7 @@ export function LibraryDetails({
   previous,
   next,
 }: {
+  refresh?: () => void;
   match?: () => void;
   item: Item;
   source?: Source;
@@ -129,6 +131,9 @@ export function LibraryDetails({
     source?.kind === "plex" ||
     source?.kind === "jellyfin" ||
     source?.kind === "emby";
+  const runtime = media?.runtimeMinutes || item.metadata?.runtime_minutes;
+  const seasons = media?.seasonCount || item.metadata?.season_count;
+  const overview = media?.overview || item.metadata?.overview;
   const availability = onServer
     ? "On media server"
     : item.fileState === "has_files"
@@ -232,10 +237,9 @@ export function LibraryDetails({
             <p className="muted">
               {[
                 item.year ?? media?.year,
-                media?.runtimeMinutes
-                  ? `${media.runtimeMinutes} min`
-                  : undefined,
-                media?.seasonCount ? `${media.seasonCount} seasons` : undefined,
+                runtime ? `${runtime} min` : undefined,
+                seasons ? `${seasons} seasons` : undefined,
+                item.metadata?.rating ? `${item.metadata.rating.toFixed(1)}/10 on TMDB` : undefined,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -260,11 +264,12 @@ export function LibraryDetails({
               }
             />
             <Players links={item.players} />
+            {refresh && <Button variant="secondary" onClick={refresh}>Refresh metadata</Button>}
             {match && <Button variant="secondary" onClick={match}>{item.local_title?"Change match":"Match title"}</Button>}
             {loading ? (
               <Lines label="Loading title details" />
-            ) : media?.overview ? (
-              <p>{media.overview}</p>
+            ) : overview ? (
+              <p>{overview}</p>
             ) : null}
             {item.genres?.length ? (
               <div className="library-genres">

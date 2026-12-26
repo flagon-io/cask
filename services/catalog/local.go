@@ -174,7 +174,8 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 					items = append(items, contract.Item{ID: key, SourceID: localID, Kind: kind, Title: strings.TrimSpace(parts[1]), Year: year, TMDBID: int(id), FileState: "has_files", FileCount: new(int)})
 				}
 				record := &items[idx]
-				if record.TMDBID == 0 && !strings.Contains(strings.ToLower(label+" "+name), "{tmdb-") && parts[3] == "" && record.Title != "" {
+				untagged := parts[3] == "" && !strings.Contains(strings.ToLower(label+" "+name), "{tmdb-")
+				if record.Title != "" && (record.TMDBID > 0 || untagged) {
 					fingerprints[key] = append(fingerprints[key], fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s\x00%d:%d", path, info.Size(), info.ModTime().UnixNano())))))
 				}
 				(*record.FileCount)++
@@ -208,6 +209,14 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 		item := &items[i]
 		item.LocalPoster = posters[folders[item.ID]]
 		stamps := fingerprints[item.ID]
+		if item.TMDBID > 0 && len(stamps) == *item.FileCount {
+			// The tag belongs to the title. A new episode or file upgrade
+			// invalidates a pending review, but keeps already saved metadata.
+			slices.Sort(stamps)
+			item.MatchAnchor = matchDigest("embedded", item.ID)
+			item.MetadataToken = matchDigest(item.MatchAnchor, strings.Join(stamps, ""))
+			continue
+		}
 		if len(stamps) != *item.FileCount || item.Kind == "movie" && *item.FileCount != 1 {
 			continue
 		}

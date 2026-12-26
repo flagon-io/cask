@@ -15,6 +15,10 @@ RUN --network=none ffmpeg -nostdin -loglevel error -f lavfi -i testsrc2=size=192
 COPY tests/arr-fixture.mjs ./
 COPY tools/browser/select.mjs tools/browser/transfer-setup.mjs ./
 
+FROM browser AS metadata
+COPY tools/browser/metadata.mjs ./
+RUN --network=none timeout 120s node metadata.mjs && touch /tmp/metadata.ok
+
 FROM browser AS recovery
 COPY tools/browser/access-recovery.mjs tools/browser/health.mjs tools/browser/request-playback.mjs ./
 RUN --network=none timeout 120s node access-recovery.mjs && touch /tmp/recovery.ok
@@ -79,6 +83,7 @@ RUN --network=none timeout 330s node transmission.mjs --series --replace-pack &&
 
 # Run every clean installation when no individual target is specified.
 FROM scratch AS checks
+COPY --from=metadata /tmp/metadata.ok /
 COPY --from=recovery /tmp/recovery.ok /
 COPY --from=movie-follow /tmp/movie-follow.ok /
 COPY --from=discover /tmp/discover.ok /

@@ -8,9 +8,20 @@ type PlayerLink struct {
 	URL      string `json:"url"`
 }
 
+// LocalMetadata is a provider snapshot. File and playback identities stay local.
+type LocalMetadata struct {
+	Overview       string  `json:"overview,omitempty" maxLength:"1600"`
+	PosterURL      string  `json:"poster_url,omitempty" maxLength:"512"`
+	RuntimeMinutes int     `json:"runtime_minutes,omitempty"`
+	SeasonCount    int     `json:"season_count,omitempty"`
+	Rating         float64 `json:"rating,omitempty"`
+}
+
 type Item struct {
+	MetadataToken     string          `json:"metadata_token,omitempty" doc:"Review token for refreshing local metadata without relinking a title."`
+	Metadata          *LocalMetadata  `json:"metadata,omitempty"`
 	MatchToken        string          `json:"match_token,omitempty" doc:"Review token for eligible local titles without an embedded TMDB tag"`
-	LocalTitle        string          `json:"local_title,omitempty" doc:"Original local title for manually matched records"`
+	LocalTitle        string          `json:"local_title,omitempty" doc:"Original local title for matched or refreshed records"`
 	MatchAnchor       string          `json:"-"`
 	PosterID          string          `json:"poster_id,omitempty" doc:"Opaque catalog poster key. Request through the authenticated posters endpoint."`
 	Genres            []string        `json:"genres,omitempty"`

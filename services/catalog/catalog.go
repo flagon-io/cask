@@ -198,7 +198,7 @@ func (s *Service) Handler(token string) http.Handler {
 		}
 		kind := q.Get("kind")
 		switch q.Get("match_state") {
-		case "", "unmatched", "manual":
+		case "", "unmatched", "manual", "metadata":
 		default:
 			http.Error(w, "invalid match filter", 400)
 			return
@@ -316,7 +316,11 @@ func (cache *browseIndexes) lookup(data snapshot, filter contract.Filter, q stri
 	var hits []int
 	genres := map[string]string{}
 	for i, item := range data.items {
-		if filter.MatchState != "" && (item.MatchToken == "" || (filter.MatchState == "manual") != (item.LocalTitle != "")) {
+		if filter.MatchState == "metadata" {
+			if item.MetadataToken == "" {
+				continue
+			}
+		} else if filter.MatchState != "" && (item.MatchToken == "" || (filter.MatchState == "manual") != (item.LocalTitle != "")) {
 			continue
 		}
 		var group *titleGroup
