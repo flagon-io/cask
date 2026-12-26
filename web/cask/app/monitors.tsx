@@ -121,11 +121,14 @@ export function MonitorDialog({
   const [upgrade, setUpgrade] = useState(false);
   const [score, setScore] = useState("");
   const [whole, setWhole] = useState(series && !existing && requestedSeason === undefined);
+  const [byDate, setByDate] = useState(!!existing?.media.daily);
+  const dailyAllowed = series && (whole || season > 0) && !existing?.media.episode_end;
+  const daily = dailyAllowed && byDate;
   const [following, setFollowing] = useState(false);
   const [combined, setCombined] = useState(false);
   const sorted = chosen.toSorted((a, b) => a - b);
   const canCombine =
-    !timed && !existing &&
+    !daily && !timed && !existing &&
     !whole &&
     series &&
     season > 0 &&
@@ -141,7 +144,7 @@ export function MonitorDialog({
   const useCombined = !!canCombine && combined;
   const [pack, setPack] = useState(false);
   const canPack =
-    !timed && season > 0 &&
+    !daily && !timed && season > 0 &&
     !!series &&
     !existing &&
     !!episodes &&
@@ -153,7 +156,7 @@ export function MonitorDialog({
   const needsImport = usePack && chosen.length !== episodes?.length && !copy;
   const subscription = whole || (series && season > 0 && following && !usePack && !useCombined);
   const canManageImports = !existing && settings?.can_import && copy && !usePack;
-  const prefer = !timed && !!canManageImports && !!subscription && preferPacks;
+  const prefer = !daily && !timed && !!canManageImports && !!subscription && preferPacks;
   const canUpgrade = canManageImports && !prefer;
   const maxScore = Object.entries(limits).reduce(
     (sum, [key, value]) =>
@@ -264,6 +267,7 @@ export function MonitorDialog({
       tmdb_id: media.tmdbId,
       air_time: airTime,
       search_title: searchTitle || undefined,
+      daily: daily || undefined,
       kind: media.kind,
       movie_window: existing ? media.movie_window : windowType && media.date_region
         ? {type:windowType,region:media.date_region} : undefined,
@@ -300,7 +304,7 @@ export function MonitorDialog({
                 "If-Match": '"rev-' + existing.fulfillment.revision + '"',
               },
             },
-            body: { rule: body.rule, search_title: series ? searchTitle : undefined },
+            body: { rule: body.rule, daily: dailyAllowed ? daily : undefined, search_title: series ? searchTitle : undefined },
           })
         : await c.POST("/api/v1/monitors", {
             body,
@@ -554,6 +558,15 @@ export function MonitorDialog({
             </div>
           ) : (
             <>
+              {dailyAllowed && !usePack && !useCombined && !prefer && (
+                <div className="air-options">
+                  <Label className="monitor-check">
+                    <input type="checkbox" checked={daily} onChange={e => setByDate(e.target.checked)}/>
+                    Match daily shows by air date
+                  </Label>
+                  {daily && <small>Search for YYYY.MM.DD instead of the episode number. Use one episode per date. Imported files keep their season and episode numbers.</small>}
+                </div>
+              )}
               {series && !existing && !usePack && !useCombined && !prefer && (
                 <div className="air-options">
                   <Label className="monitor-check">
@@ -653,7 +666,7 @@ export function MonitorDialog({
                   download path to enable imports.
                 </small>
               )}
-              {!timed && canManageImports && subscription && (
+              {!daily && !timed && canManageImports && subscription && (
                 <>
                   <Label className="monitor-check">
                     <input
@@ -740,6 +753,7 @@ export function MonitorDialog({
                     windowType,
                     airTime,
                     searchTitle,
+                    daily,
                     season,
                     sample?.number,
                     usePack,
@@ -752,7 +766,7 @@ export function MonitorDialog({
                   ])}
                   valid={validName && validLimits(limits) && validTarget && !needsImport}
                   label={
-                    useCombined
+                    daily && sample ? "Preview " + sample.air_date : useCombined
                       ? "Preview combined file"
                       : usePack
                         ? "Preview season pack"
@@ -1259,6 +1273,7 @@ export function Wanted({
                   {f.follow_series ? "Entire series" : "Season " + f.season} ·{" "}
                   {f.quality}
                 </strong>
+                {f.daily && <small>Daily · Air-date matching</small>}
                 {f.search_title && <small className="indexer-alias">Indexer title · {f.search_title}</small>}
                 {f.air_time && <small>Broadcast time · {f.air_time.local_time} {f.air_time.time_zone}</small>}
                 {(f.prefer_packs || f.upgrade || f.auto_replace) && (
@@ -1421,6 +1436,7 @@ export function Wanted({
                     : m.media.year}{" "}
                   · {m.rule ? order(m.rule) : m.quality}
                   {m.media.movie_window && " · "+windowLabels[m.media.movie_window.type]+" ("+m.media.movie_window.region+")"}
+                  {m.media.daily && " · Daily"}
                   {m.media.air_time && " · " + m.media.air_time.local_time + " " + m.media.air_time.time_zone}
                   {m.season_pack && " · Season pack"}
                   {m.upgrade && m.fulfillment.status !== "imported" && (

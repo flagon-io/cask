@@ -3395,6 +3395,10 @@
           "collection_name": {
             "type": "string"
           },
+          "daily": {
+            "description": "Use a unique air date instead of the episode number for a single TV release.",
+            "type": "boolean"
+          },
           "date_region": {
             "type": "string"
           },
@@ -3906,6 +3910,10 @@
             "description": "Monitor one file covering exactly two to eight consecutive aired regular episodes",
             "type": "boolean"
           },
+          "daily": {
+            "description": "Use a unique air date instead of the episode number for a single TV release.",
+            "type": "boolean"
+          },
           "episodes": {
             "items": {
               "format": "int64",
@@ -4020,6 +4028,10 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "daily": {
+            "description": "Set true for daily episodes, false for numbered releases. Omit to preserve.",
+            "type": "boolean"
           },
           "rule": {
             "$ref": "#/components/schemas/MovieRule"
@@ -6815,6 +6827,10 @@
           },
           "client_binding": {
             "type": "string"
+          },
+          "daily": {
+            "description": "Use a unique air date instead of the episode number for a single TV release.",
+            "type": "boolean"
           },
           "follow_series": {
             "type": "boolean"

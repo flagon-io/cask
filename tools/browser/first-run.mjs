@@ -699,8 +699,15 @@ try{
   await monitors.getByText("Missing or incompatible codec label",{exact:true}).waitFor();
   await choose(monitors.getByLabel("Video codec"),"");
   console.log("PASS: movie and TV preview decisions, rejection reasons and stale-result clearing");
+  const useDaily=shared && useQbit;
+  const videoName=useDaily?"Fixture.Discovery.Series.2024-01-01.mkv":"fixture.S01E01.mkv";
+  await monitors.getByLabel("Match daily shows by air date").check();
+  await monitors.getByRole("button",{name:"Preview 2024-01-01"}).click();
+  await monitors.getByText("Fixture.Discovery.Series.2024.01.01.1080p.WEB",{exact:true}).waitFor();
+  if(!useDaily)await monitors.getByLabel("Match daily shows by air date").uncheck();
+  console.log("PASS: daily show preview uses the listed date and preserves episode identity");
   if(process.env.CASK_SMOKE_IMPORT==="true"){
-    await copyFile(movieDir+"/fixture.mkv",seriesDir+"/fixture.S01E01.mkv",constants.COPYFILE_EXCL);
+    await copyFile(movieDir+"/fixture.mkv",seriesDir+"/"+videoName,constants.COPYFILE_EXCL);
     await monitors.getByLabel(operation+" completed videos into the library").check();
   }
   assert.ok(await monitors.evaluate(el=>el.scrollWidth<=el.clientWidth),"episode form fits mobile");
@@ -828,7 +835,8 @@ try{
   await page.locator("article").filter({hasText:"Pilot"}).getByText(process.env.CASK_SMOKE_IMPORT==="true"?"Imported":"Submitted",{exact:true}).waitFor({timeout:45000});
   if(process.env.CASK_SMOKE_IMPORT==="true"){
     const relative=(shared?"/tv/":"/TV/")+"Fixture Discovery Series (2024) {tmdb-2000}/Season 01/Fixture Discovery Series (2024) {tmdb-2000} - S01E01.mkv";
-    await checkImport(seriesDir+"/fixture.S01E01.mkv",relative);
+    await checkImport(seriesDir+"/"+videoName,relative);
+    if(useDaily)console.log("PASS: imported a date-labelled download as the correct numbered episode");
     // This fixture is seven bytes. File naming alone cannot grant replacement.
     await page.locator("article.monitor-row").filter({hasText:"Pilot"}).getByRole("button",{name:"Upgrade file"}).click();
     const inspection=page.getByRole("dialog",{name:"Upgrade local file"});

@@ -8,6 +8,7 @@ const combinedHash=createHash("sha1").update(combinedInfo).digest("hex");
 const combinedTorrent=Buffer.from(`d4:info${combinedInfo}e`);
 const packHash="c".repeat(40);
 const episodeHash="b".repeat(40);
+const dailyHash="e".repeat(40);
 let nzbQueued=false;
 const autoHash="a".repeat(40);
 const queuedHashes=new Map();
@@ -43,6 +44,9 @@ function feed(url) {
     if(["Fixture Discovery Series S00E01","Fixture Discovery Series 0x01"].includes(url.searchParams.get("q"))){
       return `<rss><channel><item><title>Fixture.Discovery.Series.S00E01.1080p.WEB</title><link>magnet:?xt=urn:btih:${"a".repeat(40)}</link><size>750000000</size><attr name="seeders" value="12"/><attr name="tmdbid" value="2000"/></item></channel></rss>`;
     }
+    if(url.searchParams.get("q")==="Fixture Discovery Series 2024.01.01"){
+      return `<rss xmlns:torznab="urn:test"><channel><item><title>Fixture.Discovery.Series.2024.01.01.1080p.WEB</title><link>magnet:?xt=urn:btih:${dailyHash}</link><size>750000000</size><torznab:attr name="seeders" value="12"/><torznab:attr name="tmdbid" value="2000"/></item></channel></rss>`;
+    }
     if(["Fixture Discovery Series S01E01","Fixture Discovery Series 1x01"].includes(url.searchParams.get("q"))){
       return (`<rss xmlns:torznab="urn:test"><channel><item><title>Fixture.Discovery.Series.S01E01.1080p.WEB</title><link>magnet:?xt=urn:btih:${episodeHash}</link><size>750000000</size><torznab:attr name="seeders" value="12"/><torznab:attr name="tmdbid" value="2000"/></item></channel></rss>`);
     }
@@ -68,7 +72,7 @@ createServer(async (req,res) => {
       const q=target.searchParams;
       // The provisioned indexer accepts only x-form single-episode queries.
       if (/ S0[01]E01$/.test(q.get("q"))) throw Error();
-      const category=/ (S[0-9]+(E[0-9]+)?|[0-9]+x[0-9]+)$/.test(q.get("q"))?"5000":"2000";
+      const category=/ (S[0-9]+(E[0-9]+)?|[0-9]+x[0-9]+|[0-9]{4}[.][0-9]{2}[.][0-9]{2})$/.test(q.get("q"))?"5000":"2000";
       if(req.method!=="POST"||input.cmd!=="request.get"||target.pathname!=="/torznab/api"||
         q.get("apikey")!=="fixture-indexer-key"||q.get("t")==="search"&&q.get("cat")!==category)throw Error();
       const response='<html><body><div id="webkit-xml-viewer-source-xml">'+feed(target)+'</div></body></html>';
@@ -109,7 +113,7 @@ createServer(async (req,res) => {
       const form=await new Response(req,{headers:{"Content-Type":req.headers["content-type"]}}).formData();
       const hash=form.has("torrents")&&Buffer.from(await form.get("torrents").arrayBuffer()).equals(combinedTorrent)?combinedHash:String(form.get("urls")).split("magnet:?xt=urn:btih:")[1];
       const dest=form.get("savepath");
-      if(dest!=="/torrents/complete/"+([combinedHash,packHash,episodeHash].includes(hash)?"tv":"movies")||[...form].length!==2||![movieHash,autoHash,episodeHash,packHash,combinedHash].includes(hash)||queuedHashes.has(hash)){res.writeHead(409);return res.end();}
+      if(dest!=="/torrents/complete/"+([combinedHash,packHash,episodeHash,dailyHash].includes(hash)?"tv":"movies")||[...form].length!==2||![movieHash,autoHash,episodeHash,packHash,combinedHash,dailyHash].includes(hash)||queuedHashes.has(hash)){res.writeHead(409);return res.end();}
       queuedHashes.set(hash,dest);
       return res.end(JSON.stringify({success_count:1,failure_count:0,pending_count:0,added_torrent_ids:[hash]}));
     }
@@ -118,7 +122,7 @@ createServer(async (req,res) => {
     if(url.pathname.endsWith("/files")){
       const hash=url.searchParams.get("hash");
       if(hash===packHash&&queuedHashes.has(hash))return res.end(JSON.stringify(["fixture.S02E01.mkv","fixture.S02E02.mkv","fixture.S02E03.mkv"].map(name=>({name,size:7,progress:1,priority:1}))));
-      return res.end(JSON.stringify(queuedHashes.has(hash)?[{name:hash===combinedHash?"fixture.S03E01-E02.mkv":hash===episodeHash?"fixture.S01E01.mkv":"fixture.mkv",size:7,progress:1,priority:1}]:[]));
+      return res.end(JSON.stringify(queuedHashes.has(hash)?[{name:hash===dailyHash?"Fixture.Discovery.Series.2024-01-01.mkv":hash===combinedHash?"fixture.S03E01-E02.mkv":hash===episodeHash?"fixture.S01E01.mkv":"fixture.mkv",size:7,progress:1,priority:1}]:[]));
     }
     if(!url.pathname.endsWith("/info")){res.writeHead(404);return res.end();}
     const hash=url.searchParams.get("hashes");

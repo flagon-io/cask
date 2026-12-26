@@ -232,7 +232,11 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	if !valid {
 		return fail("The download is outside the configured download root. Check the path mapping.")
 	}
-	if r.Media.EpisodeEnd > 0 {
+	if r.Media.Daily {
+		if _, ok := medianame.Daily(path.Base(relative), indexerTitle(r.Media), r.Media.Year, r.Media.ReleaseDate); !ok {
+			return fail("The video filename does not match the series and air date. Review the download manually.")
+		}
+	} else if r.Media.EpisodeEnd > 0 {
 		span, ok := medianame.Combined(path.Base(relative))
 		if !ok || span.Season != r.Media.SeasonNumber || span.First != r.Media.EpisodeNumber || span.Last != r.Media.EpisodeEnd {
 			return fail("The video does not cover the exact episode range. Review the download manually.")

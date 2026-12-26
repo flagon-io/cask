@@ -104,7 +104,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	now := time.Now().UTC()
 	today := now.Format(time.DateOnly)
 	for _, f := range s.state.Following {
-		out.Following = append(out.Following, contract.SeasonFollow{SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
+		out.Following = append(out.Following, contract.SeasonFollow{Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
 	var indices []int
 	tags := map[string]bool{}
@@ -209,6 +209,13 @@ func (s *Service) editMonitor(ctx context.Context, id string, in contract.Monito
 		return none, failure(412, "Monitor changed. Reopen it to review the latest settings.")
 	}
 	m := s.state.Monitors[i].Media
+	changeDateMode := in.Daily != nil && *in.Daily != m.Daily
+	if changeDateMode {
+		if m.Kind != "series" || m.SeasonNumber < 1 || m.EpisodeEnd != 0 {
+			return none, failure(400, "Choose a single regular episode for air-date matching")
+		}
+		m.Daily = *in.Daily
+	}
 	rename := in.SearchTitle != nil && *in.SearchTitle != m.SearchTitle
 	if rename {
 		if !validSearchTitle(m.Kind, *in.SearchTitle) {
@@ -216,12 +223,12 @@ func (s *Service) editMonitor(ctx context.Context, id string, in contract.Monito
 		}
 		m.SearchTitle = *in.SearchTitle
 	}
-	changed, err := updateSearchRule(&j, m, in.Rule, time.Now().UTC(), rename)
+	changed, err := updateSearchRule(&j, m, in.Rule, time.Now().UTC(), rename || changeDateMode)
 	if err != nil || !changed {
 		return none, err
 	}
 	next := s.state
-	if rename {
+	if rename || changeDateMode {
 		next.Monitors = slices.Clone(next.Monitors)
 		next.Monitors[i].Media = m
 	}
@@ -229,7 +236,7 @@ func (s *Service) editMonitor(ctx context.Context, id string, in contract.Monito
 	return contract.MonitorResult{Count: 1}, s.commit(next)
 }
 
-func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.MovieRule, now time.Time, titleChanged bool) (bool, error) {
+func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.MovieRule, now time.Time, matchingChanged bool) (bool, error) {
 	if !slices.Contains([]string{"monitoring", "cancelled", "blocked"}, j.Display.Status) {
 		return false, failure(409, "Pause queued searches before editing. Transfers cannot be changed.")
 	}
@@ -239,7 +246,7 @@ func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.
 	if j.PackGroup != "" {
 		return false, failure(409, "Remove and recreate the pack monitors to change their rule")
 	}
-	if !titleChanged && sameRule(j.Rule, &rule) {
+	if !matchingChanged && sameRule(j.Rule, &rule) {
 		return false, nil
 	}
 	if !rule.CopyToLibrary {
@@ -264,6 +271,9 @@ func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.
 }
 
 func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
+	if in.Daily && (in.Kind != "series" || in.Specials || in.Combined || in.SeasonPack || in.PreferPacks) {
+		return nil, failure(400, "Use air-date matching for individual regular episodes or subscriptions")
+	}
 	if !validSearchTitle(in.Kind, in.SearchTitle) {
 		return nil, failure(400, "Enter a valid series search title")
 	}
@@ -313,6 +323,7 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if !movieYear.MatchString(media.Year) && !in.FollowSeries {
 		return nil, failure(409, "A premiere year is required for matching releases")
 	}
+	media.Daily = in.Daily
 	media.SearchTitle = in.SearchTitle
 	media.AirTime = in.AirTime
 	media.Overview = ""
@@ -350,6 +361,9 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 		m.SeasonNumber = in.Season
 		m.EpisodeNumber = ep.Number
 		m.ReleaseDate = ep.AirDate
+		if m.Daily && m.ReleaseDate != "" && !uniqueAirDate(season, m) {
+			return nil, failure(409, "More than one episode shares this date. Use numbered releases for this season.")
+		}
 		records = append(records, monitorRecord{Media: m, EpisodeName: ep.Name})
 	}
 	if len(records) != len(in.Episodes) {
@@ -845,6 +859,9 @@ func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j f
 }
 
 func validMonitor(m monitorRecord) bool {
+	if m.Media.Daily && (m.Media.Kind != "series" || m.Media.SeasonNumber < 1 || m.Media.EpisodeEnd != 0) {
+		return false
+	}
 	if !validSearchTitle(m.Media.Kind, m.Media.SearchTitle) || !validAirTime(m.Media.Kind, m.Media.AirTime) || m.Media.AirTime != nil && m.Media.EpisodeEnd > 0 || !m.validTags() || !validWindow(m.Media.Kind, m.Media.MovieWindow) {
 		return false
 	}
@@ -894,7 +911,7 @@ func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfi
 	if s.sharedOffline(j) {
 		return deferJob("monitoring", "Shared storage is unavailable. Checking again in five minutes.", 5*time.Minute)
 	}
-	if j.Searches == 0 {
+	if j.Searches == 0 || m.Daily {
 		if m.Kind == "series" {
 			season, err := s.season(ctx, m.TMDBID, m.SeasonNumber)
 			if err != nil {
@@ -910,6 +927,9 @@ func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfi
 			}
 			if confirmed != max(m.EpisodeNumber, m.EpisodeEnd)-m.EpisodeNumber+1 {
 				m.ReleaseDate = ""
+			}
+			if m.Daily && m.ReleaseDate != "" && !uniqueAirDate(season, m) {
+				return deferJob("blocked", "Multiple episodes share this air date. Use numbered releases.", 0)
 			}
 		} else {
 			details, err := s.provider.monitorDetail(ctx, s.token(), m.Kind, m.TMDBID, m.MovieWindow)
