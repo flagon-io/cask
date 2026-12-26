@@ -124,6 +124,10 @@ export function MonitorDialog({
   const [upgrade, setUpgrade] = useState(false);
   const [score, setScore] = useState("");
   const [whole, setWhole] = useState(series && !existing && requestedSeason === undefined);
+  const [fromSeason,setFromSeason] = useState(1);
+  const regularSeasons = media.season_numbers?.length ? media.season_numbers
+    : Array.from({length:Math.min(media.seasonCount || 0,999)},(_,i)=>i+1);
+  const nextSeason = (regularSeasons.at(-1) ?? 0) + 1;
   const [byDate, setByDate] = useState(!!existing?.media.daily);
   const dailyAllowed = series && (whole || season > 0) && !existing?.media.episode_end;
   const daily = dailyAllowed && byDate;
@@ -282,6 +286,7 @@ export function MonitorDialog({
       movie_window: existing ? media.movie_window : windowType && media.date_region
         ? {type:windowType,region:media.date_region} : undefined,
       follow_series: whole,
+      from_season: whole && fromSeason>1 ? fromSeason : undefined,
       season: series && !whole ? season : undefined,
       specials: series && !whole && season === 0,
       episodes: series && !whole ? chosen : undefined,
@@ -389,15 +394,17 @@ export function MonitorDialog({
                 </Button>
               </div>
               {whole && (
-                <p>
-                  Monitor missing episodes across{" "}
-                  {media.seasonCount
-                    ? media.seasonCount +
-                      " current " +
-                      (media.seasonCount === 1 ? "season" : "seasons")
-                    : "all seasons"}{" "}
-                  and follow new seasons automatically. Specials are excluded.
-                </p>
+                <div className="season-tools">
+                  <SelectField aria-label="Start at season" value={fromSeason} onValueChange={v=>setFromSeason(Number(v))}>
+                    <SelectItem value={1}>All regular seasons</SelectItem>
+                    {regularSeasons.filter(n=>n>1).map(n=>
+                      <SelectItem key={n} value={n}>Season {n} onward</SelectItem>)}
+                    {nextSeason>1 && nextSeason<=999 &&
+                      <SelectItem value={nextSeason}>Next season ({nextSeason}) onward</SelectItem>}
+                  </SelectField>
+                  <small>{fromSeason===1 ? "Monitor missing episodes and follow new seasons." :
+                    "Follow season "+fromSeason+" and later. Earlier seasons stay untouched."} Specials are excluded.</small>
+                </div>
               )}
             </div>
           )}
@@ -411,13 +418,7 @@ export function MonitorDialog({
                   value={season}
                   onValueChange={(next) => {setSeason(+next);setAbsolute(false);setStart("");}}
                 >
-                  {(media.season_numbers?.length
-                    ? media.season_numbers
-                    : Array.from(
-                        { length: Math.min(media.seasonCount || 1, 999) },
-                        (_, i) => i + 1,
-                      )
-                  ).map((n) => (
+                  {(regularSeasons.length ? regularSeasons : [1]).map((n) => (
                     <SelectItem value={n} key={n}>
                       Season {n}
                     </SelectItem>
@@ -1306,7 +1307,7 @@ export function Wanted({
               <div className="monitor-info">
                 <strong>
                   {f.title} ·{" "}
-                  {f.follow_series ? "Entire series" : "Season " + f.season} ·{" "}
+                  {f.follow_series ? (f.from_season ? "Season "+f.from_season+" onward" : "Entire series") : "Season " + f.season} ·{" "}
                   {f.quality}
                 </strong>
                 {f.filename_template && <small>Filenames · {f.filename_template}</small>}
@@ -1327,7 +1328,7 @@ export function Wanted({
                 )}
                 <small>
                   {f.follow_series &&
-                    `${f.known_count ?? 0} episodes identified · `}
+                    `${f.known_count ?? 0} ${f.known_count===1?"episode":"episodes"} identified · `}
                   {f.remaining
                     ? `${f.remaining} ${f.remaining === 1 ? "season" : "seasons"} left to check`
                     : f.problem ||

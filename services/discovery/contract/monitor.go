@@ -27,7 +27,8 @@ type MonitorInput struct {
 	PreferPacks      bool                  `json:"prefer_packs,omitempty" doc:"For subscriptions with imports, try a season pack first for newly monitored fully aired seasons with multiple missing episodes."`
 	Specials         bool                  `json:"specials,omitempty" doc:"Select individual TMDB specials explicitly with season zero. Never included in regular season subscriptions."`
 	AutoReplace      bool                  `json:"auto_replace,omitempty" doc:"Try up to two alternate releases on confirmed client failures per movie or episode with imports enabled, including new episodes from a subscription."`
-	FollowSeries     bool                  `json:"follow_series,omitempty" doc:"Monitor all regular seasons, including future seasons. Omit season and episode selectors."`
+	FromSeason       int                   `json:"from_season,omitempty" minimum:"1" maximum:"999" doc:"Start a series subscription at this regular season, inclusive. Omit for all regular seasons."`
+	FollowSeries     bool                  `json:"follow_series,omitempty" doc:"Monitor regular seasons including future seasons. Omit season and episode selectors."`
 	Upgrade          bool                  `json:"upgrade,omitempty" doc:"Watch each new monitor’s own imports for a better resolution or score, including future episodes."`
 	UpgradeScore     int                   `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"Stop at the preferred resolution and this minimum score. Zero targets resolution alone."`
 	Combined         bool                  `json:"combined,omitempty" doc:"Monitor one file covering exactly two to eight consecutive aired regular episodes"`
@@ -108,6 +109,7 @@ type SeasonFollow struct {
 	Upgrade          bool     `json:"upgrade,omitempty"`
 	UpgradeScore     int      `json:"upgrade_score,omitempty"`
 	AutoReplace      bool     `json:"auto_replace,omitempty"`
+	FromSeason       int      `json:"from_season,omitempty" minimum:"1" maximum:"999" doc:"Start a series subscription at this regular season, inclusive. Omit for all regular seasons."`
 	FollowSeries     bool     `json:"follow_series,omitempty"`
 	Remaining        int      `json:"remaining,omitempty"`
 	KnownCount       int      `json:"known_count,omitempty"`

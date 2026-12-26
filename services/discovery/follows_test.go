@@ -284,3 +284,67 @@ func TestSubscriptionPolicyLimits(t *testing.T) {
 	in.AutoReplace = false
 	reject()
 }
+
+func TestFollowFromSeason(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/tv/43":
+			w.Write([]byte(`{"id":43,"name":"Show","first_air_date":"2023-01-01","seasons":[{"season_number":1},{"season_number":2},{"season_number":4},{"season_number":5}]}`))
+		case "/tv/43/season/4":
+			w.Write([]byte(`{"season_number":4,"episodes":[{"season_number":4,"episode_number":1,"air_date":"2099-01-01"}]}`))
+		case "/tv/43/season/5":
+			w.Write([]byte(`{"season_number":5,"episodes":[{"season_number":5,"episode_number":1,"air_date":"2099-01-02"}]}`))
+		default:
+			t.Error("fetched excluded season", r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer up.Close()
+	path := filepath.Join(t.TempDir(), "state.json")
+	open := func() *Service {
+		s, err := Open(path, up.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = s.SetEnvironmentToken("test"); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	s := open()
+	m := contract.Media{Kind: "series", TMDBID: 43, Title: "Show", Year: "2023", SeasonNumbers: []int{1, 4}}
+	in := contract.MonitorInput{Kind: "series", FollowSeries: true, FromSeason: 3, Rule: *testMovieRule()}
+	if err := followSeason(&s.state, m, in); err != nil {
+		t.Fatal(err)
+	}
+	f := s.state.Following[0]
+	if len(f.Pending) != 1 || f.Pending[0] != 4 {
+		t.Fatal(f)
+	}
+	in.FromSeason = 4
+	assertStatus(t, followSeason(&s.state, m, in), 409)
+	for range 3 {
+		if err := s.refreshSeason(t.Context(), s.state.Following[0].Next); err != nil {
+			t.Fatal(err)
+		}
+		s = open()
+	}
+	f = s.state.Following[0]
+	if f.FromSeason != 3 || f.count() != 2 || len(s.state.Monitors) != 2 || len(f.Seen[4]) != 1 || len(f.Seen[5]) != 1 {
+		t.Fatal(f)
+	}
+	earlier, later := 2, 4
+	rows := []contract.Request{{Media: m, Status: "approved", Season: &earlier}, {Media: m, Status: "approved", Season: &later}}
+	s.state.episodeProgress(rows)
+	if rows[0].EpisodeProgress != nil || rows[1].EpisodeProgress == nil || !rows[1].EpisodeProgress.Following {
+		t.Fatal(rows)
+	}
+	f.Pending = []int{1}
+	if f.validScope() {
+		t.Fatal("accepted excluded season in persisted queue")
+	}
+	for _, in := range []contract.MonitorInput{{Kind: "movie", FromSeason: 1}, {Kind: "series", FollowSeason: true, FromSeason: 3}, {Kind: "series", FollowSeries: true, FromSeason: 1000}} {
+		_, err := s.monitorTargets(t.Context(), in)
+		assertStatus(t, err, 400)
+	}
+}
