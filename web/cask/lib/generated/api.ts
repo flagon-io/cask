@@ -2509,6 +2509,8 @@ export interface components {
             revision: number;
         };
         FormatAlternative: {
+            /** @description Skip just this alternative if any listed phrase occurs. */
+            except?: string;
             /** @description Match at least one phrase in each group. */
             groups: string[];
         };
@@ -2539,7 +2541,7 @@ export interface components {
         FormatRule: {
             /** @description Require every phrase instead of any phrase */
             all?: boolean;
-            /** @description Additional ways to match this format. Exceptions apply to every branch. Score only once. */
+            /** @description Additional ways to match this format. Format-wide exceptions apply to every branch. Score only once. */
             alternatives?: components["schemas"]["FormatAlternative"][] | null;
             /** @description Ignore this match if any exception phrase occurs */
             except?: string;
@@ -2555,6 +2557,8 @@ export interface components {
              * @description Applied once per matched rule in score mode
              */
             points: number;
+            /** @description Skip just the primary conditions if any listed phrase occurs. */
+            primary_except?: string;
             /** @description Interpret labels as a case-insensitive Go regular expression over normalized release text. Cannot combine with all. */
             regex?: boolean;
         };

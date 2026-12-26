@@ -506,6 +506,17 @@ try{
   await page.getByRole("button",{name:"Test labels",exact:true}).click();
   await page.getByText("Home WEB · Alternative 1",{exact:true}).waitFor();
   await page.getByText("Label checks passed · 15 points",{exact:true}).waitFor();
+  await page.getByLabel("Alternative 1 exceptions").fill("Extended, Dubbed");
+  await page.getByLabel("Alternative 1 condition 2").fill("Atmos, TrueHD, DTS");
+  assert.equal(await page.getByLabel("Alternative 1 exceptions").inputValue(),"Extended, Dubbed");
+  await page.getByLabel("Skip primary conditions if present").fill("Dubbed");
+  await page.getByLabel("Sample release labels",{exact:true}).fill("1080p.BluRay.Atmos.Dubbed");
+  await page.getByRole("button",{name:"Test labels",exact:true}).click();
+  await page.getByText("Label checks passed · 0 points",{exact:true}).waitFor();
+  await page.getByLabel("Sample release labels",{exact:true}).fill("1080p.WEB-DL.BluRay.Atmos.Extended");
+  await page.getByRole("button",{name:"Test labels",exact:true}).click();
+  await page.getByText("Home WEB · Primary conditions",{exact:true}).waitFor();
+  console.log("PASS: alternative exceptions survive edits and allow the primary conditions to score");
   await page.locator("summary").filter({hasText:"Test release labels"}).click();
   await choose(page.getByRole("combobox",{name:"Match",exact:true}),"all");
   await page.getByLabel("Release phrases",{exact:true}).fill("WEB, 1080p");
@@ -678,7 +689,9 @@ try{
   await choose(profile,{label:"Living room"});
   await checkPinnedActions(monitors);
   assert.equal(await monitors.getByLabel("Format name",{exact:true}).inputValue(),"Home WEB");
-  assert.equal(await monitors.getByLabel("Alternative 1 condition 2").inputValue(),"Atmos, TrueHD");
+  assert.equal(await monitors.getByLabel("Alternative 1 condition 2").inputValue(),"Atmos, TrueHD, DTS");
+  assert.equal(await monitors.getByLabel("Alternative 1 exceptions").inputValue(),"Extended, Dubbed");
+  assert.equal(await monitors.getByLabel("Skip primary conditions if present").inputValue(),"Dubbed");
   assert.ok(await monitors.evaluate(el=>el.scrollWidth <= el.clientWidth),"format alternatives fit the dialog");
   assert.equal(await monitors.getByLabel("Also require any of",{exact:true}).inputValue(),"WEB, BluRay");
   assert.equal(await monitors.getByLabel("Minimum upgrade gain").inputValue(),"10");
