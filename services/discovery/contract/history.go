@@ -1,6 +1,6 @@
 package contract
 
-// Requesters only receive milestones for their own request ID.
+// Requesters only receive milestones within their authorized request scope.
 type FulfillmentMilestone struct {
 	ID     string `json:"id" format:"uuid"`
 	At     string `json:"at" format:"date-time"`
@@ -20,4 +20,17 @@ type FulfillmentEvent struct {
 type FulfillmentPage struct {
 	Items []FulfillmentEvent `json:"items" nullable:"false"`
 	Total int                `json:"total"`
+}
+
+type RequestEpisode struct {
+	Season  int                    `json:"season" minimum:"0" maximum:"999"`
+	Episode int                    `json:"episode" minimum:"1" maximum:"9999"`
+	Name    string                 `json:"name,omitempty"`
+	Status  string                 `json:"status" enum:"upcoming,searching,active,submitted,available,attention,paused,removed"`
+	History []FulfillmentMilestone `json:"history" nullable:"false" maxItems:"50" doc:"Up to 50 retained changes since approval, oldest first. Combined files share milestones."`
+}
+
+type RequestEpisodePage struct {
+	Items []RequestEpisode `json:"items" nullable:"false"`
+	Total int              `json:"total" doc:"Matching tracked episodes including removed episodes with retained history."`
 }

@@ -196,6 +196,20 @@ async function checkPack(app,member,daemon){
     await member.bringToFront();
     await reopen(member);
     await season(member).getByText("3 of 3 tracked episodes available").waitFor();
+    if(failedPack){
+      await button(season(member),"Episode history").click();
+      const timeline=member.getByRole("dialog",{name:"Episode history"});
+      for(const n of [1,2,3]){
+        const code="S02E0"+n;
+        await timeline.locator("summary").filter({hasText:code}).click();
+        const changes=await timeline.getByRole("list",{name:code+" history"}).innerText();
+        assert.match(changes,/Imported/);
+        assert.equal(changes.includes("Import failed"),n!==1);
+        assert.equal(changes.includes("Release skipped"),n!==1);
+      }
+      await button(timeline,"Done").click();
+      console.log("PASS: the first episode retained its own clean history while the other two showed failure and recovery");
+    }
     await button(season(member),"Playback").click();
     await button(member,"Watch in Cask").click();
     for(const n of [1,2,3]){

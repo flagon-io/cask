@@ -129,7 +129,10 @@ export function DirectPlay({
 
 // Resolve local files only for the request the viewer opens. A full page
 // of requests should never trigger a batch of file and codec probes.
-export function RequestPlayback({item}: {item: components["schemas"]["Request"]}) {
+export function RequestPlayback({item, episode}: {
+  item: components["schemas"]["Request"];
+  episode?: components["schemas"]["RequestEpisode"];
+}) {
   const {allowed} = useContext(PlaybackAccess);
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
@@ -138,13 +141,17 @@ export function RequestPlayback({item}: {item: components["schemas"]["Request"]}
   }, [open]);
   if (!allowed || item.status !== "approved") return null;
   const status = item.fulfillment?.status;
-  if (status !== "imported" && status !== "available" && !item.episode_progress?.available) return null;
+  if (episode) {
+    if (item.media.kind !== "series" || episode.status !== "available" ||
+        (item.season === undefined ? episode.season === 0 : episode.season !== item.season)) return null;
+  } else if (status !== "imported" && status !== "available" && !item.episode_progress?.available) return null;
   const {title, kind, tmdbId} = item.media;
-  const label = item.season === undefined ? title :
-    title + (item.season === 0 ? " · Specials" : " · Season " + item.season);
+  const season = episode?.season ?? item.season;
+  const label = season === undefined ? title :
+    title + (season === 0 ? " · Specials" : " · Season " + season);
   return <>
     <Button variant="secondary" onClick={() => setOpen(true)}>
-      <Play size={15}/> Playback
+      <Play size={15}/> {episode ? "Playback for " + code(episode) : "Playback"}
     </Button>
     {open && <Panel ref={dialog} className="title-dialog" aria-label="Request playback"
       onCancel={() => setOpen(false)}>
@@ -153,7 +160,8 @@ export function RequestPlayback({item}: {item: components["schemas"]["Request"]}
         <Button className="icon-button" aria-label="Close playback options" onClick={() => setOpen(false)}><X size={18}/></Button>
       </div>
       <div className="panel-body">
-        <LocalTitle title={title} lookup={kind+"-"+tmdbId} season={item.season} requirements={item.subtitle_requirements}
+        <LocalTitle title={title} lookup={kind+"-"+tmdbId} season={season}
+          startEpisode={episode?.episode} requirements={item.subtitle_requirements}
           emptyMessage="No matching local video is available yet. Check again after the library refreshes."/>
       </div>
     </Panel>}
@@ -165,6 +173,7 @@ function LocalTitle({
   lookup,
   resumeTrack,
   season,
+  startEpisode,
   requirements,
   emptyMessage,
 }: {
@@ -172,6 +181,7 @@ function LocalTitle({
   title: string;
   lookup: string;
   season?: number;
+  startEpisode?: number;
   requirements?: Rule[];
   emptyMessage?: string;
 }) {
@@ -208,7 +218,9 @@ function LocalTitle({
         const matches = season === undefined ? data.tracks :
           data.tracks.filter(track => track.episode && (track.season ?? 0) === season);
         setTracks(matches);
-        const idx = startIndex(matches);
+        // An explicit episode must never fall back to the last watched file.
+        const idx = startEpisode === undefined ? startIndex(matches) :
+          matches.findIndex(t => t.episode && t.episode <= startEpisode && startEpisode <= (t.episode_end ?? t.episode));
         select(idx);
         const current = matches[idx];
         if (
@@ -222,7 +234,7 @@ function LocalTitle({
       }
     })();
     return () => ctrl.abort();
-  }, [lookup, resumeTrack, season]);
+  }, [lookup, resumeTrack, season, startEpisode]);
 
   const id = t?.id;
   const container = t?.container;

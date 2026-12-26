@@ -21,6 +21,7 @@ func TestForwardPageLinks(t *testing.T) {
 		for _, tc := range []struct{ service, resource, public string }{
 			{"Catalog", "comparison", "/api/v1/catalog/comparison"},
 			{"Discovery", "requests", "/api/v1/requests"},
+			{"Discovery", "requests/abc/episodes", "/api/v1/requests/abc/episodes"},
 			{"Discovery", "monitors", "/api/v1/monitors"},
 			{"Discovery", "skipped-releases", "/api/v1/skipped-releases"},
 			{"Discovery", "fulfillment-history", "/api/v1/fulfillment-history"},

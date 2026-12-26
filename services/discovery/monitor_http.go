@@ -10,6 +10,21 @@ import (
 )
 
 func (s *Service) registerMonitors(token string, register func(string, bool, func(http.ResponseWriter, *http.Request, actor))) {
+	register("GET /v1/requests/{id}/episodes", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		limit, err := param(r, "limit", 10, 1, 25)
+		query := r.URL.Query().Get("query")
+		if err != nil || !(monitorFilter{query: query}).valid() {
+			response(w, nil, failure(400, "Invalid episode filter"))
+			return
+		}
+		pager, err := paging.New(w, r, token, a.subject)
+		if err != nil {
+			response(w, nil, failure(422, err.Error()))
+			return
+		}
+		out, err := s.requestEpisodes(a, r.PathValue("id"), query, limit, pager)
+		response(w, out, err)
+	})
 	register("GET /v1/series/{id}/search-options", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		id, _ := strconv.Atoi(r.PathValue("id"))
 		options, err := s.seriesSearchOptions(r.Context(), id)

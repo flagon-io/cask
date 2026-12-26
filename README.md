@@ -411,7 +411,11 @@ To save future additions, choose **Follow new titles** in the preview. Each memb
 
 Administrators can open **Blocklist** or choose **Block requests** on a title in Discover. A block prevents new household requests, including automatic approvals and season requests, and stops pending approvals. Collection requests skip blocked movies. The optional note stays private to administrators. Existing transfers, monitors and playback are unchanged. Filter by title, year, type or note and choose **Unblock** to allow requests again, even if TMDB is offline. Up to 500 titles can be blocked.
 
-In **Requests**, open **Discussion** to leave a comment or report a playback, audio, subtitle, file or other problem. Only the requester and administrators can read or reply. Expand **Request history** to see when the request was submitted, approved, declined or cancelled. For jobs attached directly to this request, the discussion also shows up to 50 recent fulfillment changes with timestamps. Separate episode monitors appear in administrator job history. Older requests show only the timestamps Cask retained.
+In **Requests**, open **Discussion** to leave a comment or report a playback, audio, subtitle, file or other problem. Only the requester and administrators can read or reply. Expand **Request history** to see when the request was submitted, approved, declined or cancelled. For jobs attached directly to this request, the discussion also shows up to 50 recent fulfillment changes with timestamps. Older requests show only the timestamps Cask retained.
+
+For approved series requests tracked in Cask, open **Episode history**. Search by episode name, code such as `S02E03`, or status such as `Needs attention`. Each episode shows its current status and up to 50 retained changes since approval. Episodes in a combined file share a timeline. Removed episodes remain visible while their history is retained. Whole-series requests cover regular seasons. Choose a separate **Specials** request for season zero.
+
+If you have playback access, expand an available episode and select **Playback** to open that episode's local video. A combined file opens at its saved position or the beginning of the file. If the local file cannot be found, Cask leaves playback stopped. Release names, client details and diagnostic messages stay in administrator job history.
 
 Use **Status → Open issues** to find unresolved reports. Either participant can resolve the issue with optional notes. **Needs reply** puts the oldest unanswered message first. Requester messages go to the other admins and an admin response sends the discussion back to the requester. Reading a thread leaves it in the queue. Resolving an issue clears it. Each request keeps its own discussion, even when another member requests the same title. Messages stay out of Discord. Each discussion supports one open issue at a time and up to 100 entries, with the last reserved for resolution.
 
@@ -629,6 +633,8 @@ When both the old and new rules enable imports, select **Finish waiting imports*
 If a transfer shows **Paused in the download client**, check the client and resume it there when ready. Cask keeps checking the same transfer. Paused checks reset the stall timer. A paused seeding job can still be imported once the client confirms the file is complete.
 
 If Acquisition or the download client goes offline, Cask retries the original transfer check automatically. Once the service is back, an administrator can select **Check transfer** in **Requests** for an approved movie or **Wanted** for a monitored title to skip the wait. This checks the existing download without submitting it again.
+
+Once permission and duplicate checks pass, Acquisition gives the client add and confirmation up to eight seconds to finish, even if Discovery disconnects during a graceful restart. An earlier operation deadline still applies. No add is replayed to recover a missing reply.
 
 If Acquisition confirms a download but Discovery loses the response, Discovery checks for the saved confirmation up to three times. It resumes tracking only when the request, release and client still match. If the client itself never confirmed the download or the receipt cannot be verified, the job shows **Needs review**. Check the client before taking further action.
 

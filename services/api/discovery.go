@@ -87,6 +87,12 @@ type ConversationWriteInput struct {
 	ConversationInput
 	Body contract.ConversationWrite
 }
+type RequestEpisodesInput struct {
+	ConversationInput
+	Query  string `query:"query" maxLength:"120" doc:"Filter by episode code, name or current status."`
+	Cursor string `query:"cursor" maxLength:"8192"`
+	Limit  int    `query:"limit" minimum:"1" maximum:"25" default:"10"`
+}
 type MediaDecisionInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            string `path:"id" pattern:"^[a-f0-9]{32}$"`
@@ -267,6 +273,15 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 			target.RawQuery = url.Values{"region": {i.Region}}.Encode()
 		}
 		return discoveryCall[contract.Media](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, false)
+	})
+	huma.Register(hapi, op("list-request-episodes", "GET", "/api/v1/requests/{id}/episodes", "List tracked episodes and recent changes for an approved series request", "Requests"), func(ctx context.Context, i *RequestEpisodesInput) (*pageOutput[contract.RequestEpisodePage], error) {
+		target := base.JoinPath("v1", "requests", i.ID, "episodes")
+		q := url.Values{"query": {i.Query}, "limit": {strconv.Itoa(i.Limit)}}
+		if i.Cursor != "" {
+			q.Set("cursor", i.Cursor)
+		}
+		target.RawQuery = q.Encode()
+		return paged(discoveryCall[contract.RequestEpisodePage](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, false))
 	})
 	huma.Register(hapi, op("get-request-conversation", "GET", "/api/v1/requests/{id}/conversation", "Read a private request conversation", "Requests"), func(ctx context.Context, i *ConversationInput) (*connectionOutput[contract.RequestConversation], error) {
 		return discoveryCall[contract.RequestConversation](ctx, cfg, verifier, client, base.JoinPath("v1", "requests", i.ID, "conversation"), "GET", i.Authorization, nil, false)
