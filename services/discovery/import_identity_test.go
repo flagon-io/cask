@@ -30,6 +30,26 @@ func TestImportIdentityHints(t *testing.T) {
 	}
 }
 
+func TestMovieDownloadLabel(t *testing.T) {
+	movie := contract.Media{Kind: "movie", Title: "Test: 2049", Year: "2025", TMDBID: 42}
+	for _, name := range []string{
+		"Test.2049.1999.1080p.WEB.mkv", "Other (2025).mp4", "Test.2049.Part.2.2025.2160p.mkv",
+		"Other.2025.720p.mkv", "Other {tmdb-12}/Test.2049.2025.1080p.mkv",
+	} {
+		if !conflictingDownload(name, movie) {
+			t.Errorf("accepted conflicting movie %q", name)
+		}
+	}
+	for _, name := range []string{
+		"TEST-2049 (2025).mp4", "Test.2049.2025.1080p.WEB.mkv", "Test.2049.720p.mkv",
+		"Test 2049.mkv", "2025.mkv", "downloads/opaque.mkv",
+	} {
+		if conflictingDownload(name, movie) {
+			t.Errorf("unexpected conflict for %q", name)
+		}
+	}
+}
+
 func TestImportConflictAndReviewedRetry(t *testing.T) {
 	for _, tc := range []struct {
 		name, state  string

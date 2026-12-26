@@ -25,13 +25,24 @@ type importRoots struct {
 }
 
 var downloadTMDB = regexp.MustCompile(`(?i)\{tmdb-([1-9][0-9]{0,9})\}|\[tmdbid-([1-9][0-9]{0,9})\]`)
+var movieFileLabel = regexp.MustCompile(`^(.+) ((?:18|19|20)[0-9]{2})(?:$| (?:480|576|720|1080|2160)[pi](?: |$))`)
 
 // Filenames can be opaque. An explicit contradictory provider tag anywhere
-// in the mapped path, or an episode label on a movie, requires review.
+// in the mapped path or a contradictory movie filename requires review.
 func conflictingDownload(relative string, media contract.Media) bool {
 	if media.Kind == "movie" {
-		if _, _, labelled, _ := medianame.Episode(filepath.Base(relative)); labelled {
+		name := filepath.Base(relative)
+		if _, _, labelled, _ := medianame.Episode(name); labelled {
 			return true
+		}
+		// Only compare a complete title and year at the end of the stem or
+		// immediately before a resolution. Years can be part of the title.
+		stem := medianame.Words(strings.TrimSuffix(name, filepath.Ext(name)))
+		title := medianame.Words(media.Title)
+		if label := movieFileLabel.FindStringSubmatch(stem); label != nil && title != "" && label[1]+" "+label[2] != title {
+			if label[1] != title || media.Year != "" && label[2] != media.Year {
+				return true
+			}
 		}
 	}
 	for _, match := range downloadTMDB.FindAllStringSubmatch(relative, -1) {
