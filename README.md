@@ -63,7 +63,7 @@ When explicitly selecting a season pack with imports enabled, you can opt into *
 
 ### Browse your library
 
-Library opens in poster view. Switch to the list for source and file details. Cask remembers the layout in this browser. Search by title, filter by type, player or genre, or sort by title, release year or recent additions. **Recent** uses each server’s added date and the latest file modification time for local titles. Titles with unknown dates sort last. Choose a genre on a title to explore the rest of your library. Genre filters use tags supplied by connected services.
+Library opens in poster view. Switch to the list for source and file details. More titles load as you scroll in both layouts. If a page fails, choose **Retry** to keep your place. **Back to top** returns to the filters. For Previous and Next buttons, choose **Use pages** below the results. Choose **Continuous scroll** to switch back. Cask remembers both preferences in this browser. Search by title, filter by type, player or genre, or sort by title, release year or recent additions. **Recent** uses each server’s added date and the latest file modification time for local titles. Titles with unknown dates sort last. Choose a genre on a title to explore the rest of your library. Genre filters use tags supplied by connected services.
 
 Cask reads artwork from Plex, Jellyfin and Emby through the catalog service. A local movie or series folder can also contain a `poster.jpg`, `poster.jpeg`, `poster.png` or `poster.webp` file up to 5 MiB. For series, put the image in the show folder above the season folders. When artwork is unavailable, Cask can use a matched TMDB ID and your configured TMDB credential. Titles without artwork remain browsable.
 

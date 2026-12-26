@@ -163,3 +163,6 @@
 .sq .sq-tools small {overflow-wrap:anywhere}
 .sq .sq-rule button.cask-select {font-size:14px}
 @media(max-width:360px){.sq .sq-rule button.cask-select {font-size:12px}.sq .sq-rule {gap:4px}.sq .sq-rule .icon-button {min-width:34px}}
+.library-page .library-paging, .library-page .library-scroll {flex-wrap:wrap}
+.library-page .library-scroll {padding-right:54px}
+@media(max-width:540px){.library-page .library-scroll {padding-right:0;padding-bottom:68px}}

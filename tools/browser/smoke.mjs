@@ -106,6 +106,7 @@ try {
     return route.continue({url:url.toString()});
   });
   await choose(page.getByRole("combobox",{name:"Sort library"}),"title_desc");
+  await page.getByRole("button",{name:"Use pages",exact:true}).click();
   const paging=page.getByRole("navigation",{name:"Library pages"});
   await paging.getByText(/^1–2 of/).waitFor();
   const titles=()=>page.locator(".library-tile>strong").allTextContents();
