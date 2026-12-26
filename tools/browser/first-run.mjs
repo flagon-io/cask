@@ -81,6 +81,7 @@ try{
   const downloads=mapped?process.env.CASK_DOWNLOAD_DIR+"/clients/qbit":process.env.CASK_DOWNLOAD_DIR;
   if(shared)await seedMatches();
   const movieDir=downloads+"/movies";
+  const clip=Number(process.env.CASK_FIXTURE_AUTO_BYTES)>0?await readFile(movieDir+"/automatic.webm"):null;
   const seriesDir=downloads+"/tv";
   if(process.env.CASK_SMOKE_IMPORT==="true"){
     await mkdir(movieDir,{recursive:true});
@@ -1334,4 +1335,44 @@ try{
   assert.ok(issued-beforeSearch<6,"requests in one short interaction should share an access token");
   console.log("PASS: mobile collection selection and monitoring a whole series");
   if(shared)await matchTitles(page);
+  if(clip){
+    const target=process.env.CASK_LIBRARY_DIR+"/Movies/Fixture Automatic Movie (2024) {tmdb-1003}/Fixture Automatic Movie [2024].webm";
+    assert.equal(clip.length,Number(process.env.CASK_FIXTURE_AUTO_BYTES));
+    assert.ok(clip.equals(await readFile(target)));
+    assert.ok(clip.equals(await readFile(movieDir+"/automatic.webm")));
+    const button=name=>page.getByRole("button",{name,exact:true});
+    await page.reload();
+    await button("Library").click();
+    await button("Fixture Automatic Movie").click();
+    await Promise.all([
+      page.waitForResponse(r=>new URL(r.url()).pathname.endsWith("/stream")&&r.status()===206),
+      button("Watch in Cask").click(),
+    ]);
+    const film=page.getByRole("dialog",{name:"Playing Fixture Automatic Movie"}).locator("video");
+    await film.waitFor();
+    await page.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
+    await film.locator("track").first().waitFor({state:"attached"});
+    await film.evaluate(v=>{
+      const french=Array.from(v.textTracks).find(t=>t.language==="fra");
+      if(!french)throw new Error("Missing embedded French captions");
+      french.mode="showing";
+    });
+    await page.waitForFunction(()=>Array.from(document.querySelector("video")?.textTracks??[])
+      .some(t=>t.language==="fra"&&t.activeCues?.[0]?.text==="Bonjour"));
+    await film.evaluate(v=>{v.currentTime=6;});
+    await page.waitForFunction(()=>document.querySelector("video")?.currentTime>6);
+    await button("Close player").click();
+    await button("Close details").click();
+    const resume=page.getByRole("button",{name:/Resume Fixture Automatic Movie.* at 0:0[6-9]/});
+    await resume.waitFor();
+    await page.reload();
+    await resume.click();
+    await film.waitFor();
+    await page.waitForFunction(()=>{
+      const v=document.querySelector("video");
+      return v?.videoWidth>0&&!v.paused&&v.currentTime>5.8;
+    },null,{timeout:4000});
+    await button("Close player").click();
+    console.log("PASS: automatic movie approval through verified copy, local playback, embedded captions and resume after reload");
+  }
 }finally{await browser.close();}

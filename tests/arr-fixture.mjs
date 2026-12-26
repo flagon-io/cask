@@ -149,7 +149,13 @@ createServer(async (req,res) => {
       res.setHeader("Set-Cookie","_session_id=fixture-deluge-session; Path=/deluge");result=true;
     }else if(req.headers.cookie?.includes("_session_id=fixture-deluge-session")){
       if(rpc.method==="web.connected")result=true;
-      if(rpc.method==="core.get_torrent_status"&&[movieHash,autoHash,episodeHash].includes(rpc.params[0]))result={is_finished:true,state:"Seeding",progress:100,save_path:"/data/torrents/"+(rpc.params[0]===episodeHash?"tv":"movies"),files:[{path:rpc.params[0]===episodeHash?"fixture.S01E01.mkv":"fixture.mkv",size:7,index:0}],file_progress:[1]};
+      if(rpc.method==="core.get_torrent_status"&&[movieHash,autoHash,episodeHash].includes(rpc.params[0])){
+        const episode=rpc.params[0]===episodeHash;
+        const bytes=Number(process.env.CASK_FIXTURE_AUTO_BYTES);
+        const video=rpc.params[0]===autoHash&&bytes>0;
+        const path=episode?"fixture.S01E01.mkv":video?"automatic.webm":"fixture.mkv";
+        result={is_finished:true,state:"Seeding",progress:100,save_path:"/data/torrents/"+(episode?"tv":"movies"),files:[{path,size:video?bytes:7,index:0}],file_progress:[1]};
+      }
       if(rpc.method==="core.get_torrent_status"&&rpc.params[0]===combinedHash&&queuedHashes.has(combinedHash))
         result={is_finished:true,state:"Seeding",progress:100,save_path:"/data/torrents/tv",files:[{path:"fixture.S03E01-E02.mkv",index:0,size:7}],file_progress:[1]};
       if(rpc.method==="core.add_torrent_file"&&rpc.params[0]===combinedHash+".torrent"&&rpc.params[1]===combinedTorrent.toString("base64")&&rpc.params[2]?.move_completed_path==="/data/torrents/tv"){
