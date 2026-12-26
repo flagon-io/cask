@@ -110,6 +110,9 @@ jobs:
       - run: docker compose -f compose.yml -f compose.shared.yml config --quiet
       - run: docker compose -f compose.split.yml -f compose.split-shared.yml config --quiet
       - run: docker build -t cask:local .
+      - name: Download and play a movie with isolated NZBGet and Chromium
+        if: matrix.deployment == 'combined'
+        run: docker build --output=type=cacheonly -f tests/nzbget-browser.Dockerfile .
       - name: Generate short local playback fixtures
         run: |
           mkdir -p "$RUNNER_TEMP/playback"
