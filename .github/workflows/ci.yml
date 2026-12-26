@@ -152,6 +152,7 @@ jobs:
                 unset CASK_TMDB_READ_TOKEN
                 if [ "$mode" = copies ]; then
                   export CASK_SMOKE_IMPORT=true CASK_DOWNLOAD_ROOT=/data/torrents
+                  export CASK_SMOKE_HOUSEHOLD=true CASK_CATALOG_VIEWERS='*' CASK_PLAYBACK_VIEWERS='*'
                   export CASK_DOWNLOAD_PATH="$RUNNER_TEMP/setup-$mode/downloads"
                   export CASK_DOWNLOAD_DIR="$CASK_DOWNLOAD_PATH" CASK_LIBRARY_DIR="$CASK_LIBRARY_PATH"
                   mkdir -p "$CASK_DOWNLOAD_DIR/movies"
