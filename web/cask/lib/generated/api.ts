@@ -1863,12 +1863,27 @@ export interface components {
             progress?: number;
             /** @description Adapter-reported protocol identifier */
             protocol: string;
+            /**
+             * Format: double
+             * @description Client-reported torrent share ratio. Unknown or infinite ratios are omitted.
+             */
+            share_ratio?: number;
             /** Format: int64 */
             size_bytes?: number;
             source_name: string;
             /** @enum {string} */
             status: "queued" | "downloading" | "paused" | "checking" | "seeding" | "completed" | "failed" | "unknown";
             title: string;
+            /**
+             * Format: int64
+             * @description Current torrent upload speed in bytes per second when reported.
+             */
+            upload_bytes_per_second?: number;
+            /**
+             * Format: int64
+             * @description Total bytes uploaded for the torrent according to the client.
+             */
+            uploaded_bytes?: number;
         };
         AcquisitionTransferOverview: {
             /**

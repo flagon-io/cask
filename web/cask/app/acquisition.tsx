@@ -379,7 +379,46 @@ function ReleaseSearch({
 function Transfers() {
   const [result,setResult]=useState<Overview>();const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [revision,setRevision]=useState(0);
   useEffect(()=>{const controller=new AbortController();setBusy(true);setError("");void(async()=>{try{const c=await authenticatedApiClient();const {data,error}=await c.GET("/api/v1/acquisition/transfers",{cache:"no-store",signal:controller.signal});if(controller.signal.aborted)return;if(data)setResult(data);else setError(error?.detail??"Could not load transfers.");}catch{if(!controller.signal.aborted)setError("Could not reach acquisition.");}finally{if(!controller.signal.aborted)setBusy(false);}})();return()=>controller.abort();},[revision]);
-  return <><div className="heading-row"><div><h2>Transfer queue</h2><small className="muted">{result?`Observed ${new Date(result.observed_at).toLocaleTimeString()}`:"Read-only observation"}</small></div><Button variant="secondary" disabled={busy} onClick={()=>setRevision(v=>v+1)}>{busy?"Refreshing…":"Refresh"}</Button></div>{error&&<p role="alert" className="notice error">{error}</p>}{!result&&!error&&<Rows label="Loading transfers"/>}{result&&<><SourceStatus sources={result.sources??[]}/><section className="surface">{result.items?.length?<Table><TableHeader><TableRow><TableHead>Transfer</TableHead><TableHead>Status</TableHead><TableHead>Progress</TableHead><TableHead>Speed</TableHead><TableHead>ETA</TableHead></TableRow></TableHeader><TableBody>{result.items.map(r=><TableRow key={r.id}><TableCell>{r.title}<br/><small className="muted">{r.source_name} · {size(r.size_bytes)}</small></TableCell><TableCell data-label="Status"><Badge className={`${r.status==="failed"?"warn":r.status==="completed"||r.status==="seeding"?"good":""}`}>{r.status}</Badge></TableCell><TableCell data-label="Progress">{r.progress==null?"—":<><Progress value={r.progress*100} aria-label={`Progress for ${r.title}`}/><small>{Math.round(r.progress*100)}%</small></>}</TableCell><TableCell data-label="Speed">{r.download_bytes_per_second==null?"—":size(r.download_bytes_per_second)+"/s"}</TableCell><TableCell data-label="ETA">{eta(r.eta_seconds)}</TableCell></TableRow>)}</TableBody></Table>:<p className="empty">{result.sources?.length?"No observed transfers.":"Add and enable a transfer client first."}</p>}</section></>}</>;
+  return <>
+    <div className="heading-row">
+      <div><h2>Transfer queue</h2>
+        <small className="muted">{result?"Observed "+new Date(result.observed_at).toLocaleTimeString():"Read-only observation"}</small>
+      </div>
+      <Button variant="secondary" disabled={busy} onClick={()=>setRevision(v=>v+1)}>{busy?"Refreshing…":"Refresh"}</Button>
+    </div>
+    {error&&<p role="alert" className="notice error">{error}</p>}
+    {!result&&!error&&<Rows label="Loading transfers"/>}
+    {result&&<>
+      <SourceStatus sources={result.sources??[]}/>
+      <section className="surface">
+        {result.items?.length?<Table>
+          <TableHeader><TableRow>
+            <TableHead>Transfer</TableHead><TableHead>Status</TableHead><TableHead>Progress</TableHead><TableHead>Speed</TableHead><TableHead>ETA</TableHead>
+          </TableRow></TableHeader>
+          <TableBody>{result.items.map(r=><TableRow key={r.id}>
+            <TableCell>
+              {r.title}<br/><small className="muted">{r.source_name} · {size(r.size_bytes)}</small>
+              {r.uploaded_bytes!=null&&<><br/><small>Uploaded {size(r.uploaded_bytes)}</small></>}
+            </TableCell>
+            <TableCell data-label="Status">
+              <Badge className={r.status==="failed"?"warn":r.status==="completed"||r.status==="seeding"?"good":""}>{r.status}</Badge>
+              {r.share_ratio!=null&&<><br/><small>Ratio {r.share_ratio.toFixed(2)}</small></>}
+            </TableCell>
+            <TableCell data-label="Progress">{r.progress==null?"—":<>
+              <Progress value={r.progress*100} aria-label={"Progress for "+r.title}/>
+              <small>{Math.round(r.progress*100)}%</small>
+            </>}</TableCell>
+            <TableCell data-label="Speed">
+              {r.download_bytes_per_second==null&&r.upload_bytes_per_second==null&&"—"}
+              {r.download_bytes_per_second!=null&&<div>Down {size(r.download_bytes_per_second)}/s</div>}
+              {r.upload_bytes_per_second!=null&&<div>Up {size(r.upload_bytes_per_second)}/s</div>}
+            </TableCell>
+            <TableCell data-label="ETA">{eta(r.eta_seconds)}</TableCell>
+          </TableRow>)}</TableBody>
+        </Table>:<p className="empty">{result.sources?.length?"No observed transfers.":"Add and enable a transfer client first."}</p>}
+      </section>
+    </>}
+  </>;
 }
 export default function Acquisition({embedded=false,mode="settings",onSettings}:{embedded?:boolean;mode?:"settings"|"activity";onSettings?:()=>void}) {
   const [connections,setConnections]=useState<Connection[]>();const [adapters,setAdapters]=useState<Adapter[]>([]);const [error,setError]=useState("");const [revision,setRevision]=useState(0);const [editing,setEditing]=useState<Connection|"new-client"|"new-source">();

@@ -16,6 +16,9 @@ import (
 
 type delugeAdapter struct{ baseAdapter }
 type delugeRecord struct {
+	Upload   *int64   `json:"upload_payload_rate"`
+	Uploaded *int64   `json:"total_uploaded"`
+	Ratio    *float64 `json:"ratio"`
 	Name     string   `json:"name"`
 	State    string   `json:"state"`
 	Progress *float64 `json:"progress"`
@@ -104,7 +107,7 @@ func (s *delugeAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, 
 		return nil, false, err
 	}
 	var records map[string]delugeRecord
-	if err := call("core.get_torrents_status", []any{map[string]any{}, []string{"name", "state", "progress", "total_size", "download_payload_rate", "eta"}}, &records); err != nil {
+	if err := call("core.get_torrents_status", []any{map[string]any{}, []string{"name", "state", "progress", "total_size", "download_payload_rate", "eta", "upload_payload_rate", "total_uploaded", "ratio"}}, &records); err != nil {
 		return nil, false, err
 	}
 	if records == nil {
@@ -125,7 +128,7 @@ func (s *delugeAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, 
 		if p != nil {
 			*p /= 100
 		}
-		items = append(items, observed("torrent", id, r.Name, delugeState(r.State), p, r.Size, r.Rate, r.ETA))
+		items = append(items, observedTorrent(id, r.Name, delugeState(r.State), p, r.Size, r.Rate, r.ETA, r.Upload, r.Uploaded, r.Ratio))
 		if len(items) == maxTransfers {
 			break
 		}

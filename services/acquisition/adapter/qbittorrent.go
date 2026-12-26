@@ -95,6 +95,9 @@ func (s *qbitAdapter) qbSession(ctx context.Context, c Connection, refresh bool)
 }
 
 type qbRecord struct {
+	Upload     *int64   `json:"upspeed"`
+	Uploaded   *int64   `json:"uploaded"`
+	Ratio      *float64 `json:"ratio"`
 	SavePath   string   `json:"save_path"`
 	AmountLeft *int64   `json:"amount_left"`
 	Hash       string   `json:"hash"`
@@ -171,7 +174,7 @@ func (s *qbitAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, bo
 			continue
 		}
 		seen[r.Hash] = true
-		items = append(items, observed("torrent", r.Hash, r.Name, qbState(r.State), r.Progress, r.Size, r.Rate, r.ETA))
+		items = append(items, observedTorrent(r.Hash, r.Name, qbState(r.State), r.Progress, r.Size, r.Rate, r.ETA, r.Upload, r.Uploaded, r.Ratio))
 		if len(items) == maxTransfers {
 			break
 		}

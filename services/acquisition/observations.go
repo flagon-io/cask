@@ -103,7 +103,16 @@ func (s *Service) transfers(ctx context.Context, c savedConnection) ([]contract.
 		if eta != nil && *eta >= 8640000 {
 			eta = nil
 		}
-		items = append(items, contract.AcquisitionTransfer{ID: id, ConnectionID: c.ID, SourceName: c.Name, Protocol: r.Protocol, Title: title, Status: state, Progress: progress, SizeBytes: nonnegative(r.SizeBytes), DownloadBytesPerSecond: nonnegative(r.DownloadBytesPerSecond), ETASeconds: eta})
+		item := contract.AcquisitionTransfer{ID: id, ConnectionID: c.ID, SourceName: c.Name, Protocol: r.Protocol, Title: title, Status: state, Progress: progress, SizeBytes: nonnegative(r.SizeBytes), DownloadBytesPerSecond: nonnegative(r.DownloadBytesPerSecond), ETASeconds: eta}
+		if r.Protocol == "torrent" {
+			item.UploadBytesPerSecond = nonnegative(r.UploadBytesPerSecond)
+			item.UploadedBytes = nonnegative(r.UploadedBytes)
+			if ratio := r.ShareRatio; ratio != nil && *ratio >= 0 && !math.IsInf(*ratio, 0) {
+				value := *ratio
+				item.ShareRatio = &value
+			}
+		}
+		items = append(items, item)
 		if len(items) == limit {
 			break
 		}

@@ -117,7 +117,7 @@ func TestDelugePasswordAndReadOnlyQueue(t *testing.T) {
 			if rpc.Method == "web.connected" {
 				result = true
 			} else {
-				result = map[string]any{"private-hash": map[string]any{"name": "Fixture Deluge", "state": "Downloading", "progress": 37.5, "total_size": 1000, "download_payload_rate": 50, "eta": 60}}
+				result = map[string]any{"private-hash": map[string]any{"name": "Fixture Deluge", "state": "Downloading", "progress": 37.5, "total_size": 1000, "download_payload_rate": 50, "eta": 60, "upload_payload_rate": 11, "total_uploaded": 750, "ratio": 2.0}}
 			}
 		default:
 			t.Errorf("unexpected method %s", rpc.Method)
@@ -138,6 +138,9 @@ func TestDelugePasswordAndReadOnlyQueue(t *testing.T) {
 		t.Fatal(queue, err)
 	}
 	item := queue.Items[0]
+	if item.UploadBytesPerSecond == nil || *item.UploadBytesPerSecond != 11 || item.UploadedBytes == nil || *item.UploadedBytes != 750 || item.ShareRatio == nil || *item.ShareRatio != 2 {
+		t.Fatal("Deluge seeding statistics lost", item)
+	}
 	if item.Status != "downloading" || item.Progress == nil || *item.Progress != .375 || item.ID != adapter.OpaqueID(c.ID, "private-hash") {
 		t.Fatal(item)
 	}

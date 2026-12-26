@@ -702,6 +702,12 @@
             "pattern": "^[a-z][a-z0-9_-]{0,63}$",
             "type": "string"
           },
+          "share_ratio": {
+            "description": "Client-reported torrent share ratio. Unknown or infinite ratios are omitted.",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
           "size_bytes": {
             "format": "int64",
             "type": "integer"
@@ -724,6 +730,18 @@
           },
           "title": {
             "type": "string"
+          },
+          "upload_bytes_per_second": {
+            "description": "Current torrent upload speed in bytes per second when reported.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "uploaded_bytes": {
+            "description": "Total bytes uploaded for the torrent according to the client.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
