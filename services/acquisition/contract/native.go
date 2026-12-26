@@ -8,6 +8,7 @@ type PackExclusion struct {
 
 // MovieSearch is constructed by Discovery for a preview or approved job.
 type MovieSearch struct {
+	MovieEdition string          `json:"movie_edition,omitempty"`
 	SkippedPacks []PackExclusion `json:"skipped_packs,omitempty"`
 	// Private to Discovery and Acquisition. Listing IDs remain bound to the
 	// current request even when a prior monitor supplied the exclusions.
@@ -97,6 +98,9 @@ type MovieResult struct {
 // TransferLookup and TransferFile are private service messages. Never expose
 // hashes or download paths in browser responses or job status.
 type TransferLookup struct {
+	MovieTitle     string `json:"movie_title,omitempty"`
+	MovieYear      string `json:"movie_year,omitempty"`
+	MovieEdition   string `json:"movie_edition,omitempty"`
 	Absolute       int    `json:"absolute,omitempty"`
 	Season         int    `json:"season,omitempty"`
 	Episode        int    `json:"episode,omitempty"`

@@ -14,10 +14,12 @@ import (
 	"unicode"
 
 	"github.com/flagon-io/cask/pkg/ident"
+	"github.com/flagon-io/cask/pkg/medianame"
 )
 
 // Source captures the pinned input identity. Restoring requires the original input and destination.
 type Movie struct {
+	MovieEdition                string
 	FilenameTemplate            string
 	StageReady                  func(Receipt) error
 	StageID                     string
@@ -75,6 +77,9 @@ var ErrEncode = errors.New("video conversion failed")
 // a same-directory no-replace link. Unsupported filesystems fail closed.
 func Import(ctx context.Context, downloads, library string, m Movie) error {
 	if m.Size <= 0 || m.TMDBID <= 0 || len(m.Year) != 4 || strings.Trim(m.Year, "0123456789") != "" || !filepath.IsLocal(m.Path) {
+		return ErrSource
+	}
+	if m.MovieEdition != "" && m.StageID == "" && !medianame.EditionPath(filepath.ToSlash(m.Path), m.Title, m.Year, m.MovieEdition) {
 		return ErrSource
 	}
 	ext := strings.ToLower(filepath.Ext(m.Path))
@@ -423,6 +428,16 @@ func (m Movie) destination() (string, string, error) {
 		}
 	} else if episode != "" {
 		name += " - " + episode
+	}
+	if m.MovieEdition != "" {
+		label := medianame.EditionLabel(m.MovieEdition)
+		if episode != "" || label == "" {
+			return "", "", ErrSource
+		}
+		name += " {edition-" + label + "}"
+		if len(name) > 220 {
+			return "", "", ErrSource
+		}
 	}
 	if m.Shared {
 		top, rest, _ := strings.Cut(dir, string(filepath.Separator))

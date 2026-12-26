@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/flagon-io/cask/services/catalog/contract"
@@ -77,5 +79,23 @@ func TestLargeMovieQuery(t *testing.T) {
 	q.Items = append(q.Items, contract.MediaIdentity{Kind: "movie", TMDBID: 1})
 	if validLookup(q) {
 		t.Fatal("oversized lookup accepted")
+	}
+}
+
+func TestLocalMovieEditionAvailability(t *testing.T) {
+	dir := t.TempDir()
+	folder := filepath.Join(dir, "Movies", "Film (2021) {tmdb-42}")
+	if err := os.MkdirAll(folder, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Film {edition-Extended}.mkv", "Film {edition-Not a label}.webm", "Film.Final.Cut.mp4"} {
+		if err := os.WriteFile(filepath.Join(folder, name), []byte("movie"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	src, items := localScan(t.Context(), dir)
+	v := matchAvailability(snapshot{sources: []contract.Source{src}, items: items}, contract.AvailabilityQuery{Items: []contract.MediaIdentity{{Kind: "movie", TMDBID: 42}}}, true)
+	if got := v.Items[0]; got.State != "on_server" || len(got.MovieEditions) != 1 || got.MovieEditions[0] != "extended" {
+		t.Fatal(got)
 	}
 }

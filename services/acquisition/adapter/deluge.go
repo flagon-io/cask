@@ -203,7 +203,7 @@ func (s *delugeAdapter) CompletedEpisode(ctx context.Context, c Connection, hash
 	for _, file := range info.Files {
 		switch strings.ToLower(path.Ext(file.Path)) {
 		case ".mkv", ".mp4", ".m4v", ".webm":
-			if target.Episode > 0 {
+			if target.Required() {
 				if !target.Matches(path.Base(file.Path)) {
 					continue
 				}

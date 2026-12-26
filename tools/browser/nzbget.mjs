@@ -253,6 +253,7 @@ async function checkCollections(app,member){
   assert.equal(await list.getByRole("checkbox").count(),2);
   await button(list,"Monitor selected").click();
   await review.getByText("2 movies selected").waitFor();
+  await choose(review.getByLabel("Movie edition",{exact:true}),"extended");
   await review.getByLabel("Min MiB",{exact:true}).fill("1");
   await review.locator('input[name="copy"]').check();
   assert.ok(await review.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -262,7 +263,15 @@ async function checkCollections(app,member){
   const movie=rows.filter({hasText:"Fixture Automatic Movie"});
   await movie.getByText("Imported",{exact:true}).waitFor({timeout:95000});
   const title="Fixture Automatic Movie (2024) {tmdb-1003}";
-  assert.ok(video.equals(await readFile("/data/media/movies/"+title+"/"+title+".webm")));
+  const editionPath="/data/media/movies/"+title+"/"+title+" {edition-Extended}.webm";
+  const actual=await stat(editionPath,{bigint:true});
+  const dir="/data/usenet/complete/"+release+"/";
+  const extended=await stat(dir+release+".webm",{bigint:true});
+  const theatrical=await stat(dir+release.replace("Extended","Theatrical")+".webm",{bigint:true});
+  assert.equal(actual.ino,extended.ino);
+  assert.notEqual(actual.ino,theatrical.ino);
+  assert.ok(video.equals(await readFile(editionPath)));
+  assert.ok(video.equals(await readFile(dir+release.replace("Extended","Theatrical")+".webm")));
   const afterImport=await restart(app);
   await owner.reload();
   await future.waitFor();
@@ -277,6 +286,12 @@ async function checkCollections(app,member){
   assert.equal(matches.total,1);
   assert.equal(matches.items[0].id,reviewed.targets[0].id);
   assert.equal(matches.items[0].rule.min_mib,12);
+  const playbackList=await owner.request.get(base+"/api/v1/playback/titles/movie-1003",{
+    headers:{Authorization:"Bearer "+ownerToken}
+  });
+  assert.equal(playbackList.status(),200);
+  assert.deepEqual((await playbackList.json()).tracks.map(t=>t.edition),["Extended"]);
+  console.log("PASS: the selected extended file was hardlinked, the theatrical file stayed in the job and playback identified the cut after restart");
   assert.equal((await owner.request.post(resultRoute.url(),{
     data:reviewed,headers:{Authorization:"Bearer "+ownerToken}
   })).status(),412);

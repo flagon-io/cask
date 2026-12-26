@@ -13,7 +13,8 @@ type AvailabilityQuery struct {
 	Items []MediaIdentity `json:"items"`
 }
 type AvailabilityMatch struct {
-	Players []PlayerLink `json:"players,omitempty"`
+	MovieEditions []string     `json:"movie_editions,omitempty"`
+	Players       []PlayerLink `json:"players,omitempty"`
 	MediaIdentity
 	State string `json:"state" enum:"on_server,managed,no_match,unknown"`
 }

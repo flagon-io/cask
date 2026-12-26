@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/flagon-io/cask/pkg/auth"
@@ -115,6 +116,19 @@ func matchAvailability(data snapshot, q contract.AvailabilityQuery, standalone b
 			}
 			match = merge(match, tvdb[item.TVDBID])
 		}
+		var editions []string
+		if item.Kind == "movie" && len(q.Items) == 1 && match == "on_server" {
+			for _, v := range data.items {
+				if v.Kind == "movie" && v.TMDBID == item.TMDBID && sources[v.SourceID].Kind == "local" {
+					for _, id := range v.MovieEditions {
+						if !slices.Contains(editions, id) {
+							editions = append(editions, id)
+						}
+					}
+				}
+			}
+			slices.Sort(editions)
+		}
 		var players []contract.PlayerLink
 		if len(q.Items) == 1 && item.Episode == 0 {
 			for _, v := range data.items {
@@ -134,7 +148,7 @@ func matchAvailability(data snapshot, q contract.AvailabilityQuery, standalone b
 				match = "unknown"
 			}
 		}
-		out.Items = append(out.Items, contract.AvailabilityMatch{MediaIdentity: item, State: match, Players: players})
+		out.Items = append(out.Items, contract.AvailabilityMatch{MediaIdentity: item, State: match, Players: players, MovieEditions: editions})
 	}
 	return out
 }

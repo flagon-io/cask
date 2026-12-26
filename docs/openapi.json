@@ -4181,6 +4181,17 @@
               "null"
             ]
           },
+          "movie_edition": {
+            "description": "Require one explicit movie edition in both the release and the imported filename.",
+            "enum": [
+              "theatrical",
+              "extended",
+              "directors_cut",
+              "final_cut",
+              "unrated"
+            ],
+            "type": "string"
+          },
           "movie_window": {
             "$ref": "#/components/schemas/MovieWindow",
             "description": "Regional release selected for a direct movie monitor."
@@ -4789,6 +4800,17 @@
             ],
             "type": "string"
           },
+          "movie_edition": {
+            "description": "Require one explicit movie edition in both the release and the imported filename.",
+            "enum": [
+              "theatrical",
+              "extended",
+              "directors_cut",
+              "final_cut",
+              "unrated"
+            ],
+            "type": "string"
+          },
           "movie_window": {
             "$ref": "#/components/schemas/MovieWindow",
             "description": "Wait for the specified regional release. Omit to use the original date."
@@ -5304,6 +5326,17 @@
           "import": {
             "type": "boolean"
           },
+          "movie_edition": {
+            "description": "Require one explicit movie edition in both the release and the imported filename.",
+            "enum": [
+              "theatrical",
+              "extended",
+              "directors_cut",
+              "final_cut",
+              "unrated"
+            ],
+            "type": "string"
+          },
           "movie_window": {
             "$ref": "#/components/schemas/MovieWindow"
           },
@@ -5386,6 +5419,17 @@
           "future_route": {
             "$ref": "#/components/schemas/FutureRoute",
             "description": "Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions."
+          },
+          "movie_edition": {
+            "description": "Require one explicit movie edition in both the release and the imported filename.",
+            "enum": [
+              "theatrical",
+              "extended",
+              "directors_cut",
+              "final_cut",
+              "unrated"
+            ],
+            "type": "string"
           },
           "movie_ids": {
             "items": {
@@ -5947,6 +5991,17 @@
             ],
             "type": "string"
           },
+          "movie_edition": {
+            "description": "Require one explicit movie edition in both the release and the imported filename.",
+            "enum": [
+              "theatrical",
+              "extended",
+              "directors_cut",
+              "final_cut",
+              "unrated"
+            ],
+            "type": "string"
+          },
           "season": {
             "format": "int64",
             "maximum": 999,
@@ -6393,6 +6448,10 @@
             "type": "integer"
           },
           "container": {
+            "type": "string"
+          },
+          "edition": {
+            "description": "Recognized movie edition from the local filename.",
             "type": "string"
           },
           "episode": {

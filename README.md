@@ -256,6 +256,12 @@ For a season or series subscription using fixed settings, open **Following → F
 
 **Runtime and delays** adds optional limits to a profile. Cask requires both the absolute size range and the configured MiB per minute range. A 100-minute movie at 5–20 MiB/min must be 500–2,000 MiB. Combined episodes use their summed runtime, and a pack uses the whole season. Missing applicable runtimes block the match. Set a minimum publication age for torrents and Usenet separately. Unknown or future dates cannot pass a delay. Eligible alternatives can win immediately. If nothing qualifies, a monitor can recheck when the first delay expires, subject to a one-minute minimum interval and normal worker scheduling. Blank or zero disables each limit. Manual searches without a profile are unchanged.
 
+**Movie edition.** When monitoring a movie or selecting a list or collection, choose Theatrical, Extended, Director’s Cut, Final Cut or Unrated to require that edition. A followed list uses the same choice for future movies. **Any edition** preserves the existing behavior. A profile’s **Edition** text field remains a separate release label filter. Both filters apply when configured.
+
+For an explicit cut, Cask requires one recognized edition after the movie title and year in the release name. For import, exactly one completed video must also identify the title, year and requested cut. For example, `Film.2025.Extended.1080p.mkv` qualifies for Extended. Cask appends ` {edition-Extended}` to the library filename, including custom names. The folder keeps its usual TMDB identity. Playback displays recognized edition labels.
+
+Labels cannot verify the actual scenes. Conflicting labels, opaque filenames and duplicate matching videos require review. Cask still monitors one copy per movie. A movie already in the library prevents another download, even if the cut differs. Use the edition selector before starting the monitor. Subsequent upgrades keep the same edition.
+
 **Test release labels** checks a sample such as `1080p.WEB-DL.HDR10` against your draft without contacting an indexer or starting a transfer. It shows the normalized suffix, matching formats, score breakdown and first failed label check. It cannot verify identity, age, size, seeders or actual stream metadata.
 
 Select **Regular expression** to use a Go pattern like `web (dl|rip)` instead of the primary phrase list. Matching uses lowercase words separated by spaces. Patterns are case-insensitive by default, limited to 100 bytes and 256 compiled instructions, and must not match empty text. Extra conditions and exceptions still take literal phrases.
@@ -609,7 +615,7 @@ In **Settings → Sources & clients**, edit Deluge, qBittorrent or Transmission 
 
 Cask fetches a plain NZB from a same-origin link or enclosure after rechecking the release. The URL must work directly without redirects or extra cookies. For standard API downloads, Cask uses the indexer's saved key as described below. The response is bounded to 8 MiB. Cask uploads the file after a release name check against queue and history, then tracks the returned job ID. Keep history available until import. For NZBGet, Cask matches the returned ID and original NZB filename.
 
-Keep each job in a separate completed folder. The client can report the final video or the job directory. Cask searches up to four subfolder levels and 1,024 entries across that job, skipping `Sample` and `Samples` folders and videos named or ending in the word `sample`. It requires one video for a single release or one exact episode match for a pack. Multiple matches, incomplete scans and symlinks encountered during the search stop the import for review. Cask leaves unpacking to the client and preserves all jobs and downloads.
+Keep each job in a separate completed folder. The client can report the final video or the job directory. Cask searches up to four subfolder levels and 1,024 entries across that job, skipping `Sample` and `Samples` folders and videos named or ending in the word `sample`. It requires one video for a regular release, one matching file for an explicit movie edition or one exact episode match for a pack. Multiple matches, incomplete scans and symlinks encountered during the search stop the import for review. Cask leaves unpacking to the client and preserves all jobs and downloads.
 
 ### Enable Transmission downloads
 

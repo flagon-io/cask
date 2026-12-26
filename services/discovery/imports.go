@@ -261,6 +261,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	j.SpaceHold = false
 	lookup := acquisition.TransferLookup{ClientBinding: j.ClientBinding, Hash: j.Hash, ClientID: j.Selection.ClientID, ClientRevision: j.Selection.ClientRevision}
+	if r.Media.MovieEdition != "" {
+		lookup.MovieEdition, lookup.MovieTitle, lookup.MovieYear = r.Media.MovieEdition, r.Media.Title, r.Media.Year
+	}
 	if j.PackGroup != "" {
 		lookup.Season = r.Media.SeasonNumber
 		lookup.Episode = r.Media.EpisodeNumber
@@ -315,18 +318,24 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		return fail(clientFailureMessage)
 	case "ready":
 	default:
+		if r.Media.MovieEdition != "" {
+			return fail("Expected one completed video labelled with the movie title, year and selected edition. Review the download.")
+		}
 		return fail("Expected one complete MKV, MP4, M4V or WebM video. Review the download manually.")
 	}
 	downloads := s.roots.downloads
 	relative, valid := relativeDownload(s.roots.remote, file)
 	if file.Usenet {
-		downloads, relative, file.Size, valid = s.usenetVideo(file, medianame.PackEpisode{Season: lookup.Season, Episode: lookup.Episode, Absolute: lookup.Absolute})
+		downloads, relative, file.Size, valid = s.usenetVideo(file, medianame.VideoTarget{MovieEdition: lookup.MovieEdition, MovieTitle: lookup.MovieTitle, MovieYear: lookup.MovieYear, Season: lookup.Season, Episode: lookup.Episode, Absolute: lookup.Absolute})
 		if !valid {
 			return fail("Check the completed Usenet job and path mapping. Expected one matching video outside sample folders, within four subfolders and 1,024 entries, without symlinks.")
 		}
 	}
 	if !valid {
 		return fail("The download is outside the configured download root. Check the path mapping.")
+	}
+	if r.Media.MovieEdition != "" && !medianame.EditionPath(filepath.ToSlash(relative), r.Media.Title, r.Media.Year, r.Media.MovieEdition) {
+		return fail("The video filename must identify the selected movie, year and edition. Review the download manually.")
 	}
 	if conflictingDownload(relative, r.Media) {
 		return fail("The download identifies a different title or media type. Check the original transfer before retrying.")
@@ -366,7 +375,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	if !j.Independent {
 		template = j.Display.FilenameTemplate
 	}
-	m := processing.Movie{FilenameTemplate: template, ReserveBytes: uint64(s.reserve().GiB) << 30, EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.conversion(), ReuseStreams: j.ImportMode == "selective"}
+	m := processing.Movie{MovieEdition: r.Media.MovieEdition, FilenameTemplate: template, ReserveBytes: uint64(s.reserve().GiB) << 30, EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.conversion(), ReuseStreams: j.ImportMode == "selective"}
 	var receipt, source, backup processing.Receipt
 	if j.Independent {
 		m.Receipt = &receipt

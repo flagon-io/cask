@@ -183,7 +183,7 @@ func (s *qbitAdapter) CompletedEpisode(ctx context.Context, c Connection, hash s
 		}
 		switch strings.ToLower(path.Ext(f.Name)) {
 		case ".mkv", ".mp4", ".m4v", ".webm":
-			if target.Episode > 0 {
+			if target.Required() {
 				if !target.Matches(path.Base(f.Name)) {
 					continue
 				}

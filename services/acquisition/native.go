@@ -65,6 +65,9 @@ func (c savedConnection) indexerQuery(q contract.MovieSearch) string {
 }
 
 func validTarget(q contract.MovieSearch) bool {
+	if q.MovieEdition != "" && (q.Episode != 0 || medianame.EditionLabel(q.MovieEdition) == "") {
+		return false
+	}
 	if q.Absolute != 0 && (q.Absolute < q.Episode || q.Absolute > 9999 || q.Season < 1 || q.Episode < 1 || q.SeasonPack != (q.AbsoluteEnd != 0) || q.EpisodeEnd != 0 || q.AirDate != "") {
 		return false
 	}
@@ -184,6 +187,9 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 	}
 	if !ok {
 		return candidate{}, "title"
+	}
+	if q.MovieEdition != "" && !medianame.MatchesEdition(suffix, q.MovieEdition) {
+		return candidate{}, "edition"
 	}
 	quality, reason := checkSuffix(suffix, q.Quality, q.Rule)
 	if reason != "" {
@@ -564,8 +570,8 @@ func (s *Service) transferFile(ctx context.Context, in contract.TransferLookup) 
 	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
 	defer cancel()
 	var file contract.TransferFile
-	if pack, ok := driver.(adapter.PackReader); ok && in.Season > 0 && in.Episode > 0 {
-		file = pack.CompletedEpisode(ctx, c.driverConnection(), in.Hash, medianame.PackEpisode{Season: in.Season, Episode: in.Episode, Absolute: in.Absolute})
+	if pack, ok := driver.(adapter.PackReader); ok && (in.Season > 0 && in.Episode > 0 || in.MovieEdition != "") {
+		file = pack.CompletedEpisode(ctx, c.driverConnection(), in.Hash, medianame.VideoTarget{MovieEdition: in.MovieEdition, MovieTitle: in.MovieTitle, MovieYear: in.MovieYear, Season: in.Season, Episode: in.Episode, Absolute: in.Absolute})
 	} else {
 		file = reader.CompletedFile(ctx, c.driverConnection(), in.Hash)
 	}

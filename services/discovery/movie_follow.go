@@ -36,7 +36,7 @@ func (f movieFollow) display() contract.MovieFollow {
 	in := f.Selection
 	return contract.MovieFollow{
 		ID: f.ID, Revision: f.Revision, Name: f.Name, Source: in.Source, SourceID: in.SourceID,
-		Quality: in.Rule.Quality, Import: in.Rule.CopyToLibrary, MovieWindow: in.MovieWindow,
+		MovieEdition: in.MovieEdition, Quality: in.Rule.Quality, Import: in.Rule.CopyToLibrary, MovieWindow: in.MovieWindow,
 		CheckedAt: f.Checked.UTC().Format(time.RFC3339), NextCheck: f.Next.UTC().Format(time.RFC3339),
 		Added: f.Added, Skipped: f.Skipped, Waiting: f.Waiting, Problem: f.Problem,
 	}

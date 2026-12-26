@@ -47,24 +47,26 @@ type FutureRouteStatus struct {
 }
 
 type MovieFollow struct {
-	FutureRoute *FutureRouteStatus `json:"future_route,omitempty"`
-	ID          string             `json:"id"`
-	Revision    int                `json:"revision"`
-	Source      string             `json:"source" enum:"list,collection"`
-	SourceID    int                `json:"source_id"`
-	Name        string             `json:"name"`
-	Quality     string             `json:"quality"`
-	Import      bool               `json:"import"`
-	MovieWindow *MovieWindow       `json:"movie_window,omitempty"`
-	NextCheck   string             `json:"next_check" format:"date-time"`
-	CheckedAt   string             `json:"checked_at" format:"date-time"`
-	Added       int                `json:"added"`
-	Skipped     int                `json:"skipped"`
-	Waiting     int                `json:"waiting"`
-	Problem     string             `json:"problem,omitempty"`
+	MovieEdition string             `json:"movie_edition,omitempty" enum:"theatrical,extended,directors_cut,final_cut,unrated" doc:"Require one explicit movie edition in both the release and the imported filename."`
+	FutureRoute  *FutureRouteStatus `json:"future_route,omitempty"`
+	ID           string             `json:"id"`
+	Revision     int                `json:"revision"`
+	Source       string             `json:"source" enum:"list,collection"`
+	SourceID     int                `json:"source_id"`
+	Name         string             `json:"name"`
+	Quality      string             `json:"quality"`
+	Import       bool               `json:"import"`
+	MovieWindow  *MovieWindow       `json:"movie_window,omitempty"`
+	NextCheck    string             `json:"next_check" format:"date-time"`
+	CheckedAt    string             `json:"checked_at" format:"date-time"`
+	Added        int                `json:"added"`
+	Skipped      int                `json:"skipped"`
+	Waiting      int                `json:"waiting"`
+	Problem      string             `json:"problem,omitempty"`
 }
 
 type MovieMonitorSelection struct {
+	MovieEdition     string                `json:"movie_edition,omitempty" enum:"theatrical,extended,directors_cut,final_cut,unrated" doc:"Require one explicit movie edition in both the release and the imported filename."`
 	FutureRoute      *FutureRoute          `json:"future_route,omitempty" doc:"Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions."`
 	Follow           bool                  `json:"follow,omitempty" doc:"Monitor new movies added to this source daily. Pass an empty movie_ids array for future additions only."`
 	Source           string                `json:"source" enum:"list,collection"`
@@ -79,6 +81,7 @@ type MovieMonitorSelection struct {
 }
 
 type MonitorInput struct {
+	MovieEdition      string                `json:"movie_edition,omitempty" enum:"theatrical,extended,directors_cut,final_cut,unrated" doc:"Require one explicit movie edition in both the release and the imported filename."`
 	FutureRoute       *FutureRoute          `json:"future_route,omitempty" doc:"Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions."`
 	AbsolutePackStart int                   `json:"absolute_pack_start,omitempty" minimum:"0" maximum:"9999" doc:"First absolute release in an explicit partial-season batch. Omit for full-season coverage."`
 	AbsolutePackEnd   int                   `json:"absolute_pack_end,omitempty" minimum:"0" maximum:"9999" doc:"Required last release number when using absolute numbering for a season pack. Rechecked against the current season."`
