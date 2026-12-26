@@ -721,6 +721,12 @@ body:has(dialog[open]) {overflow:hidden}
 .storage-result { font-size:13px; padding-top:10px; }
 .storage-result small { display:block; }
 
+.library-preview {min-width:0;grid-column:1/-1;margin:6px 0}
+.library-preview section {display:grid;min-width:0;gap:6px;margin-top:10px;padding:12px;border-radius:10px;border:1px solid var(--border)}
+.library-preview code {display:block;font-size:12px;line-height:1.5;overflow-wrap:anywhere;white-space:normal}
+.library-preview ul {list-style:none;margin:3px 0;padding:0 0 0 10px;border-left:2px solid var(--border);max-height:180px;overflow:auto;overscroll-behavior:contain}
+.library-preview li+li {margin-top:5px}
+.library-preview section small {color:var(--muted)}
 .monitor-dialog .series-search-title {display:grid;gap:6px;min-width:0;margin:10px 0}
 .series-search-title input {width:100%;min-width:0}
 .indexer-alias {display:block;overflow-wrap:anywhere}

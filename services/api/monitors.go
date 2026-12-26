@@ -36,6 +36,11 @@ type MonitorListInput struct {
 	Offset        int    `query:"offset" minimum:"0" maximum:"5000" default:"0"`
 	Limit         int    `query:"limit" minimum:"1" maximum:"100" default:"25"`
 }
+type NamingInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.NamingSelection
+}
+
 type MonitorBatchInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.MonitorBatch
@@ -150,6 +155,9 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	})
 	huma.Register(hapi, op("preview-monitor", "POST", "monitors/preview", "Preview a released movie, episode or season pack without starting a monitor or transfer"), func(ctx context.Context, i *MonitorAddInput) (*connectionOutput[contract.MoviePreview], error) {
 		return discoveryCall[contract.MoviePreview](ctx, cfg, verifier, client, monitors.JoinPath("preview"), "POST", i.Authorization, i.Body, true)
+	})
+	huma.Register(hapi, op("preview-library-names", "POST", "monitors/naming", "Preview relative import names without searching or writing files"), func(ctx context.Context, i *NamingInput) (*connectionOutput[contract.NamingPreview], error) {
+		return discoveryCall[contract.NamingPreview](ctx, cfg, verifier, client, monitors.JoinPath("naming"), "POST", i.Authorization, i.Body, true)
 	})
 	huma.Register(hapi, op("add-monitors", "POST", "monitors", "Monitor a movie, select episodes, or follow a season or entire series"), func(ctx context.Context, i *MonitorAddInput) (*connectionOutput[contract.MonitorResult], error) {
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors, "POST", i.Authorization, i.Body, true)

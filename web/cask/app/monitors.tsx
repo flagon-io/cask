@@ -28,6 +28,7 @@ import {
 } from "./quality-fields";
 import { PackEpisodes } from "./pack-episodes";
 import { ImportStreams, MonitorVersions } from "./monitor-versions";
+import { LibraryPreview } from "./library-preview";
 import { MonitorPreview } from "./release-preview";
 import { MovieSchedule, windowLabels, type WindowType } from "./movie-dates";
 import { Poster } from "./explore";
@@ -665,6 +666,10 @@ export function MonitorDialog({
                   Downloads stay in your client. Configure the completed
                   download path to enable imports.
                 </small>
+              )}
+              {copy && !whole && (
+                <LibraryPreview media={media} season={series ? season : undefined}
+                  episodes={series ? chosen : undefined} combined={useCombined}/>
               )}
               {!daily && !timed && canManageImports && subscription && (
                 <>

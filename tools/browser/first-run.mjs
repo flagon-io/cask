@@ -709,6 +709,14 @@ try{
   if(process.env.CASK_SMOKE_IMPORT==="true"){
     await copyFile(movieDir+"/fixture.mkv",seriesDir+"/"+videoName,constants.COPYFILE_EXCL);
     await monitors.getByLabel(operation+" completed videos into the library").check();
+    await monitors.getByRole("button",{name:"Preview library names"}).click();
+    const names=monitors.getByRole("region",{name:"Library names"});
+    await names.getByText((shared?"tv/":"TV/")+"Fixture Discovery Series (2024) {tmdb-2000}/Season 01/",{exact:true}).waitFor();
+    await names.getByText("Fixture Discovery Series (2024) {tmdb-2000} - S01E01.mkv",{exact:true}).waitFor();
+    await names.getByText("Fixture Discovery Series (2024) {tmdb-2000} - S01E02.mkv",{exact:true}).waitFor();
+    assert.ok(await names.evaluate(el=>el.scrollWidth<=el.clientWidth),"filenames wrap on mobile");
+    await monitors.getByRole("button",{name:"Hide library names"}).click();
+    console.log("PASS: selected episode paths preview in the configured library layout");
   }
   assert.ok(await monitors.evaluate(el=>el.scrollWidth<=el.clientWidth),"episode form fits mobile");
   // Simulate an administrator changing the policy while the monitor is open.
@@ -1053,6 +1061,9 @@ try{
     await choose(nzb.getByLabel("Download client"),{label:"SAB client"});
     assert.equal(await nzb.getByLabel("Min seeders").count(),0);
     await nzb.getByLabel("Hardlink completed videos into the library").check();
+    await nzb.getByRole("button",{name:"Preview library names"}).click();
+    await nzb.getByText("Fixture Already Available (2024) {tmdb-1002}.mkv",{exact:true}).waitFor();
+    await nzb.getByRole("button",{name:"Hide library names"}).click();
     await nzb.getByLabel(/Automatically upgrade/).check();
     assert.ok(await nzb.getByRole("button",{name:"Start monitoring"}).isDisabled());
     await choose(nzb.getByRole("combobox",{name:"Fallback",exact:true}),"720p");
