@@ -42,7 +42,7 @@ function SourceStatus({sources}: {sources:S["AcquisitionSourceStatus"][]}) {
     <div className="connection-grid acquisition-status">{sources.map(s=><article className="surface" key={s.connection_id}><div className="heading-row"><strong>{s.name}</strong><Badge className={`${s.status==="connected"?"good":"warn"}`}>{s.status==="connected"?"Connected":"Unavailable"}</Badge></div><small>{s.message ?? `${s.count} results${s.is_truncated?" · More available":""}`}</small></article>)}</div>
   </details>;
 }
-function Editor({existing,adapters,onSaved,onCancel,categories}: {categories:S["AcquisitionCategory"][];existing?:Connection;adapters:Adapter[];onSaved:(connection:Connection)=>void;onCancel:()=>void}) {
+function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["AcquisitionCapabilities"];existing?:Connection;adapters:Adapter[];onSaved:(connection:Connection)=>void;onCancel:()=>void}) {
   const initialAdapter=adapters.find(a=>a.id===existing?.kind)??adapters[0];
   const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username,allow_submissions:existing.allow_submissions,remote_download_root:existing.remote_download_root,download_subfolder:existing.download_subfolder,movie_folder:existing.movie_folder,series_folder:existing.series_folder,flaresolverr_url:existing.flaresolverr_url,priority:existing.priority,hourly_queries:existing.hourly_queries,interactive_reserve:existing.interactive_reserve,movie_category:existing.movie_category,series_category:existing.series_category,episode_query:existing.episode_query,feed_pages:existing.feed_pages}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true});
   const adapter=adapters.find(a=>a.id===body.kind)??initialAdapter;
@@ -55,16 +55,65 @@ function Editor({existing,adapters,onSaved,onCancel,categories}: {categories:S["
   const retain=!!existing?.has_secret&&!credentialsChanged&&mode!=="none";
   function changeMode(next:string) {
     setMode(next);
-    setBody({...body,allow_submissions:undefined,username:"",secret:"",clear_secret:next==="none"&&!!existing});
+    updateSource({...body,allow_submissions:undefined,username:"",secret:"",clear_secret:next==="none"&&!!existing},true);
   }
   function changeAdapter(kind:string) {
+    setSuggested({});
+    setDetection("");
     const next=adapters.find(a=>a.id===kind);
     if(!next)return;
     const nextMode=authenticationMode(next);
     setMode(nextMode);
     setBody({...body,kind,movie_folder:undefined,series_folder:undefined,remote_download_root:undefined,download_subfolder:undefined,allow_submissions:undefined,flaresolverr_url:undefined,priority:undefined,hourly_queries:undefined,interactive_reserve:undefined,movie_category:undefined,series_category:undefined,episode_query:undefined,feed_pages:undefined,secret:"",username:"",clear_secret:nextMode==="none"&&!!existing});
   }
+  const [detecting,setDetecting]=useState(false);
+  const [detection,setDetection]=useState("");
+  const [suggested,setSuggested]=useState<S["CategoryMapping"]>({});
+  function updateSource(next:Config,modeChanged=false) {
+    const changed=modeChanged || next.url!==body.url || next.secret!==body.secret || next.flaresolverr_url!==body.flaresolverr_url;
+    const keep={...suggested};
+    for(const field of ["movie_category","series_category"] as const) {
+      if(next[field]!==body[field])delete keep[field];
+      if(changed && keep[field])next[field]=undefined;
+    }
+    setSuggested(changed ? {} : keep);
+    setDetection("");
+    setBody(next);
+  }
+  function fillCategories(mapping:S["CategoryMapping"]) {
+    const added={...suggested};
+    if(!body.movie_category && mapping.movie_category)added.movie_category=mapping.movie_category;
+    if(!body.series_category && mapping.series_category)added.series_category=mapping.series_category;
+    setSuggested(added);
+    const next={...body,...added};
+    setBody(next);
+    return next;
+  }
+  async function detect() {
+    if(existing || busy || detecting || (body.kind!=="torznab" && body.kind!=="newznab"))return;
+    if(mode==="api_key" && !body.secret){
+      setError("Enter the API key or select a different authentication method.");
+      return;
+    }
+    setDetecting(true);
+    setError("");
+    setDetection("");
+    try {
+      const c=await authenticatedApiClient();
+      const {data,error}=await c.POST("/api/v1/acquisition/categories/detect",{
+        body:{kind:body.kind,url:body.url,secret:mode==="api_key"?body.secret:undefined,flaresolverr_url:body.flaresolverr_url},
+      });
+      if(!data){setError(error?.detail??"Could not read categories.");return;}
+      const {movie_category:movie,series_category:tv}=fillCategories(data);
+      setDetection(movie && tv ? "Review the category IDs before saving." :
+        "No clear match for " + (!movie && !tv ? "movies or TV" : !movie ? "movies" : "TV") +
+        ". Enter an ID or leave blank to search all categories.");
+    } catch {
+      setError("Could not read categories. Check the source and try again.");
+    } finally {setDetecting(false);}
+  }
   async function save() {
+    if(detecting)return;
     setBusy(true);setError("");
     try {
       const c=await authenticatedApiClient();
@@ -77,22 +126,23 @@ function Editor({existing,adapters,onSaved,onCancel,categories}: {categories:S["
     kind={source ? "source" : "client"}
     title={existing ? "Edit connection" : source ? "Add search source" : "Add download client"}
     onDismiss={onCancel}
-    busy={busy}
+    busy={busy||detecting}
     error={error}
     onSubmit={e=>{e.preventDefault();void save();}}
-    actions={<Button disabled={busy}>{busy?"Saving…":"Save connection"}</Button>}
+    actions={<Button disabled={busy||detecting}>{busy?"Saving…":"Save connection"}</Button>}
   >
     <div className="form-grid">
       <Label>Name<Input value={body.name} required maxLength={100} onChange={e=>setBody({...body,name:e.target.value})}/></Label>
       <Label>Type<SelectField aria-label="Type" value={body.kind} onValueChange={next=>changeAdapter(next)}>{adapters.map(a=><SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}</SelectField></Label>
-      <Label className="span-two">Endpoint URL<Input type="url" value={body.url} required maxLength={2048} placeholder={adapter.endpoint_example} onChange={e=>setBody({...body,allow_submissions:undefined,url:e.target.value})}/><small>{adapter.endpoint_help}</small></Label>
+      <Label className="span-two">Endpoint URL<Input type="url" value={body.url} required maxLength={2048} placeholder={adapter.endpoint_example} onChange={e=>updateSource({...body,allow_submissions:undefined,url:e.target.value})}/><small>{adapter.endpoint_help}</small></Label>
       {adapter.authentication.length>1&&<Label className="span-two">Authentication<SelectField value={mode} onValueChange={next=>changeMode(next)}>{adapter.authentication.map(m=><SelectItem key={m} value={m}>{authLabels[m]??m}</SelectItem>)}</SelectField></Label>}
       {mode==="username_password"&&<Label className="span-two">Username<Input value={body.username??""} required maxLength={256} autoComplete="off" onChange={e=>setBody({...body,allow_submissions:undefined,username:e.target.value})}/></Label>}
-      {mode!=="none"&&<Label className="span-two">{mode==="api_key"?"API key":"Password"}<Input type="password" autoComplete="new-password" value={body.secret??""} required={!retain} maxLength={4096} placeholder={retain?"Stored · leave blank to retain":""} onChange={e=>setBody({...body,secret:e.target.value})}/></Label>}
+      {mode!=="none"&&<Label className="span-two">{mode==="api_key"?"API key":"Password"}<Input type="password" autoComplete="new-password" value={body.secret??""} required={!retain} maxLength={4096} placeholder={retain?"Stored · leave blank to retain":""} onChange={e=>updateSource({...body,secret:e.target.value})}/></Label>}
       {mode==="none"&&existing?.has_secret&&<p className="notice span-two">Saving will remove the stored credential.</p>}
       {adapter.capabilities.includes("download_mapping")&&<ClientPaths canRoute={adapter.capabilities.includes("download_folders")} config={body} update={setBody}/>}
-      <SourceOptions adapter={adapter} config={body} update={setBody}
-        categories={existing?.url===body.url&&!credentialsChanged?categories:[]}/>
+      <SourceOptions adapter={adapter} config={body} update={updateSource} fill={fillCategories}
+        caps={existing && !credentialsChanged && !body.secret ? caps : undefined}
+        detect={existing ? undefined : detect} detecting={detecting} detection={detection}/>
       <Label className="check-label span-two"><input type="checkbox" checked={body.is_enabled} onChange={e=>setBody({...body,is_enabled:e.target.checked,allow_submissions:e.target.checked?body.allow_submissions:undefined})}/> {optIn?"Monitor the transfer queue":adapter.capabilities.includes("submit_magnet")?"Enable queue monitoring and download submissions":"Include in searches or transfer observation"}</Label>
       {optIn&&<div className="span-two client-grant">
         <Label className="check-label"><input type="checkbox" disabled={!body.is_enabled} checked={!!body.allow_submissions} onChange={e=>setBody({...body,allow_submissions:e.target.checked})}/>Allow new downloads</Label>
@@ -102,7 +152,7 @@ function Editor({existing,adapters,onSaved,onCancel,categories}: {categories:S["
     {credentialsChanged&&mode!=="none"&&<p className="notice">Re-enter the credential after changing the endpoint, connection method or account.</p>}
   </EditorSheet>;
 }
-function ConnectionCard({connection,adapter,onEdit,onRemove,onTest}: {onTest:()=>void;connection:Connection;adapter?:Adapter;onEdit:(categories:S["AcquisitionCategory"][])=>void;onRemove:()=>void}) {
+function ConnectionCard({connection,adapter,onEdit,onRemove,onTest}: {onTest:()=>void;connection:Connection;adapter?:Adapter;onEdit:(caps?:S["AcquisitionCapabilities"])=>void;onRemove:()=>void}) {
   const [probe,setProbe]=useState<Probe>();const [busy,setBusy]=useState(false);const [error,setError]=useState("");
   async function test() {
     setBusy(true);setError("");setProbe(undefined);
@@ -127,7 +177,7 @@ function ConnectionCard({connection,adapter,onEdit,onRemove,onTest}: {onTest:()=
     {connection.is_enabled && adapter?.capabilities.includes("search") && <SourceHealth health={connection.health} />}
     {probe&&<><p className={`notice ${probe.reachable?"success":"error"}`} role="status">{probe.message}</p>{probe.capabilities&&<details><summary>Capabilities and categories</summary><p>{[probe.capabilities.search?"Search":"",probe.capabilities.movie_search?"Movies":"",probe.capabilities.tv_search?"TV":""].filter(Boolean).join(" · ") || "No advertised search types"}</p><ul>{probe.capabilities.categories?.map(v=><li key={v.id}>{v.id} · {v.name}</li>)}</ul></details>}{probe.observed_transfers!==undefined&&<p>{probe.observed_transfers} observed {probe.observed_transfers===1?"transfer":"transfers"}</p>}</>}
     {error&&<p role="alert" className="notice error">{error}</p>}
-    <div className="actions"><Button variant="secondary" disabled={busy} onClick={()=>void test()}>{busy?"Testing…":"Test connection"}</Button><Button variant="secondary" onClick={()=>onEdit(probe?.capabilities?.categories??[])}>Edit</Button><Button variant="secondary" onClick={onRemove}>Remove</Button></div>
+    <div className="actions"><Button variant="secondary" disabled={busy} onClick={()=>void test()}>{busy?"Testing…":"Test connection"}</Button><Button variant="secondary" onClick={()=>onEdit(probe?.capabilities)}>Edit</Button><Button variant="secondary" onClick={onRemove}>Remove</Button></div>
   </article>;
 }
 function ReleaseSearch({
@@ -335,7 +385,7 @@ export default function Acquisition({embedded=false,mode="settings",onSettings}:
   const [connections,setConnections]=useState<Connection[]>();const [adapters,setAdapters]=useState<Adapter[]>([]);const [error,setError]=useState("");const [revision,setRevision]=useState(0);const [editing,setEditing]=useState<Connection|"new-client"|"new-source">();
   useEffect(()=>{const controller=new AbortController();void(async()=>{try{const c=await authenticatedApiClient();const [connectionsResult,adapterResult]=await Promise.all([c.GET("/api/v1/acquisition/connections",{cache:"no-store",signal:controller.signal}),c.GET("/api/v1/acquisition/adapters",{cache:"no-store",signal:controller.signal})]);if(controller.signal.aborted)return;if(connectionsResult.data&&adapterResult.data){setConnections(connectionsResult.data.items??[]);setAdapters(adapterResult.data.items??[]);}else setError(connectionsResult.error?.detail??adapterResult.error?.detail??"Could not load acquisition adapters and connections.");}catch{if(!controller.signal.aborted)setError("Could not reach acquisition.");}})();return()=>controller.abort();},[revision]);
   async function remove(cn:Connection){if(!window.confirm(`Remove Cask's connection to ${cn.name}? The upstream client and its data will not change.`))return;setError("");try{const c=await authenticatedApiClient();const {error,response}=await c.DELETE("/api/v1/acquisition/connections/{id}",{params:{path:{id:cn.id},header:{"If-Match":`"rev-${cn.revision}"`}}});if(response.ok)setRevision(v=>v+1);else setError(error?.detail??"Could not remove connection.");}catch{setError("Could not reach acquisition.");}}
-  const [categories,setCategories]=useState<S["AcquisitionCategory"][]>([]);
+  const [caps,setCaps]=useState<S["AcquisitionCapabilities"]>();
   const Root=embedded?"section":"main";
   const availableAdapters=editing==="new-client"?adapters.filter(a=>a.capabilities.includes("observe_transfers")):editing==="new-source"?adapters.filter(a=>a.capabilities.includes("search")):adapters;
   return <Root className={embedded?"setup-module":"library"}>
@@ -343,7 +393,7 @@ export default function Acquisition({embedded=false,mode="settings",onSettings}:
       {mode==="settings"&&<div className="actions heading-actions"><Button variant="secondary" disabled={!adapters.some(a=>a.capabilities.includes("search"))} onClick={()=>setEditing("new-source")}>Add search source</Button><Button disabled={!adapters.some(a=>a.capabilities.includes("observe_transfers"))} onClick={()=>setEditing("new-client")}>Add download client</Button></div>}{mode==="activity"&&onSettings&&<Button variant="secondary" onClick={onSettings}>Manage sources & clients</Button>}
     </div>
     {error&&<p role="alert" className="notice error">{error} <Button variant="secondary" onClick={()=>{setError("");setRevision(v=>v+1);}}>Reload</Button></p>}
-    {mode==="settings"&&<>{editing&&availableAdapters.length>0&&<Editor categories={categories} adapters={availableAdapters} key={typeof editing==="string"?editing:editing.id} existing={typeof editing==="string"?undefined:editing} onCancel={()=>setEditing(undefined)} onSaved={()=>{setEditing(undefined);setRevision(v=>v+1);}}/>}{!connections&&!error&&<Cards label="Loading connections"/>}{connections?.length?<div className="connection-grid">{connections.map(c=><ConnectionCard key={c.id+":"+c.revision} connection={c} onTest={()=>setRevision(v=>v+1)} adapter={adapters.find(a=>a.id===c.kind)} onEdit={(values)=>{setCategories(values);setEditing(c);}} onRemove={()=>void remove(c)}/>)}</div>:connections&&<div className="surface empty">No sources or download clients configured.</div>}</>}
+    {mode==="settings"&&<>{editing&&availableAdapters.length>0&&<Editor caps={caps} adapters={availableAdapters} key={typeof editing==="string"?editing:editing.id} existing={typeof editing==="string"?undefined:editing} onCancel={()=>setEditing(undefined)} onSaved={()=>{setEditing(undefined);setRevision(v=>v+1);}}/>}{!connections&&!error&&<Cards label="Loading connections"/>}{connections?.length?<div className="connection-grid">{connections.map(c=><ConnectionCard key={c.id+":"+c.revision} connection={c} onTest={()=>setRevision(v=>v+1)} adapter={adapters.find(a=>a.id===c.kind)} onEdit={(values)=>{setCaps(values);setEditing(c);}} onRemove={()=>void remove(c)}/>)}</div>:connections&&<div className="surface empty">No sources or download clients configured.</div>}</>}
     {mode==="activity"&&<Tabs defaultValue="transfers">
       <TabsList className="tabs acquisition-tabs" aria-label="Activity">
         <TabsTrigger value="transfers">Transfers</TabsTrigger>

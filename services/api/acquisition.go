@@ -26,6 +26,10 @@ type AcquisitionDeleteInput struct {
 	AcquisitionIDInput
 	IfMatch string `header:"If-Match" required:"false"`
 }
+type CategoryProbeInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.CategoryProbe
+}
 type FormatTestInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.FormatSample
@@ -74,6 +78,9 @@ func registerAcquisition(hapi huma.API, cfg Config, base *url.URL, verifier *aut
 		}
 		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{"Acquisition"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 412, 422, 428, 503}, MaxBodyBytes: limit}
 	}
+	huma.Register(hapi, op("detect-source-categories", "POST", "/api/v1/acquisition/categories/detect", "Detect movie and TV categories on an unsaved indexer"), func(ctx context.Context, i *CategoryProbeInput) (*connectionOutput[contract.CategoryMapping], error) {
+		return acquisitionCall[contract.CategoryMapping](ctx, cfg, verifier, sourceReadClient(client), base.JoinPath("v1", "categories", "detect"), "POST", i.Authorization, i.Body)
+	})
 	huma.Register(hapi, op("test-release-format", "POST", "/api/v1/acquisition/format-test", "Test release labels, resolution, codec and scoring without searching or downloading"), func(ctx context.Context, i *FormatTestInput) (*connectionOutput[contract.FormatResult], error) {
 		return acquisitionCall[contract.FormatResult](ctx, cfg, verifier, client, base.JoinPath("v1", "format-test"), "POST", i.Authorization, i.Body)
 	})

@@ -137,6 +137,7 @@ func (s *indexerAdapter) Capabilities(ctx context.Context, c Connection) (contra
 		return contract.AcquisitionCapabilities{}, errors.New("Indexer did not return valid capabilities")
 	}
 	out := contract.AcquisitionCapabilities{Search: caps.Searching.Search.Available == "yes", MovieSearch: caps.Searching.Movie.Available == "yes", TVSearch: caps.Searching.TV.Available == "yes", Categories: []contract.AcquisitionCategory{}}
+	out.Mapping = mapCategories(caps.Categories)
 	if n, err := strconv.Atoi(caps.Limits.Max); err == nil && n > 0 {
 		out.MaxResults = min(n, 10000)
 	}
@@ -156,6 +157,36 @@ func (s *indexerAdapter) Capabilities(ctx context.Context, c Connection) (contra
 		}
 	}
 	return out, nil
+}
+
+// A subcategory such as HD or Anime can narrow a search unexpectedly.
+// Only use unambiguous top-level names and never guess from a substring.
+func mapCategories(roots []xmlCategory) contract.CategoryMapping {
+	var out contract.CategoryMapping
+	counts := map[int]int{}
+	movies, series := 0, 0
+	for _, cat := range roots {
+		id, err := strconv.Atoi(cat.ID)
+		if err != nil || id < 1 || id > 9999999 {
+			continue
+		}
+		counts[id]++
+		switch strings.ToLower(strings.Join(strings.Fields(cat.Name), " ")) {
+		case "movie", "movies", "film", "films":
+			movies++
+			out.Movie = id
+		case "tv", "tv shows", "television", "tv series", "series":
+			series++
+			out.Series = id
+		}
+	}
+	if movies != 1 || counts[out.Movie] != 1 || out.Movie == 5000 {
+		out.Movie = 0
+	}
+	if series != 1 || counts[out.Series] != 1 || out.Series == 2000 {
+		out.Series = 0
+	}
+	return out
 }
 
 type xmlAttr struct {
