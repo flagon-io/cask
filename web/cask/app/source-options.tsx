@@ -13,17 +13,22 @@ type Config = Schema["AcquisitionConnectionConfig"];
 export function SourceOptions({
   adapter,
   config,
-  categories,
+  caps, detect, detecting, detection, fill,
   update,
 }: {
   adapter: Schema["AcquisitionAdapter"];
   config: Config;
-  categories: Schema["AcquisitionCategory"][];
+  caps?: Schema["AcquisitionCapabilities"];
+  fill: (mapping: Schema["CategoryMapping"]) => void;
+  detect?: () => void;
+  detecting: boolean;
+  detection: string;
   update: (config: Config) => void;
 }) {
   const list = useId();
-  const movie = categories.some(c=>c.id===2000);
-  const tv = categories.some(c=>c.id===5000);
+  const categories = caps?.categories ?? [];
+  const movie = caps?.mapping?.movie_category;
+  const tv = caps?.mapping?.series_category;
   const canFill = (movie&&!config.movie_category)||(tv&&!config.series_category);
   const proxy = config.flaresolverr_url !== undefined;
   const canFilter = adapter.capabilities.includes("media_categories");
@@ -124,15 +129,16 @@ export function SourceOptions({
           <summary>Movie and TV categories</summary>
           <small>
             Leave blank to search all categories.{" "}
-            {categories.length
+            {detect ? "Detect top-level categories using the endpoint and credentials above. This fills blank fields without saving." : categories.length
               ? "Choose an advertised category or enter an ID."
               : "Test this source, then edit it to see suggested IDs."}
           </small>
-          {canFill&&<Button type="button" variant="secondary" onClick={()=>update({
-            ...config,
-            movie_category:config.movie_category||(movie?2000:undefined),
-            series_category:config.series_category||(tv?5000:undefined),
-          })}>Fill advertised categories</Button>}
+          {detect && <Button type="button" variant="secondary" onClick={detect}
+            disabled={detecting || !config.url.trim() || (proxy && !config.flaresolverr_url?.trim()) || (!!config.movie_category && !!config.series_category)}>
+            {detecting ? "Reading categories…" : "Detect categories"}
+          </Button>}
+          {detect && detection && <small role="status">{detection}</small>}
+          {canFill&&<Button type="button" variant="secondary" onClick={()=>fill({movie_category:movie,series_category:tv})}>Fill advertised categories</Button>}
           <datalist id={list}>
             {categories.map((category) => (
               <option key={category.id} value={category.id}>

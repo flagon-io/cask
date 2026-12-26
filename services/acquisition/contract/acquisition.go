@@ -69,7 +69,18 @@ type AcquisitionCategory struct {
 	ID   int    `json:"id"`
 	Name string `json:"name"`
 }
+type CategoryProbe struct {
+	Kind            string `json:"kind" enum:"torznab,newznab"`
+	URL             string `json:"url" minLength:"1" maxLength:"2048"`
+	Secret          string `json:"secret,omitempty" writeOnly:"true" maxLength:"4096"`
+	FlareSolverrURL string `json:"flaresolverr_url,omitempty" maxLength:"2048"`
+}
+type CategoryMapping struct {
+	Movie  int `json:"movie_category,omitempty" minimum:"1" maximum:"9999999" doc:"Unambiguous top-level movie category, if advertised."`
+	Series int `json:"series_category,omitempty" minimum:"1" maximum:"9999999" doc:"Unambiguous top-level TV category, if advertised."`
+}
 type AcquisitionCapabilities struct {
+	Mapping     CategoryMapping       `json:"mapping,omitempty,omitzero"`
 	Search      bool                  `json:"search"`
 	MovieSearch bool                  `json:"movie_search"`
 	TVSearch    bool                  `json:"tv_search"`

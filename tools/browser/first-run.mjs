@@ -161,8 +161,21 @@ try{
     await page.getByLabel("Hourly query limit").fill("500");
     await page.getByLabel("Reserve for manual searches").fill("20");
     await page.getByText(/automatic searches can use up to 480/).waitFor();
-    await page.getByLabel("Movie category").fill("2000");
     await page.getByLabel("TV category").fill("5000");
+    await page.getByRole("button",{name:"Detect categories",exact:true}).click();
+    await page.getByText("Review the category IDs before saving.",{exact:true}).waitFor();
+    assert.equal(await page.getByLabel("Movie category").inputValue(),"2000");
+    assert.equal(await page.getByLabel("TV category").inputValue(),"5000");
+    const endpoint=page.getByLabel("Endpoint URL");
+    const original=await endpoint.inputValue();
+    await endpoint.fill(original+"/other");
+    assert.equal(await page.getByLabel("Movie category").inputValue(),"");
+    assert.equal(await page.getByLabel("TV category").inputValue(),"5000");
+    await endpoint.fill(original);
+    await page.getByRole("button",{name:"Detect categories",exact:true}).click();
+    await page.getByText("Review the category IDs before saving.",{exact:true}).waitFor();
+    assert.equal(await page.getByLabel("Movie category").inputValue(),"2000");
+    console.log("PASS: changing a draft endpoint clears detected categories and keeps manual selections");
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"source options fit mobile");
     if(process.env.CASK_BROWSER_SCREENSHOT)await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-source.png",fullPage:true});
   }

@@ -357,6 +357,32 @@ func (c savedConnection) readTimeout() time.Duration {
 	}
 	return sourceTimeout
 }
+
+// Probe a new draft without storing its secret, resolving a saved credential
+// or touching the health and query counters of any configured indexer.
+func (s *Service) detectCategories(ctx context.Context, in contract.CategoryProbe) (contract.CategoryMapping, error) {
+	var none contract.CategoryMapping
+	if in.Kind != "torznab" && in.Kind != "newznab" {
+		return none, fail(400, "Select Torznab or Newznab")
+	}
+	c := savedConnection{AcquisitionConnection: contract.AcquisitionConnection{Name: "Draft", Kind: in.Kind, URL: strings.TrimSpace(in.URL), FlareSolverrURL: strings.TrimSpace(in.FlareSolverrURL), HasSecret: in.Secret != ""}, Secret: in.Secret}
+	if err := s.validate(c); err != nil {
+		return none, err
+	}
+	driver, _, _ := s.registry.Get(in.Kind)
+	searcher, ok := driver.(adapter.Searcher)
+	if !ok {
+		return none, fail(400, "Source does not advertise categories")
+	}
+	ctx, cancel := context.WithTimeout(ctx, c.readTimeout())
+	defer cancel()
+	caps, err := searcher.Capabilities(ctx, c.driverConnection())
+	if err != nil {
+		return none, fail(503, "Could not read categories. Check the endpoint, credentials and connection method.")
+	}
+	return caps.Mapping, nil
+}
+
 func (s *Service) Probe(ctx context.Context, id string) (contract.AcquisitionProbe, error) {
 	c, ok := s.connection(id)
 	if !ok {
