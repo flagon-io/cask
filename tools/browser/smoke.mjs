@@ -1,3 +1,4 @@
+import {checkHealth} from "./health.mjs";
 import {checkWantedReview} from "./wanted.mjs";
 import {checkShelves} from "./shelves.mjs";
 import {checkConnections} from "./connections.mjs";
@@ -46,6 +47,7 @@ try {
   await page.getByRole("heading", {name:"Discover",exact:true}).waitFor();
   await mobileChecks(browser,page,base);
   await checkShelves(page,base);
+  await checkHealth(page,base);
   await checkWantedReview(page,base);
   const nav=page.getByRole("navigation",{name:"Main navigation"});
   for (const name of ["Discover","Library","Requests"]) {

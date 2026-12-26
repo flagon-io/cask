@@ -52,6 +52,7 @@ export type View =
   | "wanted"
   | "requests"
   | "activity"
+  | "health"
   | "settings"
   | "connections"
   | "acquisition"
@@ -75,6 +76,12 @@ export const settingsItems: {
   description: string;
   icon: LucideIcon;
 }[] = [
+  {
+    id: "health",
+    label: "System health",
+    description: "Failed jobs, connections, release feeds and storage",
+    icon: Activity,
+  },
   {
     id: "setup",
     label: "Guided setup",
@@ -307,7 +314,7 @@ export function SettingsHome({
       ids: ["acquisition", "profiles", "automation", "connections"],
     },
     { heading: "Household", ids: ["members", "permissions", "notifications"] },
-    { heading: "Installation", ids: ["setup"] },
+    { heading: "Installation", ids: ["health","setup"] },
   ];
   return (
     <main className="library preferences">

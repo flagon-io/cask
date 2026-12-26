@@ -40,6 +40,7 @@ import Automation from "./automation";
 import Acquisition from "./acquisition";
 import Setup from "./setup";
 import Discovery, { Requests } from "./discovery";
+import { SystemHealth } from "./system-health";
 import { Wanted } from "./monitors";
 import { LibrarySkeleton, PosterGrid } from "./library-art";
 import {
@@ -73,6 +74,7 @@ const views: View[] = [
   "wanted",
   "activity",
   "settings",
+  "health",
   "connections",
   "acquisition",
   "members",
@@ -156,6 +158,7 @@ function Library({
 }) {
   const [matching,setMatching]=useState<true | components["schemas"]["Item"]>();
   const [openAccount] = useState(offerLink);
+  const [attention,setAttention] = useState(false);
   const [inventory, setInventory] = useState<Inventory>();
   const [rendered, setRendered] = useState<Browse>();
   const [error, setError] = useState("");
@@ -310,7 +313,8 @@ function Library({
   }
   const reload = () => setRevision((value) => value + 1);
 
-  function navigate(next: View) {
+  function navigate(next: View, showAttention=false) {
+    setAttention(next==="wanted" && showAttention);
     if (next === "permissions") setPermissionSubject("");
     setView(next);
     if (window.location.hash !== `#${next}`)
@@ -358,10 +362,12 @@ function Library({
         />
         {view === "settings" && admin ? (
           <SettingsHome onNavigate={navigate} />
+        ) : view === "health" && admin ? (
+          <SystemHealth navigate={navigate} />
         ) : view === "blocklist" && admin ? (
           <Blocklist />
         ) : view === "wanted" && admin ? (
-          <Wanted
+          <Wanted initialAttention={attention}
             onSources={() => navigate("acquisition")}
             onDiscover={() => navigate("discover")}
           />

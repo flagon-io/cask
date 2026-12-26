@@ -974,9 +974,11 @@ const statuses: Record<NonNullable<WantedQuery["status"]>, string> = {
 };
 
 export function Wanted({
+  initialAttention,
   onDiscover,
   onSources,
 }: {
+  initialAttention?: boolean;
   onDiscover: () => void;
   onSources: () => void;
 }) {
@@ -987,7 +989,7 @@ export function Wanted({
   const [tags, setTags] = useState<string[]>([]);
   const [tag, setTag] = useState("");
   const [kind, setKind] = useState<WantedQuery["kind"]>();
-  const [status, setStatus] = useState<WantedQuery["status"]>();
+  const [status, setStatus] = useState<WantedQuery["status"]>(initialAttention ? "attention" : undefined);
   const [count, setCount] = useState<number>();
   const [loadError, setLoadError] = useState("");
 
