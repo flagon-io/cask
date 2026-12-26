@@ -3120,6 +3120,7 @@ export interface components {
             players?: components["schemas"]["PlayerLink"][] | null;
             /** @description Opaque catalog poster key. Request through the authenticated posters endpoint. */
             poster_id?: string;
+            refresh_plan?: components["schemas"]["LibraryRefresh"];
             sourceId: string;
             /** @description Opaque ID from media-server adapters */
             sourceRecordId?: string;
@@ -3149,6 +3150,15 @@ export interface components {
             title: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        LibraryRefresh: {
+            /** @enum {string} */
+            frequency: "daily" | "weekly";
+            /** Format: date-time */
+            last: string;
+            /** Format: date-time */
+            next: string;
+            retrying: boolean;
         };
         ListPreview: {
             /**
@@ -3182,6 +3192,11 @@ export interface components {
             changes: components["schemas"]["LocalMatchChange"][];
         };
         LocalMatchChange: {
+            /**
+             * @description Daily or weekly refreshes now and repeats. Manual stops scheduled checks without contacting TMDB. Omit to keep the existing schedule on refresh.
+             * @enum {string}
+             */
+            frequency?: "daily" | "weekly" | "manual";
             item_id: string;
             /** @enum {string} */
             kind: "movie" | "series";

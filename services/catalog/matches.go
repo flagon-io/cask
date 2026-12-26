@@ -28,15 +28,16 @@ var digest = regexp.MustCompile(`^[a-f0-9]{64}$`)
 var metadataPoster = regexp.MustCompile(`^https://image\.tmdb\.org/t/p/w342/[A-Za-z0-9_-]+\.(jpg|png|webp)$`)
 
 type savedMatch struct {
-	Metadata *contract.LocalMetadata `json:"metadata,omitempty"`
-	Anchor   string                  `json:"anchor"`
-	Revision string                  `json:"revision"`
-	Kind     string                  `json:"kind"`
-	TMDBID   int                     `json:"tmdb_id"`
-	Title    string                  `json:"title"`
-	Year     int                     `json:"year"`
-	TVDBID   int                     `json:"tvdb_id"`
-	Genres   []string                `json:"genres,omitempty"`
+	Plan     *contract.LibraryRefresh `json:"refresh_plan,omitempty"`
+	Metadata *contract.LocalMetadata  `json:"metadata,omitempty"`
+	Anchor   string                   `json:"anchor"`
+	Revision string                   `json:"revision"`
+	Kind     string                   `json:"kind"`
+	TMDBID   int                      `json:"tmdb_id"`
+	Title    string                   `json:"title"`
+	Year     int                      `json:"year"`
+	TVDBID   int                      `json:"tvdb_id"`
+	Genres   []string                 `json:"genres,omitempty"`
 }
 
 func matchDigest(values ...string) string {
@@ -69,6 +70,9 @@ func (s *Service) loadMatches() error {
 	return nil
 }
 func (m savedMatch) valid() bool {
+	if p := m.Plan; p != nil && (m.Metadata == nil || p.Frequency != "daily" && p.Frequency != "weekly" || p.Last.IsZero() || p.Next.IsZero()) {
+		return false
+	}
 	if v := m.Metadata; v != nil {
 		if m.TMDBID == 0 || m.Year < 1000 || utf8.RuneCountInString(v.Overview) > 1600 ||
 			len(v.PosterURL) > 512 || v.PosterURL != "" && !metadataPoster.MatchString(v.PosterURL) ||
@@ -109,6 +113,7 @@ func (s *Service) applyMatches(items []contract.Item, files map[string]*localVid
 		}
 		item.LocalTitle, item.Title = item.Title, m.Title
 		item.Metadata = m.Metadata
+		item.RefreshPlan = m.Plan
 		item.Year, item.Genres = m.Year, m.Genres
 		if embedded {
 			continue
@@ -125,6 +130,7 @@ func (s *Service) applyMatches(items []contract.Item, files map[string]*localVid
 }
 
 func (s *Service) registerMatches(mux *http.ServeMux, token string) {
+	s.registerRefreshQueue(mux, token)
 	mux.Handle("PUT /v1/library/matches", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
@@ -183,16 +189,40 @@ func (s *Service) saveMatches(ctx context.Context, edits []contract.VerifiedMatc
 	if next == nil {
 		next = map[string]savedMatch{}
 	}
+	now := time.Now().UTC()
 	for _, e := range edits {
 		item, ok := current[e.ItemID]
 		token := item.MatchToken
 		if e.Refresh {
 			token = item.MetadataToken
 		}
+		prior := next[e.ItemID]
+		if e.Scheduled {
+			if !e.Refresh || e.Frequency != "" || e.TMDBID <= 0 || !prior.due(e.LocalMatchChange, now) || item.RefreshPlan == nil {
+				return 412
+			}
+			token = prior.queueToken()
+		}
 		if !ok || item.Kind != e.Kind || token == "" || token != e.Token {
 			return 412
 		}
 		delete(current, e.ItemID)
+		if e.Frequency != "" && (!e.Refresh || e.TMDBID <= 0 || e.TMDBID != item.TMDBID) {
+			return 400
+		}
+		if e.Frequency == "manual" {
+			if item.RefreshPlan == nil {
+				return 409
+			}
+			rev, err := ident.NewV7()
+			if err != nil {
+				return 503
+			}
+			prior.Plan = nil
+			prior.Revision = rev
+			next[e.ItemID] = prior
+			continue
+		}
 		if e.Refresh {
 			if e.TMDBID == 0 {
 				if item.MatchToken != "" || item.Metadata == nil || e.Metadata != nil {
@@ -219,11 +249,28 @@ func (s *Service) saveMatches(ctx context.Context, edits []contract.VerifiedMatc
 		}
 		// Keep a revision on unlink so a stale review cannot reapply an old match.
 		m := savedMatch{Metadata: e.Metadata, Anchor: item.MatchAnchor, Revision: rev, Kind: e.Kind, TMDBID: e.TMDBID, Title: e.Title, TVDBID: e.TVDBID, Year: e.Year, Genres: cleanGenres(e.Genres)}
+		if e.Refresh && e.TMDBID > 0 {
+			frequency := e.Frequency
+			if frequency == "" && item.RefreshPlan != nil {
+				frequency = item.RefreshPlan.Frequency
+			}
+			if frequency != "" {
+				days := 1
+				if frequency == "weekly" {
+					days = 7
+				}
+				m.Plan = &contract.LibraryRefresh{Frequency: frequency, Last: now, Next: now.AddDate(0, 0, days)}
+			}
+		}
 		if !m.valid() {
 			return 400
 		}
 		next[item.ID] = m
 	}
+	return s.publishMatches(ctx, next)
+}
+
+func (s *Service) publishMatches(ctx context.Context, next map[string]savedMatch) int {
 	if ctx.Err() != nil || savePrivate(s.matchPath(), next, maxMatchBytes) != nil {
 		return 503
 	}

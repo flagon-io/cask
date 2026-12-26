@@ -3732,6 +3732,9 @@
             "description": "Opaque catalog poster key. Request through the authenticated posters endpoint.",
             "type": "string"
           },
+          "refresh_plan": {
+            "$ref": "#/components/schemas/LibraryRefresh"
+          },
           "sourceId": {
             "type": "string"
           },
@@ -3817,6 +3820,36 @@
           "status",
           "message",
           "updated_at"
+        ],
+        "type": "object"
+      },
+      "LibraryRefresh": {
+        "additionalProperties": false,
+        "properties": {
+          "frequency": {
+            "enum": [
+              "daily",
+              "weekly"
+            ],
+            "type": "string"
+          },
+          "last": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "next": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "retrying": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "frequency",
+          "next",
+          "last",
+          "retrying"
         ],
         "type": "object"
       },
@@ -3907,6 +3940,15 @@
       "LocalMatchChange": {
         "additionalProperties": false,
         "properties": {
+          "frequency": {
+            "description": "Daily or weekly refreshes now and repeats. Manual stops scheduled checks without contacting TMDB. Omit to keep the existing schedule on refresh.",
+            "enum": [
+              "daily",
+              "weekly",
+              "manual"
+            ],
+            "type": "string"
+          },
           "item_id": {
             "pattern": "^cask:library:[a-f0-9]{64}$",
             "type": "string"
