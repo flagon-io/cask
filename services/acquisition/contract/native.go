@@ -2,6 +2,7 @@ package contract
 
 // MovieSearch is constructed by discovery from a saved, approved request.
 type MovieSearch struct {
+	Absolute       int        `json:"absolute,omitempty"`
 	AirDate        string     `json:"air_date,omitempty"`
 	RuntimeMinutes int        `json:"runtime_minutes,omitempty"`
 	EpisodeEnd     int        `json:"episode_end,omitempty"`

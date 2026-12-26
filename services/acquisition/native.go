@@ -24,6 +24,9 @@ var packExtra = regexp.MustCompile(`\b(?:e[0-9]+|[0-9]+x[0-9]+|episodes?|special
 var episodeExtra = regexp.MustCompile(`\b(?:(?:e[0-9]+)+|[0-9]+x[0-9]+|episodes?|pack|complete|specials?|extras?)\b`)
 
 func releaseQuery(q contract.MovieSearch) string {
+	if q.Absolute > 0 {
+		return fmt.Sprintf("%s %02d", q.Title, q.Absolute)
+	}
 	if q.AirDate != "" {
 		return q.Title + " " + strings.ReplaceAll(q.AirDate, "-", ".")
 	}
@@ -39,7 +42,7 @@ func releaseQuery(q contract.MovieSearch) string {
 // Change only the outgoing search term. Result matching, release identity
 // and submission checks still use the canonical episode coordinates.
 func (c savedConnection) indexerQuery(q contract.MovieSearch) string {
-	if q.AirDate == "" && !q.SeasonPack && q.EpisodeEnd == 0 && q.Episode > 0 && q.Episode <= 99 && q.Season <= 99 {
+	if q.Absolute == 0 && q.AirDate == "" && !q.SeasonPack && q.EpisodeEnd == 0 && q.Episode > 0 && q.Episode <= 99 && q.Season <= 99 {
 		switch c.EpisodeQuery {
 		case "1x02":
 			return fmt.Sprintf("%s %dx%02d", q.Title, q.Season, q.Episode)
@@ -51,6 +54,9 @@ func (c savedConnection) indexerQuery(q contract.MovieSearch) string {
 }
 
 func validTarget(q contract.MovieSearch) bool {
+	if q.Absolute != 0 && (q.Absolute < q.Episode || q.Absolute > 9999 || q.Season < 1 || q.Episode < 1 || q.SeasonPack || q.EpisodeEnd != 0 || q.AirDate != "") {
+		return false
+	}
 	if q.AirDate != "" {
 		if _, err := time.Parse(time.DateOnly, q.AirDate); err != nil || q.Season < 1 || q.Episode < 1 || q.SeasonPack || q.EpisodeEnd != 0 {
 			return false
@@ -119,7 +125,10 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 	}
 	normalized := normalize(title)
 	suffix, ok := strings.CutPrefix(normalized, words(releaseQuery(q))+" ")
-	if q.AirDate != "" {
+	if q.Absolute > 0 {
+		series, number, labels, valid := medianame.Absolute(title)
+		suffix, ok = labels, valid && series == words(q.Title) && number == q.Absolute
+	} else if q.AirDate != "" {
 		suffix, ok = medianame.Daily(title, q.Title, q.Year, q.AirDate)
 	} else if q.EpisodeEnd > 0 {
 		span, valid := medianame.Combined(title)
@@ -261,7 +270,7 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 				mode = manualQuery
 			}
 			req := indexerRequest{text: c.indexerQuery(q), category: category, limit: 50}
-			if q.AirDate == "" && q.Episode > 0 && c.EpisodeQuery == "tvsearch" {
+			if q.Absolute == 0 && q.AirDate == "" && q.Episode > 0 && c.EpisodeQuery == "tvsearch" {
 				// A combined release is discovered by its first episode. The
 				// exact span is still checked against the original title.
 				req.tv = &adapter.TVQuery{Title: q.Title, Season: q.Season, Episode: q.Episode}

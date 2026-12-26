@@ -2803,6 +2803,11 @@ export interface components {
              * @example https://example.com/api/v1/schemas/Media.json
              */
             readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Absolute release number of episode one in this season. Zero disables absolute matching.
+             */
+            absolute_start?: number;
             /** @description Local broadcast schedule for a direct episode monitor. */
             air_time?: components["schemas"]["AirTime"];
             /**
@@ -2993,6 +2998,11 @@ export interface components {
              * @example https://example.com/api/v1/schemas/MonitorInput.json
              */
             readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Absolute release number of episode one in this season. Zero disables absolute matching.
+             */
+            absolute_start?: number;
             /** @description Interpret episode dates at this local time. Individual episodes and subscriptions only. Omit for midnight UTC. */
             air_time?: components["schemas"]["AirTime"];
             /** @description Try up to two alternate releases on confirmed client failures per movie or episode with imports enabled, including new episodes from a subscription. */
@@ -3048,6 +3058,11 @@ export interface components {
              * @example https://example.com/api/v1/schemas/MonitorRuleInput.json
              */
             readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Absolute release number of episode one in this season. Zero disables absolute matching.
+             */
+            absolute_start?: number;
             /** @description Set true for daily episodes, false for numbered releases. Omit to preserve. */
             daily?: boolean;
             rule: components["schemas"]["MovieRule"];
@@ -4172,6 +4187,11 @@ export interface components {
             created: components["schemas"]["Request"][];
         };
         SeasonFollow: {
+            /**
+             * Format: int64
+             * @description Absolute release number of episode one in this season. Zero disables absolute matching.
+             */
+            absolute_start?: number;
             air_time?: components["schemas"]["AirTime"];
             auto_replace?: boolean;
             client_binding?: string;

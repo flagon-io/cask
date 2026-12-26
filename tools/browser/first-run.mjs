@@ -712,6 +712,16 @@ try{
   await monitors.getByText("Missing or incompatible codec label",{exact:true}).waitFor();
   await choose(monitors.getByLabel("Video codec"),"");
   console.log("PASS: movie and TV preview decisions, rejection reasons and stale-result clearing");
+  const absolute=monitors.getByLabel("Match absolute episode numbers");
+  await absolute.check();
+  const firstNumber=monitors.getByLabel("Release number for episode 1");
+  await firstNumber.fill("9999");
+  assert.ok(await monitors.getByRole("button",{name:"Start monitoring"}).isDisabled());
+  await firstNumber.fill("13");
+  await monitors.getByRole("button",{name:"Preview absolute 13"}).click();
+  await monitors.getByText("[Fans] Fixture Discovery Series - 013v2 [1080p WEB]",{exact:true}).waitFor();
+  await absolute.uncheck();
+  console.log("PASS: absolute episode preview and season overflow protection");
   const useDaily=shared && useQbit;
   const videoName=useDaily?"Fixture.Discovery.Series.2024-01-01.mkv":"fixture.S01E01.mkv";
   await monitors.getByLabel("Match daily shows by air date").check();
