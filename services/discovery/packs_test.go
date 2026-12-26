@@ -177,6 +177,24 @@ func TestPackReusesTransferAfterRestart(t *testing.T) {
 	if ok, err := s.importOne(ctx); err != nil || !ok || s.state.Jobs[id].Display.Status != "imported" {
 		t.Fatal(ok, err, s.state.Jobs[id].Display)
 	}
+	published := s.state.Jobs[id].Published
+	if published == nil || !strings.Contains(published.Library.Path, "S01E02") {
+		t.Fatal("missing second episode receipt", published)
+	}
+	second := filepath.Join(dir, "library", published.Library.Path)
+	existing := strings.Replace(second, "S01E02", "S01E01", 1)
+	if err := os.WriteFile(existing, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	third := filepath.Join(dir, "Show.S01E03.mkv")
+	originals := map[string]os.FileInfo{}
+	for _, path := range []string{existing, second, filepath.Join(dir, "Show.S01E02.mkv"), third} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		originals[path] = info
+	}
 	s = open()
 	options, err := s.packOptions(ctx, id)
 	if err != nil || len(options.Episodes) != 2 || options.Episodes[0].Number != 1 || options.Episodes[1].Number != 3 {
@@ -202,6 +220,10 @@ func TestPackReusesTransferAfterRestart(t *testing.T) {
 	if _, err := s.changeMonitor(id, contract.MonitorWrite{Revision: options.Revision, MonitorAction: contract.MonitorAction{Action: "remove"}}); err != nil {
 		t.Fatal(err)
 	}
+	// The client still reports completion while the third file is offline.
+	if err := os.Rename(third, third+".offline"); err != nil {
+		t.Fatal(err)
+	}
 	s = open()
 	for _, job := range s.state.Jobs {
 		if job.Hash != strings.Repeat("a", 40) || job.ClientBinding != rule.ClientBinding || job.Display.Status != "waiting" || job.PackGroup == "" {
@@ -211,6 +233,41 @@ func TestPackReusesTransferAfterRestart(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		if ok, err := s.importOne(ctx); err != nil || !ok {
 			t.Fatal(ok, err)
+		}
+	}
+	s = open()
+	var retry contract.MonitorBatch
+	retry.Action = "retry_imports"
+	for _, m := range s.state.Monitors {
+		display := s.state.Jobs[m.ID].Display
+		if m.Media.EpisodeNumber == 3 && display.Status == "import_failed" {
+			retry.Targets = append(retry.Targets, contract.MonitorTarget{ID: m.ID, Revision: display.Revision})
+		} else if m.Media.EpisodeNumber != 1 || display.Status != "available" {
+			t.Fatal(m.Media.EpisodeNumber, display)
+		}
+	}
+	if err := os.Rename(third+".offline", third); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := s.batchMonitors(ctx, retry); err != nil || result.Count != 1 {
+		t.Fatal(result, err)
+	}
+	s = open()
+	if ok, err := s.importOne(ctx); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	s = open()
+	for path, before := range originals {
+		after, err := os.Stat(path)
+		if err != nil || !os.SameFile(before, after) {
+			t.Fatalf("replaced original %s: %v", path, err)
+		}
+		want := "0123456789"
+		if path == existing {
+			want = "original"
+		}
+		if got, err := os.ReadFile(path); err != nil || string(got) != want {
+			t.Fatalf("changed original %s: %v", path, err)
 		}
 	}
 	for _, m := range s.state.Monitors {
