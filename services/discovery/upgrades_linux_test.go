@@ -28,6 +28,7 @@ func TestUpgradeLifecycle(t *testing.T) {
 	cid, _ := ident.NewV7()
 	var phase, submits, searches atomic.Int32
 	var conflict atomic.Bool
+	var moveDuringLookup atomic.Pointer[string]
 	dir, library := t.TempDir(), t.TempDir()
 	candidates := []struct {
 		quality string
@@ -64,6 +65,11 @@ func TestUpgradeLifecycle(t *testing.T) {
 			}
 			if conflict.Load() {
 				state = "managed"
+			}
+			if file := moveDuringLookup.Swap(nil); file != nil {
+				if err := os.Rename(*file, *file+".offline"); err != nil {
+					t.Error(err)
+				}
 			}
 			send(catalog.AvailabilityResult{Items: []catalog.AvailabilityMatch{{MediaIdentity: q.Items[0], State: state}}})
 		case "/v1/movie/preview":
@@ -121,10 +127,23 @@ func TestUpgradeLifecycle(t *testing.T) {
 		if !ok {
 			t.Fatalf("no upgrade at %d: %+v", i, s.state.Jobs[id].Display)
 		}
-		if i == 2 {
-			conflict.Store(true)
-			if err := s.dispatchMovie(ctx, r, j); err != nil || s.state.Jobs[id].Display.Status != "blocked" || submits.Load() != 1 {
-				t.Fatal("manager appeared during search", err)
+		if i == 2 || i == 4 {
+			file := filepath.Join(library, j.Installed.File.Path)
+			if i == 2 {
+				conflict.Store(true)
+			} else {
+				moveDuringLookup.Store(&file)
+			}
+			if err := s.dispatchMovie(ctx, r, j); err != nil || s.state.Jobs[id].Display.Status != "blocked" || submits.Load() != int32(i/2) {
+				t.Fatal("submitted despite manager conflict or missing original", err)
+			}
+			if i == 4 {
+				if !strings.Contains(s.state.Jobs[id].Display.Message, "atomic swap") {
+					t.Fatal(s.state.Jobs[id].Display)
+				}
+				if err := os.Rename(file+".offline", file); err != nil {
+					t.Fatal(err)
+				}
 			}
 			conflict.Store(false)
 			if _, err := s.changeMonitor(id, contract.MonitorWrite{MonitorAction: contract.MonitorAction{Action: "retry"}, Revision: s.state.Jobs[id].Display.Revision}); err != nil {
