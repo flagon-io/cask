@@ -143,6 +143,7 @@ jobs:
                 export CASK_TMDB_READ_TOKEN=fixture-tmdb-token
                 export COMPOSE_FILE="compose.yml:compose.shared.yml:tests/compose.fixture.yml"
                 export CASK_SMOKE_IMPORT=true CASK_SMOKE_SHARED=true
+                export CASK_SMOKE_NZB_CLIP="$RUNNER_TEMP/playback/TV/Playback Test (2025) {tmdb-82462}/Playback Test S01E02.webm"
                 export CASK_DATA_PATH="$RUNNER_TEMP/cask-data"
                 export CASK_DOWNLOAD_DIR="$CASK_DATA_PATH/torrents" CASK_LIBRARY_DIR="$CASK_DATA_PATH/media"
                 mkdir -p "$CASK_DOWNLOAD_DIR" "$CASK_LIBRARY_DIR"

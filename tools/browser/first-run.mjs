@@ -70,11 +70,11 @@ try{
   const useQbit=!!process.env.CASK_TMDB_READ_TOKEN;
   const shared=process.env.CASK_SMOKE_SHARED==="true";
   const operation=shared?"Hardlink":"Copy";
-  async function checkImport(source,relative){
+  async function checkImport(source,relative,expected=Buffer.from("fixture")){
     const target=process.env.CASK_LIBRARY_DIR+relative;
-    assert.equal(await readFile(target,"utf8"),"fixture");
-    assert.equal(await readFile(source,"utf8"),"fixture");
-    const [a,b]=await Promise.all([stat(source),stat(target)]);
+    assert.ok(expected.equals(await readFile(target)),"published bytes must match the fixture");
+    assert.ok(expected.equals(await readFile(source)),"the seeding source must remain unchanged");
+    const [a,b]=await Promise.all([stat(source,{bigint:true}),stat(target,{bigint:true})]);
     assert.equal(a.dev===b.dev&&a.ino===b.ino,shared,"expected configured import method");
   }
   const mapped=useQbit&&process.env.CASK_SMOKE_IMPORT==="true";
@@ -82,6 +82,7 @@ try{
   if(shared)await seedMatches();
   const movieDir=downloads+"/movies";
   const clip=Number(process.env.CASK_FIXTURE_AUTO_BYTES)>0?await readFile(movieDir+"/automatic.webm"):null;
+  const nzbClip=shared&&process.env.CASK_SMOKE_NZB_CLIP;
   const seriesDir=downloads+"/tv";
   if(process.env.CASK_SMOKE_IMPORT==="true"){
     await mkdir(movieDir,{recursive:true});
@@ -525,8 +526,14 @@ try{
     await page.getByRole("button",{name:"Save reserve"}).click();
     await page.getByText("Reserve disabled",{exact:true}).waitFor();
     console.log("PASS: administrator enables and clears the storage reserve");
-    for(const name of ["Downloads","Library","Hardlinks","Atomic swaps","Cleanup"])
+    for(const name of ["Downloads","Library","Hardlinks","Cleanup"])
       await page.locator(".storage-result").filter({hasText:name+" · Passed"}).waitFor();
+    const exchange=page.locator(".storage-result").filter({hasText:"Atomic swaps"});
+    if(process.env.CASK_SMOKE_EXPECT_NO_EXCHANGE==="true"){
+      await exchange.getByText(/Keep automatic upgrades off/).waitFor();
+      assert.match(await exchange.innerText(),/Atomic swaps · Check needed/);
+      console.log("PASS: shared mount reports unavailable atomic swaps and warns against upgrades");
+    }else await exchange.filter({hasText:"Atomic swaps · Passed"}).waitFor();
   }else if(process.env.CASK_SMOKE_IMPORT==="true"){
     for(const name of ["Downloads","Library","Cleanup"])
       await page.locator(".storage-result").filter({hasText:name+" · Passed"}).waitFor();
@@ -1171,8 +1178,11 @@ try{
     await scheduleDialog.waitFor({state:"detached"});
     console.log("PASS: missing combined import restored from the same transfer and reverified");
     const complete=process.env.CASK_DOWNLOAD_DIR+"/../usenet/complete/job";
-    await mkdir(complete,{recursive:true});
-    await copyFile(movieDir+"/fixture.mkv",complete+"/fixture.mkv",constants.COPYFILE_EXCL);
+    await mkdir(complete+"/unpacked",{recursive:true});
+    const ext=nzbClip?".webm":".mkv";
+    const source=complete+"/unpacked/Fixture.Already.Available.2024.1080p.WEB"+ext;
+    await copyFile(nzbClip||movieDir+"/fixture.mkv",source,constants.COPYFILE_EXCL);
+    await copyFile(movieDir+"/fixture.mkv",complete+"/sample.mkv",constants.COPYFILE_EXCL);
     await page.getByRole("button",{name:"Settings",exact:true}).click();
     await page.getByRole("button",{name:/^Sources & clients External/}).click();
     for(const [kind,action,label,endpoint,key] of [
@@ -1213,9 +1223,16 @@ try{
     await nzb.getByRole("button",{name:"Preview releases"}).click();
     await nzb.getByText("Top match",{exact:true}).waitFor();
     await nzb.getByRole("button",{name:"Start monitoring"}).click();
-    await page.locator("article.monitor-row").filter({hasText:"Fixture Already Available"}).getByText("Imported",{exact:true}).waitFor({timeout:45000});
+    const nzbRow=page.locator("article.monitor-row").filter({hasText:"Fixture Already Available"});
+    try {
+      await nzbRow.getByText("Imported",{exact:true}).waitFor({timeout:45000});
+    } catch(error) {
+      console.error("NZB fixture monitor",await nzbRow.allInnerTexts());
+      throw error;
+    }
     await page.getByText(/Imported 1080p .*Target reached/).waitFor();
-    await checkImport(complete+"/fixture.mkv","/movies/Fixture Already Available (2024) {tmdb-1002}/Fixture Already Available (2024) {tmdb-1002}.mkv");
+    await checkImport(source,"/movies/Fixture Already Available (2024) {tmdb-1002}/Fixture Already Available (2024) {tmdb-1002}"+ext,nzbClip?await readFile(nzbClip):undefined);
+    assert.equal(await readFile(complete+"/sample.mkv","utf8"),"fixture");
     console.log("PASS: Newznab and opt-in SABnzbd through completion and shared import");
   } else {
     await page.setViewportSize({width:360,height:740});
@@ -1336,19 +1353,20 @@ try{
   console.log("PASS: mobile collection selection and monitoring a whole series");
   if(shared)await matchTitles(page);
   if(clip){
-    const target=process.env.CASK_LIBRARY_DIR+"/Movies/Fixture Automatic Movie (2024) {tmdb-1003}/Fixture Automatic Movie [2024].webm";
     assert.equal(clip.length,Number(process.env.CASK_FIXTURE_AUTO_BYTES));
-    assert.ok(clip.equals(await readFile(target)));
-    assert.ok(clip.equals(await readFile(movieDir+"/automatic.webm")));
+    await checkImport(movieDir+"/automatic.webm","/Movies/Fixture Automatic Movie (2024) {tmdb-1003}/Fixture Automatic Movie [2024].webm",clip);
+  }
+  if(clip||nzbClip){
+    const title=nzbClip?"Fixture Already Available":"Fixture Automatic Movie";
     const button=name=>page.getByRole("button",{name,exact:true});
     await page.reload();
     await button("Library").click();
-    await button("Fixture Automatic Movie").click();
+    await button(title).click();
     await Promise.all([
       page.waitForResponse(r=>new URL(r.url()).pathname.endsWith("/stream")&&r.status()===206),
       button("Watch in Cask").click(),
     ]);
-    const film=page.getByRole("dialog",{name:"Playing Fixture Automatic Movie"}).locator("video");
+    const film=page.getByRole("dialog",{name:"Playing "+title}).locator("video");
     await film.waitFor();
     await page.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
     await film.locator("track").first().waitFor({state:"attached"});
@@ -1363,7 +1381,7 @@ try{
     await page.waitForFunction(()=>document.querySelector("video")?.currentTime>6);
     await button("Close player").click();
     await button("Close details").click();
-    const resume=page.getByRole("button",{name:/Resume Fixture Automatic Movie.* at 0:0[6-9]/});
+    const resume=page.getByRole("button",{name:new RegExp("Resume "+title+" Movie at 0:0[6-9]")});
     await resume.waitFor();
     await page.reload();
     await resume.click();
@@ -1373,6 +1391,6 @@ try{
       return v?.videoWidth>0&&!v.paused&&v.currentTime>5.8;
     },null,{timeout:4000});
     await button("Close player").click();
-    console.log("PASS: automatic movie approval through verified copy, local playback, embedded captions and resume after reload");
+    console.log("PASS: "+(nzbClip?"monitored NZB hardlink":"approved torrent copy")+", local playback, embedded captions and resume after reload");
   }
 }finally{await browser.close();}
