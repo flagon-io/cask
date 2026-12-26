@@ -168,6 +168,7 @@ func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acqui
 	var selection acquisition.MovieSelection
 	q := searchWithRule(r, rule.Quality, rule)
 	q.SeasonPack = pack
+	s.applySkips(&q, r.Media)
 	s.attachRuntime(ctx, &q, r.Media)
 	var opts acquisition.MovieOptions
 	if s.catalog == nil || s.acquisition == nil || s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("preview"), "POST", acquisition.MovieDispatch{Search: q}, &opts) != nil {
@@ -272,6 +273,9 @@ func searchSummary(p contract.MoviePreview) string {
 		total += v.Count
 	}
 	top := p.Skipped[0]
+	if top.Reason == "previously_skipped" {
+		return fmt.Sprintf("%d skipped · previously skipped releases (%d)", total, top.Count)
+	}
 	label := map[string]string{"runtime": "runtime unavailable", "runtime_size": "size per minute", "delayed": "release delay", "unknown_age": "unknown publication date", "format_required": "custom format missing", "format_blocked": "blocked custom format", "language": "language label", "audio": "audio label", "edition": "edition label", "excluded": "excluded label", "protocol": "unsupported download", "identity": "different TMDB ID", "missing_id": "missing TMDB ID", "size": "file size", "seeders": "seeder count", "title": "title or episode mismatch", "format": "unsupported release type", "resolution": "resolution", "score": "below minimum score", "codec": "video codec", "settings": "source settings"}[top.Reason]
 	if label == "" {
 		return "No matching release"

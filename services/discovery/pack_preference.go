@@ -20,6 +20,11 @@ func appendSubscription(st *state, targets []monitorRecord, policy monitorPolicy
 	if err != nil || !policy.PreferPacks || result.Count != total || total < 2 {
 		return result, err
 	}
+	for id, j := range st.Jobs {
+		if _, exists := old[id]; !exists && (len(j.Excluded) > 0 || j.AllowedCount > 0) {
+			return result, nil
+		}
+	}
 	today := time.Now().UTC().Format(time.DateOnly)
 	for _, m := range targets {
 		if m.Media.ReleaseDate == "" || m.Media.ReleaseDate > today {

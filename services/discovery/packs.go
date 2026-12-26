@@ -164,7 +164,7 @@ func (s *Service) extendPack(ctx context.Context, id string, in contract.PackWri
 		return none, failure(409, "Choose distinct aired episodes that are not already monitored. Reopen the episode list.")
 	}
 	next := s.state
-	result, err := appendMonitors(&next, targets, monitorPolicy{Rule: *peer.Rule})
+	result, err := appendTargets(&next, targets, monitorPolicy{Rule: *peer.Rule}, true)
 	if err != nil {
 		return none, err
 	}

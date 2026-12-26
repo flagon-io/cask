@@ -508,7 +508,11 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 			return result, err
 		}
 	}
-	result, err = appendSubscription(&next, targets, policyFor(in), len(targets))
+	if in.SeasonPack {
+		result, err = appendTargets(&next, targets, policyFor(in), true)
+	} else {
+		result, err = appendSubscription(&next, targets, policyFor(in), len(targets))
+	}
 	if err != nil || result.Count == 0 && len(next.Following) == len(s.state.Following) {
 		return result, err
 	}
@@ -556,6 +560,9 @@ func covers(m contract.Media, n int) bool {
 }
 
 func appendMonitors(next *state, targets []monitorRecord, policy monitorPolicy) (contract.MonitorResult, error) {
+	return appendTargets(next, targets, policy, false)
+}
+func appendTargets(next *state, targets []monitorRecord, policy monitorPolicy, pack bool) (contract.MonitorResult, error) {
 	var result contract.MonitorResult
 	next.Monitors = slices.Clone(next.Monitors)
 	next.Jobs = maps.Clone(next.Jobs)
@@ -584,6 +591,9 @@ func appendMonitors(next *state, targets []monitorRecord, policy monitorPolicy) 
 		j.Rule = &policy.Rule
 		j.Upgrade, j.UpgradeScore, j.AutoReplace = policy.Upgrade, policy.UpgradeScore, policy.AutoReplace
 		j.Display.Native = true
+		if !pack {
+			next.restoreSkips(m.Media, &j)
+		}
 		now := time.Now().UTC()
 		schedule(&j, m.Media, now)
 		if m.Media.Kind == "series" {
@@ -633,6 +643,7 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 		j.Selection, j.Watch = nil, nil
 		j.AutoCopy, j.Usenet = false, false
 		j.ExpectedBytes, j.PollErrors, j.Searches, j.SearchFailures = 0, 0, 0, 0
+		next.restoreSkips(m.Media, &j)
 		schedule(&j, m.Media, time.Now().UTC())
 		putJob(&next, id, j)
 		return contract.MonitorResult{Count: 1}, s.commit(next)
@@ -641,6 +652,7 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 		if s.state.packRemovalBlocked(id, j) {
 			return none, failure(409, "This is the only record of the pack submission. Wait for the other episodes to join it or remove their monitors first.")
 		}
+		next.retainSkips(m, j)
 		next.Monitors = slices.Delete(slices.Clone(next.Monitors), i, i+1)
 		next.Jobs = maps.Clone(next.Jobs)
 		delete(next.Jobs, id)

@@ -31,7 +31,7 @@ export function torrent(name,files){
     metainfo:Buffer.concat([Buffer.from("d4:info"),info,Buffer.from("e")])};
 }
 
-export async function indexer(releases,host="127.0.0.1"){
+export async function indexer(releases,host="127.0.0.1",port=8120){
   const server=createServer((req,res)=>{
     const url=new URL(req.url,"http://localhost");
     const q=url.searchParams;
@@ -42,13 +42,12 @@ export async function indexer(releases,host="127.0.0.1"){
       release.fetches++;
       return res.writeHead(200,{"content-type":"application/x-bittorrent"}).end(release.metainfo);
     }
-    const release=releases.find(r=>r.query===q.get("q"));
-    const item=release?'<item><title>'+release.title+'</title><enclosure url="/api?t=get&amp;id='+release.hash+'"/>'+
+    const item=releases.filter(r=>r.query===q.get("q")).map(release=>'<item><title>'+release.title+'</title><enclosure url="/api?t=get&amp;id='+release.hash+'"/>'+
       '<attr name="infohash" value="'+release.hash+'"/><size>'+release.data.length+'</size>'+
-      '<attr name="seeders" value="12"/><attr name="tmdbid" value="'+release.tmdb+'"/></item>':"";
+      '<attr name="seeders" value="'+(release.seeders??12)+'"/><attr name="tmdbid" value="'+release.tmdb+'"/></item>').join("");
     res.end("<rss><channel>"+item+"</channel></rss>");
   });
-  await once(server.listen(8120,host),"listening");
+  await once(server.listen(port,host),"listening");
   return server;
 }
 

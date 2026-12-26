@@ -26,6 +26,18 @@ type SeasonInput struct {
 	ID            int    `path:"id" minimum:"1" maximum:"2147483647"`
 	Season        int    `path:"season" minimum:"0" maximum:"999"`
 }
+type SkipListInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Query         string `query:"query" maxLength:"120"`
+	Cursor        string `query:"cursor" maxLength:"8192"`
+	Limit         int    `query:"limit" minimum:"1" maximum:"25" default:"10"`
+}
+type AllowSkipInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	ID            string `path:"id" format:"uuid"`
+	IfMatch       string `header:"If-Match" required:"false"`
+	Body          contract.AllowSkip
+}
 type MonitorListInput struct {
 	Tag           string `query:"tag" maxLength:"32" doc:"Match this exact tag before pagination. Use - for untagged monitors."`
 	Cursor        string `query:"cursor" maxLength:"8192" doc:"Opaque cursor from Link. Omit offset."`
@@ -107,6 +119,25 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		return discoveryCall[contract.CollectionResult](ctx, cfg, verifier, client, base.JoinPath("v1", "collections", strconv.Itoa(i.ID), "requests"), "POST", i.Authorization, i.Body, false)
 	})
 	monitors := base.JoinPath("v1", "monitors")
+	huma.Register(hapi, op("list-skipped-releases", "GET", "skipped-releases", "Review skipped releases on current and removed monitors"), func(ctx context.Context, i *SkipListInput) (*pageOutput[contract.SkipPage], error) {
+		u := base.JoinPath("v1", "skipped-releases")
+		q := url.Values{"query": {i.Query}, "limit": {strconv.Itoa(i.Limit)}}
+		if i.Cursor != "" {
+			q.Set("cursor", i.Cursor)
+		}
+		u.RawQuery = q.Encode()
+		return paged(discoveryCall[contract.SkipPage](ctx, cfg, verifier, client, u, "GET", i.Authorization, nil, true))
+	})
+	huma.Register(hapi, op("allow-retired-release", "PUT", "skipped-releases/{id}/allow", "Allow one skipped release from a removed monitor"), func(ctx context.Context, i *AllowSkipInput) (*connectionOutput[contract.MonitorResult], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		rev, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, base.JoinPath("v1", "skipped-releases", i.ID, "allow"), "PUT", i.Authorization, contract.AllowSkipWrite{AllowSkip: i.Body, Revision: rev}, true)
+	})
 	huma.Register(hapi, op("get-series-search-options", "GET", "discovery/series/{id}/search-options", "Find alternative titles and estimate continuous episode numbering for review"), func(ctx context.Context, i *CollectionInput) (*connectionOutput[contract.SeriesSearchOptions], error) {
 		return discoveryCall[contract.SeriesSearchOptions](ctx, cfg, verifier, client, base.JoinPath("v1", "series", strconv.Itoa(i.ID), "search-options"), "GET", i.Authorization, nil, true)
 	})

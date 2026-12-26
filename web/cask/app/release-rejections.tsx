@@ -8,6 +8,7 @@ export const reasons: Record<Schema["ReleaseRejection"]["reason"], string> = {
   format_required: "Required custom format missing",
   format_blocked: "Blocked custom format",
   excluded:"Excluded release label",
+  previously_skipped:"Previously skipped for this movie or episode",
   score: "Below minimum score",
   protocol: "No supported download link",
   identity: "TMDB ID conflicts with the title",

@@ -10,8 +10,68 @@ import (
 	"testing"
 
 	"github.com/flagon-io/cask/pkg/ident"
+	"github.com/flagon-io/cask/services/acquisition/adapter"
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
+
+func TestRelistedReleaseAcrossSources(t *testing.T) {
+	size, seeds := int64(1<<30), 15
+	rule := &contract.MovieRule{QualityLimits: contract.QualityLimits{Quality: "1080p", MinSeeders: 1, MinMiB: 1, MaxGiB: 10}}
+	for _, protocol := range []string{"torrent", "usenet"} {
+		t.Run(protocol, func(t *testing.T) {
+			q := contract.MovieSearch{RequestID: "old", Title: "Show", Year: "2026", TMDBID: 33, Season: 1, Episode: 3, Quality: "1080p", Rule: rule}
+			item := adapter.Release{Identity: "first", Title: "Show.S01E03.1080p.WEB", Protocol: protocol, SizeBytes: &size, Seeders: &seeds}
+			if protocol == "torrent" {
+				item.Magnet = "magnet:?xt=urn:btih:" + strings.Repeat("a", 40)
+			} else {
+				item.NZBURL = "https://source.invalid/old"
+			}
+			old, reason := matchMovie(q, savedConnection{}, item)
+			if reason != "" || old.ReleaseKey == "" {
+				t.Fatal("missing first identity", reason)
+			}
+			other := savedConnection{}
+			other.ID, _ = ident.NewV7()
+			item.Identity = "second"
+			item.Title = "Show S01E03 1080p WEB"
+			if protocol == "torrent" {
+				item.Title += " RETAIL"
+				item.Magnet = ""
+				item.TorrentURL = "https://second.invalid/file"
+				item.InfoHash = strings.Repeat("a", 40)
+			} else {
+				item.NZBURL = "https://second.invalid/new"
+			}
+			q.RequestID = "new"
+			q.ReleaseScope = "old"
+			q.SkipKeys = []string{old.ReleaseKey}
+			for _, mode := range []string{"automatic", "preview", "manual"} {
+				check := q
+				if mode == "preview" {
+					check.RequestID = "preview"
+				}
+				if mode == "manual" {
+					check.Rule = nil
+				}
+				if _, reason := matchMovie(check, other, item); reason != "previously_skipped" {
+					t.Fatal(mode, reason)
+				}
+			}
+			if protocol == "torrent" {
+				item.InfoHash = strings.Repeat("b", 40)
+			} else {
+				item.Title += " REPACK"
+			}
+			if hit, reason := matchMovie(q, other, item); reason != "" || hit.ReleaseKey == old.ReleaseKey {
+				t.Fatal("alternative rejected", reason)
+			}
+			q.Rule = nil
+			if hit, reason := matchMovie(q, other, item); reason != "" || hit.ReleaseKey != "" {
+				t.Fatal("manual search leaked release identity", reason)
+			}
+		})
+	}
+}
 
 func TestMovieRuleBoundariesAndBindings(t *testing.T) {
 	var unexpected atomic.Int32

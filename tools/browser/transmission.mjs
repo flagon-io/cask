@@ -16,7 +16,10 @@ const episodes=series?await Promise.all([1,2,3].map(async n=>({
 }))):[];
 const pack=series?{query:"Fixture Discovery Series S02",title:packTitle,tmdb:2000,...torrent(packTitle,episodes)}:null;
 const listen=split?"0.0.0.0":"127.0.0.1";
-const server=await indexer([pack??movie],listen);
+const bad=process.argv.includes("--skip")?{query:movie.query,title:title+".First",tmdb:movie.tmdb,...torrent(title+".bin",[{bytes:video}])}:null;
+const server=await indexer([bad??pack??movie],listen);
+const relisted=bad&&{...bad,title:title+".Relisted",seeders:100};
+const alternate=bad&&await indexer([relisted,movie],listen,8122);
 const interruption=await interruptSubmission();
 
 // Independent read-only assertions against the disposable daemon.
@@ -144,6 +147,95 @@ async function checkPack(app,member,daemon){
   console.log("PASS: requesting member played all three episodes in order");
 }
 
+async function checkSkips(app,member){
+  const monitor=owner.locator("article.monitor-row").filter({hasText:"Fixture Automatic Movie"});
+  const base="http://127.0.0.1:8080";
+  const start=async second=>{
+    await button(owner,"Discover").click();
+    await button(owner,"Details for Fixture Automatic Movie").first().click();
+    await button(owner,"Monitor movie").click();
+    const dialog=owner.getByRole("dialog");
+    if(second)await choose(dialog.getByLabel("Search source"),{label:"Alternate indexer"});
+    await dialog.getByLabel("Hardlink completed videos into the library").check();
+    await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
+    await button(dialog,"Preview releases").click();
+    await dialog.getByText(second?movie.title:bad.title,{exact:true}).waitFor();
+    if(second)await dialog.getByText("Previously skipped for this movie or episode").waitFor();
+    await button(dialog,"Start monitoring").click();
+    await waitForTorrent(second?movie:bad);
+    peer=await seed(second?movie:bad);
+    peer.finish();
+  };
+  const remove=async()=>{
+    await button(monitor,"Remove").click();
+    await button(monitor,"Remove monitor").click();
+    await monitor.waitFor({state:"detached"});
+  };
+  const review=async()=>{
+    await button(owner,"Blocklist").click();
+    await button(owner,"Skipped releases").click();
+    await owner.getByText("Monitor removed",{exact:true}).waitFor();
+    await owner.getByText(bad.title,{exact:true}).waitFor();
+    assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  };
+  await start(false);
+  await monitor.getByText("Import failed",{exact:true}).waitFor({timeout:85000});
+  peer.close();
+  await button(monitor,"Skip release").click();
+  await button(monitor,"Search for another").click();
+  await monitor.getByText(/Skipped releases 1/).waitFor();
+  await button(monitor,"Pause").click();
+  await remove();
+  await restart(app);
+  await owner.reload();
+  await review();
+  const {token}=await (await member.request.get(base+"/api/auth/token")).json();
+  const denied=await member.request.get(base+"/api/v1/skipped-releases",{headers:{Authorization:"Bearer "+token}});
+  assert.equal(denied.status(),403);
+  const auth=await (await owner.request.get(base+"/api/auth/token")).json();
+  const history=await owner.request.get(base+"/api/v1/skipped-releases",{headers:{Authorization:"Bearer "+auth.token}});
+  const {items}=await history.json();
+  assert.equal(items.length,1);
+  const [entry]=items;
+  assert.equal(entry.removed,true);
+  const restoreURL=base+"/api/v1/skipped-releases/"+entry.id+"/allow";
+  const allow=access=>({headers:{Authorization:"Bearer "+access,"If-Match":'"rev-'+entry.revision+'"'},data:{position:1}});
+  assert.equal((await member.request.put(restoreURL,allow(token))).status(),403);
+  console.log("PASS: owner retained the skip across monitor removal and restart, member denied history");
+  await button(owner,"Settings").click();
+  await owner.getByRole("button",{name:/^Sources & clients External/}).click();
+  await button(owner,"Add search source").click();
+  await choose(owner.getByLabel("Type",{exact:true}),"torznab");
+  await owner.getByLabel("Name",{exact:true}).fill("Alternate indexer");
+  await owner.getByLabel("Endpoint URL").fill("http://127.0.0.1:8122/api");
+  await owner.getByLabel("API key",{exact:true}).fill("fixture-key");
+  await button(owner,"Save connection").click();
+  await owner.getByRole("heading",{name:"Alternate indexer",exact:true}).waitFor();
+  await start(true);
+  assert.equal((await owner.request.put(restoreURL,allow(auth.token))).status(),409);
+  await monitor.getByText("Imported",{exact:true}).waitFor({timeout:85000});
+  assert.equal(bad.fetches,1);
+  assert.equal(relisted.fetches,0);
+  assert.equal(movie.fetches,1);
+  const jobs=await transfers();
+  assert.equal(jobs.length,2);
+  assert.ok(jobs.every(j=>j.status===6));
+  assert.ok(video.equals(await readFile("/data/torrents/"+title+".bin")));
+  const name="Fixture Automatic Movie (2024) {tmdb-1003}";
+  const library="/data/media/movies/"+name+"/"+name+".webm";
+  assert.ok(video.equals(await readFile(library)));
+  const source=await stat("/data/torrents/"+title+".webm",{bigint:true});
+  const imported=await stat(library,{bigint:true});
+  assert.ok(source.dev===imported.dev&&source.ino===imported.ino);
+  await remove();
+  await review();
+  await button(owner,"Allow again").click();
+  await button(owner,"Confirm allow").click();
+  await owner.getByText("No skipped releases",{exact:true}).waitFor();
+  assert.equal((await transfers()).length,2);
+  console.log("PASS: skipped the relisted torrent on another source, imported the alternative and allowed the original without a new download");
+}
+
 let browser,owner,peer;
 async function test(){
   await mkdir("/tmp/transmission");
@@ -162,6 +254,7 @@ async function test(){
   owner=await session(browser,true);
   await configure(owner,"transmission");
   const member=await session(browser,false);
+  if(bad)return checkSkips(app,member);
   if(series)return checkPack(app,member,daemon);
   await request(owner,member);
   assert.equal(movie.fetches,0);
@@ -226,6 +319,7 @@ try{
 }finally{
   peer?.close();
   server.close();
+  alternate?.close();
   interruption?.close();
   shutdown();
   await browser?.close();

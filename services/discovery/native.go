@@ -98,6 +98,7 @@ func (s *Service) previewMovie(ctx context.Context, id, quality string) (acquisi
 		return opts, err
 	}
 	in := acquisition.MovieDispatch{Search: movieSearch(r, quality)}
+	s.applySkips(&in.Search, r.Media)
 	if s.catalog == nil || s.acquisition == nil || s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("preview"), "POST", in, &opts) != nil {
 		return opts, failure(503, "Could not search for releases")
 	}
@@ -148,6 +149,7 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 		client := s.catalog.delegationClient
 		in := acquisition.MovieDispatch{DispatchID: j.DispatchID, Search: searchWithRule(r, j.Selection.Quality, j.Rule), Selection: *j.Selection}
 		in.Search.SeasonPack = j.PackGroup != ""
+		s.applySkips(&in.Search, r.Media)
 		if j.ReconcileAttempts > 0 {
 			// A claimed dispatch may already have reached the client. Never
 			// repeat the search or submission, even if the receipt is absent.

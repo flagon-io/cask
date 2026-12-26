@@ -63,6 +63,25 @@ type MonitorRuleWrite struct {
 	Revision int `json:"revision"`
 }
 
+type SkipGroup struct {
+	ID       string           `json:"id" format:"uuid"`
+	Revision int              `json:"revision"`
+	Media    Media            `json:"media"`
+	Removed  bool             `json:"removed"`
+	CanAllow bool             `json:"can_allow"`
+	Skipped  []SkippedRelease `json:"skipped" nullable:"false" maxItems:"20"`
+}
+type SkipPage struct {
+	Items []SkipGroup `json:"items" nullable:"false"`
+	Total int         `json:"total"`
+}
+type AllowSkip struct {
+	Position int `json:"position" minimum:"1" maximum:"20"`
+}
+type AllowSkipWrite struct {
+	AllowSkip
+	Revision int `json:"revision"`
+}
 type SkippedRelease struct {
 	Title     string `json:"title,omitempty"`
 	Quality   string `json:"quality,omitempty"`

@@ -2,6 +2,10 @@ package contract
 
 // MovieSearch is constructed by discovery from a saved, approved request.
 type MovieSearch struct {
+	// Private to Discovery and Acquisition. Listing IDs remain bound to the
+	// current request even when a prior monitor supplied the exclusions.
+	ReleaseScope   string     `json:"release_scope,omitempty"`
+	SkipKeys       []string   `json:"skip_keys,omitempty"`
 	Absolute       int        `json:"absolute,omitempty"`
 	AirDate        string     `json:"air_date,omitempty"`
 	RuntimeMinutes int        `json:"runtime_minutes,omitempty"`
@@ -59,7 +63,7 @@ type MovieClient struct {
 // ReleaseRejection counts the first failed check per release. Raw rejected
 // titles, URLs and provider details stay inside acquisition.
 type ReleaseRejection struct {
-	Reason string `json:"reason" enum:"protocol,identity,missing_id,runtime,runtime_size,delayed,unknown_age,size,seeders,title,format,resolution,codec,settings,score,language,audio,edition,excluded,format_required,format_blocked"`
+	Reason string `json:"reason" enum:"protocol,identity,missing_id,runtime,runtime_size,delayed,unknown_age,size,seeders,title,format,resolution,codec,settings,score,language,audio,edition,excluded,format_required,format_blocked,previously_skipped"`
 	Count  int    `json:"count" minimum:"1"`
 }
 
