@@ -124,7 +124,19 @@ async function checkMovieFollow(app,member){
   await button(list,"Follow future movies").click();
   const review=owner.locator("dialog").filter({has:owner.locator(".movie-selection")});
   assert.ok(await review.getByLabel("Monitor future movies daily").isChecked());
-  await review.getByLabel("Min MiB",{exact:true}).fill("1");
+  const minimum=review.getByLabel("Min MiB",{exact:true});
+  await minimum.fill("1");
+  await button(review,"Save profile").click();
+  await review.getByLabel("Profile name").fill("Weekly releases");
+  await button(review,"Save").click();
+  await review.locator("summary").filter({hasText:"Wanted tag routes"}).click();
+  await review.getByLabel("Wanted tag",{exact:true}).fill("weekly");
+  await choose(review.getByLabel("Route to profile",{exact:true}),"Weekly releases");
+  await button(review,"Save tag route").click();
+  await review.getByText(/Tag routes saved/).waitFor();
+  // The fixed profile cannot accept this small fixture. Only the route can.
+  await minimum.fill("100");
+  await choose(review.getByLabel("Automatic tag route"),"weekly");
   await review.locator('input[name="copy"]').check();
   await button(review,"Start monitoring").click();
   const follow=owner.locator(".movie-following .follow-row").filter({hasText:"Movie nights"});
@@ -135,6 +147,21 @@ async function checkMovieFollow(app,member){
   await owner.reload();
   await follow.waitFor();
   assert.ok(await follow.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  const active=follow.getByText(/Automatic · weekly → Weekly releases/);
+  await active.waitFor();
+  await button(follow,"Change route").click();
+  const editor=owner.getByRole("dialog",{name:"Subscription routing"});
+  await choose(editor.getByLabel("Automatic tag route"),"");
+  await button(editor,"Use fixed settings").click();
+  await button(follow,"Route by tag").click();
+  await choose(editor.getByLabel("Automatic tag route"),"weekly");
+  const savedRoute=owner.waitForRequest(r=>r.url().includes("/api/v1/monitors/")&&r.method()==="PUT");
+  await button(editor,"Save route").click();
+  await active.waitFor();
+  const route=await savedRoute;
+  const session=await (await owner.request.get(base+"/api/auth/token")).json();
+  assert.equal((await owner.request.put(route.url(),{data:route.postDataJSON(),
+    headers:{Authorization:"Bearer "+session.token,"If-Match":route.headers()["if-match"]}})).status(),412);
   writeFileSync("/tmp/new-list-movie","fixture");
   fixture.release();
   const capture=owner.waitForRequest(r=>r.url().includes("/api/v1/monitors/")&&r.method()==="PUT");
@@ -149,9 +176,11 @@ async function checkMovieFollow(app,member){
   assert.equal(fixture.stats.fetches,1);
   const title="Fixture Automatic Movie (2024) {tmdb-1003}";
   assert.ok(video.equals(await readFile("/data/media/movies/"+title+"/"+title+".webm")));
+  await button(rows,"Filter by tag weekly").waitFor();
   await button(follow,"Stop following").click();
   await follow.waitFor({state:"detached"});
   assert.equal(await rows.count(),1);
+  console.log("PASS: the routed 1 MiB minimum replaced the fixed 100 MiB limit for the new tagged movie after restart and route edits");
   console.log("PASS: future-only list survived restart, skipped the original and the TV entry, imported a new movie once and retained it after unfollow");
 }
 

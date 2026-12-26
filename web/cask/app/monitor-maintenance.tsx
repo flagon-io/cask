@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ReleaseRegion, windowLabels, type WindowType } from "./movie-dates";
-import { order, profileChanges } from "./quality-fields";
+import { FuturePicker, order, profileChanges } from "./quality-fields";
 import { CalendarClock, ListChecks, X } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmbeddedTracks } from "./embedded-tracks";
@@ -692,7 +692,7 @@ export function FollowProfile({
     <div className="flex flex-wrap items-center gap-2">
       <Button
         variant="secondary"
-        disabled={busy}
+        disabled={busy || !!follow.future_route}
         onClick={() => {
           setMessage("");
           setConnections(false);
@@ -1325,4 +1325,70 @@ function BatchUpgrades({
       )}
     </Review>
   );
+}
+
+type Subscription = Schema["SeasonFollow"] | Schema["MovieFollow"];
+
+export function FollowRoute({follow, busy, refresh}: {
+  follow: Subscription;
+  busy: boolean;
+  refresh: () => void;
+}) {
+  const [snapshot, setSnapshot] = useState<Subscription>();
+  return <>
+    <Button variant="secondary" disabled={busy} onClick={() => setSnapshot(follow)}>
+      {follow.future_route ? "Change route" : "Route by tag"}
+    </Button>
+    {snapshot && <RouteReview follow={snapshot} close={() => {
+      setSnapshot(undefined);
+      refresh();
+    }} />}
+  </>;
+}
+
+function RouteReview({follow, close}: {follow: Subscription; close: () => void}) {
+  const [profiles, setProfiles] = useState<Schema["QualityProfiles"]>();
+  const [choice, setChoice] = useState<Schema["FutureRoute"]>();
+  const [changed, setChanged] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const current = follow.future_route?.tag ?? "";
+  const value = changed ? choice?.tag ?? "" : current;
+  useEffect(() => {
+    const ctrl = new AbortController();
+    void authenticatedApiClient().then(c => c.GET("/api/v1/quality-profiles", {
+      signal: ctrl.signal, cache: "no-store",
+    })).then(({data}) => {
+      if (!data) throw Error();
+      if (!ctrl.signal.aborted) setProfiles(data);
+    }).catch(() => {
+      if (!ctrl.signal.aborted) setError("Could not load tag routes. Close and retry.");
+    });
+    return () => ctrl.abort();
+  }, []);
+  async function save() {
+    setBusy(true);
+    try {
+      const api = await authenticatedApiClient();
+      const {data, error} = await api.PUT("/api/v1/monitors/{id}", {
+        params: {path: {id: follow.id}, header: {"If-Match": `"rev-${follow.revision}"`}},
+        body: choice ? {action: "route_future", future_route: choice} : {action: "clear_route"},
+      });
+      if (data) close();
+      else setError(error?.detail ?? "Could not change routing. Close and review again.");
+    } catch {
+      setError("Connection interrupted. Check the subscription before retrying.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <Review title="Subscription routing" commit={value ? "Save route" : "Use fixed settings"}
+    busy={busy} error={error} close={close} apply={save} disabled={!profiles || value === current}>
+    <strong>{"title" in follow ? follow.title + " · " + followScope(follow) : follow.name}</strong>
+    <p>Fixed quality · {follow.quality}. Existing monitors, transfers and import permissions stay unchanged.</p>
+    {profiles && <fieldset disabled={busy} className="quality-fields">
+      <FuturePicker profiles={profiles} value={value}
+        change={v => { setChoice(v); setChanged(true); }} scope="New monitors" />
+    </fieldset>}
+  </Review>;
 }

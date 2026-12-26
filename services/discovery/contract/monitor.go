@@ -34,24 +34,38 @@ type SeriesStart struct {
 	Episode int `json:"episode" minimum:"1" maximum:"9999"`
 }
 
+type FutureRoute struct {
+	Tag      string `json:"tag" pattern:"^[a-z0-9][a-z0-9_-]{0,31}$"`
+	Revision int    `json:"revision" minimum:"1" doc:"Reviewed quality profile list revision. Future additions use the latest profile mapped to this tag."`
+}
+
+type FutureRouteStatus struct {
+	Tag     string `json:"tag"`
+	Profile string `json:"profile,omitempty"`
+	Quality string `json:"quality,omitempty"`
+	Problem string `json:"problem,omitempty"`
+}
+
 type MovieFollow struct {
-	ID          string       `json:"id"`
-	Revision    int          `json:"revision"`
-	Source      string       `json:"source" enum:"list,collection"`
-	SourceID    int          `json:"source_id"`
-	Name        string       `json:"name"`
-	Quality     string       `json:"quality"`
-	Import      bool         `json:"import"`
-	MovieWindow *MovieWindow `json:"movie_window,omitempty"`
-	NextCheck   string       `json:"next_check" format:"date-time"`
-	CheckedAt   string       `json:"checked_at" format:"date-time"`
-	Added       int          `json:"added"`
-	Skipped     int          `json:"skipped"`
-	Waiting     int          `json:"waiting"`
-	Problem     string       `json:"problem,omitempty"`
+	FutureRoute *FutureRouteStatus `json:"future_route,omitempty"`
+	ID          string             `json:"id"`
+	Revision    int                `json:"revision"`
+	Source      string             `json:"source" enum:"list,collection"`
+	SourceID    int                `json:"source_id"`
+	Name        string             `json:"name"`
+	Quality     string             `json:"quality"`
+	Import      bool               `json:"import"`
+	MovieWindow *MovieWindow       `json:"movie_window,omitempty"`
+	NextCheck   string             `json:"next_check" format:"date-time"`
+	CheckedAt   string             `json:"checked_at" format:"date-time"`
+	Added       int                `json:"added"`
+	Skipped     int                `json:"skipped"`
+	Waiting     int                `json:"waiting"`
+	Problem     string             `json:"problem,omitempty"`
 }
 
 type MovieMonitorSelection struct {
+	FutureRoute      *FutureRoute          `json:"future_route,omitempty" doc:"Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions."`
 	Follow           bool                  `json:"follow,omitempty" doc:"Monitor new movies added to this source daily. Pass an empty movie_ids array for future additions only."`
 	Source           string                `json:"source" enum:"list,collection"`
 	SourceID         int                   `json:"source_id" minimum:"1" maximum:"2147483647"`
@@ -65,6 +79,7 @@ type MovieMonitorSelection struct {
 }
 
 type MonitorInput struct {
+	FutureRoute       *FutureRoute          `json:"future_route,omitempty" doc:"Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions."`
 	AbsolutePackStart int                   `json:"absolute_pack_start,omitempty" minimum:"0" maximum:"9999" doc:"First absolute release in an explicit partial-season batch. Omit for full-season coverage."`
 	AbsolutePackEnd   int                   `json:"absolute_pack_end,omitempty" minimum:"0" maximum:"9999" doc:"Required last release number when using absolute numbering for a season pack. Rechecked against the current season."`
 	StartAt           *SeriesStart          `json:"start_at,omitempty" doc:"Optional inclusive starting episode for follow_series. Earlier episodes and seasons are excluded from this subscription."`
@@ -171,30 +186,31 @@ type Monitor struct {
 	Fulfillment         Fulfillment            `json:"fulfillment"`
 }
 type SeasonFollow struct {
-	StartAt          *SeriesStart `json:"start_at,omitempty"`
-	Paused           bool         `json:"paused,omitempty" doc:"New episode discovery is paused. Existing monitors remain independent."`
-	FilenameTemplate string       `json:"filename_template,omitempty" maxLength:"96" doc:"Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}."`
-	AbsoluteStart    int          `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
-	Daily            bool         `json:"daily,omitempty" doc:"Use a unique air date instead of the episode number for a single TV release."`
-	SearchTitle      string       `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`
-	AirTime          *AirTime     `json:"air_time,omitempty"`
-	SourceBinding    string       `json:"source_binding,omitempty"`
-	ClientBinding    string       `json:"client_binding,omitempty"`
-	PreferPacks      bool         `json:"prefer_packs,omitempty"`
-	Upgrade          bool         `json:"upgrade,omitempty"`
-	UpgradeScore     int          `json:"upgrade_score,omitempty"`
-	AutoReplace      bool         `json:"auto_replace,omitempty"`
-	FromSeason       int          `json:"from_season,omitempty" minimum:"1" maximum:"999" doc:"Start a series subscription at this regular season, inclusive. Omit for all regular seasons."`
-	FollowSeries     bool         `json:"follow_series,omitempty"`
-	Remaining        int          `json:"remaining,omitempty"`
-	KnownCount       int          `json:"known_count,omitempty"`
-	ID               string       `json:"id" format:"uuid"`
-	Revision         int          `json:"revision"`
-	Title            string       `json:"title"`
-	Season           int          `json:"season"`
-	Quality          string       `json:"quality"`
-	NextCheck        string       `json:"next_check" format:"date-time"`
-	Problem          string       `json:"problem,omitempty"`
+	FutureRoute      *FutureRouteStatus `json:"future_route,omitempty"`
+	StartAt          *SeriesStart       `json:"start_at,omitempty"`
+	Paused           bool               `json:"paused,omitempty" doc:"New episode discovery is paused. Existing monitors remain independent."`
+	FilenameTemplate string             `json:"filename_template,omitempty" maxLength:"96" doc:"Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}."`
+	AbsoluteStart    int                `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
+	Daily            bool               `json:"daily,omitempty" doc:"Use a unique air date instead of the episode number for a single TV release."`
+	SearchTitle      string             `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`
+	AirTime          *AirTime           `json:"air_time,omitempty"`
+	SourceBinding    string             `json:"source_binding,omitempty"`
+	ClientBinding    string             `json:"client_binding,omitempty"`
+	PreferPacks      bool               `json:"prefer_packs,omitempty"`
+	Upgrade          bool               `json:"upgrade,omitempty"`
+	UpgradeScore     int                `json:"upgrade_score,omitempty"`
+	AutoReplace      bool               `json:"auto_replace,omitempty"`
+	FromSeason       int                `json:"from_season,omitempty" minimum:"1" maximum:"999" doc:"Start a series subscription at this regular season, inclusive. Omit for all regular seasons."`
+	FollowSeries     bool               `json:"follow_series,omitempty"`
+	Remaining        int                `json:"remaining,omitempty"`
+	KnownCount       int                `json:"known_count,omitempty"`
+	ID               string             `json:"id" format:"uuid"`
+	Revision         int                `json:"revision"`
+	Title            string             `json:"title"`
+	Season           int                `json:"season"`
+	Quality          string             `json:"quality"`
+	NextCheck        string             `json:"next_check" format:"date-time"`
+	Problem          string             `json:"problem,omitempty"`
 }
 type Monitors struct {
 	MovieFollowing []MovieFollow  `json:"movie_following,omitempty"`
@@ -207,8 +223,9 @@ type Monitors struct {
 	Total          int            `json:"total"`
 }
 type MonitorAction struct {
-	Position int    `json:"position,omitempty" minimum:"1" maximum:"20" doc:"One-based position in skipped for allow_release only. Bound to the reviewed monitor revision."`
-	Action   string `json:"action" enum:"pause,resume,retry,remove,unfollow,pause_follow,resume_follow,check_follow,check_source,split_pack,replace,search,check_release,poll,restore,space,allow_release" doc:"Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply."`
+	FutureRoute *FutureRoute `json:"future_route,omitempty" doc:"Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions."`
+	Position    int          `json:"position,omitempty" minimum:"1" maximum:"20" doc:"One-based position in skipped for allow_release only. Bound to the reviewed monitor revision."`
+	Action      string       `json:"action" enum:"pause,resume,retry,remove,unfollow,pause_follow,resume_follow,check_follow,route_future,clear_route,check_source,split_pack,replace,search,check_release,poll,restore,space,allow_release" doc:"Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Use route_future with future_route to route new subscription additions, or clear_route to resume the original settings. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply."`
 }
 type MonitorWrite struct {
 	MonitorAction

@@ -3424,6 +3424,47 @@
         ],
         "type": "object"
       },
+      "FutureRoute": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "description": "Reviewed quality profile list revision. Future additions use the latest profile mapped to this tag.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tag": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "FutureRouteStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "problem": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "quality": {
+            "type": "string"
+          },
+          "tag": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag"
+        ],
+        "type": "object"
+      },
       "HealthBody": {
         "additionalProperties": false,
         "properties": {
@@ -4512,7 +4553,7 @@
             "type": "string"
           },
           "action": {
-            "description": "Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.",
+            "description": "Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Use route_future with future_route to route new subscription additions, or clear_route to resume the original settings. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.",
             "enum": [
               "pause",
               "resume",
@@ -4522,6 +4563,8 @@
               "pause_follow",
               "resume_follow",
               "check_follow",
+              "route_future",
+              "clear_route",
               "check_source",
               "split_pack",
               "replace",
@@ -4533,6 +4576,10 @@
               "allow_release"
             ],
             "type": "string"
+          },
+          "future_route": {
+            "$ref": "#/components/schemas/FutureRoute",
+            "description": "Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions."
           },
           "position": {
             "description": "One-based position in skipped for allow_release only. Bound to the reviewed monitor revision.",
@@ -4730,6 +4777,10 @@
             "maximum": 999,
             "minimum": 1,
             "type": "integer"
+          },
+          "future_route": {
+            "$ref": "#/components/schemas/FutureRoute",
+            "description": "Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions."
           },
           "kind": {
             "enum": [
@@ -5244,6 +5295,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "future_route": {
+            "$ref": "#/components/schemas/FutureRouteStatus"
+          },
           "id": {
             "type": "string"
           },
@@ -5328,6 +5382,10 @@
           "follow": {
             "description": "Monitor new movies added to this source daily. Pass an empty movie_ids array for future additions only.",
             "type": "boolean"
+          },
+          "future_route": {
+            "$ref": "#/components/schemas/FutureRoute",
+            "description": "Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions."
           },
           "movie_ids": {
             "items": {
@@ -8122,6 +8180,9 @@
             "maximum": 999,
             "minimum": 1,
             "type": "integer"
+          },
+          "future_route": {
+            "$ref": "#/components/schemas/FutureRouteStatus"
           },
           "id": {
             "format": "uuid",

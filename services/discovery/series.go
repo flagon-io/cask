@@ -127,15 +127,10 @@ func (s *Service) refreshSeries(ctx context.Context, now time.Time, f seasonFoll
 		}
 		if len(targets) > 0 {
 			candidate := next
-			policy := f.monitorPolicy
-			if f.StartAt != nil && n == f.StartAt.Season && f.StartAt.Episode > 1 {
-				// Even a sparse provider listing must not enable a whole pack here.
-				policy.PreferPacks = false
-			}
 			if f.count()+len(targets) > maxRequests || len(known) > 2000 {
 				f.Problem = "Series limit reached. Review monitored episodes."
-			} else if _, err := appendSubscription(&candidate, targets, policy, len(season.Episodes)); err != nil {
-				f.Problem = "Could not add episodes. Check the monitor limit."
+			} else if problem := candidate.appendFollowEpisodes(f, targets, len(season.Episodes)); problem != "" {
+				f.Problem = problem
 			} else {
 				next = candidate
 				f.Seen = maps.Clone(f.Seen)

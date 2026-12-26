@@ -3006,6 +3006,20 @@ export interface components {
             movie_rule_revision?: number;
             routes: components["schemas"]["FulfillmentRoute"][] | null;
         };
+        FutureRoute: {
+            /**
+             * Format: int64
+             * @description Reviewed quality profile list revision. Future additions use the latest profile mapped to this tag.
+             */
+            revision: number;
+            tag: string;
+        };
+        FutureRouteStatus: {
+            problem?: string;
+            profile?: string;
+            quality?: string;
+            tag: string;
+        };
         HealthBody: {
             /**
              * Format: uri
@@ -3416,10 +3430,12 @@ export interface components {
              */
             readonly $schema?: string;
             /**
-             * @description Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
+             * @description Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Use route_future with future_route to route new subscription additions, or clear_route to resume the original settings. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
              * @enum {string}
              */
-            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "pause_follow" | "resume_follow" | "check_follow" | "check_source" | "split_pack" | "replace" | "search" | "check_release" | "poll" | "restore" | "space" | "allow_release";
+            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "pause_follow" | "resume_follow" | "check_follow" | "route_future" | "clear_route" | "check_source" | "split_pack" | "replace" | "search" | "check_release" | "poll" | "restore" | "space" | "allow_release";
+            /** @description Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions. */
+            future_route?: components["schemas"]["FutureRoute"];
             /**
              * Format: int64
              * @description One-based position in skipped for allow_release only. Bound to the reviewed monitor revision.
@@ -3507,6 +3523,8 @@ export interface components {
              * @description Start a series subscription at this regular season, inclusive. Omit for all regular seasons.
              */
             from_season?: number;
+            /** @description Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions. */
+            future_route?: components["schemas"]["FutureRoute"];
             /** @enum {string} */
             kind: "movie" | "series";
             /** @description Wait for the specified regional release. Omit to use the original date. */
@@ -3697,6 +3715,7 @@ export interface components {
             added: number;
             /** Format: date-time */
             checked_at: string;
+            future_route?: components["schemas"]["FutureRouteStatus"];
             id: string;
             import: boolean;
             movie_window?: components["schemas"]["MovieWindow"];
@@ -3727,6 +3746,8 @@ export interface components {
             filename_template?: string;
             /** @description Monitor new movies added to this source daily. Pass an empty movie_ids array for future additions only. */
             follow?: boolean;
+            /** @description Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions. */
+            future_route?: components["schemas"]["FutureRoute"];
             movie_ids: number[];
             movie_window?: components["schemas"]["MovieWindow"];
             rule: components["schemas"]["MovieRule"];
@@ -4813,6 +4834,7 @@ export interface components {
              * @description Start a series subscription at this regular season, inclusive. Omit for all regular seasons.
              */
             from_season?: number;
+            future_route?: components["schemas"]["FutureRouteStatus"];
             /** Format: uuid */
             id: string;
             /** Format: int64 */

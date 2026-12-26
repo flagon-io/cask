@@ -153,7 +153,9 @@ export function QualityFields({
   portable = false,
   series = false,
   usenet = false,
+  future,
 }: {
+  future?: {choice?: Schema["FutureRoute"]; change: (v?: Schema["FutureRoute"]) => void; whole: boolean};
   value: Limits;
   change: (v: Limits) => void;
   portable?: boolean;
@@ -342,6 +344,11 @@ export function QualityFields({
           setProfiles(next);
           setNotice("Tag routes saved. Apply them in Wanted → Bulk actions.");
         }} />
+      )}
+      {profiles && future && (!!profiles.tag_routes?.length || future.choice) && (
+        <FuturePicker profiles={profiles} value={future.choice?.tag ?? ""} change={future.change}
+          stale={!!future.choice && future.choice.revision !== profiles.revision}
+          scope={future.whole ? "All episodes added by this subscription" : "Only future additions, excluding the current selection"} />
       )}
       {!!profiles?.history?.length && !action && (
         <details className="score-editor">
@@ -867,5 +874,33 @@ function TagRoutes({profiles, lock, saved}: {
       </Button>
       {error && <p role="alert">{error}</p>}
     </details>
+  );
+}
+
+export function FuturePicker({profiles, value, change, scope, stale}: {
+  profiles: Profiles;
+  value: string;
+  change: (v?: Schema["FutureRoute"]) => void;
+  scope: string;
+  stale?: boolean;
+}) {
+  const routes = profiles.tag_routes ?? [];
+  const route = routes.find(r => r.tag === value);
+  const profile = profiles.items.find(p => p.name === route?.profile);
+  return (
+    <div className="air-options">
+      <Label>Automatic tag route
+        <SelectField aria-label="Automatic tag route" value={value}
+          onValueChange={tag => change(tag ? {tag, revision: profiles.revision} : undefined)}>
+          <SelectItem value="">Use fixed subscription settings</SelectItem>
+          {value && !route && <SelectItem value={value}>{value} · Missing route</SelectItem>}
+          {routes.map(r => <SelectItem key={r.tag} value={r.tag}>{r.tag} → {r.profile}</SelectItem>)}
+        </SelectField>
+      </Label>
+      {stale && <small role="alert">Profiles changed. Select fixed settings and choose the route again.</small>}
+      {value && <small>{scope} will receive the tag and its latest mapped profile. If the route is missing or incompatible, additions wait for review.</small>}
+      {profile && <small>{profile.name} · {order(profile)} · {profile.min_mib} MiB to {profile.max_gib} GiB · {profile.codec || "Any codec"} · Minimum score {profile.score_minimum ?? 0}</small>}
+      {!routes.length && <small>Set up Wanted tag routes in a quality profile editor.</small>}
+    </div>
   );
 }

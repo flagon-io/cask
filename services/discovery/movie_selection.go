@@ -137,6 +137,9 @@ func (st *state) addMovieCandidates(candidates []movieCandidate, in contract.Mov
 
 func (s *Service) monitorMovies(ctx context.Context, in contract.MovieMonitorSelection) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
+	if in.FutureRoute != nil && !in.Follow {
+		return none, failure(400, "Enable a movie subscription before choosing a future route")
+	}
 	if !validMovieSelection(in) {
 		return none, failure(400, "Check the movie rule, release window and filename template")
 	}
