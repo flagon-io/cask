@@ -38,6 +38,14 @@ type WatchlistInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.WatchlistChange
 }
+type ListSourceInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.ListSource
+}
+type WatchlistImportInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.WatchlistImport
+}
 type TrendingInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Window        string `query:"window" enum:"day,week" default:"day"`
@@ -170,6 +178,12 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 	})
 	huma.Register(hapi, op("update-watchlist", "PUT", "/api/v1/discovery/watchlist", "Save or remove one watchlist title", "Discovery"), func(ctx context.Context, i *WatchlistInput) (*connectionOutput[contract.Watchlist], error) {
 		return discoveryCall[contract.Watchlist](ctx, cfg, verifier, client, watchlist, "PUT", i.Authorization, i.Body, false)
+	})
+	huma.Register(hapi, op("import-watchlist", "PUT", "/api/v1/discovery/watchlist/import", "Add selected list titles to your watchlist", "Discovery"), func(ctx context.Context, i *WatchlistImportInput) (*connectionOutput[contract.Watchlist], error) {
+		return discoveryCall[contract.Watchlist](ctx, cfg, verifier, client, watchlist.JoinPath("import"), "PUT", i.Authorization, i.Body, false)
+	})
+	huma.Register(hapi, op("preview-watchlist", "POST", "/api/v1/discovery/watchlist/preview", "Preview a public TMDB list", "Discovery"), func(ctx context.Context, i *ListSourceInput) (*connectionOutput[contract.ListPreview], error) {
+		return discoveryCall[contract.ListPreview](ctx, cfg, verifier, client, watchlist.JoinPath("preview"), "POST", i.Authorization, i.Body, false)
 	})
 	huma.Register(hapi, op("trending", "GET", "/api/v1/discovery/trending", "Get movies and series trending today or this week", "Discovery"), func(ctx context.Context, i *TrendingInput) (*connectionOutput[contract.SearchResult], error) {
 		target := base.JoinPath("v1", "trending")

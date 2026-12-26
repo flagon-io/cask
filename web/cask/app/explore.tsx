@@ -5,6 +5,7 @@ import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { WatchlistImport } from "./watchlist-import";
 import { SavedSearches, useSavedSearches, type Saved } from "./saved-searches";
 import { Streaming } from "./streaming";
 import { WatchlistError, type WatchlistState } from "./watchlist";
@@ -606,6 +607,7 @@ export function Explore({
           ) : (
             <kbd>/</kbd>
           )}
+          <WatchlistImport watch={watch}/>
           <SavedSearches store={saved} apply={restore} pending={draft.trim() !== query}
             label={item => {
               const options: Record<number,string> = {...genres.common,...genres.movie,...genres.series};

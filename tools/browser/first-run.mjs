@@ -269,6 +269,33 @@ try{
   await saveTitle.waitFor();
   await page.keyboard.press("Escape");
   await personal.waitFor({state:"detached"});
+  const importList=page.getByRole("button",{name:"Import TMDB list",exact:true});
+  const previewList=page.getByRole("dialog",{name:"Import TMDB list"});
+  for(const alreadySaved of [false,true]){
+    await importList.click();
+    await previewList.getByLabel("TMDB list ID").fill("42");
+    await previewList.getByRole("button",{name:"Preview",exact:true}).click();
+    const film=previewList.getByRole("checkbox",{name:/Archive Feature/});
+    await film.waitFor();
+    assert.equal(await previewList.getByRole("checkbox").count(),2);
+    assert.equal(await film.isDisabled(),alreadySaved);
+    assert.ok(await previewList.evaluate(el=>el.scrollWidth<=el.clientWidth),"TMDB list fits a phone");
+    if(alreadySaved){
+      await page.keyboard.press("Escape");
+    }else{
+      await previewList.getByRole("checkbox",{name:/Weekly Feature/}).uncheck();
+      await previewList.getByRole("button",{name:"Add to watchlist"}).click();
+      await personal.getByRole("button",{name:"Details for Archive Feature"}).waitFor();
+      assert.equal(await personal.getByRole("button",{name:"Details for Weekly Feature"}).count(),0);
+    }
+    await previewList.waitFor({state:"detached"});
+  }
+  await personal.getByRole("button",{name:"Details for Archive Feature"}).click();
+  await removeTitle.click();
+  await saveTitle.waitFor();
+  await page.keyboard.press("Escape");
+  await personal.waitFor({state:"detached"});
+  console.log("PASS: private TMDB list selection, repeat preview and removal on mobile");
   const searchField=page.getByLabel("Find movies and series");
   await searchField.fill("Second");
   await page.getByRole("heading",{name:/Results for .*Second/}).waitFor();

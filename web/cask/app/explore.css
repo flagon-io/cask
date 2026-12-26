@@ -305,3 +305,10 @@
 .movie-dates dd {margin:0;font-variant-numeric:tabular-nums}
 .movie-schedule {display:grid;gap:6px;margin-bottom:14px}
 .movie-schedule label {margin:0}
+
+.list-import {overflow-wrap:anywhere}
+.list-source,.list-choices label {display:flex;align-items:center;gap:12px}
+.list-choices {max-height:36dvh;overflow-y:auto;overscroll-behavior:contain}
+.list-choices label {min-height:48px;padding:8px 4px;border-top:1px solid var(--border);line-height:1.35}
+.list-choices label:hover,.list-choices label:focus-within {background:var(--muted-bg,#ffffff08)}
+.list-choices input[type=checkbox] {flex:none;accent-color:var(--accent);width:17px;height:17px}

@@ -1,0 +1,108 @@
+"use client";
+
+import { useState } from "react";
+import { ListPlus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { authenticatedApiClient } from "@/lib/api-client";
+import type { components } from "@/lib/generated/api";
+import type { WatchlistState } from "./watchlist";
+
+type Preview = components["schemas"]["ListPreview"];
+const key = (m: Preview["items"][number]) => m.kind + m.tmdbId;
+
+export function WatchlistImport({watch}:{watch:WatchlistState}) {
+  const [open,setOpen] = useState(false);
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState("");
+  const [id,setId] = useState("");
+  const [preview,setPreview] = useState<Preview>();
+  const [selected,setSelected] = useState<string[]>([]);
+  const remaining = 100 - (watch.list?.items.length ?? 0);
+  const titles = preview?.items.filter(m=>!watch.has(m) && selected.includes(key(m))) ?? [];
+  const valid = /^[1-9]\d{0,9}$/.test(id) && Number(id)<=2147483647;
+
+  async function load() {
+    if (!valid || busy) return;
+    setError("");
+    setBusy(true);
+    setPreview(undefined);
+    try {
+      const api = await authenticatedApiClient();
+      const {data,error} = await api.POST("/api/v1/discovery/watchlist/preview",{body:{list_id:Number(id)}});
+      if (!data) return setError(error?.detail ?? "Could not load this TMDB list.");
+      setPreview(data);
+      const available = data.items.filter(m=>!watch.has(m));
+      setSelected(available.length<=remaining ? available.map(key) : []);
+    } catch {
+      setError("Could not reach Discovery. Try again.");
+    } finally { setBusy(false); }
+  }
+
+  async function save() {
+    if (busy || !preview || !watch.list || !titles.length) return;
+    setBusy(true);
+    setError("");
+    try {
+      const api = await authenticatedApiClient();
+      const {data,error} = await api.PUT("/api/v1/discovery/watchlist/import",{body:{
+        list_id:preview.list_id, revision:watch.list.revision,
+        titles:titles.map(m=>({kind:m.kind,tmdb_id:m.tmdbId})),
+      }});
+      if (!data) return setError(error?.detail ?? "Could not add these titles.");
+      setOpen(false);
+    } catch {
+      setError("Connection interrupted. Check your watchlist before retrying.");
+    } finally {
+      watch.refresh();
+      setBusy(false);
+    }
+  }
+
+  return <Dialog open={open} onOpenChange={next=>{
+    if (busy) return;
+    setOpen(next);
+    setId("");
+    setPreview(undefined);
+    setError("");
+  }}>
+    <DialogTrigger asChild>
+      <Button type="button" aria-label="Import TMDB list" title="Import TMDB list"><ListPlus size={18}/></Button>
+    </DialogTrigger>
+    <DialogContent className="saved-searches list-import" showCloseButton={!busy}>
+      <DialogTitle>Import TMDB list</DialogTitle>
+      <DialogDescription>Enter the number after /list/ in a public TMDB list URL. Choose up to 100 entries to save privately. No requests or downloads.</DialogDescription>
+      <div className="list-source">
+        <Input aria-label="TMDB list ID" placeholder="List ID" inputMode="numeric" value={id} disabled={busy}
+          onChange={e=>{setId(e.target.value.trim());setError("");setPreview(undefined);}}
+          onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();void load();}}}/>
+        <Button type="button" variant="secondary" onClick={()=>void load()} disabled={!valid || busy || watch.busy || !watch.list}>
+          {busy && !preview ? "Loading…" : "Preview"}
+        </Button>
+      </div>
+      {watch.error && <Button type="button" variant="secondary" onClick={watch.refresh}>Refresh watchlist</Button>}
+      {error && <div role="alert" className="notice error">{error}</div>}
+      {preview && <>
+        <strong>{preview.name || "List " + preview.list_id}</strong>
+        {!preview.items.length ? <small>No eligible movies or series.</small> : <>
+          <div className="list-choices">
+            {preview.items.map(m=>{
+              const saved = watch.has(m);
+              const checked = selected.includes(key(m));
+              return <label key={key(m)}>
+                <input type="checkbox" checked={saved || checked} disabled={saved || busy || (!checked && titles.length>=remaining)}
+                  onChange={()=>setSelected(checked ? selected.filter(k=>k!==key(m)) : [...selected,key(m)])}/>
+                <span>{m.title} {m.year && "("+m.year+")"}<br/><small>{m.kind==="movie"?"Movie":"Series"}{saved && " · Already saved"}</small></span>
+              </label>;
+            })}
+          </div>
+          <small aria-live="polite">{titles.length} selected · {remaining} spaces available</small>
+          <Button type="button" onClick={()=>void save()} disabled={busy || watch.busy || !titles.length || titles.length>remaining}>
+            {busy ? "Saving…" : "Add to watchlist"}
+          </Button>
+        </>}
+      </>}
+    </DialogContent>
+  </Dialog>;
+}

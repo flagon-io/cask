@@ -33,13 +33,17 @@ func (s *Service) watchlist(ctx context.Context, a actor, change *contract.Watch
 	if err != nil {
 		return contract.Watchlist{}, err
 	}
+	return s.presentWatchlist(ctx, list), nil
+}
+
+func (s *Service) presentWatchlist(ctx context.Context, list contract.Watchlist) contract.Watchlist {
 	// Personal bookmarks never store current library access or request status.
 	list.Items = slices.Clone(list.Items)
 	s.markRequests("all", list.Items)
 	if canViewCatalog(ctx) {
 		s.enrich(ctx, list.Items)
 	}
-	return list, nil
+	return list
 }
 
 func (s *Service) watchlistSnapshot(ctx context.Context, a actor, in *contract.WatchlistChange) (contract.Watchlist, error) {
@@ -78,35 +82,66 @@ func (s *Service) watchlistSnapshot(ctx context.Context, a actor, in *contract.W
 			if err != nil {
 				return none, err
 			}
-			title = contract.Media{Kind: m.Kind, TMDBID: m.TMDBID, TVDBID: m.TVDBID, Title: m.Title, Year: m.Year, ReleaseDate: m.ReleaseDate, Rating: m.Rating, PosterURL: m.PosterURL}
+			title = bookmark(m)
 			continue
 		}
 		defer s.mu.Unlock()
-		next := s.state
-		next.Watchlists = maps.Clone(next.Watchlists)
-		if next.Watchlists == nil {
-			next.Watchlists = map[string]contract.Watchlist{}
-		}
-		current.Revision++
 		if i >= 0 {
 			current.Items = slices.Delete(slices.Clone(current.Items), i, i+1)
 		} else {
 			current.Items = append([]contract.Media{title}, current.Items...)
 		}
-		next.Watchlists[a.subject] = current
-		if in.Action == "save" {
-			if data, err := json.Marshal(next.Watchlists); err != nil || len(data) > 8<<20 {
-				return none, failure(409, "Watchlist storage is full")
-			}
-		}
-		if err := s.commit(next); err != nil {
-			return none, err
-		}
-		return current, nil
+		return s.saveWatchlistLocked(a.subject, current, in.Action == "save")
 	}
 }
 
+func bookmark(m contract.Media) contract.Media {
+	return contract.Media{Kind: m.Kind, TMDBID: m.TMDBID, TVDBID: m.TVDBID, Title: m.Title, Year: m.Year, ReleaseDate: m.ReleaseDate, Rating: m.Rating, PosterURL: m.PosterURL}
+}
+
+// Caller holds s.mu and owns any changed slices.
+func (s *Service) saveWatchlistLocked(owner string, current contract.Watchlist, checkSize bool) (contract.Watchlist, error) {
+	var none contract.Watchlist
+	next := s.state
+	next.Watchlists = maps.Clone(next.Watchlists)
+	if next.Watchlists == nil {
+		next.Watchlists = map[string]contract.Watchlist{}
+	}
+	current.Revision++
+	next.Watchlists[owner] = current
+	if checkSize {
+		if data, err := json.Marshal(next.Watchlists); err != nil || len(data) > 8<<20 {
+			return none, failure(409, "Watchlist storage is full")
+		}
+	}
+	if err := s.commit(next); err != nil {
+		return none, err
+	}
+	return current, nil
+}
+
 func (s *Service) registerHome(register func(string, bool, func(http.ResponseWriter, *http.Request, actor))) {
+	register("POST /v1/watchlist/preview", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.ListSource
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		out, err := s.publicList(r.Context(), in.ListID)
+		response(w, out, err)
+	})
+	register("PUT /v1/watchlist/import", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.WatchlistImport
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		out, err := s.importList(r.Context(), a, in)
+		if err == nil {
+			out = s.presentWatchlist(r.Context(), out)
+		}
+		response(w, out, err)
+	})
 	for _, method := range []string{"GET", "PUT"} {
 		register(method+" /v1/watchlist", false, func(w http.ResponseWriter, r *http.Request, a actor) {
 			var change *contract.WatchlistChange
