@@ -4068,13 +4068,16 @@
             "type": "string"
           },
           "action": {
-            "description": "Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.",
+            "description": "Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.",
             "enum": [
               "pause",
               "resume",
               "retry",
               "remove",
               "unfollow",
+              "pause_follow",
+              "resume_follow",
+              "check_follow",
               "split_pack",
               "replace",
               "search",
@@ -7298,6 +7301,10 @@
           "next_check": {
             "format": "date-time",
             "type": "string"
+          },
+          "paused": {
+            "description": "New episode discovery is paused. Existing monitors remain independent.",
+            "type": "boolean"
           },
           "prefer_packs": {
             "type": "boolean"
