@@ -46,6 +46,10 @@ type WatchlistImportInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.WatchlistImport
 }
+type WatchlistFollowInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.WatchlistFollow
+}
 type TrendingInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Window        string `query:"window" enum:"day,week" default:"day"`
@@ -178,6 +182,9 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 	})
 	huma.Register(hapi, op("update-watchlist", "PUT", "/api/v1/discovery/watchlist", "Save or remove one watchlist title", "Discovery"), func(ctx context.Context, i *WatchlistInput) (*connectionOutput[contract.Watchlist], error) {
 		return discoveryCall[contract.Watchlist](ctx, cfg, verifier, client, watchlist, "PUT", i.Authorization, i.Body, false)
+	})
+	huma.Register(hapi, op("follow-watchlist", "PUT", "/api/v1/discovery/watchlist/follow", "Follow future TMDB list additions daily or use zero to stop", "Discovery"), func(ctx context.Context, i *WatchlistFollowInput) (*connectionOutput[contract.Watchlist], error) {
+		return discoveryCall[contract.Watchlist](ctx, cfg, verifier, client, watchlist.JoinPath("follow"), "PUT", i.Authorization, i.Body, false)
 	})
 	huma.Register(hapi, op("import-watchlist", "PUT", "/api/v1/discovery/watchlist/import", "Add selected list titles to your watchlist", "Discovery"), func(ctx context.Context, i *WatchlistImportInput) (*connectionOutput[contract.Watchlist], error) {
 		return discoveryCall[contract.Watchlist](ctx, cfg, verifier, client, watchlist.JoinPath("import"), "PUT", i.Authorization, i.Body, false)

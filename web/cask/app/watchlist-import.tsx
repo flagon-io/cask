@@ -14,11 +14,13 @@ const key = (m: Preview["items"][number]) => m.kind + m.tmdbId;
 
 export function WatchlistImport({watch}:{watch:WatchlistState}) {
   const [open,setOpen] = useState(false);
-  const [busy,setBusy] = useState(false);
+  const [pending,setPending] = useState<"preview"|"follow"|"save">();
+  const busy = !!pending;
   const [error,setError] = useState("");
   const [id,setId] = useState("");
   const [preview,setPreview] = useState<Preview>();
   const [selected,setSelected] = useState<string[]>([]);
+  const following = watch.list?.following;
   const remaining = 100 - (watch.list?.items.length ?? 0);
   const titles = preview?.items.filter(m=>!watch.has(m) && selected.includes(key(m))) ?? [];
   const valid = /^[1-9]\d{0,9}$/.test(id) && Number(id)<=2147483647;
@@ -26,7 +28,7 @@ export function WatchlistImport({watch}:{watch:WatchlistState}) {
   async function load() {
     if (!valid || busy) return;
     setError("");
-    setBusy(true);
+    setPending("preview");
     setPreview(undefined);
     try {
       const api = await authenticatedApiClient();
@@ -37,12 +39,30 @@ export function WatchlistImport({watch}:{watch:WatchlistState}) {
       setSelected(available.length<=remaining ? available.map(key) : []);
     } catch {
       setError("Could not reach Discovery. Try again.");
-    } finally { setBusy(false); }
+    } finally { setPending(undefined); }
+  }
+
+  async function follow(list_id:number) {
+    if (!watch.list || busy || watch.busy) return;
+    setPending("follow");
+    setError("");
+    try {
+      const api = await authenticatedApiClient();
+      const {data,error} = await api.PUT("/api/v1/discovery/watchlist/follow",{
+        body:{revision:watch.list.revision,list_id}
+      });
+      if (!data) setError(error?.detail ?? "Could not change daily imports.");
+    } catch {
+      setError("Connection interrupted. Check daily imports before retrying.");
+    } finally {
+      watch.refresh();
+      setPending(undefined);
+    }
   }
 
   async function save() {
     if (busy || !preview || !watch.list || !titles.length) return;
-    setBusy(true);
+    setPending("save");
     setError("");
     try {
       const api = await authenticatedApiClient();
@@ -56,7 +76,7 @@ export function WatchlistImport({watch}:{watch:WatchlistState}) {
       setError("Connection interrupted. Check your watchlist before retrying.");
     } finally {
       watch.refresh();
-      setBusy(false);
+      setPending(undefined);
     }
   }
 
@@ -68,17 +88,25 @@ export function WatchlistImport({watch}:{watch:WatchlistState}) {
     setError("");
   }}>
     <DialogTrigger asChild>
-      <Button type="button" aria-label="Import TMDB list" title="Import TMDB list"><ListPlus size={18}/></Button>
+      <Button type="button" aria-label="Import TMDB list" title={following?.problem || "Import TMDB list"}><ListPlus size={18}/>{following?.problem && <span className="list-alert" aria-hidden="true">!</span>}</Button>
     </DialogTrigger>
     <DialogContent className="saved-searches list-import" showCloseButton={!busy}>
       <DialogTitle>Import TMDB list</DialogTitle>
       <DialogDescription>Enter the number after /list/ in a public TMDB list URL. Choose up to 100 entries to save privately. No requests or downloads.</DialogDescription>
+      {following && <div className="list-follow" role="status">
+        <strong>Following {following.name || "list"} (#{following.list_id})</strong>
+        <small>Last checked {new Date(following.checked).toLocaleString()}</small>
+        {following.problem && <div className="notice error">{following.problem}</div>}
+        <small>{following.problem ? "Retry" : "Next check"} {new Date(following.next).toLocaleString()}</small>
+        <Button type="button" variant="secondary" disabled={busy || watch.busy} onClick={()=>void follow(0)}>Stop following</Button>
+        <small>Stopping keeps your saved titles.</small>
+      </div>}
       <div className="list-source">
         <Input aria-label="TMDB list ID" placeholder="List ID" inputMode="numeric" value={id} disabled={busy}
           onChange={e=>{setId(e.target.value.trim());setError("");setPreview(undefined);}}
           onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();void load();}}}/>
         <Button type="button" variant="secondary" onClick={()=>void load()} disabled={!valid || busy || watch.busy || !watch.list}>
-          {busy && !preview ? "Loading…" : "Preview"}
+          {pending==="preview" ? "Loading…" : "Preview"}
         </Button>
       </div>
       {watch.error && <Button type="button" variant="secondary" onClick={watch.refresh}>Refresh watchlist</Button>}
@@ -99,9 +127,13 @@ export function WatchlistImport({watch}:{watch:WatchlistState}) {
           </div>
           <small aria-live="polite">{titles.length} selected · {remaining} spaces available</small>
           <Button type="button" onClick={()=>void save()} disabled={busy || watch.busy || !titles.length || titles.length>remaining}>
-            {busy ? "Saving…" : "Add to watchlist"}
+            {pending==="save" ? "Saving…" : "Add to watchlist"}
           </Button>
         </>}
+        {!following && <div className="list-follow">
+          <small>Check daily and save future additions automatically. Use Add to watchlist for the current selection. You can follow one list at a time.</small>
+          <Button type="button" variant="secondary" disabled={busy || watch.busy} onClick={()=>void follow(preview.list_id)}>Follow new titles</Button>
+        </div>}
       </>}
     </DialogContent>
   </Dialog>;

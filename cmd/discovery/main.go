@@ -42,6 +42,7 @@ func main() {
 	go s.RunFulfillment(ctx)
 	go s.RunMovieSearches(ctx)
 	go s.RunMetadataRefresh(ctx)
+	go s.RunWatchlists(ctx)
 	go s.RunReleaseFeeds(ctx)
 	if err := server.Run(ctx, "discovery", config.Env("CASK_DISCOVERY_ADDR", "127.0.0.1:8082"), s.Handler(token)); err != nil {
 		log.Fatal(err)

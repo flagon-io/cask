@@ -7,13 +7,14 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
 func validWatchlists(lists map[string]contract.Watchlist) bool {
 	for owner, list := range lists {
-		if owner == "" || len(owner) > 256 || list.Revision < 0 || list.Items == nil || len(list.Items) > 100 {
+		if !validFollow(list.Following) || owner == "" || len(owner) > 256 || list.Revision < 0 || list.Items == nil || len(list.Items) > 100 {
 			return false
 		}
 		seen := map[string]bool{}
@@ -128,6 +129,18 @@ func (s *Service) registerHome(register func(string, bool, func(http.ResponseWri
 			return
 		}
 		out, err := s.publicList(r.Context(), in.ListID)
+		response(w, out, err)
+	})
+	register("PUT /v1/watchlist/follow", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.WatchlistFollow
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		out, err := s.followList(r.Context(), a, in, time.Now().UTC())
+		if err == nil {
+			out = s.presentWatchlist(r.Context(), out)
+		}
 		response(w, out, err)
 	})
 	register("PUT /v1/watchlist/import", false, func(w http.ResponseWriter, r *http.Request, a actor) {

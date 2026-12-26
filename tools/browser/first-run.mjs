@@ -281,7 +281,15 @@ try{
     assert.equal(await film.isDisabled(),alreadySaved);
     assert.ok(await previewList.evaluate(el=>el.scrollWidth<=el.clientWidth),"TMDB list fits a phone");
     if(alreadySaved){
+      await previewList.getByRole("button",{name:"Follow new titles"}).click();
+      await previewList.getByText("Following Favorites (#42)",{exact:true}).waitFor();
       await page.keyboard.press("Escape");
+      await previewList.waitFor({state:"detached"});
+      await importList.click();
+      await previewList.getByRole("button",{name:"Stop following"}).click();
+      await previewList.getByText("Following Favorites (#42)",{exact:true}).waitFor({state:"detached"});
+      await page.keyboard.press("Escape");
+      console.log("PASS: opt in and stop daily TMDB additions while retaining existing bookmarks");
     }else{
       await previewList.getByRole("checkbox",{name:/Weekly Feature/}).uncheck();
       await previewList.getByRole("button",{name:"Add to watchlist"}).click();
