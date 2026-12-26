@@ -264,7 +264,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 			return fail("Cannot verify the library or original file. Check connections and retry.")
 		}
 	}
-	m := processing.Movie{ReserveBytes: uint64(s.reserve().GiB) << 30, EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.conversion(), ReuseStreams: j.ImportMode == "selective"}
+	m := processing.Movie{FilenameTemplate: r.Media.FilenameTemplate, ReserveBytes: uint64(s.reserve().GiB) << 30, EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.conversion(), ReuseStreams: j.ImportMode == "selective"}
 	var receipt, source, backup processing.Receipt
 	if j.Independent {
 		m.Receipt = &receipt

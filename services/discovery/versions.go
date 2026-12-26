@@ -210,7 +210,7 @@ func (j fulfillmentJob) validVersions() bool {
 
 func (s *Service) inspectLocal(ctx context.Context, id string, m contract.Media, j fulfillmentJob) (contract.FileVersion, installedRelease, string) {
 	var active installedRelease
-	local, err := processing.Inspect(ctx, s.roots.library, processing.Movie{Title: m.Title, TMDBID: m.TMDBID, Year: m.Year, Season: m.SeasonNumber, Episode: m.EpisodeNumber, EpisodeEnd: m.EpisodeEnd, Shared: s.roots.shared})
+	local, err := processing.Inspect(ctx, s.roots.library, processing.Movie{FilenameTemplate: m.FilenameTemplate, Title: m.Title, TMDBID: m.TMDBID, Year: m.Year, Season: m.SeasonNumber, Episode: m.EpisodeNumber, EpisodeEnd: m.EpisodeEnd, Shared: s.roots.shared})
 	if err == processing.ErrQuality {
 		return contract.FileVersion{}, active, "Cannot verify a single 720p, 1080p or 2160p video stream."
 	}
@@ -364,7 +364,7 @@ func (s *Service) stageVersion(ctx context.Context, r contract.Request, j fulfil
 	}
 	media := r.Media
 	var saved processing.Receipt
-	m := processing.Movie{Report: s.reportConversion, StageID: stage, StageSource: &p, Path: p.Path, Size: p.Size, Receipt: &saved, Title: media.Title, Year: media.Year, TMDBID: media.TMDBID, Season: media.SeasonNumber, Episode: media.EpisodeNumber, EpisodeEnd: media.EpisodeEnd, Shared: s.roots.shared, ReserveBytes: reserve, Transcode: true, ReuseStreams: true, KeepSubtitles: true, Encoder: encoder}
+	m := processing.Movie{FilenameTemplate: media.FilenameTemplate, Report: s.reportConversion, StageID: stage, StageSource: &p, Path: p.Path, Size: p.Size, Receipt: &saved, Title: media.Title, Year: media.Year, TMDBID: media.TMDBID, Season: media.SeasonNumber, Episode: media.EpisodeNumber, EpisodeEnd: media.EpisodeEnd, Shared: s.roots.shared, ReserveBytes: reserve, Transcode: true, ReuseStreams: true, KeepSubtitles: true, Encoder: encoder}
 	m.MaxOutputBytes = stageByteLimit(p.Size, percent)
 	m.BeforePublish = func() bool { return s.monitorAvailability(ctx, media, j) == "no_match" && ctx.Err() == nil }
 	m.StageReady = func(file processing.Receipt) error {

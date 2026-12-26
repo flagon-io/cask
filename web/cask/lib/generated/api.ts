@@ -2829,6 +2829,8 @@ export interface components {
             episode_end?: number;
             /** Format: int64 */
             episode_number?: number;
+            /** @description Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}. */
+            filename_template?: string;
             genres?: string[] | null;
             has_specials?: boolean;
             /** @enum {string} */
@@ -3012,6 +3014,8 @@ export interface components {
             /** @description Use a unique air date instead of the episode number for a single TV release. */
             daily?: boolean;
             episodes?: number[] | null;
+            /** @description Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}. */
+            filename_template?: string;
             /** @description Follow new episodes in this season. Requires selecting all announced episodes. */
             follow_season?: boolean;
             /** @description Monitor all regular seasons, including future seasons. Omit season and episode selectors. */
@@ -3418,6 +3422,8 @@ export interface components {
             readonly $schema?: string;
             combined?: boolean;
             episodes?: number[] | null;
+            /** @description Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}. */
+            filename_template?: string;
             /** @enum {string} */
             kind: "movie" | "series";
             /** Format: int64 */
@@ -4197,6 +4203,8 @@ export interface components {
             client_binding?: string;
             /** @description Use a unique air date instead of the episode number for a single TV release. */
             daily?: boolean;
+            /** @description Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}. */
+            filename_template?: string;
             follow_series?: boolean;
             /** Format: uuid */
             id: string;

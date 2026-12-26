@@ -2,6 +2,8 @@
 
 import { FolderOpen } from "lucide-react";
 import { useId, useState } from "react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
@@ -9,19 +11,53 @@ import type { components } from "@/lib/generated/api";
 type Schema = components["schemas"];
 type Selection = Schema["NamingSelection"];
 
+// Mirror processing.ValidTemplate for immediate feedback. The service
+// validates again before creating a monitor and at publication.
+export function validFilename(value: string, series: boolean) {
+  if (!value) return true;
+  return value.length <= 96 && !value.includes("..") &&
+    value.endsWith("{episode}") === series &&
+    value.indexOf("{year}") === value.lastIndexOf("{year}") &&
+    value.indexOf("{id}") === value.lastIndexOf("{id}") &&
+    /^\{title\}(?:[ ._-]+(?:\{year\}|\(\{year\}\)|\[\{year\}\]|\{id\})){0,2}(?:[ ._-]+\{episode\})?$/.test(value);
+}
+
+export function FilenameField({series, value, change}: {
+  series: boolean; value: string; change: (v: string)=>void;
+}) {
+  const valid = validFilename(value, series);
+  const fallback = "{title} ({year}) {id}" + (series ? " - {episode}" : "");
+  return <details className="filename-options">
+    <summary>Filename template{value && (valid ? " · Custom" : " · Check format")}</summary>
+    <Label className="series-search-title">
+      Filename without extension
+      <Input maxLength={96} spellCheck={false} value={value} placeholder={fallback}
+        onChange={e=>change(e.target.value)} aria-invalid={!valid}/>
+    </Label>
+    <small>{'Start with {title}. Add {year} and {id} once each if needed. '}
+      {series && 'End with {episode}. '}Use spaces, dots, underscores or dashes between fields. Leave blank for the default.</small>
+    {!valid && <small role="alert" className="error">Check the fields and separators. Example: {fallback}</small>}
+    <div className="actions">
+      <Button type="button" variant="ghost" onClick={()=>change(series ? "{title} - {episode}" : "{title} ({year})")}>Use short name</Button>
+      <Button type="button" variant="ghost" disabled={!value} onClick={()=>change("")}>Reset to default</Button>
+    </div>
+  </details>;
+}
+
 export function LibraryPreview({
-  media, season, episodes, combined, converting,
+  media, season, episodes, combined, converting, template,
 }: {
   media: Schema["Media"];
   season?: number;
   episodes?: number[];
   combined?: boolean;
   converting?: boolean;
+  template?: string;
 }) {
   if (!media.year || (media.kind === "series" && !episodes?.length)) return null;
   const input: Selection = {
     kind: media.kind, title: media.title, year: media.year, tmdb_id: media.tmdbId,
-    season, episodes, combined,
+    season, episodes, combined, filename_template: template || undefined,
   };
   // Replacing the selection also discards late responses for the old title.
   return <NameList key={JSON.stringify(input)} input={input} converting={converting}/>;

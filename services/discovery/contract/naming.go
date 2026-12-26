@@ -3,13 +3,14 @@ package contract
 // NamingSelection is descriptive only. No client-supplied destination is
 // accepted by the importer, which resolves its own trusted metadata.
 type NamingSelection struct {
-	Kind     string `json:"kind" enum:"movie,series"`
-	Title    string `json:"title" minLength:"1" maxLength:"250"`
-	Year     string `json:"year" pattern:"^[12][0-9]{3}$"`
-	TMDBID   int    `json:"tmdb_id" minimum:"1" maximum:"2147483647"`
-	Season   int    `json:"season,omitempty" minimum:"0" maximum:"999"`
-	Episodes []int  `json:"episodes,omitempty" maxItems:"250"`
-	Combined bool   `json:"combined,omitempty"`
+	FilenameTemplate string `json:"filename_template,omitempty" maxLength:"96" doc:"Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}."`
+	Kind             string `json:"kind" enum:"movie,series"`
+	Title            string `json:"title" minLength:"1" maxLength:"250"`
+	Year             string `json:"year" pattern:"^[12][0-9]{3}$"`
+	TMDBID           int    `json:"tmdb_id" minimum:"1" maximum:"2147483647"`
+	Season           int    `json:"season,omitempty" minimum:"0" maximum:"999"`
+	Episodes         []int  `json:"episodes,omitempty" maxItems:"250"`
+	Combined         bool   `json:"combined,omitempty"`
 }
 
 type NamingPreview struct {

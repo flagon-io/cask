@@ -3490,6 +3490,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "filename_template": {
+            "description": "Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}.",
+            "maxLength": 96,
+            "type": "string"
+          },
           "genres": {
             "items": {
               "type": "string"
@@ -4010,6 +4015,11 @@
               "array",
               "null"
             ]
+          },
+          "filename_template": {
+            "description": "Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}.",
+            "maxLength": 96,
+            "type": "string"
           },
           "follow_season": {
             "description": "Follow new episodes in this season. Requires selecting all announced episodes.",
@@ -5005,6 +5015,11 @@
               "array",
               "null"
             ]
+          },
+          "filename_template": {
+            "description": "Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}.",
+            "maxLength": 96,
+            "type": "string"
           },
           "kind": {
             "enum": [
@@ -7024,6 +7039,11 @@
           "daily": {
             "description": "Use a unique air date instead of the episode number for a single TV release.",
             "type": "boolean"
+          },
+          "filename_template": {
+            "description": "Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}.",
+            "maxLength": 96,
+            "type": "string"
           },
           "follow_series": {
             "type": "boolean"

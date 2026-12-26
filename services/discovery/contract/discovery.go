@@ -12,6 +12,7 @@ type MovieDate struct {
 	Date string `json:"date" format:"date"`
 }
 type Media struct {
+	FilenameTemplate string               `json:"filename_template,omitempty" maxLength:"96" doc:"Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}."`
 	AbsoluteStart    int                  `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
 	Daily            bool                 `json:"daily,omitempty" doc:"Use a unique air date instead of the episode number for a single TV release."`
 	SearchTitle      string               `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`

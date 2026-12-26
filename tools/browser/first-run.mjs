@@ -740,6 +740,19 @@ try{
     assert.ok(await names.evaluate(el=>el.scrollWidth<=el.clientWidth),"filenames wrap on mobile");
     await monitors.getByRole("button",{name:"Hide library names"}).click();
     console.log("PASS: selected episode paths preview in the configured library layout");
+    await monitors.getByText("Filename template",{exact:true}).click();
+    const template=monitors.getByLabel("Filename without extension");
+    await template.fill("{title}/../{episode}");
+    assert.ok(await monitors.getByRole("button",{name:"Start monitoring"}).isDisabled());
+    await monitors.getByRole("button",{name:"Use short name"}).click();
+    await monitors.getByRole("button",{name:"Preview library names"}).click();
+    await names.getByText("Fixture Discovery Series - S01E01.mkv",{exact:true}).waitFor();
+    await template.fill("{title} [{year}] - {episode}");
+    assert.equal(await names.count(),0);
+    await monitors.getByRole("button",{name:"Preview library names"}).click();
+    await names.getByText("Fixture Discovery Series [2024] - S01E01.mkv",{exact:true}).waitFor();
+    assert.ok(await monitors.evaluate(el=>el.scrollWidth<=el.clientWidth),"template fits on mobile");
+    console.log("PASS: invalid template blocked, stale names cleared and custom preview shown");
   }
   assert.ok(await monitors.evaluate(el=>el.scrollWidth<=el.clientWidth),"episode form fits mobile");
   // Simulate an administrator changing the policy while the monitor is open.
@@ -865,8 +878,9 @@ try{
   }
   await page.locator("article").filter({hasText:"Pilot"}).getByText(process.env.CASK_SMOKE_IMPORT==="true"?"Imported":"Submitted",{exact:true}).waitFor({timeout:45000});
   if(process.env.CASK_SMOKE_IMPORT==="true"){
-    const relative=(shared?"/tv/":"/TV/")+"Fixture Discovery Series (2024) {tmdb-2000}/Season 01/Fixture Discovery Series (2024) {tmdb-2000} - S01E01.mkv";
+    const relative=(shared?"/tv/":"/TV/")+"Fixture Discovery Series (2024) {tmdb-2000}/Season 01/Fixture Discovery Series [2024] - S01E01.mkv";
     await checkImport(seriesDir+"/"+videoName,relative);
+    console.log("PASS: imported episode matches the custom preview");
     if(useDaily)console.log("PASS: imported a date-labelled download as the correct numbered episode");
     // This fixture is seven bytes. File naming alone cannot grant replacement.
     await page.locator("article.monitor-row").filter({hasText:"Pilot"}).getByRole("button",{name:"Upgrade file"}).click();
