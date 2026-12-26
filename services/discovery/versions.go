@@ -165,6 +165,7 @@ func (s *Service) switchVersion(ctx context.Context, r contract.Request, j fulfi
 			return fail()
 		}
 	}
+	s.catalog.invalidateInventory(ctx)
 	current.File.Path, chosen.File.Path = chosen.File.Path, current.File.Path
 	j.Versions = slices.Delete(slices.Clone(j.Versions), idx, idx+1)
 	j.archive(current.File)

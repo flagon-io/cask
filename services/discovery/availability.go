@@ -35,6 +35,18 @@ func (s *Service) ConnectCatalog(base, token string) error {
 	return nil
 }
 
+// Notify before reporting success so playback can see the published file.
+// An offline or older Catalog falls back to snapshot expiry. Never retry a
+// completed filesystem operation because the cache notification failed.
+func (c *catalogClient) invalidateInventory(ctx context.Context) {
+	if c == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	_ = c.callDelegation(ctx, c.client, c.target.JoinPath("invalidate"), http.MethodPost, nil, &struct{}{})
+}
+
 // Unknown availability is not a denial of a request. A slow initial inventory
 // refresh continues in catalog; later requests can use the fresh snapshot.
 func (s *Service) enrich(ctx context.Context, items []contract.Media) {

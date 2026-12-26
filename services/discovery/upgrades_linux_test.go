@@ -49,6 +49,8 @@ func TestUpgradeLifecycle(t *testing.T) {
 			w.Write([]byte(`{"id":42,"title":"A Film","release_date":"2005-02-03"}`))
 		case "/v1/movie/endpoints":
 			send(acquisition.MovieEndpoints{Sources: []acquisition.MovieEndpoint{{Binding: rule.SourceBinding}}, Clients: []acquisition.MovieEndpoint{{Binding: rule.ClientBinding}}})
+		case "/v1/availability/invalidate":
+			w.Write([]byte("{}"))
 		case "/v1/availability":
 			var q catalog.AvailabilityQuery
 			if json.NewDecoder(r.Body).Decode(&q) != nil || len(q.Items) != 1 || r.URL.Query().Get("fresh") != "true" {

@@ -71,6 +71,8 @@ Open a local movie or series in **Library** and choose **Watch in Cask**. Choose
 
 Once a local file is available, members with playback access can open **Requests → Playback** to check the selected version or episode. A forced track alone cannot satisfy a full dialogue request. For an accessibility request, Cask looks for SDH or CC labels. An administrator can add a missing track with **Manage subtitles**. Reopen Playback to check again. Requesting a track does not trigger a download or delay the video import.
 
+After an import or version switch, Cask asks Catalog to refresh the library on the next lookup. If Catalog misses that notification, the file stays in the library. Reopen Playback after the 30-second cache expires.
+
 Administrators with OpenSubtitles configured can also choose **Search OpenSubtitles** beside a missing requirement for a linked movie or single episode. Search sends the title ID, episode numbers where applicable and subtitle filters. With downloads enabled, review the release and confirm **Download and import** to use quota and share the track with viewers of that file.
 
 **Local subtitles.** Open **Captions** in the Cask player to choose embedded text or an SRT or WebVTT file beside the video. For example, `Arrival.en.sdh.srt` and `Arrival.fr.vtt` both work with `Arrival.mkv`. Language is optional, as are `forced`, `sdh` and `cc` labels.

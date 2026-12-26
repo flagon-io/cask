@@ -79,13 +79,20 @@ func TestImportConflictAndReviewedRetry(t *testing.T) {
 			if err := os.WriteFile(src, []byte("data"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			var checks, polls atomic.Int32
+			var checks, polls, notifications atomic.Int32
 			var resolved atomic.Bool
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Header.Get("Authorization") != "Bearer internal" {
 					t.Error("missing service auth")
 				}
 				switch r.URL.Path {
+				case "/v1/availability/invalidate":
+					notifications.Add(1)
+					path := filepath.Join(library, "Movies", "Test (2026) {tmdb-123}", "Test (2026) {tmdb-123}.mkv")
+					if b, err := os.ReadFile(path); err != nil || string(b) != "data" || r.Method != http.MethodPost {
+						t.Error("invalid notification or file not yet published")
+					}
+					w.WriteHeader(http.StatusServiceUnavailable)
 				case "/v1/movie/completion":
 					polls.Add(1)
 					_ = json.NewEncoder(w).Encode(acquisition.TransferFile{Status: "ready", Usenet: tc.usenet, Directory: "/done", Path: reported, Size: 4})
@@ -138,7 +145,7 @@ func TestImportConflictAndReviewedRetry(t *testing.T) {
 			if got := s.state.Jobs[id]; got.Display.Status != "import_failed" || got.Hash != j.Hash || got.Selection == nil {
 				t.Fatal("lost job", got.Display)
 			}
-			if len(s.state.Outbox) != 0 {
+			if len(s.state.Outbox) != 0 || notifications.Load() != 0 {
 				t.Fatal("failed import emitted a notification")
 			}
 			if ok, _ := s.importOne(t.Context()); ok || polls.Load() != 1 {
@@ -163,7 +170,7 @@ func TestImportConflictAndReviewedRetry(t *testing.T) {
 			}
 			resolved.Store(true)
 			run()
-			if got := s.state.Jobs[id]; got.Display.Status != "imported" || polls.Load() != 2 {
+			if got := s.state.Jobs[id]; got.Display.Status != "imported" || polls.Load() != 2 || notifications.Load() != 1 {
 				t.Fatal("retry", got.Display)
 			}
 			if len(s.state.Outbox) != 1 || s.state.Requests[0].Status != "approved" {
