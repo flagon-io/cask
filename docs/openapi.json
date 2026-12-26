@@ -4251,8 +4251,15 @@
             "type": "boolean"
           },
           "follow_series": {
-            "description": "Monitor all regular seasons, including future seasons. Omit season and episode selectors.",
+            "description": "Monitor regular seasons including future seasons. Omit season and episode selectors.",
             "type": "boolean"
+          },
+          "from_season": {
+            "description": "Start a series subscription at this regular season, inclusive. Omit for all regular seasons.",
+            "format": "int64",
+            "maximum": 999,
+            "minimum": 1,
+            "type": "integer"
           },
           "kind": {
             "enum": [
@@ -7272,6 +7279,13 @@
           },
           "follow_series": {
             "type": "boolean"
+          },
+          "from_season": {
+            "description": "Start a series subscription at this regular season, inclusive. Omit for all regular seasons.",
+            "format": "int64",
+            "maximum": 999,
+            "minimum": 1,
+            "type": "integer"
           },
           "id": {
             "format": "uuid",
