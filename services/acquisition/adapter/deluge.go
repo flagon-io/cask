@@ -181,6 +181,9 @@ func (s *delugeAdapter) CompletedEpisode(ctx context.Context, c Connection, hash
 	if !*info.Finished && info.Progress != nil && delugeState(info.State) == "downloading" {
 		return waitingTransfer(*info.Progress / 100)
 	}
+	if !*info.Finished && delugeState(info.State) == "paused" {
+		return contract.TransferFile{Status: "waiting", Paused: true}
+	}
 	if !*info.Finished || info.Progress == nil || *info.Progress != 100 || (info.State != "Seeding" && info.State != "Paused") {
 		return contract.TransferFile{Status: "waiting"}
 	}

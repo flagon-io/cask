@@ -252,7 +252,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 			j.NextAttempt = time.Now().UTC().Add(delay + time.Duration(rand.IntN(15))*time.Second)
 			return s.saveImport(r.ID, &j, "waiting", "Client or transfer unavailable. Retrying the original transfer check.")
 		}
-		if j.stalled() {
+		if file.Paused {
+			message = "Paused in the download client. Resume there to continue. Cask will keep checking this transfer."
+		} else if j.stalled() {
 			message = "No progress for two hours. Check the transfer in your client."
 		}
 		j.NextAttempt = time.Now().Add(30*time.Second + time.Duration(rand.IntN(10))*time.Second)

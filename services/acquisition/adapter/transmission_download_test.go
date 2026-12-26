@@ -130,6 +130,8 @@ func TestTransmissionSubmit(t *testing.T) {
 func TestTransmissionCompletion(t *testing.T) {
 	const base = `{"hash_string":"` + trHash + `","download_dir":"/downloads","metadata_percent_complete":1,"error":0,"status":6,"left_until_done":0,"percent_done":1,"files":[{"name":"Show/S01E01.mkv","length":12},{"name":"Show/S01E02.mkv","length":11}],"file_stats":[{"wanted":true,"bytes_completed":12},{"wanted":true,"bytes_completed":11}]}`
 	for _, tc := range []struct{ name, from, to, want string }{
+		{"paused", `"status":6,"left_until_done":0,"percent_done":1`, `"status":0,"left_until_done":1,"percent_done":0.95`, "waiting"},
+		{"stopped complete", `"status":6`, `"status":0`, "ready"},
 		{"ready", "", "", "ready"}, {"skipped", `"wanted":true,"bytes_completed":11`, `"wanted":false,"bytes_completed":11`, "ambiguous"}, {"partial", `"bytes_completed":11`, `"bytes_completed":8`, "ambiguous"}, {"duplicate", "E01", "E02", "ambiguous"}, {"escape", "Show/", "../", "ambiguous"}, {"absolute", "Show/", "/data/", "ambiguous"}, {"missing", "E02", "E04", "ambiguous"}, {"wrong hash", trHash, "wrong", "unavailable"}, {"checking", `"status":6`, `"status":2`, "waiting"}, {"tracker", `"error":0`, `"error":1`, "ready"}, {"local", `"error":0`, `"error":3`, "failed"}, {"no metadata", `"metadata_percent_complete":1`, `"metadata_percent_complete":0`, "waiting"}, {"missing field", `"file_stats"`, `"unknown"`, "unavailable"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -137,6 +139,9 @@ func TestTransmissionCompletion(t *testing.T) {
 				fmt.Fprintf(w, `{"jsonrpc":"2.0","id":1,"result":{"torrents":[%s]}}`, strings.Replace(base, tc.from, tc.to, 1))
 			})
 			got := d.CompletedEpisode(t.Context(), c, trHash, 1, 2)
+			if got.Paused != (tc.name == "paused") {
+				t.Fatal("incorrect pause state", got)
+			}
 			if got.Status != tc.want || got.Status == "ready" && (got.Directory != "/downloads" || got.Path != "Show/S01E02.mkv" || got.Size != 11) {
 				t.Fatal(got)
 			}

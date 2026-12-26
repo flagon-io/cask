@@ -164,6 +164,10 @@ func TestCompletionRequiresExactClientAndCompleteVideo(t *testing.T) {
 		t.Fatal("stale revision")
 	}
 	lookup.ClientRevision = 1
+	state.Store(map[string]any{"is_finished": false, "state": "Paused", "progress": 37})
+	if got := s.transferFile(t.Context(), lookup); got.Status != "waiting" || !got.Paused || got.ActiveProgress != nil {
+		t.Fatal("paused Deluge transfer", got)
+	}
 	for _, tc := range []struct {
 		progress int
 		files    []string

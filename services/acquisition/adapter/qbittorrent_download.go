@@ -143,6 +143,8 @@ func (s *qbitAdapter) CompletedEpisode(ctx context.Context, c Connection, hash s
 		return waitingTransfer(*record.Progress)
 	}
 	switch strings.ToLower(record.State) {
+	case "pauseddl", "stoppeddl":
+		return contract.TransferFile{Status: "waiting", Paused: true}
 	case "error", "missingfiles":
 		return contract.TransferFile{Status: "failed"}
 	case "uploading", "stalledup", "forcedup", "queuedup", "pausedup", "stoppedup":

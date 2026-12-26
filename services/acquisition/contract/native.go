@@ -90,6 +90,7 @@ type TransferLookup struct {
 	Hash           string `json:"hash"`
 }
 type TransferFile struct {
+	Paused         bool     `json:"is_paused,omitempty"`
 	ActiveProgress *float64 `json:"active_progress,omitempty"`
 	Usenet         bool     `json:"usenet,omitempty"`
 	DownloadMapping

@@ -8,6 +8,21 @@ import (
 	"testing"
 )
 
+func TestSABPausedQueue(t *testing.T) {
+	for _, status := range []string{"Downloading", "Queued", "Paused", "Extracting", "Failed"} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprintf(w, `{"queue":{"paused":%t,"slots":[{"nzo_id":"job-1","status":%q,"percentage":"15"}]}}`, status != "Paused", status)
+		}))
+		reg, _ := NewRegistry(Builtins()...)
+		raw, _, _ := reg.Get("sabnzbd")
+		got := raw.(*sabAdapter).CompletedFile(t.Context(), Connection{URL: server.URL, AllowSubmissions: true}, "job-1")
+		server.Close()
+		if got.Paused != (status != "Extracting" && status != "Failed") || got.ActiveProgress != nil || (got.Status == "failed") != (status == "Failed") {
+			t.Fatal(status, got)
+		}
+	}
+}
+
 func TestNZBOriginAndSubmission(t *testing.T) {
 	for _, raw := range []string{"//elsewhere.test/path", "http://feed.test/api", "https://user@feed.test/api", "https://feed.test:9001/api", "file:///tmp/a", ""} {
 		if downloadURL(Connection{URL: "https://feed.test/api"}, raw) != "" {

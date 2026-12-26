@@ -120,14 +120,26 @@ func (j nzbgetJob) progress() *float64 {
 	return &p
 }
 
+// NZBGet can pause the entire queue while individual jobs remain queued.
+// A failed status read must not discard a successful listgroups lookup.
+func (s *nzbgetAdapter) queuePaused(ctx context.Context, c Connection) bool {
+	var state struct{ DownloadPaused bool }
+	return s.call(ctx, c, "status", []any{}, &state) == nil && state.DownloadPaused
+}
+
 func (s *nzbgetAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, bool, error) {
 	jobs, err := s.jobs(ctx, c, false)
 	if err != nil {
 		return nil, false, err
 	}
 	items := make([]Transfer, 0, min(maxTransfers, len(jobs)))
+	paused := len(jobs) > 0 && s.queuePaused(ctx, c)
 	for _, j := range jobs[:min(maxTransfers, len(jobs))] {
-		items = append(items, observed("usenet", j.key(), j.title(), nzbgetState(j.Status), j.progress(), nzbgetBytes(j.FileSizeHi, j.FileSizeLo), nil, nil))
+		state := nzbgetState(j.Status)
+		if paused && (state == "queued" || state == "downloading") {
+			state = "paused"
+		}
+		items = append(items, observed("usenet", j.key(), j.title(), state, j.progress(), nzbgetBytes(j.FileSizeHi, j.FileSizeLo), nil, nil))
 	}
 	return items, len(jobs) > maxTransfers, nil
 }
@@ -193,6 +205,10 @@ func (s *nzbgetAdapter) CompletedFile(ctx context.Context, c Connection, key str
 		return unknown
 	}
 	if !history {
+		state := nzbgetState(j.Status)
+		if state == "paused" || (state == "queued" || state == "downloading") && s.queuePaused(ctx, c) {
+			return contract.TransferFile{Status: "waiting", Paused: true}
+		}
 		if p := j.progress(); p != nil && j.Status == "DOWNLOADING" {
 			return waitingTransfer(*p)
 		}

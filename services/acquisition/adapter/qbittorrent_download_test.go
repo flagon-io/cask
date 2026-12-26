@@ -135,6 +135,8 @@ func TestQbitCompletedFile(t *testing.T) {
 	for _, tc := range []struct{ name, state, dir, files, want string }{
 		{"ready", "stalledUP", "/completed", video, "ready"},
 		{"stopped", "stoppedUP", "/completed/", video, "ready"},
+		{"paused", "pausedDL", "/completed", "", "waiting"},
+		{"paused", "stoppedDL", "/completed", "", "waiting"},
 		{"failed", "missingFiles", "/completed", "", "failed"},
 		{"checking", "checkingUP", "/completed", "", "waiting"},
 		{"traversal", "uploading", "/a/../completed", "", "unavailable"},
@@ -159,6 +161,9 @@ func TestQbitCompletedFile(t *testing.T) {
 				}
 			})
 			got := q.CompletedFile(t.Context(), c, qbTestHash)
+			if got.Paused != (tc.name == "paused") {
+				t.Fatal("incorrect pause state", got)
+			}
 			if got.Status != tc.want || got.Status == "ready" && (got.Directory != tc.dir || got.Path != "nested/Film.mkv" || got.Size != 100) {
 				t.Fatal(got)
 			}
