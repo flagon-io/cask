@@ -34,6 +34,18 @@ type SeriesStart struct {
 	Episode int `json:"episode" minimum:"1" maximum:"9999"`
 }
 
+type MovieMonitorSelection struct {
+	Source           string                `json:"source" enum:"list,collection"`
+	SourceID         int                   `json:"source_id" minimum:"1" maximum:"2147483647"`
+	MovieIDs         []int                 `json:"movie_ids" minItems:"1" maxItems:"100" uniqueItems:"true"`
+	Rule             acquisition.MovieRule `json:"rule"`
+	FilenameTemplate string                `json:"filename_template,omitempty" maxLength:"96"`
+	MovieWindow      *MovieWindow          `json:"movie_window,omitempty"`
+	AutoReplace      bool                  `json:"auto_replace,omitempty"`
+	Upgrade          bool                  `json:"upgrade,omitempty"`
+	UpgradeScore     int                   `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000"`
+}
+
 type MonitorInput struct {
 	StartAt          *SeriesStart          `json:"start_at,omitempty" doc:"Optional inclusive starting episode for follow_series. Earlier episodes and seasons are excluded from this subscription."`
 	FilenameTemplate string                `json:"filename_template,omitempty" maxLength:"96" doc:"Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}."`

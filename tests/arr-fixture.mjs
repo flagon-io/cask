@@ -288,6 +288,7 @@ createServer(async (req,res) => {
     if (path === "/configuration") body={images:{}};
     else if(path==="/list/43") body={id:43,name:"Festival selections",item_count:100,items:Array.from({length:100},(_,i)=>({id:10010+i,title:"Film number "+(i+1),media_type:"movie"}))};
     else if(path==="/list/42") body={id:"42",name:"Favorites",item_count:3,items:[archive,{id:9002,name:"Weekly Feature",media_type:"tv"},{...archive,id:9003,adult:true}]};
+    else if(path==="/list/44") body={id:44,name:"Weekend picks",item_count:3,items:[archive,automated,{id:9002,name:"Weekly Feature",media_type:"tv",first_air_date:"2020-05-01"}]};
     else if (path==="/trending/all/day") body={results:[{...archive,media_type:"movie"}],total_pages:1};
     else if (path==="/trending/all/week") body={results:[{id:9002,name:"Weekly Feature",media_type:"tv"}],total_pages:1};
     else if (path==="/tv/9002") body={id:9002,name:"Weekly Feature"};

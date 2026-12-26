@@ -70,6 +70,10 @@ type MonitorAddInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.MonitorInput
 }
+type MovieSelectionInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.MovieMonitorSelection
+}
 type UpgradeReviewInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.UpgradeReview
@@ -117,7 +121,7 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	op := func(id, method, path, summary string) huma.Operation {
 		limit := int64(8192)
 		switch id {
-		case "add-monitors", "edit-monitor-rule", "preview-monitor":
+		case "add-monitors", "monitor-selected-movies", "edit-monitor-rule", "preview-monitor":
 			limit = 65536
 		}
 		return huma.Operation{OperationID: id, Method: method, Path: "/api/v1/" + path, Summary: summary, Tags: []string{"Monitoring"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 412, 422, 428, 503}, MaxBodyBytes: limit}
@@ -205,6 +209,9 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	})
 	huma.Register(hapi, op("check-monitor-files", "POST", "monitors/check-files", "Check completed monitor imports for missing, changed or inaccessible files"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.FileReport], error) {
 		return discoveryCall[contract.FileReport](ctx, cfg, verifier, client, monitors.JoinPath("check-files"), "POST", i.Authorization, nil, true)
+	})
+	huma.Register(hapi, op("monitor-selected-movies", "POST", "monitors/movie-selection", "Monitor selected movies from a TMDB list or collection"), func(ctx context.Context, i *MovieSelectionInput) (*connectionOutput[contract.MonitorResult], error) {
+		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath("movie-selection"), "POST", i.Authorization, i.Body, true)
 	})
 	huma.Register(hapi, op("preview-monitor", "POST", "monitors/preview", "Preview a released movie, episode or season pack without starting a monitor or transfer"), func(ctx context.Context, i *MonitorAddInput) (*connectionOutput[contract.MoviePreview], error) {
 		return discoveryCall[contract.MoviePreview](ctx, cfg, verifier, client, monitors.JoinPath("preview"), "POST", i.Authorization, i.Body, true)

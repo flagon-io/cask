@@ -72,7 +72,15 @@ function AirTimeFields({clock, zone, onTime, onZone}: {
   );
 }
 
+export type MovieSelection = {
+  source: "collection" | "list";
+  source_id: number;
+  name: string;
+  items: Media[];
+};
+
 export function MonitorDialog({
+  selection,
   requestedSeason,
   media,
   existing,
@@ -81,6 +89,7 @@ export function MonitorDialog({
   onSources,
 }: {
   media: Media;
+  selection?: MovieSelection;
   requestedSeason?: number;
   existing?: Monitor;
   onClose: () => void;
@@ -356,6 +365,19 @@ export function MonitorDialog({
     setError("");
     try {
       const c = await authenticatedApiClient();
+      if (selection) {
+        const {rule, filename_template, movie_window, auto_replace, upgrade, upgrade_score} = body;
+        const {data, error} = await c.POST("/api/v1/monitors/movie-selection", {
+          body: {
+            source: selection.source, source_id: selection.source_id,
+            movie_ids: selection.items.map(m => m.tmdbId),
+            rule, filename_template, movie_window, auto_replace, upgrade, upgrade_score,
+          },
+        });
+        if (data) onSaved();
+        else setError(error?.detail ?? "Could not monitor these movies.");
+        return;
+      }
       const { data, error } = existing
         ? await c.PUT("/api/v1/monitors/{id}/rule", {
             params: {
@@ -390,6 +412,7 @@ export function MonitorDialog({
       <div className="dialog-top">
         <div>
           <small>
+            {selection ? "Monitor selected movies" : <>
             {existing
               ? series
                 ? "Edit S" + two(season) + "E" + two(media.episode_number!)
@@ -398,8 +421,9 @@ export function MonitorDialog({
                 ? "Monitor series"
                 : "Monitor movie"}{" "}
             · {media.year}
+            </>}
           </small>
-          <h2 id="monitor-title">{media.title}</h2>
+          <h2 id="monitor-title">{selection?.name ?? media.title}</h2>
         </div>
         <Button
           className="icon-button"
@@ -418,8 +442,13 @@ export function MonitorDialog({
       >
         <div className="panel-body">
         <fieldset disabled={busy}>
+          {selection && <div className="movie-selection">
+            <strong>{selection.items.length} {selection.items.length === 1 ? "movie" : "movies"} selected</strong>
+            <ul>{selection.items.map(m => <li key={m.tmdbId}>{m.title} ({m.year})</li>)}</ul>
+            <small>Each new monitor can download independently. Existing rules stay unchanged. Future additions are excluded.</small>
+          </div>}
           {!series && !existing && media.date_region &&
-            <MovieSchedule media={media} value={windowType} onChange={selectWindow}/>}
+            <MovieSchedule batch={!!selection} media={media} value={windowType} onChange={selectWindow}/>}
           {series && !existing && requestedSeason === undefined && (
             <div className="series-scope">
               <div role="group" aria-label="Monitoring scope">
@@ -880,7 +909,7 @@ export function MonitorDialog({
                   )}
                 </>
               )}
-              {whole ? null : !series || sample ? (
+              {whole || selection ? null : !series || sample ? (
                 <MonitorPreview
                   key={JSON.stringify([
                     media.tmdbId,

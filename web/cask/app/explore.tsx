@@ -446,6 +446,7 @@ function TitleFeed({
 }
 
 export function Explore({
+  onMonitorMovies,
   region, setRegion,
   watch,
   viewer,
@@ -453,7 +454,7 @@ export function Explore({
   notice,
   onRequests,
   ...actions
-}: Actions & ActivityProps & { region:string; setRegion:(v:string)=>void; watch:WatchlistState; notice: string; onRequests: () => void }) {
+}: Actions & ActivityProps & { onMonitorMovies?:(selection:import("./monitors").MovieSelection)=>void; region:string; setRegion:(v:string)=>void; watch:WatchlistState; notice: string; onRequests: () => void }) {
   const saved = useSavedSearches();
   const [kind, setKind] = useState<Kind>("movie");
   const [scope, setScope] = useState<Kind | "all">("all");
@@ -730,7 +731,7 @@ export function Explore({
           ) : (
             <kbd>/</kbd>
           )}
-          <WatchlistImport watch={watch}/>
+          <WatchlistImport onMonitorMovies={onMonitorMovies} watch={watch}/>
           <SavedSearches store={saved} apply={restore} pending={draft.trim() !== query}
             label={item => {
               const options: Record<number,string> = {...genres.common,...genres.movie,...genres.series};

@@ -87,7 +87,8 @@ try{
   await configure(owner,"nzbget");
   console.log("Configured local Newznab, opt-in NZBGet and automatic movie imports");
   const member=await session(browser,false);
-  if(continuing)await checkContinuing(app);
+  if(process.argv.includes("--collections"))await checkCollections(app,member);
+  else if(continuing)await checkContinuing(app);
   else if(series)await checkSeason(app,member);
   else await checkMovie(app,member);
 }catch(error){
@@ -105,6 +106,58 @@ try{
   shutdown();
   fixture.close();
   await browser?.close();
+}
+
+async function checkCollections(app,member){
+  const base="http://127.0.0.1:8080";
+  await owner.bringToFront();
+  await owner.goto(base+"/");
+  await button(owner,"Details for Fixture Discovery Movie").click();
+  await button(owner,"Fixture Collection").click();
+  const picker=owner.getByRole("dialog",{name:"Fixture Collection"});
+  await button(picker,"Clear selection").click();
+  await picker.getByLabel("Fixture Future").check();
+  assert.ok(await picker.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await button(picker,"Monitor selected").click();
+  const review=owner.locator("dialog").filter({has:owner.locator(".movie-selection")});
+  await review.getByText("Fixture Future (2099)").waitFor();
+  const capture=owner.waitForRequest(r=>r.url().endsWith("/monitors/movie-selection")&&r.method()==="POST");
+  await button(review,"Start monitoring").click();
+  const data=(await capture).postDataJSON();
+  const {token}=await (await member.request.get(base+"/api/auth/token")).json();
+  assert.equal((await member.request.post(base+"/api/v1/monitors/movie-selection",{
+    data,headers:{Authorization:"Bearer "+token}
+  })).status(),403);
+  const rows=owner.locator("article.monitor-row");
+  const future=rows.filter({hasText:"Fixture Future"});
+  await future.waitFor();
+  assert.equal(await rows.count(),1);
+  await button(owner,"Discover").click();
+  await button(owner,"Import TMDB list").click();
+  const list=owner.getByRole("dialog",{name:"Import TMDB list"});
+  await list.getByLabel("TMDB list ID").fill("44");
+  await button(list,"Preview").click();
+  await button(list,"Set up movie monitoring").click();
+  assert.equal(await list.getByRole("checkbox").count(),2);
+  await button(list,"Monitor selected").click();
+  await review.getByText("2 movies selected").waitFor();
+  await review.getByLabel("Min MiB",{exact:true}).fill("1");
+  await review.locator('input[name="copy"]').check();
+  assert.ok(await review.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  fixture.release();
+  await button(review,"Start monitoring").click();
+  await rows.filter({hasText:"Archive Feature"}).waitFor();
+  const movie=rows.filter({hasText:"Fixture Automatic Movie"});
+  await movie.getByText("Imported",{exact:true}).waitFor({timeout:95000});
+  const title="Fixture Automatic Movie (2024) {tmdb-1003}";
+  assert.ok(video.equals(await readFile("/data/media/movies/"+title+"/"+title+".webm")));
+  await restart(app);
+  await owner.reload();
+  await future.waitFor();
+  await movie.getByText("Imported",{exact:true}).waitFor();
+  assert.equal(await rows.count(),3);
+  assert.equal(fixture.stats.fetches,1);
+  console.log("PASS: collection and mixed list created independent movie monitors, imported one via NZBGet and survived restart");
 }
 
 async function checkContinuing(app){

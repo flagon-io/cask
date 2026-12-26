@@ -39,6 +39,9 @@ RUN --network=none openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=
     -keyout /tmp/provider.key -out /tmp/provider.crt && \
     timeout 360s node nzbget.mjs --subtitles && touch /tmp/nzb-subtitles.ok
 
+FROM news AS collections
+RUN --network=none timeout 180s node nzbget.mjs --collections && touch /tmp/collections.ok
+
 FROM news AS continue-series
 RUN --network=none timeout 180s node nzbget.mjs --continue-series && touch /tmp/continue-series.ok
 
@@ -71,6 +74,7 @@ RUN --network=none timeout 330s node transmission.mjs --series --replace-pack &&
 FROM scratch AS checks
 COPY --from=discover /tmp/discover.ok /
 COPY --from=comparison /tmp/comparison.ok /
+COPY --from=collections /tmp/collections.ok /
 COPY --from=nzbget /tmp/nzbget.ok /
 COPY --from=nzb-regional /tmp/nzb-regional.ok /
 COPY --from=nzb-subtitles /tmp/nzb-subtitles.ok /

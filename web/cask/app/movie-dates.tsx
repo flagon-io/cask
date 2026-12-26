@@ -34,8 +34,8 @@ export function MovieDates({media}:{media:Media}) {
   </details>;
 }
 
-export function MovieSchedule({media,value,onChange}:{
-  media:Media; value:WindowType|""; onChange:(v:WindowType|"")=>void;
+export function MovieSchedule({media,batch,value,onChange}:{
+  media:Media; batch?:boolean; value:WindowType|""; onChange:(v:WindowType|"")=>void;
 }) {
   const date=value?media.movie_dates?.find(row=>row.type===value)?.date:media.release_date;
   return <div className="movie-schedule">
@@ -46,7 +46,7 @@ export function MovieSchedule({media,value,onChange}:{
           <SelectItem value={key} key={key}>{label} · {media.date_region}</SelectItem>)}
       </SelectField>
     </Label>
-    <small className="muted">{!date?"No date announced. Cask will check daily before searching.":
+    <small className="muted">{batch?"Cask verifies each movie’s date separately before searching.":!date?"No date announced. Cask will check daily before searching.":
       date>new Date().toISOString().slice(0,10)?"Scheduled for "+format(date)+" UTC. Cask will verify the date before searching.":
       "Eligible since "+format(date)+". Cask checks the library before searching."}</small>
   </div>;
