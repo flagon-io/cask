@@ -1045,7 +1045,7 @@ export function Wanted({
           setTotal(data.total);
           setFeeds(data.feeds ?? []);
           setFollowing(data.following ?? []);
-          if (data.following?.some((f) => f.remaining)) wait = 2500;
+          if (data.following?.some((f) => !f.paused && (f.remaining || Date.parse(f.next_check)<=Date.now()))) wait = 2500;
           const navigation = pageLinks(response);
           setLinks(navigation);
           if (!data.items?.length && page) setPage(navigation.prev);
@@ -1329,13 +1329,24 @@ export function Wanted({
                 <small>
                   {f.follow_series &&
                     `${f.known_count ?? 0} ${f.known_count===1?"episode":"episodes"} identified · `}
-                  {f.remaining
-                    ? `${f.remaining} ${f.remaining === 1 ? "season" : "seasons"} left to check`
-                    : f.problem ||
-                      "Next check " + new Date(f.next_check).toLocaleString()}
+                  {f.paused
+                    ? "Discovery paused"
+                    : f.remaining
+                      ? `${f.remaining} ${f.remaining === 1 ? "season" : "seasons"} left to check`
+                      : Date.parse(f.next_check)<=Date.now()
+                        ? "Check queued"
+                        : "Next check " + new Date(f.next_check).toLocaleString()}
                 </small>
+                {f.problem && <small className="error">{f.problem}</small>}
               </div>
               <div className="follow-actions">
+              <Button variant="secondary" disabled={busy}
+                onClick={()=>void change(f,f.paused ? "resume_follow" : "pause_follow")}>
+                {f.paused ? "Resume discovery" : "Pause discovery"}
+              </Button>
+              {!f.paused && <Button variant="secondary"
+                disabled={busy || !!f.remaining || Date.parse(f.next_check)<=Date.now()}
+                onClick={()=>void change(f,"check_follow")}>Check now</Button>}
               <FollowProfile follow={f} busy={busy} refresh={refresh} />
               <Button
                 variant="secondary"
@@ -1348,7 +1359,7 @@ export function Wanted({
             </div>
           ))}
           <small>
-            Stopping keeps existing episode monitors, files and transfers.
+            Pause to stop adding episodes. Resume or check now to queue a metadata check. Existing monitors and transfers keep running even if you stop following.
           </small>
         </details>
       )}
