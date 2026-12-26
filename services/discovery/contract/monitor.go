@@ -59,6 +59,7 @@ type SkippedRelease struct {
 }
 
 type Monitor struct {
+	Metadata         *MetadataSchedule      `json:"metadata_schedule,omitempty"`
 	AirsAt           string                 `json:"airs_at,omitempty" format:"date-time" doc:"Broadcast instant for a timed episode with a confirmed air date."`
 	Tags             []string               `json:"tags,omitempty" maxItems:"8"`
 	TagRevision      int                    `json:"tag_revision,omitempty" minimum:"0"`

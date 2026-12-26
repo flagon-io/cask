@@ -1149,6 +1149,20 @@ try{
     await page.getByText("0 updated · 1 unchanged",{exact:true}).waitFor();
     await row.getByRole("button",{name:"Resume",exact:true}).waitFor();
     console.log("PASS: regional movie metadata refresh preserves a paused monitor on mobile");
+    for(const frequency of ["weekly","manual"]){
+      await bulkButton.click();
+      await choose(page.getByRole("combobox",{name:"Bulk action"}),"schedule_metadata");
+      await row.getByRole("checkbox").check();
+      await page.getByRole("button",{name:"Review (1)",exact:true}).click();
+      const schedule=page.getByRole("dialog",{name:"Schedule metadata refresh (1)"});
+      await choose(schedule.getByLabel("Metadata refresh",{exact:true}),frequency);
+      assert.ok(await schedule.evaluate(el=>el.scrollWidth<=el.clientWidth),"metadata schedule fits on mobile");
+      await schedule.getByRole("button",{name:"Save schedule (1)",exact:true}).click();
+      await schedule.waitFor({state:"detached"});
+      await row.getByText(/Metadata · weekly/).waitFor({state:frequency==="weekly"?"visible":"hidden"});
+      await row.getByRole("button",{name:"Resume",exact:true}).waitFor();
+    }
+    console.log("PASS: enable and remove scheduled movie refreshes without resuming on mobile");
   }
   await page.setViewportSize({width:360,height:740});
   await page.getByRole("button",{name:"Discover",exact:true}).click();

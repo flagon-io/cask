@@ -2893,6 +2893,18 @@ export interface components {
             grant?: components["schemas"]["RequestGrant"];
             subject: string;
         };
+        MetadataSchedule: {
+            /** @enum {string} */
+            frequency: "daily" | "weekly";
+            /**
+             * Format: date-time
+             * @description Most recent successful scheduled metadata refresh.
+             */
+            last?: string;
+            /** Format: date-time */
+            next: string;
+            problem?: string;
+        };
         Monitor: {
             adopted?: boolean;
             /**
@@ -2930,6 +2942,7 @@ export interface components {
             /** Format: int64 */
             installed_score?: number;
             media: components["schemas"]["Media"];
+            metadata_schedule?: components["schemas"]["MetadataSchedule"];
             quality: string;
             review?: components["schemas"]["CodecReview"];
             /** @description Current search settings for this individual monitor */
@@ -2979,9 +2992,14 @@ export interface components {
              * @description Refresh metadata on up to 12 active or paused movie searches using refresh_movies.
              * @enum {string}
              */
-            action: "pause" | "resume" | "search" | "poll" | "restore" | "profile" | "space" | "retry_imports" | "connections" | "try_pack" | "release" | "add_tag" | "remove_tag" | "refresh_movies";
+            action: "pause" | "resume" | "search" | "poll" | "restore" | "profile" | "space" | "retry_imports" | "connections" | "try_pack" | "release" | "add_tag" | "remove_tag" | "refresh_movies" | "schedule_metadata";
             /** @description Required only for the connections action. Rebind searches to a current indexer and compatible download client. */
             connections?: components["schemas"]["MonitorConnections"];
+            /**
+             * @description Required only for schedule_metadata. Manual disables scheduled updates.
+             * @enum {string}
+             */
+            frequency?: "manual" | "daily" | "weekly";
             /** @description Required only for the profile action. Copies quality settings without changing connections or import permissions. */
             profile?: components["schemas"]["ProfileChoice"];
             /** @description Required only for the release action. Choose the original release or a regional window. */
