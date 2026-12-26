@@ -3437,7 +3437,7 @@ export interface components {
              * @description Refresh metadata on up to 12 active or paused movie searches using refresh_movies.
              * @enum {string}
              */
-            action: "pause" | "resume" | "search" | "poll" | "restore" | "profile" | "space" | "retry_imports" | "connections" | "try_pack" | "release" | "add_tag" | "remove_tag" | "refresh_movies" | "schedule_metadata";
+            action: "pause" | "resume" | "search" | "poll" | "restore" | "profile" | "space" | "retry_imports" | "connections" | "try_pack" | "release" | "add_tag" | "remove_tag" | "route_tags" | "refresh_movies" | "schedule_metadata";
             /** @description Required only for the connections action. Rebind searches to a current indexer and compatible download client. */
             connections?: components["schemas"]["MonitorConnections"];
             /**
@@ -3449,7 +3449,12 @@ export interface components {
             profile?: components["schemas"]["ProfileChoice"];
             /** @description Required only for the release action. Choose the original release or a regional window. */
             release?: components["schemas"]["ReleaseChoice"];
-            /** @description Required for add_tag and remove_tag only. */
+            /**
+             * Format: int64
+             * @description For route_tags only. Use the reviewed quality profile revision. All targets must resolve to a single profile each.
+             */
+            routes_revision?: number;
+            /** @description Required for add_tag and remove_tag. Optional for route_tags to add this mapped tag before routing. */
             tag?: string;
             /** @description Distinct monitor or subscription IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change. */
             targets: components["schemas"]["MonitorTarget"][];
@@ -3564,7 +3569,7 @@ export interface components {
             revision: number;
             /**
              * Format: int64
-             * @description Reviewed tag revision for add_tag and remove_tag. Defaults to zero for a never-tagged monitor.
+             * @description Reviewed tag revision for add_tag, remove_tag and route_tags. Defaults to zero for a never-tagged monitor.
              */
             tag_revision?: number;
         };
@@ -4166,6 +4171,8 @@ export interface components {
              */
             readonly $schema?: string;
             items: components["schemas"]["ReleaseProfile"][];
+            /** @description Exact Wanted tags mapped to saved profile names. Omit to keep routes to retained profiles. An empty list clears all routes. */
+            tag_routes?: components["schemas"]["TagRoute"][];
         };
         ProfilePack: {
             /**
@@ -4334,6 +4341,8 @@ export interface components {
             items: components["schemas"]["ReleaseProfile"][];
             /** Format: int64 */
             revision: number;
+            /** @description Exact Wanted tags mapped to saved profile names. Omit to keep routes to retained profiles. An empty list clears all routes. */
+            tag_routes?: components["schemas"]["TagRoute"][];
         };
         QuotaUsage: {
             /** Format: int64 */
@@ -5158,6 +5167,10 @@ export interface components {
             /** Format: int64 */
             year?: number;
         };
+        TagRoute: {
+            profile: string;
+            tag: string;
+        };
         TestInput: {
             /**
              * Format: uri
@@ -5223,7 +5236,7 @@ export interface components {
             revision: number;
             /**
              * Format: int64
-             * @description Reviewed tag revision for add_tag and remove_tag. Defaults to zero for a never-tagged monitor.
+             * @description Reviewed tag revision for add_tag, remove_tag and route_tags. Defaults to zero for a never-tagged monitor.
              */
             tag_revision?: number;
         };
@@ -5234,7 +5247,7 @@ export interface components {
             revision: number;
             /**
              * Format: int64
-             * @description Reviewed tag revision for add_tag and remove_tag. Defaults to zero for a never-tagged monitor.
+             * @description Reviewed tag revision for add_tag, remove_tag and route_tags. Defaults to zero for a never-tagged monitor.
              */
             tag_revision?: number;
             /**

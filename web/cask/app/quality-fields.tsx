@@ -100,7 +100,7 @@ export function validLimits(v: Limits) {
   );
 }
 
-function profileChanges(saved: Limits, draft: Limits) {
+export function profileChanges(saved: Limits, draft: Limits) {
   const changes: { field: string; before: string; after: string }[] = [];
   function compare(field: string, render: (limits: Limits) => string) {
     const before = render(saved);
@@ -336,6 +336,13 @@ export function QualityFields({
           )}
         </div>
       </div>
+      {profiles && profiles.items.length > 0 && !action && (
+        <TagRoutes key={profiles.revision} profiles={profiles} lock={setBusy} saved={next => {
+          reset();
+          setProfiles(next);
+          setNotice("Tag routes saved. Apply them in Wanted → Bulk actions.");
+        }} />
+      )}
       {!!profiles?.history?.length && !action && (
         <details className="score-editor">
           <summary>Profile history <small>{profiles.history.length} of 20</small></summary>
@@ -393,6 +400,8 @@ export function QualityFields({
               {action === "update" ? "Update" : "Delete"} “{selected}”?
             </strong>
           )}
+          {action === "delete" && profiles?.tag_routes?.some(r => r.profile === selected) &&
+            <p>Deleting this profile also removes its Wanted tag routes.</p>}
           {(action === "update" || restore) && (
             <dl className="profile-diff" aria-label="Profile changes">
               {(restore ? restoreChanges : changes).map(({ field, before, after }) => (
@@ -798,4 +807,65 @@ function ProfileTransfer({profiles, saved, lock}:{
       </div>
     </>}
   </div>;
+}
+
+function TagRoutes({profiles, lock, saved}: {
+  profiles: Profiles;
+  lock: (busy: boolean) => void;
+  saved: (next: Profiles) => void;
+}) {
+  const [tag, setTag] = useState("");
+  const [profile, setProfile] = useState("");
+  const [error, setError] = useState("");
+  const routes = profiles.tag_routes ?? [];
+  const current = routes.find(r => r.tag === tag);
+  async function save(next: typeof routes) {
+    lock(true);
+    setError("");
+    try {
+      const api = await authenticatedApiClient();
+      const {data, error} = await api.PUT("/api/v1/quality-profiles", {
+        body: {items: profiles.items, tag_routes: next},
+        params: {header: {"If-Match": `"rev-${profiles.revision}"`}},
+      });
+      if (data) saved(data);
+      else setError(error?.detail ?? "Could not save tag routes.");
+    } catch {
+      setError("Refresh to check whether the route was saved.");
+    } finally {
+      lock(false);
+    }
+  }
+  return (
+    <details className="score-editor">
+      <summary>Wanted tag routes <small>{routes.length} of 128</small></summary>
+      <p>Map an exact tag to a saved quality profile. In Wanted, use Bulk actions → Apply profiles by tag to review and apply these settings. Adding labels alone leaves searches unchanged.</p>
+      {routes.map(r => (
+        <div key={r.tag} className="profile-version">
+          <div>{r.tag} → {r.profile}</div>
+          <Button type="button" variant="ghost" aria-label={"Remove route for " + r.tag}
+            onClick={() => void save(routes.filter(row => row.tag !== r.tag))}>Remove</Button>
+        </div>
+      ))}
+      <Label>Wanted tag
+        <Input value={tag} maxLength={32} placeholder="family-night"
+          onChange={e => setTag(e.target.value.toLowerCase())}
+          onKeyDown={e => { if (e.key === "Enter") e.preventDefault(); }}/>
+      </Label>
+      <Label>Route to profile
+        <SelectField value={profile} onValueChange={setProfile} aria-label="Route to profile">
+          <SelectItem value="">Choose a profile</SelectItem>
+          {profiles.items.map(p => <SelectItem key={p.name} value={p.name}>{p.name}</SelectItem>)}
+        </SelectField>
+      </Label>
+      {tag && !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(tag) &&
+        <p role="alert">Start with a letter or digit. Only letters, digits, hyphens and underscores are allowed.</p>}
+      <Button type="button" variant="secondary"
+        disabled={!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(tag) || !profile || current?.profile === profile || (!current && routes.length >= 128)}
+        onClick={() => void save([...routes.filter(r => r.tag !== tag), {tag, profile}])}>
+        {current ? "Replace route for " + tag : "Save tag route"}
+      </Button>
+      {error && <p role="alert">{error}</p>}
+    </details>
+  );
 }

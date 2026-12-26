@@ -8,8 +8,14 @@ type ReleaseProfile struct {
 	acquisition.QualityLimits
 }
 
+type TagRoute struct {
+	Tag     string `json:"tag" pattern:"^[a-z0-9][a-z0-9_-]{0,31}$"`
+	Profile string `json:"profile" minLength:"1" maxLength:"40"`
+}
+
 type ProfileList struct {
-	Items []ReleaseProfile `json:"items" maxItems:"16" nullable:"false"`
+	TagRoutes *[]TagRoute      `json:"tag_routes,omitempty" maxItems:"128" doc:"Exact Wanted tags mapped to saved profile names. Omit to keep routes to retained profiles. An empty list clears all routes."`
+	Items     []ReleaseProfile `json:"items" maxItems:"16" nullable:"false"`
 }
 
 // ProfileVersion captures one replaced or removed profile, never client permissions.

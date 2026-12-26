@@ -31,7 +31,7 @@ type FileChecks struct {
 }
 
 type MonitorTarget struct {
-	TagRevision int    `json:"tag_revision,omitempty" minimum:"0" doc:"Reviewed tag revision for add_tag and remove_tag. Defaults to zero for a never-tagged monitor."`
+	TagRevision int    `json:"tag_revision,omitempty" minimum:"0" doc:"Reviewed tag revision for add_tag, remove_tag and route_tags. Defaults to zero for a never-tagged monitor."`
 	ID          string `json:"id" format:"uuid"`
 	Revision    int    `json:"revision" minimum:"1"`
 }
@@ -61,11 +61,12 @@ type MetadataSchedule struct {
 }
 
 type MonitorBatch struct {
-	Frequency   string              `json:"frequency,omitempty" enum:"manual,daily,weekly" doc:"Required only for schedule_metadata. Manual disables scheduled updates."`
-	Tag         string              `json:"tag,omitempty" pattern:"^[a-z0-9][a-z0-9_-]{0,31}$" doc:"Required for add_tag and remove_tag only."`
-	Release     *ReleaseChoice      `json:"release,omitempty" doc:"Required only for the release action. Choose the original release or a regional window."`
-	Connections *MonitorConnections `json:"connections,omitempty" doc:"Required only for the connections action. Rebind searches to a current indexer and compatible download client."`
-	Profile     *ProfileChoice      `json:"profile,omitempty" doc:"Required only for the profile action. Copies quality settings without changing connections or import permissions."`
-	Action      string              `json:"action" enum:"pause,resume,search,poll,restore,profile,space,retry_imports,connections,try_pack,release,add_tag,remove_tag,refresh_movies,schedule_metadata" doc:"Refresh metadata on up to 12 active or paused movie searches using refresh_movies."`
-	Targets     []MonitorTarget     `json:"targets" nullable:"false" minItems:"1" maxItems:"100" doc:"Distinct monitor or subscription IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change."`
+	RoutesRevision int                 `json:"routes_revision,omitempty" minimum:"0" doc:"For route_tags only. Use the reviewed quality profile revision. All targets must resolve to a single profile each."`
+	Frequency      string              `json:"frequency,omitempty" enum:"manual,daily,weekly" doc:"Required only for schedule_metadata. Manual disables scheduled updates."`
+	Tag            string              `json:"tag,omitempty" pattern:"^[a-z0-9][a-z0-9_-]{0,31}$" doc:"Required for add_tag and remove_tag. Optional for route_tags to add this mapped tag before routing."`
+	Release        *ReleaseChoice      `json:"release,omitempty" doc:"Required only for the release action. Choose the original release or a regional window."`
+	Connections    *MonitorConnections `json:"connections,omitempty" doc:"Required only for the connections action. Rebind searches to a current indexer and compatible download client."`
+	Profile        *ProfileChoice      `json:"profile,omitempty" doc:"Required only for the profile action. Copies quality settings without changing connections or import permissions."`
+	Action         string              `json:"action" enum:"pause,resume,search,poll,restore,profile,space,retry_imports,connections,try_pack,release,add_tag,remove_tag,route_tags,refresh_movies,schedule_metadata" doc:"Refresh metadata on up to 12 active or paused movie searches using refresh_movies."`
+	Targets        []MonitorTarget     `json:"targets" nullable:"false" minItems:"1" maxItems:"100" doc:"Distinct monitor or subscription IDs and the revisions reviewed by the administrator. One stale or ineligible target rejects the entire change."`
 }

@@ -790,7 +790,7 @@ func (j fulfillmentJob) canRebind() bool {
 // reviewed revisions in one private map before committing any changes.
 func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
-	if len(in.Targets) < 1 || len(in.Targets) > 100 || (in.Action == "connections") != (in.Connections != nil) || (in.Action == "profile") != (in.Profile != nil) || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search", "profile", "space", "retry_imports", "connections", "try_pack", "release", "refresh_movies", "schedule_metadata", "add_tag", "remove_tag"}, in.Action) {
+	if len(in.Targets) < 1 || len(in.Targets) > 100 || (in.Action == "connections") != (in.Connections != nil) || (in.Action == "profile") != (in.Profile != nil) || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search", "profile", "space", "retry_imports", "connections", "try_pack", "release", "refresh_movies", "schedule_metadata", "add_tag", "remove_tag", "route_tags"}, in.Action) {
 		return none, failure(400, "Select an action and 1 to 100 monitors")
 	}
 	if (in.Action == "schedule_metadata") != (in.Frequency != "") || !slices.Contains([]string{"", "manual", "daily", "weekly"}, in.Frequency) {
@@ -806,7 +806,10 @@ func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (
 		}
 		ids[t.ID] = t.Revision
 	}
-	if in.Action == "add_tag" || in.Action == "remove_tag" {
+	if in.Action == "route_tags" && in.RoutesRevision < 1 || in.Action != "route_tags" && in.RoutesRevision != 0 {
+		return none, failure(400, "Use a current profile revision when routing by tag")
+	}
+	if in.Action == "add_tag" || in.Action == "remove_tag" || in.Action == "route_tags" {
 		return s.tagMonitors(in)
 	}
 	if in.Tag != "" {

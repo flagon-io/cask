@@ -168,6 +168,17 @@ async function checkCollections(app,member){
   await button(picker,"Monitor selected").click();
   const review=owner.locator("dialog").filter({has:owner.locator(".movie-selection")});
   await review.getByText("Fixture Future (2099)").waitFor();
+  const minimum=review.getByLabel("Min MiB",{exact:true});
+  await minimum.fill("12");
+  await button(review,"Save profile").click();
+  await review.getByLabel("Profile name").fill("Cinema");
+  await button(review,"Save").click();
+  await review.locator("summary").filter({hasText:"Wanted tag routes"}).click();
+  await review.getByLabel("Wanted tag",{exact:true}).fill("cinema");
+  await choose(review.getByLabel("Route to profile",{exact:true}),"Cinema");
+  await button(review,"Save tag route").click();
+  await review.getByText(/Tag routes saved/).waitFor();
+  await minimum.fill("1");
   assert.equal(await review.getByLabel("Monitor future movies daily").isChecked(),false);
   await review.getByLabel("Monitor future movies daily").check();
   const capture=owner.waitForRequest(r=>r.url().endsWith("/monitors/movie-selection")&&r.method()==="POST");
@@ -182,6 +193,28 @@ async function checkCollections(app,member){
   await future.waitFor();
   await owner.locator(".movie-following").getByText(/Fixture Collection/).waitFor();
   assert.equal(await rows.count(),1);
+  await button(owner,"Bulk actions").click();
+  await choose(owner.getByLabel("Bulk action",{exact:true}),"route_tags");
+  await button(owner,"Select page").click();
+  await button(owner,"Review (1)").click();
+  const route=owner.getByRole("dialog",{name:"Apply profiles by tag"});
+  await route.getByText("No matching tag").waitFor();
+  assert.ok(await button(route,"Apply tag routes").isDisabled());
+  await choose(route.getByLabel("Tag to add to every selection"),"cinema");
+  await route.getByText(/Min size · 1 MiB → 12 MiB/).waitFor();
+  assert.ok(await route.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  const applied=owner.waitForResponse(r=>r.url().endsWith("/monitors/batch")&&r.request().method()==="POST");
+  await button(route,"Apply tag routes").click();
+  const resultRoute=await applied;
+  assert.equal(resultRoute.status(),200);
+  assert.equal((await resultRoute.json()).count,1);
+  const reviewed=resultRoute.request().postDataJSON();
+  assert.equal((await member.request.post(resultRoute.url(),{
+    data:reviewed,headers:{Authorization:"Bearer "+token}
+  })).status(),403);
+  const tagged=button(future,"Filter by tag cinema");
+  await tagged.waitFor();
+  assert.equal(fixture.stats.fetches,0);
   await button(owner,"Discover").click();
   await button(owner,"Import TMDB list").click();
   const list=owner.getByRole("dialog",{name:"Import TMDB list"});
@@ -205,6 +238,20 @@ async function checkCollections(app,member){
   await owner.reload();
   await future.waitFor();
   await movie.getByText("Imported",{exact:true}).waitFor();
+  await tagged.waitFor();
+  const ownerToken=(await (await owner.request.get(base+"/api/auth/token")).json()).token;
+  const routed=await owner.request.get(base+"/api/v1/monitors?tag=cinema",{
+    headers:{Authorization:"Bearer "+ownerToken}
+  });
+  assert.equal(routed.status(),200);
+  const matches=await routed.json();
+  assert.equal(matches.total,1);
+  assert.equal(matches.items[0].id,reviewed.targets[0].id);
+  assert.equal(matches.items[0].rule.min_mib,12);
+  assert.equal((await owner.request.post(resultRoute.url(),{
+    data:reviewed,headers:{Authorization:"Bearer "+ownerToken}
+  })).status(),412);
+  console.log("PASS: reviewed tag routing changed a future movie's quality settings with no download, denied a member and retained the tag across restart");
   assert.equal(await rows.count(),3);
   assert.equal(fixture.stats.fetches,1);
   console.log("PASS: collection and mixed list created independent movie monitors, imported one via NZBGet and survived restart");

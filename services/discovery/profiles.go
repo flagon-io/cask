@@ -16,9 +16,30 @@ func validProfile(v contract.ReleaseProfile) bool {
 	return v.Name != "" && strings.TrimSpace(v.Name) == v.Name && utf8.ValidString(v.Name) && utf8.RuneCountInString(v.Name) <= 40 && strings.IndexFunc(v.Name, unicode.IsControl) < 0 && v.QualityLimits.Valid()
 }
 
+func profileByName(items []contract.ReleaseProfile, name string) (contract.ReleaseProfile, bool) {
+	for _, p := range items {
+		if p.Name == name {
+			return p, true
+		}
+	}
+	return contract.ReleaseProfile{}, false
+}
+
 func validProfiles(p contract.QualityProfiles) bool {
 	if p.Revision < 0 || len(p.Items) > 16 || len(p.History) > 20 {
 		return false
+	}
+	if p.TagRoutes != nil {
+		if len(*p.TagRoutes) > 128 {
+			return false
+		}
+		seen := map[string]bool{}
+		for _, route := range *p.TagRoutes {
+			if _, ok := profileByName(p.Items, route.Profile); !ok || !tagName.MatchString(route.Tag) || seen[route.Tag] {
+				return false
+			}
+			seen[route.Tag] = true
+		}
 	}
 	for _, version := range p.History {
 		if _, err := time.Parse(time.RFC3339, version.ArchivedAt); err != nil || version.Revision < 1 || version.Revision >= p.Revision || !validProfile(version.Profile) {
@@ -51,7 +72,7 @@ func (s *Service) profiles() contract.QualityProfiles {
 func (s *Service) saveProfiles(p contract.QualityProfiles) (contract.QualityProfiles, error) {
 	p.History = nil // Only the service can archive a version.
 	if p.Items == nil || !validProfiles(p) {
-		return contract.QualityProfiles{}, failure(400, "Use up to 16 unique profile names, valid limits and distinct resolutions.")
+		return contract.QualityProfiles{}, failure(400, "Use valid quality profiles and map each Wanted tag to one existing profile.")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -59,7 +80,19 @@ func (s *Service) saveProfiles(p contract.QualityProfiles) (contract.QualityProf
 	if current.Revision != p.Revision {
 		return contract.QualityProfiles{}, failure(412, "Quality profiles changed. Reload before saving.")
 	}
-	if len(current.Items) == 0 && len(p.Items) == 0 || reflect.DeepEqual(current.Items, p.Items) {
+	// Older clients update only profile definitions. Keep local routes unless
+	// their destination was deleted. Explicit empty lists remove all routes.
+	if p.TagRoutes == nil && current.TagRoutes != nil {
+		routes := slices.DeleteFunc(slices.Clone(*current.TagRoutes), func(r contract.TagRoute) bool {
+			_, ok := profileByName(p.Items, r.Profile)
+			return !ok
+		})
+		p.TagRoutes = &routes
+	}
+	if p.TagRoutes != nil && len(*p.TagRoutes) == 0 {
+		p.TagRoutes = nil
+	}
+	if (len(current.Items) == 0 && len(p.Items) == 0 || reflect.DeepEqual(current.Items, p.Items)) && reflect.DeepEqual(current.TagRoutes, p.TagRoutes) {
 		p.History = current.History
 		return p, nil
 	}
