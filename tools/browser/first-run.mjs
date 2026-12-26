@@ -684,7 +684,8 @@ try{
   await threadDialog.getByText("Issue resolved",{exact:true}).waitFor();
   await threadDialog.getByRole("button",{name:"Done"}).click();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"home shelves fit mobile");
-  const viewer=household?await browser.newPage({viewport:{width:360,height:740}}):page;
+  const memberContext=household?await browser.newContext({viewport:{width:360,height:740}}):null;
+  const viewer=memberContext?await memberContext.newPage():page;
   if(household){
     assert.ok(clip,"household scenario requires the playable movie fixture");
     // This disposable setup redirects Discord transport to arr-fixture.
@@ -707,11 +708,22 @@ try{
   const movieRow=p=>p.locator("article",{has:p.getByRole("heading",{name:"Fixture Automatic Movie",exact:true})});
   const automatic=movieRow(page);
   await movieRow(viewer).getByRole("button",{name:"Request",exact:true}).click();
+  if(household){
+    const dialog=viewer.getByRole("dialog");
+    await dialog.getByText("Request subtitles (optional)").click();
+    const add=dialog.getByRole("button",{name:"Add requirement"});
+    await add.click();
+    await choose(dialog.getByLabel("Language 1"),"fr");
+    await add.click();
+    await choose(dialog.getByLabel("Track type 2"),"accessible");
+    assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+  }
   await viewer.getByRole("dialog").getByRole("button",{name:"Request movie",exact:true}).click();
   await viewer.getByRole("dialog").waitFor({state:"detached"});
   await viewer.getByRole("button",{name:"View requests",exact:true}).click();
   if(household){
     await movieRow(viewer).getByText("pending",{exact:true}).waitFor();
+    await movieRow(viewer).getByText(/Requested subtitles .*French .*Full dialogue, English .*SDH or CC/).waitFor();
     assert.equal(await viewer.locator(".request-row").count(),1);
     assert.equal(await viewer.getByRole("button",{name:/^(Approve|Playback|Set permission)$/}).count(),0);
     const {token}=await (await page.request.get(base+"/api/auth/token")).json();
@@ -723,6 +735,7 @@ try{
       await page.waitForTimeout(500);
     }
     await recentRequests.getByRole("button",{name:"View all Recent Requests"}).click();
+    await automatic.getByText(/Requested subtitles .*French .*Full dialogue, English .*SDH or CC/).waitFor();
   }
   await automatic.getByRole("button",{name:"Approve",exact:true}).click();
   if(household){
@@ -789,10 +802,23 @@ try{
   const seasonOptions=page.locator(".batch-seasons");
   await seasonOptions.getByLabel("Season 1",{exact:true}).check();
   await seasonOptions.getByLabel("Specials",{exact:true}).check();
+  if(household){
+    const dialog=page.getByRole("dialog");
+    await dialog.getByText("Request subtitles (optional)").click();
+    await dialog.getByRole("button",{name:"Add requirement"}).click();
+    await choose(dialog.getByLabel("Language 1"),"pt-br");
+    await choose(dialog.getByLabel("Track type 1"),"forced");
+    await dialog.getByText("Save profile",{exact:true}).click();
+    await dialog.getByLabel("Profile name",{exact:true}).fill("Foreign dialogue");
+    await dialog.getByRole("button",{name:"Save",exact:true}).click();
+    await dialog.getByText("Delete profile",{exact:true}).waitFor();
+  }
   await page.getByRole("button",{name:"Request 2 seasons",exact:true}).click();
   await page.getByRole("button",{name:"View requests",exact:true}).click();
   const seasonRequest=page.locator("article",{has:page.getByRole("heading",{name:"Fixture Discovery Series · Season 1",exact:true})});
   const specialRequest=page.locator("article",{has:page.getByRole("heading",{name:"Fixture Discovery Series · Specials",exact:true})});
+  if(household)for(const row of [seasonRequest,specialRequest])
+    await row.getByText(/Requested subtitles .*Forced only/).waitFor();
   await specialRequest.getByRole("button",{name:"Approve",exact:true}).click();
   await specialRequest.getByRole("button",{name:"Monitor specials",exact:true}).waitFor();
   await seasonRequest.getByRole("button",{name:"Approve",exact:true}).click();
@@ -1348,10 +1374,17 @@ try{
   assert.ok(!(await collection.getByLabel("Fixture Future").isChecked()));
   await collection.getByRole("button",{name:"Clear selection"}).click();
   await collection.getByRole("button",{name:"Select released"}).click();
+  if(household){
+    await collection.getByText("Request subtitles (optional)").click();
+    await choose(collection.getByLabel("Language profile"),"Foreign dialogue");
+  }
   assert.ok(await collection.evaluate(el=>el.scrollWidth<=el.clientWidth));
   const created=page.waitForResponse(r=>r.url().endsWith("/requests/collections/77")&&r.request().method()==="POST");
   await collection.getByRole("button",{name:"Request 2 movies"}).click();
-  assert.equal((await (await created).json()).created.length,2);
+  const films=(await (await created).json()).created;
+  assert.equal(films.length,2);
+  if(household)for(const film of films)
+    assert.deepEqual(film.subtitle_requirements,[{language:"pt-br",kind:"forced"}]);
   await collection.waitFor({state:"detached"});
   await page.getByText("2 movies requested.",{exact:false}).waitFor();
   const beforeSearch=issued;
@@ -1426,9 +1459,27 @@ try{
     const title=nzbClip?"Fixture Already Available":"Fixture Automatic Movie";
     const button=name=>viewer.getByRole("button",{name,exact:true});
     if(household){
+      const tracks=p=>p.getByRole("region",{name:"Requested subtitles"});
+      await page.getByRole("button",{name:"Requests",exact:true}).click();
+      await automatic.getByRole("button",{name:"Playback",exact:true}).click();
+      await tracks(page).getByText(/Available .*French .*Full dialogue/).waitFor();
+      await tracks(page).getByText(/Missing .*English .*SDH or CC/).waitFor();
+      await page.getByRole("button",{name:"Manage subtitles"}).click();
+      await page.getByLabel("Choose a subtitle file").setInputFiles({
+        name:"Movie.en.sdh.srt",mimeType:"text/plain",
+        buffer:Buffer.from("1\n00:00:00,000 --> 00:00:12,000\n[Door opens]"),
+      });
+      await page.getByRole("button",{name:"Import subtitle",exact:true}).click();
+      await page.getByText("Subtitle added.").waitFor();
+      await page.getByRole("button",{name:"Done",exact:true}).click();
+      await tracks(page).getByText(/Available .*English .*SDH or CC/).waitFor();
+      await page.getByRole("button",{name:"Close playback options"}).click();
       await viewer.bringToFront();
       await movieRow(viewer).getByRole("button",{name:"Playback",exact:true}).click();
       await viewer.getByRole("dialog",{name:"Request playback"}).waitFor();
+      await tracks(viewer).getByText(/Available .*English .*SDH or CC/).waitFor();
+      await tracks(viewer).getByText(/Available .*French .*Full dialogue/).waitFor();
+      assert.equal(await button("Manage subtitles").count(),0);
     }else{
       await viewer.reload();
       await button("Library").click();
@@ -1449,6 +1500,12 @@ try{
     });
     await viewer.waitForFunction(()=>Array.from(document.querySelector("video")?.textTracks??[])
       .some(t=>t.language==="fra"&&t.activeCues?.[0]?.text==="Bonjour"));
+    if(household){
+      await film.evaluate(v=>{Array.from(v.textTracks).find(t=>t.language==="en").mode="showing";});
+      await viewer.waitForFunction(()=>Array.from(document.querySelector("video")?.textTracks??[])
+        .some(t=>t.language==="en"&&t.activeCues?.[0]?.text==="[Door opens]"));
+      console.log("PASS: requested tracks checked, missing SDH imported by owner and played by member");
+    }
     await film.evaluate(v=>{v.currentTime=6;});
     await viewer.waitForFunction(()=>document.querySelector("video")?.currentTime>6);
     await button("Close player").click();

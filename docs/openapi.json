@@ -1099,6 +1099,15 @@
               "null"
             ],
             "uniqueItems": true
+          },
+          "subtitle_requirements": {
+            "description": "Optional subtitle requirements for each newly requested movie.",
+            "items": {
+              "$ref": "#/components/schemas/SubtitleRequirement"
+            },
+            "maxItems": 5,
+            "type": "array",
+            "uniqueItems": true
           }
         },
         "required": [
@@ -5650,6 +5659,10 @@
           "mime": {
             "type": "string"
           },
+          "subtitle_search": {
+            "description": "An administrator may search for subtitles for this linked file. Download access is checked separately.",
+            "type": "boolean"
+          },
           "subtitles": {
             "items": {
               "$ref": "#/components/schemas/PlaybackSubtitle"
@@ -6701,6 +6714,15 @@
             ],
             "type": "string"
           },
+          "subtitle_requirements": {
+            "description": "Subtitle tracks requested by the member. Availability depends on the selected local file.",
+            "items": {
+              "$ref": "#/components/schemas/SubtitleRequirement"
+            },
+            "maxItems": 5,
+            "type": "array",
+            "uniqueItems": true
+          },
           "updatedAt": {
             "format": "date-time",
             "type": "string"
@@ -6880,6 +6902,15 @@
             "maximum": 999,
             "minimum": 0,
             "type": "integer"
+          },
+          "subtitle_requirements": {
+            "description": "Optional subtitle requirements for the requested title or season.",
+            "items": {
+              "$ref": "#/components/schemas/SubtitleRequirement"
+            },
+            "maxItems": 5,
+            "type": "array",
+            "uniqueItems": true
           },
           "tmdbId": {
             "format": "int64",
@@ -7362,6 +7393,15 @@
             },
             "maxItems": 20,
             "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "subtitle_requirements": {
+            "description": "Optional subtitle requirements for every selected season.",
+            "items": {
+              "$ref": "#/components/schemas/SubtitleRequirement"
+            },
+            "maxItems": 5,
             "type": "array",
             "uniqueItems": true
           },

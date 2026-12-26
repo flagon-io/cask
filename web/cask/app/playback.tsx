@@ -14,7 +14,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { SubtitleCoverage } from "./subtitle-coverage";
+import { matches, SubtitleCoverage } from "./subtitle-coverage";
+import { episodeCode as code } from "./episode-code";
+import { RequestedSubtitleSearch } from "./subtitle-queue";
+import { ruleName, type Rule } from "./subtitle-profiles";
 import { SubtitleManager } from "./subtitle-manager";
 import { CaptionControls, subtitleLabel } from "./captions";
 import { Captions, Play, RotateCcw, SkipForward, X } from "lucide-react";
@@ -36,11 +39,6 @@ function time(n: number) {
     .filter((n) => n !== null)
     .map((n, i) => String(n).padStart(i ? 2 : 1, "0"))
     .join(":");
-}
-function code(t: Track) {
-  return t.episode
-    ? `S${String(t.season ?? 0).padStart(2, "0")}E${String(t.episode).padStart(2, "0")}${t.episode_end ? "-E"+String(t.episode_end).padStart(2, "0") : ""}`
-    : "Movie";
 }
 export { time as playbackTime, code as episodeCode };
 function nextIndex(list: Track[], current: number) {
@@ -155,7 +153,7 @@ export function RequestPlayback({item}: {item: components["schemas"]["Request"]}
         <Button className="icon-button" aria-label="Close playback options" onClick={() => setOpen(false)}><X size={18}/></Button>
       </div>
       <div className="panel-body">
-        <LocalTitle title={title} lookup={kind+"-"+tmdbId} season={item.season}
+        <LocalTitle title={title} lookup={kind+"-"+tmdbId} season={item.season} requirements={item.subtitle_requirements}
           emptyMessage="No matching local video is available yet. Check again after the library refreshes."/>
       </div>
     </Panel>}
@@ -167,12 +165,14 @@ function LocalTitle({
   lookup,
   resumeTrack,
   season,
+  requirements,
   emptyMessage,
 }: {
   resumeTrack?: string;
   title: string;
   lookup: string;
   season?: number;
+  requirements?: Rule[];
   emptyMessage?: string;
 }) {
   const {admin} = useContext(PlaybackAccess);
@@ -183,6 +183,7 @@ function LocalTitle({
     id: string;
     available: boolean;
     subtitles?: Format["subtitles"];
+    search?: boolean;
     message?: string;
   }>();
   const [error, setError] = useState("");
@@ -242,7 +243,8 @@ function LocalTitle({
         setFormat({
           id,
           available,
-          subtitles: data.subtitles,
+          subtitles: data.subtitles ?? [],
+          search: data.subtitle_search,
           message: available
             ? undefined
             : `This browser can’t play ${[container, data.video, data.audio].filter(Boolean).join(" · ").toUpperCase()} directly.`,
@@ -321,6 +323,27 @@ function LocalTitle({
             </SelectItem>
           ))}
         </SelectField>
+      )}
+      {!!requirements?.length && format?.id === t.id && (
+        <section className="requested-tracks" aria-label="Requested subtitles" aria-live="polite">
+          <strong>Requested subtitles</strong>
+          {format.subtitles === undefined ? <p>Could not check subtitles on this file.</p> :
+            requirements.map(rule => {
+              const found = format.subtitles?.some(track => matches(track, rule.language, rule.kind));
+              return <div key={t.id + ":" + rule.language + ":" + rule.kind}>
+                <span className={found ? "muted" : "error"}>{found ? "Available" : "Missing"}</span>
+                {" · "}{ruleName(rule)}
+                {!found && admin && format.search && (
+                  <RequestedSubtitleSearch title={title} track={t} rule={rule}
+                    imported={track => setFormat(current => {
+                      if (current?.id !== t.id || current.subtitles?.some(s => s.id === track.id)) return current;
+                      return { ...current, subtitles: [...(current.subtitles ?? []), track] };
+                    })}
+                  />
+                )}
+              </div>;
+            })}
+        </section>
       )}
       {format?.id !== t.id ? (
         <div

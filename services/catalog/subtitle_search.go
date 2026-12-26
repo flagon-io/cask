@@ -24,6 +24,10 @@ func searchable(v *localVideo) bool {
 	return strings.HasPrefix(v.providerID, "movie-") || strings.HasPrefix(v.providerID, "series-") && t.Episode > 0 && (t.EpisodeEnd == 0 || t.EpisodeEnd == t.Episode)
 }
 
+func canSearchSubtitles(r *http.Request, v *localVideo) bool {
+	return r.Header.Get("X-Cask-Admin") == "true" && searchable(v) && strings.TrimSpace(os.Getenv("CASK_OPENSUBTITLES_API_KEY")) != ""
+}
+
 // Build only when requested. The snapshot is immutable and contains no viewer progress.
 func indexSubtitles(items []contract.Item, files map[string]*localVideo) []contract.SubtitleVideo {
 	local := map[string]contract.Item{}

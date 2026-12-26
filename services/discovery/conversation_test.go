@@ -92,7 +92,7 @@ func TestRequestDecisionHistory(t *testing.T) {
 				t.Fatal(err)
 			}
 			owner, admin := actor{"owner", false}, actor{"admin", true}
-			req, err := stageRequest(&s.state, owner, movieApproval("").Media, mode, nil)
+			req, err := stageRequest(&s.state, owner, movieApproval("").Media, mode, nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

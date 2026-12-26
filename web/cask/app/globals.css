@@ -207,6 +207,11 @@ tr:hover td { background:#202229; }
 .request-info { display:flex; gap:12px; align-items:center; min-width:0; }
 .request-info .poster { width:48px; flex:0 0 48px; border-radius:5px; font-size:8px; letter-spacing:0; }
 .request-info h3 { overflow-wrap:anywhere; }
+.request-subtitles { margin-block:12px; min-width:0; }
+.request-subtitles summary { cursor:pointer; color:var(--accent); padding-block:6px; }
+.request-subtitles fieldset { border:0; padding:0; margin:0; min-width:0; }
+.request-subtitles .sq-tools form input { min-width:0; flex:1; }
+.requested-tracks { display:block; margin-block:6px; overflow-wrap:anywhere; }
 .requester { display:block; overflow-wrap:anywhere; }
 .request-controls { display:flex; align-items:center; justify-content:flex-end; gap:12px; flex-wrap:wrap; }
 .request-controls .actions { margin-top:0; }

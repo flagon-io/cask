@@ -183,6 +183,7 @@ func (s *Service) registerPlayback(mux *http.ServeMux, token string) {
 				return
 			}
 			if operation == "format" {
+				format.SubtitleSearch = canSearchSubtitles(r, v)
 				sidecars, _ := v.subtitles(s.library, "")
 				imported, err := s.importedTracks(r.Context(), v.track.ID)
 				if err != nil {

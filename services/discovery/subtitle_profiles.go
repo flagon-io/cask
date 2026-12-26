@@ -15,7 +15,7 @@ func validSubtitleProfiles(p contract.SubtitleProfiles) bool {
 		return false
 	}
 	for i, item := range p.Items {
-		if strings.TrimSpace(item.Name) != item.Name || item.Name == "" || !utf8.ValidString(item.Name) || utf8.RuneCountInString(item.Name) > 40 || strings.IndexFunc(item.Name, unicode.IsControl) >= 0 || len(item.Rules) < 1 || len(item.Rules) > 5 {
+		if strings.TrimSpace(item.Name) != item.Name || item.Name == "" || !utf8.ValidString(item.Name) || utf8.RuneCountInString(item.Name) > 40 || strings.IndexFunc(item.Name, unicode.IsControl) >= 0 || len(item.Rules) < 1 || !validSubtitleRequirements(item.Rules) {
 			return false
 		}
 		for _, prior := range p.Items[:i] {
@@ -23,18 +23,25 @@ func validSubtitleProfiles(p contract.SubtitleProfiles) bool {
 				return false
 			}
 		}
-		seen := map[contract.SubtitleRequirement]bool{}
-		for _, r := range item.Rules {
-			switch r.Language {
-			case "en", "es", "fr", "de", "pt", "pt-br", "it", "nl", "sv", "da", "no", "fi", "pl", "uk", "ru", "tr", "ar", "he", "hi", "ja", "ko", "zh", "zh-hans", "zh-hant":
-			default:
-				return false
-			}
-			if seen[r] || (r.Kind != "full" && r.Kind != "accessible" && r.Kind != "forced") {
-				return false
-			}
-			seen[r] = true
+	}
+	return true
+}
+
+func validSubtitleRequirements(rules []contract.SubtitleRequirement) bool {
+	if len(rules) > 5 {
+		return false
+	}
+	seen := map[contract.SubtitleRequirement]bool{}
+	for _, r := range rules {
+		switch r.Language {
+		case "en", "es", "fr", "de", "pt", "pt-br", "it", "nl", "sv", "da", "no", "fi", "pl", "uk", "ru", "tr", "ar", "he", "hi", "ja", "ko", "zh", "zh-hans", "zh-hant":
+		default:
+			return false
 		}
+		if seen[r] || (r.Kind != "full" && r.Kind != "accessible" && r.Kind != "forced") {
+			return false
+		}
+		seen[r] = true
 	}
 	return true
 }

@@ -2002,6 +2002,8 @@ export interface components {
              */
             readonly $schema?: string;
             movie_ids: number[] | null;
+            /** @description Optional subtitle requirements for each newly requested movie. */
+            subtitle_requirements?: components["schemas"]["SubtitleRequirement"][];
         };
         Comparison: {
             /**
@@ -3716,6 +3718,8 @@ export interface components {
             readonly $schema?: string;
             audio?: string;
             mime: string;
+            /** @description An administrator may search for subtitles for this linked file. Download access is checked separately. */
+            subtitle_search?: boolean;
             subtitles?: components["schemas"]["PlaybackSubtitle"][] | null;
             video: string;
         };
@@ -4164,6 +4168,8 @@ export interface components {
             season?: number;
             /** @enum {string} */
             status: "pending" | "approved" | "declined" | "cancelled";
+            /** @description Subtitle tracks requested by the member. Availability depends on the selected local file. */
+            subtitle_requirements?: components["schemas"]["SubtitleRequirement"][];
             /** Format: date-time */
             updatedAt: string;
         };
@@ -4221,6 +4227,8 @@ export interface components {
              * @description One listed season. Zero selects specials. Omit for a whole title.
              */
             season?: number;
+            /** @description Optional subtitle requirements for the requested title or season. */
+            subtitle_requirements?: components["schemas"]["SubtitleRequirement"][];
             /** Format: int64 */
             tmdbId: number;
         };
@@ -4394,6 +4402,8 @@ export interface components {
             readonly $schema?: string;
             /** @description Listed season numbers, including zero only for specials. */
             seasons: number[];
+            /** @description Optional subtitle requirements for every selected season. */
+            subtitle_requirements?: components["schemas"]["SubtitleRequirement"][];
             /** Format: int64 */
             tmdb_id: number;
         };

@@ -10,14 +10,15 @@ import { matches } from "./subtitle-coverage";
 import { SubtitlePanel } from "./subtitle-manager";
 import { SharedSubtitleProfiles } from "./shared-subtitle-profiles";
 import { Profiles, ruleName, type Rule } from "./subtitle-profiles";
-import { episodeCode } from "./playback";
+import { episodeCode } from "./episode-code";
 
 type Video = components["schemas"]["SubtitleVideo"];
 type Track = components["schemas"]["PlaybackSubtitle"];
 type Row = { video: Video; tracks: Track[] | null };
 type Candidate = components["schemas"]["SubtitleCandidate"];
 
-function label(v: Video) {
+type SearchVideo = Pick<Video, "title" | "track" | "year">;
+function label(v: SearchVideo) {
   return [
     v.title,
     v.year,
@@ -29,17 +30,17 @@ function label(v: Video) {
     .join(" · ");
 }
 
-type Picked = { row: Row; candidate: Candidate; rule: Rule };
+type Picked = { video: SearchVideo; candidate: Candidate; rule: Rule };
 function Provider({
-  row,
+  video,
   rule,
   review,
 }: {
-  row: Row;
+  video: SearchVideo;
   rule: Rule;
   review: (picked: Picked) => void;
 }) {
-  const id = row.video.track.id;
+  const id = video.track.id;
   const [enabled, enable] = useState(false);
   const [results, setResults] = useState<Candidate[]>();
   const [busy, setBusy] = useState(false);
@@ -102,7 +103,7 @@ function Provider({
             (r.selection ? (
               <Button
                 variant="secondary"
-                onClick={() => review({ row, candidate: r, rule })}
+                onClick={() => review({ video, candidate: r, rule })}
               >
                 Review download
               </Button>
@@ -124,7 +125,7 @@ function Download({
   close: () => void;
   done: (track: Track) => void;
 }) {
-  const { row, candidate, rule } = picked;
+  const { video, candidate, rule } = picked;
   const ref = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
   const [problem, fail] = useState("");
@@ -140,7 +141,7 @@ function Download({
       const { data, error } = await api.POST(
         "/api/v1/playback/files/{id}/subtitle-download",
         {
-          params: { path: { id: row.video.track.id } },
+          params: { path: { id: video.track.id } },
           body: { ...rule, selection: candidate.selection },
         },
       );
@@ -173,7 +174,7 @@ function Download({
         <h2>Review download</h2>
       </div>
       <div className="panel-body">
-        <p>{label(row.video)}</p>
+        <p>{label(video)}</p>
         <strong>{candidate.release}</strong>
         {!!candidate.match_reasons?.length && <p>{candidate.match_reasons.join(" · ")}</p>}
         <p>
@@ -201,6 +202,22 @@ function Download({
         </div>
       </div>
     </Panel>
+  );
+}
+
+export function RequestedSubtitleSearch({ title, track, rule, imported }: {
+  title: string;
+  track: Video["track"];
+  rule: Rule;
+  imported: (subtitle: Track) => void;
+}) {
+  const [picked, pick] = useState<Picked>();
+  return (
+    <>
+      <Provider video={{title, track}} rule={rule} review={pick} />
+      {picked && <Download picked={picked} close={() => pick(undefined)}
+        done={subtitle => { pick(undefined); imported(subtitle); }} />}
+    </>
   );
 }
 
@@ -670,7 +687,7 @@ function Queue({ subject, close }: { subject: string; close: () => void }) {
                                 missing.map((rule) => (
                                   <Provider
                                     key={rule.language + rule.kind}
-                                    row={row}
+                                    video={row.video}
                                     review={(selection) => {
                                       active.current?.abort();
                                       notify("");
@@ -749,13 +766,13 @@ function Queue({ subject, close }: { subject: string; close: () => void }) {
           done={(track) => {
             setRows((prev) =>
               prev.map((r) =>
-                r.video.track.id !== picked.row.video.track.id ||
+                r.video.track.id !== picked.video.track.id ||
                 r.tracks?.some((t) => t.id === track.id)
                   ? r
                   : { ...r, tracks: [...(r.tracks ?? []), track] },
               ),
             );
-            notify("Subtitle imported for " + label(picked.row.video) + ".");
+            notify("Subtitle imported for " + label(picked.video) + ".");
             pick(undefined);
           }}
         />

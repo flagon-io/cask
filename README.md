@@ -67,6 +67,12 @@ Cask verifies each selection against TMDB, checks the local inventory again, the
 
 Open a local movie or series in **Library** and choose **Watch in Cask**. Choose a version or episode, seek, or resume on another device signed in as the same user. At the end of an episode you can cancel the countdown or skip ahead. The player offers direct play of compatible local files only. Codec support depends on the browser and device. Cask does not transcode during playback or proxy video from a media server. Links to Plex, Jellyfin and Emby appear only when a connected server has a matching playable item.
 
+**Request subtitles.** In Discover, expand **Request subtitles** before submitting a title, season selection or movie collection. Choose up to five language and track type combinations, or reuse a profile saved in this browser. Each new request stores its own copy. You and your administrators can see those choices in **Requests**.
+
+Once a local file is available, members with playback access can open **Requests → Playback** to check the selected version or episode. A forced track alone cannot satisfy a full dialogue request. For an accessibility request, Cask looks for SDH or CC labels. An administrator can add a missing track with **Manage subtitles**. Reopen Playback to check again. Requesting a track does not trigger a download or delay the video import.
+
+Administrators with OpenSubtitles configured can also choose **Search OpenSubtitles** beside a missing requirement for a linked movie or single episode. Search sends the title ID, episode numbers where applicable and subtitle filters. With downloads enabled, review the release and confirm **Download and import** to use quota and share the track with viewers of that file.
+
 **Local subtitles.** Open **Captions** in the Cask player to choose embedded text or an SRT or WebVTT file beside the video. For example, `Arrival.en.sdh.srt` and `Arrival.fr.vtt` both work with `Arrival.mkv`. Language is optional, as are `forced`, `sdh` and `cc` labels.
 
 Cask remembers the language and caption type you choose in this menu for your account on this browser. Adjust timing by 0.25 seconds at a time, up to 15 seconds in either direction. Each correction stays with one track on one file. Neither setting modifies your media.
