@@ -163,13 +163,13 @@ func retryDeadline(raw string) (time.Time, bool) {
 
 // A preview uses the same selection algorithm as the scheduler. Neither path
 // sends an add request. Only the durable fulfillment worker can submit.
-func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acquisition.MovieRule, pack bool, excluded ...string) (contract.MoviePreview, acquisition.MovieSelection, error) {
+func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acquisition.MovieRule, pack bool, episodes []contract.Episode, excluded ...string) (contract.MoviePreview, acquisition.MovieSelection, error) {
 	var preview contract.MoviePreview
 	var selection acquisition.MovieSelection
 	q := searchWithRule(r, rule.Quality, rule)
 	q.SeasonPack = pack
 	s.applySkips(&q, r.Media)
-	s.attachRuntime(ctx, &q, r.Media)
+	s.attachRuntime(ctx, &q, r.Media, episodes)
 	var opts acquisition.MovieOptions
 	if s.catalog == nil || s.acquisition == nil || s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("preview"), "POST", acquisition.MovieDispatch{Search: q}, &opts) != nil {
 		return preview, selection, failure(503, "Could not reach the selected source")
@@ -236,7 +236,7 @@ func (s *Service) previewRule(ctx context.Context, in contract.MoviePreviewInput
 	if !movieYear.MatchString(media.Year) {
 		return contract.MoviePreview{}, failure(409, "Choose a movie with a known release year")
 	}
-	preview, _, err := s.matchRule(ctx, contract.Request{ID: "preview", Media: media}, &in.Rule, false)
+	preview, _, err := s.matchRule(ctx, contract.Request{ID: "preview", Media: media}, &in.Rule, false, nil)
 	return preview, err
 }
 
@@ -321,6 +321,15 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 	if !ok {
 		return nil
 	}
+	var season contract.Season
+	if j.Independent && r.Media.Kind == "series" {
+		var wait bool
+		var err error
+		season, wait, err = s.verifyEpisodeSchedule(ctx, r, j, now)
+		if wait || err != nil {
+			return err
+		}
+	}
 	if j.Independent {
 		if waiting, err := s.checkMonitor(ctx, &r, j, now); waiting || err != nil {
 			return err
@@ -338,8 +347,11 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 		if handled, err := s.reusePack(r, j, now); handled {
 			return err
 		}
+		if wait, err := s.checkPackSchedule(r, j, season, now); wait || err != nil {
+			return err
+		}
 	}
-	preview, selection, err := s.matchRule(ctx, r, j.Rule, j.PackGroup != "", j.Excluded...)
+	preview, selection, err := s.matchRule(ctx, r, j.Rule, j.PackGroup != "", season.Episodes, j.Excluded...)
 	if ctx.Err() != nil {
 		return nil
 	}

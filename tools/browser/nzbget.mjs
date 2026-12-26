@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import {readFile,stat} from "node:fs/promises";
+import {readFile,stat,unlink} from "node:fs/promises";
+import {writeFileSync} from "node:fs";
 import {chromium} from "playwright";
 import {video,run,startCask,button,row,session,configure,request,restart,playback,shutdown} from "./transfer-setup.mjs";
 import {release,seasonTitle,firstTitle,episodeName,serveNews} from "./nntp.mjs";
@@ -13,7 +14,15 @@ const subtitles=process.argv.includes("--subtitles")?
 const continuing=process.argv.includes("--continue-series");
 const series=process.argv.includes("--series");
 const automatic=process.argv.includes("--automatic");
-const fixture=await serveNews(video,series,automatic);
+let postpone=false;
+const fixture=await serveNews(video,series,automatic,()=>{
+  if(postpone){
+    // Change the provider listing after the date check, before the
+    // automatic preview returns. The selected pack includes episode 3.
+    writeFileSync("/tmp/postponed","fixture");
+    postpone=false;
+  }
+});
 // Hold NZBGet's second successful append response across SIGTERM. The
 // operator can still inspect the real queue directly on the private port.
 const interrupt=series&&!automatic;
@@ -56,7 +65,10 @@ let browser;
 let owner;
 try{
   if(interrupt)await once(relay.listen(6789,"127.0.0.1"),"listening");
-  run("node",["arr-fixture.mjs"],continuing?{CASK_FIXTURE_CONTINUING:"1"}:{});
+  run("node",["arr-fixture.mjs"],{
+    ...(continuing?{CASK_FIXTURE_CONTINUING:"1"}:{}),
+    ...(interrupt?{CASK_FIXTURE_POSTPONE:"1"}:{}),
+  });
   run("nzbget",["-n","-s",...[
     "MainDir=/tmp/nzbget","DestDir=/data/usenet/complete","InterDir=/tmp/inter",
     "TempDir=/tmp/tmp","QueueDir=/tmp/queue","NzbDir=/tmp/nzb",
@@ -231,7 +243,21 @@ async function checkSeason(app,member){
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
   await button(dialog,"Preview season pack").click();
   await dialog.getByText(firstTitle,{exact:true}).waitFor();
+  postpone=interrupt;
   await button(dialog,"Start monitoring").click();
+  if(interrupt){
+    const held=owner.locator("article.monitor-row").filter({hasText:/Waiting for a complete, fully aired season/});
+    await held.first().waitFor({timeout:40000});
+    assert.equal(fixture.stats.fetches,0);
+    assert.equal((await clientRPC("listgroups")).length,0);
+    app=await restart(app);
+    await owner.reload();
+    await held.first().waitFor();
+    assert.equal(submissions,0);
+    await unlink("/tmp/postponed");
+    await button(held.first(),"Search now").click();
+    console.log("PASS: a postponed unselected episode stopped the pack before submission and the hold survived restart");
+  }
   for(const n of [1,2]){
     const expected=automatic?/Trying alternative 1 of 2/:"Import failed";
     await monitor(n).getByText(expected,{exact:true}).waitFor({timeout:85000});

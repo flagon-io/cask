@@ -161,8 +161,6 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 			out = receipt
 		} else if s.sharedOffline(j) {
 			out.Message = "Shared storage is offline. Check the download and media mounts before retrying."
-		} else if r.Media.Daily && !s.confirmDaily(ctx, r.Media) {
-			out.Message = "The air date changed or could not be verified. Review the episode before retrying."
 		} else {
 			switch s.monitorAvailability(ctx, r.Media, j) {
 			case "changed":
@@ -177,7 +175,21 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 					out.Message = "Cannot verify a safe atomic swap in the installed file's folder. Check storage and the original file before retrying."
 					break
 				}
-				s.attachRuntime(ctx, &in.Search, r.Media)
+				var episodes []contract.Episode
+				if r.Media.Kind == "series" {
+					now := time.Now().UTC()
+					season, wait, err := s.verifyEpisodeSchedule(ctx, r, j, now)
+					if wait || err != nil {
+						return err
+					}
+					if j.PackGroup != "" {
+						if wait, err := s.checkPackSchedule(r, j, season, now); wait || err != nil {
+							return err
+						}
+					}
+					episodes = season.Episodes
+				}
+				s.attachRuntime(ctx, &in.Search, r.Media, episodes)
 				var result acquisition.MovieResult
 				err := call(ctx, client, s.acquisition.JoinPath("submit"), "POST", in, &result)
 				// The worker may retry only an explicit pre-submission hold. A
@@ -218,6 +230,21 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 	}
 	next := s.state
 	putJob(&next, r.ID, j)
+	if out.Status == "submitted" && j.PackGroup != "" && j.Hash != "" {
+		// A manual search or a feed can beat the shared retry deadline.
+		// Wake only aired peers to check their own dates and inventory before
+		// joining the confirmed transfer. Never copy the owner's approval.
+		now := time.Now().UTC()
+		for _, m := range next.Monitors {
+			peer := next.Jobs[m.ID]
+			if peer.PackGroup == j.PackGroup && peer.Display.Status == "monitoring" && peer.Selection == nil &&
+				peer.NextAttempt.After(now) && released(m.Media, now) {
+				peer.NextAttempt = time.Time{}
+				updateJob(&peer, "monitoring", "Checking the confirmed season pack")
+				next.Jobs[m.ID] = peer
+			}
+		}
+	}
 	return s.commit(next)
 }
 

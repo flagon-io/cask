@@ -140,6 +140,19 @@ func TestPackReusesTransferAfterRestart(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("claim: %v %v", ok, err)
 	}
+	// One episode can finish a manual recheck while a peer still has the
+	// six-hour wait saved before the season listing was corrected.
+	delayed := 0
+	for id, peer := range s.state.Jobs {
+		if peer.Display.Status == "monitoring" && peer.PackGroup == j.PackGroup {
+			peer.NextAttempt = now.Add(6 * time.Hour)
+			s.state.Jobs[id] = peer
+			delayed++
+		}
+	}
+	if delayed != 1 {
+		t.Fatal("expected one waiting peer", delayed)
+	}
 	if err := s.dispatchMovie(ctx, r, j); err != nil {
 		t.Fatal(err)
 	}

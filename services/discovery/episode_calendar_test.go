@@ -86,6 +86,25 @@ func TestRefreshDistantEpisodes(t *testing.T) {
 	}
 }
 
+func TestCalendarRefreshAfterPostponedSearch(t *testing.T) {
+	now := time.Date(2027, 4, 2, 0, 0, 0, 0, time.UTC)
+	m := contract.Media{Kind: "series", Title: "Show", Year: "2023", TMDBID: 42, SeasonNumber: 1, EpisodeNumber: 1, ReleaseDate: "2027-06-01"}
+	season := contract.Season{Number: 1, Episodes: []contract.Episode{{Number: 1, AirDate: "2027-04-10"}}}
+	for _, due := range []time.Time{releaseInstant(m), now.Add(2 * time.Hour)} {
+		j := fulfillmentJob{Searches: 3, NextAttempt: due}
+		updateJob(&j, "monitoring", "Waiting")
+		st := state{Monitors: []monitorRecord{{ID: "episode", Media: m}}, Jobs: map[string]fulfillmentJob{"episode": j}}
+		st.applyEpisodeCalendar(42, season, now, nil)
+		want := due
+		if due.Equal(releaseInstant(m)) {
+			want = time.Date(2027, 4, 10, 0, 0, 0, 0, time.UTC)
+		}
+		if got := st.Jobs["episode"]; !got.NextAttempt.Equal(want) || got.Searches != 3 {
+			t.Fatal("incorrect retry or air date", got)
+		}
+	}
+}
+
 func TestFollowingRefreshUpdatesKnownEpisode(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"season_number":1,"episodes":[{"season_number":1,"episode_number":1,"air_date":"2098-01-01"}]}`))

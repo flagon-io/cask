@@ -1,11 +1,6 @@
 package discovery
 
-import (
-	"context"
-	"time"
-
-	"github.com/flagon-io/cask/services/discovery/contract"
-)
+import "github.com/flagon-io/cask/services/discovery/contract"
 
 // A date can only stand in for an episode number when it identifies one
 // episode in the selected season. A metadata change invalidates a selection.
@@ -24,12 +19,4 @@ func uniqueAirDate(season contract.Season, m contract.Media) bool {
 		found = true
 	}
 	return found
-}
-
-func (s *Service) confirmDaily(ctx context.Context, m contract.Media) bool {
-	if !released(m, time.Now()) {
-		return false
-	}
-	season, err := s.season(ctx, m.TMDBID, m.SeasonNumber)
-	return err == nil && uniqueAirDate(season, m)
 }

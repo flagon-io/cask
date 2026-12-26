@@ -1,0 +1,92 @@
+package discovery
+
+import (
+	"context"
+	"time"
+
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+// Called before a search or before a new submission, never when checking
+// a receipt. A postponed release invalidates the preview, not the monitor.
+func (s *Service) holdEpisode(r contract.Request, j fulfillmentJob, m contract.Media, now time.Time, status, message string, delay time.Duration) (bool, error) {
+	if j.Selection != nil {
+		// No submission has been attempted. Keep exclusions, upgrade history
+		// and the pack group, but don't reuse this choice after a date change.
+		j.Selection = nil
+		j.ReleaseTitle, j.ReleaseKey, j.PackOwner = "", "", ""
+		j.ExpectedBytes, j.SelectedScore, j.Usenet = 0, 0, false
+		if j.Display.Attempts > 0 {
+			j.Display.Attempts--
+		}
+	}
+	return s.holdMonitor(r, j, m, now, status, message, delay)
+}
+
+// Use the latest confirmed date in a combined range. If any episode is
+// missing or undated the range has no confirmed release instant.
+func (s *Service) verifyEpisodeSchedule(ctx context.Context, r contract.Request, j fulfillmentJob, now time.Time) (contract.Season, bool, error) {
+	m := r.Media
+	season, err := s.season(ctx, m.TMDBID, m.SeasonNumber)
+	hold := func(status, message string, delay time.Duration) (contract.Season, bool, error) {
+		wait, err := s.holdEpisode(r, j, m, now, status, message, delay)
+		return contract.Season{}, wait, err
+	}
+	if err != nil {
+		return hold("monitoring", "Cannot verify the air date. Retrying in one hour.", time.Hour)
+	}
+	m.ReleaseDate = ""
+	confirmed := 0
+	for _, ep := range season.Episodes {
+		if covers(m, ep.Number) && ep.AirDate != "" {
+			m.ReleaseDate = max(m.ReleaseDate, ep.AirDate)
+			confirmed++
+		}
+	}
+	if confirmed != max(m.EpisodeNumber, m.EpisodeEnd)-m.EpisodeNumber+1 {
+		m.ReleaseDate = ""
+	}
+	if m.Daily && m.ReleaseDate != "" && !uniqueAirDate(season, m) {
+		return hold("blocked", "Multiple episodes share this air date. Use numbered releases.", 0)
+	}
+	at := releaseInstant(m)
+	if at.IsZero() {
+		return hold("monitoring", "Waiting for a confirmed air date", 24*time.Hour)
+	}
+	if at.After(now) {
+		return hold("monitoring", "Scheduled for "+m.ReleaseDate, at.Sub(now))
+	}
+	if m.ReleaseDate != r.Media.ReleaseDate {
+		return hold("monitoring", "Updated episode air date. Checking again before searching.", time.Second)
+	}
+	return season, false, nil
+}
+
+// A new pack must cover a fully aired season, including unselected files.
+// Existing confirmed transfers can still supply an already aired episode.
+func (s *Service) checkPackSchedule(r contract.Request, j fulfillmentJob, season contract.Season, now time.Time) (bool, error) {
+	aired := make(map[int]bool, len(season.Episodes))
+	today := now.UTC().Format(time.DateOnly)
+	hold := func() (bool, error) {
+		return s.holdEpisode(r, j, r.Media, now, "monitoring", "Waiting for a complete, fully aired season. Checking again in six hours.", 6*time.Hour)
+	}
+	for _, ep := range season.Episodes {
+		if ep.AirDate == "" || ep.AirDate > today {
+			return hold()
+		}
+		aired[ep.Number] = true
+	}
+	s.mu.Lock()
+	complete := true
+	for _, m := range s.state.Monitors {
+		if s.state.Jobs[m.ID].PackGroup == j.PackGroup && !aired[m.Media.EpisodeNumber] {
+			complete = false
+			break
+		}
+	}
+	s.mu.Unlock()
+	if !complete {
+		return hold()
+	}
+	return false, nil
+}

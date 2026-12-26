@@ -32,7 +32,7 @@ function article(video,number,start,end,name){
   return Buffer.from(lines.join("\r\n"),"latin1");
 }
 
-export async function serveNews(video,series,missing=false){
+export async function serveNews(video,series,missing=false,onSearch=()=>{}){
   const half=Math.floor(video.length/2);
   const parts=[];
   function file(name){
@@ -77,6 +77,7 @@ export async function serveNews(video,series,missing=false){
       return res.end(nzbs[index]);
     }
     const query=series?"Fixture Discovery Series S02":"Fixture Automatic Movie 2024";
+    if(q.get("q")===query)onSearch();
     const item=q.get("q")===query?releases.map((r,i)=>
       '<item><title>'+r.title+'</title><enclosure url="/api?t=get&amp;id=fixture'+i+'"/><size>'+video.length*r.names.length+'</size><attr name="tmdbid" value="'+(series?2000:1003)+'"/></item>').join(""):"";
     res.end("<rss><channel>"+item+"</channel></rss>");
