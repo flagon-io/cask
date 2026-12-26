@@ -43,6 +43,8 @@ services:
       - internal-token:/internal
   discovery:
     <<: *isolated
+    environment:
+      CASK_ACQUISITION_URL: ${CASK_TEST_ACQUISITION_URL:?}
     volumes: !override
       - test-discovery:/discovery
       - test-data:/data

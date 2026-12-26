@@ -9,12 +9,14 @@ import {setTimeout as sleep} from "node:timers/promises";
 
 const project="cask-transfer-"+randomUUID();
 const series=process.argv.includes("--series");
+const loseReply=process.argv.includes("--lose-reply");
 const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!(/^(COMPOSE_|CASK_|PUID$|PGID$|UMASK$)/i.test(key))));
 Object.assign(env,{
   COMPOSE_DISABLE_ENV_FILE:"1",CASK_TEST_IMAGE:process.env.CASK_TEST_IMAGE??"cask:local",
   CASK_TEST_BROWSER_IMAGE:"cask:test-split-browser",CASK_ALLOW_SIGNUP:"true",
   CASK_MANAGERS_READ_ONLY:"true",CASK_TMDB_READ_TOKEN:"fixture-tmdb-token",
   CASK_TMDB_URL:"http://fixture:7878/tmdb",CASK_BASE_URL:"http://api:8080",
+  CASK_TEST_ACQUISITION_URL:loseReply?"http://fixture:8121":"http://acquisition:8084",
   CASK_CATALOG_VIEWERS:"*",CASK_PLAYBACK_VIEWERS:"*",
 });
 const args=["compose","-p",project,"-f","compose.split.yml","-f","compose.split-shared.yml","-f","tests/compose.transfer.yml"];
@@ -57,9 +59,13 @@ try{
   assert.ok(original);
   const fixtureStart=started("fixture");
   const webStart=started("web");
-  const child=spawn("docker",[...args,"exec","-T","fixture","timeout","420s","node","transmission.mjs","--split",...(series?["--series"]:[])],{env,stdio:["pipe","pipe","inherit"]});
+  const flags=["--split"];
+  if(series)flags.push("--series");
+  if(loseReply)flags.push("--lose-reply");
+  const child=spawn("docker",[...args,"exec","-T","fixture","timeout","420s","node","transmission.mjs",...flags],{env,stdio:["pipe","pipe","inherit"]});
   const exit=once(child,"close");
   const steps=["stop-acquisition","restart-domains","restore-acquisition","restart-gateway"];
+  if(loseReply)steps.unshift("receipt-saved");
   for await(const line of createInterface({input:child.stdout})){
     if(!line.startsWith("SPLIT ")){
       console.log(line);
@@ -67,7 +73,11 @@ try{
     }
     const action=line.slice(6);
     assert.equal(action,steps.shift());
-    if(action==="stop-acquisition"){
+    if(action==="receipt-saved"){
+      restart("acquisition");
+      await waitHealthy("acquisition");
+      console.log("Restarted Acquisition before Discovery received its submission response");
+    }else if(action==="stop-acquisition"){
       compose("stop","acquisition");
       assert.equal(compose("ps","--status","running","-q","acquisition"),"");
       console.log("Acquisition stopped during the live transfer");

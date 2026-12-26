@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {mkdir,readFile,stat,writeFile} from "node:fs/promises";
 import {chromium} from "playwright";
-import {split,video,run,startCask,button,row,session,configure,request,restart,reopen,playback,shutdown} from "./transfer-setup.mjs";
+import {split,video,run,startCask,button,row,session,configure,request,restart,reopen,playback,shutdown,interruptSubmission} from "./transfer-setup.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
 import {once} from "node:events";
 import {indexer,readBack,seed,torrent} from "./torrent-peer.mjs";
@@ -17,6 +17,7 @@ const episodes=series?await Promise.all([1,2,3].map(async n=>({
 const pack=series?{query:"Fixture Discovery Series S02",title:packTitle,tmdb:2000,...torrent(packTitle,episodes)}:null;
 const listen=split?"0.0.0.0":"127.0.0.1";
 const server=await indexer([pack??movie],listen);
+const interruption=await interruptSubmission();
 
 // Independent read-only assertions against the disposable daemon.
 let sid="";
@@ -215,6 +216,7 @@ async function test(){
 }
 try{
   await test();
+  interruption?.verify();
 }catch(error){
   const release=pack??movie;
   console.error("Fixture counts",release.fetches,release.bytesSent,await transfers().catch(()=>null));
@@ -224,6 +226,7 @@ try{
 }finally{
   peer?.close();
   server.close();
+  interruption?.close();
   shutdown();
   await browser?.close();
 }

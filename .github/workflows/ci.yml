@@ -114,8 +114,8 @@ jobs:
         if: matrix.deployment == 'split'
         run: |
           docker build --target split-fixture -t cask:test-split-browser -f tests/transfer-browser.Dockerfile .
-          node tests/split-transfer.mjs
-          node tests/split-transfer.mjs --series
+          node tests/split-transfer.mjs --lose-reply
+          node tests/split-transfer.mjs --series --lose-reply
       - name: Verify isolated NZBGet and Transmission downloads and playback
         if: matrix.deployment == 'combined'
         run: docker build --output=type=cacheonly -f tests/transfer-browser.Dockerfile .

@@ -46,6 +46,7 @@ type Service struct {
 	healthSaved time.Time
 	health      map[string]contract.SourceHealth
 	writeMu     sync.Mutex
+	receipts    []dispatchReceipt // protected by writeMu
 	mu          sync.Mutex
 	path        string
 	state       state
@@ -91,6 +92,9 @@ func OpenWithAdapters(path string, drivers ...adapter.Adapter) (*Service, error)
 		seen[c.ID] = true
 	}
 	s.loadHealth()
+	if err := s.loadReceipts(); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 func (s *Service) Adapters() contract.AcquisitionAdapters { return s.registry.List() }

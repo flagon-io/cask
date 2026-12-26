@@ -6,6 +6,7 @@ import {once} from "node:events";
 import {mkdir,readFile} from "node:fs/promises";
 import {networkInterfaces} from "node:os";
 import {createInterface} from "node:readline";
+import {createServer,request as forward} from "node:http";
 import {setTimeout as sleep} from "node:timers/promises";
 import {choose} from "./select.mjs";
 
@@ -101,8 +102,8 @@ async function request(owner,member){
   await owner.bringToFront();
   await button(owner,"View requests").click();
 }
-// The host orchestrates only its own disposable project. The browser
-// container has neither a Docker socket nor credentials for other services.
+// The host orchestrates only its disposable project, with no Docker socket
+// inside the browser container.
 async function checkpoint(action){
   const input=createInterface({input:process.stdin});
   try{
@@ -112,6 +113,52 @@ async function checkpoint(action){
   }finally{
     input.close();
   }
+}
+// Serve only the isolated test services. Discard the successful response
+// after the receipt is on disk, before Discovery sees any response bytes.
+export async function interruptSubmission(){
+  if(!process.argv.includes("--lose-reply"))return;
+  assert.ok(split);
+  let submissions=0, recovered=false;
+  const relay=createServer((req,res)=>{
+    const upstream=forward({
+      host:"acquisition",port:8084,path:req.url,method:req.method,
+      headers:{...req.headers,host:"acquisition:8084"},signal:AbortSignal.timeout(45000),
+    },async reply=>{
+      const submit=req.url==="/v1/movie/submit";
+      if(!submit&&req.url!=="/v1/movie/receipt"){
+        res.writeHead(reply.statusCode,reply.headers);
+        reply.pipe(res);
+        return;
+      }
+      const chunks=[];
+      for await(const chunk of reply)chunks.push(chunk);
+      const body=Buffer.concat(chunks);
+      assert.equal(reply.statusCode,200);
+      const result=JSON.parse(body);
+      assert.equal(result.status,"submitted");
+      assert.ok(result.dispatch_id);
+      if(submit){
+        assert.equal(++submissions,1);
+        await checkpoint("receipt-saved");
+        res.destroy();
+        return;
+      }
+      recovered=true;
+      res.writeHead(200,reply.headers).end(body);
+    });
+    upstream.on("error",()=>res.destroy());
+    req.pipe(upstream);
+  });
+  await once(relay.listen(8121,"0.0.0.0"),"listening");
+  return {
+    verify(){
+      assert.equal(submissions,1);
+      assert.ok(recovered);
+      console.log("PASS: Discovery recovered the lost response from disk with one submission");
+    },
+    close(){relay.close();relay.closeAllConnections();},
+  };
 }
 async function checkPermissions(member){
   await member.reload();

@@ -27,8 +27,9 @@ type MovieWrite struct {
 	Revision int `json:"revision"`
 }
 type MovieDispatch struct {
-	Search    MovieSearch    `json:"search"`
-	Selection MovieSelection `json:"selection"`
+	DispatchID string         `json:"dispatch_id,omitempty"`
+	Search     MovieSearch    `json:"search"`
+	Selection  MovieSelection `json:"selection"`
 }
 type ScoreContribution struct {
 	Label  string `json:"label"`
@@ -72,6 +73,7 @@ type MovieOptions struct {
 	Unavailable  int                `json:"unavailable"`
 }
 type MovieResult struct {
+	DispatchID    string `json:"dispatch_id,omitempty"`
 	QueryRetryAt  string `json:"query_retry_at,omitempty" format:"date-time" doc:"Earliest retry after a source quota or rate limit, before any client submission."`
 	ClientBinding string `json:"client_binding,omitempty"`
 	Status        string `json:"status"`
