@@ -859,3 +859,8 @@ body:has(dialog[open]) {overflow:hidden}
 .profile-choice small {color:var(--muted)}
 @media(min-width:1480px){.agent-grid{grid-template-columns:repeat(9,minmax(0,1fr))}}
 @media(max-width:490px){.agent-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.filename-options {min-width:0;margin:10px 0;overflow-wrap:anywhere}
+.filename-options summary {cursor:pointer;font-size:.875rem;font-weight:500}
+.filename-options small {display:block;margin:6px 0}
+.filename-options .actions {display:flex;flex-wrap:wrap;gap:4px}

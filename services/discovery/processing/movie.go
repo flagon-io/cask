@@ -18,6 +18,7 @@ import (
 
 // Source captures the pinned input identity. Restoring requires the original input and destination.
 type Movie struct {
+	FilenameTemplate            string
 	StageReady                  func(Receipt) error
 	StageID                     string
 	StageSource                 *Receipt
@@ -41,7 +42,7 @@ type Movie struct {
 	Shared                      bool
 }
 
-func (m Movie) name() string {
+func (m Movie) cleanTitle() string {
 	var name strings.Builder
 	for _, r := range m.Title {
 		if name.Len() >= 120 {
@@ -52,7 +53,10 @@ func (m Movie) name() string {
 		}
 		name.WriteRune(r)
 	}
-	title := strings.Trim(strings.Join(strings.Fields(name.String()), " "), " .")
+	return strings.Trim(strings.Join(strings.Fields(name.String()), " "), " .")
+}
+func (m Movie) name() string {
+	title := m.cleanTitle()
 	return fmt.Sprintf("%s (%s) {tmdb-%d}", title, m.Year, m.TMDBID)
 }
 
@@ -386,6 +390,7 @@ func (m Movie) PreviewName() (string, string, error) {
 func (m Movie) destination() (string, string, error) {
 	dir := filepath.Join("Movies", m.name())
 	name := m.name()
+	var episode string
 	if m.EpisodeEnd != 0 && (m.Season <= 0 || m.EpisodeEnd <= m.Episode || m.EpisodeEnd > 9999 || m.EpisodeEnd-m.Episode >= 8) {
 		return "", "", ErrSource
 	}
@@ -394,12 +399,21 @@ func (m Movie) destination() (string, string, error) {
 			return "", "", ErrSource
 		}
 		dir = filepath.Join("TV", name, fmt.Sprintf("Season %02d", m.Season))
-		name += fmt.Sprintf(" - S%02dE%02d", m.Season, m.Episode)
+		episode = fmt.Sprintf("S%02dE%02d", m.Season, m.Episode)
 		if m.EpisodeEnd != 0 {
-			name += fmt.Sprintf("-E%02d", m.EpisodeEnd)
+			episode += fmt.Sprintf("-E%02d", m.EpisodeEnd)
 		}
 	}
 
+	if m.FilenameTemplate != "" {
+		var err error
+		name, err = m.customName(episode)
+		if err != nil {
+			return "", "", err
+		}
+	} else if episode != "" {
+		name += " - " + episode
+	}
 	if m.Shared {
 		top, rest, _ := strings.Cut(dir, string(filepath.Separator))
 		dir = filepath.Join(strings.ToLower(top), rest)

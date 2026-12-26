@@ -127,6 +127,16 @@ Cask checks the premiere or air date before the first search. The default is mid
 
 **Entire series** checks TMDB for new seasons and episodes about every six hours. Cask checks one regular season per scheduler tick and saves progress between restarts. It skips specials, waits for a premiere year, and checks air dates and library availability before searching. Existing monitors keep their rules. Removed episodes stay removed while the subscription is active. Each series remembers up to 5,000 episodes, subject to the shared monitor limit. Stop following under **Wanted → Following** to keep current monitors and stop adding new ones.
 
+**Filename template** appears when you enable imports on a new movie or series monitor. Leave it blank for the standard Cask name or choose **Use short name**. Start a custom name with `{title}`. Optionally add `{year}` or `{id}` once each. Use spaces, dots, dashes or underscores between fields. The year can use parentheses or square brackets. TV names must end with `{episode}`, which includes the full range for a combined file.
+
+| Template | Example file |
+| --- | --- |
+| `{title} ({year})` | `Night Garden (2024).mp4` |
+| `{title}.{id}.{episode}` | `Night Garden.{tmdb-123}.S02E03.mkv` |
+| `{title} [{year}] - {episode}` | `Night Garden [2024] - S02E03-E04.mkv` |
+
+Folders retain their standard title, year and TMDB identity. Cask supplies the extension. Each monitor keeps its template for imports, restoration and upgrades. A subscription passes it to new monitors. Existing files stay in place. Automatic movie request rules retain the default names.
+
 **Preview library names** shows the relative directory and filenames the importer would use for a movie or selected episodes. Enable copying or hardlinking in a monitor, then choose the button. For automatic movie rules, select a test movie with importing enabled. A combined file gets one range name. Separately imported episodes each get a name, even from a pack. Examples use MKV. Unconverted videos retain the source extension. Preview uses the current title details and layout, makes no indexer request and does not reserve a path. Import checks the actual destination before writing.
 
 **Anime and absolute numbering.** Choose a regular season, select **Match absolute episode numbers** and enter the release number for episode one. For example, entering 13 for season two makes S02E03 search for `Series 15`. Preview the result before saving. Cask accepts a single number after a spaced dash, such as `[Group] Series - 015v2 [1080p]`. The downloaded filename must also match. Cask keeps S02E03 for the library, calendar and request. A season subscription applies the same offset to new episodes. Set each season separately. For gaps in numbering, edit the individual monitor. Daily dates, specials, packs and combined files cannot use this mode.

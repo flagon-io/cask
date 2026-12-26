@@ -13,7 +13,7 @@ func (s *Service) previewNames(in contract.NamingSelection) (contract.NamingPrev
 	if !validKind(in.Kind) || !movieYear.MatchString(in.Year) || in.TMDBID < 1 || in.TMDBID > 2147483647 || utf8.RuneCountInString(in.Title) > 250 {
 		return out, failure(400, "Choose a title with a known year and TMDB identity")
 	}
-	m := processing.Movie{Shared: s.roots.shared, Title: in.Title, TMDBID: in.TMDBID, Year: in.Year, Season: in.Season}
+	m := processing.Movie{FilenameTemplate: in.FilenameTemplate, Shared: s.roots.shared, Title: in.Title, TMDBID: in.TMDBID, Year: in.Year, Season: in.Season}
 	episodes := slices.Clone(in.Episodes)
 	if in.Kind == "movie" {
 		if in.Season != 0 || in.Combined || len(episodes) != 0 {
@@ -42,7 +42,7 @@ func (s *Service) previewNames(in contract.NamingSelection) (contract.NamingPrev
 		m.Episode = ep
 		dir, name, err := m.PreviewName()
 		if err != nil {
-			return contract.NamingPreview{}, failure(400, "Check the title, season and episode selection")
+			return contract.NamingPreview{}, failure(400, "Check the filename template, title, season and episode selection")
 		}
 		out.Directory = dir
 		out.Names = append(out.Names, name)

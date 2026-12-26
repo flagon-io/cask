@@ -28,7 +28,7 @@ import {
 } from "./quality-fields";
 import { PackEpisodes } from "./pack-episodes";
 import { ImportStreams, MonitorVersions } from "./monitor-versions";
-import { LibraryPreview } from "./library-preview";
+import { FilenameField, LibraryPreview, validFilename } from "./library-preview";
 import { MonitorPreview } from "./release-preview";
 import { MovieSchedule, windowLabels, type WindowType } from "./movie-dates";
 import { Poster } from "./explore";
@@ -118,6 +118,8 @@ export function MonitorDialog({
     existing && series ? [media.episode_number!] : [],
   );
   const [copy, setCopy] = useState(!!existing?.rule?.copy_to_library);
+  const [template,setTemplate] = useState(existing?.media.filename_template ?? "");
+  const templateOK = !copy || validFilename(template,series);
   const [preferPacks, setPreferPacks] = useState(false);
   const [upgrade, setUpgrade] = useState(false);
   const [score, setScore] = useState("");
@@ -274,6 +276,7 @@ export function MonitorDialog({
       air_time: airTime,
       search_title: searchTitle || undefined,
       daily: daily || undefined,
+      filename_template: f.has("copy") && template ? template : undefined,
       absolute_start: baseNumber || undefined,
       kind: media.kind,
       movie_window: existing ? media.movie_window : windowType && media.date_region
@@ -690,8 +693,10 @@ export function MonitorDialog({
                   download path to enable imports.
                 </small>
               )}
-              {copy && !whole && (
-                <LibraryPreview media={media} season={series ? season : undefined}
+              {copy && !existing && <FilenameField series={series} value={template} change={setTemplate}/>}
+              {copy && existing && template && <small>Saved filename template · <code>{template}</code></small>}
+              {copy && !whole && templateOK && (
+                <LibraryPreview media={media} template={template} season={series ? season : undefined}
                   episodes={series ? chosen : undefined} combined={useCombined}/>
               )}
               {!absolute && !daily && !timed && canManageImports && subscription && (
@@ -781,7 +786,7 @@ export function MonitorDialog({
                     windowType,
                     airTime,
                     searchTitle,
-                    daily, baseNumber,
+                    daily, baseNumber, template, copy,
                     season,
                     sample?.number,
                     usePack,
@@ -792,7 +797,7 @@ export function MonitorDialog({
                     limits,
                     connectionRevision,
                   ])}
-                  valid={numberingOK && validName && validLimits(limits) && validTarget && !needsImport}
+                  valid={templateOK && numberingOK && validName && validLimits(limits) && validTarget && !needsImport}
                   label={
                     absolute && sample && numberingOK ? "Preview absolute " + two(baseNumber + sample.number - 1) : daily && sample ? "Preview " + sample.air_date : useCombined
                       ? "Preview combined file"
@@ -856,7 +861,7 @@ export function MonitorDialog({
                 <Button
                   type="submit"
                   disabled={
-                    busy || !currentSource || !currentClient || !numberingOK || !validName || needsImport ||
+                    busy || !currentSource || !currentClient || !templateOK || !numberingOK || !validName || needsImport ||
                     !validLimits(limits) ||
                     !validTarget ||
                     (series &&
@@ -1301,6 +1306,7 @@ export function Wanted({
                   {f.follow_series ? "Entire series" : "Season " + f.season} ·{" "}
                   {f.quality}
                 </strong>
+                {f.filename_template && <small>Filenames · {f.filename_template}</small>}
                 {!!f.absolute_start && <small>Absolute · Episode 1 starts at {f.absolute_start}</small>}
                 {f.daily && <small>Daily · Air-date matching</small>}
                 {f.search_title && <small className="indexer-alias">Indexer title · {f.search_title}</small>}
