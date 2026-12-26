@@ -45,6 +45,9 @@ func (s *Service) reusePack(r contract.Request, j fulfillmentJob, now time.Time)
 				uncertain = true
 				continue
 			}
+			if peer.PackOwner == "" && peer.ReleaseKey != "" {
+				peer.PackOwner = m.ID
+			}
 			usePack(&j, peer)
 			next := s.state
 			putJob(&next, r.ID, j)
@@ -65,6 +68,7 @@ func (s *Service) reusePack(r contract.Request, j fulfillmentJob, now time.Time)
 }
 
 func usePack(j *fulfillmentJob, peer fulfillmentJob) {
+	j.PackOwner, j.ReleaseKey, j.ReleaseTitle = peer.PackOwner, peer.ReleaseKey, peer.ReleaseTitle
 	j.ExpectedBytes, j.Usenet = peer.ExpectedBytes, peer.Usenet
 	j.Selection = peer.Selection
 	j.Hash = peer.Hash
@@ -173,6 +177,9 @@ func (s *Service) extendPack(ctx context.Context, id string, in contract.PackWri
 	}
 	// Commit new jobs directly in the import queue. No intermediate search
 	// is durable, even if the parent is removed immediately after this write.
+	if peer.PackOwner == "" && peer.ReleaseKey != "" {
+		peer.PackOwner = id
+	}
 	for key, j := range next.Jobs {
 		if _, old := s.state.Jobs[key]; old {
 			continue

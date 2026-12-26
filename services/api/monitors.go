@@ -78,6 +78,12 @@ type VersionsInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            string `path:"id" format:"uuid"`
 }
+type ReplacePackInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	ID            string `path:"id" format:"uuid"`
+	IfMatch       string `header:"If-Match" required:"false"`
+	Body          contract.PackReplacement
+}
 type ExtendPackInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            string `path:"id" format:"uuid"`
@@ -128,7 +134,7 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		u.RawQuery = q.Encode()
 		return paged(discoveryCall[contract.SkipPage](ctx, cfg, verifier, client, u, "GET", i.Authorization, nil, true))
 	})
-	huma.Register(hapi, op("allow-retired-release", "PUT", "skipped-releases/{id}/allow", "Allow one skipped release from a removed monitor"), func(ctx context.Context, i *AllowSkipInput) (*connectionOutput[contract.MonitorResult], error) {
+	huma.Register(hapi, op("allow-retired-release", "PUT", "skipped-releases/{id}/allow", "Allow a skipped season pack or a release from a removed monitor"), func(ctx context.Context, i *AllowSkipInput) (*connectionOutput[contract.MonitorResult], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
 			return nil, err
 		}
@@ -195,6 +201,19 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	})
 	huma.Register(hapi, op("add-monitors", "POST", "monitors", "Monitor a movie, select episodes, or follow a season or entire series"), func(ctx context.Context, i *MonitorAddInput) (*connectionOutput[contract.MonitorResult], error) {
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors, "POST", i.Authorization, i.Body, true)
+	})
+	huma.Register(hapi, op("review-pack-replacement", "GET", "monitors/{id}/pack/replacement", "Review failed and preserved episodes before changing packs"), func(ctx context.Context, i *VersionsInput) (*connectionOutput[contract.PackReplacementReview], error) {
+		return discoveryCall[contract.PackReplacementReview](ctx, cfg, verifier, client, monitors.JoinPath(i.ID, "pack", "replacement"), "GET", i.Authorization, nil, true)
+	})
+	huma.Register(hapi, op("replace-season-pack", "PUT", "monitors/{id}/pack/replacement", "Skip a confirmed pack and search for one alternative for its failed episodes"), func(ctx context.Context, i *ReplacePackInput) (*connectionOutput[contract.MonitorResult], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		rev, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath(i.ID, "pack", "replacement"), "PUT", i.Authorization, contract.PackReplacementWrite{PackReplacement: i.Body, Revision: rev}, true)
 	})
 	huma.Register(hapi, op("get-pack-options", "GET", "monitors/{id}/pack", "List unmonitored aired episodes for an imported season pack"), func(ctx context.Context, i *VersionsInput) (*connectionOutput[contract.PackOptions], error) {
 		return discoveryCall[contract.PackOptions](ctx, cfg, verifier, client, monitors.JoinPath(i.ID, "pack"), "GET", i.Authorization, nil, true)

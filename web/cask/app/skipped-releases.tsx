@@ -55,7 +55,7 @@ export function SkippedReleases() {
     try {
       const client = await authenticatedApiClient();
       const params = { path: { id: m.id }, header: { "If-Match": '"rev-' + m.revision + '"' } };
-      const { error } = m.removed
+      const { error } = m.removed || m.season_pack
         ? await client.PUT("/api/v1/skipped-releases/{id}/allow", { params, body: { position } })
         : await client.PUT("/api/v1/monitors/{id}", { params, body: { action: "allow_release", position } });
       if (error) {
@@ -80,7 +80,7 @@ export function SkippedReleases() {
         onChange={e=>{setQuery(e.target.value);setPage(undefined);setNotice("");}}/>
       <Button variant="secondary" disabled={saving} onClick={()=>reload(v=>v+1)}>Refresh releases</Button>
     </div>
-    <p className="muted">Skips follow the same movie or exact episode range across sources. Cask keeps history for the last 512 removed monitors with skips. Allowing a release keeps the automatic retry limit.</p>
+    <p className="muted">Skips follow the same movie or exact episode range across sources. Pack skips apply only to season searches. Cask keeps history for the last 512 removed monitors with skips. Allowing a release keeps the automatic retry limit.</p>
     {notice&&<p role="status" className="notice success">{notice}</p>}
     {error?<p role="alert" className="notice error">{error}</p>:loading?<p role="status">Checking monitors…</p>:<>
       {!items.length&&<div className="empty"><strong>{query?"No matching monitors":"No skipped releases"}</strong></div>}
@@ -88,6 +88,7 @@ export function SkippedReleases() {
         <div className="table-toolbar">
           <h2>{m.media.title}{m.media.episode_number?` · S${m.media.season_number??0}E${m.media.episode_number}${m.media.episode_end?"–E"+m.media.episode_end:""}`:m.media.year?" · "+m.media.year:""}</h2>
           {m.removed&&<small>Monitor removed</small>}
+          {m.season_pack&&<small>Season {m.media.season_number} · Season pack</small>}
           {!m.can_allow&&<small>Review while searching, paused or blocked.</small>}
         </div>
         {m.skipped?.map((release,i)=>{

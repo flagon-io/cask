@@ -92,11 +92,14 @@ func (st *state) restoreSkips(m contract.Media, j *fulfillmentJob) {
 // Preview, manual selection, automatic matching and the last check before
 // submission all use the same scope. A pack is a different release unit.
 func (s *Service) applySkips(q *acquisition.MovieSearch, m contract.Media) {
-	if q.SeasonPack {
-		return
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if q.SeasonPack {
+		if i := s.state.packSkipIndex(m); i >= 0 {
+			q.SkippedPacks = slices.Clone(s.state.PackSkips[i].Keys)
+		}
+		return
+	}
 	target := targetForSkips(m)
 	for _, row := range s.state.Monitors {
 		if targetForSkips(row.Media) != target {
@@ -129,7 +132,7 @@ func (s *Service) skippedReleases(query string, limit int, pager *paging.Pager) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var rows []contract.SkipGroup
-	add := func(m monitorRecord, revision int, removed, canAllow bool, skips []contract.SkippedRelease) {
+	add := func(m monitorRecord, revision int, removed, canAllow, pack bool, skips []contract.SkippedRelease) {
 		if len(skips) == 0 {
 			return
 		}
@@ -140,16 +143,19 @@ func (s *Service) skippedReleases(query string, limit int, pager *paging.Pager) 
 		if !search.matches(m, strings.Join(labels, " ")) {
 			return
 		}
-		rows = append(rows, contract.SkipGroup{ID: m.ID, Media: m.Media, Revision: revision, Removed: removed, CanAllow: canAllow, Skipped: skips})
+		rows = append(rows, contract.SkipGroup{ID: m.ID, Media: m.Media, Revision: revision, Removed: removed, CanAllow: canAllow, SeasonPack: pack, Skipped: skips})
 	}
 	for _, m := range s.state.Monitors {
 		j := s.state.Jobs[m.ID]
 		if len(j.Excluded) > 0 {
-			add(m, j.Display.Revision, false, j.canAllowRelease(), j.skips())
+			add(m, j.Display.Revision, false, j.canAllowRelease(), false, j.skips())
 		}
 	}
 	for _, h := range s.state.RetiredSkips {
-		add(monitorRecord{ID: h.ID, Media: h.Media}, h.Revision, true, true, h.Details)
+		add(monitorRecord{ID: h.ID, Media: h.Media}, h.Revision, true, true, false, h.Details)
+	}
+	for _, h := range s.state.PackSkips {
+		add(monitorRecord{ID: h.ID, Media: h.Media}, h.Revision, false, true, true, h.Details)
 	}
 	key := func(g contract.SkipGroup) paging.Key {
 		return paging.Key{Name: fmt.Sprintf("%s|%04d|%04d", g.Media.Title, g.Media.SeasonNumber, g.Media.EpisodeNumber), ID: g.ID}
@@ -163,6 +169,28 @@ func (s *Service) allowRetiredRelease(id string, in contract.AllowSkipWrite) (co
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var none contract.MonitorResult
+	for i, h := range s.state.PackSkips {
+		if h.ID != id {
+			continue
+		}
+		if h.Revision != in.Revision {
+			return none, failure(412, "Refresh skipped packs before continuing")
+		}
+		if in.Position < 1 || in.Position > len(h.Keys) {
+			return none, failure(409, "Review the skipped pack again")
+		}
+		next := s.state
+		next.PackSkips = slices.Clone(next.PackSkips)
+		if len(h.Keys) == 1 {
+			next.PackSkips = slices.Delete(next.PackSkips, i, i+1)
+		} else {
+			h.Keys = slices.Delete(slices.Clone(h.Keys), in.Position-1, in.Position)
+			h.Details = slices.Delete(slices.Clone(h.Details), in.Position-1, in.Position)
+			h.Revision++
+			next.PackSkips[i] = h
+		}
+		return contract.MonitorResult{Count: 1}, s.commit(next)
+	}
 	for i, h := range s.state.RetiredSkips {
 		if h.ID != id {
 			continue

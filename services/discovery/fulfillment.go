@@ -30,6 +30,7 @@ const maxDispatchAttempts = 5
 const maxReconcileAttempts = 3
 
 type fulfillmentJob struct {
+	PackOwner         string                      `json:"pack_owner,omitempty"`
 	ReleaseScope      string                      `json:"release_scope,omitempty"`
 	DispatchID        string                      `json:"dispatch_id,omitempty"`
 	StageReceipt      *processing.Receipt         `json:"stage_receipt,omitempty"`
@@ -545,7 +546,7 @@ func (s *Service) RunFulfillment(ctx context.Context) {
 	}
 }
 func validFulfillmentState(st state) bool {
-	if !st.validRetiredSkips() {
+	if !st.validRetiredSkips() || !st.validPackSkips() {
 		return false
 	}
 	if !validWindow("movie", st.Automation.MovieWindow) || st.Automation.MovieWindow != nil && st.Automation.Rule == nil || !validProcessing(st.Automation.Rule, st.Automation.Processing) || st.Automation.Revision < 0 || st.Automation.Rule != nil && (st.Automation.Revision == 0 || !validRule(st.Automation.Rule) || getRoute(st, "movie").Enabled) {
@@ -594,6 +595,9 @@ func validFulfillmentState(st state) bool {
 			return false
 		}
 		if j.PackGroup != "" && (!ident.ValidV7(j.PackGroup) || !j.Independent || j.Route.Kind != "series") {
+			return false
+		}
+		if j.PackOwner != "" && (j.PackGroup == "" || !ident.ValidV7(j.PackOwner)) {
 			return false
 		}
 		if j.Upgrade {

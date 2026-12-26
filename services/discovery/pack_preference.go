@@ -48,7 +48,7 @@ func appendSubscription(st *state, targets []monitorRecord, policy monitorPolicy
 // Recheck the entire season against fresh metadata and inventory. A stale
 // or incomplete response cannot authorize a shared download.
 func (s *Service) missingForPack(ctx context.Context, r contract.Request, rows []monitorRecord, reviewed int, now time.Time) map[string]bool {
-	if len(rows) < 2 || reviewed != 0 && reviewed != len(rows) || s.catalog == nil {
+	if len(rows) == 0 || reviewed != 0 && reviewed != len(rows) || s.catalog == nil {
 		return nil
 	}
 	season, err := s.season(ctx, r.Media.TMDBID, r.Media.SeasonNumber)
@@ -178,6 +178,8 @@ func (s *Service) trySeasonPack(ctx context.Context, r contract.Request, j fulfi
 					peer.ExpectedBytes = preview.Best.SizeBytes
 					peer.Usenet = preview.Best.Protocol == "usenet"
 					peer.ReleaseKey = preview.Best.ReleaseKey
+					peer.PackOwner = id
+					peer.ReleaseTitle = shorten(preview.Best.Title, 180)
 					peer.NextAttempt = time.Time{}
 					updateJob(&peer, "queued", "Found a matching season pack")
 				} else {

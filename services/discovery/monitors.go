@@ -156,6 +156,13 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		}
 		row.CanTryPack = j.canTryPack(m.Media, today)
 		row.CanSplitPack = s.state.canSplitPack(j)
+		if j.PackGroup != "" && j.Display.Status == "import_failed" {
+			_, err := s.state.reviewPack(m.ID)
+			row.CanReplacePack = err == nil
+			if reason, ok := err.(serviceError); ok {
+				row.PackReplacementHold = reason.message
+			}
+		}
 		row.PackRequired = s.state.packRemovalBlocked(m.ID, j)
 		row.CanAdopt = j.canAdopt() && s.roots.library != ""
 		row.CanSwitch = j.canSwitch()
@@ -640,6 +647,7 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 			return none, failure(409, "This episode cannot leave its pack. Check the transfer and remaining episodes.")
 		}
 		j.PackGroup, j.ReleaseKey, j.Hash, j.ClientBinding, j.ImportMode = "", "", "", "", ""
+		j.PackOwner, j.ReleaseTitle = "", ""
 		j.Selection, j.Watch = nil, nil
 		j.AutoCopy, j.Usenet = false, false
 		j.ExpectedBytes, j.PollErrors, j.Searches, j.SearchFailures = 0, 0, 0, 0

@@ -1593,6 +1593,7 @@ export function Wanted({
                 {m.pack_removal_blocked && (
                   <p>Keep this monitor until the other episodes join the pack or you remove their monitors. It holds the only record of the submission.</p>
                 )}
+                {m.pack_replacement_hold && <p>Pack replacement unavailable. {m.pack_replacement_hold}</p>}
                 {!!m.blocked_releases && (
                   <small> · Skipped releases {m.blocked_releases}</small>
                 )}

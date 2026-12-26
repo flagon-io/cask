@@ -391,6 +391,9 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 		j.Usenet = preview.Best.Protocol == "usenet"
 		j.ReleaseTitle = shorten(preview.Best.Title, 180)
 		j.ReleaseKey = preview.Best.ReleaseKey
+		if j.PackGroup != "" {
+			j.PackOwner = r.ID
+		}
 		j.Selection = &selection
 		updateJob(&j, "queued", "Found a matching "+selection.Quality+" release")
 	}
