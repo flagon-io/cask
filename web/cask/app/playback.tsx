@@ -4,6 +4,7 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { Panel } from "@/components/ui/panel";
 
 import {
   createContext,
@@ -128,14 +129,51 @@ export function DirectPlay({
   ) : null;
 }
 
+// Resolve local files only for the request the viewer opens. A full page
+// of requests should never trigger a batch of file and codec probes.
+export function RequestPlayback({item}: {item: components["schemas"]["Request"]}) {
+  const {allowed} = useContext(PlaybackAccess);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (open) dialog.current?.showModal();
+  }, [open]);
+  if (!allowed || item.status !== "approved") return null;
+  const status = item.fulfillment?.status;
+  if (status !== "imported" && status !== "available" && !item.episode_progress?.available) return null;
+  const {title, kind, tmdbId} = item.media;
+  const label = item.season === undefined ? title :
+    title + (item.season === 0 ? " · Specials" : " · Season " + item.season);
+  return <>
+    <Button variant="secondary" onClick={() => setOpen(true)}>
+      <Play size={15}/> Playback
+    </Button>
+    {open && <Panel ref={dialog} className="title-dialog" aria-label="Request playback"
+      onCancel={() => setOpen(false)}>
+      <div className="dialog-top">
+        <h2>{label}</h2>
+        <Button className="icon-button" aria-label="Close playback options" onClick={() => setOpen(false)}><X size={18}/></Button>
+      </div>
+      <div className="panel-body">
+        <LocalTitle title={title} lookup={kind+"-"+tmdbId} season={item.season}
+          emptyMessage="No matching local video is available yet. Check again after the library refreshes."/>
+      </div>
+    </Panel>}
+  </>;
+}
+
 function LocalTitle({
   title,
   lookup,
   resumeTrack,
+  season,
+  emptyMessage,
 }: {
   resumeTrack?: string;
   title: string;
   lookup: string;
+  season?: number;
+  emptyMessage?: string;
 }) {
   const {admin} = useContext(PlaybackAccess);
   const [tracks, setTracks] = useState<Track[]>();
@@ -166,10 +204,12 @@ function LocalTitle({
         });
         if (ctrl.signal.aborted) return;
         if (!data) throw Error();
-        setTracks(data.tracks);
-        const idx = startIndex(data.tracks);
+        const matches = season === undefined ? data.tracks :
+          data.tracks.filter(track => track.episode && (track.season ?? 0) === season);
+        setTracks(matches);
+        const idx = startIndex(matches);
         select(idx);
-        const current = data.tracks[idx];
+        const current = matches[idx];
         if (
           resumeTrack &&
           current?.id === resumeTrack &&
@@ -181,7 +221,7 @@ function LocalTitle({
       }
     })();
     return () => ctrl.abort();
-  }, [lookup, resumeTrack]);
+  }, [lookup, resumeTrack, season]);
 
   const id = t?.id;
   const container = t?.container;
@@ -228,7 +268,7 @@ function LocalTitle({
         role="status"
       />
     );
-  if (!t) return null;
+  if (!t) return emptyMessage ? <p role="status">{emptyMessage}</p> : null;
   function saved(id: string, progress: Progress) {
     setTracks((prev) =>
       prev?.map((v) => (v.id === id ? { ...v, progress } : v)),

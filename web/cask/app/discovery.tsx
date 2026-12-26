@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { ExploreSkeleton, Rows, Lines } from "./skeletons";
 
-import { DirectPlay } from "./playback";
+import { DirectPlay, RequestPlayback } from "./playback";
 import { Players } from "./library-details";
 import { useEffect, useRef, useState } from "react";
 import { authenticatedApiClient } from "@/lib/api-client";
@@ -336,11 +336,19 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
   const hasImports = list?.items?.some(item=>item.episode_progress?.active || item.fulfillment && ["waiting","importing"].includes(item.fulfillment.status)) ?? false;
   const hasSearches = list?.items?.some(item=>item.episode_progress || item.fulfillment?.status==="monitoring" || !!item.fulfillment?.next_search_at) ?? false;
   const hasActive = list?.items?.some(item=>item.fulfillment && !item.fulfillment.next_search_at && ["queued","dispatching","retrying","reconciling","monitoring"].includes(item.fulfillment.status)) ?? false;
+  const awaitingReview = !admin && list?.items?.some(item=>item.status==="pending");
   useEffect(()=>{
-    if(!hasActive&&!hasImports&&!hasSearches)return;
-    const timer=window.setInterval(()=>setRevision(v=>v+1),hasActive?3000:hasImports?10000:60000);
-    return ()=>window.clearInterval(timer);
-  },[hasActive,hasImports,hasSearches]);
+    if(loading || pending || (!hasActive&&!hasImports&&!hasSearches&&!awaitingReview))return;
+    const refresh=()=>{
+      if(document.visibilityState==="visible")setRevision(v=>v+1);
+    };
+    const timer=window.setInterval(refresh,hasActive?3000:hasImports||awaitingReview?10000:60000);
+    document.addEventListener("visibilitychange",refresh);
+    return ()=>{
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange",refresh);
+    };
+  },[hasActive,hasImports,hasSearches,awaitingReview,loading,pending]);
   async function changeSearch(item: Request, start: boolean) {
     if (start && !movieRule) return;
     setSearchConflict(undefined);
@@ -420,6 +428,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
           {item.episode_progress?<EpisodeProgress progress={item.episode_progress}/>:item.status==="approved"&&!item.fulfillment&&<small className="muted">{item.season===undefined?"Awaiting fulfillment":
             admin&&enabledRoutes?.includes("series")?"Season requests require native monitoring. Whole-series delegation is enabled.":"Awaiting episode selection"}</small>}</div></div>
         <div className="request-controls">
+          <RequestPlayback item={item}/>
           {item.needs_reply && item.last_message_at && <small className="reply-flag">Needs reply · <time dateTime={item.last_message_at}>{new Date(item.last_message_at).toLocaleString()}</time></small>}
           <Button variant="secondary" onClick={()=>setThread(item)}>
             {item.open_issue ? "Open issue" : "Discussion"}{item.conversation_count ? " ("+item.conversation_count+")" : ""}
