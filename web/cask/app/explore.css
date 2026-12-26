@@ -306,10 +306,27 @@
 .movie-schedule {display:grid;gap:6px;margin-bottom:14px}
 .movie-schedule label {margin:0}
 
-.list-import {overflow-wrap:anywhere}
+.list-import[data-slot=dialog-content] {
+  display:flex;flex-direction:column;gap:10px;overflow-wrap:anywhere;
+  width:min(32rem,calc(100vw - 28px));max-height:calc(100dvh - 32px)
+}
+.list-import>* {flex:none}
+.list-import [data-slot=dialog-title] {padding-right:42px}
+.list-import [data-slot=dialog-close] {color:var(--muted);background:transparent;padding:6px}
+.list-import [data-slot=dialog-close]:hover {color:var(--text);background:#ffffff0d}
+.list-count {display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:30px}
+.list-count button {padding:5px 8px;font-size:.79rem}
 .list-source,.list-choices label {display:flex;align-items:center;gap:12px}
-.list-choices {max-height:36dvh;overflow-y:auto;overscroll-behavior:contain}
-.list-choices label {min-height:48px;padding:8px 4px;border-top:1px solid var(--border);line-height:1.35}
+.list-import>.list-choices {
+  flex:0 1 auto;min-height:64px;max-height:40dvh;overflow-y:auto;
+  scrollbar-width:thin;border-block:1px solid var(--border)
+}
+.list-import .list-choices label:first-child {border-top:0}
+.list-choices label span {min-width:0}
+@media(max-height:530px) {
+  .list-import>.list-choices {flex:none;max-height:none;overflow:visible}
+}
+.list-import .list-choices label {margin:0;min-height:48px;padding:8px 4px;border-top:1px solid var(--border);line-height:1.35}
 .list-choices label:hover,.list-choices label:focus-within {background:var(--muted-bg,#ffffff08)}
 .list-choices input[type=checkbox] {flex:none;accent-color:var(--accent);width:17px;height:17px}
 .list-follow {display:grid;grid-template-columns:minmax(0,1fr);gap:6px;border-top:1px solid var(--border);padding-top:10px}

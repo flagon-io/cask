@@ -22,7 +22,8 @@ export function WatchlistImport({watch}:{watch:WatchlistState}) {
   const [selected,setSelected] = useState<string[]>([]);
   const following = watch.list?.following;
   const remaining = 100 - (watch.list?.items.length ?? 0);
-  const titles = preview?.items.filter(m=>!watch.has(m) && selected.includes(key(m))) ?? [];
+  const available = preview?.items.filter(m=>!watch.has(m)) ?? [];
+  const titles = available.filter(m=>selected.includes(key(m)));
   const valid = /^[1-9]\d{0,9}$/.test(id) && Number(id)<=2147483647;
 
   async function load() {
@@ -92,7 +93,7 @@ export function WatchlistImport({watch}:{watch:WatchlistState}) {
     </DialogTrigger>
     <DialogContent className="saved-searches list-import" showCloseButton={!busy}>
       <DialogTitle>Import TMDB list</DialogTitle>
-      <DialogDescription>Enter the number after /list/ in a public TMDB list URL. Choose up to 100 entries to save privately. No requests or downloads.</DialogDescription>
+      <DialogDescription>Use the number after /list/ in a public TMDB URL. Saved titles stay private and never trigger downloads.</DialogDescription>
       {following && <div className="list-follow" role="status">
         <strong>Following {following.name || "list"} (#{following.list_id})</strong>
         <small>Last checked {new Date(following.checked).toLocaleString()}</small>
@@ -114,6 +115,14 @@ export function WatchlistImport({watch}:{watch:WatchlistState}) {
       {preview && <>
         <strong>{preview.name || "List " + preview.list_id}</strong>
         {!preview.items.length ? <small>No eligible movies or series.</small> : <>
+          <div className="list-count">
+            <small aria-live="polite">{titles.length} selected · {remaining} spaces</small>
+            {available.length>0 && <Button type="button" variant="secondary"
+              disabled={busy || watch.busy || (!titles.length && available.length>remaining)}
+              onClick={()=>setSelected(titles.length ? [] : available.map(key))}>
+              {titles.length ? "Clear all" : "Select all"}
+            </Button>}
+          </div>
           <div className="list-choices">
             {preview.items.map(m=>{
               const saved = watch.has(m);
@@ -125,13 +134,12 @@ export function WatchlistImport({watch}:{watch:WatchlistState}) {
               </label>;
             })}
           </div>
-          <small aria-live="polite">{titles.length} selected · {remaining} spaces available</small>
           <Button type="button" onClick={()=>void save()} disabled={busy || watch.busy || !titles.length || titles.length>remaining}>
             {pending==="save" ? "Saving…" : "Add to watchlist"}
           </Button>
         </>}
         {!following && <div className="list-follow">
-          <small>Check daily and save future additions automatically. Use Add to watchlist for the current selection. You can follow one list at a time.</small>
+          <small>Following saves future additions daily. Add the current selection separately.</small>
           <Button type="button" variant="secondary" disabled={busy || watch.busy} onClick={()=>void follow(preview.list_id)}>Follow new titles</Button>
         </div>}
       </>}

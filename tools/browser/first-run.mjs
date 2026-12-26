@@ -275,6 +275,23 @@ try{
   await personal.waitFor({state:"detached"});
   const importList=page.getByRole("button",{name:"Import TMDB list",exact:true});
   const previewList=page.getByRole("dialog",{name:"Import TMDB list"});
+  await importList.click();
+  await previewList.getByLabel("TMDB list ID").fill("43");
+  await previewList.getByRole("button",{name:"Preview",exact:true}).click();
+  await previewList.getByText("100 selected · 100 spaces",{exact:true}).waitFor();
+  assert.ok(await previewList.evaluate(el=>el.scrollHeight<=el.clientHeight+1 && el.scrollWidth<=el.clientWidth),
+    "only the list should need scrolling at 320px");
+  await previewList.getByRole("button",{name:"Clear all",exact:true}).click();
+  assert.ok(await previewList.getByRole("button",{name:"Add to watchlist"}).isDisabled());
+  await previewList.getByRole("button",{name:"Select all",exact:true}).click();
+  const lastChoice=previewList.getByRole("checkbox",{name:/Film number 100/});
+  assert.ok(await lastChoice.isChecked());
+  await lastChoice.uncheck();
+  await previewList.getByText("99 selected · 100 spaces",{exact:true}).waitFor();
+  assert.ok(await previewList.evaluate(el=>el.scrollTop===0),"last selection keeps the actions visible");
+  await page.keyboard.press("Escape");
+  await previewList.waitFor({state:"detached"});
+  console.log("PASS: 100-title preview keeps actions visible and supports bulk selection at 320px");
   for(const alreadySaved of [false,true]){
     await importList.click();
     await previewList.getByLabel("TMDB list ID").fill("42");
