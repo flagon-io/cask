@@ -144,7 +144,7 @@ export function SourceOptions({
           <summary>Movie and TV categories</summary>
           <small>
             Leave blank to search all categories.{" "}
-            {detect ? "Detect top-level categories using the endpoint and credentials above. This fills blank fields without saving." : categories.length
+            {detect ? "Detect top-level names such as Movies, Películas or Serien. Only unambiguous matches fill blank fields. Review the IDs before saving." : categories.length
               ? "Choose an advertised category or enter an ID."
               : "Test this source, then edit it to see suggested IDs."}
           </small>
