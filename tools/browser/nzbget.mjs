@@ -14,6 +14,7 @@ const subtitles=process.argv.includes("--subtitles")?
 const regional=process.argv.includes("--regional");
 const continuing=process.argv.includes("--continue-series");
 const series=process.argv.includes("--series");
+const partial=process.argv.includes("--partial");
 const absolute=process.argv.includes("--absolute");
 const automatic=process.argv.includes("--automatic");
 let postpone=false;
@@ -399,11 +400,13 @@ async function checkSeason(app,member){
   await owner.bringToFront();
   await button(owner,"View requests").click();
   await button(requestRow(owner),"Approve").click();
+  if(partial)writeFileSync("/tmp/postponed","fixture");
   await button(requestRow(owner),"Monitor season 2").click();
   const dialog=owner.getByRole("dialog");
   await dialog.getByText("Departure",{exact:true}).waitFor();
   await button(dialog,"Select all").click();
   await dialog.getByRole("checkbox",{name:/Unselected/}).uncheck();
+  if(partial)await dialog.getByLabel("Match absolute episode numbers").check();
   await dialog.getByLabel("Search for a season pack").check();
   await dialog.getByLabel("Hardlink completed videos into the library").check();
   const retry=dialog.getByLabel(/Try up to two other packs/);
@@ -413,16 +416,26 @@ async function checkSeason(app,member){
   if(absolute){
     await dialog.getByLabel("Match absolute episode numbers").check();
     const first=dialog.getByLabel("Release number for episode 1");
+    if(partial){
+      await first.fill("13");
+      const end=dialog.getByLabel("Last episode in batch");
+      await end.fill("3");
+      assert.ok(await button(dialog,"Start monitoring").isDisabled(),"cannot include a future episode");
+      await end.fill("2");
+      await dialog.getByText(/Partial batch.*13-14/).waitFor();
+      await button(dialog,"Preview batch 13–14").click();
+    }else{
     await first.fill("9998");
     assert.ok(await button(dialog,"Start monitoring").isDisabled(),"the unselected end of the batch must fit");
     await first.fill("13");
     await dialog.getByText(/Full batch.*13-15/).waitFor();
     await button(dialog,"Preview batch 13–15").click();
+    }
   }else await button(dialog,"Preview season pack").click();
   await dialog.getByText(firstTitle,{exact:true}).waitFor();
-  postpone=interrupt;
+  postpone=interrupt&&!partial;
   await button(dialog,"Start monitoring").click();
-  if(interrupt){
+  if(interrupt&&!partial){
     const held=owner.locator("article.monitor-row").filter({hasText:/Waiting for a complete, fully aired season/});
     await held.first().waitFor({timeout:40000});
     assert.equal(fixture.stats.fetches,0);
@@ -456,7 +469,7 @@ async function checkSeason(app,member){
     await review.waitFor({state:"detached"});
   }
   for(let i=0;i<480&&fixture.stats.articles.at(-1)===0;i++)await sleep(250);
-  assert.deepEqual(fixture.stats,{fetches:2,articles:Array(absolute?8:6).fill(1)});
+  assert.deepEqual(fixture.stats,{fetches:2,articles:Array(absolute&&!partial?8:6).fill(1)});
   const queued=await clientRPC("listgroups");
   assert.equal(queued.length,1);
   const id=queued[0].NZBID;
@@ -481,7 +494,7 @@ async function checkSeason(app,member){
     assert.ok(video.equals(await readFile(dest(n))));
   }
   if(absolute){
-    assert.ok(video.equals(await readFile(await jobDir(id)+"/"+episodeName(3))));
+    if(!partial)assert.ok(video.equals(await readFile(await jobDir(id)+"/"+episodeName(3))));
     await assert.rejects(stat(dest(3)),{code:"ENOENT"});
   }
   if(!automatic)assert.ok(video.equals(await readFile(await jobDir(old[0].NZBID)+"/"+firstTitle+".bin")));
@@ -490,7 +503,7 @@ async function checkSeason(app,member){
     console.log("PASS: NZBGet acknowledged the replacement during shutdown and Cask recovered without replaying the add");
   }
   assert.deepEqual((await clientRPC("history",[false])).map(j=>j.NZBID),[id,old[0].NZBID]);
-  assert.deepEqual(fixture.stats,{fetches:2,articles:Array(absolute?8:6).fill(1)});
+  assert.deepEqual(fixture.stats,{fetches:2,articles:Array(absolute&&!partial?8:6).fill(1)});
   await button(owner,"Job history").click();
   const history=owner.getByRole("dialog",{name:"Job history"});
   const events=history.getByRole("list",{name:"Job changes"});
@@ -552,7 +565,8 @@ async function checkSeason(app,member){
     if(n===1)await button(player,"Next S02E02").click();
   }
   await button(member,"Close player").click();
-  if(absolute)console.log("PASS: absolute batch 13-15 imported only 13 and 14 as S02E01 and S02E02");
+  if(partial)console.log("PASS: batch 13-14 recovered while episode 3 was unaired");
+  else if(absolute)console.log("PASS: absolute batch 13-15 imported only 13 and 14 as S02E01 and S02E02");
   console.log("PASS: one multi-file NZB survived restart, both hardlinks matched and the member played both episodes");
   await button(member,"Close playback options").click();
   await button(requestRow(member),"Episode history").click();

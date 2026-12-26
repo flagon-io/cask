@@ -36,10 +36,15 @@ func (s *Service) attachRuntime(ctx context.Context, q *acquisition.MovieSearch,
 
 // Use the entire download scope, including episodes already in the library.
 func releaseRuntime(q acquisition.MovieSearch, episodes []contract.Episode) int {
-	end := max(q.Episode, q.EpisodeEnd)
+	first, end := q.Episode, max(q.Episode, q.EpisodeEnd)
+	bounded := !q.SeasonPack || q.AbsolutePackStart > 0
+	if q.AbsolutePackStart > 0 {
+		first = q.Episode + q.AbsolutePackStart - q.Absolute
+		end = q.Episode + q.AbsoluteEnd - q.Absolute
+	}
 	total, count := 0, 0
 	for _, ep := range episodes {
-		if !q.SeasonPack && (ep.Number < q.Episode || ep.Number > end) {
+		if bounded && (ep.Number < first || ep.Number > end) {
 			continue
 		}
 		if ep.RuntimeMinutes <= 0 {
@@ -48,7 +53,7 @@ func releaseRuntime(q acquisition.MovieSearch, episodes []contract.Episode) int 
 		total += ep.RuntimeMinutes
 		count++
 	}
-	if !q.SeasonPack && count != end-q.Episode+1 {
+	if bounded && count != end-first+1 {
 		return 0
 	}
 	return total

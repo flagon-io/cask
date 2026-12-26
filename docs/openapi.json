@@ -4004,7 +4004,14 @@
             "type": "string"
           },
           "absolute_pack_end": {
-            "description": "Last absolute release number in the reviewed full-season batch.",
+            "description": "Last absolute release number in the reviewed batch.",
+            "format": "int64",
+            "maximum": 9999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "absolute_pack_start": {
+            "description": "First absolute release in an explicit partial-season batch. Omit for full-season coverage.",
             "format": "int64",
             "maximum": 9999,
             "minimum": 0,
@@ -4614,6 +4621,13 @@
             "minimum": 0,
             "type": "integer"
           },
+          "absolute_pack_start": {
+            "description": "First absolute release in an explicit partial-season batch. Omit for full-season coverage.",
+            "format": "int64",
+            "maximum": 9999,
+            "minimum": 0,
+            "type": "integer"
+          },
           "absolute_start": {
             "description": "Absolute release number of episode one in this season. Zero disables absolute matching.",
             "format": "int64",
@@ -4698,7 +4712,7 @@
             "type": "integer"
           },
           "season_pack": {
-            "description": "Download one complete aired season and import only selected missing episodes. With absolute_start, require an exact full-season number range. Partial selection requires imports.",
+            "description": "Download one aired season or an explicit absolute range. Selecting fewer episodes than the download contains requires imports.",
             "type": "boolean"
           },
           "specials": {

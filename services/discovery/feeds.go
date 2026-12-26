@@ -180,7 +180,7 @@ func feedPrefixes(m contract.Media, pack bool) []string {
 		return []string{title + " " + m.Year + " "}
 	}
 	if pack && m.AbsolutePackEnd > 0 {
-		return []string{fmt.Sprintf("batch:%s:%d:%d:", title, m.AbsoluteStart, m.AbsolutePackEnd)}
+		return []string{fmt.Sprintf("batch:%s:%d:%d:", title, packFirst(m), m.AbsolutePackEnd)}
 	}
 	if m.AbsoluteStart > 0 {
 		return []string{fmt.Sprintf("absolute:%s:%d:", title, m.AbsoluteStart+m.EpisodeNumber-1)}

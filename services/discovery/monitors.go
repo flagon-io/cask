@@ -303,7 +303,7 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if in.FilenameTemplate != "" && (!in.Rule.CopyToLibrary || !processing.ValidTemplate(in.FilenameTemplate, in.Kind == "series")) {
 		return nil, failure(400, "Enable imports and enter a valid filename template")
 	}
-	if (in.AbsolutePackEnd != 0) != (in.SeasonPack && in.AbsoluteStart > 0) {
+	if in.AbsolutePackStart != 0 && in.AbsolutePackEnd == 0 || (in.AbsolutePackEnd != 0) != (in.SeasonPack && in.AbsoluteStart > 0) {
 		return nil, failure(400, "Confirm the last absolute release number for a season batch")
 	}
 	if in.AbsoluteStart != 0 && (in.AbsoluteStart < 1 || in.AbsoluteStart > 9999 || in.Kind != "series" || in.Season < 1 || in.Daily || in.Combined || in.Specials || in.FollowSeries || in.PreferPacks) {
@@ -402,17 +402,25 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	}
 	if in.SeasonPack {
 		if in.AbsoluteStart > 0 {
+			media.AbsolutePackStart = in.AbsolutePackStart
 			media.AbsolutePackEnd = in.AbsolutePackEnd
 			if !matchesAbsoluteSeason(media, season) {
-				return nil, failure(409, "An absolute batch needs 2–250 consecutive episodes starting at episode 1 and ending by release 9999")
+				return nil, failure(409, "Choose 2–250 consecutive episodes in this season, ending by release 9999")
 			}
 		}
-		if len(season.Episodes) < 2 || len(in.Episodes) != len(season.Episodes) && !in.Rule.CopyToLibrary {
+		size := len(season.Episodes)
+		if media.AbsolutePackStart > 0 {
+			size = media.AbsolutePackEnd - media.AbsolutePackStart + 1
+		}
+		if size < 2 || len(in.Episodes) != size && !in.Rule.CopyToLibrary {
 			return nil, failure(409, "Enable library imports to select part of a season pack")
 		}
 		for _, ep := range season.Episodes {
+			if !packIncludes(media, ep.Number) {
+				continue
+			}
 			if ep.AirDate == "" || ep.AirDate > time.Now().UTC().Format(time.DateOnly) {
-				return nil, failure(409, "All episodes must have aired before requesting a season pack")
+				return nil, failure(409, "Every episode in the requested pack must have aired")
 			}
 		}
 	}
@@ -428,7 +436,7 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 		m.SeasonNumber = in.Season
 		m.EpisodeNumber = ep.Number
 		if !validAbsolute(m) {
-			return nil, failure(400, "Absolute episode numbers cannot exceed 9999")
+			return nil, failure(400, "Selected episodes must fit the batch and their absolute numbers cannot exceed 9999")
 		}
 		m.ReleaseDate = ep.AirDate
 		if m.Daily && m.ReleaseDate != "" && !uniqueAirDate(season, m) {
@@ -515,6 +523,9 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 				continue
 			}
 			if in.SeasonPack && m.Media.EpisodeEnd == 0 {
+				if (in.AbsolutePackStart != 0 || m.Media.AbsolutePackStart != 0) && slices.Contains(in.Episodes, m.Media.EpisodeNumber) && !sameBatch(m.Media, targets[0].Media) {
+					return result, failure(409, "An episode is already monitored with different batch settings. Review Wanted first.")
+				}
 				// Existing pack validation below handles single episodes
 				// and preserves idempotent repeats of the same selection.
 				continue
@@ -576,7 +587,7 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 			}
 			if prior, old := s.state.Jobs[monitor.ID]; old {
 				// Never take over another monitor or submit a second pack.
-				if prior.PackGroup != "" || prior.PackTrial != "" || slices.Contains(in.Episodes, monitor.Media.EpisodeNumber) {
+				if prior.PackGroup != "" && packsOverlap(monitor.Media, targets[0].Media) || prior.PackTrial != "" || slices.Contains(in.Episodes, monitor.Media.EpisodeNumber) {
 					return contract.MonitorResult{}, failure(409, "A pack or selected episode is already monitored. Review Wanted first.")
 				}
 				continue
@@ -683,6 +694,7 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 		}
 		if m.Media.AbsolutePackEnd != 0 {
 			next.Monitors = slices.Clone(next.Monitors)
+			m.Media.AbsolutePackStart = 0
 			m.Media.AbsolutePackEnd = 0
 			next.Monitors[i] = m
 		}
@@ -1064,22 +1076,54 @@ func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfi
 	}
 }
 
+// An omitted batch start retains the original whole-season contract.
+func packFirst(m contract.Media) int {
+	if m.AbsolutePackStart != 0 {
+		return m.AbsolutePackStart
+	}
+	return m.AbsoluteStart
+}
+
+func packIncludes(m contract.Media, episode int) bool {
+	if m.AbsolutePackEnd == 0 {
+		return true
+	}
+	n := m.AbsoluteStart + episode - 1
+	return n >= packFirst(m) && n <= m.AbsolutePackEnd
+}
+
+func sameBatch(a, b contract.Media) bool {
+	return a.AbsoluteStart == b.AbsoluteStart && a.AbsolutePackStart == b.AbsolutePackStart && a.AbsolutePackEnd == b.AbsolutePackEnd
+}
+
+func packsOverlap(a, b contract.Media) bool {
+	if a.AbsolutePackStart == 0 || b.AbsolutePackStart == 0 || a.AbsoluteStart != b.AbsoluteStart {
+		return true
+	}
+	return a.AbsolutePackStart <= b.AbsolutePackEnd && b.AbsolutePackStart <= a.AbsolutePackEnd
+}
+
+func validBatch(m contract.Media) bool {
+	first := packFirst(m)
+	return m.AbsoluteStart > 0 && first >= m.AbsoluteStart && m.AbsolutePackEnd > first && m.AbsolutePackEnd <= 9999 && m.AbsolutePackEnd-first < 250
+}
+
 func matchesAbsoluteSeason(m contract.Media, season contract.Season) bool {
-	n := len(season.Episodes)
-	if n < 2 || n > 250 || m.AbsoluteStart < 1 || m.AbsolutePackEnd > 9999 || m.AbsolutePackEnd != m.AbsoluteStart+n-1 {
+	if !validBatch(m) {
 		return false
 	}
 	// season() rejects duplicate and nonpositive episode numbers.
+	count := 0
 	for _, ep := range season.Episodes {
-		if ep.Number > n {
-			return false
+		if packIncludes(m, ep.Number) {
+			count++
 		}
 	}
-	return true
+	return count == m.AbsolutePackEnd-packFirst(m)+1 && (m.AbsolutePackStart != 0 || count == len(season.Episodes))
 }
 
 func validAbsolute(m contract.Media) bool {
-	if m.AbsolutePackEnd != 0 && (m.AbsoluteStart < 1 || m.AbsolutePackEnd <= m.AbsoluteStart || m.AbsolutePackEnd > 9999 || m.AbsolutePackEnd-m.AbsoluteStart >= 250 || m.EpisodeNumber > m.AbsolutePackEnd-m.AbsoluteStart+1) {
+	if (m.AbsolutePackStart != 0 || m.AbsolutePackEnd != 0) && (!validBatch(m) || !packIncludes(m, m.EpisodeNumber)) {
 		return false
 	}
 	return m.AbsoluteStart == 0 || (m.AbsoluteStart > 0 && m.AbsoluteStart <= 9999 && m.Kind == "series" && m.SeasonNumber > 0 && m.EpisodeNumber > 0 && m.EpisodeNumber <= 10000-m.AbsoluteStart && m.EpisodeEnd == 0 && !m.Daily)

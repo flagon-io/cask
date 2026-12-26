@@ -11,22 +11,23 @@ type MovieSearch struct {
 	SkippedPacks []PackExclusion `json:"skipped_packs,omitempty"`
 	// Private to Discovery and Acquisition. Listing IDs remain bound to the
 	// current request even when a prior monitor supplied the exclusions.
-	ReleaseScope   string     `json:"release_scope,omitempty"`
-	SkipKeys       []string   `json:"skip_keys,omitempty"`
-	AbsoluteEnd    int        `json:"absolute_end,omitempty"`
-	Absolute       int        `json:"absolute,omitempty"`
-	AirDate        string     `json:"air_date,omitempty"`
-	RuntimeMinutes int        `json:"runtime_minutes,omitempty"`
-	EpisodeEnd     int        `json:"episode_end,omitempty"`
-	SeasonPack     bool       `json:"season_pack,omitempty"`
-	Season         int        `json:"season,omitempty"`
-	Episode        int        `json:"episode,omitempty"`
-	TMDBID         int        `json:"tmdb_id"`
-	Rule           *MovieRule `json:"rule,omitempty"`
-	Title          string     `json:"title"`
-	Year           string     `json:"year"`
-	Quality        string     `json:"quality"`
-	RequestID      string     `json:"request_id"`
+	ReleaseScope      string     `json:"release_scope,omitempty"`
+	SkipKeys          []string   `json:"skip_keys,omitempty"`
+	AbsolutePackStart int        `json:"absolute_pack_start,omitempty"`
+	AbsoluteEnd       int        `json:"absolute_end,omitempty"`
+	Absolute          int        `json:"absolute,omitempty"`
+	AirDate           string     `json:"air_date,omitempty"`
+	RuntimeMinutes    int        `json:"runtime_minutes,omitempty"`
+	EpisodeEnd        int        `json:"episode_end,omitempty"`
+	SeasonPack        bool       `json:"season_pack,omitempty"`
+	Season            int        `json:"season,omitempty"`
+	Episode           int        `json:"episode,omitempty"`
+	TMDBID            int        `json:"tmdb_id"`
+	Rule              *MovieRule `json:"rule,omitempty"`
+	Title             string     `json:"title"`
+	Year              string     `json:"year"`
+	Quality           string     `json:"quality"`
+	RequestID         string     `json:"request_id"`
 }
 type MovieSelection struct {
 	Quality        string `json:"quality" enum:"720p,1080p,2160p"`

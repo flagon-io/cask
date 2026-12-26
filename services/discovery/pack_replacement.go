@@ -88,12 +88,12 @@ func (st state) reviewPack(id string) (packReview, error) {
 		peer := st.Jobs[m.ID]
 		sameSeason := sameTitle(media, m.Media) && m.Media.SeasonNumber == media.SeasonNumber
 		if peer.PackGroup != j.PackGroup {
-			if sameSeason && (peer.PackTrial != "" || peer.PackGroup != "" && peer.Display.Status != "imported" && peer.Display.Status != "available") {
+			if sameSeason && (peer.PackTrial != "" || peer.PackGroup != "" && packsOverlap(media, m.Media) && peer.Display.Status != "imported" && peer.Display.Status != "available") {
 				return p, failure(409, "Another pack is active for this season")
 			}
 			continue
 		}
-		if !sameSeason || m.Media.Kind != "series" || m.Media.SeasonNumber < 1 || m.Media.SearchTitle != media.SearchTitle || !sameRule(peer.Rule, j.Rule) || peer.Restoring || peer.StageID != "" || peer.SwitchID != "" {
+		if !sameSeason || !sameBatch(media, m.Media) || m.Media.Kind != "series" || m.Media.SeasonNumber < 1 || m.Media.SearchTitle != media.SearchTitle || !sameRule(peer.Rule, j.Rule) || peer.Restoring || peer.StageID != "" || peer.SwitchID != "" {
 			return p, failure(409, "Review the pack and its episode settings")
 		}
 		fmt.Fprintf(digest, "/%s/%d", m.ID, peer.Display.Revision)

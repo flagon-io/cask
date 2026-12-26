@@ -24,9 +24,16 @@ var numericRange = regexp.MustCompile(`^[0-9]{1,4}(?: |$)`)
 var packExtra = regexp.MustCompile(`\b(?:e[0-9]+|[0-9]+x[0-9]+|episodes?|specials?|extras?|vol(?:ume)?|part|pt[0-9]*)\b`)
 var episodeExtra = regexp.MustCompile(`\b(?:(?:e[0-9]+)+|[0-9]+x[0-9]+|episodes?|pack|complete|specials?|extras?)\b`)
 
+func batchFirst(q contract.MovieSearch) int {
+	if q.AbsolutePackStart != 0 {
+		return q.AbsolutePackStart
+	}
+	return q.Absolute - q.Episode + 1
+}
+
 func releaseQuery(q contract.MovieSearch) string {
 	if q.AbsoluteEnd > 0 {
-		return fmt.Sprintf("%s %02d-%02d", q.Title, q.Absolute-q.Episode+1, q.AbsoluteEnd)
+		return fmt.Sprintf("%s %02d-%02d", q.Title, batchFirst(q), q.AbsoluteEnd)
 	}
 	if q.Absolute > 0 {
 		return fmt.Sprintf("%s %02d", q.Title, q.Absolute)
@@ -61,8 +68,14 @@ func validTarget(q contract.MovieSearch) bool {
 	if q.Absolute != 0 && (q.Absolute < q.Episode || q.Absolute > 9999 || q.Season < 1 || q.Episode < 1 || q.SeasonPack != (q.AbsoluteEnd != 0) || q.EpisodeEnd != 0 || q.AirDate != "") {
 		return false
 	}
+	if q.AbsolutePackStart != 0 && q.AbsoluteEnd == 0 {
+		return false
+	}
 	if q.AbsoluteEnd != 0 {
-		first := q.Absolute - q.Episode + 1
+		first := batchFirst(q)
+		if first < q.Absolute-q.Episode+1 || first > q.Absolute {
+			return false
+		}
 		if !q.SeasonPack || q.Absolute < 1 || q.AbsoluteEnd < q.Absolute || q.AbsoluteEnd <= first || q.AbsoluteEnd > 9999 || q.AbsoluteEnd-first >= 250 {
 			return false
 		}
@@ -137,7 +150,7 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 	suffix, ok := strings.CutPrefix(normalized, words(releaseQuery(q))+" ")
 	if q.AbsoluteEnd > 0 {
 		series, first, last, labels, valid := medianame.AbsoluteBatch(title)
-		suffix, ok = labels, valid && series == words(q.Title) && first == q.Absolute-q.Episode+1 && last == q.AbsoluteEnd
+		suffix, ok = labels, valid && series == words(q.Title) && first == batchFirst(q) && last == q.AbsoluteEnd
 	} else if q.Absolute > 0 {
 		series, number, labels, valid := medianame.Absolute(title)
 		suffix, ok = labels, valid && series == words(q.Title) && number == q.Absolute

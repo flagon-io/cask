@@ -3224,9 +3224,14 @@ export interface components {
             readonly $schema?: string;
             /**
              * Format: int64
-             * @description Last absolute release number in the reviewed full-season batch.
+             * @description Last absolute release number in the reviewed batch.
              */
             absolute_pack_end?: number;
+            /**
+             * Format: int64
+             * @description First absolute release in an explicit partial-season batch. Omit for full-season coverage.
+             */
+            absolute_pack_start?: number;
             /**
              * Format: int64
              * @description Absolute release number of episode one in this season. Zero disables absolute matching.
@@ -3454,6 +3459,11 @@ export interface components {
             absolute_pack_end?: number;
             /**
              * Format: int64
+             * @description First absolute release in an explicit partial-season batch. Omit for full-season coverage.
+             */
+            absolute_pack_start?: number;
+            /**
+             * Format: int64
              * @description Absolute release number of episode one in this season. Zero disables absolute matching.
              */
             absolute_start?: number;
@@ -3488,7 +3498,7 @@ export interface components {
             search_title?: string;
             /** Format: int64 */
             season?: number;
-            /** @description Download one complete aired season and import only selected missing episodes. With absolute_start, require an exact full-season number range. Partial selection requires imports. */
+            /** @description Download one aired season or an explicit absolute range. Selecting fewer episodes than the download contains requires imports. */
             season_pack?: boolean;
             /** @description Select individual TMDB specials explicitly with season zero. Never included in regular season subscriptions. */
             specials?: boolean;

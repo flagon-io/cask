@@ -487,6 +487,21 @@ func TestAbsoluteSeasonPack(t *testing.T) {
 			t.Fatal(r.Title)
 		}
 	}
+	q.AbsolutePackStart = 14
+	r.Title = "A Show - 014-015 [Batch] [1080p WEB]"
+	if _, reason := matchMovie(q, c, r); reason != "" || !validTarget(q) || c.indexerQuery(q) != "A Show 14-15" {
+		t.Fatal(q, reason)
+	}
+	r.Title = "A Show - 013-015 [Batch] [1080p WEB]"
+	if _, reason := matchMovie(q, c, r); reason == "" {
+		t.Fatal("accepted a larger batch")
+	}
+	for _, q.AbsolutePackStart = range []int{12, 15, 16} {
+		if validTarget(q) {
+			t.Fatal(q)
+		}
+	}
+	q.AbsolutePackStart = 0
 	for _, q.AbsoluteEnd = range []int{0, 13, 263, 10000} {
 		if validTarget(q) {
 			t.Fatal(q)

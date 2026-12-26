@@ -8,7 +8,8 @@ import {once} from "node:events";
 
 export const release="Fixture.Automatic.Movie.2024.1080p.WEB";
 const absolute=process.argv.includes("--absolute");
-export const seasonTitle=absolute?"Fixture.Discovery.Series.-.013-015.Batch.1080p.WEB":"Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB";
+const partial=process.argv.includes("--partial");
+export const seasonTitle=partial?"Fixture.Discovery.Series.-.013-014.Batch.1080p.WEB":absolute?"Fixture.Discovery.Series.-.013-015.Batch.1080p.WEB":"Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB";
 export const firstTitle=seasonTitle+".First";
 export const episodeName=n=>absolute?"Fixture.Discovery.Series.-.0"+(12+n)+".webm":"Fixture.Discovery.Series.S02E0"+n+".webm";
 const checksum=bytes=>crc32(bytes).toString(16).padStart(8,"0");
@@ -45,7 +46,7 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
   }
   const releases=series?[
     {title:firstTitle,names:[firstTitle+".bin"]},
-    {title:seasonTitle,names:(absolute?[1,2,3]:[1,2]).map(episodeName)},
+    {title:seasonTitle,names:(absolute&&!partial?[1,2,3]:[1,2]).map(episodeName)},
   ]:[{title:release,names:[release+".webm"]}];
   const nzbs=releases.map(r=>'<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">'+r.names.map(file).join("")+'</nzb>');
   const stats={fetches:0,articles:parts.map(()=>0)};
@@ -77,7 +78,7 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
       stats.fetches++;
       return res.end(nzbs[index]);
     }
-    const query=absolute?"Fixture Discovery Series 13-15":series?"Fixture Discovery Series S02":"Fixture Automatic Movie 2024";
+    const query=partial?"Fixture Discovery Series 13-14":absolute?"Fixture Discovery Series 13-15":series?"Fixture Discovery Series S02":"Fixture Automatic Movie 2024";
     if(q.get("q")===query)onSearch();
     const item=q.get("q")===query?releases.map((r,i)=>
       '<item><title>'+r.title+'</title><enclosure url="/api?t=get&amp;id=fixture'+i+'"/><size>'+video.length*r.names.length+'</size><attr name="tmdbid" value="'+(series?2000:1003)+'"/></item>').join(""):"";

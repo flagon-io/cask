@@ -48,6 +48,7 @@ func indexerTitle(m contract.Media) string {
 func searchWithRule(r contract.Request, quality string, rule *acquisition.MovieRule) acquisition.MovieSearch {
 	q := movieSearch(r, quality)
 	if r.Media.AbsoluteStart > 0 {
+		q.AbsolutePackStart = r.Media.AbsolutePackStart
 		q.AbsoluteEnd = r.Media.AbsolutePackEnd
 		q.Absolute = r.Media.AbsoluteStart + r.Media.EpisodeNumber - 1
 	}
