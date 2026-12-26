@@ -303,8 +303,11 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if in.FilenameTemplate != "" && (!in.Rule.CopyToLibrary || !processing.ValidTemplate(in.FilenameTemplate, in.Kind == "series")) {
 		return nil, failure(400, "Enable imports and enter a valid filename template")
 	}
-	if in.AbsoluteStart != 0 && (in.AbsoluteStart < 1 || in.AbsoluteStart > 9999 || in.Kind != "series" || in.Season < 1 || in.Daily || in.Combined || in.Specials || in.FollowSeries || in.PreferPacks || in.SeasonPack) {
-		return nil, failure(400, "Use absolute numbering for individual episodes in one regular season")
+	if (in.AbsolutePackEnd != 0) != (in.SeasonPack && in.AbsoluteStart > 0) {
+		return nil, failure(400, "Confirm the last absolute release number for a season batch")
+	}
+	if in.AbsoluteStart != 0 && (in.AbsoluteStart < 1 || in.AbsoluteStart > 9999 || in.Kind != "series" || in.Season < 1 || in.Daily || in.Combined || in.Specials || in.FollowSeries || in.PreferPacks) {
+		return nil, failure(400, "Use absolute numbering for one regular season without daily or combined releases")
 	}
 	if in.Daily && (in.Kind != "series" || in.Specials || in.Combined || in.SeasonPack || in.PreferPacks) {
 		return nil, failure(400, "Use air-date matching for individual regular episodes or subscriptions")
@@ -398,6 +401,12 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 		return nil, err
 	}
 	if in.SeasonPack {
+		if in.AbsoluteStart > 0 {
+			media.AbsolutePackEnd = in.AbsolutePackEnd
+			if !matchesAbsoluteSeason(media, season) {
+				return nil, failure(409, "An absolute batch needs 2–250 consecutive episodes starting at episode 1 and ending by release 9999")
+			}
+		}
 		if len(season.Episodes) < 2 || len(in.Episodes) != len(season.Episodes) && !in.Rule.CopyToLibrary {
 			return nil, failure(409, "Enable library imports to select part of a season pack")
 		}
@@ -671,6 +680,11 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 	if in.Action == "split_pack" {
 		if !s.state.canSplitPack(j) {
 			return none, failure(409, "This episode cannot leave its pack. Check the transfer and remaining episodes.")
+		}
+		if m.Media.AbsolutePackEnd != 0 {
+			next.Monitors = slices.Clone(next.Monitors)
+			m.Media.AbsolutePackEnd = 0
+			next.Monitors[i] = m
 		}
 		j.PackGroup, j.ReleaseKey, j.Hash, j.ClientBinding, j.ImportMode = "", "", "", "", ""
 		j.PackOwner, j.ReleaseTitle = "", ""
@@ -1050,6 +1064,23 @@ func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfi
 	}
 }
 
+func matchesAbsoluteSeason(m contract.Media, season contract.Season) bool {
+	n := len(season.Episodes)
+	if n < 2 || n > 250 || m.AbsoluteStart < 1 || m.AbsolutePackEnd > 9999 || m.AbsolutePackEnd != m.AbsoluteStart+n-1 {
+		return false
+	}
+	// season() rejects duplicate and nonpositive episode numbers.
+	for _, ep := range season.Episodes {
+		if ep.Number > n {
+			return false
+		}
+	}
+	return true
+}
+
 func validAbsolute(m contract.Media) bool {
+	if m.AbsolutePackEnd != 0 && (m.AbsoluteStart < 1 || m.AbsolutePackEnd <= m.AbsoluteStart || m.AbsolutePackEnd > 9999 || m.AbsolutePackEnd-m.AbsoluteStart >= 250 || m.EpisodeNumber > m.AbsolutePackEnd-m.AbsoluteStart+1) {
+		return false
+	}
 	return m.AbsoluteStart == 0 || (m.AbsoluteStart > 0 && m.AbsoluteStart <= 9999 && m.Kind == "series" && m.SeasonNumber > 0 && m.EpisodeNumber > 0 && m.EpisodeNumber <= 10000-m.AbsoluteStart && m.EpisodeEnd == 0 && !m.Daily)
 }

@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+
+	"github.com/flagon-io/cask/pkg/medianame"
 )
 
 const qbTestHash = "1234567890abcdef1234567890abcdef12345678"
@@ -196,7 +198,7 @@ func TestCompletedPackEpisode(t *testing.T) {
 		if tc.name == "S02E01" {
 			ep = 1
 		}
-		got := q.CompletedEpisode(t.Context(), c, qbTestHash, 2, ep)
+		got := q.CompletedEpisode(t.Context(), c, qbTestHash, medianame.PackEpisode{Season: 2, Episode: ep})
 		if got.Status != tc.want || tc.want == "ready" && got.Size != 11 {
 			t.Fatal(tc, got)
 		}

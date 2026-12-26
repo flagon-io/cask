@@ -17,7 +17,7 @@ import (
 )
 
 func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
-	for _, mode := range []string{"postponed", "combined", "daily", "outage", "pack", "receipt"} {
+	for _, mode := range []string{"postponed", "combined", "daily", "outage", "pack", "absolute batch", "receipt"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
 			var changed atomic.Bool
@@ -28,6 +28,8 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 			const later = "2099-01-04"
 			m := contract.Media{Title: "Show", Year: "2023", TMDBID: 42, Kind: "series", SeasonNumber: 2, EpisodeNumber: 1, ReleaseDate: original}
 			switch mode {
+			case "absolute batch":
+				m.AbsoluteStart, m.AbsolutePackEnd = 13, 14
 			case "daily":
 				m.Daily = true
 			case "combined":
@@ -43,6 +45,13 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 					first, second := original, "2023-01-01"
 					if changed.Load() {
 						switch mode {
+						case "absolute batch":
+							// Episode 2 was renumbered without changing the count or dates.
+							send(map[string]any{"season_number": 2, "episodes": []map[string]any{
+								{"season_number": 2, "episode_number": 1, "air_date": first},
+								{"season_number": 2, "episode_number": 3, "air_date": second},
+							}})
+							return
 						case "outage":
 							w.WriteHeader(503)
 							return
@@ -102,7 +111,7 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 				t.Fatal(err)
 			}
 			id := s.state.Monitors[0].ID
-			if mode == "pack" {
+			if mode == "pack" || mode == "absolute batch" {
 				j := s.state.Jobs[id]
 				j.PackGroup, _ = ident.NewV7()
 				s.state.Jobs[id] = j
@@ -134,6 +143,12 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 			}
 			if j.DispatchID != "" || j.Selection != nil || j.ReleaseKey != "" || j.ExpectedBytes != 0 || j.Display.Attempts != 0 || receipts.Load() != 0 {
 				t.Fatal("stale selection", j)
+			}
+			if mode == "absolute batch" {
+				if j.Display.Status != "blocked" || !strings.Contains(j.Display.Message, "absolute range") {
+					t.Fatal(j.Display)
+				}
+				return
 			}
 			if mode == "daily" {
 				if j.Display.Status != "blocked" || !strings.Contains(j.Display.Message, "Multiple episodes") {

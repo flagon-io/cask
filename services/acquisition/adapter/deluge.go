@@ -160,9 +160,9 @@ func waitingTransfer(progress float64) contract.TransferFile {
 }
 
 func (s *delugeAdapter) CompletedFile(ctx context.Context, c Connection, hash string) contract.TransferFile {
-	return s.CompletedEpisode(ctx, c, hash, 0, 0)
+	return s.CompletedEpisode(ctx, c, hash, medianame.PackEpisode{})
 }
-func (s *delugeAdapter) CompletedEpisode(ctx context.Context, c Connection, hash string, season, episode int) contract.TransferFile {
+func (s *delugeAdapter) CompletedEpisode(ctx context.Context, c Connection, hash string, target medianame.PackEpisode) contract.TransferFile {
 	unknown := contract.TransferFile{Status: "unavailable"}
 	if hash == "" || MagnetHash("magnet:?xt=urn:btih:"+hash) != hash {
 		return unknown
@@ -203,9 +203,8 @@ func (s *delugeAdapter) CompletedEpisode(ctx context.Context, c Connection, hash
 	for _, file := range info.Files {
 		switch strings.ToLower(path.Ext(file.Path)) {
 		case ".mkv", ".mp4", ".m4v", ".webm":
-			if episode > 0 {
-				sn, ep, _, exact := medianame.Episode(path.Base(file.Path))
-				if !exact || sn != season || ep != episode {
+			if target.Episode > 0 {
+				if !target.Matches(path.Base(file.Path)) {
 					continue
 				}
 			}

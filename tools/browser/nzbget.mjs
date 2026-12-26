@@ -14,6 +14,7 @@ const subtitles=process.argv.includes("--subtitles")?
 const regional=process.argv.includes("--regional");
 const continuing=process.argv.includes("--continue-series");
 const series=process.argv.includes("--series");
+const absolute=process.argv.includes("--absolute");
 const automatic=process.argv.includes("--automatic");
 let postpone=false;
 const fixture=await serveNews(video,series,automatic,()=>{
@@ -383,7 +384,12 @@ async function checkSeason(app,member){
   const requestRow=p=>p.locator(".request-row").filter({hasText:/Fixture Discovery Series .* Season 2/});
   const monitor=n=>owner.locator("article.monitor-row").filter({hasText:"S02E0"+n});
   const dest=n=>"/data/media/tv/Fixture Discovery Series (2024) {tmdb-2000}/Season 02/Fixture Discovery Series (2024) {tmdb-2000} - S02E0"+n+".webm";
-  const complete="/data/usenet/complete/";
+  const jobDir=async id=>{
+    const job=(await clientRPC("history",[false])).find(j=>j.NZBID===id);
+    const dir=job.FinalDir || job.DestDir;
+    assert.ok(dir.startsWith("/data/usenet/complete/")&&!dir.includes(".."));
+    return dir;
+  };
   await button(member,"Series").click();
   await button(member,"Details for Fixture Discovery Series").click();
   await choose(member.getByLabel("Request scope"),"2");
@@ -404,7 +410,15 @@ async function checkSeason(app,member){
   assert.equal(await retry.isChecked(),false);
   if(automatic)await retry.check();
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
-  await button(dialog,"Preview season pack").click();
+  if(absolute){
+    await dialog.getByLabel("Match absolute episode numbers").check();
+    const first=dialog.getByLabel("Release number for episode 1");
+    await first.fill("9998");
+    assert.ok(await button(dialog,"Start monitoring").isDisabled(),"the unselected end of the batch must fit");
+    await first.fill("13");
+    await dialog.getByText(/Full batch.*13-15/).waitFor();
+    await button(dialog,"Preview batch 13–15").click();
+  }else await button(dialog,"Preview season pack").click();
   await dialog.getByText(firstTitle,{exact:true}).waitFor();
   postpone=interrupt;
   await button(dialog,"Start monitoring").click();
@@ -441,8 +455,8 @@ async function checkSeason(app,member){
     await button(review,"Search for another pack").click();
     await review.waitFor({state:"detached"});
   }
-  for(let i=0;i<480&&fixture.stats.articles[5]===0;i++)await sleep(250);
-  assert.deepEqual(fixture.stats,{fetches:2,articles:[1,1,1,1,1,1]});
+  for(let i=0;i<480&&fixture.stats.articles.at(-1)===0;i++)await sleep(250);
+  assert.deepEqual(fixture.stats,{fetches:2,articles:Array(absolute?8:6).fill(1)});
   const queued=await clientRPC("listgroups");
   assert.equal(queued.length,1);
   const id=queued[0].NZBID;
@@ -461,18 +475,22 @@ async function checkSeason(app,member){
   fixture.release();
   for(const n of [1,2]){
     await monitor(n).getByText("Imported",{exact:true}).waitFor({timeout:85000});
-    const source=await stat(complete+seasonTitle+"/"+episodeName(n),{bigint:true});
+    const source=await stat(await jobDir(id)+"/"+episodeName(n),{bigint:true});
     const copy=await stat(dest(n),{bigint:true});
     assert.ok(source.ino===copy.ino&&source.dev===copy.dev);
     assert.ok(video.equals(await readFile(dest(n))));
   }
-  if(!automatic)assert.ok(video.equals(await readFile(complete+firstTitle+"/"+firstTitle+".bin")));
+  if(absolute){
+    assert.ok(video.equals(await readFile(await jobDir(id)+"/"+episodeName(3))));
+    await assert.rejects(stat(dest(3)),{code:"ENOENT"});
+  }
+  if(!automatic)assert.ok(video.equals(await readFile(await jobDir(old[0].NZBID)+"/"+firstTitle+".bin")));
   if(interrupt){
     assert.equal(submissions,2);
     console.log("PASS: NZBGet acknowledged the replacement during shutdown and Cask recovered without replaying the add");
   }
   assert.deepEqual((await clientRPC("history",[false])).map(j=>j.NZBID),[id,old[0].NZBID]);
-  assert.deepEqual(fixture.stats,{fetches:2,articles:[1,1,1,1,1,1]});
+  assert.deepEqual(fixture.stats,{fetches:2,articles:Array(absolute?8:6).fill(1)});
   await button(owner,"Job history").click();
   const history=owner.getByRole("dialog",{name:"Job history"});
   const events=history.getByRole("list",{name:"Job changes"});
@@ -534,6 +552,7 @@ async function checkSeason(app,member){
     if(n===1)await button(player,"Next S02E02").click();
   }
   await button(member,"Close player").click();
+  if(absolute)console.log("PASS: absolute batch 13-15 imported only 13 and 14 as S02E01 and S02E02");
   console.log("PASS: one multi-file NZB survived restart, both hardlinks matched and the member played both episodes");
   await button(member,"Close playback options").click();
   await button(requestRow(member),"Episode history").click();

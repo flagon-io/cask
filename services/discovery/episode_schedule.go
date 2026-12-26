@@ -59,6 +59,9 @@ func (s *Service) checkPackSchedule(r contract.Request, j fulfillmentJob, season
 	hold := func() (bool, error) {
 		return s.holdEpisode(r, j, r.Media, now, "monitoring", "Waiting for a complete, fully aired season. Checking again in six hours.", 6*time.Hour)
 	}
+	if r.Media.AbsoluteStart > 0 && !matchesAbsoluteSeason(r.Media, season) {
+		return s.holdEpisode(r, j, r.Media, now, "blocked", "The season no longer matches the reviewed absolute range. Review the batch before downloading.", 0)
+	}
 	for _, ep := range season.Episodes {
 		if ep.AirDate == "" || ep.AirDate > today {
 			return hold()

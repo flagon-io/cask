@@ -164,7 +164,6 @@ export function MonitorDialog({
   const [start, setStart] = useState(String(existing?.media.absolute_start ?? ""));
   const absolute = dailyAllowed && !whole && !daily && useAbsolute;
   const baseNumber = absolute ? Number(start) : 0;
-  const numberingOK = !absolute || (/^[1-9]\d{0,3}$/.test(start) && baseNumber + (chosen.length ? Math.max(...chosen) : 1) <= 10000);
   const [following, setFollowing] = useState(false);
   const [combined, setCombined] = useState(false);
   const sorted = chosen.toSorted((a, b) => a - b);
@@ -185,7 +184,7 @@ export function MonitorDialog({
   const useCombined = !!canCombine && combined;
   const [pack, setPack] = useState(false);
   const canPack =
-    !absolute && !daily && !timed && season > 0 &&
+    !daily && !timed && season > 0 &&
     !!series &&
     !existing &&
     !!episodes &&
@@ -194,6 +193,11 @@ export function MonitorDialog({
     chosen.length > 0 &&
     episodes.every((ep) => ep.air_date && ep.air_date <= today());
   const usePack = !whole && canPack && pack;
+  const absoluteEnd = absolute && usePack ? baseNumber + (episodes?.length ?? 0) - 1 : 0;
+  const numberingOK = !absolute || (/^[1-9]\d{0,3}$/.test(start) &&
+    (usePack
+      ? absoluteEnd <= 9999 && episodes?.every(ep=>ep.number<=episodes.length)
+      : baseNumber + (chosen.length ? Math.max(...chosen) : 1) <= 10000));
   const needsImport = usePack && chosen.length !== episodes?.length && !copy;
   const subscription = whole || (series && season > 0 && following && !usePack && !useCombined);
   const canManageImports = !existing && settings?.can_import && copy && !usePack;
@@ -336,6 +340,7 @@ export function MonitorDialog({
       daily: daily || undefined,
       filename_template: f.has("copy") && template ? template : undefined,
       absolute_start: baseNumber || undefined,
+      absolute_pack_end: absoluteEnd || undefined,
       kind: media.kind,
       movie_window: existing ? media.movie_window : windowType && media.date_region
         ? {type:windowType,region:media.date_region} : undefined,
@@ -679,7 +684,7 @@ export function MonitorDialog({
             </div>
           ) : (
             <>
-              {dailyAllowed && !whole && !daily && !usePack && !useCombined && !prefer && (
+              {dailyAllowed && !whole && !daily && !useCombined && !prefer && (
                 <div className="air-options">
                   <Label className="monitor-check">
                     <input type="checkbox" checked={absolute} onChange={e=>setAbsolute(e.target.checked)}/>
@@ -706,8 +711,10 @@ export function MonitorDialog({
                         aria-invalid={!!start && !numberingOK} onChange={e=>setStart(e.target.value)}/>
                     </Label>
                     <small>{numberingOK
-                      ? "S"+two(season)+"E01 matches “"+(searchTitle || media.title)+" - "+two(baseNumber)+"”. Each episode adds one. Library names stay season-based."
-                      : "Enter the first release number for this season. All mapped numbers must be between 1 and 9999."}</small>
+                      ? usePack
+                        ? "Full batch: “"+(searchTitle || media.title)+" - "+two(baseNumber)+"-"+two(absoluteEnd)+"”. Each selected video must carry the series name and its own absolute number. Library names stay season-based."
+                        : "S"+two(season)+"E01 matches “"+(searchTitle || media.title)+" - "+two(baseNumber)+"”. Each episode adds one. Library names stay season-based."
+                      : usePack ? "Use consecutive episodes from episode 1. The entire batch must fit between 1 and 9999." : "Enter the first release number for this season. All mapped numbers must be between 1 and 9999."}</small>
                   </>}
                 </div>
               )}
@@ -940,6 +947,7 @@ export function MonitorDialog({
                   ])}
                   valid={templateOK && numberingOK && validName && validLimits(limits) && validTarget && !needsImport}
                   label={
+                    absolute && usePack && numberingOK ? "Preview batch " + two(baseNumber) + "–" + two(absoluteEnd) :
                     absolute && sample && numberingOK ? "Preview absolute " + two(baseNumber + sample.number - 1) : daily && sample ? "Preview " + sample.air_date : useCombined
                       ? "Preview combined file"
                       : usePack
@@ -1657,6 +1665,7 @@ export function Wanted({
                     : m.media.year}{" "}
                   · {m.rule ? order(m.rule) : m.quality}
                   {m.media.movie_window && " · "+windowLabels[m.media.movie_window.type]+" ("+m.media.movie_window.region+")"}
+                  {!!m.media.absolute_pack_end && " · Batch " + m.media.absolute_start + "–" + m.media.absolute_pack_end}
                   {!!m.media.absolute_start && " · Absolute " + (m.media.absolute_start + m.media.episode_number! - 1)}
                   {m.media.daily && " · Daily"}
                   {m.media.air_time && " · " + m.media.air_time.local_time + " " + m.media.air_time.time_zone}

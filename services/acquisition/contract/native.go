@@ -13,6 +13,7 @@ type MovieSearch struct {
 	// current request even when a prior monitor supplied the exclusions.
 	ReleaseScope   string     `json:"release_scope,omitempty"`
 	SkipKeys       []string   `json:"skip_keys,omitempty"`
+	AbsoluteEnd    int        `json:"absolute_end,omitempty"`
 	Absolute       int        `json:"absolute,omitempty"`
 	AirDate        string     `json:"air_date,omitempty"`
 	RuntimeMinutes int        `json:"runtime_minutes,omitempty"`
@@ -95,6 +96,7 @@ type MovieResult struct {
 // TransferLookup and TransferFile are private service messages. Never expose
 // hashes or download paths in browser responses or job status.
 type TransferLookup struct {
+	Absolute       int    `json:"absolute,omitempty"`
 	Season         int    `json:"season,omitempty"`
 	Episode        int    `json:"episode,omitempty"`
 	ClientBinding  string `json:"client_binding,omitempty"`

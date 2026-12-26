@@ -65,6 +65,7 @@ type MovieMonitorSelection struct {
 }
 
 type MonitorInput struct {
+	AbsolutePackEnd  int                   `json:"absolute_pack_end,omitempty" minimum:"0" maximum:"9999" doc:"Required last release number when using absolute numbering for a season pack. Rechecked against the current season."`
 	StartAt          *SeriesStart          `json:"start_at,omitempty" doc:"Optional inclusive starting episode for follow_series. Earlier episodes and seasons are excluded from this subscription."`
 	FilenameTemplate string                `json:"filename_template,omitempty" maxLength:"96" doc:"Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}."`
 	AbsoluteStart    int                   `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
@@ -80,7 +81,7 @@ type MonitorInput struct {
 	Upgrade          bool                  `json:"upgrade,omitempty" doc:"Watch each new monitor’s own imports for a better resolution or score, including future episodes."`
 	UpgradeScore     int                   `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"Stop at the preferred resolution and this minimum score. Zero targets resolution alone."`
 	Combined         bool                  `json:"combined,omitempty" doc:"Monitor one file covering exactly two to eight consecutive aired regular episodes"`
-	SeasonPack       bool                  `json:"season_pack,omitempty" doc:"Download one complete aired season and import only selected missing episodes. Partial selection requires imports."`
+	SeasonPack       bool                  `json:"season_pack,omitempty" doc:"Download one complete aired season and import only selected missing episodes. With absolute_start, require an exact full-season number range. Partial selection requires imports."`
 	FollowSeason     bool                  `json:"follow_season,omitempty" doc:"Follow new episodes in this season. Requires selecting all announced episodes."`
 	Kind             string                `json:"kind" enum:"movie,series"`
 	TMDBID           int                   `json:"tmdb_id" minimum:"1" maximum:"2147483647"`

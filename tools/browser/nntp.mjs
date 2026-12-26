@@ -7,9 +7,10 @@ import {crc32} from "node:zlib";
 import {once} from "node:events";
 
 export const release="Fixture.Automatic.Movie.2024.1080p.WEB";
-export const seasonTitle="Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB";
+const absolute=process.argv.includes("--absolute");
+export const seasonTitle=absolute?"Fixture.Discovery.Series.-.013-015.Batch.1080p.WEB":"Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB";
 export const firstTitle=seasonTitle+".First";
-export const episodeName=n=>"Fixture.Discovery.Series.S02E0"+n+".webm";
+export const episodeName=n=>absolute?"Fixture.Discovery.Series.-.0"+(12+n)+".webm":"Fixture.Discovery.Series.S02E0"+n+".webm";
 const checksum=bytes=>crc32(bytes).toString(16).padStart(8,"0");
 
 function article(video,number,start,end,name){
@@ -44,7 +45,7 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
   }
   const releases=series?[
     {title:firstTitle,names:[firstTitle+".bin"]},
-    {title:seasonTitle,names:[episodeName(1),episodeName(2)]},
+    {title:seasonTitle,names:(absolute?[1,2,3]:[1,2]).map(episodeName)},
   ]:[{title:release,names:[release+".webm"]}];
   const nzbs=releases.map(r=>'<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">'+r.names.map(file).join("")+'</nzb>');
   const stats={fetches:0,articles:parts.map(()=>0)};
@@ -76,7 +77,7 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
       stats.fetches++;
       return res.end(nzbs[index]);
     }
-    const query=series?"Fixture Discovery Series S02":"Fixture Automatic Movie 2024";
+    const query=absolute?"Fixture Discovery Series 13-15":series?"Fixture Discovery Series S02":"Fixture Automatic Movie 2024";
     if(q.get("q")===query)onSearch();
     const item=q.get("q")===query?releases.map((r,i)=>
       '<item><title>'+r.title+'</title><enclosure url="/api?t=get&amp;id=fixture'+i+'"/><size>'+video.length*r.names.length+'</size><attr name="tmdbid" value="'+(series?2000:1003)+'"/></item>').join(""):"";

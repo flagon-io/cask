@@ -100,6 +100,11 @@ func TestTransferProblemFilters(t *testing.T) {
 }
 
 func TestSplitFailedPackEpisode(t *testing.T) {
+	t.Run("numbered", func(t *testing.T) { testSplitEpisode(t, 0, 0) })
+	t.Run("absolute", func(t *testing.T) { testSplitEpisode(t, 13, 14) })
+}
+
+func testSplitEpisode(t *testing.T, start, end int) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	s, err := Open(path, DefaultTMDBURL)
 	if err != nil {
@@ -111,7 +116,7 @@ func TestSplitFailedPackEpisode(t *testing.T) {
 	client, _ := ident.NewV7()
 	var records []monitorRecord
 	for n := 1; n <= 2; n++ {
-		records = append(records, monitorRecord{Media: contract.Media{Kind: "series", TMDBID: 12, Title: "Show", Year: "2025", ReleaseDate: "2025-03-01", SeasonNumber: 1, EpisodeNumber: n}})
+		records = append(records, monitorRecord{Media: contract.Media{Kind: "series", TMDBID: 12, Title: "Show", Year: "2025", ReleaseDate: "2025-03-01", SeasonNumber: 1, EpisodeNumber: n, AbsoluteStart: start, AbsolutePackEnd: end}})
 	}
 	if _, err = appendMonitors(&s.state, records, monitorPolicy{Rule: *rule}); err != nil {
 		t.Fatal(err)
@@ -155,6 +160,11 @@ func TestSplitFailedPackEpisode(t *testing.T) {
 	got := s.state.Jobs[a]
 	if got.Display.Status != "monitoring" || got.PackGroup != "" || got.Hash != "" || got.Selection != nil || got.AutoCopy || !sameRule(got.Rule, rule) {
 		t.Fatal("did not return to episode search")
+	}
+	for _, m := range s.state.Monitors {
+		if m.Media.AbsoluteStart != start || m.ID == a && m.Media.AbsolutePackEnd != 0 || m.ID == b && m.Media.AbsolutePackEnd != end {
+			t.Fatal("wrong numbering after split", m.Media)
+		}
 	}
 	other := s.state.Jobs[b]
 	if other.PackGroup != group || other.Hash != peer.Hash || other.Display != peer.Display || *other.Selection != *peer.Selection {
