@@ -48,7 +48,8 @@ func (v *localVideo) subtitles(library, selected string) ([]contract.PlaybackSub
 		return nil, ""
 	}
 	slices.Sort(names)
-	var tracks []contract.PlaybackSubtitle
+	// An empty list is a complete scan. Nil signals that coverage is unknown.
+	tracks := []contract.PlaybackSubtitle{}
 	for _, name := range names {
 		suffix, ok := strings.CutPrefix(name, prefix)
 		if !ok || len(suffix) > 24 {

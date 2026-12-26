@@ -31,6 +31,11 @@ async function startCask(expectedChildren=3){
   if(split)return null;
   const app=run("/opt/cask/entrypoint.sh",[],{
     CASK_SHARED_DATA_DIR:"/data",CASK_TMDB_READ_TOKEN:"fixture-tmdb-token",
+    ...(process.argv.includes("--subtitles")?{
+      HTTPS_PROXY:"http://127.0.0.1:8184",SSL_CERT_FILE:"/tmp/provider.crt",
+      CASK_OPENSUBTITLES_API_KEY:"fixture-key",CASK_OPENSUBTITLES_TOKEN:"fixture-token",
+      CASK_OPENSUBTITLES_DOWNLOADS:"true",
+    }:{}),
     CASK_TMDB_URL:"http://127.0.0.1:7878/tmdb",CASK_BASE_URL:base,
     CASK_MANAGERS_READ_ONLY:"true",CASK_ALLOW_SIGNUP:"true",CASK_PLAYBACK_VIEWERS:"*",CASK_CATALOG_VIEWERS:"*",
   });
@@ -94,6 +99,12 @@ async function configure(page,client){
 
 async function request(owner,member){
   await button(row(member),"Request").click();
+  if(process.argv.includes("--subtitles")){
+    const dialog=member.getByRole("dialog");
+    await dialog.getByText("Request subtitles (optional)").click();
+    await button(dialog,"Add requirement").click();
+    await choose(dialog.getByLabel("Language 1"),"fr");
+  }
   await button(member.getByRole("dialog"),"Request movie").click();
   await button(member,"View requests").click();
   await row(member).getByText("pending",{exact:true}).waitFor();

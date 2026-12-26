@@ -41,6 +41,17 @@ type subtitleDownloadInput struct {
 	PlaybackFileInput
 	Body contract.SubtitleDownload
 }
+type SubtitleJobInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	ID            string `path:"id" format:"uuid" doc:"Client-generated UUIDv7. Reuse when retrying the same plan."`
+}
+type subtitleJobWrite struct {
+	SubtitleJobInput
+	Body contract.SubtitlePlan
+}
+type subtitleJobList struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+}
 type subtitleImportInput struct {
 	PlaybackFileInput
 	Body contract.SubtitleUpload
@@ -162,6 +173,28 @@ func registerPlayback(api huma.API, cfg Config, base *url.URL, verifier *auth.Ve
 		}
 		return h, nil
 	}
+	jobs := target.JoinPath("subtitle-jobs")
+	huma.Register(api, op("list-subtitle-jobs", "GET", "subtitle-jobs", "Review scheduled subtitle checks and recent results"), func(ctx context.Context, i *subtitleJobList) (*connectionOutput[contract.SubtitleJobs], error) {
+		h, err := subtitleAdmin(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[contract.SubtitleJobs](ctx, client, cfg, jobs, "GET", nil, h, "Catalog")
+	})
+	huma.Register(api, op("schedule-subtitle-job", "PUT", "subtitle-jobs/{id}", "Check daily for seven days and allow one exact subtitle download"), func(ctx context.Context, i *subtitleJobWrite) (*connectionOutput[contract.SubtitleJob], error) {
+		h, err := subtitleAdmin(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[contract.SubtitleJob](ctx, client, cfg, jobs.JoinPath(i.ID), "PUT", i.Body, h, "Catalog")
+	})
+	huma.Register(api, op("cancel-subtitle-job", "DELETE", "subtitle-jobs/{id}", "Stop future subtitle checks without removing imported tracks"), func(ctx context.Context, i *SubtitleJobInput) (*connectionOutput[contract.SubtitleJob], error) {
+		h, err := subtitleAdmin(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[contract.SubtitleJob](ctx, client, cfg, jobs.JoinPath(i.ID), "DELETE", nil, h, "Catalog")
+	})
 	huma.Register(api, op("subtitle-inventory", "GET", "subtitle-inventory", "List local videos for subtitle checks, up to 100 per page"), func(ctx context.Context, i *subtitleInventoryInput) (*connectionOutput[contract.SubtitleInventory], error) {
 		h, err := subtitleAdmin(ctx, i.Authorization)
 		if err != nil {

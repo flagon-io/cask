@@ -148,6 +148,9 @@
 .sq-summary button[aria-pressed=true] {background:#ffffff0d;color:var(--accent)}
 .sq-summary button {font-size:.85rem;padding-inline:7px}
 .sq-provider {margin-top:12px}
+.sq-schedules {margin:12px 0;overflow-wrap:anywhere}
+.sq-schedules summary {cursor:pointer;color:var(--accent);padding:8px 0}
+.sq-schedules article {border-top:1px solid var(--border);margin:12px 0;padding-top:12px}
 .sq-provider a {padding:8px 0;border-top:1px solid var(--border)}
 .sq .panel-body li>div {width:100%;min-width:0}
 @media(max-width:540px){.library-page .sq {width:100%}.sq-rule .cask-select {font-size:13px;padding-inline:6px;gap:3px}}
