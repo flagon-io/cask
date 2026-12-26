@@ -413,6 +413,21 @@ func TestStructuredTVSearch(t *testing.T) {
 	}
 }
 
+func TestDailyParts(t *testing.T) {
+	q := contract.MovieSearch{Title: "News", Year: "2001", TMDBID: 99, Quality: "1080p", Season: 1, Episode: 8, AirDate: "2025-01-02", DailyPart: 2}
+	size, seeds := int64(250000000), 4
+	for _, part := range []string{"Part.2", "Pt02", "Part.1", "", "Part.1-2"} {
+		r := adapter.Release{Title: "News.2025.01.02." + part + ".1080p.WEB", Protocol: "torrent", SizeBytes: &size, Seeders: &seeds, Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("d", 40)}
+		if _, reason := matchMovie(q, savedConnection{}, r); (reason == "") != (part == "Part.2" || part == "Pt02") {
+			t.Fatal(part, reason)
+		}
+	}
+	q.AirDate = ""
+	if validTarget(q) {
+		t.Fatal("part without air date")
+	}
+}
+
 func TestDailyRelease(t *testing.T) {
 	q := contract.MovieSearch{Title: "Night News", Year: "2001", TMDBID: 99, Quality: "1080p", Season: 10, Episode: 7, AirDate: "2025-06-01"}
 	c := savedConnection{}

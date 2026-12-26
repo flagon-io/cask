@@ -65,6 +65,9 @@ func (c savedConnection) indexerQuery(q contract.MovieSearch) string {
 }
 
 func validTarget(q contract.MovieSearch) bool {
+	if q.DailyPart != 0 && (q.AirDate == "" || q.DailyPart < 1 || q.DailyPart > 99) {
+		return false
+	}
 	if q.MovieEdition != "" && (q.Episode != 0 || medianame.EditionLabel(q.MovieEdition) == "") {
 		return false
 	}
@@ -158,7 +161,7 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 		series, number, labels, valid := medianame.Absolute(title)
 		suffix, ok = labels, valid && series == words(q.Title) && number == q.Absolute
 	} else if q.AirDate != "" {
-		suffix, ok = medianame.Daily(title, q.Title, q.Year, q.AirDate)
+		suffix, ok = medianame.DailyPart(title, q.Title, q.Year, q.AirDate, q.DailyPart)
 	} else if q.EpisodeEnd > 0 {
 		span, valid := medianame.Combined(title)
 		if !valid || span.Season != q.Season || span.First != q.Episode || span.Last != q.EpisodeEnd {

@@ -359,6 +359,10 @@ createServer(async (req,res) => {
     else if(path==="/tv/2000/season/3")body={season_number:3,episodes:[{season_number:3,episode_number:1,name:"Double feature",air_date:"2026-01-01"},{season_number:3,episode_number:2,name:"Finale",air_date:"2026-01-08"}]};
     else if(path==="/tv/2000/season/2"){
       body={season_number:2,episodes:[{season_number:2,episode_number:1,name:"Return",air_date:"2025-01-01"},{season_number:2,episode_number:2,name:"Departure",air_date:"2025-01-08"},{season_number:2,episode_number:3,name:"Unselected",air_date:"2025-01-15"}]};
+      if(process.env.CASK_FIXTURE_DAILY){
+        Object.assign(body.episodes[0],{name:"Return Part 1"});
+        Object.assign(body.episodes[1],{name:"Return Part 2",air_date:"2025-01-01"});
+      }
       if(process.env.CASK_FIXTURE_POSTPONE && existsSync("/tmp/postponed"))body.episodes[2].air_date="2099-02-01";
     }
     else if(path==="/tv/2000/season/1")body={season_number:1,episodes:[{season_number:1,episode_number:1,name:"Pilot",air_date:"2024-01-01"},{season_number:1,episode_number:2,name:"Tomorrow",air_date:"2099-05-02"}]};

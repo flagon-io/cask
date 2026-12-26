@@ -17,7 +17,7 @@ import (
 )
 
 func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
-	for _, mode := range []string{"postponed", "combined", "daily", "outage", "pack", "absolute batch", "receipt"} {
+	for _, mode := range []string{"postponed", "combined", "daily", "reassigned part", "outage", "pack", "absolute batch", "receipt"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
 			var changed atomic.Bool
@@ -30,6 +30,8 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 			switch mode {
 			case "absolute batch":
 				m.AbsoluteStart, m.AbsolutePackEnd = 13, 14
+			case "reassigned part":
+				m.Daily, m.DailyPart = true, 1
 			case "daily":
 				m.Daily = true
 			case "combined":
@@ -42,6 +44,17 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 				switch r.URL.Path {
 				case "/tv/42/season/2":
 					lookups.Add(1)
+					if mode == "reassigned part" {
+						a, b := "News Part 1", "News Part 2"
+						if changed.Load() {
+							a, b = b, a
+						}
+						send(map[string]any{"season_number": 2, "episodes": []map[string]any{
+							{"season_number": 2, "episode_number": 1, "air_date": original, "name": a},
+							{"season_number": 2, "episode_number": 2, "air_date": original, "name": b},
+						}})
+						return
+					}
 					first, second := original, "2023-01-01"
 					if changed.Load() {
 						switch mode {
@@ -158,6 +171,12 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 			}
 			if j.Display.Status != "monitoring" || !j.NextAttempt.After(now) {
 				t.Fatal(j.Display, j.NextAttempt)
+			}
+			if mode == "reassigned part" {
+				if s.state.Monitors[0].Media.DailyPart != 2 {
+					t.Fatal("old part retained")
+				}
+				return
 			}
 			if mode == "combined" && s.state.Monitors[0].Media.ReleaseDate != "" {
 				t.Fatal("partial date used")

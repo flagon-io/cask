@@ -35,8 +35,8 @@ func (s *Service) verifyEpisodeSchedule(ctx context.Context, r contract.Request,
 	if confirmed != max(m.EpisodeNumber, m.EpisodeEnd)-m.EpisodeNumber+1 {
 		m.ReleaseDate = ""
 	}
-	if m.Daily && m.ReleaseDate != "" && !uniqueAirDate(season, m) {
-		return hold("blocked", "Multiple episodes share this air date. Use numbered releases.", 0)
+	if !setDailyPart(season, &m) {
+		return hold("blocked", "Multiple episodes share a date without distinct part numbers. Use numbered releases.", 0)
 	}
 	at := releaseInstant(m)
 	if at.IsZero() {
@@ -44,6 +44,9 @@ func (s *Service) verifyEpisodeSchedule(ctx context.Context, r contract.Request,
 	}
 	if at.After(now) {
 		return hold("monitoring", "Scheduled for "+m.ReleaseDate, at.Sub(now))
+	}
+	if m.DailyPart != r.Media.DailyPart {
+		return hold("monitoring", "Updated episode part. Checking again before searching.", time.Second)
 	}
 	if m.ReleaseDate != r.Media.ReleaseDate {
 		return hold("monitoring", "Updated episode air date. Checking again before searching.", time.Second)

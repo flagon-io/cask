@@ -17,6 +17,7 @@ type MovieSearch struct {
 	AbsolutePackStart int        `json:"absolute_pack_start,omitempty"`
 	AbsoluteEnd       int        `json:"absolute_end,omitempty"`
 	Absolute          int        `json:"absolute,omitempty"`
+	DailyPart         int        `json:"daily_part,omitempty"`
 	AirDate           string     `json:"air_date,omitempty"`
 	RuntimeMinutes    int        `json:"runtime_minutes,omitempty"`
 	EpisodeEnd        int        `json:"episode_end,omitempty"`

@@ -287,3 +287,51 @@ func TestPerClientDownloadMapping(t *testing.T) {
 		}
 	}
 }
+
+func TestDailyImportRejectsDifferentPart(t *testing.T) {
+	src, dst := t.TempDir(), t.TempDir()
+	const file = "News.2025.01.02.Part.1.1080p.webm"
+	if err := os.WriteFile(filepath.Join(src, file), []byte("orig"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/movie/completion" {
+			t.Error("wrong part passed filename check", r.URL.Path)
+			w.WriteHeader(400)
+			return
+		}
+		json.NewEncoder(w).Encode(acquisition.TransferFile{Status: "ready", Directory: "/done", Path: file, Size: 4})
+	}))
+	defer srv.Close()
+	s, err := Open("", DefaultTMDBURL)
+	if err != nil || s.ConnectCatalog(srv.URL, "internal") != nil || s.ConnectAcquisition(srv.URL) != nil || s.ConfigureImports("/done", src, dst) != nil {
+		t.Fatal("setup", err)
+	}
+	m := contract.Media{Kind: "series", Title: "News", Year: "2021", TMDBID: 42, SeasonNumber: 2, EpisodeNumber: 8, ReleaseDate: "2025-01-02", Daily: true, DailyPart: 2}
+	rule := testMovieRule()
+	rule.CopyToLibrary = true
+	if _, err := appendMonitors(&s.state, []monitorRecord{{Media: m}}, monitorPolicy{Rule: *rule}); err != nil {
+		t.Fatal(err)
+	}
+	id := s.state.Monitors[0].ID
+	j := s.state.Jobs[id]
+	client, _ := ident.NewV7()
+	j.Selection = &acquisition.MovieSelection{Quality: "1080p", ClientID: client, ClientRevision: 1, ReleaseID: strings.Repeat("a", 64)}
+	j.Hash = strings.Repeat("a", 40)
+	j.ClientBinding = rule.ClientBinding
+	j.ImportMode = "copy"
+	updateJob(&j, "waiting", "waiting")
+	putJob(&s.state, id, j)
+	if ok, err := s.importOne(t.Context()); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if got := s.state.Jobs[id].Display; got.Status != "import_failed" || !strings.Contains(got.Message, "required part") {
+		t.Fatal(got)
+	}
+	if data, err := os.ReadFile(filepath.Join(src, file)); err != nil || string(data) != "orig" {
+		t.Fatal("source changed")
+	}
+	if entries, err := os.ReadDir(dst); err != nil || len(entries) != 0 {
+		t.Fatal("destination changed")
+	}
+}

@@ -17,7 +17,8 @@ type Media struct {
 	AbsolutePackStart int                  `json:"absolute_pack_start,omitempty" minimum:"0" maximum:"9999" doc:"First absolute release in an explicit partial-season batch. Omit for full-season coverage."`
 	AbsolutePackEnd   int                  `json:"absolute_pack_end,omitempty" minimum:"0" maximum:"9999" doc:"Last absolute release number in the reviewed batch."`
 	AbsoluteStart     int                  `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
-	Daily             bool                 `json:"daily,omitempty" doc:"Use a unique air date instead of the episode number for a single TV release."`
+	DailyPart         int                  `json:"daily_part,omitempty" doc:"Explicit provider part for episodes sharing one air date."`
+	Daily             bool                 `json:"daily,omitempty" doc:"Match a single TV release by air date and explicit part when required."`
 	SearchTitle       string               `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`
 	AirTime           *AirTime             `json:"air_time,omitempty" doc:"Local broadcast schedule for a direct episode monitor."`
 	RequestBlocked    bool                 `json:"request_blocked,omitempty"`

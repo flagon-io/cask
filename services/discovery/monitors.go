@@ -241,6 +241,7 @@ func (s *Service) editMonitor(ctx context.Context, id string, in contract.Monito
 			return none, failure(400, "Choose a single regular episode for air-date matching")
 		}
 		m.Daily = *in.Daily
+		m.DailyPart = 0
 	}
 	renumber := in.AbsoluteStart != nil && *in.AbsoluteStart != m.AbsoluteStart
 	if renumber {
@@ -453,8 +454,8 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 			return nil, failure(400, "Selected episodes must fit the batch and their absolute numbers cannot exceed 9999")
 		}
 		m.ReleaseDate = ep.AirDate
-		if m.Daily && m.ReleaseDate != "" && !uniqueAirDate(season, m) {
-			return nil, failure(409, "More than one episode shares this date. Use numbered releases for this season.")
+		if !setDailyPart(season, &m) {
+			return nil, failure(409, "Episodes sharing a date need distinct Part 1, Part 2 and subsequent labels. Use numbered releases for this season.")
 		}
 		records = append(records, monitorRecord{Media: m, EpisodeName: ep.Name})
 	}
@@ -1039,6 +1040,9 @@ func validMonitor(m monitorRecord) bool {
 		return false
 	}
 	if !medianame.ValidEdition(m.Media.Kind, m.Media.MovieEdition) || !processing.ValidTemplate(m.Media.FilenameTemplate, m.Media.Kind == "series") || !validAbsolute(m.Media) {
+		return false
+	}
+	if m.Media.DailyPart != 0 && (!m.Media.Daily || m.Media.DailyPart < 1 || m.Media.DailyPart > 99 || m.Media.ReleaseDate == "") {
 		return false
 	}
 	if m.Media.Daily && (m.Media.Kind != "series" || m.Media.SeasonNumber < 1 || m.Media.EpisodeEnd != 0) {

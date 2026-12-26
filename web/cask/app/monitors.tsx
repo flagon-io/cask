@@ -766,7 +766,7 @@ export function MonitorDialog({
                     <input type="checkbox" checked={daily} onChange={e => setByDate(e.target.checked)}/>
                     Match daily shows by air date
                   </Label>
-                  {daily && <small>Search for YYYY.MM.DD instead of the episode number. Use one episode per date. Imported files keep their season and episode numbers.</small>}
+                  {daily && <small>Search for YYYY.MM.DD instead of the episode number. For episodes sharing a date, each TMDB episode name must end with a distinct Part 1, Part 2 and so on. The release and video filename must include the part immediately after the date. Imported files keep their season and episode numbers.</small>}
                 </div>
               )}
               {series && !existing && !usePack && !useCombined && !prefer && (
@@ -1732,6 +1732,7 @@ export function Wanted({
                   {!!m.media.absolute_pack_end && " · Batch " + (m.media.absolute_pack_start || m.media.absolute_start) + "–" + m.media.absolute_pack_end}
                   {!!m.media.absolute_start && " · Absolute " + (m.media.absolute_start + m.media.episode_number! - 1)}
                   {m.media.daily && " · Daily"}
+                  {m.media.daily_part && " · Part " + m.media.daily_part}
                   {m.media.air_time && " · " + m.media.air_time.local_time + " " + m.media.air_time.time_zone}
                   {m.season_pack && " · Season pack"}
                   {m.season_pack && m.auto_replace && " · Automatic pack retries enabled"}

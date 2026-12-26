@@ -4142,8 +4142,13 @@
             "type": "string"
           },
           "daily": {
-            "description": "Use a unique air date instead of the episode number for a single TV release.",
+            "description": "Match a single TV release by air date and explicit part when required.",
             "type": "boolean"
+          },
+          "daily_part": {
+            "description": "Explicit provider part for episodes sharing one air date.",
+            "format": "int64",
+            "type": "integer"
           },
           "date_region": {
             "type": "string"
@@ -4765,7 +4770,7 @@
             "type": "boolean"
           },
           "daily": {
-            "description": "Use a unique air date instead of the episode number for a single TV release.",
+            "description": "Match a single TV release by air date and explicit part when required.",
             "type": "boolean"
           },
           "episodes": {
@@ -8242,7 +8247,7 @@
             "type": "string"
           },
           "daily": {
-            "description": "Use a unique air date instead of the episode number for a single TV release.",
+            "description": "Match a single TV release by air date and explicit part when required.",
             "type": "boolean"
           },
           "filename_template": {

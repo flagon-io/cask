@@ -60,6 +60,9 @@ RUN --network=none timeout 180s node nzbget.mjs --collections && touch /tmp/coll
 FROM news AS continue-series
 RUN --network=none timeout 180s node nzbget.mjs --continue-series && touch /tmp/continue-series.ok
 
+FROM news AS nzb-daily
+RUN --network=none timeout 240s node nzbget.mjs --series --daily && touch /tmp/nzb-daily.ok
+
 FROM news AS nzb-absolute
 RUN --network=none timeout 330s node nzbget.mjs --series --absolute && touch /tmp/nzb-absolute.ok
 
@@ -106,6 +109,7 @@ FROM scratch AS transfer-checks
 COPY --from=nzbget /tmp/nzbget.ok /
 COPY --from=nzb-regional /tmp/nzb-regional.ok /
 COPY --from=nzb-subtitles /tmp/nzb-subtitles.ok /
+COPY --from=nzb-daily /tmp/nzb-daily.ok /
 COPY --from=nzb-absolute /tmp/nzb-absolute.ok /
 COPY --from=nzb-partial /tmp/nzb-partial.ok /
 COPY --from=nzb-season /tmp/nzb-season.ok /

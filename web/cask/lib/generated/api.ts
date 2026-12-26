@@ -3279,8 +3279,13 @@ export interface components {
             /** Format: int64 */
             collection_id?: number;
             collection_name?: string;
-            /** @description Use a unique air date instead of the episode number for a single TV release. */
+            /** @description Match a single TV release by air date and explicit part when required. */
             daily?: boolean;
+            /**
+             * Format: int64
+             * @description Explicit provider part for episodes sharing one air date.
+             */
+            daily_part?: number;
             date_region?: string;
             /**
              * Format: int64
@@ -3516,7 +3521,7 @@ export interface components {
             auto_replace?: boolean;
             /** @description Monitor one file covering exactly two to eight consecutive aired regular episodes */
             combined?: boolean;
-            /** @description Use a unique air date instead of the episode number for a single TV release. */
+            /** @description Match a single TV release by air date and explicit part when required. */
             daily?: boolean;
             episodes?: number[] | null;
             /** @description Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}. */
@@ -4855,7 +4860,7 @@ export interface components {
             air_time?: components["schemas"]["AirTime"];
             auto_replace?: boolean;
             client_binding?: string;
-            /** @description Use a unique air date instead of the episode number for a single TV release. */
+            /** @description Match a single TV release by air date and explicit part when required. */
             daily?: boolean;
             /** @description Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}. */
             filename_template?: string;

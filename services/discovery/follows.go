@@ -115,6 +115,7 @@ func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 		return failure(503, "Could not create season subscription")
 	}
 	m.EpisodeNumber = 0
+	m.DailyPart = 0
 	m.ReleaseDate = ""
 	f := seasonFollow{RouteTag: tag, ID: id, Revision: 1, Series: m, monitorPolicy: policyFor(in), Known: slices.Clone(in.Episodes), Next: seasonCheck(time.Now())}
 	if in.FollowSeries {
@@ -217,6 +218,7 @@ func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
 		}
 		m := f.Series
 		m.EpisodeNumber, m.ReleaseDate = ep.Number, ep.AirDate
+		setDailyPart(season, &m)
 		targets = append(targets, monitorRecord{Media: m, EpisodeName: ep.Name})
 	}
 	switch {
