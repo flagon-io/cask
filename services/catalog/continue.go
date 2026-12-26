@@ -38,6 +38,7 @@ func (s *Service) continueWatching(ctx context.Context, data snapshot, subject s
 		season, number int
 	}
 	watched := map[episode]bool{}
+	paused := map[string]*contract.PlaybackProgress{}
 	for rows.Next() {
 		var id string
 		var p contract.PlaybackProgress
@@ -57,6 +58,8 @@ func (s *Service) continueWatching(ctx context.Context, data snapshot, subject s
 			for n := t.Episode; n <= max(t.Episode, t.EpisodeEnd); n++ {
 				watched[episode{v.titleID, t.Season, n}] = true
 			}
+		} else {
+			paused[id] = &p
 		}
 		if before, ok := latest[v.titleID]; !ok || at.After(before.at) || at.Equal(before.at) && id < before.track.ID {
 			t.Progress = &p
@@ -107,6 +110,9 @@ func (s *Service) continueWatching(ctx context.Context, data snapshot, subject s
 				continue
 			}
 			t = n
+			// Rewatching the previous episode must not hide a saved position
+			// on the next file. Attach it only to this viewer's copy.
+			t.Progress = paused[t.ID]
 		}
 		if group := data.groups[i]; group != nil && group.primary == i {
 			item = group.project(item)
