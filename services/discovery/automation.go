@@ -308,7 +308,7 @@ func (st *state) holdBacklog(id string, job fulfillmentJob, now, until time.Time
 	putJob(st, id, hold(job)) // Clone the job map once for the whole change.
 	for key, j := range st.Jobs {
 		if key == id || j.Display.Status != "monitoring" || j.Rule == nil ||
-			j.Rule.SourceBinding != job.Rule.SourceBinding || j.Searches == 0 ||
+			j.Rule.SourceBinding != job.Rule.SourceBinding || j.Display.ReleaseHold || j.Searches == 0 ||
 			j.NextAttempt.After(now) || j.Selection != nil || j.PackTrial != "" || j.PackGroup != "" {
 			continue
 		}
@@ -321,6 +321,10 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 	if !ok {
 		return nil
 	}
+	if j.Independent && s.sharedOffline(j) {
+		_, err := s.holdMonitor(r, j, r.Media, now, "monitoring", "Shared storage is unavailable. Checking again in five minutes.", 5*time.Minute)
+		return err
+	}
 	var season contract.Season
 	if j.Independent && r.Media.Kind == "series" {
 		var wait bool
@@ -330,13 +334,13 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 			return err
 		}
 	}
-	if j.Independent {
-		if waiting, err := s.checkMonitor(ctx, &r, j, now); waiting || err != nil {
+	if r.Media.Kind == "movie" {
+		if waiting, err := s.checkMovieSchedule(ctx, r, j, now); waiting || err != nil {
 			return err
 		}
 	}
-	if !j.Independent && j.Searches == 0 {
-		if waiting, err := s.checkApprovalWindow(ctx, r, j, now); waiting || err != nil {
+	if j.Independent {
+		if waiting, err := s.checkMonitor(ctx, &r, j, now); waiting || err != nil {
 			return err
 		}
 	}
@@ -481,6 +485,27 @@ func (s *Service) startSearch(id string, in contract.StartSearchWrite) (contract
 	}
 	if s.state.Jobs[id].Display.Revision != in.Revision {
 		return contract.Request{}, failure(412, "Request changed. Reload before applying the movie rule.")
+	}
+	if in.RecheckRelease {
+		j := s.state.Jobs[id]
+		if j.Independent || !j.Display.ReleaseHold || s.state.Automation.MovieWindow == nil || j.Route.Revision != in.RuleRevision {
+			return contract.Request{}, failure(409, "No regional release check is waiting")
+		}
+		for _, r := range s.state.Requests {
+			if r.ID != id || r.Status != "approved" || r.Media.Kind != "movie" {
+				continue
+			}
+			if err := j.requestDateCheck(time.Now()); err != nil {
+				return contract.Request{}, err
+			}
+			next := s.state
+			putJob(&next, id, j)
+			if err := s.commit(next); err != nil {
+				return contract.Request{}, err
+			}
+			return s.withFulfillmentLocked(r), nil
+		}
+		return contract.Request{}, failure(409, "No approved movie is waiting")
 	}
 	r, err := s.movieLocked(id)
 	if err != nil {

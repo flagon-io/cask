@@ -36,7 +36,7 @@ type FulfillmentAction struct {
 // Fulfillment is independent of request approval and never asserts playback.
 type Fulfillment struct {
 	FilenameTemplate string   `json:"filename_template,omitempty" maxLength:"96" doc:"Movie filename template pinned to this import. Empty uses the default."`
-	ReleaseHold      bool     `json:"release_hold,omitempty" doc:"Waiting for regional release confirmation."`
+	ReleaseHold      bool     `json:"release_hold,omitempty" doc:"Waiting for movie release confirmation."`
 	SpaceHold        bool     `json:"space_hold,omitempty" doc:"Waiting for the configured storage reserve before submission or import"`
 	TransferChecks   int      `json:"transfer_checks_failed,omitempty" doc:"Consecutive unavailable reads, capped at eight for backoff"`
 	NextPoll         string   `json:"next_poll,omitempty" format:"date-time"`

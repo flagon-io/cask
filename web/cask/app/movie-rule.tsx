@@ -167,7 +167,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
             </SelectField></Label>
             {windowType&&<ReleaseRegion value={region} onChange={v=>{setRegion(v);change({});}}/>}
           </div>
-          {movieWindow&&<p className="rule-note">Cask checks daily for missing dates and verifies the selected release before searching. Applies to new approvals and manually reapplied rules.</p>}
+          {movieWindow&&<p className="rule-note">Cask checks daily for missing dates and verifies the selected release before each automatic search and download submission. Applies to new approvals and manually reapplied rules.</p>}
           <QualityFields usenet={source?.protocol==="usenet"} value={rule} change={change}/>
           {(settings.can_import || rule.copy_to_library) && <Label className="automation-check"><input type="checkbox" checked={rule.copy_to_library} onChange={e=>change({copy_to_library:e.target.checked})}/>Import completed movies to the library</Label>}
           {rule.copy_to_library && <>

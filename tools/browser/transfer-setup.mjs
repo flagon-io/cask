@@ -91,6 +91,7 @@ async function configure(page,client){
   await page.reload();
   const rule=page.locator(".movie-rule");
   await rule.getByLabel("Min MiB",{exact:true}).fill("1");
+  if(process.argv.includes("--regional"))await choose(rule.getByLabel("First search",{exact:true}),"digital");
   await rule.getByLabel("Import completed movies to the library").check();
   await button(rule,"Enable automatic downloads").click();
   await button(rule,"Confirm").click();

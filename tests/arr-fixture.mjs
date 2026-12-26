@@ -333,7 +333,15 @@ createServer(async (req,res) => {
     }
     else if (path === "/movie/1001") body=other;
     else if (path === "/movie/1002") body=available;
-    else if (path === "/movie/1003") body=automated;
+    else if (path === "/movie/1003"){
+      body=automated;
+      if(process.env.CASK_FIXTURE_REGIONAL && url.searchParams.get("append_to_response")==="release_dates"){
+        const day=existsSync("/tmp/postponed")?"2099-04-20":"2024-07-02";
+        body={...automated,release_dates:{results:[
+          {iso_3166_1:"US",release_dates:[{type:4,release_date:day+"T00:00:00Z"}]},
+        ]}};
+      }
+    }
     else if (path === "/movie/4010") body={id:4010,title:"Fixture Prequel",release_date:"1998-10-10",runtime:100};
     else if(path==="/tv/2000/season/3")body={season_number:3,episodes:[{season_number:3,episode_number:1,name:"Double feature",air_date:"2026-01-01"},{season_number:3,episode_number:2,name:"Finale",air_date:"2026-01-08"}]};
     else if(path==="/tv/2000/season/2"){

@@ -1024,6 +1024,10 @@ function controls(item: Monitor): Action[] {
   if (item.switching) return [];
   switch (item.fulfillment.status) {
     case "monitoring":
+      if (item.media.kind === "movie" && (item.fulfillment.release_hold || !hasAired(item)) &&
+          item.fulfillment.next_search_at && Date.parse(item.fulfillment.next_search_at) > Date.now()) {
+        return ["check_release", "pause"];
+      }
       return hasAired(item) &&
         item.fulfillment.next_search_at &&
         Date.parse(item.fulfillment.next_search_at) > Date.now()
@@ -1733,6 +1737,7 @@ export function Wanted({
                           ? "Restore file"
                           : a === "poll"
                             ? "Check transfer"
+                            : a === "check_release" ? "Check release date"
                             : a === "search"
                               ? "Search now"
                               : a === "split_pack" ? "Search separately"

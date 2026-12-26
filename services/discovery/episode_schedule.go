@@ -7,19 +7,8 @@ import (
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
-// Called before a search or before a new submission, never when checking
-// a receipt. A postponed release invalidates the preview, not the monitor.
 func (s *Service) holdEpisode(r contract.Request, j fulfillmentJob, m contract.Media, now time.Time, status, message string, delay time.Duration) (bool, error) {
-	if j.Selection != nil {
-		// No submission has been attempted. Keep exclusions, upgrade history
-		// and the pack group, but don't reuse this choice after a date change.
-		j.Selection = nil
-		j.ReleaseTitle, j.ReleaseKey, j.PackOwner = "", "", ""
-		j.ExpectedBytes, j.SelectedScore, j.Usenet = 0, 0, false
-		if j.Display.Attempts > 0 {
-			j.Display.Attempts--
-		}
-	}
+	j.discardPreview()
 	return s.holdMonitor(r, j, m, now, status, message, delay)
 }
 

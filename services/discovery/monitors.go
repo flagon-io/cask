@@ -699,6 +699,8 @@ func applyMonitor(m monitorRecord, j *fulfillmentJob, action string, now time.Ti
 		j.SpaceHold = false
 		j.NextAttempt = time.Time{}
 		updateJob(j, status, "Rechecking storage")
+	case action == "check_release" && (j.Display.ReleaseHold || !released(m.Media, now)):
+		return j.requestDateCheck(now)
 	case action == "search" && status == "monitoring":
 		if !released(m.Media, now) || !j.NextAttempt.After(now) || j.Selection != nil {
 			return failure(409, "Only a released title waiting for its next search can be checked now.")
@@ -1020,30 +1022,6 @@ func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfi
 	m := r.Media
 	deferJob := func(status, message string, delay time.Duration) (bool, error) {
 		return s.holdMonitor(*r, j, m, now, status, message, delay)
-	}
-	if s.sharedOffline(j) {
-		return deferJob("monitoring", "Shared storage is unavailable. Checking again in five minutes.", 5*time.Minute)
-	}
-	if j.Searches == 0 && m.Kind == "movie" {
-		details, err := s.provider.monitorDetail(ctx, s.token(), m.Kind, m.TMDBID, m.MovieWindow)
-		if err != nil {
-			return deferJob("monitoring", "Cannot verify the release date. Retrying in one hour.", time.Hour)
-		}
-		m.ReleaseDate = details.ReleaseDate
-		if details.Year != m.Year && details.Year != "" {
-			m.Year = details.Year
-		}
-		date := releaseInstant(m)
-		if date.IsZero() {
-			return deferJob("monitoring", "Waiting for a confirmed date", 24*time.Hour)
-		}
-		if date.After(now) {
-			date = movieDateCheck(now, date)
-			return deferJob("monitoring", "Scheduled for "+m.ReleaseDate, date.Sub(now))
-		}
-		if m.ReleaseDate != r.Media.ReleaseDate || m.Year != r.Media.Year {
-			return deferJob("monitoring", "Updated release date information", time.Second)
-		}
 	}
 	switch s.monitorAvailability(ctx, m, j) {
 	case "partial":

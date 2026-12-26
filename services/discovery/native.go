@@ -188,6 +188,10 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 						}
 					}
 					episodes = season.Episodes
+				} else if j.Rule != nil {
+					if wait, err := s.checkMovieSchedule(ctx, r, j, time.Now().UTC()); wait || err != nil {
+						return err
+					}
 				}
 				s.attachRuntime(ctx, &in.Search, r.Media, episodes)
 				var result acquisition.MovieResult

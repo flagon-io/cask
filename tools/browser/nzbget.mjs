@@ -11,6 +11,7 @@ import {once} from "node:events";
 
 const subtitles=process.argv.includes("--subtitles")?
   await (await import("./subtitle-provider.mjs")).subtitleProvider():null;
+const regional=process.argv.includes("--regional");
 const continuing=process.argv.includes("--continue-series");
 const series=process.argv.includes("--series");
 const automatic=process.argv.includes("--automatic");
@@ -18,7 +19,7 @@ let postpone=false;
 const fixture=await serveNews(video,series,automatic,()=>{
   if(postpone){
     // Change the provider listing after the date check, before the
-    // automatic preview returns. The selected pack includes episode 3.
+    // automatic preview returns for the movie or season pack.
     writeFileSync("/tmp/postponed","fixture");
     postpone=false;
   }
@@ -67,6 +68,7 @@ try{
   if(interrupt)await once(relay.listen(6789,"127.0.0.1"),"listening");
   run("node",["arr-fixture.mjs"],{
     ...(continuing?{CASK_FIXTURE_CONTINUING:"1"}:{}),
+    ...(regional?{CASK_FIXTURE_REGIONAL:"1"}:{}),
     ...(interrupt?{CASK_FIXTURE_POSTPONE:"1"}:{}),
   });
   run("nzbget",["-n","-s",...[
@@ -142,7 +144,23 @@ async function checkMovie(app,member){
   await request(owner,member);
   assert.equal(fixture.stats.fetches,0);
   assert.equal(await clientRPC("pausedownload"),true);
+  postpone=regional;
   await button(row(owner),"Approve").click();
+  if(regional){
+    const recheck=button(row(owner),"Check release date");
+    await row(owner).getByText(/Waiting for the US digital release on 2099-04-20/).waitFor({timeout:45000});
+    assert.equal(fixture.stats.fetches,0);
+    assert.equal((await clientRPC("listgroups")).length,0);
+    app=await restart(app);
+    await member.reload();
+    await row(member).getByText("Awaiting release",{exact:true}).waitFor();
+    assert.equal(await button(row(member),"Check release date").count(),0);
+    await owner.reload();
+    await recheck.waitFor();
+    await unlink("/tmp/postponed");
+    await recheck.click();
+    console.log("PASS: regional postponement after preview survived restart and only the administrator could request another check");
+  }
   await row(owner).getByText(/Paused in the download client/).waitFor({timeout:45000});
   assert.deepEqual(fixture.stats,{fetches:1,articles:[0,0]});
   const queued=await clientRPC("listgroups");

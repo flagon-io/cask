@@ -182,7 +182,7 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 	huma.Register(hapi, op("preview-movie-automation", "POST", "/api/v1/movie-automation/preview", "Rank releases for one movie without queuing a transfer"), func(ctx context.Context, i *AutomationPreviewInput) (*connectionOutput[contract.MoviePreview], error) {
 		return discoveryCall[contract.MoviePreview](ctx, cfg, verifier, sourceReadClient(client), automation.JoinPath("preview"), "POST", i.Authorization, i.Body, true)
 	})
-	huma.Register(hapi, op("start-movie-search", "PUT", "/api/v1/requests/{id}/start-search", "Apply the current movie rule to one previously approved request"), func(ctx context.Context, i *StartSearchInput) (*connectionOutput[contract.Request], error) {
+	huma.Register(hapi, op("start-movie-search", "PUT", "/api/v1/requests/{id}/start-search", "Apply the current movie rule or recheck a pending regional release"), func(ctx context.Context, i *StartSearchInput) (*connectionOutput[contract.Request], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
 			return nil, err
 		}

@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -23,6 +24,14 @@ func TestThrottledBacklogThroughput(t *testing.T) {
 	until := now.Add(time.Hour)
 	var previews [3]atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/movie/") {
+			var id int
+			if _, err := fmt.Sscanf(r.URL.Path, "/movie/%d", &id); err != nil {
+				t.Error(err)
+			}
+			fmt.Fprintf(w, `{"id":%d,"title":"Example","release_date":"2020-01-01"}`, id)
+			return
+		}
 		if r.Header.Get("Authorization") != "Bearer test" {
 			t.Error("missing authorization")
 		}
@@ -56,8 +65,8 @@ func TestThrottledBacklogThroughput(t *testing.T) {
 	defer srv.Close()
 	path := filepath.Join(t.TempDir(), "state.json")
 	open := func() *Service {
-		s, err := Open(path, DefaultTMDBURL)
-		if err != nil || s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil {
+		s, err := Open(path, srv.URL)
+		if err != nil || s.SetEnvironmentToken("test") != nil || s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil {
 			t.Fatal("setup", err)
 		}
 		return s
