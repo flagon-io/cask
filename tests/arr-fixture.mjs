@@ -13,12 +13,17 @@ const packFiles=[1,2,3].map(n=>{
 });
 const episodeHash="b".repeat(40);
 const dailyHash="e".repeat(40);
-let nzbQueued=false;
+const nzbJobs=new Map();
+const nzbReleases=[
+  {id:"movie",title:"Fixture Already Available",year:2024,tmdb:1002,dir:"job",segment:"fixture@example.test"},
+  {id:"prequel",title:"Fixture Prequel",year:1998,tmdb:4010,dir:"prequel",segment:"prequel@example.test"},
+].map(r=>({...r,name:r.title.replaceAll(" ",".")+"."+r.year+".1080p.WEB"}));
 const autoHash="a".repeat(40);
 let householdReleaseAt;
 const queuedHashes=new Map();
 const restartTest=process.env.CASK_FIXTURE_PACK_RESTART==="true";
 let packHeld=restartTest, packAdds=0, packSearches=0;
+let nzbHeld=restartTest, nzbAdds=0, nzbSearches=0;
 const routes = {
   "/radarr/api/v3/movie": [
     {id: 1, title: "Fixture Movie", year: 2024, tmdbId: 100, monitored: true, hasFile: true},
@@ -98,6 +103,10 @@ createServer(async (req,res) => {
     }catch{res.writeHead(400);return res.end();}
   }
   if (req.url === "/healthz") { res.writeHead(200); return res.end("ok"); }
+  if(restartTest&&req.url==="/test/nzb"&&req.socket.remoteAddress==="127.0.0.1"){
+    if(req.method==="POST"&&nzbJobs.has("SABnzbd_nzo_prequel"))nzbHeld=false;
+    return res.end(JSON.stringify({held:nzbHeld,adds:nzbAdds,searches:nzbSearches}));
+  }
   if(restartTest&&req.url==="/test/pack"&&req.socket.remoteAddress==="127.0.0.1"){
     if(req.method==="POST"&&queuedHashes.has(packHash))packHeld=false;
     return res.end(JSON.stringify({held:packHeld,adds:packAdds,searches:packSearches}));
@@ -122,13 +131,16 @@ createServer(async (req,res) => {
     if(url.searchParams.get("t")==="get"){
       if(url.pathname==="/torznab/api"&&url.searchParams.get("id")==="combined")
         return res.end(`d7:comment6:secret4:info${combinedInfo}e`);
-      if(url.pathname==="/newznab/api"&&url.searchParams.get("id")==="movie")
-        return res.end("<nzb><file><segments><segment bytes='7' number='1'>fixture@example.test</segment></segments></file></nzb>");
+      const nzb=nzbReleases.find(r=>r.id===url.searchParams.get("id"));
+      if(url.pathname==="/newznab/api"&&nzb)
+        return res.end("<nzb><file><segments><segment bytes='7' number='1'>"+nzb.segment+"</segment></segments></file></nzb>");
       res.writeHead(404);return res.end();
     }
     res.setHeader("Content-Type","application/xml");
-    if(url.pathname==="/newznab/api"&&url.searchParams.get("q")==="Fixture Already Available 2024"){
-      return res.end('<rss><channel><item><title>Fixture.Already.Available.2024.1080p.WEB</title><enclosure url="/newznab/api?t=get&amp;id=movie"/><size>1600000000</size><attr name="tmdbid" value="1002"/></item></channel></rss>');
+    const nzb=nzbReleases.find(r=>url.searchParams.get("q")===r.title+" "+r.year);
+    if(url.pathname==="/newznab/api"&&nzb){
+      if(nzb.id==="prequel")nzbSearches++;
+      return res.end(`<rss><channel><item><title>${nzb.name}</title><enclosure url="/newznab/api?t=get&amp;id=${nzb.id}"/><size>1600000000</size><attr name="tmdbid" value="${nzb.tmdb}"/></item></channel></rss>`);
     }
     return res.end(feed(url));
   }
@@ -215,14 +227,26 @@ createServer(async (req,res) => {
   if(url.pathname==="/sabnzbd/api"&&url.searchParams.get("apikey")==="fixture-sab-key"){
     const mode=url.searchParams.get("mode");
     res.setHeader("Content-Type","application/json");
-    if(mode==="addfile"&&req.method==="POST"&&!nzbQueued){
+    if(mode==="addfile"&&req.method==="POST"){
       let body="";for await(const chunk of req){body+=chunk;if(body.length>8192){res.writeHead(413);return res.end();}}
-      if(!body.includes("fixture@example.test")||body.includes("fixture-fetch")||body.includes("fixture-indexer-key")||url.searchParams.get("nzbname")!=="Fixture.Already.Available.2024.1080p.WEB"){res.writeHead(400);return res.end();}
-      nzbQueued=true;
-      return res.end(JSON.stringify({status:true,nzo_ids:["SABnzbd_nzo_test"]}));
+      const release=nzbReleases.find(r=>r.name===url.searchParams.get("nzbname"));
+      if(!release||!body.includes(release.segment)||body.includes("fixture-fetch")||body.includes("fixture-indexer-key")){res.writeHead(400);return res.end();}
+      const id="SABnzbd_nzo_"+release.id;
+      if(release.id==="prequel")nzbAdds++;
+      if(nzbJobs.has(id)){res.writeHead(409);return res.end();}
+      nzbJobs.set(id,{...release,nzo_id:id,polls:0});
+      return res.end(JSON.stringify({status:true,nzo_ids:[id]}));
     }
     if(mode==="history"||mode==="queue"&&(url.searchParams.has("search")||url.searchParams.has("nzo_ids"))){
-      const slots=nzbQueued&&mode==="history"?[{nzo_id:"SABnzbd_nzo_test",status:"Completed",storage:"/data/usenet/complete/job"}]:[];
+      const job=url.searchParams.has("search")?[...nzbJobs.values()].find(j=>j.name===url.searchParams.get("search")):nzbJobs.get(url.searchParams.get("nzo_ids"));
+      const slots=[];
+      const waiting=job?.id==="prequel"&&(nzbHeld||(!restartTest&&job.polls===0));
+      if(waiting&&mode==="queue"){
+        job.polls++;
+        slots.push({nzo_id:job.nzo_id,status:"Downloading",percentage:"37"});
+      }
+      if(job&&!waiting&&mode==="history")
+        slots.push({nzo_id:job.nzo_id,status:"Completed",storage:"/data/usenet/complete/"+job.dir});
       return res.end(JSON.stringify({[mode]:{slots}}));
     }
   }
@@ -306,6 +330,7 @@ createServer(async (req,res) => {
     else if (path === "/movie/1001") body=other;
     else if (path === "/movie/1002") body=available;
     else if (path === "/movie/1003") body=automated;
+    else if (path === "/movie/4010") body={id:4010,title:"Fixture Prequel",release_date:"1998-10-10",runtime:100};
     else if(path==="/tv/2000/season/3")body={season_number:3,episodes:[{season_number:3,episode_number:1,name:"Double feature",air_date:"2026-01-01"},{season_number:3,episode_number:2,name:"Finale",air_date:"2026-01-08"}]};
     else if(path==="/tv/2000/season/2")body={season_number:2,episodes:[{season_number:2,episode_number:1,name:"Return",air_date:"2025-01-01"},{season_number:2,episode_number:2,name:"Departure",air_date:"2025-01-08"},{season_number:2,episode_number:3,name:"Unselected",air_date:"2025-01-15"}]};
     else if(path==="/tv/2000/season/1")body={season_number:1,episodes:[{season_number:1,episode_number:1,name:"Pilot",air_date:"2024-01-01"},{season_number:1,episode_number:2,name:"Tomorrow",air_date:"2099-05-02"}]};

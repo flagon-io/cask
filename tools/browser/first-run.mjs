@@ -1,6 +1,7 @@
 import {seedMatches,matchTitles} from "./library-matches.mjs";
 import {testRequestPlaybackScope} from "./request-playback.mjs";
 import {packRestart} from "./pack-restart.mjs";
+import {approvedNZB} from "./approved-nzb.mjs";
 import {checkPinnedActions} from "./panels.mjs";
 import {choose} from "./select.mjs";
 import assert from "node:assert/strict";
@@ -1451,6 +1452,7 @@ try{
   assert.ok(issued-beforeSearch<6,"requests in one short interaction should share an access token");
   console.log("PASS: mobile collection selection and monitoring a whole series");
   if(shared)await matchTitles(page);
+  if(nzbClip)await approvedNZB(page,base,nzbClip,checkImport);
   if(clip){
     assert.equal(clip.length,Number(process.env.CASK_FIXTURE_AUTO_BYTES));
     await checkImport(movieDir+"/automatic.webm","/Movies/Fixture Automatic Movie (2024) {tmdb-1003}/Fixture Automatic Movie [2024].webm",clip);
