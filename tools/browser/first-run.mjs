@@ -157,6 +157,8 @@ try{
     await choose(page.getByLabel("Episode query format"),"1x02");
     await page.getByLabel("Indexer priority").fill("7");
     await page.getByLabel("Feed page limit").fill("12");
+    assert.equal(await page.getByLabel(/Resume missed feed pages/).isChecked(),false);
+    await page.getByLabel(/Resume missed feed pages/).check();
     await page.getByText(/Check up to 600 recent releases/).waitFor();
     await page.getByLabel("Hourly query limit").fill("500");
     await page.getByLabel("Reserve for manual searches").fill("20");
@@ -196,6 +198,8 @@ try{
     await card.getByRole("button",{name:"Edit",exact:true}).click();
     assert.equal(await page.getByLabel("API key",{exact:true}).inputValue(),"");
     assert.equal(await page.getByLabel("Feed page limit").inputValue(),"12");
+    assert.equal(await page.getByLabel(/Resume missed feed pages/).isChecked(),true);
+    console.log("PASS: optional feed backfill persists across source edits");
     assert.equal(await page.getByLabel("Hourly query limit").inputValue(),"500");
     assert.equal(await page.getByLabel("Reserve for manual searches").inputValue(),"20");
     assert.equal(await page.getByLabel("TV category").inputValue(),"5000");

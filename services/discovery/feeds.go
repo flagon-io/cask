@@ -19,6 +19,9 @@ import (
 // existing search. Persist the IDs and affected jobs together, before any
 // search runs, so replay cannot schedule another check after a restart.
 type feedCursor struct {
+	// Keep Seen at the last completed checkpoint until the gap is closed.
+	// Pending holds opaque IDs already processed in the current backfill.
+	Pending  []string            `json:"pending,omitempty"`
 	Quiet    int                 `json:"quiet,omitempty"`
 	Next     time.Time           `json:"next"`
 	Failures int                 `json:"failures,omitempty"`
@@ -69,6 +72,8 @@ func (s *Service) dueFeed(now time.Time) (feedScope, feedCursor) {
 
 type feedBatch struct {
 	pages, limit int
+	resumePage   int
+	pending      []string
 	source       string
 	items        []acquisition.FeedNotice
 	keys         []string
@@ -84,8 +89,16 @@ func (s *Service) readFeed(ctx context.Context, scope feedScope, cursor feedCurs
 		seen[key] = true
 	}
 	received := map[string]bool{}
+	start := max(0, cursor.Status.ResumePage-1)
+	if start > 0 {
+		batch.keys = slices.Clone(cursor.Pending)
+		for _, key := range batch.keys {
+			received[key] = true
+		}
+	}
+	var resume bool
 	for p := 0; p < acquisition.MaxFeedPages; p++ {
-		q := acquisition.FeedQuery{SourceBinding: scope.source, Kind: scope.kind, Offset: p * acquisition.FeedPageSize}
+		q := acquisition.FeedQuery{SourceBinding: scope.source, Kind: scope.kind, Offset: (start + p) * acquisition.FeedPageSize}
 		var page acquisition.FeedPage
 		if err := s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("feed"), "POST", q, &page); err != nil {
 			return feedBatch{}, err
@@ -96,9 +109,13 @@ func (s *Service) readFeed(ctx context.Context, scope feedScope, cursor feedCurs
 		if page.PageLimit == 0 {
 			page.PageLimit = acquisition.FeedPageLimit
 		}
-		if page.PageLimit < 1 || page.PageLimit > acquisition.MaxFeedPages || p > 0 && (batch.limit != page.PageLimit || batch.source != page.Source) {
+		if page.PageLimit < 1 || page.PageLimit > acquisition.MaxFeedPages || p > 0 && (resume != page.Resume || batch.limit != page.PageLimit || batch.source != page.Source) {
 			return feedBatch{}, failure(503, "Invalid or inconsistent feed settings")
 		}
+		if start > 0 && (!page.Resume || page.PageLimit != cursor.Status.PageLimit || page.Source != cursor.Status.Source) {
+			return feedBatch{}, failure(503, "Feed changed while resuming")
+		}
+		resume = page.Resume
 		batch.pages, batch.limit = p+1, page.PageLimit
 		before := len(received)
 		batch.source = page.Source
@@ -124,10 +141,25 @@ func (s *Service) readFeed(ctx context.Context, scope feedScope, cursor feedCurs
 			break
 		}
 		// Stop if an indexer ignores the offset and repeats its last page.
-		if batch.pages == batch.limit || p > 0 && len(received) == before {
+		if len(received) == before && (start+p > 0 || resume) {
 			batch.gap = true
 			break
 		}
+		if batch.pages == batch.limit {
+			if resume && start+batch.pages < batch.limit*acquisition.MaxFeedWindows {
+				batch.resumePage = start + batch.pages + 1
+				batch.pending = batch.keys
+				batch.keys = cursor.Seen
+				return batch, nil
+			}
+			batch.gap = true
+			break
+		}
+	}
+	// Keep the newest window as the next checkpoint, including after
+	// exhausting the bounded backfill or an indexer ignoring offsets.
+	if maxKeys := batch.limit * acquisition.FeedPageSize; len(batch.keys) > maxKeys {
+		batch.keys = slices.Clone(batch.keys[:maxKeys])
 	}
 	for _, key := range cursor.Seen {
 		if len(batch.keys) >= batch.limit*acquisition.FeedPageSize {
@@ -252,13 +284,15 @@ func (s *Service) refreshFeed(ctx context.Context, now time.Time) error {
 	case err != nil:
 		current.Status.Pages, current.Status.PageLimit = prior.Status.Pages, prior.Status.PageLimit
 		current.Seen = prior.Seen
+		current.Pending, current.Status.ResumePage = prior.Pending, prior.Status.ResumePage
 		current.Failures = min(3, prior.Failures+1)
 		delay = 15 * time.Minute << (current.Failures - 1)
 		current.Status.Problem = "Feed unavailable. Scheduled title searches continue."
 	default:
 		current.Status.Pages, current.Status.PageLimit = batch.pages, batch.limit
 		current.Seen = batch.keys
-		delay, current.Quiet = feedInterval(prior.Quiet, len(batch.items), batch.gap)
+		current.Pending, current.Status.ResumePage = batch.pending, batch.resumePage
+		delay, current.Quiet = feedInterval(prior.Quiet, len(batch.items), batch.gap || batch.resumePage > 0)
 		current.Status.Source = batch.source
 		current.Status.NewReleases = len(batch.items)
 		if batch.gap {
@@ -320,6 +354,19 @@ func validFeedState(feeds map[string]feedCursor) bool {
 		}
 		if _, err := time.Parse(time.RFC3339, f.Status.CheckedAt); err != nil {
 			return false
+		}
+		if resume := f.Status.ResumePage; resume != 0 {
+			limit := f.Status.PageLimit
+			if limit == 0 || resume <= 1 || resume > limit*acquisition.MaxFeedWindows || (resume-1)%limit != 0 || len(f.Seen) == 0 || len(f.Pending) == 0 || len(f.Pending) > (resume-1)*acquisition.FeedPageSize {
+				return false
+			}
+		} else if len(f.Pending) > 0 {
+			return false
+		}
+		for _, id := range f.Pending {
+			if !validBinding.MatchString(id) {
+				return false
+			}
 		}
 		for _, id := range f.Seen {
 			if !validBinding.MatchString(id) {

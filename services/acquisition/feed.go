@@ -24,7 +24,7 @@ func (s *Service) registerFeed(mux *http.ServeMux, token string) {
 func (s *Service) feedPage(ctx context.Context, q contract.FeedQuery) (contract.FeedPage, error) {
 	var empty contract.FeedPage
 	const limit = contract.FeedPageSize
-	if q.Kind != "movie" && q.Kind != "series" || q.Offset < 0 || q.Offset%limit != 0 || q.Offset >= limit*contract.MaxFeedPages {
+	if q.Kind != "movie" && q.Kind != "series" || q.Offset < 0 || q.Offset%limit != 0 || q.Offset >= limit*contract.MaxFeedPages*contract.MaxFeedWindows {
 		return empty, fail(400, "Invalid feed query")
 	}
 	conns, _ := s.selectConnections(func(c savedConnection) bool { return c.binding() == q.SourceBinding })
@@ -36,7 +36,11 @@ func (s *Service) feedPage(ctx context.Context, q contract.FeedQuery) (contract.
 	if pages == 0 {
 		pages = contract.FeedPageLimit
 	}
-	if q.Offset >= pages*limit {
+	maxPages := pages
+	if c.ResumeFeed {
+		maxPages *= contract.MaxFeedWindows
+	}
+	if q.Offset >= maxPages*limit {
 		return empty, fail(400, "Feed page exceeds this source’s limit")
 	}
 	driver, _, _ := s.registry.Get(c.Kind)
@@ -58,7 +62,7 @@ func (s *Service) feedPage(ctx context.Context, q contract.FeedQuery) (contract.
 	if err != nil {
 		return empty, fail(503, "Release feed unavailable")
 	}
-	page := contract.FeedPage{PageLimit: pages, Source: c.Name, Items: []contract.FeedNotice{}, More: more}
+	page := contract.FeedPage{Resume: c.ResumeFeed, PageLimit: pages, Source: c.Name, Items: []contract.FeedNotice{}, More: more}
 	for _, v := range items {
 		title := adapter.CleanTitle(c.driverConnection(), v.Title)
 		if title == "" || v.Identity == "" || v.TMDBID < 0 {

@@ -117,3 +117,43 @@ func TestFeedPageLimitPerSource(t *testing.T) {
 		t.Fatal("queried past the configured limit")
 	}
 }
+
+func TestResumableFeedPageLimits(t *testing.T) {
+	var calls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.URL.Query().Get("offset") != "450" {
+			t.Error("incorrect continuation")
+		}
+		fmt.Fprint(w, "<rss><channel/></rss>")
+	}))
+	defer upstream.Close()
+	path := t.TempDir() + "/state.json"
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := ident.NewV7()
+	config := contract.AcquisitionConnectionConfig{Name: "News", Enabled: true, Kind: "deluge", URL: upstream.URL, Secret: "test", ResumeFeed: true}
+	if _, err = s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: config}); err == nil {
+		t.Fatal("accepted backfill on client")
+	}
+	config.Kind = "newznab"
+	config.FeedPages = 2
+	if _, err = s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: config}); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := contract.FeedQuery{SourceBinding: s.movieEndpoints().Sources[0].Binding, Kind: "movie", Offset: 450}
+	page, err := s.feedPage(t.Context(), q)
+	if err != nil || !page.Resume || page.PageLimit != 2 {
+		t.Fatal(page, err)
+	}
+	q.Offset = 500
+	if _, err = s.feedPage(t.Context(), q); err == nil || calls.Load() != 1 {
+		t.Fatal("queried beyond five windows")
+	}
+}

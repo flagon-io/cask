@@ -1665,6 +1665,8 @@ export interface components {
             queries_used?: number;
             /** @description Absolute Unix path reported by this client. Omit to use the deployment default. */
             remote_download_root?: string;
+            /** @description Resume a missed release window over up to five scheduled checks. */
+            resume_feed?: boolean;
             /** Format: int64 */
             revision: number;
             /**
@@ -1734,6 +1736,8 @@ export interface components {
             priority?: number;
             /** @description Absolute Unix path reported by this client. Omit to use the deployment default. */
             remote_download_root?: string;
+            /** @description Resume a missed release window over up to five scheduled checks. */
+            resume_feed?: boolean;
             /** @description API key or password; omit on edit to retain existing credentials */
             secret?: string;
             /**
@@ -2435,6 +2439,11 @@ export interface components {
              */
             pages?: number;
             problem?: string;
+            /**
+             * Format: int64
+             * @description Next page of an unfinished feed backfill, counting from one.
+             */
+            resume_page?: number;
             /** Format: int64 */
             searches: number;
             source: string;

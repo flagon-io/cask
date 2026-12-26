@@ -265,3 +265,100 @@ func TestIndexedFeedMatching(t *testing.T) {
 		t.Fatal("lost episode identity", titles)
 	}
 }
+
+func TestFeedResumeAfterRestart(t *testing.T) {
+	now := time.Now().UTC()
+	var calls atomic.Int32
+	key := func(c string) string { return strings.Repeat(c, 64) }
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var q acquisition.FeedQuery
+		n := int(calls.Add(1))
+		offsets := []int{0, 0, 50, 50, 100, 0}
+		if json.NewDecoder(r.Body).Decode(&q) != nil || n > len(offsets) || q.Offset != offsets[n-1] {
+			t.Error("wrong page", n, q.Offset)
+			w.WriteHeader(400)
+			return
+		}
+		if n == 3 {
+			w.WriteHeader(503)
+			return
+		}
+		page := acquisition.FeedPage{Source: "Movies", Resume: true, PageLimit: 1, More: true}
+		for _, c := range []string{"a", "b", "", "bc", "da", "b"}[n-1] {
+			page.Items = append(page.Items, acquisition.FeedNotice{Key: key(string(c)), Title: "Test.2026.1080p"})
+		}
+		_ = json.NewEncoder(w).Encode(page)
+	}))
+	defer srv.Close()
+	path := filepath.Join(t.TempDir(), "state.json")
+	open := func() *Service {
+		s, err := Open(path, DefaultTMDBURL)
+		if err != nil || s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil {
+			t.Fatal("open", err)
+		}
+		return s
+	}
+	s := open()
+	r := movieApproval(strings.Repeat("b", 32))
+	s.state.Automation = contract.MovieAutomation{Revision: 1, Rule: testMovieRule()}
+	s.state.Requests = []contract.Request{r}
+	if err := attachJob(&s.state, &r); err != nil {
+		t.Fatal(err)
+	}
+	j := s.state.Jobs[r.ID]
+	j.Searches = 1
+	j.NextAttempt = now.Add(6 * time.Hour)
+	s.state.Jobs[r.ID] = j
+	for i, want := range []struct {
+		resume, pending, fresh, failures int
+		head                             string
+	}{
+		{0, 0, 1, 0, "a"}, {2, 1, 1, 0, "a"}, {2, 1, 0, 1, "a"}, {3, 2, 1, 0, "a"}, {0, 0, 1, 0, "b"}, {0, 0, 0, 0, "b"},
+	} {
+		if err := s.refreshFeed(t.Context(), now); err != nil {
+			t.Fatal(err)
+		}
+		s = open()
+		cursor := s.state.Feeds[testMovieRule().SourceBinding+"/movie"]
+		if cursor.Status.ResumePage != want.resume || len(cursor.Pending) != want.pending || cursor.Status.NewReleases != want.fresh || cursor.Failures != want.failures || len(cursor.Seen) == 0 || cursor.Seen[0] != key(want.head) {
+			t.Fatalf("check %d: %+v", i, cursor)
+		}
+		now = cursor.Next
+	}
+}
+
+func TestBoundedBackfill(t *testing.T) {
+	for _, repeat := range []bool{false, true} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var q acquisition.FeedQuery
+			_ = json.NewDecoder(r.Body).Decode(&q)
+			id := q.Offset + 1
+			if repeat {
+				id = 1
+			}
+			_ = json.NewEncoder(w).Encode(acquisition.FeedPage{Source: "TV", PageLimit: 1, Resume: true, More: true, Items: []acquisition.FeedNotice{{Key: fmt.Sprintf("%064x", id), Title: "Test"}}})
+		}))
+		s, err := Open("", DefaultTMDBURL)
+		if err != nil || s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil {
+			t.Fatal("open", err)
+		}
+		cursor := feedCursor{Seen: []string{strings.Repeat("a", 64)}, Status: contract.FeedStatus{PageLimit: 1, Source: "TV"}}
+		for n := 1; n <= acquisition.MaxFeedWindows; n++ {
+			batch, err := s.readFeed(t.Context(), feedScope{source: testMovieRule().SourceBinding, kind: "series"}, cursor)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n == acquisition.MaxFeedWindows || repeat && n == 2 {
+				if !batch.gap || batch.resumePage != 0 || len(batch.pending) != 0 || repeat && len(batch.items) > 0 {
+					t.Fatal(batch)
+				}
+				break
+			}
+			if batch.gap || batch.resumePage != n+1 {
+				t.Fatal(batch)
+			}
+			cursor.Pending, cursor.Status.ResumePage = batch.pending, batch.resumePage
+		}
+		srv.Close()
+	}
+}

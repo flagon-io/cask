@@ -46,13 +46,13 @@ export async function mobileChecks(browser, desktop, base) {
     await page.getByLabel("Release status").waitFor();
     await page.locator(".bone-covers").waitFor();
     const loading = await bounds();
-    assert.equal(
-      await page
-        .locator(".bone")
-        .first()
-        .evaluate((el) => getComputedStyle(el).animationName),
-      "none",
+    // Only search is gated. Other shelves can finish and detach their
+    // skeletons while Chromium is resolving the computed style.
+    const motion = await page.locator(".bone-covers .poster.bone").evaluateAll(
+      posters => posters.map(el => getComputedStyle(el).animationName),
     );
+    assert.ok(motion.length > 0, "Missing gated poster skeletons");
+    for (const name of motion) assert.equal(name, "none");
     search.release();
     await page.locator(".open-title").first().waitFor();
     const ready = await bounds();
