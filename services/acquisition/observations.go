@@ -24,7 +24,7 @@ func (s *Service) search(ctx context.Context, c savedConnection, q string, categ
 	if !ok {
 		return nil, false, fail(400, "Adapter does not support search")
 	}
-	rows, truncated, err := s.queryIndexer(ctx, c, driver, manualQuery, indexerRequest{text: q, category: category, limit: limit, offset: offset})
+	rows, truncated, err := s.queryIndexer(ctx, c, driver, manualQuery, indexerRequest{text: q, category: categoryIDs(category, nil), limit: limit, offset: offset})
 	if err != nil {
 		return nil, false, err
 	}

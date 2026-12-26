@@ -14,7 +14,7 @@ import { Cards, Rows } from "./skeletons";
 import { useEffect, useState } from "react";
 import { authenticatedApiClient } from "@/lib/api-client";
 import { SourceHealth } from "./source-health";
-import { ClientPaths, SourceOptions } from "./source-options";
+import { ClientPaths, SourceOptions, validCategoryLists } from "./source-options";
 import { uuidV7 } from "@/lib/uuid";
 import type { components } from "@/lib/generated/api";
 
@@ -44,7 +44,7 @@ function SourceStatus({sources}: {sources:S["AcquisitionSourceStatus"][]}) {
 }
 function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["AcquisitionCapabilities"];existing?:Connection;adapters:Adapter[];onSaved:(connection:Connection)=>void;onCancel:()=>void}) {
   const initialAdapter=adapters.find(a=>a.id===existing?.kind)??adapters[0];
-  const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username,allow_submissions:existing.allow_submissions,remote_download_root:existing.remote_download_root,download_subfolder:existing.download_subfolder,movie_folder:existing.movie_folder,series_folder:existing.series_folder,flaresolverr_url:existing.flaresolverr_url,priority:existing.priority,hourly_queries:existing.hourly_queries,interactive_reserve:existing.interactive_reserve,movie_category:existing.movie_category,series_category:existing.series_category,episode_query:existing.episode_query,feed_pages:existing.feed_pages}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true});
+  const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username,allow_submissions:existing.allow_submissions,remote_download_root:existing.remote_download_root,download_subfolder:existing.download_subfolder,movie_folder:existing.movie_folder,series_folder:existing.series_folder,flaresolverr_url:existing.flaresolverr_url,priority:existing.priority,hourly_queries:existing.hourly_queries,interactive_reserve:existing.interactive_reserve,movie_category:existing.movie_category,series_category:existing.series_category,additional_movie_categories:existing.additional_movie_categories,additional_series_categories:existing.additional_series_categories,episode_query:existing.episode_query,feed_pages:existing.feed_pages}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true});
   const adapter=adapters.find(a=>a.id===body.kind)??initialAdapter;
   const [mode,setMode]=useState(()=>authenticationMode(initialAdapter,existing));
   const [busy,setBusy]=useState(false);
@@ -64,7 +64,7 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
     if(!next)return;
     const nextMode=authenticationMode(next);
     setMode(nextMode);
-    setBody({...body,kind,movie_folder:undefined,series_folder:undefined,remote_download_root:undefined,download_subfolder:undefined,allow_submissions:undefined,flaresolverr_url:undefined,priority:undefined,hourly_queries:undefined,interactive_reserve:undefined,movie_category:undefined,series_category:undefined,episode_query:undefined,feed_pages:undefined,secret:"",username:"",clear_secret:nextMode==="none"&&!!existing});
+    setBody({...body,kind,movie_folder:undefined,series_folder:undefined,remote_download_root:undefined,download_subfolder:undefined,allow_submissions:undefined,flaresolverr_url:undefined,priority:undefined,hourly_queries:undefined,interactive_reserve:undefined,movie_category:undefined,series_category:undefined,additional_movie_categories:undefined,additional_series_categories:undefined,episode_query:undefined,feed_pages:undefined,secret:"",username:"",clear_secret:nextMode==="none"&&!!existing});
   }
   const [detecting,setDetecting]=useState(false);
   const [detection,setDetection]=useState("");
@@ -113,7 +113,7 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
     } finally {setDetecting(false);}
   }
   async function save() {
-    if(detecting)return;
+    if(detecting || !validCategoryLists(body))return;
     setBusy(true);setError("");
     try {
       const c=await authenticatedApiClient();
@@ -129,7 +129,7 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
     busy={busy||detecting}
     error={error}
     onSubmit={e=>{e.preventDefault();void save();}}
-    actions={<Button disabled={busy||detecting}>{busy?"Saving…":"Save connection"}</Button>}
+    actions={<Button disabled={busy||detecting||!validCategoryLists(body)}>{busy?"Saving…":"Save connection"}</Button>}
   >
     <div className="form-grid">
       <Label>Name<Input value={body.name} required maxLength={100} onChange={e=>setBody({...body,name:e.target.value})}/></Label>
@@ -163,7 +163,7 @@ function ConnectionCard({connection,adapter,onEdit,onRemove,onTest}: {onTest:()=
     {adapter?.capabilities.includes("submission_opt_in")&&connection.is_enabled&&<p className="muted">{connection.allow_submissions?"New downloads allowed":"Read-only queue"}</p>}
     {connection.remote_download_root&&<p className="muted">Custom import paths</p>}
     {(connection.movie_folder||connection.series_folder)&&<p className="muted">{[connection.movie_folder&&`Movies → ${connection.movie_folder}`,connection.series_folder&&`TV → ${connection.series_folder}`].filter(Boolean).join(" · ")}</p>}
-    {(connection.flaresolverr_url||connection.movie_category||connection.series_category||connection.episode_query)?<p className="muted">{[connection.flaresolverr_url?"Via FlareSolverr":"Direct",connection.movie_category&&`Movies #${connection.movie_category}`,connection.series_category&&`TV #${connection.series_category}`,connection.episode_query==="tvsearch"?"Structured TV search":connection.episode_query&&`Episodes ${connection.episode_query}`].filter(Boolean).join(" · ")}</p>:null}
+    {(connection.flaresolverr_url||connection.movie_category||connection.series_category||connection.episode_query)?<p className="muted">{[connection.flaresolverr_url?"Via FlareSolverr":"Direct",connection.movie_category&&`Movies #${[connection.movie_category,...(connection.additional_movie_categories??[])].join(", #")}`,connection.series_category&&`TV #${[connection.series_category,...(connection.additional_series_categories??[])].join(", #")}`,connection.episode_query==="tvsearch"?"Structured TV search":connection.episode_query&&`Episodes ${connection.episode_query}`].filter(Boolean).join(" · ")}</p>:null}
     {adapter?.capabilities.includes("search") && <small>Priority {connection.priority||25}</small>}
     {!!connection.hourly_queries && (
       <p className="muted">

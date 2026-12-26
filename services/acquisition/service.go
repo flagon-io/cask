@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -140,6 +141,9 @@ func (s *Service) validate(c savedConnection) error {
 	if c.EpisodeQuery != "" && (!slices.Contains(definition.Capabilities, "media_categories") || !slices.Contains([]string{"1x02", "01x02", "tvsearch"}, c.EpisodeQuery)) {
 		return fail(400, "Select a supported episode query format for this indexer")
 	}
+	if !validCategories(c.MovieCategory, c.AdditionalMovieCategories) || !validCategories(c.SeriesCategory, c.AdditionalSeriesCategories) {
+		return fail(400, "Choose a primary category and up to seven distinct additional IDs between 1 and 9999999")
+	}
 	if c.MovieCategory != 0 || c.SeriesCategory != 0 {
 		if !slices.Contains(definition.Capabilities, "media_categories") || c.MovieCategory < 0 || c.MovieCategory > 9999999 || c.SeriesCategory < 0 || c.SeriesCategory > 9999999 {
 			return fail(400, "Choose valid movie and episode categories for a supported source")
@@ -212,7 +216,7 @@ func (s *Service) Connections() contract.AcquisitionConnections {
 	defer s.mu.Unlock()
 	out := contract.AcquisitionConnections{Items: make([]contract.AcquisitionConnection, 0, len(s.state.Connections))}
 	for _, c := range s.state.Connections {
-		out.Items = append(out.Items, s.withHealth(c).AcquisitionConnection)
+		out.Items = append(out.Items, s.withHealth(c).publicConnection())
 	}
 	return out
 }
@@ -268,6 +272,8 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 		},
 		Secret: secret,
 	}
+	c.AdditionalMovieCategories = sortedCategories(in.AdditionalMovieCategories)
+	c.AdditionalSeriesCategories = sortedCategories(in.AdditionalSeriesCategories)
 	c.FeedPages = in.FeedPages
 	c.EpisodeQuery = in.EpisodeQuery
 	c.Priority = in.Priority
@@ -299,15 +305,15 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 	} else {
 		comparison := c
 		comparison.Revision = old.Revision
-		if comparison == old {
-			return old.usageAt(time.Now()).AcquisitionConnection, nil
+		if reflect.DeepEqual(comparison, old) {
+			return old.usageAt(time.Now()).publicConnection(), nil
 		}
 		next.Connections[pos] = c
 	}
 	if err := s.commit(next); err != nil {
 		return contract.AcquisitionConnection{}, err
 	}
-	return c.usageAt(time.Now()).AcquisitionConnection, nil
+	return c.usageAt(time.Now()).publicConnection(), nil
 }
 func (s *Service) Delete(id string, revision int) error {
 	s.writeMu.Lock()

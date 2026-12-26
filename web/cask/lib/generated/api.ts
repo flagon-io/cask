@@ -1551,6 +1551,10 @@ export interface components {
              * @example https://example.com/api/v1/schemas/AcquisitionConnection.json
              */
             readonly $schema?: string;
+            /** @description Extra movie category IDs sent alongside movie_category. Requires a primary ID. */
+            additional_movie_categories?: number[] | null;
+            /** @description Extra TV category IDs sent alongside series_category. Requires a primary ID. */
+            additional_series_categories?: number[] | null;
             /** @description Allow this opt-in client to receive new magnet downloads. Queue observation alone does not grant write access. */
             allow_submissions?: boolean;
             /** @description Relative folder under Cask's read-only downloads mount. Requires a client download root. */
@@ -1629,6 +1633,10 @@ export interface components {
              * @example https://example.com/api/v1/schemas/AcquisitionConnectionConfig.json
              */
             readonly $schema?: string;
+            /** @description Extra movie category IDs sent alongside movie_category. Requires a primary ID. */
+            additional_movie_categories?: number[] | null;
+            /** @description Extra TV category IDs sent alongside series_category. Requires a primary ID. */
+            additional_series_categories?: number[] | null;
             /** @description Allow this opt-in client to receive new downloads. Queue observation alone does not grant write access. */
             allow_submissions?: boolean;
             /** @description Explicitly remove a saved credential */

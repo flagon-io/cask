@@ -45,20 +45,20 @@ type Adapter interface {
 }
 type FeedReader interface {
 	Adapter
-	Recent(context.Context, Connection, int, int, int) ([]Release, bool, error)
+	Recent(context.Context, Connection, []int, int, int) ([]Release, bool, error)
 }
 
 type Searcher interface {
 	Adapter
 	Capabilities(context.Context, Connection) (contract.AcquisitionCapabilities, error)
-	Search(context.Context, Connection, string, int, int, int) ([]Release, bool, error)
+	Search(context.Context, Connection, string, []int, int, int) ([]Release, bool, error)
 }
 
 // TVSearcher accepts separate series and episode coordinates. Episode zero
 // means a season pack, while season zero identifies specials.
 type TVSearcher interface {
 	Searcher
-	SearchTV(context.Context, Connection, TVQuery, int, int, int) ([]Release, bool, error)
+	SearchTV(context.Context, Connection, TVQuery, []int, int, int) ([]Release, bool, error)
 }
 
 type TVQuery struct {

@@ -145,6 +145,32 @@
             "readOnly": true,
             "type": "string"
           },
+          "additional_movie_categories": {
+            "description": "Extra movie category IDs sent alongside movie_category. Requires a primary ID.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 7,
+            "type": [
+              "array",
+              "null"
+            ],
+            "uniqueItems": true
+          },
+          "additional_series_categories": {
+            "description": "Extra TV category IDs sent alongside series_category. Requires a primary ID.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 7,
+            "type": [
+              "array",
+              "null"
+            ],
+            "uniqueItems": true
+          },
           "allow_submissions": {
             "description": "Allow this opt-in client to receive new magnet downloads. Queue observation alone does not grant write access.",
             "type": "boolean"
@@ -291,6 +317,32 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "additional_movie_categories": {
+            "description": "Extra movie category IDs sent alongside movie_category. Requires a primary ID.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 7,
+            "type": [
+              "array",
+              "null"
+            ],
+            "uniqueItems": true
+          },
+          "additional_series_categories": {
+            "description": "Extra TV category IDs sent alongside series_category. Requires a primary ID.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 7,
+            "type": [
+              "array",
+              "null"
+            ],
+            "uniqueItems": true
           },
           "allow_submissions": {
             "description": "Allow this opt-in client to receive new downloads. Queue observation alone does not grant write access.",

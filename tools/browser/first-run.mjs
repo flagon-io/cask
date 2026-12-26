@@ -176,6 +176,11 @@ try{
     await page.getByText("Review the category IDs before saving.",{exact:true}).waitFor();
     assert.equal(await page.getByLabel("Movie category").inputValue(),"2000");
     console.log("PASS: changing a draft endpoint clears detected categories and keeps manual selections");
+    await page.getByRole("button",{name:"Add TV ID",exact:true}).click();
+    await page.getByLabel("TV ID 2",{exact:true}).fill("5000");
+    await page.getByText("Choose each ID only once.",{exact:true}).waitFor();
+    assert.ok(await page.getByRole("button",{name:"Save connection",exact:true}).isDisabled());
+    await page.getByLabel("TV ID 2",{exact:true}).fill("5070");
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"source options fit mobile");
     if(process.env.CASK_BROWSER_SCREENSHOT)await page.screenshot({path:process.env.CASK_BROWSER_SCREENSHOT+"-source.png",fullPage:true});
   }
@@ -194,6 +199,10 @@ try{
     assert.equal(await page.getByLabel("Hourly query limit").inputValue(),"500");
     assert.equal(await page.getByLabel("Reserve for manual searches").inputValue(),"20");
     assert.equal(await page.getByLabel("TV category").inputValue(),"5000");
+    assert.equal(await page.getByLabel("TV ID 2",{exact:true}).inputValue(),"5070");
+    await page.getByRole("button",{name:"Remove TV ID 2",exact:true}).click();
+    assert.equal(await page.getByLabel("TV ID 2",{exact:true}).count(),0);
+    console.log("PASS: multiple TV categories reject duplicates, persist and can be removed");
     assert.ok(await page.locator("datalist option").count()>0);
     assert.equal(await page.getByLabel("Indexer priority").inputValue(),"7");
     assert.equal(await page.getByLabel("Episode query format").getAttribute("data-value"),"1x02");
