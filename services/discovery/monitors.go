@@ -86,9 +86,15 @@ func (st state) work() iter.Seq[contract.Request] {
 		}
 	}
 }
-func sameTitle(a, b contract.Media) bool { return a.Kind == b.Kind && a.TMDBID == b.TMDBID }
+func sameTitle(a, b contract.Media) bool   { return a.Kind == b.Kind && a.TMDBID == b.TMDBID }
+func overlappingEditions(a, b string) bool { return a == "" || b == "" || a == b }
+
+func overlapsTitle(a, b contract.Media) bool {
+	return sameTitle(a, b) && overlappingEditions(a.MovieEdition, b.MovieEdition)
+}
+
 func monitorsTitle(st state, m contract.Media) bool {
-	return slices.ContainsFunc(st.Following, func(f seasonFollow) bool { return sameTitle(f.Series, m) }) || slices.ContainsFunc(st.Monitors, func(v monitorRecord) bool { return sameTitle(v.Media, m) })
+	return slices.ContainsFunc(st.Following, func(f seasonFollow) bool { return sameTitle(f.Series, m) }) || slices.ContainsFunc(st.Monitors, func(v monitorRecord) bool { return overlapsTitle(v.Media, m) })
 }
 func (s *Service) monitors(offset, limit int, filter monitorFilter) contract.Monitors {
 	return s.monitorWindow(offset, limit, filter, nil)
@@ -624,12 +630,12 @@ func appendTargets(next *state, targets []monitorRecord, policy monitorPolicy, p
 	}
 	for _, m := range targets {
 		if m.Media.Kind == "movie" && slices.ContainsFunc(next.Monitors, func(old monitorRecord) bool {
-			return sameTitle(old.Media, m.Media) && old.Media.MovieEdition != m.Media.MovieEdition
+			return overlapsTitle(old.Media, m.Media) && old.Media.MovieEdition != m.Media.MovieEdition
 		}) {
-			return contract.MonitorResult{}, failure(409, "Another edition is already monitored. Review Wanted first.")
+			return contract.MonitorResult{}, failure(409, "Any edition overlaps a specific cut in Wanted. Review the existing monitor first.")
 		}
 		if slices.ContainsFunc(next.Monitors, func(old monitorRecord) bool {
-			return sameTitle(m.Media, old.Media) && m.Media.SeasonNumber == old.Media.SeasonNumber && (covers(old.Media, m.Media.EpisodeNumber) || covers(m.Media, old.Media.EpisodeNumber))
+			return overlapsTitle(m.Media, old.Media) && m.Media.SeasonNumber == old.Media.SeasonNumber && (covers(old.Media, m.Media.EpisodeNumber) || covers(m.Media, old.Media.EpisodeNumber))
 		}) {
 			continue
 		}
@@ -977,7 +983,7 @@ func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (
 	return contract.MonitorResult{Count: count}, nil
 }
 func mediaIdentity(m contract.Media) catalog.MediaIdentity {
-	return catalog.MediaIdentity{Kind: m.Kind, TMDBID: m.TMDBID, TVDBID: m.TVDBID, Season: m.SeasonNumber, Episode: m.EpisodeNumber}
+	return catalog.MediaIdentity{MovieEdition: m.MovieEdition, Kind: m.Kind, TMDBID: m.TMDBID, TVDBID: m.TVDBID, Season: m.SeasonNumber, Episode: m.EpisodeNumber}
 }
 
 func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j fulfillmentJob) string {

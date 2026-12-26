@@ -245,6 +245,11 @@ func Inspect(ctx context.Context, library string, m Movie) (LocalFile, error) {
 		default:
 			continue
 		}
+		if m.MovieEdition != "" {
+			if other := medianame.LibraryEdition(name); other != "" && other != m.MovieEdition {
+				continue
+			}
+		}
 		if m.Episode > 0 {
 			season, ep, _, exact := medianame.Episode(name)
 			if exact && (season != m.Season || ep < m.Episode || ep > max(m.Episode, m.EpisodeEnd)) {

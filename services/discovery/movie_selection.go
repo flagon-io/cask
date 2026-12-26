@@ -123,7 +123,7 @@ func (st *state) addMovieCandidates(candidates []movieCandidate, in contract.Mov
 		if monitorsTitle(*st, m) {
 			if !scheduled {
 				for _, old := range st.Monitors {
-					if sameTitle(old.Media, m) && old.Media.MovieEdition != m.MovieEdition {
+					if overlapsTitle(old.Media, m) && old.Media.MovieEdition != m.MovieEdition {
 						return contract.MonitorResult{}, failure(409, "A selected movie has a different edition in Wanted.")
 					}
 				}

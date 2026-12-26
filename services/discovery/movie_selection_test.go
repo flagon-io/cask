@@ -123,3 +123,29 @@ func TestMovieSelection(t *testing.T) {
 		t.Fatal("rules or release windows crossed monitors")
 	}
 }
+
+func TestMovieMonitorEditions(t *testing.T) {
+	var st state
+	add := func(edition string, want int, conflict bool) {
+		t.Helper()
+		m := contract.Media{Kind: "movie", TMDBID: 9, Title: "Movie", Year: "2020", MovieEdition: edition}
+		result, err := st.addMovieCandidates([]movieCandidate{{record: monitorRecord{Media: m}}}, contract.MovieMonitorSelection{MovieEdition: edition, Rule: *testMovieRule()}, false)
+		if (err != nil) != conflict || result.Count != want {
+			t.Fatalf("edition %q: %+v %v", edition, result, err)
+		}
+	}
+	add("extended", 1, false)
+	add("theatrical", 1, false)
+	add("extended", 0, false)
+	add("", 0, true)
+	a, b := st.Monitors[0], st.Monitors[1]
+	if len(st.Monitors) != 2 || a.ID == b.ID || targetForSkips(a.Media) == targetForSkips(b.Media) {
+		t.Fatal("editions share state")
+	}
+	if _, err := appendMonitors(&st, []monitorRecord{{Media: contract.Media{Kind: "movie", TMDBID: 9}}}, monitorPolicy{Rule: *testMovieRule()}); err == nil {
+		t.Fatal("direct wildcard overlap")
+	}
+	st = state{}
+	add("", 1, false)
+	add("extended", 0, true)
+}

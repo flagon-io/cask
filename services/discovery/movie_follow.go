@@ -42,22 +42,24 @@ func (f movieFollow) display() contract.MovieFollow {
 	}
 }
 
+func sameSubscription(a, b contract.MovieMonitorSelection) bool {
+	return a.Source == b.Source && a.SourceID == b.SourceID && overlappingEditions(a.MovieEdition, b.MovieEdition)
+}
+
 func validMovieFollows(st state) bool {
 	if len(st.MovieFollowing) > maxMovieFollows || len(st.MovieFollowing) > 0 && getRoute(st, "movie").Enabled {
 		return false
 	}
 	ids := map[string]bool{}
-	sources := map[string]map[int]bool{"collection": {}, "list": {}}
-	for _, f := range st.MovieFollowing {
+	for i, f := range st.MovieFollowing {
 		in := f.Selection
 		if in.FutureRoute != nil || f.RouteTag != "" && !tagName.MatchString(f.RouteTag) || !ident.ValidV7(f.ID) || ids[f.ID] || f.Revision < 1 || f.Checked.IsZero() || f.Next.IsZero() || f.Known == nil || len(f.Known) > maxRequests {
 			return false
 		}
-		if sources[in.Source] == nil || in.SourceID < 1 || in.SourceID > 2147483647 || sources[in.Source][in.SourceID] || !in.Follow || len(in.MovieIDs) != 0 || !validMovieSelection(in) {
+		if (in.Source != "collection" && in.Source != "list") || in.SourceID < 1 || in.SourceID > 2147483647 || slices.ContainsFunc(st.MovieFollowing[:i], func(old movieFollow) bool { return sameSubscription(old.Selection, in) }) || !in.Follow || len(in.MovieIDs) != 0 || !validMovieSelection(in) {
 			return false
 		}
 		ids[f.ID] = true
-		sources[in.Source][in.SourceID] = true
 		seen := map[int]bool{}
 		for _, m := range f.Known {
 			if m < 1 || m > 2147483647 || seen[m] {
@@ -77,7 +79,7 @@ func (st *state) startMovieFollow(in contract.MovieMonitorSelection, source movi
 	in.FutureRoute = nil
 	in.MovieIDs = []int{}
 	for _, f := range st.MovieFollowing {
-		if f.Selection.Source == in.Source && f.Selection.SourceID == in.SourceID {
+		if sameSubscription(f.Selection, in) {
 			// The persisted rule omits empty optional format lists. Treat a
 			// retry with [] after restart like the same rule with nil.
 			current, e1 := json.Marshal(f.Selection)

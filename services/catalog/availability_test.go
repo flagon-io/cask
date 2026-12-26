@@ -99,3 +99,44 @@ func TestLocalMovieEditionAvailability(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestMovieEditionIsolation(t *testing.T) {
+	q := contract.AvailabilityQuery{Items: []contract.MediaIdentity{
+		{Kind: "movie", TMDBID: 1, MovieEdition: "extended"},
+		{Kind: "movie", TMDBID: 1, MovieEdition: "theatrical"},
+		{Kind: "movie", TMDBID: 1},
+	}}
+	local := contract.Source{Kind: "local", ID: "local", Status: "connected"}
+	count := 1
+	data := snapshot{sources: []contract.Source{local}, items: []contract.Item{
+		{Kind: "movie", SourceID: local.ID, TMDBID: 1, FileCount: &count, MovieEditions: []string{"extended"}},
+	}}
+	check := func(other string) {
+		t.Helper()
+		v := matchAvailability(data, q, true)
+		for i, want := range []string{"on_server", other, "on_server"} {
+			if got := v.Items[i]; got.MediaIdentity != q.Items[i] || got.State != want {
+				t.Fatalf("item %d: %+v want %s", i, got, want)
+			}
+		}
+	}
+	check("no_match")
+	count++
+	check("on_server")
+	count--
+	data.items = append(data.items, data.items[0])
+	check("on_server")
+	data.items = data.items[:1]
+	data.sources = append(data.sources, contract.Source{Kind: "radarr", ID: "manager"})
+	check("on_server")
+	data.sources[1].Status = "connected"
+	check("no_match")
+	data.items = append(data.items, contract.Item{Kind: "movie", SourceID: "manager", TMDBID: 1})
+	check("on_server")
+	data.sources[1].Kind = "plex"
+	check("on_server")
+	q.Items[0].MovieEdition = "other"
+	if validLookup(q) {
+		t.Fatal("invalid cut accepted")
+	}
+}

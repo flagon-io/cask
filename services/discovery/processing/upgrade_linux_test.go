@@ -142,6 +142,15 @@ func TestMovieEditionUpgrade(t *testing.T) {
 		if err := Import(t.Context(), src, dst, m); err != nil || filepath.Base(old.Path) != "Test {edition-Extended}.mkv" {
 			t.Fatal(err, old)
 		}
+		sibling := m
+		var theatrical Receipt
+		sibling.MovieEdition, sibling.Path, sibling.Receipt = "theatrical", "Test.2024.Theatrical.720p.mkv", &theatrical
+		if err := os.WriteFile(filepath.Join(src, sibling.Path), []byte("film"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := Import(t.Context(), src, dst, sibling); err != nil || !old.Matches(dst) {
+			t.Fatal("second cut", err)
+		}
 		m.Previous = &old
 		m.Receipt = &next
 		for _, name := range []string{"Test.2024.Theatrical.mkv", "Test.2024.Extended.Unrated.mkv", "Test.2024.mkv", "Other.2024.Extended.mkv", "Test.2024.Extended.1080p.mkv"} {
@@ -150,6 +159,9 @@ func TestMovieEditionUpgrade(t *testing.T) {
 				t.Fatal(err)
 			}
 			err := Import(t.Context(), src, dst, m)
+			if !theatrical.Matches(dst) {
+				t.Fatal("upgrade touched sibling")
+			}
 			if name == "Test.2024.Extended.1080p.mkv" {
 				if err != nil || !next.Matches(dst) || next.Path != old.Path {
 					t.Fatal(err, next)

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/flagon-io/cask/pkg/auth"
+	"github.com/flagon-io/cask/pkg/medianame"
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
 
@@ -19,6 +20,9 @@ func validLookup(q contract.AvailabilityQuery) bool {
 		return false
 	}
 	for _, item := range q.Items {
+		if !medianame.ValidEdition(item.Kind, item.MovieEdition) {
+			return false
+		}
 		// Large movie selections use a single inventory snapshot. Keep
 		// episode scans and mixed queries at their existing bound.
 		if len(q.Items) > 100 && item.Kind != "movie" {
@@ -91,7 +95,18 @@ func matchAvailability(data snapshot, q contract.AvailabilityQuery, standalone b
 		}
 		return ""
 	}
-	for _, item := range data.items {
+	// A different cut is safe to add only when every matching file is
+	// accounted for locally and no other source claims this title.
+	movieFiles := map[int][]*contract.Item{}
+	for _, id := range q.Items {
+		if id.Kind == "movie" && (len(q.Items) == 1 || id.MovieEdition != "") {
+			movieFiles[id.TMDBID] = nil
+		}
+	}
+	for i, item := range data.items {
+		if _, wanted := movieFiles[item.TMDBID]; wanted && item.Kind == "movie" {
+			movieFiles[item.TMDBID] = append(movieFiles[item.TMDBID], &data.items[i])
+		}
 		if item.TMDBID > 0 {
 			k := key{item.Kind, item.TMDBID}
 			tmdb[k] = merge(tmdb[k], rank(item))
@@ -117,17 +132,28 @@ func matchAvailability(data snapshot, q contract.AvailabilityQuery, standalone b
 			match = merge(match, tvdb[item.TVDBID])
 		}
 		var editions []string
-		if item.Kind == "movie" && len(q.Items) == 1 && match == "on_server" {
-			for _, v := range data.items {
-				if v.Kind == "movie" && v.TMDBID == item.TMDBID && sources[v.SourceID].Kind == "local" {
-					for _, id := range v.MovieEditions {
-						if !slices.Contains(editions, id) {
-							editions = append(editions, id)
-						}
+		if item.Kind == "movie" && match == "on_server" && (len(q.Items) == 1 || item.MovieEdition != "") {
+			known := complete["movie"]
+			for _, v := range movieFiles[item.TMDBID] {
+				if sources[v.SourceID].Kind != "local" {
+					known = false
+					continue
+				}
+				if v.FileCount == nil || *v.FileCount == 0 || *v.FileCount != len(v.MovieEditions) {
+					known = false
+				}
+				for _, id := range v.MovieEditions {
+					if slices.Contains(editions, id) {
+						known = false
+					} else {
+						editions = append(editions, id)
 					}
 				}
 			}
 			slices.Sort(editions)
+			if known && item.MovieEdition != "" && !slices.Contains(editions, item.MovieEdition) {
+				match = ""
+			}
 		}
 		var players []contract.PlayerLink
 		if len(q.Items) == 1 && item.Episode == 0 {
@@ -166,7 +192,7 @@ func (s *Service) registerAvailability(mux *http.ServeMux, token string) {
 	mux.Handle("POST /v1/availability/season", auth.RequireService(token, http.HandlerFunc(s.serveSeason)))
 	mux.Handle("POST /v1/availability", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var q contract.AvailabilityQuery
-		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10))
+		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
 		d.DisallowUnknownFields()
 		if d.Decode(&q) != nil || d.Decode(new(any)) != io.EOF || !validLookup(q) {
 			http.Error(w, "invalid availability query", 400)

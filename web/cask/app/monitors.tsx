@@ -862,7 +862,7 @@ export function MonitorDialog({
                         <SelectItem key={id} value={id}>{name}</SelectItem>)}
                     </SelectField>
                   </Label>
-                  {edition && <small>Require this cut in the release name and one video filename with the movie title and year. Cask checks labels only. Another copy in the library prevents a new download.</small>}
+                  {edition && <small>Require this cut in the release name and one video filename with the movie title and year. Cask checks labels only. You can monitor different cuts separately when every local copy has an edition label. An unlabelled copy or another server’s match blocks a new download.</small>}
                 </div>
               )}
               <QualityFields
