@@ -1,6 +1,7 @@
 package adapter
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 const nzbgetDocument = "<nzb><file><segments><segment>fixture@test.invalid</segment></segments></file></nzb>"
@@ -35,6 +37,38 @@ func nzbgetFixture(t *testing.T, response func(string, []any) string) (*nzbgetAd
 	}
 	d, _, _ := registry.Get("nzbget")
 	return d.(*nzbgetAdapter), Connection{URL: server.URL + "/proxy", Username: "user", Secret: "password", AllowSubmissions: true}
+}
+
+func TestNZBGetShutdownDuringSubmission(t *testing.T) {
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	var writes atomic.Int32
+	d, c := nzbgetFixture(t, func(method string, params []any) string {
+		if method == "append" {
+			writes.Add(1)
+			stop()
+			return "42"
+		}
+		if method == "listgroups" && writes.Load() > 0 {
+			return `[{"NZBID":42,"Kind":"NZB","NZBFilename":"Movie.2026.nzb","NZBName":"Movie.2026","Status":"DOWNLOADING"}]`
+		}
+		return "[]"
+	})
+	got := d.SubmitNZB(ctx, c, "Movie 2026", []byte(nzbgetDocument))
+	if got.Status != "submitted" || got.Hash == "" || writes.Load() != 1 {
+		t.Fatal(got)
+	}
+	if d.SubmitNZB(ctx, c, "Another movie", []byte(nzbgetDocument)).Status != "blocked" || writes.Load() != 1 {
+		t.Fatal("already cancelled submission proceeded")
+	}
+	early, done := context.WithTimeout(t.Context(), time.Second)
+	defer done()
+	child, cancel := submissionContext(early)
+	defer cancel()
+	want, _ := early.Deadline()
+	if deadline, ok := child.Deadline(); !ok || deadline.After(want) {
+		t.Fatal("extended deadline")
+	}
 }
 
 func TestNZBGetSubmission(t *testing.T) {
