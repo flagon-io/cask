@@ -335,12 +335,9 @@ try {
   await netflixTitles.waitFor();
   console.log("PASS: mobile service picker, pinned favorites, regional search and stable filtering across movies and series");
   await page.getByRole("heading",{name:"Fixture Discovery Movie",exact:true}).waitFor();
-  await page.getByText("Page 1 of 2",{exact:true}).waitFor();
-  await page.getByRole("button",{name:"Next",exact:true}).click();
-  await page.getByText("Page 2 of 2",{exact:true}).waitFor();
+  await page.getByText("End of results",{exact:true}).waitFor();
   await page.getByRole("heading",{name:"Fixture Second Movie",exact:true}).waitFor();
-  await page.getByRole("button",{name:"Previous",exact:true}).click();
-  await page.getByText("Page 1 of 2",{exact:true}).waitFor();
+  assert.equal(await page.locator(".title-feed .cover").count(),2);
   await page.getByRole("heading",{name:"Fixture Discovery Movie",exact:true}).waitFor();
   await page.getByRole("textbox", {name:"Find movies and series"}).fill("Second");
   await page.getByRole("button", {name:"Search",exact:true}).click();

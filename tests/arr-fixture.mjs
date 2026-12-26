@@ -231,6 +231,22 @@ createServer(async (req,res) => {
     else if (path==="/trending/all/week") body={results:[{id:9002,name:"Weekly Feature",media_type:"tv"}],total_pages:1};
     else if (path==="/tv/9002") body={id:9002,name:"Weekly Feature"};
     else if (path.startsWith("/watch/providers/") && url.searchParams.get("watch_region")==="US") body={results:[{provider_id:8,provider_name:"Netflix"},{provider_id:350,provider_name:"Apple TV+"},...Array.from({length:22},(_,i)=>({provider_id:400+i,provider_name:"Studio "+(i+1)}))]};
+    else if(process.env.CASK_FIXTURE_BROWSE && path.startsWith("/discover/") && url.searchParams.get("sort_by")==="popularity.desc" && !url.searchParams.has("with_watch_providers")){
+      const page=Number(url.searchParams.get("page"));
+      const tv=path.endsWith("/tv");
+      const results=Array.from({length:20},(_,i)=>{
+        const n=(page-1)*19+i+1;
+        return tv?{id:5000+n,name:"Show "+n,first_air_date:"2020-01-01"}:
+          {id:5000+n,title:"Film "+n,release_date:"2020-01-01"};
+      });
+      if(page===2)results.push(tv?series:movie);
+      body={results,total_pages:3};
+    }
+    else if(process.env.CASK_FIXTURE_BROWSE && path==="/search/multi" && url.searchParams.get("query")==="Sparse"){
+      const page=Number(url.searchParams.get("page"));
+      body={results:page<4?[{...movie,media_type:"movie",release_date:"2099-01-01"}]:
+        [{...movie,media_type:"movie"},{...movie,media_type:"movie"},{...series,id:movie.id,media_type:"tv"}],total_pages:4};
+    }
     else if (path.startsWith("/discover/") && url.searchParams.get("watch_region")==="US" && url.searchParams.get("with_watch_providers")==="8" && url.searchParams.get("with_watch_monetization_types")==="flatrate") body={results:[items[url.searchParams.get("page")==="2"?1:0]],total_pages:2};
     else if(path==="/movie/1001/videos") body={id:1001,results:[{name:"Fixture trailer",site:"YouTube",type:"Trailer",key:"fixture_123",official:true}]};
     else if(path==="/person/321") body={id:321,name:"Taylor Fixture",known_for_department:"Acting",biography:"A fictional performer."};
