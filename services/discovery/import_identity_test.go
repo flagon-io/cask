@@ -52,17 +52,30 @@ func TestMovieDownloadLabel(t *testing.T) {
 
 func TestImportConflictAndReviewedRetry(t *testing.T) {
 	for _, tc := range []struct {
-		name, state  string
-		late, usenet bool
+		name, state             string
+		late, usenet, ambiguous bool
 	}{
-		{"manager while downloading", "managed", false, false},
-		{"unavailable while downloading", "unknown", false, true},
-		{"new library copy while processing", "on_server", true, false},
-		{"manager while processing", "managed", true, true},
+		{name: "manager while downloading", state: "managed"},
+		{name: "unavailable while downloading", state: "unknown", usenet: true},
+		{name: "new library copy while processing", state: "on_server", late: true},
+		{name: "manager while processing", state: "managed", late: true, usenet: true},
+		{name: "ambiguous unpacked job", state: "no_match", usenet: true, ambiguous: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			downloads, library := t.TempDir(), t.TempDir()
 			src := filepath.Join(downloads, "movie.mkv")
+			reported := "movie.mkv"
+			extra := filepath.Join(downloads, "job", "extra.mkv")
+			if tc.ambiguous {
+				reported = "job"
+				src = filepath.Join(downloads, reported, "unpacked", "movie.mkv")
+				if err := os.MkdirAll(filepath.Dir(src), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(extra, []byte("extra"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if err := os.WriteFile(src, []byte("data"), 0600); err != nil {
 				t.Fatal(err)
 			}
@@ -75,7 +88,7 @@ func TestImportConflictAndReviewedRetry(t *testing.T) {
 				switch r.URL.Path {
 				case "/v1/movie/completion":
 					polls.Add(1)
-					_ = json.NewEncoder(w).Encode(acquisition.TransferFile{Status: "ready", Usenet: tc.usenet, Directory: "/done", Path: "movie.mkv", Size: 4})
+					_ = json.NewEncoder(w).Encode(acquisition.TransferFile{Status: "ready", Usenet: tc.usenet, Directory: "/done", Path: reported, Size: 4})
 				case "/v1/availability":
 					if r.URL.Query().Get("fresh") != "true" {
 						t.Error("cached availability")
@@ -134,6 +147,15 @@ func TestImportConflictAndReviewedRetry(t *testing.T) {
 				return err
 			}); err != nil {
 				t.Fatal(err)
+			}
+			if tc.ambiguous {
+				if checks.Load() != 0 {
+					t.Fatal("ambiguous job reached publication checks")
+				}
+				// The operator retains the extra outside the job before retry.
+				if err := os.Rename(extra, filepath.Join(downloads, "retained.mkv")); err != nil {
+					t.Fatal(err)
+				}
 			}
 			resolved.Store(true)
 			run()

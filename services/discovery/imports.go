@@ -261,7 +261,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	if file.Usenet {
 		downloads, relative, file.Size, valid = s.usenetVideo(file, lookup.Season, lookup.Episode)
 		if !valid {
-			return fail("Check the Usenet client's completed folder. Expected one video inside the configured mount.")
+			return fail("Check the completed Usenet job and path mapping. Expected one matching video outside sample folders, within four subfolders and 1,024 entries, without symlinks.")
 		}
 	}
 	if !valid {
@@ -407,6 +407,8 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 			return true, s.holdForSpace(r.ID, j, "waiting", capacityLow)
 		}
 		return fail("Not enough free space to copy the video. Free space and retry the original transfer.")
+	case processing.ErrLinkDenied:
+		return fail("Hardlink permission denied. Check the download owner, Cask's user and group, and library write access. Retry after fixing permissions. No copy was made.")
 	case processing.ErrLink:
 		return fail("Could not hardlink. Check the shared mount, hardlink support and permissions. No copy was made.")
 	case processing.ErrExists:
