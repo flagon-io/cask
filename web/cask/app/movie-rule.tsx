@@ -115,6 +115,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
     ? {mode, filename_template:template || undefined, keep_subtitles:converting && keep, max_output_gib:converting && cap ? Number(cap) : undefined}
     : undefined;
   const [confirm, setConfirm] = useState<"enable" | "disable">();
+  const [keepWaiting, setKeepWaiting] = useState(false);
   const source = sources.find(s => s.binding === rule.source_binding);
   const client = clients.find(c => c.binding === rule.client_binding);
   const missing = !sources.length || !clients.length;
@@ -131,7 +132,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
       const c = await authenticatedApiClient();
       const { data, error } = await c.PUT("/api/v1/movie-automation", {
         params: { header: { "If-Match": `"rev-${settings.revision}"` } },
-        body: enable ? { is_enabled: true, rule, processing, movie_window:movieWindow } : { is_enabled: false },
+        body: enable ? { is_enabled: true, rule, processing, movie_window:movieWindow, keep_waiting_imports:keepWaiting || undefined } : { is_enabled: false },
       });
       if (!data) return setError(error?.detail ?? "Could not save movie automation.");
       onChange({ ...settings, revision: data.revision, rule: data.rule, movie_window:data.movie_window, processing: data.processing });
@@ -197,12 +198,17 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
     {notice && <div role="status" className="notice">{notice}</div>}
     {!delegated && (settings.rule || !missing) && <footer>
       {confirm ? <>
-        <p>{confirm === "enable" && template && <>Filenames will use <code>{template}</code>. </>}{confirm === "enable" ? `Send future approved ${order(rule)} movies to ${client?.name}, including automatic approvals?` : "Disable automatic downloads?"} {confirm==="enable" && movieWindow && ` Wait for the ${movieWindow.region} ${windowLabels[movieWindow.type]} release. `}{confirm === "enable" && converting && `Queue ${mode === "selective" ? "selective" : "full"} conversion to MKV${cap ? " up to " + cap + " GiB" : " without a size limit"} for each movie. ${keep ? "Keep embedded subtitles." : "Drop embedded subtitles."} `}{settings.rule && "Pending searches and waiting automatic imports will stop. Active transfers and conversions continue."}</p>
+        <p>{confirm === "enable" && template && <>Filenames will use <code>{template}</code>. </>}{confirm === "enable" ? `Send future approved ${order(rule)} movies to ${client?.name}, including automatic approvals?` : "Disable automatic downloads?"} {confirm==="enable" && movieWindow && ` Wait for the ${movieWindow.region} ${windowLabels[movieWindow.type]} release. `}{confirm === "enable" && converting && `Queue ${mode === "selective" ? "selective" : "full"} conversion to MKV${cap ? " up to " + cap + " GiB" : " without a size limit"} for each movie. ${keep ? "Keep embedded subtitles." : "Drop embedded subtitles."} `}{settings.rule && (confirm==="enable" && keepWaiting ? "Pending searches will stop. Waiting imports will keep their original settings." : "Pending searches and waiting automatic imports will stop. Active transfers and conversions continue.")}</p>
+        {confirm==="enable" && settings.rule?.copy_to_library && rule.copy_to_library &&
+          <Label className="automation-check">
+            <input type="checkbox" checked={keepWaiting} disabled={busy} onChange={e=>setKeepWaiting(e.target.checked)}/>
+            Finish waiting imports with their original client, filenames and processing settings
+          </Label>}
         <div className="actions"><Button variant="secondary" disabled={busy} onClick={()=>setConfirm(undefined)}>Cancel</Button>
           <Button disabled={busy} onClick={()=>void save(confirm==="enable")}>{busy ? "Saving…" : "Confirm"}</Button></div>
       </> : <>
         {settings.rule && <Button variant="secondary" onClick={()=>setConfirm("disable")}>Disable rule</Button>}
-        {!missing && <Button disabled={!valid || !dirty} onClick={()=>setConfirm("enable")}>{settings.rule ? "Save changes" : "Enable automatic downloads"}</Button>}
+        {!missing && <Button disabled={!valid || !dirty} onClick={()=>{setKeepWaiting(false);setConfirm("enable");}}>{settings.rule ? "Save changes" : "Enable automatic downloads"}</Button>}
       </>}
     </footer>}
   </section>;

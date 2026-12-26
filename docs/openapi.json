@@ -4687,6 +4687,10 @@
           "is_enabled": {
             "type": "boolean"
           },
+          "keep_waiting_imports": {
+            "description": "For this rule edit only, finish already submitted automatic imports with their original settings. Both rules must enable library imports.",
+            "type": "boolean"
+          },
           "movie_window": {
             "$ref": "#/components/schemas/MovieWindow",
             "description": "Wait for a confirmed regional release before the first automatic search."

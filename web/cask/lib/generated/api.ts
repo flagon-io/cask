@@ -3344,6 +3344,8 @@ export interface components {
              */
             readonly $schema?: string;
             is_enabled: boolean;
+            /** @description For this rule edit only, finish already submitted automatic imports with their original settings. Both rules must enable library imports. */
+            keep_waiting_imports?: boolean;
             /** @description Wait for a confirmed regional release before the first automatic search. */
             movie_window?: components["schemas"]["MovieWindow"];
             /** @description Processing and filename settings for approved movies. Omit for original quality with the default name. */

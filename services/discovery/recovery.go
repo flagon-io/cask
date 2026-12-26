@@ -20,7 +20,7 @@ type transferWatch struct {
 
 func (j *fulfillmentJob) observeTransfer(file acquisition.TransferFile, now time.Time) {
 	p := file.ActiveProgress
-	if !j.Independent || file.Status != "waiting" || p == nil || *p < 0 || *p >= 1 {
+	if (!j.Independent && !j.AutoCopy) || file.Status != "waiting" || p == nil || *p < 0 || *p >= 1 {
 		j.Watch = nil
 		return
 	}

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -96,6 +97,12 @@ func exerciseMovieRule(t *testing.T, processing *contract.ImportConfig) {
 	old := movieApproval(strings.Repeat("a", 32))
 	s.state.Requests = []contract.Request{old}
 	config := contract.MovieAutomationWrite{MovieAutomationConfig: contract.MovieAutomationConfig{Enabled: true, Rule: rule, Processing: processing}}
+	if processing != nil {
+		config.KeepWaitingImports = true
+		_, err := s.setAutomation(ctx, config)
+		assertStatus(t, err, 409)
+		config.KeepWaitingImports = false
+	}
 	if _, err := s.setAutomation(ctx, config); err != nil {
 		t.Fatal(err)
 	}
@@ -170,13 +177,44 @@ func exerciseMovieRule(t *testing.T, processing *contract.ImportConfig) {
 		if got.Display.FilenameTemplate != processing.FilenameTemplate || got.Display.Status != "waiting" || !got.AutoCopy || got.ImportMode != processing.Mode || !got.KeepSubtitles || got.MaxOutputGiB != 6 || s.conversions().Waiting != 1 || submits.Load() != 1 {
 			t.Fatal("lost automatic conversion", got)
 		}
+		progress := 0.37
+		got.observeTransfer(acquisition.TransferFile{Status: "waiting", ActiveProgress: &progress}, now)
+		if ok, err := s.saveImport(id, &got, "waiting", "Downloading"); err != nil || !ok {
+			t.Fatal("progress", err)
+		}
+		// Saving a new default can explicitly retain the original job. That
+		// choice is scoped to this edit and cannot carry over to later saves.
 		config.Revision = 1
+		config.KeepWaitingImports = true
+		updated := *rule
+		updated.MinSeeders++
+		config.Rule = &updated
 		config.Processing = &contract.ImportConfig{Mode: processing.Mode, MaxOutputGiB: 7}
 		if changed, err := s.setAutomation(ctx, config); err != nil || changed.Revision != 2 {
+			t.Fatal("keep original import", changed, err)
+		}
+		s = open()
+		pinned := s.state.Jobs[id]
+		display := s.withFulfillmentLocked(req).Fulfillment
+		if !reflect.DeepEqual(pinned, got) || display.Progress == nil || *display.Progress != progress || s.conversions().Waiting != 1 || submits.Load() != 1 {
+			t.Fatal("rule edit changed a pinned import", pinned)
+		}
+		if !sameRule(s.state.Automation.Rule, &updated) || s.state.Automation.Processing.MaxOutputGiB != 7 {
+			t.Fatal("new settings lost")
+		}
+		if _, err := s.setAutomation(ctx, config); err == nil {
+			t.Fatal("stale keep request accepted")
+		}
+		_, err = s.setAutomation(ctx, contract.MovieAutomationWrite{Revision: 2, MovieAutomationConfig: contract.MovieAutomationConfig{KeepWaitingImports: true}})
+		assertStatus(t, err, 400)
+		config.Revision = 2
+		config.KeepWaitingImports = false
+		config.Processing = &contract.ImportConfig{Mode: processing.Mode, MaxOutputGiB: 8}
+		if changed, err := s.setAutomation(ctx, config); err != nil || changed.Revision != 3 {
 			t.Fatal("processing change", changed, err)
 		}
 		s = open()
-		if s.state.Jobs[id].Display.FilenameTemplate != "" || s.state.Jobs[id].Display.Status != "submitted" || s.conversions().Waiting != 0 || s.state.Jobs[id].Hash != got.Hash {
+		if s.state.Jobs[id].Display.FilenameTemplate != "" || s.state.Jobs[id].Display.Status != "submitted" || s.conversions().Waiting != 0 || s.state.Jobs[id].Hash != got.Hash || s.state.Jobs[id].Watch != nil {
 			t.Fatal("waiting job survived rule change or lost transfer")
 		}
 		return
