@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {mkdir,readFile,stat,writeFile} from "node:fs/promises";
 import {chromium} from "playwright";
-import {video,run,startCask,button,row,session,configure,request,restart,reopen,playback,shutdown} from "./transfer-setup.mjs";
+import {split,video,run,startCask,button,row,session,configure,request,restart,reopen,playback,shutdown} from "./transfer-setup.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
 import {once} from "node:events";
 import {indexer,readBack,seed,torrent} from "./torrent-peer.mjs";
@@ -15,7 +15,8 @@ const episodes=series?await Promise.all([1,2,3].map(async n=>({
   name:"Fixture.Discovery.Series.S02E0"+n+".webm",bytes:await readFile("/tmp/episode"+n+".webm"),
 }))):[];
 const pack=series?{query:"Fixture Discovery Series S02",title:packTitle,tmdb:2000,...torrent(packTitle,episodes)}:null;
-const server=await indexer([pack??movie]);
+const listen=split?"0.0.0.0":"127.0.0.1";
+const server=await indexer([pack??movie],listen);
 
 // Independent read-only assertions against the disposable daemon.
 let sid="";
@@ -146,7 +147,8 @@ let browser,owner,peer;
 async function test(){
   await mkdir("/tmp/transmission");
   await writeFile("/tmp/transmission/settings.json",JSON.stringify({
-    "rpc-bind-address":"127.0.0.1","rpc-authentication-required":true,
+    "rpc-bind-address":listen,"rpc-authentication-required":true,
+    "rpc-whitelist-enabled":!split,"rpc-host-whitelist":"fixture",
     "rpc-username":"fixture","rpc-password":"fixture","rpc-port":9091,
     "download-dir":"/data/torrents","peer-port":51413,"bind-address-ipv4":"127.0.0.1",
     "encryption":0,"port-forwarding-enabled":false,"dht-enabled":false,"pex-enabled":false,

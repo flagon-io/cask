@@ -1,8 +1,12 @@
 # Only used with compose.split.yml + compose.split-shared.yml by split-transfer.mjs.
-# Six independent service containers share the fixture's loopback-only network.
+# Keep the production service URLs and isolate the entire project from egress.
+networks:
+  default:
+    driver: bridge
+    internal: true
+
 x-isolated: &isolated
   image: ${CASK_TEST_IMAGE:?}
-  network_mode: service:fixture
   restart: "no"
   healthcheck:
     interval: 2s
@@ -11,7 +15,8 @@ x-isolated: &isolated
 services:
   fixture:
     image: ${CASK_TEST_BROWSER_IMAGE:?}
-    network_mode: none
+    environment:
+      CASK_TEST_NETWORK: internal-bridge
     entrypoint: ["sleep", "infinity"]
     healthcheck:
       disable: true
@@ -21,16 +26,8 @@ services:
   api:
     <<: *isolated
     ports: !reset []
-    environment:
-      CASK_WEB_URL: http://127.0.0.1:3000
-      CASK_CATALOG_URL: http://127.0.0.1:8081
-      CASK_DISCOVERY_URL: http://127.0.0.1:8082
-      CASK_NOTIFICATIONS_URL: http://127.0.0.1:8083
-      CASK_ACQUISITION_URL: http://127.0.0.1:8084
   web:
     <<: *isolated
-    environment:
-      CASK_API_URL: http://127.0.0.1:8080
     volumes: !override
       - test-web:/config
   catalog:
@@ -46,10 +43,6 @@ services:
       - internal-token:/internal
   discovery:
     <<: *isolated
-    environment:
-      CASK_NOTIFICATIONS_URL: http://127.0.0.1:8083
-      CASK_CATALOG_URL: http://127.0.0.1:8081
-      CASK_ACQUISITION_URL: http://127.0.0.1:8084
     volumes: !override
       - test-discovery:/discovery
       - test-data:/data

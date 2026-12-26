@@ -1,4 +1,4 @@
-// A loopback-only Torznab source and BitTorrent v1 seeder for generated video.
+// A fixture Torznab source and loopback BitTorrent v1 seeder for generated video.
 // Transmission must obtain the payload through piece requests. The fixture
 // never writes a file in the download or library directories.
 import assert from "node:assert/strict";
@@ -31,7 +31,7 @@ export function torrent(name,files){
     metainfo:Buffer.concat([Buffer.from("d4:info"),info,Buffer.from("e")])};
 }
 
-export async function indexer(releases){
+export async function indexer(releases,host="127.0.0.1"){
   const server=createServer((req,res)=>{
     const url=new URL(req.url,"http://localhost");
     const q=url.searchParams;
@@ -48,7 +48,7 @@ export async function indexer(releases){
       '<attr name="seeders" value="12"/><attr name="tmdbid" value="'+release.tmdb+'"/></item>':"";
     res.end("<rss><channel>"+item+"</channel></rss>");
   });
-  await once(server.listen(8120,"127.0.0.1"),"listening");
+  await once(server.listen(8120,host),"listening");
   return server;
 }
 

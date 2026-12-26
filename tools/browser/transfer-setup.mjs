@@ -9,10 +9,12 @@ import {createInterface} from "node:readline";
 import {setTimeout as sleep} from "node:timers/promises";
 import {choose} from "./select.mjs";
 
-assert.ok(Object.values(networkInterfaces()).flat().every(a=>a.internal));
 assert.equal(process.cwd(),"/test");
 const split=process.argv.includes("--split");
-const base="http://127.0.0.1:8080";
+if(split)assert.equal(process.env.CASK_TEST_NETWORK,"internal-bridge");
+else assert.ok(Object.values(networkInterfaces()).flat().every(a=>a.internal));
+const base=split?"http://api:8080":"http://127.0.0.1:8080";
+const source=split?"http://fixture":"http://127.0.0.1";
 const video=await readFile("/tmp/movie.webm");
 assert.ok(video.length>1024*1024);
 for(const dir of ["/data/media","/data/torrents","/data/usenet/complete"])await mkdir(dir,{recursive:true});
@@ -59,8 +61,8 @@ async function configure(page,client){
   await page.getByRole("button",{name:/^Sources & clients External/}).click();
   const torrent=client==="transmission";
   for(const [kind,name,url] of [
-    [torrent?"torznab":"newznab","Local indexer","http://127.0.0.1:8120/api"],
-    [client,torrent?"Local Transmission":"Local NZBGet",torrent?"http://127.0.0.1:9091/transmission/rpc":"http://127.0.0.1:6789"],
+    [torrent?"torznab":"newznab","Local indexer",source+":8120/api"],
+    [client,torrent?"Local Transmission":"Local NZBGet",source+(torrent?":9091/transmission/rpc":":6789")],
   ]){
     await button(page,kind!==client?"Add search source":"Add download client").click();
     await choose(page.getByLabel("Type",{exact:true}),kind);
@@ -177,4 +179,4 @@ function shutdown(){
   for(const child of children)child.kill();
 }
 
-export {video,run,startCask,button,row,session,configure,request,restart,reopen,playback,shutdown};
+export {split,video,run,startCask,button,row,session,configure,request,restart,reopen,playback,shutdown};

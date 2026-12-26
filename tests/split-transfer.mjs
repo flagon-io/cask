@@ -14,7 +14,7 @@ Object.assign(env,{
   COMPOSE_DISABLE_ENV_FILE:"1",CASK_TEST_IMAGE:process.env.CASK_TEST_IMAGE??"cask:local",
   CASK_TEST_BROWSER_IMAGE:"cask:test-split-browser",CASK_ALLOW_SIGNUP:"true",
   CASK_MANAGERS_READ_ONLY:"true",CASK_TMDB_READ_TOKEN:"fixture-tmdb-token",
-  CASK_TMDB_URL:"http://127.0.0.1:7878/tmdb",CASK_BASE_URL:"http://127.0.0.1:8080",
+  CASK_TMDB_URL:"http://fixture:7878/tmdb",CASK_BASE_URL:"http://api:8080",
   CASK_CATALOG_VIEWERS:"*",CASK_PLAYBACK_VIEWERS:"*",
 });
 const args=["compose","-p",project,"-f","compose.split.yml","-f","compose.split-shared.yml","-f","tests/compose.transfer.yml"];
@@ -23,8 +23,14 @@ function compose(...command){
 }
 const config=JSON.parse(compose("config","--format","json"));
 assert.equal(config.name,project);
-for(const [name,s] of Object.entries(config.services)){
-  assert.equal(s.network_mode,name==="fixture"?"none":"service:fixture");
+const network=config.networks.default;
+assert.equal(network.name,project+"_default");
+assert.equal(network.driver,"bridge");
+assert.equal(network.internal,true);
+assert.ok(!network.external);
+for(const s of Object.values(config.services)){
+  assert.ok(!s.network_mode);
+  assert.deepEqual(Object.keys(s.networks),["default"]);
   assert.ok(!s.ports?.length);
   assert.ok(s.volumes.every(v=>v.type==="volume"&&!config.volumes[v.source].external&&config.volumes[v.source].name.startsWith(project+"_")));
 }
@@ -47,6 +53,8 @@ try{
   up("fixture");
   compose("exec","-T","fixture","mkdir","-p","/data/media","/data/torrents");
   up();
+  const original=compose("ps","-q","acquisition");
+  assert.ok(original);
   const fixtureStart=started("fixture");
   const webStart=started("web");
   const child=spawn("docker",[...args,"exec","-T","fixture","timeout","420s","node","transmission.mjs","--split",...(series?["--series"]:[])],{env,stdio:["pipe","pipe","inherit"]});
@@ -67,7 +75,8 @@ try{
       for(const service of ["discovery","catalog","notifications"])restart(service);
       console.log("Restarted the independent domain services while Acquisition remained down");
     }else if(action==="restore-acquisition"){
-      compose("start","acquisition");
+      up("--no-deps","--force-recreate","acquisition");
+      assert.notEqual(compose("ps","-q","acquisition"),original);
       // The API health check includes Acquisition and may already have
       // failed its retry threshold. Wait for the next successful probe.
       await waitHealthy("api");
