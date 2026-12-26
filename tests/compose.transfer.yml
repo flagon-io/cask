@@ -1,0 +1,73 @@
+# Only used with compose.split.yml + compose.split-shared.yml by split-transfer.mjs.
+# Six independent service containers share the fixture's loopback-only network.
+x-isolated: &isolated
+  image: ${CASK_TEST_IMAGE:?}
+  network_mode: service:fixture
+  restart: "no"
+  healthcheck:
+    interval: 2s
+    retries: 15
+
+services:
+  fixture:
+    image: ${CASK_TEST_BROWSER_IMAGE:?}
+    network_mode: none
+    entrypoint: ["sleep", "infinity"]
+    healthcheck:
+      disable: true
+    volumes:
+      - test-data:/data
+      - test-web:/config:ro
+  api:
+    <<: *isolated
+    ports: !reset []
+    environment:
+      CASK_WEB_URL: http://127.0.0.1:3000
+      CASK_CATALOG_URL: http://127.0.0.1:8081
+      CASK_DISCOVERY_URL: http://127.0.0.1:8082
+      CASK_NOTIFICATIONS_URL: http://127.0.0.1:8083
+      CASK_ACQUISITION_URL: http://127.0.0.1:8084
+  web:
+    <<: *isolated
+    environment:
+      CASK_API_URL: http://127.0.0.1:8080
+    volumes: !override
+      - test-web:/config
+  catalog:
+    <<: *isolated
+    volumes: !override
+      - type: volume
+        source: test-data
+        target: /library
+        read_only: true
+        volume:
+          subpath: media
+      - test-catalog:/integrations
+      - internal-token:/internal
+  discovery:
+    <<: *isolated
+    environment:
+      CASK_NOTIFICATIONS_URL: http://127.0.0.1:8083
+      CASK_CATALOG_URL: http://127.0.0.1:8081
+      CASK_ACQUISITION_URL: http://127.0.0.1:8084
+    volumes: !override
+      - test-discovery:/discovery
+      - test-data:/data
+      - internal-token:/internal:ro
+  acquisition:
+    <<: *isolated
+    volumes: !override
+      - test-acquisition:/acquisition
+      - internal-token:/internal:ro
+  notifications:
+    <<: *isolated
+    volumes: !override
+      - test-notifications:/notifications
+      - internal-token:/internal:ro
+volumes:
+  test-data:
+  test-web:
+  test-catalog:
+  test-discovery:
+  test-acquisition:
+  test-notifications:

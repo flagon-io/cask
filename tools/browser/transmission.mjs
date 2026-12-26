@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {mkdir,readFile,stat,writeFile} from "node:fs/promises";
 import {chromium} from "playwright";
-import {video,run,startCask,button,row,session,configure,request,restart,playback,shutdown} from "./transfer-setup.mjs";
+import {video,run,startCask,button,row,session,configure,request,restart,reopen,playback,shutdown} from "./transfer-setup.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
 import {once} from "node:events";
 import {indexer,readBack,seed,torrent} from "./torrent-peer.mjs";
@@ -93,9 +93,11 @@ async function checkPack(app,member,daemon){
   const initial=await waitForTorrent(pack);
   peer=await seed(pack);
   for(const n of [1,2])await monitor(n).getByText(/4[5-9]%|50%/).waitFor({timeout:85000});
-  await restart(app);
+  await restart(app,monitor(1));
   await owner.reload();
-  for(const n of [1,2])await monitor(n).getByText(/4[5-9]%|50%/).waitFor();
+  // Episode two follows its own retry schedule even when the first
+  // episode has been checked manually. Both should recover on one pack.
+  await Promise.all([1,2].map(n=>monitor(n).getByText(/4[5-9]%|50%/).waitFor({timeout:85000})));
   for(const n of [1,2,3])await assert.rejects(stat(destination(n)),{code:"ENOENT"});
   console.log("PASS: approved season resumed both selected episodes from one incomplete transfer after restart");
   const before=await waitForTorrent(pack);
@@ -126,7 +128,7 @@ async function checkPack(app,member,daemon){
   assert.equal(pack.fetches,1);
   console.log("PASS: selected hardlinks matched both files, the third was added later and Transmission kept seeding one pack");
   await member.bringToFront();
-  await member.reload();
+  await reopen(member);
   await season(member).getByText("3 of 3 tracked episodes available").waitFor();
   await button(season(member),"Playback").click();
   await button(member,"Watch in Cask").click();
@@ -171,9 +173,9 @@ async function test(){
   const name="Fixture Automatic Movie (2024) {tmdb-1003}";
   const target="/data/media/movies/"+name+"/"+name+".webm";
   await assert.rejects(stat(target),{code:"ENOENT"});
-  await restart(app);
+  await restart(app,row(owner),member);
   await owner.reload();
-  await row(owner).getByText(/Download progress .* (4[5-9]|50)%/).waitFor();
+  await row(owner).getByText(/Download progress .* (4[5-9]|50)%/).waitFor({timeout:85000});
   console.log("PASS: Cask restarted with an incomplete movie and retained progress");
   peer.finish();
   await member.bringToFront();
@@ -215,6 +217,7 @@ try{
   const release=pack??movie;
   console.error("Fixture counts",release.fetches,release.bytesSent,await transfers().catch(()=>null));
   if(owner)console.error(await row(owner).locator(".fulfillment-state").allTextContents());
+  if(owner&&pack)console.error(await owner.locator("article.monitor-row small").allTextContents());
   throw error;
 }finally{
   peer?.close();

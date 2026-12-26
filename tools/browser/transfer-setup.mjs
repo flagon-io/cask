@@ -5,11 +5,13 @@ import {randomUUID} from "node:crypto";
 import {once} from "node:events";
 import {mkdir,readFile} from "node:fs/promises";
 import {networkInterfaces} from "node:os";
+import {createInterface} from "node:readline";
 import {setTimeout as sleep} from "node:timers/promises";
 import {choose} from "./select.mjs";
 
 assert.ok(Object.values(networkInterfaces()).flat().every(a=>a.internal));
 assert.equal(process.cwd(),"/test");
+const split=process.argv.includes("--split");
 const base="http://127.0.0.1:8080";
 const video=await readFile("/tmp/movie.webm");
 assert.ok(video.length>1024*1024);
@@ -23,6 +25,7 @@ function run(command,args,env={}){
   return child;
 }
 async function startCask(expectedChildren=3){
+  if(split)return null;
   const app=run("/opt/cask/entrypoint.sh",[],{
     CASK_SHARED_DATA_DIR:"/data",CASK_TMDB_READ_TOKEN:"fixture-tmdb-token",
     CASK_TMDB_URL:"http://127.0.0.1:7878/tmdb",CASK_BASE_URL:base,
@@ -96,11 +99,62 @@ async function request(owner,member){
   await owner.bringToFront();
   await button(owner,"View requests").click();
 }
-async function restart(app){
+// The host orchestrates only its own disposable project. The browser
+// container has neither a Docker socket nor credentials for other services.
+async function checkpoint(action){
+  const input=createInterface({input:process.stdin});
+  try{
+    const reply=once(input,"line",{signal:AbortSignal.timeout(90000)});
+    console.log("SPLIT "+action);
+    assert.deepEqual(await reply,["OK "+action]);
+  }finally{
+    input.close();
+  }
+}
+async function checkPermissions(member){
+  await member.reload();
+  await row(member).getByText(/Acquisition service unavailable/).waitFor();
+  assert.equal(await button(row(member),"Check transfer").count(),0);
+  const {token}=await (await member.request.get(base+"/api/auth/token")).json();
+  const headers={Authorization:"Bearer "+token};
+  const {items}=await (await member.request.get(base+"/api/v1/requests",{headers})).json();
+  assert.equal(items.length,1);
+  const [{id,fulfillment}]=items;
+  assert.ok(fulfillment.transfer_checks_failed>0);
+  const denied=await member.request.put(base+"/api/v1/requests/"+id+"/check-transfer",{
+    headers:{...headers,"If-Match":'"rev-'+fulfillment.revision+'"'},
+  });
+  assert.equal(denied.status(),403);
+  console.log("PASS: the member could see the failed check but could not force a retry");
+}
+async function restart(app,transfer,member){
+  if(split){
+    await checkpoint("stop-acquisition");
+    const outage=transfer.getByText(/Acquisition service unavailable/);
+    await outage.waitFor({timeout:80000});
+    if(member)await checkPermissions(member);
+    await checkpoint("restart-domains");
+    await transfer.page().reload();
+    await outage.waitFor();
+    console.log("PASS: the failed check remained visible across an independent Discovery restart");
+    await checkpoint("restore-acquisition");
+    const endpoint=member?/\/requests\/[^/]+\/check-transfer$/:/\/monitors\/[^/]+$/;
+    const [result]=await Promise.all([
+      transfer.page().waitForResponse(r=>endpoint.test(r.url())&&r.request().method()==="PUT"),
+      button(transfer,"Check transfer").click(),
+    ]);
+    assert.equal(result.status(),200);
+    console.log("PASS: the administrator requested a fresh check of the original transfer");
+    return;
+  }
   const stopped=once(app,"exit",{signal:AbortSignal.timeout(15000)});
   app.kill("SIGTERM");
   assert.deepEqual(await stopped,[0,null]);
   await startCask();
+}
+async function reopen(member){
+  if(split)await checkpoint("restart-gateway");
+  await member.reload();
 }
 async function playback(member){
   await button(row(member),"Playback").click();
@@ -113,7 +167,7 @@ async function playback(member){
   await member.waitForFunction(()=>document.querySelector("video")?.currentTime>5);
   await button(member,"Close player").click();
   await member.getByRole("button",{name:/Resume at 0:0[5-9]/}).waitFor();
-  await member.reload();
+  await reopen(member);
   await button(row(member),"Playback").click();
   await member.getByRole("button",{name:/Resume at 0:0[5-9]/}).click();
   await member.waitForFunction(()=>document.querySelector("video")?.currentTime>=5,null,{timeout:4000});
@@ -123,4 +177,4 @@ function shutdown(){
   for(const child of children)child.kill();
 }
 
-export {video,run,startCask,button,row,session,configure,request,restart,playback,shutdown};
+export {video,run,startCask,button,row,session,configure,request,restart,reopen,playback,shutdown};
