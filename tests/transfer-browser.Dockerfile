@@ -3,11 +3,15 @@ ARG CASK_IMAGE=cask:local
 FROM ${CASK_IMAGE} AS browser
 USER root
 WORKDIR /test
-RUN apt-get update && apt-get install -y --no-install-recommends chromium
+RUN apt-get update && apt-get install -y --no-install-recommends chromium nzbget transmission-daemon
 COPY tools/browser/package*.json ./
 RUN npm ci --include=dev --no-audit --no-fund
 RUN mkdir -p /data /config && chown node:node /data /config
 USER node
+RUN --network=none /bin/sh -c 'nzbget -v && transmission-daemon --version && chromium --version'
+RUN --network=none ffmpeg -nostdin -loglevel error -f lavfi -i testsrc2=size=1920x1080:rate=24 \
+    -f lavfi -i anullsrc=r=48000:cl=mono -threads 2 -t 12 -c:v libvpx-vp9 -deadline realtime \
+    -cpu-used 8 -b:v 1600k -g 24 -c:a libopus /tmp/movie.webm
 COPY tests/arr-fixture.mjs ./
 COPY tools/browser/select.mjs tools/browser/transfer-setup.mjs ./
 
@@ -18,3 +22,26 @@ RUN --network=none timeout 120s node discover.mjs && touch /tmp/discover.ok
 FROM browser AS comparison
 COPY tools/browser/comparison.mjs ./
 RUN --network=none timeout 100s node comparison.mjs && touch /tmp/comparison.ok
+
+FROM browser AS nzbget
+COPY tools/browser/nntp.mjs tools/browser/nzbget.mjs ./
+RUN --network=none timeout 300s node nzbget.mjs && touch /tmp/nzbget.ok
+
+FROM browser AS torrent
+COPY tools/browser/torrent-peer.mjs tools/browser/transmission.mjs ./
+
+FROM torrent AS transmission
+RUN --network=none timeout 300s node transmission.mjs && touch /tmp/transmission.ok
+
+FROM torrent AS season
+RUN --network=none for n in 1 2 3; do ffmpeg -nostdin -loglevel error -i /tmp/movie.webm \
+    -c copy -metadata title="Episode $n" "/tmp/episode$n.webm" || exit 1; done
+RUN --network=none timeout 300s node transmission.mjs --series && touch /tmp/season.ok
+
+# Run all clean installations when no individual target is specified.
+FROM scratch AS checks
+COPY --from=discover /tmp/discover.ok /
+COPY --from=comparison /tmp/comparison.ok /
+COPY --from=nzbget /tmp/nzbget.ok /
+COPY --from=transmission /tmp/transmission.ok /
+COPY --from=season /tmp/season.ok /

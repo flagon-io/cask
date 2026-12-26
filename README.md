@@ -492,7 +492,7 @@ Go 1.27.5, Node.js 26.15.1 (LTS), Next.js 16.5.3, TypeScript 7.1.2. The standalo
 - `make split`: start independently deployed HTTP services using `compose.split.yml`. Stop the combined deployment before switching, since both bind port 8080 and use the same configuration mount.
 - `make smoke`: exercise the full gateway/web/auth stack on a **fresh disposable** instance, with its setup token readable from the configured host path.
 - `docker build --output=type=cacheonly -f tests/nzbget.Dockerfile .` runs the NZBGet integration test. Docker downloads the dependencies during setup. The test runs without external networking, uses a local news server and verifies the downloaded bytes and job identity after client restarts.
-- Build `cask:local` with `docker build -t cask:local .` and run `docker build --output=type=cacheonly -f tests/nzbget-browser.Dockerfile .` to exercise member request, owner approval, NZBGet download, hardlink import and Chromium playback. The test uses generated media and runs with external networking disabled.
+- Build `cask:local` with `docker build -t cask:local .` and run `docker build --output=type=cacheonly -f tests/transfer-browser.Dockerfile .` to exercise household requests, owner approval, downloads, restart recovery, hardlink imports and Chromium playback. Each installation uses generated media and runs without external networking. To run one case, add `--target nzbget`, `--target transmission` or `--target season` before the final dot.
 
 The browser accesses Go and Better Auth on a single origin; domain requests go directly to the Go gateway. Do not expose the internal catalog, discovery, notifications, or Next.js ports publicly. CI is configured to exercise both deployment modes, the generated contract, authentication, connection operations, restart persistence, fixture-backed inventory, discovery and request smoke tests and a Chromium browser smoke test.
 
@@ -517,6 +517,8 @@ When an indexer responds directly with HTTP 429, Cask pauses that source across 
 Health history resets when the connection changes. Cask stores timestamps, counts and failure categories beside the acquisition configuration in `state.json.health` by default. Repeated successes are saved at most once a minute after the first check. Failures and recoveries are saved immediately. Missing history does not block downloads.
 
 Administrators can use **Settings → Sources & clients** to configure Torznab and Newznab indexers, qBittorrent, Transmission, SABnzbd, NZBGet and Deluge. Cask does not embed or install transfer clients; connect the separately managed clients you already use. Use only sources and media you are authorized to access.
+
+Open **Activity → Transfers** to see the current queue. For torrents, Cask shows upload speed, total uploaded bytes and share ratio when the client reports them. Select **Refresh** for a new reading. Seeding limits and removal stay under the client's control.
 
 | Adapter | Endpoint example | Authentication |
 | --- | --- | --- |
