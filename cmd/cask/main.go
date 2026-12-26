@@ -59,6 +59,7 @@ func main() {
 	go discoveryService.RunFulfillment(ctx)
 	go discoveryService.RunMovieSearches(ctx)
 	go discoveryService.RunMetadataRefresh(ctx)
+	go discoveryService.RunWatchlists(ctx)
 	go discoveryService.RunReleaseFeeds(ctx)
 	apiConfig := api.ConfigFromEnv()
 	apiConfig.InternalToken = token

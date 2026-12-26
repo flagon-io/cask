@@ -590,6 +590,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/discovery/watchlist/follow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Follow future TMDB list additions daily or use zero to stop */
+        put: operations["follow-watchlist"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/discovery/watchlist/import": {
         parameters: {
             query?: never;
@@ -2541,6 +2558,17 @@ export interface components {
             can_stage?: boolean;
             /** Format: int64 */
             revision: number;
+        };
+        FollowedList: {
+            baseline: components["schemas"]["WatchlistKey"][];
+            /** Format: date-time */
+            checked: string;
+            /** Format: int64 */
+            list_id: number;
+            name: string;
+            /** Format: date-time */
+            next: string;
+            problem?: string;
         };
         FormatAlternative: {
             /** @description Skip just this alternative if any listed phrase occurs. */
@@ -4693,6 +4721,7 @@ export interface components {
              * @example https://example.com/api/v1/schemas/Watchlist.json
              */
             readonly $schema?: string;
+            following?: components["schemas"]["FollowedList"];
             items: components["schemas"]["Media"][];
             /** Format: int64 */
             revision: number;
@@ -4712,6 +4741,18 @@ export interface components {
             revision: number;
             /** Format: int64 */
             tmdb_id: number;
+        };
+        WatchlistFollow: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/WatchlistFollow.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            list_id: number;
+            /** Format: int64 */
+            revision: number;
         };
         WatchlistImport: {
             /**
@@ -9009,6 +9050,103 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["WatchlistChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Watchlist"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "follow-watchlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WatchlistFollow"];
             };
         };
         responses: {

@@ -312,3 +312,5 @@
 .list-choices label {min-height:48px;padding:8px 4px;border-top:1px solid var(--border);line-height:1.35}
 .list-choices label:hover,.list-choices label:focus-within {background:var(--muted-bg,#ffffff08)}
 .list-choices input[type=checkbox] {flex:none;accent-color:var(--accent);width:17px;height:17px}
+.list-follow {display:grid;grid-template-columns:minmax(0,1fr);gap:6px;border-top:1px solid var(--border);padding-top:10px}
+.list-alert {color:var(--accent);font-weight:bold}
