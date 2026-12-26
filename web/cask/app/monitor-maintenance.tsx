@@ -303,6 +303,10 @@ const operations: Record<BatchAction, [string, string]> = {
   add_tag: ["Add tag", "Use tags to organize Wanted. Search rules, downloads and subscriptions stay unchanged."],
   remove_tag: ["Remove tag", "Remove one tag from these monitors. Other tags and files stay in place."],
   adopt: ["Upgrade files", "Review verified local videos."],
+  schedule_metadata: [
+    "Schedule metadata refresh",
+    "Check TMDB for changes to these movies. The first check is due after one interval. Paused movies stay paused. Manual turns off scheduled updates.",
+  ],
   refresh_movies: [
     "Refresh movie metadata",
     "Check TMDB for updated titles, dates, posters and movie details. Title or date changes reschedule active searches. Paused movies stay paused. If any lookup fails, nothing changes.",
@@ -698,14 +702,18 @@ export function useMonitorBatch(
     !!release && (release.window?.type !== m.media.movie_window?.type ||
       release.window?.region !== m.media.movie_window?.region);
   const [tag, setTag] = useState("");
+  const [frequency,setFrequency] = useState<Schema["MonitorBatch"]["frequency"]>();
   const tagging = action === "add_tag" || action === "remove_tag";
   const validTag = /^[a-z0-9][a-z0-9_-]{0,31}$/.test(tag);
   const tagChanges = (m: Monitor) =>
     validTag && !!m.tags?.includes(tag) !== (action === "add_tag");
   const full = action === "add_tag" && selected.some(m => tagChanges(m) && m.tags?.length === 8);
-  const changed = tagging ? selected.filter(tagChanges).length :
+  const changed = action === "schedule_metadata" ?
+    (frequency ? selected.filter(m => (m.metadata_schedule?.frequency ?? "manual") !== frequency).length : 0) :
+    tagging ? selected.filter(tagChanges).length :
     action === "release" ? selected.filter(changesWindow).length : selected.length;
   function reset(next?: BatchAction) {
+    setFrequency(undefined);
     setTag("");
     setWindowType("");
     setRegion("");
@@ -729,7 +737,7 @@ export function useMonitorBatch(
   const allowed = (m: Monitor) =>
     action === "add_tag" ? true :
     action === "remove_tag" ? !!m.tags?.length :
-    action === "release" || action === "refresh_movies" ? !!m.can_reschedule :
+    action === "release" || action === "schedule_metadata" || action === "refresh_movies" ? !!m.can_reschedule :
     action === "try_pack" ? matchesSeason(m) :
     action === "connections" ? !!m.can_rebind : action === "retry_imports"
       ? m.fulfillment.status === "import_failed" && !m.switching
@@ -758,6 +766,7 @@ export function useMonitorBatch(
       const { data, error } = await c.POST("/api/v1/monitors/batch", {
         body: {
           action,
+          frequency: action === "schedule_metadata" ? frequency : undefined,
           release: action === "release" ? release : undefined,
           tag: tagging ? tag : undefined,
           targets: selected.map((m) => ({
@@ -845,7 +854,7 @@ export function useMonitorBatch(
               ? "Select next " + (cap - selected.length)
               : action === "try_pack" ? "Select matching" : "Select page"}
         </Button>
-        {(action === "release" || action === "refresh_movies") && (
+        {(action === "release" || action === "schedule_metadata" || action === "refresh_movies") && (
           <small>Select active or paused movie searches. Transfers and upgrade monitors keep their schedules.</small>
         )}
         {action === "try_pack" && (
@@ -930,9 +939,20 @@ export function useMonitorBatch(
                 else setReview(false);
               }}
               disabled={!changed || full}
-              commit={tagging ? operations[action][0] + " (" + changed + ")" : action === "release" ? "Update movies (" + changed + ")" : operations[action][0]}
+              commit={action === "schedule_metadata" ? "Save schedule (" + changed + ")" : tagging ? operations[action][0] + " (" + changed + ")" : action === "release" ? "Update movies (" + changed + ")" : operations[action][0]}
             >
               <p>{operations[action][1]}</p>
+              {action === "schedule_metadata" && (
+                <Label>Metadata refresh
+                  <SelectField aria-label="Metadata refresh" value={frequency ?? ""}
+                    onValueChange={v=>setFrequency(v as typeof frequency)}>
+                    {!frequency && <SelectItem value="">Choose a schedule</SelectItem>}
+                    <SelectItem value="daily">Daily</SelectItem>
+                    <SelectItem value="weekly">Weekly</SelectItem>
+                    <SelectItem value="manual">Manual</SelectItem>
+                  </SelectField>
+                </Label>
+              )}
               {action === "add_tag" && (
                 <Label>Tag name
                   <Input value={tag} maxLength={32} placeholder="family-night" list="wanted-tags"
@@ -979,13 +999,15 @@ export function useMonitorBatch(
                         {validTag && !tagChanges(m) && " · Unchanged"}
                       </p>
                     )}
-                    {(action === "release" || action === "refresh_movies") && (
+                    {(action === "release" || action === "schedule_metadata" || action === "refresh_movies") && (
                       <p className="muted">
                         {m.media.movie_window
                           ? windowLabels[m.media.movie_window.type] + " · " + m.media.movie_window.region
                           : "Original release"}
                         {m.media.release_date && " · " + m.media.release_date}
                         {m.fulfillment.status === "cancelled" && " · Paused"}
+                        {action === "schedule_metadata" && " · Currently " + (m.metadata_schedule?.frequency ?? "manual")}
+                        {action === "schedule_metadata" && frequency === (m.metadata_schedule?.frequency ?? "manual") && " · Unchanged"}
                         {release && !changesWindow(m) && " · Unchanged"}
                       </p>
                     )}

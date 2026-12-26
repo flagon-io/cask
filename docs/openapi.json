@@ -3693,6 +3693,35 @@
         ],
         "type": "object"
       },
+      "MetadataSchedule": {
+        "additionalProperties": false,
+        "properties": {
+          "frequency": {
+            "enum": [
+              "daily",
+              "weekly"
+            ],
+            "type": "string"
+          },
+          "last": {
+            "description": "Most recent successful scheduled metadata refresh.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "next": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "problem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "frequency",
+          "next"
+        ],
+        "type": "object"
+      },
       "Monitor": {
         "additionalProperties": false,
         "properties": {
@@ -3774,6 +3803,9 @@
           },
           "media": {
             "$ref": "#/components/schemas/Media"
+          },
+          "metadata_schedule": {
+            "$ref": "#/components/schemas/MetadataSchedule"
           },
           "quality": {
             "type": "string"
@@ -3921,13 +3953,23 @@
               "release",
               "add_tag",
               "remove_tag",
-              "refresh_movies"
+              "refresh_movies",
+              "schedule_metadata"
             ],
             "type": "string"
           },
           "connections": {
             "$ref": "#/components/schemas/MonitorConnections",
             "description": "Required only for the connections action. Rebind searches to a current indexer and compatible download client."
+          },
+          "frequency": {
+            "description": "Required only for schedule_metadata. Manual disables scheduled updates.",
+            "enum": [
+              "manual",
+              "daily",
+              "weekly"
+            ],
+            "type": "string"
           },
           "profile": {
             "$ref": "#/components/schemas/ProfileChoice",

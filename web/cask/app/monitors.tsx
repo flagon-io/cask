@@ -1509,6 +1509,14 @@ export function Wanted({
                       </time></>
                     )}
                 </small>
+                {m.metadata_schedule && (
+                  <p>
+                    Metadata · {m.metadata_schedule.frequency}
+                    {m.metadata_schedule.last && <> · Last checked <time dateTime={m.metadata_schedule.last}>{new Date(m.metadata_schedule.last).toLocaleString()}</time></>}
+                    {" · "}Next <time dateTime={m.metadata_schedule.next}>{new Date(m.metadata_schedule.next).toLocaleString()}</time>
+                    {m.metadata_schedule.problem && <small className="error">{m.metadata_schedule.problem}</small>}
+                  </p>
+                )}
                 {m.streams_checked && (
                   <p>
                     {m.stream_state === "ok" ? "Video and audio recognized" :

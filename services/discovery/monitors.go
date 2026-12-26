@@ -19,12 +19,13 @@ import (
 )
 
 type monitorRecord struct {
-	CalendarCheck time.Time      `json:"calendar_check,omitzero"`
-	Tags          []string       `json:"tags,omitempty"`
-	TagRevision   int            `json:"tag_revision,omitempty"`
-	ID            string         `json:"id"`
-	Media         contract.Media `json:"media"`
-	EpisodeName   string         `json:"episode_name,omitempty"`
+	Metadata      *contract.MetadataSchedule `json:"metadata_schedule,omitempty"`
+	CalendarCheck time.Time                  `json:"calendar_check,omitzero"`
+	Tags          []string                   `json:"tags,omitempty"`
+	TagRevision   int                        `json:"tag_revision,omitempty"`
+	ID            string                     `json:"id"`
+	Media         contract.Media             `json:"media"`
+	EpisodeName   string                     `json:"episode_name,omitempty"`
 }
 
 func (s *Service) season(ctx context.Context, id, number int) (contract.Season, error) {
@@ -150,6 +151,9 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		}
 		row.Tags, row.TagRevision = m.Tags, m.TagRevision
 		row.CanReschedule = j.canReschedule(m.Media)
+		if row.CanReschedule {
+			row.Metadata = m.Metadata
+		}
 		row.CanTryPack = j.canTryPack(m.Media, today)
 		row.CanSplitPack = s.state.canSplitPack(j)
 		row.CanAdopt = j.canAdopt() && s.roots.library != ""
@@ -689,8 +693,11 @@ func (j fulfillmentJob) canRebind() bool {
 // reviewed revisions in one private map before committing any changes.
 func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
-	if len(in.Targets) < 1 || len(in.Targets) > 100 || (in.Action == "connections") != (in.Connections != nil) || (in.Action == "profile") != (in.Profile != nil) || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search", "profile", "space", "retry_imports", "connections", "try_pack", "release", "refresh_movies", "add_tag", "remove_tag"}, in.Action) {
+	if len(in.Targets) < 1 || len(in.Targets) > 100 || (in.Action == "connections") != (in.Connections != nil) || (in.Action == "profile") != (in.Profile != nil) || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search", "profile", "space", "retry_imports", "connections", "try_pack", "release", "refresh_movies", "schedule_metadata", "add_tag", "remove_tag"}, in.Action) {
 		return none, failure(400, "Select an action and 1 to 100 monitors")
+	}
+	if (in.Action == "schedule_metadata") != (in.Frequency != "") || !slices.Contains([]string{"", "manual", "daily", "weekly"}, in.Frequency) {
+		return none, failure(400, "Select a metadata schedule")
 	}
 	if (in.Action == "release") != (in.Release != nil) || in.Release != nil && (in.Release.Original == (in.Release.Window != nil) || !validWindow("movie", in.Release.Window)) {
 		return none, failure(400, "Choose the original release or one regional release")
@@ -784,7 +791,7 @@ func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (
 		}
 	} else {
 		next.Jobs = maps.Clone(next.Jobs)
-		if in.Release != nil {
+		if in.Release != nil || in.Action == "schedule_metadata" {
 			next.Monitors = slices.Clone(next.Monitors)
 		}
 		for i, m := range next.Monitors {
@@ -797,7 +804,17 @@ func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (
 				return none, failure(412, "A selected monitor changed. Refresh and review your selection.")
 			}
 			delete(ids, m.ID)
-			if in.Release != nil {
+			if in.Action == "schedule_metadata" {
+				if !j.canReschedule(m.Media) {
+					return none, failure(409, "Choose active or paused individual movie searches")
+				}
+				if m.Metadata == nil && in.Frequency == "manual" || m.Metadata != nil && m.Metadata.Frequency == in.Frequency {
+					continue
+				}
+				next.Monitors[i].Metadata = metadataPlan(in.Frequency, now)
+				j.Display.Revision++
+				j.Display.UpdatedAt = now.UTC().Format(time.RFC3339Nano)
+			} else if in.Release != nil {
 				if !j.canReschedule(m.Media) {
 					return none, failure(409, "Only active or paused individual movie searches can change release dates")
 				}
@@ -887,6 +904,9 @@ func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j f
 }
 
 func validMonitor(m monitorRecord) bool {
+	if m.Metadata != nil && (m.Media.Kind != "movie" || !validMetadataPlan(m.Metadata)) {
+		return false
+	}
 	if !processing.ValidTemplate(m.Media.FilenameTemplate, m.Media.Kind == "series") || !validAbsolute(m.Media) {
 		return false
 	}
