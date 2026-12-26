@@ -146,7 +146,7 @@ func requestService[T any](ctx context.Context, client *http.Client, cfg Config,
 		out.links = paging.Links("/api/v1/catalog/comparison", target.Query(), res.Header)
 	}
 	if service == "Discovery" && method == "GET" {
-		for _, resource := range []string{"/v1/requests", "/v1/monitors", "/v1/skipped-releases"} {
+		for _, resource := range []string{"/v1/requests", "/v1/monitors", "/v1/skipped-releases", "/v1/fulfillment-history"} {
 			if strings.HasSuffix(path, resource) {
 				out.links = paging.Links("/api"+resource, target.Query(), res.Header)
 				break

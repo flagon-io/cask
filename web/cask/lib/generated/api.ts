@@ -675,6 +675,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fulfillment-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review recent monitor and request job changes, newest first */
+        get: operations["list-fulfillment-history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/fulfillment-routes": {
         parameters: {
             query?: never;
@@ -2852,6 +2869,39 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        FulfillmentEvent: {
+            /** Format: date-time */
+            at: string;
+            detail?: string;
+            failure: boolean;
+            /** Format: uuid */
+            id: string;
+            media: components["schemas"]["Media"];
+            release?: string;
+            request: boolean;
+            season_pack: boolean;
+            /** @enum {string} */
+            status: "monitoring" | "queued" | "waiting" | "submitted" | "importing" | "imported" | "available" | "delegated" | "already_managed" | "blocked" | "needs_review" | "cancelled" | "retrying" | "reconciling" | "import_failed" | "client_failed" | "automatic_retry" | "skipped" | "unavailable" | "stalled" | "removed";
+        };
+        FulfillmentMilestone: {
+            /** Format: date-time */
+            at: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "monitoring" | "queued" | "waiting" | "submitted" | "importing" | "imported" | "available" | "delegated" | "already_managed" | "blocked" | "needs_review" | "cancelled" | "retrying" | "reconciling" | "import_failed" | "client_failed" | "automatic_retry" | "skipped" | "unavailable" | "stalled" | "removed";
+        };
+        FulfillmentPage: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/FulfillmentPage.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["FulfillmentEvent"][];
+            /** Format: int64 */
+            total: number;
+        };
         FulfillmentRoute: {
             /**
              * Format: uri
@@ -4324,6 +4374,8 @@ export interface components {
              */
             readonly $schema?: string;
             activity: components["schemas"]["RequestActivity"][];
+            /** @description Recent changes to this request's own fulfillment job in chronological order. */
+            fulfillment?: components["schemas"]["FulfillmentMilestone"][] | null;
             items: components["schemas"]["ConversationEntry"][];
             /** @enum {string} */
             open_issue?: "playback" | "audio" | "subtitles" | "file" | "other";
@@ -9868,6 +9920,124 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-fulfillment-history": {
+        parameters: {
+            query?: {
+                query?: string;
+                cursor?: string;
+                limit?: number;
+                /** @description Show only failures and interruptions, including those followed by a successful retry. */
+                failures?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    Link?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FulfillmentPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
                 headers: {
                     [name: string]: unknown;
                 };

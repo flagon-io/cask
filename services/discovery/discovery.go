@@ -38,6 +38,7 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
+	History          []historyRecord                       `json:"fulfillment_history,omitempty"`
 	PackSkips        []packSkips                           `json:"pack_skips,omitempty"`
 	RetiredSkips     []retiredSkips                        `json:"retired_skips,omitempty"`
 	Rotation         workerRotation                        `json:"worker_rotation,omitzero"`
@@ -111,10 +112,18 @@ func validToken(token string) bool {
 	return len(token) <= 4096 && !strings.ContainsAny(token, " \t\r\n\x00")
 }
 func (s *Service) commit(next state) error {
+	if err := next.recordHistory(s.state); err != nil {
+		return err
+	}
 	// Checkpoint scheduling hints with the next normal state write.
 	next.Rotation = s.turns
 	if s.path != "" {
 		data, err := json.Marshal(next)
+		// Never crowd out existing state or an in-flight job with history.
+		for err == nil && len(data) > maxStateBytes && len(next.History) > 0 {
+			next.History = next.History[(len(next.History)+1)/2:]
+			data, err = json.Marshal(next)
+		}
 		if err != nil || len(data) > maxStateBytes {
 			return failure(503, "Could not persist discovery state")
 		}

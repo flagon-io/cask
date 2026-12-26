@@ -22,8 +22,9 @@ type RequestActivity struct {
 }
 
 type RequestConversation struct {
-	Activity  []RequestActivity   `json:"activity" nullable:"false" maxItems:"3"`
-	Revision  int                 `json:"revision"`
-	OpenIssue string              `json:"open_issue,omitempty" enum:"playback,audio,subtitles,file,other"`
-	Items     []ConversationEntry `json:"items" nullable:"false" maxItems:"100"`
+	Fulfillment []FulfillmentMilestone `json:"fulfillment,omitempty" maxItems:"50" doc:"Recent changes to this request's own fulfillment job in chronological order."`
+	Activity    []RequestActivity      `json:"activity" nullable:"false" maxItems:"3"`
+	Revision    int                    `json:"revision"`
+	OpenIssue   string                 `json:"open_issue,omitempty" enum:"playback,audio,subtitles,file,other"`
+	Items       []ConversationEntry    `json:"items" nullable:"false" maxItems:"100"`
 }

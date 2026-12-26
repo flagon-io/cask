@@ -23,6 +23,7 @@ func TestForwardPageLinks(t *testing.T) {
 			{"Discovery", "requests", "/api/v1/requests"},
 			{"Discovery", "monitors", "/api/v1/monitors"},
 			{"Discovery", "skipped-releases", "/api/v1/skipped-releases"},
+			{"Discovery", "fulfillment-history", "/api/v1/fulfillment-history"},
 		} {
 			target := u.JoinPath("v1", tc.resource)
 			target.RawQuery = "kind=movie"
