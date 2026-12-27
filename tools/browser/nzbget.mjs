@@ -353,6 +353,21 @@ async function checkUpgrade(app){
   }
   await button(movie,"Versions").click();
   const versions=owner.getByRole("dialog",{name:"Previous versions"});
+  if(changeExtension){
+    await versions.getByRole("radio",{name:/720p/}).check();
+    await choose(versions.getByRole("combobox",{name:"Backup action"}),"trash");
+    await versions.getByRole("checkbox",{name:/Set aside/}).check();
+    await button(versions,"Move to Trash").click();
+    await versions.waitFor({state:"hidden"});
+    await button(movie,"Versions").click();
+    await versions.getByRole("radio",{name:/Trash.*720p/}).check();
+    await versions.getByText(/Deletion requires/).waitFor();
+    await versions.getByRole("checkbox",{name:/Return this backup/}).check();
+    await button(versions,"Restore backup").click();
+    await versions.waitFor({state:"hidden"});
+    await button(movie,"Versions").click();
+    console.log("PASS: set aside and restored the only backup without permitting permanent removal");
+  }
   await versions.getByRole("radio",{name:/720p/}).check();
   await versions.getByRole("checkbox",{name:/Switch to this version/}).check();
   await button(versions,"Switch version").click();

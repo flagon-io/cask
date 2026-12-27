@@ -371,4 +371,98 @@ func exerciseUpgrade(t *testing.T, series, change bool) {
 	if got := open().state.Jobs[id]; got.Installed.Score != 50 || got.Display.Status != "cancelled" || !got.Installed.File.Matches(library) {
 		t.Fatal("could not undo switch")
 	}
+
+	s = open()
+	j = s.state.Jobs[id]
+	victim := j.Versions[0].Release.File
+	write.VersionID = victim.VersionID()
+	act := func(action string, confirm, want bool) {
+		t.Helper()
+		write.Revision = s.state.Jobs[id].Display.Revision
+		write.Action, write.ConfirmRemoval = action, confirm
+		_, err := s.changeVersion(ctx, id, write)
+		if (err == nil) != want {
+			t.Fatalf("%s expected success %v got %v", action, want, err)
+		}
+	}
+	act("purge", true, false)
+	act("trash", false, true)
+	if _, err := s.changeVersion(ctx, id, write); err == nil {
+		t.Fatal("accepted stale trash")
+	}
+	s = open()
+	v, err = s.versions(ctx, id)
+	if err != nil || !v.Backups[0].Trashed || !v.Backups[0].CanPurge || !victim.Matches(library) {
+		t.Fatal(v, err)
+	}
+	act("switch", false, false)
+	act("purge", false, false)
+	act("restore", false, true)
+	act("trash", false, true)
+	conflict.Store(true)
+	act("purge", true, false)
+	conflict.Store(false)
+	if !victim.Matches(library) {
+		t.Fatal("deleted before approval")
+	}
+	// Interrupt after saving intent. Startup must not authorize a removal.
+	pending := s.state.Jobs[id]
+	pending.Versions = append([]archivedRelease(nil), pending.Versions...)
+	if change {
+		op, err := ident.NewV7()
+		if err != nil {
+			t.Fatal(err)
+		}
+		pending.Versions[0].PurgeID = op
+		next := s.state
+		putJob(&next, id, pending)
+		if err := s.commit(next); err != nil {
+			t.Fatal(err)
+		}
+		s = open()
+		if !victim.Matches(library) {
+			t.Fatal("restart purged backup")
+		}
+		if err := os.Rename(filepath.Join(library, victim.Path), filepath.Join(library, filepath.Dir(victim.Path), ".cask-"+op+".purging")); err != nil {
+			t.Fatal(err)
+		}
+		s = open()
+		review, err := s.versions(ctx, id)
+		if err != nil || !review.Backups[0].Purging || !review.Backups[0].CanPurge || review.Backups[0].Verified {
+			t.Fatal("interrupted removal", review, err)
+		}
+	}
+	act("purge", true, true)
+	s = open()
+	if got := s.state.Jobs[id]; len(got.Versions) != 2 || victim.Health(library) != "missing" || !got.Installed.File.Matches(library) || !got.Versions[0].Release.File.Matches(library) {
+		t.Fatal("wrong file removed")
+	}
+	act("purge", true, false)
+	for _, v := range s.state.Jobs[id].Versions {
+		write.VersionID = v.Release.File.VersionID()
+		act("trash", false, true)
+	}
+	act("purge", true, false)
+
+	// Simulate a full history. Block before the indexer sees another query.
+	full := s.state.Jobs[id]
+	for len(full.Versions) < backupLimit {
+		extra := full.Versions[0]
+		key, err := ident.NewV7()
+		if err != nil {
+			t.Fatal(err)
+		}
+		extra.Release.File.Path = filepath.Join(filepath.Dir(victim.Path), ".cask-"+key+".previous")
+		full.Versions = append(full.Versions, extra)
+	}
+	resetTransfer(&full)
+	updateJob(&full, "monitoring", "Looking for upgrades")
+	putJob(&s.state, id, full)
+	before = searches.Load()
+	if err := s.searchOne(ctx, now.Add(time.Hour)); err != nil || searches.Load() != before {
+		t.Fatal("searched after reaching capacity", err)
+	}
+	if got := open().state.Jobs[id]; got.Display.Status != "blocked" || got.Display.Message != backupsFull || !got.canSwitch() || got.canStage() || len(got.Versions) != backupLimit {
+		t.Fatal("full history", got.Display)
+	}
 }

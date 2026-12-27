@@ -11,6 +11,9 @@ type EmbeddedTrack struct {
 }
 
 type FileVersion struct {
+	Trashed          bool            `json:"trashed,omitempty" doc:"Set aside without removing the file. Restore before switching."`
+	Purging          bool            `json:"purging,omitempty" doc:"Removal interrupted. Review and confirm again to finish."`
+	CanPurge         bool            `json:"can_purge,omitempty" doc:"A separate verified backup is available."`
 	LooseMovie       bool            `json:"loose_movie,omitempty" doc:"The reviewed movie is directly under the movies root and will remain there."`
 	LinkedMovie      bool            `json:"linked_movie,omitempty" doc:"The reviewed movie match must stay linked through each exchange."`
 	LinkedSeries     bool            `json:"linked_series,omitempty" doc:"This file is in a manually linked series folder. Continued upgrades require that match."`
@@ -54,8 +57,9 @@ type FileVersions struct {
 	Adoption bool          `json:"adoption"`
 }
 type VersionAction struct {
+	ConfirmRemoval   bool   `json:"confirm_removal,omitempty" doc:"Required only for permanent removal of a previously trashed backup."`
 	MaxSourcePercent int    `json:"max_source_percent,omitempty" minimum:"0" maximum:"200" doc:"Compatible copies only. Output byte limit as a percentage of the verified original. Zero disables this limit."`
-	Action           string `json:"action" enum:"adopt,switch,stage"`
+	Action           string `json:"action" enum:"adopt,switch,stage,trash,restore,purge"`
 	VersionID        string `json:"version_id" minLength:"1" maxLength:"64"`
 	Target           string `json:"target,omitempty" enum:"1080p,2160p" doc:"Adoption only. Must exceed the verified resolution."`
 }

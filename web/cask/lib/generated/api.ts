@@ -1028,7 +1028,7 @@ export interface paths {
         };
         /** Inspect a local upgrade candidate or verified previous versions */
         get: operations["get-monitor-versions"];
-        /** Authorize local upgrades or switch to a recorded backup and pause monitoring */
+        /** Authorize upgrades, prepare or switch versions, or manage individual backups in Trash */
         put: operations["change-monitor-version"];
         post?: never;
         delete?: never;
@@ -2826,6 +2826,8 @@ export interface components {
             archived?: string;
             /** Format: int64 */
             bytes: number;
+            /** @description A separate verified backup is available. */
+            can_purge?: boolean;
             compatible_copy?: boolean;
             /** @description Filename template that the monitor will retain after adoption. */
             detected_template?: string;
@@ -2842,11 +2844,15 @@ export interface components {
             linked_series?: boolean;
             /** @description The reviewed movie is directly under the movies root and will remain there. */
             loose_movie?: boolean;
+            /** @description Removal interrupted. Review and confirm again to finish. */
+            purging?: boolean;
             quality: string;
             /** Format: int64 */
             score: number;
             /** @description Embedded audio and subtitle streams from the local file inspection */
             tracks?: components["schemas"]["EmbeddedTrack"][] | null;
+            /** @description Set aside without removing the file. Restore before switching. */
+            trashed?: boolean;
             /** @description Recorded file identity still matches */
             verified: boolean;
             video_codec?: string;
@@ -5504,7 +5510,9 @@ export interface components {
              */
             readonly $schema?: string;
             /** @enum {string} */
-            action: "adopt" | "switch" | "stage";
+            action: "adopt" | "switch" | "stage" | "trash" | "restore" | "purge";
+            /** @description Required only for permanent removal of a previously trashed backup. */
+            confirm_removal?: boolean;
             /**
              * Format: int64
              * @description Compatible copies only. Output byte limit as a percentage of the verified original. Zero disables this limit.

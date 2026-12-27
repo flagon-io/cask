@@ -1244,6 +1244,9 @@ func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfi
 	deferJob := func(status, message string, delay time.Duration) (bool, error) {
 		return s.holdMonitor(*r, j, m, now, status, message, delay)
 	}
+	if j.Installed != nil && len(j.Versions) >= backupLimit {
+		return deferJob("blocked", backupsFull, 0)
+	}
 	switch s.monitorAvailability(ctx, m, j) {
 	case "edition_unknown":
 		return deferJob("blocked", "This movie is already present, but the requested edition could not be confirmed. Review the library.", 0)

@@ -52,6 +52,8 @@ function VersionsDialog({
 }) {
   const [info, setInfo] = useState<Schema["FileVersions"]>();
   const [choice, select] = useState("");
+  const [action, setAction] = useState<"switch" | "trash" | "restore" | "purge">("switch");
+  const selected = info?.backups.find(v => v.id === choice);
   const [percent, setPercent] = useState("0");
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -95,7 +97,7 @@ function VersionsDialog({
         }
       : choice === "stage"
         ? { action: "stage", version_id: info.active.id, max_source_percent: Number(percent) }
-        : { action: "switch", version_id: choice };
+        : { action, version_id: choice, confirm_removal: action === "purge" || undefined };
     try {
       const c = await authenticatedApiClient();
       const { data, error } = await c.PUT("/api/v1/monitors/{id}/versions", {
@@ -119,11 +121,12 @@ function VersionsDialog({
     info &&
     (info.adoption
       ? info.active.quality !== "2160p"
-      : info.can_stage || info.backups.some((v) => v.verified));
+      : info.can_stage || info.backups.some((v) => v.verified || v.can_purge));
   return (
     <Review
       title={monitor.can_adopt ? "Upgrade local file" : "Previous versions"}
-      commit={monitor.can_adopt ? "Start upgrades" : choice === "stage" ? "Prepare copy" : "Switch version"}
+      commit={monitor.can_adopt ? "Start upgrades" : choice === "stage" ? "Prepare copy" :
+        ({ switch: "Switch version", trash: "Move to Trash", restore: "Restore backup", purge: "Delete permanently" })[action]}
       disabled={!consent || !choice}
       error={error}
       busy={busy}
@@ -205,17 +208,18 @@ function VersionsDialog({
                     <input
                       type="radio"
                       name="version"
-                      disabled={!v.verified || busy}
+                      disabled={(!v.verified && !v.can_purge) || busy}
                       checked={v.id === choice}
                       onChange={() => {
                         select(v.id);
+                        setAction(v.trashed ? v.verified ? "restore" : "purge" : "switch");
                         setConsent(false);
                       }}
                     />
                     <span>
-                      {v.compatible_copy && "Compatible copy · "}{versionDetails(v)}
+                      {v.trashed && "Trash · "}{v.compatible_copy && "Compatible copy · "}{versionDetails(v)}
                       <small>
-                        {v.verified
+                        {v.purging ? "Removal interrupted" : v.verified
                           ? new Date(v.archived!).toLocaleString()
                           : "Missing or changed"}
                       </small>
@@ -223,6 +227,21 @@ function VersionsDialog({
                   </label>
                 ))}
               </div>
+              {info.backups.length > 0 && (
+                <p>{info.backups.length} of 20 backups · {videoSize(info.backups.reduce((n, v) => n + v.bytes, 0))} recorded. Upgrades pause at 20. Trash still counts until permanently deleted.</p>
+              )}
+              {selected && <>
+                <strong>Backup action</strong>
+                <SelectField aria-label="Backup action" value={action} disabled={busy}
+                  onValueChange={value => { setAction(value as typeof action); setConsent(false); }}>
+                  {!selected.trashed && <SelectItem value="switch">Switch version</SelectItem>}
+                  {!selected.trashed && <SelectItem value="trash">Move to Trash</SelectItem>}
+                  {selected.trashed && selected.verified && <SelectItem value="restore">Restore backup</SelectItem>}
+                  {selected.can_purge && <SelectItem value="purge">Delete permanently</SelectItem>}
+                </SelectField>
+                {selected.trashed && !selected.can_purge && <p>Deletion requires a fingerprinted backup and a separate verified backup outside Trash.</p>}
+                {action === "purge" && <p>This cannot be undone. Hardlinked downloads may still use this space.</p>}
+              </>}
             </>
           )}
           {available && (
@@ -235,7 +254,12 @@ function VersionsDialog({
               />
               {info.adoption
                 ? "Let Cask manage and replace this file. Keep the original as a backup."
-                : choice === "stage" ? "Prepare a separate copy and pause monitoring." : "Switch to this version and pause monitoring."}
+                : choice === "stage" ? "Prepare a separate copy and pause monitoring." : ({
+                    switch: "Switch to this version and pause monitoring.",
+                    trash: "Set aside this backup. Keep its file on disk.",
+                    restore: "Return this backup to Versions. Keep the current video active.",
+                    purge: "Permanently delete this backup. Keep the active video and other backups.",
+                  })[action]}
             </label>
           )}
         </>

@@ -2855,6 +2855,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "can_purge": {
+            "description": "A separate verified backup is available.",
+            "type": "boolean"
+          },
           "compatible_copy": {
             "type": "boolean"
           },
@@ -2889,6 +2893,10 @@
             "description": "The reviewed movie is directly under the movies root and will remain there.",
             "type": "boolean"
           },
+          "purging": {
+            "description": "Removal interrupted. Review and confirm again to finish.",
+            "type": "boolean"
+          },
           "quality": {
             "type": "string"
           },
@@ -2905,6 +2913,10 @@
               "array",
               "null"
             ]
+          },
+          "trashed": {
+            "description": "Set aside without removing the file. Restore before switching.",
+            "type": "boolean"
           },
           "verified": {
             "description": "Recorded file identity still matches",
@@ -10087,9 +10099,16 @@
             "enum": [
               "adopt",
               "switch",
-              "stage"
+              "stage",
+              "trash",
+              "restore",
+              "purge"
             ],
             "type": "string"
+          },
+          "confirm_removal": {
+            "description": "Required only for permanent removal of a previously trashed backup.",
+            "type": "boolean"
           },
           "max_source_percent": {
             "description": "Compatible copies only. Output byte limit as a percentage of the verified original. Zero disables this limit.",
@@ -20926,7 +20945,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Authorize local upgrades or switch to a recorded backup and pause monitoring",
+        "summary": "Authorize upgrades, prepare or switch versions, or manage individual backups in Trash",
         "tags": [
           "Monitoring"
         ]

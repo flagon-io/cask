@@ -416,6 +416,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		// The first import becomes the baseline for every later comparison.
 		m.VerifiedQuality = j.Selection.Quality
 		if j.Installed != nil {
+			if len(j.Versions) >= backupLimit {
+				return fail(backupsFull)
+			}
 			if !j.improves(j.Selection.Quality, j.SelectedScore) {
 				return fail("The release is no longer an upgrade.")
 			}

@@ -183,6 +183,10 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 			case "managed", "on_server":
 				out.Message = "A connected library or manager already has this title."
 			case "no_match":
+				if j.Installed != nil && len(j.Versions) >= backupLimit {
+					out.Message = backupsFull
+					break
+				}
 				if reason := s.submissionSpace(r.ID, j); reason != "" {
 					return s.holdForSpace(r.ID, j, "queued", reason)
 				}
