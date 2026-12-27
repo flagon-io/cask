@@ -192,6 +192,22 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 		}
 		return discoveryCall[contract.Request](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "requests", i.ID, "start-search"), "PUT", i.Authorization, contract.StartSearchWrite{StartSearch: i.Body, Revision: revision}, true)
 	})
+	huma.Register(hapi, op("get-request-file", "GET", "/api/v1/requests/{id}/file", "Verify an imported movie and its original download"), func(ctx context.Context, i *FulfillmentRequestInput) (*connectionOutput[contract.RequestFile], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.RequestFile](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "requests", i.ID, "file"), "GET", i.Authorization, nil, true)
+	})
+	huma.Register(hapi, op("restore-request-file", "PUT", "/api/v1/requests/{id}/restore-file", "Restore a missing movie with the recorded import settings"), func(ctx context.Context, i *FulfillmentRequestInput) (*connectionOutput[contract.Request], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		revision, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.Request](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "requests", i.ID, "restore-file"), "PUT", i.Authorization, contract.FulfillmentAction{Revision: revision}, true)
+	})
 	huma.Register(hapi, op("check-request-transfer", "PUT", "/api/v1/requests/{id}/check-transfer", "Recheck a confirmed download after a failed status lookup"), func(ctx context.Context, i *FulfillmentRequestInput) (*connectionOutput[contract.Request], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
 			return nil, err

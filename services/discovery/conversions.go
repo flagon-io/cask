@@ -194,11 +194,15 @@ func (s *Service) stopConversion(id string, revision int) (contract.ConversionQu
 	if !j.conversion() || j.Independent || (!active && j.Display.Status != "waiting") || active && (s.conversionID != id || s.stopEncoder == nil) {
 		return empty, failure(409, "This conversion can no longer be stopped. Check the current job.")
 	}
-	j.ImportMode, j.Encoder, j.MaxOutputGiB = "", "", 0
-	j.KeepSubtitles = false
 	j.AutoCopy = false
 	j.Watch, j.PollErrors, j.NextAttempt = nil, 0, time.Time{}
-	updateJob(&j, "submitted", "Conversion stopped. The original transfer is still available for import.")
+	if j.Restoring {
+		updateJob(&j, "import_failed", "Restore stopped. Check the movie file in Requests to retry with the saved settings.")
+	} else {
+		j.ImportMode, j.Encoder, j.MaxOutputGiB = "", "", 0
+		j.KeepSubtitles = false
+		updateJob(&j, "submitted", "Conversion stopped. The original transfer is still available for import.")
+	}
 	next := s.state
 	putJob(&next, id, j)
 	if err := s.commit(next); err != nil {

@@ -94,6 +94,11 @@ async function configure(page,client){
   await rule.getByLabel("Min MiB",{exact:true}).fill("1");
   if(process.argv.includes("--regional"))await choose(rule.getByLabel("First search",{exact:true}),"digital");
   await rule.getByLabel("Import completed movies to the library").check();
+  if(process.argv.includes("--restore-conversion")){
+    await choose(rule.getByLabel("Automatic import format",{exact:true}),"selective");
+    await rule.getByLabel("Keep embedded subtitles").check();
+    await rule.getByLabel("Maximum output size (GiB)").fill("1");
+  }
   await button(rule,"Enable automatic downloads").click();
   await button(rule,"Confirm").click();
   await rule.getByText("Automatic downloads enabled for new movie approvals.",{exact:true}).waitFor();

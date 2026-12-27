@@ -1,0 +1,154 @@
+package discovery
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/flagon-io/cask/pkg/ident"
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	catalog "github.com/flagon-io/cask/services/catalog/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+func TestRequestFileRestore(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("requires ffmpeg")
+	}
+	for _, mode := range []string{"copy", "selective", "transcode"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := t.Context()
+			must := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			src, dst := t.TempDir(), t.TempDir()
+			statePath := filepath.Join(t.TempDir(), "state.json")
+			input := filepath.Join(src, "source.mkv")
+			sub := filepath.Join(src, "line.srt")
+			must(os.WriteFile(sub, []byte("1\n00:00:00,000 --> 00:00:00,500\nFixture\n"), 0600))
+			if b, err := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=2", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-i", sub, "-t", "1", "-threads", "1", "-c:v", "mpeg4", "-c:a", "aac", "-c:s", "srt", input).CombinedOutput(); err != nil {
+				t.Fatal(err, string(b))
+			}
+			info, err := os.Stat(input)
+			must(err)
+			var managed atomic.Bool
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/v1/availability/invalidate":
+					w.Write([]byte("{}"))
+				case "/v1/availability":
+					state := "no_match"
+					if managed.Load() {
+						state = "managed"
+					}
+					json.NewEncoder(w).Encode(catalog.AvailabilityResult{Items: []catalog.AvailabilityMatch{{MediaIdentity: catalog.MediaIdentity{Kind: "movie", TMDBID: 9}, State: state}}})
+				case "/v1/movie/completion":
+					json.NewEncoder(w).Encode(acquisition.TransferFile{Status: "ready", Directory: "/done", Path: "source.mkv", Size: info.Size()})
+				default:
+					t.Errorf("unexpected request %s", r.URL.Path)
+					w.WriteHeader(404)
+				}
+			}))
+			defer srv.Close()
+			open := func() *Service {
+				s, err := Open(statePath, DefaultTMDBURL)
+				must(err)
+				must(s.ConnectCatalog(srv.URL, "internal"))
+				must(s.ConnectAcquisition(srv.URL))
+				must(s.ConfigureImports("/done", src, dst))
+				return s
+			}
+			s := open()
+			id := strings.Repeat("a", 32)
+			s.state.Requests = []contract.Request{{ID: id, Status: "approved", Media: contract.Media{Kind: "movie", Title: "Test", Year: "2026", TMDBID: 9}}}
+			client, err := ident.NewV7()
+			must(err)
+			j, err := newJob(contract.FulfillmentRoute{Kind: "movie"})
+			must(err)
+			j.Selection = &acquisition.MovieSelection{Quality: "720p", ClientID: client, ClientRevision: 2, ReleaseID: strings.Repeat("1", 64)}
+			j.ClientBinding, j.Hash = strings.Repeat("a", 64), strings.Repeat("b", 40)
+			j.Display.Native = true
+			updateJob(&j, "submitted", "submitted")
+			putJob(&s.state, id, j)
+			cfg := contract.ImportConfig{Mode: mode, FilenameTemplate: "{title}.{year}"}
+			if mode != "copy" {
+				cfg.MaxOutputGiB = 1
+				cfg.KeepSubtitles = true
+			}
+			_, err = s.queueImport(id, contract.ImportAction{Revision: j.Display.Revision, ImportConfig: cfg})
+			must(err)
+			run := func(status string) {
+				t.Helper()
+				ok, err := s.processImport(ctx, mode != "copy")
+				if err != nil || !ok || s.state.Jobs[id].Display.Status != status {
+					t.Fatal(status, err, s.state.Jobs[id].Display)
+				}
+				s = open()
+			}
+			run("imported")
+			original := s.state.Jobs[id].Published
+			target := filepath.Join(dst, original.Library.Path)
+			check, err := s.requestFile(id)
+			must(err)
+			if check.Library != "verified" || check.Download != "verified" || check.Processing != cfg || check.CanRestore {
+				t.Fatal(check)
+			}
+			must(os.Remove(target))
+			restore := func(want bool) {
+				t.Helper()
+				rev := s.state.Jobs[id].Display.Revision
+				_, err := s.restoreRequestFile(ctx, id, rev)
+				if (err == nil) != want {
+					t.Fatal("restore", want, err)
+				}
+			}
+			managed.Store(true)
+			restore(false)
+			managed.Store(false)
+			if _, err := s.restoreRequestFile(ctx, id, check.Revision-1); err == nil {
+				t.Fatal("stale approval")
+			}
+			restore(true)
+			s = open()
+			if mode != "copy" {
+				_, err = s.stopConversion(id, s.state.Jobs[id].Display.Revision)
+				must(err)
+				s = open()
+				restore(true)
+			}
+			must(os.WriteFile(target, []byte("occupied"), 0600))
+			run("import_failed")
+			if b, err := os.ReadFile(target); err != nil || string(b) != "occupied" {
+				t.Fatal("overwrote destination")
+			}
+			must(os.Remove(target))
+			must(os.Rename(input, input+".old"))
+			must(os.WriteFile(input, []byte("wrong"), 0600))
+			restore(false)
+			must(os.Remove(input))
+			must(os.Rename(input+".old", input))
+			restore(true)
+			s = open()
+			run("imported")
+			got, err := s.requestFile(id)
+			must(err)
+			if got.Library != "verified" || got.Download != "verified" || got.Processing != cfg || s.state.Jobs[id].Restoring || len(s.state.Outbox) != 1 {
+				t.Fatal(got, len(s.state.Outbox))
+			}
+			result, err := s.state.Jobs[id].Published.Library.InspectStreams(ctx, dst)
+			must(err)
+			if len(result.Tracks) != 2 || mode != "copy" && result.VideoCodec != "h264" {
+				t.Fatal(result)
+			}
+		})
+	}
+}

@@ -1,5 +1,6 @@
 "use client";
 import { FilenameField, LibraryPreview, validFilename } from "./library-preview";
+import { Review } from "./monitor-maintenance";
 import { X } from "lucide-react";
 import { Panel } from "@/components/ui/panel";
 import { SelectField, SelectItem } from "@/components/ui/select";
@@ -90,5 +91,71 @@ export function MovieImport({ item, onQueued }: { item: Request; onQueued: () =>
         <Button disabled={busy || !templateOK || invalidLimit} onClick={submit}>{busy ? "Queuing…" : "Queue import"}</Button>
       </div>
     </Panel>
+  </>;
+}
+
+export function RequestFileCheck({item, onQueued}: {item: Request; onQueued: () => void}) {
+  const [open, setOpen] = useState(false);
+  const [review, setReview] = useState<components["schemas"]["RequestFile"]>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function check() {
+    setBusy(true);
+    setOpen(true);
+    setReview(undefined);
+    setError("");
+    try {
+      const api = await authenticatedApiClient();
+      const result = await api.GET("/api/v1/requests/{id}/file", {
+        params: {path: {id: item.id}}, cache: "no-store",
+      });
+      if (!result.data) setError(result.error?.detail ?? "Could not check this import.");
+      else if (result.data.revision !== item.fulfillment?.revision) setError("Request changed. Refresh and check again.");
+      else setReview(result.data);
+    } catch {
+      setError("Could not reach the library.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function restore() {
+    if (!review?.can_restore || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const api = await authenticatedApiClient();
+      const result = await api.PUT("/api/v1/requests/{id}/restore-file", {
+        params: {path: {id: item.id}, header: {"If-Match": '"rev-' + review.revision + '"'}},
+      });
+      if (result.data) {
+        setOpen(false);
+        onQueued();
+      } else setError(result.error?.detail ?? "Check the files again before restoring.");
+    } catch {
+      setError("Refresh Requests to check whether the restore was queued.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const config = review?.processing;
+  return <>
+    <Button variant="secondary" onClick={check} disabled={busy}>Check movie file</Button>
+    {open && <Review title="Movie file check" busy={busy} error={error}
+      commit={review?.can_restore ? "Restore movie" : "Check again"}
+      apply={review?.can_restore ? restore : check} close={() => setOpen(false)}>
+      <strong>{item.media.title} · {item.media.year}</strong>
+      {review && config ? <>
+        <p>Library video · {review.library}</p>
+        <p>Original download · {review.download}</p>
+        <p>{config.mode === "copy" ? "Original format" : <>
+          {config.mode === "selective" ? "Selective MKV" : "H.264 and AAC MKV"}
+          {" · "}{config.keep_subtitles ? "Keep embedded subtitles" : "Drop embedded subtitles"}
+          {" · "}{config.max_output_gib ? config.max_output_gib + " GiB maximum" : "No size limit"}
+        </>}</p>
+        {review.can_restore
+          ? <p>Restore the missing video from the original transfer using these settings? Cask will recheck the client and library. No new download will start.</p>
+          : review.library !== "verified" && <p>Check storage and the original files. Restoration needs a verified download and a vacant path in the original folder.</p>}
+      </> : busy && <p role="status">Checking the movie and download…</p>}
+    </Review>}
   </>;
 }

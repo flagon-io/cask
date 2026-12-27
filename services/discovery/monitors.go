@@ -1112,6 +1112,14 @@ func (s *Service) linkedFolderID(m contract.Media) string {
 }
 
 func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j fulfillmentJob) string {
+	if j.Restoring && !j.Independent {
+		s.mu.Lock()
+		conflict := getRoute(s.state, m.Kind).Enabled || monitorsTitle(s.state, m)
+		s.mu.Unlock()
+		if conflict {
+			return "managed"
+		}
+	}
 	if s.catalog == nil {
 		return "unknown"
 	}

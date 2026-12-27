@@ -41,6 +41,9 @@ COPY tools/browser/nntp.mjs tools/browser/nzbget.mjs ./
 FROM news AS nzbget
 RUN --network=none timeout 300s node nzbget.mjs && touch /tmp/nzbget.ok
 
+FROM news AS nzb-conversion-restore
+RUN --network=none timeout 360s node nzbget.mjs --restore-conversion && touch /tmp/nzb-conversion-restore.ok
+
 FROM news AS nzb-regional
 RUN --network=none timeout 300s node nzbget.mjs --regional && touch /tmp/nzb-regional.ok
 
@@ -184,6 +187,7 @@ COPY --from=movie-upgrade /tmp/movie-upgrade.ok /
 FROM scratch AS episode-checks
 COPY --from=nzb-listed /tmp/nzb-listed.ok /
 COPY --from=nzb-multi /tmp/nzb-multi.ok /
+COPY --from=nzb-conversion-restore /tmp/nzb-conversion-restore.ok /
 COPY --from=nzb-reordered /tmp/nzb-reordered.ok /
 COPY --from=nzb-gaps /tmp/nzb-gaps.ok /
 COPY --from=nzb-irregular /tmp/nzb-irregular.ok /

@@ -341,6 +341,17 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			return save(x) && ctx.Err() == nil && sameFolder() && input.matches(src, m.Path)
 		}
 	}
+	if !m.LinkedMovie && m.MovieFolderInode != nil {
+		info, err := root.Stat(".")
+		if err != nil {
+			return ErrChanged
+		}
+		_, inode := identity(info)
+		if m.Restore != nil && (inode == 0 || inode != *m.MovieFolderInode || m.Restore.VacantFolder(library) != inode) {
+			return ErrChanged
+		}
+		*m.MovieFolderInode = inode
+	}
 	if m.LinkedMovie && m.StageID == "" {
 		info, err := root.Stat(".")
 		if err != nil {
@@ -375,7 +386,10 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 				return ErrSource
 			}
 		}
-		if m.LinkedSeries || m.LinkedMovie || m.ReacquireFolder != 0 {
+		if !m.LinkedMovie && m.MovieFolderInode != nil && m.Restore != nil && m.Restore.VacantFolder(library) != *m.MovieFolderInode {
+			return ErrChanged
+		}
+		if m.LinkedSeries || m.LinkedMovie || m.MovieFolderInode != nil || m.ReacquireFolder != 0 {
 			// A folder can move while the catalog lookup or copy is running.
 			if !sameFolder() {
 				return ErrChanged

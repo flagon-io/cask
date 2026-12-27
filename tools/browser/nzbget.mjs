@@ -835,7 +835,8 @@ async function checkMovie(app,member){
   assert.deepEqual(fixture.stats,{fetches:1,articles:[1,1]});
   const source="/data/usenet/complete/"+release+"/"+release+".webm";
   const title="Fixture Automatic Movie (2024) {tmdb-1003}";
-  const target="/data/media/movies/"+title+"/"+title+".webm";
+  const converted=process.argv.includes("--restore-conversion");
+  const target="/data/media/movies/"+title+"/"+title+(converted?".mkv":".webm");
   for(const path of [source,target])await assert.rejects(stat(path),{code:"ENOENT"});
   console.log("PASS: member request and owner approval reached NZBGet and held an incomplete movie outside the library");
   app=await restart(app);
@@ -852,6 +853,44 @@ async function checkMovie(app,member){
   assert.equal((await clientRPC("listgroups")).length,0);
   assert.deepEqual(fixture.stats,{fetches:1,articles:[1,1]});
   const a=await stat(source,{bigint:true}),b=await stat(target,{bigint:true});
+  if(converted){
+    assert.notEqual(a.ino,b.ino);
+    assert.equal(await button(row(member),"Check movie file").count(),0);
+    await owner.bringToFront();
+    await owner.reload();
+    const checked=owner.waitForResponse(r=>r.url().endsWith("/file")&&r.url().includes("/requests/"));
+    await button(row(owner),"Check movie file").click();
+    const review=owner.getByRole("dialog",{name:"Movie file check"});
+    await review.getByText("Library video · verified").waitFor();
+    await review.getByText(/Selective MKV.*Keep embedded subtitles.*1 GiB maximum/).waitFor();
+    const file=await checked;
+    const {token}=await (await member.request.get("http://127.0.0.1:8080/api/auth/token")).json();
+    const headers={Authorization:"Bearer "+token};
+    assert.equal((await member.request.get(file.url(),{headers})).status(),403);
+    assert.equal((await member.request.put(file.url().replace(/\/file$/,"/restore-file"),{headers})).status(),403);
+    await unlink(target);
+    await button(review,"Check again").click();
+    await review.getByText("Library video · missing").waitFor();
+    const restored=owner.waitForResponse(r=>r.url().endsWith("/restore-file"));
+    await button(review,"Restore movie").click();
+    assert.equal((await restored).status(),200);
+    await review.waitFor({state:"hidden"});
+    // The prior imported row can still be visible while Requests refreshes.
+    // Read a fresh status and verify the output before restarting Cask.
+    await owner.reload();
+    await row(owner).getByText("Imported",{exact:true}).waitFor({timeout:90000});
+    assert.ok((await stat(target)).size>0);
+    app=await restart(app);
+    await owner.reload();
+    await button(row(owner),"Check movie file").click();
+    await review.getByText("Library video · verified").waitFor();
+    assert.ok((await stat(target)).size>0);
+    assert.ok(video.equals(await readFile(source)));
+    assert.deepEqual(fixture.stats,{fetches:1,articles:[1,1]});
+    assert.deepEqual((await clientRPC("history",[false])).map(job=>job.NZBID),[id]);
+    console.log("PASS: administrator rebuilt a missing selective MKV with the reviewed options, preserved the NZBGet source and denied member access");
+    return;
+  }
   assert.ok(a.ino===b.ino&&a.dev===b.dev);
   assert.ok(video.equals(await readFile(target)));
   await button(row(member),"Discussion").click();
