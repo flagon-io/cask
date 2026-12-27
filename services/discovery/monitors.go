@@ -432,7 +432,7 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 		if len(in.AbsolutePositions) > 0 {
 			media.BatchEpisodes = batchEpisodes(media, in.AbsolutePositions)
 			if len(media.BatchEpisodes) == 0 || !in.Rule.CopyToLibrary {
-				return nil, failure(409, "Enable imports and choose an increasing TMDB range of up to 250 releases with regular episodes at both ends.")
+				return nil, failure(409, "Enable imports and choose a TMDB range of up to 250 releases with regular episodes at both ends.")
 			}
 		}
 	}
@@ -1163,6 +1163,9 @@ func packFirst(m contract.Media) int {
 	if m.AbsolutePackStart != 0 {
 		return m.AbsolutePackStart
 	}
+	if len(m.BatchEpisodes) > 0 {
+		return m.AbsolutePackEnd - len(m.BatchEpisodes) + 1
+	}
 	return m.AbsoluteStart
 }
 
@@ -1190,7 +1193,7 @@ func packsOverlap(a, b contract.Media) bool {
 
 func validBatch(m contract.Media) bool {
 	first := packFirst(m)
-	return m.AbsoluteStart > 0 && first >= m.AbsoluteStart && m.AbsolutePackEnd > first && m.AbsolutePackEnd <= 9999 && m.AbsolutePackEnd-first < 250
+	return m.AbsoluteStart > 0 && first > 0 && (len(m.BatchEpisodes) > 0 || first >= m.AbsoluteStart) && m.AbsolutePackEnd > first && m.AbsolutePackEnd <= 9999 && m.AbsolutePackEnd-first < 250
 }
 
 func matchesAbsoluteSeason(m contract.Media, season contract.Season) bool {

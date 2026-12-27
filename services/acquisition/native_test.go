@@ -569,3 +569,14 @@ func TestMappedBatchRequiresExactBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestReorderedBatchQuery(t *testing.T) {
+	q := contract.MovieSearch{Title: "Show", Year: "2020", TMDBID: 40, Season: 1, Episode: 4, Absolute: 1, AbsolutePackStart: 1, AbsoluteEnd: 3, SeasonPack: true, MappedBatch: true}
+	if !validTarget(q) || releaseQuery(q) != "Show 01-03" {
+		t.Fatal(q)
+	}
+	q.MappedBatch = false
+	if validTarget(q) {
+		t.Fatal("accepted unverified inversion")
+	}
+}

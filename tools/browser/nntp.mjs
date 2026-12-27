@@ -8,6 +8,7 @@ import {once} from "node:events";
 
 const editions=process.argv.includes("--collections");
 export const release=editions?"Fixture.Automatic.Movie.2024.Extended.1080p.WEB":"Fixture.Automatic.Movie.2024.1080p.WEB";
+const reordered=process.argv.includes("--reordered");
 const gaps=process.argv.includes("--gaps");
 const absolute=process.argv.includes("--absolute");
 const irregular=process.argv.includes("--irregular");
@@ -17,7 +18,7 @@ export const dailyTitle=n=>"Fixture.Discovery.Series.2025.01.01.Part."+n+".1080p
 const partial=process.argv.includes("--partial");
 export const seasonTitle=gaps?"Fixture.Discovery.Series.-.013-016.Batch.1080p.WEB":partial?"Fixture.Discovery.Series.-.013-014.Batch.1080p.WEB":absolute?"Fixture.Discovery.Series.-.013-015.Batch.1080p.WEB":"Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB";
 export const firstTitle=seasonTitle+".First";
-export const episodeName=n=>absolute?"Fixture.Discovery.Series.-.0"+(gaps?[14,13,15,16][n]:12+n)+".webm":"Fixture.Discovery.Series.S02E0"+n+".webm";
+export const episodeName=n=>absolute?"Fixture.Discovery.Series.-.0"+(reordered?[14,15,13,16][n]:gaps?[14,13,15,16][n]:12+n)+".webm":"Fixture.Discovery.Series.S02E0"+n+".webm";
 const checksum=bytes=>crc32(bytes).toString(16).padStart(8,"0");
 
 function article(video,number,start,end,name){
@@ -53,7 +54,7 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
   const singleTitle=irregular?mappedTitle:dailyTitle;
   const releases=daily||irregular?[2,1].map(n=>({title:singleTitle(n),names:[singleTitle(n)+".webm"]})):series?[
     {title:firstTitle,names:[firstTitle+".bin"]},
-    {title:seasonTitle,names:(gaps?[1,0,2,3]:absolute&&!partial?[1,2,3]:[1,2]).map(episodeName)},
+    {title:seasonTitle,names:(reordered?[2,0,1,3]:gaps?[1,0,2,3]:absolute&&!partial?[1,2,3]:[1,2]).map(episodeName)},
   ]:[{title:release,names:editions?[release.replace("Extended","Theatrical")+".webm",release+".webm"]:[release+".webm"]}];
   const nzbs=releases.map(r=>'<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">'+r.names.map(file).join("")+'</nzb>');
   const stats={fetches:0,articles:parts.map(()=>0)};

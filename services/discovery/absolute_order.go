@@ -200,24 +200,36 @@ func (s *Service) verifiedPositions(ctx context.Context, m contract.Media, seaso
 	return positions, nil
 }
 
-// Regular episode numbers must increase through the batch. A zero slot
-// must independently resolve to a season-zero episode before transfer.
+// Invert the reviewed mapping into release order. A full batch spans the
+// lowest and highest positions, even when episode one is in the middle.
+// A zero slot must independently resolve to an aired special.
 func batchEpisodes(m contract.Media, positions []int) []int {
-	if !validBatch(m) || len(positions) < 2 || !slices.IsSorted(positions) {
+	if len(positions) < 2 || len(positions) > 2000 || positions[0] != m.AbsoluteStart {
 		return nil
 	}
-	first := packFirst(m)
-	slots := make([]int, m.AbsolutePackEnd-first+1)
-	for i, n := range positions {
-		if i > 0 && positions[i-1] == n {
+	first := m.AbsolutePackStart
+	if first == 0 {
+		first = slices.Min(positions)
+		if slices.Max(positions) != m.AbsolutePackEnd {
 			return nil
 		}
+	}
+	if first < 1 || m.AbsolutePackEnd <= first || m.AbsolutePackEnd > 9999 || m.AbsolutePackEnd-first >= 250 {
+		return nil
+	}
+	slots := make([]int, m.AbsolutePackEnd-first+1)
+	seen := map[int]bool{}
+	for i, n := range positions {
+		if n < 1 || n > 9999 || seen[n] {
+			return nil
+		}
+		seen[n] = true
 		if n >= first && n <= m.AbsolutePackEnd {
 			slots[n-first] = i + 1
 		}
 	}
 	m.BatchEpisodes = slots
-	if !validBatchSlots(m) || m.AbsolutePackStart == 0 && slots[len(slots)-1] != len(positions) {
+	if !validBatchSlots(m) {
 		return nil
 	}
 	return slots
@@ -225,18 +237,30 @@ func batchEpisodes(m contract.Media, positions []int) []int {
 
 func validBatchSlots(m contract.Media) bool {
 	slots := m.BatchEpisodes
-	if !validBatch(m) || m.AbsoluteGroup == "" || len(slots) != m.AbsolutePackEnd-packFirst(m)+1 || slots[0] < 1 || slots[len(slots)-1] < 1 || (slots[0] == 1) != (packFirst(m) == m.AbsoluteStart) {
+	first := packFirst(m)
+	if !validBatch(m) || m.AbsoluteGroup == "" || len(slots) != m.AbsolutePackEnd-first+1 || slots[0] < 1 || slots[len(slots)-1] < 1 {
 		return false
 	}
-	next := slots[0]
-	for _, n := range slots {
+	seen := map[int]bool{}
+	for i, n := range slots {
+		if (n == 1) != (first+i == m.AbsoluteStart) {
+			return false
+		}
 		if n == 0 {
 			continue
 		}
-		if n != next || n > 2000 {
+		if n < 1 || n > 2000 || seen[n] {
 			return false
 		}
-		next++
+		seen[n] = true
+	}
+	// A partial release range may contain nonadjacent season episodes.
+	if m.AbsolutePackStart == 0 {
+		for n := 1; n <= len(seen); n++ {
+			if !seen[n] {
+				return false
+			}
+		}
 	}
 	return true
 }

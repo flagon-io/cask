@@ -15,6 +15,7 @@ const regional=process.argv.includes("--regional");
 const continuing=process.argv.includes("--continue-series");
 const series=process.argv.includes("--series");
 const partial=process.argv.includes("--partial");
+const reordered=process.argv.includes("--reordered");
 const gaps=process.argv.includes("--gaps");
 const absolute=process.argv.includes("--absolute");
 const automatic=process.argv.includes("--automatic");
@@ -72,6 +73,7 @@ let owner;
 try{
   if(interrupt)await once(relay.listen(6789,"127.0.0.1"),"listening");
   run("node",["arr-fixture.mjs"],{
+    ...(reordered?{CASK_FIXTURE_REORDER:"1"}:{}),
     ...(irregular||gaps?{CASK_FIXTURE_ORDER:"irregular"}:absolute&&!partial?{CASK_FIXTURE_ORDER:"1"}:{}),
     ...(daily?{CASK_FIXTURE_DAILY:"1"}:{}),
     ...(continuing?{CASK_FIXTURE_CONTINUING:"1"}:{}),
@@ -598,6 +600,19 @@ async function checkSeason(app,member){
       await dialog.getByRole("combobox",{name:"TMDB absolute order"}).click();
       await dialog.getByRole("option",{name:/Include specials/}).click();
       await button(dialog,"Use TMDB episode numbers").click();
+      if(reordered){
+        assert.equal(await first.inputValue(),"15");
+        await dialog.getByText("Departure · Release 13",{exact:true}).waitFor();
+        const part=dialog.getByLabel("Use part of this season");
+        await part.check();
+        assert.equal(await dialog.getByLabel("First release in batch").inputValue(),"13");
+        const last=dialog.getByLabel("Last release in batch");
+        assert.equal(await last.inputValue(),"15");
+        await button(dialog,"Preview batch 13–15").waitFor();
+        await last.fill("14");
+        assert.ok(await button(dialog,"Start monitoring").isDisabled());
+        await part.uncheck();
+      }
       await dialog.getByText(/Full batch.*13-16/).waitFor();
       await button(dialog,"Preview batch 13–16").click();
     }else if(partial){
@@ -684,6 +699,7 @@ async function checkSeason(app,member){
     if(!partial){
       for(const n of [1,2])await monitor(n).getByText(/TMDB order/).waitFor();
       if(gaps){
+        if(reordered)await monitor(2).getByText(/Batch 13–16 · Absolute 13/).waitFor();
         const special=await stat(await jobDir(id)+"/"+episodeName(0));
         assert.equal(special.nlink,1);
       }
@@ -760,6 +776,7 @@ async function checkSeason(app,member){
   }
   await button(member,"Close player").click();
   if(partial)console.log("PASS: batch 13-14 recovered while episode 3 was unaired");
+  else if(reordered)console.log("PASS: batch 13-16 mapped release 15 to episode one and 13 to episode two while preserving special 14");
   else if(gaps)console.log("PASS: batch 13-16 imported only 13 and 15 and preserved special 14");
   else if(absolute)console.log("PASS: absolute batch 13-15 imported only 13 and 14 as S02E01 and S02E02");
   console.log("PASS: one multi-file NZB survived restart, both hardlinks matched and the member played both episodes");

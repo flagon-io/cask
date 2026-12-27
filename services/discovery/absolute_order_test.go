@@ -330,7 +330,7 @@ func TestMappedBatchAcrossSpecial(t *testing.T) {
 	if a.airedSpecials(m, now) || a.batchRuntime(m) != 0 {
 		t.Fatal("unconfirmed special")
 	}
-	for _, positions := range [][]int{{13, 16, 15}, {13, 13, 16}, {13, 14, 15}, {13, 15, 16, 17}} {
+	for _, positions := range [][]int{{15, 13, 16}, {13, 13, 16}, {13, 14, 15}, {13, 15, 16, 17}} {
 		if batchEpisodes(m, positions) != nil {
 			t.Fatal(positions)
 		}
@@ -381,5 +381,33 @@ func TestMappedBatchRechecksUnselectedPositions(t *testing.T) {
 	changed.Store(true)
 	if err := s.verifyAbsoluteOrder(t.Context(), m, season); err == nil {
 		t.Fatal("accepted a moved special despite an unchanged selected episode")
+	}
+}
+
+func TestReorderedBatch(t *testing.T) {
+	positions := []int{15, 13, 16, 12}
+	m := contract.Media{Kind: "series", SeasonNumber: 2, EpisodeNumber: 4, AbsoluteGroup: testGroupKey, AbsoluteEpisodeID: 104, AbsolutePosition: 12, AbsoluteStart: 15, AbsolutePackEnd: 16}
+	m.BatchEpisodes = batchEpisodes(m, positions)
+	if !slices.Equal(m.BatchEpisodes, []int{4, 2, 0, 1, 3}) || !validAbsolute(m) || packFirst(m) != 12 {
+		t.Fatal(m)
+	}
+	q := searchWithRule(contract.Request{Media: m}, "1080p", testMovieRule())
+	if q.Absolute != 12 || q.AbsolutePackStart != 12 || q.AbsoluteEnd != 16 || !q.MappedBatch {
+		t.Fatal(q)
+	}
+	for _, bad := range [][]int{{4, 2, 1, 0, 3}, {4, 2, 2, 1, 3}, {4, 2, 0, 1, 5}, {0, 2, 4, 1, 3}} {
+		m.BatchEpisodes = bad
+		if validAbsolute(m) {
+			t.Fatal(bad)
+		}
+	}
+	m.AbsolutePackStart, m.AbsolutePackEnd = 12, 13
+	m.BatchEpisodes = batchEpisodes(m, positions)
+	if !slices.Equal(m.BatchEpisodes, []int{4, 2}) || !validAbsolute(m) || packIncludes(m, 1) || packIncludes(m, 3) {
+		t.Fatal(m)
+	}
+	m.AbsolutePackEnd = 14
+	if batchEpisodes(m, positions) != nil {
+		t.Fatal("special at boundary")
 	}
 }

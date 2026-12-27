@@ -71,7 +71,7 @@ func validTarget(q contract.MovieSearch) bool {
 	if q.MovieEdition != "" && (q.Episode != 0 || medianame.EditionLabel(q.MovieEdition) == "") {
 		return false
 	}
-	if q.Absolute != 0 && (q.Absolute < 1 || q.SeasonPack && q.Absolute < q.Episode || q.Absolute > 9999 || q.Season < 1 || q.Episode < 1 || q.SeasonPack != (q.AbsoluteEnd != 0) || q.EpisodeEnd != 0 || q.AirDate != "") {
+	if q.Absolute != 0 && (q.Absolute < 1 || q.SeasonPack && !q.MappedBatch && q.Absolute < q.Episode || q.Absolute > 9999 || q.Season < 1 || q.Episode < 1 || q.SeasonPack != (q.AbsoluteEnd != 0) || q.EpisodeEnd != 0 || q.AirDate != "") {
 		return false
 	}
 	if q.MappedBatch && q.AbsolutePackStart < 1 || q.AbsolutePackStart != 0 && q.AbsoluteEnd == 0 {

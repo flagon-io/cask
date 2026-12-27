@@ -196,9 +196,8 @@ export function MonitorDialog({
   const [batchTo, setBatchTo] = useState("");
   const fullSeason = !!episodes && episodes.length <= 250 &&
     episodes.every((ep) => ep.air_date && ep.air_date <= today());
-  const increasing = (numbers: number[]) => numbers.every((n,i) => !i || n > numbers[i-1]);
   const canPack =
-    (!absolute || !positions || increasing(positions)) && !daily && !timed && season > 0 &&
+    !daily && !timed && season > 0 &&
     !!series &&
     !existing &&
     !!episodes &&
@@ -206,17 +205,31 @@ export function MonitorDialog({
     chosen.length > 0 && (absolute || fullSeason);
   const usePack = !whole && canPack && pack;
   const range = absolute && usePack && (partial || !fullSeason);
+  const mapped = absolute && usePack ? positions : undefined;
   const from = range ? Number(batchFrom) : 1;
   const to = range ? Number(batchTo) : (episodes?.length ?? 0);
-  const packSize = to - from + 1;
-  const absolutePackStart = range ? (positions?.[from-1] ?? baseNumber + from - 1) : 0;
-  const absoluteEnd = absolute && usePack ? (positions?.[to-1] ?? baseNumber + to - 1) : 0;
-  const releaseCount = absolute && usePack ? absoluteEnd - (absolutePackStart || baseNumber) + 1 : packSize;
+  const firstRelease = mapped ? (range ? from : Math.min(...mapped)) : baseNumber + from - 1;
+  const absolutePackStart = range ? firstRelease : 0;
+  const absoluteEnd = absolute && usePack
+    ? mapped ? (range ? to : Math.max(...mapped)) : baseNumber + to - 1
+    : 0;
+  const inBatch = (episode: number) => {
+    const n = mapped ? mapped[episode - 1] : episode;
+    return mapped ? n >= firstRelease && n <= absoluteEnd : n >= from && n <= to;
+  };
+  const packSize = mapped ? mapped.filter(n => n >= firstRelease && n <= absoluteEnd).length : to - from + 1;
+  const releaseCount = absolute && usePack ? absoluteEnd - firstRelease + 1 : packSize;
   const rangeOK = Number.isSafeInteger(from) && Number.isSafeInteger(to) &&
-    from >= 1 && to > from && releaseCount <= 250 &&
-    chosen.every(n => n >= from && n <= to) &&
-    episodes?.filter(ep => ep.number >= from && ep.number <= to &&
+    from >= 1 && to > from && releaseCount <= 250 && packSize >= 2 &&
+    (!mapped || mapped.includes(firstRelease) && mapped.includes(absoluteEnd)) &&
+    chosen.every(inBatch) &&
+    episodes?.filter(ep => inBatch(ep.number) &&
       ep.air_date && ep.air_date <= today()).length === packSize;
+  function setBatchBounds(numbers?: number[]) {
+    const values = numbers ? chosen.map(n => numbers[n - 1]) : chosen;
+    setBatchFrom(values.length ? String(Math.min(...values)) : "");
+    setBatchTo(values.length ? String(Math.max(...values)) : "");
+  }
   const numberingOK = !absolute || (/^[1-9]\d{0,3}$/.test(start) &&
     (usePack
       ? absoluteEnd <= 9999 && rangeOK
@@ -681,8 +694,7 @@ export function MonitorDialog({
                         setCombined(false);
                         setPack(e.target.checked);
                         setPartial(false);
-                        setBatchFrom(String(sorted[0]));
-                        setBatchTo(String(sorted.at(-1)));
+                        setBatchBounds(absolute ? positions : undefined);
                         setFollowing(false);
                         setUpgrade(false);
                       }}
@@ -697,11 +709,11 @@ export function MonitorDialog({
                   )}
                   {range && (
                     <div className="air-options">
-                      <small>Use season episode numbers here. Include all selected episodes and only aired episodes.</small>
-                      <Label>First episode in batch
+                      <small>{mapped ? "Enter the lowest and highest release numbers. Both must be regular episodes." : "Use season episode numbers here."} Include all selected episodes and only aired episodes.</small>
+                      <Label>{mapped ? "First release in batch" : "First episode in batch"}
                         <Input type="number" min={1} required value={batchFrom} onChange={e => setBatchFrom(e.target.value)} />
                       </Label>
-                      <Label>Last episode in batch
+                      <Label>{mapped ? "Last release in batch" : "Last episode in batch"}
                         <Input type="number" min={1} required value={batchTo} onChange={e => setBatchTo(e.target.value)} />
                       </Label>
                     </div>
@@ -758,7 +770,7 @@ export function MonitorDialog({
               {dailyAllowed && !whole && !daily && !useCombined && !prefer && (
                 <div className="air-options">
                   <Label className="monitor-check">
-                    <input type="checkbox" checked={absolute} disabled={!!existing?.media.absolute_group} onChange={e=>{ setAbsolute(e.target.checked); if (range) setPack(false); }}/>
+                    <input type="checkbox" checked={absolute} disabled={!!existing?.media.absolute_group} onChange={e=>{ setAbsolute(e.target.checked); if (e.target.checked && positions) setBatchBounds(positions); if (range) setPack(false); }}/>
                     Match absolute episode numbers
                   </Label>
                   {absolute && <>
@@ -777,7 +789,7 @@ export function MonitorDialog({
                     {group ? (
                       <div className="numbering-estimate">
                         <small>TMDB absolute order selected{selectedGroup && <> · {selectedGroup.name} · {group.slice(-6)}</>}. Cask checks the episode IDs and numbers before searching and downloading.</small>
-                        {!existing && <Button type="button" variant="secondary" onClick={() => {setGroup(undefined); setPositions(undefined); setStart("");}}>Use manual numbering</Button>}
+                        {!existing && <Button type="button" variant="secondary" onClick={() => {setGroup(undefined); setPositions(undefined); setBatchBounds(); setStart("");}}>Use manual numbering</Button>}
                       </div>
                     ) : !existing && order && irregular ? (
                       <div className="numbering-estimate">
@@ -785,15 +797,15 @@ export function MonitorDialog({
                           TMDB lists a different order for this season. {irregular.slice(0, 4).map(
                             (number, i) => "E" + two(i + 1) + " → " + two(number),
                           ).join(", ")}{irregular.length > 4 && "…"}.
-                          {" "}{increasing(irregular) ? "Batches can include aired specials. Cask skips them during import." : "Use individual releases for reordered episodes."}
+                          {" "}Cask matches files by release number and keeps season order in the library.
                         </small>
-                        <Button type="button" variant="secondary" disabled={usePack && !increasing(irregular)}
+                        <Button type="button" variant="secondary"
                           onClick={() => {
                             setGroup(order.group_id);
                             setPositions(irregular);
+                            setBatchBounds(irregular);
                             setStart(String(irregular[0]));
                           }}>Use TMDB episode numbers</Button>
-                        {usePack && !increasing(irregular) && <small>Turn off season pack search to use individual numbers.</small>}
                       </div>
                     ) : !existing && order && mapping ? (
                       <div className="numbering-estimate">
@@ -829,7 +841,7 @@ export function MonitorDialog({
                       ? !usePack && (positions || existing?.media.absolute_position)
                         ? "Each episode uses its own TMDB release number. Library names stay season-based."
                         : usePack
-                        ? (range ? "Partial batch “" : "Full batch “")+(searchTitle || media.title)+" - "+two(absolutePackStart || baseNumber)+"-"+two(absoluteEnd)+"”. Each selected video must carry the series name and its own absolute number. Library names stay season-based."
+                        ? (range ? "Partial batch “" : "Full batch “")+(searchTitle || media.title)+" - "+two(firstRelease)+"-"+two(absoluteEnd)+"”. Each selected video must carry the series name and its own absolute number. Library names stay season-based."
                         : "S"+two(season)+"E01 matches “"+(searchTitle || media.title)+" - "+two(baseNumber)+"”. Each episode adds one. Library names stay season-based."
                       : usePack ? "Choose a range of 2–250 aired releases covering your selection. Release numbers must fit between 1 and 9999." : "Enter the first release number for this season. All mapped numbers must be between 1 and 9999."}</small>
                   </>}
@@ -1079,7 +1091,7 @@ export function MonitorDialog({
                   ])}
                   valid={(!existing?.media.absolute_position || !!previewPositions) && templateOK && numberingOK && validName && validLimits(limits) && validTarget && !needsImport}
                   label={
-                    absolute && usePack && numberingOK ? "Preview batch " + two(absolutePackStart || baseNumber) + "–" + two(absoluteEnd) :
+                    absolute && usePack && numberingOK ? "Preview batch " + two(firstRelease) + "–" + two(absoluteEnd) :
                     absolute && sample && numberingOK ? "Preview absolute " + two(releaseNumber(sample.number)) : daily && sample ? "Preview " + sample.air_date : useCombined
                       ? "Preview combined file"
                       : usePack
@@ -1804,7 +1816,7 @@ export function Wanted({
                   · {m.rule ? order(m.rule) : m.quality}
                   {m.media.movie_edition && " · " + editions[m.media.movie_edition]}
                   {m.media.movie_window && " · "+windowLabels[m.media.movie_window.type]+" ("+m.media.movie_window.region+")"}
-                  {!!m.media.absolute_pack_end && " · Batch " + (m.media.absolute_pack_start || m.media.absolute_start) + "–" + m.media.absolute_pack_end}
+                  {!!m.media.absolute_pack_end && " · Batch " + (m.media.batch_episodes?.length ? m.media.absolute_pack_end - m.media.batch_episodes.length + 1 : m.media.absolute_pack_start || m.media.absolute_start) + "–" + m.media.absolute_pack_end}
                   {!!m.media.absolute_start && " · Absolute " + (m.media.absolute_position ?? (m.media.absolute_start + m.media.episode_number! - 1))}
                   {m.media.absolute_group && " · TMDB order"}
                   {m.media.daily && " · Daily"}
