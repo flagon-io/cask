@@ -180,6 +180,35 @@ async function checkLinkedUpgrade(app){
   assert.equal((await stat(linkedFile,{bigint:true})).ino,original.ino);
   assert.deepEqual(await readdir("/data/media/tv"),["Fixture Discovery Series (2024)"]);
   console.log("PASS: linked episode upgraded in place and restored the original after restart");
+
+  await button(owner,"Discover").click();
+  await button(owner,"Series").click();
+  await button(owner,"Details for Fixture Discovery Series").click();
+  await button(owner,"Monitor series").click();
+  await button(dialog,"Select episodes").click();
+  await choose(dialog.getByLabel("Season",{exact:true}),"2");
+  await dialog.getByRole("checkbox",{name:/Departure/}).check();
+  await dialog.getByLabel("Hardlink completed videos into the library").check();
+  await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
+  const useLinked=dialog.getByLabel("Import into the linked series folder");
+  assert.equal(await useLinked.isChecked(),false);
+  await useLinked.check();
+  await button(dialog,"Preview library names").click();
+  await dialog.getByText("tv/Fixture Discovery Series (2024)/Season 02/",{exact:true}).waitFor();
+  await dialog.getByText("Fixture Discovery Series - S02E02.mkv",{exact:true}).waitFor();
+  await button(dialog,"Start monitoring").click();
+  const added=owner.locator("article.monitor-row").filter({hasText:"S02E02"});
+  await added.getByText("Imported",{exact:true}).waitFor({timeout:75000});
+  const second=linkedDir+"/Fixture Discovery Series - S02E02.webm";
+  assert.ok(video.equals(await readFile(second)));
+  assert.ok((await stat(second)).nlink>=2);
+  assert.equal((await stat(linkedFile,{bigint:true})).ino,original.ino);
+  assert.deepEqual(await readdir("/data/media/tv"),["Fixture Discovery Series (2024)"]);
+  await restart(app);
+  await owner.reload();
+  await added.getByText(/Linked folder/).waitFor();
+  assert.equal(fixture.stats.fetches,2);
+  console.log("PASS: opt-in episode import kept both episodes in the linked folder through restart");
   await button(owner,"Library").click();
   await button(owner,"Match local titles").click();
   await button(panel,"Linked").click();
@@ -194,7 +223,7 @@ async function checkLinkedUpgrade(app){
   await button(episode,"Versions").click();
   await dialog.getByText(/Cannot verify the linked series folder/).waitFor();
   assert.equal((await stat(linkedFile,{bigint:true})).ino,original.ino);
-  assert.equal(fixture.stats.fetches,1);
+  assert.equal(fixture.stats.fetches,2);
   console.log("PASS: unlinking the series blocked further switches and retained the original episode");
 }
 

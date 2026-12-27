@@ -176,7 +176,8 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 		} else {
 			switch s.monitorAvailability(ctx, r.Media, j) {
 			case "link_changed":
-				out.Message = "Cannot verify the linked series folder. Review the match in Library before retrying."
+				_, err := s.holdEpisode(r, j, r.Media, time.Now(), "blocked", "Cannot verify the linked series folder. Review the match in Library before retrying.", 0)
+				return err
 			case "changed":
 				out.Message = "Original import changed. Review the library before retrying."
 			case "managed", "on_server":

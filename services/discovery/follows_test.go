@@ -219,6 +219,7 @@ func TestFollowPolicySurvivesRestartAndSkipsExisting(t *testing.T) {
 			in := contract.MonitorInput{FollowSeries: all, FollowSeason: !all, Kind: "series", TMDBID: 43, Rule: *testMovieRule(), Upgrade: true, UpgradeScore: 50, AutoReplace: true}
 			in.Rule.CopyToLibrary = true
 			in.Rule.ScoreWeb = 50
+			m.UseLinkedSeries, in.UseLinkedSeries = true, true
 			if all {
 				m.SeasonNumber = 0
 				m.SeasonNumbers = []int{1}
@@ -247,6 +248,9 @@ func TestFollowPolicySurvivesRestartAndSkipsExisting(t *testing.T) {
 				t.Fatal(out)
 			}
 			f, old, added := out.Following[0], out.Items[0], out.Items[1]
+			if !f.UseLinkedSeries || old.Media.UseLinkedSeries || !added.Media.UseLinkedSeries {
+				t.Fatal("wrong folder inheritance", out)
+			}
 			if !f.Upgrade || !f.AutoReplace || f.UpgradeScore != 50 || old.Upgrade || old.AutoReplace || old.Rule.CopyToLibrary || !added.Upgrade || !added.AutoReplace || added.UpgradeScore != 50 || added.Fulfillment.NextSearchAt != "2099-05-01T00:00:00Z" {
 				t.Fatal("wrong inheritance", out)
 			}

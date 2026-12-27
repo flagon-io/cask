@@ -91,7 +91,7 @@ func (s *Service) missingForPack(ctx context.Context, r contract.Request, rows [
 			return nil
 		}
 		for i, v := range out.Items {
-			if v.MediaIdentity != query.Items[i] {
+			if v.MediaIdentity != query.Items[i] || batch[i].Media.UseLinkedSeries && v.LinkedSeriesID != s.linkedFolderID(batch[i].Media) {
 				return nil
 			}
 			switch v.State {

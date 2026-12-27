@@ -3407,6 +3407,8 @@ export interface components {
              * @description TVmaze show selected through the series TVDB identity for automatic scheduling.
              */
             tvmaze_id?: number;
+            /** @description Use the manually linked title-and-year series folder for episode imports. Requires a verified link and filenames without TMDB tags. */
+            use_linked_series?: boolean;
             year?: string;
         };
         MemberAccessInputBody: {
@@ -3650,6 +3652,8 @@ export interface components {
              * @description Stop at the preferred resolution and this minimum score. Zero targets resolution alone.
              */
             upgrade_score?: number;
+            /** @description Use the manually linked title-and-year series folder for episode imports. Requires a verified link and filenames without TMDB tags. */
+            use_linked_series?: boolean;
         };
         MonitorResult: {
             /**
@@ -4125,6 +4129,8 @@ export interface components {
             title: string;
             /** Format: int64 */
             tmdb_id: number;
+            /** @description Use the manually linked title-and-year series folder for episode imports. Requires a verified link and filenames without TMDB tags. */
+            use_linked_series?: boolean;
             year: string;
         };
         NotificationOverview: {
@@ -5037,6 +5043,8 @@ export interface components {
             upgrade?: boolean;
             /** Format: int64 */
             upgrade_score?: number;
+            /** @description Use the manually linked title-and-year series folder for episode imports. Requires a verified link and filenames without TMDB tags. */
+            use_linked_series?: boolean;
         };
         SeasonNumbering: {
             /** Format: int64 */

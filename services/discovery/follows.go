@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/flagon-io/cask/pkg/ident"
@@ -79,6 +80,9 @@ func validFollows(st state) bool {
 		if m.AbsoluteEpisodeID != 0 || m.AbsoluteGroup != "" && (!groupKey.MatchString(m.AbsoluteGroup) || m.AbsoluteStart == 0) {
 			return false
 		}
+		if m.UseLinkedSeries && (!movieYear.MatchString(m.Year) || strings.Contains(m.FilenameTemplate, "{id}")) {
+			return false
+		}
 		if f.RouteTag != "" && !tagName.MatchString(f.RouteTag) || !processing.ValidTemplate(m.FilenameTemplate, true) || m.AbsoluteStart != 0 && (m.AbsoluteStart < 1 || m.AbsoluteStart > 9999 || f.All || m.Daily || f.PreferPacks) || m.Daily && f.PreferPacks || !validSearchTitle(m.Kind, m.SearchTitle) || !validAirTime(m.Kind, m.AirTime) || m.AirTime != nil && f.PreferPacks || !ident.ValidV7(f.ID) || ids[f.ID] || seasons[k] || f.Revision < 1 || f.Next.IsZero() || !f.monitorPolicy.valid() || m.Kind != "series" || m.TMDBID < 1 || m.TMDBID > 2147483647 || !f.validScope() || m.EpisodeNumber != 0 || !(f.All && m.Year == "") && !movieYear.MatchString(m.Year) || m.Title == "" {
 			return false
 		}
@@ -108,7 +112,7 @@ func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 			return failure(409, "Stop the existing subscription in Wanted before changing its scope. Active monitors will stay in place.")
 		}
 		if sameTitle(f.Series, m) && f.Series.SeasonNumber == m.SeasonNumber {
-			if f.Series.TVMazeID != m.TVMazeID || !slices.Equal(f.AbsolutePositions, in.AbsolutePositions) || f.RouteTag != tag || !reflect.DeepEqual(f.StartAt, in.StartAt) || max(1, f.FromSeason) != max(1, in.FromSeason) || f.Series.FilenameTemplate != m.FilenameTemplate || f.Series.AbsoluteGroup != m.AbsoluteGroup || f.Series.AbsoluteStart != m.AbsoluteStart || f.Series.Daily != m.Daily || f.Series.SearchTitle != m.SearchTitle || !reflect.DeepEqual(f.Series.AirTime, m.AirTime) || !reflect.DeepEqual(f.monitorPolicy, policyFor(in)) {
+			if f.Series.TVMazeID != m.TVMazeID || !slices.Equal(f.AbsolutePositions, in.AbsolutePositions) || f.RouteTag != tag || !reflect.DeepEqual(f.StartAt, in.StartAt) || max(1, f.FromSeason) != max(1, in.FromSeason) || f.Series.UseLinkedSeries != m.UseLinkedSeries || f.Series.FilenameTemplate != m.FilenameTemplate || f.Series.AbsoluteGroup != m.AbsoluteGroup || f.Series.AbsoluteStart != m.AbsoluteStart || f.Series.Daily != m.Daily || f.Series.SearchTitle != m.SearchTitle || !reflect.DeepEqual(f.Series.AirTime, m.AirTime) || !reflect.DeepEqual(f.monitorPolicy, policyFor(in)) {
 				return failure(409, "Already following with different settings. Stop following in Wanted before changing the rule.")
 			}
 			return nil

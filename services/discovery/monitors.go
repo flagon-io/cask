@@ -121,7 +121,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	}
 	for _, f := range s.state.Following {
 		_, route := s.state.futurePolicy(f.RouteTag, f.monitorPolicy, tags)
-		out.Following = append(out.Following, contract.SeasonFollow{FutureRoute: route, StartAt: f.StartAt, Paused: f.Paused, FromSeason: f.FromSeason, FilenameTemplate: f.Series.FilenameTemplate, IndividualPositions: len(f.AbsolutePositions) > 0, AbsoluteGroup: f.Series.AbsoluteGroup, AbsoluteStart: f.Series.AbsoluteStart, Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, TVMazeID: f.Series.TVMazeID, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
+		out.Following = append(out.Following, contract.SeasonFollow{UseLinkedSeries: f.Series.UseLinkedSeries, FutureRoute: route, StartAt: f.StartAt, Paused: f.Paused, FromSeason: f.FromSeason, FilenameTemplate: f.Series.FilenameTemplate, IndividualPositions: len(f.AbsolutePositions) > 0, AbsoluteGroup: f.Series.AbsoluteGroup, AbsoluteStart: f.Series.AbsoluteStart, Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, TVMazeID: f.Series.TVMazeID, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
 	var indices []int
 	for idx, m := range s.state.Monitors {
@@ -326,6 +326,9 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if !validStart(in.FollowSeries, in.StartAt, in.FromSeason) {
 		return nil, failure(400, "Choose a regular starting episode for a series subscription")
 	}
+	if in.UseLinkedSeries && (in.Kind != "series" || !in.Rule.CopyToLibrary || strings.Contains(in.FilenameTemplate, "{id}")) {
+		return nil, failure(400, "Linked folders require series imports and filenames without TMDB tags.")
+	}
 	if in.FilenameTemplate != "" && (!in.Rule.CopyToLibrary || !processing.ValidTemplate(in.FilenameTemplate, in.Kind == "series")) {
 		return nil, failure(400, "Enable imports and enter a valid filename template")
 	}
@@ -412,6 +415,12 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 		return nil, failure(409, "A premiere year is required for matching releases")
 	}
 	media.MovieEdition = in.MovieEdition
+	media.UseLinkedSeries = in.UseLinkedSeries
+	if media.UseLinkedSeries {
+		if !movieYear.MatchString(media.Year) || strings.Contains(strings.ToLower(media.Title), "{tmdb-") || s.monitorAvailability(ctx, media, fulfillmentJob{}) != "on_server" {
+			return nil, failure(409, "Cannot verify a unique linked series folder. Match the exact title and year in Library before continuing.")
+		}
+	}
 	media.FilenameTemplate = in.FilenameTemplate
 	if in.FilenameTemplate != "" {
 		check := processing.Movie{MovieEdition: in.MovieEdition, FilenameTemplate: in.FilenameTemplate, Title: media.Title, Year: "2000", TMDBID: media.TMDBID}
@@ -1094,6 +1103,11 @@ func mediaIdentity(m contract.Media) catalog.MediaIdentity {
 	return catalog.MediaIdentity{MovieEdition: m.MovieEdition, Kind: m.Kind, TMDBID: m.TMDBID, TVDBID: m.TVDBID, Season: m.SeasonNumber, Episode: m.EpisodeNumber}
 }
 
+func (s *Service) linkedFolderID(m contract.Media) string {
+	root, folder := (processing.Movie{Title: m.Title, Year: m.Year, Shared: s.roots.shared}).LinkedFolder()
+	return catalog.LibraryItemID("series", root, folder)
+}
+
 func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j fulfillmentJob) string {
 	if s.catalog == nil {
 		return "unknown"
@@ -1117,9 +1131,13 @@ func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j f
 	if s.catalog.callDelegation(ctx, s.catalog.delegationClient, &target, "POST", q, &matches) != nil || len(matches.Items) != len(q.Items) {
 		return "unknown"
 	}
+	linked := j.LinkedSeriesID
+	if m.UseLinkedSeries {
+		linked = s.linkedFolderID(m)
+	}
 	state := matches.Items[0].State
 	for i, match := range matches.Items {
-		if j.LinkedSeriesID != "" && match.LinkedSeriesID != j.LinkedSeriesID {
+		if linked != "" && match.LinkedSeriesID != linked {
 			return "link_changed"
 		}
 		if match.MediaIdentity != q.Items[i] || match.State == "unknown" {
@@ -1147,6 +1165,9 @@ func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j f
 
 func validMonitor(m monitorRecord) bool {
 	if m.Metadata != nil && (m.Media.Kind != "movie" || !validMetadataPlan(m.Metadata)) {
+		return false
+	}
+	if m.Media.UseLinkedSeries && (m.Media.Kind != "series" || strings.Contains(m.Media.FilenameTemplate, "{id}")) {
 		return false
 	}
 	if !validDailyMapping(m.Media) || !validPackSpan(m.Media) || !validBroadcast(m.Media) || !medianame.ValidEdition(m.Media.Kind, m.Media.MovieEdition) || !processing.ValidTemplate(m.Media.FilenameTemplate, m.Media.Kind == "series") || !validAbsolute(m.Media) {

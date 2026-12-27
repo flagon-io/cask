@@ -308,7 +308,7 @@ func Inspect(ctx context.Context, library string, m Movie) (LocalFile, error) {
 		if out.File.Path != "" || (ext != ".mkv" && ext != ".mp4" && ext != ".m4v" && ext != ".webm") {
 			return LocalFile{}, ErrSource
 		}
-		if name != stem+ext {
+		if name != stem+ext || m.LinkedSeries && m.FilenameTemplate == "" {
 			pattern, ok := m.inferTemplate(strings.TrimSuffix(name, ext))
 			if !ok {
 				return LocalFile{}, ErrSource

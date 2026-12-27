@@ -136,3 +136,55 @@ func TestInferLibraryTemplate(t *testing.T) {
 		}
 	}
 }
+
+func TestLinkedImportRequiresExistingSeriesAndFreshApproval(t *testing.T) {
+	downloads, library := t.TempDir(), t.TempDir()
+	src := filepath.Join(downloads, "episode.mkv")
+	if err := os.WriteFile(src, []byte("source"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	m := Movie{Title: "Show", Year: "2024", TMDBID: 42, Season: 2, Episode: 3, LinkedSeries: true, Path: "episode.mkv", Size: 6}
+	run := func() error { return Import(t.Context(), downloads, library, m) }
+	if err := run(); err != ErrSource {
+		t.Fatal("unguarded linked write", err)
+	}
+	allowed := true
+	m.BeforePublish = func() bool { return allowed }
+	if err := run(); err != ErrChanged {
+		t.Fatal("created a missing series", err)
+	}
+	parent := filepath.Join(library, "TV", "Show (2024)")
+	if _, err := os.Stat(parent); !os.IsNotExist(err) {
+		t.Fatal("created folder", err)
+	}
+	if err := os.MkdirAll(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	allowed = false
+	if err := run(); !errors.Is(err, context.Canceled) {
+		t.Fatal("removed match", err)
+	}
+	season := filepath.Join(parent, "Season 02")
+	if files, err := os.ReadDir(season); err != nil || len(files) != 0 {
+		t.Fatal("published after unlink", files, err)
+	}
+	allowed = true
+	if err := run(); err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(season, "Show - S02E03.mkv")
+	if data, err := os.ReadFile(dst); err != nil || string(data) != "source" {
+		t.Fatal("wrong destination", err)
+	}
+	if err := os.WriteFile(src, []byte("second"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(); err != ErrExists {
+		t.Fatal("accepted overwrite", err)
+	}
+	for path, want := range map[string]string{src: "second", dst: "source"} {
+		if data, err := os.ReadFile(path); err != nil || string(data) != want {
+			t.Fatal("file changed", path, err)
+		}
+	}
+}

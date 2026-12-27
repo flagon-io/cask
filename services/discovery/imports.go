@@ -366,6 +366,8 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	// Transfers can outlive the availability check that authorized submission.
 	switch s.monitorAvailability(ctx, r.Media, j) {
+	case "link_changed":
+		return fail("Cannot verify the linked series folder. Review the match in Library before retrying.")
 	case "on_server", "managed":
 		if j.PackGroup != "" && !j.Restoring && !j.Upgrade && len(j.Excluded)+j.AllowedCount == 0 {
 			return s.saveImport(r.ID, &j, "available", "Episode appeared in a connected library or manager. Skipped the import.")
@@ -379,7 +381,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	if !j.Independent {
 		template = j.Display.FilenameTemplate
 	}
-	m := processing.Movie{LinkedSeries: j.LinkedSeriesID != "", MovieEdition: r.Media.MovieEdition, FilenameTemplate: template, ReserveBytes: uint64(s.reserve().GiB) << 30, EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.conversion(), ReuseStreams: j.ImportMode == "selective"}
+	m := processing.Movie{LinkedSeries: r.Media.UseLinkedSeries || j.LinkedSeriesID != "", MovieEdition: r.Media.MovieEdition, FilenameTemplate: template, ReserveBytes: uint64(s.reserve().GiB) << 30, EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.conversion(), ReuseStreams: j.ImportMode == "selective"}
 	if j.Rule != nil {
 		m.RequiredAudioLanguages = j.Rule.RequiredAudioLanguages
 	}
@@ -442,7 +444,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	// Even direct hardlinks can wait on stream inspection. Check for new
 	// manager and library conflicts immediately before publication.
-	var blocked, mappingChanged bool
+	var blocked, mappingChanged, linkChanged bool
 	m.BeforePublish = func() bool {
 		if r.Media.Daily {
 			season, err := s.season(ctx, r.Media.TMDBID, r.Media.SeasonNumber)
@@ -455,7 +457,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 				return false
 			}
 		}
-		blocked = s.monitorAvailability(ctx, r.Media, j) != "no_match"
+		availability := s.monitorAvailability(ctx, r.Media, j)
+		linkChanged = availability == "link_changed"
+		blocked = availability != "no_match"
 		return !blocked && ctx.Err() == nil && (!m.Transcode || s.claimPublication(r.ID, j.Display.Revision))
 	}
 	err := processing.Import(ctx, downloads, s.roots.library, m)
@@ -467,6 +471,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	if mappingChanged {
 		return fail("Could not verify the reviewed same-day broadcasts. Nothing was published. Check the part assignments before retrying.")
+	}
+	if linkChanged {
+		return fail("The linked series folder changed during processing. Nothing was published. Review the match in Library.")
 	}
 	if blocked {
 		return fail("Library or manager availability changed or could not be verified during processing. Nothing was published. Review before retrying.")

@@ -4469,6 +4469,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "use_linked_series": {
+            "description": "Use the manually linked title-and-year series folder for episode imports. Requires a verified link and filenames without TMDB tags.",
+            "type": "boolean"
+          },
           "year": {
             "type": "string"
           }
@@ -5088,6 +5092,10 @@
             "maximum": 10000,
             "minimum": 0,
             "type": "integer"
+          },
+          "use_linked_series": {
+            "description": "Use the manually linked title-and-year series folder for episode imports. Requires a verified link and filenames without TMDB tags.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -6273,6 +6281,10 @@
             "maximum": 2147483647,
             "minimum": 1,
             "type": "integer"
+          },
+          "use_linked_series": {
+            "description": "Use the manually linked title-and-year series folder for episode imports. Requires a verified link and filenames without TMDB tags.",
+            "type": "boolean"
           },
           "year": {
             "pattern": "^[12][0-9]{3}$",
@@ -8688,6 +8700,10 @@
           "upgrade_score": {
             "format": "int64",
             "type": "integer"
+          },
+          "use_linked_series": {
+            "description": "Use the manually linked title-and-year series folder for episode imports. Requires a verified link and filenames without TMDB tags.",
+            "type": "boolean"
           }
         },
         "required": [
