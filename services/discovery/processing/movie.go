@@ -319,8 +319,16 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	if m.StageID != "" && m.StageSource.Health(library) != "verified" {
 		return ErrChanged
 	}
-	if m.Transcode && m.BeforePublish != nil && !m.BeforePublish() {
-		return context.Canceled
+	if m.BeforePublish != nil {
+		if !m.BeforePublish() || ctx.Err() != nil {
+			return context.Canceled
+		}
+		// The publication guard can perform network I/O. Verify the source
+		// path still refers to the input opened before processing.
+		current, err := src.Lstat(m.Path)
+		if err != nil || !os.SameFile(before, current) || current.Size() != m.Size || !current.ModTime().Equal(before.ModTime()) {
+			return ErrSource
+		}
 	}
 	if m.StageID != "" {
 		if m.StageReady == nil || m.StageSource.Health(library) != "verified" {
@@ -331,7 +339,8 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		}
 	}
 	return m.publish(root, dir, final, info, func(name string) error {
-		if m.Transcode && !receipt(temp, info).matches(root, temp) {
+		staged, err := root.Lstat(temp)
+		if err != nil || !os.SameFile(info, staged) || staged.Size() != info.Size() || !staged.ModTime().Equal(info.ModTime()) {
 			return ErrOutput
 		}
 		if err := root.Link(temp, name); os.IsExist(err) {

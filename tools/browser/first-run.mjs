@@ -526,6 +526,11 @@ try{
     console.log("PASS: administrator enables and clears the storage reserve");
     for(const name of ["Downloads","Library","Hardlinks","Atomic swaps","Cleanup"])
       await page.locator(".storage-result").filter({hasText:name+" · Passed"}).waitFor();
+  }else if(process.env.CASK_SMOKE_IMPORT==="true"){
+    for(const name of ["Downloads","Library","Cleanup"])
+      await page.locator(".storage-result").filter({hasText:name+" · Passed"}).waitFor();
+    assert.equal(await page.locator(".storage-result").filter({hasText:"Hardlinks"}).count(),0);
+    console.log("PASS: separate mounts check downloads, writable library and cleanup without requiring hardlinks");
   }else{
     await page.getByText(/Set the completed download path or use/).waitFor();
   }

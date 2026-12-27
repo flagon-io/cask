@@ -7,6 +7,8 @@ import (
 	"math/rand/v2"
 	"path"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +22,35 @@ import (
 type importRoots struct {
 	remote, downloads, library string
 	shared                     bool
+}
+
+var downloadTMDB = regexp.MustCompile(`(?i)\{tmdb-([1-9][0-9]{0,9})\}|\[tmdbid-([1-9][0-9]{0,9})\]`)
+var movieFileLabel = regexp.MustCompile(`^(.+) ((?:18|19|20)[0-9]{2})(?:$| (?:480|576|720|1080|2160)[pi](?: |$))`)
+
+// Filenames can be opaque. An explicit contradictory provider tag anywhere
+// in the mapped path or a contradictory movie filename requires review.
+func conflictingDownload(relative string, media contract.Media) bool {
+	if media.Kind == "movie" {
+		name := filepath.Base(relative)
+		if _, _, labelled, _ := medianame.Episode(name); labelled {
+			return true
+		}
+		// Only compare a complete title and year at the end of the stem or
+		// immediately before a resolution. Years can be part of the title.
+		stem := medianame.Words(strings.TrimSuffix(name, filepath.Ext(name)))
+		title := medianame.Words(media.Title)
+		if label := movieFileLabel.FindStringSubmatch(stem); label != nil && title != "" && label[1]+" "+label[2] != title {
+			if label[1] != title || media.Year != "" && label[2] != media.Year {
+				return true
+			}
+		}
+	}
+	for _, match := range downloadTMDB.FindAllStringSubmatch(relative, -1) {
+		if match[1]+match[2] != strconv.Itoa(media.TMDBID) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) ConfigureStorage(storage config.Storage) error {
@@ -236,6 +267,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	if !valid {
 		return fail("The download is outside the configured download root. Check the path mapping.")
 	}
+	if conflictingDownload(relative, r.Media) {
+		return fail("The download identifies a different title or media type. Check the original transfer before retrying.")
+	}
 	if r.Media.AbsoluteStart > 0 {
 		title, number, _, ok := medianame.Absolute(path.Base(relative))
 		if !ok || title != medianame.Words(indexerTitle(r.Media)) || number != r.Media.AbsoluteStart+r.Media.EpisodeNumber-1 {
@@ -256,17 +290,16 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 			return fail("The video filename does not identify the selected episode. Review the download manually.")
 		}
 	}
-	if j.Restoring || r.Media.EpisodeEnd > 0 || j.PackGroup != "" || j.Upgrade || (len(j.Excluded)+j.AllowedCount) > 0 {
-		switch s.monitorAvailability(ctx, r.Media, j) {
-		case "on_server", "managed":
-			if j.Restoring || r.Media.EpisodeEnd > 0 || j.Upgrade || (len(j.Excluded)+j.AllowedCount) > 0 {
-				return fail("Another library or manager now has this title. Check it before retrying.")
-			}
+	// Transfers can outlive the availability check that authorized submission.
+	switch s.monitorAvailability(ctx, r.Media, j) {
+	case "on_server", "managed":
+		if j.PackGroup != "" && !j.Restoring && !j.Upgrade && len(j.Excluded)+j.AllowedCount == 0 {
 			return s.saveImport(r.ID, &j, "available", "Episode appeared in a connected library or manager. Skipped the import.")
-		case "no_match":
-		default:
-			return fail("Cannot verify the library or original file. Check connections and retry.")
 		}
+		return fail("Another library or manager now has this title. Check it before retrying.")
+	case "no_match":
+	default:
+		return fail("Cannot verify the library or original file. Check connections and retry.")
 	}
 	template := r.Media.FilenameTemplate
 	if !j.Independent {
@@ -316,7 +349,6 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		s.conversionID = r.ID
 		s.stopEncoder = cancel
 		s.mu.Unlock()
-		m.BeforePublish = func() bool { return s.claimPublication(r.ID, j.Display.Revision) }
 		m.Encoder = j.Encoder
 		m.KeepSubtitles = j.KeepSubtitles
 		m.MaxOutputBytes = uint64(j.MaxOutputGiB) << 30
@@ -331,7 +363,18 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 			s.conversionProgress = nil
 		}()
 	}
-	switch err := processing.Import(ctx, downloads, s.roots.library, m); err {
+	// Copies and conversions can run for hours. Check again before linking
+	// the staged output. Direct hardlinks have no staging interval.
+	var blocked bool
+	m.BeforePublish = func() bool {
+		blocked = s.monitorAvailability(ctx, r.Media, j) != "no_match"
+		return !blocked && ctx.Err() == nil && (!m.Transcode || s.claimPublication(r.ID, j.Display.Revision))
+	}
+	err := processing.Import(ctx, downloads, s.roots.library, m)
+	if blocked {
+		return fail("Library or manager availability changed or could not be verified during processing. Nothing was published. Review before retrying.")
+	}
+	switch err {
 	case processing.ErrAudio:
 		return fail("The upgrade has no recognized audio track. Original retained. Choose another release.")
 	case processing.ErrQuality:

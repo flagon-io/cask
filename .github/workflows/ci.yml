@@ -129,27 +129,38 @@ jobs:
       - name: Exercise the browser UI
         if: matrix.deployment == 'combined'
         run: npm run --prefix tools/browser smoke
-      - name: Exercise clean-install guided setup (manual and provisioned metadata)
+      - name: Exercise clean installs with downloads only, separate copies and shared hardlinks
         if: matrix.deployment == 'combined'
         run: |
           docker compose down -v --remove-orphans
-          for mode in manual provisioned; do
-            export CASK_CONFIG_PATH="./setup-$mode"
-            export CASK_SMOKE_SETUP_TOKEN_FILE="$CASK_CONFIG_PATH/setup-token"
-            if [ "$mode" = provisioned ]; then
-              export CASK_TMDB_READ_TOKEN=fixture-tmdb-token
-              export COMPOSE_FILE="compose.yml:compose.shared.yml:tests/compose.fixture.yml"
-              export CASK_SMOKE_IMPORT=true CASK_SMOKE_SHARED=true
-              export CASK_DATA_PATH="$RUNNER_TEMP/cask-data"
-              export CASK_DOWNLOAD_DIR="$CASK_DATA_PATH/torrents" CASK_LIBRARY_DIR="$CASK_DATA_PATH/media"
-              mkdir -p "$CASK_DOWNLOAD_DIR" "$CASK_LIBRARY_DIR"
-              printf fixture > "$CASK_DOWNLOAD_DIR/fixture.mkv"
-            else
-              unset CASK_TMDB_READ_TOKEN
-            fi
-            docker compose up -d --no-build --wait --wait-timeout 120
-            node tools/browser/first-run.mjs
-            docker compose down -v --remove-orphans
+          for mode in manual copies provisioned; do
+            (
+              export CASK_CONFIG_PATH="./setup-$mode"
+              export CASK_SMOKE_SETUP_TOKEN_FILE="$CASK_CONFIG_PATH/setup-token"
+              export CASK_LIBRARY_PATH="$RUNNER_TEMP/setup-$mode/library"
+              mkdir -p "$CASK_LIBRARY_PATH"
+              if [ "$mode" = provisioned ]; then
+                export CASK_TMDB_READ_TOKEN=fixture-tmdb-token
+                export COMPOSE_FILE="compose.yml:compose.shared.yml:tests/compose.fixture.yml"
+                export CASK_SMOKE_IMPORT=true CASK_SMOKE_SHARED=true
+                export CASK_DATA_PATH="$RUNNER_TEMP/cask-data"
+                export CASK_DOWNLOAD_DIR="$CASK_DATA_PATH/torrents" CASK_LIBRARY_DIR="$CASK_DATA_PATH/media"
+                mkdir -p "$CASK_DOWNLOAD_DIR" "$CASK_LIBRARY_DIR"
+                printf fixture > "$CASK_DOWNLOAD_DIR/fixture.mkv"
+              else
+                unset CASK_TMDB_READ_TOKEN
+                if [ "$mode" = copies ]; then
+                  export CASK_SMOKE_IMPORT=true CASK_DOWNLOAD_ROOT=/data/torrents
+                  export CASK_DOWNLOAD_PATH="$RUNNER_TEMP/setup-$mode/downloads"
+                  export CASK_DOWNLOAD_DIR="$CASK_DOWNLOAD_PATH" CASK_LIBRARY_DIR="$CASK_LIBRARY_PATH"
+                  mkdir -p "$CASK_DOWNLOAD_DIR"
+                  printf fixture > "$CASK_DOWNLOAD_DIR/fixture.mkv"
+                fi
+              fi
+              docker compose up -d --no-build --wait --wait-timeout 120
+              node tools/browser/first-run.mjs
+              docker compose down -v --remove-orphans
+            )
           done
       - name: Collect logs on failure
         if: failure()

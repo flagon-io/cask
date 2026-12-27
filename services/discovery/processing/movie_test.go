@@ -49,6 +49,30 @@ func TestImport(t *testing.T) {
 	}
 }
 
+func TestCopyRechecksSourceAfterPublicationGuard(t *testing.T) {
+	source, dest := t.TempDir(), t.TempDir()
+	m := Movie{Path: "movie.mkv", Title: "Test", TMDBID: 100, Year: "2026", Size: 5}
+	file := filepath.Join(source, m.Path)
+	if err := os.WriteFile(file, []byte("hello"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	m.BeforePublish = func() bool {
+		if err := os.Rename(file, file+".old"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("other"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return true
+	}
+	if err := Import(t.Context(), source, dest, m); err != ErrSource {
+		t.Fatal("accepted replaced input", err)
+	}
+	if out, err := os.ReadDir(filepath.Join(dest, "Movies", "Test (2026) {tmdb-100}")); err != nil || len(out) != 0 {
+		t.Fatal("staged file survived", out, err)
+	}
+}
+
 func TestTranscode(t *testing.T) {
 	if _, err := exec.LookPath("ffmpeg"); err != nil || runtime.GOOS != "linux" {
 		t.Skip("requires Linux and FFmpeg")
