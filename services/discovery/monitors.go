@@ -511,6 +511,21 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 	if err != nil || result.Count == 0 && len(next.Following) == len(s.state.Following) {
 		return result, err
 	}
+	// Direct creation just fetched this regional window. Schedule the usual
+	// daily recheck now so the first worker tick cannot invalidate Pause.
+	// List imports and policy changes still need their first lookup immediately.
+	if window := in.MovieWindow; window != nil && targets[0].Media.ReleaseDate == "" {
+		for _, monitor := range next.Monitors {
+			if _, existed := s.state.Jobs[monitor.ID]; existed {
+				continue
+			}
+			j := next.Jobs[monitor.ID]
+			j.Display.Message = "Waiting for a confirmed " + window.Region + " " + window.Type + " release date"
+			j.Display.ReleaseHold = true
+			j.NextAttempt = time.Now().UTC().Add(24 * time.Hour)
+			next.Jobs[monitor.ID] = j
+		}
+	}
 	if in.SeasonPack {
 		group, err := ident.NewV7()
 		if err != nil {
