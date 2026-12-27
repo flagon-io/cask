@@ -1896,6 +1896,32 @@
         ],
         "type": "object"
       },
+      "DailyMapping": {
+        "additionalProperties": false,
+        "properties": {
+          "order": {
+            "description": "Episode numbers in release part order, beginning with part 1. Include all broadcasts that day.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 99,
+            "minItems": 2,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "review": {
+            "description": "Current daily_review for the entire day.",
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "review",
+          "order"
+        ],
+        "type": "object"
+      },
       "Decision": {
         "additionalProperties": false,
         "properties": {
@@ -2410,6 +2436,10 @@
               "no_match",
               "unknown"
             ],
+            "type": "string"
+          },
+          "daily_review": {
+            "description": "Administrator review token for ambiguous broadcasts sharing an air date.",
             "type": "string"
           },
           "name": {
@@ -4253,8 +4283,12 @@
             "format": "int64",
             "type": "integer"
           },
+          "daily_mapping": {
+            "$ref": "#/components/schemas/DailyMapping",
+            "description": "Reviewed part order for ambiguous same-day broadcasts."
+          },
           "daily_part": {
-            "description": "Explicit provider part for episodes sharing one air date.",
+            "description": "Explicit provider or reviewed part for episodes sharing one air date.",
             "format": "int64",
             "type": "integer"
           },
@@ -4930,6 +4964,10 @@
           "daily": {
             "description": "Match a single TV release by air date and explicit part when required.",
             "type": "boolean"
+          },
+          "daily_mapping": {
+            "$ref": "#/components/schemas/DailyMapping",
+            "description": "Explicit episode-to-part mapping for selected episodes on one ambiguous date."
           },
           "episodes": {
             "items": {

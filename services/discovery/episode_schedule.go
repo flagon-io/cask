@@ -42,6 +42,10 @@ func (s *Service) verifyEpisodeSchedule(ctx context.Context, r contract.Request,
 		m.ReleaseDate = ""
 	}
 	dailyOK := setDailyPart(season, &m)
+	if !dailyOK && r.Media.DailyMapping != nil {
+		m = r.Media
+		return hold("blocked", "The reviewed broadcast lineup changed. Review the part assignments before retrying.", 0)
+	}
 	if r.Media.DailyTitle != "" && (m.DailyTitle != r.Media.DailyTitle || m.DailyEpisodeID != r.Media.DailyEpisodeID) {
 		m = r.Media
 		return hold("blocked", "The same-day episode title or identity changed. Review the episode before retrying.", 0)

@@ -54,7 +54,10 @@ func (st *state) applyEpisodeCalendar(series int, season contract.Season, now ti
 		}
 		updated := m.Media
 		updated.ReleaseDate = ep.AirDate
-		setDailyPart(season, &updated)
+		if !setDailyPart(season, &updated) && m.Media.DailyMapping != nil {
+			st.Monitors[i] = m
+			continue
+		}
 		if m.Media.DailyTitle != "" && (updated.DailyTitle != m.Media.DailyTitle || updated.DailyEpisodeID != m.Media.DailyEpisodeID) {
 			// Do not silently replace a pinned identity on a calendar refresh.
 			st.Monitors[i] = m

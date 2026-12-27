@@ -442,12 +442,22 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	// Even direct hardlinks can wait on stream inspection. Check for new
 	// manager and library conflicts immediately before publication.
-	var blocked bool
+	var blocked, mappingChanged bool
 	m.BeforePublish = func() bool {
+		if r.Media.DailyMapping != nil {
+			season, err := s.season(ctx, r.Media.TMDBID, r.Media.SeasonNumber)
+			if err != nil || !matchesDailyMapping(season, r.Media) {
+				mappingChanged = true
+				return false
+			}
+		}
 		blocked = s.monitorAvailability(ctx, r.Media, j) != "no_match"
 		return !blocked && ctx.Err() == nil && (!m.Transcode || s.claimPublication(r.ID, j.Display.Revision))
 	}
 	err := processing.Import(ctx, downloads, s.roots.library, m)
+	if mappingChanged {
+		return fail("Could not verify the reviewed same-day broadcasts. Nothing was published. Check the part assignments before retrying.")
+	}
 	if blocked {
 		return fail("Library or manager availability changed or could not be verified during processing. Nothing was published. Review before retrying.")
 	}

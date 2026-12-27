@@ -1,6 +1,8 @@
 package discovery
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -89,7 +91,97 @@ func dailyTitle(season contract.Season, m contract.Media) (string, int) {
 	return title, id
 }
 
+// Pin every episode that informs a manual decision, including unselected
+// siblings. The provider can reorder a response without changing the day.
+func dailyReview(series int, season contract.Season, date string) string {
+	if date == "" || season.Number < 1 {
+		return ""
+	}
+	var day []contract.Episode
+	ids := map[int]bool{}
+	for _, ep := range season.Episodes {
+		if ep.AirDate != date {
+			continue
+		}
+		if ep.ProviderID < 1 || ids[ep.ProviderID] || utf8.RuneCountInString(ep.Name) >= 160 {
+			return ""
+		}
+		ids[ep.ProviderID] = true
+		day = append(day, ep)
+	}
+	if len(day) < 2 || len(day) > 99 {
+		return ""
+	}
+	slices.SortFunc(day, func(a, b contract.Episode) int { return a.Number - b.Number })
+	m := contract.Media{SeasonNumber: season.Number, EpisodeNumber: day[0].Number, ReleaseDate: date}
+	if _, ok := dailyIdentity(season, m); ok {
+		return ""
+	}
+	if title, _ := dailyTitle(season, m); title != "" {
+		return ""
+	}
+	h := sha256.New()
+	fmt.Fprintf(h, "%d/%d/%s;", series, season.Number, date)
+	for _, ep := range day {
+		fmt.Fprintf(h, "%d/%d/%q;", ep.Number, ep.ProviderID, ep.Name)
+	}
+	return fmt.Sprintf("%x", h.Sum(nil))
+}
+
+func markDailyReviews(series int, season contract.Season) {
+	counts := map[string]int{}
+	for _, ep := range season.Episodes {
+		counts[ep.AirDate]++
+	}
+	reviews := map[string]string{}
+	for date, count := range counts {
+		if count > 1 {
+			reviews[date] = dailyReview(series, season, date)
+		}
+	}
+	for i, ep := range season.Episodes {
+		season.Episodes[i].DailyReview = reviews[ep.AirDate]
+	}
+}
+
+func validDailyMapping(m contract.Media) bool {
+	p := m.DailyMapping
+	if p == nil {
+		return true
+	}
+	if !m.Daily || m.EpisodeEnd != 0 || m.ReleaseDate == "" || !validBinding.MatchString(p.Review) || len(p.Order) < 2 || len(p.Order) > 99 || m.DailyPart < 1 || m.DailyPart > len(p.Order) || p.Order[m.DailyPart-1] != m.EpisodeNumber {
+		return false
+	}
+	seen := map[int]bool{}
+	for _, n := range p.Order {
+		if n < 1 || n > 9999 || seen[n] {
+			return false
+		}
+		seen[n] = true
+	}
+	return true
+}
+
+func matchesDailyMapping(season contract.Season, m contract.Media) bool {
+	if !validDailyMapping(m) || m.DailyMapping == nil || season.Number != m.SeasonNumber || dailyReview(m.TMDBID, season, m.ReleaseDate) != m.DailyMapping.Review {
+		return false
+	}
+	count := 0
+	for _, ep := range season.Episodes {
+		if ep.AirDate == m.ReleaseDate {
+			if !slices.Contains(m.DailyMapping.Order, ep.Number) {
+				return false
+			}
+			count++
+		}
+	}
+	return count == len(m.DailyMapping.Order)
+}
+
 func setDailyPart(season contract.Season, m *contract.Media) bool {
+	if m.DailyMapping != nil {
+		return matchesDailyMapping(season, *m)
+	}
 	m.DailyPart = 0
 	m.DailyTitle, m.DailyEpisodeID = "", 0
 	if !m.Daily || m.ReleaseDate == "" {

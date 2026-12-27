@@ -2436,6 +2436,12 @@ export interface components {
             /** Format: int64 */
             waiting: number;
         };
+        DailyMapping: {
+            /** @description Episode numbers in release part order, beginning with part 1. Include all broadcasts that day. */
+            order: number[];
+            /** @description Current daily_review for the entire day. */
+            review: string;
+        };
         Decision: {
             /**
              * Format: uri
@@ -2619,6 +2625,8 @@ export interface components {
              * @enum {string}
              */
             availability?: "on_server" | "managed" | "no_match" | "unknown";
+            /** @description Administrator review token for ambiguous broadcasts sharing an air date. */
+            daily_review?: string;
             name: string;
             /** Format: int64 */
             number: number;
@@ -3321,9 +3329,11 @@ export interface components {
              * @description TMDB identity for a same-day episode matched by title.
              */
             daily_episode_id?: number;
+            /** @description Reviewed part order for ambiguous same-day broadcasts. */
+            daily_mapping?: components["schemas"]["DailyMapping"];
             /**
              * Format: int64
-             * @description Explicit provider part for episodes sharing one air date.
+             * @description Explicit provider or reviewed part for episodes sharing one air date.
              */
             daily_part?: number;
             /** @description Normalized episode name required immediately after the date when unnumbered broadcasts share one day. */
@@ -3585,6 +3595,8 @@ export interface components {
             combined?: boolean;
             /** @description Match a single TV release by air date and explicit part when required. */
             daily?: boolean;
+            /** @description Explicit episode-to-part mapping for selected episodes on one ambiguous date. */
+            daily_mapping?: components["schemas"]["DailyMapping"];
             episodes?: number[] | null;
             /** @description Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}. */
             filename_template?: string;

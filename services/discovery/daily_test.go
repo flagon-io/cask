@@ -127,3 +127,48 @@ func TestSameDayTitles(t *testing.T) {
 		t.Fatal("duplicate provider identity")
 	}
 }
+
+func ambiguousDay(date string) contract.Season {
+	return contract.Season{Number: 2, Episodes: []contract.Episode{
+		{Number: 1, ProviderID: 201, Name: "News", AirDate: date},
+		{Number: 2, ProviderID: 202, Name: "News", AirDate: date},
+	}}
+}
+
+func TestManualDailyMapping(t *testing.T) {
+	const date = "2023-01-02"
+	season := ambiguousDay(date)
+	markDailyReviews(42, season)
+	review := season.Episodes[0].DailyReview
+	if review == "" || review != season.Episodes[1].DailyReview {
+		t.Fatal(season)
+	}
+	m := contract.Media{Kind: "series", TMDBID: 42, Daily: true, ReleaseDate: date, SeasonNumber: 2, EpisodeNumber: 1, DailyPart: 2, DailyMapping: &contract.DailyMapping{Review: review, Order: []int{2, 1}}}
+	slices.Reverse(season.Episodes)
+	if !setDailyPart(season, &m) || m.DailyPart != 2 {
+		t.Fatal("provider order changed mapping")
+	}
+	for _, order := range [][]int{{1, 1}, {2}, {1, 2}, {3, 1}, {2, 1, 3}} {
+		bad := m
+		bad.DailyMapping = &contract.DailyMapping{Review: review, Order: order}
+		if setDailyPart(season, &bad) {
+			t.Fatal("accepted", order)
+		}
+	}
+	for _, change := range []func(*contract.Episode){
+		func(ep *contract.Episode) { ep.Name = "Evening News" },
+		func(ep *contract.Episode) { ep.ProviderID = 201 },
+		func(ep *contract.Episode) { ep.ProviderID = 203 },
+		func(ep *contract.Episode) { ep.AirDate = "2023-01-03" },
+		func(ep *contract.Episode) { ep.Number = 3 },
+	} {
+		day := ambiguousDay(date)
+		change(&day.Episodes[1])
+		if setDailyPart(day, &m) {
+			t.Fatal("changed sibling accepted", day)
+		}
+	}
+	if review == dailyReview(43, season, date) {
+		t.Fatal("review crossed series")
+	}
+}

@@ -194,6 +194,18 @@ export function MonitorDialog({
         ),
     );
   const useCombined = !!canCombine && combined;
+  const [assignment, assign] = useState<{review:string; parts:Record<number,string>}>();
+  const ambiguous = daily && !useCombined && !whole && !existing
+    ? episodes?.find(ep => chosen.includes(ep.number) && ep.daily_review)?.daily_review : undefined;
+  const day = ambiguous ? (episodes ?? []).filter(ep => ep.daily_review === ambiguous) : [];
+  const parts = assignment?.review === ambiguous ? assignment?.parts ?? {} : {};
+  const ordered = day.toSorted((a,b) => Number(parts[a.number])-Number(parts[b.number]));
+  const oneDay = chosen.every(n => day.some(ep => ep.number === n));
+  const mappingReady = !ambiguous || (!following && oneDay &&
+    ordered.every((ep,index) => parts[ep.number] === String(index+1)));
+  const dailyMapping = ambiguous && mappingReady
+    ? {review:ambiguous, order:ordered.map(ep => ep.number)}
+    : daily ? existing?.media.daily_mapping : undefined;
   const [pack, setPack] = useState(false);
   const [more, setMore] = useState<{season:number; rows:Schema["Episode"][]; selected:number[]}[]>([]);
   const [pendingSeason, setPendingSeason] = useState(0);
@@ -439,6 +451,7 @@ export function MonitorDialog({
       automatic_air_time: automaticTime || undefined,
       search_title: searchTitle || undefined,
       daily: daily || undefined,
+      daily_mapping: dailyMapping,
       filename_template: f.has("copy") && template ? template : undefined,
       absolute_group: absolute ? group : undefined,
       absolute_positions: absolute ? previewPositions : undefined,
@@ -474,7 +487,7 @@ export function MonitorDialog({
     };
   }
   async function save(form: HTMLFormElement) {
-    if (continuing && !startAt) return;
+    if (!mappingReady || continuing && !startAt) return;
     const body = monitorInput(form);
     setBusy(true);
     setError("");
@@ -959,7 +972,22 @@ export function MonitorDialog({
                     Match daily shows by air date
                   </Label>
                   {daily && useCombined && <small>The release and video must show the date followed by the exact episode range. A part range such as Parts.1-2 also works when TMDB confirms the same order.</small>}
-                  {daily && !useCombined && <small>Search for YYYY.MM.DD instead of the episode number. For episodes sharing a date, the release and video filename must include the part number immediately after the date. If TMDB lists distinct titles without parts, Cask requires the full episode title there instead. Imported files keep their season and episode numbers.</small>}
+                  {ambiguous && <fieldset>
+                    <legend>Assign broadcast parts for {day[0].air_date}</legend>
+                    <small>The provider cannot distinguish these broadcasts. Verify the release order and enter each part from 1 to {day.length} once. Only checked episodes will download.</small>
+                    {day.map(ep => <Label key={ep.number}>
+                      S{two(season)}E{two(ep.number)} · {ep.name || "Untitled"}
+                      <Input aria-label={"Release part for episode "+ep.number} inputMode="numeric" maxLength={2}
+                        value={parts[ep.number] ?? ""} placeholder="Part"
+                        onChange={e => assign({review:ambiguous,parts:{...parts,[ep.number]:e.target.value}})} />
+                    </Label>)}
+                    {!oneDay && <small>Select episodes from this date only.</small>}
+                    {following && <small>Turn off season following to assign parts.</small>}
+                    {oneDay && !following && !mappingReady && <small role="status">Assign every part once, including unchecked episodes.</small>}
+                    {mappingReady && <small>Both the release and filename must show the assigned part after the date. {ordered.map((ep,i) => "Part "+(i+1)+" → E"+two(ep.number)).join(", ")}</small>}
+                  </fieldset>}
+                  {daily && existing?.media.daily_mapping && <small>Manually assigned part {existing.media.daily_part}. Turning off date matching clears this assignment.</small>}
+                  {daily && !useCombined && !ambiguous && !existing?.media.daily_mapping && <small>Search for YYYY.MM.DD instead of the episode number. For episodes sharing a date, the release and video filename must include the part number immediately after the date. If TMDB lists distinct titles without parts, Cask requires the full episode title there instead. Imported files keep their season and episode numbers.</small>}
                 </div>
               )}
               {series && !existing && !usePack && !useCombined && !prefer && (
@@ -1191,7 +1219,7 @@ export function MonitorDialog({
                     windowType,
                     airTime, automaticTime,
                     searchTitle,
-                    edition, daily, group, previewPositions, baseNumber, absolutePackStart, absoluteEnd, template, copy,
+                    edition, daily, dailyMapping, group, previewPositions, baseNumber, absolutePackStart, absoluteEnd, template, copy,
                     season,
                     sample?.number,
                     usePack, listed, extraPicks,
@@ -1202,7 +1230,7 @@ export function MonitorDialog({
                     limits,
                     connectionRevision,
                   ])}
-                  valid={packReady && (!existing?.media.absolute_position || !!previewPositions) && templateOK && numberingOK && validName && validLimits(limits) && validTarget && !needsImport}
+                  valid={mappingReady && packReady && (!existing?.media.absolute_position || !!previewPositions) && templateOK && numberingOK && validName && validLimits(limits) && validTarget && !needsImport}
                   label={
                     multi ? "Preview "+packLabel :
                     absolute && usePack && numberingOK ? "Preview batch " + two(firstRelease) + "–" + two(absoluteEnd) :
@@ -1268,7 +1296,7 @@ export function MonitorDialog({
                 <Button
                   type="submit"
                   disabled={
-                    busy || !packReady || !currentSource || !currentClient || !templateOK || !numberingOK || !validName || needsImport ||
+                    busy || !mappingReady || !packReady || !currentSource || !currentClient || !templateOK || !numberingOK || !validName || needsImport ||
                     !validLimits(limits) ||
                     !validTarget || (continuing && !startAt) ||
                     (series &&
@@ -1937,6 +1965,7 @@ export function Wanted({
                   {m.media.daily && " · Daily"}
                   {m.media.daily_title && " · Match by title"}
                   {m.media.daily_part && " · Part " + m.media.daily_part + (m.media.episode_end ? "–" + (m.media.daily_part + m.media.episode_end - m.media.episode_number!) : "")}
+                  {m.media.daily_mapping && " · Manually assigned"}
                   {!!m.media.tvmaze_id && <> · <a href={"https://www.tvmaze.com/shows/" + m.media.tvmaze_id} target="_blank" rel="noreferrer">TVmaze</a> · {m.airs_at ? new Date(m.airs_at).toLocaleString() : "Waiting for broadcast time"}</>}
                   {m.media.air_time && " · " + m.media.air_time.local_time + " " + m.media.air_time.time_zone}
                   {m.media.pack_span ? " · Pack "+(m.media.pack_span.listed?.map(n => "S"+two(n)).join("+") ?? "S"+two(m.media.pack_span.first)+"-S"+two(m.media.pack_span.last)) : m.season_pack && " · Season pack"}
