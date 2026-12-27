@@ -3145,8 +3145,13 @@ export interface components {
             filename_template?: string;
             /** @description Follow new episodes in this season. Requires selecting all announced episodes. */
             follow_season?: boolean;
-            /** @description Monitor all regular seasons, including future seasons. Omit season and episode selectors. */
+            /** @description Monitor regular seasons including future seasons. Omit season and episode selectors. */
             follow_series?: boolean;
+            /**
+             * Format: int64
+             * @description Start a series subscription at this regular season, inclusive. Omit for all regular seasons.
+             */
+            from_season?: number;
             /** @enum {string} */
             kind: "movie" | "series";
             /** @description Wait for the specified regional release. Omit to use the original date. */
@@ -4333,6 +4338,11 @@ export interface components {
             /** @description Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}. */
             filename_template?: string;
             follow_series?: boolean;
+            /**
+             * Format: int64
+             * @description Start a series subscription at this regular season, inclusive. Omit for all regular seasons.
+             */
+            from_season?: number;
             /** Format: uuid */
             id: string;
             /** Format: int64 */

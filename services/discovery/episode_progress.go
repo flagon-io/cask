@@ -40,7 +40,7 @@ func (st *state) episodeProgress(items []contract.Request) {
 	}
 	for _, f := range st.Following {
 		for key, p := range progress {
-			if key.series == f.Series.TMDBID && key.season != 0 && (key.season < 0 || f.All || key.season == f.Series.SeasonNumber) {
+			if key.series == f.Series.TMDBID && key.season != 0 && (key.season < 0 || f.All && key.season >= f.FromSeason || !f.All && key.season == f.Series.SeasonNumber) {
 				p.Following = true
 			}
 		}

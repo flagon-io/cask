@@ -17,14 +17,23 @@ func (f seasonFollow) count() int {
 	return n
 }
 
+// TMDB can skip or backfill seasons. Compare announced numbers, never positions.
+func (f seasonFollow) seasons(numbers []int) []int {
+	i, _ := slices.BinarySearch(numbers, max(1, f.FromSeason))
+	return slices.Clone(numbers[i:])
+}
+
 func (f seasonFollow) validScope() bool {
+	if f.FromSeason < 0 || f.FromSeason > 999 || !f.All && f.FromSeason != 0 {
+		return false
+	}
 	if !f.All {
 		return f.Series.SeasonNumber >= 1 && f.Series.SeasonNumber <= 999 && len(f.Known) > 0 && len(f.Known) <= 2000 && len(f.Pending) == 0 && len(f.Seen) == 0
 	}
 	if f.Series.SeasonNumber != 0 || len(f.Known) != 0 || f.count() > maxRequests {
 		return false
 	}
-	last := 0
+	last := max(1, f.FromSeason) - 1
 	for _, n := range f.Pending {
 		if n <= last || n > 999 {
 			return false
@@ -32,7 +41,7 @@ func (f seasonFollow) validScope() bool {
 		last = n
 	}
 	for n, eps := range f.Seen {
-		if n < 1 || n > 999 || len(eps) > 2000 {
+		if n < max(1, f.FromSeason) || n > 999 || len(eps) > 2000 {
 			return false
 		}
 		visited := map[int]bool{}
@@ -59,7 +68,7 @@ func (s *Service) refreshSeries(ctx context.Context, now time.Time, f seasonFoll
 				f.Series.Year = media.Year
 			}
 			if f.Series.Year != "" {
-				f.Pending = media.SeasonNumbers
+				f.Pending = f.seasons(media.SeasonNumbers)
 			} else {
 				f.Problem = "Waiting for a confirmed premiere year."
 			}

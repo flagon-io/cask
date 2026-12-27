@@ -1272,6 +1272,8 @@ try{
   await page.getByRole("button",{name:"Monitor series",exact:true}).click();
   const entire=page.getByRole("dialog");
   await entire.getByRole("button",{name:"Entire series",pressed:true}).waitFor();
+  if(shared) await choose(entire.getByRole("combobox",{name:"Start at season"}),"2");
+  const identified=shared?/1 episodes? identified/:/2 episodes identified/;
   if(shared){
     await entire.getByLabel("Hardlink completed videos into the library").check();
     const preferPacks=entire.getByLabel("Prefer season packs",{exact:true});
@@ -1291,7 +1293,11 @@ try{
   assert.equal(await entire.getByLabel("Prefer season packs").count(),0);
   assert.ok(await entire.evaluate(el=>el.scrollWidth<=el.clientWidth));
   await entire.getByRole("button",{name:"Start monitoring"}).click();
-  await page.getByText(/2 episodes identified/).waitFor({timeout:30000});
+  await page.getByText(identified).waitFor({timeout:30000});
+  if(shared){
+    await page.locator(".follow-row").getByText(/Season 2 onward/).waitFor();
+    console.log("PASS: series subscription starts at the selected regular season");
+  }
   await page.getByText("Broadcast time · 20:30 America/Denver",{exact:true}).waitFor();
   await page.locator(".follow-row").getByText("Indexer title · Regional series",{exact:true}).waitFor();
   await page.locator("article.monitor-row").getByText("Indexer title · Regional series",{exact:true}).first().waitFor();
@@ -1301,7 +1307,7 @@ try{
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"subscription settings fit on mobile");
   }
   await page.getByRole("button",{name:"Stop following"}).click();
-  await page.getByText(/2 episodes identified/).waitFor({state:"detached"});
+  await page.getByText(identified).waitFor({state:"detached"});
   assert.equal(limited,0,"interactive use should not hit the token rate limit");
   assert.ok(issued-beforeSearch<6,"requests in one short interaction should share an access token");
   console.log("PASS: mobile collection selection and monitoring a whole series");

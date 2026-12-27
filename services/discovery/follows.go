@@ -45,6 +45,7 @@ func (p monitorPolicy) valid() bool {
 // Remember the announced numbers separately from active jobs. Removing a
 // monitor is deliberate and a later metadata refresh must not recreate it.
 type seasonFollow struct {
+	FromSeason int `json:"from_season,omitempty"`
 	// Progress protects background writes without invalidating a viewer's stop action.
 	Progress uint64         `json:"progress,omitempty"`
 	All      bool           `json:"all,omitempty"`
@@ -93,7 +94,7 @@ func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 			return failure(409, "Stop the existing subscription in Wanted before changing its scope. Active monitors will stay in place.")
 		}
 		if sameTitle(f.Series, m) && f.Series.SeasonNumber == m.SeasonNumber {
-			if f.Series.FilenameTemplate != m.FilenameTemplate || f.Series.AbsoluteStart != m.AbsoluteStart || f.Series.Daily != m.Daily || f.Series.SearchTitle != m.SearchTitle || !reflect.DeepEqual(f.Series.AirTime, m.AirTime) || !reflect.DeepEqual(f.monitorPolicy, policyFor(in)) {
+			if max(1, f.FromSeason) != max(1, in.FromSeason) || f.Series.FilenameTemplate != m.FilenameTemplate || f.Series.AbsoluteStart != m.AbsoluteStart || f.Series.Daily != m.Daily || f.Series.SearchTitle != m.SearchTitle || !reflect.DeepEqual(f.Series.AirTime, m.AirTime) || !reflect.DeepEqual(f.monitorPolicy, policyFor(in)) {
 				return failure(409, "Already following with different settings. Stop following in Wanted before changing the rule.")
 			}
 			return nil
@@ -111,8 +112,11 @@ func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 	f := seasonFollow{ID: id, Revision: 1, Series: m, monitorPolicy: policyFor(in), Known: slices.Clone(in.Episodes), Next: seasonCheck(time.Now())}
 	if in.FollowSeries {
 		f.All = true
+		if in.FromSeason > 1 {
+			f.FromSeason = in.FromSeason
+		}
 		if m.Year != "" {
-			f.Pending = slices.Clone(m.SeasonNumbers)
+			f.Pending = f.seasons(m.SeasonNumbers)
 		} else {
 			f.Problem = "Waiting for a confirmed premiere year."
 		}
