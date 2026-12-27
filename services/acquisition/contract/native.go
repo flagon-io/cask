@@ -23,6 +23,7 @@ type MovieSearch struct {
 	AirDate           string     `json:"air_date,omitempty"`
 	RuntimeMinutes    int        `json:"runtime_minutes,omitempty"`
 	EpisodeEnd        int        `json:"episode_end,omitempty"`
+	PackSeasons       []int      `json:"pack_seasons,omitempty"`
 	PackFirstSeason   int        `json:"pack_first_season,omitempty"`
 	PackLastSeason    int        `json:"pack_last_season,omitempty"`
 	SeasonPack        bool       `json:"season_pack,omitempty"`

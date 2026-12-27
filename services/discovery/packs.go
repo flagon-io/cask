@@ -169,6 +169,9 @@ func (s *Service) extendPack(ctx context.Context, id string, in contract.PackWri
 		return none, failure(409, "Check the pack and library settings.")
 	}
 	for _, r := range s.state.Requests {
+		if r.Season != nil && !packContainsSeason(m.Media, *r.Season) {
+			continue
+		}
 		if sameTitle(m.Media, r.Media) && (r.Status == "pending" || r.Status == "approved" && s.state.Jobs[r.ID].Display.ID != "") {
 			return none, failure(409, "Review the active request first.")
 		}

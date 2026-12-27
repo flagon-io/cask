@@ -105,7 +105,8 @@ type PackSeason struct {
 }
 
 type MonitorInput struct {
-	AdditionalSeasons []PackSeason          `json:"additional_seasons,omitempty" maxItems:"9" doc:"Later seasons in ascending order. The full range through the last selection is downloaded, including skipped seasons. Up to ten seasons in the range and 250 selected episodes total."`
+	ListedPack        bool                  `json:"listed_pack,omitempty" doc:"Require an explicit release list such as S02+S04 containing exactly the selected seasons."`
+	AdditionalSeasons []PackSeason          `json:"additional_seasons,omitempty" maxItems:"9" doc:"Later seasons in ascending order. Unless listed_pack is set, the download includes every season through the last selection. Up to ten seasons and 250 selected episodes total."`
 	AbsolutePositions []int                 `json:"absolute_positions,omitempty" maxItems:"2000" doc:"Reviewed release numbers for the full nonconsecutive TMDB season, in regular episode order."`
 	MovieEdition      string                `json:"movie_edition,omitempty" enum:"theatrical,extended,directors_cut,final_cut,unrated" doc:"Require one explicit movie edition in both the release and the imported filename."`
 	FutureRoute       *FutureRoute          `json:"future_route,omitempty" doc:"Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions."`

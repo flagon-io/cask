@@ -58,6 +58,40 @@ func TestMultiSeasonPack(t *testing.T) {
 	if !validExtraSeasons(sparse) || err != nil || len(picks) != 2 || picks[1].Media.SeasonNumber != 4 || !packContainsSeason(picks[0].Media, 3) || picks[0].Media.PackSpan.Last != 4 {
 		t.Fatal(picks, err)
 	}
+	t.Run("exact list", func(t *testing.T) {
+		list := sparse
+		list.ListedPack = true
+		selected, err := s.multiTargets(ctx, list, m, current)
+		if err != nil || len(selected) != 2 || !validExtraSeasons(list) {
+			t.Fatal(selected, err)
+		}
+		first, last := selected[0].Media, selected[1].Media
+		middle := contract.Media{Kind: "series", TMDBID: m.TMDBID, SeasonNumber: 3}
+		if !validPackSpan(last) || !sameBatch(first, last) || sameBatch(first, picks[0].Media) || overlapsSeasons(first, middle) || overlapsSeasons(middle, first) || !overlapsSeasons(last, picks[0].Media) {
+			t.Fatal(first, last)
+		}
+		data, err := s.bundle(ctx, last, current, time.Now())
+		if err != nil || len(data.episodes) != 3 {
+			t.Fatal(data, err)
+		}
+		st := state{PackSkips: []packSkips{{Media: first}}}
+		if st.packSkipIndex(last) != 0 || st.packSkipIndex(picks[0].Media) != -1 {
+			t.Fatal("mixed range and list exclusions")
+		}
+		titles := indexFeed([]acquisition.FeedNotice{{TMDBID: 42, Title: "A.Show.Seasons.2.and.4.1080p"}}, "series")
+		key := feedPrefixes(first, true)[0]
+		compact := indexFeed([]acquisition.FeedNotice{{Title: "A.Show.S02+S04.1080p"}}, "series")
+		if !compact.contains(42, key) || compact.contains(42, feedPrefixes(picks[0].Media, true)[0]) {
+			t.Fatal("list woke range", compact)
+		}
+		if !titles.contains(42, key) || indexFeed([]acquisition.FeedNotice{{Title: "A.Show.S02-S04.1080p"}}, "series").contains(42, key) {
+			t.Fatal(titles, key)
+		}
+		list.AdditionalSeasons = nil
+		if validExtraSeasons(list) {
+			t.Fatal("accepted single season list")
+		}
+	})
 	t.Run("add from skipped season", func(t *testing.T) {
 		other, err := Open("", srv.URL)
 		if err != nil {

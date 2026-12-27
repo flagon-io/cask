@@ -314,7 +314,7 @@ func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.
 
 func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
 	if !validExtraSeasons(in) {
-		return nil, failure(400, "Enable imports and choose seasons in ascending order within a ten-season range with at most 250 selected episodes.")
+		return nil, failure(400, "Enable imports and choose up to ten seasons in ascending order with at most 250 selected episodes.")
 	}
 	if in.FutureRoute != nil && !in.FollowSeries && !in.FollowSeason {
 		return nil, failure(400, "Enable an episode subscription before choosing a future route")
@@ -1229,7 +1229,7 @@ func packIncludes(m contract.Media, episode int) bool {
 
 func sameBatch(a, b contract.Media) bool {
 	if a.PackSpan != nil || b.PackSpan != nil {
-		return a.PackSpan != nil && b.PackSpan != nil && *a.PackSpan == *b.PackSpan
+		return a.PackSpan != nil && b.PackSpan != nil && samePackScope(a, b) && a.PackSpan.Snapshot == b.PackSpan.Snapshot
 	}
 	return slices.Equal(a.BatchEpisodes, b.BatchEpisodes) && a.AbsoluteGroup == b.AbsoluteGroup && a.AbsoluteStart == b.AbsoluteStart && a.AbsolutePackStart == b.AbsolutePackStart && a.AbsolutePackEnd == b.AbsolutePackEnd
 }

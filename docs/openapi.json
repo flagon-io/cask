@@ -4901,7 +4901,7 @@
             "type": "integer"
           },
           "additional_seasons": {
-            "description": "Later seasons in ascending order. The full range through the last selection is downloaded, including skipped seasons. Up to ten seasons in the range and 250 selected episodes total.",
+            "description": "Later seasons in ascending order. Unless listed_pack is set, the download includes every season through the last selection. Up to ten seasons and 250 selected episodes total.",
             "items": {
               "$ref": "#/components/schemas/PackSeason"
             },
@@ -4972,6 +4972,10 @@
               "series"
             ],
             "type": "string"
+          },
+          "listed_pack": {
+            "description": "Require an explicit release list such as S02+S04 containing exactly the selected seasons.",
+            "type": "boolean"
           },
           "movie_edition": {
             "description": "Require one explicit movie edition in both the release and the imported filename.",
@@ -6492,6 +6496,18 @@
             "maximum": 999,
             "minimum": 2,
             "type": "integer"
+          },
+          "listed": {
+            "description": "Exact season list for an enumerated release. Absent for inclusive ranges.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 10,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "snapshot": {
             "description": "Fingerprint of the reviewed episode identities across all included seasons.",

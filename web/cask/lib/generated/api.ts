@@ -3573,7 +3573,7 @@ export interface components {
              * @description Absolute release number of episode one in this season. Zero disables absolute matching.
              */
             absolute_start?: number;
-            /** @description Later seasons in ascending order. The full range through the last selection is downloaded, including skipped seasons. Up to ten seasons in the range and 250 selected episodes total. */
+            /** @description Later seasons in ascending order. Unless listed_pack is set, the download includes every season through the last selection. Up to ten seasons and 250 selected episodes total. */
             additional_seasons?: components["schemas"]["PackSeason"][] | null;
             /** @description Interpret episode dates at this local time. Individual episodes and subscriptions only. Omit for midnight UTC. */
             air_time?: components["schemas"]["AirTime"];
@@ -3601,6 +3601,8 @@ export interface components {
             future_route?: components["schemas"]["FutureRoute"];
             /** @enum {string} */
             kind: "movie" | "series";
+            /** @description Require an explicit release list such as S02+S04 containing exactly the selected seasons. */
+            listed_pack?: boolean;
             /**
              * @description Require one explicit movie edition in both the release and the imported filename.
              * @enum {string}
@@ -4177,6 +4179,8 @@ export interface components {
             first: number;
             /** Format: int64 */
             last: number;
+            /** @description Exact season list for an enumerated release. Absent for inclusive ranges. */
+            listed?: number[] | null;
             /** @description Fingerprint of the reviewed episode identities across all included seasons. */
             snapshot: string;
         };

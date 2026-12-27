@@ -180,6 +180,10 @@ func feedPrefixes(m contract.Media, pack bool) []string {
 		return []string{title + " " + m.Year + " "}
 	}
 	if p := m.PackSpan; pack && p != nil {
+		if len(p.Listed) > 0 {
+			code := ":" + medianame.SeasonListLabel(p.Listed) + ":"
+			return []string{"list:" + title + code, "list:" + title + " " + m.Year + code}
+		}
 		code := fmt.Sprintf(" s%02d s%02d ", p.First, p.Last)
 		return []string{title + code, title + " " + m.Year + code}
 	}
@@ -240,14 +244,19 @@ func indexFeed(items []acquisition.FeedNotice, kind string) feedTitles {
 	}
 	out := feedTitles{}
 	for _, item := range items {
-		out[item.TMDBID] = append(out[item.TMDBID], normalize(item.Title))
 		if kind == "series" {
+			if title, list, _ := medianame.SeasonList(item.Title); len(list) > 0 {
+				out[item.TMDBID] = append(out[item.TMDBID], "list:"+title+":"+medianame.SeasonListLabel(list)+":")
+				// A punctuation-normalized list would also wake a range.
+				continue
+			}
 			if title, num, _, ok := medianame.Absolute(item.Title); ok {
 				out[item.TMDBID] = append(out[item.TMDBID], fmt.Sprintf("absolute:%s:%d:", title, num))
 			} else if title, first, last, _, ok := medianame.AbsoluteBatch(item.Title); ok {
 				out[item.TMDBID] = append(out[item.TMDBID], fmt.Sprintf("batch:%s:%d:%d:", title, first, last))
 			}
 		}
+		out[item.TMDBID] = append(out[item.TMDBID], normalize(item.Title))
 	}
 	for _, titles := range out {
 		slices.Sort(titles)

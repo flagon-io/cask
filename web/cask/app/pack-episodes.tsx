@@ -88,7 +88,7 @@ function ReplacePackDialog({monitor, close}: {monitor: Schema["Monitor"]; close:
       {plan.release && <p className="block-note">{plan.release}</p>}
       <p>Search together for {plan.failed_labels?.join(", ") || episodeList(plan.failed)}</p>
       {plan.kept.length > 0 && <p>Keep existing files for {plan.kept_labels?.join(", ") || episodeList(plan.kept)}</p>}
-      <p className="muted">Cask will skip this pack for the same season range and may download another full pack.
+      <p className="muted">Cask will skip this pack for the same seasons and may download another full pack.
         Only the failed episodes will be imported. The original transfer stays in your client.</p>
       {monitor.auto_replace && <p className="muted">This manual search turns off automatic pack retries.</p>}
     </>}
@@ -154,7 +154,7 @@ function PackDialog({monitor, close}: {monitor: Schema["Monitor"]; close: () => 
   >
     <strong>{monitor.media.title} · Season {season}</strong>
     {span && <div className="actions">
-      {Array.from({length:span.last-span.first+1}, (_,i) => span.first+i).map(n =>
+      {(span.listed ?? Array.from({length:span.last-span.first+1}, (_,i) => span.first+i)).map(n =>
         <Button key={n} variant="secondary" disabled={busy || season === n}
           onClick={() => {setSeason(n); setOptions(undefined); select([]); setError("");}}>Season {n}</Button>)}
     </div>}

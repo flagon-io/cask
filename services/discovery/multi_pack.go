@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/flagon-io/cask/pkg/ident"
+	"github.com/flagon-io/cask/pkg/medianame"
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
@@ -15,7 +16,7 @@ var errPackUnaired = failure(409, "Every episode in every included season must h
 
 func validExtraSeasons(in contract.MonitorInput) bool {
 	if len(in.AdditionalSeasons) == 0 {
-		return true
+		return !in.ListedPack
 	}
 	if !in.SeasonPack || !in.Rule.CopyToLibrary || in.AbsoluteStart != 0 || in.Season < 1 || len(in.AdditionalSeasons) > 9 {
 		return false
@@ -23,7 +24,7 @@ func validExtraSeasons(in contract.MonitorInput) bool {
 	count := len(in.Episodes)
 	previous := in.Season
 	for _, p := range in.AdditionalSeasons {
-		if p.Season <= previous || p.Season > 999 || p.Season-in.Season >= 10 || len(p.Episodes) == 0 {
+		if p.Season <= previous || p.Season > 999 || !in.ListedPack && p.Season-in.Season >= 10 || len(p.Episodes) == 0 {
 			return false
 		}
 		previous = p.Season
@@ -39,20 +40,49 @@ func packBounds(m contract.Media) (int, int) {
 	return m.SeasonNumber, m.SeasonNumber
 }
 
+func listedSeasons(m contract.Media) []int {
+	if m.PackSpan == nil {
+		return nil
+	}
+	return m.PackSpan.Listed
+}
+
+func samePackScope(a, b contract.Media) bool {
+	first, last := packBounds(a)
+	start, end := packBounds(b)
+	return first == start && last == end && slices.Equal(listedSeasons(a), listedSeasons(b))
+}
+
 func packContainsSeason(m contract.Media, season int) bool {
 	first, last := packBounds(m)
-	return first <= season && season <= last
+	return first <= season && season <= last && (len(listedSeasons(m)) == 0 || slices.Contains(listedSeasons(m), season))
 }
 
 func overlapsSeasons(a, b contract.Media) bool {
 	first, last := packBounds(a)
 	start, end := packBounds(b)
+	if list := listedSeasons(a); len(list) > 0 {
+		return slices.ContainsFunc(list, func(n int) bool { return packContainsSeason(b, n) })
+	}
+	if len(listedSeasons(b)) > 0 {
+		return overlapsSeasons(b, a)
+	}
 	return first <= end && start <= last
 }
 
 func validPackSpan(m contract.Media) bool {
 	p := m.PackSpan
-	return p == nil || m.Kind == "series" && m.EpisodeEnd == 0 && m.AbsoluteStart == 0 && !m.Daily && m.AirTime == nil && m.TVMazeID == 0 && p.First > 0 && p.Last > p.First && p.Last <= 999 && p.Last-p.First < 10 && packContainsSeason(m, m.SeasonNumber) && validBinding.MatchString(p.Snapshot)
+	if p == nil {
+		return true
+	}
+	if list := p.Listed; len(list) > 0 {
+		if !medianame.ValidSeasonList(list) || list[0] != p.First || list[len(list)-1] != p.Last {
+			return false
+		}
+	} else if p.Last-p.First >= 10 {
+		return false
+	}
+	return m.Kind == "series" && m.EpisodeEnd == 0 && m.AbsoluteStart == 0 && !m.Daily && m.AirTime == nil && m.TVMazeID == 0 && p.First > 0 && p.Last > p.First && p.Last <= 999 && packContainsSeason(m, m.SeasonNumber) && validBinding.MatchString(p.Snapshot)
 }
 
 type packCoordinates struct{ season, episode int }
@@ -70,6 +100,9 @@ func (s *Service) bundle(ctx context.Context, m contract.Media, current contract
 	seen := map[int]bool{}
 	digest := sha256.New()
 	for n := first; n <= last; n++ {
+		if !packContainsSeason(m, n) {
+			continue
+		}
 		season := current
 		if season.Number != n {
 			var err error
@@ -105,6 +138,12 @@ func (s *Service) bundle(ctx context.Context, m contract.Media, current contract
 
 func (s *Service) multiTargets(ctx context.Context, in contract.MonitorInput, media contract.Media, current contract.Season) ([]monitorRecord, error) {
 	media.PackSpan = &contract.PackSpan{First: in.Season, Last: in.AdditionalSeasons[len(in.AdditionalSeasons)-1].Season}
+	if in.ListedPack {
+		media.PackSpan.Listed = []int{in.Season}
+		for _, pick := range in.AdditionalSeasons {
+			media.PackSpan.Listed = append(media.PackSpan.Listed, pick.Season)
+		}
+	}
 	data, err := s.bundle(ctx, media, current, time.Now())
 	if err != nil {
 		return nil, err
