@@ -132,14 +132,16 @@ FROM scratch AS browser-checks
 COPY --from=scroll /tmp/scroll.ok /
 COPY --from=metadata /tmp/metadata.ok /
 COPY --from=recovery /tmp/recovery.ok /
-COPY --from=audio-commentary /tmp/audio-commentary.ok /
-COPY --from=audio-mismatch /tmp/audio-mismatch.ok /
-COPY --from=movie-upgrade /tmp/movie-upgrade.ok /
 COPY --from=movie-follow /tmp/movie-follow.ok /
 COPY --from=discover /tmp/discover.ok /
 COPY --from=comparison /tmp/comparison.ok /
 COPY --from=collections /tmp/collections.ok /
 COPY --from=continue-series /tmp/continue-series.ok /
+
+FROM scratch AS import-checks
+COPY --from=audio-commentary /tmp/audio-commentary.ok /
+COPY --from=audio-mismatch /tmp/audio-mismatch.ok /
+COPY --from=movie-upgrade /tmp/movie-upgrade.ok /
 
 FROM scratch AS episode-checks
 COPY --from=nzb-multi /tmp/nzb-multi.ok /
@@ -167,4 +169,5 @@ COPY --from=replacement /tmp/replacement.ok /
 FROM scratch AS checks
 COPY --from=browser-checks / /
 COPY --from=episode-checks / /
+COPY --from=import-checks / /
 COPY --from=transfer-checks / /
