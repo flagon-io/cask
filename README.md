@@ -415,6 +415,14 @@ Use **Add to watchlist** in title details to save up to 100 movies and series pr
 
 In **Discover**, choose **Import TMDB list** beside the search box. Enter the numeric ID from a public TMDB list URL and preview up to 100 source entries. Select movies and series to add to your private watchlist. Use **Clear all** to pick just a few from a long list. **Select all** is available when all remaining titles fit. Existing bookmarks stay put. Cask checks membership again before saving and adds the selection in one operation. If a title disappeared or there is too little room, preview again or select fewer titles. By default this runs once.
 
+Administrators can choose **Set up movie monitoring** in the preview to make a separate selection for Wanted. This includes movies already bookmarked and excludes series and movies without a premiere year. Choose **Monitor selected**, review the titles and download rule, then **Start monitoring**. This can start downloads. It leaves personal watchlists and household requests unchanged.
+
+**Monitor future movies daily** is an optional administrator setting for public TMDB lists and movie collections. Enable it while reviewing a selection, or clear the selection and choose **Follow future movies**. Only follow sources you trust. Whoever curates the list can add movies that trigger downloads with your saved source, client, quality, release and import settings. Movie delegation must remain disabled.
+
+Cask remembers all movie IDs present at signup, even unchecked titles. Daily checks skip series, existing monitors, blocked titles, active requests, managed movies and library matches. New movies without a premiere year wait for one. Removing a movie from TMDB leaves its monitor intact. Removing and re-adding the same ID to a source does not create a second monitor.
+
+Open **Wanted → Movie lists and collections** to see results, **Check now** or **Stop following**. Stopping keeps all monitors and downloads. To change a subscription rule, stop following and review the source again. Cask supports 50 subscriptions with up to 100 entries per source and remembers up to 5,000 distinct movies per subscription. If a source cannot be read or inventory cannot be verified, Wanted shows a problem and Cask retries in about an hour without advancing the saved list.
+
 To save future additions, choose **Follow new titles** in the preview. Each member can follow one public list. This takes a snapshot without adding the current selection. Use **Add to watchlist** for those titles. Cask checks daily, keeps existing bookmarks and skips titles still on the source list that you declined or removed. If a title leaves the source and later returns, it counts as new. A failed fetch or insufficient space preserves the previous snapshot and retries in about an hour. Reopen **Import TMDB list** to see the next check, resolve a warning or **Stop following** without losing bookmarks.
 
 **Recently Added** shows up to 16 library titles using Plex, Jellyfin or Emby addition dates and local file modification times. Manager registration dates are excluded. Open a poster for library details or use the arrow for the full list. **Recent Requests** shows the latest 12 requests you can access, with requester names, season scope, download progress and tracked episodes. Select a card for its private discussion and decision history. Members see their own requests. Administrators see all requests.
@@ -680,7 +688,9 @@ A pending import can be cancelled with the request. Once writing starts, wait fo
 
 ### Request a movie collection
 
-Open a film in **Discover** and choose its collection name. Cask preselects released movies that have no visible library match, active request or monitor. Review the list and opt into upcoming films individually. Each film goes through the normal approval policy. A single submission records all new requests together and skips duplicates on retry. This is a snapshot of up to 100 films from TMDB. Future additions require a new selection.
+Open a film in **Discover** and choose its collection name. Cask preselects released movies that have no visible library match, active request or monitor. Review the list and opt into upcoming films individually. Each film goes through the normal approval policy. A single submission records all new requests together and skips duplicates on retry. This is a snapshot of up to 100 films from TMDB. Future additions require a new request or an administrator’s movie subscription.
+
+Administrators can also choose **Monitor selected** on the collection. As with public lists, Cask rechecks membership and library availability before saving independent movie monitors. Existing monitors keep their rules. If a new selection conflicts with a library match, manager, active request or block, or Cask cannot verify availability, no new monitors are saved. Resolve the conflict or exclude the affected movie and retry. Each monitor checks its own release date before searching.
 
 ### Open a title in your player
 

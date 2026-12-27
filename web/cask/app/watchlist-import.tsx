@@ -12,7 +12,11 @@ import type { WatchlistState } from "./watchlist";
 type Preview = components["schemas"]["ListPreview"];
 const key = (m: Preview["items"][number]) => m.kind + m.tmdbId;
 
-export function WatchlistImport({watch}:{watch:WatchlistState}) {
+export function WatchlistImport({watch,onMonitorMovies}:{
+  watch:WatchlistState;
+  onMonitorMovies?:(selection:import("./monitors").MovieSelection)=>void;
+}) {
+  const [monitoring,setMonitoring] = useState(false);
   const [open,setOpen] = useState(false);
   const [pending,setPending] = useState<"preview"|"follow"|"save">();
   const busy = !!pending;
@@ -21,8 +25,9 @@ export function WatchlistImport({watch}:{watch:WatchlistState}) {
   const [preview,setPreview] = useState<Preview>();
   const [selected,setSelected] = useState<string[]>([]);
   const following = watch.list?.following;
-  const remaining = 100 - (watch.list?.items.length ?? 0);
-  const available = preview?.items.filter(m=>!watch.has(m)) ?? [];
+  const remaining = monitoring ? 100 : 100 - (watch.list?.items.length ?? 0);
+  const movies = preview?.items.filter(m=>m.kind==="movie" && m.year) ?? [];
+  const available = monitoring ? movies : preview?.items.filter(m=>!watch.has(m)) ?? [];
   const titles = available.filter(m=>selected.includes(key(m)));
   const valid = /^[1-9]\d{0,9}$/.test(id) && Number(id)<=2147483647;
 
@@ -30,6 +35,7 @@ export function WatchlistImport({watch}:{watch:WatchlistState}) {
     if (!valid || busy) return;
     setError("");
     setPending("preview");
+    setMonitoring(false);
     setPreview(undefined);
     try {
       const api = await authenticatedApiClient();
@@ -115,8 +121,17 @@ export function WatchlistImport({watch}:{watch:WatchlistState}) {
       {preview && <>
         <strong>{preview.name || "List " + preview.list_id}</strong>
         {!preview.items.length ? <small>No eligible movies or series.</small> : <>
+          {onMonitorMovies && movies.length>0 && <Button type="button" variant="secondary" disabled={busy}
+            onClick={()=>{
+              setError("");
+              setMonitoring(!monitoring);
+              setSelected(monitoring ? [] : movies.map(key));
+            }}>
+            {monitoring ? "Back to watchlist" : "Set up movie monitoring"}
+          </Button>}
+          {monitoring && <small>Only movies with a premiere year are shown. Monitoring leaves your watchlist unchanged.</small>}
           <div className="list-count">
-            <small aria-live="polite">{titles.length} selected · {remaining} spaces</small>
+            <small aria-live="polite">{titles.length} selected{!monitoring && " · "+remaining+" spaces"}</small>
             {available.length>0 && <Button type="button" variant="secondary"
               disabled={busy || watch.busy || (!titles.length && available.length>remaining)}
               onClick={()=>setSelected(titles.length ? [] : available.map(key))}>
@@ -124,8 +139,8 @@ export function WatchlistImport({watch}:{watch:WatchlistState}) {
             </Button>}
           </div>
           <div className="list-choices">
-            {preview.items.map(m=>{
-              const saved = watch.has(m);
+            {(monitoring ? movies : preview.items).map(m=>{
+              const saved = !monitoring && watch.has(m);
               const checked = selected.includes(key(m));
               return <label key={key(m)}>
                 <input type="checkbox" checked={saved || checked} disabled={saved || busy || (!checked && titles.length>=remaining)}
@@ -134,11 +149,15 @@ export function WatchlistImport({watch}:{watch:WatchlistState}) {
               </label>;
             })}
           </div>
+          {monitoring && onMonitorMovies ? <Button type="button" disabled={busy} onClick={()=>{
+            setOpen(false);
+            onMonitorMovies({source:"list",source_id:preview.list_id,name:preview.name || "List "+preview.list_id,items:titles,sample:titles[0] ?? movies[0]});
+          }}>{titles.length ? "Monitor selected" : "Follow future movies"}</Button> :
           <Button type="button" onClick={()=>void save()} disabled={busy || watch.busy || !titles.length || titles.length>remaining}>
             {pending==="save" ? "Saving…" : "Add to watchlist"}
-          </Button>
+          </Button>}
         </>}
-        {!following && <div className="list-follow">
+        {!monitoring && !following && <div className="list-follow">
           <small>Following saves future additions daily. Add the current selection separately.</small>
           <Button type="button" variant="secondary" disabled={busy || watch.busy} onClick={()=>void follow(preview.list_id)}>Follow new titles</Button>
         </div>}

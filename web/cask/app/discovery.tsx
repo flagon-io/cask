@@ -20,7 +20,7 @@ import { Players } from "./library-details";
 import { useEffect, useRef, useState } from "react";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { RequestMode } from "./permissions";
-import { MonitorDialog } from "./monitors";
+import { MonitorDialog, type MovieSelection } from "./monitors";
 import { ConversionQueue } from "./conversion-queue";
 import { MovieImport } from "./movie-import";
 import { ReleasePicker } from "./release-picker";
@@ -89,6 +89,8 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
   });
   const watch=useWatchlist();
  const [monitor,setMonitor]=useState<Media>();
+  const [selection,setSelection]=useState<MovieSelection>();
+  const onMonitorMovies=admin ? setSelection : undefined;
   const [configured, setConfigured] = useState<boolean>();
   const [settingsError, setSettingsError] = useState("");
   const [token, setToken] = useState("");
@@ -186,9 +188,11 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
       </form> : <p className="muted">Ask your Cask administrator to configure TMDB.</p>}
     </section>}
 
-    {configured && <Explore region={region} setRegion={setRegion} watch={watch} viewer={viewer} onLibrary={onLibrary} policy={policy} requested={requested} onOpen={m=>{setTrail([]);setInitialPage(undefined);setDetail(m);setSelected(m);setNotice("")}} notice={notice} onRequests={onRequests}/>}
+    {configured && <Explore onMonitorMovies={onMonitorMovies} region={region} setRegion={setRegion} watch={watch} viewer={viewer} onLibrary={onLibrary} policy={policy} requested={requested} onOpen={m=>{setTrail([]);setInitialPage(undefined);setDetail(m);setSelected(m);setNotice("")}} notice={notice} onRequests={onRequests}/>}
     {monitor&&<MonitorDialog media={monitor} onSaved={onWanted} onSources={onSources} onClose={()=>setMonitor(undefined)}/>}
-    {collection?.collection_id&&<CollectionPicker subject={viewer.subject} id={collection.collection_id} name={collection.collection_name||"Movie collection"} policy={policy}
+    {selection && <MonitorDialog selection={selection} media={{...selection.sample,date_region:region}}
+      onSaved={onWanted} onSources={onSources} onClose={()=>setSelection(undefined)}/>}
+    {collection?.collection_id&&<CollectionPicker onMonitorMovies={onMonitorMovies} subject={viewer.subject} id={collection.collection_id} name={collection.collection_name||"Movie collection"} policy={policy}
       back={()=>{setSelected(collection);setCollection(undefined)}}
       close={()=>setCollection(undefined)}
       onRequested={({created,skipped})=>{

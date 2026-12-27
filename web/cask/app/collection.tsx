@@ -32,6 +32,7 @@ function released({ media }: Collection["items"][number]) {
 }
 
 export function CollectionPicker({
+  onMonitorMovies,
   subject,
   id,
   name,
@@ -40,6 +41,7 @@ export function CollectionPicker({
   close,
   onRequested,
 }: {
+  onMonitorMovies?: (selection: import("./monitors").MovieSelection) => void;
   subject: string;
   id: number;
   name: string;
@@ -56,6 +58,7 @@ export function CollectionPicker({
   const [busy, setBusy] = useState(false);
   const [attempt, retry] = useState(0);
   const enabled = !!policy && policy !== "disabled";
+  const selectable = enabled || !!onMonitorMovies;
   useEffect(() => {
     const node = ref.current;
     node?.showModal();
@@ -76,7 +79,7 @@ export function CollectionPicker({
         }
         setList(data);
         choose(
-          enabled
+          selectable
             ? data.items
                 .filter((v) => !status(v) && released(v))
                 .map((v) => v.media.tmdbId)
@@ -90,7 +93,7 @@ export function CollectionPicker({
       controller.abort();
       node?.close();
     };
-  }, [id, attempt, enabled]);
+  }, [id, attempt, selectable]);
   async function submit() {
     if (busy || !chosen.length || !enabled) return;
     setBusy(true);
@@ -110,6 +113,7 @@ export function CollectionPicker({
     }
   }
   const available = list?.items.filter((v) => !status(v)) ?? [];
+  const movies = available.map(v => v.media).filter(m => chosen.includes(m.tmdbId));
   const count = list?.items.length ?? 0;
   const upcoming = available.filter(
     (v) => chosen.includes(v.media.tmdbId) && !released(v),
@@ -150,7 +154,7 @@ export function CollectionPicker({
               }{" "}
               in library
             </small>
-            {enabled && available.length > 0 && (
+            {selectable && available.length > 0 && (
               <Button
                 disabled={busy}
                 onClick={() =>
@@ -192,7 +196,7 @@ export function CollectionPicker({
               </span>
               {label ? (
                 <small>{label}</small>
-              ) : enabled ? (
+              ) : selectable ? (
                 <span className="film-check">
                   <input
                     type="checkbox"
@@ -236,6 +240,14 @@ export function CollectionPicker({
                       ? "Automatically approved"
                       : "Requires approval"}
             </small>
+            {onMonitorMovies && list.items.length > 0 && (
+              <Button variant="secondary" disabled={busy || movies.some(m => !m.year)}
+                onClick={() => onMonitorMovies({source:"collection",source_id:id,name:list.name,items:movies,sample:movies[0] ?? list.items[0].media})}>
+                {movies.length ? "Monitor selected" : "Follow future movies"}
+              </Button>
+            )}
+            {onMonitorMovies && movies.some(m => !m.year) && <small>Monitoring requires a year for every movie.</small>}
+            {onMonitorMovies && subtitles.length > 0 && <small>Subtitle preferences apply to requests only.</small>}
             {enabled && available.length > 0 && (
               <Button
                 disabled={!chosen.length || busy}

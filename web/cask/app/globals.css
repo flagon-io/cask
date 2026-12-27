@@ -581,6 +581,10 @@ button.account-avatar {padding:0}
 .collection .back-film,.collection .film-count button {padding:0;color:var(--muted);background:transparent;min-height:30px;font-size:12px}
 .collection .film-count button {color:var(--accent)}
 .collection .film-count,.collection .film-action {justify-content:space-between}
+.collection .film-action {flex-wrap:wrap}
+.movie-selection {display:grid;gap:8px;overflow-wrap:anywhere}
+.movie-selection ul {max-height:18vh;overflow:auto;padding:8px 12px;background:var(--muted-bg,#ffffff08);border-radius:8px}
+.movie-selection small {color:var(--muted)}
 .collection .film-count {margin-top:6px;color:var(--muted);min-height:30px}
 .films {padding:0 22px;overflow:auto;overscroll-behavior:contain;background:#131418}
 .films p {padding:18px 0}

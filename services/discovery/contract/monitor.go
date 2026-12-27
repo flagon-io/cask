@@ -34,6 +34,36 @@ type SeriesStart struct {
 	Episode int `json:"episode" minimum:"1" maximum:"9999"`
 }
 
+type MovieFollow struct {
+	ID          string       `json:"id"`
+	Revision    int          `json:"revision"`
+	Source      string       `json:"source" enum:"list,collection"`
+	SourceID    int          `json:"source_id"`
+	Name        string       `json:"name"`
+	Quality     string       `json:"quality"`
+	Import      bool         `json:"import"`
+	MovieWindow *MovieWindow `json:"movie_window,omitempty"`
+	NextCheck   string       `json:"next_check" format:"date-time"`
+	CheckedAt   string       `json:"checked_at" format:"date-time"`
+	Added       int          `json:"added"`
+	Skipped     int          `json:"skipped"`
+	Waiting     int          `json:"waiting"`
+	Problem     string       `json:"problem,omitempty"`
+}
+
+type MovieMonitorSelection struct {
+	Follow           bool                  `json:"follow,omitempty" doc:"Monitor new movies added to this source daily. Pass an empty movie_ids array for future additions only."`
+	Source           string                `json:"source" enum:"list,collection"`
+	SourceID         int                   `json:"source_id" minimum:"1" maximum:"2147483647"`
+	MovieIDs         []int                 `json:"movie_ids" nullable:"false" maxItems:"100" uniqueItems:"true"`
+	Rule             acquisition.MovieRule `json:"rule"`
+	FilenameTemplate string                `json:"filename_template,omitempty" maxLength:"96"`
+	MovieWindow      *MovieWindow          `json:"movie_window,omitempty"`
+	AutoReplace      bool                  `json:"auto_replace,omitempty"`
+	Upgrade          bool                  `json:"upgrade,omitempty"`
+	UpgradeScore     int                   `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000"`
+}
+
 type MonitorInput struct {
 	StartAt          *SeriesStart          `json:"start_at,omitempty" doc:"Optional inclusive starting episode for follow_series. Earlier episodes and seasons are excluded from this subscription."`
 	FilenameTemplate string                `json:"filename_template,omitempty" maxLength:"96" doc:"Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}."`
@@ -165,17 +195,18 @@ type SeasonFollow struct {
 	Problem          string       `json:"problem,omitempty"`
 }
 type Monitors struct {
-	Tags         []string       `json:"tags,omitempty" maxItems:"128" doc:"Distinct tags on all monitors before filtering."`
-	FileChecks   FileChecks     `json:"file_checks"`
-	Feeds        []FeedStatus   `json:"feeds,omitempty"`
-	MonitorCount int            `json:"monitor_count" doc:"All monitors before filtering"`
-	Following    []SeasonFollow `json:"following,omitempty"`
-	Items        []Monitor      `json:"items" nullable:"false"`
-	Total        int            `json:"total"`
+	MovieFollowing []MovieFollow  `json:"movie_following,omitempty"`
+	Tags           []string       `json:"tags,omitempty" maxItems:"128" doc:"Distinct tags on all monitors before filtering."`
+	FileChecks     FileChecks     `json:"file_checks"`
+	Feeds          []FeedStatus   `json:"feeds,omitempty"`
+	MonitorCount   int            `json:"monitor_count" doc:"All monitors before filtering"`
+	Following      []SeasonFollow `json:"following,omitempty"`
+	Items          []Monitor      `json:"items" nullable:"false"`
+	Total          int            `json:"total"`
 }
 type MonitorAction struct {
 	Position int    `json:"position,omitempty" minimum:"1" maximum:"20" doc:"One-based position in skipped for allow_release only. Bound to the reviewed monitor revision."`
-	Action   string `json:"action" enum:"pause,resume,retry,remove,unfollow,pause_follow,resume_follow,check_follow,split_pack,replace,search,check_release,poll,restore,space,allow_release" doc:"Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply."`
+	Action   string `json:"action" enum:"pause,resume,retry,remove,unfollow,pause_follow,resume_follow,check_follow,check_source,split_pack,replace,search,check_release,poll,restore,space,allow_release" doc:"Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply."`
 }
 type MonitorWrite struct {
 	MonitorAction
