@@ -2135,10 +2135,11 @@
             "writeOnly": true
           },
           "events": {
+            "description": "Choose request.submitted, request.approved, request.declined, request.cancelled or request.imported (native movie imports).",
             "items": {
               "type": "string"
             },
-            "maxItems": 4,
+            "maxItems": 5,
             "minItems": 1,
             "type": [
               "array",

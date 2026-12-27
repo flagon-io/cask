@@ -19,7 +19,8 @@ import (
 	notifications "github.com/flagon-io/cask/services/notifications/contract"
 )
 
-const maxOutbox = maxRequests * 3
+// Submission, approval, native movie import and later admin cancellation.
+const maxOutbox = maxRequests * 4
 
 type notificationRelay struct {
 	target *url.URL
@@ -39,6 +40,12 @@ func (s *Service) ConnectNotifications(base, token string) error {
 // appendEvent is part of the SAME state commit as the request mutation; no
 // downstream service availability is required to accept a request or decision.
 func appendEvent(next *state, r contract.Request) error {
+	return appendRequestEvent(next, r, "request."+r.Status, r.UpdatedAt)
+}
+
+// A fulfillment event carries the current decision and its version. It has
+// its own event ID and occurrence time, without changing request history.
+func appendRequestEvent(next *state, r contract.Request, typ, occurred string) error {
 	if len(next.Outbox) >= maxOutbox {
 		return failure(503, "Request event backlog is full")
 	}
@@ -46,11 +53,10 @@ func appendEvent(next *state, r contract.Request) error {
 	if err != nil {
 		return failure(503, "Could not create request event")
 	}
-	at, err := time.Parse(time.RFC3339Nano, r.UpdatedAt)
+	at, err := time.Parse(time.RFC3339Nano, occurred)
 	if err != nil {
 		return failure(503, "Invalid request event time")
 	}
-	typ := "request." + r.Status
 	version := 2
 	if r.Status == "pending" {
 		typ = "request.submitted"

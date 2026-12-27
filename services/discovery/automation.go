@@ -252,6 +252,9 @@ func attachSearch(st *state, r *contract.Request) error {
 	return nil
 }
 func searchSummary(p contract.MoviePreview) string {
+	if _, err := time.Parse(time.RFC3339, p.RetryAt); err == nil {
+		return "Waiting for the release delay before trying again."
+	}
 	if len(p.Skipped) == 0 {
 		return "No releases returned by this source"
 	}

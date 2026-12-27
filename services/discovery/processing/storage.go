@@ -2,6 +2,7 @@ package processing
 
 import (
 	"os"
+	"path/filepath"
 
 	"github.com/flagon-io/cask/pkg/ident"
 	"github.com/flagon-io/cask/services/discovery/contract"
@@ -56,6 +57,36 @@ func CheckStorage(downloads, library string, shared bool) (result contract.Stora
 			}
 		}
 	}
+	probeWrites(src, dst, &result)
+	return
+}
+
+// CanUpgrade probes beside the installed file because a title folder may
+// live on a different filesystem from the library root. Never use the
+// installed file itself as one of the exchange operands.
+func (p Receipt) CanUpgrade(library string) bool {
+	if p.Health(library) != "verified" {
+		return false
+	}
+	root := probeRoot(library)
+	if root == nil {
+		return false
+	}
+	defer root.Close()
+	dir, err := root.OpenRoot(filepath.Dir(p.Path))
+	if err != nil {
+		return false
+	}
+	defer dir.Close()
+	if !p.matches(dir, filepath.Base(p.Path)) {
+		return false
+	}
+	report := contract.StorageCheck{Cleanup: true}
+	probeWrites(nil, dir, &report)
+	return report.Exchange && report.Cleanup && p.Health(library) == "verified"
+}
+
+func probeWrites(src, dst *os.Root, result *contract.StorageCheck) {
 	id, err := ident.NewV7()
 	if err != nil {
 		return
@@ -112,7 +143,7 @@ func CheckStorage(downloads, library string, shared bool) (result contract.Stora
 		y, e2 := dst.Lstat(b)
 		result.Exchange = e1 == nil && e2 == nil && os.SameFile(x, files[0].info) && os.SameFile(y, files[1].info)
 	}
-	if shared && src != nil {
+	if result.Shared && src != nil {
 		source := create(src, prefix+"-src")
 		if source == nil {
 			return

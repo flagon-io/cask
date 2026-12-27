@@ -257,6 +257,43 @@ func TestDeadLetterAndDeliberateReplay(t *testing.T) {
 	}
 }
 
+func TestImportedMovieDeliveryAfterLostAcknowledgement(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notifications.json")
+	s, err := Open(path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for suffix, events := range map[string][]string{"-all": eventTypes, "-approval": {"request.approved"}} {
+		cfg := contract.DestinationConfig{Name: "Movies", Enabled: true, WebhookURL: webhook + suffix, Events: events, ApprovalFilter: "manual"}
+		if _, err := s.Save(uuid(t), contract.DestinationInput{DestinationConfig: cfg}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e := requestEvent(t, time.Now().UTC())
+	e.Type, e.Data.Status, e.Data.ApprovalMode = "request.imported", "approved", "automatic"
+	if title, _, _ := message(e); title != "Movie imported" {
+		t.Fatal(title)
+	}
+	if err := s.Ingest(e); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Ingest(e); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Overview(); got.QueuedCount != 1 || got.Deliveries[0].EventID != e.ID {
+		t.Fatal("delivery duplicated or sent to an unsubscribed destination")
+	}
+	e.ID = uuid(t)
+	e.Data.Kind = "series"
+	if err := s.Ingest(e); err == nil {
+		t.Fatal("movie import event accepted for a series")
+	}
+}
+
 func TestDestinationRequestFilters(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	s, err := Open(path, "")

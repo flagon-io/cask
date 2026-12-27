@@ -2362,6 +2362,7 @@ export interface components {
             approval_filter?: "manual" | "automatic";
             /** @description Gotify application token, webhook bearer token, SMTP password, Telegram bot token, ntfy.sh topic, Pushbullet access token or Pushover app token. Omit to retain. */
             credential?: string;
+            /** @description Choose request.submitted, request.approved, request.declined, request.cancelled or request.imported (native movie imports). */
             events: string[] | null;
             is_enabled: boolean;
             /**

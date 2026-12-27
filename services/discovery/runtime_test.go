@@ -28,6 +28,10 @@ func TestRuntimeScopes(t *testing.T) {
 }
 func TestDelayedSearch(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
+	preview := contract.MoviePreview{RetryAt: now.Add(time.Minute).Format(time.RFC3339)}
+	if got := searchSummary(preview); got != "Waiting for the release delay before trying again." {
+		t.Fatal(got)
+	}
 	for delay, want := range map[time.Duration]time.Duration{time.Second: time.Minute, 10 * time.Minute: 10 * time.Minute, 2 * time.Hour: 30 * time.Minute} {
 		if got := nextReleaseSearch(now, fulfillmentJob{}, now.Add(delay).Format(time.RFC3339)); got.Sub(now) != want {
 			t.Fatal(got)

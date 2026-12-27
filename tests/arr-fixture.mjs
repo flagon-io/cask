@@ -11,6 +11,7 @@ const episodeHash="b".repeat(40);
 const dailyHash="e".repeat(40);
 let nzbQueued=false;
 const autoHash="a".repeat(40);
+let householdReleaseAt;
 const queuedHashes=new Map();
 const routes = {
   "/radarr/api/v3/movie": [
@@ -22,6 +23,10 @@ const routes = {
   ],
 };
 function feed(url) {
+    // With a release delay the first feed poll occurs while the household
+    // movie is still searching. Its notice must not bypass that delay.
+    if(householdReleaseAt&&url.searchParams.get("t")==="search"&&!url.searchParams.has("q"))
+      return '<rss><channel><item><guid>household-announcement</guid><title>Fixture.Automatic.Movie.2024.1080p.WEB</title><attr name="tmdbid" value="1003"/></item></channel></rss>';
     if(url.searchParams.get("t")==="search" && !url.searchParams.has("q"))
       return '<rss><channel><item><guid>fixture-announcement</guid><title>Fixture.Discovery.Movie.2025.1080p</title><attr name="tmdbid" value="1000"/></item></channel></rss>';
     if(url.searchParams.get("t")==="caps")return ('<caps><limits max="100"/><searching><search available="yes"/></searching><categories><category id="2000" name="Películas"/></categories></caps>');
@@ -58,7 +63,8 @@ function feed(url) {
       <item><title>Fixture.Second.Movie.2026.720p</title><link>magnet:?xt=urn:btih:${autoHash}</link><size>1000000000</size><attr name="seeders" value="6"/></item></channel></rss>`);
     }
     if(url.searchParams.get("q")==="Fixture Automatic Movie 2024"){
-      const item=(hash,tag,seeders,size,tmdb)=>`<item><title>Fixture.Automatic.Movie.2024.1080p.${tag}</title><link>magnet:?xt=urn:btih:${hash}</link><size>${size}</size><torznab:attr name="seeders" value="${seeders}"/><torznab:attr name="tmdbid" value="${tmdb}"/></item>`;
+      const published=householdReleaseAt?`<pubDate>${new Date(householdReleaseAt).toUTCString()}</pubDate>`:"";
+      const item=(hash,tag,seeders,size,tmdb)=>`<item><title>Fixture.Automatic.Movie.2024.1080p.${tag}</title>${published}<link>magnet:?xt=urn:btih:${hash}</link><size>${size}</size><torznab:attr name="seeders" value="${seeders}"/><torznab:attr name="tmdbid" value="${tmdb}"/></item>`;
       return (`<rss xmlns:torznab="urn:test"><channel>${item(movieHash,"Wrong",220,2000000000,999)}${item(movieHash,"Large",100,30000000000,1003)}${item(autoHash,"WEB",14,2147483648,1003)}</channel></rss>`);
     }
     return ("<rss><channel/></rss>");
@@ -92,6 +98,10 @@ createServer(async (req,res) => {
       let raw="";for await(const chunk of req){raw+=chunk;if(raw.length>8192){res.writeHead(413);return res.end();}}
       const message=JSON.parse(raw);
       if(message.username!=="Cask"||message.allowed_mentions?.parse?.length!==0||message.embeds?.length!==1||!message.embeds[0].footer.text.startsWith("Event ")){res.writeHead(400);return res.end();}
+      // Publish the release once, when the pending household request arrives.
+      // Earlier profile previews and duplicate notifications cannot move its age.
+      if(Number(process.env.CASK_FIXTURE_AUTO_BYTES)>0&&message.embeds[0].title==="Media requested"&&message.embeds[0].description==="Fixture Automatic Movie")
+        householdReleaseAt??=Date.now();
       res.writeHead(200,{"Content-Type":"application/json"});return res.end(JSON.stringify({id:"fixture-message"}));
     }catch{res.writeHead(400);return res.end();}
   }
@@ -149,7 +159,13 @@ createServer(async (req,res) => {
       res.setHeader("Set-Cookie","_session_id=fixture-deluge-session; Path=/deluge");result=true;
     }else if(req.headers.cookie?.includes("_session_id=fixture-deluge-session")){
       if(rpc.method==="web.connected")result=true;
-      if(rpc.method==="core.get_torrent_status"&&[movieHash,autoHash,episodeHash].includes(rpc.params[0]))result={is_finished:true,state:"Seeding",progress:100,save_path:"/data/torrents/"+(rpc.params[0]===episodeHash?"tv":"movies"),files:[{path:rpc.params[0]===episodeHash?"fixture.S01E01.mkv":"fixture.mkv",size:7,index:0}],file_progress:[1]};
+      if(rpc.method==="core.get_torrent_status"&&[movieHash,autoHash,episodeHash].includes(rpc.params[0])){
+        const episode=rpc.params[0]===episodeHash;
+        const bytes=Number(process.env.CASK_FIXTURE_AUTO_BYTES);
+        const video=rpc.params[0]===autoHash&&bytes>0;
+        const path=episode?"fixture.S01E01.mkv":video?"automatic.webm":"fixture.mkv";
+        result={is_finished:true,state:"Seeding",progress:100,save_path:"/data/torrents/"+(episode?"tv":"movies"),files:[{path,size:video?bytes:7,index:0}],file_progress:[1]};
+      }
       if(rpc.method==="core.get_torrent_status"&&rpc.params[0]===combinedHash&&queuedHashes.has(combinedHash))
         result={is_finished:true,state:"Seeding",progress:100,save_path:"/data/torrents/tv",files:[{path:"fixture.S03E01-E02.mkv",index:0,size:7}],file_progress:[1]};
       if(rpc.method==="core.add_torrent_file"&&rpc.params[0]===combinedHash+".torrent"&&rpc.params[1]===combinedTorrent.toString("base64")&&rpc.params[2]?.move_completed_path==="/data/torrents/tv"){
@@ -170,7 +186,13 @@ createServer(async (req,res) => {
       }
       if(rpc.method==="core.add_torrent_magnet"&&rpc.params[0]==="magnet:?xt=urn:btih:"+movieHash)result=movieHash;
       if(rpc.method==="core.add_torrent_magnet"&&rpc.params[0]==="magnet:?xt=urn:btih:"+episodeHash)result=episodeHash;
-      if(rpc.method==="core.add_torrent_magnet"&&rpc.params[0]==="magnet:?xt=urn:btih:"+autoHash)result=autoHash;
+      if(rpc.method==="core.add_torrent_magnet"&&rpc.params[0]==="magnet:?xt=urn:btih:"+autoHash){
+        if(queuedHashes.has(autoHash)||(householdReleaseAt&&Date.now()<Math.floor(householdReleaseAt/1000)*1000+60000)){
+          res.writeHead(409);return res.end();
+        }
+        queuedHashes.set(autoHash,"/data/torrents/movies");
+        result=autoHash;
+      }
       if(rpc.method==="core.get_torrents_status")result={"fixture-deluge-hash":{name:"Fixture Deluge",state:"Downloading",progress:37.5,total_size:1000000}};
     }
     if(result===undefined){res.writeHead(403);return res.end();}

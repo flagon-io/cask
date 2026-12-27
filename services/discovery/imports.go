@@ -161,6 +161,9 @@ func (s *Service) saveImport(id string, j *fulfillmentJob, status, message strin
 	if s.state.Jobs[id].Display.Revision != j.Display.Revision {
 		return false, nil
 	}
+	if status == "imported" && s.state.Jobs[id].Display.Status != "importing" {
+		return false, nil
+	}
 	// Check at the durable transition as well as selection. An admin can
 	// pause while the worker is waiting for the download client to respond.
 	if status == "importing" {
@@ -184,6 +187,16 @@ func (s *Service) saveImport(id string, j *fulfillmentJob, status, message strin
 	updateJob(j, status, message)
 	next := s.state
 	putJob(&next, id, *j)
+	if status == "imported" && !j.Independent {
+		for _, request := range next.Requests {
+			if request.ID == id && request.Status == "approved" && request.Media.Kind == "movie" {
+				if err := appendRequestEvent(&next, request, "request.imported", j.Display.UpdatedAt); err != nil {
+					return false, err
+				}
+				break
+			}
+		}
+	}
 	if err := s.commit(next); err != nil {
 		return false, err
 	}
@@ -261,7 +274,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	if file.Usenet {
 		downloads, relative, file.Size, valid = s.usenetVideo(file, lookup.Season, lookup.Episode)
 		if !valid {
-			return fail("Check the Usenet client's completed folder. Expected one video inside the configured mount.")
+			return fail("Check the completed Usenet job and path mapping. Expected one matching video outside sample folders, within four subfolders and 1,024 entries, without symlinks.")
 		}
 	}
 	if !valid {
@@ -407,6 +420,8 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 			return true, s.holdForSpace(r.ID, j, "waiting", capacityLow)
 		}
 		return fail("Not enough free space to copy the video. Free space and retry the original transfer.")
+	case processing.ErrLinkDenied:
+		return fail("Hardlink permission denied. Check the download owner, Cask's user and group, and library write access. Retry after fixing permissions. No copy was made.")
 	case processing.ErrLink:
 		return fail("Could not hardlink. Check the shared mount, hardlink support and permissions. No copy was made.")
 	case processing.ErrExists:

@@ -7,6 +7,17 @@ import (
 	"testing"
 )
 
+func TestHardlinkErrorClassification(t *testing.T) {
+	for input, want := range map[error]error{
+		nil: nil, syscall.EPERM: ErrLinkDenied, syscall.EACCES: ErrLinkDenied,
+		syscall.EEXIST: ErrExists, syscall.EXDEV: ErrLink,
+	} {
+		if got := linkError(input); got != want {
+			t.Errorf("linkError(%v) = %v, want %v", input, got, want)
+		}
+	}
+}
+
 func TestSharedImportRefusesCrossDeviceCopy(t *testing.T) {
 	src := t.TempDir()
 	dst, err := os.MkdirTemp("/dev/shm", "cask-link-")

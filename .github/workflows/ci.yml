@@ -143,6 +143,7 @@ jobs:
                 export CASK_TMDB_READ_TOKEN=fixture-tmdb-token
                 export COMPOSE_FILE="compose.yml:compose.shared.yml:tests/compose.fixture.yml"
                 export CASK_SMOKE_IMPORT=true CASK_SMOKE_SHARED=true
+                export CASK_SMOKE_NZB_CLIP="$RUNNER_TEMP/playback/TV/Playback Test (2025) {tmdb-82462}/Playback Test S01E02.webm"
                 export CASK_DATA_PATH="$RUNNER_TEMP/cask-data"
                 export CASK_DOWNLOAD_DIR="$CASK_DATA_PATH/torrents" CASK_LIBRARY_DIR="$CASK_DATA_PATH/media"
                 mkdir -p "$CASK_DOWNLOAD_DIR" "$CASK_LIBRARY_DIR"
@@ -151,10 +152,16 @@ jobs:
                 unset CASK_TMDB_READ_TOKEN
                 if [ "$mode" = copies ]; then
                   export CASK_SMOKE_IMPORT=true CASK_DOWNLOAD_ROOT=/data/torrents
+                  export CASK_SMOKE_HOUSEHOLD=true CASK_CATALOG_VIEWERS='*' CASK_PLAYBACK_VIEWERS='*'
                   export CASK_DOWNLOAD_PATH="$RUNNER_TEMP/setup-$mode/downloads"
                   export CASK_DOWNLOAD_DIR="$CASK_DOWNLOAD_PATH" CASK_LIBRARY_DIR="$CASK_LIBRARY_PATH"
-                  mkdir -p "$CASK_DOWNLOAD_DIR"
+                  mkdir -p "$CASK_DOWNLOAD_DIR/movies"
                   printf fixture > "$CASK_DOWNLOAD_DIR/fixture.mkv"
+                  clip="$CASK_DOWNLOAD_DIR/movies/automatic.webm"
+                  cp "$RUNNER_TEMP/playback/TV/Playback Test (2025) {tmdb-82462}/Playback Test S01E02.webm" "$clip"
+                  CASK_FIXTURE_AUTO_BYTES=$(stat -c %s "$clip")
+                  test "$CASK_FIXTURE_AUTO_BYTES" -gt 0
+                  export CASK_FIXTURE_AUTO_BYTES
                 fi
               fi
               docker compose up -d --no-build --wait --wait-timeout 120

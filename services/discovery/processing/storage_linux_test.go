@@ -57,6 +57,39 @@ func TestStorageProbeMissingAndSymlink(t *testing.T) {
 	}
 }
 
+func TestUpgradeProbePreservesTitleFolder(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "Film")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(dir, "film.mkv")
+	if err := os.WriteFile(name, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := receipt("Film/film.mkv", info)
+	expectExchange := os.Getenv("CASK_TEST_NO_EXCHANGE") != "true"
+	if p.CanUpgrade(root) != expectExchange || !p.Matches(root) {
+		t.Fatal("probe failed or disturbed original")
+	}
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 1 {
+		t.Fatal("left probe files", files, err)
+	}
+	if err := os.Rename(dir, dir+".moved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("Film.moved", dir); err != nil {
+		t.Fatal(err)
+	}
+	if p.CanUpgrade(root) {
+		t.Fatal("accepted redirected folder")
+	}
+}
+
 func TestLimitedOutputProtectsReserve(t *testing.T) {
 	out, err := os.CreateTemp(t.TempDir(), "video")
 	if err != nil {

@@ -61,6 +61,7 @@ func (m Movie) name() string {
 }
 
 var ErrLink = errors.New("hardlink unavailable")
+var ErrLinkDenied = errors.New("hardlink permission denied")
 var ErrExists = errors.New("destination exists")
 var ErrSource = errors.New("invalid or incomplete source")
 var ErrOutput = errors.New("library write failed")

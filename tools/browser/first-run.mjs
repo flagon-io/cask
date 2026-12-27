@@ -1,4 +1,5 @@
 import {seedMatches,matchTitles} from "./library-matches.mjs";
+import {testRequestPlaybackScope} from "./request-playback.mjs";
 import {checkPinnedActions} from "./panels.mjs";
 import {choose} from "./select.mjs";
 import assert from "node:assert/strict";
@@ -70,17 +71,19 @@ try{
   const useQbit=!!process.env.CASK_TMDB_READ_TOKEN;
   const shared=process.env.CASK_SMOKE_SHARED==="true";
   const operation=shared?"Hardlink":"Copy";
-  async function checkImport(source,relative){
+  async function checkImport(source,relative,expected=Buffer.from("fixture")){
     const target=process.env.CASK_LIBRARY_DIR+relative;
-    assert.equal(await readFile(target,"utf8"),"fixture");
-    assert.equal(await readFile(source,"utf8"),"fixture");
-    const [a,b]=await Promise.all([stat(source),stat(target)]);
+    assert.ok(expected.equals(await readFile(target)),"published bytes must match the fixture");
+    assert.ok(expected.equals(await readFile(source)),"the seeding source must remain unchanged");
+    const [a,b]=await Promise.all([stat(source,{bigint:true}),stat(target,{bigint:true})]);
     assert.equal(a.dev===b.dev&&a.ino===b.ino,shared,"expected configured import method");
   }
   const mapped=useQbit&&process.env.CASK_SMOKE_IMPORT==="true";
   const downloads=mapped?process.env.CASK_DOWNLOAD_DIR+"/clients/qbit":process.env.CASK_DOWNLOAD_DIR;
   if(shared)await seedMatches();
   const movieDir=downloads+"/movies";
+  const clip=Number(process.env.CASK_FIXTURE_AUTO_BYTES)>0?await readFile(movieDir+"/automatic.webm"):null;
+  const nzbClip=shared&&process.env.CASK_SMOKE_NZB_CLIP;
   const seriesDir=downloads+"/tv";
   if(process.env.CASK_SMOKE_IMPORT==="true"){
     await mkdir(movieDir,{recursive:true});
@@ -524,8 +527,14 @@ try{
     await page.getByRole("button",{name:"Save reserve"}).click();
     await page.getByText("Reserve disabled",{exact:true}).waitFor();
     console.log("PASS: administrator enables and clears the storage reserve");
-    for(const name of ["Downloads","Library","Hardlinks","Atomic swaps","Cleanup"])
+    for(const name of ["Downloads","Library","Hardlinks","Cleanup"])
       await page.locator(".storage-result").filter({hasText:name+" · Passed"}).waitFor();
+    const exchange=page.locator(".storage-result").filter({hasText:"Atomic swaps"});
+    if(process.env.CASK_SMOKE_EXPECT_NO_EXCHANGE==="true"){
+      await exchange.getByText(/Keep automatic upgrades off/).waitFor();
+      assert.match(await exchange.innerText(),/Atomic swaps · Check needed/);
+      console.log("PASS: shared mount reports unavailable atomic swaps and warns against upgrades");
+    }else await exchange.filter({hasText:"Atomic swaps · Passed"}).waitFor();
   }else if(process.env.CASK_SMOKE_IMPORT==="true"){
     for(const name of ["Downloads","Library","Cleanup"])
       await page.locator(".storage-result").filter({hasText:name+" · Passed"}).waitFor();
@@ -640,6 +649,12 @@ try{
   assert.deepEqual(await diff.locator("dt").allTextContents(),["Min seeders"]);
   await page.getByRole("button",{name:"Confirm update",exact:true}).click();
   await page.getByText(/Profile saved/).waitFor();
+  const household=process.env.CASK_SMOKE_HOUSEHOLD==="true";
+  if(household){
+    const delay=page.getByLabel("Torrent delay (min)",{exact:true});
+    if(!await delay.isVisible())await page.locator("summary").filter({hasText:"Runtime and delays"}).click();
+    await delay.fill("1");
+  }
   if(process.env.CASK_SMOKE_IMPORT==="true"){
     await page.getByLabel("Import completed movies to the library").check();
     await page.getByText("Filename template",{exact:true}).click();
@@ -667,13 +682,62 @@ try{
   await threadDialog.getByText("Issue resolved",{exact:true}).waitFor();
   await threadDialog.getByRole("button",{name:"Done"}).click();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"home shelves fit mobile");
-  const automatic=page.locator("article",{has:page.getByRole("heading",{name:"Fixture Automatic Movie",exact:true})});
-  await automatic.getByRole("button",{name:"Request",exact:true}).click();
-  await page.getByRole("dialog").getByRole("button",{name:"Request movie",exact:true}).click();
-  await page.getByRole("dialog").waitFor({state:"detached"});
-  await page.getByRole("button",{name:"View requests",exact:true}).click();
+  const memberContext=household?await browser.newContext({viewport:{width:360,height:740}}):null;
+  const viewer=memberContext?await memberContext.newPage():page;
+  if(household){
+    assert.ok(clip,"household scenario requires the playable movie fixture");
+    // This disposable setup redirects Discord transport to arr-fixture.
+    const {token}=await (await page.request.get(base+"/api/auth/token")).json();
+    const destination=await page.request.put(base+"/api/v1/notification-destinations/01987101-c081-7613-98ca-db7eae59c9aa",{
+      headers:{Authorization:"Bearer "+token,"If-None-Match":"*"},
+      data:{name:"Household fixture",is_enabled:true,media_kind:"movie",
+        webhook_url:"https://discord.com/api/webhooks/123456789012345678/fixture-secret-not-a-real-token",
+        events:["request.submitted","request.approved","request.declined","request.cancelled","request.imported"]},
+    });
+    assert.equal(destination.status(),200);
+    await viewer.goto(base);
+    await viewer.getByRole("button",{name:"Create account",exact:true}).click();
+    await viewer.getByLabel("Name",{exact:true}).fill("Fixture member");
+    await viewer.getByLabel("Email",{exact:true}).fill("member-"+randomUUID()+"@example.test");
+    await viewer.locator('input[name="password"]').fill(randomUUID());
+    await viewer.getByRole("button",{name:"Create account",exact:true}).click();
+    await viewer.getByRole("heading",{name:"Discover",exact:true}).waitFor();
+  }
+  const movieRow=p=>p.locator("article",{has:p.getByRole("heading",{name:"Fixture Automatic Movie",exact:true})});
+  const automatic=movieRow(page);
+  await movieRow(viewer).getByRole("button",{name:"Request",exact:true}).click();
+  await viewer.getByRole("dialog").getByRole("button",{name:"Request movie",exact:true}).click();
+  await viewer.getByRole("dialog").waitFor({state:"detached"});
+  await viewer.getByRole("button",{name:"View requests",exact:true}).click();
+  if(household){
+    await movieRow(viewer).getByText("pending",{exact:true}).waitFor();
+    assert.equal(await viewer.locator(".request-row").count(),1);
+    assert.equal(await viewer.getByRole("button",{name:/^(Approve|Playback|Set permission)$/}).count(),0);
+    const {token}=await (await page.request.get(base+"/api/auth/token")).json();
+    for(let n=0;n<40;n++){
+      const response=await page.request.get(base+"/api/v1/notifications",{headers:{Authorization:"Bearer "+token}});
+      assert.equal(response.status(),200);
+      if((await response.json()).deliveries.some(d=>d.event_type==="request.submitted"&&d.title==="Fixture Automatic Movie"&&d.status==="delivered"))break;
+      assert.ok(n<39,"expected the pending request to reach the fixture");
+      await page.waitForTimeout(500);
+    }
+    await recentRequests.getByRole("button",{name:"View all Recent Requests"}).click();
+  }
   await automatic.getByRole("button",{name:"Approve",exact:true}).click();
-  await automatic.getByText(process.env.CASK_SMOKE_IMPORT==="true"?"Imported":"Submitted",{exact:true}).waitFor();
+  if(household){
+    await automatic.getByText(/Waiting for the release delay/).waitFor();
+    await automatic.getByText(/^Next check/).waitFor();
+    console.log("PASS: new release held after approval until the configured minimum age");
+  }
+  // Allow a one-minute hold, worker jitter and one request-list refresh.
+  await automatic.getByText(process.env.CASK_SMOKE_IMPORT==="true"?"Imported":"Submitted",{exact:true}).waitFor({timeout:household?240000:30000});
+  if(household){
+    await viewer.bringToFront();
+    await movieRow(viewer).getByText("Imported",{exact:true}).waitFor({timeout:70000});
+    assert.equal(await viewer.getByRole("button",{name:/^(Set permission|Import movie|Stop search)$/}).count(),0);
+    await page.bringToFront();
+    console.log("PASS: member request, isolated queue, owner approval and automatic status refresh");
+  }
   await page.getByRole("button",{name:"Discover",exact:true}).click();
   const waiting=page.locator("article",{has:page.getByRole("heading",{name:"Fixture Discovery Movie",exact:true})});
   await waiting.getByRole("button",{name:"Request",exact:true}).click();
@@ -1170,8 +1234,11 @@ try{
     await scheduleDialog.waitFor({state:"detached"});
     console.log("PASS: missing combined import restored from the same transfer and reverified");
     const complete=process.env.CASK_DOWNLOAD_DIR+"/../usenet/complete/job";
-    await mkdir(complete,{recursive:true});
-    await copyFile(movieDir+"/fixture.mkv",complete+"/fixture.mkv",constants.COPYFILE_EXCL);
+    await mkdir(complete+"/unpacked",{recursive:true});
+    const ext=nzbClip?".webm":".mkv";
+    const source=complete+"/unpacked/Fixture.Already.Available.2024.1080p.WEB"+ext;
+    await copyFile(nzbClip||movieDir+"/fixture.mkv",source,constants.COPYFILE_EXCL);
+    await copyFile(movieDir+"/fixture.mkv",complete+"/sample.mkv",constants.COPYFILE_EXCL);
     await page.getByRole("button",{name:"Settings",exact:true}).click();
     await page.getByRole("button",{name:/^Sources & clients External/}).click();
     for(const [kind,action,label,endpoint,key] of [
@@ -1212,9 +1279,16 @@ try{
     await nzb.getByRole("button",{name:"Preview releases"}).click();
     await nzb.getByText("Top match",{exact:true}).waitFor();
     await nzb.getByRole("button",{name:"Start monitoring"}).click();
-    await page.locator("article.monitor-row").filter({hasText:"Fixture Already Available"}).getByText("Imported",{exact:true}).waitFor({timeout:45000});
+    const nzbRow=page.locator("article.monitor-row").filter({hasText:"Fixture Already Available"});
+    try {
+      await nzbRow.getByText("Imported",{exact:true}).waitFor({timeout:45000});
+    } catch(error) {
+      console.error("NZB fixture monitor",await nzbRow.allInnerTexts());
+      throw error;
+    }
     await page.getByText(/Imported 1080p .*Target reached/).waitFor();
-    await checkImport(complete+"/fixture.mkv","/movies/Fixture Already Available (2024) {tmdb-1002}/Fixture Already Available (2024) {tmdb-1002}.mkv");
+    await checkImport(source,"/movies/Fixture Already Available (2024) {tmdb-1002}/Fixture Already Available (2024) {tmdb-1002}"+ext,nzbClip?await readFile(nzbClip):undefined);
+    assert.equal(await readFile(complete+"/sample.mkv","utf8"),"fixture");
     console.log("PASS: Newznab and opt-in SABnzbd through completion and shared import");
   } else {
     await page.setViewportSize({width:360,height:740});
@@ -1334,4 +1408,68 @@ try{
   assert.ok(issued-beforeSearch<6,"requests in one short interaction should share an access token");
   console.log("PASS: mobile collection selection and monitoring a whole series");
   if(shared)await matchTitles(page);
+  if(clip){
+    assert.equal(clip.length,Number(process.env.CASK_FIXTURE_AUTO_BYTES));
+    await checkImport(movieDir+"/automatic.webm","/Movies/Fixture Automatic Movie (2024) {tmdb-1003}/Fixture Automatic Movie [2024].webm",clip);
+  }
+  if(clip||nzbClip){
+    const title=nzbClip?"Fixture Already Available":"Fixture Automatic Movie";
+    const button=name=>viewer.getByRole("button",{name,exact:true});
+    if(household){
+      await viewer.bringToFront();
+      await movieRow(viewer).getByRole("button",{name:"Playback",exact:true}).click();
+      await viewer.getByRole("dialog",{name:"Request playback"}).waitFor();
+    }else{
+      await viewer.reload();
+      await button("Library").click();
+      await button(title).click();
+    }
+    await Promise.all([
+      viewer.waitForResponse(r=>new URL(r.url()).pathname.endsWith("/stream")&&r.status()===206),
+      button("Watch in Cask").click(),
+    ]);
+    const film=viewer.getByRole("dialog",{name:"Playing "+title}).locator("video");
+    await film.waitFor();
+    await viewer.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
+    await film.locator("track").first().waitFor({state:"attached"});
+    await film.evaluate(v=>{
+      const french=Array.from(v.textTracks).find(t=>t.language==="fra");
+      if(!french)throw new Error("Missing embedded French captions");
+      french.mode="showing";
+    });
+    await viewer.waitForFunction(()=>Array.from(document.querySelector("video")?.textTracks??[])
+      .some(t=>t.language==="fra"&&t.activeCues?.[0]?.text==="Bonjour"));
+    await film.evaluate(v=>{v.currentTime=6;});
+    await viewer.waitForFunction(()=>document.querySelector("video")?.currentTime>6);
+    await button("Close player").click();
+    await button(household?"Close playback options":"Close details").click();
+    if(household)await button("Library").click();
+    const resume=viewer.getByRole("button",{name:new RegExp("Resume "+title+" Movie at 0:0[6-9]")});
+    await resume.waitFor();
+    await viewer.reload();
+    await resume.click();
+    await film.waitFor();
+    await viewer.waitForFunction(()=>{
+      const v=document.querySelector("video");
+      return v?.videoWidth>0&&!v.paused&&v.currentTime>5.8;
+    },null,{timeout:4000});
+    await button("Close player").click();
+    if(household){
+      await page.getByRole("button",{name:"Library",exact:true}).click();
+      await page.getByRole("button",{name:title,exact:true}).click();
+      await page.getByRole("button",{name:"Watch in Cask",exact:true}).waitFor();
+      assert.equal(await page.getByRole("button",{name:/^Resume/}).count(),0);
+      console.log("PASS: member watch progress does not appear for the owner");
+      const {token}=await (await page.request.get(base+"/api/auth/token")).json();
+      const response=await page.request.get(base+"/api/v1/notifications",{headers:{Authorization:"Bearer "+token}});
+      assert.equal(response.status(),200);
+      const deliveries=(await response.json()).deliveries.filter(d=>d.title===title);
+      assert.deepEqual(deliveries.map(d=>d.event_type).sort(),["request.approved","request.imported","request.submitted"]);
+      assert.equal(new Set(deliveries.map(d=>d.event_id)).size,3);
+      assert.ok(deliveries.every(d=>d.status==="delivered"&&d.attempts===1));
+      console.log("PASS: one fixture delivery each for submission, approval and completed movie import");
+      await testRequestPlaybackScope(viewer.context(),base);
+    }
+    console.log("PASS: "+(nzbClip?"monitored NZB hardlink":"approved torrent copy")+", local playback, embedded captions and resume after reload");
+  }
 }finally{await browser.close();}

@@ -159,6 +159,10 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 				if reason := s.submissionSpace(r.ID, j); reason != "" {
 					return s.holdForSpace(r.ID, j, "queued", reason)
 				}
+				if j.Installed != nil && !j.Installed.File.CanUpgrade(s.roots.library) {
+					out.Message = "Cannot verify a safe atomic swap in the installed file's folder. Check storage and the original file before retrying."
+					break
+				}
 				in := acquisition.MovieDispatch{Search: searchWithRule(r, j.Selection.Quality, j.Rule), Selection: *j.Selection}
 				in.Search.SeasonPack = j.PackGroup != ""
 				s.attachRuntime(ctx, &in.Search, r.Media)

@@ -21,8 +21,15 @@ func hardlink(file *os.File, root *os.Root, name string) error {
 	source := fmt.Sprintf("/proc/self/fd/%d", file.Fd())
 	err = unix.Linkat(unix.AT_FDCWD, source, int(dir.Fd()), name, unix.AT_SYMLINK_FOLLOW)
 	runtime.KeepAlive(file)
+	return linkError(err)
+}
+
+func linkError(err error) error {
 	if errors.Is(err, unix.EEXIST) {
 		return ErrExists
+	}
+	if errors.Is(err, unix.EPERM) || errors.Is(err, unix.EACCES) {
+		return ErrLinkDenied
 	}
 	if err != nil {
 		return ErrLink
