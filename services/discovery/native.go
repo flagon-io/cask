@@ -49,6 +49,10 @@ func searchWithRule(r contract.Request, quality string, rule *acquisition.MovieR
 	q := movieSearch(r, quality)
 	if r.Media.AbsoluteStart > 0 {
 		q.AbsolutePackStart = r.Media.AbsolutePackStart
+		if len(r.Media.BatchEpisodes) > 0 {
+			q.MappedBatch = true
+			q.AbsolutePackStart = packFirst(r.Media)
+		}
 		q.AbsoluteEnd = r.Media.AbsolutePackEnd
 		q.Absolute = absoluteNumber(r.Media)
 	}

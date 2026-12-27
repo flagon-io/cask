@@ -4217,6 +4217,18 @@
           "backdropUrl": {
             "type": "string"
           },
+          "batch_episodes": {
+            "description": "Season episode at each absolute release position in a reviewed batch. Zero marks a skipped special.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 250,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "collection_id": {
             "format": "int64",
             "type": "integer"

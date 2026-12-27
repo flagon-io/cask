@@ -288,3 +288,98 @@ func TestIrregularOrderSubscription(t *testing.T) {
 		}
 	}
 }
+
+func TestMappedBatchAcrossSpecial(t *testing.T) {
+	m := contract.Media{Kind: "series", AbsoluteGroup: testGroupKey, SeasonNumber: 2, EpisodeNumber: 2, AbsoluteEpisodeID: 102, AbsolutePosition: 15, AbsoluteStart: 13, AbsolutePackEnd: 16}
+	m.BatchEpisodes = batchEpisodes(m, []int{13, 15, 16})
+	if !slices.Equal(m.BatchEpisodes, []int{1, 0, 2, 3}) || !validAbsolute(m) {
+		t.Fatal(m)
+	}
+	q := searchWithRule(contract.Request{Media: m}, "1080p", testMovieRule())
+	if !q.MappedBatch || q.AbsolutePackStart != 13 || q.Absolute != 15 || q.AbsoluteEnd != 16 {
+		t.Fatal(q)
+	}
+	season := contract.Season{Number: 2, Episodes: []contract.Episode{{Number: 1}, {Number: 2}, {Number: 3}}}
+	if !matchesAbsoluteSeason(m, season) {
+		t.Fatal("missing season")
+	}
+	a := absoluteMapping{bySeason: map[int]map[int]absoluteEpisode{0: {}, 2: {}}}
+	for i, n := range m.BatchEpisodes {
+		order := i + 12
+		ep := absoluteEpisode{Number: n, Order: &order, Runtime: 24}
+		if n == 0 {
+			ep.Number = 1
+			a.bySeason[0][1] = ep
+		} else {
+			a.bySeason[2][n] = ep
+		}
+	}
+	now := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+	for _, date := range []string{"", "bad", "2026-01-03", "2026-01-01"} {
+		special := a.bySeason[0][1]
+		special.AirDate = date
+		a.bySeason[0][1] = special
+		if a.airedSpecials(m, now) != (date == "2026-01-01") {
+			t.Fatal(date)
+		}
+	}
+	if a.batchRuntime(m) != 96 {
+		t.Fatal("missing special runtime")
+	}
+	delete(a.bySeason[0], 1)
+	if a.airedSpecials(m, now) || a.batchRuntime(m) != 0 {
+		t.Fatal("unconfirmed special")
+	}
+	for _, positions := range [][]int{{13, 16, 15}, {13, 13, 16}, {13, 14, 15}, {13, 15, 16, 17}} {
+		if batchEpisodes(m, positions) != nil {
+			t.Fatal(positions)
+		}
+	}
+	m.AbsolutePackStart = 15
+	m.BatchEpisodes = batchEpisodes(m, []int{13, 15, 16, 18})
+	if !slices.Equal(m.BatchEpisodes, []int{2, 3}) || !validAbsolute(m) || packIncludes(m, 1) || !matchesAbsoluteSeason(m, season) {
+		t.Fatal(m)
+	}
+	m.AbsolutePosition = 14
+	if validAbsolute(m) {
+		t.Fatal("wrong position")
+	}
+}
+
+func TestMappedBatchRechecksUnselectedPositions(t *testing.T) {
+	var changed atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		send := json.NewEncoder(w).Encode
+		switch r.URL.Path {
+		case "/tv/42/episode_groups":
+			send(testGroupList())
+		case "/tv/episode_group/" + testGroupKey:
+			eps := testGroupDetails()
+			eps[1]["order"] = 0
+			eps[2]["order"] = 1
+			if changed.Load() {
+				eps[0]["order"] = 1
+				eps[2]["order"] = 2
+			}
+			raw := groupResponse(eps)
+			raw["groups"] = []map[string]any{{"episodes": []any{eps[0], eps[1], map[string]any{"id": 100, "show_id": 42, "season_number": 0, "episode_number": 1, "air_date": "2020-01-01", "order": eps[2]["order"]}}}}
+			send(raw)
+		default:
+			t.Error(r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	s, err := Open("", srv.URL)
+	if err != nil || s.SetEnvironmentToken("fixture") != nil {
+		t.Fatal("setup")
+	}
+	season := contract.Season{Number: 2, Episodes: []contract.Episode{{Number: 1, ProviderID: 101}, {Number: 2, ProviderID: 102}}}
+	m := contract.Media{TMDBID: 42, SeasonNumber: 2, EpisodeNumber: 1, AbsoluteGroup: testGroupKey, AbsoluteStart: 1, AbsolutePosition: 1, AbsoluteEpisodeID: 101, AbsolutePackEnd: 3, BatchEpisodes: []int{1, 0, 2}}
+	if err := s.verifyAbsoluteOrder(t.Context(), m, season); err != nil {
+		t.Fatal(err)
+	}
+	changed.Store(true)
+	if err := s.verifyAbsoluteOrder(t.Context(), m, season); err == nil {
+		t.Fatal("accepted a moved special despite an unchanged selected episode")
+	}
+}

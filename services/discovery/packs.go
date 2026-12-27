@@ -166,6 +166,9 @@ func (s *Service) extendPack(ctx context.Context, id string, in contract.PackWri
 			media.EpisodeNumber, media.ReleaseDate = ep.Number, ep.AirDate
 			if media.AbsoluteGroup != "" {
 				media.AbsoluteEpisodeID = ep.ProviderID
+				if len(media.BatchEpisodes) > 0 {
+					media.AbsolutePosition = packFirst(media) + slices.Index(media.BatchEpisodes, ep.Number)
+				}
 			}
 			targets = append(targets, monitorRecord{Media: media, EpisodeName: ep.Name})
 		}

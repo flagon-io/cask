@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
@@ -49,11 +50,13 @@ func containsGroup(options []contract.AbsoluteGroupOption, key string) bool {
 }
 
 type absoluteEpisode struct {
-	ID     int  `json:"id"`
-	Show   int  `json:"show_id"`
-	Season *int `json:"season_number"`
-	Number int  `json:"episode_number"`
-	Order  *int `json:"order"`
+	AirDate string `json:"air_date"`
+	Runtime int    `json:"runtime"`
+	ID      int    `json:"id"`
+	Show    int    `json:"show_id"`
+	Season  *int   `json:"season_number"`
+	Number  int    `json:"episode_number"`
+	Order   *int   `json:"order"`
 }
 type absoluteMapping struct {
 	group    string
@@ -189,12 +192,75 @@ func (s *Service) verifiedPositions(ctx context.Context, m contract.Media, seaso
 	if m.EpisodeNumber > 0 && (m.EpisodeNumber > len(positions) || a.bySeason[season.Number][m.EpisodeNumber].ID != m.AbsoluteEpisodeID || positions[m.EpisodeNumber-1] != absoluteNumber(m)) {
 		return nil, orderConflict()
 	}
+	if len(m.BatchEpisodes) > 0 {
+		if !slices.Equal(batchEpisodes(m, positions), m.BatchEpisodes) || !a.airedSpecials(m, time.Now().UTC()) {
+			return nil, failure(409, "The batch changed or contains an unconfirmed special. Review the release numbers and air dates.")
+		}
+	}
 	return positions, nil
+}
+
+// Regular episode numbers must increase through the batch. A zero slot
+// must independently resolve to a season-zero episode before transfer.
+func batchEpisodes(m contract.Media, positions []int) []int {
+	if !validBatch(m) || len(positions) < 2 || !slices.IsSorted(positions) {
+		return nil
+	}
+	first := packFirst(m)
+	slots := make([]int, m.AbsolutePackEnd-first+1)
+	for i, n := range positions {
+		if i > 0 && positions[i-1] == n {
+			return nil
+		}
+		if n >= first && n <= m.AbsolutePackEnd {
+			slots[n-first] = i + 1
+		}
+	}
+	m.BatchEpisodes = slots
+	if !validBatchSlots(m) || m.AbsolutePackStart == 0 && slots[len(slots)-1] != len(positions) {
+		return nil
+	}
+	return slots
+}
+
+func validBatchSlots(m contract.Media) bool {
+	slots := m.BatchEpisodes
+	if !validBatch(m) || m.AbsoluteGroup == "" || len(slots) != m.AbsolutePackEnd-packFirst(m)+1 || slots[0] < 1 || slots[len(slots)-1] < 1 || (slots[0] == 1) != (packFirst(m) == m.AbsoluteStart) {
+		return false
+	}
+	next := slots[0]
+	for _, n := range slots {
+		if n == 0 {
+			continue
+		}
+		if n != next || n > 2000 {
+			return false
+		}
+		next++
+	}
+	return true
+}
+
+func (a absoluteMapping) airedSpecials(m contract.Media, now time.Time) bool {
+	specials := map[int]string{}
+	for _, ep := range a.bySeason[0] {
+		specials[*ep.Order+1] = ep.AirDate
+	}
+	for i, n := range m.BatchEpisodes {
+		if n != 0 {
+			continue
+		}
+		at, err := time.Parse(time.DateOnly, specials[packFirst(m)+i])
+		if err != nil || at.After(now) {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Service) verifyAbsoluteOrder(ctx context.Context, m contract.Media, season contract.Season) error {
 	positions, err := s.verifiedPositions(ctx, m, season)
-	if err == nil && m.AbsoluteGroup != "" && m.AbsolutePosition == 0 && !consecutive(positions) {
+	if err == nil && m.AbsoluteGroup != "" && m.AbsolutePosition == 0 && len(m.BatchEpisodes) == 0 && !consecutive(positions) {
 		return orderConflict()
 	}
 	return err

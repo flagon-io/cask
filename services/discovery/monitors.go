@@ -321,8 +321,8 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if in.AbsolutePackStart != 0 && in.AbsolutePackEnd == 0 || (in.AbsolutePackEnd != 0) != (in.SeasonPack && in.AbsoluteStart > 0) {
 		return nil, failure(400, "Confirm the last absolute release number for a season batch")
 	}
-	if len(in.AbsolutePositions) > 0 && (in.AbsoluteGroup == "" || in.SeasonPack || len(in.AbsolutePositions) > 2000) {
-		return nil, failure(400, "Use individual releases with a reviewed TMDB episode map.")
+	if len(in.AbsolutePositions) > 0 && (in.AbsoluteGroup == "" || len(in.AbsolutePositions) > 2000) {
+		return nil, failure(400, "Choose a reviewed TMDB episode map.")
 	}
 	if in.AbsoluteGroup != "" && (!groupKey.MatchString(in.AbsoluteGroup) || in.AbsoluteStart == 0) {
 		return nil, failure(400, "Choose a valid TMDB absolute order and first number")
@@ -426,14 +426,22 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if err != nil {
 		return nil, err
 	}
+	if in.SeasonPack && in.AbsoluteStart > 0 {
+		media.AbsolutePackStart = in.AbsolutePackStart
+		media.AbsolutePackEnd = in.AbsolutePackEnd
+		if len(in.AbsolutePositions) > 0 {
+			media.BatchEpisodes = batchEpisodes(media, in.AbsolutePositions)
+			if len(media.BatchEpisodes) == 0 || !in.Rule.CopyToLibrary {
+				return nil, failure(409, "Enable imports and choose an increasing TMDB range of up to 250 releases with regular episodes at both ends.")
+			}
+		}
+	}
 	positions, err := s.verifySeasonOrder(ctx, media, season, in.AbsolutePositions, false)
 	if err != nil {
 		return nil, err
 	}
 	if in.SeasonPack {
 		if in.AbsoluteStart > 0 {
-			media.AbsolutePackStart = in.AbsolutePackStart
-			media.AbsolutePackEnd = in.AbsolutePackEnd
 			if !matchesAbsoluteSeason(media, season) {
 				return nil, failure(409, "Choose 2–250 consecutive episodes in this season, ending by release 9999")
 			}
@@ -755,6 +763,7 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 			next.Monitors = slices.Clone(next.Monitors)
 			m.Media.AbsolutePackStart = 0
 			m.Media.AbsolutePackEnd = 0
+			m.Media.BatchEpisodes = nil
 			next.Monitors[i] = m
 		}
 		j.PackGroup, j.ReleaseKey, j.Hash, j.ClientBinding, j.ImportMode = "", "", "", "", ""
@@ -1161,12 +1170,15 @@ func packIncludes(m contract.Media, episode int) bool {
 	if m.AbsolutePackEnd == 0 {
 		return true
 	}
+	if len(m.BatchEpisodes) > 0 {
+		return episode > 0 && slices.Contains(m.BatchEpisodes, episode)
+	}
 	n := m.AbsoluteStart + episode - 1
 	return n >= packFirst(m) && n <= m.AbsolutePackEnd
 }
 
 func sameBatch(a, b contract.Media) bool {
-	return a.AbsoluteGroup == b.AbsoluteGroup && a.AbsoluteStart == b.AbsoluteStart && a.AbsolutePackStart == b.AbsolutePackStart && a.AbsolutePackEnd == b.AbsolutePackEnd
+	return slices.Equal(a.BatchEpisodes, b.BatchEpisodes) && a.AbsoluteGroup == b.AbsoluteGroup && a.AbsoluteStart == b.AbsoluteStart && a.AbsolutePackStart == b.AbsolutePackStart && a.AbsolutePackEnd == b.AbsolutePackEnd
 }
 
 func packsOverlap(a, b contract.Media) bool {
@@ -1192,11 +1204,24 @@ func matchesAbsoluteSeason(m contract.Media, season contract.Season) bool {
 			count++
 		}
 	}
-	return count == m.AbsolutePackEnd-packFirst(m)+1 && (m.AbsolutePackStart != 0 || count == len(season.Episodes))
+	expected := m.AbsolutePackEnd - packFirst(m) + 1
+	for _, n := range m.BatchEpisodes {
+		if n == 0 {
+			expected--
+		}
+	}
+	return count == expected && (m.AbsolutePackStart != 0 || count == len(season.Episodes))
 }
 
 func validAbsolute(m contract.Media) bool {
-	if m.AbsolutePosition != 0 && (m.AbsoluteGroup == "" || m.AbsolutePosition < 1 || m.AbsolutePosition > 9999 || m.AbsoluteStart > 9999 || m.AbsolutePackEnd != 0 || m.EpisodeNumber > 2000 || m.EpisodeNumber == 1 && m.AbsolutePosition != m.AbsoluteStart) {
+	if len(m.BatchEpisodes) > 0 {
+		if !validBatchSlots(m) || m.AbsolutePosition != packFirst(m)+slices.Index(m.BatchEpisodes, m.EpisodeNumber) {
+			return false
+		}
+	} else if m.AbsolutePosition != 0 && m.AbsolutePackEnd != 0 {
+		return false
+	}
+	if m.AbsolutePosition != 0 && (m.AbsoluteGroup == "" || m.AbsolutePosition < 1 || m.AbsolutePosition > 9999 || m.AbsoluteStart > 9999 || m.EpisodeNumber > 2000 || m.EpisodeNumber == 1 && m.AbsolutePosition != m.AbsoluteStart) {
 		return false
 	}
 	if m.AbsoluteGroup != "" && (m.AbsoluteEpisodeID <= 0 || m.AbsoluteStart == 0 || !groupKey.MatchString(m.AbsoluteGroup)) || m.AbsoluteGroup == "" && m.AbsoluteEpisodeID != 0 {

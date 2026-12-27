@@ -12,6 +12,7 @@ type MovieDate struct {
 	Date string `json:"date" format:"date"`
 }
 type Media struct {
+	BatchEpisodes     []int                `json:"batch_episodes,omitempty" maxItems:"250" doc:"Season episode at each absolute release position in a reviewed batch. Zero marks a skipped special."`
 	MovieEdition      string               `json:"movie_edition,omitempty" enum:"theatrical,extended,directors_cut,final_cut,unrated" doc:"Require one explicit movie edition in both the release and the imported filename."`
 	FilenameTemplate  string               `json:"filename_template,omitempty" maxLength:"96" doc:"Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}."`
 	AbsolutePackStart int                  `json:"absolute_pack_start,omitempty" minimum:"0" maximum:"9999" doc:"First absolute release in an explicit partial-season batch. Omit for full-season coverage."`

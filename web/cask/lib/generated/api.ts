@@ -3305,6 +3305,8 @@ export interface components {
              */
             availability?: "on_server" | "managed" | "no_match" | "unknown";
             backdropUrl?: string;
+            /** @description Season episode at each absolute release position in a reviewed batch. Zero marks a skipped special. */
+            batch_episodes?: number[] | null;
             /** Format: int64 */
             collection_id?: number;
             collection_name?: string;

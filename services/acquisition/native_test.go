@@ -553,3 +553,19 @@ func TestMovieEditionMatching(t *testing.T) {
 		t.Fatal("edition on a series")
 	}
 }
+
+func TestMappedBatchRequiresExactBounds(t *testing.T) {
+	q := contract.MovieSearch{Title: "Show", Year: "2020", TMDBID: 40, Season: 2, Episode: 2, Absolute: 15, AbsolutePackStart: 13, AbsoluteEnd: 16, SeasonPack: true}
+	if validTarget(q) {
+		t.Fatal("accepted an unreviewed gap")
+	}
+	q.MappedBatch = true
+	if !validTarget(q) || releaseQuery(q) != "Show 13-16" {
+		t.Fatal(q)
+	}
+	for _, q.AbsolutePackStart = range []int{-1, 0, 16} {
+		if validTarget(q) {
+			t.Fatal(q)
+		}
+	}
+}

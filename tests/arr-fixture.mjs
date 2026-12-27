@@ -380,7 +380,7 @@ createServer(async (req,res) => {
       })).reverse();
       if(process.env.CASK_FIXTURE_ORDER==="irregular"&&path.endsWith("234567")){
         for(const ep of episodes)if(ep.order>=13)ep.order++;
-        episodes.push({show_id:2000,id:9100,order:13,season_number:0,episode_number:11});
+        episodes.push({show_id:2000,id:9100,air_date:"2023-01-01",order:13,season_number:0,episode_number:11});
       }
       body={id:path.split("/").pop(),type:2,episode_count:episodes.length,group_count:1,groups:[{episodes}]};
     }

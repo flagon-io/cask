@@ -196,8 +196,9 @@ export function MonitorDialog({
   const [batchTo, setBatchTo] = useState("");
   const fullSeason = !!episodes && episodes.length <= 250 &&
     episodes.every((ep) => ep.air_date && ep.air_date <= today());
+  const increasing = (numbers: number[]) => numbers.every((n,i) => !i || n > numbers[i-1]);
   const canPack =
-    !(absolute && positions) && !daily && !timed && season > 0 &&
+    (!absolute || !positions || increasing(positions)) && !daily && !timed && season > 0 &&
     !!series &&
     !existing &&
     !!episodes &&
@@ -208,10 +209,11 @@ export function MonitorDialog({
   const from = range ? Number(batchFrom) : 1;
   const to = range ? Number(batchTo) : (episodes?.length ?? 0);
   const packSize = to - from + 1;
-  const absolutePackStart = range ? baseNumber + from - 1 : 0;
-  const absoluteEnd = absolute && usePack ? baseNumber + to - 1 : 0;
+  const absolutePackStart = range ? (positions?.[from-1] ?? baseNumber + from - 1) : 0;
+  const absoluteEnd = absolute && usePack ? (positions?.[to-1] ?? baseNumber + to - 1) : 0;
+  const releaseCount = absolute && usePack ? absoluteEnd - (absolutePackStart || baseNumber) + 1 : packSize;
   const rangeOK = Number.isSafeInteger(from) && Number.isSafeInteger(to) &&
-    from >= 1 && to > from && packSize <= 250 &&
+    from >= 1 && to > from && releaseCount <= 250 &&
     chosen.every(n => n >= from && n <= to) &&
     episodes?.filter(ep => ep.number >= from && ep.number <= to &&
       ep.air_date && ep.air_date <= today()).length === packSize;
@@ -219,7 +221,7 @@ export function MonitorDialog({
     (usePack
       ? absoluteEnd <= 9999 && rangeOK
       : !!positions || !!existing?.media.absolute_position || baseNumber + (chosen.length ? Math.max(...chosen) : 1) <= 10000));
-  const needsImport = usePack && chosen.length !== packSize && !copy;
+  const needsImport = usePack && (chosen.length !== packSize || !!positions && absolute) && !copy;
   const subscription = whole || (series && season > 0 && following && !usePack && !useCombined);
   const canManageImports = !existing && settings?.can_import && copy && !usePack;
   const prefer = !absolute && !daily && !timed && !!canManageImports && !!subscription && preferPacks;
@@ -706,8 +708,9 @@ export function MonitorDialog({
                   )}
                   {usePack && (!range || rangeOK) && (
                     <p className="muted">
-                      Download all {packSize} episodes once. Only the {chosen.length} selected
-                      will be checked for import. Existing episodes are skipped.
+                      Download all {releaseCount} files once.{" "}
+                      {releaseCount > packSize && <>Cask checks the air date of each special and leaves it out of the library. </>}
+                      Cask checks only your selection for import and skips existing episodes.
                       Size limits apply to the whole pack.
                       {needsImport && <strong> Enable library imports below to continue.</strong>}
                     </p>
@@ -782,15 +785,15 @@ export function MonitorDialog({
                           TMDB lists a different order for this season. {irregular.slice(0, 4).map(
                             (number, i) => "E" + two(i + 1) + " → " + two(number),
                           ).join(", ")}{irregular.length > 4 && "…"}.
-                          {" "}Use individual releases to skip unrelated videos.
+                          {" "}{increasing(irregular) ? "Batches can include aired specials. Cask skips them during import." : "Use individual releases for reordered episodes."}
                         </small>
-                        <Button type="button" variant="secondary" disabled={usePack}
+                        <Button type="button" variant="secondary" disabled={usePack && !increasing(irregular)}
                           onClick={() => {
                             setGroup(order.group_id);
                             setPositions(irregular);
                             setStart(String(irregular[0]));
                           }}>Use TMDB episode numbers</Button>
-                        {usePack && <small>Turn off season pack search to use individual numbers.</small>}
+                        {usePack && !increasing(irregular) && <small>Turn off season pack search to use individual numbers.</small>}
                       </div>
                     ) : !existing && order && mapping ? (
                       <div className="numbering-estimate">
@@ -823,12 +826,12 @@ export function MonitorDialog({
                         aria-invalid={!!start && !numberingOK} onChange={e=>setStart(e.target.value)}/>
                     </Label>
                     <small>{numberingOK
-                      ? positions || existing?.media.absolute_position
+                      ? !usePack && (positions || existing?.media.absolute_position)
                         ? "Each episode uses its own TMDB release number. Library names stay season-based."
                         : usePack
                         ? (range ? "Partial batch “" : "Full batch “")+(searchTitle || media.title)+" - "+two(absolutePackStart || baseNumber)+"-"+two(absoluteEnd)+"”. Each selected video must carry the series name and its own absolute number. Library names stay season-based."
                         : "S"+two(season)+"E01 matches “"+(searchTitle || media.title)+" - "+two(baseNumber)+"”. Each episode adds one. Library names stay season-based."
-                      : usePack ? "Choose 2–250 consecutive aired episodes covering your selection. Release numbers must fit between 1 and 9999." : "Enter the first release number for this season. All mapped numbers must be between 1 and 9999."}</small>
+                      : usePack ? "Choose a range of 2–250 aired releases covering your selection. Release numbers must fit between 1 and 9999." : "Enter the first release number for this season. All mapped numbers must be between 1 and 9999."}</small>
                   </>}
                 </div>
               )}

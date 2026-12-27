@@ -15,6 +15,7 @@ const regional=process.argv.includes("--regional");
 const continuing=process.argv.includes("--continue-series");
 const series=process.argv.includes("--series");
 const partial=process.argv.includes("--partial");
+const gaps=process.argv.includes("--gaps");
 const absolute=process.argv.includes("--absolute");
 const automatic=process.argv.includes("--automatic");
 let postpone=false;
@@ -71,8 +72,7 @@ let owner;
 try{
   if(interrupt)await once(relay.listen(6789,"127.0.0.1"),"listening");
   run("node",["arr-fixture.mjs"],{
-    ...(irregular?{CASK_FIXTURE_ORDER:"irregular"}:{}),
-    ...(absolute&&!partial?{CASK_FIXTURE_ORDER:"1"}:{}),
+    ...(irregular||gaps?{CASK_FIXTURE_ORDER:"irregular"}:absolute&&!partial?{CASK_FIXTURE_ORDER:"1"}:{}),
     ...(daily?{CASK_FIXTURE_DAILY:"1"}:{}),
     ...(continuing?{CASK_FIXTURE_CONTINUING:"1"}:{}),
     ...(regional?{CASK_FIXTURE_REGIONAL:"1"}:{}),
@@ -540,7 +540,7 @@ async function checkSeason(app,member){
       await dialog.getByText(/E01 → 13, E02 → 15, E03 → 16/).waitFor();
       await button(dialog,"Use TMDB episode numbers").click();
       await dialog.getByText("Departure · Release 15",{exact:true}).waitFor();
-      assert.equal(await dialog.getByLabel("Search for a season pack").count(),0);
+      assert.equal(await dialog.getByLabel("Search for a season pack").isChecked(),false);
       assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     }else await dialog.getByLabel("Match daily shows by air date").check();
     await dialog.getByLabel("Hardlink completed videos into the library").check();
@@ -594,7 +594,13 @@ async function checkSeason(app,member){
   if(absolute){
     await dialog.getByLabel("Match absolute episode numbers").check();
     const first=dialog.getByLabel("Release number for episode 1");
-    if(partial){
+    if(gaps){
+      await dialog.getByRole("combobox",{name:"TMDB absolute order"}).click();
+      await dialog.getByRole("option",{name:/Include specials/}).click();
+      await button(dialog,"Use TMDB episode numbers").click();
+      await dialog.getByText(/Full batch.*13-16/).waitFor();
+      await button(dialog,"Preview batch 13–16").click();
+    }else if(partial){
       await first.fill("13");
       const end=dialog.getByLabel("Last episode in batch");
       await end.fill("3");
@@ -650,7 +656,7 @@ async function checkSeason(app,member){
     await review.waitFor({state:"detached"});
   }
   for(let i=0;i<480&&fixture.stats.articles.at(-1)===0;i++)await sleep(250);
-  assert.deepEqual(fixture.stats,{fetches:2,articles:Array(absolute&&!partial?8:6).fill(1)});
+  assert.deepEqual(fixture.stats,{fetches:2,articles:Array(gaps?10:absolute&&!partial?8:6).fill(1)});
   const queued=await clientRPC("listgroups");
   assert.equal(queued.length,1);
   const id=queued[0].NZBID;
@@ -677,6 +683,10 @@ async function checkSeason(app,member){
   if(absolute){
     if(!partial){
       for(const n of [1,2])await monitor(n).getByText(/TMDB order/).waitFor();
+      if(gaps){
+        const special=await stat(await jobDir(id)+"/"+episodeName(0));
+        assert.equal(special.nlink,1);
+      }
       assert.ok(video.equals(await readFile(await jobDir(id)+"/"+episodeName(3))));
     }
     await assert.rejects(stat(dest(3)),{code:"ENOENT"});
@@ -687,7 +697,7 @@ async function checkSeason(app,member){
     console.log("PASS: NZBGet acknowledged the replacement during shutdown and Cask recovered without replaying the add");
   }
   assert.deepEqual((await clientRPC("history",[false])).map(j=>j.NZBID),[id,old[0].NZBID]);
-  assert.deepEqual(fixture.stats,{fetches:2,articles:Array(absolute&&!partial?8:6).fill(1)});
+  assert.deepEqual(fixture.stats,{fetches:2,articles:Array(gaps?10:absolute&&!partial?8:6).fill(1)});
   await button(owner,"Job history").click();
   const history=owner.getByRole("dialog",{name:"Job history"});
   const events=history.getByRole("list",{name:"Job changes"});
@@ -750,6 +760,7 @@ async function checkSeason(app,member){
   }
   await button(member,"Close player").click();
   if(partial)console.log("PASS: batch 13-14 recovered while episode 3 was unaired");
+  else if(gaps)console.log("PASS: batch 13-16 imported only 13 and 15 and preserved special 14");
   else if(absolute)console.log("PASS: absolute batch 13-15 imported only 13 and 14 as S02E01 and S02E02");
   console.log("PASS: one multi-file NZB survived restart, both hardlinks matched and the member played both episodes");
   await button(member,"Close playback options").click();
