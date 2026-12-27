@@ -565,6 +565,7 @@ async function checkSeason(app,member){
   }
   if(daily||irregular){
     const title=irregular?mappedTitle:dailyTitle;
+    if(named)await dialog.getByLabel("Use TVmaze broadcast times").check();
     if(irregular){
       await dialog.getByLabel("Match absolute episode numbers").check();
       await dialog.getByRole("combobox",{name:"TMDB absolute order"}).click();
@@ -602,6 +603,7 @@ async function checkSeason(app,member){
     assert.deepEqual(fixture.stats,{fetches:2,articles:[1,1,1,1]});
     await restart(app);
     await owner.reload();
+    if(named)for(const n of [1,2])await monitor(n).getByRole("link",{name:"TVmaze"}).waitFor();
     for(const n of [1,2])await monitor(n).getByText(new RegExp(irregular?"Absolute "+(n===1?13:15)+" · TMDB order":named?"Daily · Match by title":"Daily · Part "+n)).waitFor();
     await member.bringToFront();
     await member.reload();

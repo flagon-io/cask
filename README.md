@@ -206,7 +206,11 @@ The client downloads the full batch. With library imports enabled you can choose
 
 **Broadcast times.** When creating an episode monitor or following a season or series, choose **Set broadcast time** and enter the station’s local time and time zone. Cask applies that time to each listed TMDB date, including newly announced episodes. Wanted shows the broadcast time and the next check in your browser’s time zone. For example, 20:30 in Denver on January 1 is 03:30 UTC on January 2. If the clock repeats, Cask waits for the later occurrence. A skipped time moves forward by the clock change. Missing dates stay on hold. The first search still checks the date and library when due.
 
-Broadcast times are supplied by the administrator. Existing monitors keep their own schedule. Use single episode files for timed monitors. Season packs and combined releases use the default date rules.
+**Automatic broadcast times.** Choose **Use TVmaze broadcast times** when monitoring individual episodes or following a season or series. This opt-in setting uses the TVDB ID supplied by TMDB to find the show on [TVmaze](https://www.tvmaze.com/). Cask checks each regular episode’s season, number, title and air date before using its timestamp. Wanted displays that time in your browser’s time zone. For daily shows the search still uses the listed local date.
+
+Upcoming automatic monitors recheck about once an hour and at the scheduled time. Before a search or submission, Cask checks the series identity and episode again. If the time changes, a previous selection is discarded. Missing times, provider outages or mismatches keep the search on hold. [TVmaze’s public API](https://www.tvmaze.com/api) can cache updates for an hour. Its schedule data is provided under CC BY-SA. Only the TVDB ID, TVmaze show ID and episode coordinates are used for these read-only requests. Cask sends no TMDB credentials to TVmaze.
+
+Existing monitors keep their own schedule. Use single episode files for timed monitors. Season packs and combined releases use the default date rules.
 
 **Schedule changes.** For upcoming single episodes, Cask reuses season and series refreshes to pick up revised dates and episode names. It also checks distant dates daily, one season per idle subscription tick. An earlier date advances the search and a postponement moves it back. Missing episodes and provider outages preserve the last known date and trigger another check. Cask still confirms the date before the first search. Pauses, source cooldowns, packs and active transfers keep their own schedules.
 

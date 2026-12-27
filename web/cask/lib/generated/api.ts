@@ -3307,6 +3307,8 @@ export interface components {
             backdropUrl?: string;
             /** @description Season episode at each absolute release position in a reviewed batch. Zero marks a skipped special. */
             batch_episodes?: number[] | null;
+            /** @description Confirmed UTC episode broadcast timestamp from TVmaze. Empty while awaiting schedule verification. */
+            broadcast_at?: string;
             /** Format: int64 */
             collection_id?: number;
             collection_name?: string;
@@ -3375,6 +3377,16 @@ export interface components {
             tmdbId: number;
             /** Format: int64 */
             tvdbId?: number;
+            /**
+             * Format: int64
+             * @description Verified TVmaze episode identity.
+             */
+            tvmaze_episode_id?: number;
+            /**
+             * Format: int64
+             * @description TVmaze show selected through the series TVDB identity for automatic scheduling.
+             */
+            tvmaze_id?: number;
             year?: string;
         };
         MemberAccessInputBody: {
@@ -3561,6 +3573,8 @@ export interface components {
             air_time?: components["schemas"]["AirTime"];
             /** @description Try up to two alternatives on confirmed client failures per movie, episode or explicitly selected season pack. Requires imports. Incompatible with prefer_packs. */
             auto_replace?: boolean;
+            /** @description Use verified TVmaze broadcast timestamps for regular individual episodes and subscriptions. */
+            automatic_air_time?: boolean;
             /** @description Monitor one file covering exactly two to eight consecutive aired regular episodes. With daily matching, they must share a date and the file must identify the exact range. */
             combined?: boolean;
             /** @description Match a single TV release by air date and explicit part when required. */
@@ -4938,6 +4952,8 @@ export interface components {
             source_binding?: string;
             start_at?: components["schemas"]["SeriesStart"];
             title: string;
+            /** Format: int64 */
+            tvmaze_id?: number;
             upgrade?: boolean;
             /** Format: int64 */
             upgrade_score?: number;

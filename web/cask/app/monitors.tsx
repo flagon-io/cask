@@ -46,7 +46,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 function hasAired(item: Monitor) {
   return item.airs_at
     ? Date.parse(item.airs_at) <= Date.now()
-    : !!item.media.release_date && item.media.release_date <= today();
+    : !item.media.tvmaze_id && !!item.media.release_date && item.media.release_date <= today();
 }
 
 function broadcastZone() {
@@ -107,6 +107,7 @@ export function MonitorDialog({
   const [alias, setAlias] = useState(existing?.media.search_title ?? "");
   const searchTitle = alias.trim();
   const validName = !searchTitle || (/[\p{L}\p{Nd}]/u.test(searchTitle) && !/[\u0000-\u001f\u007f-\u009f]/.test(searchTitle));
+  const [useSchedule, setSchedule] = useState(!!existing?.media.tvmaze_id);
   const [timed, setTimed] = useState(!!existing?.media.air_time);
   const [clock, setClock] = useState(existing?.media.air_time?.local_time ?? "20:00");
   const [zone, setZone] = useState(() => existing?.media.air_time?.time_zone ?? broadcastZone());
@@ -147,6 +148,7 @@ export function MonitorDialog({
     series && !existing && requestedSeason === undefined ? "all" : "pick",
   );
   const whole = scope !== "pick";
+  const automaticTime = series && (whole || season > 0) && useSchedule;
   const continuing = scope === "from";
   const [first, setFirst] = useState(0);
   const startAt = continuing && first ? { season, episode: first } : undefined;
@@ -178,7 +180,7 @@ export function MonitorDialog({
   const selectedDates = new Set(episodes?.filter(ep => chosen.includes(ep.number)).map(ep => ep.air_date));
   const sharedDate = selectedDates.size === 1 && !selectedDates.has(undefined);
   const canCombine =
-    !absolute && (!daily || sharedDate) && !timed && !existing &&
+    !absolute && (!daily || sharedDate) && !timed && !automaticTime && !existing &&
     !whole &&
     series &&
     season > 0 &&
@@ -199,7 +201,7 @@ export function MonitorDialog({
   const fullSeason = !!episodes && episodes.length <= 250 &&
     episodes.every((ep) => ep.air_date && ep.air_date <= today());
   const canPack =
-    !daily && !timed && season > 0 &&
+    !daily && !timed && !automaticTime && season > 0 &&
     !!series &&
     !existing &&
     !!episodes &&
@@ -239,7 +241,7 @@ export function MonitorDialog({
   const needsImport = usePack && (chosen.length !== packSize || !!positions && absolute) && !copy;
   const subscription = whole || (series && season > 0 && following && !usePack && !useCombined);
   const canManageImports = !existing && settings?.can_import && copy && !usePack;
-  const prefer = !absolute && !daily && !timed && !!canManageImports && !!subscription && preferPacks;
+  const prefer = !absolute && !daily && !timed && !automaticTime && !!canManageImports && !!subscription && preferPacks;
   const canUpgrade = canManageImports && !prefer;
   const maxScore = Object.entries(limits).reduce(
     (sum, [key, value]) =>
@@ -392,6 +394,7 @@ export function MonitorDialog({
     return {
       tmdb_id: media.tmdbId,
       air_time: airTime,
+      automatic_air_time: automaticTime || undefined,
       search_title: searchTitle || undefined,
       daily: daily || undefined,
       filename_template: f.has("copy") && template ? template : undefined,
@@ -861,10 +864,15 @@ export function MonitorDialog({
               )}
               {series && !existing && !usePack && !useCombined && !prefer && (
                 <div className="air-options">
+                  {(whole || season > 0) && !timed && <Label className="monitor-check">
+                    <input type="checkbox" checked={automaticTime} onChange={e => setSchedule(e.target.checked)}/>
+                    Use TVmaze broadcast times
+                  </Label>}
+                  {automaticTime ? <small>Check each episode against <a href="https://www.tvmaze.com/" target="_blank" rel="noreferrer">TVmaze</a> using the show’s TVDB ID. Cask waits for a matching title, date and time before searching. New episodes inherit this setting.</small> :
                   <Label className="monitor-check">
                     <input type="checkbox" checked={timed} onChange={e => setTimed(e.target.checked)}/>
                     Set broadcast time
-                  </Label>
+                  </Label>}
                   {timed && <AirTimeFields clock={clock} zone={zone} onTime={setClock} onZone={setZone}/>}
                 </div>
               )}
@@ -890,6 +898,7 @@ export function MonitorDialog({
                 </Label>
                 {suggestions === null && <small>TMDB suggestions unavailable. You can still enter a title.</small>}
               </div>}
+              {existing?.media.tvmaze_id && <small>Automatic broadcast times from TVmaze</small>}
               {existing?.media.air_time && <small>Broadcast time · {clock} {zone}</small>}
               <div className="rule-fields">
                 <Label>
@@ -988,7 +997,7 @@ export function MonitorDialog({
                 <LibraryPreview media={{...media, movie_edition: edition || undefined}} template={template} season={series ? season : undefined}
                   episodes={series ? chosen : undefined} combined={useCombined}/>
               )}
-              {!absolute && !daily && !timed && canManageImports && subscription && (
+              {!absolute && !daily && !timed && !automaticTime && canManageImports && subscription && (
                 <>
                   <Label className="monitor-check">
                     <input
@@ -1079,7 +1088,7 @@ export function MonitorDialog({
                   key={JSON.stringify([
                     media.tmdbId,
                     windowType,
-                    airTime,
+                    airTime, automaticTime,
                     searchTitle,
                     edition, daily, group, previewPositions, baseNumber, absolutePackStart, absoluteEnd, template, copy,
                     season,
@@ -1644,6 +1653,7 @@ export function Wanted({
                 {!!f.absolute_start && <small>Absolute · Episode 1 starts at {f.absolute_start}{f.individual_positions ? " · Individual TMDB numbers" : f.absolute_group && " · TMDB order"}</small>}
                 {f.daily && <small>Daily · Air-date matching</small>}
                 {f.search_title && <small className="indexer-alias">Indexer title · {f.search_title}</small>}
+                {!!f.tvmaze_id && <small>Broadcasts from <a href={"https://www.tvmaze.com/shows/" + f.tvmaze_id} target="_blank" rel="noreferrer">TVmaze</a></small>}
                 {f.air_time && <small>Broadcast time · {f.air_time.local_time} {f.air_time.time_zone}</small>}
                 {(f.prefer_packs || f.upgrade || f.auto_replace) && (
                   <small>
@@ -1825,6 +1835,7 @@ export function Wanted({
                   {m.media.daily && " · Daily"}
                   {m.media.daily_title && " · Match by title"}
                   {m.media.daily_part && " · Part " + m.media.daily_part + (m.media.episode_end ? "–" + (m.media.daily_part + m.media.episode_end - m.media.episode_number!) : "")}
+                  {!!m.media.tvmaze_id && <> · <a href={"https://www.tvmaze.com/shows/" + m.media.tvmaze_id} target="_blank" rel="noreferrer">TVmaze</a> · {m.airs_at ? new Date(m.airs_at).toLocaleString() : "Waiting for broadcast time"}</>}
                   {m.media.air_time && " · " + m.media.air_time.local_time + " " + m.media.air_time.time_zone}
                   {m.season_pack && " · Season pack"}
                   {m.season_pack && m.auto_replace && " · Automatic pack retries enabled"}

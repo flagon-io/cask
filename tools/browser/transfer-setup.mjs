@@ -36,7 +36,7 @@ async function startCask(expectedChildren=3){
       CASK_OPENSUBTITLES_API_KEY:"fixture-key",CASK_OPENSUBTITLES_TOKEN:"fixture-token",
       CASK_OPENSUBTITLES_DOWNLOADS:"true",
     }:{}),
-    CASK_TMDB_URL:"http://127.0.0.1:7878/tmdb",CASK_BASE_URL:base,
+    CASK_TVMAZE_URL:"http://127.0.0.1:7878/maze",CASK_TMDB_URL:"http://127.0.0.1:7878/tmdb",CASK_BASE_URL:base,
     CASK_MANAGERS_READ_ONLY:"true",CASK_ALLOW_SIGNUP:"true",CASK_PLAYBACK_VIEWERS:"*",CASK_CATALOG_VIEWERS:"*",
   });
   for(let i=0;i<80;i++){

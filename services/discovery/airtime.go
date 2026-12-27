@@ -42,6 +42,10 @@ func validAirTime(kind string, a *contract.AirTime) bool {
 // both offsets at a transition: use the later occurrence during a fold
 // and shift forward by the size of the gap for a skipped time.
 func releaseInstant(m contract.Media) time.Time {
+	if m.TVMazeID > 0 {
+		at, _ := time.Parse(time.RFC3339, m.BroadcastAt)
+		return at
+	}
 	if m.AirTime == nil {
 		date, _ := time.Parse(time.DateOnly, m.ReleaseDate)
 		return date
@@ -70,7 +74,7 @@ func releaseInstant(m contract.Media) time.Time {
 }
 
 func released(m contract.Media, now time.Time) bool {
-	if m.AirTime == nil {
+	if m.AirTime == nil && m.TVMazeID == 0 {
 		return m.ReleaseDate != "" && m.ReleaseDate <= now.UTC().Format(time.DateOnly)
 	}
 	at := releaseInstant(m)

@@ -111,6 +111,7 @@ type MonitorInput struct {
 	AbsoluteStart     int                   `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
 	Daily             bool                  `json:"daily,omitempty" doc:"Match a single TV release by air date and explicit part when required."`
 	SearchTitle       string                `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`
+	AutomaticAirTime  bool                  `json:"automatic_air_time,omitempty" doc:"Use verified TVmaze broadcast timestamps for regular individual episodes and subscriptions."`
 	AirTime           *AirTime              `json:"air_time,omitempty" doc:"Interpret episode dates at this local time. Individual episodes and subscriptions only. Omit for midnight UTC."`
 	MovieWindow       *MovieWindow          `json:"movie_window,omitempty" doc:"Wait for the specified regional release. Omit to use the original date."`
 	PreferPacks       bool                  `json:"prefer_packs,omitempty" doc:"For subscriptions with imports, try a season pack first for newly monitored fully aired seasons with multiple missing episodes."`
@@ -219,6 +220,7 @@ type SeasonFollow struct {
 	AbsoluteStart       int                `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
 	Daily               bool               `json:"daily,omitempty" doc:"Match a single TV release by air date and explicit part when required."`
 	SearchTitle         string             `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`
+	TVMazeID            int                `json:"tvmaze_id,omitempty"`
 	AirTime             *AirTime           `json:"air_time,omitempty"`
 	SourceBinding       string             `json:"source_binding,omitempty"`
 	ClientBinding       string             `json:"client_binding,omitempty"`

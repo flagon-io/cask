@@ -91,6 +91,7 @@ func (s *Service) refreshSeries(ctx context.Context, now time.Time, f seasonFoll
 			}
 		}
 	}
+	var broadcasts mazeShow
 	var season contract.Season
 	var err error
 	var n int
@@ -98,6 +99,9 @@ func (s *Service) refreshSeries(ctx context.Context, now time.Time, f seasonFoll
 		n = f.Pending[0]
 		f.Pending = f.Pending[1:]
 		season, err = s.season(ctx, f.Series.TMDBID, n)
+		if err == nil && f.Series.TVMazeID > 0 {
+			broadcasts, err = s.mazeSchedule(ctx, f.Series)
+		}
 	}
 	if ctx.Err() != nil {
 		return nil
@@ -122,6 +126,7 @@ func (s *Service) refreshSeries(ctx context.Context, now time.Time, f seasonFoll
 			}
 			m := f.Series
 			m.SeasonNumber, m.EpisodeNumber, m.ReleaseDate = n, ep.Number, ep.AirDate
+			broadcasts.assign(&m, ep.Name)
 			setDailyPart(season, &m)
 			targets = append(targets, monitorRecord{Media: m, EpisodeName: ep.Name})
 			known = append(known, ep.Number)

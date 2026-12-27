@@ -52,6 +52,19 @@ func (s *Service) verifyEpisodeSchedule(ctx context.Context, r contract.Request,
 		}
 		return hold("blocked", "Multiple episodes share a date without distinct titles or part numbers. Use numbered releases.", 0)
 	}
+	if m.TVMazeID > 0 {
+		if err := s.refreshBroadcast(ctx, &m, season); err != nil {
+			m = r.Media
+			return hold("monitoring", "Waiting for a verified TVmaze broadcast time. Checking again in an hour.", broadcastDelay(now, now.Add(time.Hour*2)))
+		}
+		at := releaseInstant(m)
+		if at.After(now) {
+			return hold("monitoring", "TVmaze broadcast scheduled for "+m.BroadcastAt, broadcastDelay(now, at))
+		}
+		if m.BroadcastAt != r.Media.BroadcastAt || m.TVMazeEpisodeID != r.Media.TVMazeEpisodeID {
+			return hold("monitoring", "TVmaze broadcast updated. Checking again before searching.", time.Second)
+		}
+	}
 	at := releaseInstant(m)
 	if at.IsZero() {
 		return hold("monitoring", "Waiting for a confirmed air date", 24*time.Hour)

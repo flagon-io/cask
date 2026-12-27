@@ -84,6 +84,23 @@ function feed(url) {
 }
 
 createServer(async (req,res) => {
+  if(req.url.startsWith("/maze/")){
+    if(req.method!=="GET"||req.headers.authorization){res.writeHead(403);return res.end();}
+    const root="http://127.0.0.1:7878/maze/shows/91";
+    if(req.url==="/maze/lookup/shows?thetvdb=202"){
+      res.writeHead(301,{Location:root});
+      return res.end();
+    }
+    const episodes=["Morning Report","Evening Report"].map((name,i)=>({
+      name,id:300+i,season:2,number:i+1,type:"regular",airdate:"2025-01-01",
+      airtime:i?"20:00":"07:00",airstamp:i?"2025-01-02T03:00:00Z":"2025-01-01T14:00:00Z",
+      _links:{show:{href:root}},
+    }));
+    if(req.url==="/maze/shows/91?embed=episodes")return res.end(JSON.stringify({id:91,externals:{thetvdb:202},_embedded:{episodes}}));
+    const match=/^\/maze\/shows\/91\/episodebynumber\?number=([12])&season=2$/.exec(req.url);
+    if(match)return res.end(JSON.stringify(episodes[Number(match[1])-1]));
+    res.writeHead(404);return res.end();
+  }
   // Fixed fixture responses only. Never fetch a supplied URL.
   if (req.url === "/browser/v1") {
     try {
