@@ -682,7 +682,8 @@ try{
   await threadDialog.getByText("Issue resolved",{exact:true}).waitFor();
   await threadDialog.getByRole("button",{name:"Done"}).click();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"home shelves fit mobile");
-  const viewer=household?await browser.newPage({viewport:{width:360,height:740}}):page;
+  const memberContext=household?await browser.newContext({viewport:{width:360,height:740}}):null;
+  const viewer=memberContext?await memberContext.newPage():page;
   if(household){
     assert.ok(clip,"household scenario requires the playable movie fixture");
     // This disposable setup redirects Discord transport to arr-fixture.
