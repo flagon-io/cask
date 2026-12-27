@@ -25,6 +25,16 @@ type publication struct {
 	Health           string               `json:"health,omitempty"`
 }
 
+func (j fulfillmentJob) canReacquire() bool {
+	if !j.Independent || j.Rule == nil || !j.Rule.CopyToLibrary || j.PackGroup != "" || j.PackTrial != "" || j.ReacquireFolder != 0 || j.conversion() || j.Published == nil || j.Published.Health != "missing" || j.Published.Library.Sample == "" || j.StageID != "" || j.SwitchID != "" {
+		return false
+	}
+	if j.Restoring {
+		return j.Display.Status == "import_failed" || j.Display.Status == "waiting" && j.PollErrors > 0
+	}
+	return j.checkableFile() && j.Display.Status != "import_failed"
+}
+
 func (j fulfillmentJob) canRestore() bool {
 	if j.LinkedMovie && (!j.Adopted || j.Installed == nil || j.Published == nil || j.Published.MovieFolderInode == 0 || j.Installed.File != j.Published.Library || j.Published.Download.Sample == "") {
 		return false
@@ -35,7 +45,7 @@ func (j fulfillmentJob) canRestore() bool {
 // A monitor may still own a video while paused or looking for an upgrade.
 // Never race an exchange, restore, or transfer by revising its job mid-flight.
 func (j fulfillmentJob) checkableFile() bool {
-	if j.Published == nil || j.Restoring || j.SwitchID != "" || j.StageID != "" {
+	if j.Published == nil || j.ReacquireFolder != 0 || j.Restoring || j.SwitchID != "" || j.StageID != "" {
 		return false
 	}
 	switch j.Display.Status {
@@ -355,4 +365,49 @@ func (s *Service) checkStreams(ctx context.Context, pending map[string]fulfillme
 		}
 	}
 	return results
+}
+
+// Reacquisition is a separate, revision-bound choice. Do filesystem reads
+// outside the state lock. The worker repeats these checks before each step.
+func (s *Service) reacquire(id string, revision int) (contract.MonitorResult, error) {
+	var none contract.MonitorResult
+	s.mu.Lock()
+	j, ok := s.state.Jobs[id]
+	s.mu.Unlock()
+	if !ok || !j.Independent {
+		return none, failure(404, "Monitor not found")
+	}
+	if j.Display.Revision != revision {
+		return none, failure(412, "Monitor changed. Refresh before continuing.")
+	}
+	if !j.canReacquire() || s.sharedOffline(j) {
+		return none, failure(409, "Check the missing file and storage before searching again.")
+	}
+	folder := j.Published.Library.VacantFolder(s.roots.library)
+	if folder == 0 || j.Published.MovieFolderInode != 0 && j.Published.MovieFolderInode != folder {
+		return none, failure(409, "The original folder changed or a video appeared. Check files again.")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current := s.state.Jobs[id]
+	if current.Display.ID != j.Display.ID || current.Display.Revision != revision || !current.canReacquire() {
+		return none, failure(412, "Monitor changed. Refresh before continuing.")
+	}
+	for _, m := range s.state.Monitors {
+		if m.ID != id {
+			continue
+		}
+		j = current
+		resetTransfer(&j)
+		j.ReleaseTitle = ""
+		j.ExpectedBytes = 0
+		j.Usenet = false
+		j.Restoring = false
+		j.ReacquireFolder = folder
+		schedule(&j, m.Media, time.Now().UTC())
+		next := s.state
+		putJob(&next, id, j)
+		return contract.MonitorResult{Count: 1}, s.commit(next)
+	}
+	return none, failure(404, "Monitor not found")
 }

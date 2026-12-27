@@ -41,7 +41,7 @@ func exerciseUpgrade(t *testing.T, series, change bool) {
 	rule.ScoreAtmos = 10
 	cid, _ := ident.NewV7()
 	var phase, submits, searches atomic.Int32
-	var conflict atomic.Bool
+	var conflict, missingAgain atomic.Bool
 	var moveDuringLookup atomic.Pointer[string]
 	dir, library := t.TempDir(), t.TempDir()
 	candidates := []struct {
@@ -108,7 +108,7 @@ func exerciseUpgrade(t *testing.T, series, change bool) {
 				return
 			}
 			state := "no_match"
-			if i > 0 {
+			if i > 0 && !missingAgain.Load() {
 				state = "on_server"
 				if r.URL.Query().Get("upgrade") == "true" {
 					state = "upgrade_clear"
@@ -141,8 +141,9 @@ func exerciseUpgrade(t *testing.T, series, change bool) {
 		}
 	}))
 	defer srv.Close()
+	statePath := filepath.Join(dir, "state.json")
 	open := func() *Service {
-		s, err := Open(filepath.Join(dir, "state.json"), srv.URL)
+		s, err := Open(statePath, srv.URL)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -574,6 +575,105 @@ func exerciseUpgrade(t *testing.T, series, change bool) {
 		t.Fatal("returned paused video", report, err)
 	}
 
+	// No active download remains. Require explicit approval before a new
+	// transfer and reject any new occupant even after a successful search.
+	command := func(action string) error {
+		_, err := s.changeMonitor(id, contract.MonitorWrite{MonitorAction: contract.MonitorAction{Action: action}, Revision: s.state.Jobs[id].Display.Revision})
+		return err
+	}
+	if command("reacquire") == nil {
+		t.Fatal("reacquired verified file")
+	}
+	if err := os.Rename(occupied, occupied+".lost"); err != nil {
+		t.Fatal(err)
+	}
+	if report, err := s.checkFiles(ctx); err != nil || report.Missing != 1 || !s.state.Jobs[id].canReacquire() {
+		t.Fatal("missing again", report, err)
+	}
+	if err := os.WriteFile(occupied, []byte("foreign"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if command("reacquire") == nil {
+		t.Fatal("accepted occupied destination")
+	}
+	if err := os.Remove(occupied); err != nil {
+		t.Fatal(err)
+	}
+	missingAgain.Store(true)
+	phase.Store(6)
+	if err := command("reacquire"); err != nil {
+		t.Fatal(err)
+	}
+	if command("reacquire") == nil {
+		t.Fatal("duplicate approval")
+	}
+	s = open()
+	dispatch := func() {
+		t.Helper()
+		if err := s.searchOne(ctx, now); err != nil {
+			t.Fatal(err)
+		}
+		r, job, claimed, err := s.claimFulfillment(now)
+		if err != nil || !claimed {
+			t.Fatal("replacement search", err, s.state.Jobs[id].Display)
+		}
+		if err := s.dispatchMovie(ctx, r, job); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.searchOne(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	request, job, claimed, err := s.claimFulfillment(now)
+	if err != nil || !claimed {
+		t.Fatal("claim", err, s.state.Jobs[id].Display)
+	}
+	conflict.Store(true)
+	if err := s.dispatchMovie(ctx, request, job); err != nil || submits.Load() != 4 || s.state.Jobs[id].Display.Status != "blocked" {
+		t.Fatal("manager conflict", err, s.state.Jobs[id].Display)
+	}
+	conflict.Store(false)
+	if err := command("retry"); err != nil {
+		t.Fatal(err)
+	}
+	dispatch()
+	s = open()
+	if err := os.WriteFile(occupied, []byte("foreign"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.importOne(ctx); err != nil || !ok || s.state.Jobs[id].Display.Status != "import_failed" {
+		t.Fatal("collision", err, s.state.Jobs[id].Display)
+	}
+	if data, err := os.ReadFile(occupied); err != nil || string(data) != "foreign" {
+		t.Fatal("replaced foreign file")
+	}
+	if err := os.Remove(occupied); err != nil {
+		t.Fatal(err)
+	}
+	if err := command("retry"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.importOne(ctx); err != nil || !ok {
+		t.Fatal("replacement", err)
+	}
+	if change {
+		s = open()
+		if s.state.Jobs[id].extensionChange() != "mp4" {
+			t.Fatal("unapproved change", s.state.Jobs[id].Display)
+		}
+		if err := command("change_extension"); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := s.importOne(ctx); err != nil || !ok {
+			t.Fatal("approved replacement", err)
+		}
+	}
+	s = open()
+	if got := s.state.Jobs[id]; got.Display.Status != "imported" || got.ReacquireFolder != 0 || !got.Published.Library.Matches(library) || got.Published.Library != got.Installed.File || submits.Load() != 5 || len(got.Versions) != 1 || !got.Versions[0].Trashed {
+		t.Fatal("replacement lifecycle", got.Display)
+	}
+	missingAgain.Store(false)
+
 	// Simulate a full history. Block before the indexer sees another query.
 	full := s.state.Jobs[id]
 	for len(full.Versions) < backupLimit {
@@ -594,5 +694,69 @@ func exerciseUpgrade(t *testing.T, series, change bool) {
 	}
 	if got := open().state.Jobs[id]; got.Display.Status != "blocked" || got.Display.Message != backupsFull || !got.canSwitch() || got.canStage() || len(got.Versions) != backupLimit {
 		t.Fatal("full history", got.Display)
+	}
+
+	// Normal copy and hardlink monitors also need a way out when a completed
+	// transfer can no longer supply the originally verified file.
+	statePath = filepath.Join(dir, "regular.json")
+	library = t.TempDir()
+	s = open()
+	batch.Upgrade = false
+	batch.UpgradeScore = 0
+	phase.Store(0)
+	if _, err := s.addMonitors(ctx, batch); err != nil {
+		t.Fatal(err)
+	}
+	id = s.state.Monitors[0].ID
+	dispatch()
+	if ok, err := s.importOne(ctx); err != nil || !ok {
+		t.Fatal(err)
+	}
+	regular := s.state.Jobs[id]
+	if regular.Display.Status != "imported" || regular.Published == nil {
+		t.Fatal("ordinary import", regular.Display)
+	}
+	if err := os.Remove(filepath.Join(library, regular.Published.Library.Path)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.checkFiles(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := command("restore"); err != nil {
+		t.Fatal(err)
+	}
+	wrongFile.Store(true)
+	if ok, err := s.importOne(ctx); err != nil || !ok {
+		t.Fatal(err)
+	}
+	wrongFile.Store(false)
+	s = open()
+	if got := s.state.Jobs[id]; got.Display.Status != "import_failed" || !got.canReacquire() {
+		t.Fatal("missing source", got.Display)
+	}
+	phase.Store(6)
+	missingAgain.Store(true)
+	if err := command("reacquire"); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	if got := s.state.Jobs[id]; got.canRebind() || got.Restoring || got.ReacquireFolder == 0 {
+		t.Fatal("lost replacement approval")
+	}
+	dispatch()
+	if ok, err := s.importOne(ctx); err != nil || !ok {
+		t.Fatal(err)
+	}
+	if change {
+		s = open()
+		if err := command("change_extension"); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := s.importOne(ctx); err != nil || !ok {
+			t.Fatal(err)
+		}
+	}
+	if got := open().state.Jobs[id]; got.Display.Status != "imported" || got.ReacquireFolder != 0 || got.Upgrade || got.Installed != nil || !got.Published.Library.Matches(library) || got.Hash == regular.Hash || submits.Load() != 7 {
+		t.Fatal("ordinary replacement", got.Display)
 	}
 }

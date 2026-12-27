@@ -376,6 +376,22 @@ async function checkUpgrade(app){
       assert.equal(fixture.stats.fetches,1);
       console.log("PASS: checked a recovered paused movie, detected subsequent loss and kept it paused without fetching again");
       console.log("PASS: recovered the original linked MKV from a backup after losing the WebM and retained the match through restart");
+      await choose(owner.getByRole("combobox",{name:"Monitor status"}),{label:"All statuses"});
+      await button(movie,"Find replacement").click();
+      assert.equal(fixture.stats.fetches,1);
+      await button(movie,"Confirm new search").click();
+      await button(movie,"Review extension change").waitFor({timeout:75000});
+      assert.equal(fixture.stats.fetches,2);
+      app=await restart(app);
+      await owner.reload();
+      await button(movie,"Review extension change").click();
+      await button(movie,"Confirm extension change").click();
+      await movie.getByText("Imported",{exact:true}).waitFor({timeout:45000});
+      assert.ok(video.equals(await readFile(active)));
+      assert.equal((await stat(dir+"/"+sibling,{bigint:true})).ino,untouched.ino);
+      assert.deepEqual(await backups(),[]);
+      assert.equal(fixture.stats.fetches,2);
+      console.log("PASS: explicitly reacquired the missing movie, approved the new extension after restart and preserved the neighboring movie");
       return;
     }
     await button(movie,"Restore file").click();

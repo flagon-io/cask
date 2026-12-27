@@ -183,14 +183,14 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 			case "managed", "on_server":
 				out.Message = "A connected library or manager already has this title."
 			case "no_match":
-				if j.Installed != nil && len(j.Versions) >= backupLimit {
+				if j.ReacquireFolder == 0 && j.Installed != nil && len(j.Versions) >= backupLimit {
 					out.Message = backupsFull
 					break
 				}
 				if reason := s.submissionSpace(r.ID, j); reason != "" {
 					return s.holdForSpace(r.ID, j, "queued", reason)
 				}
-				if j.Installed != nil && !j.Installed.File.CanUpgrade(s.roots.library) {
+				if j.ReacquireFolder == 0 && j.Installed != nil && !j.Installed.File.CanUpgrade(s.roots.library) {
 					out.Message = "Cannot verify a safe atomic swap in the installed file's folder. Check storage and the original file before retrying."
 					break
 				}
@@ -213,6 +213,10 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 					}
 				}
 				s.attachRuntime(ctx, &in.Search, r.Media, episodes)
+				if j.ReacquireFolder != 0 && j.Published.Library.VacantFolder(s.roots.library) != j.ReacquireFolder {
+					out.Message = "The original folder changed or a video appeared before submission. Check the library."
+					break
+				}
 				var result acquisition.MovieResult
 				err := call(ctx, client, s.acquisition.JoinPath("submit"), "POST", in, &result)
 				// The worker may retry only an explicit pre-submission hold. A

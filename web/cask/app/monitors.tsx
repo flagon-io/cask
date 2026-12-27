@@ -1560,6 +1560,13 @@ export function Wanted({
   }
 
   async function change(m: Monitor | Schema["SeasonFollow"] | Schema["MovieFollow"], action: Action) {
+    if (action === "reacquire" && "fulfillment" in m) {
+      const key = "new/" + m.id + "/" + m.fulfillment.revision;
+      if (replace !== key) {
+        setReplace(key);
+        return;
+      }
+    }
     if (action === "restore" && restore !== m.id) {
       setRestore(m.id);
       return;
@@ -1977,6 +1984,7 @@ export function Wanted({
                   {!!m.media.absolute_start && " · Absolute " + (m.media.absolute_position ?? (m.media.absolute_start + m.media.episode_number! - 1))}
                   {m.media.absolute_group && " · TMDB order"}
                   {m.media.use_linked_series && " · Linked folder"}
+                  {m.reacquiring && " · Replacement for missing video"}
                   {m.media.daily && " · Daily"}
                   {m.media.daily_title && " · Match by title"}
                   {!!m.media.daily_episode_id && !m.media.daily_title && " · Match by episode number"}
@@ -2008,7 +2016,9 @@ export function Wanted({
                       ? "Open Versions to review recorded backups for recovery."
                       : m.can_restore
                         ? "Check the original download before restoring."
-                        : "Check the library folder and recover the missing video before resuming."
+                        : m.can_reacquire
+                          ? "Use Find replacement to authorize a new download."
+                          : "Check the library folder and recover the missing video before resuming."
                     : m.file_state === "changed"
                       ? "The file no longer matches the library record. Review it manually."
                       : m.file_state === "unavailable"
@@ -2055,9 +2065,21 @@ export function Wanted({
               </div>
               <Badge>{stateLabel(m)}</Badge>
               <div className="actions" hidden={bulk.active}>
-                {m.extension_change && replace === "ext/" + m.id + "/" + m.fulfillment.revision ? (
+                {m.can_reacquire && replace === "new/" + m.id + "/" + m.fulfillment.revision ? (
                   <>
-                    <small>Use .{m.extension_change} for this download only? Cask will keep the original as a backup. Both filenames may briefly be visible during the change.</small>
+                    <small>
+                      Start a new search and download using this monitor’s quality rules?
+                      This replaces the previous transfer reference in Cask. Existing downloads
+                      and backups stay on disk. Cask will check that the video is still missing.
+                    </small>
+                    <Button disabled={busy} onClick={() => void change(m, "reacquire")}>Confirm new search</Button>
+                    <Button variant="secondary" onClick={() => setReplace("")}>Cancel</Button>
+                  </>
+                ) : m.extension_change && replace === "ext/" + m.id + "/" + m.fulfillment.revision ? (
+                  <>
+                    <small>Use .{m.extension_change} for this download only? {m.reacquiring
+                      ? "The replacement will use the missing file’s name with this extension. Both paths must still be vacant."
+                      : "Cask will keep the original as a backup. Both filenames may briefly be visible during the change."}</small>
                     <Button disabled={busy} onClick={() => void change(m, "change_extension")}>Confirm extension change</Button>
                     <Button variant="secondary" onClick={() => setReplace("")}>Cancel</Button>
                   </>
@@ -2116,7 +2138,7 @@ export function Wanted({
                     {m.rule &&
                       !m.media.episode_end &&
                       !m.season_pack &&
-                      !m.upgrade &&
+                      !m.upgrade && !m.reacquiring &&
                       ["monitoring", "blocked", "cancelled"].includes(
                         m.fulfillment.status,
                       ) && (
@@ -2130,6 +2152,7 @@ export function Wanted({
                       )}
                     <PackEpisodes monitor={m} busy={busy} refresh={refresh} />
                     <MonitorVersions monitor={m} busy={busy} refresh={refresh} />
+                    {m.can_reacquire && <Button variant="secondary" disabled={busy} onClick={() => void change(m, "reacquire")}>Find replacement</Button>}
                     {m.extension_change && <Button disabled={busy} onClick={() => void change(m, "change_extension")}>Review extension change</Button>}
                     {controls(m).filter(a => !(a === "retry" && m.extension_change) && (a !== "remove" || !m.pack_removal_blocked)).map((a) => (
                       <Button

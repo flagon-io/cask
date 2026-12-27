@@ -65,6 +65,7 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
     {title:release.replace("1080p","720p"),data:await readFile("/tmp/fallback.webm")},
     {title:release+".Silent",data:await readFile("/tmp/silent.webm")},
     {title:release,data:video},
+    ...(process.argv.includes("--recover-backup")?[{title:release+".REPACK",data:video}]:[]),
   ].map(r=>({...r,names:[r.title+".webm"]})):process.argv.includes("--double")?[
     {title:dailyTitle(1),names:[dailyTitle(1)+".webm"]},
     {title:doubleTitle,names:[doubleTitle+".webm"]},
@@ -117,7 +118,7 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
       if(q.get("offset")!=="50")return res.writeHead(400).end();
     }
     const items=q.get("q")===query||fallback?releases.map((r,i)=>
-      (multi&&!fallback&&i===1)||(upgrade&&(adopt?i!==2:i>stats.fetches))?"":
+      (multi&&!fallback&&i===1)||(upgrade&&(adopt?i!==(releases.length===4&&stats.fetches?3:2):i>stats.fetches))?"":
       '<item><title>'+r.title+'</title><enclosure url="/api?t=get&amp;id=fixture'+i+'"/><size>'+(r.data??video).length*r.names.length+'</size><attr name="tmdbid" value="'+(series?2000:1003)+'"/></item>').filter(Boolean):[];
     if(upgrade && items.length>1){
       const offset=Number(q.get("offset"));

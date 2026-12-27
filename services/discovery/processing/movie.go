@@ -19,6 +19,8 @@ import (
 
 // Source captures the pinned input identity. Restoring requires the original input and destination.
 type Movie struct {
+	// A new transfer for a missing video requires separate authorization.
+	ReacquireFolder             uint64
 	ApprovedSource              *Receipt
 	ChangeReady                 func(ExtensionSwap) bool
 	LinkedSeries                bool
@@ -84,6 +86,9 @@ var ErrEncode = errors.New("video conversion failed")
 // Import never removes a download. Publish only a complete, synced output via
 // a same-directory no-replace link. Unsupported filesystems fail closed.
 func Import(ctx context.Context, downloads, library string, m Movie) error {
+	if m.ReacquireFolder != 0 && (m.Restore == nil || m.VerifiedQuality == "" || m.BeforePublish == nil || m.Transcode || m.Restore.VacantFolder(library) != m.ReacquireFolder) {
+		return ErrChanged
+	}
 	if m.LinkedMovie && (m.BeforePublish == nil || m.StageID == "" && (m.Previous == nil && m.Restore == nil || m.PrepareExchange == nil || m.MovieFolderInode == nil)) {
 		return ErrSource
 	}
@@ -140,7 +145,7 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		}
 	}
 	if m.Source != nil {
-		if m.Restore != nil && (!m.Source.Identifies(input) || input.Inode == 0) {
+		if m.Restore != nil && m.ReacquireFolder == 0 && (!m.Source.Identifies(input) || input.Inode == 0) {
 			return ErrSource
 		}
 		*m.Source = input
@@ -160,6 +165,9 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		return err
 	}
 	originalName := name + ext
+	if m.ReacquireFolder != 0 {
+		originalName = filepath.Base(m.Restore.Path)
+	}
 	if m.Previous != nil {
 		originalName = filepath.Base(m.Previous.Path)
 	}
@@ -205,6 +213,9 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			if err != nil || video.Quality != m.VerifiedQuality {
 				return ErrQuality
 			}
+			if m.ReacquireFolder != 0 && !video.RecognizedAudio() {
+				return ErrAudio
+			}
 			if m.Previous != nil {
 				if err := checkReplacement(ctx, dst, *m.Previous, m.PreviousQuality, video); err != nil {
 					return err
@@ -220,8 +231,20 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			return ErrChanged
 		}
 	} else if m.Restore != nil {
-		if m.Previous != nil || m.Restore.Path != filepath.Join(dir, name+ext) || m.Restore.Health(library) != "missing" {
+		if m.Previous != nil || m.Restore.Path != filepath.Join(dir, originalName) || m.Restore.Health(library) != "missing" {
 			return ErrChanged
+		}
+		if m.ReacquireFolder != 0 {
+			if originalName != name+filepath.Ext(originalName) {
+				return ErrChanged
+			}
+			if originalName != name+ext {
+				if m.ApprovedSource == nil || *m.ApprovedSource != input {
+					return ErrExtension
+				}
+			} else if m.ApprovedSource != nil {
+				return ErrChanged
+			}
 		}
 	} else if m.LinkedMovie {
 		for _, component := range []string{filepath.Dir(dir), dir} {
@@ -287,6 +310,9 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		}
 	}
 	sameFolder := func() bool {
+		if m.ReacquireFolder != 0 && m.Restore.VacantFolder(library) != m.ReacquireFolder {
+			return false
+		}
 		if titleDir != "" {
 			// Another extension or a title folder can appear while the
 			// catalog request is in flight. Restore needs a vacant stem.
@@ -349,7 +375,7 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 				return ErrSource
 			}
 		}
-		if m.LinkedSeries || m.LinkedMovie {
+		if m.LinkedSeries || m.LinkedMovie || m.ReacquireFolder != 0 {
 			// A folder can move while the catalog lookup or copy is running.
 			if !sameFolder() {
 				return ErrChanged
