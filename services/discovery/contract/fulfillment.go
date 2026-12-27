@@ -55,9 +55,11 @@ type Fulfillment struct {
 }
 
 type RequestFile struct {
-	Revision   int          `json:"revision"`
-	Library    string       `json:"library" enum:"verified,missing,changed,unavailable"`
-	Download   string       `json:"download" enum:"verified,missing,changed,unavailable"`
-	Processing ImportConfig `json:"processing"`
-	CanRestore bool         `json:"can_restore" doc:"The original download matches and the recorded destination is vacant. The worker rechecks the client and library before publication."`
+	Revision     int          `json:"revision"`
+	Library      string       `json:"library" enum:"verified,missing,changed,unavailable"`
+	Download     string       `json:"download" enum:"verified,missing,changed,unavailable"`
+	Processing   ImportConfig `json:"processing"`
+	CanReacquire bool         `json:"can_reacquire" doc:"The original video and transfer are missing. An administrator can select a replacement using the recorded processing settings."`
+	CanRetry     bool         `json:"can_retry" doc:"Retry the already submitted replacement with its saved import settings."`
+	CanRestore   bool         `json:"can_restore" doc:"The original download matches and the recorded destination is vacant. The worker rechecks the client and library before publication."`
 }

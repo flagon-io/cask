@@ -1,5 +1,6 @@
 "use client";
 import { FilenameField, LibraryPreview, validFilename } from "./library-preview";
+import { ReleasePicker } from "./release-picker";
 import { Review } from "./monitor-maintenance";
 import { X } from "lucide-react";
 import { Panel } from "@/components/ui/panel";
@@ -96,6 +97,7 @@ export function MovieImport({ item, onQueued }: { item: Request; onQueued: () =>
 
 export function RequestFileCheck({item, onQueued}: {item: Request; onQueued: () => void}) {
   const [open, setOpen] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [review, setReview] = useState<components["schemas"]["RequestFile"]>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -119,7 +121,7 @@ export function RequestFileCheck({item, onQueued}: {item: Request; onQueued: () 
     }
   }
   async function restore() {
-    if (!review?.can_restore || busy) return;
+    if ((!review?.can_restore && !review?.can_retry) || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -140,9 +142,10 @@ export function RequestFileCheck({item, onQueued}: {item: Request; onQueued: () 
   const config = review?.processing;
   return <>
     <Button variant="secondary" onClick={check} disabled={busy}>Check movie file</Button>
+    {picking && review && <ReleasePicker item={item} replacement={review} close={() => {setPicking(false); onQueued();}}/>}
     {open && <Review title="Movie file check" busy={busy} error={error}
-      commit={review?.can_restore ? "Restore movie" : "Check again"}
-      apply={review?.can_restore ? restore : check} close={() => setOpen(false)}>
+      commit={review?.can_restore ? "Restore movie" : review?.can_retry ? "Retry import" : "Check again"}
+      apply={review?.can_restore || review?.can_retry ? restore : check} close={() => setOpen(false)}>
       <strong>{item.media.title} · {item.media.year}</strong>
       {review && config ? <>
         <p>Library video · {review.library}</p>
@@ -154,7 +157,12 @@ export function RequestFileCheck({item, onQueued}: {item: Request; onQueued: () 
         </>}</p>
         {review.can_restore
           ? <p>Restore the missing video from the original transfer using these settings? Cask will recheck the client and library. No new download will start.</p>
-          : review.library !== "verified" && <p>Check storage and the original files. Restoration needs a verified download and a vacant path in the original folder.</p>}
+          : review.can_retry ? <p>Retry the replacement transfer with these settings. No new download will start.</p>
+          : !review.can_reacquire && review.library !== "verified" && <p>Check storage and the original files. Restoration needs a verified download and a vacant path in the original folder.</p>}
+        {review.can_reacquire && <>
+          <p>Both originals are missing. Choose a release to download and import with these settings. Any existing transfer stays in your client.</p>
+          <Button variant="secondary" disabled={busy} onClick={() => {setOpen(false); setPicking(true);}}>Find replacement</Button>
+        </>}
       </> : busy && <p role="status">Checking the movie and download…</p>}
     </Review>}
   </>;

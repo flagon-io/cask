@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/flagon-io/cask/pkg/ident"
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
@@ -40,7 +41,8 @@ func TestRequestFileRestore(t *testing.T) {
 			}
 			info, err := os.Stat(input)
 			must(err)
-			var managed atomic.Bool
+			var managed, replacing atomic.Bool
+			var submitted atomic.Int32
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
 				case "/v1/availability/invalidate":
@@ -51,8 +53,15 @@ func TestRequestFileRestore(t *testing.T) {
 						state = "managed"
 					}
 					json.NewEncoder(w).Encode(catalog.AvailabilityResult{Items: []catalog.AvailabilityMatch{{MediaIdentity: catalog.MediaIdentity{Kind: "movie", TMDBID: 9}, State: state}}})
+				case "/v1/movie/submit":
+					submitted.Add(1)
+					json.NewEncoder(w).Encode(acquisition.MovieResult{Status: "submitted", Hash: strings.Repeat("e", 40), ClientBinding: strings.Repeat("a", 64)})
 				case "/v1/movie/completion":
-					json.NewEncoder(w).Encode(acquisition.TransferFile{Status: "ready", Directory: "/done", Path: "source.mkv", Size: info.Size()})
+					path := "source.mkv"
+					if replacing.Load() {
+						path = "replacement.mkv"
+					}
+					json.NewEncoder(w).Encode(acquisition.TransferFile{Status: "ready", Directory: "/done", Path: path, Size: info.Size()})
 				default:
 					t.Errorf("unexpected request %s", r.URL.Path)
 					w.WriteHeader(404)
@@ -145,6 +154,70 @@ func TestRequestFileRestore(t *testing.T) {
 				t.Fatal(got, len(s.state.Outbox))
 			}
 			result, err := s.state.Jobs[id].Published.Library.InspectStreams(ctx, dst)
+			must(err)
+			if len(result.Tracks) != 2 || mode != "copy" && result.VideoCodec != "h264" {
+				t.Fatal(result)
+			}
+			must(os.Remove(target))
+			must(os.Rename(input, filepath.Join(src, "replacement.mkv")))
+			replacing.Store(true)
+			check, err = s.requestFile(id)
+			must(err)
+			if !check.CanReacquire || check.CanRestore {
+				t.Fatal(check)
+			}
+			pick := *j.Selection
+			pick.ReleaseID = strings.Repeat("2", 64)
+			queue := func(rev int, ok bool) {
+				t.Helper()
+				_, err := s.recoverRequest(ctx, id, rev, &pick)
+				if (err == nil) != ok {
+					t.Fatal(err, ok)
+				}
+			}
+			queue(check.Revision-1, false)
+			managed.Store(true)
+			queue(check.Revision, false)
+			managed.Store(false)
+			queue(check.Revision, true)
+			s = open()
+			submit := func() {
+				t.Helper()
+				r, job, ok, err := s.claimFulfillment(time.Now().UTC())
+				if err != nil || !ok {
+					t.Fatal(err, job.Display)
+				}
+				must(s.dispatchMovie(ctx, r, job))
+				s = open()
+			}
+			must(os.WriteFile(input, []byte("returned"), 0600))
+			submit()
+			if submitted.Load() != 0 || s.state.Jobs[id].Display.Status != "blocked" {
+				t.Fatal(s.state.Jobs[id])
+			}
+			must(os.Remove(input))
+			queue(s.state.Jobs[id].Display.Revision, true)
+			submit()
+			must(os.WriteFile(target, []byte("occupied"), 0600))
+			run("import_failed")
+			if b, err := os.ReadFile(target); err != nil || string(b) != "occupied" {
+				t.Fatal("destination changed")
+			}
+			must(os.Remove(target))
+			check, err = s.requestFile(id)
+			must(err)
+			if !check.CanRetry {
+				t.Fatal(check)
+			}
+			_, err = s.restoreRequestFile(ctx, id, check.Revision)
+			must(err)
+			run("imported")
+			got, err = s.requestFile(id)
+			must(err)
+			if submitted.Load() != 1 || got.Library != "verified" || got.Download != "verified" || got.Processing != cfg || len(s.state.Outbox) != 1 || s.state.Jobs[id].Published.Library.Path != original.Library.Path {
+				t.Fatal(got, submitted.Load(), len(s.state.Outbox))
+			}
+			result, err = s.state.Jobs[id].Published.Library.InspectStreams(ctx, dst)
 			must(err)
 			if len(result.Tracks) != 2 || mode != "copy" && result.VideoCodec != "h264" {
 				t.Fatal(result)

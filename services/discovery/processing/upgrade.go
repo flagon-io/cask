@@ -189,6 +189,16 @@ func (m Movie) publish(root *os.Root, dir, final string, next Receipt, link func
 // original filesystem. Offline mounts, moved directories and symlinks
 // never authorize a repair.
 func (p Receipt) Health(library string) string {
+	return p.health(library, false)
+}
+
+// Download clients often remove the entire completed transfer directory.
+// Accept a missing ancestor only on the recorded device under an open root.
+func (p Receipt) DownloadHealth(root string) string {
+	return p.health(root, true)
+}
+
+func (p Receipt) health(library string, download bool) string {
 	if p.Inode == 0 || !filepath.IsLocal(p.Path) || filepath.Clean(p.Path) != p.Path {
 		return "unavailable"
 	}
@@ -204,7 +214,13 @@ func (p Receipt) Health(library string) string {
 	parent := "."
 	for _, component := range strings.Split(filepath.Dir(p.Path), string(filepath.Separator)) {
 		parent = filepath.Join(parent, component)
+		ancestor := info
 		info, err = root.Lstat(parent)
+		if download && os.IsNotExist(err) {
+			if dev, _ := identity(ancestor); dev == p.Device {
+				return "missing"
+			}
+		}
 		if err != nil || !info.IsDir() {
 			return "unavailable"
 		}

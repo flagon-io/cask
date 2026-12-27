@@ -86,7 +86,7 @@ var ErrEncode = errors.New("video conversion failed")
 // Import never removes a download. Publish only a complete, synced output via
 // a same-directory no-replace link. Unsupported filesystems fail closed.
 func Import(ctx context.Context, downloads, library string, m Movie) error {
-	if m.ReacquireFolder != 0 && (m.Restore == nil || m.VerifiedQuality == "" || m.BeforePublish == nil || m.Transcode || m.Restore.VacantFolder(library) != m.ReacquireFolder) {
+	if m.ReacquireFolder != 0 && (m.Restore == nil || m.VerifiedQuality == "" || m.BeforePublish == nil || m.Restore.VacantFolder(library) != m.ReacquireFolder) {
 		return ErrChanged
 	}
 	if m.LinkedMovie && (m.BeforePublish == nil || m.StageID == "" && (m.Previous == nil && m.Restore == nil || m.PrepareExchange == nil || m.MovieFolderInode == nil)) {
@@ -206,7 +206,7 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			return ErrAudioLanguage
 		}
 		if m.VerifiedQuality != "" {
-			if err != nil || m.Transcode {
+			if err != nil || m.Transcode && m.ReacquireFolder == 0 {
 				return ErrQuality
 			}
 			video, err := classifyVideo(probe.Streams)

@@ -196,7 +196,7 @@ func (s *Service) stopConversion(id string, revision int) (contract.ConversionQu
 	}
 	j.AutoCopy = false
 	j.Watch, j.PollErrors, j.NextAttempt = nil, 0, time.Time{}
-	if j.Restoring {
+	if j.Restoring || j.ReacquireFolder != 0 {
 		updateJob(&j, "import_failed", "Restore stopped. Check the movie file in Requests to retry with the saved settings.")
 	} else {
 		j.ImportMode, j.Encoder, j.MaxOutputGiB = "", "", 0

@@ -85,7 +85,7 @@ func (s *Service) movieLocked(id string) (contract.Request, error) {
 		if r.Status != "approved" || r.Media.Kind != "movie" || !movieYear.MatchString(r.Media.Year) {
 			return contract.Request{}, failure(409, "Choose an approved movie with a known release year")
 		}
-		if j, ok := s.state.Jobs[id]; ok && (!j.Display.Native || j.Display.Status != "blocked") {
+		if j, ok := s.state.Jobs[id]; ok && (j.ReacquireFolder != 0 || !j.Display.Native || j.Display.Status != "blocked") {
 			return contract.Request{}, failure(409, "This request already has a fulfillment job")
 		}
 		if monitorsTitle(s.state, r.Media) {
@@ -105,7 +105,17 @@ func (s *Service) previewMovie(ctx context.Context, id, quality string) (acquisi
 	}
 	s.mu.Lock()
 	r, err := s.movieLocked(id)
+	replacement := s.state.Jobs[id].requestFileRecorded()
+	if replacement {
+		r, _, err = s.recordedMovieLocked(id)
+	}
 	s.mu.Unlock()
+	if replacement && err == nil {
+		review, e := s.requestFile(id)
+		if e != nil || !review.CanReacquire {
+			return opts, failure(409, "Check the original movie and download before selecting a replacement.")
+		}
+	}
 	if err != nil {
 		return opts, err
 	}
@@ -217,6 +227,16 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 					out.Message = "The original folder changed or a video appeared before submission. Check the library."
 					break
 				}
+				if !j.Independent && j.ReacquireFolder != 0 {
+					root := s.roots.downloads
+					if j.Published.Usenet {
+						root = s.usenetRoot()
+					}
+					if j.Published.Download.DownloadHealth(root) != "missing" {
+						out.Message = "Original download changed. Check storage before choosing another release."
+						break
+					}
+				}
 				var result acquisition.MovieResult
 				err := call(ctx, client, s.acquisition.JoinPath("submit"), "POST", in, &result)
 				// The worker may retry only an explicit pre-submission hold. A
@@ -247,11 +267,11 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 	updateJob(&j, out.Status, out.Message)
 	j.Hash = out.Hash
 	j.ClientBinding = out.ClientBinding
-	if out.Status == "submitted" && j.Rule != nil && j.Rule.CopyToLibrary && out.Hash != "" {
+	if out.Status == "submitted" && (j.Rule != nil && j.Rule.CopyToLibrary || j.ReacquireFolder != 0) && out.Hash != "" {
 		if !j.conversion() {
 			j.ImportMode = "copy"
 		}
-		j.AutoCopy = true
+		j.AutoCopy = j.Rule != nil
 		j.NextAttempt = time.Time{}
 		updateJob(&j, "waiting", "Waiting for the client to finish downloading")
 	}

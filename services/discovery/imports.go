@@ -148,7 +148,7 @@ func (s *Service) queueImport(id string, in contract.ImportAction) (contract.Req
 			}
 			return contract.Request{}, failure(412, "Refresh this request before importing")
 		}
-		if j.Restoring {
+		if j.Restoring || j.ReacquireFolder != 0 {
 			return contract.Request{}, failure(409, "Review the recorded movie before retrying restoration.")
 		}
 		if j.Display.Status != "submitted" && j.Display.Status != "import_failed" {
@@ -228,7 +228,7 @@ func (s *Service) saveImport(id string, j *fulfillmentJob, status, message strin
 	updateJob(j, status, message)
 	next := s.state
 	putJob(&next, id, *j)
-	if status == "imported" && !j.Independent && !previous.Restoring {
+	if status == "imported" && !j.Independent && !previous.Restoring && previous.ReacquireFolder == 0 {
 		for _, request := range next.Requests {
 			if request.ID == id && request.Status == "approved" && request.Media.Kind == "movie" {
 				if err := appendRequestEvent(&next, request, "request.imported", j.Display.UpdatedAt); err != nil {
@@ -415,7 +415,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		m.VerifiedQuality = j.Selection.Quality
 		m.Restore = &j.Published.Library
 		m.ReacquireFolder = j.ReacquireFolder
-		if j.LinkedMovie {
+		if j.LinkedMovie || !j.Independent {
 			folderInode = j.ReacquireFolder
 		}
 		if j.ExtensionApproved {
@@ -539,6 +539,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	switch err {
 	case processing.ErrExtension:
+		if !j.Independent && j.ReacquireFolder != 0 {
+			return fail("Choose a replacement with the original " + filepath.Ext(j.Published.Library.Path) + " extension.")
+		}
 		j.ExtensionSource = &source
 		if j.ReacquireFolder != 0 {
 			return fail("Replacement uses a different extension. Review the change before publishing.")
@@ -648,7 +651,7 @@ func (s *Service) checkStorage() contract.StorageCheck {
 	return processing.CheckStorage(s.roots.downloads, s.roots.library, s.roots.shared)
 }
 func (s *Service) sharedOffline(j fulfillmentJob) bool {
-	return s.roots.shared && j.Rule != nil && j.Rule.CopyToLibrary && !processing.RootsAvailable(s.roots.downloads, s.roots.library)
+	return s.roots.shared && (j.ReacquireFolder != 0 || j.Rule != nil && j.Rule.CopyToLibrary) && !processing.RootsAvailable(s.roots.downloads, s.roots.library)
 }
 
 func (s *Service) reportConversion(p processing.Progress) {
