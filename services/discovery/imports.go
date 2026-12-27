@@ -80,6 +80,41 @@ func validImportMode(mode string) bool {
 	return mode == "copy" || mode == "transcode" || mode == "selective"
 }
 
+// Advance only the status read. The worker still checks the original client
+// binding, transfer ID and import settings, even if automation has changed.
+func (s *Service) checkRequestTransfer(id string, revision int) (contract.Request, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.state.Requests {
+		if r.ID != id {
+			continue
+		}
+		j := s.state.Jobs[id]
+		if r.Status != "approved" || r.Media.Kind != "movie" || j.Independent || j.Selection == nil || j.Hash == "" || j.Display.Status != "waiting" || j.PollErrors == 0 || j.SpaceHold {
+			return contract.Request{}, failure(409, "Only an approved movie with a failed transfer check can be rechecked")
+		}
+		if revision != j.Display.Revision {
+			return contract.Request{}, failure(412, "Refresh the request before checking this transfer")
+		}
+		if !j.NextAttempt.After(time.Now()) {
+			return s.withFulfillmentLocked(r), nil
+		}
+		j.requestPoll()
+		next := s.state
+		putJob(&next, id, j)
+		if err := s.commit(next); err != nil {
+			return contract.Request{}, err
+		}
+		return s.withFulfillmentLocked(r), nil
+	}
+	return contract.Request{}, failure(404, "Request not found")
+}
+
+func (j *fulfillmentJob) requestPoll() {
+	j.NextAttempt = time.Time{}
+	updateJob(j, "waiting", "Checking the original transfer")
+}
+
 func (s *Service) queueImport(id string, in contract.ImportAction) (contract.Request, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -234,7 +269,8 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		lookup.ClientBinding = j.Rule.ClientBinding
 	}
 	var file acquisition.TransferFile
-	if err := s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("completion"), "POST", lookup, &file); err != nil {
+	lookupErr := s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("completion"), "POST", lookup, &file)
+	if lookupErr != nil {
 		file.Status = "unavailable"
 	}
 	j.observeTransfer(file, time.Now().UTC())
@@ -250,7 +286,11 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 			j.PollErrors = min(8, j.PollErrors+1)
 			delay := min(time.Hour, 30*time.Second<<(j.PollErrors-1))
 			j.NextAttempt = time.Now().UTC().Add(delay + time.Duration(rand.IntN(15))*time.Second)
-			return s.saveImport(r.ID, &j, "waiting", "Client or transfer unavailable. Retrying the original transfer check.")
+			message = "Client or transfer unavailable. Retrying the original transfer check."
+			if lookupErr != nil {
+				message = "Acquisition service unavailable. Retrying the original transfer check."
+			}
+			return s.saveImport(r.ID, &j, "waiting", message)
 		}
 		if file.Paused {
 			message = "Paused in the download client. Resume there to continue. Cask will keep checking this transfer."

@@ -1,0 +1,68 @@
+# Only used with compose.split.yml + compose.split-shared.yml by split-transfer.mjs.
+# Keep the production service URLs and isolate the entire project from egress.
+networks:
+  default:
+    driver: bridge
+    internal: true
+
+x-isolated: &isolated
+  image: ${CASK_TEST_IMAGE:?}
+  restart: "no"
+  healthcheck:
+    interval: 2s
+    retries: 15
+
+services:
+  fixture:
+    image: ${CASK_TEST_BROWSER_IMAGE:?}
+    environment:
+      CASK_TEST_NETWORK: internal-bridge
+    entrypoint: ["sleep", "infinity"]
+    healthcheck:
+      disable: true
+    volumes:
+      - test-data:/data
+      - test-web:/config:ro
+  api:
+    <<: *isolated
+    ports: !reset []
+  web:
+    <<: *isolated
+    volumes: !override
+      - test-web:/config
+  catalog:
+    <<: *isolated
+    volumes: !override
+      - type: volume
+        source: test-data
+        target: /library
+        read_only: true
+        volume:
+          subpath: media
+      - test-catalog:/integrations
+      - internal-token:/internal
+  discovery:
+    <<: *isolated
+    environment:
+      CASK_ACQUISITION_URL: ${CASK_TEST_ACQUISITION_URL:?}
+    volumes: !override
+      - test-discovery:/discovery
+      - test-data:/data
+      - internal-token:/internal:ro
+  acquisition:
+    <<: *isolated
+    volumes: !override
+      - test-acquisition:/acquisition
+      - internal-token:/internal:ro
+  notifications:
+    <<: *isolated
+    volumes: !override
+      - test-notifications:/notifications
+      - internal-token:/internal:ro
+volumes:
+  test-data:
+  test-web:
+  test-catalog:
+  test-discovery:
+  test-acquisition:
+  test-notifications:

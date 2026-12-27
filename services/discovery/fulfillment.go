@@ -30,6 +30,7 @@ const maxDispatchAttempts = 5
 const maxReconcileAttempts = 3
 
 type fulfillmentJob struct {
+	DispatchID        string                      `json:"dispatch_id,omitempty"`
 	StageReceipt      *processing.Receipt         `json:"stage_receipt,omitempty"`
 	StagePercent      int                         `json:"stage_percent,omitempty"`
 	StageOutcome      string                      `json:"stage_outcome,omitempty"`
@@ -278,6 +279,10 @@ func (s *Service) withFulfillmentLocked(r contract.Request) contract.Request {
 	return r
 }
 func updateJob(j *fulfillmentJob, status, message string) {
+	if status != "dispatching" && j.DispatchID != "" {
+		j.DispatchID = ""
+		j.ReconcileAttempts = 0
+	}
 	j.Display.ReleaseHold = false
 	if status != "queued" && status != "waiting" {
 		j.SpaceHold = false
@@ -392,6 +397,9 @@ func (s *Service) claimFulfillment(now time.Time) (contract.Request, fulfillment
 		}
 		if j.Selection != nil {
 			switch {
+			case j.Display.Status == "dispatching" && j.DispatchID != "" && j.ReconcileAttempts < maxReconcileAttempts && s.catalog != nil && s.acquisition != nil:
+				j.ReconcileAttempts++
+				updateJob(&j, "dispatching", "Checking for a saved submission receipt")
 			case j.Display.Status == "dispatching":
 				updateJob(&j, "needs_review", "Submission interrupted. Check the download client before taking further action.")
 			case j.Rule != nil && ((!j.Independent && (j.Route.Revision != s.state.Automation.Revision || !sameRule(j.Rule, s.state.Automation.Rule))) || j.Rule.CopyToLibrary && s.roots.remote == ""):
@@ -399,6 +407,12 @@ func (s *Service) claimFulfillment(now time.Time) (contract.Request, fulfillment
 			case getRoute(s.state, r.Media.Kind).Enabled:
 				updateJob(&j, "blocked", "Delegation is now enabled.")
 			default:
+				dispatchID, err := ident.NewV7()
+				if err != nil {
+					return r, j, false, failure(503, "Could not create submission ID")
+				}
+				j.DispatchID = dispatchID
+				j.ReconcileAttempts = 0
 				// Pin the reviewed processing settings before checking disk space.
 				if p := s.state.Automation.Processing; p != nil && j.Rule != nil && !j.Independent {
 					j.Display.FilenameTemplate = p.FilenameTemplate
@@ -586,6 +600,9 @@ func validFulfillmentState(st state) bool {
 			return false
 		}
 		if j.Independent != monitored[id] {
+			return false
+		}
+		if j.DispatchID != "" && (!ident.ValidV7(j.DispatchID) || j.Selection == nil || j.Display.Status != "dispatching") {
 			return false
 		}
 		if requests[id] != j.Route.Kind || !validKind(j.Route.Kind) || !ident.ValidV7(j.Display.ID) || j.Display.Revision < 1 || j.Display.Attempts < 0 || j.ReconcileAttempts < 0 {

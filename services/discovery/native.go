@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"errors"
+	"math/rand/v2"
 	"net/url"
 	"regexp"
 	"slices"
@@ -145,7 +146,18 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 	if s.catalog != nil && s.acquisition != nil {
 		call := s.catalog.callDelegation
 		client := s.catalog.delegationClient
-		if s.sharedOffline(j) {
+		in := acquisition.MovieDispatch{DispatchID: j.DispatchID, Search: searchWithRule(r, j.Selection.Quality, j.Rule), Selection: *j.Selection}
+		in.Search.SeasonPack = j.PackGroup != ""
+		if j.ReconcileAttempts > 0 {
+			// A claimed dispatch may already have reached the client. Never
+			// repeat the search or submission, even if the receipt is absent.
+			var receipt acquisition.MovieResult
+			err := call(ctx, client, s.acquisition.JoinPath("receipt"), "POST", in, &receipt)
+			if err != nil || receipt.Status != "submitted" || receipt.DispatchID != j.DispatchID || j.DispatchID == "" || receipt.Hash == "" || !validBinding.MatchString(receipt.ClientBinding) || j.Rule != nil && j.Rule.ClientBinding != receipt.ClientBinding {
+				return s.awaitReceipt(r.ID, j)
+			}
+			out = receipt
+		} else if s.sharedOffline(j) {
 			out.Message = "Shared storage is offline. Check the download and media mounts before retrying."
 		} else if r.Media.Daily && !s.confirmDaily(ctx, r.Media) {
 			out.Message = "The air date changed or could not be verified. Review the episode before retrying."
@@ -163,8 +175,6 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 					out.Message = "Cannot verify a safe atomic swap in the installed file's folder. Check storage and the original file before retrying."
 					break
 				}
-				in := acquisition.MovieDispatch{Search: searchWithRule(r, j.Selection.Quality, j.Rule), Selection: *j.Selection}
-				in.Search.SeasonPack = j.PackGroup != ""
 				s.attachRuntime(ctx, &in.Search, r.Media)
 				var result acquisition.MovieResult
 				err := call(ctx, client, s.acquisition.JoinPath("submit"), "POST", in, &result)
@@ -181,7 +191,7 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 					}
 				}
 				if err != nil || (result.Status != "blocked" && result.Status != "submitted" && result.Status != "needs_review") {
-					result = acquisition.MovieResult{Status: "needs_review", Message: "Submission could not be confirmed. Check the download client."}
+					return s.awaitReceipt(r.ID, j)
 				}
 				out = result
 			}
@@ -207,4 +217,15 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 	next := s.state
 	putJob(&next, r.ID, j)
 	return s.commit(next)
+}
+
+func (s *Service) awaitReceipt(id string, j fulfillmentJob) error {
+	status, message := "needs_review", "Submission could not be confirmed. Check the download client."
+	j.NextAttempt = time.Time{}
+	if j.DispatchID != "" && j.ReconcileAttempts < maxReconcileAttempts {
+		status, message = "dispatching", "Waiting for a submission receipt. No new download will be sent."
+		j.NextAttempt = time.Now().UTC().Add((2 * time.Second << j.ReconcileAttempts) + time.Duration(rand.IntN(1000))*time.Millisecond)
+	}
+	_, err := s.saveImport(id, &j, status, message)
+	return err
 }

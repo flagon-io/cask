@@ -110,6 +110,12 @@ jobs:
       - run: docker compose -f compose.yml -f compose.shared.yml config --quiet
       - run: docker compose -f compose.split.yml -f compose.split-shared.yml config --quiet
       - run: docker build -t cask:local .
+      - name: Verify movie and season recovery across service outages
+        if: matrix.deployment == 'split'
+        run: |
+          docker build --target split-fixture -t cask:test-split-browser -f tests/transfer-browser.Dockerfile .
+          node tests/split-transfer.mjs --lose-reply
+          node tests/split-transfer.mjs --series --lose-reply
       - name: Verify isolated NZBGet and Transmission downloads and playback
         if: matrix.deployment == 'combined'
         run: docker build --output=type=cacheonly -f tests/transfer-browser.Dockerfile .

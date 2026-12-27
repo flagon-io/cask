@@ -383,6 +383,25 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
     } catch { setError("Could not reach automation."); }
     finally { setPending(undefined); }
   }
+  async function checkTransfer(item:Request){
+    if(!item.fulfillment)return;
+    setPending(item.id);setError("");
+    try{
+      const c=await authenticatedApiClient();
+      const {data,error,response}=await c.PUT("/api/v1/requests/{id}/check-transfer",{
+        params:{path:{id:item.id},header:{"If-Match":`"rev-${item.fulfillment.revision}"`}},
+      });
+      if(data){
+        setList(previous=>previous?.items?{...previous,items:previous.items.map(row=>row.id===data.id?data:row)}:previous);
+        setRevision(v=>v+1);
+      }else if(response.status===412||response.status===409){
+        // The scheduled poll may have won the race. Never retry against
+        // a newer transfer without another administrator action.
+        refreshRequests();
+      }else setError(error?.detail??"Could not check the transfer.");
+    }catch{setError("Could not reach the request service.");}
+    finally{setPending(undefined);}
+  }
   async function queue(item:Request){
     if(!window.confirm(item.fulfillment?.status==="needs_review"?"Check the manager for the previous operation without adding a title?":"Queue this approved request through the configured manager route?"))return;
     setPending(item.id);setError("");
@@ -444,6 +463,8 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
         {admin&&item.status==="approved"&&!item.fulfillment&&item.media.kind==="series"&&enabledRoutes&&!enabledRoutes.includes("series")&&<Button onClick={()=>setMonitor(item)}>{item.season===undefined?"Monitor series":"Monitor "+seasonName(item.season).toLowerCase()}</Button>}
         {admin&&item.fulfillment?.status==="monitoring"&&<Button variant="secondary" disabled={pending!==undefined || (searchConflict===item.id && (loading || !!error))} onClick={()=>void changeSearch(item,false)}>Stop search</Button>}
         {admin&&item.status==="approved"&&item.fulfillment?.can_import&&<MovieImport item={item} onQueued={()=>setRevision(v=>v+1)}/>}
+        {admin&&item.status==="approved"&&item.media.kind==="movie"&&item.fulfillment?.status==="waiting"&&!!item.fulfillment.transfer_checks_failed&&item.fulfillment.next_poll&&!item.fulfillment.space_hold&&
+          <Button variant="secondary" disabled={pending!==undefined} onClick={()=>void checkTransfer(item)}>Check transfer</Button>}
         {admin&&item.status==="approved"&&item.media.kind==="movie"&&item.media.year&&enabledRoutes&&!enabledRoutes.includes("movie")&&(!item.fulfillment||(item.fulfillment.is_native&&item.fulfillment.status==="blocked"))&&<>
           {movieRule && <Button disabled={pending!==undefined || (searchConflict===item.id && (loading || !!error))} onClick={()=>void changeSearch(item,true)}>Apply movie rule</Button>}
           <Button className={movieRule?"secondary":undefined} disabled={pending!==undefined} onClick={()=>setPicker(item)}>Find releases</Button>

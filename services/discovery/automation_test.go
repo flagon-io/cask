@@ -35,7 +35,8 @@ func exerciseMovieRule(t *testing.T, processing *contract.ImportConfig) {
 	rule := testMovieRule()
 	rule.CopyToLibrary = processing != nil
 	client, _ := ident.NewV7()
-	var calls, submits, checks atomic.Int32
+	var calls, submits, checks, receipts atomic.Int32
+	var original atomic.Value
 	until := time.Now().UTC().Add(time.Hour)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer test" {
@@ -74,7 +75,25 @@ func exerciseMovieRule(t *testing.T, processing *contract.ImportConfig) {
 				return
 			}
 			submits.Add(1)
+			if processing != nil {
+				original.Store(input)
+				w.WriteHeader(502) // Accepted by Acquisition but the response was lost.
+				return
+			}
 			_ = json.NewEncoder(w).Encode(acquisition.MovieResult{Status: "submitted", Hash: strings.Repeat("f", 40)})
+		case "/v1/movie/receipt":
+			var input acquisition.MovieDispatch
+			if json.NewDecoder(r.Body).Decode(&input) != nil || !ident.ValidV7(input.DispatchID) || !reflect.DeepEqual(input, original.Load()) {
+				t.Error("wrong receipt identity")
+			}
+			out := acquisition.MovieResult{Status: "submitted", DispatchID: input.DispatchID, ClientBinding: rule.ClientBinding, Hash: strings.Repeat("f", 40)}
+			switch receipts.Add(1) {
+			case 1:
+				out.DispatchID, _ = ident.NewV7()
+			case 2:
+				out.ClientBinding = strings.Repeat("1", 64)
+			}
+			_ = json.NewEncoder(w).Encode(out)
 		default:
 			t.Error("unexpected path", r.URL.Path)
 		}
@@ -173,6 +192,20 @@ func exerciseMovieRule(t *testing.T, processing *contract.ImportConfig) {
 	}
 	s = open()
 	if processing != nil {
+		for i := 0; i < 3; i++ {
+			pending := s.state.Jobs[id]
+			if pending.Display.Status != "dispatching" || pending.Hash != "" || pending.NextAttempt.IsZero() || pending.Display.Attempts != 1 {
+				t.Fatal("unsafe recovery", pending.Display)
+			}
+			r, j, ok, err := s.claimFulfillment(pending.NextAttempt)
+			if err != nil || !ok || s.dispatchMovie(ctx, r, j) != nil {
+				t.Fatal("receipt check", err)
+			}
+			s = open()
+		}
+		if receipts.Load() != 3 || checks.Load() != 2 || calls.Load() != 3 || s.state.Jobs[id].DispatchID != "" {
+			t.Fatal("resubmission or repeat search")
+		}
 		got := s.state.Jobs[id]
 		if got.Display.FilenameTemplate != processing.FilenameTemplate || got.Display.Status != "waiting" || !got.AutoCopy || got.ImportMode != processing.Mode || !got.KeepSubtitles || got.MaxOutputGiB != 6 || s.conversions().Waiting != 1 || submits.Load() != 1 {
 			t.Fatal("lost automatic conversion", got)

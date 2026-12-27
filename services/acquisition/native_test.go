@@ -1,11 +1,14 @@
 package acquisition
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -72,7 +75,8 @@ func TestMovieSelectionAndSubmission(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"result": result, "id": 1})
 	}))
 	defer srv.Close()
-	s, _ := Open("")
+	path := filepath.Join(t.TempDir(), "acquisition.json")
+	s, _ := Open(path)
 	clientID, _ := ident.NewV7()
 	sourceID, _ := ident.NewV7()
 	for id, c := range map[string]contract.AcquisitionConnectionConfig{
@@ -99,14 +103,66 @@ func TestMovieSelectionAndSubmission(t *testing.T) {
 		t.Fatal("duplicate")
 	}
 	duplicate.Store(false)
+	in.DispatchID, _ = ident.NewV7()
 	submitted := s.dispatch(ctx, in)
 	if submitted.Status != "submitted" || submitted.ClientBinding == "" || adds.Load() != 1 {
 		t.Fatal("submission")
 	}
+	confirmed := in
+	reopen := func() {
+		var err error
+		s, err = Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	reopen()
+	lookup := func(in contract.MovieDispatch, authorized bool) contract.MovieResult {
+		b, _ := json.Marshal(in)
+		req := httptest.NewRequest("POST", "/v1/movie/receipt", bytes.NewReader(b))
+		token := strings.Repeat("i", 40)
+		if authorized {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		w := httptest.NewRecorder()
+		s.Handler(token).ServeHTTP(w, req)
+		var result contract.MovieResult
+		if !authorized {
+			if w.Code != 401 && w.Code != 403 {
+				t.Fatal("unauthenticated receipt", w.Code)
+			}
+		} else if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil {
+			t.Fatal("receipt lookup", w.Code)
+		}
+		return result
+	}
+	lookup(in, false)
+	if got := lookup(in, true); got.Status != "submitted" || got.Hash != hash || got.ClientBinding != submitted.ClientBinding || got.DispatchID != in.DispatchID {
+		t.Fatal("lost receipt")
+	}
+	if got := s.dispatch(ctx, in); got.Hash != hash || adds.Load() != 1 {
+		t.Fatal("replayed client write")
+	}
+	other := in
+	other.Selection.ReleaseID = strings.Repeat("0", 64)
+	if got := lookup(other, true); got.Status != "needs_review" || got.Hash != "" {
+		t.Fatal("wrong release inherited receipt")
+	}
+	other = in
+	other.Search.RequestID = "other"
+	if got := s.dispatch(ctx, other); got.Status != "needs_review" || adds.Load() != 1 {
+		t.Fatal("dispatch ID conflict")
+	}
 	uncertain.Store(true)
+	in.DispatchID, _ = ident.NewV7()
 	if s.dispatch(ctx, in).Status != "needs_review" || adds.Load() != 2 {
 		t.Fatal("ambiguous response")
 	}
+	reopen()
+	if got := s.dispatch(ctx, in); got.Status != "needs_review" || got.Hash != "" || adds.Load() != 2 {
+		t.Fatal("uncertain submission retried")
+	}
+	in.DispatchID = ""
 	for _, id := range []string{sourceID, clientID} {
 		old, _ := s.connection(id)
 		if err := s.Delete(id, 1); err != nil {
@@ -123,6 +179,28 @@ func TestMovieSelectionAndSubmission(t *testing.T) {
 	}
 	if s.transferFile(ctx, contract.TransferLookup{ClientID: clientID, ClientRevision: 1, Hash: hash, ClientBinding: submitted.ClientBinding}).Status != "changed" {
 		t.Fatal("recreated client inherited a previous import")
+	}
+	if got := lookup(confirmed, true); got.Status != "needs_review" || got.Hash != "" {
+		t.Fatal("recreated client inherited receipt")
+	}
+}
+
+func TestReceiptStorageFailurePreventsSubmission(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir(path+".receipts", 0700); err != nil {
+		t.Fatal(err)
+	}
+	id, _ := ident.NewV7()
+	got := s.submitOnce(contract.MovieDispatch{DispatchID: id}, savedConnection{}, func() contract.MovieResult {
+		t.Fatal("wrote to client without a durable reservation")
+		return contract.MovieResult{}
+	})
+	if got.Status != "blocked" || len(s.receipts) != 0 {
+		t.Fatal("reservation should have failed")
 	}
 }
 

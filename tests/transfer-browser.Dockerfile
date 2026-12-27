@@ -33,9 +33,11 @@ COPY tools/browser/torrent-peer.mjs tools/browser/transmission.mjs ./
 FROM torrent AS transmission
 RUN --network=none timeout 300s node transmission.mjs && touch /tmp/transmission.ok
 
-FROM torrent AS season
+FROM torrent AS split-fixture
 RUN --network=none for n in 1 2 3; do ffmpeg -nostdin -loglevel error -i /tmp/movie.webm \
     -c copy -metadata title="Episode $n" "/tmp/episode$n.webm" || exit 1; done
+
+FROM split-fixture AS season
 RUN --network=none timeout 300s node transmission.mjs --series && touch /tmp/season.ok
 
 # Run all clean installations when no individual target is specified.

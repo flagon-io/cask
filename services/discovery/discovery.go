@@ -869,6 +869,15 @@ func (s *Service) Handler(token string) http.Handler {
 		v, err := s.startSearch(r.PathValue("id"), in)
 		response(w, v, err)
 	})
+	register("PUT /v1/requests/{id}/check-transfer", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.FulfillmentAction
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.checkRequestTransfer(r.PathValue("id"), in.Revision)
+		response(w, v, err)
+	})
 	register("PUT /v1/requests/{id}/stop-search", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.FulfillmentAction
 		if err := decode(w, r, &in); err != nil {

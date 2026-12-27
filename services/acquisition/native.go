@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/flagon-io/cask/pkg/auth"
+	"github.com/flagon-io/cask/pkg/ident"
 	"github.com/flagon-io/cask/pkg/medianame"
 	"github.com/flagon-io/cask/services/acquisition/adapter"
 	"github.com/flagon-io/cask/services/acquisition/contract"
@@ -356,6 +357,17 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 }
 func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contract.MovieResult {
 	blocked := contract.MovieResult{Status: "blocked", Message: "Release or client changed. Find releases again."}
+	if in.DispatchID != "" {
+		if !ident.ValidV7(in.DispatchID) {
+			return blocked
+		}
+		s.writeMu.Lock()
+		prior, found := s.receiptLocked(in)
+		s.writeMu.Unlock()
+		if found {
+			return prior
+		}
+	}
 	if in.Search.Quality != in.Selection.Quality {
 		return blocked
 	}
@@ -379,6 +391,9 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 	// Serialize the final duplicate check and add against edits and other submissions.
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
+	if prior, found := s.receiptLocked(in); found {
+		return prior
+	}
 	connections, current := s.selectConnections(func(c savedConnection) bool {
 		return s.canSubmit(c) && c.ID == in.Selection.ClientID && c.Revision == in.Selection.ClientRevision
 	})
@@ -409,11 +424,9 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 		if err != nil {
 			return contract.MovieResult{Status: "blocked", Message: "Could not retrieve the NZB from the selected source."}
 		}
-		result := client.SubmitNZB(ctx, c.driverConnection(), release.name, payload)
-		if result.Status == "submitted" {
-			result.ClientBinding = c.binding()
-		}
-		return result
+		return s.submitOnce(in, c, func() contract.MovieResult {
+			return client.SubmitNZB(ctx, c.driverConnection(), release.name, payload)
+		})
 	}
 	target, ok := driver.(adapter.MagnetClient)
 	if !ok {
@@ -425,7 +438,6 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 	if in.Search.Episode > 0 {
 		folder = c.SeriesFolder
 	}
-	var result contract.MovieResult
 	destination := ""
 	if folder != "" {
 		if !contract.ValidDownloadFolders(c.DownloadFolders, c.RemoteDownloadRoot) {
@@ -445,20 +457,22 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 		if err != nil {
 			return contract.MovieResult{Status: "blocked", Message: "Could not verify a public v1 torrent against the selected hash and size."}
 		}
-		result = client.SubmitTorrent(ctx, c.driverConnection(), file, destination)
+		return s.submitOnce(in, c, func() contract.MovieResult {
+			return client.SubmitTorrent(ctx, c.driverConnection(), file, destination)
+		})
 	} else if folder == "" {
-		result = target.SubmitMagnet(ctx, c.driverConnection(), hash)
+		return s.submitOnce(in, c, func() contract.MovieResult {
+			return target.SubmitMagnet(ctx, c.driverConnection(), hash)
+		})
 	} else {
 		routed, ok := target.(adapter.FolderClient)
 		if !ok {
 			return blocked
 		}
-		result = routed.SubmitMagnetTo(ctx, c.driverConnection(), hash, destination)
+		return s.submitOnce(in, c, func() contract.MovieResult {
+			return routed.SubmitMagnetTo(ctx, c.driverConnection(), hash, destination)
+		})
 	}
-	if result.Status == "submitted" {
-		result.ClientBinding = c.binding()
-	}
-	return result
 }
 func (s *Service) registerNative(mux *http.ServeMux, token string) {
 	mux.Handle("GET /v1/movie/endpoints", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { respond(w, s.movieEndpoints(), nil) })))
@@ -470,11 +484,22 @@ func (s *Service) registerNative(mux *http.ServeMux, token string) {
 		}
 		respond(w, s.transferFile(r.Context(), in), nil)
 	})))
-	for _, action := range []string{"preview", "submit"} {
+	for _, action := range []string{"preview", "submit", "receipt"} {
 		mux.Handle("POST /v1/movie/"+action, auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var in contract.MovieDispatch
 			if decode(w, r, &in) != nil || words(in.Search.Title) == "" || len(in.Search.Title) > 512 || !validTarget(in.Search) || in.Search.RequestID == "" || !slices.Contains([]string{"720p", "1080p", "2160p"}, in.Search.Quality) {
 				respond(w, nil, fail(400, "Invalid movie search"))
+				return
+			}
+			if action == "receipt" {
+				if !ident.ValidV7(in.DispatchID) {
+					respond(w, nil, fail(400, "Invalid dispatch ID"))
+					return
+				}
+				s.writeMu.Lock()
+				result, _ := s.receiptLocked(in)
+				s.writeMu.Unlock()
+				respond(w, result, nil)
 				return
 			}
 			if action == "submit" {

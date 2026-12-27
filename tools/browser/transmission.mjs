@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {mkdir,readFile,stat,writeFile} from "node:fs/promises";
 import {chromium} from "playwright";
-import {video,run,startCask,button,row,session,configure,request,restart,playback,shutdown} from "./transfer-setup.mjs";
+import {split,video,run,startCask,button,row,session,configure,request,restart,reopen,playback,shutdown,interruptSubmission} from "./transfer-setup.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
 import {once} from "node:events";
 import {indexer,readBack,seed,torrent} from "./torrent-peer.mjs";
@@ -15,7 +15,9 @@ const episodes=series?await Promise.all([1,2,3].map(async n=>({
   name:"Fixture.Discovery.Series.S02E0"+n+".webm",bytes:await readFile("/tmp/episode"+n+".webm"),
 }))):[];
 const pack=series?{query:"Fixture Discovery Series S02",title:packTitle,tmdb:2000,...torrent(packTitle,episodes)}:null;
-const server=await indexer([pack??movie]);
+const listen=split?"0.0.0.0":"127.0.0.1";
+const server=await indexer([pack??movie],listen);
+const interruption=await interruptSubmission();
 
 // Independent read-only assertions against the disposable daemon.
 let sid="";
@@ -93,9 +95,11 @@ async function checkPack(app,member,daemon){
   const initial=await waitForTorrent(pack);
   peer=await seed(pack);
   for(const n of [1,2])await monitor(n).getByText(/4[5-9]%|50%/).waitFor({timeout:85000});
-  await restart(app);
+  await restart(app,monitor(1));
   await owner.reload();
-  for(const n of [1,2])await monitor(n).getByText(/4[5-9]%|50%/).waitFor();
+  // Episode two follows its own retry schedule even when the first
+  // episode has been checked manually. Both should recover on one pack.
+  await Promise.all([1,2].map(n=>monitor(n).getByText(/4[5-9]%|50%/).waitFor({timeout:85000})));
   for(const n of [1,2,3])await assert.rejects(stat(destination(n)),{code:"ENOENT"});
   console.log("PASS: approved season resumed both selected episodes from one incomplete transfer after restart");
   const before=await waitForTorrent(pack);
@@ -126,7 +130,7 @@ async function checkPack(app,member,daemon){
   assert.equal(pack.fetches,1);
   console.log("PASS: selected hardlinks matched both files, the third was added later and Transmission kept seeding one pack");
   await member.bringToFront();
-  await member.reload();
+  await reopen(member);
   await season(member).getByText("3 of 3 tracked episodes available").waitFor();
   await button(season(member),"Playback").click();
   await button(member,"Watch in Cask").click();
@@ -144,7 +148,8 @@ let browser,owner,peer;
 async function test(){
   await mkdir("/tmp/transmission");
   await writeFile("/tmp/transmission/settings.json",JSON.stringify({
-    "rpc-bind-address":"127.0.0.1","rpc-authentication-required":true,
+    "rpc-bind-address":listen,"rpc-authentication-required":true,
+    "rpc-whitelist-enabled":!split,"rpc-host-whitelist":"fixture",
     "rpc-username":"fixture","rpc-password":"fixture","rpc-port":9091,
     "download-dir":"/data/torrents","peer-port":51413,"bind-address-ipv4":"127.0.0.1",
     "encryption":0,"port-forwarding-enabled":false,"dht-enabled":false,"pex-enabled":false,
@@ -171,9 +176,9 @@ async function test(){
   const name="Fixture Automatic Movie (2024) {tmdb-1003}";
   const target="/data/media/movies/"+name+"/"+name+".webm";
   await assert.rejects(stat(target),{code:"ENOENT"});
-  await restart(app);
+  await restart(app,row(owner),member);
   await owner.reload();
-  await row(owner).getByText(/Download progress .* (4[5-9]|50)%/).waitFor();
+  await row(owner).getByText(/Download progress .* (4[5-9]|50)%/).waitFor({timeout:85000});
   console.log("PASS: Cask restarted with an incomplete movie and retained progress");
   peer.finish();
   await member.bringToFront();
@@ -211,14 +216,17 @@ async function test(){
 }
 try{
   await test();
+  interruption?.verify();
 }catch(error){
   const release=pack??movie;
   console.error("Fixture counts",release.fetches,release.bytesSent,await transfers().catch(()=>null));
   if(owner)console.error(await row(owner).locator(".fulfillment-state").allTextContents());
+  if(owner&&pack)console.error(await owner.locator("article.monitor-row small").allTextContents());
   throw error;
 }finally{
   peer?.close();
   server.close();
+  interruption?.close();
   shutdown();
   await browser?.close();
 }
