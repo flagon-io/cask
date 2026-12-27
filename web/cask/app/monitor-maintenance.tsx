@@ -1418,3 +1418,74 @@ function RouteReview({follow, close}: {follow: Subscription; close: () => void})
     </fieldset>}
   </Review>;
 }
+
+export function MonitorFolder({monitor, busy, refresh}: {
+  monitor: Monitor;
+  busy: boolean;
+  refresh: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [review, setReview] = useState<Schema["MonitorFolder"]>();
+  const [error, setError] = useState("");
+  const path = {id: monitor.id};
+  async function inspect() {
+    setOpen(true);
+    setLoading(true);
+    setError("");
+    setReview(undefined);
+    try {
+      const api = await authenticatedApiClient();
+      const {data, error} = await api.GET("/api/v1/monitors/{id}/folder", {
+        params: {path}, cache: "no-store",
+      });
+      if (!data) setError(error?.detail ?? "Could not check the folder.");
+      else if (data.revision !== monitor.fulfillment.revision) setError("Monitor changed. Refresh and review again.");
+      else setReview(data);
+    } catch {
+      setError("Could not reach the library.");
+    } finally {
+      setLoading(false);
+    }
+  }
+  async function apply() {
+    if (!review || busy || loading) return;
+    setLoading(true);
+    setError("");
+    try {
+      const api = await authenticatedApiClient();
+      const {data, error} = await api.PUT("/api/v1/monitors/{id}/folder", {
+        params: {path, header: {"If-Match": '"rev-' + review.revision + '"'}},
+        body: {token: review.token},
+      });
+      if (data) {
+        setOpen(false);
+        refresh();
+      } else {
+        setReview(undefined);
+        setError(error?.detail ?? "Check the folder again.");
+      }
+    } catch {
+      setReview(undefined);
+      setError("Refresh Monitored to check the folder.");
+    } finally {
+      setLoading(false);
+    }
+  }
+  const series = monitor.media.kind === "series";
+  return <>
+    <Button variant="secondary" disabled={busy || loading} onClick={inspect}>Review folder</Button>
+    {open && <Review title="Repair library folder" busy={loading || busy} close={() => setOpen(false)}
+      commit={!review ? "Check again" : review.action === "use_empty" ? "Use empty folder" : "Recreate folder"}
+      apply={review ? apply : inspect} error={error}>
+      <strong>{monitor.media.title} {series && "· Season " + monitor.media.season_number}</strong>
+      {review ? <>
+        <p>{review.action === "create_series" ? "The series folder is missing. Recreate the series and season folders?" :
+          review.action === "use_empty" ? "Use the empty replacement at the recorded location?" :
+          series ? "Recreate the missing season folder?" : "Recreate the missing movie folder?"}</p>
+        <p>This updates {review.count} {review.count === 1 ? "monitor" : "monitors"}. Check the library mount before continuing. Restore videos separately after the folder is ready.</p>
+        {review.backups > 0 && <p className="notice">Recorded backups will remain in Versions. Folder repair cannot recover those files.</p>}
+      </> : loading && <p role="status">Checking the library folder…</p>}
+    </Review>}
+  </>;
+}

@@ -145,6 +145,10 @@ The named broadcast fixture also puts the two matching releases on page twelve a
 4. **Household and maintenance workflows.** Complete identity, scoped requests, subtitles, processing, playback reporting, notifications and reversible retention. Test each with role restrictions and failed providers.
 5. **Additional media domains.** Share jobs, sources, storage and permissions. Keep edition, track and episode identity specific to the medium. Do not treat a book as a renamed movie.
 
+### Missing library folders
+
+After verifying the storage mount, an administrator can review and recreate missing Cask movie and season folders or approve empty replacements. Review covers all affected monitors in the season. Restoring files and authorizing new transfers remain separate decisions. Real storage recovery still needs verification before cutover.
+
 ## Optional apps and migration
 
 A connector should declare its permissions and supported operations. Connecting a server grants no delegation rights. Preview inventory conflicts, explicitly transfer responsibility per title, stop the other monitor, then enable Cask automation. Preserve external records, files and client jobs when disconnecting. Today the built-in integrations are configured individually. A permissioned app installation system and automatic ownership transfer remain outstanding.
