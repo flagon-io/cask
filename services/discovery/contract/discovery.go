@@ -61,17 +61,19 @@ type SettingsInput struct {
 	Token string `json:"token" maxLength:"4096" writeOnly:"true" doc:"TMDB API Read Access Token; empty clears the saved token"`
 }
 type SeasonBatchInput struct {
-	TMDBID  int   `json:"tmdb_id" minimum:"1" maximum:"2147483647"`
-	Seasons []int `json:"seasons" nullable:"false" minItems:"1" maxItems:"20" uniqueItems:"true" doc:"Listed season numbers, including zero only for specials."`
+	SubtitleRequirements []SubtitleRequirement `json:"subtitle_requirements,omitempty" nullable:"false" maxItems:"5" uniqueItems:"true" doc:"Optional subtitle requirements for every selected season."`
+	TMDBID               int                   `json:"tmdb_id" minimum:"1" maximum:"2147483647"`
+	Seasons              []int                 `json:"seasons" nullable:"false" minItems:"1" maxItems:"20" uniqueItems:"true" doc:"Listed season numbers, including zero only for specials."`
 }
 type SeasonBatchResult struct {
 	Created []Request `json:"created" nullable:"false" maxItems:"20"`
 }
 
 type RequestInput struct {
-	Season *int   `json:"season,omitempty" minimum:"0" maximum:"999" doc:"One listed season. Zero selects specials. Omit for a whole title."`
-	Kind   string `json:"kind" enum:"movie,series"`
-	TMDBID int    `json:"tmdbId" minimum:"1" maximum:"2147483647"`
+	SubtitleRequirements []SubtitleRequirement `json:"subtitle_requirements,omitempty" nullable:"false" maxItems:"5" uniqueItems:"true" doc:"Optional subtitle requirements for the requested title or season."`
+	Season               *int                  `json:"season,omitempty" minimum:"0" maximum:"999" doc:"One listed season. Zero selects specials. Omit for a whole title."`
+	Kind                 string                `json:"kind" enum:"movie,series"`
+	TMDBID               int                   `json:"tmdbId" minimum:"1" maximum:"2147483647"`
 }
 type EpisodeProgress struct {
 	Tracked   int  `json:"tracked" doc:"Monitored episodes, including each episode in combined files. This is not the number announced."`
@@ -85,20 +87,21 @@ type EpisodeProgress struct {
 	Following bool `json:"following"`
 }
 type Request struct {
-	EpisodeProgress   *EpisodeProgress `json:"episode_progress,omitempty"`
-	Season            *int             `json:"season,omitempty" minimum:"0" maximum:"999" doc:"One listed season. Zero selects specials. Omit for a whole title."`
-	NeedsReply        bool             `json:"needs_reply,omitempty"`
-	LastMessageAt     string           `json:"last_message_at,omitempty" format:"date-time"`
-	ConversationCount int              `json:"conversation_count,omitempty"`
-	OpenIssue         string           `json:"open_issue,omitempty" enum:"playback,audio,subtitles,file,other"`
-	ID                string           `json:"id"`
-	Media             Media            `json:"media"`
-	RequestedBy       string           `json:"requestedBy"`
-	Status            string           `json:"status" enum:"pending,approved,declined,cancelled"`
-	CreatedAt         string           `json:"createdAt" format:"date-time"`
-	UpdatedAt         string           `json:"updatedAt" format:"date-time"`
-	ApprovalMode      string           `json:"approvalMode,omitempty" enum:"manual,automatic"`
-	Fulfillment       *Fulfillment     `json:"fulfillment,omitempty"`
+	SubtitleRequirements []SubtitleRequirement `json:"subtitle_requirements,omitempty" nullable:"false" maxItems:"5" uniqueItems:"true" doc:"Subtitle tracks requested by the member. Availability depends on the selected local file."`
+	EpisodeProgress      *EpisodeProgress      `json:"episode_progress,omitempty"`
+	Season               *int                  `json:"season,omitempty" minimum:"0" maximum:"999" doc:"One listed season. Zero selects specials. Omit for a whole title."`
+	NeedsReply           bool                  `json:"needs_reply,omitempty"`
+	LastMessageAt        string                `json:"last_message_at,omitempty" format:"date-time"`
+	ConversationCount    int                   `json:"conversation_count,omitempty"`
+	OpenIssue            string                `json:"open_issue,omitempty" enum:"playback,audio,subtitles,file,other"`
+	ID                   string                `json:"id"`
+	Media                Media                 `json:"media"`
+	RequestedBy          string                `json:"requestedBy"`
+	Status               string                `json:"status" enum:"pending,approved,declined,cancelled"`
+	CreatedAt            string                `json:"createdAt" format:"date-time"`
+	UpdatedAt            string                `json:"updatedAt" format:"date-time"`
+	ApprovalMode         string                `json:"approvalMode,omitempty" enum:"manual,automatic"`
+	Fulfillment          *Fulfillment          `json:"fulfillment,omitempty"`
 }
 type QuotaUsage struct {
 	Kind     string `json:"kind" enum:"movie,series"`
@@ -157,7 +160,8 @@ type CollectionMovie struct {
 	Monitored bool  `json:"monitored,omitempty"`
 }
 type CollectionSelection struct {
-	MovieIDs []int `json:"movie_ids" minItems:"1" maxItems:"100" uniqueItems:"true"`
+	SubtitleRequirements []SubtitleRequirement `json:"subtitle_requirements,omitempty" nullable:"false" maxItems:"5" uniqueItems:"true" doc:"Optional subtitle requirements for each newly requested movie."`
+	MovieIDs             []int                 `json:"movie_ids" minItems:"1" maxItems:"100" uniqueItems:"true"`
 }
 type CollectionResult struct {
 	Created []Request `json:"created" nullable:"false"`

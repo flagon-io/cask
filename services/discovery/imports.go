@@ -397,6 +397,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	case processing.ErrExchange:
 		return fail("The library could not swap files atomically. Original retained.")
 	case nil:
+		s.catalog.invalidateInventory(ctx)
 		if j.Independent {
 			j.Published = &publication{Library: receipt, Download: source}
 			j.Restoring = false

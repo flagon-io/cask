@@ -77,6 +77,9 @@ func (s *Service) requestCollection(ctx context.Context, a actor, id int, in con
 	if s.policy(a) == requestsDisabled {
 		return out, failure(403, "Requests are disabled for this account")
 	}
+	if !validSubtitleRequirements(in.SubtitleRequirements) {
+		return out, failure(400, "Choose up to five distinct subtitle requirements.")
+	}
 	selected := map[int]bool{}
 	if len(in.MovieIDs) < 1 || len(in.MovieIDs) > 100 {
 		return out, failure(400, "Select 1 to 100 movies")
@@ -112,7 +115,7 @@ func (s *Service) requestCollection(ctx context.Context, a actor, id int, in con
 			out.Skipped = append(out.Skipped, m.TMDBID)
 			continue
 		}
-		item, err := stageRequest(&next, a, m, policy, nil)
+		item, err := stageRequest(&next, a, m, policy, nil, in.SubtitleRequirements)
 		if err != nil {
 			return contract.CollectionResult{}, err
 		}

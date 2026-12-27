@@ -60,6 +60,8 @@ func TestPackReusesTransferAfterRestart(t *testing.T) {
 			w.Write([]byte(`{"season_number":1,"episodes":[{"season_number":1,"episode_number":1,"air_date":"2005-02-01"},{"season_number":1,"episode_number":2,"air_date":"2005-02-02"},{"season_number":1,"episode_number":3,"air_date":"2005-03-10"}]}`))
 		case "/v1/movie/endpoints":
 			send(acquisition.MovieEndpoints{Sources: []acquisition.MovieEndpoint{{Binding: rule.SourceBinding}}, Clients: []acquisition.MovieEndpoint{{Binding: rule.ClientBinding}}})
+		case "/v1/availability/invalidate":
+			w.Write([]byte("{}"))
 		case "/v1/availability":
 			var q catalog.AvailabilityQuery
 			json.NewDecoder(r.Body).Decode(&q)

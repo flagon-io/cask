@@ -40,6 +40,7 @@ type Service struct {
 	config             Config
 	configPath         string
 	generation         uint64
+	publications       uint64
 	client             *http.Client
 	mu                 sync.Mutex
 	delegationMu       sync.Mutex
@@ -68,7 +69,7 @@ func (s *Service) inventory(ctx context.Context) (snapshot, error) {
 		}
 		if s.refreshing == nil {
 			s.refreshing = make(chan struct{})
-			go s.refresh(s.config, s.generation)
+			go s.refresh(s.config, s.generation, s.publications)
 		}
 		ready := s.refreshing
 		s.mu.Unlock()
@@ -80,7 +81,7 @@ func (s *Service) inventory(ctx context.Context) (snapshot, error) {
 	}
 }
 
-func (s *Service) refresh(cfg Config, generation uint64) {
+func (s *Service) refresh(cfg Config, generation, publications uint64) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	fresh := s.scanFiles(ctx, cfg, make(map[string]*localVideo))
@@ -100,7 +101,7 @@ func (s *Service) refresh(cfg Config, generation uint64) {
 		fresh.sources[i].HasPlayer = available[src.ID]
 	}
 	s.mu.Lock()
-	if s.generation == generation {
+	if s.generation == generation && s.publications == publications {
 		s.cache = fresh
 	}
 	close(s.refreshing)

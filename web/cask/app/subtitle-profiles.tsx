@@ -5,13 +5,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import { languages } from "./subtitle-manager";
+import type { components } from "@/lib/generated/api";
 
 const kinds = {
   full: "Full dialogue",
   accessible: "SDH or CC",
   forced: "Forced only",
 };
-export type Rule = { language: string; kind: keyof typeof kinds };
+export type Rule = components["schemas"]["SubtitleRequirement"];
 type Profile = { name: string; rules: Rule[] };
 export function ruleName(r: Rule) {
   return (
@@ -43,14 +44,33 @@ function read(key: string): Profile[] {
   } catch {}
   return [];
 }
+export function RequestSubtitles({subject, rules, change, busy}: {
+  subject: string;
+  rules: Rule[];
+  change: (rules: Rule[]) => void;
+  busy: boolean;
+}) {
+  return (
+    <details className="request-subtitles">
+      <summary>Request subtitles{rules.length ? " (" + rules.length + ")" : " (optional)"}</summary>
+      <small>Visible to you and administrators. Check each file in Requests under Playback. These preferences do not start subtitle downloads.</small>
+      <fieldset disabled={busy}>
+        <Profiles subject={subject} rules={rules} change={change} optional />
+      </fieldset>
+    </details>
+  );
+}
+
 export function Profiles({
   subject,
   rules,
   change,
+  optional = false,
 }: {
   subject: string;
   rules: Rule[];
   change: (rules: Rule[]) => void;
+  optional?: boolean;
 }) {
   const key = "cask:subtitle-profiles:" + subject;
   const [saved, setSaved] = useState(() => read(key));
@@ -113,7 +133,7 @@ export function Profiles({
           <SelectField
             aria-label={"Language " + (i + 1)}
             value={r.language}
-            onValueChange={(language) => patch(i, { ...r, language })}
+            onValueChange={(language) => patch(i, { ...r, language: language as Rule["language"] })}
           >
             {languages.map((c) => (
               <SelectItem key={c} value={c}>
@@ -134,7 +154,7 @@ export function Profiles({
               </SelectItem>
             ))}
           </SelectField>
-          {rules.length > 1 && (
+          {(optional || rules.length > 1) && (
             <Button
               variant="ghost"
               size="icon"
@@ -151,14 +171,14 @@ export function Profiles({
           <Button
             variant="ghost"
             onClick={() =>
-              change([...rules, { language: nextLanguage, kind: "full" }])
+              change([...rules, { language: nextLanguage as Rule["language"], kind: "full" }])
             }
           >
             <Plus size={14} />
             Add requirement
           </Button>
         )}
-        <details key={current?.name ?? "new"}>
+        {rules.length > 0 && <details key={current?.name ?? "new"}>
           <summary>{current ? "Delete profile" : "Save profile"}</summary>
           {current ? (
             <Button
@@ -196,7 +216,7 @@ export function Profiles({
             </form>
           )}
           <small>Saved for your account on this browser.</small>
-        </details>
+        </details>}
       </div>
       {error && <p role="alert">{error}</p>}
     </>

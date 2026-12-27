@@ -14,6 +14,33 @@ type subtitleTransport func(*http.Request) (*http.Response, error)
 
 func (f subtitleTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+func TestSubtitleSearchAvailability(t *testing.T) {
+	v := &localVideo{providerID: "movie-1"}
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	t.Setenv("CASK_OPENSUBTITLES_API_KEY", "test")
+	if canSearchSubtitles(r, v) {
+		t.Fatal("member saw admin subtitle search")
+	}
+	r.Header.Set("X-Cask-Admin", "true")
+	if !canSearchSubtitles(r, v) {
+		t.Fatal("linked movie missing search")
+	}
+	v.providerID = "series-2"
+	v.track.Episode = 2
+	if !canSearchSubtitles(r, v) {
+		t.Fatal("single episode missing search")
+	}
+	v.track.EpisodeEnd = 3
+	if canSearchSubtitles(r, v) {
+		t.Fatal("ambiguous combined episode offered search")
+	}
+	v.providerID = "movie-1"
+	t.Setenv("CASK_OPENSUBTITLES_API_KEY", "")
+	if canSearchSubtitles(r, v) {
+		t.Fatal("unconfigured provider offered search")
+	}
+}
+
 func TestSubtitleSearch(t *testing.T) {
 	v := &localVideo{providerID: "series-42", path: "private", track: contract.PlaybackTrack{Season: 2, Episode: 7}}
 	calls := 0

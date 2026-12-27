@@ -2,6 +2,8 @@ package catalog
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +11,58 @@ import (
 
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
+
+func TestPlaybackAfterPublication(t *testing.T) {
+	root := t.TempDir()
+	s, err := Open(filepath.Join(t.TempDir(), "sources.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.WithLibrary(root)
+	if s.progressDB != nil {
+		defer s.progressDB.Close()
+	}
+	data, err := s.inventory(t.Context())
+	if err != nil || len(data.files) != 0 {
+		t.Fatal("initial inventory", err)
+	}
+	dir := filepath.Join(root, "Movies", "Fixture Prequel (1998) {tmdb-4010}")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Fixture Prequel [1998].webm"), []byte("video"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	token := strings.Repeat("a", 32)
+	h := s.Handler(token)
+	notify := func(token string) int {
+		req := httptest.NewRequest(http.MethodPost, "/v1/availability/invalidate", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w.Code
+	}
+	if notify("invalid") < 400 || s.cache.at != data.at {
+		t.Fatal("unauthorized invalidation")
+	}
+	if code := notify(token); code != http.StatusOK || !s.cache.at.IsZero() {
+		t.Fatal("failed to invalidate", code)
+	}
+	// Reproduce the finish of a scan started before publication.
+	s.refreshing = make(chan struct{})
+	s.refresh(s.config, s.generation, 0)
+	if !s.cache.at.IsZero() {
+		t.Fatal("accepted a stale scan")
+	}
+	data, err = s.inventory(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.playlist(data.files, "owner", "movie-4010")
+	if err != nil || len(list.Tracks) != 1 {
+		t.Fatal("missing published movie", err)
+	}
+}
 
 func TestPlaybackIndexAndIsolation(t *testing.T) {
 	root := t.TempDir()

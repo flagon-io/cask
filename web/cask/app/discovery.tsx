@@ -26,6 +26,7 @@ import { ReleasePicker } from "./release-picker";
 import { TMDBHelp } from "./setup";
 import { Explore, Poster } from "./explore";
 import { CollectionPicker } from "./collection";
+import { RequestSubtitles, ruleName, type Rule } from "./subtitle-profiles";
 import { Related, type RelatedPage } from "./related";
 import { ChevronLeft, X, Layers, ChevronRight } from "lucide-react";
 import type { components } from "@/lib/generated/api";
@@ -101,6 +102,7 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
   const [selected,setSelected]=useState<Media>();
   const [season,setSeason]=useState<number>();
   const [batch,setBatch]=useState<number[]>();
+  const [subtitles,setSubtitles]=useState<Rule[]>([]);
   const [detail,setDetail]=useState<Media>();
   const [detailError,setDetailError]=useState("");
   const [detailLoading,setDetailLoading]=useState(false);
@@ -110,7 +112,7 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
     const node=dialog.current;
     if(node&&!node.open)node.showModal();
     const controller=new AbortController();
-    setBatch(undefined);setSeason(undefined);setDetail(selected);setDetailLoading(true);setDetailError("");
+    setSubtitles([]);setBatch(undefined);setSeason(undefined);setDetail(selected);setDetailLoading(true);setDetailError("");
     void (async()=>{
       try {
         const c=await authenticatedApiClient();
@@ -145,14 +147,14 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
     try {
       const c=await authenticatedApiClient();
       if(batch){
-        const {data,error}=await c.POST("/api/v1/requests/seasons",{body:{tmdb_id:media.tmdbId,seasons:batch}});
+        const {data,error}=await c.POST("/api/v1/requests/seasons",{body:{tmdb_id:media.tmdbId,seasons:batch,subtitle_requirements:subtitles.length?subtitles:undefined}});
         if(!data){setDetailError(error?.detail??"Could not submit seasons. Check Requests before retrying.");return;}
         const count=data.created.length;
         setNotice(media.title+" · "+count+(count===1?" season":" seasons")+(data.created[0]?.status==="approved"?" automatically approved.":" requested."));
         setSelected(undefined);
         return;
       }
-      const {data,error,response}=await c.POST("/api/v1/requests",{body:{kind:media.kind,tmdbId:media.tmdbId,season}});
+      const {data,error,response}=await c.POST("/api/v1/requests",{body:{kind:media.kind,tmdbId:media.tmdbId,season,subtitle_requirements:subtitles.length?subtitles:undefined}});
       if(data){
         if(data.season===undefined)setRequested(prev=>({...prev,[mediaKey(media)]:data.status}));
         const title=media.title+(data.season===undefined?"":" · "+seasonName(data.season));
@@ -185,7 +187,7 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
 
     {configured && <Explore region={region} setRegion={setRegion} watch={watch} viewer={viewer} onLibrary={onLibrary} policy={policy} requested={requested} onOpen={m=>{setTrail([]);setInitialPage(undefined);setDetail(m);setSelected(m);setNotice("")}} notice={notice} onRequests={onRequests}/>}
     {monitor&&<MonitorDialog media={monitor} onSaved={onWanted} onSources={onSources} onClose={()=>setMonitor(undefined)}/>}
-    {collection?.collection_id&&<CollectionPicker id={collection.collection_id} name={collection.collection_name||"Movie collection"} policy={policy}
+    {collection?.collection_id&&<CollectionPicker subject={viewer.subject} id={collection.collection_id} name={collection.collection_name||"Movie collection"} policy={policy}
       back={()=>{setSelected(collection);setCollection(undefined)}}
       close={()=>setCollection(undefined)}
       onRequested={({created,skipped})=>{
@@ -247,6 +249,8 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
         {detail?.kind==="movie"&&<MovieDates media={detail}/>}
         <WatchlistError watch={watch}/>
         <SaveTitle watch={watch} media={selected}/>
+        {policy&&policy!=="disabled"&&!detail?.request_blocked&&!activeRequest&&!movieAvailable&&
+          <RequestSubtitles key={mediaKey(selected)} subject={viewer.subject} rules={subtitles} change={setSubtitles} busy={pending!==undefined}/>}
         <div className="title-actions">
           {!detail?.request_blocked&&!movieAvailable&&<Button disabled={detailLoading||pending!==undefined||!policy||policy==="disabled"||!!activeRequest||overlaps||batch?.length===0} onClick={()=>void request(detail??selected)}>
             {pending!==undefined?"Requesting…":activeRequest==="approved"?"Approved":activeRequest==="pending"?"Requested":selected.kind==="movie"?"Request movie":batch?"Request "+batch.length+(batch.length===1?" season":" seasons"):season===undefined?"Request series":"Request "+seasonName(season).toLowerCase()}
@@ -417,6 +421,9 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
       {list.items?.length?<div className="request-list">{(list.items ?? []).map(item=><article key={item.id} className="request-row">
         <div className="request-info"><Poster media={item.media}/><div><h3>{item.media.title}{item.season!==undefined&&" · "+seasonName(item.season)}</h3><small>{item.media.kind==="movie"?"Movie":"Series"} · {item.media.year ?? "Unknown year"} · {new Date(item.createdAt).toLocaleDateString()}</small>{admin&&<small className="requester">Requested by {item.requestedBy === subject ? "you" : item.requestedBy}</small>}<Availability media={item.media}/>{item.approvalMode==="automatic"&&<small className="requester">Automatically approved</small>}
           {item.fulfillment&&<div className="fulfillment-state"><Badge className={`${item.fulfillment.space_hold?"warn":["delegated","already_managed","imported"].includes(item.fulfillment.status)?"good":["blocked","needs_review","import_failed"].includes(item.fulfillment.status)?"warn":""}`}>{item.fulfillment.release_hold?"Awaiting release":item.fulfillment.space_hold?"Low space":({available:"Available",monitoring:"Searching",waiting:"Waiting for download",importing:"Importing",imported:"Imported",import_failed:"Import failed",queued:"Queued",submitted:"Submitted",dispatching:item.fulfillment.is_native?"Checking release":"Checking managers",retrying:"Retry scheduled",reconciling:"Reconciling",delegated:"Delegated",already_managed:"Already managed",blocked:"Blocked",needs_review:"Needs review",cancelled:"Cancelled"})[item.fulfillment.status]}</Badge><small>{item.fulfillment.message}</small>{(item.fulfillment.space_hold||!!item.fulfillment.transfer_checks_failed)&&item.fulfillment.next_poll&&<small>Next check {new Date(item.fulfillment.next_poll).toLocaleString()}</small>}{item.fulfillment.next_search_at&&<small className="muted">Next check {new Date(item.fulfillment.next_search_at).toLocaleString()}</small>}</div>}
+          {item.fulfillment?.status==="waiting" && item.fulfillment.progress!==undefined &&
+            <small>Download progress · {Math.floor(item.fulfillment.progress*100)}%</small>}
+          {!!item.subtitle_requirements?.length && <small className="requested-tracks">Requested subtitles · {item.subtitle_requirements.map(ruleName).join(", ")}</small>}
           {searchConflict === item.id && (
             <p role="alert" className="notice">
               Search action declined.

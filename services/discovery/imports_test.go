@@ -43,6 +43,10 @@ func TestImportAfterRestart(t *testing.T) {
 	var polls atomic.Int32
 	var checks atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/availability/invalidate" {
+			w.Write([]byte("{}"))
+			return
+		}
 		if r.URL.Path == "/v1/availability" {
 			var q catalog.AvailabilityQuery
 			if r.Header.Get("Authorization") != "Bearer internal" || r.URL.Query().Get("fresh") != "true" ||

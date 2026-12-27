@@ -37,10 +37,11 @@ type SubtitleFile struct {
 	VTT string `json:"vtt"`
 }
 type PlaybackFormat struct {
-	Subtitles []PlaybackSubtitle `json:"subtitles,omitempty"`
-	Video     string             `json:"video"`
-	Audio     string             `json:"audio,omitempty"`
-	MIME      string             `json:"mime"`
+	SubtitleSearch bool               `json:"subtitle_search,omitempty" doc:"An administrator may search for subtitles for this linked file. Download access is checked separately."`
+	Subtitles      []PlaybackSubtitle `json:"subtitles,omitempty"`
+	Video          string             `json:"video"`
+	Audio          string             `json:"audio,omitempty"`
+	MIME           string             `json:"mime"`
 }
 type PlaybackPosition struct {
 	Seconds   float64 `json:"seconds" minimum:"0" maximum:"604800"`

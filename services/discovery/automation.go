@@ -82,6 +82,9 @@ func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomation
 	if in.Enabled != (in.Rule != nil) || in.Enabled && !validRule(in.Rule) {
 		return empty, failure(400, "Choose a source, client and valid quality limits")
 	}
+	if in.KeepWaitingImports && (!in.Enabled || !in.Rule.CopyToLibrary) {
+		return empty, failure(400, "Keep library imports enabled to finish waiting imports.")
+	}
 	if in.Enabled {
 		settings := s.movieSettings(ctx)
 		if !settings.EndpointsAvailable {
@@ -99,6 +102,9 @@ func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomation
 	current := s.state.Automation
 	if in.Revision != current.Revision {
 		return empty, failure(412, "The movie rule changed. Refresh before saving.")
+	}
+	if in.KeepWaitingImports && (current.Rule == nil || !current.Rule.CopyToLibrary) {
+		return empty, failure(409, "The previous rule did not enable automatic imports.")
 	}
 	if in.Enabled && getRoute(s.state, "movie").Enabled {
 		return empty, failure(409, "Disable movie delegation before enabling automatic downloads")
@@ -119,10 +125,13 @@ func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomation
 			updateJob(&j, "blocked", "Movie rule changed. Choose a release manually.")
 			next.Jobs[id] = j
 		case "waiting":
-			if !j.AutoCopy {
+			// Dispatch already pinned the rule, client, filename and processing
+			// options. Keep the job revision intact, including any pending poll.
+			if !j.AutoCopy || in.KeepWaitingImports {
 				continue
 			}
 			j.AutoCopy = false
+			j.Watch = nil
 			j.Display.FilenameTemplate = ""
 			j.ImportMode, j.MaxOutputGiB, j.KeepSubtitles = "", 0, false
 			updateJob(&j, "submitted", "Automatic import stopped after a rule change. The download is still in the client.")

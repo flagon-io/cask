@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/flagon-io/cask/services/discovery/contract"
@@ -30,8 +31,9 @@ func TestCollectionRequests(t *testing.T) {
 	if err != nil || len(list.Items) != 3 || list.Items[0].Media.TMDBID != 1 || list.Items[2].Media.TMDBID != 4 {
 		t.Fatal(err, list)
 	}
+	rules := []contract.SubtitleRequirement{{Language: "en", Kind: "accessible"}}
 	request := func(ids ...int) (contract.CollectionResult, error) {
-		return s.requestCollection(ctx, actor{subject: "user"}, 77, contract.CollectionSelection{MovieIDs: ids})
+		return s.requestCollection(ctx, actor{subject: "user"}, 77, contract.CollectionSelection{MovieIDs: ids, SubtitleRequirements: rules})
 	}
 	s.state.Policy.MemberDefault = requestsDisabled
 	if _, err = request(1); err == nil {
@@ -53,6 +55,7 @@ func TestCollectionRequests(t *testing.T) {
 		t.Fatal(err, out)
 	}
 	s.state.Policy.MemberDefault = autoApprove
+	rules[0].Language = "de"
 	out, err = request(1, 2, 4)
 	if err != nil || len(out.Skipped) != 2 || len(out.Created) != 1 || out.Created[0].Status != "approved" || len(s.state.Outbox) != 3 {
 		t.Fatal(err, out)
@@ -60,5 +63,10 @@ func TestCollectionRequests(t *testing.T) {
 	reopened, err := Open(path, server.URL)
 	if err != nil || len(reopened.state.Requests) != 3 {
 		t.Fatal("restart", err)
+	}
+	for i, lang := range []string{"en", "en", "de"} {
+		if !slices.Equal(reopened.state.Requests[i].SubtitleRequirements, []contract.SubtitleRequirement{{Language: lang, Kind: "accessible"}}) {
+			t.Fatal("collection replay changed a previous request")
+		}
 	}
 }

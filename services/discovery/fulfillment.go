@@ -543,6 +543,9 @@ func validFulfillmentState(st state) bool {
 	}
 	requests := make(map[string]string, len(st.Requests))
 	for _, r := range st.Requests {
+		if !validSubtitleRequirements(r.SubtitleRequirements) {
+			return false
+		}
 		if r.Season != nil {
 			if _, exists := st.Jobs[r.ID]; exists || r.Media.Kind != "series" || *r.Season < 0 || *r.Season > 999 {
 				return false

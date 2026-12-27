@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	catalog "github.com/flagon-io/cask/services/catalog/contract"
@@ -23,9 +24,15 @@ func TestStageAndRestoreMKV(t *testing.T) {
 	}
 	ctx := t.Context()
 	library, dir := t.TempDir(), t.TempDir()
+	var invalidations atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/v1/availability/invalidate" {
+			invalidations.Add(1)
+			w.Write([]byte("{}"))
+			return
+		}
 		var q catalog.AvailabilityQuery
-		if r.URL.Query().Get("upgrade") != "true" || json.NewDecoder(r.Body).Decode(&q) != nil || len(q.Items) != 1 {
+		if r.URL.Path != "/v1/availability" || r.URL.Query().Get("fresh") != "true" || r.URL.Query().Get("upgrade") != "true" || json.NewDecoder(r.Body).Decode(&q) != nil || len(q.Items) != 1 {
 			t.Error("unexpected availability")
 			return
 		}
@@ -155,6 +162,9 @@ func TestStageAndRestoreMKV(t *testing.T) {
 			t.Fatal(err)
 		}
 		s = open()
+		if invalidations.Load() != int32(i+1) {
+			t.Fatal("expected one catalog invalidation per version switch", invalidations.Load())
+		}
 		if original.Matches(library) != (i == 1) {
 			t.Fatal("wrong version")
 		}

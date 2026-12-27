@@ -1,14 +1,75 @@
 package discovery
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	catalog "github.com/flagon-io/cask/services/catalog/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
+
+func TestRequestSubtitleRequirements(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"id":1,"title":"Movie"}`))
+	}))
+	defer up.Close()
+	path := filepath.Join(t.TempDir(), "state.json")
+	s, err := Open(path, up.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.state.Token = "test-secret"
+	member, admin := actor{"member", false}, actor{"admin", true}
+	submit := func(rules []contract.SubtitleRequirement) (contract.Request, error) {
+		return s.create(t.Context(), member, contract.RequestInput{Kind: "movie", TMDBID: 1, SubtitleRequirements: rules})
+	}
+	rules := []contract.SubtitleRequirement{{Language: "fr", Kind: "full"}, {Language: "en", Kind: "accessible"}, {Language: "en", Kind: "forced"}}
+	for _, invalid := range [][]contract.SubtitleRequirement{
+		{rules[0], rules[0]}, {{Language: "xx", Kind: "full"}}, {{Language: "en", Kind: "other"}},
+		{rules[0], rules[1], rules[2], {Language: "nl", Kind: "full"}, {Language: "it", Kind: "full"}, {Language: "pt", Kind: "full"}},
+	} {
+		_, err := submit(invalid)
+		assertStatus(t, err, 400)
+	}
+	if len(s.state.Requests) != 0 || len(s.state.Outbox) != 0 {
+		t.Fatal("invalid request created state")
+	}
+	input := slices.Clone(rules)
+	r, err := submit(input)
+	if err != nil || !slices.Equal(r.SubtitleRequirements, rules) {
+		t.Fatal(r, err)
+	}
+	input[0].Language = "es"
+	r.SubtitleRequirements[1].Language = "ja"
+	_, err = submit(nil)
+	assertStatus(t, err, 409)
+	approved, err := s.decide(admin, r.ID, "approved")
+	if err != nil || !slices.Equal(approved.SubtitleRequirements, rules) {
+		t.Fatal(approved, err)
+	}
+	s, err = Open(path, up.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, viewer := range []actor{member, admin} {
+		list := s.list(viewer, 0, 5)
+		if len(list.Items) != 1 || !slices.Equal(list.Items[0].SubtitleRequirements, rules) {
+			t.Fatal("lost requested tracks on restart")
+		}
+	}
+	if s.list(actor{"other", false}, 0, 5).Total != 0 {
+		t.Fatal("exposed request to another member")
+	}
+	wire, err := json.Marshal(s.state.Outbox)
+	if err != nil || len(s.state.Outbox) != 2 || bytes.Contains(wire, []byte("accessible")) || bytes.Contains(wire, []byte("subtitle_requirements")) {
+		t.Fatal("unexpected notification contents")
+	}
+}
 
 func TestSeasonRequests(t *testing.T) {
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -88,8 +149,9 @@ func TestSeasonBatchAtomic(t *testing.T) {
 	}
 	s.state.Token = "test-secret"
 	s.state.Policy.Quota = &contract.RequestQuota{Days: 7, Series: 2}
+	rules := []contract.SubtitleRequirement{{Language: "pt-br", Kind: "forced"}}
 	submit := func(ns ...int) (contract.SeasonBatchResult, error) {
-		return s.requestSeasons(t.Context(), actor{"owner", false}, contract.SeasonBatchInput{TMDBID: 1, Seasons: ns})
+		return s.requestSeasons(t.Context(), actor{"owner", false}, contract.SeasonBatchInput{TMDBID: 1, Seasons: ns, SubtitleRequirements: rules})
 	}
 	for _, ns := range [][]int{nil, {1, 1}, {1, 2}, {0, -1}, make([]int, 21)} {
 		_, err := submit(ns...)
@@ -105,6 +167,11 @@ func TestSeasonBatchAtomic(t *testing.T) {
 		t.Fatal(batch, err)
 	}
 	s.state.Policy.Quota = nil
+	for _, req := range batch.Created {
+		if !slices.Equal(req.SubtitleRequirements, rules) {
+			t.Fatal("missing season subtitle requirements")
+		}
+	}
 	_, err = submit(1, 3)
 	assertStatus(t, err, 409)
 	if len(s.state.Requests) != 2 || len(s.state.Outbox) != 2 {

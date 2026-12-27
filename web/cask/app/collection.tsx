@@ -10,6 +10,7 @@ import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
 import { Poster } from "./explore";
 import type { RequestMode } from "./permissions";
+import { RequestSubtitles, type Rule } from "./subtitle-profiles";
 
 type Collection = components["schemas"]["Collection"];
 type Result = components["schemas"]["CollectionResult"];
@@ -31,6 +32,7 @@ function released({ media }: Collection["items"][number]) {
 }
 
 export function CollectionPicker({
+  subject,
   id,
   name,
   policy,
@@ -38,6 +40,7 @@ export function CollectionPicker({
   close,
   onRequested,
 }: {
+  subject: string;
   id: number;
   name: string;
   policy?: RequestMode;
@@ -48,6 +51,7 @@ export function CollectionPicker({
   const ref = useRef<HTMLDialogElement>(null);
   const [list, setList] = useState<Collection>();
   const [chosen, choose] = useState<number[]>([]);
+  const [subtitles, setSubtitles] = useState<Rule[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [attempt, retry] = useState(0);
@@ -95,7 +99,7 @@ export function CollectionPicker({
       const c = await authenticatedApiClient();
       const { data, error } = await c.POST(
         "/api/v1/requests/collections/{id}",
-        { params: { path: { id } }, body: { movie_ids: chosen } },
+        { params: { path: { id } }, body: { movie_ids: chosen, subtitle_requirements: subtitles.length ? subtitles : undefined } },
       );
       if (data) onRequested(data);
       else setError(error?.detail ?? "Could not request these movies.");
@@ -164,6 +168,9 @@ export function CollectionPicker({
         )}
       </header>
       <div className="films">
+        {enabled && available.length > 0 && (
+          <RequestSubtitles subject={subject} rules={subtitles} change={setSubtitles} busy={busy} />
+        )}
         {!list && !error && <Rows label="Loading movies" posters/>}
         {list && !count && <p>No movies listed yet.</p>}
         {list?.items.map((v) => {

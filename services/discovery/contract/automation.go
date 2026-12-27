@@ -16,10 +16,11 @@ type MovieAutomationSettings struct {
 	EndpointsAvailable bool                       `json:"endpoints_available"`
 }
 type MovieAutomationConfig struct {
-	MovieWindow *MovieWindow           `json:"movie_window,omitempty" doc:"Wait for a confirmed regional release before the first automatic search."`
-	Processing  *ImportConfig          `json:"processing,omitempty" doc:"Processing and filename settings for approved movies. Omit for original quality with the default name."`
-	Enabled     bool                   `json:"is_enabled"`
-	Rule        *acquisition.MovieRule `json:"rule,omitempty"`
+	KeepWaitingImports bool                   `json:"keep_waiting_imports,omitempty" doc:"For this rule edit only, finish already submitted automatic imports with their original settings. Both rules must enable library imports."`
+	MovieWindow        *MovieWindow           `json:"movie_window,omitempty" doc:"Wait for a confirmed regional release before the first automatic search."`
+	Processing         *ImportConfig          `json:"processing,omitempty" doc:"Processing and filename settings for approved movies. Omit for original quality with the default name."`
+	Enabled            bool                   `json:"is_enabled"`
+	Rule               *acquisition.MovieRule `json:"rule,omitempty"`
 }
 type MovieAutomationWrite struct {
 	MovieAutomationConfig
