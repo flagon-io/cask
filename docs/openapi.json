@@ -4958,7 +4958,7 @@
         "additionalProperties": false,
         "properties": {
           "additional_sources": {
-            "description": "Additional pinned indexers in tie-break order, using the same client protocol.",
+            "description": "Additional pinned indexers in tie-break order.",
             "items": {
               "$ref": "#/components/schemas/SourcePreference"
             },
@@ -4967,6 +4967,10 @@
               "array",
               "null"
             ]
+          },
+          "alternate_client": {
+            "$ref": "#/components/schemas/ProtocolClient",
+            "description": "Client for indexers using the other protocol. Required only when mixing torrents and Usenet."
           },
           "client_binding": {
             "pattern": "^[a-f0-9]{64}$",
@@ -5973,7 +5977,7 @@
         "additionalProperties": false,
         "properties": {
           "additional_sources": {
-            "description": "Additional pinned indexers in tie-break order, using the same client protocol.",
+            "description": "Additional pinned indexers in tie-break order.",
             "items": {
               "$ref": "#/components/schemas/SourcePreference"
             },
@@ -5982,6 +5986,10 @@
               "array",
               "null"
             ]
+          },
+          "alternate_client": {
+            "$ref": "#/components/schemas/ProtocolClient",
+            "description": "Client for indexers using the other protocol. Required only when mixing torrents and Usenet."
           },
           "audio_labels": {
             "description": "Require any comma-separated audio label after the title.",
@@ -7181,6 +7189,27 @@
           "archived_at",
           "deleted",
           "profile"
+        ],
+        "type": "object"
+      },
+      "ProtocolClient": {
+        "additionalProperties": false,
+        "properties": {
+          "binding": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "protocol": {
+            "enum": [
+              "torrent",
+              "usenet"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "protocol",
+          "binding"
         ],
         "type": "object"
       },
@@ -8794,7 +8823,7 @@
             "type": "integer"
           },
           "additional_sources": {
-            "description": "Additional pinned indexers in tie-break order, using the same client protocol.",
+            "description": "Additional pinned indexers in tie-break order.",
             "items": {
               "$ref": "#/components/schemas/SourcePreference"
             },
@@ -8806,6 +8835,10 @@
           },
           "air_time": {
             "$ref": "#/components/schemas/AirTime"
+          },
+          "alternate_client": {
+            "$ref": "#/components/schemas/ProtocolClient",
+            "description": "Client for indexers using the other protocol. Required only when mixing torrents and Usenet."
           },
           "auto_replace": {
             "type": "boolean"

@@ -64,20 +64,40 @@ async function session(browser,owner){
   await page.goto(base);
   return page;
 }
+export async function mixedSources(panel){
+  const primary=panel.getByRole("combobox",{name:/Search source/});
+  if(!(await primary.innerText()).includes("Local Torznab")){
+    await choose(primary,{label:"Local Torznab"});
+  }
+  const destination=panel.getByRole("combobox",{name:/^Download client/});
+  if(!(await destination.innerText()).includes("Local Transmission")){
+    await choose(destination,{label:"Local Transmission"});
+  }
+  await choose(panel.getByRole("combobox",{name:"Add another indexer"}),{label:"Local indexer"});
+  const alternate=panel.getByRole("combobox",{name:"Usenet download client"});
+  assert.ok((await alternate.innerText()).includes("Choose a client"));
+  await choose(alternate,{label:"Local NZBGet"});
+}
+
 async function configure(page,client){
   await button(page,"Settings").click();
   await page.getByRole("button",{name:/^Sources & clients External/}).click();
   const torrent=client==="transmission";
   for(const [kind,name,url] of [
+    ...(process.argv.includes("--mixed-sources")?[
+      ["torznab","Local Torznab",source+":8120/torznab"],
+      ["transmission","Local Transmission",source+":8120/transmission/rpc"]
+    ]:[]),
     [torrent?"torznab":"newznab","Local indexer",source+":8120/api"],
     ...(process.argv.includes("--two-sources")?[["newznab","Second indexer",source+":8120/second/api"]]:[]),
     [client,torrent?"Local Transmission":"Local NZBGet",source+(torrent?":9091/transmission/rpc":":6789")],
   ]){
-    await button(page,kind!==client?"Add search source":"Add download client").click();
+    const indexer=kind==="torznab"||kind==="newznab";
+    await button(page,indexer?"Add search source":"Add download client").click();
     await choose(page.getByLabel("Type",{exact:true}),kind);
     await page.getByLabel("Name",{exact:true}).fill(name);
     await page.getByLabel("Endpoint URL").fill(url);
-    if(kind!==client){
+    if(indexer){
       await page.getByLabel("API key",{exact:true}).fill("fixture-key");
       if(process.argv.includes("--named")||process.argv.includes("--listed")){
         const depth=page.getByLabel("Search page limit");
@@ -86,7 +106,7 @@ async function configure(page,client){
         await page.getByText(/Rank up to 600 listings/).waitFor();
       }
     }else{
-      if(torrent)await choose(page.getByLabel("Authentication"),"username_password");
+      if(kind==="transmission")await choose(page.getByLabel("Authentication"),"username_password");
       await page.getByLabel("Username",{exact:true}).fill("fixture");
       await page.getByLabel("Password",{exact:true}).fill("fixture");
       const grant=page.getByLabel("Allow new downloads");
@@ -113,6 +133,7 @@ async function configure(page,client){
     await choose(rule.getByRole("combobox",{name:"Add another indexer"}),{label:"Second indexer"});
     await rule.getByLabel(/Second indexer.*Minimum age/).fill("30");
   }
+  if(process.argv.includes("--mixed-sources"))await mixedSources(rule);
   if(process.argv.includes("--regional"))await choose(rule.getByLabel("First search",{exact:true}),"digital");
   await rule.getByLabel("Import completed movies to the library").check();
   if(process.argv.includes("--restore-conversion")){
@@ -123,6 +144,10 @@ async function configure(page,client){
   await button(rule,"Enable automatic downloads").click();
   await button(rule,"Confirm").click();
   await rule.getByText("Automatic downloads enabled for new movie approvals.",{exact:true}).waitFor();
+  if(process.argv.includes("--mixed-sources")){
+    await page.reload();
+    await rule.getByRole("combobox",{name:"Usenet download client"}).getByText("Local NZBGet").waitFor();
+  }
   if(process.argv.includes("--two-sources")){
     await page.reload();
     assert.equal(await rule.getByLabel(/Second indexer.*Minimum age/).inputValue(),"30");

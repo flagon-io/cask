@@ -18,8 +18,11 @@ func (s *Service) canSubmit(c savedConnection) bool {
 }
 
 func (s *Service) movieEndpoints() contract.MovieEndpoints {
-	out := contract.MovieEndpoints{Sources: []contract.MovieEndpoint{}, Clients: []contract.MovieEndpoint{}}
 	connections, _ := s.selectConnections(func(savedConnection) bool { return true })
+	return s.endpointsFor(connections)
+}
+func (s *Service) endpointsFor(connections []savedConnection) contract.MovieEndpoints {
+	out := contract.MovieEndpoints{Sources: []contract.MovieEndpoint{}, Clients: []contract.MovieEndpoint{}}
 	slices.SortStableFunc(connections, func(a, b savedConnection) int { return a.rank() - b.rank() })
 	for _, c := range connections {
 		driver, def, _ := s.registry.Get(c.Kind)

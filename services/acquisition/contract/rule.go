@@ -16,9 +16,15 @@ type SourcePreference struct {
 
 var bindingPattern = regexp.MustCompile("^[a-f0-9]{64}$")
 
-// MovieRule pins the ordered indexers and one client to their exact configurations.
+type ProtocolClient struct {
+	Protocol string `json:"protocol" enum:"torrent,usenet"`
+	Binding  string `json:"binding" pattern:"^[a-f0-9]{64}$"`
+}
+
+// MovieRule pins ordered indexers and one client per protocol.
 type MovieRule struct {
-	AdditionalSources []SourcePreference `json:"additional_sources,omitempty" maxItems:"11" doc:"Additional pinned indexers in tie-break order, using the same client protocol."`
+	AlternateClient   *ProtocolClient    `json:"alternate_client,omitempty" doc:"Client for indexers using the other protocol. Required only when mixing torrents and Usenet."`
+	AdditionalSources []SourcePreference `json:"additional_sources,omitempty" maxItems:"11" doc:"Additional pinned indexers in tie-break order."`
 
 	SourceBinding string `json:"source_binding" pattern:"^[a-f0-9]{64}$"`
 	ClientBinding string `json:"client_binding" pattern:"^[a-f0-9]{64}$"`
@@ -30,6 +36,9 @@ func (r MovieRule) ValidSources() bool {
 	if !bindingPattern.MatchString(r.SourceBinding) || len(r.AdditionalSources) > 11 {
 		return false
 	}
+	if c := r.AlternateClient; c != nil && (len(r.AdditionalSources) == 0 || !bindingPattern.MatchString(c.Binding) || c.Binding == r.ClientBinding || c.Protocol != "torrent" && c.Protocol != "usenet") {
+		return false
+	}
 	seen := map[string]bool{r.SourceBinding: true}
 	for _, s := range r.AdditionalSources {
 		if seen[s.Binding] || !bindingPattern.MatchString(s.Binding) || s.DelayMinutes < 0 || s.DelayMinutes > 10080 {
@@ -38,6 +47,55 @@ func (r MovieRule) ValidSources() bool {
 		seen[s.Binding] = true
 	}
 	return true
+}
+
+func (r MovieRule) ClientFor(usenet bool) string {
+	if c := r.AlternateClient; c != nil && (c.Protocol == "usenet") == usenet {
+		return c.Binding
+	}
+	return r.ClientBinding
+}
+
+func (r MovieRule) ClientCount() int {
+	if r.AlternateClient != nil {
+		return 2
+	}
+	return 1
+}
+
+// Compatible checks every source and destination against the same snapshot.
+// Single-protocol installations predating protocol labels still match by binding.
+func (r MovieRule) Compatible(endpoints MovieEndpoints) bool {
+	if !r.ValidSources() {
+		return false
+	}
+	clients := map[string]string{}
+	for _, c := range endpoints.Clients {
+		clients[c.Binding] = c.Protocol
+	}
+	primary, ok := clients[r.ClientBinding]
+	if !ok {
+		return false
+	}
+	if alt := r.AlternateClient; alt != nil && (clients[alt.Binding] != alt.Protocol || primary == alt.Protocol || primary != "torrent" && primary != "usenet") {
+		return false
+	}
+	matched := map[string]bool{}
+	other := false
+	for _, s := range endpoints.Sources {
+		order := r.SourceOrder(s.Binding)
+		if order < 0 {
+			continue
+		}
+		if s.Protocol != primary {
+			if order == 0 || r.AlternateClient == nil || s.Protocol != r.AlternateClient.Protocol {
+				return false
+			}
+			other = true
+		}
+		matched[s.Binding] = true
+	}
+	return len(matched) == 1+len(r.AdditionalSources) && other == (r.AlternateClient != nil)
 }
 
 // SourceOrder returns -1 for an indexer outside the approved rule.

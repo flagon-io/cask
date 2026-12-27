@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {mkdir,writeFile,readFile,readdir,stat,unlink} from "node:fs/promises";
 import {writeFileSync} from "node:fs";
 import {chromium} from "playwright";
-import {video,run,startCask,button,row,session,configure,request,restart,playback,shutdown} from "./transfer-setup.mjs";
+import {mixedSources,video,run,startCask,button,row,session,configure,request,restart,playback,shutdown} from "./transfer-setup.mjs";
 import {release,mappedTitle,dailyTitle,doubleTitle,seasonTitle,firstTitle,episodeName,serveNews} from "./nntp.mjs";
 import {choose} from "./select.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
@@ -1145,6 +1145,7 @@ async function checkSeason(app,member){
   const retry=dialog.getByLabel(/Try up to two other packs/);
   assert.equal(await retry.isChecked(),false);
   if(automatic)await retry.check();
+  if(process.argv.includes("--mixed-sources"))await mixedSources(dialog);
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
   if(multi){
     if(listed){

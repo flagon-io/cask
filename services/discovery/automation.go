@@ -48,22 +48,7 @@ func (s *Service) movieSettings(ctx context.Context) contract.MovieAutomationSet
 }
 
 func compatibleEndpoints(endpoints acquisition.MovieEndpoints, rule *acquisition.MovieRule) bool {
-	if !rule.ValidSources() {
-		return false
-	}
-	for _, client := range endpoints.Clients {
-		if client.Binding != rule.ClientBinding {
-			continue
-		}
-		matched := map[string]bool{}
-		for _, src := range endpoints.Sources {
-			if src.Protocol == client.Protocol && rule.SourceOrder(src.Binding) >= 0 {
-				matched[src.Binding] = true
-			}
-		}
-		return len(matched) == 1+len(rule.AdditionalSources)
-	}
-	return false
+	return rule.Compatible(endpoints)
 }
 
 func validProcessing(rule *acquisition.MovieRule, p *contract.ImportConfig) bool {
@@ -205,7 +190,7 @@ func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acqui
 		return preview, selection, failure(503, "Could not reach the selected source")
 	}
 	preview.UnavailableSources = opts.Unavailable
-	if opts.Sources != 1+len(rule.AdditionalSources) || len(opts.Clients) != 1 {
+	if opts.Sources != 1+len(rule.AdditionalSources) || len(opts.Clients) != rule.ClientCount() {
 		return preview, selection, failure(409, "Source or client changed. Review the movie rule.")
 	}
 	if len(excluded) > 0 {
@@ -236,7 +221,21 @@ func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acqui
 		if rule.Rank(quality) < 0 {
 			return contract.MoviePreview{}, selection, failure(503, "Unexpected release quality")
 		}
-		selection = acquisition.MovieSelection{ReleaseID: preview.Best.ID, Quality: quality, ClientID: opts.Clients[0].ID, ClientRevision: opts.Clients[0].Revision}
+		client := opts.Clients[0]
+		if rule.AlternateClient != nil {
+			other := opts.Clients[1]
+			pair := client.Protocol == "torrent" && other.Protocol == "usenet" || client.Protocol == "usenet" && other.Protocol == "torrent"
+			if !pair || client.ID == other.ID {
+				return contract.MoviePreview{}, selection, failure(409, "Check the torrent and Usenet clients.")
+			}
+			if client.Protocol != preview.Best.Protocol {
+				client = other
+			}
+			if client.Protocol != preview.Best.Protocol {
+				return contract.MoviePreview{}, selection, failure(409, "No matching download client.")
+			}
+		}
+		selection = acquisition.MovieSelection{ReleaseID: preview.Best.ID, Quality: quality, ClientID: client.ID, ClientRevision: client.Revision}
 		if !validSelection(selection) || preview.Best.ReleaseKey != "" && !validBinding.MatchString(preview.Best.ReleaseKey) {
 			return contract.MoviePreview{}, selection, failure(503, "Invalid release response")
 		}

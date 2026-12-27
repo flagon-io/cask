@@ -65,7 +65,7 @@ func (st state) reviewPack(id string) (packReview, error) {
 	if !ok {
 		return p, failure(404, "Pack monitor not found")
 	}
-	if !j.Independent || j.PackGroup == "" || j.Display.Status != "import_failed" || j.Selection == nil || j.Hash == "" || j.Rule == nil || !j.Rule.CopyToLibrary || j.Rule.ClientBinding != j.ClientBinding || getRoute(st, "series").Enabled {
+	if !j.Independent || j.PackGroup == "" || j.Display.Status != "import_failed" || j.Selection == nil || j.Hash == "" || j.Rule == nil || !j.Rule.CopyToLibrary || j.Rule.ClientFor(j.Usenet) != j.ClientBinding || getRoute(st, "series").Enabled {
 		return p, failure(409, "Choose a failed episode from a confirmed season pack")
 	}
 	idx := slices.IndexFunc(st.Monitors, func(m monitorRecord) bool { return m.ID == id })

@@ -41,7 +41,7 @@ func (s *Service) reusePack(r contract.Request, j fulfillmentJob, now time.Time)
 			}
 			fallthrough
 		case "submitted", "waiting", "importing", "imported", "import_failed":
-			if peer.Hash == "" || peer.Selection == nil || peer.ClientBinding != j.Rule.ClientBinding {
+			if peer.Hash == "" || peer.Selection == nil || peer.ClientBinding != j.Rule.ClientFor(peer.Usenet) {
 				uncertain = true
 				continue
 			}
@@ -92,7 +92,7 @@ func (s *Service) packLocked(id string, revision int) (monitorRecord, fulfillmen
 	if revision != 0 && j.Display.Revision != revision {
 		return monitorRecord{}, j, failure(412, "Pack changed. Reopen the episode list.")
 	}
-	if j.Independent && j.PackGroup != "" && j.Display.Status == "imported" && j.Rule != nil && j.Rule.CopyToLibrary && j.Hash != "" && j.Selection != nil && j.ClientBinding == j.Rule.ClientBinding {
+	if j.Independent && j.PackGroup != "" && j.Display.Status == "imported" && j.Rule != nil && j.Rule.CopyToLibrary && j.Hash != "" && j.Selection != nil && j.ClientBinding == j.Rule.ClientFor(j.Usenet) {
 		for _, m := range s.state.Monitors {
 			if m.ID == id && m.Media.Kind == "series" && m.Media.SeasonNumber > 0 {
 				return m, j, nil
@@ -257,7 +257,7 @@ func (st state) canSplitPack(j fulfillmentJob) bool {
 }
 
 func (st state) canLeavePack(j fulfillmentJob) bool {
-	if !j.Independent || j.PackGroup == "" || j.SwitchID != "" || j.Selection == nil || j.Hash == "" || j.Rule == nil || !j.Rule.CopyToLibrary || j.Rule.ClientBinding != j.ClientBinding {
+	if !j.Independent || j.PackGroup == "" || j.SwitchID != "" || j.Selection == nil || j.Hash == "" || j.Rule == nil || !j.Rule.CopyToLibrary || j.Rule.ClientFor(j.Usenet) != j.ClientBinding {
 		return false
 	}
 	for _, peer := range st.Jobs {
