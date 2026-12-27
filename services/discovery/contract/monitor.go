@@ -78,7 +78,7 @@ type MonitorInput struct {
 	Specials          bool                  `json:"specials,omitempty" doc:"Select individual TMDB specials explicitly with season zero. Never included in regular season subscriptions."`
 	AutoReplace       bool                  `json:"auto_replace,omitempty" doc:"Try up to two alternatives on confirmed client failures per movie, episode or explicitly selected season pack. Requires imports. Incompatible with prefer_packs."`
 	FromSeason        int                   `json:"from_season,omitempty" minimum:"1" maximum:"999" doc:"Start a series subscription at this regular season, inclusive. Omit for all regular seasons."`
-	FollowSeries      bool                  `json:"follow_series,omitempty" doc:"Monitor all regular seasons, including future seasons. Omit season and episode selectors."`
+	FollowSeries      bool                  `json:"follow_series,omitempty" doc:"Monitor regular seasons including future seasons. Omit season and episode selectors."`
 	Upgrade           bool                  `json:"upgrade,omitempty" doc:"Watch each new monitor’s own imports for a better resolution or score, including future episodes."`
 	UpgradeScore      int                   `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"Stop at the preferred resolution and this minimum score. Zero targets resolution alone."`
 	Combined          bool                  `json:"combined,omitempty" doc:"Monitor one file covering exactly two to eight consecutive aired regular episodes"`
