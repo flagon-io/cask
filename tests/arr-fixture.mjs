@@ -326,6 +326,9 @@ createServer(async (req,res) => {
     else if (path.startsWith("/tv/2002/season/")) {
       const season_number=Number(path.split("/").pop());
       body={season_number,episodes:[{season_number,episode_number:1,name:"Season opener",air_date:"2099-01-01"}]};
+      if(process.env.CASK_FIXTURE_CONTINUING && season_number===2){
+        body.episodes.push({season_number,episode_number:2,name:"Return home",air_date:"2099-02-01"});
+      }
     }
     else if (path === "/movie/1001") body=other;
     else if (path === "/movie/1002") body=available;

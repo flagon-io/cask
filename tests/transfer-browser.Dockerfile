@@ -36,6 +36,9 @@ RUN --network=none openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=
     -keyout /tmp/provider.key -out /tmp/provider.crt && \
     timeout 360s node nzbget.mjs --subtitles && touch /tmp/nzb-subtitles.ok
 
+FROM news AS continue-series
+RUN --network=none timeout 180s node nzbget.mjs --continue-series && touch /tmp/continue-series.ok
+
 FROM news AS nzb-season
 RUN --network=none timeout 300s node nzbget.mjs --series && touch /tmp/nzb-season.ok
 
@@ -67,6 +70,7 @@ COPY --from=discover /tmp/discover.ok /
 COPY --from=comparison /tmp/comparison.ok /
 COPY --from=nzbget /tmp/nzbget.ok /
 COPY --from=nzb-subtitles /tmp/nzb-subtitles.ok /
+COPY --from=continue-series /tmp/continue-series.ok /
 COPY --from=nzb-season /tmp/nzb-season.ok /
 COPY --from=nzb-retry /tmp/nzb-retry.ok /
 COPY --from=transmission /tmp/transmission.ok /
