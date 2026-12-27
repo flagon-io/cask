@@ -190,7 +190,7 @@ func (s *Service) switchVersion(ctx context.Context, r contract.Request, j fulfi
 	}
 	current, chosen := *j.Installed, j.Versions[idx].Release
 	if !processing.Swapped(s.roots.library, current.File, chosen.File) {
-		if s.monitorAvailability(ctx, r.Media, j) != "no_match" || j.LinkedMovie && (!chosen.File.Matches(s.roots.library) || !s.prepareMovieExchange(ctx, r.Media.TMDBID, current.File, chosen.File, false)) || ctx.Err() != nil || processing.SwapVersion(s.roots.library, current.File, chosen.File) != nil {
+		if s.monitorAvailability(ctx, r.Media, j) != "no_match" || j.LinkedMovie && (!chosen.File.Matches(s.roots.library) || !s.prepareMovieExchange(ctx, r.Media, current.File, chosen.File, false)) || ctx.Err() != nil || processing.SwapVersion(s.roots.library, current.File, chosen.File) != nil {
 			return fail()
 		}
 	}
@@ -462,13 +462,13 @@ func movieFileKey(file processing.Receipt) string {
 	return catalog.MovieFileKey(file.Path, file.Device, file.Inode, file.Size, file.Modified)
 }
 
-func (s *Service) prepareMovieExchange(ctx context.Context, id int, current, next processing.Receipt, restore bool) bool {
+func (s *Service) prepareMovieExchange(ctx context.Context, media contract.Media, current, next processing.Receipt, restore bool) bool {
 	c := s.catalog
 	if c == nil {
 		return false
 	}
 	next.Path = current.Path
-	in := catalog.MovieExchange{TMDBID: id, Current: movieFileKey(current), Next: movieFileKey(next)}
+	in := catalog.MovieExchange{TMDBID: media.TMDBID, MovieEdition: media.MovieEdition, Current: movieFileKey(current), Next: movieFileKey(next)}
 	if restore {
 		folder := filepath.Dir(current.Path)
 		in.RestoreItemID = catalog.LibraryItemID("movie", filepath.Dir(folder), filepath.Base(folder))

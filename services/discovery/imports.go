@@ -469,7 +469,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	if j.LinkedMovie {
 		m.PrepareExchange = func(current, next processing.Receipt) bool {
-			linkChanged = !s.prepareMovieExchange(ctx, r.Media.TMDBID, current, next, j.Restoring)
+			linkChanged = !s.prepareMovieExchange(ctx, r.Media, current, next, j.Restoring)
 			return !linkChanged
 		}
 	}

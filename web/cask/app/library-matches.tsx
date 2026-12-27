@@ -1,4 +1,5 @@
 "use client";
+import { editionLabels } from "./movie-editions";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -106,6 +107,7 @@ function Finder({
         <small>
           {item.kind === "movie" ? "Movie" : "Series"} · {item.fileCount}{" "}
           {item.fileCount === 1 ? "file" : "files"}
+          {editionLabels(item.movie_editions) && <> · {editionLabels(item.movie_editions)}</>}
         </small>
         {item.local_title && (
           <>
@@ -478,6 +480,7 @@ export function LibraryMatches({
                 <small>
                   {item.kind === "movie" ? "Movie" : "Series"} ·{" "}
                   {item.fileCount} {item.fileCount === 1 ? "file" : "files"}
+                  {editionLabels(item.movie_editions) && <> · {editionLabels(item.movie_editions)}</>}
                 </small>
                 <span>
                   {metadata ? label(item) : item.local_title || label(item)}
@@ -584,7 +587,7 @@ export function LibraryMatches({
                   ? "No local titles with a TMDB ID yet."
                   : mode === "manual"
                     ? "No manual matches yet."
-                    : "No untagged single-file movies or series to match."}
+                    : "No eligible untagged movies or series to match."}
               </p>
             ) : (
               <>

@@ -66,6 +66,7 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 			return err
 		}
 		defer d.Close()
+		var cuts []os.FileInfo
 		for {
 			if err := ctx.Err(); err != nil {
 				return err
@@ -180,7 +181,19 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 					} else {
 						record.MovieKey = ""
 					}
-					if id := medianame.LibraryEdition(name); id != "" && !slices.Contains(record.MovieEditions, id) {
+					id := medianame.LibraryEdition(name)
+					// Match a group of cuts only when every file is directly in
+					// the film folder and repeats its exact name and a distinct cut.
+					if id != "" && depth == 2 && year > 0 && parts[3] == "" && strings.TrimSuffix(name, filepath.Ext(name)) == group+" {edition-"+medianame.EditionLabel(id)+"}" {
+						if k := movieKey(path, info); k != "" && !slices.ContainsFunc(cuts, func(prior os.FileInfo) bool { return os.SameFile(prior, info) }) && record.EditionKeys[id] == "" {
+							cuts = append(cuts, info)
+							if record.EditionKeys == nil {
+								record.EditionKeys = map[string]string{}
+							}
+							record.EditionKeys[id] = k
+						}
+					}
+					if id != "" && !slices.Contains(record.MovieEditions, id) {
 						record.MovieEditions = append(record.MovieEditions, id)
 					}
 				}
@@ -230,11 +243,19 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 			item.MetadataToken = matchDigest(item.MatchAnchor, strings.Join(stamps, ""))
 			continue
 		}
-		if len(stamps) != *item.FileCount || item.Kind == "movie" && *item.FileCount != 1 {
+		if len(stamps) != *item.FileCount || item.Kind == "movie" && *item.FileCount != 1 && len(item.EditionKeys) != *item.FileCount {
 			continue
 		}
 		slices.Sort(stamps)
 		item.MatchAnchor = stamps[0]
+		if item.Kind == "movie" && *item.FileCount > 1 {
+			keys := make([]string, 0, len(item.EditionKeys))
+			for _, key := range item.EditionKeys {
+				keys = append(keys, key)
+			}
+			slices.Sort(keys)
+			item.MatchAnchor = matchDigest("editions", item.ID, strings.Join(keys, ""))
+		}
 		if item.Kind == "series" {
 			// Bind a show to its directory so adding a new episode keeps the match.
 			info, err := root.Lstat(folders[item.ID])

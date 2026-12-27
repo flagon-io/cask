@@ -291,7 +291,7 @@ func upgradeAvailability(data snapshot, q contract.AvailabilityQuery) contract.A
 	for i, v := range out.Items {
 		if v.Kind == "movie" {
 			if item := linkedMovie(data, v.TMDBID); item != nil {
-				out.Items[i].LinkedMovieKey = item.MovieKey
+				out.Items[i].LinkedMovieKey = linkedMovieKey(item, v.MovieEdition)
 			}
 		}
 		if v.State == "no_match" {

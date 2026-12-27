@@ -21,6 +21,7 @@ func MovieFileKey(path string, device, inode uint64, size, modified int64) strin
 }
 
 type MovieExchange struct {
+	MovieEdition  string `json:"movie_edition,omitempty"`
 	RestoreItemID string `json:"restore_item_id,omitempty"`
 	TMDBID        int    `json:"tmdb_id"`
 	Current       string `json:"current"`

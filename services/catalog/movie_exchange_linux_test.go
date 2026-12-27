@@ -133,3 +133,132 @@ func TestMovieExchangeMatch(t *testing.T) {
 		t.Fatal("unrelated inode inherited movie match")
 	}
 }
+
+func TestReviewedEditionGroup(t *testing.T) {
+	ctx := t.Context()
+	root, conf := t.TempDir(), filepath.Join(t.TempDir(), "catalog.json")
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	open := func() *Service { s, err := Open(conf); must(err); return s.WithLibrary(root) }
+	s := open()
+	title := "Film (2020)"
+	dir := filepath.Join(root, "Movies", title)
+	must(os.MkdirAll(dir, 0700))
+	extended := filepath.Join(dir, title+" {edition-Extended}.mkv")
+	theatrical := filepath.Join(dir, title+" {edition-Theatrical}.mkv")
+	write := func(path string) { must(os.WriteFile(path, []byte("film"), 0600)) }
+	write(extended)
+	must(os.Link(extended, theatrical))
+	read := func() contract.Item {
+		_, items := localScan(ctx, root)
+		if len(items) != 1 {
+			t.Fatal(items)
+		}
+		s.applyMatches(items, nil)
+		return items[0]
+	}
+	if read().MatchToken != "" {
+		t.Fatal("two labels for the same file accepted")
+	}
+	must(os.Remove(theatrical))
+	write(theatrical)
+	for _, name := range []string{"Another.mkv", title + " {edition-Extended}.mp4", "Other {edition-Unrated}.mkv", title + " {edition-Unknown}.mkv"} {
+		other := filepath.Join(dir, name)
+		write(other)
+		if read().MatchToken != "" {
+			t.Fatal("ambiguous group offered", name)
+		}
+		must(os.Remove(other))
+	}
+	item := read()
+	edit := contract.VerifiedMatch{LocalMatchChange: contract.LocalMatchChange{ItemID: item.ID, Token: item.MatchToken, Kind: "movie", TMDBID: 42}, Title: "Film", Year: 2020}
+	save := func(want int) {
+		t.Helper()
+		if status := s.saveMatches(ctx, []contract.VerifiedMatch{edit}); status != want {
+			t.Fatal(status, want)
+		}
+	}
+	must(os.Rename(theatrical, theatrical+".old"))
+	write(theatrical)
+	save(412)
+	edit.Token = read().MatchToken
+	save(200)
+	s = open()
+	keys := func() map[string]string {
+		t.Helper()
+		q := contract.AvailabilityQuery{}
+		for _, cut := range []string{"extended", "theatrical", "unrated", ""} {
+			q.Items = append(q.Items, contract.MediaIdentity{Kind: "movie", TMDBID: 42, MovieEdition: cut})
+		}
+		got := upgradeAvailability(s.scan(ctx, s.config), q)
+		out := map[string]string{}
+		for _, v := range got.Items {
+			out[v.MovieEdition] = v.LinkedMovieKey
+		}
+		return out
+	}
+	before := keys()
+	if before["extended"] == "" || before["theatrical"] == "" || before["theatrical"] == before["extended"] || before["unrated"] != "" || before[""] != "" {
+		t.Fatal(before)
+	}
+	swap := func(file, cut string) {
+		t.Helper()
+		pending := filepath.Join(dir, ".next")
+		write(pending)
+		info, err := os.Stat(pending)
+		must(err)
+		path, err := filepath.Rel(root, file)
+		must(err)
+		in := contract.MovieExchange{TMDBID: 42, MovieEdition: cut, Current: keys()[cut], Next: movieKey(path, info)}
+		wrong := in
+		wrong.MovieEdition = "unrated"
+		if s.prepareMovieExchange(ctx, wrong) != 412 {
+			t.Fatal("accepted wrong edition")
+		}
+		if s.prepareMovieExchange(ctx, in) != 200 {
+			t.Fatal("exchange refused")
+		}
+		must(os.Rename(file, file+".backup"))
+		must(os.Rename(pending, file))
+		s = open()
+		if keys()[cut] != in.Next {
+			t.Fatal("lost match", cut)
+		}
+	}
+	swap(extended, "extended")
+	if keys()["theatrical"] != before["theatrical"] {
+		t.Fatal("changed sibling")
+	}
+	swap(theatrical, "theatrical")
+	current := keys()
+	must(os.Rename(extended, extended+".missing"))
+	in := contract.MovieExchange{TMDBID: 42, MovieEdition: "extended", Current: current["extended"], Next: current["extended"], RestoreItemID: item.ID}
+	must(os.Rename(theatrical, theatrical+".held"))
+	if s.prepareMovieExchange(ctx, in) != 409 {
+		t.Fatal("accepted missing sibling")
+	}
+	write(theatrical)
+	if s.prepareMovieExchange(ctx, in) != 409 {
+		t.Fatal("accepted unrelated sibling")
+	}
+	must(os.Remove(theatrical))
+	must(os.Rename(theatrical+".held", theatrical))
+	if got := s.prepareMovieExchange(ctx, in); got != 200 {
+		t.Fatal("repair", got)
+	}
+	must(os.Rename(extended+".missing", extended))
+	if keys()["theatrical"] != current["theatrical"] || keys()["extended"] != current["extended"] {
+		t.Fatal("repair lost match")
+	}
+	edit.Token = read().MatchToken
+	edit.TMDBID = 0
+	save(200)
+	must(os.Rename(extended, extended+".missing"))
+	if s.prepareMovieExchange(ctx, in) != 412 {
+		t.Fatal("repair after unlink")
+	}
+}
