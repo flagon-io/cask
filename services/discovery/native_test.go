@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -129,5 +130,96 @@ func TestInterruptedNativeSubmissionWithoutReceipt(t *testing.T) {
 	}
 	if ok, err := s.fulfillOne(t.Context()); ok || err != nil {
 		t.Fatal("retried after review")
+	}
+}
+
+func TestReviewUnconfirmedTorrent(t *testing.T) {
+	binding, hash := strings.Repeat("a", 64), strings.Repeat("b", 40)
+	client, _ := ident.NewV7()
+	var mode atomic.Value
+	mode.Store("recover")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer test" || r.Method != "POST" {
+			t.Error("unauthorized check")
+		}
+		step := mode.Load().(string)
+		switch r.URL.Path {
+		case "/v1/movie/receipt":
+			var in acquisition.MovieDispatch
+			if json.NewDecoder(r.Body).Decode(&in) != nil || !ident.ValidV7(in.DispatchID) {
+				t.Error("missing dispatch")
+			}
+			out := acquisition.MovieResult{Status: "needs_review", ReviewHash: hash, DispatchID: in.DispatchID, ClientBinding: binding}
+			switch step {
+			case "client":
+				out.ClientBinding = strings.Repeat("c", 64)
+			case "reservation":
+				out.ReviewHash = ""
+			case "dispatch":
+				out.DispatchID, _ = ident.NewV7()
+			}
+			_ = json.NewEncoder(w).Encode(out)
+		case "/v1/movie/completion":
+			var in acquisition.TransferLookup
+			if json.NewDecoder(r.Body).Decode(&in) != nil || in.Hash != hash || in.ClientBinding != binding || in.ClientID != client || in.ClientRevision != 1 {
+				t.Error("incorrect transfer lookup")
+			}
+			status := "waiting"
+			if step == "missing" {
+				status = "unavailable"
+			}
+			_ = json.NewEncoder(w).Encode(acquisition.TransferFile{Status: status})
+		case "/v1/availability":
+			if r.URL.Query().Get("fresh") != "true" {
+				t.Error("stale inventory")
+			}
+			status := "no_match"
+			if step == "managed" {
+				status = "managed"
+			}
+			_, _ = w.Write([]byte(`{"items":[{"kind":"movie","tmdbId":123,"state":"` + status + `"}]}`))
+		default:
+			t.Error("unexpected write", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	path := filepath.Join(t.TempDir(), "state.json")
+	open := func() *Service {
+		s, err := Open(path, DefaultTMDBURL)
+		if err != nil || s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil {
+			t.Fatal("open", err)
+		}
+		return s
+	}
+	s := open()
+	id := strings.Repeat("a", 32)
+	s.state.Requests = []contract.Request{movieApproval(id)}
+	if _, err := s.queueMovie(id, acquisition.MovieSelection{Quality: "1080p", ClientID: client, ClientRevision: 1, ReleaseID: binding}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok, err := s.claimFulfillment(time.Now()); !ok || err != nil {
+		t.Fatal("claim", err)
+	}
+	s = open()
+	if ok, err := s.fulfillOne(t.Context()); !ok || err != nil {
+		t.Fatal("recover", err)
+	}
+	s = open()
+	job := s.state.Jobs[id]
+	if !job.canFollowTorrent() || job.Hash != "" {
+		t.Fatal("missing review", job.Display)
+	}
+	for _, step := range []string{"reservation", "dispatch", "client", "missing", "managed"} {
+		mode.Store(step)
+		if _, err := s.followTorrent(t.Context(), job.Display.ID, job.Display.Revision); err == nil || !s.state.Jobs[id].canFollowTorrent() {
+			t.Fatal("unsafe review", step)
+		}
+	}
+	mode.Store("verified")
+	if _, err := s.followTorrent(t.Context(), job.Display.ID, job.Display.Revision); err != nil {
+		t.Fatal(err)
+	}
+	if got := open().state.Jobs[id]; got.Hash != hash || got.Display.Status != "submitted" || got.ReviewDispatch != "" {
+		t.Fatal("follow not persisted", got.Display)
 	}
 }

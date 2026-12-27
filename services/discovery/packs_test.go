@@ -142,6 +142,33 @@ func TestPackReusesTransferAfterRestart(t *testing.T) {
 			t.Fatal("incorrect pack scope")
 		}
 	}
+	t.Run("wait for review without another search", func(t *testing.T) {
+		owner, peer := subset.state.Monitors[0], subset.state.Monitors[1]
+		leader := subset.state.Jobs[owner.ID]
+		leader.Selection = &acquisition.MovieSelection{ClientID: cid, ClientRevision: 1, Quality: "1080p", ReleaseID: strings.Repeat("f", 64)}
+		leader.ClientBinding = rule.ClientBinding
+		leader.ReviewDispatch, _ = ident.NewV7()
+		updateJob(&leader, "needs_review", "Check the client")
+		subset.state.Jobs[owner.ID] = leader
+		now := time.Now().UTC()
+		for range 2 {
+			if err := subset.searchOne(ctx, now); err != nil {
+				t.Fatal(err)
+			}
+			subset = open()
+			waiting := subset.state.Jobs[peer.ID]
+			if waiting.Display.Status != "monitoring" || !waiting.NextAttempt.After(now) || searches.Load() != 0 || submits.Load() != 0 {
+				t.Fatal("peer did not wait for approval", waiting.Display)
+			}
+			now = waiting.NextAttempt
+		}
+		if err := subset.finishDispatchLocked(contract.Request{ID: owner.ID}, leader, acquisition.MovieResult{Status: "submitted", Hash: strings.Repeat("a", 40), ClientBinding: rule.ClientBinding}); err != nil {
+			t.Fatal(err)
+		}
+		if !subset.state.Jobs[peer.ID].NextAttempt.IsZero() {
+			t.Fatal("approval did not wake the peer")
+		}
+	})
 	// The full-season scenario below uses its own state.
 	stateFile = "full.json"
 	s := open()

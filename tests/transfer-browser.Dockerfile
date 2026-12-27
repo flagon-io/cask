@@ -180,7 +180,15 @@ RUN --network=none timeout 330s node transmission.mjs --deluge && touch /tmp/del
 FROM deluge AS deluge-replacement
 RUN --network=none timeout 360s node transmission.mjs --deluge --series --replace-pack && touch /tmp/deluge-replacement.ok
 
+FROM deluge AS deluge-lost-movie
+RUN --network=none timeout 360s node transmission.mjs --deluge --lose-client-reply && touch /tmp/deluge-lost-movie.ok
+
+FROM deluge AS deluge-lost-pack
+RUN --network=none timeout 420s node transmission.mjs --deluge --series --replace-pack --lose-client-reply && touch /tmp/deluge-lost-pack.ok
+
 FROM scratch AS deluge-checks
+COPY --from=deluge-lost-movie /tmp/deluge-lost-movie.ok /
+COPY --from=deluge-lost-pack /tmp/deluge-lost-pack.ok /
 COPY --from=deluge-movie /tmp/deluge-movie.ok /
 COPY --from=deluge-replacement /tmp/deluge-replacement.ok /
 

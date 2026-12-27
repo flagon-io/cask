@@ -276,20 +276,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		return fail("Check the download and library configuration.")
 	}
 	j.SpaceHold = false
-	lookup := acquisition.TransferLookup{ClientBinding: j.ClientBinding, Hash: j.Hash, ClientID: j.Selection.ClientID, ClientRevision: j.Selection.ClientRevision}
-	if r.Media.MovieEdition != "" {
-		lookup.MovieEdition, lookup.MovieTitle, lookup.MovieYear = r.Media.MovieEdition, r.Media.Title, r.Media.Year
-	}
-	if j.PackGroup != "" {
-		lookup.Season = r.Media.SeasonNumber
-		lookup.Episode = r.Media.EpisodeNumber
-		if r.Media.AbsolutePackEnd > 0 {
-			lookup.Absolute = absoluteNumber(r.Media)
-		}
-	}
-	if j.Rule != nil {
-		lookup.ClientBinding = j.Rule.ClientFor(j.Usenet)
-	}
+	lookup := importTransfer(r, j)
 	var file acquisition.TransferFile
 	lookupErr := s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("completion"), "POST", lookup, &file)
 	if lookupErr != nil {
@@ -669,4 +656,22 @@ func (j fulfillmentJob) extensionChange() string {
 		return ""
 	}
 	return strings.TrimPrefix(ext, ".")
+}
+
+func importTransfer(r contract.Request, j fulfillmentJob) acquisition.TransferLookup {
+	lookup := acquisition.TransferLookup{ClientBinding: j.ClientBinding, Hash: j.Hash, ClientID: j.Selection.ClientID, ClientRevision: j.Selection.ClientRevision}
+	if r.Media.MovieEdition != "" {
+		lookup.MovieEdition, lookup.MovieTitle, lookup.MovieYear = r.Media.MovieEdition, r.Media.Title, r.Media.Year
+	}
+	if j.PackGroup != "" {
+		lookup.Season = r.Media.SeasonNumber
+		lookup.Episode = r.Media.EpisodeNumber
+		if r.Media.AbsolutePackEnd > 0 {
+			lookup.Absolute = absoluteNumber(r.Media)
+		}
+	}
+	if j.Rule != nil {
+		lookup.ClientBinding = j.Rule.ClientFor(j.Usenet)
+	}
+	return lookup
 }

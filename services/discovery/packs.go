@@ -18,6 +18,7 @@ func (s *Service) reusePack(r contract.Request, j fulfillmentJob, now time.Time)
 	}
 	var retry time.Time
 	var uncertain bool
+	var awaitingReview bool
 	for _, m := range s.state.Monitors {
 		peer := s.state.Jobs[m.ID]
 		if m.ID == r.ID || peer.PackGroup != j.PackGroup || !sameTitle(r.Media, m.Media) || m.Media.SearchTitle != r.Media.SearchTitle || !sameBatch(m.Media, r.Media) || !packContainsSeason(r.Media, m.Media.SeasonNumber) || !sameRule(j.Rule, peer.Rule) {
@@ -25,6 +26,10 @@ func (s *Service) reusePack(r contract.Request, j fulfillmentJob, now time.Time)
 		}
 		switch peer.Display.Status {
 		case "needs_review":
+			if peer.canFollowTorrent() {
+				awaitingReview = true
+				continue
+			}
 			uncertain = true
 		case "queued", "dispatching":
 			retry = now.Add(5 * time.Second)
@@ -56,6 +61,11 @@ func (s *Service) reusePack(r contract.Request, j fulfillmentJob, now time.Time)
 	}
 	if uncertain {
 		updateJob(&j, "blocked", "Pack submission was not confirmed. Check the client before retrying.")
+	} else if awaitingReview {
+		// Approval wakes monitoring peers in finishDispatchLocked. Until
+		// then each scheduled check must still stop here before search.
+		updateJob(&j, "monitoring", "Waiting for administrator review of the shared season pack")
+		j.NextAttempt = now.Add(time.Hour)
 	} else if !retry.IsZero() {
 		updateJob(&j, "monitoring", "Waiting for the shared season search")
 		j.NextAttempt = retry

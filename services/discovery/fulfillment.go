@@ -45,6 +45,7 @@ type fulfillmentJob struct {
 	PackOwner         string                      `json:"pack_owner,omitempty"`
 	ReleaseScope      string                      `json:"release_scope,omitempty"`
 	DispatchID        string                      `json:"dispatch_id,omitempty"`
+	ReviewDispatch    string                      `json:"review_dispatch,omitempty"`
 	StageReceipt      *processing.Receipt         `json:"stage_receipt,omitempty"`
 	StagePercent      int                         `json:"stage_percent,omitempty"`
 	StageOutcome      string                      `json:"stage_outcome,omitempty"`
@@ -293,6 +294,7 @@ func (s *Service) withFulfillmentLocked(r contract.Request) contract.Request {
 		}
 		j.Display.HardlinkImports = s.roots.shared
 		j.Display.CanCheckFile = j.requestFileRecorded()
+		j.Display.CanFollowTorrent = j.canFollowTorrent()
 		j.Display.CanImport = j.ReacquireFolder == 0 && !j.Restoring && s.roots.remote != "" && j.Selection != nil && j.Hash != "" && (j.Display.Status == "submitted" || j.Display.Status == "import_failed")
 		r.Fulfillment = &j.Display
 	} else {
@@ -316,6 +318,9 @@ func (j *fulfillmentJob) discardPreview() {
 }
 
 func updateJob(j *fulfillmentJob, status, message string) {
+	if status != "needs_review" {
+		j.ReviewDispatch = ""
+	}
 	switch status {
 	case "submitted", "waiting", "imported", "available", "cancelled", "import_failed":
 		j.FirstFallback = time.Time{}
@@ -663,6 +668,9 @@ func validFulfillmentState(st state) bool {
 			return false
 		}
 		if j.DispatchID != "" && (!ident.ValidV7(j.DispatchID) || j.Selection == nil || j.Display.Status != "dispatching") {
+			return false
+		}
+		if j.ReviewDispatch != "" && !j.canFollowTorrent() {
 			return false
 		}
 		if !validMirrors(j.FeedMirrors) || requests[id] != j.Route.Kind || !validKind(j.Route.Kind) || !ident.ValidV7(j.Display.ID) || j.Display.Revision < 1 || j.Display.Attempts < 0 || j.ReconcileAttempts < 0 {

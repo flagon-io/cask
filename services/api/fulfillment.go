@@ -69,6 +69,11 @@ type LibraryStopInput struct {
 	ID            string `path:"id" format:"uuid"`
 	IfMatch       string `header:"If-Match" required:"false"`
 }
+type FollowTorrentInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	ID            string `path:"id" format:"uuid"`
+	IfMatch       string `header:"If-Match" required:"false"`
+}
 type FulfillmentRequestInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            string `path:"id" pattern:"^[a-f0-9]{32}$"`
@@ -217,6 +222,16 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 			return nil, err
 		}
 		return discoveryCall[contract.Request](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "requests", i.ID, "approve-extension"), "PUT", i.Authorization, contract.FulfillmentAction{Revision: revision}, true)
+	})
+	huma.Register(hapi, op("follow-torrent", "PUT", "/api/v1/fulfillments/{id}/follow-torrent", "Verify and follow an unconfirmed torrent without submitting another download"), func(ctx context.Context, i *FollowTorrentInput) (*connectionOutput[contract.MonitorResult], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		revision, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "fulfillments", i.ID, "follow-torrent"), "PUT", i.Authorization, contract.FulfillmentAction{Revision: revision}, true)
 	})
 	huma.Register(hapi, op("check-request-transfer", "PUT", "/api/v1/requests/{id}/check-transfer", "Recheck a confirmed download after a failed status lookup"), func(ctx context.Context, i *FulfillmentRequestInput) (*connectionOutput[contract.Request], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {

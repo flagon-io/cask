@@ -90,7 +90,7 @@ async function configure(page,client,mapping){
     ]:[]),
     [torrent?"torznab":"newznab","Local indexer",source+":8120/api"],
     ...(process.argv.includes("--two-sources")?[["newznab","Second indexer",source+":8120/second/api"]]:[]),
-    [client,client==="deluge"?"Local Deluge":torrent?"Local Transmission":"Local NZBGet",source+(client==="deluge"?":8112":torrent?":9091/transmission/rpc":":6789")],
+    [client,client==="deluge"?"Local Deluge":torrent?"Local Transmission":"Local NZBGet",source+(client==="deluge"?(process.argv.includes("--lose-client-reply")?":9093":":8112"):torrent?":9091/transmission/rpc":":6789")],
   ]){
     const indexer=kind==="torznab"||kind==="newznab";
     await button(page,indexer?"Add search source":"Add download client").click();
