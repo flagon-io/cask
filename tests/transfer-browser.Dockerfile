@@ -15,6 +15,14 @@ RUN --network=none ffmpeg -nostdin -loglevel error -f lavfi -i testsrc2=size=192
 COPY tests/arr-fixture.mjs ./
 COPY tools/browser/select.mjs tools/browser/transfer-setup.mjs ./
 
+FROM browser AS scroll
+COPY tools/browser/library-scroll.mjs ./
+RUN --network=none timeout 120s node library-scroll.mjs && touch /tmp/scroll.ok
+
+FROM browser AS metadata
+COPY tools/browser/metadata.mjs ./
+RUN --network=none timeout 120s node metadata.mjs && touch /tmp/metadata.ok
+
 FROM browser AS recovery
 COPY tools/browser/access-recovery.mjs tools/browser/health.mjs tools/browser/request-playback.mjs ./
 RUN --network=none timeout 120s node access-recovery.mjs && touch /tmp/recovery.ok
@@ -79,6 +87,8 @@ RUN --network=none timeout 330s node transmission.mjs --series --replace-pack &&
 
 # Keep concurrent browser sessions bounded on CI runners.
 FROM scratch AS browser-checks
+COPY --from=scroll /tmp/scroll.ok /
+COPY --from=metadata /tmp/metadata.ok /
 COPY --from=recovery /tmp/recovery.ok /
 COPY --from=movie-follow /tmp/movie-follow.ok /
 COPY --from=discover /tmp/discover.ok /

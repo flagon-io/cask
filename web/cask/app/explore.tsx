@@ -1,4 +1,5 @@
 "use client";
+import { FeedTop } from "./feed-top";
 import { revealShelfCard } from "./shelf-focus";
 import { pageLinks, type PageLinks } from "@/lib/api-client";
 import { SelectField, SelectItem } from "@/components/ui/select";
@@ -20,7 +21,6 @@ import {
   X,
   Check,
   Plus,
-  ArrowUp,
   ArrowRight,
   ChevronLeft,
   ChevronRight,
@@ -347,27 +347,13 @@ function TitleFeed({
   }));
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [deep, setDeep] = useState(false);
   const footer = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const pending = useRef<AbortController | null>(null);
   const focusIndex = useRef<number | null>(null);
   const items = useMemo(() => excluded ? uniqueTitles(feed.items, excluded) : feed.items, [feed.items, excluded]);
 
-  useEffect(() => {
-    let visible = false;
-    function position() {
-      const show = window.scrollY > window.innerHeight * 1.5;
-      if (show !== visible) setDeep(show);
-      visible = show;
-    }
-    position();
-    window.addEventListener("scroll", position, {passive:true});
-    return () => {
-      window.removeEventListener("scroll", position);
-      pending.current?.abort();
-    };
-  }, []);
+  useEffect(() => () => pending.current?.abort(), []);
 
   useEffect(() => {
     if (focusIndex.current !== null && !loading) {
@@ -439,9 +425,7 @@ function TitleFeed({
         </Button>}
       </div>
     )}
-    {deep && <Button variant="secondary" className="feed-top" aria-label="Back to top" onClick={back}>
-      <ArrowUp size={18}/>
-    </Button>}
+    <FeedTop back={back} />
   </div>;
 }
 

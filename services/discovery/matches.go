@@ -50,6 +50,13 @@ func (s *Service) matchLibrary(ctx context.Context, batch catalog.LocalMatchBatc
 					}
 					v.Title, v.TVDBID, v.Genres = m.Title, m.TVDBID, m.Genres
 					v.Year, _ = strconv.Atoi(m.Year)
+					if e.Refresh {
+						if v.Year < 1000 || m.ReleaseDate == "" {
+							errs[i] = failure(409, "A title is missing a verified premiere date. No metadata was changed.")
+							return
+						}
+						v.Metadata = &catalog.LocalMetadata{Overview: m.Overview, PosterURL: m.PosterURL, RuntimeMinutes: m.RuntimeMinutes, SeasonCount: m.SeasonCount, Rating: m.Rating}
+					}
 				}
 				verified[i] = v
 			}
@@ -84,7 +91,7 @@ func (s *Service) matchLibrary(ctx context.Context, batch catalog.LocalMatchBatc
 			return out, nil
 		}
 	case 409:
-		return out, failure(409, "A local title already uses that match or another review is in progress. Check the library before retrying.")
+		return out, failure(409, "A title identity conflicts with this change or another review is in progress. Refresh the library before retrying.")
 	case 412:
 		return out, failure(412, "A local title changed. Reload the library and review your selection again.")
 	}

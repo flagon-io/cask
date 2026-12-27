@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/flagon-io/cask/pkg/auth"
 	"github.com/flagon-io/cask/pkg/ident"
@@ -24,16 +25,18 @@ const maxMatchBytes = 32 << 20
 
 var matchKey = regexp.MustCompile(`^cask:library:[a-f0-9]{64}$`)
 var digest = regexp.MustCompile(`^[a-f0-9]{64}$`)
+var metadataPoster = regexp.MustCompile(`^https://image\.tmdb\.org/t/p/w342/[A-Za-z0-9_-]+\.(jpg|png|webp)$`)
 
 type savedMatch struct {
-	Anchor   string   `json:"anchor"`
-	Revision string   `json:"revision"`
-	Kind     string   `json:"kind"`
-	TMDBID   int      `json:"tmdb_id"`
-	Title    string   `json:"title"`
-	Year     int      `json:"year"`
-	TVDBID   int      `json:"tvdb_id"`
-	Genres   []string `json:"genres,omitempty"`
+	Metadata *contract.LocalMetadata `json:"metadata,omitempty"`
+	Anchor   string                  `json:"anchor"`
+	Revision string                  `json:"revision"`
+	Kind     string                  `json:"kind"`
+	TMDBID   int                     `json:"tmdb_id"`
+	Title    string                  `json:"title"`
+	Year     int                     `json:"year"`
+	TVDBID   int                     `json:"tvdb_id"`
+	Genres   []string                `json:"genres,omitempty"`
 }
 
 func matchDigest(values ...string) string {
@@ -66,6 +69,14 @@ func (s *Service) loadMatches() error {
 	return nil
 }
 func (m savedMatch) valid() bool {
+	if v := m.Metadata; v != nil {
+		if m.TMDBID == 0 || m.Year < 1000 || utf8.RuneCountInString(v.Overview) > 1600 ||
+			len(v.PosterURL) > 512 || v.PosterURL != "" && !metadataPoster.MatchString(v.PosterURL) ||
+			v.RuntimeMinutes < 0 || v.RuntimeMinutes >= 10000 ||
+			v.SeasonCount < 0 || v.SeasonCount >= 1000 || v.Rating < 0 || v.Rating > 10 {
+			return false
+		}
+	}
 	return (m.Kind == "movie" || m.Kind == "series") && m.TMDBID >= 0 && m.TMDBID <= 2147483647 && m.TVDBID >= 0 && m.TVDBID <= 2147483647 && m.Year >= 0 && m.Year <= 9999 && (m.TMDBID == 0 || strings.TrimSpace(m.Title) != "")
 }
 
@@ -79,15 +90,31 @@ func (s *Service) applyMatches(items []contract.Item, files map[string]*localVid
 	for i := range items {
 		item := &items[i]
 		m, ok := saved[item.ID]
-		if !ok || item.MatchToken == "" {
+		if !ok {
 			continue
 		}
-		item.MatchToken = matchDigest(item.MatchToken, m.Revision)
+		embedded := item.MetadataToken != ""
+		if embedded {
+			item.MetadataToken = matchDigest(item.MetadataToken, m.Revision)
+			if m.TMDBID != item.TMDBID || m.Metadata == nil {
+				continue
+			}
+		} else if item.MatchToken != "" {
+			item.MatchToken = matchDigest(item.MatchToken, m.Revision)
+		} else {
+			continue
+		}
 		if m.Anchor != item.MatchAnchor || m.Kind != item.Kind || m.TMDBID == 0 {
 			continue
 		}
 		item.LocalTitle, item.Title = item.Title, m.Title
-		item.TMDBID, item.TVDBID, item.Year, item.Genres = m.TMDBID, m.TVDBID, m.Year, m.Genres
+		item.Metadata = m.Metadata
+		item.Year, item.Genres = m.Year, m.Genres
+		if embedded {
+			continue
+		}
+		item.MetadataToken = matchDigest("metadata", item.MatchToken)
+		item.TMDBID, item.TVDBID = m.TMDBID, m.TVDBID
 		providers[strings.TrimPrefix(item.ID, localID+":")] = fmt.Sprintf("%s-%d", m.Kind, m.TMDBID)
 	}
 	for _, file := range files {
@@ -106,7 +133,7 @@ func (s *Service) registerMatches(mux *http.ServeMux, token string) {
 			return
 		}
 		var edits []contract.VerifiedMatch
-		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536))
+		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10))
 		d.DisallowUnknownFields()
 		if d.Decode(&edits) != nil || d.Decode(new(any)) != io.EOF {
 			w.WriteHeader(400)
@@ -158,14 +185,28 @@ func (s *Service) saveMatches(ctx context.Context, edits []contract.VerifiedMatc
 	}
 	for _, e := range edits {
 		item, ok := current[e.ItemID]
-		if !ok || item.Kind != e.Kind || item.MatchToken == "" || item.MatchToken != e.Token {
+		token := item.MatchToken
+		if e.Refresh {
+			token = item.MetadataToken
+		}
+		if !ok || item.Kind != e.Kind || token == "" || token != e.Token {
 			return 412
 		}
 		delete(current, e.ItemID)
-		if e.TMDBID == 0 && item.LocalTitle == "" {
+		if e.Refresh {
+			if e.TMDBID == 0 {
+				if item.MatchToken != "" || item.Metadata == nil || e.Metadata != nil {
+					return 409
+				}
+			} else if item.TMDBID != e.TMDBID || e.Metadata == nil || item.TVDBID != 0 && e.TVDBID != 0 && item.TVDBID != e.TVDBID {
+				return 409
+			}
+			// Refreshing a display snapshot cannot add or replace a provider
+			// link, even if the upstream detail now includes a TVDB ID.
+			e.TVDBID = item.TVDBID
+		} else if e.Metadata != nil || e.TMDBID == 0 && item.LocalTitle == "" {
 			return 409
-		}
-		if e.TMDBID > 0 {
+		} else if e.TMDBID > 0 {
 			k := key{e.Kind, e.TMDBID}
 			if id := owners[k]; id != "" && id != item.ID {
 				return 409
@@ -177,7 +218,7 @@ func (s *Service) saveMatches(ctx context.Context, edits []contract.VerifiedMatc
 			return 503
 		}
 		// Keep a revision on unlink so a stale review cannot reapply an old match.
-		m := savedMatch{Anchor: item.MatchAnchor, Revision: rev, Kind: e.Kind, TMDBID: e.TMDBID, Title: e.Title, TVDBID: e.TVDBID, Year: e.Year, Genres: cleanGenres(e.Genres)}
+		m := savedMatch{Metadata: e.Metadata, Anchor: item.MatchAnchor, Revision: rev, Kind: e.Kind, TMDBID: e.TMDBID, Title: e.Title, TVDBID: e.TVDBID, Year: e.Year, Genres: cleanGenres(e.Genres)}
 		if !m.valid() {
 			return 400
 		}

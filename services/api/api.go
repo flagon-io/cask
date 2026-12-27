@@ -81,7 +81,7 @@ type InventoryInput struct {
 	Cursor           string `query:"cursor" maxLength:"8192" doc:"Opaque cursor from Link. Expires after one hour. Omit offset when following a link."`
 	Sort             string `query:"sort" enum:"title_desc,year_desc,year_asc,recent,added" doc:"Added includes dated media-server and local titles only. Default is title A–Z. Recent uses server added dates or local file modification times."`
 	Genre            string `query:"genre" maxLength:"100" doc:"Case-insensitive genre from the source library."`
-	MatchState       string `query:"match_state" enum:"unmatched,manual" doc:"Return individual local rows awaiting a match or previously matched by an administrator"`
+	MatchState       string `query:"match_state" enum:"unmatched,manual,metadata" doc:"Return individual local rows awaiting a match, manually linked, or eligible for a metadata refresh"`
 	GroupTitles      bool   `query:"group_titles" doc:"Group unambiguous matches by media type and TMDB ID before pagination. Player filters keep their own source records."`
 	ContinueWatching bool   `query:"continue_watching" doc:"Include your unfinished videos and next episodes on the unfiltered first page when playback access is granted."`
 	Player           string `query:"player" pattern:"^[a-z0-9][a-z0-9_-]{0,47}$" doc:"Limit results to titles with an open link on this player source ID."`

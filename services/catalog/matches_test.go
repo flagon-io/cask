@@ -136,3 +136,108 @@ func TestMatchBoundary(t *testing.T) {
 		}
 	}
 }
+
+func TestRefreshLocalMetadata(t *testing.T) {
+	ctx := t.Context()
+	dir, conf := t.TempDir(), filepath.Join(t.TempDir(), "sources.json")
+	write := func(name string) {
+		p := filepath.Join(dir, name)
+		if os.MkdirAll(filepath.Dir(p), 0700) != nil || os.WriteFile(p, []byte("fixture"), 0600) != nil {
+			t.Fatal("fixture")
+		}
+	}
+	write("Movies/Original (1999) {tmdb-90}/Film.webm")
+	write("TV/Show {tmdb-80}/Pilot.S01E01.mp4")
+	write("TV/Untagged/Pilot.S01E01.mp4")
+	open := func() *Service {
+		s, err := Open(conf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.WithLibrary(dir)
+	}
+	s := open()
+	assert := func(want int, edits ...contract.VerifiedMatch) {
+		t.Helper()
+		if got := s.saveMatches(ctx, edits); got != want {
+			t.Fatalf("status %d want %d", got, want)
+		}
+	}
+	rows := func() map[int]contract.Item {
+		t.Helper()
+		page, err := s.Page(ctx, contract.Filter{MatchState: "metadata", GroupTitles: true})
+		if err != nil || page.Total != 3 {
+			t.Fatalf("metadata page %v %v", page, err)
+		}
+		out := map[int]contract.Item{}
+		for _, item := range page.Items {
+			out[item.TMDBID] = item
+		}
+		return out
+	}
+	unmatched, err := s.Page(ctx, contract.Filter{MatchState: "unmatched"})
+	if err != nil || unmatched.Total != 1 {
+		t.Fatalf("unmatched %v %v", unmatched, err)
+	}
+	u := unmatched.Items[0]
+	assert(200, contract.VerifiedMatch{LocalMatchChange: contract.LocalMatchChange{ItemID: u.ID, Token: u.MatchToken, Kind: u.Kind, TMDBID: 70}, Title: "Manual", TVDBID: 7})
+	refresh := func(i contract.Item) contract.VerifiedMatch {
+		return contract.VerifiedMatch{LocalMatchChange: contract.LocalMatchChange{ItemID: i.ID, Token: i.MetadataToken, Kind: i.Kind, TMDBID: i.TMDBID, Refresh: true}, Title: "Updated " + i.Title, Year: 2025, Genres: []string{"Drama"}, Metadata: &contract.LocalMetadata{Overview: "Saved synopsis", Rating: 8.1}}
+	}
+	before := rows()
+	movie, series, manual := refresh(before[90]), refresh(before[80]), refresh(before[70])
+	bad := movie
+	bad.TMDBID = 91
+	assert(409, bad)
+	bad.Refresh = false
+	assert(412, bad)
+	bad = manual
+	bad.TVDBID = 8
+	assert(409, bad)
+	bad = movie
+	bad.Metadata = &contract.LocalMetadata{PosterURL: "https://example.test/bad.jpg"}
+	assert(400, bad)
+	files := func() map[string]*localVideo {
+		f := map[string]*localVideo{}
+		_, items := indexLibrary(ctx, dir, f)
+		s.applyMatches(items, f)
+		return f
+	}
+	original := files()
+	assert(200, movie, series, manual)
+	assert(412, movie)
+	s = open()
+	after := rows()
+	for id, i := range after {
+		if i.ID != before[id].ID || i.Metadata == nil || i.Metadata.Overview != "Saved synopsis" || i.Title != "Updated "+before[id].Title || i.MetadataToken == before[id].MetadataToken || i.TVDBID != before[id].TVDBID {
+			t.Fatalf("snapshot %+v", i)
+		}
+	}
+	current := files()
+	if len(original) != 3 {
+		t.Fatal("missing files")
+	}
+	for key, f := range original {
+		if v := current[key]; v == nil || v.providerID != f.providerID || v.titleID != f.titleID {
+			t.Fatal("playback changed")
+		}
+	}
+	clear := func(i contract.Item) contract.VerifiedMatch {
+		v := refresh(i).LocalMatchChange
+		v.TMDBID = 0
+		return contract.VerifiedMatch{LocalMatchChange: v}
+	}
+	assert(409, clear(after[70]))
+	write("TV/Show {tmdb-80}/Second.S01E02.mp4")
+	assert(412, clear(after[90]), refresh(after[80]))
+	s = open()
+	updated := rows()
+	if updated[90].Metadata == nil || updated[80].Metadata == nil || updated[80].MetadataToken == after[80].MetadataToken {
+		t.Fatal("atomicity or episode update")
+	}
+	assert(200, clear(after[90]))
+	assert(412, movie)
+	if i := rows()[90]; i.Title != "Original" || i.Year != 1999 || i.Metadata != nil || i.MatchToken != "" || i.MetadataToken == before[90].MetadataToken {
+		t.Fatalf("restore %+v", i)
+	}
+}

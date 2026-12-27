@@ -254,7 +254,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Verify and atomically apply or unlink up to twelve reviewed local titles */
+        /** Verify and atomically match, refresh or unlink up to twelve reviewed local titles */
         put: operations["match-local-library"];
         post?: never;
         delete?: never;
@@ -3107,10 +3107,13 @@ export interface components {
             id: string;
             /** @enum {string} */
             kind: "movie" | "series";
-            /** @description Original local title for manually matched records */
+            /** @description Original local title for matched or refreshed records */
             local_title?: string;
             /** @description Review token for eligible local titles without an embedded TMDB tag */
             match_token?: string;
+            metadata?: components["schemas"]["LocalMetadata"];
+            /** @description Review token for refreshing local metadata without relinking a title. */
+            metadata_token?: string;
             monitored: boolean;
             /** @description Additional matching source IDs in the grouped library view. File counts belong to the primary source only. */
             other_sources?: string[] | null;
@@ -3182,13 +3185,25 @@ export interface components {
             item_id: string;
             /** @enum {string} */
             kind: "movie" | "series";
+            /** @description Use metadata_token to refresh this existing TMDB identity. Zero ID clears saved metadata on an embedded tag without unlinking it. */
+            refresh?: boolean;
             /**
              * Format: int64
              * @description Verified TMDB title ID, or zero to unlink a manual match
              */
             tmdb_id: number;
-            /** @description Opaque match_token from the reviewed local inventory row */
+            /** @description Opaque match_token or metadata_token from the reviewed local inventory row */
             token: string;
+        };
+        LocalMetadata: {
+            overview?: string;
+            poster_url?: string;
+            /** Format: double */
+            rating?: number;
+            /** Format: int64 */
+            runtime_minutes?: number;
+            /** Format: int64 */
+            season_count?: number;
         };
         MatchResult: {
             /**
@@ -7138,8 +7153,8 @@ export interface operations {
                 sort?: "title_desc" | "year_desc" | "year_asc" | "recent" | "added";
                 /** @description Case-insensitive genre from the source library. */
                 genre?: string;
-                /** @description Return individual local rows awaiting a match or previously matched by an administrator */
-                match_state?: "unmatched" | "manual";
+                /** @description Return individual local rows awaiting a match, manually linked, or eligible for a metadata refresh */
+                match_state?: "unmatched" | "manual" | "metadata";
                 /** @description Group unambiguous matches by media type and TMDB ID before pagination. Player filters keep their own source records. */
                 group_titles?: boolean;
                 /** @description Include your unfinished videos and next episodes on the unfiltered first page when playback access is granted. */
@@ -7407,8 +7422,8 @@ export interface operations {
                 sort?: "title_desc" | "year_desc" | "year_asc" | "recent" | "added";
                 /** @description Case-insensitive genre from the source library. */
                 genre?: string;
-                /** @description Return individual local rows awaiting a match or previously matched by an administrator */
-                match_state?: "unmatched" | "manual";
+                /** @description Return individual local rows awaiting a match, manually linked, or eligible for a metadata refresh */
+                match_state?: "unmatched" | "manual" | "metadata";
                 /** @description Group unambiguous matches by media type and TMDB ID before pagination. Player filters keep their own source records. */
                 group_titles?: boolean;
                 /** @description Include your unfinished videos and next episodes on the unfiltered first page when playback access is granted. */

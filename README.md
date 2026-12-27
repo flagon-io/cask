@@ -63,7 +63,7 @@ When explicitly selecting a season pack with imports enabled, you can opt into *
 
 ### Browse your library
 
-Library opens in poster view. Switch to the list for source and file details. Cask remembers the layout in this browser. Search by title, filter by type, player or genre, or sort by title, release year or recent additions. **Recent** uses each server’s added date and the latest file modification time for local titles. Titles with unknown dates sort last. Choose a genre on a title to explore the rest of your library. Genre filters use tags supplied by connected services.
+Library opens in poster view. Switch to the list for source and file details. More titles load as you scroll in both layouts. If a page fails, choose **Retry** to keep your place. **Back to top** returns to the filters. For Previous and Next buttons, choose **Use pages** below the results. Choose **Continuous scroll** to switch back. Cask remembers both preferences in this browser. Search by title, filter by type, player or genre, or sort by title, release year or recent additions. **Recent** uses each server’s added date and the latest file modification time for local titles. Titles with unknown dates sort last. Choose a genre on a title to explore the rest of your library. Genre filters use tags supplied by connected services.
 
 Cask reads artwork from Plex, Jellyfin and Emby through the catalog service. A local movie or series folder can also contain a `poster.jpg`, `poster.jpeg`, `poster.png` or `poster.webp` file up to 5 MiB. For series, put the image in the show folder above the season folders. When artwork is unavailable, Cask can use a matched TMDB ID and your configured TMDB credential. Titles without artwork remain browsable.
 
@@ -71,7 +71,11 @@ Cask reads artwork from Plex, Jellyfin and Emby through the catalog service. A l
 
 Administrators can open **Library → Match local titles** beside Refresh, or choose **Match title** on an individual movie or series. Select an untagged title and search by name or enter a TMDB ID such as `#329865`. **Find suggestions** searches TMDB for dated titles on the current page. Only unique exact title and year matches on a single results page are suggested. Review up to 12 at once before saving. The **Linked** tab lets you change or remove a match.
 
-Cask verifies each selection against TMDB, checks the local inventory again, then saves the whole batch together. A stale file or a conflicting local identity stops the batch. A match is metadata only. It affects discovery, player links and download checks without renaming files, granting replacement rights or changing external managers. TV availability still follows the episode numbers in each filename. New episodes in a matched series folder inherit the link. A changed movie needs a new review. Explicit TMDB tags and movie folders containing multiple videos are excluded.
+Cask verifies each selection against TMDB, checks the local inventory again, then saves the whole batch together. A stale file or a conflicting local identity stops the batch. A match is metadata only. It affects discovery, player links and download checks without renaming files, granting replacement rights or changing external managers. TV availability still follows the episode numbers in each filename. New episodes in a matched series folder inherit the link. A changed movie needs a new review. Titles with explicit TMDB tags and movie folders with multiple videos are excluded from manual linking.
+
+For a movie or series already linked or tagged with a TMDB ID, open its Library details and choose **Refresh metadata**. For a batch, use **Library → Match local titles → Metadata**, select up to 12 titles and review the changes. Cask fetches the latest title, year, genres and available details when you save. The saved overview, runtime or season count and rating remain available if TMDB goes offline. Poster images still need a local copy or network access. Search also finds the original local name.
+
+Refresh keeps the same provider ID, files and playback history. For a tagged title, choose **Restore filename title** during review to clear saved details and use its original name and year again. The tag stays in place.
 
 ### Watch from the library
 

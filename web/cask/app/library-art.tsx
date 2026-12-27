@@ -41,6 +41,7 @@ export function LibraryArt({
   const [skipServer, setSkipServer] = useState(false);
   const [ready, setReady] = useState(false);
   const id = item.poster_id;
+  const stored = item.metadata?.poster_url;
   const tmdb = item.tmdbId;
   const kind = item.kind;
   useEffect(() => {
@@ -66,7 +67,7 @@ export function LibraryArt({
             return;
           }
         }
-        if (!detail && tmdb && !signal.aborted) {
+        if (!detail && tmdb && !stored && !signal.aborted) {
           const client = await authenticatedApiClient();
           const { data } = await client.GET(
             "/api/v1/discovery/media/{kind}/{id}",
@@ -103,10 +104,10 @@ export function LibraryArt({
       controller.abort();
       if (objectURL) URL.revokeObjectURL(objectURL);
     };
-  }, [id, tmdb, kind, skipServer, detail]);
+  }, [id, tmdb, kind, skipServer, detail, stored]);
 
   const [broken, setBroken] = useState("");
-  const src = image || fallback;
+  const src = image || fallback || stored;
   const show = src && src !== broken;
   const Icon = item.kind === "series" ? Tv : Clapperboard;
   const tone = [...item.title].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 6;

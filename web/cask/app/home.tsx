@@ -27,7 +27,6 @@ import {
   apiClient,
   authenticatedApiClient,
   pageLinks,
-  type PageLinks,
 } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
 import Connections from "./connections";
@@ -46,9 +45,9 @@ import { Wanted } from "./monitors";
 import { LibrarySkeleton, PosterGrid } from "./library-art";
 import {
   useLibraryNavigation,
-  type Browse,
   type LibrarySort,
 } from "./library-navigation";
+import { LibraryScroll, refreshWindow, type LibraryWindow } from "./library-scroll";
 import { LibraryMatches } from "./library-matches";
 import { SubtitleQueue } from "./subtitle-queue";
 import { LibraryDetails, Players } from "./library-details";
@@ -64,7 +63,6 @@ import {
   X,
 } from "lucide-react";
 
-type Inventory = components["schemas"]["Inventory"];
 const pageSize = 36;
 
 const views: View[] = [
@@ -182,18 +180,22 @@ function Library({
   firstRun: boolean;
   offerLink: boolean;
 }) {
-  const [matching,setMatching]=useState<true | components["schemas"]["Item"]>();
+  const [matching,setMatching]=useState<true | {item:components["schemas"]["Item"]; refresh?:boolean}>();
   const [openAccount] = useState(offerLink);
   const [attention,setAttention] = useState(false);
-  const [inventory, setInventory] = useState<Inventory>();
-  const [rendered, setRendered] = useState<Browse>();
+  const [feed, setFeed] = useState<LibraryWindow>();
+  const rendered = feed?.browse;
+  const inventory = feed?.inventory;
+  const links = feed?.links ?? {};
+  const [continuous, setContinuous] = useState(true);
+  const [historyRevision, refreshHistory] = useState(0);
   const [error, setError] = useState("");
   const [forbidden, setForbidden] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [links, setLinks] = useState<PageLinks>({});
   const [grid, setGrid] = useState(true);
   useLayoutEffect(() => {
     try {
+      setContinuous(localStorage.getItem("cask.library.paging") !== "pages");
       setGrid(localStorage.getItem("cask.library.view") !== "list");
     } catch {}
   }, []);
@@ -224,7 +226,7 @@ function Library({
   const hadDetails = useRef(false);
   useEffect(() => {
     if (hadDetails.current && !selectedItem && playback && view === "library")
-      setRevision((value) => value + 1);
+      refreshHistory((value) => value + 1);
     hadDetails.current = !!selectedItem;
   }, [selectedItem, playback, view]);
   const [permissionSubject, setPermissionSubject] = useState("");
@@ -312,10 +314,8 @@ function Library({
             "Could not load the inventory. Check the catalog service and try again.",
           );
         else {
-          setInventory(data);
-          setRendered(browse);
           const navigation = pageLinks(response);
-          setLinks(navigation);
+          setFeed(old => refreshWindow(old, { inventory:data, links:navigation, browse, revision }));
           if (page && !data.items?.length)
             change({ page: navigation.prev }, "replace");
         }
@@ -327,7 +327,7 @@ function Library({
       }
     })();
     return () => controller.abort();
-  }, [view, browse, revision, change, identityLoaded]);
+  }, [view, browse, revision, historyRevision, change, identityLoaded]);
 
   useEffect(() => {
     if (!identityLoaded || onboarding) return;
@@ -362,6 +362,16 @@ function Library({
     change({ genre, kind: "", query: "", player: "" });
   }
   const reload = () => setRevision((value) => value + 1);
+
+  function restartLibrary(scroll: boolean) {
+    setContinuous(scroll);
+    try {
+      localStorage.setItem("cask.library.paging", scroll ? "scroll" : "pages");
+    } catch {}
+    if (page) change({}, "replace");
+    else reload();
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
 
   function navigate(next: View, showAttention=false) {
     setAttention(next==="wanted" && showAttention);
@@ -830,8 +840,17 @@ function Library({
                       </div>
                     </div>
                   )}
-                  {!stale && (links.prev || links.next) && (
-                    <nav className="pagination" aria-label="Library pages">
+                  {!stale && feed && continuous && !page ? (
+                    <LibraryScroll
+                      feed={feed}
+                      paused={loading || !!selectedItem || !!matching}
+                      forbidden={() => setForbidden(true)}
+                      restart={() => restartLibrary(true)}
+                      onPages={() => restartLibrary(false)}
+                      append={next => setFeed(old => old === feed ? next : old)}
+                    />
+                  ) : !stale && (links.prev || links.next) && (
+                    <nav className="pagination library-paging" aria-label="Library pages">
                       <span className="muted">
                         {inventory.offset + 1}–{inventory.offset + items.length}{" "}
                         of {inventory.total}
@@ -852,6 +871,7 @@ function Library({
                           Next
                         </Button>
                       </div>
+                      <Button variant="ghost" onClick={() => restartLibrary(true)}>Continuous scroll</Button>
                     </nav>
                   )}
                 </section>
@@ -860,7 +880,8 @@ function Library({
             {selectedItem && !forbidden && !error && (
               <LibraryDetails
                 key={selectedItem.id}
-                match={admin && selectedItem.match_token ? ()=>setMatching(selectedItem) : undefined}
+                match={admin && selectedItem.match_token ? ()=>setMatching({item:selectedItem}) : undefined}
+                refresh={admin && selectedItem.metadata_token ? ()=>setMatching({item:selectedItem,refresh:true}) : undefined}
                 item={selectedItem}
                 sourceNames={sourceNames}
                 source={sources.find((s) => s.id === selectedItem.sourceId)}
@@ -882,7 +903,8 @@ function Library({
               />
             )}
             {admin && matching && !forbidden && <LibraryMatches
-              single={matching===true?undefined:matching}
+              single={matching===true?undefined:matching.item}
+              refreshOnly={matching!==true && matching.refresh}
               close={()=>setMatching(undefined)}
               saved={()=>{if(selectedItem)navigation.close();reload()}}
             />}

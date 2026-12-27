@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { chromium } from "playwright";
+import {
+  button,
+  run,
+  session,
+  shutdown,
+  startCask,
+} from "./transfer-setup.mjs";
+
+let browser;
+try {
+  const root = "/data/media";
+  await mkdir(root + "/movies", { recursive: true });
+  for (let i = 1; i <= 80; i++)
+    await writeFile(
+      root + "/movies/Archive " + String(i).padStart(2, "0") + ".webm",
+      "fixture",
+    );
+  await mkdir(root + "/tv/Pilot", { recursive: true });
+  await writeFile(root + "/tv/Pilot/Pilot.S01E01.webm", "fixture");
+  run("node", ["arr-fixture.mjs"]);
+  await startCask(2);
+  browser = await chromium.launch({ executablePath: "/usr/bin/chromium" });
+  const page = await session(browser, true);
+  await page.setViewportSize({ width: 360, height: 740 });
+  let cursors = 0;
+  let expired = false;
+  let release;
+  const gate = new Promise((resolve) => (release = resolve));
+  let waiting;
+  const intercepted = new Promise((resolve) => (waiting = resolve));
+  await page.route("**/api/v1/catalog/inventory?*", async (route) => {
+    if (new URL(route.request().url()).searchParams.has("cursor")) {
+      cursors++;
+      if (expired) return route.fulfill({ status: 422, json: {} });
+      if (cursors === 1) return route.fulfill({ status: 503, json: {} });
+      if (cursors === 4) {
+        waiting();
+        await gate;
+      }
+    }
+    await route.continue();
+  });
+  await button(page, "Library").click();
+  const results = page.getByRole("navigation", { name: "Library results" });
+  const tiles = page.locator(".library-grid .library-tile");
+  const bottom = () =>
+    page.evaluate(() =>
+      window.scrollTo(0, document.documentElement.scrollHeight),
+    );
+  await results.getByText("36 of 81 titles").waitFor();
+  await bottom();
+  await button(results, "Retry").waitFor();
+  assert.equal(await tiles.count(), 36);
+  assert.equal(cursors, 1);
+  await button(results, "Retry").press("Enter");
+  await results.getByText("72 of 81 titles").waitFor();
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute("aria-label") === "Archive 37",
+  );
+  await button(page, "Archive 53").click();
+  await page.locator(".library-detail").waitFor();
+  const y = await page.evaluate(() => window.scrollY);
+  await page.goBack();
+  await page.locator(".library-detail").waitFor({ state: "detached" });
+  await results.getByText("72 of 81 titles").waitFor();
+  assert.ok(
+    y > 0 && Math.abs(y - (await page.evaluate(() => window.scrollY))) < 5,
+  );
+  await bottom();
+  await results.getByText("81 of 81 titles").waitFor();
+  assert.equal(
+    new Set(
+      await tiles.evaluateAll((nodes) =>
+        nodes.map((n) => n.getAttribute("aria-label")),
+      ),
+    ).size,
+    81,
+  );
+  assert.equal(cursors, 3);
+  assert.ok(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <= innerWidth &&
+        !JSON.stringify(history.state).includes("cursor"),
+    ),
+  );
+  console.log(
+    "PASS: continuous mobile posters, retry focus, title history, unique results and last page",
+  );
+
+  await button(page, "Back to top").click();
+  assert.equal(await page.evaluate(() => window.scrollY), 0);
+  assert.equal(await tiles.count(), 81);
+  await button(page, "List view").click();
+  await button(page, "Movies").click();
+  await results.getByText("36 of 80 titles").waitFor();
+  await bottom();
+  await Promise.race([
+    intercepted,
+    new Promise((_, reject) =>
+      setTimeout(() => reject(Error("No list cursor")), 6000).unref(),
+    ),
+  ]);
+  await button(page, "Series").click();
+  await button(page, "Pilot").waitFor();
+  release();
+  assert.equal(await page.locator(".title-link").count(), 1);
+  await button(page, "Movies").click();
+  await results.getByText("36 of 80 titles").waitFor();
+  await bottom();
+  await results.getByText("72 of 80 titles").waitFor();
+  await button(results, "Use pages").click();
+  const pages = page.getByRole("navigation", { name: "Library pages" });
+  await pages.getByText("1–36 of 80").waitFor();
+  await page.reload();
+  await pages.getByText("1–36 of 81").waitFor();
+  await button(page, "Movies").click();
+  await pages.getByText("1–36 of 80").waitFor();
+  await button(pages, "Next").click();
+  await pages.getByText("37–72 of 80").waitFor();
+  await button(pages, "Continuous scroll").click();
+  await results.getByText("36 of 80 titles").waitFor();
+  assert.equal(await page.locator(".title-link").count(), 36);
+  expired = true;
+  await bottom();
+  await button(results, "Refresh results").waitFor();
+  assert.equal(await page.locator(".title-link").count(), 36);
+  expired = false;
+  await button(results, "Refresh results").click();
+  await results.getByText("36 of 80 titles").waitFor();
+  await bottom();
+  await results.getByText("72 of 80 titles").waitFor();
+  console.log(
+    "PASS: expired cursor recovery and remembered paging preference",
+  );
+  console.log(
+    "PASS: continuous list, cancelled in-flight filter change and manual paging round trip",
+  );
+} finally {
+  shutdown();
+  await browser?.close();
+}

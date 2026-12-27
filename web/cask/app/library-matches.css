@@ -29,6 +29,12 @@ dialog.match-panel {
   gap: 6px;
   justify-content: space-between;
 }
+.match-tabs .tabs {
+  flex-wrap: wrap;
+}
+.match-choice[aria-pressed="true"] {
+  color: var(--accent);
+}
 .match-tabs {
   flex-wrap: wrap;
   margin-bottom: 12px;

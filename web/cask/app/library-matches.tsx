@@ -24,7 +24,7 @@ import "./library-matches.css";
 
 type Item = components["schemas"]["Item"];
 type Media = components["schemas"]["Media"];
-type Choice = { item: Item; media: Media | null };
+type Choice = { item: Item; media: Media | null; restore?: boolean };
 const label = (m: Item | Media) =>
   m.title + (m.year ? " (" + m.year + ")" : "");
 const normalize = (s: string) =>
@@ -203,23 +203,30 @@ function Loading() {
 
 export function LibraryMatches({
   single,
+  refreshOnly,
   close,
   saved,
 }: {
   single?: Item;
+  refreshOnly?: boolean;
   close: () => void;
   saved: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [mode, setMode] = useState<"unmatched" | "manual">("unmatched");
+  const [mode, setMode] = useState<"unmatched" | "manual" | "metadata">(
+    refreshOnly ? "metadata" : "unmatched",
+  );
+  const metadata = mode === "metadata";
   const [links, setLinks] = useState<PageLinks>({});
   const [page, setPage] = useState<string>();
   const [revision, reload] = useState(0);
   const [rows, setRows] = useState<Item[]>();
   const [total, setTotal] = useState(0);
-  const [active, setActive] = useState(single);
-  const [choices, setChoices] = useState<Record<string, Choice>>({});
-  const [review, setReview] = useState(false);
+  const [active, setActive] = useState(refreshOnly ? undefined : single);
+  const [choices, setChoices] = useState<Record<string, Choice>>(
+    single && refreshOnly ? { [single.id]: { item: single, media: null } } : {},
+  );
+  const [review, setReview] = useState(!!refreshOnly);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
@@ -267,6 +274,7 @@ export function LibraryMatches({
   }, [mode, page, revision, single]);
   function back() {
     if (saving) return;
+    if (refreshOnly) return close();
     if (active && !single) {
       setActive(undefined);
       return;
@@ -327,11 +335,16 @@ export function LibraryMatches({
       const api = await authenticatedApiClient();
       const { data, error } = await api.PUT("/api/v1/catalog/matches", {
         body: {
-          changes: selected.map(({ item, media }) => ({
+          changes: selected.map(({ item, media, restore }) => ({
             item_id: item.id,
             kind: item.kind,
-            token: item.match_token!,
-            tmdb_id: media?.tmdbId ?? 0,
+            token: metadata ? item.metadata_token! : item.match_token!,
+            refresh: metadata || undefined,
+            tmdb_id: metadata
+              ? restore
+                ? 0
+                : item.tmdbId!
+              : (media?.tmdbId ?? 0),
           })),
         },
       });
@@ -434,26 +447,49 @@ export function LibraryMatches({
         ) : review ? (
           <>
             <p>
-              This changes availability and player links for everyone. Your
-              files stay in place.
+              {metadata
+                ? "Update library details for everyone. Files, provider IDs and playback history stay in place."
+                : "This changes availability and player links for everyone. Your files stay in place."}
             </p>
-            {selected.map(({ item, media }) => (
+            {selected.map(({ item, media, restore }) => (
               <div key={item.id} className="match-origin">
                 <small>
                   {item.kind === "movie" ? "Movie" : "Series"} ·{" "}
                   {item.fileCount} {item.fileCount === 1 ? "file" : "files"}
                 </small>
-                <span>{item.local_title || label(item)}</span>
+                <span>
+                  {metadata ? label(item) : item.local_title || label(item)}
+                </span>
                 {item.local_title && media && (
                   <small>
                     Currently linked to {label(item)} · TMDB {item.tmdbId}
                   </small>
                 )}
                 <strong>
-                  {media
-                    ? label(media) + " · TMDB " + media.tmdbId
-                    : "Remove link to " + label(item)}
+                  {metadata
+                    ? restore
+                      ? "Restore " +
+                        item.local_title +
+                        " · Remove saved details"
+                      : "Refresh from TMDB " + item.tmdbId
+                    : media
+                      ? label(media) + " · TMDB " + media.tmdbId
+                      : "Remove link to " + label(item)}
                 </strong>
+                {metadata && item.metadata && !item.match_token && (
+                  <Button
+                    variant="secondary"
+                    disabled={saving}
+                    onClick={() =>
+                      setChoices({
+                        ...choices,
+                        [item.id]: { item, media: null, restore: !restore },
+                      })
+                    }
+                  >
+                    {restore ? "Use TMDB" : "Restore filename title"}
+                  </Button>
+                )}
               </div>
             ))}
           </>
@@ -461,7 +497,7 @@ export function LibraryMatches({
           <>
             <div className="match-tabs">
               <div className="tabs" role="group" aria-label="Match status">
-                {(["unmatched", "manual"] as const).map((v) => (
+                {(["unmatched", "manual", "metadata"] as const).map((v) => (
                   <Button
                     key={v}
                     className={mode === v ? "selected" : ""}
@@ -473,10 +509,28 @@ export function LibraryMatches({
                       move();
                     }}
                   >
-                    {v === "manual" ? "Linked" : "Unmatched"}
+                    {v === "metadata"
+                      ? "Metadata"
+                      : v === "manual"
+                        ? "Linked"
+                        : "Unmatched"}
                   </Button>
                 ))}
               </div>
+              {metadata && !!rows?.length && (
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    setChoices(
+                      Object.fromEntries(
+                        rows.map((item) => [item.id, { item, media: null }]),
+                      ),
+                    )
+                  }
+                >
+                  Select page
+                </Button>
+              )}
               {mode === "unmatched" && !!rows?.length && (
                 <Button
                   variant="secondary"
@@ -493,17 +547,21 @@ export function LibraryMatches({
               !problem && <Loading />
             ) : !rows.length ? (
               <p>
-                {mode === "manual"
-                  ? "No manual matches yet."
-                  : "No untagged single-file movies or series to match."}
+                {metadata
+                  ? "No local titles with a TMDB ID yet."
+                  : mode === "manual"
+                    ? "No manual matches yet."
+                    : "No untagged single-file movies or series to match."}
               </p>
             ) : (
               <>
                 <p>
                   {total} {total === 1 ? "title" : "titles"} ·{" "}
-                  {mode === "manual"
-                    ? "Choose a title to change or remove its match."
-                    : "Search individually or suggest exact title and year matches for this page."}
+                  {metadata
+                    ? "Select titles to refresh from TMDB."
+                    : mode === "manual"
+                      ? "Choose a title to change or remove its match."
+                      : "Search individually or suggest exact title and year matches for this page."}
                 </p>
                 {rows.map((item) => (
                   <div className="match-row" key={item.id}>
@@ -511,7 +569,15 @@ export function LibraryMatches({
                       className="match-choice"
                       variant="ghost"
                       disabled={busy}
+                      aria-pressed={metadata ? !!choices[item.id] : undefined}
                       onClick={() => {
+                        if (metadata) {
+                          const next = { ...choices };
+                          if (next[item.id]) delete next[item.id];
+                          else next[item.id] = { item, media: null };
+                          setChoices(next);
+                          return;
+                        }
                         setActive(item);
                         setProblem("");
                       }}
@@ -524,24 +590,33 @@ export function LibraryMatches({
                         <Tv size={16} />
                       )}
                       <span>
-                        <strong>{item.local_title || label(item)}</strong>
+                        <strong>
+                          {metadata
+                            ? label(item)
+                            : item.local_title || label(item)}
+                        </strong>
                         <small>
-                          {choices[item.id]
-                            ? choices[item.id].media
-                              ? label(choices[item.id].media!)
-                              : "Remove match"
-                            : item.local_title
-                              ? label(item)
-                              : item.kind === "movie"
-                                ? "Movie"
-                                : "Series · " +
-                                  item.fileCount +
-                                  (item.fileCount === 1 ? " file" : " files")}
+                          {metadata
+                            ? (item.kind === "movie" ? "Movie" : "Series") +
+                              " · TMDB " +
+                              item.tmdbId +
+                              (item.metadata ? " · Saved" : "")
+                            : choices[item.id]
+                              ? choices[item.id].media
+                                ? label(choices[item.id].media!)
+                                : "Remove match"
+                              : item.local_title
+                                ? label(item)
+                                : item.kind === "movie"
+                                  ? "Movie"
+                                  : "Series · " +
+                                    item.fileCount +
+                                    (item.fileCount === 1 ? " file" : " files")}
                         </small>
                       </span>
-                      <ChevronRight size={16} />
+                      {!metadata && <ChevronRight size={16} />}
                     </Button>
-                    {choices[item.id] && (
+                    {!metadata && choices[item.id] && (
                       <Button
                         variant="ghost"
                         size="icon"
@@ -579,7 +654,7 @@ export function LibraryMatches({
             {review ? (
               <>
                 <Button variant="secondary" disabled={saving} onClick={back}>
-                  Back
+                  {refreshOnly ? "Cancel" : "Back"}
                 </Button>
                 <Button
                   disabled={saving || duplicate}
