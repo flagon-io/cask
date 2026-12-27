@@ -17,31 +17,31 @@ func TestLargeSourceBaseline(t *testing.T) {
 	var phase atomic.Int32
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
-		if page < 1 || page > 25 {
+		if page < 1 || page > 50 {
 			t.Error("unexpected page", page)
 			w.WriteHeader(400)
 			return
 		}
-		count := 500
+		count := 1000
 		entries := make([]map[string]any, 20)
 		for i := range entries {
 			entries[i] = map[string]any{"id": (page-1)*20 + i + 1, "title": "Entry"}
 		}
 		if phase.Load() == 1 {
-			count = 501
+			count = 1001
 		}
-		if page == 25 {
+		if page == 50 {
 			switch phase.Load() {
 			case 2:
 				count--
 			case 3:
-				entries[0]["id"] = 480
+				entries[0]["id"] = 980
 			case 4:
 				entries = entries[:19]
 			case 5:
-				page = 24
+				page = 49
 			case 6:
-				entries[19] = map[string]any{"id": 500, "name": "Show", "media_type": "tv"}
+				entries[19] = map[string]any{"id": 1000, "name": "Show", "media_type": "tv"}
 			}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"page": page, "items": entries, "id": 42, "item_count": count})
@@ -60,7 +60,7 @@ func TestLargeSourceBaseline(t *testing.T) {
 	owner := actor{subject: "owner"}
 	now := time.Now().UTC()
 	list, err := s.followList(t.Context(), owner, contract.WatchlistFollow{ListID: 42}, now)
-	if err != nil || len(list.Following.Baseline) != 500 {
+	if err != nil || len(list.Following.Baseline) != 1000 {
 		t.Fatal("baseline", err)
 	}
 	for i, k := range list.Following.Baseline {
@@ -76,14 +76,14 @@ func TestLargeSourceBaseline(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := open().state.Watchlists[owner.subject]
-		if len(got.Following.Baseline) != 500 {
+		if len(got.Following.Baseline) != 1000 {
 			t.Fatal("partial snapshot")
 		}
 		if n < 6 {
-			if got.Following.Problem == "" || len(got.Items) != 0 || got.Following.Baseline[499].Kind != "movie" {
+			if got.Following.Problem == "" || len(got.Items) != 0 || got.Following.Baseline[999].Kind != "movie" {
 				t.Fatal("accepted inconsistent source", n)
 			}
-		} else if got.Following.Problem != "" || len(got.Items) != 1 || got.Items[0].Kind != "series" || got.Items[0].TMDBID != 500 {
+		} else if got.Following.Problem != "" || len(got.Items) != 1 || got.Items[0].Kind != "series" || got.Items[0].TMDBID != 1000 {
 			t.Fatal("failed last-page recovery")
 		}
 	}

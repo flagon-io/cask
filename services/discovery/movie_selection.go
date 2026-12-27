@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/flagon-io/cask/pkg/medianame"
@@ -43,7 +44,7 @@ func validMovieSelection(in contract.MovieMonitorSelection) bool {
 		(in.FilenameTemplate == "" || in.Rule.CopyToLibrary && processing.ValidTemplate(in.FilenameTemplate, false))
 }
 
-// The catalog is checked once for the batch before the state lock is taken.
+// Check all catalog batches before taking the state lock.
 // Never treat a missing, unknown or reordered result as an absent movie.
 type movieCandidate struct {
 	record  monitorRecord
@@ -94,22 +95,28 @@ func (s *Service) movieCandidates(ctx context.Context, in contract.MovieMonitorS
 	}
 	target := *s.catalog.target
 	target.RawQuery = "fresh=true"
-	var matches catalog.AvailabilityResult
-	if s.catalog.callDelegation(ctx, s.catalog.delegationClient, &target, "POST", query, &matches) != nil || len(matches.Items) != len(query.Items) {
-		return nil, unavailable
-	}
+	// The catalog accepts up to 500 identities per request. Preserve the
+	// provider order and discard every staged match on a late failure.
+	offset := 0
+	for batch := range slices.Chunk(query.Items, 500) {
+		var matches catalog.AvailabilityResult
+		if s.catalog.callDelegation(ctx, s.catalog.delegationClient, &target, "POST", catalog.AvailabilityQuery{Items: batch}, &matches) != nil || len(matches.Items) != len(batch) {
+			return nil, unavailable
+		}
 
-	for i, match := range matches.Items {
-		if match.MediaIdentity != query.Items[i] {
-			return nil, unavailable
+		for i, match := range matches.Items {
+			if match.MediaIdentity != batch[i] {
+				return nil, unavailable
+			}
+			switch match.State {
+			case "managed", "on_server":
+				targets[offset+i].covered = true
+			case "no_match":
+			default:
+				return nil, unavailable
+			}
 		}
-		switch match.State {
-		case "managed", "on_server":
-			targets[i].covered = true
-		case "no_match":
-		default:
-			return nil, unavailable
-		}
+		offset += len(batch)
 	}
 	return targets, nil
 }
@@ -152,8 +159,8 @@ func (s *Service) monitorMovies(ctx context.Context, in contract.MovieMonitorSel
 	if !validMovieSelection(in) {
 		return none, failure(400, "Check the movie rule, release window and filename template")
 	}
-	if len(in.MovieIDs) == 0 && !in.Follow || len(in.MovieIDs) > maxMovieSource {
-		return none, failure(400, "Choose up to 500 movies or follow future additions")
+	if len(in.MovieIDs) == 0 && !in.Follow || len(in.MovieIDs) > maxListSize || in.Source == "collection" && len(in.MovieIDs) > maxCollectionSize {
+		return none, failure(400, "Choose up to 1,000 list movies or 500 collection movies, or follow future additions")
 	}
 	wanted := map[int]bool{}
 	for _, id := range in.MovieIDs {

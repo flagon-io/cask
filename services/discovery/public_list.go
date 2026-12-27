@@ -15,7 +15,8 @@ func keyOf(m contract.Media) contract.WatchlistKey {
 	return contract.WatchlistKey{Kind: m.Kind, TMDBID: m.TMDBID}
 }
 
-const maxMovieSource = 500
+const maxCollectionSize = 500
+const maxListSize = 1000
 
 type publicListPage struct {
 	ID    json.Number
@@ -53,8 +54,8 @@ func (s *Service) publicList(ctx context.Context, id int) (contract.ListPreview,
 		return none, err
 	}
 	total, size := *first.Count, len(first.Items)
-	if total > maxMovieSource {
-		return none, failure(400, "Choose a TMDB list with up to 500 entries")
+	if total > maxListSize {
+		return none, failure(400, "Choose a TMDB list with up to 1,000 entries")
 	}
 	incomplete := failure(503, "Incomplete or changing TMDB list. Preview again.")
 	out := contract.ListPreview{ListID: id, Name: shorten(strings.TrimSpace(first.Name), 150), Items: []contract.Media{}}
@@ -65,7 +66,7 @@ func (s *Service) publicList(ctx context.Context, id int) (contract.ListPreview,
 		return none, incomplete
 	}
 	pages := (total + size - 1) / size
-	if pages > 25 {
+	if pages > 50 {
 		return none, incomplete
 	}
 
