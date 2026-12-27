@@ -87,6 +87,12 @@ func TestMultiSeasonPack(t *testing.T) {
 		if !titles.contains(42, key) || indexFeed([]acquisition.FeedNotice{{Title: "A.Show.S02-S04.1080p"}}, "series").contains(42, key) {
 			t.Fatal(titles, key)
 		}
+		mixed := indexFeed([]acquisition.FeedNotice{{TMDBID: 42, Title: "A.Show.Seasons.4-5.and.2.1080p"}}, "series")
+		extended := first
+		extended.PackSpan = &contract.PackSpan{First: 2, Last: 5, Listed: []int{2, 4, 5}}
+		if mixed.contains(42, key) || !mixed.contains(42, feedPrefixes(extended, true)[0]) {
+			t.Fatal("mixed label woke incorrect monitors", mixed)
+		}
 		list.AdditionalSeasons = nil
 		if validExtraSeasons(list) {
 			t.Fatal("accepted single season list")

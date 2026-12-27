@@ -736,7 +736,12 @@ async function checkSeason(app,member){
       await button(dialog,"Include season 4").click();
     }
     await dialog.getByRole("checkbox",{name:/S04E01/}).check();
-    await button(dialog,listed?"Preview S02+S04":"Preview S02-S04").click();
+    if(listed){
+      await dialog.getByLabel("Season to add").fill("5");
+      await button(dialog,"Add listed season").click();
+      await dialog.getByRole("checkbox",{name:/S05E01/}).check();
+    }
+    await button(dialog,listed?"Preview S02+S04+S05":"Preview S02-S04").click();
   }else if(absolute){
     await dialog.getByLabel("Match absolute episode numbers").check();
     const first=dialog.getByLabel("Release number for episode 1");
@@ -809,14 +814,15 @@ async function checkSeason(app,member){
     console.log("PASS: confirmed client failure scheduled one automatic retry before restart");
   }else{
     if(multi)await owner.locator("article.monitor-row").filter({hasText:"S04E01"}).getByText("Import failed",{exact:true}).waitFor({timeout:85000});
+    if(listed)await owner.locator("article.monitor-row").filter({hasText:"S05E01"}).getByText("Import failed",{exact:true}).waitFor({timeout:85000});
     await button(monitor(1),"Replace pack").click();
     const review=owner.getByRole("dialog",{name:"Replace season pack"});
-    await review.getByText(multi?"Search together for S02E01, S02E02, S04E01":"Search together for E01, E02").waitFor();
+    await review.getByText(multi?"Search together for S02E01, S02E02, S04E01"+(listed?", S05E01":""):"Search together for E01, E02").waitFor();
     await button(review,"Search for another pack").click();
     await review.waitFor({state:"detached"});
   }
   for(let i=0;i<480&&fixture.stats.articles.at(-1)===0;i++)await sleep(250);
-  assert.deepEqual(fixture.stats,{fetches:2,articles:Array(listed?12:multi?14:gaps?10:absolute&&!partial?8:6).fill(1)});
+  assert.deepEqual(fixture.stats,{fetches:2,articles:Array(multi?14:gaps?10:absolute&&!partial?8:6).fill(1)});
   const queued=await clientRPC("listgroups");
   assert.equal(queued.length,1);
   const id=queued[0].NZBID;
@@ -849,7 +855,13 @@ async function checkSeason(app,member){
     await assert.rejects(stat(third(1)),{code:"ENOENT"});
     await assert.rejects(stat(third(2)),{code:"ENOENT"});
     await assert.rejects(stat(dest(3)),{code:"ENOENT"});
-    console.log("PASS: one replacement imported only the three selected episodes across two seasons");
+    if(listed){
+      await owner.locator("article.monitor-row").filter({hasText:"S05E01"}).getByText("Imported",{exact:true}).waitFor({timeout:85000});
+      const fifth=await stat(await jobDir(id)+"/Fixture.Discovery.Series.S05E01.webm",{bigint:true});
+      const target=await stat(dest(1).replace("Season 02","Season 05").replace("S02E","S05E"),{bigint:true});
+      assert.ok(fifth.ino===target.ino&&fifth.dev===target.dev);
+      console.log("PASS: Seasons 4-5 and 2 replaced S02+S04+S05 without adding season three");
+    }else console.log("PASS: one replacement imported only the three selected episodes across two seasons");
   }
   if(absolute){
     if(!partial){
@@ -869,7 +881,7 @@ async function checkSeason(app,member){
     console.log("PASS: NZBGet acknowledged the replacement during shutdown and Cask recovered without replaying the add");
   }
   assert.deepEqual((await clientRPC("history",[false])).map(j=>j.NZBID),[id,old[0].NZBID]);
-  assert.deepEqual(fixture.stats,{fetches:2,articles:Array(listed?12:multi?14:gaps?10:absolute&&!partial?8:6).fill(1)});
+  assert.deepEqual(fixture.stats,{fetches:2,articles:Array(multi?14:gaps?10:absolute&&!partial?8:6).fill(1)});
   await button(owner,"Job history").click();
   const history=owner.getByRole("dialog",{name:"Job history"});
   const events=history.getByRole("list",{name:"Job changes"});

@@ -640,7 +640,7 @@ func TestListedSeasonRelease(t *testing.T) {
 	if !validTarget(q) || c.indexerQuery(q) != "A Show S02+S04" {
 		t.Fatal(q)
 	}
-	for _, label := range []string{"S02+S04", "S2, S4", "2020 S02 & S04", "S02.and.S04", "Seasons 2 and 4", "Seasons.02+04"} {
+	for _, label := range []string{"S02+S04", "S04+S02", "S2, S4", "2020 S02 & S04", "S02.and.S04", "Seasons 2 and 4", "Seasons.02+04"} {
 		r.Title = "A Show " + label + " COMPLETE 1080p WEB"
 		if _, reason := matchMovie(q, c, r); reason != "" {
 			t.Fatal(label, reason)
@@ -655,7 +655,7 @@ func TestListedSeasonRelease(t *testing.T) {
 			t.Fatal("single matched list", label)
 		}
 	}
-	for _, label := range []string{"S02-S04", "S02+04", "S02 S04", "S02+S03+S04", "S02+S04+S05", "S02+S04-S05", "S02+S04 E01", "S04+S02", "S02+S04+S04", "S02+S04E02", "2021 S02+S04", "Seasons 2 to 4", "S02+S04 Part 1", "S02+S04 + 5"} {
+	for _, label := range []string{"S02-S04", "S02+04", "S02 S04", "S02+S03+S04", "S02+S04+S05", "S02+S04-S05", "S02+S04 E01", "S04+S02+S04", "S02+S04+S04", "S02+S04E02", "2021 S02+S04", "Seasons 2 to 4", "S02+S04 Part 1", "S02+S04 + 5"} {
 		r.Title = "A Show " + label + " COMPLETE 1080p WEB"
 		if _, reason := matchMovie(q, c, r); reason == "" {
 			t.Fatal(label)
@@ -669,6 +669,30 @@ func TestListedSeasonRelease(t *testing.T) {
 	q.Season, q.PackSeasons = 3, []int{2, 4}
 	if validTarget(q) {
 		t.Fatal("excluded season accepted")
+	}
+}
+
+func TestMixedSeasonRelease(t *testing.T) {
+	q := contract.MovieSearch{Title: "A Show", Year: "2020", TMDBID: 40, Quality: "1080p", Season: 3, Episode: 1, SeasonPack: true, PackFirstSeason: 2, PackLastSeason: 6, PackSeasons: []int{2, 3, 4, 6}}
+	size, seeds := int64(250000000), 4
+	c := savedConnection{}
+	r := adapter.Release{Protocol: "torrent", SizeBytes: &size, Seeders: &seeds, Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("d", 40)}
+	for _, label := range []string{"S02-S04+S06", "S06 & S02-S04", "Seasons 6 and 2 to 4", "2020 Seasons 2–3, 4, 6", "S02+S03-S04+S06", "S06+S04+S02+S03"} {
+		r.Title = "A Show " + label + " COMPLETE 1080p WEB"
+		if _, reason := matchMovie(q, c, r); reason != "" {
+			t.Fatal(label, reason)
+		}
+		other := q
+		other.PackSeasons = nil
+		if _, reason := matchMovie(other, c, r); reason == "" {
+			t.Fatal("range matched mixed label", label)
+		}
+	}
+	for _, label := range []string{"S02-S04+S05", "S02-S04+S04+S06", "S02-S04+S06E02", "S02-S04+S06-S06", "S06+S04-S02", "S02-S06", "S02-04+S06", "S02-S04 + 06", "Seasons 2-4 and 6-7", "S02-S04+S06 Part 1", "S02-S04+S06 S07", "S02-S04+S06-07", "S02-S04+S06-S999"} {
+		r.Title = "A Show " + label + " COMPLETE 1080p WEB"
+		if _, reason := matchMovie(q, c, r); reason == "" {
+			t.Fatal(label)
+		}
 	}
 }
 

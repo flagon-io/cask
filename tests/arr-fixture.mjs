@@ -377,6 +377,7 @@ createServer(async (req,res) => {
       }
     }
     else if (path === "/movie/4010") body={id:4010,title:"Fixture Prequel",release_date:"1998-10-10",runtime:100};
+    else if(process.env.CASK_FIXTURE_MULTI==="list"&&path==="/tv/2000/season/5")body={season_number:5,episodes:[{season_number:5,episode_number:1,id:9051,name:"Aftermath",air_date:"2026-03-01"}]};
     else if(process.env.CASK_FIXTURE_MULTI&&path==="/tv/2000/season/4"){
       body={season_number:4,episodes:[{season_number:4,episode_number:1,id:9041,name:"Return",air_date:"2026-02-01"}]};
       if(process.env.CASK_FIXTURE_MULTI==="list")body.episodes.push({season_number:4,episode_number:2,id:9042,name:"Finale",air_date:existsSync("/tmp/postponed")?"2099-02-08":"2026-02-08"});
@@ -414,6 +415,7 @@ createServer(async (req,res) => {
     else if (path === "/tv/2000") {
       body={...series,seasons:[{season_number:0,episode_count:1},{season_number:1,episode_count:2},{season_number:2,episode_count:3},{season_number:3,episode_count:2}]};
       if(process.env.CASK_FIXTURE_MULTI)body.seasons.push({season_number:4,episode_count:process.env.CASK_FIXTURE_MULTI==="list"?2:1});
+      if(process.env.CASK_FIXTURE_MULTI==="list")body.seasons.push({season_number:5,episode_count:1});
       if(url.searchParams.get("append_to_response")?.includes("alternative_titles")){
         if(process.env.CASK_FIXTURE_ORDER)body.episode_groups=episodeGroups;
         body.original_name="Serie Original";
