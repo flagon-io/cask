@@ -78,6 +78,12 @@ async function configure(page,client){
     await page.getByLabel("Endpoint URL").fill(url);
     if(kind!==client){
       await page.getByLabel("API key",{exact:true}).fill("fixture-key");
+      if(process.argv.includes("--named")||process.argv.includes("--listed")){
+        const depth=page.getByLabel("Search page limit");
+        assert.equal(await depth.inputValue(),"");
+        await depth.fill("12");
+        await page.getByText(/Rank up to 600 listings/).waitFor();
+      }
     }else{
       if(torrent)await choose(page.getByLabel("Authentication"),"username_password");
       await page.getByLabel("Username",{exact:true}).fill("fixture");

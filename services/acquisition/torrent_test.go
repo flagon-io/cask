@@ -94,7 +94,7 @@ func TestTorrentFileDispatch(t *testing.T) {
 
 func TestManualTorrentGrouping(t *testing.T) {
 	targets := map[string]releaseTarget{
-		"a": {hash: "same", torrentURL: "/file"},
+		"a": {hash: "same", viaFile: true},
 		"b": {hash: "same"},
 		"c": {hash: "same"},
 		"d": {hash: "other"},
@@ -130,7 +130,7 @@ func TestPriorityGrouping(t *testing.T) {
 		c.Priority = n
 		target := releaseTarget{hash: "same", source: c}
 		if id == "c" {
-			target.torrentURL = "/file"
+			target.viaFile = true
 		}
 		targets[id] = target
 	}

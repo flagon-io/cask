@@ -1,6 +1,9 @@
 // Package contract defines acquisition's HTTP boundary.
 package contract
 
+const DefaultSearchPages = 10
+const MaxSearchPages = 100
+
 type AcquisitionConnectionConfig struct {
 	AdditionalMovieCategories  []int `json:"additional_movie_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra movie category IDs sent alongside movie_category. Requires a primary ID."`
 	AdditionalSeriesCategories []int `json:"additional_series_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra TV category IDs sent alongside series_category. Requires a primary ID."`
@@ -13,6 +16,7 @@ type AcquisitionConnectionConfig struct {
 	HourlyQueries      int    `json:"hourly_queries,omitempty" minimum:"0" maximum:"10000" doc:"Search and feed page budget per UTC hour. Zero disables the limit."`
 	MovieCategory      int    `json:"movie_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native movie searches. Zero leaves the search unfiltered."`
 	ResumeFeed         bool   `json:"resume_feed,omitempty" doc:"Resume a missed release window over up to five scheduled checks."`
+	SearchPages        int    `json:"search_pages,omitempty" minimum:"0" maximum:"100" doc:"Maximum pages of 50 listings per native movie or TV query. Zero uses ten pages. Each page counts against the source budget."`
 	FeedPages          int    `json:"feed_pages,omitempty" minimum:"0" maximum:"20" doc:"Maximum pages of 50 recent releases read per check. Zero uses four pages."`
 	EpisodeQuery       string `json:"episode_query,omitempty" enum:"1x02,01x02,tvsearch" doc:"Omit for S01E02. Use x labels for single episodes up to 99 or tvsearch for structured title, season and episode parameters."`
 	SeriesCategory     int    `json:"series_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native episode searches. Zero leaves the search unfiltered."`
@@ -56,6 +60,7 @@ type AcquisitionConnection struct {
 	HourlyQueries      int    `json:"hourly_queries,omitempty" minimum:"0" maximum:"10000" doc:"Search and feed page budget per UTC hour. Zero disables the limit."`
 	MovieCategory      int    `json:"movie_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native movie searches. Zero leaves the search unfiltered."`
 	ResumeFeed         bool   `json:"resume_feed,omitempty" doc:"Resume a missed release window over up to five scheduled checks."`
+	SearchPages        int    `json:"search_pages,omitempty" minimum:"0" maximum:"100" doc:"Maximum pages of 50 listings per native movie or TV query. Zero uses ten pages. Each page counts against the source budget."`
 	FeedPages          int    `json:"feed_pages,omitempty" minimum:"0" maximum:"20" doc:"Maximum pages of 50 recent releases read per check. Zero uses four pages."`
 	EpisodeQuery       string `json:"episode_query,omitempty" enum:"1x02,01x02,tvsearch" doc:"Omit for S01E02. Use x labels for single episodes up to 99 or tvsearch for structured title, season and episode parameters."`
 	SeriesCategory     int    `json:"series_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native episode searches. Zero leaves the search unfiltered."`

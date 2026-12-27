@@ -296,6 +296,7 @@ type releaseTarget struct {
 	hash, url, name, torrentURL string
 	size                        int64
 	source                      savedConnection
+	viaFile                     bool
 }
 
 // Prefer magnets, then higher priority sources. Break ties with the
@@ -322,7 +323,7 @@ func uniqueTorrents(items []contract.MovieCandidate, targets map[string]releaseT
 			continue
 		}
 		old := unique[index]
-		oldFile, newFile := targets[old.ID].torrentURL != "", target.torrentURL != ""
+		oldFile, newFile := targets[old.ID].viaFile, target.viaFile
 		oldRank, newRank := targets[old.ID].source.rank(), target.source.rank()
 		if oldFile && !newFile || oldFile == newFile && (newRank < oldRank || newRank == oldRank && hit.ID < old.ID) {
 			unique[index] = hit
@@ -332,6 +333,12 @@ func uniqueTorrents(items []contract.MovieCandidate, targets map[string]releaseT
 }
 
 func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (contract.MovieOptions, map[string]releaseTarget, uint64) {
+	return s.searchReleases(ctx, q, "")
+}
+
+// Only a submission needs a provider URL. Keep the chosen target private
+// and discard every other URL as soon as its page has been scored.
+func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, selected string) (contract.MovieOptions, map[string]releaseTarget, uint64) {
 	out := contract.MovieOptions{Items: []contract.MovieCandidate{}, Clients: []contract.MovieClient{}}
 	targets := map[string]releaseTarget{}
 	skipped := map[string]int{}
@@ -386,10 +393,11 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 			consider := func(items []adapter.Release, seen map[string]bool) (advanced bool) {
 				result.PagesRead++
 				for _, item := range items {
-					if item.Identity != "" && seen[item.Identity] {
+					identity := adapter.OpaqueID("page", item.Identity)
+					if item.Identity != "" && seen[identity] {
 						continue
 					}
-					seen[item.Identity] = true
+					seen[identity] = true
 					advanced = true
 					hit, reason := matchMovie(q, c, item)
 					if reason == "" {
@@ -409,13 +417,20 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 					if scope != "" {
 						hit.ID = adapter.OpaqueID(scope, hit.ID)
 					}
-					hits[hit.ID] = releaseTarget{torrentURL: item.TorrentURL, size: hit.SizeBytes, hash: hit.hash, url: item.NZBURL, name: hit.Title, source: c}
+					target := releaseTarget{size: hit.SizeBytes, hash: hit.hash, name: hit.Title, source: c, viaFile: item.TorrentURL != ""}
+					if hit.ID == selected {
+						target.torrentURL, target.url = item.TorrentURL, item.NZBURL
+					}
+					hits[hit.ID] = target
 					result.Items = append(result.Items, hit.MovieCandidate)
 				}
 				return advanced
 			}
 			search := func(req indexerRequest) error {
-				const maxPages = 10
+				maxPages := c.SearchPages
+				if maxPages == 0 {
+					maxPages = contract.DefaultSearchPages
+				}
 				seen := map[string]bool{}
 				for n := 0; n < maxPages; n++ {
 					page, err := s.queryIndexer(ctx, c, searcher, mode, req)
@@ -521,7 +536,7 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 	if in.Search.Quality != in.Selection.Quality {
 		return blocked
 	}
-	opts, targets, generation := s.movieOptions(ctx, in.Search)
+	opts, targets, generation := s.searchReleases(ctx, in.Search, in.Selection.ReleaseID)
 	// Only a single bound source can prove the selected release was
 	// unavailable due to throttling. No client call has been made yet.
 	if in.Search.Rule != nil && opts.QueryRetryAt != "" && opts.Sources == 1 && opts.Unavailable == 1 && len(opts.Clients) == 1 && opts.Clients[0].ID == in.Selection.ClientID && opts.Clients[0].Revision == in.Selection.ClientRevision {
@@ -659,6 +674,9 @@ func (s *Service) registerNative(mux *http.ServeMux, token string) {
 			opts, targets, _ := s.movieOptions(r.Context(), in.Search)
 			if in.Search.Rule == nil {
 				limitManualPreview(&opts, targets)
+			} else if r.URL.Query().Get("top") == "4" {
+				opts.EligibleCount = len(opts.Items)
+				opts.Items = opts.Items[:min(len(opts.Items), 4)]
 			}
 			respond(w, opts, nil)
 		})))

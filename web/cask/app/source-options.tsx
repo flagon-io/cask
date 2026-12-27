@@ -81,6 +81,13 @@ export function SourceOptions({
         />
         <small>Searches, feed pages and final release checks share this budget. Resets on the UTC hour. Blank or zero means unlimited.</small>
       </Label>
+      <Label>
+        Search page limit
+        <Input type="number" min={1} max={100} step={1} aria-label="Search page limit"
+          placeholder="10 pages" value={config.search_pages || ""}
+          onChange={e => update({...config, search_pages:e.target.value === "" ? undefined : Number(e.target.value)})}/>
+        <small>Rank up to {(config.search_pages || 10) * 50} listings per movie or TV query. Each page costs one query, including when checking a release again before download.</small>
+      </Label>
       {canFilter && (
         <Label>
           Feed page limit

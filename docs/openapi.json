@@ -326,6 +326,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "search_pages": {
+            "description": "Maximum pages of 50 listings per native movie or TV query. Zero uses ten pages. Each page counts against the source budget.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
           "series_category": {
             "description": "Category ID sent on native episode searches. Zero leaves the search unfiltered.",
             "format": "int64",
@@ -482,6 +489,13 @@
           "resume_feed": {
             "description": "Resume a missed release window over up to five scheduled checks.",
             "type": "boolean"
+          },
+          "search_pages": {
+            "description": "Maximum pages of 50 listings per native movie or TV query. Zero uses ten pages. Each page counts against the source budget.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
           },
           "secret": {
             "description": "API key or password; omit on edit to retain existing credentials",
@@ -5793,7 +5807,7 @@
             "type": "array"
           },
           "eligible_count": {
-            "description": "Manual matches after deduplication, before limiting results to the top 50 per source.",
+            "description": "Matches before limiting ranked results. Manual searches count distinct releases before the top 50 per source.",
             "format": "int64",
             "type": "integer"
           },

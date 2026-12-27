@@ -170,8 +170,18 @@ func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acqui
 	q.SeasonPack = pack
 	s.applySkips(&q, r.Media)
 	s.attachRuntime(ctx, &q, r.Media, episodes)
+	if s.catalog == nil || s.acquisition == nil {
+		return preview, selection, failure(503, "Could not reach the selected source")
+	}
+	// Request the winner and three alternatives only when Acquisition can
+	// apply all the exclusions before ranking. Older services return all rows.
+	target := s.acquisition.JoinPath("preview")
+	compact := len(excluded) == 0 || slices.Equal(excluded, q.SkipKeys)
+	if compact {
+		target.RawQuery = "top=4"
+	}
 	var opts acquisition.MovieOptions
-	if s.catalog == nil || s.acquisition == nil || s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("preview"), "POST", acquisition.MovieDispatch{Search: q}, &opts) != nil {
+	if s.catalog.callDelegation(ctx, s.catalog.delegationClient, target, "POST", acquisition.MovieDispatch{Search: q}, &opts) != nil {
 		return preview, selection, failure(503, "Could not reach the selected source")
 	}
 	if opts.Unavailable != 0 {
@@ -198,6 +208,9 @@ func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acqui
 	}
 	preview.PagesRead, preview.SearchLimited = opts.PagesRead, opts.SearchLimited
 	preview.Count = len(opts.Items)
+	if compact && len(opts.Items) == 4 && opts.EligibleCount > 4 {
+		preview.Count = opts.EligibleCount
+	}
 	preview.Skipped = opts.Skipped
 	preview.RetryAt = opts.RetryAt
 	if preview.Count > 0 {

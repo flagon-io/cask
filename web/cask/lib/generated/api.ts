@@ -1939,6 +1939,11 @@ export interface components {
             revision: number;
             /**
              * Format: int64
+             * @description Maximum pages of 50 listings per native movie or TV query. Zero uses ten pages. Each page counts against the source budget.
+             */
+            search_pages?: number;
+            /**
+             * Format: int64
              * @description Category ID sent on native episode searches. Zero leaves the search unfiltered.
              */
             series_category?: number;
@@ -2006,6 +2011,11 @@ export interface components {
             remote_download_root?: string;
             /** @description Resume a missed release window over up to five scheduled checks. */
             resume_feed?: boolean;
+            /**
+             * Format: int64
+             * @description Maximum pages of 50 listings per native movie or TV query. Zero uses ten pages. Each page counts against the source budget.
+             */
+            search_pages?: number;
             /** @description API key or password; omit on edit to retain existing credentials */
             secret?: string;
             /**
@@ -3982,7 +3992,7 @@ export interface components {
             clients: components["schemas"]["MovieClient"][];
             /**
              * Format: int64
-             * @description Manual matches after deduplication, before limiting results to the top 50 per source.
+             * @description Matches before limiting ranked results. Manual searches count distinct releases before the top 50 per source.
              */
             eligible_count?: number;
             items: components["schemas"]["MovieCandidate"][];

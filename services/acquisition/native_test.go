@@ -900,3 +900,75 @@ func TestManualSearchIsolatesLateFailure(t *testing.T) {
 		t.Fatal(opts)
 	}
 }
+
+func TestDeepNativeSearch(t *testing.T) {
+	var calls atomic.Int32
+	var failLast atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := int(calls.Add(1)) - 1
+		if r.URL.Query().Get("offset") != fmt.Sprint(n*50) || r.URL.Query().Get("limit") != "50" {
+			t.Error("wrong raw page offset", n)
+		}
+		if failLast.Load() && n == 99 {
+			w.WriteHeader(503)
+			return
+		}
+		fmt.Fprintf(w, `<rss><channel><response total="5000" offset="%d"/>`, n*50)
+		for i := 1; i <= 50; i++ {
+			id := n*50 + i
+			fmt.Fprintf(w, `<item><guid>%d</guid><title>Show.S02E01.1080p.WEB</title><link>magnet:?xt=urn:btih:%040x</link><size>1500000000</size><attr name="seeders" value="%d"/></item>`, id, id, id)
+		}
+		fmt.Fprint(w, "</channel></rss>")
+	}))
+	defer srv.Close()
+	path := filepath.Join(t.TempDir(), "state.json")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := ident.NewV7()
+	cfg := contract.AcquisitionConnectionConfig{Kind: "torznab", Name: "Test", Enabled: true, URL: srv.URL, FeedPages: 2}
+	for _, depth := range []int{-1, 101} {
+		cfg.SearchPages = depth
+		if _, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: cfg}); err == nil {
+			t.Fatal("invalid search depth", depth)
+		}
+	}
+	cfg.SearchPages = 100
+	cfg.Kind = "deluge"
+	cfg.FeedPages = 0
+	if _, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: cfg}); err == nil {
+		t.Fatal("client accepted search depth")
+	}
+	cfg.Kind = "torznab"
+	cfg.FeedPages = 2
+	if _, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: cfg}); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := s.state.Connections[0]
+	if c.SearchPages != 100 || c.FeedPages != 2 {
+		t.Fatal("limits not independent after restart")
+	}
+	rule := &contract.MovieRule{SourceBinding: c.binding(), QualityLimits: contract.QualityLimits{Quality: "1080p", MinSeeders: 1, MinMiB: 10, MaxGiB: 8}}
+	q := contract.MovieSearch{Title: "Show", Year: "2024", TMDBID: 1, Quality: "1080p", RequestID: "preview", Season: 2, Episode: 1, Rule: rule}
+	payload, _ := json.Marshal(contract.MovieDispatch{Search: q})
+	req := httptest.NewRequest("POST", "/v1/movie/preview?top=4", bytes.NewReader(payload))
+	token := strings.Repeat("i", 40)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	s.Handler(token).ServeHTTP(rec, req)
+	var opts contract.MovieOptions
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &opts) != nil || opts.PagesRead != 100 || opts.EligibleCount != 5000 || opts.SearchLimited || len(opts.Items) != 4 || opts.Items[0].Seeders != 5000 || opts.Items[3].Seeders != 4997 || rec.Body.Len() > 8192 {
+		t.Fatalf("ranked response status=%d bytes=%d pages=%d eligible=%d rows=%d", rec.Code, rec.Body.Len(), opts.PagesRead, opts.EligibleCount, len(opts.Items))
+	}
+	failLast.Store(true)
+	calls.Store(0)
+	opts, targets, _ := s.movieOptions(t.Context(), q)
+	if calls.Load() != 100 || opts.PagesRead != 99 || opts.Unavailable != 1 || len(opts.Items) != 0 || len(targets) != 0 {
+		t.Fatal("retained partial results after last page failure", calls.Load(), opts.PagesRead)
+	}
+}

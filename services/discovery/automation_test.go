@@ -493,3 +493,27 @@ func TestAudioVerificationNeedsImports(t *testing.T) {
 		}
 	}
 }
+
+func TestDeepRulePreview(t *testing.T) {
+	client, _ := ident.NewV7()
+	rule := testMovieRule()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/movie/preview" || r.URL.Query().Get("top") != "4" {
+			t.Error("expected ranked preview")
+		}
+		opts := acquisition.MovieOptions{PagesRead: 100, Sources: 1, EligibleCount: 5000, Clients: []acquisition.MovieClient{{ID: client, Revision: 1}}}
+		for _, v := range []string{"a", "b", "c", "d"} {
+			opts.Items = append(opts.Items, acquisition.MovieCandidate{ID: strings.Repeat(v, 64), Quality: rule.Quality})
+		}
+		json.NewEncoder(w).Encode(opts)
+	}))
+	defer srv.Close()
+	s, err := Open("", DefaultTMDBURL)
+	if err != nil || s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil {
+		t.Fatal("setup", err)
+	}
+	result, chosen, err := s.matchRule(t.Context(), movieApproval("preview"), rule, false, nil)
+	if err != nil || result.Count != 5000 || len(result.Alternatives) != 3 || chosen.ReleaseID != strings.Repeat("a", 64) || result.PagesRead != 100 {
+		t.Fatal(result, err)
+	}
+}

@@ -122,14 +122,15 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
     // The replacement is only indexed under the spelled-out season label.
     // A repeat of the exact search still returns the excluded first NZB.
     const fallback=multi&&q.get("q")==="Fixture Discovery Series";
-    // A usable listing exists only beyond the first 50 raw rows. Both
+    // A usable listing exists only on page twelve, past the default depth. Both
     // preview and submission must repeat the same scoped search.
     if((listed&&fallback)||(process.argv.includes("--named")&&q.get("q")===query)){
-      if(q.get("offset")==="0"){
-        const other=Array.from({length:50},(_,n)=>'<item><guid>'+n+'</guid><title>Other.Series.S01E01.1080p.WEB</title><size>9000000</size></item>').join("");
-        return res.end('<rss><channel><response offset="0" total="52"/>'+other+'</channel></rss>');
+      const offset=Number(q.get("offset"));
+      if(offset<550&&offset%50===0){
+        const other=Array.from({length:50},(_,n)=>'<item><guid>'+(offset+n)+'</guid><title>Other.Series.S01E01.1080p.WEB</title><size>9000000</size></item>').join("");
+        return res.end('<rss><channel><response offset="'+offset+'" total="552"/>'+other+'</channel></rss>');
       }
-      if(q.get("offset")!=="50")return res.writeHead(400).end();
+      if(offset!==550)return res.writeHead(400).end();
     }
     const separate=individual && q.get("q")===(reordered?"Fixture Discovery Series 13":"Fixture Discovery Series S02E02");
     const publication=process.argv.includes("--subtitles") && q.get("q")===query
