@@ -19,8 +19,8 @@ export const doubleTitle="Fixture.Discovery.Series.2025.01.01.Parts.1-2.1080p.WE
 export const dailyTitle=n=>"Fixture.Discovery.Series.2025.01.01."+
   (process.argv.includes("--named")?(n===1?"Morning.Report":"Evening.Report"):"Part."+n)+".1080p.WEB";
 const partial=process.argv.includes("--partial");
-export const seasonTitle=multi?"Fixture.Discovery.Series.S02-S03.COMPLETE.1080p.WEB":gaps?"Fixture.Discovery.Series.-.013-016.Batch.1080p.WEB":partial?"Fixture.Discovery.Series.-.013-014.Batch.1080p.WEB":absolute?"Fixture.Discovery.Series.-.013-015.Batch.1080p.WEB":"Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB";
-export const firstTitle=seasonTitle+".First";
+export const seasonTitle=multi?"Fixture.Discovery.Series.Seasons.2-3.COMPLETE.1080p.WEB":gaps?"Fixture.Discovery.Series.-.013-016.Batch.1080p.WEB":partial?"Fixture.Discovery.Series.-.013-014.Batch.1080p.WEB":absolute?"Fixture.Discovery.Series.-.013-015.Batch.1080p.WEB":"Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB";
+export const firstTitle=(multi?seasonTitle.replace("Seasons.2-3","S02-S03"):seasonTitle)+".First";
 export const episodeName=n=>absolute?"Fixture.Discovery.Series.-.0"+(reordered?[14,15,13,16][n]:gaps?[14,13,15,16][n]:12+n)+".webm":"Fixture.Discovery.Series.S02E0"+n+".webm";
 const checksum=bytes=>crc32(bytes).toString(16).padStart(8,"0");
 
@@ -94,7 +94,11 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
     }
     const query=multi?"Fixture Discovery Series S02-S03":irregular?(/^Fixture Discovery Series (13|15)$/.test(q.get("q"))?q.get("q"):"no match"):daily?"Fixture Discovery Series 2025.01.01":gaps?"Fixture Discovery Series 13-16":partial?"Fixture Discovery Series 13-14":absolute?"Fixture Discovery Series 13-15":series?"Fixture Discovery Series S02":"Fixture Automatic Movie 2024";
     if(q.get("q")===query)onSearch();
-    const item=q.get("q")===query?releases.map((r,i)=>
+    // The replacement is only indexed under the spelled-out range.
+    // A repeat of the exact search still returns the excluded first NZB.
+    const fallback=multi&&q.get("q")==="Fixture Discovery Series";
+    const item=q.get("q")===query||fallback?releases.map((r,i)=>
+      multi&&!fallback&&i===1?"":
       '<item><title>'+r.title+'</title><enclosure url="/api?t=get&amp;id=fixture'+i+'"/><size>'+video.length*r.names.length+'</size><attr name="tmdbid" value="'+(series?2000:1003)+'"/></item>').join(""):"";
     res.end("<rss><channel>"+item+"</channel></rss>");
   });

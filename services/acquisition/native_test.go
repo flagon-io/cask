@@ -610,12 +610,12 @@ func TestMultiSeasonRelease(t *testing.T) {
 	}
 	size, seeds := int64(250000000), 4
 	r := adapter.Release{Protocol: "torrent", SizeBytes: &size, Seeders: &seeds, Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("d", 40)}
-	for _, r.Title = range []string{"A.Show.S02-S03.COMPLETE.1080p.WEB", "A Show 2020 S02-S03 1080p"} {
+	for _, r.Title = range []string{"A.Show.S02-S03.COMPLETE.1080p.WEB", "A Show 2020 S02-S03 1080p", "A Show Seasons 2–3 1080p", "A.Show.S02-03.COMPLETE.1080p", "A Show Season 2 to Season 3 1080p", "A Show S2 - S3 1080p"} {
 		if _, reason := matchMovie(q, c, r); reason != "" {
 			t.Fatal(r.Title, reason)
 		}
 	}
-	for _, r.Title = range []string{"A Show S02 1080p", "A Show S02-S04 1080p", "A Show S01-S03 1080p", "A Show S02-S03E01 1080p", "A Show S02-S03 S04 1080p", "A Show 2021 S02-S03 1080p", "A Show S02-S03 Part 1 1080p"} {
+	for _, r.Title = range []string{"A Show S02 1080p", "A Show S02-S04 1080p", "A Show S01-S03 1080p", "A Show S02-S03E01 1080p", "A Show S02-S03 S04 1080p", "A Show 2021 S02-S03 1080p", "A Show S02-S03 Part 1 1080p", "A Show S02-03 1080p", "A Show S02-03-04 COMPLETE 1080p", "A Show Seasons 02-03 and 04 1080p", "A Show S02 to 03 E06 1080p", "A Show Seasons 2 3 1080p", "A Show 2-3 1080p", "A Show S02-03 Seasons 4-5 1080p"} {
 		if _, reason := matchMovie(q, c, r); reason == "" {
 			t.Fatal(r.Title)
 		}
@@ -625,8 +625,66 @@ func TestMultiSeasonRelease(t *testing.T) {
 		t.Fatal("accepted episode outside pack")
 	}
 	q.Season, q.PackFirstSeason, q.PackLastSeason = 2, 0, 0
-	r.Title = "A Show S02-S03 1080p"
-	if _, reason := matchMovie(q, c, r); reason == "" {
-		t.Fatal("single-season search matched a multi-season pack")
+	for _, r.Title = range []string{"A Show S02-S03 1080p", "A Show S02 to 03 1080p", "A Show S02-03 1080p"} {
+		if _, reason := matchMovie(q, c, r); reason == "" {
+			t.Fatal("single-season search matched a multi-season pack", r.Title)
+		}
+	}
+}
+
+func TestMultiSeasonSearchFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name, first                      string
+		budget, calls, hits, unavailable int
+	}{
+		{"exact", "S02-S03", 1, 1, 1, 0},
+		{"wrong range", "S02-S04", 2, 2, 1, 0},
+		{"empty", "", 2, 2, 1, 0},
+		{"limited", "", 1, 1, 0, 1},
+		{"unavailable", "error", 2, 1, 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				p := r.URL.Query()
+				if p.Get("t") != "search" || p.Has("season") || p.Has("ep") || p.Get("cat") != "5000" || p.Get("limit") != "50" {
+					t.Error("unexpected TV query")
+				}
+				label := tc.first
+				if calls.Add(1) == 1 {
+					if p.Get("q") != "Test S02-S03" {
+						t.Error("expected exact query first")
+					}
+					if label == "error" {
+						http.Error(w, "fixture", http.StatusBadRequest)
+						return
+					}
+				} else {
+					if p.Get("q") != "Test" {
+						t.Error("expected title query")
+					}
+					label = "Seasons.2-3"
+				}
+				fmt.Fprint(w, "<rss><channel>")
+				if label != "" {
+					fmt.Fprintf(w, `<item><title>Test.%s.1080p.WEB</title><link>magnet:?xt=urn:btih:%s</link><size>1500000000</size><attr name="seeders" value="5"/></item>`, label, strings.Repeat("a", 40))
+				}
+				fmt.Fprint(w, "</channel></rss>")
+			}))
+			defer srv.Close()
+			s, err := Open("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			id, _ := ident.NewV7()
+			_, err = s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Kind: "torznab", Name: "TV", URL: srv.URL, Enabled: true, SeriesCategory: 5000, EpisodeQuery: "tvsearch", HourlyQueries: tc.budget}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			opts, _, _ := s.movieOptions(t.Context(), contract.MovieSearch{Title: "Test", Year: "2024", TMDBID: 1, Quality: "1080p", RequestID: "preview", Season: 2, Episode: 1, SeasonPack: true, PackFirstSeason: 2, PackLastSeason: 3})
+			if int(calls.Load()) != tc.calls || len(opts.Items) != tc.hits || opts.Unavailable != tc.unavailable {
+				t.Fatal(calls.Load(), opts)
+			}
+		})
 	}
 }

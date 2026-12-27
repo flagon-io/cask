@@ -22,8 +22,10 @@ import (
 
 var unsafeRelease = regexp.MustCompile(`\b(cam|hdcam|camrip|telesync|ts|[0-9]{1,2}x[0-9]{2}|s[0-9]{1,4}(e[0-9]+)*|season|sample)\b`)
 var numericRange = regexp.MustCompile(`^[0-9]{1,4}(?: |$)`)
-var multiSeasonLabel = regexp.MustCompile(`(?i)[ ._]+S([0-9]{1,3})-S([0-9]{1,3})[ ._]+`)
-var packExtra = regexp.MustCompile(`\b(?:e[0-9]+|[0-9]+x[0-9]+|episodes?|specials?|extras?|vol(?:ume)?|part|pt[0-9]*)\b`)
+var multiSeasonLabel = regexp.MustCompile(`(?i)[ ._]+(?:S|Seasons?[ ._]+)([0-9]{1,3})(?:[ ._]*[-–—][ ._]*|[ ._]+to[ ._]+)(?:S|Season[ ._]+)?([0-9]{1,3})[ ._]+`)
+var compactSeasonRange = regexp.MustCompile(`(?i)^[ ._]+S[0-9]{1,3}[ ._]*[-–—][ ._]*[0-9]`)
+var packMarker = regexp.MustCompile(`\b(?:complete|pack)\b`)
+var packExtra = regexp.MustCompile(`\b(?:seasons?|to [0-9]+|and [0-9]+|e[0-9]+|[0-9]+x[0-9]+|episodes?|specials?|extras?|vol(?:ume)?|part|pt[0-9]*)\b`)
 var episodeExtra = regexp.MustCompile(`\b(?:(?:e[0-9]+)+|[0-9]+x[0-9]+|episodes?|pack|complete|specials?|extras?)\b`)
 
 func batchFirst(q contract.MovieSearch) int {
@@ -197,6 +199,11 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 		last, _ := strconv.Atoi(title[match[4]:match[5]])
 		prefix := words(title[:match[0]])
 		suffix = words(title[match[1]:])
+		// S02-03 can also denote a single episode. Require a pack marker
+		// when a compact dash range omits the second season prefix.
+		if compactSeasonRange.MatchString(title[match[0]:match[1]]) && !packMarker.MatchString(suffix) {
+			return candidate{}, "format"
+		}
 		ok = first == q.PackFirstSeason && last == q.PackLastSeason && (prefix == words(q.Title) || prefix == words(q.Title)+" "+q.Year)
 		if packExtra.MatchString(suffix) || numericRange.MatchString(suffix) {
 			return candidate{}, "format"
@@ -355,37 +362,48 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 					req.tv.Episode = 0
 				}
 			}
-			items, _, err := s.queryIndexer(ctx, c, searcher, mode, req)
-			mu.Lock()
-			defer mu.Unlock()
-			if err != nil {
-				out.Unavailable++
-				if q.Rule != nil {
-					out.QueryRetryAt = queryDeadline(err)
+			// Try a title-only page when a source indexes ranges under
+			// different labels. Both calls share the original timeout and
+			// reserve their own query budget. Never loosen release matching.
+			search := func(req indexerRequest) (noMatches bool) {
+				items, _, err := s.queryIndexer(ctx, c, searcher, mode, req)
+				mu.Lock()
+				defer mu.Unlock()
+				if err != nil {
+					out.Unavailable++
+					if q.Rule != nil {
+						out.QueryRetryAt = queryDeadline(err)
+					}
+					return false
 				}
-				return
-			}
-			for _, item := range items {
-				hit, reason := matchMovie(q, c, item)
-				if reason == "" {
-					var retry time.Time
-					reason, retry = releaseAge(q.Rule, item, time.Now())
-					if !retry.IsZero() {
-						at := retry.UTC().Format(time.RFC3339)
-						if out.RetryAt == "" || at < out.RetryAt {
-							out.RetryAt = at
+				before := len(out.Items)
+				for _, item := range items {
+					hit, reason := matchMovie(q, c, item)
+					if reason == "" {
+						var retry time.Time
+						reason, retry = releaseAge(q.Rule, item, time.Now())
+						if !retry.IsZero() {
+							at := retry.UTC().Format(time.RFC3339)
+							if out.RetryAt == "" || at < out.RetryAt {
+								out.RetryAt = at
+							}
 						}
 					}
+					if reason != "" {
+						skipped[reason]++
+						continue
+					}
+					if scope != "" {
+						hit.ID = adapter.OpaqueID(scope, hit.ID)
+					}
+					targets[hit.ID] = releaseTarget{torrentURL: item.TorrentURL, size: hit.SizeBytes, hash: hit.hash, url: item.NZBURL, name: hit.Title, source: c}
+					out.Items = append(out.Items, hit.MovieCandidate)
 				}
-				if reason != "" {
-					skipped[reason]++
-					continue
-				}
-				if scope != "" {
-					hit.ID = adapter.OpaqueID(scope, hit.ID)
-				}
-				targets[hit.ID] = releaseTarget{torrentURL: item.TorrentURL, size: hit.SizeBytes, hash: hit.hash, url: item.NZBURL, name: hit.Title, source: c}
-				out.Items = append(out.Items, hit.MovieCandidate)
+				return len(out.Items) == before
+			}
+			if search(req) && q.PackFirstSeason > 0 && validTarget(q) && ctx.Err() == nil {
+				req.text = q.Title
+				search(req)
 			}
 		})
 	}
