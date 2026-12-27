@@ -82,7 +82,10 @@ func (s *Service) inspectVersions(ctx context.Context, id string) (contract.File
 		out.Active.LooseMovie = j.LinkedMovie && active.File.LooseMovie()
 		for _, backup := range j.Versions {
 			v := versionInfo(s.roots.library, backup.Release.File.VersionID(), backup.Release)
-			v.Format = out.Active.Format
+			v.Format = strings.TrimPrefix(backup.Release.Extension, ".")
+			if v.Format == "" {
+				v.Format = out.Active.Format
+			}
 			v.Archived = backup.Archived.UTC().Format(time.RFC3339)
 			out.Backups = append(out.Backups, v)
 		}
@@ -176,8 +179,15 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 
 func (j *fulfillmentJob) archive(file processing.Receipt) {
 	previous := *j.Installed
+	previous.Extension = filepath.Ext(previous.File.Path)
 	previous.File = file
 	j.Versions = append([]archivedRelease{{previous, time.Now().UTC()}}, j.Versions[:min(len(j.Versions), 19)]...)
+	// Older backups always shared the then-active extension.
+	for i := range j.Versions {
+		if j.Versions[i].Release.Extension == "" {
+			j.Versions[i].Release.Extension = previous.Extension
+		}
+	}
 }
 
 func (s *Service) switchVersion(ctx context.Context, r contract.Request, j fulfillmentJob) (bool, error) {
@@ -190,13 +200,40 @@ func (s *Service) switchVersion(ctx context.Context, r contract.Request, j fulfi
 		return fail()
 	}
 	current, chosen := *j.Installed, j.Versions[idx].Release
-	if !processing.Swapped(s.roots.library, current.File, chosen.File) {
-		if s.monitorAvailability(ctx, r.Media, j) != "no_match" || j.LinkedMovie && (!chosen.File.Matches(s.roots.library) || !s.prepareMovieExchange(ctx, r.Media, current.File, chosen.File, false)) || ctx.Err() != nil || processing.SwapVersion(s.roots.library, current.File, chosen.File) != nil {
+	active := chosen.File
+	active.Path = current.File.Path
+	ext := filepath.Ext(current.File.Path)
+	different := chosen.Extension != "" && chosen.Extension != ext
+	if different {
+		active.Path = strings.TrimSuffix(active.Path, ext) + chosen.Extension
+	}
+	archive := current.File
+	archive.Path = chosen.File.Path
+	swap := processing.ExtensionSwap{Current: current.File, Incoming: active, Backup: archive}
+	completed := false
+	if different {
+		completed = swap.Recover(s.roots.library)
+	} else {
+		completed = processing.Swapped(s.roots.library, current.File, chosen.File)
+	}
+	if !completed {
+		if s.monitorAvailability(ctx, r.Media, j) != "no_match" || !chosen.File.Matches(s.roots.library) || ctx.Err() != nil {
+			return fail()
+		}
+		if j.LinkedMovie && !s.prepareMovieExchange(ctx, r.Media, current.File, active, false) {
+			return fail()
+		}
+		if different {
+			if swap.Apply(s.roots.library) != nil {
+				return fail()
+			}
+		} else if processing.SwapVersion(s.roots.library, current.File, chosen.File) != nil {
 			return fail()
 		}
 	}
 	s.catalog.invalidateInventory(ctx)
-	current.File.Path, chosen.File.Path = chosen.File.Path, current.File.Path
+	current.File, chosen.File = archive, active
+	chosen.Extension = ""
 	j.Versions = slices.Delete(slices.Clone(j.Versions), idx, idx+1)
 	j.archive(current.File)
 	j.Installed = &chosen
@@ -205,6 +242,9 @@ func (s *Service) switchVersion(ctx context.Context, r contract.Request, j fulfi
 }
 
 func (j fulfillmentJob) validVersions() bool {
+	if p := j.ExtensionPending; p != nil && (j.Display.Status != "importing" || !j.Upgrade || j.Installed == nil || !p.Swap.Valid() || p.Swap.Current != j.Installed.File || j.Selection == nil || j.ExtensionSource == nil || !j.ExtensionApproved) {
+		return false
+	}
 	if j.StagePercent < 0 || j.StagePercent > 200 || (j.StagePercent != 0 && j.StageID == "" && j.StageOutcome == "") {
 		return false
 	}
@@ -239,7 +279,7 @@ func (j fulfillmentJob) validVersions() bool {
 	ids := map[string]bool{}
 	for _, v := range j.Versions {
 		id := v.Release.File.VersionID()
-		if id == "" || ids[id] || v.Archived.IsZero() || !validQuality(v.Release.Quality) {
+		if v.Release.Extension != "" && !processing.VideoExtension(v.Release.Extension) || id == "" || ids[id] || v.Archived.IsZero() || !validQuality(v.Release.Quality) {
 			return false
 		}
 		ids[id] = true
@@ -469,7 +509,6 @@ func (s *Service) prepareMovieExchange(ctx context.Context, media contract.Media
 	if c == nil {
 		return false
 	}
-	next.Path = current.Path
 	in := catalog.MovieExchange{TMDBID: media.TMDBID, MovieEdition: media.MovieEdition, Current: movieFileKey(current), Next: movieFileKey(next)}
 	if restore {
 		folder := filepath.Dir(current.Path)

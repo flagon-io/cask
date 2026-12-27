@@ -9,6 +9,7 @@ import (
 )
 
 type installedRelease struct {
+	Extension      string             `json:"extension,omitempty"`
 	CompatibleCopy bool               `json:"compatible_copy,omitempty"`
 	File           processing.Receipt `json:"file"`
 	Quality        string             `json:"quality"`

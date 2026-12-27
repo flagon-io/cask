@@ -4637,6 +4637,16 @@
           "episode_name": {
             "type": "string"
           },
+          "extension_change": {
+            "description": "A verified upgrade needs approval to change the file extension for this transfer only.",
+            "enum": [
+              "mkv",
+              "mp4",
+              "m4v",
+              "webm"
+            ],
+            "type": "string"
+          },
           "file_state": {
             "description": "Last completed check of the imported file",
             "enum": [
@@ -4783,7 +4793,8 @@
               "poll",
               "restore",
               "space",
-              "allow_release"
+              "allow_release",
+              "change_extension"
             ],
             "type": "string"
           },

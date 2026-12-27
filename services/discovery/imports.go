@@ -254,6 +254,16 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	fail := func(message string) (bool, error) { return s.saveImport(r.ID, &j, "import_failed", message) }
 	if j.Display.Status == "importing" {
+		if p := j.ExtensionPending; p != nil {
+			if !p.Swap.Recover(s.roots.library) {
+				return fail("Extension change interrupted. Inspect both filenames and hidden backups before retrying the original transfer.")
+			}
+			s.catalog.invalidateInventory(ctx)
+			j.archive(p.Swap.Backup)
+			j.Published = &publication{Library: p.Swap.Incoming, Download: *j.ExtensionSource, MovieFolderInode: p.Folder}
+			status, summary := j.recordImport(p.Swap.Incoming)
+			return s.saveImport(r.ID, &j, status, summary)
+		}
 		return fail("Processing was interrupted. Check the library before retrying.")
 	}
 	if s.roots.remote == "" || j.Selection == nil || s.catalog == nil || s.acquisition == nil {
@@ -473,6 +483,24 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 			return !linkChanged
 		}
 	}
+	if m.Previous != nil && j.Independent && j.Upgrade {
+		if j.ExtensionApproved {
+			m.ApprovedSource = j.ExtensionSource
+		}
+		m.ChangeReady = func(swap processing.ExtensionSwap) bool {
+			if ctx.Err() != nil || !j.ExtensionApproved || j.ExtensionSource == nil || source != *j.ExtensionSource {
+				return false
+			}
+			pending := j
+			pending.ExtensionPending = &pendingExtension{Swap: swap, Folder: folderInode}
+			saved, err := s.saveImport(r.ID, &pending, "importing", "Changing the video extension and retaining the original")
+			if err != nil || !saved {
+				return false
+			}
+			j = pending
+			return ctx.Err() == nil
+		}
+	}
 	err := processing.Import(ctx, downloads, s.roots.library, m)
 	if mappingChanged && numberedDaily(r.Media) {
 		return fail("Cannot verify the numbered broadcast against its original TMDB episode. Nothing was published.")
@@ -490,6 +518,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		return fail("Library or manager availability changed or could not be verified during processing. Nothing was published. Review before retrying.")
 	}
 	switch err {
+	case processing.ErrExtension:
+		j.ExtensionSource = &source
+		return fail("Verified upgrade changes the extension from " + filepath.Ext(j.Installed.File.Path) + " to " + strings.ToLower(filepath.Ext(source.Path)) + ". Review the change before replacing the file.")
 	case processing.ErrAudioLanguage:
 		return fail("Could not verify every required audio language (" + m.RequiredAudioLanguages + "). Nothing was published. Check the audio tags or choose another release. Commentary does not count.")
 	case processing.ErrAudio:
@@ -591,4 +622,15 @@ func (s *Service) reportConversion(p processing.Progress) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.conversionProgress = &contract.ConversionProgress{Seconds: p.Seconds, Duration: p.Duration, Speed: p.Speed}
+}
+
+func (j fulfillmentJob) extensionChange() string {
+	if !j.Independent || !j.Upgrade || j.Installed == nil || j.ExtensionSource == nil || j.ExtensionSource.Sample == "" || j.Display.Status != "import_failed" || j.ImportMode != "copy" || j.Selection == nil || j.Hash == "" {
+		return ""
+	}
+	ext := strings.ToLower(filepath.Ext(j.ExtensionSource.Path))
+	if !processing.VideoExtension(ext) || ext == filepath.Ext(j.Installed.File.Path) {
+		return ""
+	}
+	return strings.TrimPrefix(ext, ".")
 }

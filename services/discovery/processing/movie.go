@@ -19,6 +19,8 @@ import (
 
 // Source captures the pinned input identity. Restoring requires the original input and destination.
 type Movie struct {
+	ApprovedSource              *Receipt
+	ChangeReady                 func(ExtensionSwap) bool
 	LinkedSeries                bool
 	LinkedMovie                 bool
 	MovieFolderInode            *uint64
@@ -157,6 +159,10 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	if err != nil {
 		return err
 	}
+	originalName := name + ext
+	if m.Previous != nil {
+		originalName = filepath.Base(m.Previous.Path)
+	}
 	var titleDir string
 	if m.LinkedMovie {
 		existing := m.Previous
@@ -172,7 +178,7 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			}
 			titleDir = dir
 			dir = filepath.Dir(dir)
-			if filepath.Join(dir, name+ext) != existing.Path {
+			if filepath.Join(dir, originalName) != existing.Path {
 				return ErrChanged
 			}
 		}
@@ -251,8 +257,23 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		final = ".cask-" + m.StageID + ".previous"
 	}
 	if m.Previous != nil {
-		if m.Previous.Path != filepath.Join(dir, final) || !m.Previous.matches(root, final) {
+		if filepath.Join(dir, originalName) != m.Previous.Path || !m.Previous.matches(root, originalName) {
 			return ErrChanged
+		}
+		if originalName == final && m.ApprovedSource != nil {
+			return ErrChanged
+		}
+		if originalName != final {
+			oldExt := filepath.Ext(originalName)
+			if !VideoExtension(oldExt) || originalName != name+oldExt || m.ChangeReady == nil || m.VerifiedQuality == "" || m.Backup == nil || m.BeforePublish == nil {
+				return ErrChanged
+			}
+			if _, e := root.Lstat(final); !os.IsNotExist(e) {
+				return ErrExists
+			}
+			if m.ApprovedSource == nil || *m.ApprovedSource != input {
+				return ErrExtension
+			}
 		}
 	} else if _, err := root.Lstat(final); err == nil {
 		return ErrExists
@@ -280,13 +301,19 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 				if entry != nil {
 					return false
 				}
-			} else if entry == nil || entry.Name() != name+ext {
+			} else if entry == nil || entry.Name() != originalName {
 				return false
 			}
 		}
 		pinned, e := root.Stat(".")
 		current, err := dst.Lstat(dir)
 		return e == nil && err == nil && current.IsDir() && os.SameFile(pinned, current)
+	}
+	if m.ChangeReady != nil {
+		save := m.ChangeReady
+		m.ChangeReady = func(x ExtensionSwap) bool {
+			return save(x) && ctx.Err() == nil && sameFolder() && input.matches(src, m.Path)
+		}
 	}
 	if m.LinkedMovie && m.StageID == "" {
 		info, err := root.Stat(".")

@@ -206,6 +206,7 @@ type Monitor struct {
 	StreamState         string                 `json:"stream_state,omitempty" enum:"ok,no_audio,unknown"`
 	StreamsChecked      string                 `json:"streams_checked,omitempty" format:"date-time"`
 	FileState           string                 `json:"file_state,omitempty" enum:"verified,changed,missing,unavailable" doc:"Last completed check of the imported file"`
+	ExtensionChange     string                 `json:"extension_change,omitempty" enum:"mkv,mp4,m4v,webm" doc:"A verified upgrade needs approval to change the file extension for this transfer only."`
 	CanRestore          bool                   `json:"can_restore,omitempty"`
 	AutoReplace         bool                   `json:"auto_replace,omitempty"`
 	BlockedReleases     int                    `json:"blocked_releases,omitempty"`
@@ -269,7 +270,7 @@ type Monitors struct {
 type MonitorAction struct {
 	FutureRoute *FutureRoute `json:"future_route,omitempty" doc:"Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions."`
 	Position    int          `json:"position,omitempty" minimum:"1" maximum:"20" doc:"One-based position in skipped for allow_release only. Bound to the reviewed monitor revision."`
-	Action      string       `json:"action" enum:"pause,resume,retry,remove,unfollow,pause_follow,resume_follow,check_follow,route_future,clear_route,check_source,split_pack,replace,search,check_release,poll,restore,space,allow_release" doc:"Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Use route_future with future_route to route new subscription additions, or clear_route to resume the original settings. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply."`
+	Action      string       `json:"action" enum:"pause,resume,retry,remove,unfollow,pause_follow,resume_follow,check_follow,route_future,clear_route,check_source,split_pack,replace,search,check_release,poll,restore,space,allow_release,change_extension" doc:"Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Use route_future with future_route to route new subscription additions, or clear_route to resume the original settings. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply."`
 }
 type MonitorWrite struct {
 	MonitorAction
