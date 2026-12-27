@@ -9,6 +9,7 @@ import type { components } from "@/lib/generated/api";
 import { matches } from "./subtitle-coverage";
 import { SubtitlePanel } from "./subtitle-manager";
 import { SharedSubtitleProfiles } from "./shared-subtitle-profiles";
+import { ScheduleSubtitle, SubtitleSchedules } from "./subtitle-jobs";
 import { Profiles, ruleName, type Rule } from "./subtitle-profiles";
 import { episodeCode } from "./episode-code";
 
@@ -42,6 +43,7 @@ function Provider({
 }) {
   const id = video.track.id;
   const [enabled, enable] = useState(false);
+  const [scope, setScope] = useState<string>();
   const [results, setResults] = useState<Candidate[]>();
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState(false);
@@ -52,6 +54,7 @@ function Provider({
     active.current = ctrl;
     setBusy(true);
     setResults(undefined);
+    setScope(undefined);
     fail(false);
     try {
       const api = await authenticatedApiClient();
@@ -65,6 +68,7 @@ function Provider({
       );
       if (!data) throw Error();
       enable(!!data.downloads_enabled);
+      setScope(data.schedule_key);
       setResults(data.results);
     } catch {
       if (!ctrl.signal.aborted) fail(true);
@@ -86,6 +90,8 @@ function Provider({
         </p>
       )}
       {results?.length === 0 && <p>No matching releases found.</p>}
+      {enabled && scope && <ScheduleSubtitle key={scope} title={label(video)}
+        plan={{video:id, language:rule.language, kind:rule.kind, schedule_key:scope}} />}
       {results?.map((r, i) => (
         <div key={i}>
           <a href={r.url} target="_blank" rel="noopener noreferrer">
@@ -566,6 +572,7 @@ function Queue({ subject, close }: { subject: string; close: () => void }) {
           Check local movies and episodes for every selected track. Closing this
           window stops the scan.
         </p>
+        <SubtitleSchedules />
         <Profiles
           subject={subject}
           rules={rules}

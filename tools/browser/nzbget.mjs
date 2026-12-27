@@ -8,6 +8,8 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {createServer} from "node:http";
 import {once} from "node:events";
 
+const subtitles=process.argv.includes("--subtitles")?
+  await (await import("./subtitle-provider.mjs")).subtitleProvider():null;
 const series=process.argv.includes("--series");
 const automatic=process.argv.includes("--automatic");
 const fixture=await serveNews(video,series,automatic);
@@ -83,6 +85,7 @@ try{
 }finally{
   resume.resolve();
   if(interrupt){relay.close();relay.closeAllConnections();}
+  subtitles?.close();
   shutdown();
   fixture.close();
   await browser?.close();
@@ -108,7 +111,7 @@ async function checkMovie(app,member){
   const target="/data/media/movies/"+title+"/"+title+".webm";
   for(const path of [source,target])await assert.rejects(stat(path),{code:"ENOENT"});
   console.log("PASS: member request and owner approval reached NZBGet and held an incomplete movie outside the library");
-  await restart(app);
+  app=await restart(app);
   await owner.reload();
   await row(owner).getByText(/Download progress .* (49|50)%/).waitFor();
   assert.deepEqual((await clientRPC("listgroups")).map(job=>job.NZBID),[id]);
@@ -136,6 +139,32 @@ async function checkMovie(app,member){
   const {token}=await (await member.request.get(base+"/api/auth/token")).json();
   assert.equal((await member.request.get(base+"/api/v1/fulfillment-history",{headers:{Authorization:"Bearer "+token}})).status(),403);
   console.log("PASS: requester saw the movie timeline across restart and could not read administrator history");
+  if(subtitles){
+    const jobs=base+"/api/v1/playback/subtitle-jobs";
+    assert.equal((await member.request.get(jobs,{headers:{Authorization:"Bearer "+token}})).status(),403);
+    await owner.reload();
+    await button(row(owner),"Playback").click();
+    await button(owner,"Search OpenSubtitles").click();
+    await owner.getByText("No matching releases found.").waitFor();
+    await button(owner,"Schedule exact match").click();
+    const dialog=owner.getByRole("dialog",{name:"Schedule subtitle"});
+    await button(dialog,"Allow one download").click();
+    await owner.getByText(/See Scheduled checks/).waitFor();
+    app=await restart(app);
+    await owner.reload();
+    await button(owner,"Library").click();
+    await button(owner,"Subtitle queue").click();
+    const queue=owner.getByRole("dialog",{name:"Subtitle queue"});
+    await queue.getByText("Scheduled checks",{exact:true}).click();
+    await queue.getByText("Imported an exact release match.").waitFor();
+    await restart(app);
+    await member.reload();
+    await button(row(member),"Playback").click();
+    await member.getByRole("region",{name:"Requested subtitles"}).getByText(/Available .*French .*Full dialogue/).waitFor();
+    assert.deepEqual(subtitles.stats,{searches:2,downloads:1,files:1});
+    await member.reload();
+    console.log("PASS: owner scheduled missing French dialogue, one quota request survived restart and the member received the track");
+  }
   await playback(member);
   console.log("PASS: NZBGet completed the original job, Cask hardlinked the matching WebM and the member played and resumed it in 1080p");
 }

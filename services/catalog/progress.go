@@ -69,6 +69,9 @@ func (s *Service) progressStore() (*sql.DB, error) {
  CREATE TRIGGER IF NOT EXISTS forget_subtitle_download AFTER DELETE ON imported_subtitles
  BEGIN DELETE FROM subtitle_downloads WHERE video=OLD.video AND track=OLD.id; END;`)
 	}
+	if err == nil && version <= 1 {
+		_, err = db.Exec(subtitleJobSchema)
+	}
 	if err != nil || version > 1 {
 		db.Close()
 		return nil, errPersistence

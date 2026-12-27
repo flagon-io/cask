@@ -29,8 +29,9 @@ var (
 	errDownload     = errors.New("Could not complete the download. Check provider quota before trying again")
 )
 
+func subtitleAPIKey() string { return strings.TrimSpace(os.Getenv("CASK_OPENSUBTITLES_API_KEY")) }
 func downloadsEnabled() bool {
-	return os.Getenv("CASK_OPENSUBTITLES_DOWNLOADS") == "true" && strings.TrimSpace(os.Getenv("CASK_OPENSUBTITLES_API_KEY")) != ""
+	return os.Getenv("CASK_OPENSUBTITLES_DOWNLOADS") == "true" && subtitleAPIKey() != ""
 }
 func validDownload(in contract.SubtitleDownload) bool {
 	_, err := hex.DecodeString(in.Selection)

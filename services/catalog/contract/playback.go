@@ -86,6 +86,30 @@ type SubtitleCandidate struct {
 	Forced       bool     `json:"forced"`
 }
 type SubtitleSearch struct {
+	ScheduleKey      string              `json:"schedule_key,omitempty" doc:"Binds a scheduled exact search to this file, linked title and subtitle requirement."`
 	DownloadsEnabled bool                `json:"downloads_enabled,omitempty"`
 	Results          []SubtitleCandidate `json:"results" nullable:"false"`
+}
+
+type SubtitlePlan struct {
+	Video       string `json:"video" pattern:"^[a-f0-9]{64}$"`
+	Language    string `json:"language" enum:"en,es,fr,de,pt,pt-br,it,nl,sv,da,no,fi,pl,uk,ru,tr,ar,he,hi,ja,ko,zh,zh-hans,zh-hant"`
+	Kind        string `json:"kind" enum:"full,accessible,forced"`
+	ScheduleKey string `json:"schedule_key" pattern:"^[a-f0-9]{64}$"`
+}
+
+type SubtitleJob struct {
+	SubtitlePlan
+	ID      string `json:"id" format:"uuid"`
+	Title   string `json:"title"`
+	Status  string `json:"status" enum:"pending,covered,imported,review,cancelled,expired"`
+	Message string `json:"message"`
+	Checks  int    `json:"checks"`
+	Next    string `json:"next,omitempty" format:"date-time"`
+	Expires string `json:"expires" format:"date-time"`
+}
+
+type SubtitleJobs struct {
+	Enabled bool          `json:"enabled"`
+	Items   []SubtitleJob `json:"items" nullable:"false" maxItems:"256"`
 }

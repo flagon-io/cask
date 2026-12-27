@@ -102,6 +102,9 @@ func (s *Service) registerSubtitleSearch(register func(string, func(http.Respons
 			return
 		}
 		results.DownloadsEnabled = downloadsEnabled()
+		if results.DownloadsEnabled {
+			results.ScheduleKey = subtitleScope(v, lang, kind)
+		}
 		connectionResponse(w, results, nil)
 	})
 }
