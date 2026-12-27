@@ -70,7 +70,7 @@ function CoveragePanel({
 }: Props & { close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [tag, setTag] = useState("en");
-  const [kind, setKind] = useState("full");
+  const [kind, setKind] = useState<components["schemas"]["SubtitleRequirement"]["kind"]>("full");
   const [start, setStart] = useState(0);
   const [revision, refresh] = useState(0);
   const [editing, edit] = useState<Video>();
@@ -155,7 +155,9 @@ function CoveragePanel({
           <SelectField
             aria-label="Required track type"
             value={kind}
-            onValueChange={setKind}
+            onValueChange={value => {
+              if (value === "full" || value === "forced" || value === "accessible") setKind(value);
+            }}
           >
             <SelectItem value="full">Full dialogue</SelectItem>
             <SelectItem value="accessible">SDH or closed captions</SelectItem>

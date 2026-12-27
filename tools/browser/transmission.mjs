@@ -251,11 +251,46 @@ async function checkPack(app,member,daemon){
       await summary(1).getByText("Requested subtitles available",{exact:true}).waitFor();
       await summary(2).getByText(/Missing .*French .*Full dialogue/).waitFor();
       await summary(3).getByText(/Could not verify .*French .*Full dialogue/).waitFor();
+      assert.equal(await timeline.getByLabel("Choose episode subtitles").count(),0);
+      await owner.bringToFront();
+      await owner.goto("http://127.0.0.1:8080/#requests");
+      await owner.reload();
+      await button(season(owner),"Episode history").click();
+      const report=owner.getByRole("dialog",{name:"Episode history"});
+      await button(report,"Check requested subtitles").click();
+      const upload=report.getByLabel("Choose episode subtitles");
+      const caption=n=>({name:"S02E0"+n+".fr.srt",mimeType:"text/plain",
+        buffer:Buffer.from("1\n00:00:00,000 --> 00:00:02,000\nFixture "+n+"\n")});
+      await upload.setInputFiles([1,2,3].map(caption));
+      const review=owner.getByRole("dialog",{name:"Review episode subtitles"});
+      await review.getByText(/0 imported .*2 skipped/).waitFor();
+      assert.equal(await review.getByRole("checkbox").count(),1);
+      assert.ok(await review.getByLabel("Import S02E02.fr.srt").isChecked());
+      const submit=async()=>{
+        const [response]=await Promise.all([
+          owner.waitForResponse(r=>r.url().endsWith("/subtitles")&&r.request().method()==="POST"),
+          button(review,"Import selected (1)").click(),
+        ]);
+        return response;
+      };
       await addSubtitle(2,"fr");
+      const conflict=await submit();
+      assert.equal(conflict.status(),409);
+      const token=await (await member.request.get("http://127.0.0.1:8080/api/auth/token")).json();
+      assert.equal((await member.request.post(conflict.url(),{headers:{Authorization:"Bearer "+token.token},
+        data:conflict.request().postDataJSON()})).status(),403);
+      await unlink(destination(2).replace(/\.webm$/,".fr.srt"));
+      assert.ok((await submit()).ok());
+      await review.getByText(/1 imported .*2 skipped/).waitFor();
+      await button(review,"Done").click();
+      await report.locator("summary").filter({hasText:"S02E02"}).getByText("Requested subtitles available").waitFor();
+      assert.equal(await upload.count(),0);
+      app=await restart(app);
+      await member.bringToFront();
       await button(timeline,"Recheck subtitles").click();
       await summary(2).getByText("Requested subtitles available",{exact:true}).waitFor();
       await summary(3).getByText(/Could not verify .*French/).waitFor();
-      console.log("PASS: requested subtitles distinguished full dialogue, forced-only tracks and an incomplete inventory after partial pack recovery");
+      console.log("PASS: only the confirmed gap was imported, a late sidecar prevented a duplicate, and the member saw the repaired episode after restart");
       for(const n of [1,2,3]){
         const code="S02E0"+n;
         await timeline.locator("summary").filter({hasText:code}).click();

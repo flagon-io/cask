@@ -9848,6 +9848,15 @@
             "pattern": "^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$",
             "type": "string"
           },
+          "missing_kind": {
+            "description": "For episode batches, create only if this language and track requirement is still unmet. Cannot replace an existing track.",
+            "enum": [
+              "full",
+              "accessible",
+              "forced"
+            ],
+            "type": "string"
+          },
           "replace_id": {
             "description": "Replace this exact Cask import only if it still occupies the same video, language and variant",
             "pattern": "^[0-9a-f]{64}$",

@@ -11,6 +11,7 @@ import { episodeCode, PlaybackAccess, RequestPlayback } from "./playback";
 import { containsEpisode } from "./episode-code";
 import { matches, readSubtitleInventory } from "./subtitle-coverage";
 import { ruleName } from "./subtitle-profiles";
+import { SubtitleBatch } from "./subtitle-batch";
 
 type Schema = components["schemas"];
 const states: Record<Schema["RequestEpisode"]["status"], string> = {
@@ -85,7 +86,8 @@ type Episode = Schema["RequestEpisode"];
 type Inventory = Awaited<ReturnType<typeof readSubtitleInventory>>;
 
 function EpisodeRows({item, rows}: {item: Schema["Request"]; rows: Episode[]}) {
-  const {allowed} = useContext(PlaybackAccess);
+  const {allowed, admin} = useContext(PlaybackAccess);
+  const [videos, setVideos] = useState<Schema["PlaybackTrack"][]>([]);
   const [attempt, check] = useState(0);
   const [results, setResults] = useState<Record<string, Inventory>>({});
   const rules = item.subtitle_requirements;
@@ -110,6 +112,8 @@ function EpisodeRows({item, rows}: {item: Schema["Request"]; rows: Episode[]}) {
       } catch {
         // Report unavailable coverage without changing episode availability.
       }
+      if (signal.aborted) return;
+      setVideos(tracks);
       for (const row of rows) {
         if (signal.aborted) return;
         if (row.status !== "available") continue;
@@ -145,6 +149,30 @@ function EpisodeRows({item, rows}: {item: Schema["Request"]; rows: Episode[]}) {
       </Button>
       <small role="status">{attempt && pending ? `Checking ${available.length - pending + 1} of ${available.length}` :
         "Checks the playback file for each available episode on this page."}</small>
+      {admin && !pending && rules?.map(rule => {
+        const missing = available.flatMap(row => {
+          const result = results[episodeCode(row)];
+          if (!result || result.incomplete || result.tracks.some(t => matches(t, rule.language, rule.kind))) return [];
+          const candidates = videos.filter(v => (v.season ?? 0) === row.season && containsEpisode(v, row.episode));
+          const [video] = candidates;
+          if (candidates.length !== 1 || (video.episode_end && video.episode_end !== video.episode)) return [];
+          return [video];
+        });
+        return <section className="subtitle-manager episode-import" key={rule.language + rule.kind}>
+          {!!missing.length && <strong>{ruleName(rule)} · {missing.length} missing</strong>}
+          <SubtitleBatch title={item.media.title} videos={videos} missing={missing} tag={rule.language} kind={rule.kind}
+            label={episodeCode} added={(id, track) => {
+              const video = videos.find(v => v.id === id);
+              if (!video) return;
+              const key = episodeCode({season: video.season, episode: video.episode});
+              setResults(previous => {
+                const result = previous[key];
+                if (!result || result.tracks.some(t => t.id === track.id)) return previous;
+                return {...previous, [key]: {...result, tracks: [...result.tracks, track]}};
+              });
+            }}/>
+        </section>;
+      })}
     </div>}
     {rows.map(row => {
       const code = episodeCode(row);

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 
@@ -20,6 +21,37 @@ var errCaptionConflict = errors.New("An imported track already uses this languag
 var errStaleSubtitle = errors.New("The original track changed or was removed. Reopen this title and review it again")
 var errCaptionLimit = errors.New("Each video can have up to 16 imported tracks")
 var errCaptionStore = errors.New("Cannot access Cask subtitle storage")
+var errSubtitleCoverage = errors.New("Cannot confirm this episode still needs the requested track. Check subtitles again")
+
+// The playback file is already open and identity-checked by the handler.
+// Check external tracks immediately before the write. Imported tracks are
+// checked inside the transaction so concurrent imports cannot fill one gap twice.
+func (s *Service) checkEpisodeUpload(ctx context.Context, v *localVideo, file *os.File, in contract.SubtitleUpload) error {
+	plan := contract.SubtitlePlan{Language: in.Language, Kind: in.MissingKind}
+	if in.ReplaceID != "" || !subtitleLanguage.MatchString(in.Language) ||
+		!coversSubtitle(contract.PlaybackSubtitle{Language: in.Language, Variant: in.Variant}, plan) {
+		return errInvalidCues
+	}
+	if v.track.Episode == 0 || v.track.EpisodeEnd != 0 && v.track.EpisodeEnd != v.track.Episode {
+		return errSubtitleCoverage
+	}
+	format, err := v.probe(ctx, file)
+	if err != nil || format.Video == "" {
+		return errSubtitleCoverage
+	}
+	sidecars, _ := v.subtitles(s.library, "")
+	if subtitleScanIncomplete(sidecars, format.Subtitles, nil) {
+		return errSubtitleCoverage
+	}
+	for _, group := range [][]contract.PlaybackSubtitle{sidecars, format.Subtitles} {
+		for _, track := range group {
+			if coversSubtitle(track, plan) {
+				return errSubtitleCoverage
+			}
+		}
+	}
+	return nil
+}
 
 // Normalize before comparing so retries and equivalent SRT and WebVTT files
 // reuse one track. The ID binds removal to the exact reviewed text and video.
@@ -73,6 +105,18 @@ func (s *Service) saveSubtitleJob(ctx context.Context, video string, in contract
 	case total >= 16:
 		return none, errCaptionLimit
 	}
+	if in.MissingKind != "" {
+		tracks, err := readImportedTracks(ctx, tx, video)
+		if err != nil {
+			return none, errCaptionStore
+		}
+		plan := contract.SubtitlePlan{Language: in.Language, Kind: in.MissingKind}
+		for _, current := range tracks {
+			if coversSubtitle(current, plan) {
+				return none, errSubtitleCoverage
+			}
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO imported_subtitles(video,id,language,variant,vtt) VALUES(?,?,?,?,?)`, video, id, in.Language, in.Variant, body); err != nil {
 		return none, errCaptionStore
 	}
@@ -102,6 +146,12 @@ func (s *Service) importedTracks(ctx context.Context, video string) ([]contract.
 	if err != nil {
 		return nil, errCaptionStore
 	}
+	return readImportedTracks(ctx, db, video)
+}
+
+func readImportedTracks(ctx context.Context, db interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, video string) ([]contract.PlaybackSubtitle, error) {
 	rows, err := db.QueryContext(ctx, `SELECT id,language,variant FROM imported_subtitles WHERE video=? ORDER BY language,variant`, video)
 	if err != nil {
 		return nil, errCaptionStore
@@ -187,7 +237,9 @@ func (s *Service) registerSubtitleChanges(register func(string, func(http.Respon
 			dec.DisallowUnknownFields()
 			if dec.Decode(&in) != nil || dec.Decode(new(any)) != io.EOF {
 				err = errInvalidCues
-			} else {
+			} else if in.MissingKind == "" {
+				out, err = s.importSubtitle(r.Context(), video, in)
+			} else if err = s.checkEpisodeUpload(r.Context(), v, f, in); err == nil {
 				out, err = s.importSubtitle(r.Context(), video, in)
 			}
 		}
@@ -197,7 +249,7 @@ func (s *Service) registerSubtitleChanges(register func(string, func(http.Respon
 		}
 		status := 422
 		switch err {
-		case errCaptionConflict, errStaleSubtitle, errCaptionLimit, errSelection, errDownloadBusy:
+		case errCaptionConflict, errStaleSubtitle, errCaptionLimit, errSelection, errDownloadBusy, errSubtitleCoverage:
 			status = 409
 		case errCaptionStore:
 			status = 503

@@ -15,7 +15,8 @@ import { episodeCode } from "./episode-code";
 
 type Video = components["schemas"]["SubtitleVideo"];
 type Track = components["schemas"]["PlaybackSubtitle"];
-type Row = { video: Video; tracks: Track[] | null };
+type Row = { video: Video; tracks: Track[] | null; incomplete?: boolean };
+const unavailableScan = (row: Row) => !row.tracks || !!row.incomplete;
 type Candidate = components["schemas"]["SubtitleCandidate"];
 
 type SearchVideo = Pick<Video, "title" | "track" | "year">;
@@ -253,7 +254,7 @@ async function inspect(video: Video, signal: AbortSignal): Promise<Row> {
     );
     if (response.status === 401 || response.status === 403)
       throw new DOMException("Session expired", "SecurityError");
-    if (data) return { video, tracks: data.subtitles ?? [] };
+    if (data) return { video, tracks: data.subtitles ?? [], incomplete: data.subtitle_scan_incomplete };
   } catch (e) {
     if (
       signal.aborted ||
@@ -331,6 +332,11 @@ function BatchSearch({ initial, close, update }: {
         if (fresh.tracks.some((t) => matches(t, rule.language, rule.kind))) {
           update(fresh);
           patch(i, { status: "Already covered" });
+          continue;
+        }
+        if (fresh.incomplete) {
+          update(fresh);
+          patch(i, { status: "Could not verify missing tracks" });
           continue;
         }
         patch(i, { status: "Importing…" });
@@ -462,7 +468,7 @@ function Queue({ subject, close }: { subject: string; close: () => void }) {
     try {
       if (mode === "retry") {
         for (const [i, row] of output.entries()) {
-          if (row.tracks !== null) continue;
+          if (!unavailableScan(row)) continue;
           const next = await inspect(row.video, signal);
           signal.throwIfAborted();
           output[i] = next;
@@ -530,15 +536,15 @@ function Queue({ subject, close }: { subject: string; close: () => void }) {
         .filter((x) => x.missing.length),
     [rows, rules],
   );
-  const unavailable = issues.filter((x) => !x.row.tracks).length;
+  const unavailable = issues.filter((x) => unavailableScan(x.row)).length;
   const visible = issues.filter(
     ({ row }) =>
-      failed === !row.tracks &&
+      failed === unavailableScan(row) &&
       row.video.title.toLowerCase().includes(filter.trim().toLowerCase()),
   );
   const index = Math.min(page, Math.max(0, Math.ceil(visible.length / 10) - 1));
   const targets = visible.slice(index * 10, index * 10 + 10)
-    .filter(({ row }) => row.tracks && row.video.searchable)
+    .filter(({ row }) => !unavailableScan(row) && row.video.searchable)
     .flatMap(({ row, missing }) => missing
       .filter((rule, i) => missing.findIndex(r => r.language === rule.language && r.kind === rule.kind) === i)
       .map((rule, i) => ({
@@ -665,7 +671,7 @@ function Queue({ subject, close }: { subject: string; close: () => void }) {
                   <li key={row.video.track.id}>
                     <div>
                       {label(row.video)}
-                      {row.tracks ? (
+                      {row.incomplete ? <small>Incomplete subtitle scan. Could not verify {missing.map(ruleName).join(", ")}.</small> : row.tracks ? (
                         <>
                           <small>{missing.map(ruleName).join(" • ")}</small>
                           <div className="sq-tools">
