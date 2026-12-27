@@ -56,6 +56,7 @@ func TestFutureEpisodeRoutes(t *testing.T) {
 			}
 			in := contract.MonitorInput{Rule: rule, Upgrade: true, UpgradeScore: 50, FollowSeries: all, FollowSeason: !all, FutureRoute: &contract.FutureRoute{Tag: "weekly", Revision: 1}}
 			if all {
+				in.StartAt = &contract.SeriesStart{Season: 1, Episode: 2}
 				show.SeasonNumber = 0
 				show.SeasonNumbers = []int{1}
 			} else {
@@ -91,6 +92,18 @@ func TestFutureEpisodeRoutes(t *testing.T) {
 				t.Fatal("incorrect inheritance", out)
 			}
 			f := out.Following[0]
+			change := func(action string) {
+				t.Helper()
+				if _, err := s.changeMonitor(f.ID, contract.MonitorWrite{Revision: f.Revision, MonitorAction: contract.MonitorAction{Action: action}}); err != nil {
+					t.Fatal(err)
+				}
+				s = open()
+				f = s.monitors(0, 10, monitorFilter{}).Following[0]
+			}
+			change("pause_follow")
+			if !f.Paused || f.FutureRoute == nil {
+				t.Fatal("pause lost the future route", f)
+			}
 			clear := contract.MonitorWrite{Revision: f.Revision, MonitorAction: contract.MonitorAction{Action: "clear_route"}}
 			if _, err := s.changeMonitor(f.ID, clear); err != nil {
 				t.Fatal(err)
@@ -101,6 +114,15 @@ func TestFutureEpisodeRoutes(t *testing.T) {
 			s = open()
 			if s.state.Following[0].RouteTag != "" || !sameRule(&s.state.Following[0].Rule, &rule) || s.state.Jobs[added.ID].Rule.Codec != "av1" {
 				t.Fatal("clearing a route rewrote history")
+			}
+			tick()
+			f = s.monitors(0, 10, monitorFilter{}).Following[0]
+			if !f.Paused || f.Revision != clear.Revision+1 || f.FutureRoute != nil {
+				t.Fatal("route change restarted paused discovery", f)
+			}
+			change("resume_follow")
+			if f.Paused || all && (f.StartAt == nil || *f.StartAt != *in.StartAt) {
+				t.Fatal("resume changed subscription scope", f)
 			}
 		})
 	}
