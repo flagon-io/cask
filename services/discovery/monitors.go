@@ -1137,7 +1137,7 @@ func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j f
 	}
 	state := matches.Items[0].State
 	for i, match := range matches.Items {
-		if j.LinkedMovie && (j.Installed == nil || match.LinkedMovieKey == "" || match.LinkedMovieKey != movieFileKey(j.Installed.File)) {
+		if j.LinkedMovie && !j.Restoring && (j.Installed == nil || match.LinkedMovieKey == "" || match.LinkedMovieKey != movieFileKey(j.Installed.File)) {
 			return "link_changed"
 		}
 		if linked != "" && match.LinkedSeriesID != linked {

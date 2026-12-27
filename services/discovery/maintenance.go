@@ -16,17 +16,20 @@ import (
 // Private evidence from the original import. Paths and file identities
 // never cross the discovery API.
 type publication struct {
-	Review         contract.CodecReview `json:"review,omitzero"`
-	StreamState    string               `json:"stream_state,omitempty"`
-	StreamsChecked string               `json:"streams_checked,omitempty"`
-	Library        processing.Receipt   `json:"library"`
-	Download       processing.Receipt   `json:"download"`
-	Health         string               `json:"health,omitempty"`
+	MovieFolderInode uint64               `json:"movie_folder_inode,omitempty"`
+	Review           contract.CodecReview `json:"review,omitzero"`
+	StreamState      string               `json:"stream_state,omitempty"`
+	StreamsChecked   string               `json:"streams_checked,omitempty"`
+	Library          processing.Receipt   `json:"library"`
+	Download         processing.Receipt   `json:"download"`
+	Health           string               `json:"health,omitempty"`
 }
 
 func (j fulfillmentJob) canRestore() bool {
-	// A missing movie cannot prove the manual link needed for publication.
-	return !j.LinkedMovie && j.Independent && j.Display.Status == "imported" && j.Published != nil && j.Published.Health == "missing" && j.Published.Download.Inode != 0 && j.Hash != "" && j.Selection != nil && j.ImportMode == "copy"
+	if j.LinkedMovie && (!j.Adopted || j.Installed == nil || j.Published == nil || j.Published.MovieFolderInode == 0 || j.Installed.File != j.Published.Library || j.Published.Download.Sample == "") {
+		return false
+	}
+	return j.Independent && j.Display.Status == "imported" && j.Published != nil && j.Published.Health == "missing" && j.Published.Download.Inode != 0 && j.Hash != "" && j.Selection != nil && j.ImportMode == "copy"
 }
 
 func (j fulfillmentJob) fileProblem() bool {

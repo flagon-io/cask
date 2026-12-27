@@ -91,6 +91,39 @@ func TestMovieExchangeMatch(t *testing.T) {
 	if row().TMDBID != 42 {
 		t.Fatal("lost match after rollback")
 	}
+	// Only the exact approved file can authorize a missing-file repair.
+	// A hardlink reuses its old key. A copy acquires a new one.
+	in = contract.MovieExchange{TMDBID: 42, Current: key(active), Next: key(active), RestoreItemID: item.ID}
+	put("test-service-token-for-movie-exchange", 409)
+	must(os.Rename(active, hidden+".held"))
+	valid := in
+	in.RestoreItemID = contract.LibraryItemID("movie", "Movies", "Other (2020)")
+	put("test-service-token-for-movie-exchange", 412)
+	in = valid
+	in.Current = contract.MovieFileKey(path, 1, 1, 1, 1)
+	put("test-service-token-for-movie-exchange", 412)
+	in = valid
+	must(os.WriteFile(dup, []byte("other"), 0600))
+	put("test-service-token-for-movie-exchange", 409)
+	must(os.Remove(dup))
+	must(os.WriteFile(active, []byte("unexpected"), 0600))
+	put("test-service-token-for-movie-exchange", 409)
+	must(os.Remove(active))
+	put("test-service-token-for-movie-exchange", 200)
+	must(os.Link(hidden+".held", active))
+	if row().TMDBID != 42 {
+		t.Fatal("lost match after hardlink repair")
+	}
+	must(os.Remove(active))
+	must(os.WriteFile(hidden+".copy", []byte("old"), 0600))
+	in.Next = key(hidden + ".copy")
+	put("test-service-token-for-movie-exchange", 200)
+	s = open()
+	put("test-service-token-for-movie-exchange", 200)
+	must(os.Rename(hidden+".copy", active))
+	if row().TMDBID != 42 {
+		t.Fatal("lost match after copy repair")
+	}
 	info, err := os.Stat(active)
 	must(err)
 	must(os.Rename(active, hidden+".original"))

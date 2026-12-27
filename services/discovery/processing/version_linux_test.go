@@ -264,7 +264,7 @@ func TestLinkedSeasonMovedBeforePublication(t *testing.T) {
 func TestLinkedMovieExchangeFailure(t *testing.T) {
 	for _, move := range []bool{false, true} {
 		downloads, library := t.TempDir(), t.TempDir()
-		m := Movie{Title: "Film", Year: "2020", TMDBID: 42, LinkedMovie: true, Path: "film.mkv", Size: 3, Receipt: &Receipt{}, BeforePublish: func() bool { return true }}
+		m := Movie{Title: "Film", Year: "2020", TMDBID: 42, LinkedMovie: true, MovieFolderInode: new(uint64), Path: "film.mkv", Size: 3, Receipt: &Receipt{}, BeforePublish: func() bool { return true }}
 		dir, name, err := m.PreviewName()
 		if err != nil {
 			t.Fatal(err)

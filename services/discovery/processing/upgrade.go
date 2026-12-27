@@ -105,6 +105,9 @@ func (m Movie) publish(root *os.Root, dir, final string, next Receipt, link func
 	path := filepath.Join(dir, final)
 	next.Path = path
 	if m.Previous == nil {
+		if m.LinkedMovie && m.Restore != nil && !m.PrepareExchange(*m.Restore, next) {
+			return ErrChanged
+		}
 		if err := link(final); err != nil {
 			return err
 		}

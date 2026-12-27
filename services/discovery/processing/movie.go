@@ -21,6 +21,7 @@ import (
 type Movie struct {
 	LinkedSeries                bool
 	LinkedMovie                 bool
+	MovieFolderInode            *uint64
 	PrepareExchange             func(current, next Receipt) bool
 	MovieEdition                string
 	FilenameTemplate            string
@@ -81,7 +82,7 @@ var ErrEncode = errors.New("video conversion failed")
 // Import never removes a download. Publish only a complete, synced output via
 // a same-directory no-replace link. Unsupported filesystems fail closed.
 func Import(ctx context.Context, downloads, library string, m Movie) error {
-	if m.LinkedMovie && (m.BeforePublish == nil || m.StageID == "" && (m.Previous == nil || m.PrepareExchange == nil)) {
+	if m.LinkedMovie && (m.BeforePublish == nil || m.StageID == "" && (m.Previous == nil && m.Restore == nil || m.PrepareExchange == nil || m.MovieFolderInode == nil)) {
 		return ErrSource
 	}
 	if m.LinkedSeries && (m.Episode == 0 || m.BeforePublish == nil) {
@@ -249,10 +250,23 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		current, err := dst.Lstat(dir)
 		return e == nil && err == nil && current.IsDir() && os.SameFile(pinned, current)
 	}
-	if m.LinkedMovie && m.Previous != nil {
+	if m.LinkedMovie && m.StageID == "" {
+		info, err := root.Stat(".")
+		if err != nil {
+			return ErrChanged
+		}
+		_, inode := identity(info)
+		if inode == 0 || m.Restore != nil && *m.MovieFolderInode != inode {
+			return ErrChanged
+		}
+		*m.MovieFolderInode = inode
 		prepare := m.PrepareExchange
 		m.PrepareExchange = func(current, next Receipt) bool {
-			return prepare != nil && prepare(current, next) && ctx.Err() == nil && sameFolder()
+			if !prepare(current, next) || ctx.Err() != nil || !sameFolder() {
+				return false
+			}
+			// Recheck the download after the additional catalog round trip.
+			return input.matches(src, m.Path)
 		}
 	}
 	guardPublication := func() error {

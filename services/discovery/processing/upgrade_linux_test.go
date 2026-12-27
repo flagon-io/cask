@@ -231,3 +231,68 @@ func TestSampledReceipts(t *testing.T) {
 		}
 	}
 }
+
+func TestRestoreLinkedMovie(t *testing.T) {
+	for _, shared := range []bool{false, true} {
+		t.Run(map[bool]string{false: "copy", true: "hardlink"}[shared], func(t *testing.T) {
+			src, dst := t.TempDir(), t.TempDir()
+			must := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			var source, active, backup, restored Receipt
+			var folder uint64
+			m := Movie{Title: "Film", Year: "2024", TMDBID: 42, LinkedMovie: true, MovieFolderInode: &folder, Shared: shared, Path: "download.mkv", Size: 3, Source: &source, Receipt: &active, Backup: &backup, BeforePublish: func() bool { return true }, PrepareExchange: func(Receipt, Receipt) bool { return true }}
+			dir, name, err := m.PreviewName()
+			must(err)
+			parent := filepath.Join(dst, dir)
+			target := filepath.Join(parent, name+".mkv")
+			input := filepath.Join(src, m.Path)
+			must(os.MkdirAll(parent, 0700))
+			must(os.WriteFile(input, []byte("new"), 0600))
+			must(os.WriteFile(target, []byte("old"), 0600))
+			fi, err := os.Stat(target)
+			must(err)
+			original := receipt(filepath.Join(dir, name+".mkv"), fi)
+			m.Previous = &original
+			run := func() error { return Import(t.Context(), src, dst, m) }
+			must(run())
+			if folder == 0 || !active.Matches(dst) || !backup.Matches(dst) {
+				t.Fatal("missing evidence")
+			}
+			must(os.Remove(target))
+			m.Previous, m.Restore, m.Receipt = nil, &active, &restored
+			must(os.Rename(parent, parent+".old"))
+			must(os.Mkdir(parent, 0700))
+			if run() != ErrChanged {
+				t.Fatal("accepted replacement directory")
+			}
+			must(os.Remove(parent))
+			must(os.Rename(parent+".old", parent))
+			m.PrepareExchange = func(previous, next Receipt) bool {
+				if previous != active || next.Path != active.Path || next.Sample != source.Sample {
+					t.Fatal("incorrect recovery evidence")
+				}
+				return false
+			}
+			if run() != ErrChanged || active.Health(dst) != "missing" {
+				t.Fatal("ignored catalog refusal")
+			}
+			m.PrepareExchange = func(Receipt, Receipt) bool { must(os.WriteFile(target, []byte("keep"), 0600)); return true }
+			if run() == nil {
+				t.Fatal("overwrote new occupant")
+			}
+			if b, err := os.ReadFile(target); err != nil || string(b) != "keep" {
+				t.Fatal("damaged new occupant")
+			}
+			must(os.Remove(target))
+			m.PrepareExchange = func(Receipt, Receipt) bool { return true }
+			must(run())
+			if !restored.Matches(dst) || !backup.Matches(dst) || !source.Matches(src) || (restored.Inode == source.Inode) != shared {
+				t.Fatal("invalid restored movie or damaged originals")
+			}
+		})
+	}
+}

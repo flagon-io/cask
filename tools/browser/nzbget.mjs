@@ -310,6 +310,23 @@ async function checkUpgrade(app){
   const previous=await backups();
   assert.equal(previous.length,1);
   assert.equal((await stat(dir+"/"+previous[0],{bigint:true})).ino,initial.ino);
+  if(linkedMovie){
+    const upgraded=await stat(active,{bigint:true});
+    assert.ok(upgraded.nlink>=2n);
+    await unlink(active);
+    await button(owner,"Check files").click();
+    await movie.getByText("File missing",{exact:true}).waitFor();
+    app=await restart(app);
+    await owner.reload();
+    await button(movie,"Restore file").click();
+    await button(movie,"Confirm restore").click();
+    await movie.getByText("Imported",{exact:true}).waitFor({timeout:45000});
+    assert.equal((await stat(active,{bigint:true})).ino,upgraded.ino);
+    assert.ok(video.equals(await readFile(active)));
+    assert.equal((await stat(dir+"/"+previous[0],{bigint:true})).ino,initial.ino);
+    assert.equal(fixture.stats.fetches,1);
+    console.log("PASS: restored the missing linked movie from its verified download after restart without a second transfer");
+  }
   await button(movie,"Versions").click();
   const versions=owner.getByRole("dialog",{name:"Previous versions"});
   await versions.getByRole("radio",{name:/720p/}).check();

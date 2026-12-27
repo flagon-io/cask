@@ -35,7 +35,7 @@ func (s *Service) registerMovieExchange(mux *http.ServeMux, token string) {
 		var in contract.MovieExchange
 		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 		d.DisallowUnknownFields()
-		if d.Decode(&in) != nil || d.Decode(new(any)) != io.EOF || in.TMDBID < 1 || in.TMDBID > 2147483647 || !digest.MatchString(in.Current) || !digest.MatchString(in.Next) || in.Current == in.Next {
+		if d.Decode(&in) != nil || d.Decode(new(any)) != io.EOF || in.TMDBID < 1 || in.TMDBID > 2147483647 || !digest.MatchString(in.Current) || !digest.MatchString(in.Next) || in.RestoreItemID == "" && in.Current == in.Next || in.RestoreItemID != "" && !matchKey.MatchString(in.RestoreItemID) {
 			w.WriteHeader(400)
 			return
 		}
@@ -71,15 +71,38 @@ func (s *Service) prepareMovieExchange(ctx context.Context, in contract.MovieExc
 	if changed || ctx.Err() != nil {
 		return 503
 	}
-	item := linkedMovie(data, in.TMDBID)
-	if item == nil || item.MovieKey != in.Current {
-		return 412
-	}
 	q := contract.AvailabilityQuery{Items: []contract.MediaIdentity{{Kind: "movie", TMDBID: in.TMDBID}}}
-	if upgradeAvailability(data, q).Items[0].State != "upgrade_clear" {
-		return 409
+	id := in.RestoreItemID
+	if id == "" {
+		item := linkedMovie(data, in.TMDBID)
+		if item == nil || item.MovieKey != in.Current {
+			return 412
+		}
+		if upgradeAvailability(data, q).Items[0].State != "upgrade_clear" {
+			return 409
+		}
+		id = item.ID
+	} else {
+		// A missing file cannot supply a live match. Require a prior approved
+		// exchange for this exact item, and no claim on the folder or title.
+		prior := saved[id]
+		if prior.Kind != "movie" || prior.TMDBID != in.TMDBID || (prior.MovieKeys[0] != in.Current && prior.MovieKeys[1] != in.Current) {
+			return 412
+		}
+		for _, v := range data.items {
+			if v.ID == id {
+				return 409
+			}
+		}
+		if matchAvailability(data, q, true).Items[0].State != "no_match" {
+			return 409
+		}
+		// Restoring a hardlink normally recreates the very same inode.
+		if in.Current == in.Next {
+			return 200
+		}
 	}
-	m := saved[item.ID]
+	m := saved[id]
 	if m.MovieKeys == [2]string{in.Current, in.Next} || m.MovieKeys == [2]string{in.Next, in.Current} {
 		return 200
 	}
@@ -90,6 +113,6 @@ func (s *Service) prepareMovieExchange(ctx context.Context, in contract.MovieExc
 	m.Revision = rev
 	m.MovieKeys = [2]string{in.Current, in.Next}
 	next := maps.Clone(saved)
-	next[item.ID] = m
+	next[id] = m
 	return s.publishMatches(ctx, next)
 }

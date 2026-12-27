@@ -233,4 +233,19 @@ func TestMissingLinkedMovieRequiresReview(t *testing.T) {
 	if j.canRestore() {
 		t.Fatal("missing linked movie offered restore without a verifiable match")
 	}
+	j.Adopted, j.Upgrade = true, true
+	j.Published.Library = processing.Receipt{Path: "Movies/Film (2024)/Film (2024).mkv", Inode: 8}
+	j.Installed = &installedRelease{File: j.Published.Library}
+	j.Published.Download.Sample = "sample"
+	if j.canRestore() {
+		t.Fatal("offered restore without original folder")
+	}
+	j.Published.MovieFolderInode = 9
+	if !j.canRestore() {
+		t.Fatal("verified linked movie cannot be restored")
+	}
+	j.Installed.File.Inode++
+	if j.canRestore() {
+		t.Fatal("mismatched baseline accepted")
+	}
 }

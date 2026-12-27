@@ -386,6 +386,10 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		m.RequiredAudioLanguages = j.Rule.RequiredAudioLanguages
 	}
 	var receipt, source, backup processing.Receipt
+	var folderInode uint64
+	if j.LinkedMovie {
+		m.MovieFolderInode = &folderInode
+	}
 	if j.Independent {
 		m.Receipt = &receipt
 		m.Source = &source
@@ -394,6 +398,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		if j.Published == nil {
 			return fail("Missing original file record. Check the library.")
 		}
+		folderInode = j.Published.MovieFolderInode
 		source = j.Published.Download
 		m.Restore = &j.Published.Library
 	}
@@ -464,7 +469,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	if j.LinkedMovie {
 		m.PrepareExchange = func(current, next processing.Receipt) bool {
-			linkChanged = !s.prepareMovieExchange(ctx, r.Media.TMDBID, current, next)
+			linkChanged = !s.prepareMovieExchange(ctx, r.Media.TMDBID, current, next, j.Restoring)
 			return !linkChanged
 		}
 	}
@@ -500,7 +505,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	case nil:
 		s.catalog.invalidateInventory(ctx)
 		if j.Independent {
-			j.Published = &publication{Library: receipt, Download: source}
+			j.Published = &publication{Library: receipt, Download: source, MovieFolderInode: folderInode}
 			j.Restoring = false
 		}
 		if j.Upgrade {

@@ -21,9 +21,10 @@ func MovieFileKey(path string, device, inode uint64, size, modified int64) strin
 }
 
 type MovieExchange struct {
-	TMDBID  int    `json:"tmdb_id"`
-	Current string `json:"current"`
-	Next    string `json:"next"`
+	RestoreItemID string `json:"restore_item_id,omitempty"`
+	TMDBID        int    `json:"tmdb_id"`
+	Current       string `json:"current"`
+	Next          string `json:"next"`
 }
 
 // Availability is a read-only identity lookup, not an assertion that a file
