@@ -525,6 +525,17 @@ func (m Movie) destination() (string, string, error) {
 	} else if episode != "" {
 		name += " - " + episode
 	}
+	// The catalog must be able to recover the same episode coordinates.
+	if episode != "" {
+		if m.EpisodeEnd != 0 {
+			span, ok := medianame.Combined(name + ".mkv")
+			if !ok || span.Season != m.Season || span.First != m.Episode || span.Last != m.EpisodeEnd {
+				return "", "", ErrSource
+			}
+		} else if season, ep, _, ok := medianame.Episode(name + ".mkv"); !ok || season != m.Season || ep != m.Episode {
+			return "", "", ErrSource
+		}
+	}
 	if m.MovieEdition != "" {
 		label := medianame.EditionLabel(m.MovieEdition)
 		if episode != "" || label == "" {

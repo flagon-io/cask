@@ -23,6 +23,8 @@ func TestDirectMonitoring(t *testing.T) {
 		switch r.URL.Path {
 		case "/movie/42":
 			w.Write([]byte(`{"id":42,"title":"A Film","release_date":"2005-02-03"}`))
+		case "/tv/44":
+			w.Write([]byte(`{"id":44,"name":"Show S01E09","first_air_date":"2005-02-01","number_of_seasons":1,"seasons":[{"season_number":1}]}`))
 		case "/tv/43":
 			w.Write([]byte(`{"id":43,"name":"A Show","first_air_date":"2005-02-01","number_of_seasons":1,"seasons":[{"season_number":0},{"season_number":1}]}`))
 		case "/tv/43/season/0":
@@ -87,6 +89,15 @@ func TestDirectMonitoring(t *testing.T) {
 		return s
 	}
 	s := open()
+	ambiguous := contract.MonitorInput{Kind: "series", TMDBID: 44, Season: 1, Episodes: []int{2}, Rule: *rule}
+	ambiguous.Rule.CopyToLibrary = true
+	importer := open()
+	if err := importer.ConfigureImports("/downloads", t.TempDir(), t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := importer.monitorTargets(ctx, ambiguous); err == nil || !strings.Contains(err.Error(), "filename template") {
+		t.Fatal("ambiguous default import name", err)
+	}
 	special := contract.MonitorInput{Kind: "series", TMDBID: 43, Episodes: []int{2}, Rule: *rule}
 	if _, err := s.monitorTargets(ctx, special); err == nil {
 		t.Fatal("missing season selected specials implicitly")

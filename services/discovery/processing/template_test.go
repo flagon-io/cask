@@ -9,6 +9,17 @@ import (
 	"testing"
 )
 
+func TestAmbiguousDefaultEpisodeName(t *testing.T) {
+	for _, linked := range []bool{false, true} {
+		for _, end := range []int{0, 4} {
+			m := Movie{Title: "Show S01E09", Year: "2024", TMDBID: 42, Season: 2, Episode: 3, EpisodeEnd: end, LinkedSeries: linked}
+			if _, _, err := m.PreviewName(); err != ErrSource {
+				t.Errorf("linked=%v end=%d: accepted conflicting episode in title: %v", linked, end, err)
+			}
+		}
+	}
+}
+
 func TestTemplateIdentity(t *testing.T) {
 	m := Movie{Title: "Night / Garden", Year: "2024", TMDBID: 123, FilenameTemplate: "{title} ({year})"}
 	dir, stem, err := m.PreviewName()

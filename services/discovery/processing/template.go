@@ -33,17 +33,6 @@ func (m Movie) customName(episode string) (string, error) {
 	if len(stem) > 220 || strings.ContainsAny(stem, "/\\") || strings.HasPrefix(stem, ".") {
 		return "", ErrSource
 	}
-	// The catalog must be able to recover the same episode coordinates.
-	if episode != "" {
-		if m.EpisodeEnd != 0 {
-			span, ok := medianame.Combined(stem + ".mkv")
-			if !ok || span.Season != m.Season || span.First != m.Episode || span.Last != m.EpisodeEnd {
-				return "", ErrSource
-			}
-		} else if season, ep, _, ok := medianame.Episode(stem + ".mkv"); !ok || season != m.Season || ep != m.Episode {
-			return "", ErrSource
-		}
-	}
 	return stem, nil
 }
 

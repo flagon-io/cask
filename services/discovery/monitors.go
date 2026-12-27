@@ -422,13 +422,13 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 		}
 	}
 	media.FilenameTemplate = in.FilenameTemplate
-	if in.FilenameTemplate != "" {
-		check := processing.Movie{MovieEdition: in.MovieEdition, FilenameTemplate: in.FilenameTemplate, Title: media.Title, Year: "2000", TMDBID: media.TMDBID}
+	if in.FilenameTemplate != "" || in.Kind == "series" && in.Rule.CopyToLibrary {
+		check := processing.Movie{LinkedSeries: in.UseLinkedSeries, MovieEdition: in.MovieEdition, FilenameTemplate: in.FilenameTemplate, Title: media.Title, Year: "2000", TMDBID: media.TMDBID}
 		if in.Kind == "series" {
 			check.Season, check.Episode = 1, 1
 		}
 		if _, _, err := check.PreviewName(); err != nil {
-			return nil, failure(400, "Check the template for this title before monitoring")
+			return nil, failure(400, "Check the title and filename template before monitoring. Episode files must identify one episode or range.")
 		}
 	}
 	media.AbsoluteGroup = in.AbsoluteGroup
