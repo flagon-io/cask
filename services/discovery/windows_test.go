@@ -59,9 +59,36 @@ func TestRegionalWindowSchedule(t *testing.T) {
 	if _, err = s.previewMonitor(ctx, in); err == nil {
 		t.Fatal("previewed before digital release")
 	}
+	created := time.Now().UTC()
 	if _, err = s.addMonitors(ctx, in); err != nil {
 		t.Fatal(err)
 	}
+	// The first scheduler tick can run between rendering Wanted and clicking
+	// Pause. An unchanged, unannounced date should not stale that first action.
+	rowBeforeTick := s.monitors(0, 1, monitorFilter{}).Items[0]
+	initial := s.state.Jobs[rowBeforeTick.ID]
+	if !initial.Display.ReleaseHold || initial.NextAttempt.Before(created.Add(24*time.Hour)) || initial.NextAttempt.After(time.Now().Add(24*time.Hour)) {
+		t.Fatal("missing daily regional release check", initial.NextAttempt)
+	}
+	if err := s.searchOne(ctx, time.Now().UTC().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	change := func(action string, revision int) {
+		t.Helper()
+		_, err := s.changeMonitor(rowBeforeTick.ID, contract.MonitorWrite{
+			MonitorAction: contract.MonitorAction{Action: action}, Revision: revision,
+		})
+		if err != nil {
+			t.Fatalf("%s after first scheduler tick: %v", action, err)
+		}
+	}
+	change("pause", rowBeforeTick.Fulfillment.Revision)
+	s = open()
+	paused := s.state.Jobs[rowBeforeTick.ID]
+	if paused.Display.Status != "cancelled" {
+		t.Fatal("pause did not persist", paused.Display.Status)
+	}
+	change("resume", paused.Display.Revision)
 	run := func(day string) contract.Media {
 		t.Helper()
 		s = open()
