@@ -1,8 +1,13 @@
 # Cask
 
+> [!WARNING]
+> **Cask is in early alpha and is not ready for use.** Keep your existing stack running. If you want to try Cask, use a disposable installation with sample media on a trusted local network. See the [replacement audit](docs/replacement.md) for known gaps.
+
 Cask is a self-hosted media manager. Browse movies and series, review household requests, index local files, and automate movie and episode downloads through your own sources and an external client (Deluge, qBittorrent, Transmission, SABnzbd or NZBGet). Run it without Radarr, Sonarr, Seerr or a playback server.
 
-**Edge preview.** See the [replacement audit](docs/replacement.md) before switching off another manager. Keep access on your trusted local network.
+![Cask Discover showing a featured movie, streaming filters and trending titles](docs/images/cask-discover.jpg)
+
+*The Discover page with fictional titles and sample artwork.*
 
 ## Quick start
 
