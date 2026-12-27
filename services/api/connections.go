@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -18,6 +19,14 @@ import (
 
 type ConnectionListInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+}
+type ComparisonInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Kind          string `query:"kind" enum:"movie,series"`
+	Status        string `query:"status" enum:"conflict,duplicate,unidentified,incomplete,manager_only,library_only,shared"`
+	Query         string `query:"query" maxLength:"100"`
+	Limit         int    `query:"limit" default:"25" minimum:"1" maximum:"100"`
+	Cursor        string `query:"cursor" maxLength:"8192"`
 }
 type ConnectionWriteInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
@@ -130,16 +139,44 @@ func requestService[T any](ctx context.Context, client *http.Client, cfg Config,
 		return nil, huma.Error503ServiceUnavailable("Invalid " + service + " response")
 	}
 	out := &connectionOutput[T]{CacheControl: "no-store", Body: output}
-	if service == "Discovery" && method == "GET" && (strings.HasSuffix(target.Path, "/v1/requests") || strings.HasSuffix(target.Path, "/v1/monitors")) {
-		path := "/api/v1/requests"
-		if strings.HasSuffix(target.Path, "/v1/monitors") {
-			path = "/api/v1/monitors"
+	// JoinPath on a bare origin can leave target.Path without the leading
+	// slash. Match the normalized path from the actual HTTP request.
+	path := req.URL.Path
+	if service == "Catalog" && method == "GET" && strings.HasSuffix(path, "/v1/comparison") {
+		out.links = paging.Links("/api/v1/catalog/comparison", target.Query(), res.Header)
+	}
+	if service == "Discovery" && method == "GET" && (strings.HasSuffix(path, "/v1/requests") || strings.HasSuffix(path, "/v1/monitors")) {
+		publicPath := "/api/v1/requests"
+		if strings.HasSuffix(path, "/v1/monitors") {
+			publicPath = "/api/v1/monitors"
 		}
-		out.links = paging.Links(path, target.Query(), res.Header)
+		out.links = paging.Links(publicPath, target.Query(), res.Header)
 	}
 	return out, nil
 }
 func registerConnections(hapi huma.API, cfg Config, catalog *url.URL, verifier *auth.Verifier, client *http.Client) {
+	huma.Register(hapi, huma.Operation{OperationID: "compare-catalog", Method: "GET", Path: "/api/v1/catalog/comparison",
+		Summary: "Compare manager and library inventories by provider ID", Tags: []string{"Catalog"},
+		Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{401, 403, 422, 503}},
+		func(ctx context.Context, i *ComparisonInput) (*pageOutput[contract.Comparison], error) {
+			p, err := verifier.Verify(ctx, i.Authorization)
+			if err != nil {
+				return nil, huma.Error401Unauthorized("Valid bearer token required")
+			}
+			if !cfg.isAdmin(p) {
+				return nil, huma.Error403Forbidden("Cask administrator access required")
+			}
+			target := catalog.JoinPath("v1", "comparison")
+			q := url.Values{"limit": {strconv.Itoa(i.Limit)}}
+			for key, value := range map[string]string{"kind": i.Kind, "status": i.Status, "query": i.Query, "cursor": i.Cursor} {
+				if value != "" {
+					q.Set(key, value)
+				}
+			}
+			target.RawQuery = q.Encode()
+			headers := http.Header{"X-Cask-Admin": {"true"}, "X-Cask-Viewer": {p.Subject}}
+			return paged(requestService[contract.Comparison](ctx, client, cfg, target, "GET", nil, headers, "Catalog"))
+		})
 	op := func(id, method, path, summary string) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{"Connections"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 503}, MaxBodyBytes: 8192}
 	}

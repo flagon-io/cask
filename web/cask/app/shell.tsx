@@ -28,6 +28,7 @@ import {
   Bell,
   Compass,
   LibraryBig,
+  Columns2,
   PanelLeftClose,
   PanelLeftOpen,
   ListVideo,
@@ -53,6 +54,7 @@ export type View =
   | "requests"
   | "activity"
   | "health"
+  | "comparison"
   | "settings"
   | "connections"
   | "acquisition"
@@ -87,6 +89,12 @@ export const settingsItems: {
     label: "Guided setup",
     description: "Review metadata, downloads and household access",
     icon: WandSparkles,
+  },
+  {
+    id: "comparison",
+    label: "Compare libraries",
+    description: "Compare Radarr and Sonarr with local files and media servers",
+    icon: Columns2,
   },
   {
     id: "connections",
@@ -311,7 +319,7 @@ export function SettingsHome({
   const sections = [
     {
       heading: "Media & downloads",
-      ids: ["acquisition", "profiles", "automation", "connections"],
+      ids: ["acquisition", "profiles", "automation", "connections", "comparison"],
     },
     { heading: "Household", ids: ["members", "permissions", "notifications"] },
     { heading: "Installation", ids: ["health","setup"] },

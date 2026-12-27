@@ -349,10 +349,13 @@ Both invitations expire after seven days. **Revoke** cancels an unused invitatio
 
 ## Observe your existing stack
 
+For a first trial, set `CASK_MANAGERS_READ_ONLY=true` in `.env` before starting Compose. On Unraid, enable **Read-only Radarr and Sonarr**. This blocks manager creates even from previously queued jobs. Download clients and library writes have separate controls. Follow the [side-by-side checklist](docs/coexistence.md#first-side-by-side-trial) before connecting production services.
+
 1. Sign in as owner and open **Settings → Media connections**.
 2. Add any combination of Plex, Jellyfin, Emby, Radarr and Sonarr instances with a friendly name and reachable base URL. For Plex, use **Connect Plex**. For Jellyfin or Emby, create a server API key in the administration dashboard. Enter the server base URL including any reverse proxy prefix. Cask adds the standard /emby suffix for Emby if needed. These two connections sync inventory only. Local and Plex sign-in work independently of server inventory. These credentials may be privileged, so keep Cask and its configuration private.
 3. Click **Test connection**, then **Save connection**. You can edit and remove connections without restarting Cask or changing the external applications.
 4. Browse **Library** for search, media-type filters, source provenance, tracking state and reported file counts.
+5. Open **Settings → Compare libraries** as an administrator to check manager write protection, compare provider IDs across sources and review [conflicts and possible duplicates](docs/coexistence.md#reading-the-comparison).
 
 Connections are persisted under `/config/integrations/sources.json` (mode 0600). Credentials are never returned in API responses. The file can also be provisioned manually using [the example](deploy/integrations.example.json) before first startup. Use trusted networks or HTTPS for API credentials, and ensure Cask can reach the chosen source URLs from its container. A Docker service name requires a shared network; a LAN address is often simpler on Unraid.
 

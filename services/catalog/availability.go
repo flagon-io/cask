@@ -43,9 +43,17 @@ func matchAvailability(data snapshot, q contract.AvailabilityQuery, standalone b
 		id   int
 	}
 	tmdb := map[key]string{}
-	// TVDB fallback is accepted only when the upstream has no TMDB identity
-	// or has the SAME TMDB identity. Conflicting IDs must never match.
-	tvdb := map[key][]contract.Item{}
+	tvdb := map[int]string{}
+	// Keep both directions so a matching source cannot hide a conflicting
+	// one. Zero means absent and -1 means multiple observed counterparts.
+	seriesTVDB, seriesTMDB := map[int]int{}, map[int]int{}
+	link := func(index map[int]int, id, other int) {
+		if prior := index[id]; prior != 0 && prior != other {
+			index[id] = -1
+		} else {
+			index[id] = other
+		}
+	}
 	sources := map[string]contract.Source{}
 	complete := map[string]bool{}
 	for _, kind := range []string{"movie", "series"} {
@@ -83,26 +91,31 @@ func matchAvailability(data snapshot, q contract.AvailabilityQuery, standalone b
 			tmdb[k] = merge(tmdb[k], rank(item))
 		}
 		if item.TVDBID > 0 && item.Kind == "series" {
-			k := key{item.Kind, item.TVDBID}
-			tvdb[k] = append(tvdb[k], item)
+			tvdb[item.TVDBID] = merge(tvdb[item.TVDBID], rank(item))
+			if item.TMDBID != 0 {
+				link(seriesTVDB, item.TMDBID, item.TVDBID)
+				link(seriesTMDB, item.TVDBID, item.TMDBID)
+			}
 		}
 	}
 	out := contract.AvailabilityResult{Items: make([]contract.AvailabilityMatch, 0, len(q.Items))}
 	for _, item := range q.Items {
 		match := tmdb[key{item.Kind, item.TMDBID}]
+		if item.Kind == "series" {
+			knownTMDB, knownTVDB := seriesTMDB[item.TVDBID], seriesTVDB[item.TMDBID]
+			if knownTVDB == -1 || (knownTMDB != 0 && knownTMDB != item.TMDBID) ||
+				(item.TVDBID > 0 && knownTVDB != 0 && knownTVDB != item.TVDBID) {
+				out.Items = append(out.Items, contract.AvailabilityMatch{MediaIdentity: item, State: "unknown"})
+				continue
+			}
+			match = merge(match, tvdb[item.TVDBID])
+		}
 		var players []contract.PlayerLink
 		if len(q.Items) == 1 && item.Episode == 0 {
 			for _, v := range data.items {
 				if v.Kind == item.Kind && v.TMDBID == item.TMDBID && len(v.Players) > 0 && (item.TVDBID == 0 || v.TVDBID == 0 || v.TVDBID == item.TVDBID) {
 					players = v.Players
 					break
-				}
-			}
-		}
-		if item.Kind == "series" && item.TVDBID > 0 {
-			for _, v := range tvdb[key{item.Kind, item.TVDBID}] {
-				if v.TMDBID == 0 || v.TMDBID == item.TMDBID {
-					match = merge(match, rank(v))
 				}
 			}
 		}

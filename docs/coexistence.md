@@ -2,6 +2,31 @@
 
 Cask is a native media control plane, not a permanent wrapper around other applications. Nevertheless, installing Cask must not require a clean slate, media relocation, or a big-bang migration. Existing applications are integrations, not mandatory runtime dependencies.
 
+## First side-by-side trial
+
+1. Use a separate Cask configuration directory and empty media directories. Leave download clients, automation and shared storage disconnected. The default Compose installation mounts `/library` writable. You can compare manager inventories without mounting any production files.
+2. Set `CASK_MANAGERS_READ_ONLY=true` in `.env` and run `docker compose up -d --build --wait` from the source checkout. In split mode the setting belongs on the catalog service. On Unraid enable **Read-only Radarr and Sonarr**. Changes take effect when the container is recreated.
+3. Add one manager at a time under **Settings → Media connections**. Test and save each connection. Check the source count and any unavailable sources under **System health → Library**. In **Library**, compare a movie with a file, a monitored movie without a file and a partially downloaded series against the corresponding manager. Check each source separately because the combined view can group titles.
+4. Open **Settings → Compare libraries** and verify that Radarr and Sonarr writes are blocked. Leave delegation disabled. Pause the trial if the guard is off, a source is unavailable or identities disagree.
+5. Compare TMDB and TVDB IDs in the source applications when availability is unknown. When one ID matches and the other contradicts it, Cask withholds player links in the availability result and reports unknown. A Sonarr record with the same TMDB ID and no TVDB ID also blocks a delegated create. A TVDB-only Sonarr record can still establish an exact match.
+
+The switch blocks new Radarr and Sonarr routes and create attempts, including jobs queued before startup. Inventory and read-only reconciliation remain available. It does not revoke credentials, cancel an in-flight upstream operation, clear saved routes or disable native downloads and imports. Review existing routes and jobs before turning it off. The default is `false`, which preserves existing installations and still requires explicit delegation.
+
+## Reading the comparison
+
+Administrators can search by title or numeric provider ID, select movies or series, then filter by outcome. Expand a group to see each source’s title, IDs, monitoring status and reported file count. Unknown file counts differ from zero. Counts represent groups across all pages for the current search and media type. The report uses the same 30-second snapshot as Library.
+
+| Result | What to check |
+| --- | --- |
+| Shared | A manager and library share an ID. Confirm actual files and episode coverage separately. |
+| Manager only / Library only | Only one side reports the ID. Different provider namespaces, unmatched files and naming differences can hide overlaps. Check both applications before taking any action. |
+| ID conflict | A TMDB ID links to multiple TVDB IDs or vice versa. Review the source metadata first. |
+| Possible duplicate | Several managers report the same ID or one source reports it repeatedly. Check for intentional editions. |
+| Missing ID | The record has no usable provider ID. Matching title text alone never joins records. |
+| Incomplete | One side has no configured inventory or a relevant source is unavailable. Check connections and refresh after the cache expires. |
+
+Conflicts take priority over duplicates. The report links movies by TMDB and series by TMDB or TVDB, keeping movie and series identities separate. It shows up to twelve records per group. The comparison cannot change a match, queue a job or transfer ownership.
+
 ## Adoption workflow
 
 1. **Connect:** register existing Radarr, Sonarr, Lidarr, Readarr, Prowlarr, Bazarr, Seerr, Tdarr/other processors, transfer clients, and media servers using explicitly configured endpoints and credentials. Check connectivity and adapter capabilities.

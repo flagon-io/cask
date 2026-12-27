@@ -41,6 +41,7 @@ import Acquisition from "./acquisition";
 import Setup from "./setup";
 import Discovery, { Requests } from "./discovery";
 import { SystemHealth } from "./system-health";
+import { CompareLibraries } from "./compare-libraries";
 import { Wanted } from "./monitors";
 import { LibrarySkeleton, PosterGrid } from "./library-art";
 import {
@@ -75,6 +76,7 @@ const views: View[] = [
   "activity",
   "settings",
   "health",
+  "comparison",
   "connections",
   "acquisition",
   "members",
@@ -364,6 +366,8 @@ function Library({
           <SettingsHome onNavigate={navigate} />
         ) : view === "health" && admin ? (
           <SystemHealth navigate={navigate} />
+        ) : view === "comparison" && admin ? (
+          <CompareLibraries onConnections={() => navigate("connections")} />
         ) : view === "blocklist" && admin ? (
           <Blocklist />
         ) : view === "wanted" && admin ? (

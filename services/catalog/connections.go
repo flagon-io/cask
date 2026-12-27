@@ -32,6 +32,15 @@ func Open(path string) (*Service, error) {
 		return nil, err
 	}
 	s.configPath = path
+	// This operator setting is fixed at startup and cannot be changed by
+	// editing a saved connection or automation route.
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("CASK_MANAGERS_READ_ONLY"))) {
+	case "", "false":
+	case "true":
+		s.managersReadOnly = true
+	default:
+		return nil, errors.New("CASK_MANAGERS_READ_ONLY must be true or false")
+	}
 	if err := s.loadMatches(); err != nil {
 		return nil, err
 	}

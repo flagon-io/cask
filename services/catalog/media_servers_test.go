@@ -73,7 +73,7 @@ func TestMediaServerAvailability(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"on_server", "on_server", "unknown", "on_server", "no_match", "on_server", "managed"}
+	want := []string{"on_server", "on_server", "unknown", "on_server", "unknown", "on_server", "managed"}
 	for i, state := range want {
 		if got.Items[i].State != state {
 			t.Errorf("match %d: %s != %s", i, got.Items[i].State, state)
