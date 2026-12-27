@@ -532,6 +532,11 @@ async function checkSeason(app,member){
     const title=irregular?mappedTitle:dailyTitle;
     if(irregular){
       await dialog.getByLabel("Match absolute episode numbers").check();
+      await dialog.getByRole("combobox",{name:"TMDB absolute order"}).click();
+      await dialog.getByRole("option",{name:/Broadcast sequence/}).click();
+      await button(dialog,"Use TMDB order").waitFor();
+      await dialog.getByRole("combobox",{name:"TMDB absolute order"}).click();
+      await dialog.getByRole("option",{name:/Include specials/}).click();
       await dialog.getByText(/E01 → 13, E02 → 15, E03 → 16/).waitFor();
       await button(dialog,"Use TMDB episode numbers").click();
       await dialog.getByText("Departure · Release 15",{exact:true}).waitFor();

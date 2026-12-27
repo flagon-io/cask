@@ -26,11 +26,17 @@ type AbsoluteOrder struct {
 	Seasons   []SeasonNumbering  `json:"seasons" nullable:"false" doc:"Seasons with consecutive TMDB absolute positions. Checked against episode identities before use."`
 }
 
+type AbsoluteGroupOption struct {
+	GroupID string `json:"group_id"`
+	Name    string `json:"name"`
+}
+
 type SeriesSearchOptions struct {
-	AbsoluteOrder *AbsoluteOrder    `json:"absolute_order,omitempty"`
-	TMDBID        int               `json:"tmdb_id"`
-	Titles        []string          `json:"titles" nullable:"false" maxItems:"20" doc:"Original and alternative series names for review. Choosing one requires an exact TMDB release ID."`
-	Numbering     []SeasonNumbering `json:"numbering" nullable:"false" doc:"Continuous regular-season numbering estimates, excluding specials. Review before use."`
+	AbsoluteGroups []AbsoluteGroupOption `json:"absolute_groups,omitempty" doc:"TMDB absolute orders available for explicit review. Choose a group_id to preview its numbering."`
+	AbsoluteOrder  *AbsoluteOrder        `json:"absolute_order,omitempty"`
+	TMDBID         int                   `json:"tmdb_id"`
+	Titles         []string              `json:"titles" nullable:"false" maxItems:"20" doc:"Original and alternative series names for review. Choosing one requires an exact TMDB release ID."`
+	Numbering      []SeasonNumbering     `json:"numbering" nullable:"false" doc:"Continuous regular-season numbering estimates, excluding specials. Review before use."`
 }
 
 type SeasonNumbering struct {

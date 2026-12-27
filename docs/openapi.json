@@ -1,6 +1,22 @@
 {
   "components": {
     "schemas": {
+      "AbsoluteGroupOption": {
+        "additionalProperties": false,
+        "properties": {
+          "group_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "group_id",
+          "name"
+        ],
+        "type": "object"
+      },
       "AbsoluteOrder": {
         "additionalProperties": false,
         "properties": {
@@ -8464,6 +8480,16 @@
             "readOnly": true,
             "type": "string"
           },
+          "absolute_groups": {
+            "description": "TMDB absolute orders available for explicit review. Choose a group_id to preview its numbering.",
+            "items": {
+              "$ref": "#/components/schemas/AbsoluteGroupOption"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "absolute_order": {
             "$ref": "#/components/schemas/AbsoluteOrder"
           },
@@ -15370,6 +15396,17 @@
               "maximum": 2147483647,
               "minimum": 1,
               "type": "integer"
+            }
+          },
+          {
+            "description": "Review one absolute episode group listed for this series.",
+            "explode": false,
+            "in": "query",
+            "name": "group_id",
+            "schema": {
+              "description": "Review one absolute episode group listed for this series.",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "type": "string"
             }
           }
         ],

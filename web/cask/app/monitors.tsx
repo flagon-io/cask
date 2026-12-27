@@ -316,6 +316,8 @@ export function MonitorDialog({
     settings?.endpoints_available &&
     settings.endpoints.sources.length &&
     settings.endpoints.clients.length;
+  const [reviewGroup, setReviewGroup] = useState(existing?.media.absolute_group ?? "");
+  const [choices, setChoices] = useState<Schema["AbsoluteGroupOption"][]>([]);
   const [suggestions, setSuggestions] = useState<Schema["SeriesSearchOptions"] | null>();
   useEffect(() => {
     if (!series || !ready) return;
@@ -323,20 +325,27 @@ export function MonitorDialog({
     setSuggestions(undefined);
     authenticatedApiClient()
       .then((client) => client.GET("/api/v1/discovery/series/{id}/search-options", {
-        params: { path: { id: media.tmdbId } },
+        params: { path: { id: media.tmdbId }, query: { group_id: reviewGroup || undefined } },
         signal: controller.signal,
         cache: "no-store",
       }))
       .then(({ data }) => {
-        if (!controller.signal.aborted)
-          setSuggestions(data?.tmdb_id === media.tmdbId ? data : null);
+        if (controller.signal.aborted) return;
+        if (data?.tmdb_id !== media.tmdbId) {
+          setSuggestions(null);
+          return;
+        }
+        setChoices(data.absolute_groups ?? []);
+        setSuggestions(data);
       })
       .catch(() => {
         if (!controller.signal.aborted) setSuggestions(null);
       });
     return () => controller.abort();
-  }, [media.tmdbId, ready, series]);
-  const order = suggestions?.absolute_order;
+  }, [media.tmdbId, ready, series, reviewGroup]);
+  const order = !reviewGroup || suggestions?.absolute_order?.group_id === reviewGroup
+    ? suggestions?.absolute_order : undefined;
+  const selectedGroup = choices.find(option => option.group_id === group);
   const irregular = order?.irregular?.find(n => n.season === season &&
     (existing || n.positions.length === episodes?.length))?.positions;
   const previewPositions = existing?.media.absolute_position && order?.group_id === group &&
@@ -750,10 +759,22 @@ export function MonitorDialog({
                     Match absolute episode numbers
                   </Label>
                   {absolute && <>
+                    {!existing && !group && (choices.length > 1 || reviewGroup) && <>
+                      <SelectField aria-label="TMDB absolute order" value={reviewGroup}
+                        onValueChange={value => { setSuggestions(undefined); setReviewGroup(value); }}>
+                        <SelectItem value="">Choose an order to preview</SelectItem>
+                        {choices.map(option => <SelectItem key={option.group_id} value={option.group_id}>
+                          {option.name} · {option.group_id.slice(-6)}
+                        </SelectItem>)}
+                      </SelectField>
+                      {reviewGroup && (suggestions === undefined
+                        ? <small role="status">Checking episode numbers…</small>
+                        : !irregular && !mapping && <small role="status">This order could not be verified for season {season}. Choose another order or enter numbers manually.</small>)}
+                    </>}
                     {group ? (
                       <div className="numbering-estimate">
-                        <small>TMDB absolute order selected. Cask checks the episode IDs and numbers before searching and downloading.</small>
-                        {!existing && <Button type="button" variant="secondary" onClick={() => {setGroup(undefined); setPositions(undefined);}}>Use manual numbering</Button>}
+                        <small>TMDB absolute order selected{selectedGroup && <> · {selectedGroup.name} · {group.slice(-6)}</>}. Cask checks the episode IDs and numbers before searching and downloading.</small>
+                        {!existing && <Button type="button" variant="secondary" onClick={() => {setGroup(undefined); setPositions(undefined); setStart("");}}>Use manual numbering</Button>}
                       </div>
                     ) : !existing && order && irregular ? (
                       <div className="numbering-estimate">

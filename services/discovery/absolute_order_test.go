@@ -30,7 +30,7 @@ func groupResponse(episodes []map[string]int) map[string]any {
 	return map[string]any{"id": testGroupKey, "type": 2, "group_count": 1, "episode_count": 3, "groups": []map[string]any{{"episodes": episodes}}}
 }
 func TestAbsoluteOrderVerification(t *testing.T) {
-	for _, tc := range []string{"good", "duplicate order", "duplicate ID", "gap", "missing order", "split", "wrong series", "wrong episode", "wrong group", "bad count", "ambiguous", "inverted", "outage"} {
+	for _, tc := range []string{"good", "duplicate order", "duplicate ID", "gap", "missing order", "split", "wrong series", "wrong episode", "wrong group", "bad count", "ambiguous", "duplicate group", "removed group", "inverted", "outage"} {
 		t.Run(tc, func(t *testing.T) {
 			list, eps := testGroupList(), testGroupDetails()
 			raw := groupResponse(eps)
@@ -53,6 +53,10 @@ func TestAbsoluteOrderVerification(t *testing.T) {
 				raw["id"] = "other"
 			case "bad count":
 				raw["episode_count"] = 2
+			case "duplicate group":
+				list["results"] = []map[string]any{{"type": 2, "id": testGroupKey}, {"type": 2, "id": testGroupKey}}
+			case "removed group":
+				list["results"] = []map[string]any{{"type": 1, "id": testGroupKey}}
 			case "ambiguous":
 				list["results"] = []map[string]any{{"type": 2, "id": testGroupKey}, {"type": 2, "id": "0123456789abcdef01234567"}}
 			case "inverted":
@@ -83,7 +87,7 @@ func TestAbsoluteOrderVerification(t *testing.T) {
 			if err != nil || s.SetEnvironmentToken("fixture") != nil {
 				t.Fatal("setup")
 			}
-			options, err := s.seriesSearchOptions(t.Context(), 42)
+			options, err := s.seriesSearchOptions(t.Context(), 42, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -98,9 +102,23 @@ func TestAbsoluteOrderVerification(t *testing.T) {
 			} else if options.AbsoluteOrder != nil {
 				t.Fatal("ambiguous recommendation")
 			}
+			if tc == "ambiguous" {
+				if len(options.AbsoluteGroups) != 2 {
+					t.Fatal(options)
+				}
+				selected, err := s.seriesSearchOptions(t.Context(), 42, testGroupKey)
+				if err != nil || selected.AbsoluteOrder == nil || selected.AbsoluteOrder.GroupID != testGroupKey {
+					t.Fatal(selected, err)
+				}
+				for _, key := range []string{"../other", "000000000000000000000000"} {
+					if _, err := s.seriesSearchOptions(t.Context(), 42, key); err == nil {
+						t.Fatal("accepted unlisted group")
+					}
+				}
+			}
 			m := contract.Media{TMDBID: 42, AbsoluteGroup: testGroupKey, AbsoluteStart: 2}
 			season := contract.Season{Number: 2, Episodes: []contract.Episode{{Number: 1, ProviderID: 101}, {Number: 2, ProviderID: 102}}}
-			if err := s.verifyAbsoluteOrder(t.Context(), m, season); (err == nil) != (tc == "good") {
+			if err := s.verifyAbsoluteOrder(t.Context(), m, season); (err == nil) != (tc == "good" || tc == "ambiguous") {
 				t.Fatal(err)
 			}
 			m.AbsoluteStart = 1

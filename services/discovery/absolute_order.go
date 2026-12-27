@@ -16,25 +16,36 @@ type groupListing struct {
 	Results []struct {
 		ID   string `json:"id"`
 		Type int    `json:"type"`
+		Name string `json:"name"`
 	} `json:"results"`
 }
 
 // Type 2 is absolute order. Never choose arbitrarily between alternatives.
-func (g groupListing) absolute(id int) string {
+func (g groupListing) absoluteGroups(id int) []contract.AbsoluteGroupOption {
 	if g.ID != id {
-		return ""
+		return nil
 	}
-	key := ""
+	var options []contract.AbsoluteGroupOption
+	seen := map[string]bool{}
 	for _, v := range g.Results {
 		if v.Type != 2 {
 			continue
 		}
-		if key != "" || !groupKey.MatchString(v.ID) {
-			return ""
+		if seen[v.ID] || !groupKey.MatchString(v.ID) {
+			return nil
 		}
-		key = v.ID
+		seen[v.ID] = true
+		name := v.Name
+		if name == "" || !validSearchTitle("series", name) {
+			name = "Absolute order"
+		}
+		options = append(options, contract.AbsoluteGroupOption{GroupID: v.ID, Name: name})
 	}
-	return key
+	return options
+}
+
+func containsGroup(options []contract.AbsoluteGroupOption, key string) bool {
+	return slices.ContainsFunc(options, func(option contract.AbsoluteGroupOption) bool { return option.GroupID == key })
 }
 
 type absoluteEpisode struct {
@@ -156,7 +167,7 @@ func (s *Service) verifiedPositions(ctx context.Context, m contract.Media, seaso
 	if err := s.provider.get(ctx, s.token(), s.provider.base.JoinPath("tv", strconv.Itoa(m.TMDBID), "episode_groups"), &list); err != nil {
 		return nil, err
 	}
-	if list.absolute(m.TMDBID) != m.AbsoluteGroup {
+	if !containsGroup(list.absoluteGroups(m.TMDBID), m.AbsoluteGroup) {
 		return nil, orderConflict()
 	}
 	a, err := s.absoluteOrder(ctx, m.TMDBID, m.AbsoluteGroup)

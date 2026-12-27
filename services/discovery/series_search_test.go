@@ -78,17 +78,17 @@ func TestSeriesSearchOptions(t *testing.T) {
 		t.Fatal(out)
 	}
 	for _, id := range []int{2, 3, 4, 9} {
-		v, err := s.seriesSearchOptions(t.Context(), id)
+		v, err := s.seriesSearchOptions(t.Context(), id, "")
 		if err != nil || len(v.Numbering) != 0 || len(v.Titles) != 2 {
 			t.Fatal("invalid counts affected aliases or produced a number", id, v, err)
 		}
 	}
 	for _, id := range []int{0, 5, 7, 8} {
-		if _, err := s.seriesSearchOptions(t.Context(), id); err == nil {
+		if _, err := s.seriesSearchOptions(t.Context(), id, ""); err == nil {
 			t.Fatal("unsafe series", id)
 		}
 	}
-	if v, err := s.seriesSearchOptions(t.Context(), 6); err != nil || len(v.Titles) != 20 {
+	if v, err := s.seriesSearchOptions(t.Context(), 6, ""); err != nil || len(v.Titles) != 20 {
 		t.Fatal("unbounded options", v, err)
 	}
 }

@@ -1750,6 +1750,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AbsoluteGroupOption: {
+            group_id: string;
+            name: string;
+        };
         AbsoluteOrder: {
             group_id: string;
             /** @description Complete seasons requiring individual release numbers instead of a constant offset. */
@@ -4944,6 +4948,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/SeriesSearchOptions.json
              */
             readonly $schema?: string;
+            /** @description TMDB absolute orders available for explicit review. Choose a group_id to preview its numbering. */
+            absolute_groups?: components["schemas"]["AbsoluteGroupOption"][] | null;
             absolute_order?: components["schemas"]["AbsoluteOrder"];
             /** @description Continuous regular-season numbering estimates, excluding specials. Review before use. */
             numbering: components["schemas"]["SeasonNumbering"][];
@@ -9215,7 +9221,10 @@ export interface operations {
     };
     "get-series-search-options": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Review one absolute episode group listed for this series. */
+                group_id?: string;
+            };
             header?: never;
             path: {
                 id: number;

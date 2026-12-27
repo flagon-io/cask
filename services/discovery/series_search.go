@@ -10,10 +10,13 @@ import (
 
 // Only the monitor editor requests these suggestions. Never refresh a saved
 // search name or numbering offset from changes in upstream metadata.
-func (s *Service) seriesSearchOptions(ctx context.Context, id int) (contract.SeriesSearchOptions, error) {
+func (s *Service) seriesSearchOptions(ctx context.Context, id int, group string) (contract.SeriesSearchOptions, error) {
 	var out contract.SeriesSearchOptions
 	if id < 1 || id > 2147483647 {
 		return out, failure(400, "Invalid series")
+	}
+	if group != "" && !groupKey.MatchString(group) {
+		return out, failure(400, "Invalid episode group")
 	}
 	var raw struct {
 		Groups       groupListing `json:"episode_groups"`
@@ -80,7 +83,14 @@ func (s *Service) seriesSearchOptions(ctx context.Context, id int) (contract.Ser
 	if raw.Groups.ID == 0 {
 		raw.Groups.ID = id
 	}
-	if group := raw.Groups.absolute(id); group != "" {
+	out.AbsoluteGroups = raw.Groups.absoluteGroups(id)
+	if group != "" && !containsGroup(out.AbsoluteGroups, group) {
+		return out, orderConflict()
+	}
+	if group == "" && len(out.AbsoluteGroups) == 1 {
+		group = out.AbsoluteGroups[0].GroupID
+	}
+	if group != "" {
 		if order, err := s.absoluteOrder(ctx, id, group); err == nil {
 			out.AbsoluteOrder = order.suggestion(counts)
 		}
