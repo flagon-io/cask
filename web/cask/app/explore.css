@@ -52,6 +52,8 @@
   .explore {scroll-margin-top:72px}
   .explore .feed-top {right:14px;bottom:calc(78px + env(safe-area-inset-bottom))}
   .feed-footer {padding-inline:48px}
+  /* Keep the provider rail in place when a short catalog replaces the shelves. */
+  .streaming:has(.stream-rail [aria-pressed="true"]) ~ .title-feed {min-height:calc(100dvh - 72px)}
 }
 .title-feed .poster {content-visibility:auto}
 .explore .empty {display:grid;gap:14px;justify-items:center;margin-bottom:24px}

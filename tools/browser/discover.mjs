@@ -14,7 +14,7 @@ try {
   const grid=feed.locator(".cover");
   const card=name=>button(feed,"Details for "+name);
   const top=button(page,"Back to top");
-  const bottom=()=>page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+  const bottom=()=>feed.locator(".feed-footer").scrollIntoViewIfNeeded();
   const popular=name=>page.getByRole("region",{name:"Popular "+name,exact:true});
   const search=page.getByLabel("Find movies and series");
   const calls=[];
@@ -116,6 +116,19 @@ try {
   await feed.getByText("End of results").waitFor();
   assert.equal(await grid.count(),2);
   console.log("PASS: desktop switch discarded stale results and Netflix loaded both pages");
+
+  await page.reload();
+  await popular("movies").waitFor();
+  await page.setViewportSize({width:320,height:800});
+  const browse = button(page,"Browse streaming services");
+  await browse.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().y - 30));
+  const beforeFilter = await browse.boundingBox();
+  await button(page,"Netflix").click();
+  await feed.getByRole("heading",{name:"Popular on Netflix"}).waitFor();
+  await feed.getByText("End of results").waitFor();
+  assert.equal((await browse.boundingBox()).y,beforeFilter.y,"a short catalog must not move the service picker");
+  console.log("PASS: short catalogs preserve the mobile service picker position");
+  await page.setViewportSize({width:1440,height:900});
 
   await page.addInitScript(()=>{delete window.IntersectionObserver;});
   await page.reload();
