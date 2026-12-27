@@ -69,7 +69,7 @@ func TestImportAfterRestart(t *testing.T) {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		} else if n == 10 {
-			_, _ = w.Write([]byte(`{"status":"waiting"}`))
+			_, _ = w.Write([]byte(`{"status":"waiting","is_paused":true}`))
 			return
 		}
 		_ = json.NewEncoder(w).Encode(acquisition.TransferFile{Status: "ready", Directory: "/done", Path: "video.mkv", Size: 4})
@@ -194,6 +194,9 @@ func TestImportAfterRestart(t *testing.T) {
 	}
 	if ok, err := s.importOne(t.Context()); !ok || err != nil || s.state.Jobs[id].Display.Status != "waiting" {
 		t.Fatal("incomplete file")
+	}
+	if !strings.Contains(s.state.Jobs[id].Display.Message, "Paused in the download client") {
+		t.Fatal("client pause was not visible")
 	}
 	if s.state.Jobs[id].PollErrors != 0 {
 		t.Fatal("did not clear outage")

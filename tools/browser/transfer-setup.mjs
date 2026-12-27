@@ -2,13 +2,17 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {randomUUID} from "node:crypto";
+import {once} from "node:events";
 import {mkdir,readFile} from "node:fs/promises";
 import {networkInterfaces} from "node:os";
 import {setTimeout as sleep} from "node:timers/promises";
+import {choose} from "./select.mjs";
 
-assert.equal(process.cwd(),"/test");
 assert.ok(Object.values(networkInterfaces()).flat().every(a=>a.internal));
+assert.equal(process.cwd(),"/test");
 const base="http://127.0.0.1:8080";
+const video=await readFile("/tmp/movie.webm");
+assert.ok(video.length>1024*1024);
 for(const dir of ["/data/media","/data/torrents","/data/usenet/complete"])await mkdir(dir,{recursive:true});
 
 const children=new Set();
@@ -34,6 +38,8 @@ async function startCask(expectedChildren=3){
 }
 const button=(page,name)=>page.getByRole("button",{name,exact:true});
 
+const row=page=>page.locator("article",{has:page.getByRole("heading",{name:"Fixture Automatic Movie",exact:true})});
+
 async function session(browser,owner){
   const page=await browser.newPage({viewport:{width:390,height:800}});
   page.setDefaultTimeout(12000);
@@ -45,7 +51,76 @@ async function session(browser,owner){
   await page.goto(base);
   return page;
 }
+async function configure(page,client){
+  await button(page,"Settings").click();
+  await page.getByRole("button",{name:/^Sources & clients External/}).click();
+  const torrent=client==="transmission";
+  for(const [kind,name,url] of [
+    [torrent?"torznab":"newznab","Local indexer","http://127.0.0.1:8120/api"],
+    [client,torrent?"Local Transmission":"Local NZBGet",torrent?"http://127.0.0.1:9091/transmission/rpc":"http://127.0.0.1:6789"],
+  ]){
+    await button(page,kind!==client?"Add search source":"Add download client").click();
+    await choose(page.getByLabel("Type",{exact:true}),kind);
+    await page.getByLabel("Name",{exact:true}).fill(name);
+    await page.getByLabel("Endpoint URL").fill(url);
+    if(kind!==client){
+      await page.getByLabel("API key",{exact:true}).fill("fixture-key");
+    }else{
+      if(torrent)await choose(page.getByLabel("Authentication"),"username_password");
+      await page.getByLabel("Username",{exact:true}).fill("fixture");
+      await page.getByLabel("Password",{exact:true}).fill("fixture");
+      const grant=page.getByLabel("Allow new downloads");
+      assert.equal(await grant.isChecked(),false);
+      await grant.check();
+    }
+    await button(page,"Save connection").click();
+    await page.getByRole("heading",{name,exact:true}).waitFor();
+  }
+  await page.goto(base+"/#automation");
+  await page.reload();
+  const rule=page.locator(".movie-rule");
+  await rule.getByLabel("Min MiB",{exact:true}).fill("1");
+  await rule.getByLabel("Import completed movies to the library").check();
+  await button(rule,"Enable automatic downloads").click();
+  await button(rule,"Confirm").click();
+  await rule.getByText("Automatic downloads enabled for new movie approvals.",{exact:true}).waitFor();
+}
+
+async function request(owner,member){
+  await button(row(member),"Request").click();
+  await button(member.getByRole("dialog"),"Request movie").click();
+  await button(member,"View requests").click();
+  await row(member).getByText("pending",{exact:true}).waitFor();
+  assert.equal(await button(row(member),"Approve").count(),0);
+
+  await owner.bringToFront();
+  await button(owner,"View requests").click();
+}
+async function restart(app){
+  const stopped=once(app,"exit",{signal:AbortSignal.timeout(15000)});
+  app.kill("SIGTERM");
+  assert.deepEqual(await stopped,[0,null]);
+  await startCask();
+}
+async function playback(member){
+  await button(row(member),"Playback").click();
+  await button(member,"Watch in Cask").click();
+  await member.waitForFunction(()=>{
+    const v=document.querySelector("video");
+    return v?.videoHeight===1080&&v.currentTime>0;
+  });
+  await member.locator("video").evaluate(v=>{v.currentTime=5;});
+  await member.waitForFunction(()=>document.querySelector("video")?.currentTime>5);
+  await button(member,"Close player").click();
+  await member.getByRole("button",{name:/Resume at 0:0[5-9]/}).waitFor();
+  await member.reload();
+  await button(row(member),"Playback").click();
+  await member.getByRole("button",{name:/Resume at 0:0[5-9]/}).click();
+  await member.waitForFunction(()=>document.querySelector("video")?.currentTime>=5,null,{timeout:4000});
+  await button(member,"Close player").click();
+}
 function shutdown(){
   for(const child of children)child.kill();
 }
-export {run,startCask,button,session,shutdown};
+
+export {video,run,startCask,button,row,session,configure,request,restart,playback,shutdown};

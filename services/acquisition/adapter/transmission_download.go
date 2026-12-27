@@ -122,7 +122,7 @@ func (s *transmissionAdapter) CompletedEpisode(ctx context.Context, c Connection
 		return contract.TransferFile{Status: "waiting"}
 	case 0, 5, 6:
 		if *r.Metadata != 1 || *r.Progress != 1 || *r.Left != 0 {
-			return contract.TransferFile{Status: "waiting"}
+			return contract.TransferFile{Status: "waiting", Paused: *r.Status == 0}
 		}
 	default:
 		return unknown

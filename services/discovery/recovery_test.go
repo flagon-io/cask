@@ -153,7 +153,7 @@ func TestStallNeedsContinuousActiveSamples(t *testing.T) {
 	if j.stalled() || !old.stalled() {
 		t.Fatal("did not clear on progress or mutated previous snapshot")
 	}
-	for _, v := range []acquisition.TransferFile{{Status: "unavailable"}, {Status: "waiting"}, {Status: "failed"}, {Status: "ready"}} {
+	for _, v := range []acquisition.TransferFile{{Status: "unavailable"}, {Status: "waiting"}, {Status: "waiting", Paused: true, ActiveProgress: &fraction}, {Status: "failed"}, {Status: "ready"}} {
 		j = old
 		j.observeTransfer(v, start.Add(121*time.Minute))
 		if j.Watch != nil || j.stalled() {

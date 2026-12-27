@@ -142,7 +142,7 @@ func TestTransfers(t *testing.T) {
 			if r.Method != "GET" || r.Header.Get("Authorization") != "Bearer qbt_1234567890123456789012345678" {
 				t.Error("invalid qbit auth")
 			}
-			fmt.Fprint(w, `[{"hash":"private-hash","name":"ISO torrent","state":"downloading","progress":0.5,"size":1000,"dlspeed":20,"eta":50}]`)
+			fmt.Fprint(w, `[{"hash":"private-hash","name":"ISO torrent","state":"downloading","progress":0.5,"size":1000,"dlspeed":20,"eta":50,"upspeed":5,"uploaded":125,"ratio":0.25}]`)
 		case "/legacy/api/v2/auth/login":
 			logins.Add(1)
 			if r.Method != "POST" || r.ParseForm() != nil || r.Form.Get("password") != "private-token" {
@@ -155,7 +155,7 @@ func TestTransfers(t *testing.T) {
 				w.WriteHeader(403)
 				return
 			}
-			fmt.Fprint(w, `[{"hash":"legacy","name":"Legacy torrent","state":"uploading","progress":1}]`)
+			fmt.Fprint(w, `[{"hash":"legacy","name":"Legacy torrent","state":"uploading","progress":1,"upspeed":-1,"uploaded":-1,"ratio":-1}]`)
 		case "/transmission/rpc", "/legacy-transmission/rpc":
 			if r.Header.Get("X-Transmission-Session-Id") != "fixture-session" {
 				w.Header().Set("X-Transmission-Session-Id", "fixture-session")
@@ -176,13 +176,13 @@ func TestTransfers(t *testing.T) {
 				if payload.Method != "torrent-get" {
 					t.Error("mutation")
 				}
-				fmt.Fprint(w, `{"result":"success","arguments":{"torrents":[{"hashString":"hash","name":"Legacy Transmission","status":6,"percentDone":1}]}}`)
+				fmt.Fprint(w, `{"result":"success","arguments":{"torrents":[{"hashString":"hash","name":"Legacy Transmission","status":6,"percentDone":1,"rateUpload":0,"uploadedEver":2048,"uploadRatio":2.0}]}}`)
 				return
 			}
 			if payload.Method != "torrent_get" {
 				t.Error("mutation")
 			}
-			fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":{"torrents":[{"hash_string":"hash","name":"Transmission ISO","status":4,"percent_done":0.2,"total_size":1000,"rate_download":10,"eta":90}]}}`)
+			fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":{"torrents":[{"hash_string":"hash","name":"Transmission ISO","status":4,"percent_done":0.2,"total_size":1000,"rate_download":10,"eta":90,"rate_upload":7,"uploaded_ever":150,"upload_ratio":0.75}]}}`)
 		case "/sab/api":
 			if r.Method != "GET" || r.URL.Query().Get("mode") != "queue" || r.URL.Query().Get("apikey") != "private-token" {
 				t.Error("invalid SAB request")
@@ -205,6 +205,21 @@ func TestTransfers(t *testing.T) {
 	}
 	if *q.Items[0].Progress != 0.5 || q.Items[1].Status != "seeding" || *q.Items[2].Progress != 0.2 || q.Items[3].Status != "seeding" || *q.Items[4].Progress != 0.25 || q.Items[4].DownloadBytesPerSecond != nil {
 		t.Fatal("invalid transfer normalization")
+	}
+	for _, tc := range []struct {
+		index       int
+		rate, total int64
+		ratio       float64
+	}{{0, 5, 125, .25}, {2, 7, 150, .75}, {3, 0, 2048, 2}} {
+		item := q.Items[tc.index]
+		if item.UploadBytesPerSecond == nil || *item.UploadBytesPerSecond != tc.rate || item.UploadedBytes == nil || *item.UploadedBytes != tc.total || item.ShareRatio == nil || *item.ShareRatio != tc.ratio {
+			t.Fatal("incorrect seeding statistics", item)
+		}
+	}
+	for _, i := range []int{1, 4} {
+		if item := q.Items[i]; item.UploadBytesPerSecond != nil || item.UploadedBytes != nil || item.ShareRatio != nil {
+			t.Fatal("unexpected seeding statistics", item)
+		}
 	}
 	if _, err = s.Probe(context.Background(), legacy.ID); err != nil || logins.Load() != 1 {
 		t.Fatal("session not reused", err, logins.Load())

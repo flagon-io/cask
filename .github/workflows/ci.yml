@@ -36,6 +36,8 @@ jobs:
       - run: ./tools/architecture/check.sh
       - run: go vet ./...
       - run: go test -race ./...
+      - name: Verify isolated NZBGet transfers and restart recovery
+        run: docker build --output=type=cacheonly -f tests/nzbget.Dockerfile .
       - run: go build ./cmd/...
       - name: Verify checked-in OpenAPI contract
         run: |
@@ -108,6 +110,9 @@ jobs:
       - run: docker compose -f compose.yml -f compose.shared.yml config --quiet
       - run: docker compose -f compose.split.yml -f compose.split-shared.yml config --quiet
       - run: docker build -t cask:local .
+      - name: Verify isolated NZBGet and Transmission downloads and playback
+        if: matrix.deployment == 'combined'
+        run: docker build --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
       - name: Generate short local playback fixtures
         run: |
           mkdir -p "$RUNNER_TEMP/playback"

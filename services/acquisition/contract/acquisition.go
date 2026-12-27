@@ -134,6 +134,9 @@ type AcquisitionTransfer struct {
 	Progress               *float64 `json:"progress,omitempty" minimum:"0" maximum:"1"`
 	SizeBytes              *int64   `json:"size_bytes,omitempty"`
 	DownloadBytesPerSecond *int64   `json:"download_bytes_per_second,omitempty"`
+	UploadBytesPerSecond   *int64   `json:"upload_bytes_per_second,omitempty" minimum:"0" doc:"Current torrent upload speed in bytes per second when reported."`
+	UploadedBytes          *int64   `json:"uploaded_bytes,omitempty" minimum:"0" doc:"Total bytes uploaded for the torrent according to the client."`
+	ShareRatio             *float64 `json:"share_ratio,omitempty" minimum:"0" doc:"Client-reported torrent share ratio. Unknown or infinite ratios are omitted."`
 	ETASeconds             *int64   `json:"eta_seconds,omitempty"`
 }
 type AcquisitionTransferOverview struct {

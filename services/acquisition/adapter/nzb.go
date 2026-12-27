@@ -86,12 +86,21 @@ func (s *sabAdapter) slots(ctx context.Context, c Connection, mode, key, value s
 		return nil, err
 	}
 	var reply map[string]struct {
-		Slots []sabSlot `json:"slots"`
+		Paused bool      `json:"paused"`
+		Slots  []sabSlot `json:"slots"`
 	}
 	if json.Unmarshal(b, &reply) != nil || reply[mode].Slots == nil {
 		return nil, errUpstream
 	}
-	return reply[mode].Slots, nil
+	slots := reply[mode].Slots
+	if mode == "queue" && reply[mode].Paused {
+		for i, slot := range slots {
+			if state := sabState(slot.Status); state == "downloading" || state == "queued" {
+				slots[i].Status = "Paused"
+			}
+		}
+	}
+	return slots, nil
 }
 
 var sabID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,100}$`)
@@ -155,6 +164,8 @@ func (s *sabAdapter) CompletedFile(ctx context.Context, c Connection, id string)
 		}
 		entry := slots[0]
 		switch sabState(entry.Status) {
+		case "paused":
+			return contract.TransferFile{Status: "waiting", Paused: true}
 		case "downloading":
 			if p := scalarFloat(entry.Percentage); p != nil && mode == "queue" {
 				return waitingTransfer(*p / 100)

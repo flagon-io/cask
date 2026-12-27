@@ -32,6 +32,8 @@ type Release struct {
 	Categories                             []int
 }
 type Transfer struct {
+	UploadBytesPerSecond, UploadedBytes           *int64
+	ShareRatio                                    *float64
 	Identity, Protocol, Title, Status             string
 	Progress                                      *float64
 	SizeBytes, DownloadBytesPerSecond, ETASeconds *int64

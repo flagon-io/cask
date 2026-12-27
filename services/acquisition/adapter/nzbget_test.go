@@ -41,6 +41,8 @@ func TestNZBGetSubmission(t *testing.T) {
 	var writes atomic.Int32
 	d, c := nzbgetFixture(t, func(method string, params []any) string {
 		switch method {
+		case "status":
+			return `{"DownloadPaused":false}`
 		case "listgroups":
 			if writes.Load() > 0 {
 				return `[{"NZBID":42,"Kind":"NZB","NZBFilename":"Movie.2026.nzb","NZBName":"Movie.2026","Status":"DOWNLOADING","FileSizeHi":2,"FileSizeLo":0,"RemainingSizeHi":1,"RemainingSizeLo":0}]`
@@ -115,6 +117,34 @@ func TestNZBGetPreflightAndAcknowledgement(t *testing.T) {
 				t.Fatal(r, writes.Load())
 			}
 		})
+	}
+}
+
+func TestNZBGetPausedQueue(t *testing.T) {
+	job := nzbgetJob{NZBID: 8, NZBFilename: "Show.nzb", Name: "Show", Kind: "NZB"}
+	for _, state := range []string{"QUEUED", "PAUSED", "DOWNLOADING", "UNPACKING"} {
+		job.Status = state
+		data, _ := json.Marshal([]nzbgetJob{job})
+		d, c := nzbgetFixture(t, func(method string, _ []any) string {
+			switch method {
+			case "listgroups":
+				return string(data)
+			case "status":
+				return `{"DownloadPaused":true}`
+			default:
+				t.Error("unexpected method", method)
+				return "null"
+			}
+		})
+		paused := state != "UNPACKING"
+		got := d.CompletedFile(t.Context(), c, job.key())
+		if got.Status != "waiting" || got.Paused != paused || got.ActiveProgress != nil {
+			t.Fatal(state, got)
+		}
+		items, _, err := d.Observe(t.Context(), c)
+		if err != nil || len(items) != 1 || (items[0].Status == "paused") != paused {
+			t.Fatal(state, items, err)
+		}
 	}
 }
 
