@@ -176,7 +176,7 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 				}
 				record := &items[idx]
 				if kind == "movie" {
-					if group != "" && *record.FileCount == 0 {
+					if *record.FileCount == 0 {
 						record.MovieKey = movieKey(path, info)
 					} else {
 						record.MovieKey = ""

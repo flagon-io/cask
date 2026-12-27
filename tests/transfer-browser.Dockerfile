@@ -57,6 +57,9 @@ RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -vf scale=1280:72
 FROM upgrade-fixtures AS linked-series
 RUN --network=none timeout 240s node nzbget.mjs --series --linked-series && touch /tmp/linked-series.ok
 
+FROM upgrade-fixtures AS loose-movie
+RUN --network=none timeout 240s node nzbget.mjs --upgrade --adopt --linked-movie --loose-movie && touch /tmp/loose-movie.ok
+
 FROM upgrade-fixtures AS linked-cuts
 RUN --network=none timeout 240s node nzbget.mjs --upgrade --adopt --linked-movie --linked-cuts && touch /tmp/linked-cuts.ok
 
@@ -164,6 +167,7 @@ FROM scratch AS import-checks
 COPY --from=audio-commentary /tmp/audio-commentary.ok /
 COPY --from=audio-mismatch /tmp/audio-mismatch.ok /
 COPY --from=linked-series /tmp/linked-series.ok /
+COPY --from=loose-movie /tmp/loose-movie.ok /
 COPY --from=linked-cuts /tmp/linked-cuts.ok /
 COPY --from=linked-movie /tmp/linked-movie.ok /
 COPY --from=movie-adopt /tmp/movie-adopt.ok /

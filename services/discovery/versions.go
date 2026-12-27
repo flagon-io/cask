@@ -79,6 +79,7 @@ func (s *Service) inspectVersions(ctx context.Context, id string) (contract.File
 		active = *j.Installed
 		out.Active = versionInfo(s.roots.library, "active", active)
 		out.Active.LinkedMovie = j.LinkedMovie
+		out.Active.LooseMovie = j.LinkedMovie && active.File.LooseMovie()
 		for _, backup := range j.Versions {
 			v := versionInfo(s.roots.library, backup.Release.File.VersionID(), backup.Release)
 			v.Format = out.Active.Format
@@ -267,12 +268,13 @@ func (s *Service) inspectLocal(ctx context.Context, id string, m contract.Media,
 		return contract.FileVersion{}, active, "Cannot verify a single 720p, 1080p or 2160p video stream."
 	}
 	if err != nil || j.Published != nil && !j.Published.Library.Identifies(local.File) {
-		return contract.FileVersion{}, active, "Expected one matching local file in the standard Cask folder. Check the filename and other versions."
+		return contract.FileVersion{}, active, "Expected one matching local file in a tagged folder or a linked movie or series location. Check the filename and other versions."
 	}
 	active = installedRelease{File: local.File, Quality: local.Quality}
 	fingerprint := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s:%#v", id, active))))
 	file := versionInfo(s.roots.library, fingerprint, active)
 	file.LinkedMovie = target.LinkedMovie
+	file.LooseMovie = target.LinkedMovie && local.File.LooseMovie()
 	file.LinkedSeries = local.LinkedSeries
 	file.Filename, file.DetectedTemplate = filepath.Base(local.File.Path), local.DetectedTemplate
 	file.Width, file.Height = local.Width, local.Height
@@ -471,7 +473,12 @@ func (s *Service) prepareMovieExchange(ctx context.Context, media contract.Media
 	in := catalog.MovieExchange{TMDBID: media.TMDBID, MovieEdition: media.MovieEdition, Current: movieFileKey(current), Next: movieFileKey(next)}
 	if restore {
 		folder := filepath.Dir(current.Path)
-		in.RestoreItemID = catalog.LibraryItemID("movie", filepath.Dir(folder), filepath.Base(folder))
+		if current.LooseMovie() {
+			stem := strings.TrimSuffix(filepath.Base(current.Path), filepath.Ext(current.Path))
+			in.RestoreItemID = catalog.LibraryItemID("movie", folder, stem)
+		} else {
+			in.RestoreItemID = catalog.LibraryItemID("movie", filepath.Dir(folder), filepath.Base(folder))
+		}
 	}
 	return in.Current != "" && in.Next != "" && c.callDelegation(ctx, c.delegationClient, c.target.JoinPath("movie-exchange"), "PUT", in, &struct{}{}) == nil && ctx.Err() == nil
 }

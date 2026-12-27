@@ -2840,6 +2840,8 @@ export interface components {
             linked_movie?: boolean;
             /** @description This file is in a manually linked series folder. Continued upgrades require that match. */
             linked_series?: boolean;
+            /** @description The reviewed movie is directly under the movies root and will remain there. */
+            loose_movie?: boolean;
             quality: string;
             /** Format: int64 */
             score: number;

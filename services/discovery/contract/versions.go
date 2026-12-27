@@ -11,6 +11,7 @@ type EmbeddedTrack struct {
 }
 
 type FileVersion struct {
+	LooseMovie       bool            `json:"loose_movie,omitempty" doc:"The reviewed movie is directly under the movies root and will remain there."`
 	LinkedMovie      bool            `json:"linked_movie,omitempty" doc:"The reviewed movie match must stay linked through each exchange."`
 	LinkedSeries     bool            `json:"linked_series,omitempty" doc:"This file is in a manually linked series folder. Continued upgrades require that match."`
 	Filename         string          `json:"filename,omitempty" doc:"Verified library basename shown during local ownership review."`

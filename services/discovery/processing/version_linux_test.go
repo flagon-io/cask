@@ -317,3 +317,37 @@ func TestLinkedMovieExchangeFailure(t *testing.T) {
 		}
 	}
 }
+
+func TestLooseMovieConflicts(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "Movies")
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(os.Mkdir(dir, 0700))
+	stem := "Film (2024)"
+	file := filepath.Join(dir, stem+".mkv")
+	neighbor := filepath.Join(dir, "Film (2023).mkv")
+	must(os.WriteFile(neighbor, []byte("other"), 0600))
+	must(os.Symlink(neighbor, file))
+	dst, err := os.OpenRoot(root)
+	must(err)
+	defer dst.Close()
+	check := func(valid bool, wantErr error) {
+		t.Helper()
+		entry, err := looseEntry(dst, "Movies", stem)
+		if err != wantErr || (entry != nil) != valid || valid && entry.Name() != stem+".mkv" {
+			t.Fatal(entry, err)
+		}
+	}
+	check(false, ErrSource)
+	must(os.Remove(file))
+	check(false, nil)
+	must(os.WriteFile(file, []byte("video"), 0600))
+	check(true, nil)
+	must(os.WriteFile(filepath.Join(dir, stem+".mp4"), []byte("duplicate"), 0600))
+	check(false, ErrSource)
+}

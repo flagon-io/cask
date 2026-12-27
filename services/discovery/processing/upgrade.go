@@ -22,6 +22,13 @@ type Receipt struct {
 	Sample   string `json:"sample_sha256,omitempty"`
 }
 
+// LooseMovie reports the original layout from a verified receipt.
+// Never infer a new destination from the current directory listing.
+func (p Receipt) LooseMovie() bool {
+	dir := filepath.Dir(p.Path)
+	return dir == "Movies" || dir == "movies"
+}
+
 func receipt(path string, info os.FileInfo) Receipt {
 	device, inode := identity(info)
 	return Receipt{Path: path, Device: device, Inode: inode, Size: info.Size(), Modified: info.ModTime().UnixNano()}

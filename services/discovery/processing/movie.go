@@ -157,6 +157,26 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	if err != nil {
 		return err
 	}
+	var titleDir string
+	if m.LinkedMovie {
+		existing := m.Previous
+		if m.Restore != nil {
+			existing = m.Restore
+		}
+		if m.StageID != "" {
+			existing = m.StageSource
+		}
+		if existing != nil && existing.LooseMovie() {
+			if _, err := dst.Lstat(dir); !os.IsNotExist(err) {
+				return ErrChanged
+			}
+			titleDir = dir
+			dir = filepath.Dir(dir)
+			if filepath.Join(dir, name+ext) != existing.Path {
+				return ErrChanged
+			}
+		}
+	}
 	dirMode, fileMode := os.FileMode(0755), os.FileMode(0644)
 	if m.Shared {
 		dirMode, fileMode = 0775, 0664
@@ -246,6 +266,24 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		}
 	}
 	sameFolder := func() bool {
+		if titleDir != "" {
+			// Another extension or a title folder can appear while the
+			// catalog request is in flight. Restore needs a vacant stem.
+			if _, err := dst.Lstat(titleDir); !os.IsNotExist(err) {
+				return false
+			}
+			entry, err := looseEntry(dst, dir, name)
+			if err != nil {
+				return false
+			}
+			if m.Restore != nil {
+				if entry != nil {
+					return false
+				}
+			} else if entry == nil || entry.Name() != name+ext {
+				return false
+			}
+		}
 		pinned, e := root.Stat(".")
 		current, err := dst.Lstat(dir)
 		return e == nil && err == nil && current.IsDir() && os.SameFile(pinned, current)

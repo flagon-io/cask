@@ -17,10 +17,11 @@ import (
 )
 
 func TestAdoptSelectedVideos(t *testing.T) {
-	t.Run("tagged", func(t *testing.T) { testAdoptSelectedVideos(t, false) })
-	t.Run("linked", func(t *testing.T) { testAdoptSelectedVideos(t, true) })
+	t.Run("tagged", func(t *testing.T) { testAdoptSelectedVideos(t, false, false) })
+	t.Run("linked", func(t *testing.T) { testAdoptSelectedVideos(t, true, false) })
+	t.Run("loose", func(t *testing.T) { testAdoptSelectedVideos(t, true, true) })
 }
-func testAdoptSelectedVideos(t *testing.T, linked bool) {
+func testAdoptSelectedVideos(t *testing.T, linked, loose bool) {
 	for _, cmd := range []string{"ffmpeg", "ffprobe"} {
 		if _, err := exec.LookPath(cmd); err != nil {
 			t.Skip(cmd + " unavailable")
@@ -34,6 +35,9 @@ func testAdoptSelectedVideos(t *testing.T, linked bool) {
 	if linked {
 		movie = filepath.Join(library, "Movies", "Film (2023)", "Film (2023).mkv")
 		combined = filepath.Join(library, "TV", "Show (2024)", "Season 01", "Show - S01E03-E04.mkv")
+	}
+	if loose {
+		movie = filepath.Join(library, "Movies", "Film (2023).mkv")
 	}
 	var unlink, unlinkMovie atomic.Bool
 	generate := func(path, res string) {
@@ -139,7 +143,7 @@ func testAdoptSelectedVideos(t *testing.T, linked bool) {
 		if v.Problem != "" || v.File == nil || !v.File.Verified || v.File.VideoCodec != "mpeg4" || v.File.Quality != []string{"720p", "1080p"}[i] {
 			t.Fatal(v)
 		}
-		if v.File.LinkedMovie != (linked && i == 0) || v.File.LinkedSeries != (linked && i == 1) || v.File.Filename != filepath.Base([]string{movie, combined}[i]) || v.File.DetectedTemplate != patterns[i] || s.state.Monitors[i].Media.FilenameTemplate != "" {
+		if v.File.LooseMovie != (loose && i == 0) || v.File.LinkedMovie != (linked && i == 0) || v.File.LinkedSeries != (linked && i == 1) || v.File.Filename != filepath.Base([]string{movie, combined}[i]) || v.File.DetectedTemplate != patterns[i] || s.state.Monitors[i].Media.FilenameTemplate != "" {
 			t.Fatal("review changed or misidentified name", v.File)
 		}
 		batch.Targets = append(batch.Targets, contract.UpgradeChoice{MonitorTarget: v.MonitorTarget, VersionID: v.File.ID, Target: []string{"1080p", "2160p"}[i]})

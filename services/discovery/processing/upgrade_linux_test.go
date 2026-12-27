@@ -233,8 +233,12 @@ func TestSampledReceipts(t *testing.T) {
 }
 
 func TestRestoreLinkedMovie(t *testing.T) {
-	for _, shared := range []bool{false, true} {
-		t.Run(map[bool]string{false: "copy", true: "hardlink"}[shared], func(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		shared, loose bool
+	}{{"copy", false, false}, {"hardlink", true, false}, {"loose copy", false, true}, {"loose hardlink", true, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			shared := tc.shared
 			src, dst := t.TempDir(), t.TempDir()
 			must := func(err error) {
 				t.Helper()
@@ -247,6 +251,9 @@ func TestRestoreLinkedMovie(t *testing.T) {
 			m := Movie{Title: "Film", Year: "2024", TMDBID: 42, LinkedMovie: true, MovieFolderInode: &folder, Shared: shared, Path: "download.mkv", Size: 3, Source: &source, Receipt: &active, Backup: &backup, BeforePublish: func() bool { return true }, PrepareExchange: func(Receipt, Receipt) bool { return true }}
 			dir, name, err := m.PreviewName()
 			must(err)
+			if tc.loose {
+				dir = filepath.Dir(dir)
+			}
 			parent := filepath.Join(dst, dir)
 			target := filepath.Join(parent, name+".mkv")
 			input := filepath.Join(src, m.Path)
@@ -258,6 +265,28 @@ func TestRestoreLinkedMovie(t *testing.T) {
 			original := receipt(filepath.Join(dir, name+".mkv"), fi)
 			m.Previous = &original
 			run := func() error { return Import(t.Context(), src, dst, m) }
+			if tc.loose {
+				must(os.Mkdir(filepath.Join(parent, name), 0700))
+				if run() != ErrChanged || !original.Matches(dst) {
+					t.Fatal("accepted conflicting title directory")
+				}
+				must(os.Remove(filepath.Join(parent, name)))
+				m.Title = "Other"
+				if run() != ErrChanged || !original.Matches(dst) {
+					t.Fatal("redirected a loose upgrade")
+				}
+				m.Title = "Film"
+				conflict := filepath.Join(parent, name+".mp4")
+				m.PrepareExchange = func(Receipt, Receipt) bool { must(os.WriteFile(conflict, []byte("keep"), 0600)); return true }
+				if run() != ErrChanged || !original.Matches(dst) {
+					t.Fatal("ignored conflicting file during exchange")
+				}
+				if data, err := os.ReadFile(conflict); err != nil || string(data) != "keep" {
+					t.Fatal("damaged new file")
+				}
+				must(os.Remove(conflict))
+				m.PrepareExchange = func(Receipt, Receipt) bool { return true }
+			}
 			must(run())
 			if folder == 0 || !active.Matches(dst) || !backup.Matches(dst) {
 				t.Fatal("missing evidence")

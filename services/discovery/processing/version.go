@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -243,8 +244,25 @@ func checkReplacement(ctx context.Context, root *os.Root, previous Receipt, qual
 	return nil
 }
 
-// A linked series can only use the exact title-and-year directory when the
-// tagged directory is absent. Discovery verifies the catalog link separately.
+// A loose movie shares its parent with unrelated films. Probe only the
+// requested stem. Catalog separately verifies the unique reviewed identity.
+func looseEntry(dst *os.Root, dir, stem string) (os.DirEntry, error) {
+	var entry os.DirEntry
+	for _, ext := range []string{".mkv", ".mp4", ".webm", ".m4v", ".avi", ".ts", ".mov", ".m2ts"} {
+		info, err := dst.Lstat(filepath.Join(dir, stem+ext))
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil || !info.Mode().IsRegular() || entry != nil {
+			return nil, ErrSource
+		}
+		entry = fs.FileInfoToDirEntry(info)
+	}
+	return entry, nil
+}
+
+// A linked title requires the tagged directory to be absent. Discovery
+// verifies the catalog link separately.
 func Inspect(ctx context.Context, library string, m Movie) (LocalFile, error) {
 	var out LocalFile
 	dir, stem, err := m.destination()
@@ -256,6 +274,7 @@ func Inspect(ctx context.Context, library string, m Movie) (LocalFile, error) {
 		return out, ErrSource
 	}
 	defer dst.Close()
+	loose := false
 	if m.LinkedMovie {
 		tagged := m
 		tagged.LinkedMovie = false
@@ -265,6 +284,10 @@ func Inspect(ctx context.Context, library string, m Movie) (LocalFile, error) {
 		}
 		if _, err := dst.Lstat(standard); !os.IsNotExist(err) {
 			return out, ErrSource
+		}
+		if _, err := dst.Lstat(dir); os.IsNotExist(err) {
+			dir = filepath.Dir(dir)
+			loose = true
 		}
 		for _, component := range []string{filepath.Dir(dir), dir} {
 			if info, err := dst.Lstat(component); err != nil || !info.IsDir() {
@@ -287,12 +310,21 @@ func Inspect(ctx context.Context, library string, m Movie) (LocalFile, error) {
 		}
 		out.LinkedSeries = true
 	}
-	folder, err := dst.Open(dir)
-	if err != nil {
-		return out, ErrSource
+	var entries []os.DirEntry
+	if loose {
+		entry, e := looseEntry(dst, dir, stem)
+		if e != nil || entry == nil {
+			return out, ErrSource
+		}
+		entries = []os.DirEntry{entry}
+	} else {
+		folder, openErr := dst.Open(dir)
+		if openErr != nil {
+			return out, ErrSource
+		}
+		defer folder.Close()
+		entries, err = folder.ReadDir(10001)
 	}
-	defer folder.Close()
-	entries, err := folder.ReadDir(10001)
 	if err != nil || len(entries) > 10000 {
 		return out, ErrSource
 	}

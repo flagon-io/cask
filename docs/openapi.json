@@ -2885,6 +2885,10 @@
             "description": "This file is in a manually linked series folder. Continued upgrades require that match.",
             "type": "boolean"
           },
+          "loose_movie": {
+            "description": "The reviewed movie is directly under the movies root and will remain there.",
+            "type": "boolean"
+          },
           "quality": {
             "type": "string"
           },

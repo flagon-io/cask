@@ -17,6 +17,8 @@ const linkedDir="/data/media/tv/Fixture Discovery Series (2024)/Season 02";
 const linkedFile=linkedDir+"/Fixture Discovery Series - S02E01.webm";
 const linked=process.argv.includes("--linked-series");
 const linkedCuts=process.argv.includes("--linked-cuts");
+const looseMovie=process.argv.includes("--loose-movie");
+const neighbor="Fixture Automatic Sequel (2024).webm";
 const series=process.argv.includes("--series");
 const partial=process.argv.includes("--partial");
 const reordered=process.argv.includes("--reordered");
@@ -106,8 +108,9 @@ try{
   }
   if(process.argv.includes("--linked-movie")){
     const movie="Fixture Automatic Movie (2024)";
-    const dir="/data/media/movies/"+movie;
+    const dir=looseMovie?"/data/media/movies":"/data/media/movies/"+movie;
     await mkdir(dir,{recursive:true});
+    if(looseMovie)await writeFile(dir+"/"+neighbor,await readFile("/tmp/fallback.webm"),{flag:"wx"});
     for(const suffix of linkedCuts?[" {edition-Extended}"," {edition-Theatrical}"]:[""]){
       await writeFile(dir+"/"+movie+suffix+".webm",await readFile("/tmp/fallback.webm"),{flag:"wx"});
     }
@@ -239,10 +242,10 @@ async function checkLinkedUpgrade(app){
 async function checkUpgrade(app){
   const linkedMovie=process.argv.includes("--linked-movie");
   const title=linkedMovie?"Fixture Automatic Movie (2024)":"Fixture Automatic Movie (2024) {tmdb-1003}";
-  const dir="/data/media/movies/"+title;
+  const dir=looseMovie?"/data/media/movies":"/data/media/movies/"+title;
   const original=await readFile("/tmp/fallback.webm");
-  const sibling=title+" {edition-Theatrical}.webm";
-  const untouched=linkedCuts?await stat(dir+"/"+sibling,{bigint:true}):null;
+  const sibling=looseMovie?neighbor:title+" {edition-Theatrical}.webm";
+  const untouched=linkedCuts||looseMovie?await stat(dir+"/"+sibling,{bigint:true}):null;
   if(linkedMovie){
     await owner.bringToFront();
     await owner.goto("http://127.0.0.1:8080/");
@@ -288,6 +291,7 @@ async function checkUpgrade(app){
     const review=owner.getByRole("dialog",{name:"Upgrade local file"});
     await review.getByText(filename,{exact:true}).waitFor();
     if(linkedMovie)await review.getByText(/stay linked in Library/).waitFor();
+    if(looseMovie)await review.getByText(/directly in the movies root/).waitFor();
     await review.getByText("{title} ({year})",{exact:true}).waitFor();
     await choose(review.getByRole("combobox",{name:"Upgrade to"}),"1080p");
     assert.ok(await button(review,"Start upgrades").isDisabled());
@@ -372,11 +376,14 @@ async function checkUpgrade(app){
     console.log("PASS: unlinking blocked movie version changes and kept the restored original");
   }
   if(adopt){
-    assert.deepEqual((await readdir(dir)).filter(n=>n.endsWith(".webm")).sort(),linkedCuts?[filename,sibling].sort():[filename]);
-    if(linkedCuts){
+    assert.deepEqual((await readdir(dir)).filter(n=>n.endsWith(".webm")).sort(),untouched?[filename,sibling].sort():[filename]);
+    if(untouched){
       assert.equal((await stat(dir+"/"+sibling,{bigint:true})).ino,untouched.ino);
       assert.ok(original.equals(await readFile(dir+"/"+sibling)));
-      console.log("PASS: upgrading and restoring Extended preserved the Theatrical file and its original inode");
+      if(looseMovie){
+        assert.ok(!(await readdir(dir)).some(n=>n.startsWith(title)&&n!==filename));
+        console.log("PASS: loose movie stayed in the movies root and the neighboring film kept its original contents and inode");
+      }else console.log("PASS: upgrading and restoring Extended preserved the Theatrical file and its original inode");
     }
     console.log("PASS: reviewed the existing filename before adoption and preserved it through upgrade, rollback and restart");
   }
