@@ -442,3 +442,145 @@ func TestAlternateFeedWakesOneBoundSearch(t *testing.T) {
 		t.Fatal(got.Display)
 	}
 }
+
+func TestMirrorAfterSearchAndRestart(t *testing.T) {
+	for _, mode := range []string{"mirror", "concurrent", "different", "incomplete", "backoff", "limited", "different delay", "legacy", "expired"} {
+		t.Run(mode, func(t *testing.T) {
+			now := time.Now().UTC()
+			rule := testMovieRule()
+			alternate := strings.Repeat("c", 64)
+			rule.AdditionalSources = []acquisition.SourcePreference{{Binding: alternate}}
+			if mode == "different delay" {
+				rule.AdditionalSources[0].DelayMinutes = 10
+			}
+			client, _ := ident.NewV7()
+			var previews atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/v1/movie/preview":
+					previews.Add(1)
+					opts := acquisition.MovieOptions{Sources: 2, Clients: []acquisition.MovieClient{{ID: client, Revision: 1}}, SearchLimited: mode == "limited"}
+					if mode == "incomplete" || mode == "backoff" {
+						opts.Unavailable = 1
+						if mode == "incomplete" {
+							opts.RetryAt = now.Add(20 * time.Minute).Format(time.RFC3339)
+						}
+					}
+					json.NewEncoder(w).Encode(opts)
+				case "/v1/movie/feed":
+					var q acquisition.FeedQuery
+					if json.NewDecoder(r.Body).Decode(&q) != nil {
+						t.Error("bad request")
+						return
+					}
+					item := acquisition.FeedNotice{Key: q.SourceBinding, Mirror: strings.Repeat("4", 64), Title: "Test.2026.1080p", TMDBID: 123}
+					if mode == "legacy" {
+						item.Mirror = ""
+					}
+					items := []acquisition.FeedNotice{item}
+					if mode == "different" && q.SourceBinding == alternate {
+						item.Key, item.Mirror = strings.Repeat("6", 64), strings.Repeat("7", 64)
+						items = append(items, item)
+					}
+					json.NewEncoder(w).Encode(acquisition.FeedPage{Source: "Movies", Items: items})
+				default:
+					t.Error("unexpected submission")
+				}
+			}))
+			defer srv.Close()
+			path := filepath.Join(t.TempDir(), "state.json")
+			open := func() *Service {
+				s, err := Open(path, DefaultTMDBURL)
+				if err != nil || s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil {
+					t.Fatal("open", err)
+				}
+				return s
+			}
+			s := open()
+			r := movieApproval(strings.Repeat("a", 32))
+			s.state.Automation = contract.MovieAutomation{Rule: rule, Revision: 1}
+			s.state.Requests = []contract.Request{r}
+			if err := attachJob(&s.state, &r); err != nil {
+				t.Fatal(err)
+			}
+			j := s.state.Jobs[r.ID]
+			j.Searches, j.NextAttempt = 200, now.Add(6*time.Hour)
+			s.state.Jobs[r.ID] = j
+			if mode == "concurrent" {
+				done := make(chan error, 2)
+				for _, src := range []string{rule.SourceBinding, alternate} {
+					go func() { done <- s.refreshFeedScope(t.Context(), now, feedScope{src, "movie"}, feedCursor{}) }()
+				}
+				for range 2 {
+					if err := <-done; err != nil {
+						t.Error(err)
+					}
+				}
+				s = open()
+				if len(s.state.Feeds) != 2 || s.state.Feeds[alternate+"/movie"].Status.Searches+s.state.Feeds[rule.SourceBinding+"/movie"].Status.Searches != 1 {
+					t.Fatal("concurrent wake", s.state.Feeds)
+				}
+				if err := s.searchOne(t.Context(), now); err != nil || previews.Load() != 1 {
+					t.Fatal("preview count", previews.Load(), err)
+				}
+				return
+			}
+			if err := s.refreshFeed(t.Context(), now); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.searchOne(t.Context(), now); err != nil {
+				t.Fatal(err)
+			}
+			s = open()
+			next := s.state.Jobs[r.ID].NextAttempt
+			if previews.Load() != 1 || !next.After(now) {
+				t.Fatal("first search", s.state.Jobs[r.ID].Display)
+			}
+			at := now.Add(time.Minute)
+			if mode == "expired" {
+				at = now.Add(36 * time.Minute)
+			}
+			if err := s.refreshFeed(t.Context(), at); err != nil {
+				t.Fatal(err)
+			}
+			s = open()
+			status := s.state.Feeds[alternate+"/movie"].Status
+			if status.NewReleases < 1 {
+				t.Fatal("lost independent checkpoint")
+			}
+			if mode == "mirror" || mode == "backoff" {
+				if status.Searches != 0 || !s.state.Jobs[r.ID].NextAttempt.Equal(next) {
+					t.Fatal("duplicate wake", status)
+				}
+			} else if status.Searches != 1 || !s.state.Jobs[r.ID].NextAttempt.Equal(at) {
+				t.Fatal("missed wake", status)
+			}
+		})
+	}
+}
+
+func TestSeriesMirrorsAreBoundedPerJob(t *testing.T) {
+	now := time.Now().UTC()
+	rule := testMovieRule()
+	rule.AdditionalSources = []acquisition.SourcePreference{{Binding: strings.Repeat("c", 64)}}
+	m := contract.Media{Kind: "series", Title: "Show", TMDBID: 42, SeasonNumber: 1, EpisodeNumber: 2}
+	job, other := fulfillmentJob{Rule: rule}, fulfillmentJob{Rule: rule}
+	title := func(i int) feedTitles {
+		return indexFeed([]acquisition.FeedNotice{{Title: "Show.1x02.1080p", TMDBID: 42, Mirror: fmt.Sprintf("%064x", i)}}, "series")
+	}
+	for i := 0; i <= maxFeedMirrors; i++ {
+		if !title(i).wakes(&job, m, 0, now) {
+			t.Fatal("missed new listing", i)
+		}
+	}
+	if len(job.FeedMirrors) != maxFeedMirrors || !validMirrors(job.FeedMirrors) || title(1).wakes(&job, m, 1, now) {
+		t.Fatal("lost recent mirror")
+	}
+	if !title(1).wakes(&other, m, 1, now) || !title(0).wakes(&job, m, 1, now) {
+		t.Fatal("suppressed another job or retained evicted listing")
+	}
+	m.EpisodeNumber++
+	if title(100).wakes(&job, m, 0, now) {
+		t.Fatal("woke wrong episode")
+	}
+}

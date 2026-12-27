@@ -8,6 +8,7 @@ import (
 	"errors"
 	catalog "github.com/flagon-io/cask/services/catalog/contract"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -121,6 +122,15 @@ func (s *Service) commit(next state) error {
 	next.Rotation = s.turns
 	if s.path != "" {
 		data, err := json.Marshal(next)
+		// Mirror hints are disposable. Drop them before evicting history.
+		if err == nil && len(data) > maxStateBytes {
+			next.Jobs = maps.Clone(next.Jobs)
+			for id, j := range next.Jobs {
+				j.FeedMirrors = nil
+				next.Jobs[id] = j
+			}
+			data, err = json.Marshal(next)
+		}
 		// Never crowd out existing state or an in-flight job with history.
 		for err == nil && len(data) > maxStateBytes && len(next.History) > 0 {
 			next.History = next.History[(len(next.History)+1)/2:]

@@ -408,6 +408,10 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 	if current.Display.ID != j.Display.ID || current.Display.Revision != j.Display.Revision || (!j.Independent && s.state.Automation.Revision != j.Route.Revision) {
 		return nil
 	}
+	// An incomplete search cannot establish that every mirror was checked.
+	if err != nil || preview.UnavailableSources > 0 || preview.SearchLimited {
+		j.FeedMirrors = nil
+	}
 	if hold, ok := err.(queryHold); ok {
 		next := s.state
 		next.holdBacklog(r.ID, j, now, hold.until)
@@ -444,6 +448,7 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 		if j.Upgrade {
 			j.SelectedScore = preview.Best.Score
 		}
+		j.FeedMirrors = nil
 		j.ExpectedBytes = preview.Best.SizeBytes
 		j.Usenet = preview.Best.Protocol == "usenet"
 		j.ReleaseTitle = shorten(preview.Best.Title, 180)

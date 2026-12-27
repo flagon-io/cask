@@ -306,6 +306,7 @@ func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.
 	j.PackTrial, j.PackTrialSize = "", 0
 	j.ReleaseKey = ""
 	j.Rule = &rule
+	j.FeedMirrors = nil
 	j.Selection = nil
 	j.Searches = 0
 	j.SearchFailures = 0

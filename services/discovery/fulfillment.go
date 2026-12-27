@@ -35,6 +35,7 @@ type pendingExtension struct {
 }
 
 type fulfillmentJob struct {
+	FeedMirrors       []feedMirror                `json:"feed_mirrors,omitempty"`
 	ExtensionPending  *pendingExtension           `json:"extension_pending,omitempty"`
 	ExtensionSource   *processing.Receipt         `json:"extension_source,omitempty"`
 	ExtensionApproved bool                        `json:"extension_approved,omitempty"`
@@ -659,7 +660,7 @@ func validFulfillmentState(st state) bool {
 		if j.DispatchID != "" && (!ident.ValidV7(j.DispatchID) || j.Selection == nil || j.Display.Status != "dispatching") {
 			return false
 		}
-		if requests[id] != j.Route.Kind || !validKind(j.Route.Kind) || !ident.ValidV7(j.Display.ID) || j.Display.Revision < 1 || j.Display.Attempts < 0 || j.ReconcileAttempts < 0 {
+		if !validMirrors(j.FeedMirrors) || requests[id] != j.Route.Kind || !validKind(j.Route.Kind) || !ident.ValidV7(j.Display.ID) || j.Display.Revision < 1 || j.Display.Attempts < 0 || j.ReconcileAttempts < 0 {
 			return false
 		}
 		if j.Rule != nil {

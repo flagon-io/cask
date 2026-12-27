@@ -16,6 +16,9 @@ const MaxFeedWindows = 5
 // FeedNotice is only a hint to re-run a search. The raw GUID, delivery URL,
 // credentials and download selection never cross this boundary.
 type FeedNotice struct {
+	// Mirror is independent of the provider's listing ID. Empty for legacy
+	// responses and torrents without a verified-format swarm identifier.
+	Mirror string `json:"mirror,omitempty"`
 	Key    string `json:"key"`
 	Title  string `json:"title"`
 	TMDBID int    `json:"tmdb_id,omitempty"`
