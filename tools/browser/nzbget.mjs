@@ -853,8 +853,9 @@ async function checkMovie(app,member){
   assert.equal((await clientRPC("listgroups")).length,0);
   assert.deepEqual(fixture.stats,{fetches:1,articles:[1,1]});
   const a=await stat(source,{bigint:true}),b=await stat(target,{bigint:true});
-  if(converted){
-    assert.notEqual(a.ino,b.ino);
+  const extension=process.argv.includes("--request-extension");
+  if(converted||extension){
+    assert.equal(a.ino===b.ino,extension);
     assert.equal(await button(row(member),"Check movie file").count(),0);
     await owner.bringToFront();
     await owner.reload();
@@ -862,7 +863,7 @@ async function checkMovie(app,member){
     await button(row(owner),"Check movie file").click();
     const review=owner.getByRole("dialog",{name:"Movie file check"});
     await review.getByText("Library video · verified").waitFor();
-    await review.getByText(/Selective MKV.*Keep embedded subtitles.*1 GiB maximum/).waitFor();
+    if(converted)await review.getByText(/Selective MKV.*Keep embedded subtitles.*1 GiB maximum/).waitFor();
     const file=await checked;
     const {token}=await (await member.request.get("http://127.0.0.1:8080/api/auth/token")).json();
     const headers={Authorization:"Bearer "+token};
@@ -888,10 +889,10 @@ async function checkMovie(app,member){
     assert.ok(video.equals(await readFile(source)));
     assert.deepEqual(fixture.stats,{fetches:1,articles:[1,1]});
     assert.deepEqual((await clientRPC("history",[false])).map(job=>job.NZBID),[id]);
-    console.log("PASS: administrator rebuilt a missing selective MKV with the reviewed options, preserved the NZBGet source and denied member access");
+    console.log("PASS: administrator rebuilt a missing movie with the reviewed options, preserved the NZBGet source and denied member access");
     await unlink(target);
     await unlink(source);
-    fixture.offerMovie();
+    fixture.offerMovie(extension?await readFile("/tmp/replacement.mkv"):undefined);
     await button(review,"Check again").click();
     await button(review,"Find replacement").click();
     const picker=owner.getByRole("dialog").filter({hasText:"Select a release"});
@@ -905,15 +906,39 @@ async function checkMovie(app,member){
     assert.equal((await member.request.put(replacement.url(),replay)).status(),403);
     await picker.waitFor({state:"hidden"});
     await owner.reload();
+    const finalTarget=extension?target.replace(/\.webm$/,".mkv"):target;
+    if(extension){
+      await row(owner).getByText(/Replacement uses a different extension/).waitFor({timeout:90000});
+      await assert.rejects(stat(finalTarget),{code:"ENOENT"});
+      app=await restart(app);
+      await owner.reload();
+      await button(row(owner),"Check movie file").click();
+      await review.getByText(/uses .mkv instead of .webm/).waitFor();
+      const approved=owner.waitForResponse(r=>r.url().endsWith("/approve-extension"));
+      await button(review,"Approve .mkv import").click();
+      const response=await approved;
+      assert.equal(response.status(),200);
+      assert.equal((await member.request.put(response.url(),{headers:{...headers,"If-Match":await response.request().headerValue("if-match")}})).status(),403);
+      await review.waitFor({state:"hidden"});
+      await owner.reload();
+    }
     await row(owner).getByText("Imported",{exact:true}).waitFor({timeout:90000});
     app=await restart(app);
     await owner.reload();
     await button(row(owner),"Check movie file").click();
     await review.getByText("Library video · verified").waitFor();
     await review.getByText("Original download · verified").waitFor();
-    await review.getByText(/Selective MKV.*Keep embedded subtitles.*1 GiB maximum/).waitFor();
-    assert.ok((await stat(target)).size>0);
+    if(converted)await review.getByText(/Selective MKV.*Keep embedded subtitles.*1 GiB maximum/).waitFor();
+    assert.ok((await stat(finalTarget)).size>0);
     assert.deepEqual(fixture.stats,{fetches:2,articles:[1,1,1,1]});
+    if(extension){
+      await review.getByText("Recorded format · .mkv").waitFor();
+      await assert.rejects(stat(target),{code:"ENOENT"});
+      const transfer="/data/usenet/complete/"+release+".REPACK/"+release+".REPACK.mkv";
+      assert.equal((await stat(transfer,{bigint:true})).ino,(await stat(finalTarget,{bigint:true})).ino);
+      console.log("PASS: WebM replacement waited across restart for administrator approval of a single MKV hardlink");
+      return;
+    }
     console.log("PASS: explicitly selected a new NZB and rebuilt a missing selective MKV after loss of both files");
     return;
   }

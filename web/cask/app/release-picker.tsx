@@ -86,7 +86,7 @@ export function ReleasePicker({item, close, replacement}: {item: Request; replac
       <Button className="icon-button" aria-label="Close" disabled={busy} onClick={() => close(true)}><X size={16}/></Button>
     </div>
     <div className="panel-body">
-    {replacement && <p className="notice">Queue a new transfer and automatically import it into the original folder using the saved settings. {replacement.processing.mode === "copy" ? "Choose the same file extension as the original." : "Cask will convert the result to MKV."} The video must match the selected resolution and have a main audio track.</p>}
+    {replacement && <p className="notice">Queue a new transfer and automatically import it into the original folder using the saved settings. {replacement.processing.mode === "copy" ? `A change from .${replacement.library_extension} requires separate approval after download.` : "Cask will convert the result to MKV."} The video must match the selected resolution and have a main audio track.</p>}
     <div className="form-grid">
       <Label>Resolution<SelectField disabled={busy} value={quality} onValueChange={next => setQuality(next as Quality)}>
         {["720p","1080p","2160p"].map(q => <SelectItem key={q} value={q}>{q}</SelectItem>)}

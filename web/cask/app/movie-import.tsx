@@ -121,12 +121,12 @@ export function RequestFileCheck({item, onQueued}: {item: Request; onQueued: () 
     }
   }
   async function restore() {
-    if ((!review?.can_restore && !review?.can_retry) || busy) return;
+    if (!review || (!review.can_restore && !review.can_retry && !review.extension_change) || busy) return;
     setBusy(true);
     setError("");
     try {
       const api = await authenticatedApiClient();
-      const result = await api.PUT("/api/v1/requests/{id}/restore-file", {
+      const result = await api.PUT(review.extension_change ? "/api/v1/requests/{id}/approve-extension" : "/api/v1/requests/{id}/restore-file", {
         params: {path: {id: item.id}, header: {"If-Match": '"rev-' + review.revision + '"'}},
       });
       if (result.data) {
@@ -144,23 +144,24 @@ export function RequestFileCheck({item, onQueued}: {item: Request; onQueued: () 
     <Button variant="secondary" onClick={check} disabled={busy}>Check movie file</Button>
     {picking && review && <ReleasePicker item={item} replacement={review} close={() => {setPicking(false); onQueued();}}/>}
     {open && <Review title="Movie file check" busy={busy} error={error}
-      commit={review?.can_restore ? "Restore movie" : review?.can_retry ? "Retry import" : "Check again"}
-      apply={review?.can_restore || review?.can_retry ? restore : check} close={() => setOpen(false)}>
+      commit={review?.extension_change ? `Approve .${review.extension_change} import` : review?.can_restore ? "Restore movie" : review?.can_retry ? "Retry import" : "Check again"}
+      apply={review?.extension_change || review?.can_restore || review?.can_retry ? restore : check} close={() => setOpen(false)}>
       <strong>{item.media.title} · {item.media.year}</strong>
       {review && config ? <>
         <p>Library video · {review.library}</p>
+        {review.library_extension && <p>Recorded format · .{review.library_extension}</p>}
         <p>Original download · {review.download}</p>
         <p>{config.mode === "copy" ? "Original format" : <>
           {config.mode === "selective" ? "Selective MKV" : "H.264 and AAC MKV"}
           {" · "}{config.keep_subtitles ? "Keep embedded subtitles" : "Drop embedded subtitles"}
           {" · "}{config.max_output_gib ? config.max_output_gib + " GiB maximum" : "No size limit"}
         </>}</p>
-        {review.can_restore
+        {review.extension_change ? <p className="notice">This transfer uses .{review.extension_change} instead of .{review.library_extension}. Approve the new extension for this file only? Cask will keep the same folder and filename stem, recheck the video and import without another download.</p> : review.can_restore
           ? <p>Restore the missing video from the original transfer using these settings? Cask will recheck the client and library. No new download will start.</p>
           : review.can_retry ? <p>Retry the replacement transfer with these settings. No new download will start.</p>
           : !review.can_reacquire && review.library !== "verified" && <p>Check storage and the original files. Restoration needs a verified download and a vacant path in the original folder.</p>}
         {review.can_reacquire && <>
-          <p>Both originals are missing. Choose a release to download and import with these settings. Any existing transfer stays in your client.</p>
+          <p>{review.extension_change || review.can_retry ? "You can also choose a different release." : "Both originals are missing. Choose a release to download and import with these settings."} Any existing transfer stays in your client.</p>
           <Button variant="secondary" disabled={busy} onClick={() => {setOpen(false); setPicking(true);}}>Find replacement</Button>
         </>}
       </> : busy && <p role="status">Checking the movie and download…</p>}

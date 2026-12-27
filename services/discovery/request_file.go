@@ -2,6 +2,8 @@ package discovery
 
 import (
 	"context"
+	"path/filepath"
+	"strings"
 	"time"
 
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
@@ -56,6 +58,17 @@ func (s *Service) requestFile(id string) (contract.RequestFile, error) {
 	vacant := info.Library == "missing" && s.roots.remote != "" && p.Library.VacantFolder(s.roots.library) == p.MovieFolderInode
 	info.CanRestore = vacant && j.ReacquireFolder == 0 && info.Download == "verified"
 	info.CanRetry = vacant && j.ReacquireFolder != 0 && j.Display.Status == "import_failed" && j.Hash != ""
+	info.LibraryExtension = strings.TrimPrefix(filepath.Ext(p.Library.Path), ".")
+	if ext := j.extensionChange(); info.CanRetry && ext != "" {
+		root := s.roots.downloads
+		if j.Usenet {
+			root = s.usenetRoot()
+		}
+		if j.ExtensionSource.Health(root) == "verified" {
+			info.ExtensionChange = ext
+			info.CanRetry = false
+		}
+	}
 	info.CanReacquire = vacant && info.Download == "missing"
 	return info, nil
 }
@@ -63,10 +76,10 @@ func (s *Service) requestFile(id string) (contract.RequestFile, error) {
 // Reuse the existing completion lookup and import worker. No new submission,
 // no processing overrides, and no automatic retries with different settings.
 func (s *Service) restoreRequestFile(ctx context.Context, id string, revision int) (contract.Request, error) {
-	return s.recoverRequest(ctx, id, revision, nil)
+	return s.recoverRequest(ctx, id, revision, nil, false)
 }
 
-func (s *Service) recoverRequest(ctx context.Context, id string, revision int, selection *acquisition.MovieSelection) (contract.Request, error) {
+func (s *Service) recoverRequest(ctx context.Context, id string, revision int, selection *acquisition.MovieSelection, approveExtension bool) (contract.Request, error) {
 	var none contract.Request
 	if selection != nil && !validSelection(*selection) {
 		return none, failure(400, "Select a release and download client.")
@@ -78,7 +91,16 @@ func (s *Service) recoverRequest(ctx context.Context, id string, revision int, s
 	if revision != review.Revision {
 		return none, failure(412, "Request changed. Check the files again.")
 	}
-	if selection != nil && !review.CanReacquire || selection == nil && !review.CanRestore && !review.CanRetry {
+	switch {
+	case approveExtension:
+		if selection != nil || review.ExtensionChange == "" {
+			return none, failure(409, "Check the replacement file before approving an extension change.")
+		}
+	case selection != nil:
+		if !review.CanReacquire {
+			return none, failure(409, "Check the original download and destination before selecting a replacement.")
+		}
+	case !review.CanRestore && !review.CanRetry:
 		return none, failure(409, "Check the original download and destination before restoring.")
 	}
 	s.mu.Lock()
@@ -123,13 +145,16 @@ func (s *Service) recoverRequest(ctx context.Context, id string, revision int, s
 		replacement.ImportMode, replacement.MaxOutputGiB, replacement.KeepSubtitles = job.ImportMode, job.MaxOutputGiB, job.KeepSubtitles
 		job = replacement
 	} else {
-		job.Restoring = !review.CanRetry
+		job.Restoring = review.CanRestore
+		job.ExtensionApproved = approveExtension
 		job.AutoCopy = false
 		job.PollErrors = 0
 		job.Watch = nil
 		job.NextAttempt = time.Time{}
 		updateJob(&job, "waiting", "Checking the original transfer before restoring the movie")
-		if review.CanRetry {
+		if approveExtension {
+			job.Display.Message = "Checking the approved ." + review.ExtensionChange + " replacement before import"
+		} else if review.CanRetry {
 			job.Display.Message = "Checking the replacement transfer before retrying import"
 		}
 	}

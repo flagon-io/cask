@@ -43,6 +43,7 @@ func TestRequestFileRestore(t *testing.T) {
 			must(err)
 			var managed, replacing atomic.Bool
 			var submitted atomic.Int32
+			var mp4Size atomic.Int64
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
 				case "/v1/availability/invalidate":
@@ -57,6 +58,10 @@ func TestRequestFileRestore(t *testing.T) {
 					submitted.Add(1)
 					json.NewEncoder(w).Encode(acquisition.MovieResult{Status: "submitted", Hash: strings.Repeat("e", 40), ClientBinding: strings.Repeat("a", 64)})
 				case "/v1/movie/completion":
+					if size := mp4Size.Load(); size > 0 {
+						json.NewEncoder(w).Encode(acquisition.TransferFile{Status: "ready", Directory: "/done", Path: "another.mp4", Size: size})
+						return
+					}
 					path := "source.mkv"
 					if replacing.Load() {
 						path = "replacement.mkv"
@@ -170,7 +175,7 @@ func TestRequestFileRestore(t *testing.T) {
 			pick.ReleaseID = strings.Repeat("2", 64)
 			queue := func(rev int, ok bool) {
 				t.Helper()
-				_, err := s.recoverRequest(ctx, id, rev, &pick)
+				_, err := s.recoverRequest(ctx, id, rev, &pick, false)
 				if (err == nil) != ok {
 					t.Fatal(err, ok)
 				}
@@ -221,6 +226,72 @@ func TestRequestFileRestore(t *testing.T) {
 			must(err)
 			if len(result.Tracks) != 2 || mode != "copy" && result.VideoCodec != "h264" {
 				t.Fatal(result)
+			}
+			if mode != "copy" {
+				return
+			}
+			replacement := filepath.Join(src, "replacement.mkv")
+			mp4 := filepath.Join(src, "another.mp4")
+			if b, err := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-i", replacement, "-sn", "-c", "copy", mp4).CombinedOutput(); err != nil {
+				t.Fatal(err, string(b))
+			}
+			data, err := os.ReadFile(mp4)
+			must(err)
+			mp4Size.Store(int64(len(data)))
+			must(os.Remove(replacement))
+			must(os.Remove(target))
+			pick.ReleaseID = strings.Repeat("3", 64)
+			queue(got.Revision, true)
+			submit()
+			run("import_failed")
+			check, err = s.requestFile(id)
+			must(err)
+			if check.ExtensionChange != "mp4" || check.LibraryExtension != "mkv" || check.CanRetry {
+				t.Fatal(check)
+			}
+			approve := func(revision int, want bool) {
+				t.Helper()
+				_, err := s.recoverRequest(ctx, id, revision, nil, true)
+				if (err == nil) != want {
+					t.Fatal(err, want)
+				}
+			}
+			restore(false)
+			approve(check.Revision-1, false)
+			managed.Store(true)
+			approve(check.Revision, false)
+			managed.Store(false)
+			newTarget := strings.TrimSuffix(target, ".mkv") + ".mp4"
+			must(os.WriteFile(newTarget, []byte("other"), 0600))
+			approve(check.Revision, false)
+			must(os.Remove(newTarget))
+			approve(check.Revision, true)
+			s = open()
+			must(os.Rename(mp4, mp4+".old"))
+			must(os.WriteFile(mp4, data, 0600))
+			run("import_failed")
+			if _, err := os.Stat(newTarget); !os.IsNotExist(err) {
+				t.Fatal("approval survived source swap")
+			}
+			approve(check.Revision, false)
+			check, err = s.requestFile(id)
+			must(err)
+			if check.ExtensionChange != "mp4" {
+				t.Fatal(check)
+			}
+			approve(check.Revision, true)
+			s = open()
+			run("imported")
+			got, err = s.requestFile(id)
+			must(err)
+			if got.LibraryExtension != "mp4" || got.ExtensionChange != "" || got.Library != "verified" || got.Download != "verified" || submitted.Load() != 2 || len(s.state.Outbox) != 1 || s.state.Jobs[id].ExtensionApproved || s.state.Jobs[id].ExtensionSource != nil {
+				t.Fatal(got)
+			}
+			must(os.Remove(newTarget))
+			restore(true)
+			run("imported")
+			if _, err := os.Stat(newTarget); err != nil {
+				t.Fatal(err)
 			}
 		})
 	}

@@ -539,8 +539,8 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	switch err {
 	case processing.ErrExtension:
-		if !j.Independent && j.ReacquireFolder != 0 {
-			return fail("Choose a replacement with the original " + filepath.Ext(j.Published.Library.Path) + " extension.")
+		if !j.Independent {
+			j.Usenet = file.Usenet
 		}
 		j.ExtensionSource = &source
 		if j.ReacquireFolder != 0 {
@@ -661,7 +661,7 @@ func (s *Service) reportConversion(p processing.Progress) {
 }
 
 func (j fulfillmentJob) extensionChange() string {
-	if !j.Independent || j.ReacquireFolder == 0 && (!j.Upgrade || j.Installed == nil) || j.ExtensionSource == nil || j.ExtensionSource.Sample == "" || j.Display.Status != "import_failed" || j.ImportMode != "copy" || j.Selection == nil || j.Hash == "" {
+	if j.ReacquireFolder == 0 && (!j.Independent || !j.Upgrade || j.Installed == nil) || j.ExtensionSource == nil || j.ExtensionSource.Sample == "" || j.Display.Status != "import_failed" || j.ImportMode != "copy" || j.Selection == nil || j.Hash == "" {
 		return ""
 	}
 	ext := strings.ToLower(filepath.Ext(j.ExtensionSource.Path))

@@ -208,6 +208,16 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 		}
 		return discoveryCall[contract.Request](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "requests", i.ID, "restore-file"), "PUT", i.Authorization, contract.FulfillmentAction{Revision: revision}, true)
 	})
+	huma.Register(hapi, op("approve-request-extension", "PUT", "/api/v1/requests/{id}/approve-extension", "Approve the verified replacement extension for one movie transfer"), func(ctx context.Context, i *FulfillmentRequestInput) (*connectionOutput[contract.Request], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		revision, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.Request](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "requests", i.ID, "approve-extension"), "PUT", i.Authorization, contract.FulfillmentAction{Revision: revision}, true)
+	})
 	huma.Register(hapi, op("check-request-transfer", "PUT", "/api/v1/requests/{id}/check-transfer", "Recheck a confirmed download after a failed status lookup"), func(ctx context.Context, i *FulfillmentRequestInput) (*connectionOutput[contract.Request], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
 			return nil, err
