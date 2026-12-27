@@ -15,6 +15,10 @@ RUN --network=none ffmpeg -nostdin -loglevel error -f lavfi -i testsrc2=size=192
 COPY tests/arr-fixture.mjs ./
 COPY tools/browser/select.mjs tools/browser/transfer-setup.mjs ./
 
+FROM browser AS recovery
+COPY tools/browser/access-recovery.mjs tools/browser/health.mjs tools/browser/request-playback.mjs ./
+RUN --network=none timeout 120s node access-recovery.mjs && touch /tmp/recovery.ok
+
 FROM browser AS discover
 COPY tools/browser/discover.mjs ./
 RUN --network=none timeout 120s node discover.mjs && touch /tmp/discover.ok
@@ -73,19 +77,27 @@ RUN --network=none timeout 300s node transmission.mjs --series && touch /tmp/sea
 FROM split-fixture AS replacement
 RUN --network=none timeout 330s node transmission.mjs --series --replace-pack && touch /tmp/replacement.ok
 
-# Run every clean installation when no individual target is specified.
-FROM scratch AS checks
+# Keep concurrent browser sessions bounded on CI runners.
+FROM scratch AS browser-checks
+COPY --from=recovery /tmp/recovery.ok /
 COPY --from=movie-follow /tmp/movie-follow.ok /
 COPY --from=discover /tmp/discover.ok /
 COPY --from=comparison /tmp/comparison.ok /
 COPY --from=collections /tmp/collections.ok /
+COPY --from=continue-series /tmp/continue-series.ok /
+
+FROM scratch AS transfer-checks
 COPY --from=nzbget /tmp/nzbget.ok /
 COPY --from=nzb-regional /tmp/nzb-regional.ok /
 COPY --from=nzb-subtitles /tmp/nzb-subtitles.ok /
-COPY --from=continue-series /tmp/continue-series.ok /
 COPY --from=nzb-season /tmp/nzb-season.ok /
 COPY --from=nzb-retry /tmp/nzb-retry.ok /
 COPY --from=transmission /tmp/transmission.ok /
 COPY --from=season /tmp/season.ok /
 COPY --from=skipped /tmp/skipped.ok /
 COPY --from=replacement /tmp/replacement.ok /
+
+# Run every clean installation when no individual target is specified.
+FROM scratch AS checks
+COPY --from=browser-checks / /
+COPY --from=transfer-checks / /

@@ -57,7 +57,9 @@ These scenarios span multiple rows and remain acceptance targets until each step
 
 ### Open verification issue
 
-During a parallel run of the [transfer scenarios](../tests/transfer-browser.Dockerfile), the Transmission season test timed out after restarting Cask. The client still reported 49.9% progress, but the browser diagnostic found no monitor row text. An isolated rerun recovered both episodes, verified hardlinks and playback, and kept the torrent seeding. The cause of the first timeout remains unconfirmed. Check session, route and monitor responses under concurrent restart load before relying on that path.
+During a parallel run of the [transfer scenarios](../tests/transfer-browser.Dockerfile), the Transmission season test timed out after restarting Cask. The client still reported 49.9% progress, but the browser diagnostic found no monitor row text. An isolated rerun recovered both episodes, verified hardlinks and playback, and kept the torrent seeding. The cause of the first timeout remains unconfirmed.
+
+The [restart test](../tools/browser/access-recovery.mjs) reproduced one way to lose Wanted. A transient failure reading permissions opened Discover for the owner. Cask now verifies the session and matching account before opening a protected page, retries transient reads and offers manual recovery after repeated failures. The [Transmission test](../tools/browser/transmission.mjs) checks both the original tab and another tab with an interrupted permissions read on the same pack. Both tabs recovered the same partial pack on two runs, including an uncached repeat. The test verified the files and playback while seeding continued. On failure it records response statuses for session, token, identity and monitor reads without headers, query strings or bodies. The original timeout predates these diagnostics.
 
 ## Delivery order and proof
 

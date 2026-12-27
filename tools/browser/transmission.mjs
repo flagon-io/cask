@@ -157,7 +157,30 @@ async function checkPack(app,member,daemon){
   peer=await seed(pack);
   for(const n of [1,2])await monitor(n).getByText(/4[5-9]%|50%/).waitFor({timeout:85000});
   await restart(app,monitor(1));
-  await owner.reload();
+  // Leave the original browser path unmodified and recover a second tab
+  // through a transient permissions outage on the same incomplete pack.
+  if (split) {
+    await owner.reload();
+  } else {
+    const second=await owner.context().newPage();
+    traceAccess(second,"recovery");
+    let interrupted=0;
+    await second.route("**/api/v1/me",route=>{
+      interrupted++;
+      return route.fulfill({status:503,json:{detail:"Fixture outage"}});
+    },{times:1});
+    try {
+      await Promise.all([owner.reload(),second.goto(owner.url())]);
+      for (const n of [1,2]) {
+        await second.locator("article.monitor-row").filter({hasText:"S02E0"+n})
+          .getByText(/4[5-9]%|50%/).waitFor({timeout:85000});
+      }
+      assert.equal(interrupted,1);
+      console.log("PASS: second Wanted tab recovered both episodes after a transient permissions failure");
+    } finally {
+      await second.close();
+    }
+  }
   // Episode two follows its own retry schedule even when the first
   // episode has been checked manually. Both should recover on one pack.
   await Promise.all([1,2].map(n=>monitor(n).getByText(/4[5-9]%|50%/).waitFor({timeout:85000})));
@@ -313,6 +336,17 @@ async function checkSkips(app,member){
 }
 
 let browser,owner,peer;
+const accessTrace=[];
+function traceAccess(page,tab="owner"){
+  function record(request,status){
+    const {pathname}=new URL(request.url());
+    if(!["/api/auth/get-session","/api/auth/token","/api/v1/me","/api/v1/monitors"].includes(pathname))return;
+    accessTrace.push([tab,pathname,status]);
+    if(accessTrace.length>32)accessTrace.shift();
+  }
+  page.on("response",response=>record(response.request(),response.status()));
+  page.on("requestfailed",request=>record(request,"network failure"));
+}
 async function test(){
   await mkdir("/tmp/transmission");
   await writeFile("/tmp/transmission/settings.json",JSON.stringify({
@@ -328,6 +362,7 @@ async function test(){
   const app=await startCask();
   browser=await chromium.launch({executablePath:"/usr/bin/chromium"});
   owner=await session(browser,true);
+  traceAccess(owner);
   await configure(owner,"transmission");
   const member=await session(browser,false);
   if(bad)return checkSkips(app,member);
@@ -387,6 +422,7 @@ try{
   await test();
   interruption?.verify();
 }catch(error){
+  console.error("Recent access checks",accessTrace);
   const release=pack??movie;
   console.error("Fixture counts",release.fetches,release.bytesSent,await transfers().catch(()=>null));
   if(owner)console.error(await row(owner).locator(".fulfillment-state").allTextContents());

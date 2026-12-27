@@ -52,7 +52,8 @@ const button=(page,name)=>page.getByRole("button",{name,exact:true});
 const row=page=>page.locator("article",{has:page.getByRole("heading",{name:"Fixture Automatic Movie",exact:true})});
 
 async function session(browser,owner){
-  const page=await browser.newPage({viewport:{width:390,height:800}});
+  const context=await browser.newContext({viewport:{width:390,height:800}});
+  const page=await context.newPage();
   page.setDefaultTimeout(12000);
   const headers={Origin:base};
   if(owner)headers["x-cask-setup-token"]=(await readFile("/config/setup-token","utf8")).trim();
