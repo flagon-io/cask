@@ -12,7 +12,7 @@ import (
 
 // A Usenet client reports either a final filename or its job directory. Resolve only
 // this job under the operator's mount. Never select the largest file in a pack.
-func (s *Service) usenetVideo(file acquisition.TransferFile, season, episode int) (string, string, int64, bool) {
+func (s *Service) usenetVideo(file acquisition.TransferFile, target medianame.PackEpisode) (string, string, int64, bool) {
 	downloads, remote := s.roots.downloads, s.roots.remote
 	if s.roots.shared {
 		downloads = filepath.Join(filepath.Dir(downloads), "usenet", "complete")
@@ -47,7 +47,7 @@ func (s *Service) usenetVideo(file acquisition.TransferFile, season, episode int
 		if sampleFolder(filepath.Base(rel)) {
 			return "", "", 0, false
 		}
-		scan := jobVideos{remaining: 1024, season: season, episode: episode}
+		scan := jobVideos{remaining: 1024, target: target}
 		if !scan.visit(root, rel, 0) || scan.selected == "" {
 			return "", "", 0, false
 		}
@@ -61,8 +61,9 @@ func (s *Service) usenetVideo(file acquisition.TransferFile, season, episode int
 }
 
 type jobVideos struct {
-	remaining, season, episode int
-	selected                   string
+	remaining int
+	target    medianame.PackEpisode
+	selected  string
 }
 
 // Require a complete scan. Reaching either bound may hide a second match.
@@ -91,11 +92,8 @@ func (j *jobVideos) visit(root *os.Root, folder string, depth int) bool {
 				return false
 			}
 		case videoName(name) && !sampleVideo(name):
-			if j.episode > 0 {
-				sn, ep, _, exact := medianame.Episode(name)
-				if !exact || sn != j.season || ep != j.episode {
-					continue
-				}
+			if j.target.Episode > 0 && !j.target.Matches(name) {
+				continue
 			}
 			if j.selected != "" || !entry.Type().IsRegular() {
 				return false

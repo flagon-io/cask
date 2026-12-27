@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/flagon-io/cask/pkg/medianame"
 )
 
 const trHash = "0123456789abcdef0123456789abcdef01234567"
@@ -138,7 +140,7 @@ func TestTransmissionCompletion(t *testing.T) {
 			d, c := testTransmission(t, func(w http.ResponseWriter, r *http.Request) {
 				fmt.Fprintf(w, `{"jsonrpc":"2.0","id":1,"result":{"torrents":[%s]}}`, strings.Replace(base, tc.from, tc.to, 1))
 			})
-			got := d.CompletedEpisode(t.Context(), c, trHash, 1, 2)
+			got := d.CompletedEpisode(t.Context(), c, trHash, medianame.PackEpisode{Season: 1, Episode: 2})
 			if got.Paused != (tc.name == "paused") {
 				t.Fatal("incorrect pause state", got)
 			}

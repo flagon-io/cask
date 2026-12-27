@@ -599,7 +599,7 @@ func validFulfillmentState(st state) bool {
 	monitored := map[string]bool{}
 	for _, m := range st.Monitors {
 		j, ok := st.Jobs[m.ID]
-		if !ok || !j.Independent || j.Rule == nil || !ident.ValidV7(m.ID) || requests[m.ID] != "" || !validMonitor(m) || getRoute(st, m.Media.Kind).Enabled {
+		if !ok || !j.Independent || j.Rule == nil || !ident.ValidV7(m.ID) || requests[m.ID] != "" || !validMonitor(m) || (m.Media.AbsolutePackEnd != 0) != (j.PackGroup != "" && m.Media.AbsoluteStart != 0) || getRoute(st, m.Media.Kind).Enabled {
 			return false
 		}
 		requests[m.ID] = m.Media.Kind

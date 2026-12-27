@@ -12,39 +12,41 @@ type MovieDate struct {
 	Date string `json:"date" format:"date"`
 }
 type Media struct {
-	FilenameTemplate string               `json:"filename_template,omitempty" maxLength:"96" doc:"Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}."`
-	AbsoluteStart    int                  `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
-	Daily            bool                 `json:"daily,omitempty" doc:"Use a unique air date instead of the episode number for a single TV release."`
-	SearchTitle      string               `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`
-	AirTime          *AirTime             `json:"air_time,omitempty" doc:"Local broadcast schedule for a direct episode monitor."`
-	RequestBlocked   bool                 `json:"request_blocked,omitempty"`
-	MovieWindow      *MovieWindow         `json:"movie_window,omitempty" doc:"Regional release selected for a direct movie monitor."`
-	DateRegion       string               `json:"date_region,omitempty"`
-	MovieDates       []MovieDate          `json:"movie_dates,omitempty" maxItems:"6"`
-	RequestedSeasons []int                `json:"requested_seasons,omitempty" doc:"Seasons with pending or approved requests. Zero denotes specials."`
-	HasSpecials      bool                 `json:"has_specials,omitempty"`
-	SeasonNumbers    []int                `json:"season_numbers,omitempty"`
-	CollectionID     int                  `json:"collection_id,omitempty"`
-	CollectionName   string               `json:"collection_name,omitempty"`
-	Players          []catalog.PlayerLink `json:"players,omitempty"`
-	SeasonNumber     int                  `json:"season_number,omitempty"`
-	EpisodeEnd       int                  `json:"episode_end,omitempty" doc:"Inclusive last episode for a combined file"`
-	EpisodeNumber    int                  `json:"episode_number,omitempty"`
-	Kind             string               `json:"kind" enum:"movie,series"`
-	TMDBID           int                  `json:"tmdbId" minimum:"1"`
-	TVDBID           int                  `json:"tvdbId,omitempty"`
-	Availability     string               `json:"availability,omitempty" enum:"on_server,managed,no_match,unknown" doc:"Observed identity match, visible only to authorized catalog viewers"`
-	Title            string               `json:"title"`
-	ReleaseDate      string               `json:"release_date,omitempty" doc:"Movie premiere or series first air date (YYYY-MM-DD)"`
-	Year             string               `json:"year,omitempty"`
-	Overview         string               `json:"overview,omitempty"`
-	PosterURL        string               `json:"posterUrl,omitempty"`
-	BackdropURL      string               `json:"backdropUrl,omitempty"`
-	Genres           []string             `json:"genres,omitempty"`
-	Rating           float64              `json:"rating,omitempty" minimum:"0" maximum:"10"`
-	RuntimeMinutes   int                  `json:"runtimeMinutes,omitempty"`
-	SeasonCount      int                  `json:"seasonCount,omitempty"`
-	RequestStatus    string               `json:"requestStatus,omitempty" enum:"pending,approved" doc:"Active Cask request status, without requester identity"`
+	FilenameTemplate  string               `json:"filename_template,omitempty" maxLength:"96" doc:"Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}."`
+	AbsolutePackStart int                  `json:"absolute_pack_start,omitempty" minimum:"0" maximum:"9999" doc:"First absolute release in an explicit partial-season batch. Omit for full-season coverage."`
+	AbsolutePackEnd   int                  `json:"absolute_pack_end,omitempty" minimum:"0" maximum:"9999" doc:"Last absolute release number in the reviewed batch."`
+	AbsoluteStart     int                  `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
+	Daily             bool                 `json:"daily,omitempty" doc:"Use a unique air date instead of the episode number for a single TV release."`
+	SearchTitle       string               `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`
+	AirTime           *AirTime             `json:"air_time,omitempty" doc:"Local broadcast schedule for a direct episode monitor."`
+	RequestBlocked    bool                 `json:"request_blocked,omitempty"`
+	MovieWindow       *MovieWindow         `json:"movie_window,omitempty" doc:"Regional release selected for a direct movie monitor."`
+	DateRegion        string               `json:"date_region,omitempty"`
+	MovieDates        []MovieDate          `json:"movie_dates,omitempty" maxItems:"6"`
+	RequestedSeasons  []int                `json:"requested_seasons,omitempty" doc:"Seasons with pending or approved requests. Zero denotes specials."`
+	HasSpecials       bool                 `json:"has_specials,omitempty"`
+	SeasonNumbers     []int                `json:"season_numbers,omitempty"`
+	CollectionID      int                  `json:"collection_id,omitempty"`
+	CollectionName    string               `json:"collection_name,omitempty"`
+	Players           []catalog.PlayerLink `json:"players,omitempty"`
+	SeasonNumber      int                  `json:"season_number,omitempty"`
+	EpisodeEnd        int                  `json:"episode_end,omitempty" doc:"Inclusive last episode for a combined file"`
+	EpisodeNumber     int                  `json:"episode_number,omitempty"`
+	Kind              string               `json:"kind" enum:"movie,series"`
+	TMDBID            int                  `json:"tmdbId" minimum:"1"`
+	TVDBID            int                  `json:"tvdbId,omitempty"`
+	Availability      string               `json:"availability,omitempty" enum:"on_server,managed,no_match,unknown" doc:"Observed identity match, visible only to authorized catalog viewers"`
+	Title             string               `json:"title"`
+	ReleaseDate       string               `json:"release_date,omitempty" doc:"Movie premiere or series first air date (YYYY-MM-DD)"`
+	Year              string               `json:"year,omitempty"`
+	Overview          string               `json:"overview,omitempty"`
+	PosterURL         string               `json:"posterUrl,omitempty"`
+	BackdropURL       string               `json:"backdropUrl,omitempty"`
+	Genres            []string             `json:"genres,omitempty"`
+	Rating            float64              `json:"rating,omitempty" minimum:"0" maximum:"10"`
+	RuntimeMinutes    int                  `json:"runtimeMinutes,omitempty"`
+	SeasonCount       int                  `json:"seasonCount,omitempty"`
+	RequestStatus     string               `json:"requestStatus,omitempty" enum:"pending,approved" doc:"Active Cask request status, without requester identity"`
 }
 type SearchResult struct {
 	Items      []Media `json:"items"`

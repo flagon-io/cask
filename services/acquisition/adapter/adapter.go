@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 
+	"github.com/flagon-io/cask/pkg/medianame"
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
@@ -85,7 +86,7 @@ type SubmissionPolicy interface {
 	RequiresSubmissionOptIn() bool
 }
 type PackReader interface {
-	CompletedEpisode(context.Context, Connection, string, int, int) contract.TransferFile
+	CompletedEpisode(context.Context, Connection, string, medianame.PackEpisode) contract.TransferFile
 }
 
 type Observer interface {

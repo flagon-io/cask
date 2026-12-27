@@ -264,6 +264,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	if j.PackGroup != "" {
 		lookup.Season = r.Media.SeasonNumber
 		lookup.Episode = r.Media.EpisodeNumber
+		if r.Media.AbsolutePackEnd > 0 {
+			lookup.Absolute = r.Media.AbsoluteStart + r.Media.EpisodeNumber - 1
+		}
 	}
 	if j.Rule != nil {
 		lookup.ClientBinding = j.Rule.ClientBinding
@@ -317,7 +320,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	downloads := s.roots.downloads
 	relative, valid := relativeDownload(s.roots.remote, file)
 	if file.Usenet {
-		downloads, relative, file.Size, valid = s.usenetVideo(file, lookup.Season, lookup.Episode)
+		downloads, relative, file.Size, valid = s.usenetVideo(file, medianame.PackEpisode{Season: lookup.Season, Episode: lookup.Episode, Absolute: lookup.Absolute})
 		if !valid {
 			return fail("Check the completed Usenet job and path mapping. Expected one matching video outside sample folders, within four subfolders and 1,024 entries, without symlinks.")
 		}

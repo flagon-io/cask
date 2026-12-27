@@ -25,6 +25,11 @@ func TestRuntimeScopes(t *testing.T) {
 	if releaseRuntime(q, episodes) != 0 {
 		t.Fatal("partial runtime")
 	}
+	q.EpisodeEnd = 0
+	q.Absolute, q.AbsolutePackStart, q.AbsoluteEnd = 14, 14, 15
+	if releaseRuntime(q, episodes) != 94 || releaseRuntime(q, episodes[:2]) != 0 {
+		t.Fatal("partial batch runtime")
+	}
 }
 func TestDelayedSearch(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)

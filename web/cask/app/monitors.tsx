@@ -164,7 +164,6 @@ export function MonitorDialog({
   const [start, setStart] = useState(String(existing?.media.absolute_start ?? ""));
   const absolute = dailyAllowed && !whole && !daily && useAbsolute;
   const baseNumber = absolute ? Number(start) : 0;
-  const numberingOK = !absolute || (/^[1-9]\d{0,3}$/.test(start) && baseNumber + (chosen.length ? Math.max(...chosen) : 1) <= 10000);
   const [following, setFollowing] = useState(false);
   const [combined, setCombined] = useState(false);
   const sorted = chosen.toSorted((a, b) => a - b);
@@ -184,17 +183,35 @@ export function MonitorDialog({
     );
   const useCombined = !!canCombine && combined;
   const [pack, setPack] = useState(false);
+  const [partial, setPartial] = useState(false);
+  const [batchFrom, setBatchFrom] = useState("");
+  const [batchTo, setBatchTo] = useState("");
+  const fullSeason = !!episodes && episodes.length <= 250 &&
+    episodes.every((ep) => ep.air_date && ep.air_date <= today());
   const canPack =
-    !absolute && !daily && !timed && season > 0 &&
+    !daily && !timed && season > 0 &&
     !!series &&
     !existing &&
     !!episodes &&
     episodes.length > 1 &&
-    episodes.length <= 250 &&
-    chosen.length > 0 &&
-    episodes.every((ep) => ep.air_date && ep.air_date <= today());
+    chosen.length > 0 && (absolute || fullSeason);
   const usePack = !whole && canPack && pack;
-  const needsImport = usePack && chosen.length !== episodes?.length && !copy;
+  const range = absolute && usePack && (partial || !fullSeason);
+  const from = range ? Number(batchFrom) : 1;
+  const to = range ? Number(batchTo) : (episodes?.length ?? 0);
+  const packSize = to - from + 1;
+  const absolutePackStart = range ? baseNumber + from - 1 : 0;
+  const absoluteEnd = absolute && usePack ? baseNumber + to - 1 : 0;
+  const rangeOK = Number.isSafeInteger(from) && Number.isSafeInteger(to) &&
+    from >= 1 && to > from && packSize <= 250 &&
+    chosen.every(n => n >= from && n <= to) &&
+    episodes?.filter(ep => ep.number >= from && ep.number <= to &&
+      ep.air_date && ep.air_date <= today()).length === packSize;
+  const numberingOK = !absolute || (/^[1-9]\d{0,3}$/.test(start) &&
+    (usePack
+      ? absoluteEnd <= 9999 && rangeOK
+      : baseNumber + (chosen.length ? Math.max(...chosen) : 1) <= 10000));
+  const needsImport = usePack && chosen.length !== packSize && !copy;
   const subscription = whole || (series && season > 0 && following && !usePack && !useCombined);
   const canManageImports = !existing && settings?.can_import && copy && !usePack;
   const prefer = !absolute && !daily && !timed && !!canManageImports && !!subscription && preferPacks;
@@ -336,6 +353,8 @@ export function MonitorDialog({
       daily: daily || undefined,
       filename_template: f.has("copy") && template ? template : undefined,
       absolute_start: baseNumber || undefined,
+      absolute_pack_start: absolutePackStart || undefined,
+      absolute_pack_end: absoluteEnd || undefined,
       kind: media.kind,
       movie_window: existing ? media.movie_window : windowType && media.date_region
         ? {type:windowType,region:media.date_region} : undefined,
@@ -625,15 +644,35 @@ export function MonitorDialog({
                       onChange={(e) => {
                         setCombined(false);
                         setPack(e.target.checked);
+                        setPartial(false);
+                        setBatchFrom(String(sorted[0]));
+                        setBatchTo(String(sorted.at(-1)));
                         setFollowing(false);
                         setUpgrade(false);
                       }}
                     />
                     Search for a season pack
                   </Label>
-                  {usePack && (
+                  {usePack && absolute && fullSeason && (
+                    <Label className="monitor-check">
+                      <input type="checkbox" checked={partial} onChange={e => setPartial(e.target.checked)} />
+                      Use part of this season
+                    </Label>
+                  )}
+                  {range && (
+                    <div className="air-options">
+                      <small>Use season episode numbers here. Include all selected episodes and only aired episodes.</small>
+                      <Label>First episode in batch
+                        <Input type="number" min={1} required value={batchFrom} onChange={e => setBatchFrom(e.target.value)} />
+                      </Label>
+                      <Label>Last episode in batch
+                        <Input type="number" min={1} required value={batchTo} onChange={e => setBatchTo(e.target.value)} />
+                      </Label>
+                    </div>
+                  )}
+                  {usePack && (!range || rangeOK) && (
                     <p className="muted">
-                      Download all {episodes?.length} episodes once. Only the {chosen.length} selected
+                      Download all {packSize} episodes once. Only the {chosen.length} selected
                       will be checked for import. Existing episodes are skipped.
                       Size limits apply to the whole pack.
                       {needsImport && <strong> Enable library imports below to continue.</strong>}
@@ -679,10 +718,10 @@ export function MonitorDialog({
             </div>
           ) : (
             <>
-              {dailyAllowed && !whole && !daily && !usePack && !useCombined && !prefer && (
+              {dailyAllowed && !whole && !daily && !useCombined && !prefer && (
                 <div className="air-options">
                   <Label className="monitor-check">
-                    <input type="checkbox" checked={absolute} onChange={e=>setAbsolute(e.target.checked)}/>
+                    <input type="checkbox" checked={absolute} onChange={e=>{ setAbsolute(e.target.checked); if (range) setPack(false); }}/>
                     Match absolute episode numbers
                   </Label>
                   {absolute && <>
@@ -706,8 +745,10 @@ export function MonitorDialog({
                         aria-invalid={!!start && !numberingOK} onChange={e=>setStart(e.target.value)}/>
                     </Label>
                     <small>{numberingOK
-                      ? "S"+two(season)+"E01 matches “"+(searchTitle || media.title)+" - "+two(baseNumber)+"”. Each episode adds one. Library names stay season-based."
-                      : "Enter the first release number for this season. All mapped numbers must be between 1 and 9999."}</small>
+                      ? usePack
+                        ? (range ? "Partial batch “" : "Full batch “")+(searchTitle || media.title)+" - "+two(absolutePackStart || baseNumber)+"-"+two(absoluteEnd)+"”. Each selected video must carry the series name and its own absolute number. Library names stay season-based."
+                        : "S"+two(season)+"E01 matches “"+(searchTitle || media.title)+" - "+two(baseNumber)+"”. Each episode adds one. Library names stay season-based."
+                      : usePack ? "Choose 2–250 consecutive aired episodes covering your selection. Release numbers must fit between 1 and 9999." : "Enter the first release number for this season. All mapped numbers must be between 1 and 9999."}</small>
                   </>}
                 </div>
               )}
@@ -927,7 +968,7 @@ export function MonitorDialog({
                     windowType,
                     airTime,
                     searchTitle,
-                    daily, baseNumber, template, copy,
+                    daily, baseNumber, absolutePackStart, absoluteEnd, template, copy,
                     season,
                     sample?.number,
                     usePack,
@@ -940,6 +981,7 @@ export function MonitorDialog({
                   ])}
                   valid={templateOK && numberingOK && validName && validLimits(limits) && validTarget && !needsImport}
                   label={
+                    absolute && usePack && numberingOK ? "Preview batch " + two(absolutePackStart || baseNumber) + "–" + two(absoluteEnd) :
                     absolute && sample && numberingOK ? "Preview absolute " + two(baseNumber + sample.number - 1) : daily && sample ? "Preview " + sample.air_date : useCombined
                       ? "Preview combined file"
                       : usePack
@@ -1657,6 +1699,7 @@ export function Wanted({
                     : m.media.year}{" "}
                   · {m.rule ? order(m.rule) : m.quality}
                   {m.media.movie_window && " · "+windowLabels[m.media.movie_window.type]+" ("+m.media.movie_window.region+")"}
+                  {!!m.media.absolute_pack_end && " · Batch " + (m.media.absolute_pack_start || m.media.absolute_start) + "–" + m.media.absolute_pack_end}
                   {!!m.media.absolute_start && " · Absolute " + (m.media.absolute_start + m.media.episode_number! - 1)}
                   {m.media.daily && " · Daily"}
                   {m.media.air_time && " · " + m.media.air_time.local_time + " " + m.media.air_time.time_zone}

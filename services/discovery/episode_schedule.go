@@ -51,15 +51,25 @@ func (s *Service) verifyEpisodeSchedule(ctx context.Context, r contract.Request,
 	return season, false, nil
 }
 
-// A new pack must cover a fully aired season, including unselected files.
+// A new pack must cover only aired episodes, including unselected files.
 // Existing confirmed transfers can still supply an already aired episode.
 func (s *Service) checkPackSchedule(r contract.Request, j fulfillmentJob, season contract.Season, now time.Time) (bool, error) {
 	aired := make(map[int]bool, len(season.Episodes))
 	today := now.UTC().Format(time.DateOnly)
 	hold := func() (bool, error) {
-		return s.holdEpisode(r, j, r.Media, now, "monitoring", "Waiting for a complete, fully aired season. Checking again in six hours.", 6*time.Hour)
+		message := "Waiting for a complete, fully aired season. Checking again in six hours."
+		if r.Media.AbsolutePackStart > 0 {
+			message = "Waiting for every episode in the batch to air. Checking again in six hours."
+		}
+		return s.holdEpisode(r, j, r.Media, now, "monitoring", message, 6*time.Hour)
+	}
+	if r.Media.AbsoluteStart > 0 && !matchesAbsoluteSeason(r.Media, season) {
+		return s.holdEpisode(r, j, r.Media, now, "blocked", "The season no longer matches the reviewed absolute range. Review the batch before downloading.", 0)
 	}
 	for _, ep := range season.Episodes {
+		if !packIncludes(r.Media, ep.Number) {
+			continue
+		}
 		if ep.AirDate == "" || ep.AirDate > today {
 			return hold()
 		}

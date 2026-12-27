@@ -133,9 +133,9 @@ func (s *qbitAdapter) addTorrent(ctx context.Context, c Connection, hash, destin
 }
 
 func (s *qbitAdapter) CompletedFile(ctx context.Context, c Connection, hash string) contract.TransferFile {
-	return s.CompletedEpisode(ctx, c, hash, 0, 0)
+	return s.CompletedEpisode(ctx, c, hash, medianame.PackEpisode{})
 }
-func (s *qbitAdapter) CompletedEpisode(ctx context.Context, c Connection, hash string, season, episode int) contract.TransferFile {
+func (s *qbitAdapter) CompletedEpisode(ctx context.Context, c Connection, hash string, target medianame.PackEpisode) contract.TransferFile {
 	unknown := contract.TransferFile{Status: "unavailable"}
 	if !c.AllowSubmissions || hash == "" || MagnetHash("magnet:?xt=urn:btih:"+hash) != hash {
 		return unknown
@@ -183,9 +183,8 @@ func (s *qbitAdapter) CompletedEpisode(ctx context.Context, c Connection, hash s
 		}
 		switch strings.ToLower(path.Ext(f.Name)) {
 		case ".mkv", ".mp4", ".m4v", ".webm":
-			if episode > 0 {
-				sn, ep, _, exact := medianame.Episode(path.Base(f.Name))
-				if !exact || sn != season || ep != episode {
+			if target.Episode > 0 {
+				if !target.Matches(path.Base(f.Name)) {
 					continue
 				}
 			}

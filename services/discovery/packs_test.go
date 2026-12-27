@@ -111,6 +111,25 @@ func TestPackReusesTransferAfterRestart(t *testing.T) {
 		t.Fatal("partial season without imports accepted")
 	}
 	batch.Rule.CopyToLibrary = true
+	partial := batch
+	partial.AbsoluteStart, partial.AbsolutePackStart, partial.AbsolutePackEnd = 13, 14, 15
+	stateFile = "partial.json"
+	if result, err := open().addMonitors(ctx, partial); err != nil || result.Count != 2 {
+		t.Fatal(result, err)
+	}
+	if result, err := open().addMonitors(ctx, partial); err != nil || result.Count != 0 {
+		t.Fatal(result, err)
+	}
+	partial.AbsolutePackStart = 13
+	if _, err := open().addMonitors(ctx, partial); err == nil {
+		t.Fatal("changed range")
+	}
+	partial.AbsolutePackStart = 14
+	partial.Episodes = []int{1}
+	if _, err := open().addMonitors(ctx, partial); err == nil {
+		t.Fatal("outside batch")
+	}
+	stateFile = "subset.json"
 	subset := open()
 	if result, err := subset.addMonitors(ctx, batch); err != nil || result.Count != 2 {
 		t.Fatal("partial season", result, err)

@@ -20,7 +20,7 @@ func (s *Service) reusePack(r contract.Request, j fulfillmentJob, now time.Time)
 	var uncertain bool
 	for _, m := range s.state.Monitors {
 		peer := s.state.Jobs[m.ID]
-		if m.ID == r.ID || peer.PackGroup != j.PackGroup || !sameTitle(r.Media, m.Media) || m.Media.SearchTitle != r.Media.SearchTitle || r.Media.SeasonNumber != m.Media.SeasonNumber || !sameRule(j.Rule, peer.Rule) {
+		if m.ID == r.ID || peer.PackGroup != j.PackGroup || !sameTitle(r.Media, m.Media) || m.Media.SearchTitle != r.Media.SearchTitle || !sameBatch(m.Media, r.Media) || r.Media.SeasonNumber != m.Media.SeasonNumber || !sameRule(j.Rule, peer.Rule) {
 			continue
 		}
 		switch peer.Display.Status {
@@ -121,7 +121,7 @@ func (s *Service) packOptions(ctx context.Context, id string) (contract.PackOpti
 	out := contract.PackOptions{Revision: j.Display.Revision, Episodes: []contract.Episode{}}
 	today := time.Now().UTC().Format(time.DateOnly)
 	for _, ep := range season.Episodes {
-		if ep.AirDate == "" || ep.AirDate > today {
+		if ep.AirDate == "" || ep.AirDate > today || !packIncludes(m.Media, ep.Number) {
 			continue
 		}
 		if !slices.ContainsFunc(s.state.Monitors, func(other monitorRecord) bool {

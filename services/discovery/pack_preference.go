@@ -45,18 +45,21 @@ func appendSubscription(st *state, targets []monitorRecord, policy monitorPolicy
 	return result, nil
 }
 
-// Recheck the entire season against fresh metadata and inventory. A stale
+// Recheck the entire pack against fresh metadata and inventory. A stale
 // or incomplete response cannot authorize a shared download.
 func (s *Service) missingForPack(ctx context.Context, r contract.Request, rows []monitorRecord, reviewed int, now time.Time) map[string]bool {
 	if len(rows) == 0 || reviewed != 0 && reviewed != len(rows) || s.catalog == nil {
 		return nil
 	}
 	season, err := s.season(ctx, r.Media.TMDBID, r.Media.SeasonNumber)
-	if err != nil || reviewed == 0 && len(season.Episodes) != len(rows) {
+	if err != nil || r.Media.AbsolutePackEnd > 0 && !matchesAbsoluteSeason(r.Media, season) || reviewed == 0 && len(season.Episodes) != len(rows) {
 		return nil
 	}
 	aired := map[int]bool{}
 	for _, ep := range season.Episodes {
+		if !packIncludes(r.Media, ep.Number) {
+			continue
+		}
 		if aired[ep.Number] || ep.AirDate == "" || ep.AirDate > now.UTC().Format(time.DateOnly) {
 			return nil
 		}

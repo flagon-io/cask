@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/flagon-io/cask/pkg/medianame"
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 )
 
@@ -26,7 +27,7 @@ func TestNestedUsenetJobs(t *testing.T) {
 	}
 	check := func(episode int, want string) {
 		t.Helper()
-		_, got, size, ok := s.usenetVideo(job, 1, episode)
+		_, got, size, ok := s.usenetVideo(job, medianame.PackEpisode{Season: 1, Episode: episode})
 		if ok != (want != "") || ok && (got != filepath.Join("mapped", "jobs", want) || size != 5) {
 			t.Fatalf("%s: got %q %d %v, want %q", job.Path, got, size, ok, want)
 		}
@@ -82,22 +83,22 @@ func TestSABImportScope(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "video.mkv"), []byte("video"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, path, size, ok := s.usenetVideo(job, 0, 0); !ok || path != "Film/video.mkv" || size != 5 {
+	if _, path, size, ok := s.usenetVideo(job, medianame.PackEpisode{Season: 0, Episode: 0}); !ok || path != "Film/video.mkv" || size != 5 {
 		t.Fatal(path, size)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "second.mp4"), []byte("two"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, ok := s.usenetVideo(job, 0, 0); ok {
+	if _, _, _, ok := s.usenetVideo(job, medianame.PackEpisode{Season: 0, Episode: 0}); ok {
 		t.Fatal("selected ambiguous video")
 	}
 	job.Path = "../Film/video.mkv"
-	if _, _, _, ok := s.usenetVideo(job, 0, 0); ok {
+	if _, _, _, ok := s.usenetVideo(job, medianame.PackEpisode{Season: 0, Episode: 0}); ok {
 		t.Fatal("invalid path accepted")
 	}
 	job.Path = "Film/video.mkv"
 	job.Directory = "/data/torrents"
-	if _, _, _, ok := s.usenetVideo(job, 0, 0); ok {
+	if _, _, _, ok := s.usenetVideo(job, medianame.PackEpisode{Season: 0, Episode: 0}); ok {
 		t.Fatal("cross-protocol path accepted")
 	}
 }
@@ -118,11 +119,11 @@ func TestUsenetAlternateEpisodeLabel(t *testing.T) {
 	}
 	write("Show.S01E01.mkv")
 	write("Show.1x02.mkv")
-	if _, path, _, ok := s.usenetVideo(job, 1, 2); !ok || path != "Season/Show.1x02.mkv" {
+	if _, path, _, ok := s.usenetVideo(job, medianame.PackEpisode{Season: 1, Episode: 2}); !ok || path != "Season/Show.1x02.mkv" {
 		t.Fatal(path)
 	}
 	write("Show.S01E02.mkv")
-	if _, _, _, ok := s.usenetVideo(job, 1, 2); ok {
+	if _, _, _, ok := s.usenetVideo(job, medianame.PackEpisode{Season: 1, Episode: 2}); ok {
 		t.Fatal("ambiguous duplicate selected")
 	}
 }

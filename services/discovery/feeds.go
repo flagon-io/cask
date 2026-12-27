@@ -179,6 +179,9 @@ func feedPrefixes(m contract.Media, pack bool) []string {
 	if m.Kind == "movie" {
 		return []string{title + " " + m.Year + " "}
 	}
+	if pack && m.AbsolutePackEnd > 0 {
+		return []string{fmt.Sprintf("batch:%s:%d:%d:", title, packFirst(m), m.AbsolutePackEnd)}
+	}
 	if m.AbsoluteStart > 0 {
 		return []string{fmt.Sprintf("absolute:%s:%d:", title, m.AbsoluteStart+m.EpisodeNumber-1)}
 	}
@@ -216,6 +219,8 @@ func indexFeed(items []acquisition.FeedNotice, kind string) feedTitles {
 		if kind == "series" {
 			if title, num, _, ok := medianame.Absolute(item.Title); ok {
 				out[item.TMDBID] = append(out[item.TMDBID], fmt.Sprintf("absolute:%s:%d:", title, num))
+			} else if title, first, last, _, ok := medianame.AbsoluteBatch(item.Title); ok {
+				out[item.TMDBID] = append(out[item.TMDBID], fmt.Sprintf("batch:%s:%d:%d:", title, first, last))
 			}
 		}
 	}
