@@ -19,6 +19,7 @@ type LocalMetadata struct {
 }
 
 type Item struct {
+	DuplicateEpisodes bool            `json:"-"`
 	MovieEditions     []string        `json:"movie_editions,omitempty" doc:"Recognized movie cuts reported by the primary source."`
 	RefreshPlan       *LibraryRefresh `json:"refresh_plan,omitempty"`
 	MetadataToken     string          `json:"metadata_token,omitempty" doc:"Review token for refreshing local metadata without relinking a title."`

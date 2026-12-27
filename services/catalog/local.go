@@ -163,7 +163,7 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 					id = 0
 				}
 				year, _ := strconv.Atoi(parts[2])
-				key := fmt.Sprintf("%s:%x", localID, sha256.Sum256([]byte(kind+"/"+folderRoot(folder)+"/"+label)))
+				key := contract.LibraryItemID(kind, folderRoot(folder), label)
 				idx, exists := indices[key]
 				if !exists {
 					idx = len(items)
@@ -195,6 +195,9 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 						record.IndexedEpisodes = map[[2]int]bool{}
 					}
 					for n := episode; n <= max(episode, end); n++ {
+						if record.IndexedEpisodes[[2]int{season, n}] {
+							record.DuplicateEpisodes = true
+						}
 						record.IndexedEpisodes[[2]int{season, n}] = true
 					}
 				}

@@ -19,6 +19,7 @@ import (
 
 // Source captures the pinned input identity. Restoring requires the original input and destination.
 type Movie struct {
+	LinkedSeries                bool
 	MovieEdition                string
 	FilenameTemplate            string
 	StageReady                  func(Receipt) error
@@ -78,6 +79,9 @@ var ErrEncode = errors.New("video conversion failed")
 // Import never removes a download. Publish only a complete, synced output via
 // a same-directory no-replace link. Unsupported filesystems fail closed.
 func Import(ctx context.Context, downloads, library string, m Movie) error {
+	if m.LinkedSeries && (m.Episode == 0 || m.Previous == nil && m.Restore == nil && m.StageID == "") {
+		return ErrSource
+	}
 	if m.Size <= 0 || m.TMDBID <= 0 || len(m.Year) != 4 || strings.Trim(m.Year, "0123456789") != "" || !filepath.IsLocal(m.Path) {
 		return ErrSource
 	}
@@ -465,7 +469,11 @@ func (m Movie) destination() (string, string, error) {
 		if m.Season < 0 || m.Season > 999 || m.Episode < 1 || m.Episode > 9999 {
 			return "", "", ErrSource
 		}
-		dir = filepath.Join("TV", name, fmt.Sprintf("Season %02d", m.Season))
+		folder := name
+		if m.LinkedSeries {
+			folder = fmt.Sprintf("%s (%s)", m.cleanTitle(), m.Year)
+		}
+		dir = filepath.Join("TV", folder, fmt.Sprintf("Season %02d", m.Season))
 		episode = fmt.Sprintf("S%02dE%02d", m.Season, m.Episode)
 		if m.EpisodeEnd != 0 {
 			episode += fmt.Sprintf("-E%02d", m.EpisodeEnd)

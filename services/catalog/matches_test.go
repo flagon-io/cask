@@ -314,3 +314,70 @@ func TestRefreshLocalMetadata(t *testing.T) {
 		t.Fatalf("restore %+v", i)
 	}
 }
+
+func TestLinkedSeriesUpgradeProof(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	s, err := Open(filepath.Join(t.TempDir(), "catalog.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.WithLibrary(dir)
+	folder := filepath.Join(dir, "TV", "Show (2023)", "Season 01")
+	if err := os.MkdirAll(folder, 0700); err != nil {
+		t.Fatal(err)
+	}
+	video := filepath.Join(folder, "Show - S01E02-E03.mkv")
+	if err := os.WriteFile(video, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	q := contract.AvailabilityQuery{}
+	for _, n := range []int{2, 3, 4} {
+		q.Items = append(q.Items, contract.MediaIdentity{Kind: "series", TMDBID: 42, TVDBID: 202, Season: 1, Episode: n})
+	}
+	check := func(want string) {
+		t.Helper()
+		data := s.scan(ctx, Config{})
+		out := upgradeAvailability(data, q)
+		if len(out.Items) != 3 || out.Items[0].LinkedSeriesID != want || out.Items[1].LinkedSeriesID != want || out.Items[2].LinkedSeriesID != "" {
+			t.Fatal(out)
+		}
+	}
+	link := func(id int) {
+		t.Helper()
+		item := s.scan(ctx, Config{}).items[0]
+		edit := contract.VerifiedMatch{LocalMatchChange: contract.LocalMatchChange{ItemID: item.ID, Token: item.MatchToken, Kind: "series", TMDBID: id}, Title: "Show", Year: 2023, TVDBID: 202}
+		if id == 0 {
+			edit.Title = ""
+			edit.Year = 0
+			edit.TVDBID = 0
+		}
+		if status := s.saveMatches(ctx, []contract.VerifiedMatch{edit}); status != 200 {
+			t.Fatal(status)
+		}
+	}
+	key := contract.LibraryItemID("series", "TV", "Show (2023)")
+	check("")
+	link(42)
+	check(key)
+	q.Items[0].TVDBID = 303
+	if upgradeAvailability(s.scan(ctx, Config{}), q).Items[0].LinkedSeriesID != "" {
+		t.Fatal("conflicting TVDB match")
+	}
+	q.Items[0].TVDBID = 202
+	if err := os.WriteFile(video, []byte("replacement"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(key)
+	duplicate := filepath.Join(folder, "Show - S01E03.mkv")
+	if err := os.WriteFile(duplicate, []byte("overlap"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check("")
+	if err := os.Remove(duplicate); err != nil {
+		t.Fatal(err)
+	}
+	check(key)
+	link(0)
+	check("")
+}

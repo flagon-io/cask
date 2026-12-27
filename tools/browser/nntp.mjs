@@ -16,7 +16,8 @@ const gaps=process.argv.includes("--gaps");
 const absolute=process.argv.includes("--absolute");
 const irregular=process.argv.includes("--irregular");
 export const mappedTitle=n=>"Fixture.Discovery.Series.-.0"+(n===1?13:15)+".1080p.WEB";
-const numbered=process.argv.includes("--numbered-day");
+const linked=process.argv.includes("--linked-series");
+const numbered=linked||process.argv.includes("--numbered-day");
 const daily=process.argv.includes("--daily");
 export const doubleTitle="Fixture.Discovery.Series.2025.01.01.Parts.1-2.1080p.WEB";
 export const dailyTitle=n=>numbered?"Fixture.Discovery.Series.S02E0"+n+".1080p.WEB":"Fixture.Discovery.Series.2025.01.01."+
@@ -67,7 +68,7 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
   ].map(r=>({...r,names:[r.title+".webm"]})):process.argv.includes("--double")?[
     {title:dailyTitle(1),names:[dailyTitle(1)+".webm"]},
     {title:doubleTitle,names:[doubleTitle+".webm"]},
-  ]:daily||irregular?[2,1].map(n=>({title:singleTitle(n),names:[singleTitle(n)+".webm"]})):series?[
+  ]:linked||daily||irregular?[2,1].map(n=>({title:singleTitle(n),names:[singleTitle(n)+".webm"]})):series?[
     {title:firstTitle,names:[firstTitle+".bin"]},
     {title:seasonTitle,names:multi?[...[1,2,3].map(episodeName),...(listed?["Fixture.Discovery.Series.S04E02.webm","Fixture.Discovery.Series.S05E01.webm"]:["Fixture.Discovery.Series.S03E01.webm","Fixture.Discovery.Series.S03E02.webm"]),"Fixture.Discovery.Series.S04E01.webm"]:(reordered?[2,0,1,3]:gaps?[1,0,2,3]:absolute&&!partial?[1,2,3]:[1,2]).map(episodeName)},
   ]:[{title:release,names:editions?[release.replace("Extended","Theatrical")+".webm",release+".webm"]:[release+".webm"]}];

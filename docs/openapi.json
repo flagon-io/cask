@@ -2877,6 +2877,10 @@
             "description": "Opaque version identifier bound to this monitor",
             "type": "string"
           },
+          "linked_series": {
+            "description": "This file is in a manually linked series folder. Continued upgrades require that match.",
+            "type": "boolean"
+          },
           "quality": {
             "type": "string"
           },

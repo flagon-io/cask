@@ -54,6 +54,9 @@ RUN --network=none openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=
 FROM news AS upgrade-fixtures
 RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -vf scale=1280:720 -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -threads 2 -b:v 1400k -c:a copy /tmp/fallback.webm && \
     ffmpeg -nostdin -v error -i /tmp/movie.webm -an -c:v copy /tmp/silent.webm
+FROM upgrade-fixtures AS linked-series
+RUN --network=none timeout 240s node nzbget.mjs --series --linked-series && touch /tmp/linked-series.ok
+
 FROM upgrade-fixtures AS movie-adopt
 RUN --network=none timeout 240s node nzbget.mjs --upgrade --adopt && touch /tmp/movie-adopt.ok
 
@@ -154,6 +157,7 @@ COPY --from=continue-series /tmp/continue-series.ok /
 FROM scratch AS import-checks
 COPY --from=audio-commentary /tmp/audio-commentary.ok /
 COPY --from=audio-mismatch /tmp/audio-mismatch.ok /
+COPY --from=linked-series /tmp/linked-series.ok /
 COPY --from=movie-adopt /tmp/movie-adopt.ok /
 COPY --from=movie-upgrade /tmp/movie-upgrade.ok /
 

@@ -16,6 +16,10 @@ import (
 )
 
 func TestAdoptSelectedVideos(t *testing.T) {
+	t.Run("tagged", func(t *testing.T) { testAdoptSelectedVideos(t, false) })
+	t.Run("linked", func(t *testing.T) { testAdoptSelectedVideos(t, true) })
+}
+func testAdoptSelectedVideos(t *testing.T, linked bool) {
 	for _, cmd := range []string{"ffmpeg", "ffprobe"} {
 		if _, err := exec.LookPath(cmd); err != nil {
 			t.Skip(cmd + " unavailable")
@@ -26,6 +30,10 @@ func TestAdoptSelectedVideos(t *testing.T) {
 	library, downloads := t.TempDir(), t.TempDir()
 	movie := filepath.Join(library, "Movies", "Film (2023) {tmdb-12}", "Film (2023).mkv")
 	combined := filepath.Join(library, "TV", "Show (2024) {tmdb-22}", "Season 01", "Show - S01E03-E04.mkv")
+	if linked {
+		combined = filepath.Join(library, "TV", "Show (2024)", "Season 01", "Show - S01E03-E04.mkv")
+	}
+	var unlink atomic.Bool
 	generate := func(path, res string) {
 		t.Helper()
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
@@ -52,6 +60,10 @@ func TestAdoptSelectedVideos(t *testing.T) {
 			if err := os.Rename(movie, movie+".saved"); err != nil {
 				t.Error(err)
 			}
+		} else if linked && unlink.Load() && len(q.Items) == 2 {
+			if q.Items[0].Episode != 3 || q.Items[1].Episode != 4 {
+				t.Error("missing episode in continued ownership check")
+			}
 		} else if len(q.Items) != 3 || q.Items[0].Kind != "movie" || q.Items[1].Episode != 3 || q.Items[2].Episode != 4 {
 			t.Errorf("incomplete lookup %+v", q)
 		}
@@ -61,7 +73,11 @@ func TestAdoptSelectedVideos(t *testing.T) {
 			if conflict.Load() && v.Episode == 4 {
 				state = "managed"
 			}
-			out.Items = append(out.Items, catalog.AvailabilityMatch{MediaIdentity: v, State: state})
+			key := ""
+			if linked && v.Kind == "series" && !(unlink.Load() && v.Episode == 4) {
+				key = catalog.LibraryItemID("series", "TV", "Show (2024)")
+			}
+			out.Items = append(out.Items, catalog.AvailabilityMatch{MediaIdentity: v, State: state, LinkedSeriesID: key})
 		}
 		json.NewEncoder(w).Encode(out)
 	}))
@@ -103,7 +119,7 @@ func TestAdoptSelectedVideos(t *testing.T) {
 		if v.Problem != "" || v.File == nil || !v.File.Verified || v.File.VideoCodec != "mpeg4" || v.File.Quality != []string{"720p", "1080p"}[i] {
 			t.Fatal(v)
 		}
-		if v.File.Filename != filepath.Base([]string{movie, combined}[i]) || v.File.DetectedTemplate != patterns[i] || s.state.Monitors[i].Media.FilenameTemplate != "" {
+		if v.File.LinkedSeries != (linked && i == 1) || v.File.Filename != filepath.Base([]string{movie, combined}[i]) || v.File.DetectedTemplate != patterns[i] || s.state.Monitors[i].Media.FilenameTemplate != "" {
 			t.Fatal("review changed or misidentified name", v.File)
 		}
 		batch.Targets = append(batch.Targets, contract.UpgradeChoice{MonitorTarget: v.MonitorTarget, VersionID: v.File.ID, Target: []string{"1080p", "2160p"}[i]})
@@ -134,6 +150,11 @@ func TestAdoptSelectedVideos(t *testing.T) {
 	if err := os.Rename(movie+".saved", movie); err != nil {
 		t.Fatal(err)
 	}
+	if linked {
+		unlink.Store(true)
+		checkRejected()
+		unlink.Store(false)
+	}
 	conflict.Store(true)
 	checkRejected()
 	conflict.Store(false)
@@ -160,6 +181,12 @@ func TestAdoptSelectedVideos(t *testing.T) {
 	}
 	for i, v := range batch.Targets {
 		j := s.state.Jobs[v.ID]
+		if linked && i == 1 {
+			unlink.Store(true)
+			if j.LinkedSeriesID == "" || s.monitorAvailability(ctx, s.state.Monitors[i].Media, j) != "link_changed" {
+				t.Fatal("lost link accepted after restart")
+			}
+		}
 		if s.state.Monitors[i].Media.FilenameTemplate != patterns[i] {
 			t.Fatal("lost detected template", i)
 		}

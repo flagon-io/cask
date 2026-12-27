@@ -1119,6 +1119,9 @@ func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j f
 	}
 	state := matches.Items[0].State
 	for i, match := range matches.Items {
+		if j.LinkedSeriesID != "" && match.LinkedSeriesID != j.LinkedSeriesID {
+			return "link_changed"
+		}
 		if match.MediaIdentity != q.Items[i] || match.State == "unknown" {
 			return "unknown"
 		}
@@ -1215,6 +1218,8 @@ func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfi
 		return deferJob("blocked", "This movie is already present, but the requested edition could not be confirmed. Review the library.", 0)
 	case "partial":
 		return deferJob("blocked", "Only part of this range is missing. Check your library and select individual episodes.", 0)
+	case "link_changed":
+		return deferJob("blocked", "Cannot verify the linked series folder. Review the match in Library before retrying.", 0)
 	case "changed":
 		return deferJob("blocked", "Original import changed or moved. Review the library before retrying.", 0)
 	case "no_match":

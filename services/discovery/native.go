@@ -175,6 +175,8 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 			out.Message = "Shared storage is offline. Check the download and media mounts before retrying."
 		} else {
 			switch s.monitorAvailability(ctx, r.Media, j) {
+			case "link_changed":
+				out.Message = "Cannot verify the linked series folder. Review the match in Library before retrying."
 			case "changed":
 				out.Message = "Original import changed. Review the library before retrying."
 			case "managed", "on_server":

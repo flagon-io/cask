@@ -229,6 +229,7 @@ func (s *Service) registerAvailability(mux *http.ServeMux, token string) {
 				v = upgradeAvailability(data, q)
 			} else {
 				v = matchAvailability(data, q, true)
+				attachSeriesLinks(data, v, false)
 			}
 		} else {
 			v, err = s.Availability(r.Context(), q)
@@ -286,10 +287,37 @@ func upgradeAvailability(data snapshot, q contract.AvailabilityQuery) contract.A
 		}
 	}
 	out := matchAvailability(managers, q, true)
+	attachSeriesLinks(data, out, true)
 	for i, v := range out.Items {
 		if v.State == "no_match" {
 			out.Items[i].State = "upgrade_clear"
 		}
 	}
 	return out
+}
+
+// Only fresh authenticated lookups can prove a manually linked series.
+// A duplicate local identity or ambiguous inventory invalidates that proof.
+// Restoring a missing episode still requires its surviving series directory.
+func attachSeriesLinks(data snapshot, out contract.AvailabilityResult, upgrade bool) {
+	series := map[int]*contract.Item{}
+	for i := range data.items {
+		v := &data.items[i]
+		if v.Kind != "series" || v.SourceID != localID || v.TMDBID <= 0 {
+			continue
+		}
+		if _, exists := series[v.TMDBID]; exists {
+			series[v.TMDBID] = nil
+		} else {
+			series[v.TMDBID] = v
+		}
+	}
+	for i, q := range out.Items {
+		v := series[q.TMDBID]
+		if q.Kind != "series" || q.Episode == 0 || v == nil || v.MatchToken == "" || v.LocalTitle == "" || v.AmbiguousEpisodes || v.DuplicateEpisodes ||
+			q.TVDBID > 0 && v.TVDBID > 0 && q.TVDBID != v.TVDBID || upgrade && !v.IndexedEpisodes[[2]int{q.Season, q.Episode}] {
+			continue
+		}
+		out.Items[i].LinkedSeriesID = v.ID
+	}
 }
