@@ -19,4 +19,4 @@ WEBVTT
 Bonjour
 CUES
 ffmpeg -nostdin -loglevel error -i "$dir/Playback Test S01E01.webm" -i "$dir/Playback Test S01E01.fr.vtt" \
-  -map 0:v -map 0:a -map 1:s -c copy -c:s webvtt -metadata:s:s:0 language=fra "$dir/Playback Test S01E02.webm"
+  -map 0:v -map 0:a -map 1:s -vf scale=1920:1080 -c:v libvpx-vp9 -threads 2 -deadline realtime -cpu-used 8 -b:v 1600k -g 24 -c:a copy -c:s webvtt -metadata:s:s:0 language=fra "$dir/Playback Test S01E02.webm"

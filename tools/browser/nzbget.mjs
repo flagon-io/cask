@@ -99,14 +99,15 @@ try{
   await configure(owner,"nzbget");
   console.log("Configured local Newznab, opt-in NZBGet and automatic movie imports");
   const member=await session(browser,false);
-  if(process.argv.includes("--movie-follow"))await checkMovieFollow(app,member);
+  if(process.argv.includes("--upgrade"))await checkUpgrade(app);
+  else if(process.argv.includes("--movie-follow"))await checkMovieFollow(app,member);
   else if(process.argv.includes("--collections"))await checkCollections(app,member);
   else if(continuing)await checkContinuing(app);
   else if(series)await checkSeason(app,member);
   else await checkMovie(app,member);
 }catch(error){
   console.error("Fixture counts",fixture.stats);
-  if(series){
+  if(series||process.argv.includes("--upgrade")){
     console.error("History statuses",(await clientRPC("history",[false])).map(j=>j.Status));
     if(owner)console.error(await owner.locator("article.monitor-row").allTextContents());
   }
@@ -119,6 +120,62 @@ try{
   shutdown();
   fixture.close();
   await browser?.close();
+}
+
+async function checkUpgrade(app){
+  await owner.bringToFront();
+  await owner.goto("http://127.0.0.1:8080/");
+  await button(owner,"Details for Fixture Automatic Movie").first().click();
+  await button(owner,"Monitor movie").click();
+  const dialog=owner.getByRole("dialog");
+  await dialog.getByLabel("Hardlink completed videos into the library").check();
+  await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
+  await dialog.getByLabel(/Automatically upgrade/).check();
+  await choose(dialog.getByRole("combobox",{name:"Fallback",exact:true}),"720p");
+  fixture.release();
+  await button(dialog,"Start monitoring").click();
+  const movie=owner.locator("article.monitor-row").filter({hasText:"Fixture Automatic Movie"});
+  const title="Fixture Automatic Movie (2024) {tmdb-1003}";
+  const dir="/data/media/movies/"+title;
+  const active=dir+"/"+title+".webm";
+  const original=await readFile("/tmp/fallback.webm");
+  const backups=async()=> (await readdir(dir)).filter(n=>n.endsWith(".previous"));
+  await button(movie,"Search now").waitFor({timeout:75000});
+  assert.ok(original.equals(await readFile(active)));
+  const initial=await stat(active,{bigint:true});
+  assert.ok(initial.nlink>=2n);
+  await button(movie,"Search now").click();
+  const rejected=movie.getByText(/no recognized non-commentary audio track/);
+  await rejected.waitFor({timeout:75000});
+  assert.deepEqual(await backups(),[]);
+  assert.equal((await stat(active,{bigint:true})).ino,initial.ino);
+  app=await restart(app);
+  await owner.reload();
+  await rejected.waitFor();
+  assert.equal(fixture.stats.fetches,2);
+  console.log("PASS: a silent 1080p upgrade left the 720p hardlink intact through restart");
+  await button(movie,"Skip release").click();
+  await button(movie,"Search for another").click();
+  await button(movie,"Versions").waitFor({timeout:75000});
+  assert.ok(video.equals(await readFile(active)));
+  const previous=await backups();
+  assert.equal(previous.length,1);
+  assert.equal((await stat(dir+"/"+previous[0],{bigint:true})).ino,initial.ino);
+  await button(movie,"Versions").click();
+  const versions=owner.getByRole("dialog",{name:"Previous versions"});
+  await versions.getByRole("radio",{name:/720p/}).check();
+  await versions.getByRole("checkbox",{name:/Switch to this version/}).check();
+  await button(versions,"Switch version").click();
+  await button(movie,"Resume").waitFor({timeout:35000});
+  await restart(app);
+  await owner.reload();
+  await button(movie,"Resume").waitFor();
+  assert.equal((await stat(active,{bigint:true})).ino,initial.ino);
+  assert.ok(original.equals(await readFile(active)));
+  assert.ok(video.equals(await readFile(dir+"/"+previous[0])));
+  assert.equal(fixture.stats.fetches,3);
+  assert.equal((await clientRPC("history",[false])).length,3);
+  console.log("PASS: one valid upgrade was archived after rollback and the restored movie stayed paused");
 }
 
 async function checkMovieFollow(app,member){

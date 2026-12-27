@@ -4,6 +4,7 @@ import {createServer as http} from "node:http";
 import {createServer as tcp} from "node:net";
 import {createInterface} from "node:readline";
 import {crc32} from "node:zlib";
+import {readFile} from "node:fs/promises";
 import {once} from "node:events";
 
 const editions=process.argv.includes("--collections");
@@ -45,9 +46,10 @@ function article(video,number,start,end,name){
 }
 
 export async function serveNews(video,series,missing=false,onSearch=()=>{}){
-  const half=Math.floor(video.length/2);
+  const upgrade=process.argv.includes("--upgrade");
   const parts=[];
-  function file(name){
+  function file(name,video){
+    const half=Math.floor(video.length/2);
     const segments=[article(video,1,0,half,name),article(video,2,half,video.length,name)].map((part,i)=>{
       const id=parts.push(part);
       return '<segment bytes="'+part.length+'" number="'+(i+1)+'">'+id+'@movie.test</segment>';
@@ -55,14 +57,18 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
     return '<file poster="fixture" date="1700000000" subject="&quot;'+name+'&quot; yEnc (1/2)"><groups><group>test</group></groups><segments>'+segments+'</segments></file>';
   }
   const singleTitle=irregular?mappedTitle:dailyTitle;
-  const releases=process.argv.includes("--double")?[
+  const releases=upgrade?[
+    {title:release.replace("1080p","720p"),data:await readFile("/tmp/fallback.webm")},
+    {title:release+".Silent",data:await readFile("/tmp/silent.webm")},
+    {title:release,data:video},
+  ].map(r=>({...r,names:[r.title+".webm"]})):process.argv.includes("--double")?[
     {title:dailyTitle(1),names:[dailyTitle(1)+".webm"]},
     {title:doubleTitle,names:[doubleTitle+".webm"]},
   ]:daily||irregular?[2,1].map(n=>({title:singleTitle(n),names:[singleTitle(n)+".webm"]})):series?[
     {title:firstTitle,names:[firstTitle+".bin"]},
     {title:seasonTitle,names:multi?[...[1,2,3].map(episodeName),"Fixture.Discovery.Series.S03E01.webm","Fixture.Discovery.Series.S03E02.webm"]:(reordered?[2,0,1,3]:gaps?[1,0,2,3]:absolute&&!partial?[1,2,3]:[1,2]).map(episodeName)},
   ]:[{title:release,names:editions?[release.replace("Extended","Theatrical")+".webm",release+".webm"]:[release+".webm"]}];
-  const nzbs=releases.map(r=>'<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">'+r.names.map(file).join("")+'</nzb>');
+  const nzbs=releases.map(r=>'<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">'+r.names.map(name=>file(name,r.data??video)).join("")+'</nzb>');
   const stats={fetches:0,articles:parts.map(()=>0)};
   const hold=Promise.withResolvers();
   const news=tcp(socket=>{
@@ -98,8 +104,8 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
     // A repeat of the exact search still returns the excluded first NZB.
     const fallback=multi&&q.get("q")==="Fixture Discovery Series";
     const item=q.get("q")===query||fallback?releases.map((r,i)=>
-      multi&&!fallback&&i===1?"":
-      '<item><title>'+r.title+'</title><enclosure url="/api?t=get&amp;id=fixture'+i+'"/><size>'+video.length*r.names.length+'</size><attr name="tmdbid" value="'+(series?2000:1003)+'"/></item>').join(""):"";
+      (multi&&!fallback&&i===1)||(upgrade&&i>stats.fetches)?"":
+      '<item><title>'+r.title+'</title><enclosure url="/api?t=get&amp;id=fixture'+i+'"/><size>'+(r.data??video).length*r.names.length+'</size><attr name="tmdbid" value="'+(series?2000:1003)+'"/></item>').join(""):"";
     res.end("<rss><channel>"+item+"</channel></rss>");
   });
   await Promise.all([once(news.listen(8119,"127.0.0.1"),"listening"),once(indexer.listen(8120,"127.0.0.1"),"listening")]);

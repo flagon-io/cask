@@ -1,6 +1,8 @@
 package processing
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -17,16 +19,74 @@ type Receipt struct {
 	Inode    uint64 `json:"inode"`
 	Size     int64  `json:"size"`
 	Modified int64  `json:"modified_ns"`
+	Sample   string `json:"sample_sha256,omitempty"`
 }
 
 func receipt(path string, info os.FileInfo) Receipt {
 	device, inode := identity(info)
-	return Receipt{path, device, inode, info.Size(), info.ModTime().UnixNano()}
+	return Receipt{Path: path, Device: device, Inode: inode, Size: info.Size(), Modified: info.ModTime().UnixNano()}
+}
+
+// Fingerprint at most 12 KiB from the pinned descriptor. A filesystem
+// can recycle an inode within a single timestamp tick. This is a bounded
+// identity check, not a complete integrity scan.
+func sampleFile(f *os.File, size int64) (string, error) {
+	const block = 4096
+	if size <= 0 {
+		return "", ErrSource
+	}
+	h := sha256.New()
+	var buf [block]byte
+	for _, offset := range []int64{0, max(0, (size-block)/2), max(0, size-block)} {
+		n := min(size, block)
+		if _, err := f.ReadAt(buf[:n], offset); err != nil {
+			return "", err
+		}
+		h.Write(buf[:n])
+		if size <= block {
+			break
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// Identifies accepts a fresh observation against a stored receipt. Older
+// receipts have only filesystem metadata and continue to use those checks.
+func (p Receipt) Identifies(actual Receipt) bool {
+	if p.Sample == "" {
+		actual.Sample = ""
+	}
+	return p == actual
+}
+
+func (p Receipt) matchesOpen(file *os.File, info os.FileInfo) bool {
+	basic := p
+	basic.Sample = ""
+	if !info.Mode().IsRegular() || basic != receipt(p.Path, info) {
+		return false
+	}
+	if p.Sample == "" {
+		return true
+	}
+	got, err := sampleFile(file, p.Size)
+	return err == nil && got == p.Sample
 }
 
 func (p Receipt) matches(root *os.Root, name string) bool {
 	info, err := root.Lstat(name)
-	return err == nil && info.Mode().IsRegular() && p.Inode != 0 && p == receipt(p.Path, info)
+	if err != nil || !info.Mode().IsRegular() || p.Inode == 0 {
+		return false
+	}
+	if p.Sample == "" {
+		return p == receipt(p.Path, info)
+	}
+	file, err := root.OpenFile(name, readReceiptFlags, 0)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	stat, err := file.Stat()
+	return err == nil && os.SameFile(info, stat) && p.matchesOpen(file, stat)
 }
 
 func (p Receipt) Matches(library string) bool {
@@ -41,15 +101,15 @@ func (p Receipt) Matches(library string) bool {
 var ErrChanged = errors.New("previous import changed")
 var ErrExchange = errors.New("cannot exchange library files safely")
 
-func (m Movie) publish(root *os.Root, dir, final string, info os.FileInfo, link func(string) error) error {
+func (m Movie) publish(root *os.Root, dir, final string, next Receipt, link func(string) error) error {
 	path := filepath.Join(dir, final)
-	next := receipt(path, info)
+	next.Path = path
 	if m.Previous == nil {
 		if err := link(final); err != nil {
 			return err
 		}
 	} else {
-		if m.Receipt == nil || next.Inode == 0 || m.Previous.Path != path || !m.Previous.matches(root, final) || next == *m.Previous {
+		if m.Receipt == nil || next.Inode == 0 || m.Previous.Path != path || !m.Previous.matches(root, final) || next.Device == m.Previous.Device && next.Inode == m.Previous.Inode {
 			return ErrChanged
 		}
 		id, err := ident.NewV7()
@@ -124,7 +184,7 @@ func (p Receipt) Health(library string) string {
 	if err != nil {
 		return "unavailable"
 	}
-	if !info.Mode().IsRegular() || p != receipt(p.Path, info) {
+	if !info.Mode().IsRegular() || !p.matches(root, p.Path) {
 		return "changed"
 	}
 	return "verified"

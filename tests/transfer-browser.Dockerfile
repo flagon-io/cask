@@ -51,6 +51,11 @@ RUN --network=none openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=
     -keyout /tmp/provider.key -out /tmp/provider.crt && \
     timeout 360s node nzbget.mjs --subtitles && touch /tmp/nzb-subtitles.ok
 
+FROM news AS movie-upgrade
+RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -vf scale=1280:720 -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -threads 2 -b:v 1400k -c:a copy /tmp/fallback.webm && \
+    ffmpeg -nostdin -v error -i /tmp/movie.webm -an -c:v copy /tmp/silent.webm
+RUN --network=none timeout 240s node nzbget.mjs --upgrade && touch /tmp/movie-upgrade.ok
+
 FROM news AS tagged-audio
 RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -c copy -metadata:s:a:0 language=eng /tmp/tagged.webm && mv /tmp/tagged.webm /tmp/movie.webm
 
@@ -129,6 +134,7 @@ COPY --from=metadata /tmp/metadata.ok /
 COPY --from=recovery /tmp/recovery.ok /
 COPY --from=audio-commentary /tmp/audio-commentary.ok /
 COPY --from=audio-mismatch /tmp/audio-mismatch.ok /
+COPY --from=movie-upgrade /tmp/movie-upgrade.ok /
 COPY --from=movie-follow /tmp/movie-follow.ok /
 COPY --from=discover /tmp/discover.ok /
 COPY --from=comparison /tmp/comparison.ok /

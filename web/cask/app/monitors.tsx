@@ -1143,9 +1143,9 @@ export function MonitorDialog({
                         </small>
                       )}
                       <small>
-                        Cask checks every 30 minutes. Only a better match
-                        replaces a file this monitor imported. Previous versions
-                        stay in the same folder as hidden backups.
+                        Cask verifies the video resolution on import and checks for upgrades every 30 minutes.
+                        A replacement must match the selected resolution and include non-commentary audio if the original had audio.
+                        Previous versions stay in the same folder as hidden backups.
                       </small>
                     </div>
                   )}
@@ -1928,7 +1928,7 @@ export function Wanted({
                   {m.file_state === "missing"
                     ? "The imported file is missing. Check the original download before restoring."
                     : m.file_state === "changed"
-                      ? "File identity, size or modification time changed. Review it manually."
+                      ? "The file no longer matches the import record. Review it manually."
                       : m.file_state === "unavailable"
                         ? "Check the library mount and folder permissions."
                         : m.file_state === "verified" && m.fulfillment.status !== "import_failed"

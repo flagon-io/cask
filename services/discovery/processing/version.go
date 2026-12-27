@@ -17,6 +17,7 @@ import (
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
+var ErrBaseline = errors.New("could not verify installed video resolution")
 var ErrQuality = errors.New("could not verify advertised video resolution")
 var probeSlots = make(chan struct{}, 2)
 
@@ -188,7 +189,7 @@ func (p Receipt) InspectStreams(ctx context.Context, library string) (LocalFile,
 	}
 	defer f.Close()
 	stat, err := f.Stat()
-	if err != nil || !stat.Mode().IsRegular() || receipt(p.Path, stat) != p {
+	if err != nil || !p.matchesOpen(f, stat) {
 		return LocalFile{}, ErrChanged
 	}
 	info, err := probeVideo(ctx, f)
@@ -210,12 +211,9 @@ func (v videoInfo) RecognizedAudio() bool {
 	return false
 }
 
-// A file with audio must never be upgraded to a video-only download.
-// Only probe the current file if the proposed replacement lacks audio.
-func checkAudio(ctx context.Context, root *os.Root, previous Receipt, next videoInfo) error {
-	if next.RecognizedAudio() {
-		return nil
-	}
+// Older monitors can have a baseline inferred from release labels. Verify
+// the pinned library file before relying on that quality for a replacement.
+func checkReplacement(ctx context.Context, root *os.Root, previous Receipt, quality string, next videoInfo) error {
 	if !previous.matches(root, previous.Path) {
 		return ErrChanged
 	}
@@ -225,12 +223,15 @@ func checkAudio(ctx context.Context, root *os.Root, previous Receipt, next video
 	}
 	defer f.Close()
 	stat, err := f.Stat()
-	if err != nil || receipt(previous.Path, stat) != previous {
+	if err != nil || !previous.matchesOpen(f, stat) {
 		return ErrChanged
 	}
 	original, err := probeVideo(ctx, f)
-	if err != nil {
-		return err
+	if err != nil || quality != "" && original.Quality != quality {
+		return ErrBaseline
+	}
+	if next.RecognizedAudio() {
+		return nil
 	}
 	for _, t := range original.Tracks {
 		if t.Kind == "audio" {
@@ -308,6 +309,10 @@ func Inspect(ctx context.Context, library string, m Movie) (LocalFile, error) {
 	info, err := f.Stat()
 	if err != nil || out.File != receipt(out.File.Path, info) {
 		return LocalFile{}, ErrChanged
+	}
+	out.File.Sample, err = sampleFile(f, info.Size())
+	if err != nil {
+		return LocalFile{}, ErrSource
 	}
 	out.videoInfo, err = probeVideo(ctx, f)
 	if err != nil {

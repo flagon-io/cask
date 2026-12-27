@@ -50,6 +50,11 @@ func TestInspectAndExchange(t *testing.T) {
 		m.Path = "1920x1080.mkv"
 		stat, _ = os.Stat(filepath.Join(downloads, m.Path))
 		m.Size = stat.Size()
+		m.PreviousQuality = "1080p"
+		if err := Import(t.Context(), downloads, library, m); err != ErrBaseline || !old.Matches(library) || backup.Path != "" || next.Path != "" {
+			t.Fatal("accepted incorrect recorded resolution", err)
+		}
+		m.PreviousQuality = "720p"
 		if err := Import(t.Context(), downloads, library, m); err != nil || backup.VersionID() == "" || !backup.Matches(library) {
 			t.Fatal("upgrade", err)
 		}
