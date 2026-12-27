@@ -1,6 +1,26 @@
 {
   "components": {
     "schemas": {
+      "AbsoluteOrder": {
+        "additionalProperties": false,
+        "properties": {
+          "group_id": {
+            "type": "string"
+          },
+          "seasons": {
+            "description": "Seasons with consecutive TMDB absolute positions. Checked against episode identities before use.",
+            "items": {
+              "$ref": "#/components/schemas/SeasonNumbering"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "group_id",
+          "seasons"
+        ],
+        "type": "object"
+      },
       "AcquisitionAdapter": {
         "additionalProperties": false,
         "properties": {
@@ -4096,6 +4116,15 @@
             "readOnly": true,
             "type": "string"
           },
+          "absolute_episode_id": {
+            "description": "TMDB episode identity pinned to the reviewed absolute number.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "absolute_group": {
+            "description": "Reviewed TMDB absolute episode group.",
+            "type": "string"
+          },
           "absolute_pack_end": {
             "description": "Last absolute release number in the reviewed batch.",
             "format": "int64",
@@ -4734,6 +4763,11 @@
             ],
             "format": "uri",
             "readOnly": true,
+            "type": "string"
+          },
+          "absolute_group": {
+            "description": "Optional TMDB absolute order group. The selected offset must match the group.",
+            "maxLength": 24,
             "type": "string"
           },
           "absolute_pack_end": {
@@ -8230,6 +8264,11 @@
       "SeasonFollow": {
         "additionalProperties": false,
         "properties": {
+          "absolute_group": {
+            "description": "Optional TMDB absolute order group. The selected offset must match the group.",
+            "maxLength": 24,
+            "type": "string"
+          },
           "absolute_start": {
             "description": "Absolute release number of episode one in this season. Zero disables absolute matching.",
             "format": "int64",
@@ -8371,6 +8410,9 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "absolute_order": {
+            "$ref": "#/components/schemas/AbsoluteOrder"
           },
           "numbering": {
             "description": "Continuous regular-season numbering estimates, excluding specials. Review before use.",
@@ -15402,7 +15444,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Find alternative titles and estimate continuous episode numbering for review",
+        "summary": "Review alternate titles, TMDB absolute episode order and regular-season numbering estimates",
         "tags": [
           "Monitoring"
         ]

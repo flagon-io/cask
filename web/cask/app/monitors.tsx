@@ -159,12 +159,14 @@ export function MonitorDialog({
     setFirst(0);
     setAbsolute(false);
     setStart("");
+    setGroup(undefined);
     if (mode === "from" && season === 0) setSeason(media.season_numbers?.[0] ?? 1);
   }
   const [byDate, setByDate] = useState(!!existing?.media.daily);
   const dailyAllowed = series && (whole || season > 0) && !existing?.media.episode_end;
   const daily = dailyAllowed && byDate;
   const [useAbsolute, setAbsolute] = useState(!!existing?.media.absolute_start);
+  const [group, setGroup] = useState(existing?.media.absolute_group);
   const [start, setStart] = useState(String(existing?.media.absolute_start ?? ""));
   const absolute = dailyAllowed && !whole && !daily && useAbsolute;
   const baseNumber = absolute ? Number(start) : 0;
@@ -332,6 +334,9 @@ export function MonitorDialog({
       });
     return () => controller.abort();
   }, [media.tmdbId, ready, series]);
+  const order = suggestions?.absolute_order;
+  const mapping = order?.seasons.find(n => n.season === season &&
+    episodes?.length === n.episodes && episodes.every(ep => ep.number <= n.episodes));
   const estimate = suggestions?.numbering.find((n) =>
     n.season === season && (existing
       ? (media.episode_number ?? 0) <= n.episodes
@@ -356,6 +361,7 @@ export function MonitorDialog({
       search_title: searchTitle || undefined,
       daily: daily || undefined,
       filename_template: f.has("copy") && template ? template : undefined,
+      absolute_group: absolute ? group : undefined,
       absolute_start: baseNumber || undefined,
       absolute_pack_start: absolutePackStart || undefined,
       absolute_pack_end: absoluteEnd || undefined,
@@ -545,6 +551,7 @@ export function MonitorDialog({
                     setSeason(+next);
                     setAbsolute(false);
                     setStart("");
+                    setGroup(undefined);
                   }}
                 >
                   {(regularSeasons.length ? regularSeasons : [1]).map((n) => (
@@ -729,11 +736,27 @@ export function MonitorDialog({
               {dailyAllowed && !whole && !daily && !useCombined && !prefer && (
                 <div className="air-options">
                   <Label className="monitor-check">
-                    <input type="checkbox" checked={absolute} onChange={e=>{ setAbsolute(e.target.checked); if (range) setPack(false); }}/>
+                    <input type="checkbox" checked={absolute} disabled={!!existing?.media.absolute_group} onChange={e=>{ setAbsolute(e.target.checked); if (range) setPack(false); }}/>
                     Match absolute episode numbers
                   </Label>
                   {absolute && <>
-                    {estimate ? (
+                    {group ? (
+                      <div className="numbering-estimate">
+                        <small>TMDB absolute order selected. Cask checks the episode IDs and numbers before searching and downloading.</small>
+                        {!existing && <Button type="button" variant="secondary" onClick={() => setGroup(undefined)}>Use manual numbering</Button>}
+                      </div>
+                    ) : !existing && order && mapping ? (
+                      <div className="numbering-estimate">
+                        <small>
+                          TMDB lists season {season} as {mapping.first}–{mapping.first + mapping.episodes - 1} in absolute order.
+                          {estimate && estimate.first !== mapping.first && " Counting regular seasons alone gives " + estimate.first + " for episode 1."}
+                        </small>
+                        <Button type="button" variant="secondary" onClick={() => {
+                          setGroup(order.group_id);
+                          setStart(String(mapping.first));
+                        }}>Use TMDB order</Button>
+                      </div>
+                    ) : estimate ? (
                       <div className="numbering-estimate">
                         <small>
                           Counting regular seasons only, season {season} runs from {estimate.first} to {estimate.first + estimate.episodes - 1}.
@@ -749,7 +772,7 @@ export function MonitorDialog({
                       <small>Continuous numbering could not be verified. Enter the release number manually.</small>
                     )}
                     <Label>Release number for episode 1
-                      <Input type="number" min={1} max={9999} required value={start} placeholder="13"
+                      <Input type="number" min={1} max={9999} required value={start} readOnly={!!group} placeholder="13"
                         aria-invalid={!!start && !numberingOK} onChange={e=>setStart(e.target.value)}/>
                     </Label>
                     <small>{numberingOK
@@ -991,7 +1014,7 @@ export function MonitorDialog({
                     windowType,
                     airTime,
                     searchTitle,
-                    edition, daily, baseNumber, absolutePackStart, absoluteEnd, template, copy,
+                    edition, daily, group, baseNumber, absolutePackStart, absoluteEnd, template, copy,
                     season,
                     sample?.number,
                     usePack,
@@ -1551,7 +1574,7 @@ export function Wanted({
                 </strong>
                 <RouteStatus route={f.future_route} />
                 {f.filename_template && <small>Filenames · {f.filename_template}</small>}
-                {!!f.absolute_start && <small>Absolute · Episode 1 starts at {f.absolute_start}</small>}
+                {!!f.absolute_start && <small>Absolute · Episode 1 starts at {f.absolute_start}{f.absolute_group && " · TMDB order"}</small>}
                 {f.daily && <small>Daily · Air-date matching</small>}
                 {f.search_title && <small className="indexer-alias">Indexer title · {f.search_title}</small>}
                 {f.air_time && <small>Broadcast time · {f.air_time.local_time} {f.air_time.time_zone}</small>}
@@ -1731,6 +1754,7 @@ export function Wanted({
                   {m.media.movie_window && " · "+windowLabels[m.media.movie_window.type]+" ("+m.media.movie_window.region+")"}
                   {!!m.media.absolute_pack_end && " · Batch " + (m.media.absolute_pack_start || m.media.absolute_start) + "–" + m.media.absolute_pack_end}
                   {!!m.media.absolute_start && " · Absolute " + (m.media.absolute_start + m.media.episode_number! - 1)}
+                  {m.media.absolute_group && " · TMDB order"}
                   {m.media.daily && " · Daily"}
                   {m.media.daily_part && " · Part " + m.media.daily_part}
                   {m.media.air_time && " · " + m.media.air_time.local_time + " " + m.media.air_time.time_zone}

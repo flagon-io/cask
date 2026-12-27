@@ -18,7 +18,7 @@ func TestSeriesSearchOptions(t *testing.T) {
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		if r.Method != "GET" || r.URL.RawQuery != "append_to_response=alternative_titles" || r.Header.Get("Authorization") != "Bearer fixture" {
+		if r.Method != "GET" || r.URL.RawQuery != "append_to_response=alternative_titles,episode_groups" || r.Header.Get("Authorization") != "Bearer fixture" {
 			t.Error("unexpected provider request")
 		}
 		id, _ := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/tv/"))

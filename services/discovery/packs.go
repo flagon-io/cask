@@ -113,6 +113,9 @@ func (s *Service) packOptions(ctx context.Context, id string) (contract.PackOpti
 	if err != nil {
 		return contract.PackOptions{}, err
 	}
+	if err := s.verifyAbsoluteOrder(ctx, m.Media, season); err != nil {
+		return contract.PackOptions{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, _, err = s.packLocked(id, j.Display.Revision); err != nil {
@@ -161,6 +164,9 @@ func (s *Service) extendPack(ctx context.Context, id string, in contract.PackWri
 		if slices.Contains(in.Episodes, ep.Number) {
 			media := m.Media
 			media.EpisodeNumber, media.ReleaseDate = ep.Number, ep.AirDate
+			if media.AbsoluteGroup != "" {
+				media.AbsoluteEpisodeID = ep.ProviderID
+			}
 			targets = append(targets, monitorRecord{Media: media, EpisodeName: ep.Name})
 		}
 	}

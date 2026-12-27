@@ -72,6 +72,9 @@ func validFollows(st state) bool {
 	for _, f := range st.Following {
 		m := f.Series
 		k := [2]int{m.TMDBID, m.SeasonNumber}
+		if m.AbsoluteEpisodeID != 0 || m.AbsoluteGroup != "" && (!groupKey.MatchString(m.AbsoluteGroup) || m.AbsoluteStart == 0) {
+			return false
+		}
 		if f.RouteTag != "" && !tagName.MatchString(f.RouteTag) || !processing.ValidTemplate(m.FilenameTemplate, true) || m.AbsoluteStart != 0 && (m.AbsoluteStart < 1 || m.AbsoluteStart > 9999 || f.All || m.Daily || f.PreferPacks) || m.Daily && f.PreferPacks || !validSearchTitle(m.Kind, m.SearchTitle) || !validAirTime(m.Kind, m.AirTime) || m.AirTime != nil && f.PreferPacks || !ident.ValidV7(f.ID) || ids[f.ID] || seasons[k] || f.Revision < 1 || f.Next.IsZero() || !f.monitorPolicy.valid() || m.Kind != "series" || m.TMDBID < 1 || m.TMDBID > 2147483647 || !f.validScope() || m.EpisodeNumber != 0 || !(f.All && m.Year == "") && !movieYear.MatchString(m.Year) || m.Title == "" {
 			return false
 		}
@@ -101,7 +104,7 @@ func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 			return failure(409, "Stop the existing subscription in Wanted before changing its scope. Active monitors will stay in place.")
 		}
 		if sameTitle(f.Series, m) && f.Series.SeasonNumber == m.SeasonNumber {
-			if f.RouteTag != tag || !reflect.DeepEqual(f.StartAt, in.StartAt) || max(1, f.FromSeason) != max(1, in.FromSeason) || f.Series.FilenameTemplate != m.FilenameTemplate || f.Series.AbsoluteStart != m.AbsoluteStart || f.Series.Daily != m.Daily || f.Series.SearchTitle != m.SearchTitle || !reflect.DeepEqual(f.Series.AirTime, m.AirTime) || !reflect.DeepEqual(f.monitorPolicy, policyFor(in)) {
+			if f.RouteTag != tag || !reflect.DeepEqual(f.StartAt, in.StartAt) || max(1, f.FromSeason) != max(1, in.FromSeason) || f.Series.FilenameTemplate != m.FilenameTemplate || f.Series.AbsoluteGroup != m.AbsoluteGroup || f.Series.AbsoluteStart != m.AbsoluteStart || f.Series.Daily != m.Daily || f.Series.SearchTitle != m.SearchTitle || !reflect.DeepEqual(f.Series.AirTime, m.AirTime) || !reflect.DeepEqual(f.monitorPolicy, policyFor(in)) {
 				return failure(409, "Already following with different settings. Stop following in Wanted before changing the rule.")
 			}
 			return nil
@@ -115,6 +118,7 @@ func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 		return failure(503, "Could not create season subscription")
 	}
 	m.EpisodeNumber = 0
+	m.AbsoluteEpisodeID = 0
 	m.DailyPart = 0
 	m.ReleaseDate = ""
 	f := seasonFollow{RouteTag: tag, ID: id, Revision: 1, Series: m, monitorPolicy: policyFor(in), Known: slices.Clone(in.Episodes), Next: seasonCheck(time.Now())}
@@ -197,6 +201,10 @@ func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
 		return s.refreshSeries(ctx, now, f)
 	}
 	season, err := s.season(ctx, f.Series.TMDBID, f.Series.SeasonNumber)
+	var orderErr error
+	if err == nil {
+		orderErr = s.verifyAbsoluteOrder(ctx, f.Series, season)
+	}
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -218,12 +226,18 @@ func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
 		}
 		m := f.Series
 		m.EpisodeNumber, m.ReleaseDate = ep.Number, ep.AirDate
+		if m.AbsoluteGroup != "" {
+			m.AbsoluteEpisodeID = ep.ProviderID
+		}
 		setDailyPart(season, &m)
 		targets = append(targets, monitorRecord{Media: m, EpisodeName: ep.Name})
 	}
 	switch {
 	case err != nil || len(season.Episodes) == 0:
 		f.Problem = "Could not refresh episode metadata. Retrying in an hour."
+		f.Next = now.UTC().Add(time.Hour + time.Duration(rand.IntN(90))*time.Second)
+	case orderErr != nil:
+		f.Problem = "Cannot verify the reviewed TMDB absolute order. Check the season numbering."
 		f.Next = now.UTC().Add(time.Hour + time.Duration(rand.IntN(90))*time.Second)
 	case slices.ContainsFunc(targets, func(t monitorRecord) bool { return !validAbsolute(t.Media) }):
 		f.Problem = "Absolute episode numbers exceed 9999. Review the season numbering."

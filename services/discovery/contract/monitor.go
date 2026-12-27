@@ -3,6 +3,7 @@ package contract
 import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 
 type Episode struct {
+	ProviderID     int    `json:"-"`
 	Availability   string `json:"availability,omitempty" enum:"on_server,managed,no_match,unknown" doc:"Episode inventory status, only when requested with catalog access."`
 	RuntimeMinutes int    `json:"runtime_minutes,omitempty"`
 	Number         int    `json:"number"`
@@ -14,10 +15,16 @@ type Season struct {
 	Episodes []Episode `json:"episodes" nullable:"false"`
 }
 
+type AbsoluteOrder struct {
+	GroupID string            `json:"group_id"`
+	Seasons []SeasonNumbering `json:"seasons" nullable:"false" doc:"Seasons with consecutive TMDB absolute positions. Checked against episode identities before use."`
+}
+
 type SeriesSearchOptions struct {
-	TMDBID    int               `json:"tmdb_id"`
-	Titles    []string          `json:"titles" nullable:"false" maxItems:"20" doc:"Original and alternative series names for review. Choosing one requires an exact TMDB release ID."`
-	Numbering []SeasonNumbering `json:"numbering" nullable:"false" doc:"Continuous regular-season numbering estimates, excluding specials. Review before use."`
+	AbsoluteOrder *AbsoluteOrder    `json:"absolute_order,omitempty"`
+	TMDBID        int               `json:"tmdb_id"`
+	Titles        []string          `json:"titles" nullable:"false" maxItems:"20" doc:"Original and alternative series names for review. Choosing one requires an exact TMDB release ID."`
+	Numbering     []SeasonNumbering `json:"numbering" nullable:"false" doc:"Continuous regular-season numbering estimates, excluding specials. Review before use."`
 }
 
 type SeasonNumbering struct {
@@ -87,6 +94,7 @@ type MonitorInput struct {
 	AbsolutePackEnd   int                   `json:"absolute_pack_end,omitempty" minimum:"0" maximum:"9999" doc:"Required last release number when using absolute numbering for a season pack. Rechecked against the current season."`
 	StartAt           *SeriesStart          `json:"start_at,omitempty" doc:"Optional inclusive starting episode for follow_series. Earlier episodes and seasons are excluded from this subscription."`
 	FilenameTemplate  string                `json:"filename_template,omitempty" maxLength:"96" doc:"Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}."`
+	AbsoluteGroup     string                `json:"absolute_group,omitempty" maxLength:"24" doc:"Optional TMDB absolute order group. The selected offset must match the group."`
 	AbsoluteStart     int                   `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
 	Daily             bool                  `json:"daily,omitempty" doc:"Match a single TV release by air date and explicit part when required."`
 	SearchTitle       string                `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`
@@ -193,6 +201,7 @@ type SeasonFollow struct {
 	StartAt          *SeriesStart       `json:"start_at,omitempty"`
 	Paused           bool               `json:"paused,omitempty" doc:"New episode discovery is paused. Existing monitors remain independent."`
 	FilenameTemplate string             `json:"filename_template,omitempty" maxLength:"96" doc:"Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}."`
+	AbsoluteGroup    string             `json:"absolute_group,omitempty" maxLength:"24" doc:"Optional TMDB absolute order group. The selected offset must match the group."`
 	AbsoluteStart    int                `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
 	Daily            bool               `json:"daily,omitempty" doc:"Match a single TV release by air date and explicit part when required."`
 	SearchTitle      string             `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`

@@ -527,7 +527,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Find alternative titles and estimate continuous episode numbering for review */
+        /** Review alternate titles, TMDB absolute episode order and regular-season numbering estimates */
         get: operations["get-series-search-options"];
         put?: never;
         post?: never;
@@ -1750,6 +1750,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AbsoluteOrder: {
+            group_id: string;
+            /** @description Seasons with consecutive TMDB absolute positions. Checked against episode identities before use. */
+            seasons: components["schemas"]["SeasonNumbering"][];
+        };
         AcquisitionAdapter: {
             /** @description Supported credential shapes: none, api_key, password, username_password */
             authentication: string[];
@@ -3255,6 +3260,13 @@ export interface components {
             readonly $schema?: string;
             /**
              * Format: int64
+             * @description TMDB episode identity pinned to the reviewed absolute number.
+             */
+            absolute_episode_id?: number;
+            /** @description Reviewed TMDB absolute episode group. */
+            absolute_group?: string;
+            /**
+             * Format: int64
              * @description Last absolute release number in the reviewed batch.
              */
             absolute_pack_end?: number;
@@ -3500,6 +3512,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/MonitorInput.json
              */
             readonly $schema?: string;
+            /** @description Optional TMDB absolute order group. The selected offset must match the group. */
+            absolute_group?: string;
             /**
              * Format: int64
              * @description Required last release number when using absolute numbering for a season pack. Rechecked against the current season.
@@ -4852,6 +4866,8 @@ export interface components {
             created: components["schemas"]["Request"][];
         };
         SeasonFollow: {
+            /** @description Optional TMDB absolute order group. The selected offset must match the group. */
+            absolute_group?: string;
             /**
              * Format: int64
              * @description Absolute release number of episode one in this season. Zero disables absolute matching.
@@ -4912,6 +4928,7 @@ export interface components {
              * @example https://example.com/api/v1/schemas/SeriesSearchOptions.json
              */
             readonly $schema?: string;
+            absolute_order?: components["schemas"]["AbsoluteOrder"];
             /** @description Continuous regular-season numbering estimates, excluding specials. Review before use. */
             numbering: components["schemas"]["SeasonNumbering"][];
             /** @description Original and alternative series names for review. Choosing one requires an exact TMDB release ID. */

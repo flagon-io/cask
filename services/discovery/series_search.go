@@ -16,10 +16,11 @@ func (s *Service) seriesSearchOptions(ctx context.Context, id int) (contract.Ser
 		return out, failure(400, "Invalid series")
 	}
 	var raw struct {
-		ID           int    `json:"id"`
-		Adult        bool   `json:"adult"`
-		Name         string `json:"name"`
-		Original     string `json:"original_name"`
+		Groups       groupListing `json:"episode_groups"`
+		ID           int          `json:"id"`
+		Adult        bool         `json:"adult"`
+		Name         string       `json:"name"`
+		Original     string       `json:"original_name"`
 		Alternatives struct {
 			ID      int `json:"id"`
 			Results []struct {
@@ -32,7 +33,7 @@ func (s *Service) seriesSearchOptions(ctx context.Context, id int) (contract.Ser
 		} `json:"seasons"`
 	}
 	target := s.provider.base.JoinPath("tv", strconv.Itoa(id))
-	target.RawQuery = "append_to_response=alternative_titles"
+	target.RawQuery = "append_to_response=alternative_titles,episode_groups"
 	if err := s.provider.get(ctx, s.token(), target, &raw); err != nil {
 		return out, err
 	}
@@ -71,6 +72,17 @@ func (s *Service) seriesSearchOptions(ctx context.Context, id int) (contract.Ser
 			counts[n] = 0
 		} else {
 			counts[n] = season.Count
+		}
+	}
+	// Optional episode groups never displace manual numbering or estimates.
+	// Some appended responses omit the parent ID. The enclosing
+	// series was checked above. Saving still requires a standalone lookup.
+	if raw.Groups.ID == 0 {
+		raw.Groups.ID = id
+	}
+	if group := raw.Groups.absolute(id); group != "" {
+		if order, err := s.absoluteOrder(ctx, id, group); err == nil {
+			out.AbsoluteOrder = order.suggestion(counts)
 		}
 	}
 	first := 1

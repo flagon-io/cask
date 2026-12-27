@@ -161,7 +161,7 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		}
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, base.JoinPath("v1", "skipped-releases", i.ID, "allow"), "PUT", i.Authorization, contract.AllowSkipWrite{AllowSkip: i.Body, Revision: rev}, true)
 	})
-	huma.Register(hapi, op("get-series-search-options", "GET", "discovery/series/{id}/search-options", "Find alternative titles and estimate continuous episode numbering for review"), func(ctx context.Context, i *CollectionInput) (*connectionOutput[contract.SeriesSearchOptions], error) {
+	huma.Register(hapi, op("get-series-search-options", "GET", "discovery/series/{id}/search-options", "Review alternate titles, TMDB absolute episode order and regular-season numbering estimates"), func(ctx context.Context, i *CollectionInput) (*connectionOutput[contract.SeriesSearchOptions], error) {
 		return discoveryCall[contract.SeriesSearchOptions](ctx, cfg, verifier, client, base.JoinPath("v1", "series", strconv.Itoa(i.ID), "search-options"), "GET", i.Authorization, nil, true)
 	})
 	huma.Register(hapi, op("get-series-season", "GET", "discovery/series/{id}/seasons/{season}", "List a season's episodes and announced air dates"), func(ctx context.Context, i *SeasonInput) (*connectionOutput[contract.Season], error) {

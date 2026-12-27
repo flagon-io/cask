@@ -24,6 +24,12 @@ func (s *Service) verifyEpisodeSchedule(ctx context.Context, r contract.Request,
 	if err != nil {
 		return hold("monitoring", "Cannot verify the air date. Retrying in one hour.", time.Hour)
 	}
+	if err := s.verifyAbsoluteOrder(ctx, m, season); err != nil {
+		if e, ok := err.(serviceError); ok && (e.status == 409 || e.status == 404) {
+			return hold("blocked", orderConflict().Error(), 0)
+		}
+		return hold("monitoring", "Cannot verify TMDB absolute order. Retrying in one hour.", time.Hour)
+	}
 	m.ReleaseDate = ""
 	confirmed := 0
 	for _, ep := range season.Episodes {
@@ -57,7 +63,7 @@ func (s *Service) verifyEpisodeSchedule(ctx context.Context, r contract.Request,
 // A new pack must cover only aired episodes, including unselected files.
 // Existing confirmed transfers can still supply an already aired episode.
 func (s *Service) checkPackSchedule(r contract.Request, j fulfillmentJob, season contract.Season, now time.Time) (bool, error) {
-	aired := make(map[int]bool, len(season.Episodes))
+	aired := make(map[int]int, len(season.Episodes))
 	today := now.UTC().Format(time.DateOnly)
 	hold := func() (bool, error) {
 		message := "Waiting for a complete, fully aired season. Checking again in six hours."
@@ -76,12 +82,20 @@ func (s *Service) checkPackSchedule(r contract.Request, j fulfillmentJob, season
 		if ep.AirDate == "" || ep.AirDate > today {
 			return hold()
 		}
-		aired[ep.Number] = true
+		aired[ep.Number] = ep.ProviderID
 	}
 	s.mu.Lock()
 	complete := true
 	for _, m := range s.state.Monitors {
-		if s.state.Jobs[m.ID].PackGroup == j.PackGroup && !aired[m.Media.EpisodeNumber] {
+		if s.state.Jobs[m.ID].PackGroup != j.PackGroup {
+			continue
+		}
+		id, ok := aired[m.Media.EpisodeNumber]
+		if r.Media.AbsoluteGroup != "" && (m.Media.AbsoluteGroup != r.Media.AbsoluteGroup || id != m.Media.AbsoluteEpisodeID) {
+			s.mu.Unlock()
+			return s.holdEpisode(r, j, r.Media, now, "blocked", orderConflict().Error(), 0)
+		}
+		if !ok {
 			complete = false
 			break
 		}

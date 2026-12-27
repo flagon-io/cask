@@ -70,6 +70,7 @@ let owner;
 try{
   if(interrupt)await once(relay.listen(6789,"127.0.0.1"),"listening");
   run("node",["arr-fixture.mjs"],{
+    ...(absolute&&!partial?{CASK_FIXTURE_ORDER:"1"}:{}),
     ...(daily?{CASK_FIXTURE_DAILY:"1"}:{}),
     ...(continuing?{CASK_FIXTURE_CONTINUING:"1"}:{}),
     ...(regional?{CASK_FIXTURE_REGIONAL:"1"}:{}),
@@ -582,7 +583,10 @@ async function checkSeason(app,member){
     }else{
     await first.fill("9998");
     assert.ok(await button(dialog,"Start monitoring").isDisabled(),"the unselected end of the batch must fit");
-    await first.fill("13");
+    await dialog.getByText(/Counting regular seasons alone gives 3/).waitFor();
+    await button(dialog,"Use TMDB order").click();
+    assert.equal(await first.inputValue(),"13");
+    assert.equal(await first.isEditable(),false);
     await dialog.getByText(/Full batch.*13-15/).waitFor();
     await button(dialog,"Preview batch 13–15").click();
     }
@@ -649,7 +653,10 @@ async function checkSeason(app,member){
     assert.ok(video.equals(await readFile(dest(n))));
   }
   if(absolute){
-    if(!partial)assert.ok(video.equals(await readFile(await jobDir(id)+"/"+episodeName(3))));
+    if(!partial){
+      for(const n of [1,2])await monitor(n).getByText(/TMDB order/).waitFor();
+      assert.ok(video.equals(await readFile(await jobDir(id)+"/"+episodeName(3))));
+    }
     await assert.rejects(stat(dest(3)),{code:"ENOENT"});
   }
   if(!automatic)assert.ok(video.equals(await readFile(await jobDir(old[0].NZBID)+"/"+firstTitle+".bin")));
