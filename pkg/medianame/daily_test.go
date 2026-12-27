@@ -58,3 +58,22 @@ func TestDailyRange(t *testing.T) {
 		}
 	}
 }
+
+func TestDailyNamed(t *testing.T) {
+	for _, tc := range []struct {
+		file string
+		ok   bool
+	}{
+		{"News.2025-01-02.Morning.Report.webm", true}, {"News 2001 2025.01.02 Morning Report WEB-DL 1080p", true},
+		{"News.2025.01.02.Evening.Report.1080p", false}, {"News.2025.01.02.Morning.Report.Extra.1080p", false},
+		{"News.2025.01.02.Morning.Report.1080p.Part.1", false}, {"News.2025.01.02.Morning.Report.S02E08", false},
+		{"News.2025.01.02.1080p", false}, {"News.2025.01.03.Morning.Report.mkv", false}, {"Another.News.2025.01.02.Morning.Report.mkv", false},
+	} {
+		if _, ok := DailyNamed(tc.file, "News", "2001", "2025-01-02", "morning report"); ok != tc.ok {
+			t.Fatal(tc)
+		}
+	}
+	if _, ok := DailyNamed("News.2025.01.02.朝の便り.1080p", "News", "2001", "2025-01-02", "朝の便り"); !ok {
+		t.Fatal("unicode title")
+	}
+}

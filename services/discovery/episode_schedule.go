@@ -41,11 +41,16 @@ func (s *Service) verifyEpisodeSchedule(ctx context.Context, r contract.Request,
 	if confirmed != max(m.EpisodeNumber, m.EpisodeEnd)-m.EpisodeNumber+1 {
 		m.ReleaseDate = ""
 	}
-	if !setDailyPart(season, &m) {
+	dailyOK := setDailyPart(season, &m)
+	if r.Media.DailyTitle != "" && (m.DailyTitle != r.Media.DailyTitle || m.DailyEpisodeID != r.Media.DailyEpisodeID) {
+		m = r.Media
+		return hold("blocked", "The same-day episode title or identity changed. Review the episode before retrying.", 0)
+	}
+	if !dailyOK {
 		if m.EpisodeEnd > 0 {
 			return hold("blocked", "The combined episodes no longer share one air date. Review the selection.", 0)
 		}
-		return hold("blocked", "Multiple episodes share a date without distinct part numbers. Use numbered releases.", 0)
+		return hold("blocked", "Multiple episodes share a date without distinct titles or part numbers. Use numbered releases.", 0)
 	}
 	at := releaseInstant(m)
 	if at.IsZero() {
@@ -53,6 +58,9 @@ func (s *Service) verifyEpisodeSchedule(ctx context.Context, r contract.Request,
 	}
 	if at.After(now) {
 		return hold("monitoring", "Scheduled for "+m.ReleaseDate, at.Sub(now))
+	}
+	if m.DailyTitle != r.Media.DailyTitle {
+		return hold("monitoring", "Updated same-day episode title. Checking again before searching.", time.Second)
 	}
 	if m.DailyPart != r.Media.DailyPart {
 		return hold("monitoring", "Updated episode part. Checking again before searching.", time.Second)

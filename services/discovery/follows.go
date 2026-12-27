@@ -125,6 +125,7 @@ func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 	m.AbsoluteEpisodeID = 0
 	m.AbsolutePosition = 0
 	m.DailyPart = 0
+	m.DailyTitle, m.DailyEpisodeID = "", 0
 	m.ReleaseDate = ""
 	f := seasonFollow{AbsolutePositions: slices.Clone(in.AbsolutePositions), RouteTag: tag, ID: id, Revision: 1, Series: m, monitorPolicy: policyFor(in), Known: slices.Clone(in.Episodes), Next: seasonCheck(time.Now())}
 	if in.FollowSeries {

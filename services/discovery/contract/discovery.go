@@ -21,6 +21,8 @@ type Media struct {
 	AbsoluteGroup     string               `json:"absolute_group,omitempty" doc:"Reviewed TMDB absolute episode group."`
 	AbsoluteEpisodeID int                  `json:"absolute_episode_id,omitempty" doc:"TMDB episode identity pinned to the reviewed absolute number."`
 	AbsoluteStart     int                  `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
+	DailyTitle        string               `json:"daily_title,omitempty" doc:"Normalized episode name required immediately after the date when unnumbered broadcasts share one day."`
+	DailyEpisodeID    int                  `json:"daily_episode_id,omitempty" doc:"TMDB identity for a same-day episode matched by title."`
 	DailyPart         int                  `json:"daily_part,omitempty" doc:"Explicit provider part for episodes sharing one air date."`
 	Daily             bool                 `json:"daily,omitempty" doc:"Match a single TV release by air date and explicit part when required."`
 	SearchTitle       string               `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`

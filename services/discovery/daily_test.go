@@ -97,3 +97,33 @@ func TestCombinedDailyIdentity(t *testing.T) {
 		t.Fatal("accepted a split date")
 	}
 }
+
+func TestSameDayTitles(t *testing.T) {
+	m := contract.Media{Title: "News", TMDBID: 42, Kind: "series", Year: "2001", Daily: true, SeasonNumber: 2, EpisodeNumber: 7, ReleaseDate: "2025-01-02"}
+	season := contract.Season{Number: 2, Episodes: []contract.Episode{{Name: "Evening Report", Number: 8, AirDate: m.ReleaseDate, ProviderID: 102}, {Name: "Morning Report", Number: 7, AirDate: m.ReleaseDate, ProviderID: 101}}}
+	if !setDailyPart(season, &m) || m.DailyTitle != "morning report" || m.DailyEpisodeID != 101 || m.DailyPart != 0 {
+		t.Fatal(m)
+	}
+	for _, tc := range []struct {
+		title string
+		want  bool
+	}{
+		{"News.2025.01.02.Morning.Report.1080p", true}, {"News.2001.2025.01.02.Morning.Report.WEB", true}, {"News.2025.01.02.Evening.Report.1080p", false}, {"News.2025.01.02.1080p", false},
+	} {
+		idx := indexFeed([]acquisition.FeedNotice{{Title: tc.title, TMDBID: 42}}, "series")
+		if slices.ContainsFunc(feedPrefixes(m, false), func(prefix string) bool { return idx.contains(42, prefix) }) != tc.want {
+			t.Fatal(tc)
+		}
+	}
+	for _, name := range []string{"", "Morning", "Morning: Report", "Morning Report Tonight", "Part 1", "Episode 8", "TBA", "1080p WEB"} {
+		season.Episodes[0].Name = name
+		if setDailyPart(season, &m) || m.DailyTitle != "" || m.DailyEpisodeID != 0 {
+			t.Fatal(name, m)
+		}
+	}
+	season.Episodes[0].Name = "Evening Report"
+	season.Episodes[0].ProviderID = 101
+	if setDailyPart(season, &m) {
+		t.Fatal("duplicate provider identity")
+	}
+}

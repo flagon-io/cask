@@ -15,7 +15,8 @@ const irregular=process.argv.includes("--irregular");
 export const mappedTitle=n=>"Fixture.Discovery.Series.-.0"+(n===1?13:15)+".1080p.WEB";
 const daily=process.argv.includes("--daily");
 export const doubleTitle="Fixture.Discovery.Series.2025.01.01.Parts.1-2.1080p.WEB";
-export const dailyTitle=n=>"Fixture.Discovery.Series.2025.01.01.Part."+n+".1080p.WEB";
+export const dailyTitle=n=>"Fixture.Discovery.Series.2025.01.01."+
+  (process.argv.includes("--named")?(n===1?"Morning.Report":"Evening.Report"):"Part."+n)+".1080p.WEB";
 const partial=process.argv.includes("--partial");
 export const seasonTitle=gaps?"Fixture.Discovery.Series.-.013-016.Batch.1080p.WEB":partial?"Fixture.Discovery.Series.-.013-014.Batch.1080p.WEB":absolute?"Fixture.Discovery.Series.-.013-015.Batch.1080p.WEB":"Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB";
 export const firstTitle=seasonTitle+".First";

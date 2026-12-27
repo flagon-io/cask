@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 var dailyDate = regexp.MustCompile(`[12][0-9]{3}[ ._-][01][0-9][ ._-][0-3][0-9]`)
@@ -93,6 +95,37 @@ func DailyRelease(name, title, year, date string, part, season, first, last int)
 		suffix = Words(raw[len(match[0]):])
 	}
 	if dailyExtra.MatchString(suffix) || otherPart.MatchString(suffix) {
+		return "", false
+	}
+	return suffix, true
+}
+
+// A title is not evidence when it could just be a release tag, placeholder
+// or episode label. Compare normalized words, including non-Latin names.
+var dailyTag = regexp.MustCompile(`^(?:[0-9]{3,4}[pi]|4k|web|webdl|webrip|hdtv|bluray|bdrip|dvdrip|hd|uhd|hdr|remux|proper|repack|x26[45]|h26[45]|hevc|av1|aac|mkv|mp4|webm|avi|ts|mov|m4v)(?: |$)`)
+var dailyConflict = regexp.MustCompile(`\b(?:cam|hdcam|camrip|telesync|ts|[0-9]{3,4}[pi]|ep ?[0-9]+|tba|tbd)\b`)
+var dailyPlaceholder = regexp.MustCompile(`^(?:tba|tbd|unknown|untitled|to be announced|to be determined|ep ?[0-9]+)$`)
+
+func ValidDailyTitle(title string) bool {
+	return title != "" && title == Words(title) && utf8.RuneCountInString(title) < 160 &&
+		strings.IndexFunc(title, unicode.IsLetter) >= 0 && !dailyTag.MatchString(title) &&
+		!dailyConflict.MatchString(title) && !dailyPlaceholder.MatchString(title) && !label.MatchString(title) &&
+		!dailyExtra.MatchString(title) && !otherPart.MatchString(title) && !dailyDate.MatchString(title)
+}
+
+// DailyNamed requires the entire episode title immediately after the date.
+// A longer title sharing its first words cannot stand in for this episode.
+func DailyNamed(name, series, year, date, title string) (string, bool) {
+	if !ValidDailyTitle(title) {
+		return "", false
+	}
+	raw, ok := dailySuffix(name, series, year, date)
+	if !ok || label.MatchString(raw) {
+		return "", false
+	}
+	suffix, ok := strings.CutPrefix(Words(raw)+" ", title+" ")
+	suffix = strings.TrimSpace(suffix)
+	if !ok || suffix != "" && !dailyTag.MatchString(suffix) || dailyExtra.MatchString(suffix) || otherPart.MatchString(suffix) {
 		return "", false
 	}
 	return suffix, true

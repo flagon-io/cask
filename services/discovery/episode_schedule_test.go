@@ -17,7 +17,7 @@ import (
 )
 
 func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
-	for _, mode := range []string{"postponed", "combined", "combined daily", "daily", "reassigned part", "provider order", "provider outage", "outage", "pack", "absolute batch", "receipt"} {
+	for _, mode := range []string{"postponed", "combined", "combined daily", "daily", "reassigned part", "renamed", "new identity", "provider order", "provider outage", "outage", "pack", "absolute batch", "receipt"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
 			var changed atomic.Bool
@@ -32,6 +32,8 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 				m.AbsoluteStart, m.AbsoluteGroup, m.AbsoluteEpisodeID = 2, testGroupKey, 101
 			case "absolute batch":
 				m.AbsoluteStart, m.AbsolutePackEnd = 13, 14
+			case "renamed", "new identity":
+				m.Daily, m.DailyTitle, m.DailyEpisodeID = true, "morning report", 201
 			case "reassigned part":
 				m.Daily, m.DailyPart = true, 1
 			case "combined daily":
@@ -68,6 +70,21 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 						send(map[string]any{"season_number": 2, "episodes": []map[string]any{
 							{"id": firstID, "season_number": 2, "episode_number": 1, "air_date": original},
 							{"id": 102, "season_number": 2, "episode_number": 2, "air_date": original},
+						}})
+						return
+					}
+					if mode == "renamed" || mode == "new identity" {
+						name, id := "Morning Report", 201
+						if changed.Load() {
+							if mode == "renamed" {
+								name = "Morning Update"
+							} else {
+								id = 203
+							}
+						}
+						send(map[string]any{"season_number": 2, "episodes": []map[string]any{
+							{"id": id, "season_number": 2, "episode_number": 1, "air_date": original, "name": name},
+							{"id": 202, "season_number": 2, "episode_number": 2, "air_date": original, "name": "Evening Report"},
 						}})
 						return
 					}
@@ -203,6 +220,13 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 			if mode == "absolute batch" {
 				if j.Display.Status != "blocked" || !strings.Contains(j.Display.Message, "absolute range") {
 					t.Fatal(j.Display)
+				}
+				return
+			}
+			if mode == "renamed" || mode == "new identity" {
+				saved := s.state.Monitors[0].Media
+				if j.Display.Status != "blocked" || saved.DailyTitle != "morning report" || saved.DailyEpisodeID != 201 {
+					t.Fatal(j.Display, saved)
 				}
 				return
 			}

@@ -3314,9 +3314,16 @@ export interface components {
             daily?: boolean;
             /**
              * Format: int64
+             * @description TMDB identity for a same-day episode matched by title.
+             */
+            daily_episode_id?: number;
+            /**
+             * Format: int64
              * @description Explicit provider part for episodes sharing one air date.
              */
             daily_part?: number;
+            /** @description Normalized episode name required immediately after the date when unnumbered broadcasts share one day. */
+            daily_title?: string;
             date_region?: string;
             /**
              * Format: int64

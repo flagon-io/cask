@@ -59,6 +59,7 @@ func searchWithRule(r contract.Request, quality string, rule *acquisition.MovieR
 	if r.Media.Daily {
 		q.AirDate = r.Media.ReleaseDate
 		q.DailyPart = r.Media.DailyPart
+		q.DailyTitle = r.Media.DailyTitle
 	}
 	if rule != nil && r.Media.SearchTitle != "" {
 		strict := *rule

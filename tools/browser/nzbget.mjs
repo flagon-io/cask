@@ -31,6 +31,7 @@ const fixture=await serveNews(video,series,automatic,()=>{
 // Hold NZBGet's second successful append response across SIGTERM. The
 // operator can still inspect the real queue directly on the private port.
 const daily=process.argv.includes("--daily");
+const named=process.argv.includes("--named");
 const irregular=process.argv.includes("--irregular");
 const interrupt=series&&!automatic&&!daily&&!irregular;
 const rpcPort=interrupt?6790:6789;
@@ -75,7 +76,7 @@ try{
   run("node",["arr-fixture.mjs"],{
     ...(reordered?{CASK_FIXTURE_REORDER:"1"}:{}),
     ...(irregular||gaps?{CASK_FIXTURE_ORDER:"irregular"}:absolute&&!partial?{CASK_FIXTURE_ORDER:"1"}:{}),
-    ...(daily?{CASK_FIXTURE_DAILY:"1"}:{}),
+    ...(daily?{CASK_FIXTURE_DAILY:named?"named":"1"}:{}),
     ...(continuing?{CASK_FIXTURE_CONTINUING:"1"}:{}),
     ...(regional?{CASK_FIXTURE_REGIONAL:"1"}:{}),
     ...(interrupt?{CASK_FIXTURE_POSTPONE:"1"}:{}),
@@ -527,7 +528,7 @@ async function checkSeason(app,member){
   if(partial)writeFileSync("/tmp/postponed","fixture");
   await button(requestRow(owner),"Monitor season 2").click();
   const dialog=owner.getByRole("dialog");
-  await dialog.getByText(daily?"Return Part 2":"Departure",{exact:true}).waitFor();
+  await dialog.getByText(named?"Evening Report":daily?"Return Part 2":"Departure",{exact:true}).waitFor();
   await button(dialog,"Select all").click();
   await dialog.getByRole("checkbox",{name:/Unselected/}).uncheck();
   if(process.argv.includes("--double")){
@@ -601,7 +602,7 @@ async function checkSeason(app,member){
     assert.deepEqual(fixture.stats,{fetches:2,articles:[1,1,1,1]});
     await restart(app);
     await owner.reload();
-    for(const n of [1,2])await monitor(n).getByText(new RegExp(irregular?"Absolute "+(n===1?13:15)+" · TMDB order":"Daily · Part "+n)).waitFor();
+    for(const n of [1,2])await monitor(n).getByText(new RegExp(irregular?"Absolute "+(n===1?13:15)+" · TMDB order":named?"Daily · Match by title":"Daily · Part "+n)).waitFor();
     await member.bringToFront();
     await member.reload();
     await requestRow(member).getByText("2 of 2 tracked episodes available").waitFor();
@@ -615,6 +616,7 @@ async function checkSeason(app,member){
     }
     assert.equal(fixture.stats.fetches,2);
     if(irregular)console.log("PASS: absolute releases 13 and 15 skipped special 14, imported as S02E01 and S02E02 and played in order after restart");
+    else if(named)console.log("PASS: same-day broadcasts matched exact titles in reverse listings and played in episode order after restart");
     else console.log("PASS: reversed daily parts imported into distinct numbered episodes and played in order after restart");
     return;
   }

@@ -4240,10 +4240,19 @@
             "description": "Match a single TV release by air date and explicit part when required.",
             "type": "boolean"
           },
+          "daily_episode_id": {
+            "description": "TMDB identity for a same-day episode matched by title.",
+            "format": "int64",
+            "type": "integer"
+          },
           "daily_part": {
             "description": "Explicit provider part for episodes sharing one air date.",
             "format": "int64",
             "type": "integer"
+          },
+          "daily_title": {
+            "description": "Normalized episode name required immediately after the date when unnumbered broadcasts share one day.",
+            "type": "string"
           },
           "date_region": {
             "type": "string"

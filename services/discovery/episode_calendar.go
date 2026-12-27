@@ -55,7 +55,13 @@ func (st *state) applyEpisodeCalendar(series int, season contract.Season, now ti
 		updated := m.Media
 		updated.ReleaseDate = ep.AirDate
 		setDailyPart(season, &updated)
-		if ok && (m.Media.DailyPart != updated.DailyPart || m.Media.ReleaseDate != ep.AirDate || ep.Name != "" && ep.Name != m.EpisodeName) {
+		if m.Media.DailyTitle != "" && (updated.DailyTitle != m.Media.DailyTitle || updated.DailyEpisodeID != m.Media.DailyEpisodeID) {
+			// Do not silently replace a pinned identity on a calendar refresh.
+			st.Monitors[i] = m
+			continue
+		}
+		titleChanged := m.Media.DailyTitle != updated.DailyTitle
+		if ok && (titleChanged || m.Media.DailyPart != updated.DailyPart || m.Media.ReleaseDate != ep.AirDate || ep.Name != "" && ep.Name != m.EpisodeName) {
 			if !jobsCopied {
 				st.Jobs = maps.Clone(st.Jobs)
 				jobsCopied = true
@@ -63,7 +69,7 @@ func (st *state) applyEpisodeCalendar(series int, season contract.Season, now ti
 			if ep.Name != "" {
 				m.EpisodeName = ep.Name
 			}
-			if m.Media.ReleaseDate != ep.AirDate || m.Media.DailyPart != updated.DailyPart {
+			if titleChanged || m.Media.ReleaseDate != ep.AirDate || m.Media.DailyPart != updated.DailyPart {
 				m.Media = updated
 				schedule(&j, m.Media, now)
 			} else {

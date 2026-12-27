@@ -243,6 +243,7 @@ func (s *Service) editMonitor(ctx context.Context, id string, in contract.Monito
 		}
 		m.Daily = *in.Daily
 		m.DailyPart = 0
+		m.DailyTitle, m.DailyEpisodeID = "", 0
 	}
 	renumber := in.AbsoluteStart != nil && *in.AbsoluteStart != m.AbsoluteStart
 	if renumber && m.AbsoluteGroup != "" {
@@ -484,7 +485,7 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 		}
 		m.ReleaseDate = ep.AirDate
 		if !in.Combined && !setDailyPart(season, &m) {
-			return nil, failure(409, "Episodes sharing a date need distinct Part 1, Part 2 and subsequent labels. Use numbered releases for this season.")
+			return nil, failure(409, "Episodes sharing a date need distinct titles or consecutive part numbers. Use numbered releases for ambiguous dates.")
 		}
 		records = append(records, monitorRecord{Media: m, EpisodeName: ep.Name})
 	}
@@ -1086,6 +1087,11 @@ func validMonitor(m monitorRecord) bool {
 	}
 	if !medianame.ValidEdition(m.Media.Kind, m.Media.MovieEdition) || !processing.ValidTemplate(m.Media.FilenameTemplate, m.Media.Kind == "series") || !validAbsolute(m.Media) {
 		return false
+	}
+	if m.Media.DailyTitle != "" || m.Media.DailyEpisodeID != 0 {
+		if !m.Media.Daily || m.Media.DailyEpisodeID < 1 || m.Media.ReleaseDate == "" || m.Media.EpisodeEnd != 0 || m.Media.DailyPart != 0 || !medianame.ValidDailyTitle(m.Media.DailyTitle) {
+			return false
+		}
 	}
 	if m.Media.DailyPart != 0 && (!m.Media.Daily || m.Media.DailyPart < 1 || m.Media.DailyPart > 99 || m.Media.ReleaseDate == "") {
 		return false
