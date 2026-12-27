@@ -124,6 +124,7 @@ COPY --from=collections /tmp/collections.ok /
 COPY --from=continue-series /tmp/continue-series.ok /
 
 FROM scratch AS episode-checks
+COPY --from=nzb-multi /tmp/nzb-multi.ok /
 COPY --from=nzb-reordered /tmp/nzb-reordered.ok /
 COPY --from=nzb-gaps /tmp/nzb-gaps.ok /
 COPY --from=nzb-irregular /tmp/nzb-irregular.ok /
@@ -137,7 +138,6 @@ COPY --from=nzb-regional /tmp/nzb-regional.ok /
 COPY --from=nzb-subtitles /tmp/nzb-subtitles.ok /
 COPY --from=nzb-absolute /tmp/nzb-absolute.ok /
 COPY --from=nzb-partial /tmp/nzb-partial.ok /
-COPY --from=nzb-multi /tmp/nzb-multi.ok /
 COPY --from=nzb-season /tmp/nzb-season.ok /
 COPY --from=nzb-retry /tmp/nzb-retry.ok /
 COPY --from=transmission /tmp/transmission.ok /
