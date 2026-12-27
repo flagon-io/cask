@@ -52,7 +52,7 @@ function VersionsDialog({
 }) {
   const [info, setInfo] = useState<Schema["FileVersions"]>();
   const [choice, select] = useState("");
-  const [action, setAction] = useState<"switch" | "trash" | "restore" | "purge">("switch");
+  const [action, setAction] = useState<"switch" | "trash" | "restore" | "purge" | "recover">("switch");
   const selected = info?.backups.find(v => v.id === choice);
   const [percent, setPercent] = useState("0");
   const [consent, setConsent] = useState(false);
@@ -126,7 +126,7 @@ function VersionsDialog({
     <Review
       title={monitor.can_adopt ? "Upgrade local file" : "Previous versions"}
       commit={monitor.can_adopt ? "Start upgrades" : choice === "stage" ? "Prepare copy" :
-        ({ switch: "Switch version", trash: "Move to Trash", restore: "Restore backup", purge: "Delete permanently" })[action]}
+        ({ recover: "Recover video", switch: "Switch version", trash: "Move to Trash", restore: "Restore backup", purge: "Delete permanently" })[action]}
       disabled={!consent || !choice}
       error={error}
       busy={busy}
@@ -144,7 +144,7 @@ function VersionsDialog({
       )}
       {info && (
         <>
-          <p>Current · {info.active.compatible_copy && "Compatible copy · "}{versionDetails(info.active)}</p>
+          <p>{info.missing ? "Missing" : "Current"} · {info.active.compatible_copy && "Compatible copy · "}{versionDetails(info.active)}</p>
           {info.adoption && available && <UpgradeFilename file={info.active} />}
           <EmbeddedTracks file={info.active} />
           {info.adoption ? (
@@ -201,25 +201,25 @@ function VersionsDialog({
                   <p>This uses extra disk space and pauses monitoring. The original stays active. Review the copy here before switching.</p>
                 </div>
               )}
-              {!!info.backups.length && <p>Switching pauses monitoring and keeps the current file as a backup.</p>}
+              {info.missing ? <p>The active video is missing. Recovering moves a backup into the library under its recorded format and pauses monitoring. No new download is needed. Return any backup in Trash to Versions first.</p> : !!info.backups.length && <p>Switching pauses monitoring and keeps the current file as a backup.</p>}
               <div className="version-list">
                 {info.backups.map((v) => (
                   <label key={v.id}>
                     <input
                       type="radio"
                       name="version"
-                      disabled={(!v.verified && !v.can_purge) || busy}
+                      disabled={busy || (info.missing ? !(v.can_recover || (v.trashed && v.verified)) : !v.verified && !v.can_purge)}
                       checked={v.id === choice}
                       onChange={() => {
                         select(v.id);
-                        setAction(v.trashed ? v.verified ? "restore" : "purge" : "switch");
+                        setAction(v.trashed ? v.verified ? "restore" : "purge" : info.missing ? "recover" : "switch");
                         setConsent(false);
                       }}
                     />
                     <span>
                       {v.trashed && "Trash · "}{v.compatible_copy && "Compatible copy · "}{versionDetails(v)}
                       <small>
-                        {v.purging ? "Removal interrupted" : v.verified
+                        {info.missing && v.verified && !v.trashed && !v.can_recover ? "Check the destination and backup fingerprint" : v.purging ? "Removal interrupted" : v.verified
                           ? new Date(v.archived!).toLocaleString()
                           : "Missing or changed"}
                       </small>
@@ -230,7 +230,7 @@ function VersionsDialog({
               {info.backups.length > 0 && (
                 <p>{info.backups.length} of 20 backups · {videoSize(info.backups.reduce((n, v) => n + v.bytes, 0))} recorded. Upgrades pause at 20. Trash still counts until permanently deleted.</p>
               )}
-              {selected && <>
+              {selected && !info.missing && <>
                 <strong>Backup action</strong>
                 <SelectField aria-label="Backup action" value={action} disabled={busy}
                   onValueChange={value => { setAction(value as typeof action); setConsent(false); }}>
@@ -255,6 +255,7 @@ function VersionsDialog({
               {info.adoption
                 ? "Let Cask manage and replace this file. Keep the original as a backup."
                 : choice === "stage" ? "Prepare a separate copy and pause monitoring." : ({
+                    recover: "Move this backup into the missing video’s place and pause monitoring.",
                     switch: "Switch to this version and pause monitoring.",
                     trash: "Set aside this backup. Keep its file on disk.",
                     restore: "Return this backup to Versions. Keep the current video active.",

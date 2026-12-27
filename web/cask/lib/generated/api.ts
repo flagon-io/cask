@@ -1028,7 +1028,7 @@ export interface paths {
         };
         /** Inspect a local upgrade candidate or verified previous versions */
         get: operations["get-monitor-versions"];
-        /** Authorize upgrades, prepare or switch versions, or manage individual backups in Trash */
+        /** Authorize upgrades, prepare, switch or recover versions, or manage individual backups in Trash */
         put: operations["change-monitor-version"];
         post?: never;
         delete?: never;
@@ -2828,6 +2828,8 @@ export interface components {
             bytes: number;
             /** @description A separate verified backup is available. */
             can_purge?: boolean;
+            /** @description This verified backup can become the active video at a vacant path. */
+            can_recover?: boolean;
             compatible_copy?: boolean;
             /** @description Filename template that the monitor will retain after adoption. */
             detected_template?: string;
@@ -2870,6 +2872,8 @@ export interface components {
             adoption: boolean;
             backups: components["schemas"]["FileVersion"][];
             can_stage?: boolean;
+            /** @description The active video is missing. A verified backup can be promoted without replacing another file. */
+            missing?: boolean;
             /** Format: int64 */
             revision: number;
         };
@@ -5510,7 +5514,7 @@ export interface components {
              */
             readonly $schema?: string;
             /** @enum {string} */
-            action: "adopt" | "switch" | "stage" | "trash" | "restore" | "purge";
+            action: "adopt" | "switch" | "stage" | "trash" | "restore" | "purge" | "recover";
             /** @description Required only for permanent removal of a previously trashed backup. */
             confirm_removal?: boolean;
             /**

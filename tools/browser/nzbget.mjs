@@ -342,6 +342,26 @@ async function checkUpgrade(app){
     await movie.getByText("File missing",{exact:true}).waitFor();
     app=await restart(app);
     await owner.reload();
+    if(process.argv.includes("--recover-backup")){
+      await button(movie,"Versions").click();
+      const review=owner.getByRole("dialog",{name:"Previous versions"});
+      await review.getByRole("radio",{name:/720p/}).check();
+      await review.getByRole("checkbox",{name:/Move this backup/}).check();
+      await button(review,"Recover video").click();
+      await movie.getByText(/Recovered 720p from a backup/).waitFor({timeout:35000});
+      app=await restart(app);
+      await owner.reload();
+      await button(movie,"Resume").waitFor();
+      assert.equal((await stat(dir+"/"+filename,{bigint:true})).ino,initial.ino);
+      assert.ok(original.equals(await readFile(dir+"/"+filename)));
+      assert.ok(!(await readdir(dir)).includes(filename.replace(/\.mkv$/,".webm")));
+      assert.deepEqual(await backups(),[]);
+      assert.equal(fixture.stats.fetches,1);
+      await button(movie,"Versions").click();
+      await review.getByText(/Current.*720p/).waitFor();
+      console.log("PASS: recovered the original linked MKV from a backup after losing the WebM and retained the match through restart");
+      return;
+    }
     await button(movie,"Restore file").click();
     await button(movie,"Confirm restore").click();
     await movie.getByText("Imported",{exact:true}).waitFor({timeout:45000});

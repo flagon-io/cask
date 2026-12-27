@@ -60,6 +60,9 @@ RUN --network=none timeout 240s node nzbget.mjs --series --linked-series && touc
 FROM upgrade-fixtures AS movie-extension
 RUN --network=none ffmpeg -nostdin -v error -i /tmp/fallback.webm -c copy /tmp/fallback.mkv && timeout 240s node nzbget.mjs --upgrade --adopt --linked-movie --loose-movie --change-extension && touch /tmp/movie-extension.ok
 
+FROM upgrade-fixtures AS movie-recovery
+RUN --network=none ffmpeg -nostdin -v error -i /tmp/fallback.webm -c copy /tmp/fallback.mkv && timeout 240s node nzbget.mjs --upgrade --adopt --linked-movie --loose-movie --change-extension --recover-backup && touch /tmp/movie-recovery.ok
+
 FROM upgrade-fixtures AS loose-movie
 RUN --network=none timeout 240s node nzbget.mjs --upgrade --adopt --linked-movie --loose-movie && touch /tmp/loose-movie.ok
 
@@ -171,6 +174,7 @@ COPY --from=audio-commentary /tmp/audio-commentary.ok /
 COPY --from=audio-mismatch /tmp/audio-mismatch.ok /
 COPY --from=linked-series /tmp/linked-series.ok /
 COPY --from=movie-extension /tmp/movie-extension.ok /
+COPY --from=movie-recovery /tmp/movie-recovery.ok /
 COPY --from=loose-movie /tmp/loose-movie.ok /
 COPY --from=linked-cuts /tmp/linked-cuts.ok /
 COPY --from=linked-movie /tmp/linked-movie.ok /

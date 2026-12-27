@@ -2859,6 +2859,10 @@
             "description": "A separate verified backup is available.",
             "type": "boolean"
           },
+          "can_recover": {
+            "description": "This verified backup can become the active video at a vacant path.",
+            "type": "boolean"
+          },
           "compatible_copy": {
             "type": "boolean"
           },
@@ -2965,6 +2969,10 @@
             "type": "array"
           },
           "can_stage": {
+            "type": "boolean"
+          },
+          "missing": {
+            "description": "The active video is missing. A verified backup can be promoted without replacing another file.",
             "type": "boolean"
           },
           "revision": {
@@ -10102,7 +10110,8 @@
               "stage",
               "trash",
               "restore",
-              "purge"
+              "purge",
+              "recover"
             ],
             "type": "string"
           },
@@ -20945,7 +20954,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Authorize upgrades, prepare or switch versions, or manage individual backups in Trash",
+        "summary": "Authorize upgrades, prepare, switch or recover versions, or manage individual backups in Trash",
         "tags": [
           "Monitoring"
         ]

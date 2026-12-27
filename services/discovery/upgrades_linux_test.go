@@ -315,6 +315,39 @@ func exerciseUpgrade(t *testing.T, series, change bool) {
 		t.Fatal("did not stop", s.state.Jobs[id].Display, err)
 	}
 
+	// A manager taking ownership after approval must not destroy the
+	// existing option to restore from the original completed transfer.
+	imported := s.state.Jobs[id]
+	path := filepath.Join(library, imported.Installed.File.Path)
+	if err := os.Rename(path, path+".offline"); err != nil {
+		t.Fatal(err)
+	}
+	phase.Store(0)
+	if report, err := s.checkFiles(ctx); err != nil || report.Missing != 1 {
+		t.Fatal("missing", report, err)
+	}
+	review, err := s.versions(ctx, id)
+	if err != nil || !review.Missing || !s.state.Jobs[id].canRestore() {
+		t.Fatal("review", review, err)
+	}
+	promote := contract.VersionWrite{Revision: review.Revision, VersionAction: contract.VersionAction{Action: "recover", VersionID: review.Backups[0].ID}}
+	if _, err := s.changeVersion(ctx, id, promote); err != nil {
+		t.Fatal(err)
+	}
+	conflict.Store(true)
+	s = open()
+	if ok, err := s.importOne(ctx); err != nil || !ok || !s.state.Jobs[id].canRestore() {
+		t.Fatal("lost transfer after conflict", err, s.state.Jobs[id].Display)
+	}
+	conflict.Store(false)
+	if err := os.Rename(path+".offline", path); err != nil {
+		t.Fatal(err)
+	}
+	phase.Store(6)
+	if _, err := s.checkFiles(ctx); err != nil {
+		t.Fatal(err)
+	}
+
 	versions, err := s.versions(ctx, id)
 	if err != nil || len(versions.Backups) != 3 || versions.Backups[2].Quality != "720p" {
 		t.Fatal(versions, err)
@@ -443,6 +476,66 @@ func exerciseUpgrade(t *testing.T, series, change bool) {
 		act("trash", false, true)
 	}
 	act("purge", true, false)
+
+	// The last switch cleared the download association. Recover from disk
+	// without asking a client or indexer for a new transfer.
+	lost := s.state.Jobs[id]
+	if lost.Published.Download.Inode != 0 {
+		t.Fatal("fixture still has a download")
+	}
+	candidate := lost.Versions[1].Release
+	rescue := processing.Recovery{Missing: lost.Installed.File, Backup: candidate.File, Extension: candidate.Extension}
+	dest, ok := rescue.Destination()
+	if !ok {
+		t.Fatal("invalid recovery fixture")
+	}
+	if err := os.Remove(filepath.Join(library, rescue.Missing.Path)); err != nil {
+		t.Fatal(err)
+	}
+	phase.Store(0)
+	act("recover", false, false)
+	act("restore", false, true)
+	act("switch", false, false)
+	act("purge", true, false)
+	v, err = s.versions(ctx, id)
+	if err != nil || !v.Missing || !v.Backups[1].CanRecover || v.CanStage {
+		t.Fatal("missing active", v, err)
+	}
+	act("recover", false, true)
+	conflict.Store(true)
+	if ok, err := s.importOne(ctx); !ok || err != nil || !candidate.File.Matches(library) || dest.Health(library) != "missing" {
+		t.Fatal("manager conflict", err)
+	}
+	conflict.Store(false)
+	act("recover", false, true)
+	occupied := filepath.Join(library, dest.Path)
+	if err := os.WriteFile(occupied, []byte("unrelated"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.importOne(ctx); !ok || err != nil || !candidate.File.Matches(library) {
+		t.Fatal("destination collision", err)
+	}
+	if data, err := os.ReadFile(occupied); err != nil || string(data) != "unrelated" {
+		t.Fatal("overwrote occupied file", err)
+	}
+	if err := os.Remove(occupied); err != nil {
+		t.Fatal(err)
+	}
+	act("recover", false, true)
+	if series {
+		if err := rescue.Apply(library); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s = open()
+	if ok, err := s.importOne(ctx); !ok || err != nil {
+		t.Fatal("recover", err)
+	}
+	s = open()
+	if got := s.state.Jobs[id]; got.Display.Status != "cancelled" || got.RecoverBackup || got.SwitchID != "" || got.Installed.File != dest || !dest.Matches(library) || got.Published.Library != dest || len(got.Versions) != 1 || !got.Versions[0].Trashed || !got.Versions[0].Release.File.Matches(library) || submits.Load() != 4 {
+		t.Fatal("lost backup or monitor state", got.Display)
+	}
+	act("recover", false, false)
 
 	// Simulate a full history. Block before the indexer sees another query.
 	full := s.state.Jobs[id]

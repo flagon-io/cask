@@ -270,7 +270,7 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	huma.Register(hapi, op("get-monitor-versions", "GET", "monitors/{id}/versions", "Inspect a local upgrade candidate or verified previous versions"), func(ctx context.Context, i *VersionsInput) (*connectionOutput[contract.FileVersions], error) {
 		return discoveryCall[contract.FileVersions](ctx, cfg, verifier, client, monitors.JoinPath(i.ID, "versions"), "GET", i.Authorization, nil, true)
 	})
-	huma.Register(hapi, op("change-monitor-version", "PUT", "monitors/{id}/versions", "Authorize upgrades, prepare or switch versions, or manage individual backups in Trash"), func(ctx context.Context, i *ChangeVersionInput) (*connectionOutput[contract.MonitorResult], error) {
+	huma.Register(hapi, op("change-monitor-version", "PUT", "monitors/{id}/versions", "Authorize upgrades, prepare, switch or recover versions, or manage individual backups in Trash"), func(ctx context.Context, i *ChangeVersionInput) (*connectionOutput[contract.MonitorResult], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
 			return nil, err
 		}
