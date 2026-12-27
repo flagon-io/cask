@@ -42,6 +42,9 @@ func (s *Service) verifyEpisodeSchedule(ctx context.Context, r contract.Request,
 		m.ReleaseDate = ""
 	}
 	if !setDailyPart(season, &m) {
+		if m.EpisodeEnd > 0 {
+			return hold("blocked", "The combined episodes no longer share one air date. Review the selection.", 0)
+		}
 		return hold("blocked", "Multiple episodes share a date without distinct part numbers. Use numbered releases.", 0)
 	}
 	at := releaseInstant(m)

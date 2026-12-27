@@ -56,6 +56,35 @@ func setDailyPart(season contract.Season, m *contract.Media) bool {
 	if !m.Daily || m.ReleaseDate == "" {
 		return true
 	}
+	if m.EpisodeEnd > 0 {
+		// A numbered range remains unambiguous when part names are
+		// missing or out of order. Never infer a part range in that case.
+		if m.SeasonNumber != season.Number || m.EpisodeEnd <= m.EpisodeNumber || m.EpisodeEnd-m.EpisodeNumber >= 8 {
+			return false
+		}
+		count := 0
+		for _, ep := range season.Episodes {
+			if covers(*m, ep.Number) && ep.AirDate == m.ReleaseDate {
+				count++
+			}
+		}
+		if count != m.EpisodeEnd-m.EpisodeNumber+1 {
+			return false
+		}
+		first, ok := dailyIdentity(season, *m)
+		if !ok || first == 0 {
+			return true
+		}
+		ep := *m
+		for n := m.EpisodeNumber + 1; n <= m.EpisodeEnd; n++ {
+			ep.EpisodeNumber = n
+			if part, ok := dailyIdentity(season, ep); !ok || part != first+n-m.EpisodeNumber {
+				return true
+			}
+		}
+		m.DailyPart = first
+		return true
+	}
 	var ok bool
 	m.DailyPart, ok = dailyIdentity(season, *m)
 	return ok

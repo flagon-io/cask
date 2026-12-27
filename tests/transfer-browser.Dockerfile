@@ -69,6 +69,9 @@ RUN --network=none timeout 330s node nzbget.mjs --series --absolute --gaps && to
 FROM news AS nzb-irregular
 RUN --network=none timeout 240s node nzbget.mjs --series --irregular && touch /tmp/nzb-irregular.ok
 
+FROM news AS nzb-double
+RUN --network=none timeout 240s node nzbget.mjs --series --daily --double && touch /tmp/nzb-double.ok
+
 FROM news AS nzb-daily
 RUN --network=none timeout 240s node nzbget.mjs --series --daily && touch /tmp/nzb-daily.ok
 
@@ -118,6 +121,7 @@ FROM scratch AS episode-checks
 COPY --from=nzb-reordered /tmp/nzb-reordered.ok /
 COPY --from=nzb-gaps /tmp/nzb-gaps.ok /
 COPY --from=nzb-irregular /tmp/nzb-irregular.ok /
+COPY --from=nzb-double /tmp/nzb-double.ok /
 COPY --from=nzb-daily /tmp/nzb-daily.ok /
 
 FROM scratch AS transfer-checks

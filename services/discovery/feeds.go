@@ -191,7 +191,7 @@ func feedPrefixes(m contract.Media, pack bool) []string {
 		}
 		date := " " + medianame.Words(m.ReleaseDate) + " "
 		bases := []string{title + date, title + " " + m.Year + date}
-		if m.DailyPart == 0 {
+		if m.DailyPart == 0 || m.EpisodeEnd > 0 {
 			return bases
 		}
 		// Avoid waking every monitor sharing the air date. Acquisition

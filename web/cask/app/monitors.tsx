@@ -175,8 +175,10 @@ export function MonitorDialog({
   const [following, setFollowing] = useState(false);
   const [combined, setCombined] = useState(false);
   const sorted = chosen.toSorted((a, b) => a - b);
+  const selectedDates = new Set(episodes?.filter(ep => chosen.includes(ep.number)).map(ep => ep.air_date));
+  const sharedDate = selectedDates.size === 1 && !selectedDates.has(undefined);
   const canCombine =
-    !absolute && !daily && !timed && !existing &&
+    !absolute && (!daily || sharedDate) && !timed && !existing &&
     !whole &&
     series &&
     season > 0 &&
@@ -847,13 +849,14 @@ export function MonitorDialog({
                   </>}
                 </div>
               )}
-              {dailyAllowed && !absolute && !usePack && !useCombined && !prefer && (
+              {dailyAllowed && !absolute && !usePack && (!useCombined || sharedDate) && !prefer && (
                 <div className="air-options">
                   <Label className="monitor-check">
                     <input type="checkbox" checked={daily} onChange={e => setByDate(e.target.checked)}/>
                     Match daily shows by air date
                   </Label>
-                  {daily && <small>Search for YYYY.MM.DD instead of the episode number. For episodes sharing a date, each TMDB episode name must end with a distinct Part 1, Part 2 and so on. The release and video filename must include the part immediately after the date. Imported files keep their season and episode numbers.</small>}
+                  {daily && useCombined && <small>The release and video must show the date followed by the exact episode range. A part range such as Parts.1-2 also works when TMDB confirms the same order.</small>}
+                  {daily && !useCombined && <small>Search for YYYY.MM.DD instead of the episode number. For episodes sharing a date, each TMDB episode name must end with a distinct Part 1, Part 2 and so on. The release and video filename must include the part immediately after the date. Imported files keep their season and episode numbers.</small>}
                 </div>
               )}
               {series && !existing && !usePack && !useCombined && !prefer && (
@@ -1820,7 +1823,7 @@ export function Wanted({
                   {!!m.media.absolute_start && " · Absolute " + (m.media.absolute_position ?? (m.media.absolute_start + m.media.episode_number! - 1))}
                   {m.media.absolute_group && " · TMDB order"}
                   {m.media.daily && " · Daily"}
-                  {m.media.daily_part && " · Part " + m.media.daily_part}
+                  {m.media.daily_part && " · Part " + m.media.daily_part + (m.media.episode_end ? "–" + (m.media.daily_part + m.media.episode_end - m.media.episode_number!) : "")}
                   {m.media.air_time && " · " + m.media.air_time.local_time + " " + m.media.air_time.time_zone}
                   {m.season_pack && " · Season pack"}
                   {m.season_pack && m.auto_replace && " · Automatic pack retries enabled"}

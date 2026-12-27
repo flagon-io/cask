@@ -3,7 +3,7 @@ import {mkdir,writeFile,readFile,readdir,stat,unlink} from "node:fs/promises";
 import {writeFileSync} from "node:fs";
 import {chromium} from "playwright";
 import {video,run,startCask,button,row,session,configure,request,restart,playback,shutdown} from "./transfer-setup.mjs";
-import {release,mappedTitle,dailyTitle,seasonTitle,firstTitle,episodeName,serveNews} from "./nntp.mjs";
+import {release,mappedTitle,dailyTitle,doubleTitle,seasonTitle,firstTitle,episodeName,serveNews} from "./nntp.mjs";
 import {choose} from "./select.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
 import {createServer} from "node:http";
@@ -530,6 +530,38 @@ async function checkSeason(app,member){
   await dialog.getByText(daily?"Return Part 2":"Departure",{exact:true}).waitFor();
   await button(dialog,"Select all").click();
   await dialog.getByRole("checkbox",{name:/Unselected/}).uncheck();
+  if(process.argv.includes("--double")){
+    await dialog.getByLabel("Match daily shows by air date").check();
+    await dialog.getByLabel("Search for one combined file").check();
+    await dialog.getByLabel("Hardlink completed videos into the library").check();
+    await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
+    await button(dialog,"Preview 2025-01-01").click();
+    await dialog.getByText(doubleTitle,{exact:true}).waitFor();
+    assert.equal(await dialog.getByText(dailyTitle(1),{exact:true}).count(),0);
+    fixture.release();
+    await button(dialog,"Start monitoring").click();
+    const combined=owner.locator("article.monitor-row").filter({hasText:"S02E01–E02"});
+    await combined.getByText("Imported",{exact:true}).waitFor({timeout:85000});
+    const jobs=await clientRPC("history",[false]);
+    assert.equal(jobs.length,1);
+    const original=await stat(await jobDir(jobs[0].NZBID)+"/"+doubleTitle+".webm",{bigint:true});
+    const imported=await stat(dest(1).replace(".webm","-E02.webm"),{bigint:true});
+    assert.equal(original.dev,imported.dev);
+    assert.equal(original.ino,imported.ino);
+    for(const n of [1,2])await assert.rejects(stat(dest(n)),{code:"ENOENT"});
+    await restart(app);
+    await owner.reload();
+    await combined.getByText("Imported",{exact:true}).waitFor();
+    await member.bringToFront();
+    await member.reload();
+    await requestRow(member).getByText("2 of 2 tracked episodes available").waitFor();
+    await button(requestRow(member),"Playback").click();
+    await button(member,"Watch in Cask").click();
+    await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
+    assert.deepEqual(fixture.stats,{fetches:1,articles:[0,0,1,1]});
+    console.log("PASS: two daily episodes shared one combined hardlink, survived restart and played without downloading the single part");
+    return;
+  }
   if(daily||irregular){
     const title=irregular?mappedTitle:dailyTitle;
     if(irregular){

@@ -87,7 +87,7 @@ func validTarget(q contract.MovieSearch) bool {
 		}
 	}
 	if q.AirDate != "" {
-		if _, err := time.Parse(time.DateOnly, q.AirDate); err != nil || q.Season < 1 || q.Episode < 1 || q.SeasonPack || q.EpisodeEnd != 0 {
+		if _, err := time.Parse(time.DateOnly, q.AirDate); err != nil || q.Season < 1 || q.Episode < 1 || q.SeasonPack || q.EpisodeEnd != 0 && q.DailyPart+q.EpisodeEnd-q.Episode > 99 {
 			return false
 		}
 	}
@@ -161,7 +161,7 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 		series, number, labels, valid := medianame.Absolute(title)
 		suffix, ok = labels, valid && series == words(q.Title) && number == q.Absolute
 	} else if q.AirDate != "" {
-		suffix, ok = medianame.DailyPart(title, q.Title, q.Year, q.AirDate, q.DailyPart)
+		suffix, ok = medianame.DailyRelease(title, q.Title, q.Year, q.AirDate, q.DailyPart, q.Season, q.Episode, q.EpisodeEnd)
 	} else if q.EpisodeEnd > 0 {
 		span, valid := medianame.Combined(title)
 		if !valid || span.Season != q.Season || span.First != q.Episode || span.Last != q.EpisodeEnd {

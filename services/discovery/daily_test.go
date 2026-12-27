@@ -81,3 +81,19 @@ func TestDailyFeedPart(t *testing.T) {
 		}
 	}
 }
+
+func TestCombinedDailyIdentity(t *testing.T) {
+	m := contract.Media{SeasonNumber: 1, EpisodeNumber: 7, EpisodeEnd: 8, Daily: true, ReleaseDate: "2025-01-02"}
+	season := contract.Season{Number: 1, Episodes: []contract.Episode{{Number: 8, Name: "News Part 2", AirDate: m.ReleaseDate}, {Number: 7, Name: "News Part 1", AirDate: m.ReleaseDate}}}
+	if !setDailyPart(season, &m) || m.DailyPart != 1 {
+		t.Fatal(m)
+	}
+	season.Episodes[0].Name = "News"
+	if !setDailyPart(season, &m) || m.DailyPart != 0 {
+		t.Fatal("ambiguous parts need a numbered range")
+	}
+	season.Episodes[0].AirDate = "2025-01-03"
+	if setDailyPart(season, &m) {
+		t.Fatal("accepted a split date")
+	}
+}

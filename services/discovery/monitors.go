@@ -330,8 +330,8 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if in.AbsoluteStart != 0 && (in.AbsoluteStart < 1 || in.AbsoluteStart > 9999 || in.Kind != "series" || in.Season < 1 || in.Daily || in.Combined || in.Specials || in.FollowSeries || in.PreferPacks) {
 		return nil, failure(400, "Use absolute numbering for one regular season without daily or combined releases")
 	}
-	if in.Daily && (in.Kind != "series" || in.Specials || in.Combined || in.SeasonPack || in.PreferPacks) {
-		return nil, failure(400, "Use air-date matching for individual regular episodes or subscriptions")
+	if in.Daily && (in.Kind != "series" || in.Specials || in.SeasonPack || in.PreferPacks) {
+		return nil, failure(400, "Use air-date matching for regular episodes without season packs")
 	}
 	if !validSearchTitle(in.Kind, in.SearchTitle) {
 		return nil, failure(400, "Enter a valid series search title")
@@ -483,7 +483,7 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 			return nil, failure(400, "Selected episodes must fit the batch and their absolute numbers cannot exceed 9999")
 		}
 		m.ReleaseDate = ep.AirDate
-		if !setDailyPart(season, &m) {
+		if !in.Combined && !setDailyPart(season, &m) {
 			return nil, failure(409, "Episodes sharing a date need distinct Part 1, Part 2 and subsequent labels. Use numbered releases for this season.")
 		}
 		records = append(records, monitorRecord{Media: m, EpisodeName: ep.Name})
@@ -501,6 +501,9 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 			first.Media.ReleaseDate = max(first.Media.ReleaseDate, record.Media.ReleaseDate)
 		}
 		first.Media.EpisodeEnd = records[len(records)-1].Media.EpisodeNumber
+		if !setDailyPart(season, &first.Media) {
+			return nil, failure(409, "Every episode in a combined daily file must share one air date")
+		}
 		first.EpisodeName = fmt.Sprintf("%d episodes in one file", len(records))
 		return []monitorRecord{first}, nil
 	}
@@ -1087,7 +1090,7 @@ func validMonitor(m monitorRecord) bool {
 	if m.Media.DailyPart != 0 && (!m.Media.Daily || m.Media.DailyPart < 1 || m.Media.DailyPart > 99 || m.Media.ReleaseDate == "") {
 		return false
 	}
-	if m.Media.Daily && (m.Media.Kind != "series" || m.Media.SeasonNumber < 1 || m.Media.EpisodeEnd != 0) {
+	if m.Media.Daily && (m.Media.Kind != "series" || m.Media.SeasonNumber < 1 || m.Media.EpisodeEnd != 0 && m.Media.DailyPart+m.Media.EpisodeEnd-m.Media.EpisodeNumber > 99) {
 		return false
 	}
 	if !validSearchTitle(m.Media.Kind, m.Media.SearchTitle) || !validAirTime(m.Media.Kind, m.Media.AirTime) || m.Media.AirTime != nil && m.Media.EpisodeEnd > 0 || !m.validTags() || !validWindow(m.Media.Kind, m.Media.MovieWindow) {

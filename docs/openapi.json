@@ -4878,7 +4878,7 @@
             "type": "boolean"
           },
           "combined": {
-            "description": "Monitor one file covering exactly two to eight consecutive aired regular episodes",
+            "description": "Monitor one file covering exactly two to eight consecutive aired regular episodes. With daily matching, they must share a date and the file must identify the exact range.",
             "type": "boolean"
           },
           "daily": {

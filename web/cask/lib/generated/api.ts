@@ -3554,7 +3554,7 @@ export interface components {
             air_time?: components["schemas"]["AirTime"];
             /** @description Try up to two alternatives on confirmed client failures per movie, episode or explicitly selected season pack. Requires imports. Incompatible with prefer_packs. */
             auto_replace?: boolean;
-            /** @description Monitor one file covering exactly two to eight consecutive aired regular episodes */
+            /** @description Monitor one file covering exactly two to eight consecutive aired regular episodes. With daily matching, they must share a date and the file must identify the exact range. */
             combined?: boolean;
             /** @description Match a single TV release by air date and explicit part when required. */
             daily?: boolean;

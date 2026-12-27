@@ -17,7 +17,7 @@ import (
 )
 
 func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
-	for _, mode := range []string{"postponed", "combined", "daily", "reassigned part", "provider order", "provider outage", "outage", "pack", "absolute batch", "receipt"} {
+	for _, mode := range []string{"postponed", "combined", "combined daily", "daily", "reassigned part", "provider order", "provider outage", "outage", "pack", "absolute batch", "receipt"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
 			var changed atomic.Bool
@@ -34,6 +34,8 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 				m.AbsoluteStart, m.AbsolutePackEnd = 13, 14
 			case "reassigned part":
 				m.Daily, m.DailyPart = true, 1
+			case "combined daily":
+				m.Daily, m.EpisodeEnd = true, 2
 			case "daily":
 				m.Daily = true
 			case "combined":
@@ -81,6 +83,9 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 						return
 					}
 					first, second := original, "2023-01-01"
+					if mode == "combined daily" && !changed.Load() {
+						second = original
+					}
 					if changed.Load() {
 						switch mode {
 						case "absolute batch":
@@ -197,6 +202,12 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 			}
 			if mode == "absolute batch" {
 				if j.Display.Status != "blocked" || !strings.Contains(j.Display.Message, "absolute range") {
+					t.Fatal(j.Display)
+				}
+				return
+			}
+			if mode == "combined daily" {
+				if j.Display.Status != "blocked" || !strings.Contains(j.Display.Message, "share one air date") {
 					t.Fatal(j.Display)
 				}
 				return
