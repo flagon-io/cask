@@ -11,7 +11,7 @@ import { Streaming } from "./streaming";
 import { WatchlistError, type WatchlistState } from "./watchlist";
 import { Covers } from "./skeletons";
 
-import { useEffect, useState, useRef, type CSSProperties } from "react";
+import { useMemo, useCallback, useEffect, useState, useRef, type CSSProperties } from "react";
 import {
   Film,
   Tv,
@@ -20,6 +20,7 @@ import {
   X,
   Check,
   Plus,
+  ArrowUp,
   ArrowRight,
   ChevronLeft,
   ChevronRight,
@@ -315,6 +316,135 @@ export function Shelf({
 
 import { HomeActivity, type ActivityProps } from "./home-activity";
 
+// The provider can repeat titles as rankings change. Keep the first occurrence
+// so an open detail dialog always returns to the same card.
+function uniqueTitles(items: Media[], previous: Media[] = []) {
+  const seen = new Set(previous.map(mediaKey));
+  return items.filter(item => {
+    const key = mediaKey(item);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function TitleFeed({
+  first, next, excluded, heading, mixed, empty, back, ...actions
+}: Actions & {
+  first: Result;
+  next?: string;
+  excluded?: Media[];
+  heading: string;
+  mixed: boolean;
+  empty: React.ReactNode;
+  back: () => void;
+}) {
+  const [feed, setFeed] = useState(() => ({
+    items: excluded ? [] : first.items ?? [],
+    page: first.page,
+    next,
+    gaps: first.items?.length ? 0 : 1,
+  }));
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [deep, setDeep] = useState(false);
+  const footer = useRef<HTMLDivElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const pending = useRef<AbortController | null>(null);
+  const focusIndex = useRef<number | null>(null);
+  const items = useMemo(() => excluded ? uniqueTitles(feed.items, excluded) : feed.items, [feed.items, excluded]);
+
+  useEffect(() => {
+    let visible = false;
+    function position() {
+      const show = window.scrollY > window.innerHeight * 1.5;
+      if (show !== visible) setDeep(show);
+      visible = show;
+    }
+    position();
+    window.addEventListener("scroll", position, {passive:true});
+    return () => {
+      window.removeEventListener("scroll", position);
+      pending.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (focusIndex.current !== null && !loading) {
+      grid.current?.querySelectorAll<HTMLButtonElement>(".open-title")[focusIndex.current]?.focus();
+      focusIndex.current = null;
+    }
+  }, [loading]);
+
+  const append = useCallback(async (keyboard = false) => {
+    if (!feed.next || pending.current) return;
+    const controller = new AbortController();
+    const {signal} = controller;
+    pending.current = controller;
+    setError("");
+    setLoading(true);
+    try {
+      const client = await authenticatedApiClient(feed.next);
+      if (signal.aborted) return;
+      const {data, response} = await client.GET("/api/v1/discovery/search", {
+        signal, cache: "no-store",
+      });
+      if (signal.aborted) return;
+      if (!data || data.page !== feed.page + 1) throw new Error();
+      const fresh = uniqueTitles(data.items ?? [], excluded ? [...excluded, ...feed.items] : feed.items);
+      if (keyboard && fresh.length) focusIndex.current = items.length;
+      setFeed({
+        items: [...feed.items, ...fresh],
+        page: data.page,
+        next: pageLinks(response).next,
+        gaps: fresh.length ? 0 : feed.gaps + 1,
+      });
+    } catch {
+      if (!signal.aborted) setError("Couldn’t load more titles.");
+    } finally {
+      if (!signal.aborted) {
+        pending.current = null;
+        setLoading(false);
+      }
+    }
+  }, [feed, excluded, items.length]);
+
+  // Filters can hide every title on a page. Avoid walking hundreds of
+  // empty pages without another explicit gesture.
+  const paused = feed.gaps >= 3;
+  useEffect(() => {
+    const node = footer.current;
+    if (!node || !feed.next || loading || error || paused || !window.IntersectionObserver) return;
+    let active = true;
+    const observer = new IntersectionObserver(entries => {
+      if (active && entries.some(entry => entry.isIntersecting)) void append();
+    }, {rootMargin: "0px 0px 480px"});
+    observer.observe(node);
+    return () => { active = false; observer.disconnect(); };
+  }, [append, feed.next, loading, error, paused]);
+
+  return <div ref={grid} className="title-feed">
+    {items.length ? <Shelf {...actions} items={items} mixed={mixed} heading={heading}/> :
+      !feed.next ? empty : null}
+    {(feed.next || feed.page > 1 && items.length > 0) && (
+      <div className="feed-footer" ref={footer}>
+        <small role="status">
+          {error || (loading ? "Loading more titles…" :
+            !feed.next ? "End of results" : paused ? "No new matches on recent pages." :
+            items.length === 1 ? "1 title" : items.length + " titles")}
+        </small>
+        {feed.next && <Button variant="secondary" aria-disabled={loading}
+          onClick={e => { if (!loading) void append(e.detail === 0); }}>
+          {error ? "Retry" : "Load more"}
+        </Button>}
+      </div>
+    )}
+    {deep && <Button variant="secondary" className="feed-top" aria-label="Back to top" onClick={back}>
+      <ArrowUp size={18}/>
+    </Button>}
+  </div>;
+}
+
 export function Explore({
   region, setRegion,
   watch,
@@ -329,7 +459,6 @@ export function Explore({
   const [scope, setScope] = useState<Kind | "all">("all");
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
-  const [page, setPage] = useState<string>();
   const [links, setLinks] = useState<PageLinks>({});
   const [providerRetry, retry] = useState(0);
   const [provider, setProvider] = useState(0);
@@ -368,7 +497,6 @@ export function Explore({
     setScope(item.kind);
     setDraft(item.query);
     setQuery(item.query);
-    setPage(undefined);
     setRegion(item.region);
     setProvider(item.provider_id);
     setRelease(item.release);
@@ -382,7 +510,6 @@ export function Explore({
   }
   function search(text: string) {
     setQuery(text.trim());
-    setPage(undefined);
     expand(false);
     if (text.trim()) setProvider(0);
   }
@@ -392,7 +519,6 @@ export function Explore({
     input.current?.focus();
   }
   function reset() {
-    setPage(undefined);
     expand(false);
     setYear(0);
     setGenre(0);
@@ -404,7 +530,6 @@ export function Explore({
   }
   function chooseProvider(id: number) {
     setProvider(id);
-    setPage(undefined);
     expand(false);
   }
   useEffect(() => {
@@ -474,7 +599,7 @@ export function Explore({
     setExtra({});
     void (async () => {
       try {
-        const c = await authenticatedApiClient(page);
+        const c = await authenticatedApiClient();
         if (signal.aborted) return;
         const load = (order: Sort) =>
           c.GET("/api/v1/discovery/search", {
@@ -501,7 +626,7 @@ export function Explore({
           return;
         }
         setLinks(pageLinks(response));
-        setResult(data);
+        setResult({...data, items: uniqueTitles(data.items ?? [])});
         if (home) {
           for (const order of ["newest", "rating"] as const) {
             void load(order)
@@ -522,7 +647,6 @@ export function Explore({
   }, [
     type,
     query,
-    page,
     revision,
     provider,
     region,
@@ -548,7 +672,6 @@ export function Explore({
           : " " + activeKind);
   const disabled = !result || draft.trim() !== query;
   const browse = (order: Sort) => {
-    setPage(undefined);
     setSort(order);
     expand(true);
     root.current?.scrollIntoView();
@@ -636,7 +759,6 @@ export function Explore({
                 if (searching) setScope(k);
                 else if (k !== "all") setKind(k);
                 setGenre(0);
-                setPage(undefined);
                 expand(false);
               }}
             >
@@ -649,7 +771,6 @@ export function Explore({
           value={release}
           onValueChange={(next) => {
             setRelease(next as Release);
-            setPage(undefined);
             expand(false);
           }}
         >
@@ -674,7 +795,6 @@ export function Explore({
             value={sort}
             onValueChange={(next) => {
               setSort(next as Sort);
-              setPage(undefined);
               expand(false);
             }}
           >
@@ -706,7 +826,6 @@ export function Explore({
               value={genre}
               onValueChange={(next) => {
                 setGenre(+next);
-                setPage(undefined);
               }}
             >
               <SelectItem value={0}>All genres</SelectItem>
@@ -723,7 +842,6 @@ export function Explore({
               value={year}
               onValueChange={(next) => {
                 setYear(+next);
-                setPage(undefined);
               }}
             >
               <SelectItem value={0}>Any year</SelectItem>
@@ -743,7 +861,6 @@ export function Explore({
               value={rating}
               onValueChange={(next) => {
                 setRating(+next);
-                setPage(undefined);
               }}
             >
               <SelectItem value={0}>Any rating</SelectItem>
@@ -805,65 +922,8 @@ export function Explore({
           {home && saved.list?.items.filter(v => v.pinned).map(item =>
             <PersonalShelf key={item.id} item={item} {...actions} expand={() => restore(item)} />
           )}
-          <div aria-live="polite">
-            {items.length ? (
-              <Shelf
-                {...actions}
-                items={items}
-                mixed={type === "all"}
-                heading={heading}
-                expand={home ? () => browse("popular") : undefined}
-              />
-            ) : (
-              <div className="empty surface">
-                <h2>
-                  No matching titles
-                  {(result?.totalPages ?? 0) > 1 ? " on this page" : ""}
-                </h2>
-                <p className="muted">
-                  {release === "released"
-                    ? "Upcoming and undated titles are hidden."
-                    : "Try a different title or fewer filters."}
-                </p>
-                {release === "released" ? (
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      setRelease("all");
-                      setPage(undefined);
-                    }}
-                  >
-                    Include all dates
-                  </Button>
-                ) : (
-                  <Button variant="secondary" onClick={reset}>
-                    Reset filters
-                  </Button>
-                )}
-              </div>
-            )}
-          </div>
-          {!home && result && (links.next || links.prev) && (
-            <div className="pagination">
-              <span className="muted">
-                Page {result.page} of {Math.max(result.totalPages, result.page)}
-              </span>
-              <div>
-                {[-1, 1].map((d) => (
-                  <Button
-                    key={d}
-                    variant="secondary"
-                    disabled={disabled || !(d < 0 ? links.prev : links.next)}
-                    onClick={() => {
-                      setPage(d < 0 ? links.prev : links.next);
-                      root.current?.scrollIntoView();
-                    }}
-                  >
-                    {d < 0 ? "Previous" : "Next"}
-                  </Button>
-                ))}
-              </div>
-            </div>
+          {home && items.length > 0 && (
+            <Shelf {...actions} items={items} heading={heading} expand={() => browse("popular")}/>
           )}
         </>
       )}
@@ -879,6 +939,42 @@ export function Explore({
             />
           ) : null,
         )}
+      {!error && !disabled && result && (
+        <TitleFeed
+          {...actions}
+          first={result}
+          next={links.next}
+          excluded={home ? [...items, ...sections.flatMap(section => section.titles)] : undefined}
+          heading={home ? "More " + activeKind : heading}
+          mixed={type === "all"}
+          back={() => {
+            root.current?.scrollIntoView();
+            root.current?.querySelector<HTMLButtonElement>(".tabs .selected")?.focus({preventScroll:true});
+          }}
+          empty={home && items.length ? null : (
+            <div className="empty surface">
+              <h2>No matching titles</h2>
+              <p className="muted">
+                {release === "released"
+                  ? "Upcoming and undated titles are hidden."
+                  : "Try a different title or fewer filters."}
+              </p>
+              {release === "released" ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => setRelease("all")}
+                >
+                  Include all dates
+                </Button>
+              ) : (
+                <Button variant="secondary" onClick={reset}>
+                  Reset filters
+                </Button>
+              )}
+            </div>
+          )}
+        />
+      )}
       {!searching && (
         <small className="streaming-credit">
           Streaming availability in {region} by{" "}
