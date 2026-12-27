@@ -359,6 +359,22 @@ async function checkUpgrade(app){
       assert.equal(fixture.stats.fetches,1);
       await button(movie,"Versions").click();
       await review.getByText(/Current.*720p/).waitFor();
+      await owner.reload();
+      await button(owner,"Check files").click();
+      await movie.getByText(/File identity verified at last check/).waitFor();
+      const streams=owner.waitForResponse(r=>r.url().includes("/monitors/") && r.url().endsWith("/streams"));
+      await button(movie,"Inspect streams").click();
+      assert.equal((await (await streams).json()).file.quality,"720p");
+      await unlink(dir+"/"+filename);
+      await button(owner,"Check files").click();
+      await movie.getByText("File missing",{exact:true}).waitFor();
+      for(const status of ["missing","paused","attention"]){
+        await choose(owner.getByRole("combobox",{name:"Monitor status"}),status);
+        await button(movie,"Resume").waitFor();
+        await movie.getByText("File missing",{exact:true}).waitFor();
+      }
+      assert.equal(fixture.stats.fetches,1);
+      console.log("PASS: checked a recovered paused movie, detected subsequent loss and kept it paused without fetching again");
       console.log("PASS: recovered the original linked MKV from a backup after losing the WebM and retained the match through restart");
       return;
     }

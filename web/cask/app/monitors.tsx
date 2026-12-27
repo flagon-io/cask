@@ -2004,14 +2004,21 @@ export function Wanted({
                 </p>
                 <small>
                   {m.file_state === "missing"
-                    ? "The imported file is missing. Check the original download before restoring."
+                    ? m.can_switch && m.backup_count
+                      ? "Open Versions to review recorded backups for recovery."
+                      : m.can_restore
+                        ? "Check the original download before restoring."
+                        : "Check the library folder and recover the missing video before resuming."
                     : m.file_state === "changed"
-                      ? "The file no longer matches the import record. Review it manually."
+                      ? "The file no longer matches the library record. Review it manually."
                       : m.file_state === "unavailable"
                         ? "Check the library mount and folder permissions."
-                        : m.file_state === "verified" && m.fulfillment.status !== "import_failed"
+                        : m.file_state === "verified"
                           ? "File identity verified at last check."
                           : m.fulfillment.message}
+                  {m.file_state && m.fulfillment.status !== "imported" && m.fulfillment.message && (
+                    <> · {m.fulfillment.message}</>
+                  )}
                   {m.fulfillment.progress!==undefined && " · "+Math.floor(m.fulfillment.progress*100)+"%"}
                   {(!!m.fulfillment.transfer_checks_failed||m.fulfillment.space_hold) && m.fulfillment.next_poll && <> · Next check <time dateTime={m.fulfillment.next_poll}>{new Date(m.fulfillment.next_poll).toLocaleTimeString()}</time></>}
                   {m.fulfillment.next_search_at && (

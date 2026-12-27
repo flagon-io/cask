@@ -249,3 +249,54 @@ func TestMissingLinkedMovieRequiresReview(t *testing.T) {
 		t.Fatal("mismatched baseline accepted")
 	}
 }
+
+func TestUpgradeFileChecksPreserveWorkflow(t *testing.T) {
+	for _, status := range []string{"monitoring", "cancelled", "blocked", "import_failed", "queued", "dispatching", "waiting", "importing", "submitted"} {
+		t.Run(status, func(t *testing.T) {
+			p := processing.Receipt{Path: "offline/title.mkv", Inode: 1}
+			j := fulfillmentJob{Independent: true, Upgrade: true, Installed: &installedRelease{File: p}, Published: &publication{Library: p}}
+			j.Display.Status = status
+			j.Display.Message = "Original reason"
+			j.Display.ReleaseHold = status == "monitoring"
+			j.NextAttempt = time.Now().Add(time.Hour)
+			j.ExtensionSource = &p
+			s := &Service{roots: importRoots{library: t.TempDir()}}
+			s.state.Monitors = []monitorRecord{{ID: "m"}}
+			putJob(&s.state, "m", j)
+			report, err := s.checkFiles(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := s.state.Jobs["m"]
+			if got.Display.Status != status || got.Display.Message != j.Display.Message || got.NextAttempt != j.NextAttempt || got.Display.ReleaseHold != j.Display.ReleaseHold || got.ExtensionSource != j.ExtensionSource {
+				t.Fatal("changed workflow", got.Display)
+			}
+			switch status {
+			case "monitoring", "cancelled", "blocked", "import_failed":
+				if report.Unavailable != 1 || !got.fileProblem() || got.Display.Revision != 1 {
+					t.Fatal("skipped stable file", report)
+				}
+			default:
+				if report.Unavailable != 0 || got.fileProblem() || got.Display.Revision != 0 {
+					t.Fatal("modified in-flight transfer", report)
+				}
+			}
+		})
+	}
+	p := processing.Receipt{Path: "offline/title.mkv", Inode: 1}
+	j := fulfillmentJob{Independent: true, Upgrade: true, Installed: &installedRelease{File: p}, Published: &publication{Library: p}}
+	j.Display.Status = "cancelled"
+	for _, mutate := range []func(*fulfillmentJob){
+		func(j *fulfillmentJob) { j.SwitchID = "pending" },
+		func(j *fulfillmentJob) { j.StageID = "pending" },
+		func(j *fulfillmentJob) { j.Restoring = true },
+		func(j *fulfillmentJob) { j.Installed = nil },
+		func(j *fulfillmentJob) { j.Published = &publication{Library: processing.Receipt{Inode: 2}} },
+	} {
+		copy := j
+		mutate(&copy)
+		if copy.checkableFile() {
+			t.Fatal("unsafe file check")
+		}
+	}
+}

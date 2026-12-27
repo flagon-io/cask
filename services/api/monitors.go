@@ -200,7 +200,7 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		u.RawQuery = q.Encode()
 		return paged(discoveryCall[contract.Monitors](ctx, cfg, verifier, client, &u, "GET", i.Authorization, nil, true))
 	})
-	huma.Register(hapi, op("schedule-file-checks", "PUT", "monitors/file-checks/schedule", "Schedule read-only checks of completed monitor imports in UTC"), func(ctx context.Context, i *FileScheduleInput) (*connectionOutput[contract.FileChecks], error) {
+	huma.Register(hapi, op("schedule-file-checks", "PUT", "monitors/file-checks/schedule", "Schedule read-only checks of monitored library videos in UTC"), func(ctx context.Context, i *FileScheduleInput) (*connectionOutput[contract.FileChecks], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
 			return nil, err
 		}
@@ -219,7 +219,7 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	huma.Register(hapi, op("batch-monitors", "POST", "monitors/batch", "Apply one action to up to 100 reviewed monitors in a single state change"), func(ctx context.Context, i *MonitorBatchInput) (*connectionOutput[contract.MonitorResult], error) {
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath("batch"), "POST", i.Authorization, i.Body, true)
 	})
-	huma.Register(hapi, op("check-monitor-files", "POST", "monitors/check-files", "Check completed monitor imports for missing, changed or inaccessible files"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.FileReport], error) {
+	huma.Register(hapi, op("check-monitor-files", "POST", "monitors/check-files", "Check monitored library videos for missing, changed or inaccessible files"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.FileReport], error) {
 		return discoveryCall[contract.FileReport](ctx, cfg, verifier, client, monitors.JoinPath("check-files"), "POST", i.Authorization, nil, true)
 	})
 	huma.Register(hapi, op("monitor-selected-movies", "POST", "monitors/movie-selection", "Monitor selected movies from a TMDB list or collection"), func(ctx context.Context, i *MovieSelectionInput) (*connectionOutput[contract.MonitorResult], error) {
@@ -264,7 +264,7 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		}
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath(i.ID, "pack"), "PUT", i.Authorization, contract.PackWrite{PackSelection: i.Body, Revision: rev}, true)
 	})
-	huma.Register(hapi, op("get-monitor-streams", "GET", "monitors/{id}/streams", "Read video, audio and subtitle details from a recorded import"), func(ctx context.Context, i *VersionsInput) (*connectionOutput[contract.ImportStreams], error) {
+	huma.Register(hapi, op("get-monitor-streams", "GET", "monitors/{id}/streams", "Read video, audio and subtitle details from a monitored library video"), func(ctx context.Context, i *VersionsInput) (*connectionOutput[contract.ImportStreams], error) {
 		return discoveryCall[contract.ImportStreams](ctx, cfg, verifier, client, monitors.JoinPath(i.ID, "streams"), "GET", i.Authorization, nil, true)
 	})
 	huma.Register(hapi, op("get-monitor-versions", "GET", "monitors/{id}/versions", "Inspect a local upgrade candidate or verified previous versions"), func(ctx context.Context, i *VersionsInput) (*connectionOutput[contract.FileVersions], error) {

@@ -537,6 +537,43 @@ func exerciseUpgrade(t *testing.T, series, change bool) {
 	}
 	act("recover", false, false)
 
+	// Recovery leaves the monitor paused. Verify the new active receipt
+	// through both the regular scan and the optional scheduled stream probe.
+	daily := contract.ScheduleWrite{CheckSchedule: contract.CheckSchedule{Frequency: "daily", Streams: true}}
+	if _, err := s.setSchedule(daily, now.Add(-25*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if report, err := s.scanFiles(ctx, now, true); err != nil || report.Verified != 1 || report.StreamsOK != 1 {
+		t.Fatal("scheduled scan after recovery", report, err)
+	}
+	s = open()
+	paused := s.monitors(0, 10, monitorFilter{status: "paused"})
+	if paused.Total != 1 || paused.Items[0].FileState != "verified" || paused.Items[0].StreamState != "ok" || paused.Items[0].BackupCount != 1 || !paused.Items[0].CanInspect {
+		t.Fatal("paused file details", paused)
+	}
+	if streams, err := s.importStreams(ctx, id); err != nil || streams.File.Quality != candidate.Quality {
+		t.Fatal("paused file streams", streams, err)
+	}
+	if err := os.Rename(occupied, occupied+".away"); err != nil {
+		t.Fatal(err)
+	}
+	if report, err := s.checkFiles(ctx); err != nil || report.Missing != 1 {
+		t.Fatal("missing paused video", report, err)
+	}
+	s = open()
+	for _, status := range []string{"attention", "paused", "missing"} {
+		rows := s.monitors(0, 10, monitorFilter{status: status})
+		if rows.Total != 1 || rows.Items[0].Fulfillment.Status != "cancelled" || rows.Items[0].StreamState != "" || rows.Items[0].CanRestore || !rows.Items[0].CanSwitch {
+			t.Fatal(status, rows)
+		}
+	}
+	if err := os.Rename(occupied+".away", occupied); err != nil {
+		t.Fatal(err)
+	}
+	if report, err := s.checkFiles(ctx); err != nil || report.Verified != 1 || s.state.Jobs[id].fileProblem() {
+		t.Fatal("returned paused video", report, err)
+	}
+
 	// Simulate a full history. Block before the indexer sees another query.
 	full := s.state.Jobs[id]
 	for len(full.Versions) < backupLimit {

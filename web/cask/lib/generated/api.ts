@@ -822,7 +822,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Check completed monitor imports for missing, changed or inaccessible files */
+        /** Check monitored library videos for missing, changed or inaccessible files */
         post: operations["check-monitor-files"];
         delete?: never;
         options?: never;
@@ -838,7 +838,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Schedule read-only checks of completed monitor imports in UTC */
+        /** Schedule read-only checks of monitored library videos in UTC */
         put: operations["schedule-file-checks"];
         post?: never;
         delete?: never;
@@ -1009,7 +1009,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read video, audio and subtitle details from a recorded import */
+        /** Read video, audio and subtitle details from a monitored library video */
         get: operations["get-monitor-streams"];
         put?: never;
         post?: never;
@@ -3465,6 +3465,11 @@ export interface components {
              */
             airs_at?: string;
             auto_replace?: boolean;
+            /**
+             * Format: int64
+             * @description Recorded backups including Trash. Versions verifies each file before use.
+             */
+            backup_count?: number;
             /** Format: int64 */
             blocked_releases?: number;
             can_adopt?: boolean;
@@ -3489,7 +3494,7 @@ export interface components {
              */
             extension_change?: "mkv" | "mp4" | "m4v" | "webm";
             /**
-             * @description Last completed check of the imported file
+             * @description Last completed check of the monitored library video
              * @enum {string}
              */
             file_state?: "verified" | "changed" | "missing" | "unavailable";

@@ -4613,6 +4613,11 @@
           "auto_replace": {
             "type": "boolean"
           },
+          "backup_count": {
+            "description": "Recorded backups including Trash. Versions verifies each file before use.",
+            "format": "int64",
+            "type": "integer"
+          },
           "blocked_releases": {
             "format": "int64",
             "type": "integer"
@@ -4668,7 +4673,7 @@
             "type": "string"
           },
           "file_state": {
-            "description": "Last completed check of the imported file",
+            "description": "Last completed check of the monitored library video",
             "enum": [
               "verified",
               "changed",
@@ -18699,7 +18704,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Check completed monitor imports for missing, changed or inaccessible files",
+        "summary": "Check monitored library videos for missing, changed or inaccessible files",
         "tags": [
           "Monitoring"
         ]
@@ -18851,7 +18856,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Schedule read-only checks of completed monitor imports in UTC",
+        "summary": "Schedule read-only checks of monitored library videos in UTC",
         "tags": [
           "Monitoring"
         ]
@@ -20651,7 +20656,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Read video, audio and subtitle details from a recorded import",
+        "summary": "Read video, audio and subtitle details from a monitored library video",
         "tags": [
           "Monitoring"
         ]

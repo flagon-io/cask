@@ -413,7 +413,7 @@ func (s *Service) importStreams(ctx context.Context, id string) (contract.Import
 	if !exists {
 		return out, failure(404, "Monitor not found")
 	}
-	if j.Display.Status != "imported" || j.Published == nil || s.roots.library == "" || s.sharedOffline(j) {
+	if !j.checkableFile() || s.roots.library == "" || s.sharedOffline(j) {
 		return out, failure(409, "No recorded import is available.")
 	}
 	p := j.Published.Library
@@ -427,7 +427,7 @@ func (s *Service) importStreams(ctx context.Context, id string) (contract.Import
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	current := s.state.Jobs[id]
-	if current.Display.Revision != j.Display.Revision || current.Published == nil || current.Published.Library != p || current.Display.Status != "imported" {
+	if current.Display.Revision != j.Display.Revision || !current.checkableFile() || current.Published.Library != p {
 		return out, failure(409, "Import changed. Refresh the monitor.")
 	}
 	out.Revision = j.Display.Revision

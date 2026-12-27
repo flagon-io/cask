@@ -181,10 +181,11 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		row.ExtensionChange = j.extensionChange()
 		row.CanAdopt = j.canAdopt() && s.roots.library != ""
 		row.CanSwitch = j.canSwitch()
+		row.BackupCount = len(j.Versions)
 		row.Staging = j.StageID != ""
 		row.Switching = j.SwitchID != "" || row.Staging
 		row.Adopted = j.Adopted
-		if j.Published != nil && j.Display.Status == "imported" {
+		if j.checkableFile() {
 			row.CanInspect = s.roots.library != "" && j.Published.Library.Inode != 0
 			row.FileState = j.Published.Health
 			row.StreamState = j.Published.StreamState

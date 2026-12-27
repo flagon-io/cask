@@ -21,6 +21,8 @@ func (f monitorFilter) valid() bool {
 
 func (f monitorFilter) matchesStatus(status string, j fulfillmentJob) bool {
 	switch f.status {
+	case "paused":
+		return j.Display.Status == "cancelled"
 	case "skipped":
 		return len(j.Excluded) > 0
 	case "import_failed":
@@ -34,7 +36,7 @@ func (f monitorFilter) matchesStatus(status string, j fulfillmentJob) bool {
 	case "missing", "changed":
 		return j.fileProblem() && j.Published.Health == f.status
 	case "video_conversion", "audio_conversion", "embedded_subtitles":
-		if j.Display.Status != "imported" || j.Published == nil || j.Published.Health != "verified" {
+		if !j.checkableFile() || j.Published.Health != "verified" {
 			return false
 		}
 		review := j.Published.Review
