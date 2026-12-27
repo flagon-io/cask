@@ -349,7 +349,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		if _, ok := medianame.DailyNamed(path.Base(relative), indexerTitle(r.Media), r.Media.Year, r.Media.ReleaseDate, r.Media.DailyTitle); !ok {
 			return fail("The video filename must include the series, air date and exact episode title. Review the download manually.")
 		}
-	} else if r.Media.Daily {
+	} else if r.Media.Daily && !numberedDaily(r.Media) {
 		if _, ok := medianame.DailyRelease(path.Base(relative), indexerTitle(r.Media), r.Media.Year, r.Media.ReleaseDate, r.Media.DailyPart, r.Media.SeasonNumber, r.Media.EpisodeNumber, r.Media.EpisodeEnd); !ok {
 			return fail("The video filename does not match the series, air date or required part or episode range. Review the download manually.")
 		}
@@ -444,9 +444,13 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	// manager and library conflicts immediately before publication.
 	var blocked, mappingChanged bool
 	m.BeforePublish = func() bool {
-		if r.Media.DailyMapping != nil {
+		if r.Media.Daily {
 			season, err := s.season(ctx, r.Media.TMDBID, r.Media.SeasonNumber)
-			if err != nil || !matchesDailyMapping(season, r.Media) {
+			snapshot := r.Media
+			// A date-only file can become ambiguous during a transfer.
+			// Compare the resolved identity without changing the selected job.
+			if err != nil || !setDailyPart(season, &snapshot) || snapshot.DailyPart != r.Media.DailyPart ||
+				snapshot.DailyTitle != r.Media.DailyTitle || snapshot.DailyEpisodeID != r.Media.DailyEpisodeID {
 				mappingChanged = true
 				return false
 			}
@@ -455,6 +459,12 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		return !blocked && ctx.Err() == nil && (!m.Transcode || s.claimPublication(r.ID, j.Display.Revision))
 	}
 	err := processing.Import(ctx, downloads, s.roots.library, m)
+	if mappingChanged && numberedDaily(r.Media) {
+		return fail("Cannot verify the numbered broadcast against its original TMDB episode. Nothing was published.")
+	}
+	if mappingChanged && r.Media.DailyMapping == nil {
+		return fail("Cannot verify the original broadcast date and episode labels. Nothing was published. Review the current schedule before retrying.")
+	}
 	if mappingChanged {
 		return fail("Could not verify the reviewed same-day broadcasts. Nothing was published. Check the part assignments before retrying.")
 	}

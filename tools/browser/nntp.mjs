@@ -16,9 +16,10 @@ const gaps=process.argv.includes("--gaps");
 const absolute=process.argv.includes("--absolute");
 const irregular=process.argv.includes("--irregular");
 export const mappedTitle=n=>"Fixture.Discovery.Series.-.0"+(n===1?13:15)+".1080p.WEB";
+const numbered=process.argv.includes("--numbered-day");
 const daily=process.argv.includes("--daily");
 export const doubleTitle="Fixture.Discovery.Series.2025.01.01.Parts.1-2.1080p.WEB";
-export const dailyTitle=n=>"Fixture.Discovery.Series.2025.01.01."+
+export const dailyTitle=n=>numbered?"Fixture.Discovery.Series.S02E0"+n+".1080p.WEB":"Fixture.Discovery.Series.2025.01.01."+
   (process.argv.includes("--named")?(n===1?"Morning.Report":"Evening.Report"):"Part."+n)+".1080p.WEB";
 const partial=process.argv.includes("--partial");
 export const seasonTitle=listed?"Fixture.Discovery.Series.Seasons.4-5.and.2.COMPLETE.1080p.WEB":multi?"Fixture.Discovery.Series.Seasons.2-4.COMPLETE.1080p.WEB":gaps?"Fixture.Discovery.Series.-.013-016.Batch.1080p.WEB":partial?"Fixture.Discovery.Series.-.013-014.Batch.1080p.WEB":absolute?"Fixture.Discovery.Series.-.013-015.Batch.1080p.WEB":"Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB";
@@ -99,7 +100,7 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
       stats.fetches++;
       return res.end(nzbs[index]);
     }
-    const query=listed?"Fixture Discovery Series S02+S04+S05":multi?"Fixture Discovery Series S02-S04":irregular?(/^Fixture Discovery Series (13|15)$/.test(q.get("q"))?q.get("q"):"no match"):daily?"Fixture Discovery Series 2025.01.01":gaps?"Fixture Discovery Series 13-16":partial?"Fixture Discovery Series 13-14":absolute?"Fixture Discovery Series 13-15":series?"Fixture Discovery Series S02":"Fixture Automatic Movie 2024";
+    const query=listed?"Fixture Discovery Series S02+S04+S05":multi?"Fixture Discovery Series S02-S04":irregular?(/^Fixture Discovery Series (13|15)$/.test(q.get("q"))?q.get("q"):"no match"):numbered?(/^Fixture Discovery Series S02E0[12]$/.test(q.get("q"))?q.get("q"):"no match"):daily?"Fixture Discovery Series 2025.01.01":gaps?"Fixture Discovery Series 13-16":partial?"Fixture Discovery Series 13-14":absolute?"Fixture Discovery Series 13-15":series?"Fixture Discovery Series S02":"Fixture Automatic Movie 2024";
     if(q.get("q")===query)onSearch();
     // The replacement is only indexed under the spelled-out season label.
     // A repeat of the exact search still returns the excluded first NZB.

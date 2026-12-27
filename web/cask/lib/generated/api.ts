@@ -3326,7 +3326,7 @@ export interface components {
             daily?: boolean;
             /**
              * Format: int64
-             * @description TMDB identity for a same-day episode matched by title.
+             * @description Pinned TMDB episode ID for a shared broadcast date. Without a daily title, require the exact season and episode number.
              */
             daily_episode_id?: number;
             /** @description Reviewed part order for ambiguous same-day broadcasts. */

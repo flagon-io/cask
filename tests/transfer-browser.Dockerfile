@@ -87,6 +87,9 @@ RUN --network=none timeout 240s node nzbget.mjs --series --irregular && touch /t
 FROM news AS nzb-double
 RUN --network=none timeout 240s node nzbget.mjs --series --daily --double && touch /tmp/nzb-double.ok
 
+FROM news AS nzb-numbered-day
+RUN --network=none timeout 240s node nzbget.mjs --series --daily --numbered-day && touch /tmp/nzb-numbered-day.ok
+
 FROM news AS nzb-manual-parts
 RUN --network=none timeout 240s node nzbget.mjs --series --daily --manual-parts && touch /tmp/nzb-manual-parts.ok
 
@@ -156,6 +159,7 @@ COPY --from=nzb-reordered /tmp/nzb-reordered.ok /
 COPY --from=nzb-gaps /tmp/nzb-gaps.ok /
 COPY --from=nzb-irregular /tmp/nzb-irregular.ok /
 COPY --from=nzb-double /tmp/nzb-double.ok /
+COPY --from=nzb-numbered-day /tmp/nzb-numbered-day.ok /
 COPY --from=nzb-manual-parts /tmp/nzb-manual-parts.ok /
 COPY --from=nzb-named /tmp/nzb-named.ok /
 COPY --from=nzb-daily /tmp/nzb-daily.ok /

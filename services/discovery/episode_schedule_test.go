@@ -17,7 +17,7 @@ import (
 )
 
 func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
-	for _, mode := range []string{"manual parts", "postponed", "broadcast moved", "broadcast outage", "combined", "combined daily", "daily", "reassigned part", "renamed", "new identity", "provider order", "provider outage", "outage", "pack", "absolute batch", "receipt"} {
+	for _, mode := range []string{"numbered daily", "manual parts", "postponed", "broadcast moved", "broadcast outage", "combined", "combined daily", "daily", "reassigned part", "renamed", "new identity", "provider order", "provider outage", "outage", "pack", "absolute batch", "receipt"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
 			var changed atomic.Bool
@@ -36,6 +36,8 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 				m.AbsoluteStart, m.AbsolutePackEnd = 13, 14
 			case "renamed", "new identity":
 				m.Daily, m.DailyTitle, m.DailyEpisodeID = true, "morning report", 201
+			case "numbered daily":
+				m.Daily, m.DailyEpisodeID = true, 201
 			case "manual parts":
 				m.Daily, m.DailyPart = true, 2
 				m.DailyMapping = &contract.DailyMapping{Review: dailyReview(42, ambiguousDay(original), original), Order: []int{2, 1}}
@@ -97,7 +99,7 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 						}})
 						return
 					}
-					if mode == "renamed" || mode == "new identity" {
+					if mode == "renamed" || mode == "new identity" || mode == "numbered daily" {
 						name, id := "Morning Report", 201
 						if changed.Load() {
 							if mode == "renamed" {
@@ -261,6 +263,13 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 			if mode == "absolute batch" {
 				if j.Display.Status != "blocked" || !strings.Contains(j.Display.Message, "absolute range") {
 					t.Fatal(j.Display)
+				}
+				return
+			}
+			if mode == "numbered daily" {
+				saved := s.state.Monitors[0].Media
+				if j.Display.Status != "blocked" || !numberedDaily(saved) || saved.DailyEpisodeID != 201 {
+					t.Fatal(j.Display, saved)
 				}
 				return
 			}

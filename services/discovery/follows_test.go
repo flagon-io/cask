@@ -446,3 +446,41 @@ func TestSubscriptionControls(t *testing.T) {
 		})
 	}
 }
+
+func TestDailyFollowPinsNewSiblingAfterRestart(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/tv/43/season/1" {
+			t.Error(r.URL.Path)
+		}
+		w.Write([]byte(`{"season_number":1,"episodes":[{"id":22,"season_number":1,"episode_number":2,"name":"News","air_date":"2099-01-01"},{"id":21,"season_number":1,"episode_number":1,"name":"News","air_date":"2099-01-01"}]}`))
+	}))
+	defer server.Close()
+	path := filepath.Join(t.TempDir(), "state.json")
+	s, err := Open(path, server.URL)
+	if err != nil || s.SetEnvironmentToken("fixture") != nil {
+		t.Fatal(err)
+	}
+	m := contract.Media{Kind: "series", TMDBID: 43, Title: "News", Year: "2025", SeasonNumber: 1, EpisodeNumber: 1, Daily: true, ReleaseDate: "2099-01-01"}
+	in := contract.MonitorInput{Rule: *testMovieRule(), Episodes: []int{1}, Daily: true}
+	if _, err := appendMonitors(&s.state, []monitorRecord{{Media: m}}, monitorPolicy{Rule: in.Rule}); err != nil {
+		t.Fatal(err)
+	}
+	if err := followSeason(&s.state, m, in); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.refreshSeason(t.Context(), s.state.Following[0].Next); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path, server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.state.Monitors) != 2 {
+		t.Fatal(s.state.Following)
+	}
+	for _, mon := range s.state.Monitors {
+		if !numberedDaily(mon.Media) || mon.Media.DailyEpisodeID != 20+mon.Media.EpisodeNumber {
+			t.Fatal(mon.Media)
+		}
+	}
+}

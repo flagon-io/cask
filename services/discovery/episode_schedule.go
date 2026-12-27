@@ -42,6 +42,10 @@ func (s *Service) verifyEpisodeSchedule(ctx context.Context, r contract.Request,
 		m.ReleaseDate = ""
 	}
 	dailyOK := setDailyPart(season, &m)
+	if !dailyOK && numberedDaily(r.Media) {
+		m = r.Media
+		return hold("blocked", "Cannot verify the numbered broadcast against its original TMDB episode. Review the episode before retrying.", 0)
+	}
 	if !dailyOK && r.Media.DailyMapping != nil {
 		m = r.Media
 		return hold("blocked", "The reviewed broadcast lineup changed. Review the part assignments before retrying.", 0)
@@ -75,6 +79,9 @@ func (s *Service) verifyEpisodeSchedule(ctx context.Context, r contract.Request,
 	}
 	if at.After(now) {
 		return hold("monitoring", "Scheduled for "+m.ReleaseDate, at.Sub(now))
+	}
+	if numberedDaily(m) && !numberedDaily(r.Media) {
+		return hold("monitoring", "Shared broadcast date. Checking the numbered episode before searching.", time.Second)
 	}
 	if m.DailyTitle != r.Media.DailyTitle {
 		return hold("monitoring", "Updated same-day episode title. Checking again before searching.", time.Second)

@@ -54,7 +54,7 @@ func (st *state) applyEpisodeCalendar(series int, season contract.Season, now ti
 		}
 		updated := m.Media
 		updated.ReleaseDate = ep.AirDate
-		if !setDailyPart(season, &updated) && m.Media.DailyMapping != nil {
+		if !setDailyPart(season, &updated) && (m.Media.DailyMapping != nil || numberedDaily(m.Media)) {
 			st.Monitors[i] = m
 			continue
 		}
@@ -63,8 +63,8 @@ func (st *state) applyEpisodeCalendar(series int, season contract.Season, now ti
 			st.Monitors[i] = m
 			continue
 		}
-		titleChanged := m.Media.DailyTitle != updated.DailyTitle
-		if ok && (titleChanged || m.Media.DailyPart != updated.DailyPart || m.Media.ReleaseDate != ep.AirDate || ep.Name != "" && ep.Name != m.EpisodeName) {
+		identityChanged := m.Media.DailyTitle != updated.DailyTitle || m.Media.DailyEpisodeID != updated.DailyEpisodeID
+		if ok && (identityChanged || m.Media.DailyPart != updated.DailyPart || m.Media.ReleaseDate != ep.AirDate || ep.Name != "" && ep.Name != m.EpisodeName) {
 			if !jobsCopied {
 				st.Jobs = maps.Clone(st.Jobs)
 				jobsCopied = true
@@ -72,7 +72,7 @@ func (st *state) applyEpisodeCalendar(series int, season contract.Season, now ti
 			if ep.Name != "" {
 				m.EpisodeName = ep.Name
 			}
-			if titleChanged || m.Media.ReleaseDate != ep.AirDate || m.Media.DailyPart != updated.DailyPart {
+			if identityChanged || m.Media.ReleaseDate != ep.AirDate || m.Media.DailyPart != updated.DailyPart {
 				m.Media = updated
 				schedule(&j, m.Media, now)
 			} else {

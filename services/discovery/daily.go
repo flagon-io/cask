@@ -178,9 +178,48 @@ func matchesDailyMapping(season contract.Season, m contract.Media) bool {
 	return count == len(m.DailyMapping.Order)
 }
 
+// A pinned provider ID without a title requires standard SxxEyy matching.
+// Never derive parts from the order of an ambiguous day's broadcasts.
+func numberedDaily(m contract.Media) bool {
+	return m.Daily && m.DailyEpisodeID > 0 && m.DailyTitle == ""
+}
+
+func numberedDailyID(season contract.Season, m contract.Media) int {
+	if season.Number != m.SeasonNumber || m.ReleaseDate == "" || m.EpisodeEnd != 0 {
+		return 0
+	}
+	ids := map[int]bool{}
+	numbers := map[int]bool{}
+	id := 0
+	for _, ep := range season.Episodes {
+		if ep.AirDate != m.ReleaseDate {
+			continue
+		}
+		if ep.ProviderID < 1 || ids[ep.ProviderID] || ep.Number < 1 || numbers[ep.Number] {
+			return 0
+		}
+		ids[ep.ProviderID], numbers[ep.Number] = true, true
+		if ep.Number == m.EpisodeNumber {
+			id = ep.ProviderID
+		}
+	}
+	if len(ids) < 2 && !numberedDaily(m) {
+		return 0
+	}
+	for _, ep := range season.Episodes {
+		if ep.AirDate != m.ReleaseDate && (ep.ProviderID == id || ep.Number == m.EpisodeNumber) {
+			return 0
+		}
+	}
+	return id
+}
+
 func setDailyPart(season contract.Season, m *contract.Media) bool {
 	if m.DailyMapping != nil {
 		return matchesDailyMapping(season, *m)
+	}
+	if numberedDaily(*m) {
+		return numberedDailyID(season, *m) == m.DailyEpisodeID
 	}
 	m.DailyPart = 0
 	m.DailyTitle, m.DailyEpisodeID = "", 0
@@ -221,5 +260,8 @@ func setDailyPart(season contract.Season, m *contract.Media) bool {
 	if !ok {
 		m.DailyTitle, m.DailyEpisodeID = dailyTitle(season, *m)
 	}
-	return ok || m.DailyTitle != ""
+	if !ok && m.DailyTitle == "" {
+		m.DailyEpisodeID = numberedDailyID(season, *m)
+	}
+	return ok || m.DailyEpisodeID != 0
 }

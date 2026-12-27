@@ -516,7 +516,7 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 				return nil, failure(409, "Review the current broadcasts and assign every part exactly once.")
 			}
 		} else if !in.Combined && !setDailyPart(season, &m) {
-			return nil, failure(409, "Episodes sharing a date need distinct titles or consecutive part numbers. Assign each broadcast a part or use numbered releases.")
+			return nil, failure(409, "Cannot verify the identity of every same-day broadcast. Review the season before using numbered releases.")
 		}
 		records = append(records, monitorRecord{Media: m, EpisodeName: ep.Name})
 	}
@@ -1150,7 +1150,7 @@ func validMonitor(m monitorRecord) bool {
 		return false
 	}
 	if m.Media.DailyTitle != "" || m.Media.DailyEpisodeID != 0 {
-		if !m.Media.Daily || m.Media.DailyEpisodeID < 1 || m.Media.ReleaseDate == "" || m.Media.EpisodeEnd != 0 || m.Media.DailyPart != 0 || !medianame.ValidDailyTitle(m.Media.DailyTitle) {
+		if !m.Media.Daily || m.Media.DailyEpisodeID < 1 || m.Media.ReleaseDate == "" || m.Media.EpisodeEnd != 0 || m.Media.DailyPart != 0 || m.Media.DailyMapping != nil || m.Media.DailyTitle != "" && !medianame.ValidDailyTitle(m.Media.DailyTitle) {
 			return false
 		}
 	}

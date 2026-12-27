@@ -201,9 +201,9 @@ export function MonitorDialog({
   const parts = assignment?.review === ambiguous ? assignment?.parts ?? {} : {};
   const ordered = day.toSorted((a,b) => Number(parts[a.number])-Number(parts[b.number]));
   const oneDay = chosen.every(n => day.some(ep => ep.number === n));
-  const mappingReady = !ambiguous || (!following && oneDay &&
-    ordered.every((ep,index) => parts[ep.number] === String(index+1)));
-  const dailyMapping = ambiguous && mappingReady
+  const assigning = !!ambiguous && oneDay && !following && Object.values(parts).some(Boolean);
+  const mappingReady = !assigning || ordered.every((ep,index) => parts[ep.number] === String(index+1));
+  const dailyMapping = ambiguous && assigning && mappingReady
     ? {review:ambiguous, order:ordered.map(ep => ep.number)}
     : daily ? existing?.media.daily_mapping : undefined;
   const [pack, setPack] = useState(false);
@@ -973,21 +973,23 @@ export function MonitorDialog({
                   </Label>
                   {daily && useCombined && <small>The release and video must show the date followed by the exact episode range. A part range such as Parts.1-2 also works when TMDB confirms the same order.</small>}
                   {ambiguous && <fieldset>
-                    <legend>Assign broadcast parts for {day[0].air_date}</legend>
-                    <small>The provider cannot distinguish these broadcasts. Verify the release order and enter each part from 1 to {day.length} once. Only checked episodes will download.</small>
-                    {day.map(ep => <Label key={ep.number}>
+                    <legend>Shared broadcast date · {day[0].air_date}</legend>
+                    {!assigning && <small>Cask will match by season and episode number because these broadcasts share a date without distinct titles or parts. Both the release and video must include the exact episode number.</small>}
+                    {oneDay && !following && <small>For dated releases with parts, enter each part from 1 to {day.length} once. Leave all fields empty to use episode numbers.</small>}
+                    {oneDay && !following && <small>Only checked episodes will download.</small>}
+                    {oneDay && !following && day.map(ep => <Label key={ep.number}>
                       S{two(season)}E{two(ep.number)} · {ep.name || "Untitled"}
                       <Input aria-label={"Release part for episode "+ep.number} inputMode="numeric" maxLength={2}
                         value={parts[ep.number] ?? ""} placeholder="Part"
                         onChange={e => assign({review:ambiguous,parts:{...parts,[ep.number]:e.target.value}})} />
                     </Label>)}
-                    {!oneDay && <small>Select episodes from this date only.</small>}
+                    {!oneDay && <small>To assign parts manually, select episodes from this date only.</small>}
                     {following && <small>Turn off season following to assign parts.</small>}
                     {oneDay && !following && !mappingReady && <small role="status">Assign every part once, including unchecked episodes.</small>}
-                    {mappingReady && <small>Both the release and filename must show the assigned part after the date. {ordered.map((ep,i) => "Part "+(i+1)+" → E"+two(ep.number)).join(", ")}</small>}
+                    {assigning && mappingReady && <small>Both the release and filename must show the assigned part after the date. {ordered.map((ep,i) => "Part "+(i+1)+" → E"+two(ep.number)).join(", ")}</small>}
                   </fieldset>}
                   {daily && existing?.media.daily_mapping && <small>Manually assigned part {existing.media.daily_part}. Turning off date matching clears this assignment.</small>}
-                  {daily && !useCombined && !ambiguous && !existing?.media.daily_mapping && <small>Search for YYYY.MM.DD instead of the episode number. For episodes sharing a date, the release and video filename must include the part number immediately after the date. If TMDB lists distinct titles without parts, Cask requires the full episode title there instead. Imported files keep their season and episode numbers.</small>}
+                  {daily && !useCombined && !ambiguous && !existing?.media.daily_mapping && <small>Search by YYYY.MM.DD. Shared dates require explicit parts or distinct episode titles after the date. If neither is available, Cask uses exact season and episode numbers when TMDB confirms distinct identities.</small>}
                 </div>
               )}
               {series && !existing && !usePack && !useCombined && !prefer && (
@@ -1234,7 +1236,7 @@ export function MonitorDialog({
                   label={
                     multi ? "Preview "+packLabel :
                     absolute && usePack && numberingOK ? "Preview batch " + two(firstRelease) + "–" + two(absoluteEnd) :
-                    absolute && sample && numberingOK ? "Preview absolute " + two(releaseNumber(sample.number)) : daily && sample ? "Preview " + sample.air_date : useCombined
+                    absolute && sample && numberingOK ? "Preview absolute " + two(releaseNumber(sample.number)) : daily && sample && (dailyMapping || !sample.daily_review) ? "Preview " + sample.air_date : useCombined
                       ? "Preview combined file"
                       : usePack
                         ? "Preview season pack"
@@ -1964,6 +1966,7 @@ export function Wanted({
                   {m.media.absolute_group && " · TMDB order"}
                   {m.media.daily && " · Daily"}
                   {m.media.daily_title && " · Match by title"}
+                  {!!m.media.daily_episode_id && !m.media.daily_title && " · Match by episode number"}
                   {m.media.daily_part && " · Part " + m.media.daily_part + (m.media.episode_end ? "–" + (m.media.daily_part + m.media.episode_end - m.media.episode_number!) : "")}
                   {m.media.daily_mapping && " · Manually assigned"}
                   {!!m.media.tvmaze_id && <> · <a href={"https://www.tvmaze.com/shows/" + m.media.tvmaze_id} target="_blank" rel="noreferrer">TVmaze</a> · {m.airs_at ? new Date(m.airs_at).toLocaleString() : "Waiting for broadcast time"}</>}

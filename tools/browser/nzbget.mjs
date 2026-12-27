@@ -34,6 +34,7 @@ const fixture=await serveNews(video,series,automatic,()=>{
 // operator can still inspect the real queue directly on the private port.
 const daily=process.argv.includes("--daily");
 const named=process.argv.includes("--named");
+const numbered=process.argv.includes("--numbered-day");
 const manual=process.argv.includes("--manual-parts");
 const irregular=process.argv.includes("--irregular");
 const interrupt=series&&!automatic&&!daily&&!irregular;
@@ -80,7 +81,7 @@ try{
     ...(reordered?{CASK_FIXTURE_REORDER:"1"}:{}),
     ...(multi?{CASK_FIXTURE_MULTI:listed?"list":"1"}:{}),
     ...(irregular||gaps?{CASK_FIXTURE_ORDER:"irregular"}:absolute&&!partial?{CASK_FIXTURE_ORDER:"1"}:{}),
-    ...(daily?{CASK_FIXTURE_DAILY:manual?"manual":named?"named":"1"}:{}),
+    ...(daily?{CASK_FIXTURE_DAILY:manual||numbered?"manual":named?"named":"1"}:{}),
     ...(continuing?{CASK_FIXTURE_CONTINUING:"1"}:{}),
     ...(regional?{CASK_FIXTURE_REGIONAL:"1"}:{}),
     ...(interrupt?{CASK_FIXTURE_POSTPONE:"1"}:{}),
@@ -623,7 +624,7 @@ async function checkSeason(app,member){
   if(partial)writeFileSync("/tmp/postponed","fixture");
   await button(requestRow(owner),"Monitor season 2").click();
   const dialog=owner.getByRole("dialog");
-  await dialog.getByText(manual?"Daily Report":named?"Evening Report":daily?"Return Part 2":"Departure",{exact:true}).first().waitFor();
+  await dialog.getByText(manual||numbered?"Daily Report":named?"Evening Report":daily?"Return Part 2":"Departure",{exact:true}).first().waitFor();
   await button(dialog,"Select all").click();
   await dialog.getByRole("checkbox",{name:/Unselected/}).uncheck();
   if(process.argv.includes("--double")){
@@ -686,7 +687,7 @@ async function checkSeason(app,member){
       await dialog.getByText(/Part 1 → E02, Part 2 → E01/).waitFor();
       assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     }
-    await button(dialog,irregular?"Preview absolute 13":"Preview 2025-01-01").click();
+    await button(dialog,irregular?"Preview absolute 13":numbered?"Preview S02E01":"Preview 2025-01-01").click();
     await dialog.getByText(title(1),{exact:true}).waitFor();
     if(named)await dialog.getByText("Checked 2 indexer pages",{exact:true}).waitFor();
     assert.equal(await dialog.getByText(title(2),{exact:true}).count(),0);
@@ -710,7 +711,7 @@ async function checkSeason(app,member){
     await restart(app);
     await owner.reload();
     if(named)for(const n of [1,2])await monitor(n).getByRole("link",{name:"TVmaze"}).waitFor();
-    for(const n of [1,2])await monitor(n).getByText(new RegExp(irregular?"Absolute "+(n===1?13:15)+" · TMDB order":named?"Daily · Match by title":"Daily · Part "+(manual?(3-n)+" · Manually assigned":n))).waitFor();
+    for(const n of [1,2])await monitor(n).getByText(new RegExp(irregular?"Absolute "+(n===1?13:15)+" · TMDB order":numbered?"Daily · Match by episode number":named?"Daily · Match by title":"Daily · Part "+(manual?(3-n)+" · Manually assigned":n))).waitFor();
     await member.bringToFront();
     await member.reload();
     await requestRow(member).getByText("2 of 2 tracked episodes available").waitFor();
@@ -724,6 +725,7 @@ async function checkSeason(app,member){
     }
     assert.equal(fixture.stats.fetches,2);
     if(irregular)console.log("PASS: absolute releases 13 and 15 skipped special 14, imported as S02E01 and S02E02 and played in order after restart");
+    else if(numbered)console.log("PASS: identical broadcasts matched numbered releases in reverse order, imported and played in episode order after restart");
     else if(manual)console.log("PASS: identical broadcasts used reviewed parts 2 and 1, survived restart and played in episode order");
     else if(named)console.log("PASS: same-day broadcasts matched exact titles in reverse listings and played in episode order after restart");
     else console.log("PASS: reversed daily parts imported into distinct numbered episodes and played in order after restart");

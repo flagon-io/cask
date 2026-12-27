@@ -117,7 +117,8 @@ func TestSameDayTitles(t *testing.T) {
 	}
 	for _, name := range []string{"", "Morning", "Morning: Report", "Morning Report Tonight", "Part 1", "Episode 8", "TBA", "1080p WEB"} {
 		season.Episodes[0].Name = name
-		if setDailyPart(season, &m) || m.DailyTitle != "" || m.DailyEpisodeID != 0 {
+		m.DailyEpisodeID = 0
+		if !setDailyPart(season, &m) || m.DailyTitle != "" || m.DailyEpisodeID != 101 || !numberedDaily(m) {
 			t.Fatal(name, m)
 		}
 	}
@@ -170,5 +171,38 @@ func TestManualDailyMapping(t *testing.T) {
 	}
 	if review == dailyReview(43, season, date) {
 		t.Fatal("review crossed series")
+	}
+}
+
+func TestDailyNumberedFallback(t *testing.T) {
+	const date = "2023-01-02"
+	season := ambiguousDay(date)
+	slices.Reverse(season.Episodes)
+	m := contract.Media{Kind: "series", Title: "News", Year: "2001", TMDBID: 42, Daily: true, ReleaseDate: date, SeasonNumber: 2, EpisodeNumber: 1}
+	if !setDailyPart(season, &m) || !numberedDaily(m) || m.DailyEpisodeID != 201 || m.DailyPart != 0 {
+		t.Fatal(m)
+	}
+	q := searchWithRule(contract.Request{Media: m}, "1080p", testMovieRule())
+	if q.AirDate != "" || q.Season != 2 || q.Episode != 1 || q.DailyPart != 0 || q.DailyTitle != "" {
+		t.Fatal(q)
+	}
+	if got := feedPrefixes(m, false); !slices.Equal(got, []string{"news s02e01 ", "news 2001 s02e01 "}) {
+		t.Fatal(got)
+	}
+	season.Episodes[0].Name = "Evening Show"
+	if !setDailyPart(season, &m) || !numberedDaily(m) {
+		t.Fatal("changed search mode after metadata refresh")
+	}
+	for _, change := range []func(*contract.Season){
+		func(s *contract.Season) { s.Episodes[0].ProviderID = 203 },
+		func(s *contract.Season) { s.Episodes[0].Number = 3 },
+		func(s *contract.Season) { s.Episodes[1].ProviderID = 201 },
+		func(s *contract.Season) { s.Episodes[1].ProviderID = 201; s.Episodes[1].AirDate = "2023-01-03" },
+	} {
+		day := ambiguousDay(date)
+		change(&day)
+		if setDailyPart(day, &m) || m.DailyEpisodeID != 201 {
+			t.Fatal("accepted changed identity", day)
+		}
 	}
 }

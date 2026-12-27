@@ -4279,7 +4279,7 @@
             "type": "boolean"
           },
           "daily_episode_id": {
-            "description": "TMDB identity for a same-day episode matched by title.",
+            "description": "Pinned TMDB episode ID for a shared broadcast date. Without a daily title, require the exact season and episode number.",
             "format": "int64",
             "type": "integer"
           },
