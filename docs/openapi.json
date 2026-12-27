@@ -5710,6 +5710,11 @@
             },
             "type": "array"
           },
+          "eligible_count": {
+            "description": "Manual matches after deduplication, before limiting results to the top 50 per source.",
+            "format": "int64",
+            "type": "integer"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/MovieCandidate"
@@ -5732,7 +5737,7 @@
             "type": "string"
           },
           "search_limited": {
-            "description": "At least one query stopped without a match because of the page limit or a non-advancing source.",
+            "description": "At least one query stopped because of the page limit or a non-advancing source.",
             "type": "boolean"
           },
           "skipped": {
@@ -5801,7 +5806,7 @@
             "type": "string"
           },
           "search_limited": {
-            "description": "At least one query stopped without a match because of the page limit or a non-advancing source.",
+            "description": "At least one query stopped because of the page limit or a non-advancing source.",
             "type": "boolean"
           },
           "skipped": {

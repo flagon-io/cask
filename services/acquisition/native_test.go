@@ -774,6 +774,7 @@ func TestNativeSearchPaging(t *testing.T) {
 		{"no progress", 1, 0, 0, true},
 		{"wrong offset", 2, 0, 1, false},
 		{"cap", 10, 0, 0, true},
+		{"cap with matches", 10, 10, 0, true},
 		{"filtered", 2, 1, 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -793,8 +794,14 @@ func TestNativeSearchPaging(t *testing.T) {
 				if tc.name == "wrong offset" {
 					offset = 0
 				}
-				fmt.Fprintf(w, `<rss><channel><response total="200" offset="%d"/>`, offset)
+				total := 200
+				if tc.name == "structured" || tc.name == "filtered" {
+					total = 2
+				}
+				fmt.Fprintf(w, `<rss><channel><response total="%d" offset="%d"/>`, total, offset)
 				switch {
+				case tc.name == "quota" || tc.name == "throttle" || tc.name == "cap with matches" || tc.name == "wrong offset":
+					fmt.Fprintf(w, `<item><guid>%d</guid><title>Show.S02E01.1080p.WEB</title><link>magnet:?xt=urn:btih:%040x</link><size>1500000000</size><attr name="seeders" value="%d"/></item>`, n, n+1, n+5)
 				case tc.name == "no progress":
 				case n == 0 && tc.name == "filtered":
 					fmt.Fprint(w, "<item/>")
@@ -825,9 +832,12 @@ func TestNativeSearchPaging(t *testing.T) {
 			q := contract.MovieSearch{Title: "Show", Year: "2024", TMDBID: 1, Quality: "1080p", RequestID: "preview", Season: 2, Episode: 1}
 			if tc.name == "quota" || tc.name == "throttle" {
 				q.RequestID = "background"
-				q.Rule = &contract.MovieRule{SourceBinding: s.state.Connections[0].binding(), Quality: q.Quality}
+				q.Rule = &contract.MovieRule{SourceBinding: s.state.Connections[0].binding(), QualityLimits: contract.QualityLimits{Quality: q.Quality, MinSeeders: 1, MinMiB: 10, MaxGiB: 8}}
 			}
-			opts, _, _ := s.movieOptions(t.Context(), q)
+			opts, targets, _ := s.movieOptions(t.Context(), q)
+			if len(targets) != tc.hits || tc.name == "cap with matches" && (len(opts.Items) == 0 || opts.Items[0].Seeders != 14) {
+				t.Fatal("incorrect ranked targets", len(targets), opts)
+			}
 			if int(calls.Load()) != tc.calls || len(opts.Items) != tc.hits || opts.Unavailable != tc.unavailable || opts.SearchLimited != tc.limited || s.Connections().Items[0].QueriesUsed != tc.calls {
 				t.Fatal(calls.Load(), opts)
 			}
@@ -838,5 +848,55 @@ func TestNativeSearchPaging(t *testing.T) {
 				t.Fatal("double counted listings")
 			}
 		})
+	}
+}
+
+func TestManualPreviewKeepsTopMatchesPerSource(t *testing.T) {
+	var opts contract.MovieOptions
+	targets := map[string]releaseTarget{}
+	for i := range 53 {
+		id := fmt.Sprint(i)
+		var target releaseTarget
+		target.source.ID = "first"
+		if i == 52 {
+			target.source.ID = "second"
+		}
+		targets[id] = target
+		opts.Items = append(opts.Items, contract.MovieCandidate{ID: id})
+	}
+	limitManualPreview(&opts, targets)
+	if opts.EligibleCount != 53 || len(opts.Items) != 51 || opts.Items[49].ID != "49" || opts.Items[50].ID != "52" {
+		t.Fatal(opts)
+	}
+}
+
+func TestManualSearchIsolatesLateFailure(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("offset") != "0" {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		fmt.Fprint(w, "<rss><channel>")
+		if r.URL.Path == "/broken" {
+			fmt.Fprint(w, `<response offset="0" total="2"/>`)
+		}
+		// Both sources list the same torrent. Only the healthy source
+		// should participate in deduplication or retain a private target.
+		fmt.Fprint(w, `<item><title>Film.2025.1080p.WEB</title><link>magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</link><size>1500000000</size><attr name="seeders" value="5"/></item></channel></rss>`)
+	}))
+	defer server.Close()
+	s, err := Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"healthy", "broken"} {
+		id, _ := ident.NewV7()
+		if _, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Name: name, Kind: "torznab", URL: server.URL + "/" + name, Enabled: true}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	opts, targets, _ := s.movieOptions(t.Context(), contract.MovieSearch{Title: "Film", Year: "2025", Quality: "1080p", RequestID: "preview"})
+	if opts.Unavailable != 1 || opts.PagesRead != 2 || len(opts.Items) != 1 || opts.Items[0].Source != "healthy" || len(targets) != 1 || targets[opts.Items[0].ID].source.Name != "healthy" {
+		t.Fatal(opts)
 	}
 }

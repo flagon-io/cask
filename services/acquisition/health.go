@@ -153,6 +153,9 @@ type indexerRequest struct {
 }
 
 func (s *Service) queryIndexer(ctx context.Context, c savedConnection, driver adapter.Searcher, mode queryMode, req indexerRequest) (adapter.SearchPage, error) {
+	if err := ctx.Err(); err != nil {
+		return adapter.SearchPage{}, err
+	}
 	if err := s.reserveQuery(c, mode); err != nil {
 		return adapter.SearchPage{}, err
 	}

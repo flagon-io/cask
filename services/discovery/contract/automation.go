@@ -41,7 +41,7 @@ type MoviePreviewInput struct {
 }
 type MoviePreview struct {
 	PagesRead     int                            `json:"pages_read,omitempty" doc:"Successful indexer pages read across all searches."`
-	SearchLimited bool                           `json:"search_limited,omitempty" doc:"At least one query stopped without a match because of the page limit or a non-advancing source."`
+	SearchLimited bool                           `json:"search_limited,omitempty" doc:"At least one query stopped because of the page limit or a non-advancing source."`
 	RetryAt       string                         `json:"retry_at,omitempty" format:"date-time" doc:"Earliest time a delayed release can qualify."`
 	Alternatives  []acquisition.MovieCandidate   `json:"alternatives,omitempty" doc:"Next three eligible candidates in preference order"`
 	Skipped       []acquisition.ReleaseRejection `json:"skipped,omitempty" doc:"First failed check for each rejected result across the source pages"`

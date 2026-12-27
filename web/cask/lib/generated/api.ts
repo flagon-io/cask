@@ -3870,6 +3870,11 @@ export interface components {
              */
             readonly $schema?: string;
             clients: components["schemas"]["MovieClient"][];
+            /**
+             * Format: int64
+             * @description Manual matches after deduplication, before limiting results to the top 50 per source.
+             */
+            eligible_count?: number;
             items: components["schemas"]["MovieCandidate"][];
             /**
              * Format: int64
@@ -3886,7 +3891,7 @@ export interface components {
              * @description Earliest time a delayed release can qualify.
              */
             retry_at?: string;
-            /** @description At least one query stopped without a match because of the page limit or a non-advancing source. */
+            /** @description At least one query stopped because of the page limit or a non-advancing source. */
             search_limited?: boolean;
             skipped?: components["schemas"]["ReleaseRejection"][] | null;
             /** Format: int64 */
@@ -3916,7 +3921,7 @@ export interface components {
              * @description Earliest time a delayed release can qualify.
              */
             retry_at?: string;
-            /** @description At least one query stopped without a match because of the page limit or a non-advancing source. */
+            /** @description At least one query stopped because of the page limit or a non-advancing source. */
             search_limited?: boolean;
             /** @description First failed check for each rejected result across the source pages */
             skipped?: components["schemas"]["ReleaseRejection"][] | null;

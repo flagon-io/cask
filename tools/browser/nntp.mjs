@@ -113,10 +113,14 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
       }
       if(q.get("offset")!=="50")return res.writeHead(400).end();
     }
-    const item=q.get("q")===query||fallback?releases.map((r,i)=>
+    const items=q.get("q")===query||fallback?releases.map((r,i)=>
       (multi&&!fallback&&i===1)||(upgrade&&i>stats.fetches)?"":
-      '<item><title>'+r.title+'</title><enclosure url="/api?t=get&amp;id=fixture'+i+'"/><size>'+(r.data??video).length*r.names.length+'</size><attr name="tmdbid" value="'+(series?2000:1003)+'"/></item>').join(""):"";
-    res.end("<rss><channel>"+item+"</channel></rss>");
+      '<item><title>'+r.title+'</title><enclosure url="/api?t=get&amp;id=fixture'+i+'"/><size>'+(r.data??video).length*r.names.length+'</size><attr name="tmdbid" value="'+(series?2000:1003)+'"/></item>').filter(Boolean):[];
+    if(upgrade && items.length>1){
+      const offset=Number(q.get("offset"));
+      return res.end('<rss><channel><response offset="'+offset+'" total="'+items.length+'"/>'+items[offset]+'</channel></rss>');
+    }
+    res.end("<rss><channel>"+items.join("")+"</channel></rss>");
   });
   await Promise.all([once(news.listen(8119,"127.0.0.1"),"listening"),once(indexer.listen(8120,"127.0.0.1"),"listening")]);
   return {stats,release:hold.resolve,close(){hold.resolve();news.close();indexer.close();}};

@@ -84,8 +84,9 @@ type ReleaseRejection struct {
 }
 
 type MovieOptions struct {
+	EligibleCount int                `json:"eligible_count,omitempty" doc:"Manual matches after deduplication, before limiting results to the top 50 per source."`
 	PagesRead     int                `json:"pages_read,omitempty" doc:"Successful indexer pages read across all searches."`
-	SearchLimited bool               `json:"search_limited,omitempty" doc:"At least one query stopped without a match because of the page limit or a non-advancing source."`
+	SearchLimited bool               `json:"search_limited,omitempty" doc:"At least one query stopped because of the page limit or a non-advancing source."`
 	QueryRetryAt  string             `json:"query_retry_at,omitempty" format:"date-time" doc:"Earliest retry after a source quota or rate limit, before any client submission."`
 	RetryAt       string             `json:"retry_at,omitempty" format:"date-time" doc:"Earliest time a delayed release can qualify."`
 	Skipped       []ReleaseRejection `json:"skipped,omitempty"`

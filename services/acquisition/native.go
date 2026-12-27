@@ -3,6 +3,7 @@ package acquisition
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"path"
 	"regexp"
@@ -377,12 +378,13 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 					req.tv.Episode = 0
 				}
 			}
-			// Stop on the first eligible page. Share the source deadline across
-			// all pages and the optional title-only pack search.
-			consider := func(items []adapter.Release, seen map[string]bool) (matched, advanced bool) {
-				mu.Lock()
-				defer mu.Unlock()
-				out.PagesRead++
+			// Stage each source independently. A late error must invalidate
+			// earlier candidates and their private submission targets together.
+			result := contract.MovieOptions{}
+			hits := map[string]releaseTarget{}
+			rejections := map[string]int{}
+			consider := func(items []adapter.Release, seen map[string]bool) (advanced bool) {
+				result.PagesRead++
 				for _, item := range items {
 					if item.Identity != "" && seen[item.Identity] {
 						continue
@@ -395,59 +397,67 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 						reason, retry = releaseAge(q.Rule, item, time.Now())
 						if !retry.IsZero() {
 							at := retry.UTC().Format(time.RFC3339)
-							if out.RetryAt == "" || at < out.RetryAt {
-								out.RetryAt = at
+							if result.RetryAt == "" || at < result.RetryAt {
+								result.RetryAt = at
 							}
 						}
 					}
 					if reason != "" {
-						skipped[reason]++
+						rejections[reason]++
 						continue
 					}
 					if scope != "" {
 						hit.ID = adapter.OpaqueID(scope, hit.ID)
 					}
-					targets[hit.ID] = releaseTarget{torrentURL: item.TorrentURL, size: hit.SizeBytes, hash: hit.hash, url: item.NZBURL, name: hit.Title, source: c}
-					out.Items = append(out.Items, hit.MovieCandidate)
-					matched = true
+					hits[hit.ID] = releaseTarget{torrentURL: item.TorrentURL, size: hit.SizeBytes, hash: hit.hash, url: item.NZBURL, name: hit.Title, source: c}
+					result.Items = append(result.Items, hit.MovieCandidate)
 				}
-				return matched, advanced
+				return advanced
 			}
-			search := func(req indexerRequest) (noMatches bool) {
+			search := func(req indexerRequest) error {
 				const maxPages = 10
 				seen := map[string]bool{}
 				for n := 0; n < maxPages; n++ {
 					page, err := s.queryIndexer(ctx, c, searcher, mode, req)
 					if err != nil {
-						mu.Lock()
-						out.Unavailable++
-						if q.Rule != nil {
-							out.QueryRetryAt = queryDeadline(err)
-						}
-						mu.Unlock()
-						return false
+						return err
 					}
-					matched, advanced := consider(page.Items, seen)
-					if matched {
-						return false
-					}
+					advanced := consider(page.Items, seen)
 					if !page.More {
-						return true
+						return nil
 					}
 					if page.NextOffset <= req.offset || !advanced && len(page.Items) > 0 {
 						break
 					}
 					req.offset = page.NextOffset
 				}
-				mu.Lock()
-				out.SearchLimited = true
-				mu.Unlock()
-				return true
+				result.SearchLimited = true
+				return nil
 			}
-			if search(req) && q.PackFirstSeason > 0 && validTarget(q) && ctx.Err() == nil {
+			err := search(req)
+			if err == nil && len(result.Items) == 0 && q.PackFirstSeason > 0 && validTarget(q) {
 				req.text = q.Title
-				search(req)
+				err = search(req)
 			}
+			mu.Lock()
+			defer mu.Unlock()
+			out.PagesRead += result.PagesRead
+			out.SearchLimited = out.SearchLimited || result.SearchLimited
+			if err != nil {
+				out.Unavailable++
+				if q.Rule != nil {
+					out.QueryRetryAt = queryDeadline(err)
+				}
+				return
+			}
+			if result.RetryAt != "" && (out.RetryAt == "" || result.RetryAt < out.RetryAt) {
+				out.RetryAt = result.RetryAt
+			}
+			for reason, count := range rejections {
+				skipped[reason] += count
+			}
+			maps.Copy(targets, hits)
+			out.Items = append(out.Items, result.Items...)
 		})
 	}
 	wg.Wait()
@@ -646,10 +656,25 @@ func (s *Service) registerNative(mux *http.ServeMux, token string) {
 				respond(w, s.dispatch(r.Context(), in), nil)
 				return
 			}
-			opts, _, _ := s.movieOptions(r.Context(), in.Search)
+			opts, targets, _ := s.movieOptions(r.Context(), in.Search)
+			if in.Search.Rule == nil {
+				limitManualPreview(&opts, targets)
+			}
 			respond(w, opts, nil)
 		})))
 	}
+}
+
+// Bound manual responses after ranking and cross-source deduplication.
+// Dispatch still checks the full set if a selected release changes rank.
+func limitManualPreview(opts *contract.MovieOptions, targets map[string]releaseTarget) {
+	opts.EligibleCount = len(opts.Items)
+	counts := map[string]int{}
+	opts.Items = slices.DeleteFunc(opts.Items, func(hit contract.MovieCandidate) bool {
+		source := targets[hit.ID].source.ID
+		counts[source]++
+		return counts[source] > 50
+	})
 }
 
 func (s *Service) transferFile(ctx context.Context, in contract.TransferLookup) contract.TransferFile {

@@ -143,7 +143,10 @@ func TestRateLimitedRecheckNeverCallsClient(t *testing.T) {
 		if r.URL.Path != "/indexer" {
 			t.Error("contacted client before fresh release check")
 		}
-		calls.Add(1)
+		if n := calls.Add(1); n <= 2 {
+			fmt.Fprintf(w, `<rss><channel><response offset="0" total="%d"/><item><title>Film.2025.1080p.WEB</title><link>magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</link><size>1500000000</size><attr name="seeders" value="5"/></item></channel></rss>`, n)
+			return
+		}
 		w.Header().Set("Retry-After", "900")
 		w.WriteHeader(429)
 	}))
@@ -161,8 +164,12 @@ func TestRateLimitedRecheckNeverCallsClient(t *testing.T) {
 	}
 	source, _ := s.connection(sourceID)
 	client, _ := s.connection(clientID)
-	q := contract.MovieSearch{Title: "Film", Year: "2025", Quality: "1080p", RequestID: "job", Rule: &contract.MovieRule{SourceBinding: source.binding(), ClientBinding: client.binding()}}
-	in := contract.MovieDispatch{Search: q, Selection: contract.MovieSelection{Quality: q.Quality, ClientID: clientID, ClientRevision: 1}}
+	q := contract.MovieSearch{Title: "Film", Year: "2025", Quality: "1080p", TMDBID: 1, RequestID: "job", Rule: &contract.MovieRule{QualityLimits: contract.QualityLimits{Quality: "1080p", MinSeeders: 1, MinMiB: 10, MaxGiB: 8}, SourceBinding: source.binding(), ClientBinding: client.binding()}}
+	preview, _, _ := s.movieOptions(t.Context(), q)
+	if len(preview.Items) != 1 {
+		t.Fatal(preview)
+	}
+	in := contract.MovieDispatch{Search: q, Selection: contract.MovieSelection{ReleaseID: preview.Items[0].ID, Quality: q.Quality, ClientID: clientID, ClientRevision: 1}}
 	for range 2 {
 		res := s.dispatch(t.Context(), in)
 		until, err := time.Parse(time.RFC3339Nano, res.QueryRetryAt)
@@ -171,7 +178,7 @@ func TestRateLimitedRecheckNeverCallsClient(t *testing.T) {
 		}
 	}
 	_, _ = s.Search(t.Context(), "Film", sourceID, 0, 10, 0)
-	if calls.Load() != 1 {
+	if calls.Load() != 3 {
 		t.Fatal("bypassed cooldown", calls.Load())
 	}
 	in.Selection.ClientRevision++

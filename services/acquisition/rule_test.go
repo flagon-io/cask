@@ -261,8 +261,13 @@ func TestQualityRankingAndFinalSelection(t *testing.T) {
 
 func TestFormatRanking(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, "<rss><channel>")
+		offset := r.URL.Query().Get("offset")
+		fmt.Fprintf(w, `<rss><channel><response total="5" offset="%s"/>`, offset)
 		for i, title := range []string{"1080p.WEB-DL", "1080p.BluRay.TrueHD.Atmos.ATMOS", "720p.BluRay.REMUX.Atmos", "1080p.WEB.DV", "720p.WEBRip.Dolby.Vision.HDR10.PROPER2"} {
+			// A high-scoring fallback appears first, then two pages of preferred releases.
+			if offset != []string{"1", "2", "0", "2", "2"}[i] {
+				continue
+			}
 			fmt.Fprintf(w, `<item><title>Atmos.2026.%s</title><link>magnet:?xt=urn:btih:%040x</link><size>2000000000</size><attr name="seeders" value="%d"/></item>`, title, i+1, 99-i*20)
 		}
 		fmt.Fprint(w, "</channel></rss>")
