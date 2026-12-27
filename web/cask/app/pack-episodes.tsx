@@ -86,9 +86,9 @@ function ReplacePackDialog({monitor, close}: {monitor: Schema["Monitor"]; close:
     {!plan && !error && <p role="status">Checking pack episodes…</p>}
     {plan && <>
       {plan.release && <p className="block-note">{plan.release}</p>}
-      <p>Search together for {episodeList(plan.failed)}</p>
-      {plan.kept.length > 0 && <p>Keep existing files for {episodeList(plan.kept)}</p>}
-      <p className="muted">Cask will skip this pack for the season and may download another full pack.
+      <p>Search together for {plan.failed_labels?.join(", ") || episodeList(plan.failed)}</p>
+      {plan.kept.length > 0 && <p>Keep existing files for {plan.kept_labels?.join(", ") || episodeList(plan.kept)}</p>}
+      <p className="muted">Cask will skip this pack for the same season range and may download another full pack.
         Only the failed episodes will be imported. The original transfer stays in your client.</p>
       {monitor.auto_replace && <p className="muted">This manual search turns off automatic pack retries.</p>}
     </>}

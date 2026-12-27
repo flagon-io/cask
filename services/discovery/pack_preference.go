@@ -55,15 +55,25 @@ func (s *Service) missingForPack(ctx context.Context, r contract.Request, rows [
 	if err != nil || len(r.Media.BatchEpisodes) > 0 && s.verifyAbsoluteOrder(ctx, r.Media, season) != nil || r.Media.AbsolutePackEnd > 0 && !matchesAbsoluteSeason(r.Media, season) || reviewed == 0 && len(season.Episodes) != len(rows) {
 		return nil
 	}
-	aired := map[int]bool{}
-	for _, ep := range season.Episodes {
-		if !packIncludes(r.Media, ep.Number) {
-			continue
-		}
-		if aired[ep.Number] || ep.AirDate == "" || ep.AirDate > now.UTC().Format(time.DateOnly) {
+	aired := map[packCoordinates]bool{}
+	if r.Media.PackSpan != nil {
+		bundle, err := s.bundle(ctx, r.Media, season, now)
+		if err != nil {
 			return nil
 		}
-		aired[ep.Number] = true
+		for key := range bundle.rows {
+			aired[key] = true
+		}
+	} else {
+		for _, ep := range season.Episodes {
+			if !packIncludes(r.Media, ep.Number) {
+				continue
+			}
+			if aired[packCoordinates{season.Number, ep.Number}] || ep.AirDate == "" || ep.AirDate > now.UTC().Format(time.DateOnly) {
+				return nil
+			}
+			aired[packCoordinates{season.Number, ep.Number}] = true
+		}
 	}
 	target := *s.catalog.target
 	target.RawQuery = "fresh=true"
@@ -71,7 +81,7 @@ func (s *Service) missingForPack(ctx context.Context, r contract.Request, rows [
 	for batch := range slices.Chunk(rows, 100) {
 		var query catalog.AvailabilityQuery
 		for _, m := range batch {
-			if !aired[m.Media.EpisodeNumber] {
+			if !aired[packCoordinates{m.Media.SeasonNumber, m.Media.EpisodeNumber}] {
 				return nil
 			}
 			query.Items = append(query.Items, mediaIdentity(m.Media))
@@ -246,7 +256,7 @@ func (s *Service) groupEpisodes(ctx context.Context, ids map[string]int) (contra
 		return none, failure(409, "Review your import folders, indexer and download client")
 	}
 	for _, m := range s.state.Monitors {
-		if sameTitle(first, m.Media) && first.SeasonNumber == m.Media.SeasonNumber {
+		if sameTitle(first, m.Media) && overlapsSeasons(first, m.Media) {
 			if j := s.state.Jobs[m.ID]; j.PackGroup != "" || j.PackTrial != "" {
 				return none, failure(409, "This season already has a pack or a pending pack search")
 			}

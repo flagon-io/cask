@@ -1,0 +1,198 @@
+package discovery
+
+import (
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/flagon-io/cask/pkg/ident"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+var errPackUnaired = failure(409, "Every episode in every included season must have aired.")
+
+func validExtraSeasons(in contract.MonitorInput) bool {
+	if len(in.AdditionalSeasons) == 0 {
+		return true
+	}
+	if !in.SeasonPack || !in.Rule.CopyToLibrary || in.AbsoluteStart != 0 || in.Season < 1 || len(in.AdditionalSeasons) > 9 || in.Season+len(in.AdditionalSeasons) > 999 {
+		return false
+	}
+	count := len(in.Episodes)
+	for i, p := range in.AdditionalSeasons {
+		if p.Season != in.Season+i+1 || len(p.Episodes) == 0 {
+			return false
+		}
+		count += len(p.Episodes)
+	}
+	return count <= 250
+}
+
+func packBounds(m contract.Media) (int, int) {
+	if p := m.PackSpan; p != nil {
+		return p.First, p.Last
+	}
+	return m.SeasonNumber, m.SeasonNumber
+}
+
+func packContainsSeason(m contract.Media, season int) bool {
+	first, last := packBounds(m)
+	return first <= season && season <= last
+}
+
+func overlapsSeasons(a, b contract.Media) bool {
+	first, last := packBounds(a)
+	start, end := packBounds(b)
+	return first <= end && start <= last
+}
+
+func validPackSpan(m contract.Media) bool {
+	p := m.PackSpan
+	return p == nil || m.Kind == "series" && m.EpisodeEnd == 0 && m.AbsoluteStart == 0 && !m.Daily && m.AirTime == nil && m.TVMazeID == 0 && p.First > 0 && p.Last > p.First && p.Last <= 999 && p.Last-p.First < 10 && packContainsSeason(m, m.SeasonNumber) && validBinding.MatchString(p.Snapshot)
+}
+
+type packCoordinates struct{ season, episode int }
+type seasonBundle struct {
+	rows     map[packCoordinates]contract.Episode
+	episodes []contract.Episode
+	snapshot string
+}
+
+// Check unselected episodes too. Bind the review to the provider identities
+// in canonical order so a renumbering cannot silently change the file set.
+func (s *Service) bundle(ctx context.Context, m contract.Media, current contract.Season, now time.Time) (seasonBundle, error) {
+	out := seasonBundle{rows: map[packCoordinates]contract.Episode{}}
+	first, last := packBounds(m)
+	seen := map[int]bool{}
+	digest := sha256.New()
+	for n := first; n <= last; n++ {
+		season := current
+		if season.Number != n {
+			var err error
+			season, err = s.season(ctx, m.TMDBID, n)
+			if err != nil {
+				return seasonBundle{}, err
+			}
+		}
+		if len(season.Episodes) == 0 {
+			return seasonBundle{}, failure(409, "Every season in the pack needs confirmed episodes.")
+		}
+		episodes := slices.Clone(season.Episodes)
+		slices.SortFunc(episodes, func(a, b contract.Episode) int { return a.Number - b.Number })
+		for i, ep := range episodes {
+			if ep.Number != i+1 || ep.ProviderID < 1 || seen[ep.ProviderID] {
+				return seasonBundle{}, failure(409, "Cannot verify every episode identity in this pack.")
+			}
+			if ep.AirDate == "" || ep.AirDate > now.UTC().Format(time.DateOnly) {
+				return seasonBundle{}, errPackUnaired
+			}
+			seen[ep.ProviderID] = true
+			fmt.Fprintf(digest, "%d/%d/%d;", n, ep.Number, ep.ProviderID)
+			out.rows[packCoordinates{n, ep.Number}] = ep
+			out.episodes = append(out.episodes, ep)
+		}
+	}
+	out.snapshot = fmt.Sprintf("%x", digest.Sum(nil))
+	if m.PackSpan.Snapshot != "" && m.PackSpan.Snapshot != out.snapshot {
+		return seasonBundle{}, failure(409, "The multi-season episode list changed. Review the pack before downloading.")
+	}
+	return out, nil
+}
+
+func (s *Service) multiTargets(ctx context.Context, in contract.MonitorInput, media contract.Media, current contract.Season) ([]monitorRecord, error) {
+	media.PackSpan = &contract.PackSpan{First: in.Season, Last: in.Season + len(in.AdditionalSeasons)}
+	data, err := s.bundle(ctx, media, current, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	media.PackSpan.Snapshot = data.snapshot
+	var records []monitorRecord
+	for _, pick := range append([]contract.PackSeason{{Season: in.Season, Episodes: in.Episodes}}, in.AdditionalSeasons...) {
+		for _, n := range pick.Episodes {
+			key := packCoordinates{pick.Season, n}
+			ep, ok := data.rows[key]
+			if !ok {
+				return nil, failure(409, "Choose distinct episodes from each season. Refresh if the selection changed.")
+			}
+			delete(data.rows, key)
+			m := media
+			m.SeasonNumber, m.EpisodeNumber, m.ReleaseDate = pick.Season, n, ep.AirDate
+			records = append(records, monitorRecord{Media: m, EpisodeName: ep.Name})
+		}
+	}
+	return records, nil
+}
+
+func (s *Service) verifyPackSchedule(ctx context.Context, r contract.Request, j fulfillmentJob, season *contract.Season, now time.Time) (bool, error) {
+	if r.Media.PackSpan == nil {
+		return s.checkPackSchedule(r, j, *season, now)
+	}
+	data, err := s.bundle(ctx, r.Media, *season, now)
+	if err != nil {
+		if err == errPackUnaired {
+			return s.holdEpisode(r, j, r.Media, now, "monitoring", "Waiting for every included season to air. Checking again in six hours.", 6*time.Hour)
+		}
+		if e, ok := err.(serviceError); ok && e.status == 409 {
+			return s.holdEpisode(r, j, r.Media, now, "blocked", e.Error(), 0)
+		}
+		return s.holdEpisode(r, j, r.Media, now, "monitoring", "Cannot verify all seasons. Retrying in one hour.", time.Hour)
+	}
+	// The size rule applies to the full transfer.
+	season.Episodes = data.episodes
+	return false, nil
+}
+
+// Create the group atomically. An identical repeat is a no-op, but never
+// attach new monitors to an already submitted pack via this operation.
+func (s *Service) addMultiLocked(in contract.MonitorInput, targets []monitorRecord) (contract.MonitorResult, error) {
+	var none contract.MonitorResult
+	media := targets[0].Media
+	existing := ""
+	count := 0
+	for _, old := range s.state.Monitors {
+		if !sameTitle(media, old.Media) || !overlapsSeasons(media, old.Media) {
+			continue
+		}
+		j := s.state.Jobs[old.ID]
+		selected := slices.ContainsFunc(targets, func(row monitorRecord) bool {
+			return row.Media.SeasonNumber == old.Media.SeasonNumber && covers(old.Media, row.Media.EpisodeNumber)
+		})
+		if j.PackGroup == "" && j.PackTrial == "" && !selected {
+			continue
+		}
+		if j.PackGroup == "" || !sameBatch(media, old.Media) || existing != "" && existing != j.PackGroup || !sameRule(j.Rule, &in.Rule) || old.Media.SearchTitle != media.SearchTitle || old.Media.FilenameTemplate != media.FilenameTemplate || j.AutoReplace != in.AutoReplace {
+			return none, failure(409, "A pack or selected episode is already monitored. Review Wanted first.")
+		}
+		existing = j.PackGroup
+		if selected {
+			count++
+		}
+	}
+	if count == len(targets) {
+		return none, nil
+	}
+	if existing != "" {
+		return none, failure(409, "Use Add from pack on the existing transfer.")
+	}
+	next := s.state
+	out, err := appendTargets(&next, targets, policyFor(in), true)
+	if err != nil {
+		return none, err
+	}
+	if out.Count != len(targets) {
+		return none, failure(409, "Episode selection changed. Review Wanted first.")
+	}
+	group, err := ident.NewV7()
+	if err != nil {
+		return none, failure(503, "Could not create pack")
+	}
+	for id, j := range next.Jobs {
+		if _, old := s.state.Jobs[id]; !old {
+			j.PackGroup = group
+			next.Jobs[id] = j
+		}
+	}
+	return out, s.commit(next)
+}

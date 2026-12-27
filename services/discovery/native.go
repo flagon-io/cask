@@ -47,6 +47,9 @@ func indexerTitle(m contract.Media) string {
 // normally permits untagged releases. Never mutate the saved profile.
 func searchWithRule(r contract.Request, quality string, rule *acquisition.MovieRule) acquisition.MovieSearch {
 	q := movieSearch(r, quality)
+	if span := r.Media.PackSpan; span != nil {
+		q.PackFirstSeason, q.PackLastSeason = span.First, span.Last
+	}
 	if r.Media.AbsoluteStart > 0 {
 		q.AbsolutePackStart = r.Media.AbsolutePackStart
 		if len(r.Media.BatchEpisodes) > 0 {
@@ -191,7 +194,7 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 						return err
 					}
 					if j.PackGroup != "" {
-						if wait, err := s.checkPackSchedule(r, j, season, now); wait || err != nil {
+						if wait, err := s.verifyPackSchedule(ctx, r, j, &season, now); wait || err != nil {
 							return err
 						}
 					}

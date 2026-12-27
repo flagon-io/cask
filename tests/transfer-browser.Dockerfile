@@ -84,6 +84,9 @@ RUN --network=none timeout 330s node nzbget.mjs --series --absolute && touch /tm
 FROM news AS nzb-partial
 RUN --network=none timeout 330s node nzbget.mjs --series --absolute --partial && touch /tmp/nzb-partial.ok
 
+FROM news AS nzb-multi
+RUN --network=none timeout 360s node nzbget.mjs --series --multi && touch /tmp/nzb-multi.ok
+
 FROM news AS nzb-season
 RUN --network=none timeout 300s node nzbget.mjs --series && touch /tmp/nzb-season.ok
 
@@ -134,6 +137,7 @@ COPY --from=nzb-regional /tmp/nzb-regional.ok /
 COPY --from=nzb-subtitles /tmp/nzb-subtitles.ok /
 COPY --from=nzb-absolute /tmp/nzb-absolute.ok /
 COPY --from=nzb-partial /tmp/nzb-partial.ok /
+COPY --from=nzb-multi /tmp/nzb-multi.ok /
 COPY --from=nzb-season /tmp/nzb-season.ok /
 COPY --from=nzb-retry /tmp/nzb-retry.ok /
 COPY --from=transmission /tmp/transmission.ok /

@@ -600,3 +600,33 @@ func TestDailyCombinedRelease(t *testing.T) {
 		}
 	}
 }
+
+func TestMultiSeasonRelease(t *testing.T) {
+	q := contract.MovieSearch{Title: "A Show", Year: "2020", TMDBID: 40, Quality: "1080p", Season: 3, Episode: 1, SeasonPack: true, PackFirstSeason: 2, PackLastSeason: 3}
+	c := savedConnection{}
+	c.EpisodeQuery = "tvsearch"
+	if !validTarget(q) || c.indexerQuery(q) != "A Show S02-S03" {
+		t.Fatal(q)
+	}
+	size, seeds := int64(250000000), 4
+	r := adapter.Release{Protocol: "torrent", SizeBytes: &size, Seeders: &seeds, Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("d", 40)}
+	for _, r.Title = range []string{"A.Show.S02-S03.COMPLETE.1080p.WEB", "A Show 2020 S02-S03 1080p"} {
+		if _, reason := matchMovie(q, c, r); reason != "" {
+			t.Fatal(r.Title, reason)
+		}
+	}
+	for _, r.Title = range []string{"A Show S02 1080p", "A Show S02-S04 1080p", "A Show S01-S03 1080p", "A Show S02-S03E01 1080p", "A Show S02-S03 S04 1080p", "A Show 2021 S02-S03 1080p", "A Show S02-S03 Part 1 1080p"} {
+		if _, reason := matchMovie(q, c, r); reason == "" {
+			t.Fatal(r.Title)
+		}
+	}
+	q.Season = 1
+	if validTarget(q) {
+		t.Fatal("accepted episode outside pack")
+	}
+	q.Season, q.PackFirstSeason, q.PackLastSeason = 2, 0, 0
+	r.Title = "A Show S02-S03 1080p"
+	if _, reason := matchMovie(q, c, r); reason == "" {
+		t.Fatal("single-season search matched a multi-season pack")
+	}
+}

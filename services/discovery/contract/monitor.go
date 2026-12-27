@@ -99,7 +99,13 @@ type MovieMonitorSelection struct {
 	UpgradeScore     int                   `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000"`
 }
 
+type PackSeason struct {
+	Season   int   `json:"season" minimum:"2" maximum:"999"`
+	Episodes []int `json:"episodes" minItems:"1" maxItems:"250" uniqueItems:"true"`
+}
+
 type MonitorInput struct {
+	AdditionalSeasons []PackSeason          `json:"additional_seasons,omitempty" maxItems:"9" doc:"Consecutive seasons immediately after the first season of a numbered pack. Select at least one episode per season, up to 250 total."`
 	AbsolutePositions []int                 `json:"absolute_positions,omitempty" maxItems:"2000" doc:"Reviewed release numbers for the full nonconsecutive TMDB season, in regular episode order."`
 	MovieEdition      string                `json:"movie_edition,omitempty" enum:"theatrical,extended,directors_cut,final_cut,unrated" doc:"Require one explicit movie edition in both the release and the imported filename."`
 	FutureRoute       *FutureRoute          `json:"future_route,omitempty" doc:"Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions."`
@@ -122,7 +128,7 @@ type MonitorInput struct {
 	Upgrade           bool                  `json:"upgrade,omitempty" doc:"Watch each new monitor’s own imports for a better resolution or score, including future episodes."`
 	UpgradeScore      int                   `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"Stop at the preferred resolution and this minimum score. Zero targets resolution alone."`
 	Combined          bool                  `json:"combined,omitempty" doc:"Monitor one file covering exactly two to eight consecutive aired regular episodes. With daily matching, they must share a date and the file must identify the exact range."`
-	SeasonPack        bool                  `json:"season_pack,omitempty" doc:"Download one aired season or an explicit absolute range. Selecting fewer episodes than the download contains requires imports."`
+	SeasonPack        bool                  `json:"season_pack,omitempty" doc:"Download fully aired seasons or an explicit absolute range. Selecting fewer episodes than the download contains requires imports."`
 	FollowSeason      bool                  `json:"follow_season,omitempty" doc:"Follow new episodes in this season. Requires selecting all announced episodes."`
 	Kind              string                `json:"kind" enum:"movie,series"`
 	TMDBID            int                   `json:"tmdb_id" minimum:"1" maximum:"2147483647"`
@@ -301,6 +307,8 @@ type PackReplacementWrite struct {
 	Revision int `json:"revision"`
 }
 type PackReplacementReview struct {
+	FailedLabels []string `json:"failed_labels,omitempty" doc:"Season-qualified failures for a multi-season pack."`
+	KeptLabels   []string `json:"kept_labels,omitempty" doc:"Season-qualified retained episodes for a multi-season pack."`
 	PackReplacementWrite
 	Release string `json:"release,omitempty"`
 	Failed  []int  `json:"failed" nullable:"false"`

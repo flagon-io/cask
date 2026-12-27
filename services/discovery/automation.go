@@ -348,11 +348,20 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 		return s.trySeasonPack(ctx, r, j, now)
 	}
 	if j.PackGroup != "" {
+		// A peer in a different season may have been renumbered since
+		// submission. Check the reviewed identities before sharing the job.
+		if r.Media.PackSpan != nil {
+			if wait, err := s.verifyPackSchedule(ctx, r, j, &season, now); wait || err != nil {
+				return err
+			}
+		}
 		if handled, err := s.reusePack(r, j, now); handled {
 			return err
 		}
-		if wait, err := s.checkPackSchedule(r, j, season, now); wait || err != nil {
-			return err
+		if r.Media.PackSpan == nil {
+			if wait, err := s.checkPackSchedule(r, j, season, now); wait || err != nil {
+				return err
+			}
 		}
 	}
 	preview, selection, err := s.matchRule(ctx, r, j.Rule, j.PackGroup != "", season.Episodes, j.Excluded...)

@@ -179,6 +179,10 @@ func feedPrefixes(m contract.Media, pack bool) []string {
 	if m.Kind == "movie" {
 		return []string{title + " " + m.Year + " "}
 	}
+	if p := m.PackSpan; pack && p != nil {
+		code := fmt.Sprintf(" s%02d s%02d ", p.First, p.Last)
+		return []string{title + code, title + " " + m.Year + code}
+	}
 	if pack && m.AbsolutePackEnd > 0 {
 		return []string{fmt.Sprintf("batch:%s:%d:%d:", title, packFirst(m), m.AbsolutePackEnd)}
 	}

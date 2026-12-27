@@ -3349,6 +3349,8 @@ export interface components {
             /** @description Regional release selected for a direct movie monitor. */
             movie_window?: components["schemas"]["MovieWindow"];
             overview?: string;
+            /** @description Full seasons covered by a shared multi-season release. */
+            pack_span?: components["schemas"]["PackSpan"];
             players?: components["schemas"]["PlayerLink"][] | null;
             posterUrl?: string;
             /** Format: double */
@@ -3569,6 +3571,8 @@ export interface components {
              * @description Absolute release number of episode one in this season. Zero disables absolute matching.
              */
             absolute_start?: number;
+            /** @description Consecutive seasons immediately after the first season of a numbered pack. Select at least one episode per season, up to 250 total. */
+            additional_seasons?: components["schemas"]["PackSeason"][] | null;
             /** @description Interpret episode dates at this local time. Individual episodes and subscriptions only. Omit for midnight UTC. */
             air_time?: components["schemas"]["AirTime"];
             /** @description Try up to two alternatives on confirmed client failures per movie, episode or explicitly selected season pack. Requires imports. Incompatible with prefer_packs. */
@@ -3609,7 +3613,7 @@ export interface components {
             search_title?: string;
             /** Format: int64 */
             season?: number;
-            /** @description Download one aired season or an explicit absolute range. Selecting fewer episodes than the download contains requires imports. */
+            /** @description Download fully aired seasons or an explicit absolute range. Selecting fewer episodes than the download contains requires imports. */
             season_pack?: boolean;
             /** @description Select individual TMDB specials explicitly with season zero. Never included in regular season subscriptions. */
             specials?: boolean;
@@ -4129,12 +4133,21 @@ export interface components {
              */
             readonly $schema?: string;
             failed: number[];
+            /** @description Season-qualified failures for a multi-season pack. */
+            failed_labels?: string[] | null;
             kept: number[];
+            /** @description Season-qualified retained episodes for a multi-season pack. */
+            kept_labels?: string[] | null;
             release?: string;
             /** @description Snapshot of the reviewed pack and its episode revisions. */
             review: string;
             /** Format: int64 */
             revision: number;
+        };
+        PackSeason: {
+            episodes: number[] | null;
+            /** Format: int64 */
+            season: number;
         };
         PackSelection: {
             /**
@@ -4144,6 +4157,14 @@ export interface components {
              */
             readonly $schema?: string;
             episodes: number[] | null;
+        };
+        PackSpan: {
+            /** Format: int64 */
+            first: number;
+            /** Format: int64 */
+            last: number;
+            /** @description Fingerprint of the reviewed episode identities across all included seasons. */
+            snapshot: string;
         };
         PersonDetails: {
             /**

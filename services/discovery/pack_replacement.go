@@ -25,7 +25,11 @@ type packSkips struct {
 }
 
 func (st state) packSkipIndex(m contract.Media) int {
-	return slices.IndexFunc(st.PackSkips, func(h packSkips) bool { return sameTitle(h.Media, m) && h.Media.SeasonNumber == m.SeasonNumber })
+	return slices.IndexFunc(st.PackSkips, func(h packSkips) bool {
+		a, b := packBounds(h.Media)
+		c, d := packBounds(m)
+		return sameTitle(h.Media, m) && a == c && b == d
+	})
 }
 
 func (st state) validPackSkips() bool {
@@ -35,7 +39,7 @@ func (st state) validPackSkips() bool {
 	ids := map[string]bool{}
 	for i, h := range st.PackSkips {
 		m := h.Media
-		if m.Kind != "series" || m.TMDBID < 1 || m.SeasonNumber < 1 || m.SeasonNumber > 999 || m.EpisodeNumber != 0 || m.EpisodeEnd != 0 || st.packSkipIndex(m) != i || !ident.ValidV7(h.ID) || ids[h.ID] || h.Revision < 1 || len(h.Keys) == 0 || len(h.Keys) > exclusionLimit || len(h.Keys) != len(h.Details) {
+		if !validPackSpan(m) || m.Kind != "series" || m.TMDBID < 1 || m.SeasonNumber < 1 || m.SeasonNumber > 999 || m.EpisodeNumber != 0 || m.EpisodeEnd != 0 || st.packSkipIndex(m) != i || !ident.ValidV7(h.ID) || ids[h.ID] || h.Revision < 1 || len(h.Keys) == 0 || len(h.Keys) > exclusionLimit || len(h.Keys) != len(h.Details) {
 			return false
 		}
 		ids[h.ID] = true
@@ -72,7 +76,7 @@ func (st state) reviewPack(id string) (packReview, error) {
 	}
 	media := st.Monitors[idx].Media
 	for _, request := range st.Requests {
-		if !sameTitle(media, request.Media) || request.Season != nil && *request.Season != media.SeasonNumber {
+		if !sameTitle(media, request.Media) || request.Season != nil && !packContainsSeason(media, *request.Season) {
 			continue
 		}
 		if request.Status == "pending" || request.Status == "approved" && st.Jobs[request.ID].Display.ID != "" {
@@ -86,7 +90,7 @@ func (st state) reviewPack(id string) (packReview, error) {
 	fmt.Fprintf(digest, "%s/%s", id, j.PackGroup)
 	for _, m := range st.Monitors {
 		peer := st.Jobs[m.ID]
-		sameSeason := sameTitle(media, m.Media) && m.Media.SeasonNumber == media.SeasonNumber
+		sameSeason := sameTitle(media, m.Media) && overlapsSeasons(media, m.Media)
 		if peer.PackGroup != j.PackGroup {
 			if sameSeason && (peer.PackTrial != "" || peer.PackGroup != "" && packsOverlap(media, m.Media) && peer.Display.Status != "imported" && peer.Display.Status != "available") {
 				return p, failure(409, "Another pack is active for this season")
@@ -99,6 +103,9 @@ func (st state) reviewPack(id string) (packReview, error) {
 		fmt.Fprintf(digest, "/%s/%d", m.ID, peer.Display.Revision)
 		if peer.Display.Status == "available" && peer.Selection == nil {
 			p.view.Kept = append(p.view.Kept, m.Media.EpisodeNumber)
+			if media.PackSpan != nil {
+				p.view.KeptLabels = append(p.view.KeptLabels, fmt.Sprintf("S%02dE%02d", m.Media.SeasonNumber, m.Media.EpisodeNumber))
+			}
 			continue
 		}
 		if peer.Hash != j.Hash || peer.ClientBinding != j.ClientBinding || peer.Selection == nil || *peer.Selection != *j.Selection {
@@ -123,8 +130,14 @@ func (st state) reviewPack(id string) (packReview, error) {
 			}
 			p.rows = append(p.rows, m)
 			p.view.Failed = append(p.view.Failed, m.Media.EpisodeNumber)
+			if media.PackSpan != nil {
+				p.view.FailedLabels = append(p.view.FailedLabels, fmt.Sprintf("S%02dE%02d", m.Media.SeasonNumber, m.Media.EpisodeNumber))
+			}
 		case "imported", "available":
 			p.view.Kept = append(p.view.Kept, m.Media.EpisodeNumber)
+			if media.PackSpan != nil {
+				p.view.KeptLabels = append(p.view.KeptLabels, fmt.Sprintf("S%02dE%02d", m.Media.SeasonNumber, m.Media.EpisodeNumber))
+			}
 		default:
 			return p, failure(409, "Wait for all pack imports to finish")
 		}
@@ -141,6 +154,8 @@ func (st state) reviewPack(id string) (packReview, error) {
 	} else if len(st.PackSkips) >= retiredSkipLimit {
 		return p, failure(409, "Review skipped packs in Blocklist before continuing")
 	}
+	slices.Sort(p.view.FailedLabels)
+	slices.Sort(p.view.KeptLabels)
 	slices.Sort(p.view.Failed)
 	slices.Sort(p.view.Kept)
 	p.view.Review = fmt.Sprintf("%x", digest.Sum(nil))
@@ -250,7 +265,7 @@ func (s *Service) startPackReplacement(ctx context.Context, id string, in contra
 			return none, failure(503, "Could not create pack history")
 		}
 		i = len(next.PackSkips)
-		next.PackSkips = append(next.PackSkips, packSkips{ID: skipID, Media: contract.Media{Kind: "series", TMDBID: media.TMDBID, Title: media.Title, Year: media.Year, SeasonNumber: media.SeasonNumber}})
+		next.PackSkips = append(next.PackSkips, packSkips{ID: skipID, Media: contract.Media{Kind: "series", TMDBID: media.TMDBID, Title: media.Title, Year: media.Year, SeasonNumber: media.SeasonNumber, PackSpan: media.PackSpan}})
 	}
 	now := time.Now().UTC()
 	h := &next.PackSkips[i]

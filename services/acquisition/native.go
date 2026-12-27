@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +22,7 @@ import (
 
 var unsafeRelease = regexp.MustCompile(`\b(cam|hdcam|camrip|telesync|ts|[0-9]{1,2}x[0-9]{2}|s[0-9]{1,4}(e[0-9]+)*|season|sample)\b`)
 var numericRange = regexp.MustCompile(`^[0-9]{1,4}(?: |$)`)
+var multiSeasonLabel = regexp.MustCompile(`(?i)[ ._]+S([0-9]{1,3})-S([0-9]{1,3})[ ._]+`)
 var packExtra = regexp.MustCompile(`\b(?:e[0-9]+|[0-9]+x[0-9]+|episodes?|specials?|extras?|vol(?:ume)?|part|pt[0-9]*)\b`)
 var episodeExtra = regexp.MustCompile(`\b(?:(?:e[0-9]+)+|[0-9]+x[0-9]+|episodes?|pack|complete|specials?|extras?)\b`)
 
@@ -40,6 +42,9 @@ func releaseQuery(q contract.MovieSearch) string {
 	}
 	if q.AirDate != "" {
 		return q.Title + " " + strings.ReplaceAll(q.AirDate, "-", ".")
+	}
+	if q.PackFirstSeason > 0 {
+		return fmt.Sprintf("%s S%02d-S%02d", q.Title, q.PackFirstSeason, q.PackLastSeason)
 	}
 	if q.SeasonPack {
 		return fmt.Sprintf("%s S%02d", q.Title, q.Season)
@@ -65,6 +70,11 @@ func (c savedConnection) indexerQuery(q contract.MovieSearch) string {
 }
 
 func validTarget(q contract.MovieSearch) bool {
+	if q.PackFirstSeason != 0 || q.PackLastSeason != 0 {
+		if !q.SeasonPack || q.PackFirstSeason < 1 || q.PackLastSeason <= q.PackFirstSeason || q.PackLastSeason > 999 || q.PackLastSeason-q.PackFirstSeason >= 10 || q.Season < q.PackFirstSeason || q.Season > q.PackLastSeason || q.Absolute != 0 || q.AirDate != "" {
+			return false
+		}
+	}
 	if q.DailyTitle != "" && (q.AirDate == "" || q.DailyPart != 0 || q.EpisodeEnd != 0 || !medianame.ValidDailyTitle(q.DailyTitle)) {
 		return false
 	}
@@ -176,6 +186,19 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 		ok = prefix == words(q.Title) || prefix == words(q.Title)+" "+q.Year
 		suffix = words(span.Suffix)
 		if episodeExtra.MatchString(suffix) || numericRange.MatchString(suffix) {
+			return candidate{}, "format"
+		}
+	} else if q.PackFirstSeason > 0 {
+		match := multiSeasonLabel.FindStringSubmatchIndex(title)
+		if match == nil {
+			return candidate{}, "format"
+		}
+		first, _ := strconv.Atoi(title[match[2]:match[3]])
+		last, _ := strconv.Atoi(title[match[4]:match[5]])
+		prefix := words(title[:match[0]])
+		suffix = words(title[match[1]:])
+		ok = first == q.PackFirstSeason && last == q.PackLastSeason && (prefix == words(q.Title) || prefix == words(q.Title)+" "+q.Year)
+		if packExtra.MatchString(suffix) || numericRange.MatchString(suffix) {
 			return candidate{}, "format"
 		}
 	} else if q.SeasonPack {
@@ -324,7 +347,7 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 				mode = manualQuery
 			}
 			req := indexerRequest{text: c.indexerQuery(q), category: category, limit: 50}
-			if q.Absolute == 0 && q.AirDate == "" && q.Episode > 0 && c.EpisodeQuery == "tvsearch" {
+			if q.PackFirstSeason == 0 && q.Absolute == 0 && q.AirDate == "" && q.Episode > 0 && c.EpisodeQuery == "tvsearch" {
 				// A combined release is discovered by its first episode. The
 				// exact span is still checked against the original title.
 				req.tv = &adapter.TVQuery{Title: q.Title, Season: q.Season, Episode: q.Episode}
