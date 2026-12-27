@@ -136,6 +136,14 @@ async function checkMovieFollow(app,member){
   assert.ok(await review.getByLabel("Monitor future movies daily").isChecked());
   const minimum=review.getByLabel("Min MiB",{exact:true});
   await minimum.fill("1");
+  const mismatch=process.argv.includes("--wrong-audio");
+  await review.locator("summary").filter({hasText:"Audio verification"}).click();
+  const languages=review.getByLabel("Required audio languages");
+  await languages.fill("und");
+  await review.getByText(/Use language codes such as/).waitFor();
+  await languages.fill(mismatch?"en, ja":"en");
+  assert.ok(await button(review,"Start monitoring").isDisabled());
+  await review.locator('input[name="copy"]').check();
   await button(review,"Save profile").click();
   await review.getByLabel("Profile name").fill("Weekly releases");
   await button(review,"Save").click();
@@ -146,6 +154,7 @@ async function checkMovieFollow(app,member){
   await review.getByText(/Tag routes saved/).waitFor();
   // The fixed profile cannot accept this small fixture. Only the route can.
   await minimum.fill("100");
+  await languages.clear();
   await choose(review.getByLabel("Automatic tag route"),"weekly");
   await review.locator('input[name="copy"]').check();
   await button(review,"Start monitoring").click();
@@ -153,7 +162,7 @@ async function checkMovieFollow(app,member){
   const rows=owner.locator("article.monitor-row");
   await follow.waitFor();
   assert.equal(await rows.count(),0);
-  await restart(app);
+  app=await restart(app);
   await owner.reload();
   await follow.waitFor();
   assert.ok(await follow.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -181,6 +190,23 @@ async function checkMovieFollow(app,member){
   assert.equal((await member.request.put(refresh.url(),{data:refresh.postDataJSON(),
     headers:{Authorization:"Bearer "+token,"If-Match":refresh.headers()["if-match"]}})).status(),403);
   await follow.getByText(/1 added/).waitFor({timeout:35000});
+  if(mismatch){
+    const failed=rows.filter({hasText:"Fixture Automatic Movie"}).getByText(/Could not verify every required audio language \(en, ja\)/);
+    await failed.waitFor({timeout:95000});
+    await restart(app);
+    await owner.reload();
+    await failed.waitFor();
+    assert.equal(fixture.stats.fetches,1);
+    const name="Fixture Automatic Movie (2024) {tmdb-1003}";
+    await assert.rejects(stat("/data/media/movies/"+name+"/"+name+".webm"),{code:"ENOENT"});
+    const history=await clientRPC("history",[false]);
+    assert.equal(history.length,1);
+    const dir=history[0].FinalDir||history[0].DestDir;
+    assert.ok(dir.startsWith("/data/usenet/complete/")&&!dir.includes(".."));
+    assert.ok(video.equals(await readFile(dir+"/"+release+".webm")));
+    console.log("PASS: routed profile required both languages, retained the download and kept the failed import visible through restart");
+    return;
+  }
   await rows.filter({hasText:"Fixture Automatic Movie"}).getByText("Imported",{exact:true}).waitFor({timeout:95000});
   assert.equal(await rows.count(),1);
   assert.equal(fixture.stats.fetches,1);

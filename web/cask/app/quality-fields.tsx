@@ -61,6 +61,7 @@ export function snapshot(v: Limits): Limits {
     ...Object.fromEntries(labels.map(([k])=>[k,v[k]||undefined])),
     ...Object.fromEntries(releaseLimits.map(([key]) => [key, v[key] || undefined])),
     formats: v.formats?.length ? v.formats : undefined,
+    required_audio_languages: v.required_audio_languages || undefined,
     upgrade_delta: v.upgrade_delta || undefined,
     quality: v.quality,
     fallback: v.fallback,
@@ -76,8 +77,16 @@ export function snapshot(v: Limits): Limits {
 export function order(v: Limits) {
   return [v.quality, v.fallback, v.last_choice].filter(Boolean).join(" → ");
 }
+function validAudioLanguages(value?: string) {
+  if (!value) return true;
+  const tags = value.split(",");
+  return value.length <= 100 && tags.length <= 8 && tags.every(tag =>
+    /^ *(?!(?:und|mul|mis|zxx)\b)[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,2} *$/i.test(tag));
+}
+
 export function validLimits(v: Limits) {
   return (
+    validAudioLanguages(v.required_audio_languages) &&
     releaseLimits.every(([key, , max]) => {
       const n = v[key] ?? 0;
       return Number.isInteger(n) && n >= 0 && n <= max;
@@ -108,6 +117,7 @@ export function profileChanges(saved: Limits, draft: Limits) {
     if (before !== after) changes.push({ field, before, after });
   }
   compare("Resolution order", order);
+  compare("Required audio languages", v => v.required_audio_languages || "Any");
   compare("Codec", (v) => v.codec ?? "Any");
   compare("Min seeders", (v) => String(v.min_seeders));
   compare("Min size", (v) => v.min_mib + " MiB");
@@ -596,6 +606,15 @@ export function QualityFields({
             </Label>)}
         </div>
         <small>Exclusions always win. Set points for Custom labels under Release scoring. File contents can differ from release names.</small>
+      </details>
+      <details className="score-editor">
+        <summary>Audio verification <small>{v.required_audio_languages || "Off"}</small></summary>
+        <Label>Required audio languages
+          <Input maxLength={100} value={v.required_audio_languages ?? ""} placeholder="en, ja"
+            onChange={e=>edit({required_audio_languages:e.target.value || undefined})}/>
+        </Label>
+        <small>Enter up to eight comma-separated language codes. Each needs a tagged audio track. A regional tag like pt-BR satisfies pt. Cask checks tags after download, before importing. It cannot confirm the spoken language.</small>
+        {!validAudioLanguages(v.required_audio_languages) && <p role="alert">Use language codes such as en, jpn or pt-BR. Remove empty or unknown tags.</p>}
       </details>
       <CustomFormats formats={v.formats??[]} change={formats=>edit({formats:formats.length?formats:undefined})} />
       <details className="score-editor">

@@ -380,6 +380,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		template = j.Display.FilenameTemplate
 	}
 	m := processing.Movie{MovieEdition: r.Media.MovieEdition, FilenameTemplate: template, ReserveBytes: uint64(s.reserve().GiB) << 30, EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.conversion(), ReuseStreams: j.ImportMode == "selective"}
+	if j.Rule != nil {
+		m.RequiredAudioLanguages = j.Rule.RequiredAudioLanguages
+	}
 	var receipt, source, backup processing.Receipt
 	if j.Independent {
 		m.Receipt = &receipt
@@ -449,6 +452,8 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		return fail("Library or manager availability changed or could not be verified during processing. Nothing was published. Review before retrying.")
 	}
 	switch err {
+	case processing.ErrAudioLanguage:
+		return fail("Could not verify every required audio language (" + m.RequiredAudioLanguages + "). Nothing was published. Check the audio tags or choose another release.")
 	case processing.ErrAudio:
 		return fail("The upgrade has no recognized audio track. Original retained. Choose another release.")
 	case processing.ErrQuality:

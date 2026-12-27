@@ -35,6 +35,14 @@ jobs:
           go mod verify
       - run: ./tools/architecture/check.sh
       - run: go vet ./...
+      - name: Ensure media processing tests can probe and convert files
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
       - run: go test -race ./...
       - name: Verify isolated NZBGet transfers and restart recovery
         run: docker build --output=type=cacheonly -f tests/nzbget.Dockerfile .

@@ -653,6 +653,7 @@ function ProfileReview({
           {!!(current.torrent_delay_minutes || current.usenet_delay_minutes) && (
             <span>Minimum age · Torrent {current.torrent_delay_minutes || 0} min · Usenet {current.usenet_delay_minutes || 0} min</span>
           )}
+          {!!current.required_audio_languages && <span>Required audio languages · {current.required_audio_languages}</span>}
           {current.require_tmdb && <span>Exact TMDB ID required</span>}
         </div>
       )}

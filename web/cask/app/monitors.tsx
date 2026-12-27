@@ -271,7 +271,7 @@ export function MonitorDialog({
     (usePack
       ? absoluteEnd <= 9999 && rangeOK
       : !!positions || !!existing?.media.absolute_position || baseNumber + (chosen.length ? Math.max(...chosen) : 1) <= 10000));
-  const needsImport = usePack && (multi || chosen.length !== packSize || !!positions && absolute) && !copy;
+  const needsImport = !copy && (!!limits.required_audio_languages || usePack && (multi || chosen.length !== packSize || !!positions && absolute));
   const subscription = whole || (series && season > 0 && following && !usePack && !useCombined);
   const canManageImports = !existing && settings?.can_import && copy && !usePack;
   const prefer = !absolute && !daily && !timed && !automaticTime && !!canManageImports && !!subscription && preferPacks;
@@ -1036,6 +1036,7 @@ export function MonitorDialog({
                 change={setLimits}
                 series={series}
               />
+              {!!limits.required_audio_languages && !copy && <small role="alert">Enable library imports to verify audio languages.</small>}
               {settings.can_import || existing?.rule?.copy_to_library ? (
                 <Label className="monitor-check">
                   <input
@@ -1906,6 +1907,7 @@ export function Wanted({
                   {!!m.media.tvmaze_id && <> · <a href={"https://www.tvmaze.com/shows/" + m.media.tvmaze_id} target="_blank" rel="noreferrer">TVmaze</a> · {m.airs_at ? new Date(m.airs_at).toLocaleString() : "Waiting for broadcast time"}</>}
                   {m.media.air_time && " · " + m.media.air_time.local_time + " " + m.media.air_time.time_zone}
                   {m.media.pack_span ? " · Pack S"+two(m.media.pack_span.first)+"-S"+two(m.media.pack_span.last) : m.season_pack && " · Season pack"}
+                  {!!m.rule?.required_audio_languages && " · Required audio · "+m.rule.required_audio_languages}
                   {m.season_pack && m.auto_replace && " · Automatic pack retries enabled"}
                   {m.upgrade && m.fulfillment.status !== "imported" && (
                     <>
@@ -1929,7 +1931,7 @@ export function Wanted({
                       ? "File identity, size or modification time changed. Review it manually."
                       : m.file_state === "unavailable"
                         ? "Check the library mount and folder permissions."
-                        : m.file_state === "verified"
+                        : m.file_state === "verified" && m.fulfillment.status !== "import_failed"
                           ? "File identity verified at last check."
                           : m.fulfillment.message}
                   {m.fulfillment.progress!==undefined && " · "+Math.floor(m.fulfillment.progress*100)+"%"}

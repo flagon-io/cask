@@ -32,6 +32,7 @@ type Movie struct {
 	ReserveBytes                uint64
 	Backup                      *Receipt
 	VerifiedQuality             string
+	RequiredAudioLanguages      string
 	Source, Restore             *Receipt
 	Previous                    *Receipt
 	Receipt                     *Receipt
@@ -148,14 +149,23 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			return ErrSpace
 		}
 	}
-	if m.VerifiedQuality != "" {
-		video, err := probeVideo(ctx, file)
-		if err != nil || video.Quality != m.VerifiedQuality || m.Transcode {
-			return ErrQuality
+	if m.VerifiedQuality != "" || (!m.Transcode && m.RequiredAudioLanguages != "") {
+		probe, err := probeStreams(ctx, file, videoFormats)
+		if m.RequiredAudioLanguages != "" && (err != nil || !hasAudioLanguages(probe.Streams, m.RequiredAudioLanguages)) {
+			return ErrAudioLanguage
 		}
-		if m.Previous != nil {
-			if err := checkAudio(ctx, dst, *m.Previous, video); err != nil {
-				return err
+		if m.VerifiedQuality != "" {
+			if err != nil || m.Transcode {
+				return ErrQuality
+			}
+			video, err := classifyVideo(probe.Streams)
+			if err != nil || video.Quality != m.VerifiedQuality {
+				return ErrQuality
+			}
+			if m.Previous != nil {
+				if err := checkAudio(ctx, dst, *m.Previous, video); err != nil {
+					return err
+				}
 			}
 		}
 		if _, err := file.Seek(0, io.SeekStart); err != nil {
@@ -230,6 +240,9 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		if err != nil {
 			return ErrEncode
 		}
+		if !hasAudioLanguages(source.Streams, m.RequiredAudioLanguages) {
+			return ErrAudioLanguage
+		}
 		if _, err := file.Seek(0, io.SeekStart); err != nil {
 			return ErrSource
 		}
@@ -284,6 +297,9 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			return ErrEncode
 		}
 		converted, err := probeStreams(ctx, out, "matroska,webm")
+		if err == nil && !hasAudioLanguages(converted.Streams, m.RequiredAudioLanguages) {
+			return ErrAudioLanguage
+		}
 		if err == nil && m.KeepSubtitles && !sameSubtitles(source.Streams, converted.Streams) {
 			return ErrSubtitleCopy
 		}

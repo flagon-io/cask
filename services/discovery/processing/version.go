@@ -20,6 +20,7 @@ import (
 var ErrQuality = errors.New("could not verify advertised video resolution")
 var probeSlots = make(chan struct{}, 2)
 
+var ErrAudioLanguage = errors.New("required audio languages could not be verified")
 var ErrAudio = errors.New("replacement has no recognized audio track")
 var languageTag = regexp.MustCompile(`^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$`)
 
@@ -399,4 +400,31 @@ func (v videoInfo) CodecReview() contract.CodecReview {
 		}
 	}
 	return r
+}
+
+func hasAudioLanguages(streams []probeStream, required string) bool {
+	if required == "" {
+		return true
+	}
+	if !medianame.ValidAudioLanguages(required) {
+		return false
+	}
+	for raw := range strings.SplitSeq(required, ",") {
+		want := medianame.TrackLanguage(strings.Trim(raw, " "))
+		found := false
+		for _, stream := range streams {
+			if stream.Type != "audio" || stream.Codec == "" || stream.Codec == "unknown" || stream.Channels < 1 {
+				continue
+			}
+			tag := medianame.TrackLanguage(stream.Tags.Language)
+			if tag == want || strings.HasPrefix(tag, want+"-") {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
 }

@@ -5904,6 +5904,11 @@
           "require_tmdb": {
             "type": "boolean"
           },
+          "required_audio_languages": {
+            "description": "Require every comma-separated language tag on recognized audio streams before library import. Up to eight tags.",
+            "maxLength": 100,
+            "type": "string"
+          },
           "score_atmos": {
             "description": "Atmos points",
             "format": "int64",
@@ -7063,6 +7068,11 @@
           "require_tmdb": {
             "type": "boolean"
           },
+          "required_audio_languages": {
+            "description": "Require every comma-separated language tag on recognized audio streams before library import. Up to eight tags.",
+            "maxLength": 100,
+            "type": "string"
+          },
           "score_atmos": {
             "description": "Atmos points",
             "format": "int64",
@@ -7406,6 +7416,11 @@
           },
           "require_tmdb": {
             "type": "boolean"
+          },
+          "required_audio_languages": {
+            "description": "Require every comma-separated language tag on recognized audio streams before library import. Up to eight tags.",
+            "maxLength": 100,
+            "type": "string"
           },
           "score_atmos": {
             "description": "Atmos points",

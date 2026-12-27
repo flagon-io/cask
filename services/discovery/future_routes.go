@@ -39,6 +39,10 @@ func (st *state) futurePolicy(tag string, base monitorPolicy, names map[string]b
 	}
 	status.Quality = p.Quality
 	base.Rule.QualityLimits = p.QualityLimits
+	if base.Rule.RequiredAudioLanguages != "" && !base.Rule.CopyToLibrary {
+		status.Problem = "The routed profile requires library imports for audio language checks."
+		return base, status
+	}
 	if !base.valid() {
 		status.Problem = "The routed profile cannot meet this subscription’s upgrade settings."
 		return base, status

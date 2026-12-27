@@ -3953,6 +3953,8 @@ export interface components {
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
             require_tmdb: boolean;
+            /** @description Require every comma-separated language tag on recognized audio streams before library import. Up to eight tags. */
+            required_audio_languages?: string;
             /**
              * Format: int64
              * @description Atmos points
@@ -4385,6 +4387,8 @@ export interface components {
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
             require_tmdb: boolean;
+            /** @description Require every comma-separated language tag on recognized audio streams before library import. Up to eight tags. */
+            required_audio_languages?: string;
             /**
              * Format: int64
              * @description Atmos points
@@ -4544,6 +4548,8 @@ export interface components {
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
             require_tmdb: boolean;
+            /** @description Require every comma-separated language tag on recognized audio streams before library import. Up to eight tags. */
+            required_audio_languages?: string;
             /**
              * Format: int64
              * @description Atmos points

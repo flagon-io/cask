@@ -51,7 +51,13 @@ RUN --network=none openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=
     -keyout /tmp/provider.key -out /tmp/provider.crt && \
     timeout 360s node nzbget.mjs --subtitles && touch /tmp/nzb-subtitles.ok
 
-FROM news AS movie-follow
+FROM news AS tagged-audio
+RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -c copy -metadata:s:a:0 language=eng /tmp/tagged.webm && mv /tmp/tagged.webm /tmp/movie.webm
+
+FROM tagged-audio AS audio-mismatch
+RUN --network=none timeout 180s node nzbget.mjs --movie-follow --wrong-audio && touch /tmp/audio-mismatch.ok
+
+FROM tagged-audio AS movie-follow
 RUN --network=none timeout 180s node nzbget.mjs --movie-follow && touch /tmp/movie-follow.ok
 
 FROM news AS collections
@@ -117,6 +123,7 @@ FROM scratch AS browser-checks
 COPY --from=scroll /tmp/scroll.ok /
 COPY --from=metadata /tmp/metadata.ok /
 COPY --from=recovery /tmp/recovery.ok /
+COPY --from=audio-mismatch /tmp/audio-mismatch.ok /
 COPY --from=movie-follow /tmp/movie-follow.ok /
 COPY --from=discover /tmp/discover.ok /
 COPY --from=comparison /tmp/comparison.ok /

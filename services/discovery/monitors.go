@@ -279,6 +279,9 @@ func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.
 	if !slices.Contains([]string{"monitoring", "cancelled", "blocked"}, j.Display.Status) {
 		return false, failure(409, "Pause queued searches before editing. Transfers cannot be changed.")
 	}
+	if rule.RequiredAudioLanguages != "" && !rule.CopyToLibrary {
+		return false, failure(409, "Audio language checks require library imports on every selected monitor.")
+	}
 	if j.Upgrade {
 		return false, failure(409, "Upgrade rules stay fixed for the lifetime of this monitor")
 	}
@@ -962,6 +965,9 @@ func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (
 			}
 			rule.SourceBinding, rule.ClientBinding = c.SourceBinding, c.ClientBinding
 		} else {
+			if limits.RequiredAudioLanguages != "" && !rule.CopyToLibrary {
+				return rule, failure(409, "Audio language checks require library imports on every selection.")
+			}
 			rule.QualityLimits = limits
 		}
 		return rule, nil
