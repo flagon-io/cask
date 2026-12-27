@@ -78,11 +78,20 @@ try {
   assert.equal(memberReads,0);
   console.log("PASS: session outage kept sign-in hidden and manual retry restored the member session");
 
-  await member.route(me,route=>route.fulfill({json:{
+  // Keep the identity inconsistent for the whole navigation, even if the
+  // session client revalidates while the page is mounting.
+  const mismatch=route=>route.fulfill({json:{
     subject:"different-account",admin:true,catalogAccess:true,playback_access:true
-  }}),{times:1});
-  await member.reload();
+  }});
+  await member.route(me,mismatch);
+  await member.evaluate(()=>history.replaceState(null,"","#wanted"));
+  const [identity]=await Promise.all([
+    member.waitForResponse(r=>new URL(r.url()).pathname==="/api/v1/me" && r.ok()),
+    member.reload(),
+  ]);
+  assert.equal((await identity.json()).subject,"different-account");
   await retrySession.waitFor();
+  await member.unroute(me,mismatch);
   assert.equal(memberReads,0);
   assert.equal(await heading(member,"Wanted").count(),0);
   console.log("PASS: mismatched identity did not open the admin route or read monitors");
