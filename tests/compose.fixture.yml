@@ -4,6 +4,8 @@ services:
     entrypoint: ["node", "/fixture/arr-fixture.mjs"]
     environment:
       CASK_FIXTURE_AUTO_BYTES: "${CASK_FIXTURE_AUTO_BYTES:-0}"
+      CASK_FIXTURE_PACK_BYTES_1: "${CASK_FIXTURE_PACK_BYTES_1:-0}"
+      CASK_FIXTURE_PACK_BYTES_2: "${CASK_FIXTURE_PACK_BYTES_2:-0}"
     volumes:
       - "./tests/arr-fixture.mjs:/fixture/arr-fixture.mjs:ro"
     healthcheck:

@@ -130,9 +130,16 @@ func TestSplitFailedPackEpisode(t *testing.T) {
 	if _, err = s.changeMonitor(a, action); err == nil {
 		t.Fatal("detached before peer joined")
 	}
+	remove := contract.MonitorWrite{Revision: j.Display.Revision, MonitorAction: contract.MonitorAction{Action: "remove"}}
+	if rows := s.monitors(0, 10, monitorFilter{status: "import_failed"}); rows.Total != 1 || !rows.Items[0].PackRequired {
+		t.Fatal("missing pack removal warning")
+	}
+	if _, err = s.changeMonitor(a, remove); err == nil {
+		t.Fatal("removed the only submission before peer joined")
+	}
 	usePack(&peer, j)
 	s.state.Jobs[b] = peer
-	if rows := s.monitors(0, 10, monitorFilter{status: "import_failed"}); rows.Total != 1 || !rows.Items[0].CanSplitPack {
+	if rows := s.monitors(0, 10, monitorFilter{status: "import_failed"}); rows.Total != 1 || !rows.Items[0].CanSplitPack || rows.Items[0].PackRequired {
 		t.Fatal("missing recovery control")
 	}
 	if _, err = s.changeMonitor(a, action); err != nil {

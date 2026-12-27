@@ -187,6 +187,35 @@ func (s *Service) extendPack(ctx context.Context, id string, in contract.PackWri
 	return result, nil
 }
 
+// Match the states that stop reusePack from starting another search. Even
+// an unconfirmed submission must survive while another episode can retry.
+func hasPackSubmission(j fulfillmentJob) bool {
+	switch j.Display.Status {
+	case "needs_review", "submitted", "waiting", "importing", "imported", "import_failed":
+		return true
+	case "available":
+		return j.Selection != nil
+	}
+	return false
+}
+
+func (st state) packRemovalBlocked(id string, j fulfillmentJob) bool {
+	if j.PackGroup == "" || !hasPackSubmission(j) {
+		return false
+	}
+	remaining := false
+	for other, peer := range st.Jobs {
+		if other == id || peer.PackGroup != j.PackGroup {
+			continue
+		}
+		if hasPackSubmission(peer) {
+			return false
+		}
+		remaining = true
+	}
+	return remaining
+}
+
 // Keep evidence of the accepted transfer until all peers have attached.
 // Otherwise a pending peer could mistake a detached leader for a new pack.
 func (st state) canSplitPack(j fulfillmentJob) bool {

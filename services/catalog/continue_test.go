@@ -74,6 +74,16 @@ func TestContinueWatching(t *testing.T) {
 	if got := shelf("alice"); len(got) != 3 || got[0].Track.ID != "after" {
 		t.Fatalf("did not advance past combined video: %v", got)
 	}
+	add("rewatch", "previous", "paused")
+	save("paused", false)
+	save("previous", true)
+	got := shelf("alice")
+	if len(got) != 4 || got[0].Track.ID != "paused" || got[0].Track.Progress == nil || got[0].Track.Progress.Seconds != 5 {
+		t.Fatalf("lost next episode position after a rewatch: %v", got)
+	}
+	if data.files["paused"].track.Progress != nil || len(shelf("bob")) != 0 {
+		t.Fatal("next episode position escaped the viewer scope")
+	}
 	for i := range 15 {
 		id := fmt.Sprintf("more%d", i)
 		add(id, id)

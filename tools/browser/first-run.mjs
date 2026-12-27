@@ -1,5 +1,6 @@
 import {seedMatches,matchTitles} from "./library-matches.mjs";
 import {testRequestPlaybackScope} from "./request-playback.mjs";
+import {packRestart} from "./pack-restart.mjs";
 import {checkPinnedActions} from "./panels.mjs";
 import {choose} from "./select.mjs";
 import assert from "node:assert/strict";
@@ -84,6 +85,7 @@ try{
   const movieDir=downloads+"/movies";
   const clip=Number(process.env.CASK_FIXTURE_AUTO_BYTES)>0?await readFile(movieDir+"/automatic.webm"):null;
   const nzbClip=shared&&process.env.CASK_SMOKE_NZB_CLIP;
+  const packClip=shared&&process.env.CASK_SMOKE_PACK_CLIP;
   const seriesDir=downloads+"/tv";
   if(process.env.CASK_SMOKE_IMPORT==="true"){
     await mkdir(movieDir,{recursive:true});
@@ -1136,7 +1138,13 @@ try{
   console.log("PASS: automatic approval workflow, ranking preview and mobile movie settings");
   console.log("PASS: Torznab and "+clientKind+" submission, new owner, metadata provisioning, mobile, skip and resume, standalone request approval");
   if(shared){
-    for(const n of [1,2,3])await copyFile(movieDir+"/fixture.mkv",seriesDir+"/fixture.S02E0"+n+".mkv",constants.COPYFILE_EXCL);
+    const recovery=packRestart(page,base);
+    const packSources=packClip?[packClip,nzbClip]:[];
+    const packExt=packClip?".webm":".mkv";
+    for(const n of [1,2,3]){
+      const source=packSources[n-1];
+      await copyFile(source||movieDir+"/fixture.mkv",seriesDir+"/fixture.S02E0"+n+(source?packExt:".mkv"),constants.COPYFILE_EXCL);
+    }
     await page.getByRole("button",{name:"Discover",exact:true}).click();
     await page.getByRole("button",{name:"Series",exact:true}).click();
     await page.getByRole("button",{name:"Details for Fixture Discovery Series",exact:true}).click();
@@ -1153,9 +1161,10 @@ try{
     await pack.getByRole("button",{name:"Preview season pack"}).click();
     await pack.getByText("Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB",{exact:true}).waitFor();
     await pack.getByRole("button",{name:"Start monitoring"}).click();
+    await recovery?.duringDownload();
     for(const n of [1,2]){
-      await page.locator("article.monitor-row").filter({hasText:"S02E0"+n}).getByText("Imported",{exact:true}).waitFor({timeout:45000});
-      await checkImport(seriesDir+"/fixture.S02E0"+n+".mkv","/tv/Fixture Discovery Series (2024) {tmdb-2000}/Season 02/Fixture Discovery Series (2024) {tmdb-2000} - S02E0"+n+".mkv");
+      await page.locator("article.monitor-row").filter({hasText:"S02E0"+n}).getByText("Imported",{exact:true}).waitFor({timeout:75000});
+      await checkImport(seriesDir+"/fixture.S02E0"+n+packExt,"/tv/Fixture Discovery Series (2024) {tmdb-2000}/Season 02/Fixture Discovery Series (2024) {tmdb-2000} - S02E0"+n+packExt,packClip?await readFile(packSources[n-1]):undefined);
     }
     assert.equal(await page.locator("article.monitor-row").filter({hasText:"S02E03"}).count(),0);
     await assert.rejects(stat(process.env.CASK_LIBRARY_DIR+"/tv/Fixture Discovery Series (2024) {tmdb-2000}/Season 02/Fixture Discovery Series (2024) {tmdb-2000} - S02E03.mkv"),{code:"ENOENT"});
@@ -1171,6 +1180,7 @@ try{
     await extra.getByRole("button",{name:"Add 1 episode"}).click();
     const thirdRow=page.locator("article.monitor-row").filter({hasText:"S02E03"});
     await thirdRow.getByText("Import failed",{exact:true}).waitFor({timeout:45000});
+    await recovery?.afterFailure(thirdRow);
     await rename(thirdFile+".offline",thirdFile);
     await choose(page.getByRole("combobox",{name:"Monitor status"}),"import_failed");
     await thirdRow.getByText("Import failed",{exact:true}).waitFor();
@@ -1185,6 +1195,7 @@ try{
     await page.getByRole("button",{name:"Clear filters"}).click();
     await page.locator("article.monitor-row").filter({hasText:"S02E03"}).getByText("Imported",{exact:true}).waitFor({timeout:45000});
     await checkImport(seriesDir+"/fixture.S02E03.mkv","/tv/Fixture Discovery Series (2024) {tmdb-2000}/Season 02/Fixture Discovery Series (2024) {tmdb-2000} - S02E03.mkv");
+    recovery?.verify();
     console.log("PASS: added an episode later using the original season transfer");
     const doubleFile=seriesDir+"/fixture.S03E01-E02.mkv";
     await copyFile(movieDir+"/fixture.mkv",doubleFile,constants.COPYFILE_EXCL);
@@ -1471,5 +1482,60 @@ try{
       await testRequestPlaybackScope(viewer.context(),base);
     }
     console.log("PASS: "+(nzbClip?"monitored NZB hardlink":"approved torrent copy")+", local playback, embedded captions and resume after reload");
+  }
+  if(packClip){
+    await page.goto(base+"/#library");
+    await page.reload();
+    const button=name=>page.getByRole("button",{name,exact:true});
+    const title="Fixture Discovery Series";
+    const player=page.getByRole("dialog",{name:"Playing "+title});
+    async function finishFirstEpisode(action){
+      await button(title).click();
+      await choose(page.getByLabel("Episode to play"),{label:/S02E01 .*WEBM/});
+      await button(action).click();
+      await player.getByText("S02E01",{exact:true}).waitFor();
+      await page.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
+      await player.locator("video").evaluate(v=>{v.currentTime=v.duration-0.5;});
+      await button("Cancel").click();
+      await button("Close player").click();
+      await button("Close details").click();
+    }
+    await finishFirstEpisode("Watch in Cask");
+    const next=button("Play next episode of "+title+" S02E02");
+    await next.waitFor();
+    await page.reload();
+    await next.click();
+    await player.getByText("S02E02",{exact:true}).waitFor();
+    await page.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
+    await player.locator("track").first().waitFor({state:"attached"});
+    await player.locator("video").evaluate(v=>{Array.from(v.textTracks).find(t=>t.language==="fra").mode="showing";});
+    await page.waitForFunction(()=>Array.from(document.querySelector("video")?.textTracks??[])
+      .some(t=>t.language==="fra"&&t.activeCues?.[0]?.text==="Bonjour"));
+    console.log("PASS: imported season pack plays in order across reload with second-episode captions");
+    await player.locator("video").evaluate(v=>{v.currentTime=6;});
+    await page.waitForFunction(()=>document.querySelector("video")?.currentTime>6);
+    await button("Close player").click();
+    await button("Close details").click();
+    const resume=page.getByRole("button",{name:/Resume Fixture Discovery Series S02E02 at 0:0[6-9]/});
+    await resume.waitFor();
+    await finishFirstEpisode("Watch again");
+    await page.reload();
+    await resume.click();
+    await player.getByText("S02E02",{exact:true}).waitFor();
+    await page.waitForFunction(()=>document.querySelector("video")?.currentTime>5.8,null,{timeout:4000});
+    await button("Close player").click();
+    await button("Close details").click();
+    console.log("PASS: rewatching episode one preserves episode two's resume position");
+    await button("Subtitle queue").click();
+    const queue=page.getByRole("dialog",{name:"Subtitle queue"});
+    await choose(queue.getByLabel("Language 1"),"fr");
+    await button("Scan library").click();
+    await button("Rescan").waitFor();
+    await queue.getByLabel("Filter subtitle queue").fill(title);
+    await queue.getByRole("listitem").filter({hasText:"S02E01"}).first().waitFor();
+    assert.equal(await queue.getByText(/S02E02/).count(),0);
+    await queue.getByRole("button",{name:/Unavailable \(/}).click();
+    assert.equal(await queue.getByText(/S02E0[12]/).count(),0);
+    console.log("PASS: French subtitle requirement identifies only the missing track in the playable pair");
   }
 }finally{await browser.close();}
