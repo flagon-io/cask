@@ -549,6 +549,9 @@ func (s *Service) RunFulfillment(ctx context.Context) {
 	}
 }
 func validFulfillmentState(st state) bool {
+	if !validHistory(st.History) {
+		return false
+	}
 	if !st.validRetiredSkips() || !st.validPackSkips() {
 		return false
 	}

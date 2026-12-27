@@ -32,6 +32,10 @@ type SkipListInput struct {
 	Cursor        string `query:"cursor" maxLength:"8192"`
 	Limit         int    `query:"limit" minimum:"1" maximum:"25" default:"10"`
 }
+type HistoryInput struct {
+	SkipListInput
+	Failures bool `query:"failures" doc:"Show only failures and interruptions, including those followed by a successful retry."`
+}
 type AllowSkipInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            string `path:"id" format:"uuid"`
@@ -125,6 +129,15 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		return discoveryCall[contract.CollectionResult](ctx, cfg, verifier, client, base.JoinPath("v1", "collections", strconv.Itoa(i.ID), "requests"), "POST", i.Authorization, i.Body, false)
 	})
 	monitors := base.JoinPath("v1", "monitors")
+	huma.Register(hapi, op("list-fulfillment-history", "GET", "fulfillment-history", "Review recent monitor and request job changes, newest first"), func(ctx context.Context, i *HistoryInput) (*pageOutput[contract.FulfillmentPage], error) {
+		u := base.JoinPath("v1", "fulfillment-history")
+		q := url.Values{"query": {i.Query}, "limit": {strconv.Itoa(i.Limit)}, "failures": {strconv.FormatBool(i.Failures)}}
+		if i.Cursor != "" {
+			q.Set("cursor", i.Cursor)
+		}
+		u.RawQuery = q.Encode()
+		return paged(discoveryCall[contract.FulfillmentPage](ctx, cfg, verifier, client, u, "GET", i.Authorization, nil, true))
+	})
 	huma.Register(hapi, op("list-skipped-releases", "GET", "skipped-releases", "Review skipped releases on current and removed monitors"), func(ctx context.Context, i *SkipListInput) (*pageOutput[contract.SkipPage], error) {
 		u := base.JoinPath("v1", "skipped-releases")
 		q := url.Values{"query": {i.Query}, "limit": {strconv.Itoa(i.Limit)}}

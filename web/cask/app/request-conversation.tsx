@@ -7,6 +7,7 @@ import { SelectField, SelectItem } from "@/components/ui/select";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
 import { uuidV7 } from "@/lib/uuid";
+import { milestone } from "./fulfillment-history";
 
 type Schema = components["schemas"];
 type Write = Schema["ConversationWrite"];
@@ -84,6 +85,13 @@ export function RequestConversation({ item, close }: { item: Schema["Request"]; 
             {actions[event.action]}{event.role && " · " + roles[event.role]}
             <small><time dateTime={event.at}>{new Date(event.at).toLocaleString()}</time></small>
           </li>)}</ol>
+          {!!thread.fulfillment?.length && <>
+            <h4>Fulfillment</h4>
+            <ol aria-label="Fulfillment history">{thread.fulfillment.map(event => <li key={event.id}>
+              {milestone[event.status]}
+              <small><time dateTime={event.at}>{new Date(event.at).toLocaleString()}</time></small>
+            </li>)}</ol>
+          </>}
         </details>
         <ol aria-label="Messages" aria-live="polite">
           {thread.items.slice().reverse().map(entry => <li key={entry.id}>

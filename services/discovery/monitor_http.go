@@ -10,6 +10,21 @@ import (
 )
 
 func (s *Service) registerMonitors(token string, register func(string, bool, func(http.ResponseWriter, *http.Request, actor))) {
+	register("GET /v1/requests/{id}/episodes", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		limit, err := param(r, "limit", 10, 1, 25)
+		query := r.URL.Query().Get("query")
+		if err != nil || !(monitorFilter{query: query}).valid() {
+			response(w, nil, failure(400, "Invalid episode filter"))
+			return
+		}
+		pager, err := paging.New(w, r, token, a.subject)
+		if err != nil {
+			response(w, nil, failure(422, err.Error()))
+			return
+		}
+		out, err := s.requestEpisodes(a, r.PathValue("id"), query, limit, pager)
+		response(w, out, err)
+	})
 	register("GET /v1/series/{id}/search-options", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		id, _ := strconv.Atoi(r.PathValue("id"))
 		options, err := s.seriesSearchOptions(r.Context(), id)
@@ -51,6 +66,20 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 			s.coverSeason(r.Context(), id, &data)
 		}
 		response(w, data, err)
+	})
+	register("GET /v1/fulfillment-history", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		limit, err := param(r, "limit", 10, 1, 25)
+		query, failures := r.URL.Query().Get("query"), r.URL.Query().Get("failures")
+		if err != nil || !(monitorFilter{query: query}).valid() || failures != "" && failures != "true" && failures != "false" {
+			response(w, nil, failure(400, "Invalid history filter"))
+			return
+		}
+		pager, err := paging.New(w, r, token, a.subject)
+		if err != nil {
+			response(w, nil, failure(422, err.Error()))
+			return
+		}
+		response(w, s.fulfillmentHistory(query, failures == "true", limit, pager), nil)
 	})
 	register("GET /v1/skipped-releases", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		limit, err := param(r, "limit", 10, 1, 25)

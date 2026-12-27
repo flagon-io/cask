@@ -3189,6 +3189,147 @@
         ],
         "type": "object"
       },
+      "FulfillmentEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "failure": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "media": {
+            "$ref": "#/components/schemas/Media"
+          },
+          "release": {
+            "type": "string"
+          },
+          "request": {
+            "type": "boolean"
+          },
+          "season_pack": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "monitoring",
+              "queued",
+              "waiting",
+              "submitted",
+              "importing",
+              "imported",
+              "available",
+              "delegated",
+              "already_managed",
+              "blocked",
+              "needs_review",
+              "cancelled",
+              "retrying",
+              "reconciling",
+              "import_failed",
+              "client_failed",
+              "automatic_retry",
+              "skipped",
+              "unavailable",
+              "stalled",
+              "removed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "media",
+          "request",
+          "season_pack",
+          "failure",
+          "id",
+          "at",
+          "status"
+        ],
+        "type": "object"
+      },
+      "FulfillmentMilestone": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "monitoring",
+              "queued",
+              "waiting",
+              "submitted",
+              "importing",
+              "imported",
+              "available",
+              "delegated",
+              "already_managed",
+              "blocked",
+              "needs_review",
+              "cancelled",
+              "retrying",
+              "reconciling",
+              "import_failed",
+              "client_failed",
+              "automatic_retry",
+              "skipped",
+              "unavailable",
+              "stalled",
+              "removed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "status"
+        ],
+        "type": "object"
+      },
+      "FulfillmentPage": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/FulfillmentPage.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FulfillmentEvent"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "FulfillmentRoute": {
         "additionalProperties": false,
         "properties": {
@@ -6945,6 +7086,17 @@
             "maxItems": 3,
             "type": "array"
           },
+          "fulfillment": {
+            "description": "Recent changes to this request's own fulfillment job in chronological order.",
+            "items": {
+              "$ref": "#/components/schemas/FulfillmentMilestone"
+            },
+            "maxItems": 50,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/ConversationEntry"
@@ -6971,6 +7123,84 @@
           "activity",
           "revision",
           "items"
+        ],
+        "type": "object"
+      },
+      "RequestEpisode": {
+        "additionalProperties": false,
+        "properties": {
+          "episode": {
+            "format": "int64",
+            "maximum": 9999,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "history": {
+            "description": "Up to 50 retained changes since approval, oldest first. Combined files share milestones.",
+            "items": {
+              "$ref": "#/components/schemas/FulfillmentMilestone"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "season": {
+            "format": "int64",
+            "maximum": 999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "upcoming",
+              "searching",
+              "active",
+              "submitted",
+              "available",
+              "attention",
+              "paused",
+              "removed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "season",
+          "episode",
+          "status",
+          "history"
+        ],
+        "type": "object"
+      },
+      "RequestEpisodePage": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/RequestEpisodePage.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RequestEpisode"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Matching tracked episodes including removed episodes with retained history.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
         ],
         "type": "object"
       },
@@ -15761,6 +15991,187 @@
         ]
       }
     },
+    "/api/v1/fulfillment-history": {
+      "get": {
+        "operationId": "list-fulfillment-history",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "query",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 8192,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 10,
+              "format": "int64",
+              "maximum": 25,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Show only failures and interruptions, including those followed by a successful retry.",
+            "explode": false,
+            "in": "query",
+            "name": "failures",
+            "schema": {
+              "description": "Show only failures and interruptions, including those followed by a successful retry.",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FulfillmentPage"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Link": {
+                "schema": {
+                  "description": "Follow prev and next URLs as supplied. Cursors expire after one hour.",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Review recent monitor and request job changes, newest first",
+        "tags": [
+          "Monitoring"
+        ]
+      }
+    },
     "/api/v1/fulfillment-routes": {
       "get": {
         "operationId": "list-fulfillment-routes",
@@ -24029,6 +24440,168 @@
         "summary": "Queue an explicit create-only movie download",
         "tags": [
           "Fulfillment"
+        ]
+      }
+    },
+    "/api/v1/requests/{id}/episodes": {
+      "get": {
+        "operationId": "list-request-episodes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-f0-9]{32}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter by episode code, name or current status.",
+            "explode": false,
+            "in": "query",
+            "name": "query",
+            "schema": {
+              "description": "Filter by episode code, name or current status.",
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 8192,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 10,
+              "format": "int64",
+              "maximum": 25,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestEpisodePage"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Link": {
+                "schema": {
+                  "description": "Follow prev and next URLs as supplied. Cursors expire after one hour.",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List tracked episodes and recent changes for an approved series request",
+        "tags": [
+          "Requests"
         ]
       }
     },

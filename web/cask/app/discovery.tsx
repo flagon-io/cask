@@ -6,6 +6,7 @@ import { useWatchlist, SaveTitle, WatchlistError } from "./watchlist";
 import { BlockAction } from "./blocklist";
 import { MovieDates } from "./movie-dates";
 import { RequestConversation } from "./request-conversation";
+import { RequestEpisodes } from "./request-episodes";
 import { RequestUsage } from "./request-limits";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -455,6 +456,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
             admin&&enabledRoutes?.includes("series")?"Season requests require native monitoring. Whole-series delegation is enabled.":"Awaiting episode selection"}</small>}</div></div>
         <div className="request-controls">
           <RequestPlayback item={item}/>
+          <RequestEpisodes item={item}/>
           {item.needs_reply && item.last_message_at && <small className="reply-flag">Needs reply · <time dateTime={item.last_message_at}>{new Date(item.last_message_at).toLocaleString()}</time></small>}
           <Button variant="secondary" onClick={()=>setThread(item)}>
             {item.open_issue ? "Open issue" : "Discussion"}{item.conversation_count ? " ("+item.conversation_count+")" : ""}

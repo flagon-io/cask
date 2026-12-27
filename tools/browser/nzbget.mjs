@@ -5,14 +5,40 @@ import {video,run,startCask,button,row,session,configure,request,restart,playbac
 import {release,seasonTitle,firstTitle,episodeName,serveNews} from "./nntp.mjs";
 import {choose} from "./select.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
+import {createServer} from "node:http";
+import {once} from "node:events";
 
 const series=process.argv.includes("--series");
 const automatic=process.argv.includes("--automatic");
 const fixture=await serveNews(video,series,automatic);
+// Hold NZBGet's second successful append response across SIGTERM. The
+// operator can still inspect the real queue directly on the private port.
+const interrupt=series&&!automatic;
+const rpcPort=interrupt?6790:6789;
+const rpcURL="http://127.0.0.1:"+rpcPort+"/jsonrpc";
+const accepted=Promise.withResolvers();
+const resume=Promise.withResolvers();
+let submissions=0;
+const relay=createServer(async(req,res)=>{
+  try{
+    assert.equal(req.url,"/jsonrpc");
+    const chunks=[];
+    for await(const chunk of req)chunks.push(chunk);
+    const body=Buffer.concat(chunks);
+    const upstream=await fetch(rpcURL,{method:"POST",body,signal:AbortSignal.timeout(5000),
+      headers:{Authorization:req.headers.authorization,"Content-Type":"application/json"}});
+    const data=await upstream.text();
+    if(JSON.parse(body).method==="append"&&++submissions===2){
+      accepted.resolve(JSON.parse(data).result);
+      await resume.promise;
+    }
+    res.writeHead(upstream.status,{"Content-Type":"application/json"}).end(data);
+  }catch{res.destroy();}
+});
 // Only this isolated operator fixture controls the client. Cask gets no
 // pause/resume action and must keep following the original job.
 async function clientRPC(method,params=[]){
-  const res=await fetch("http://127.0.0.1:6789/jsonrpc",{
+  const res=await fetch(rpcURL,{
     method:"POST",signal:AbortSignal.timeout(3000),
     headers:{"Content-Type":"application/json",Authorization:"Basic "+Buffer.from("fixture:fixture").toString("base64")},
     body:JSON.stringify({id:1,method,params}),
@@ -26,11 +52,12 @@ async function clientRPC(method,params=[]){
 let browser;
 let owner;
 try{
+  if(interrupt)await once(relay.listen(6789,"127.0.0.1"),"listening");
   run("node",["arr-fixture.mjs"]);
   run("nzbget",["-n","-s",...[
     "MainDir=/tmp/nzbget","DestDir=/data/usenet/complete","InterDir=/tmp/inter",
     "TempDir=/tmp/tmp","QueueDir=/tmp/queue","NzbDir=/tmp/nzb",
-    "ControlIP=127.0.0.1","ControlUsername=fixture","ControlPassword=fixture",
+    "ControlIP=127.0.0.1","ControlPort="+rpcPort,"ControlUsername=fixture","ControlPassword=fixture",
     "Server1.Host=127.0.0.1","Server1.Port=8119","Server1.Connections=1",
     "Server1.JoinGroup=no","Server1.Encryption=no","ArticleTimeout=150",
     "ConfigTemplate=/etc/nzbget.conf",
@@ -54,6 +81,8 @@ try{
   if(owner)console.error(await row(owner).locator(".fulfillment-state").allTextContents());
   throw error;
 }finally{
+  resume.resolve();
+  if(interrupt){relay.close();relay.closeAllConnections();}
   shutdown();
   fixture.close();
   await browser?.close();
@@ -95,6 +124,18 @@ async function checkMovie(app,member){
   const a=await stat(source,{bigint:true}),b=await stat(target,{bigint:true});
   assert.ok(a.ino===b.ino&&a.dev===b.dev);
   assert.ok(video.equals(await readFile(target)));
+  await button(row(member),"Discussion").click();
+  const thread=member.getByRole("dialog",{name:"Request discussion"});
+  await thread.getByText("Request history",{exact:true}).click();
+  const timeline=thread.getByRole("list",{name:"Fulfillment history"});
+  await timeline.getByRole("listitem").filter({hasText:/^Imported/}).waitFor();
+  assert.equal(await timeline.getByRole("listitem").filter({hasText:/^Tracking download/}).count(),1);
+  assert.ok(!(await timeline.innerText()).includes(release));
+  await button(thread,"Done").click();
+  const base="http://127.0.0.1:8080";
+  const {token}=await (await member.request.get(base+"/api/auth/token")).json();
+  assert.equal((await member.request.get(base+"/api/v1/fulfillment-history",{headers:{Authorization:"Bearer "+token}})).status(),403);
+  console.log("PASS: requester saw the movie timeline across restart and could not read administrator history");
   await playback(member);
   console.log("PASS: NZBGet completed the original job, Cask hardlinked the matching WebM and the member played and resumed it in 1080p");
 }
@@ -154,7 +195,13 @@ async function checkSeason(app,member){
   const id=queued[0].NZBID;
   assert.notEqual(id,old[0].NZBID);
   console.log("PASS: unusable NZB remained in history and two failed episodes shared one replacement job");
-  await restart(app);
+  if(interrupt){
+    assert.equal(await Promise.race([accepted.promise,sleep(2000).then(()=>null)]),id);
+    const restarted=restart(app);
+    await sleep(250);
+    resume.resolve();
+    await restarted;
+  }else await restart(app);
   await owner.reload();
   assert.deepEqual((await clientRPC("listgroups")).map(j=>j.NZBID),[id]);
   for(const n of [1,2])await assert.rejects(stat(dest(n)),{code:"ENOENT"});
@@ -167,11 +214,64 @@ async function checkSeason(app,member){
     assert.ok(video.equals(await readFile(dest(n))));
   }
   if(!automatic)assert.ok(video.equals(await readFile(complete+firstTitle+"/"+firstTitle+".bin")));
+  if(interrupt){
+    assert.equal(submissions,2);
+    console.log("PASS: NZBGet acknowledged the replacement during shutdown and Cask recovered without replaying the add");
+  }
   assert.deepEqual((await clientRPC("history",[false])).map(j=>j.NZBID),[id,old[0].NZBID]);
   assert.deepEqual(fixture.stats,{fetches:2,articles:[1,1,1,1,1,1]});
+  await button(owner,"Job history").click();
+  const history=owner.getByRole("dialog",{name:"Job history"});
+  const events=history.getByRole("list",{name:"Job changes"});
+  await events.getByText("Imported",{exact:true}).first().waitFor();
+  assert.ok(await history.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await button(history,"Next").click();
+  await events.getByText(firstTitle,{exact:true}).first().waitFor();
+  await button(history,"Previous").click();
+  await events.getByText("Imported",{exact:true}).first().waitFor();
+  await history.getByLabel("Failures and interruptions only").check();
+  await history.getByLabel("Filter job history").fill("S02E02");
+  await events.getByText(firstTitle,{exact:true}).first().waitFor();
+  const changes=await events.innerText();
+  assert.ok(changes.includes("S02E02")&&!changes.includes("S02E01")&&!changes.includes("Imported"));
+  assert.match(changes,automatic?/Download failed/:/Import failed/);
+  await button(history,"Done").click();
+  console.log("PASS: mobile job history retained the original failure after recovery, including paging and episode filtering");
   await member.bringToFront();
   await member.reload();
   await requestRow(member).getByText("2 of 2 tracked episodes available").waitFor();
+  const response=member.waitForResponse(r=>r.url().includes("/episodes?")&&r.url().includes("/api/v1/requests/"));
+  await button(requestRow(member),"Episode history").click();
+  const timeline=member.getByRole("dialog",{name:"Episode history"});
+  const result=await response;
+  assert.equal(result.status(),200);
+  const episodes=(await result.json()).items;
+  assert.deepEqual(episodes.map(e=>[e.season,e.episode,e.status]),[[2,1,"available"],[2,2,"available"]]);
+  for(const ep of episodes){
+    assert.equal(ep.history.at(-1).status,"imported");
+    for(const change of ep.history)assert.deepEqual(Object.keys(change).sort(),["at","id","status"]);
+  }
+  assert.ok(!JSON.stringify(episodes).includes(seasonTitle));
+  const first=timeline.locator("summary").filter({hasText:"S02E01"});
+  await first.waitFor();
+  await timeline.getByLabel("Filter episodes").fill("S02E02");
+  await first.waitFor({state:"detached"});
+  await timeline.locator("summary").filter({hasText:"S02E02"}).click();
+  const log=timeline.getByRole("list",{name:"S02E02 history"});
+  assert.match(await log.innerText(),automatic?/Download failed/:/Import failed/);
+  assert.match(await log.innerText(),/Imported/);
+  assert.ok(await timeline.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await button(timeline,"Done").click();
+  if(automatic){
+    const other=await session(browser,false);
+    const {token}=await (await other.request.get("http://127.0.0.1:8080/api/auth/token")).json();
+    const denied=await other.request.get(result.url(),{headers:{Authorization:"Bearer "+token}});
+    assert.equal(denied.status(),404);
+    await other.close();
+    await member.bringToFront();
+    console.log("PASS: a second signed-in household member could not read the requester's episode history");
+  }
+  console.log("PASS: member reviewed the recovered episode on mobile without seeing release or client details");
   await button(requestRow(member),"Playback").click();
   await button(member,"Watch in Cask").click();
   for(const n of [1,2]){
@@ -182,4 +282,15 @@ async function checkSeason(app,member){
   }
   await button(member,"Close player").click();
   console.log("PASS: one multi-file NZB survived restart, both hardlinks matched and the member played both episodes");
+  await button(member,"Close playback options").click();
+  await button(requestRow(member),"Episode history").click();
+  await timeline.locator("summary").filter({hasText:"S02E01"}).click();
+  await button(timeline,"Playback for S02E01").click();
+  const options=member.getByRole("dialog",{name:"Request playback"});
+  await options.getByRole("button",{name:/^(Watch in Cask|Watch again|Resume at )/}).click();
+  const replay=member.getByRole("dialog",{name:/Playing Fixture Discovery Series/});
+  await replay.getByText("S02E01",{exact:true}).waitFor();
+  await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
+  await button(member,"Close player").click();
+  console.log("PASS: starting playback from episode history selected episode one after watching episode two");
 }

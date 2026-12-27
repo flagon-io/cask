@@ -309,7 +309,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 			j.replace(true)
 			return s.saveImport(r.ID, &j, "monitoring", "Client reported failure. Searching for a different release shortly.")
 		}
-		return fail("The client reports a download error. Check the transfer and retry.")
+		return fail(clientFailureMessage)
 	case "ready":
 	default:
 		return fail("Expected one complete MKV, MP4, M4V or WebM video. Review the download manually.")

@@ -98,9 +98,14 @@ func (s *Service) conversation(a actor, id string, in *contract.ConversationWrit
 		return none, failure(404, "Request not found")
 	}
 	activity := requestActivity(&s.state, s.state.Requests[index])
+	view := func(entries []conversationRecord) contract.RequestConversation {
+		out := conversationView(entries, a, activity)
+		out.Fulfillment = s.state.requestMilestones(id)
+		return out
+	}
 	entries := s.state.Conversations[id]
 	if in == nil {
-		return conversationView(entries, a, activity), nil
+		return view(entries), nil
 	}
 	msg := *in
 	msg.Text = strings.TrimSpace(msg.Text)
@@ -112,7 +117,7 @@ func (s *Service) conversation(a actor, id string, in *contract.ConversationWrit
 			continue
 		}
 		if e.Subject == a.subject && e.ConversationWrite == msg {
-			return conversationView(entries, a, activity), nil
+			return view(entries), nil
 		}
 		return none, failure(409, "Message ID already used.")
 	}
@@ -160,5 +165,5 @@ func (s *Service) conversation(a actor, id string, in *contract.ConversationWrit
 	if err := s.commit(next); err != nil {
 		return none, err
 	}
-	return conversationView(entries, a, activity), nil
+	return view(entries), nil
 }

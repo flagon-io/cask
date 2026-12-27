@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { StreamSummary, FileSchedule, FollowProfile, useMonitorBatch } from "./monitor-maintenance";
+import { FulfillmentHistory } from "./fulfillment-history";
 import { Rows } from "./skeletons";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -1244,6 +1245,7 @@ export function Wanted({
             Check files
           </Button>
           <FileSchedule checks={checks} busy={busy} refresh={refresh} />
+          <FulfillmentHistory />
           <Button
             variant="secondary"
             aria-label="Refresh monitors"
