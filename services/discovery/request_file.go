@@ -8,6 +8,7 @@ import (
 
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
+	"github.com/flagon-io/cask/services/discovery/processing"
 )
 
 func (j fulfillmentJob) requestFileRecorded() bool {
@@ -44,7 +45,7 @@ func (s *Service) recordedMovieLocked(id string) (contract.Request, fulfillmentJ
 // transfer identifier or filesystem receipt to the browser.
 func (s *Service) requestFile(id string) (contract.RequestFile, error) {
 	s.mu.Lock()
-	_, j, err := s.recordedMovieLocked(id)
+	r, j, err := s.recordedMovieLocked(id)
 	s.mu.Unlock()
 	if err != nil {
 		return contract.RequestFile{}, err
@@ -56,6 +57,10 @@ func (s *Service) requestFile(id string) (contract.RequestFile, error) {
 	}
 	info := contract.RequestFile{Revision: j.Display.Revision, Library: p.Library.Health(s.roots.library), Download: p.Download.DownloadHealth(src), Processing: contract.ImportConfig{Mode: j.ImportMode, FilenameTemplate: j.Display.FilenameTemplate, KeepSubtitles: j.KeepSubtitles, MaxOutputGiB: j.MaxOutputGiB}}
 	vacant := info.Library == "missing" && s.roots.remote != "" && p.Library.VacantFolder(s.roots.library) == p.MovieFolderInode
+	if !vacant && (info.Library == "missing" || info.Library == "unavailable") {
+		folder := s.reviewRequestFolder(r, j, "")
+		info.FolderAction, info.FolderToken = folder.Action, folder.Token
+	}
 	info.CanRestore = vacant && j.ReacquireFolder == 0 && info.Download == "verified"
 	info.CanRetry = vacant && j.ReacquireFolder != 0 && j.Display.Status == "import_failed" && j.Hash != ""
 	info.LibraryExtension = strings.TrimPrefix(filepath.Ext(p.Library.Path), ".")
@@ -164,4 +169,72 @@ func (s *Service) recoverRequest(ctx context.Context, id string, revision int, s
 		return none, err
 	}
 	return s.withFulfillmentLocked(current), nil
+}
+
+func (s *Service) reviewRequestFolder(r contract.Request, j fulfillmentJob, approval string) processing.FolderReview {
+	if s.roots.remote == "" || s.sharedOffline(j) {
+		return processing.FolderReview{}
+	}
+	m := processing.Movie{Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, MovieEdition: r.Media.MovieEdition, FilenameTemplate: j.Display.FilenameTemplate, Shared: s.roots.shared}
+	return m.ReviewFolder(s.roots.library, j.Published.Library, j.Published.MovieFolderInode, approval)
+}
+
+func (s *Service) repairRequestFolder(ctx context.Context, id string, in contract.MovieFolderWrite) (contract.RequestFile, error) {
+	var none contract.RequestFile
+	s.mu.Lock()
+	r, j, err := s.recordedMovieLocked(id)
+	s.mu.Unlock()
+	if err != nil {
+		return none, err
+	}
+	if in.Revision != j.Display.Revision {
+		return none, failure(412, "Request changed. Check the files again.")
+	}
+	if in.Token == "" || s.reviewRequestFolder(r, j, "").Token != in.Token {
+		return none, failure(409, "Folder changed. Check storage again.")
+	}
+	// Check ownership before touching storage. The old inode may be gone
+	// even when a previous replacement reached the import step.
+	check := j
+	check.ReacquireFolder = 0
+	check.Restoring = true
+	if s.monitorAvailability(ctx, r.Media, check) != "no_match" || ctx.Err() != nil {
+		return none, failure(409, "Could not verify that the movie is missing and unmanaged.")
+	}
+	if err := s.confirmRequestFolder(ctx, id, j, in.Token); err != nil {
+		return none, err
+	}
+	return s.requestFile(id)
+}
+
+func (s *Service) confirmRequestFolder(ctx context.Context, id string, reviewed fulfillmentJob, token string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, j, err := s.recordedMovieLocked(id)
+	if err != nil {
+		return err
+	}
+	if j.Display.Revision != reviewed.Display.Revision || j.Display.ID != reviewed.Display.ID || j.Published != reviewed.Published {
+		return failure(412, "Request changed. Check the files again.")
+	}
+	if ctx.Err() != nil || getRoute(s.state, "movie").Enabled || monitorsTitle(s.state, r.Media) {
+		return failure(409, "Check active managers and monitors before repairing this folder.")
+	}
+	folder := s.reviewRequestFolder(r, j, token)
+	if folder.Inode == 0 {
+		return failure(409, "Could not verify an empty movie folder. Check storage and review again.")
+	}
+	p := *j.Published
+	p.MovieFolderInode = folder.Inode
+	p.Health = "missing"
+	j.Published = &p
+	if j.ReacquireFolder != 0 {
+		j.ReacquireFolder = folder.Inode
+	}
+	j.Display.Revision++
+	j.Display.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+	j.Display.Message = "Movie folder ready. Check the movie file to choose how to recover the video."
+	next := s.state
+	putJob(&next, id, j)
+	return s.commit(next)
 }

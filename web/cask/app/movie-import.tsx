@@ -112,10 +112,32 @@ export function RequestFileCheck({item, onQueued}: {item: Request; onQueued: () 
         params: {path: {id: item.id}}, cache: "no-store",
       });
       if (!result.data) setError(result.error?.detail ?? "Could not check this import.");
-      else if (result.data.revision !== item.fulfillment?.revision) setError("Request changed. Refresh and check again.");
+      else if (result.data.revision !== (review?.revision ?? item.fulfillment?.revision)) setError("Request changed. Refresh and check again.");
       else setReview(result.data);
     } catch {
       setError("Could not reach the library.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function repairFolder() {
+    if (!review?.folder_token || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const api = await authenticatedApiClient();
+      const result = await api.PUT("/api/v1/requests/{id}/repair-folder", {
+        params: {path: {id: item.id}, header: {"If-Match": '"rev-' + review.revision + '"'}},
+        body: {token: review.folder_token},
+      });
+      if (result.data) setReview(result.data);
+      else {
+        setReview(undefined);
+        setError(result.error?.detail ?? "Check the folder again.");
+      }
+    } catch {
+      setReview(undefined);
+      setError("Refresh Requests and check the movie folder again.");
     } finally {
       setBusy(false);
     }
@@ -140,12 +162,14 @@ export function RequestFileCheck({item, onQueued}: {item: Request; onQueued: () 
     }
   }
   const config = review?.processing;
+  const folderAction = review?.folder_action;
+  const folderButton = folderAction === "create" ? "Recreate movie folder" : "Use empty folder";
   return <>
     <Button variant="secondary" onClick={check} disabled={busy}>Check movie file</Button>
     {picking && review && <ReleasePicker item={item} replacement={review} close={() => {setPicking(false); onQueued();}}/>}
     {open && <Review title="Movie file check" busy={busy} error={error}
-      commit={review?.extension_change ? `Approve .${review.extension_change} import` : review?.can_restore ? "Restore movie" : review?.can_retry ? "Retry import" : "Check again"}
-      apply={review?.extension_change || review?.can_restore || review?.can_retry ? restore : check} close={() => setOpen(false)}>
+      commit={folderAction ? folderButton : review?.extension_change ? `Approve .${review.extension_change} import` : review?.can_restore ? "Restore movie" : review?.can_retry ? "Retry import" : "Check again"}
+      apply={folderAction ? repairFolder : review?.extension_change || review?.can_restore || review?.can_retry ? restore : check} close={() => {setOpen(false); onQueued();}}>
       <strong>{item.media.title} · {item.media.year}</strong>
       {review && config ? <>
         <p>Library video · {review.library}</p>
@@ -156,7 +180,10 @@ export function RequestFileCheck({item, onQueued}: {item: Request; onQueued: () 
           {" · "}{config.keep_subtitles ? "Keep embedded subtitles" : "Drop embedded subtitles"}
           {" · "}{config.max_output_gib ? config.max_output_gib + " GiB maximum" : "No size limit"}
         </>}</p>
-        {review.extension_change ? <p className="notice">This transfer uses .{review.extension_change} instead of .{review.library_extension}. Approve the new extension for this file only? Cask will keep the same folder and filename stem, recheck the video and import without another download.</p> : review.can_restore
+        {folderAction ? <p className="notice">
+          {folderAction === "create" ? "The original title folder is missing. Recreate it in the same movie library?" : "A different, empty folder is at the original location. Use it for this movie?"}
+          {" "}Check the storage mount first. This step only prepares the folder. You choose whether to restore or download afterward.
+        </p> : review.extension_change ? <p className="notice">This transfer uses .{review.extension_change} instead of .{review.library_extension}. Approve the new extension for this file only? Cask will keep the same folder and filename stem, recheck the video and import without another download.</p> : review.can_restore
           ? <p>Restore the missing video from the original transfer using these settings? Cask will recheck the client and library. No new download will start.</p>
           : review.can_retry ? <p>Retry the replacement transfer with these settings. No new download will start.</p>
           : !review.can_reacquire && review.library !== "verified" && <p>Check storage and the original files. Restoration needs a verified download and a vacant path in the original folder.</p>}

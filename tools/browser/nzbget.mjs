@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mkdir,writeFile,readFile,readdir,stat,unlink} from "node:fs/promises";
+import {mkdir,writeFile,readFile,readdir,stat,unlink,rmdir} from "node:fs/promises";
 import {writeFileSync} from "node:fs";
 import {chromium} from "playwright";
 import {mixedSources,video,run,startCask,button,row,session,configure,request,restart,playback,shutdown} from "./transfer-setup.mjs";
@@ -906,8 +906,19 @@ async function checkMovie(app,member){
     assert.equal((await member.request.get(file.url(),{headers})).status(),403);
     assert.equal((await member.request.put(file.url().replace(/\/file$/,"/restore-file"),{headers})).status(),403);
     await unlink(target);
+    const titleFolder="/data/media/movies/"+title;
+    await rmdir(titleFolder);
     await button(review,"Check again").click();
+    const repair=owner.waitForResponse(r=>r.url().endsWith("/repair-folder"));
+    await button(review,"Recreate movie folder").click();
+    const repaired=await repair;
+    assert.equal(repaired.status(),200);
+    const repairRequest=repaired.request();
+    assert.equal((await member.request.put(repaired.url(),{headers:{...headers,"If-Match":await repairRequest.headerValue("if-match")},data:repairRequest.postDataJSON()})).status(),403);
     await review.getByText("Library video · missing").waitFor();
+    assert.deepEqual(await readdir(titleFolder),[]);
+    assert.deepEqual(fixture.stats,{fetches:1,articles:[1,1]});
+    console.log("PASS: administrator recreated the missing title folder without importing or downloading and member replay was denied");
     const restored=owner.waitForResponse(r=>r.url().endsWith("/restore-file"));
     await button(review,"Restore movie").click();
     assert.equal((await restored).status(),200);
@@ -928,8 +939,10 @@ async function checkMovie(app,member){
     console.log("PASS: administrator rebuilt a missing movie with the reviewed options, preserved the NZBGet source and denied member access");
     await unlink(target);
     await unlink(source);
+    await rmdir(titleFolder);
     fixture.offerMovie(extension?await readFile("/tmp/replacement.mkv"):undefined);
     await button(review,"Check again").click();
+    await button(review,"Recreate movie folder").click();
     await button(review,"Find replacement").click();
     const picker=owner.getByRole("dialog").filter({hasText:"Select a release"});
     await picker.getByRole("radio",{name:/REPACK/}).check();
