@@ -2827,6 +2827,10 @@ export interface components {
             /** Format: int64 */
             bytes: number;
             compatible_copy?: boolean;
+            /** @description Filename template that the monitor will retain after adoption. */
+            detected_template?: string;
+            /** @description Verified library basename shown during local ownership review. */
+            filename?: string;
             format: string;
             /** Format: int64 */
             height?: number;

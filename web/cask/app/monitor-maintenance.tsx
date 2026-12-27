@@ -1117,6 +1117,16 @@ export function videoSize(bytes: number) {
         : (bytes / 1024 ** 3).toFixed(2) + " GiB";
 }
 
+export function UpgradeFilename({ file }: { file: Schema["FileVersion"] }) {
+  if (!file.filename) return null;
+  return (
+    <small style={{ overflowWrap: "anywhere" }}>
+      Keep filename <strong>{file.filename}</strong>
+      {file.detected_template && <> · This monitor will use <code>{file.detected_template}</code></>}
+    </small>
+  );
+}
+
 export function versionDetails(v: Schema["FileVersion"]) {
   return [
     v.quality,
@@ -1290,6 +1300,7 @@ function BatchUpgrades({
                 <div>
                   <strong>{describe(rows[i])}</strong>
                   {file && <small>{versionDetails(file)}</small>}
+                  {file && !problem && <UpgradeFilename file={file} />}
                   {file && <EmbeddedTracks file={file} />}
                   {problem && <small>Skipped · {problem}</small>}
                 </div>

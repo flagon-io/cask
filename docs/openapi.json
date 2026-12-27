@@ -2858,6 +2858,14 @@
           "compatible_copy": {
             "type": "boolean"
           },
+          "detected_template": {
+            "description": "Filename template that the monitor will retain after adoption.",
+            "type": "string"
+          },
+          "filename": {
+            "description": "Verified library basename shown during local ownership review.",
+            "type": "string"
+          },
           "format": {
             "type": "string"
           },

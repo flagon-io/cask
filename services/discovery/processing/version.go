@@ -33,7 +33,8 @@ type videoInfo struct {
 }
 
 type LocalFile struct {
-	File Receipt
+	DetectedTemplate string
+	File             Receipt
 	videoInfo
 }
 
@@ -241,8 +242,8 @@ func checkReplacement(ctx context.Context, root *os.Root, previous Receipt, qual
 	return nil
 }
 
-// No client-supplied paths. Only adopt one exact, unambiguous canonical
-// destination, never infer identity from a title or an upstream library.
+// No client-supplied paths. Require the canonical TMDB directory and one
+// unambiguous filename that Cask can reproduce exactly.
 func Inspect(ctx context.Context, library string, m Movie) (LocalFile, error) {
 	var out LocalFile
 	dir, stem, err := m.destination()
@@ -288,8 +289,15 @@ func Inspect(ctx context.Context, library string, m Movie) (LocalFile, error) {
 			}
 		}
 		ext := filepath.Ext(name)
-		if out.File.Path != "" || name != stem+ext || (ext != ".mkv" && ext != ".mp4" && ext != ".m4v" && ext != ".webm") {
+		if out.File.Path != "" || (ext != ".mkv" && ext != ".mp4" && ext != ".m4v" && ext != ".webm") {
 			return LocalFile{}, ErrSource
+		}
+		if name != stem+ext {
+			pattern, ok := m.inferTemplate(strings.TrimSuffix(name, ext))
+			if !ok {
+				return LocalFile{}, ErrSource
+			}
+			out.DetectedTemplate = pattern
 		}
 		path := filepath.Join(dir, name)
 		info, err := dst.Lstat(path)

@@ -83,6 +83,11 @@ func (s *Service) inspectVersions(ctx context.Context, id string) (contract.File
 	if !out.Active.Verified || s.monitorAvailability(ctx, m, j) != "no_match" {
 		return out, active, failure(409, "Cannot verify exclusive control. Check the local file and connected media managers.")
 	}
+	// The manager inventory can take seconds. Do not offer or accept
+	// ownership if the reviewed file moved during that request.
+	if out.Adoption && active.File.Health(s.roots.library) != "verified" {
+		return out, active, failure(412, "The video changed during inspection. Review it again.")
+	}
 	return out, active, nil
 }
 
@@ -137,6 +142,10 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 		return none, failure(409, "File or action changed. Reopen the video details.")
 	}
 	next := s.state
+	if info.Adoption && info.Active.DetectedTemplate != "" {
+		next.Monitors = slices.Clone(next.Monitors)
+		next.pinUpgradeTemplate(id, info.Active.DetectedTemplate)
+	}
 	putJob(&next, id, j)
 	if err := s.commit(next); err != nil {
 		return none, err
@@ -221,10 +230,21 @@ func (s *Service) inspectLocal(ctx context.Context, id string, m contract.Media,
 	active = installedRelease{File: local.File, Quality: local.Quality}
 	fingerprint := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s:%#v", id, active))))
 	file := versionInfo(s.roots.library, fingerprint, active)
+	file.Filename, file.DetectedTemplate = filepath.Base(local.File.Path), local.DetectedTemplate
 	file.Width, file.Height = local.Width, local.Height
 	file.VideoCodec, file.Tracks = local.VideoCodec, local.Tracks
 
 	return file, active, ""
+}
+
+// Called only on a private monitor slice, with a freshly inspected template.
+func (st *state) pinUpgradeTemplate(id, pattern string) {
+	for i := range st.Monitors {
+		if st.Monitors[i].ID == id {
+			st.Monitors[i].Media.FilenameTemplate = pattern
+			return
+		}
+	}
 }
 
 func adoptVersion(j *fulfillmentJob, active installedRelease, target string) error {

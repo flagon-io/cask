@@ -133,32 +133,53 @@ async function checkUpgrade(app){
   const dialog=owner.getByRole("dialog");
   await dialog.getByLabel("Hardlink completed videos into the library").check();
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
-  await dialog.getByLabel(/Automatically upgrade/).check();
-  await choose(dialog.getByRole("combobox",{name:"Fallback",exact:true}),"720p");
+  const adopt=process.argv.includes("--adopt");
+  const title="Fixture Automatic Movie (2024) {tmdb-1003}";
+  const dir="/data/media/movies/"+title;
+  const filename=(adopt?"Fixture Automatic Movie (2024)":title)+".webm";
+  const active=dir+"/"+filename;
+  const original=await readFile("/tmp/fallback.webm");
+  const backups=async()=> (await readdir(dir)).filter(n=>n.endsWith(".previous"));
+  if(adopt){
+    await mkdir(dir,{recursive:true});
+    await writeFile(active,original,{flag:"wx"});
+  }else{
+    await dialog.getByLabel(/Automatically upgrade/).check();
+    await choose(dialog.getByRole("combobox",{name:"Fallback",exact:true}),"720p");
+  }
   fixture.release();
   await button(dialog,"Start monitoring").click();
   const movie=owner.locator("article.monitor-row").filter({hasText:"Fixture Automatic Movie"});
-  const title="Fixture Automatic Movie (2024) {tmdb-1003}";
-  const dir="/data/media/movies/"+title;
-  const active=dir+"/"+title+".webm";
-  const original=await readFile("/tmp/fallback.webm");
-  const backups=async()=> (await readdir(dir)).filter(n=>n.endsWith(".previous"));
-  await button(movie,"Search now").waitFor({timeout:75000});
-  assert.ok(original.equals(await readFile(active)));
-  const initial=await stat(active,{bigint:true});
-  assert.ok(initial.nlink>=2n);
-  await button(movie,"Search now").click();
-  const rejected=movie.getByText(/no recognized non-commentary audio track/);
-  await rejected.waitFor({timeout:75000});
-  assert.deepEqual(await backups(),[]);
-  assert.equal((await stat(active,{bigint:true})).ino,initial.ino);
-  app=await restart(app);
-  await owner.reload();
-  await rejected.waitFor();
-  assert.equal(fixture.stats.fetches,2);
-  console.log("PASS: a silent 1080p upgrade left the 720p hardlink intact through restart");
-  await button(movie,"Skip release").click();
-  await button(movie,"Search for another").click();
+  let initial;
+  if(adopt){
+    initial=await stat(active,{bigint:true});
+    await button(movie,"Upgrade file").click({timeout:75000});
+    const review=owner.getByRole("dialog",{name:"Upgrade local file"});
+    await review.getByText(filename,{exact:true}).waitFor();
+    await review.getByText("{title} ({year})",{exact:true}).waitFor();
+    await choose(review.getByRole("combobox",{name:"Upgrade to"}),"1080p");
+    assert.ok(await button(review,"Start upgrades").isDisabled());
+    assert.equal(fixture.stats.fetches,0);
+    await review.getByLabel(/Let Cask manage and replace/).check();
+    await button(review,"Start upgrades").click();
+  }else{
+    await button(movie,"Search now").waitFor({timeout:75000});
+    assert.ok(original.equals(await readFile(active)));
+    initial=await stat(active,{bigint:true});
+    assert.ok(initial.nlink>=2n);
+    await button(movie,"Search now").click();
+    const rejected=movie.getByText(/no recognized non-commentary audio track/);
+    await rejected.waitFor({timeout:75000});
+    assert.deepEqual(await backups(),[]);
+    assert.equal((await stat(active,{bigint:true})).ino,initial.ino);
+    app=await restart(app);
+    await owner.reload();
+    await rejected.waitFor();
+    assert.equal(fixture.stats.fetches,2);
+    console.log("PASS: a silent 1080p upgrade left the 720p hardlink intact through restart");
+    await button(movie,"Skip release").click();
+    await button(movie,"Search for another").click();
+  }
   await button(movie,"Versions").waitFor({timeout:75000});
   assert.ok(video.equals(await readFile(active)));
   const previous=await backups();
@@ -176,8 +197,12 @@ async function checkUpgrade(app){
   assert.equal((await stat(active,{bigint:true})).ino,initial.ino);
   assert.ok(original.equals(await readFile(active)));
   assert.ok(video.equals(await readFile(dir+"/"+previous[0])));
-  assert.equal(fixture.stats.fetches,3);
-  assert.equal((await clientRPC("history",[false])).length,3);
+  assert.equal(fixture.stats.fetches,adopt?1:3);
+  assert.equal((await clientRPC("history",[false])).length,adopt?1:3);
+  if(adopt){
+    assert.deepEqual((await readdir(dir)).filter(n=>n.endsWith(".webm")),[filename]);
+    console.log("PASS: reviewed the existing filename before adoption and preserved it through upgrade, rollback and restart");
+  }
   console.log("PASS: one valid upgrade was archived after rollback and the restored movie stayed paused");
 }
 

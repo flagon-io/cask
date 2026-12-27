@@ -46,3 +46,42 @@ func (m Movie) customName(episode string) (string, error) {
 	}
 	return stem, nil
 }
+
+var libraryToken = regexp.MustCompile(`\{tmdb-[0-9]+\}|S[0-9]+E[0-9]+(?:-E[0-9]+)?|[0-9]{4}`)
+
+// Infer only the variable portion after an exact title in the verified TMDB
+// directory. Require a round trip through the ordinary destination builder so
+// a mismatched ID, year, edition, episode span or release tag cannot survive.
+func (m Movie) inferTemplate(stem string) (string, bool) {
+	if m.FilenameTemplate != "" || len(stem) > 220 || m.cleanTitle() == "" {
+		return "", false
+	}
+	tail, ok := strings.CutPrefix(stem, m.cleanTitle())
+	if !ok {
+		return "", false
+	}
+	if m.MovieEdition != "" {
+		tail, ok = strings.CutSuffix(tail, " {edition-"+medianame.EditionLabel(m.MovieEdition)+"}")
+		if !ok {
+			return "", false
+		}
+	}
+	if tail == "" {
+		return "", false
+	}
+	m.FilenameTemplate = "{title}" + libraryToken.ReplaceAllStringFunc(tail, func(token string) string {
+		switch token[0] {
+		case '{':
+			return "{id}"
+		case 'S':
+			return "{episode}"
+		default:
+			return "{year}"
+		}
+	})
+	_, generated, err := m.destination()
+	if err != nil || generated != stem {
+		return "", false
+	}
+	return m.FilenameTemplate, true
+}

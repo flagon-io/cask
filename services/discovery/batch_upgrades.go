@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -135,6 +136,7 @@ func (s *Service) adoptBatch(ctx context.Context, in contract.UpgradeBatch) (con
 	defer s.mu.Unlock()
 	next := s.state
 	next.Jobs = maps.Clone(next.Jobs)
+	next.Monitors = slices.Clone(next.Monitors)
 	for i, t := range in.Targets {
 		j := next.Jobs[t.ID]
 		if j.Display.Revision != t.Revision || !j.canAdopt() {
@@ -142,6 +144,9 @@ func (s *Service) adoptBatch(ctx context.Context, in contract.UpgradeBatch) (con
 		}
 		if err := adoptVersion(&j, active[i], t.Target); err != nil {
 			return none, err
+		}
+		if pattern := report.Items[i].File.DetectedTemplate; pattern != "" {
+			next.pinUpgradeTemplate(t.ID, pattern)
 		}
 		next.Jobs[t.ID] = j
 	}

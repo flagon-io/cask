@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
-import { Review, versionDetails, videoSize } from "./monitor-maintenance";
+import { Review, UpgradeFilename, versionDetails, videoSize } from "./monitor-maintenance";
 
 type Schema = components["schemas"];
 type Monitor = Schema["Monitor"];
@@ -142,6 +142,7 @@ function VersionsDialog({
       {info && (
         <>
           <p>Current · {info.active.compatible_copy && "Compatible copy · "}{versionDetails(info.active)}</p>
+          {info.adoption && available && <UpgradeFilename file={info.active} />}
           <EmbeddedTracks file={info.active} />
           {info.adoption ? (
             available ? (

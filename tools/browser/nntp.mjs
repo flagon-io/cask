@@ -49,6 +49,7 @@ function article(video,number,start,end,name){
 
 export async function serveNews(video,series,missing=false,onSearch=()=>{}){
   const upgrade=process.argv.includes("--upgrade");
+  const adopt=process.argv.includes("--adopt");
   const parts=[];
   function file(name,video){
     const half=Math.floor(video.length/2);
@@ -115,7 +116,7 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
       if(q.get("offset")!=="50")return res.writeHead(400).end();
     }
     const items=q.get("q")===query||fallback?releases.map((r,i)=>
-      (multi&&!fallback&&i===1)||(upgrade&&i>stats.fetches)?"":
+      (multi&&!fallback&&i===1)||(upgrade&&(adopt?i!==2:i>stats.fetches))?"":
       '<item><title>'+r.title+'</title><enclosure url="/api?t=get&amp;id=fixture'+i+'"/><size>'+(r.data??video).length*r.names.length+'</size><attr name="tmdbid" value="'+(series?2000:1003)+'"/></item>').filter(Boolean):[];
     if(upgrade && items.length>1){
       const offset=Number(q.get("offset"));

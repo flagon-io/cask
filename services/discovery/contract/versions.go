@@ -11,18 +11,20 @@ type EmbeddedTrack struct {
 }
 
 type FileVersion struct {
-	CompatibleCopy bool            `json:"compatible_copy,omitempty"`
-	VideoCodec     string          `json:"video_codec,omitempty"`
-	Tracks         []EmbeddedTrack `json:"tracks,omitempty" doc:"Embedded audio and subtitle streams from the local file inspection"`
-	ID             string          `json:"id" doc:"Opaque version identifier bound to this monitor"`
-	Quality        string          `json:"quality"`
-	Bytes          int64           `json:"bytes"`
-	Score          int             `json:"score"`
-	Width          int             `json:"width,omitempty"`
-	Height         int             `json:"height,omitempty"`
-	Format         string          `json:"format"`
-	Archived       string          `json:"archived,omitempty" format:"date-time"`
-	Verified       bool            `json:"verified" doc:"Recorded file identity still matches"`
+	Filename         string          `json:"filename,omitempty" doc:"Verified library basename shown during local ownership review."`
+	DetectedTemplate string          `json:"detected_template,omitempty" doc:"Filename template that the monitor will retain after adoption."`
+	CompatibleCopy   bool            `json:"compatible_copy,omitempty"`
+	VideoCodec       string          `json:"video_codec,omitempty"`
+	Tracks           []EmbeddedTrack `json:"tracks,omitempty" doc:"Embedded audio and subtitle streams from the local file inspection"`
+	ID               string          `json:"id" doc:"Opaque version identifier bound to this monitor"`
+	Quality          string          `json:"quality"`
+	Bytes            int64           `json:"bytes"`
+	Score            int             `json:"score"`
+	Width            int             `json:"width,omitempty"`
+	Height           int             `json:"height,omitempty"`
+	Format           string          `json:"format"`
+	Archived         string          `json:"archived,omitempty" format:"date-time"`
+	Verified         bool            `json:"verified" doc:"Recorded file identity still matches"`
 }
 
 // CodecReview describes selective MKV output without starting a conversion.

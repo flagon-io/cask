@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -51,6 +52,15 @@ func TestTemplatedImportRestoreAndConflict(t *testing.T) {
 			t.Fatal(stem, err)
 		}
 		run := func() error { return Import(context.Background(), downloads, library, m) }
+		if shared && runtime.GOOS != "linux" {
+			if err := run(); !errors.Is(err, ErrLink) {
+				t.Fatal("unsupported hardlink", err)
+			}
+			if _, err := os.Stat(filepath.Join(library, dir, stem+".mp4")); !os.IsNotExist(err) {
+				t.Fatal("unexpected hardlink", err)
+			}
+			continue
+		}
 		if err := run(); err != nil {
 			t.Fatal(err)
 		}
@@ -65,6 +75,16 @@ func TestTemplatedImportRestoreAndConflict(t *testing.T) {
 			t.Fatal(err)
 		}
 		m.Restore = &saved
+		if runtime.GOOS != "linux" {
+			// Without Linux inode identity a restore must fail even at its original path.
+			if err := run(); !errors.Is(err, ErrSource) {
+				t.Fatal("unverified restore", err)
+			}
+			if _, err := os.Stat(filepath.Join(library, saved.Path)); !os.IsNotExist(err) {
+				t.Fatal("unexpected restore", err)
+			}
+			continue
+		}
 		m.FilenameTemplate = "{title} - {episode}"
 		if err := run(); !errors.Is(err, ErrChanged) {
 			t.Fatal("restore redirected", err)
@@ -75,6 +95,44 @@ func TestTemplatedImportRestoreAndConflict(t *testing.T) {
 		}
 		if dst.Health(library) != "verified" {
 			t.Fatal("missing restored video")
+		}
+	}
+}
+
+func TestInferLibraryTemplate(t *testing.T) {
+	movie := Movie{Title: "District 2024", Year: "2023", TMDBID: 42}
+	episode := Movie{Title: "District 2024", Year: "2023", TMDBID: 42, Season: 1, Episode: 3}
+	combined := episode
+	combined.EpisodeEnd = 4
+	edition := movie
+	edition.MovieEdition = "extended"
+	configured := movie
+	configured.FilenameTemplate = "{title}.{id}"
+	for _, tc := range []struct {
+		m          Movie
+		stem, want string
+	}{
+		{movie, "District 2024 (2023)", "{title} ({year})"},
+		{movie, "District 2024.{tmdb-42}", "{title}.{id}"},
+		{movie, "District 2024 [2023] - {tmdb-42}", "{title} [{year}] - {id}"},
+		{episode, "District 2024 - S01E03", "{title} - {episode}"},
+		{combined, "District 2024.2023.S01E03-E04", "{title}.{year}.{episode}"},
+		{edition, "District 2024 (2023) {edition-Extended}", "{title} ({year})"},
+		{configured, "District 2024 (2023)", ""},
+		{movie, "District 2024", ""},
+		{movie, "District 2024 (2022)", ""},
+		{movie, "District 2024 (2023) {tmdb-41}", ""},
+		{movie, "District 2024 (2023) [720p]", ""},
+		{movie, "District 2024..2023", ""},
+		{movie, "District 2024 (2023) {edition-Extended}", ""},
+		{edition, "District 2024 (2023)", ""},
+		{episode, "District 2024 - S01E04", ""},
+		{episode, "District 2024 - S01E03-E04", ""},
+		{combined, "District 2024 - S01E03", ""},
+		{combined, "District 2024 - S01E03-E05", ""},
+	} {
+		if got, ok := tc.m.inferTemplate(tc.stem); got != tc.want || ok != (tc.want != "") {
+			t.Errorf("%q: got %q, %v, want %q", tc.stem, got, ok, tc.want)
 		}
 	}
 }

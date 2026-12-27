@@ -24,8 +24,8 @@ func TestAdoptSelectedVideos(t *testing.T) {
 	ctx := t.Context()
 	db := filepath.Join(t.TempDir(), "state.json")
 	library, downloads := t.TempDir(), t.TempDir()
-	movie := filepath.Join(library, "Movies", "Film (2023) {tmdb-12}", "Film (2023) {tmdb-12}.mkv")
-	combined := filepath.Join(library, "TV", "Show (2024) {tmdb-22}", "Season 01", "Show (2024) {tmdb-22} - S01E03-E04.mkv")
+	movie := filepath.Join(library, "Movies", "Film (2023) {tmdb-12}", "Film (2023).mkv")
+	combined := filepath.Join(library, "TV", "Show (2024) {tmdb-22}", "Season 01", "Show - S01E03-E04.mkv")
 	generate := func(path, res string) {
 		t.Helper()
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
@@ -39,7 +39,7 @@ func TestAdoptSelectedVideos(t *testing.T) {
 	generate(movie, "1280x720")
 	generate(combined, "1920x1080")
 	var scans atomic.Int32
-	var conflict atomic.Bool
+	var conflict, moveDuringLookup atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var q catalog.AvailabilityQuery
 		if r.URL.Path != "/v1/availability" || r.URL.Query().Get("fresh") != "true" || r.URL.Query().Get("upgrade") != "true" || json.NewDecoder(r.Body).Decode(&q) != nil {
@@ -48,7 +48,11 @@ func TestAdoptSelectedVideos(t *testing.T) {
 			return
 		}
 		scans.Add(1)
-		if len(q.Items) != 3 || q.Items[0].Kind != "movie" || q.Items[1].Episode != 3 || q.Items[2].Episode != 4 {
+		if moveDuringLookup.Load() && len(q.Items) == 1 {
+			if err := os.Rename(movie, movie+".saved"); err != nil {
+				t.Error(err)
+			}
+		} else if len(q.Items) != 3 || q.Items[0].Kind != "movie" || q.Items[1].Episode != 3 || q.Items[2].Episode != 4 {
 			t.Errorf("incomplete lookup %+v", q)
 		}
 		var out catalog.AvailabilityResult
@@ -93,10 +97,14 @@ func TestAdoptSelectedVideos(t *testing.T) {
 	if err != nil || scans.Load() != 1 || len(report.Items) != 2 {
 		t.Fatal(report, err, scans.Load())
 	}
+	patterns := []string{"{title} ({year})", "{title} - {episode}"}
 	batch := contract.UpgradeBatch{}
 	for i, v := range report.Items {
 		if v.Problem != "" || v.File == nil || !v.File.Verified || v.File.VideoCodec != "mpeg4" || v.File.Quality != []string{"720p", "1080p"}[i] {
 			t.Fatal(v)
+		}
+		if v.File.Filename != filepath.Base([]string{movie, combined}[i]) || v.File.DetectedTemplate != patterns[i] || s.state.Monitors[i].Media.FilenameTemplate != "" {
+			t.Fatal("review changed or misidentified name", v.File)
 		}
 		batch.Targets = append(batch.Targets, contract.UpgradeChoice{MonitorTarget: v.MonitorTarget, VersionID: v.File.ID, Target: []string{"1080p", "2160p"}[i]})
 	}
@@ -105,12 +113,26 @@ func TestAdoptSelectedVideos(t *testing.T) {
 		if _, err := s.adoptBatch(ctx, batch); err == nil {
 			t.Fatal("unsafe batch accepted")
 		}
-		for _, v := range targets {
+		for i, v := range targets {
+			if s.state.Monitors[i].Media.FilenameTemplate != "" {
+				t.Fatal("partially applied naming change")
+			}
 			j := s.state.Jobs[v.ID]
 			if j.Adopted || j.Display.Status != "available" || j.Display.Revision != v.Revision {
 				t.Fatal("partial change", j.Display)
 			}
 		}
+	}
+	// A single-file confirmation checks the managers after inspecting
+	// the video. A changed path must invalidate both ownership and naming.
+	moveDuringLookup.Store(true)
+	first := batch.Targets[0]
+	if _, err := s.changeVersion(ctx, first.ID, contract.VersionWrite{Revision: first.Revision, VersionAction: contract.VersionAction{Action: "adopt", Target: first.Target, VersionID: first.VersionID}}); err == nil || s.state.Jobs[first.ID].Adopted || s.state.Monitors[0].Media.FilenameTemplate != "" {
+		t.Fatal("adopted file moved during manager lookup")
+	}
+	moveDuringLookup.Store(false)
+	if err := os.Rename(movie+".saved", movie); err != nil {
+		t.Fatal(err)
 	}
 	conflict.Store(true)
 	checkRejected()
@@ -138,6 +160,9 @@ func TestAdoptSelectedVideos(t *testing.T) {
 	}
 	for i, v := range batch.Targets {
 		j := s.state.Jobs[v.ID]
+		if s.state.Monitors[i].Media.FilenameTemplate != patterns[i] {
+			t.Fatal("lost detected template", i)
+		}
 		if !j.Adopted || !j.Upgrade || j.Display.Status != "monitoring" || j.Rule.Quality != v.Target || j.Rule.Fallback != report.Items[i].File.Quality || j.Rule.ClientBinding != rule.ClientBinding || j.Installed == nil || !j.Installed.File.Matches(library) {
 			t.Fatal("incorrect state after restart", j.Display)
 		}
