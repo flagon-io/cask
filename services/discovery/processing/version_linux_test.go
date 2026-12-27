@@ -153,6 +153,22 @@ func TestAdoptedUpgradeProtectsAudio(t *testing.T) {
 			t.Fatal("accepted wrong audio language", err)
 		}
 	}
+	m.RequiredAudioLanguages = ""
+	originalPath, originalSize := m.Path, m.Size
+	m.Path = "commentary.mkv"
+	cmd := exec.CommandContext(t.Context(), "ffmpeg", "-nostdin", "-v", "error", "-i", filepath.Join(downloads, originalPath), "-c", "copy", "-disposition:a:0", "+comment", filepath.Join(downloads, m.Path))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	st, err := os.Stat(filepath.Join(downloads, m.Path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Size = st.Size()
+	if err := run(); err != ErrAudio || !old.Matches(library) || backup.Path != "" || next.Path != "" {
+		t.Fatal("accepted commentary-only upgrade", err)
+	}
+	m.Path, m.Size = originalPath, originalSize
 	m.RequiredAudioLanguages = "es"
 	if err := run(); err != nil || !next.Matches(library) || !backup.Matches(library) {
 		t.Fatal("audio replacement failed", err)
@@ -167,7 +183,7 @@ func TestAudioLanguageConversion(t *testing.T) {
 	}
 	downloads := t.TempDir()
 	path := filepath.Join(downloads, "movie.mkv")
-	cmd := exec.CommandContext(t.Context(), "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=1", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-map", "0:v", "-map", "1:a", "-map", "1:a", "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=jpn", "-t", "1", "-threads", "1", "-c:v", "mpeg4", "-c:a", "pcm_s16le", path)
+	cmd := exec.CommandContext(t.Context(), "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=1", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-map", "0:v", "-map", "1:a", "-map", "1:a", "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=jpn", "-map", "1:a", "-metadata:s:a:2", "language=fra", "-metadata:s:a:2", "title=Director Commentary", "-t", "1", "-threads", "1", "-c:v", "mpeg4", "-c:a", "pcm_s16le", path)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
@@ -192,7 +208,7 @@ func TestAudioLanguageConversion(t *testing.T) {
 		}
 		probe, err := probeStreams(t.Context(), f, videoFormats)
 		f.Close()
-		if err != nil || !hasAudioLanguages(probe.Streams, "eng,jpn") {
+		if err != nil || !hasAudioLanguages(probe.Streams, "eng,jpn") || len(probe.Streams) != 4 || !probe.Streams[3].commentary() || hasAudioLanguages(probe.Streams, "fr") {
 			t.Fatal(mode, err)
 		}
 		if after, err := os.Stat(path); err != nil || !os.SameFile(info, after) || info.Size() != after.Size() {

@@ -88,7 +88,7 @@ export function StreamSummary({ report }: { report: Schema["FileReport"] }) {
   if (!report.streams_ok && !report.streams_silent && !report.streams_unknown && !report.streams_deferred) return null;
   return (
     <span>
-      {report.streams_ok ?? 0} with audio · {report.streams_silent ?? 0} without recognized audio · {report.streams_unknown ?? 0} inconclusive
+      {report.streams_ok ?? 0} with audio · {report.streams_silent ?? 0} without recognized main audio · {report.streams_unknown ?? 0} inconclusive
       {!!report.streams_deferred && ` · ${report.streams_deferred} deferred`}
       {!!(report.video_conversions || report.audio_conversions || report.subtitle_loss) && <>
         <br />

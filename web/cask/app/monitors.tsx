@@ -1954,7 +1954,7 @@ export function Wanted({
                 {m.streams_checked && (
                   <p>
                     {m.stream_state === "ok" ? "Video and audio recognized" :
-                      m.stream_state === "no_audio" ? "No recognized audio track" :
+                      m.stream_state === "no_audio" ? "No recognized main audio track" :
                       "Could not verify video format. Check the file and ffprobe"}
                     {" · "}<time dateTime={m.streams_checked}>{new Date(m.streams_checked).toLocaleString()}</time>
                   </p>

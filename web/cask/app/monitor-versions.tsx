@@ -150,7 +150,7 @@ function VersionsDialog({
                   Cask will search for the selected resolution using this
                   monitor’s source, client and quality limits. It will verify
                   the resolution and require the same extension. If this file
-                  has audio, the replacement must have an audio track.
+                  has audio, the replacement must have a recognized audio track other than commentary.
                   Languages may change.
                 </p>
                 <SelectField
@@ -304,7 +304,7 @@ export function ImportStreams({ monitor }: { monitor: Monitor }) {
           {result ? (
             <>
               <p>{versionDetails(result.file)}</p>
-              {!result.recognized_audio && <small>No audio with a known codec and channel count.</small>}
+              {!result.recognized_audio && <small>No non-commentary audio with a known codec and channel count.</small>}
               {result.review && <CodecReview review={result.review} />}
               <EmbeddedTracks file={result.file} />
             </>

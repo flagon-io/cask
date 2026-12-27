@@ -453,9 +453,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	switch err {
 	case processing.ErrAudioLanguage:
-		return fail("Could not verify every required audio language (" + m.RequiredAudioLanguages + "). Nothing was published. Check the audio tags or choose another release.")
+		return fail("Could not verify every required audio language (" + m.RequiredAudioLanguages + "). Nothing was published. Check the audio tags or choose another release. Commentary does not count.")
 	case processing.ErrAudio:
-		return fail("The upgrade has no recognized audio track. Original retained. Choose another release.")
+		return fail("The upgrade has no recognized non-commentary audio track. Original retained. Choose another release.")
 	case processing.ErrQuality:
 		return fail("Video resolution differs from the selected upgrade or could not be verified. Original retained.")
 	case processing.ErrChanged:

@@ -613,7 +613,7 @@ export function QualityFields({
           <Input maxLength={100} value={v.required_audio_languages ?? ""} placeholder="en, ja"
             onChange={e=>edit({required_audio_languages:e.target.value || undefined})}/>
         </Label>
-        <small>Enter up to eight comma-separated language codes. Each needs a tagged audio track. A regional tag like pt-BR satisfies pt. Cask checks tags after download, before importing. It cannot confirm the spoken language.</small>
+        <small>Enter up to eight comma-separated language codes. Each needs a tagged audio track. Tracks identified as commentary do not count. A regional tag like pt-BR satisfies pt. Cask checks tags after download, before importing. It cannot confirm the spoken language.</small>
         {!validAudioLanguages(v.required_audio_languages) && <p role="alert">Use language codes such as en, jpn or pt-BR. Remove empty or unknown tags.</p>}
       </details>
       <CustomFormats formats={v.formats??[]} change={formats=>edit({formats:formats.length?formats:undefined})} />

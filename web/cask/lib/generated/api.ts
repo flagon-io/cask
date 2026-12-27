@@ -2593,6 +2593,8 @@ export interface components {
             /** Format: int64 */
             channels?: number;
             codec: string;
+            /** @description Audio marked as commentary by a disposition flag or recognized track label. */
+            commentary?: boolean;
             default?: boolean;
             forced?: boolean;
             /** @enum {string} */

@@ -204,6 +204,10 @@ async function checkMovieFollow(app,member){
     const dir=history[0].FinalDir||history[0].DestDir;
     assert.ok(dir.startsWith("/data/usenet/complete/")&&!dir.includes(".."));
     assert.ok(video.equals(await readFile(dir+"/"+release+".webm")));
+    if(process.argv.includes("--commentary")){
+      await rows.getByText(/Commentary does not count/).waitFor();
+      console.log("PASS: a Japanese commentary track did not satisfy the Japanese audio requirement");
+    }
     console.log("PASS: routed profile required both languages, retained the download and kept the failed import visible through restart");
     return;
   }

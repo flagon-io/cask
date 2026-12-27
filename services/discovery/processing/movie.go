@@ -400,6 +400,11 @@ func conversionCodecs(source []probeStream, reuse bool, encoder string) ([]strin
 			codec = "copy"
 		}
 		args = append(args, fmt.Sprintf("-c:a:%d", index), codec)
+		if stream.commentary() {
+			// Some containers lose disposition flags. Keep a fixed title as
+			// well so a later scan cannot count commentary as main audio.
+			args = append(args, fmt.Sprintf("-metadata:s:a:%d", index), "title=Commentary", fmt.Sprintf("-disposition:a:%d", index), "+comment")
+		}
 		if lang := strings.ToLower(stream.Tags.Language); languageTag.MatchString(lang) {
 			args = append(args, fmt.Sprintf("-metadata:s:a:%d", index), "language="+lang)
 		}

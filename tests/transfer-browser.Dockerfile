@@ -54,6 +54,10 @@ RUN --network=none openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=
 FROM news AS tagged-audio
 RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -c copy -metadata:s:a:0 language=eng /tmp/tagged.webm && mv /tmp/tagged.webm /tmp/movie.webm
 
+FROM tagged-audio AS audio-commentary
+RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -map 0:v -map 0:a -map 0:a -c copy -metadata:s:a:1 language=jpn -metadata:s:a:1 title="Director Commentary" /tmp/commentary.webm && mv /tmp/commentary.webm /tmp/movie.webm
+RUN --network=none timeout 180s node nzbget.mjs --movie-follow --wrong-audio --commentary && touch /tmp/audio-commentary.ok
+
 FROM tagged-audio AS audio-mismatch
 RUN --network=none timeout 180s node nzbget.mjs --movie-follow --wrong-audio && touch /tmp/audio-mismatch.ok
 
@@ -123,6 +127,7 @@ FROM scratch AS browser-checks
 COPY --from=scroll /tmp/scroll.ok /
 COPY --from=metadata /tmp/metadata.ok /
 COPY --from=recovery /tmp/recovery.ok /
+COPY --from=audio-commentary /tmp/audio-commentary.ok /
 COPY --from=audio-mismatch /tmp/audio-mismatch.ok /
 COPY --from=movie-follow /tmp/movie-follow.ok /
 COPY --from=discover /tmp/discover.ok /

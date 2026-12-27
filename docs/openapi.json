@@ -2342,6 +2342,10 @@
           "codec": {
             "type": "string"
           },
+          "commentary": {
+            "description": "Audio marked as commentary by a disposition flag or recognized track label.",
+            "type": "boolean"
+          },
           "default": {
             "type": "boolean"
           },
