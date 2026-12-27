@@ -1,6 +1,7 @@
 package adapter
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -17,6 +18,21 @@ import (
 
 const maxBodyBytes = 8 << 20
 const sourceTimeout = 12 * time.Second
+
+// After the last permission and duplicate checks, finish one add and its
+// read-only confirmation even if Discovery disconnects during shutdown.
+// Keep the original deadline and leave time for Acquisition to save its
+// receipt before the server's ten-second graceful shutdown expires.
+func submissionContext(parent context.Context) (context.Context, context.CancelFunc) {
+	deadline := time.Now().Add(8 * time.Second)
+	if d, ok := parent.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	if parent.Err() != nil {
+		return parent, func() {}
+	}
+	return context.WithDeadline(context.WithoutCancel(parent), deadline)
+}
 
 type httpDriver struct{ client *http.Client }
 

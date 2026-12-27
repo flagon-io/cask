@@ -63,6 +63,11 @@ func (s *transmissionAdapter) addTorrent(ctx context.Context, c Connection, hash
 		params[folder] = destination
 	}
 	review := contract.MovieResult{Status: "needs_review", Message: "Check the Transmission queue before retrying. Cask could not confirm the new transfer."}
+	ctx, cancel := submissionContext(ctx)
+	defer cancel()
+	if ctx.Err() != nil {
+		return blocked
+	}
 	raw, err := rpc.call(ctx, method, params, false)
 	var result map[string]json.RawMessage
 	if err != nil || json.Unmarshal(raw, &result) != nil {

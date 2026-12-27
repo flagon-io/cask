@@ -2,9 +2,13 @@ import assert from "node:assert/strict";
 import {readFile,stat} from "node:fs/promises";
 import {chromium} from "playwright";
 import {video,run,startCask,button,row,session,configure,request,restart,playback,shutdown} from "./transfer-setup.mjs";
-import {release,serveMovie} from "./nntp.mjs";
+import {release,seasonTitle,firstTitle,episodeName,serveNews} from "./nntp.mjs";
+import {choose} from "./select.mjs";
+import {setTimeout as sleep} from "node:timers/promises";
 
-const fixture=await serveMovie(video);
+const series=process.argv.includes("--series");
+const automatic=process.argv.includes("--automatic");
+const fixture=await serveNews(video,series,automatic);
 // Only this isolated operator fixture controls the client. Cask gets no
 // pause/resume action and must keep following the original job.
 async function clientRPC(method,params=[]){
@@ -31,6 +35,7 @@ try{
     "Server1.JoinGroup=no","Server1.Encryption=no","ArticleTimeout=150",
     "ConfigTemplate=/etc/nzbget.conf",
     "Unpack=no","ParCheck=manual","DiskSpace=0","OutputMode=log",
+    ...(automatic?["HealthCheck=none","ArticleRetries=1"]:[]),
   ].flatMap(opt=>["-o",opt])]);
   const app=await startCask();
   browser=await chromium.launch({executablePath:"/usr/bin/chromium"});
@@ -38,6 +43,23 @@ try{
   await configure(owner,"nzbget");
   console.log("Configured local Newznab, opt-in NZBGet and automatic movie imports");
   const member=await session(browser,false);
+  if(series)await checkSeason(app,member);
+  else await checkMovie(app,member);
+}catch(error){
+  console.error("Fixture counts",fixture.stats);
+  if(series){
+    console.error("History statuses",(await clientRPC("history",[false])).map(j=>j.Status));
+    if(owner)console.error(await owner.locator("article.monitor-row").allTextContents());
+  }
+  if(owner)console.error(await row(owner).locator(".fulfillment-state").allTextContents());
+  throw error;
+}finally{
+  shutdown();
+  fixture.close();
+  await browser?.close();
+}
+
+async function checkMovie(app,member){
   await request(owner,member);
   assert.equal(fixture.stats.fetches,0);
   assert.equal(await clientRPC("pausedownload"),true);
@@ -75,12 +97,89 @@ try{
   assert.ok(video.equals(await readFile(target)));
   await playback(member);
   console.log("PASS: NZBGet completed the original job, Cask hardlinked the matching WebM and the member played and resumed it in 1080p");
-}catch(error){
-  console.error("Fixture counts",fixture.stats);
-  if(owner)console.error(await row(owner).locator(".fulfillment-state").allTextContents());
-  throw error;
-}finally{
-  shutdown();
-  fixture.close();
-  await browser?.close();
+}
+
+async function checkSeason(app,member){
+  const requestRow=p=>p.locator(".request-row").filter({hasText:/Fixture Discovery Series .* Season 2/});
+  const monitor=n=>owner.locator("article.monitor-row").filter({hasText:"S02E0"+n});
+  const dest=n=>"/data/media/tv/Fixture Discovery Series (2024) {tmdb-2000}/Season 02/Fixture Discovery Series (2024) {tmdb-2000} - S02E0"+n+".webm";
+  const complete="/data/usenet/complete/";
+  await button(member,"Series").click();
+  await button(member,"Details for Fixture Discovery Series").click();
+  await choose(member.getByLabel("Request scope"),"2");
+  await button(member,"Request season 2").click();
+  await button(member,"View requests").click();
+  await requestRow(member).getByText("pending",{exact:true}).waitFor();
+  await owner.bringToFront();
+  await button(owner,"View requests").click();
+  await button(requestRow(owner),"Approve").click();
+  await button(requestRow(owner),"Monitor season 2").click();
+  const dialog=owner.getByRole("dialog");
+  await dialog.getByText("Departure",{exact:true}).waitFor();
+  await button(dialog,"Select all").click();
+  await dialog.getByRole("checkbox",{name:/Unselected/}).uncheck();
+  await dialog.getByLabel("Search for a season pack").check();
+  await dialog.getByLabel("Hardlink completed videos into the library").check();
+  const retry=dialog.getByLabel(/Try up to two other packs/);
+  assert.equal(await retry.isChecked(),false);
+  if(automatic)await retry.check();
+  await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
+  await button(dialog,"Preview season pack").click();
+  await dialog.getByText(firstTitle,{exact:true}).waitFor();
+  await button(dialog,"Start monitoring").click();
+  for(const n of [1,2]){
+    const expected=automatic?/Trying alternative 1 of 2/:"Import failed";
+    await monitor(n).getByText(expected,{exact:true}).waitFor({timeout:85000});
+    await assert.rejects(stat(dest(n)),{code:"ENOENT"});
+  }
+  const old=await clientRPC("history",[false]);
+  assert.equal(old.length,1);
+  assert.equal(fixture.stats.fetches,1);
+  if(automatic){
+    assert.match(old[0].Status,/^FAILURE\//);
+    app=await restart(app);
+    await owner.reload();
+    console.log("PASS: confirmed client failure scheduled one automatic retry before restart");
+  }else{
+    await button(monitor(1),"Replace pack").click();
+    const review=owner.getByRole("dialog",{name:"Replace season pack"});
+    await review.getByText("Search together for E01, E02").waitFor();
+    await button(review,"Search for another pack").click();
+    await review.waitFor({state:"detached"});
+  }
+  for(let i=0;i<480&&fixture.stats.articles[5]===0;i++)await sleep(250);
+  assert.deepEqual(fixture.stats,{fetches:2,articles:[1,1,1,1,1,1]});
+  const queued=await clientRPC("listgroups");
+  assert.equal(queued.length,1);
+  const id=queued[0].NZBID;
+  assert.notEqual(id,old[0].NZBID);
+  console.log("PASS: unusable NZB remained in history and two failed episodes shared one replacement job");
+  await restart(app);
+  await owner.reload();
+  assert.deepEqual((await clientRPC("listgroups")).map(j=>j.NZBID),[id]);
+  for(const n of [1,2])await assert.rejects(stat(dest(n)),{code:"ENOENT"});
+  fixture.release();
+  for(const n of [1,2]){
+    await monitor(n).getByText("Imported",{exact:true}).waitFor({timeout:85000});
+    const source=await stat(complete+seasonTitle+"/"+episodeName(n),{bigint:true});
+    const copy=await stat(dest(n),{bigint:true});
+    assert.ok(source.ino===copy.ino&&source.dev===copy.dev);
+    assert.ok(video.equals(await readFile(dest(n))));
+  }
+  if(!automatic)assert.ok(video.equals(await readFile(complete+firstTitle+"/"+firstTitle+".bin")));
+  assert.deepEqual((await clientRPC("history",[false])).map(j=>j.NZBID),[id,old[0].NZBID]);
+  assert.deepEqual(fixture.stats,{fetches:2,articles:[1,1,1,1,1,1]});
+  await member.bringToFront();
+  await member.reload();
+  await requestRow(member).getByText("2 of 2 tracked episodes available").waitFor();
+  await button(requestRow(member),"Playback").click();
+  await button(member,"Watch in Cask").click();
+  for(const n of [1,2]){
+    const player=member.getByRole("dialog",{name:/Playing Fixture Discovery Series/});
+    await player.getByText("S02E0"+n,{exact:true}).waitFor();
+    await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
+    if(n===1)await button(player,"Next S02E02").click();
+  }
+  await button(member,"Close player").click();
+  console.log("PASS: one multi-file NZB survived restart, both hardlinks matched and the member played both episodes");
 }

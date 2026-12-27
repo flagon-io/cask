@@ -105,7 +105,12 @@ func (s *qbitAdapter) addTorrent(ctx context.Context, c Connection, hash, destin
 	}
 	req.Header.Set("Content-Type", form.FormDataContentType())
 	review := contract.MovieResult{Status: "needs_review", Message: "Could not confirm the transfer. Check the qBittorrent queue before taking further action."}
-	data, res, err := s.readStatus(req, http.StatusOK, http.StatusAccepted)
+	ctx, cancel := submissionContext(ctx)
+	defer cancel()
+	if ctx.Err() != nil {
+		return blocked
+	}
+	data, res, err := s.readStatus(req.WithContext(ctx), http.StatusOK, http.StatusAccepted)
 	if err != nil || !qbAccepted(data, res.StatusCode, hash) {
 		return review
 	}

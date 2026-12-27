@@ -199,7 +199,7 @@ async function restart(app,transfer,member){
   const stopped=once(app,"exit",{signal:AbortSignal.timeout(15000)});
   app.kill("SIGTERM");
   assert.deepEqual(await stopped,[0,null]);
-  await startCask();
+  return startCask();
 }
 async function reopen(member){
   if(split)await checkpoint("restart-gateway");

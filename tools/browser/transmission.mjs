@@ -15,9 +15,14 @@ const episodes=series?await Promise.all([1,2,3].map(async n=>({
   name:"Fixture.Discovery.Series.S02E0"+n+".webm",bytes:await readFile("/tmp/episode"+n+".webm"),
 }))):[];
 const pack=series?{query:"Fixture Discovery Series S02",title:packTitle,tmdb:2000,...torrent(packTitle,episodes)}:null;
+const firstTitle=packTitle+".First";
+const failedPack=series&&process.argv.includes("--replace-pack")?{
+  query:pack.query,title:firstTitle,tmdb:2000,seeders:100,
+  ...torrent(firstTitle,episodes.map((ep,i)=>i?{...ep,name:ep.name+".bin"}:ep)),
+}:null;
 const listen=split?"0.0.0.0":"127.0.0.1";
 const bad=process.argv.includes("--skip")?{query:movie.query,title:title+".First",tmdb:movie.tmdb,...torrent(title+".bin",[{bytes:video}])}:null;
-const server=await indexer([bad??pack??movie],listen);
+const server=await indexer(failedPack?[failedPack,pack]:[bad??pack??movie],listen);
 const relisted=bad&&{...bad,title:title+".Relisted",seeders:100};
 const alternate=bad&&await indexer([relisted,movie],listen,8122);
 const interruption=await interruptSubmission();
@@ -66,10 +71,10 @@ async function checkPack(app,member,daemon){
   const season=p=>p.locator(".request-row").filter({hasText:/Fixture Discovery Series .* Season 2/});
   const monitor=n=>owner.locator("article.monitor-row").filter({hasText:"S02E0"+n});
   const destination=n=>"/data/media/tv/Fixture Discovery Series (2024) {tmdb-2000}/Season 02/Fixture Discovery Series (2024) {tmdb-2000} - S02E0"+n+".webm";
-  async function checkEpisode(n){
+  async function checkEpisode(n,folder=packTitle){
     await monitor(n).getByText("Imported",{exact:true}).waitFor({timeout:85000});
     const episode=episodes[n-1];
-    const source=await stat("/data/torrents/"+packTitle+"/"+episode.name,{bigint:true});
+    const source=await stat("/data/torrents/"+folder+"/"+episode.name,{bigint:true});
     const copy=await stat(destination(n),{bigint:true});
     assert.ok(source.ino===copy.ino&&source.dev===copy.dev);
     assert.ok(episode.bytes.equals(await readFile(destination(n))));
@@ -87,14 +92,67 @@ async function checkPack(app,member,daemon){
   const dialog=owner.getByRole("dialog");
   await dialog.getByText("Departure",{exact:true}).waitFor();
   await button(dialog,"Select all").click();
-  await dialog.getByRole("checkbox",{name:/Unselected/}).uncheck();
+  if(!failedPack)await dialog.getByRole("checkbox",{name:/Unselected/}).uncheck();
   await dialog.getByLabel("Search for a season pack").check();
   await dialog.getByLabel("Hardlink completed videos into the library").check();
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
   await button(dialog,"Preview season pack").click();
-  await dialog.getByText(packTitle,{exact:true}).waitFor();
+  await dialog.getByText(failedPack?firstTitle:packTitle,{exact:true}).waitFor();
   assert.equal(pack.fetches,0);
   await button(dialog,"Start monitoring").click();
+  if(failedPack){
+    await waitForTorrent(failedPack);
+    peer=await seed(failedPack);
+    peer.finish();
+    await checkEpisode(1,firstTitle);
+    for(const n of [2,3]){
+      await monitor(n).getByText("Import failed",{exact:true}).waitFor({timeout:85000});
+      await assert.rejects(stat(destination(n)),{code:"ENOENT"});
+    }
+    peer.close();
+    await button(monitor(2),"Replace pack").click();
+    const review=owner.getByRole("dialog",{name:"Replace season pack"});
+    await review.getByText("Search together for E02, E03").waitFor();
+    await review.getByText("Keep existing files for E01").waitFor();
+    assert.ok(await review.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    assert.equal(pack.fetches,0);
+    const base="http://127.0.0.1:8080";
+    const auth=await (await owner.request.get(base+"/api/auth/token")).json();
+    const monitors=await (await owner.request.get(base+"/api/v1/monitors",{headers:{Authorization:"Bearer "+auth.token}})).json();
+    const id=monitors.items.find(m=>m.media.episode_number===2).id;
+    const url=base+"/api/v1/monitors/"+id+"/pack/replacement";
+    const plan=await (await owner.request.get(url,{headers:{Authorization:"Bearer "+auth.token}})).json();
+    const {token}=await (await member.request.get(base+"/api/auth/token")).json();
+    const change=access=>({headers:{Authorization:"Bearer "+access,"If-Match":'"rev-'+plan.revision+'"'},data:{review:plan.review}});
+    assert.equal((await member.request.get(url,{headers:{Authorization:"Bearer "+token}})).status(),403);
+    assert.equal((await member.request.put(url,change(token))).status(),403);
+    await button(review,"Search for another pack").click();
+    await review.waitFor({state:"detached"});
+    assert.ok([409,412].includes((await owner.request.put(url,change(auth.token))).status()));
+    await waitForTorrent(pack);
+    peer=await seed(pack);
+    await monitor(2).getByText(/4[5-9]%|50%/).waitFor({timeout:85000});
+    await restart(app);
+    await owner.reload();
+    await monitor(3).getByText(/4[5-9]%|50%/).waitFor({timeout:85000});
+    peer.finish();
+    await checkEpisode(2);
+    await checkEpisode(3);
+    await checkEpisode(1,firstTitle);
+    const jobs=await transfers();
+    assert.equal(jobs.length,2);
+    assert.ok(jobs.every(j=>j.status===6));
+    assert.equal(failedPack.fetches,1);
+    assert.equal(pack.fetches,1);
+    assert.equal(failedPack.bytesSent,failedPack.data.length);
+    assert.equal(pack.bytesSent,pack.data.length);
+    await button(owner,"Blocklist").click();
+    await button(owner,"Skipped releases").click();
+    await owner.getByText("Season 2 · Season pack").waitFor();
+    await owner.getByText(firstTitle,{exact:true}).waitFor();
+    console.log("PASS: one alternate pack recovered two failed episodes after restart, preserved episode one and both seeding jobs, and rejected unauthorized and stale replacements");
+    return playSeason();
+  }
   const initial=await waitForTorrent(pack);
   peer=await seed(pack);
   for(const n of [1,2])await monitor(n).getByText(/4[5-9]%|50%/).waitFor({timeout:85000});
@@ -132,19 +190,23 @@ async function checkPack(app,member,daemon){
   assert.equal(jobs[0].status,6);
   assert.equal(pack.fetches,1);
   console.log("PASS: selected hardlinks matched both files, the third was added later and Transmission kept seeding one pack");
-  await member.bringToFront();
-  await reopen(member);
-  await season(member).getByText("3 of 3 tracked episodes available").waitFor();
-  await button(season(member),"Playback").click();
-  await button(member,"Watch in Cask").click();
-  for(const n of [1,2,3]){
-    const player=member.getByRole("dialog",{name:/Playing Fixture Discovery Series/});
-    await player.getByText("S02E0"+n,{exact:true}).waitFor();
-    await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
-    if(n<3)await button(player,"Next S02E0"+(n+1)).click();
+  await playSeason();
+
+  async function playSeason(){
+    await member.bringToFront();
+    await reopen(member);
+    await season(member).getByText("3 of 3 tracked episodes available").waitFor();
+    await button(season(member),"Playback").click();
+    await button(member,"Watch in Cask").click();
+    for(const n of [1,2,3]){
+      const player=member.getByRole("dialog",{name:/Playing Fixture Discovery Series/});
+      await player.getByText("S02E0"+n,{exact:true}).waitFor();
+      await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
+      if(n<3)await button(player,"Next S02E0"+(n+1)).click();
+    }
+    await button(member,"Close player").click();
+    console.log("PASS: requesting member played all three episodes in order");
   }
-  await button(member,"Close player").click();
-  console.log("PASS: requesting member played all three episodes in order");
 }
 
 async function checkSkips(app,member){
@@ -160,7 +222,7 @@ async function checkSkips(app,member){
     await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
     await button(dialog,"Preview releases").click();
     await dialog.getByText(second?movie.title:bad.title,{exact:true}).waitFor();
-    if(second)await dialog.getByText("Previously skipped for this movie or episode").waitFor();
+    if(second)await dialog.getByText("Previously skipped release").waitFor();
     await button(dialog,"Start monitoring").click();
     await waitForTorrent(second?movie:bad);
     peer=await seed(second?movie:bad);

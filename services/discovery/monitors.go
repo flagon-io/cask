@@ -156,6 +156,16 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		}
 		row.CanTryPack = j.canTryPack(m.Media, today)
 		row.CanSplitPack = s.state.canSplitPack(j)
+		if j.PackGroup != "" {
+			row.AutoReplace = j.AutoReplace && j.PackRetries < automaticLimit
+		}
+		if j.PackGroup != "" && j.Display.Status == "import_failed" {
+			_, err := s.state.reviewPack(m.ID)
+			row.CanReplacePack = err == nil
+			if reason, ok := err.(serviceError); ok {
+				row.PackReplacementHold = reason.message
+			}
+		}
 		row.PackRequired = s.state.packRemovalBlocked(m.ID, j)
 		row.CanAdopt = j.canAdopt() && s.roots.library != ""
 		row.CanSwitch = j.canSwitch()
@@ -314,8 +324,8 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if in.Specials && (in.Kind != "series" || in.Season != 0 || in.FollowSeries || in.FollowSeason || in.SeasonPack) {
 		return nil, failure(400, "Select specials individually without following a season or requesting a pack")
 	}
-	if in.AutoReplace && (in.SeasonPack || !in.Rule.CopyToLibrary) {
-		return nil, failure(400, "Automatic replacement requires imports and cannot be used with season packs")
+	if in.AutoReplace && !in.Rule.CopyToLibrary {
+		return nil, failure(400, "Automatic replacement requires imports")
 	}
 	if in.FollowSeries && (in.Kind != "series" || in.FollowSeason || in.SeasonPack || in.Season != 0 || len(in.Episodes) != 0) {
 		return nil, failure(400, "Select an entire series without individual episode options")
@@ -640,6 +650,8 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 			return none, failure(409, "This episode cannot leave its pack. Check the transfer and remaining episodes.")
 		}
 		j.PackGroup, j.ReleaseKey, j.Hash, j.ClientBinding, j.ImportMode = "", "", "", "", ""
+		j.PackOwner, j.ReleaseTitle = "", ""
+		j.AutoReplace, j.PackRetries = false, 0
 		j.Selection, j.Watch = nil, nil
 		j.AutoCopy, j.Usenet = false, false
 		j.ExpectedBytes, j.PollErrors, j.Searches, j.SearchFailures = 0, 0, 0, 0

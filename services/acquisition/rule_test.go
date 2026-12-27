@@ -73,6 +73,53 @@ func TestRelistedReleaseAcrossSources(t *testing.T) {
 	}
 }
 
+func TestSeasonPackRelistingAcrossLeaders(t *testing.T) {
+	size, seeds := int64(1<<30), 16
+	rule := &contract.MovieRule{QualityLimits: contract.QualityLimits{Quality: "1080p", MinSeeders: 1, MinMiB: 1, MaxGiB: 12}}
+	for _, protocol := range []string{"torrent", "usenet"} {
+		t.Run(protocol, func(t *testing.T) {
+			q := contract.MovieSearch{RequestID: "leader", SeasonPack: true, Title: "Show", Year: "2026", TMDBID: 33, Season: 1, Episode: 1, Quality: "1080p", Rule: rule}
+			release := adapter.Release{Title: "Show.S01.COMPLETE.1080p.WEB", SizeBytes: &size, Seeders: &seeds, Protocol: protocol}
+			if protocol == "torrent" {
+				release.Magnet = "magnet:?xt=urn:btih:" + strings.Repeat("a", 40)
+			} else {
+				release.NZBURL = "https://source.invalid/first"
+			}
+			first, reason := matchMovie(q, savedConnection{}, release)
+			if reason != "" || first.ReleaseKey == "" {
+				t.Fatal(reason)
+			}
+			q.SkippedPacks = []contract.PackExclusion{{Scope: q.RequestID, Key: first.ReleaseKey}}
+			q.Episode = 2
+			release.Title = "Show S01 COMPLETE 1080p WEB"
+			if protocol == "torrent" {
+				release.Title += " NEW"
+			} else {
+				release.NZBURL = "https://other.invalid/new"
+			}
+			for _, q.RequestID = range []string{"preview", "new-leader"} {
+				if _, why := matchMovie(q, savedConnection{}, release); why != "previously_skipped" {
+					t.Fatal("relisted pack eligible", why)
+				}
+			}
+			if protocol == "torrent" {
+				release.Magnet = "magnet:?xt=urn:btih:" + strings.Repeat("c", 40)
+			} else {
+				release.Title += " REPACK"
+			}
+			second, reason := matchMovie(q, savedConnection{}, release)
+			if reason != "" || second.ReleaseKey == first.ReleaseKey {
+				t.Fatal("valid replacement rejected", reason)
+			}
+			q.SkippedPacks = append(q.SkippedPacks, contract.PackExclusion{Scope: q.RequestID, Key: second.ReleaseKey})
+			q.RequestID = "third"
+			if _, why := matchMovie(q, savedConnection{}, release); why != "previously_skipped" {
+				t.Fatal("second pack eligible", why)
+			}
+		})
+	}
+}
+
 func TestMovieRuleBoundariesAndBindings(t *testing.T) {
 	var unexpected atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

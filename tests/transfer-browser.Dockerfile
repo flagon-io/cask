@@ -23,9 +23,17 @@ FROM browser AS comparison
 COPY tools/browser/comparison.mjs ./
 RUN --network=none timeout 100s node comparison.mjs && touch /tmp/comparison.ok
 
-FROM browser AS nzbget
+FROM browser AS news
 COPY tools/browser/nntp.mjs tools/browser/nzbget.mjs ./
+
+FROM news AS nzbget
 RUN --network=none timeout 300s node nzbget.mjs && touch /tmp/nzbget.ok
+
+FROM news AS nzb-season
+RUN --network=none timeout 300s node nzbget.mjs --series && touch /tmp/nzb-season.ok
+
+FROM news AS nzb-retry
+RUN --network=none timeout 360s node nzbget.mjs --series --automatic && touch /tmp/nzb-retry.ok
 
 FROM browser AS torrent
 COPY tools/browser/torrent-peer.mjs tools/browser/transmission.mjs ./
@@ -43,11 +51,17 @@ RUN --network=none for n in 1 2 3; do ffmpeg -nostdin -loglevel error -i /tmp/mo
 FROM split-fixture AS season
 RUN --network=none timeout 300s node transmission.mjs --series && touch /tmp/season.ok
 
+FROM split-fixture AS replacement
+RUN --network=none timeout 330s node transmission.mjs --series --replace-pack && touch /tmp/replacement.ok
+
 # Run every clean installation when no individual target is specified.
 FROM scratch AS checks
 COPY --from=discover /tmp/discover.ok /
 COPY --from=comparison /tmp/comparison.ok /
 COPY --from=nzbget /tmp/nzbget.ok /
+COPY --from=nzb-season /tmp/nzb-season.ok /
+COPY --from=nzb-retry /tmp/nzb-retry.ok /
 COPY --from=transmission /tmp/transmission.ok /
 COPY --from=season /tmp/season.ok /
 COPY --from=skipped /tmp/skipped.ok /
+COPY --from=replacement /tmp/replacement.ok /

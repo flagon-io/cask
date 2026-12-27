@@ -30,6 +30,7 @@ const maxDispatchAttempts = 5
 const maxReconcileAttempts = 3
 
 type fulfillmentJob struct {
+	PackOwner         string                      `json:"pack_owner,omitempty"`
 	ReleaseScope      string                      `json:"release_scope,omitempty"`
 	DispatchID        string                      `json:"dispatch_id,omitempty"`
 	StageReceipt      *processing.Receipt         `json:"stage_receipt,omitempty"`
@@ -48,6 +49,8 @@ type fulfillmentJob struct {
 	Published         *publication                `json:"publication,omitempty"`
 	Restoring         bool                        `json:"restoring,omitempty"`
 	AutoReplace       bool                        `json:"auto_replace,omitempty"`
+	PackRetries       int                         `json:"pack_retries,omitempty"`
+	PackClientFailed  bool                        `json:"pack_client_failed,omitempty"`
 	ReleaseKey        string                      `json:"release_key,omitempty"`
 	ReleaseTitle      string                      `json:"release_title,omitempty"`
 	AllowedCount      int                         `json:"allowed_count,omitempty"`
@@ -280,6 +283,7 @@ func (s *Service) withFulfillmentLocked(r contract.Request) contract.Request {
 	return r
 }
 func updateJob(j *fulfillmentJob, status, message string) {
+	j.PackClientFailed = false
 	if status != "dispatching" && j.DispatchID != "" {
 		j.DispatchID = ""
 		j.ReconcileAttempts = 0
@@ -545,7 +549,7 @@ func (s *Service) RunFulfillment(ctx context.Context) {
 	}
 }
 func validFulfillmentState(st state) bool {
-	if !st.validRetiredSkips() {
+	if !st.validRetiredSkips() || !st.validPackSkips() {
 		return false
 	}
 	if !validWindow("movie", st.Automation.MovieWindow) || st.Automation.MovieWindow != nil && st.Automation.Rule == nil || !validProcessing(st.Automation.Rule, st.Automation.Processing) || st.Automation.Revision < 0 || st.Automation.Rule != nil && (st.Automation.Revision == 0 || !validRule(st.Automation.Rule) || getRoute(st, "movie").Enabled) {
@@ -594,6 +598,9 @@ func validFulfillmentState(st state) bool {
 			return false
 		}
 		if j.PackGroup != "" && (!ident.ValidV7(j.PackGroup) || !j.Independent || j.Route.Kind != "series") {
+			return false
+		}
+		if j.PackOwner != "" && (j.PackGroup == "" || !ident.ValidV7(j.PackOwner)) {
 			return false
 		}
 		if j.Upgrade {

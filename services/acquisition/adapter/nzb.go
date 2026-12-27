@@ -135,7 +135,12 @@ func (s *sabAdapter) SubmitNZB(ctx context.Context, c Connection, title string, 
 		return blocked
 	}
 	req.Header.Set("Content-Type", form.FormDataContentType())
-	b, _, err := s.read(req)
+	ctx, cancel := submissionContext(ctx)
+	defer cancel()
+	if ctx.Err() != nil {
+		return blocked
+	}
+	b, _, err := s.read(req.WithContext(ctx))
 	var reply struct {
 		Status bool     `json:"status"`
 		IDs    []string `json:"nzo_ids"`

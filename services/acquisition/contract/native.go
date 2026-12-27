@@ -1,7 +1,14 @@
 package contract
 
-// MovieSearch is constructed by discovery from a saved, approved request.
+// PackExclusion uses the original selecting monitor as the release key scope.
+type PackExclusion struct {
+	Scope string `json:"scope"`
+	Key   string `json:"key"`
+}
+
+// MovieSearch is constructed by Discovery for a preview or approved job.
 type MovieSearch struct {
+	SkippedPacks []PackExclusion `json:"skipped_packs,omitempty"`
 	// Private to Discovery and Acquisition. Listing IDs remain bound to the
 	// current request even when a prior monitor supplied the exclusions.
 	ReleaseScope   string     `json:"release_scope,omitempty"`

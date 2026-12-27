@@ -15,6 +15,13 @@ export function PackEpisodes({monitor, busy, refresh}: {
   refresh: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  if (monitor.can_replace_pack) return <>
+    <Button variant="secondary" disabled={busy} onClick={() => setOpen(true)}>Replace pack</Button>
+    {open && <ReplacePackDialog monitor={monitor} close={() => {
+      setOpen(false);
+      refresh();
+    }} />}
+  </>;
   if (!monitor.season_pack || monitor.fulfillment.status !== "imported") return null;
   return <>
     <Button variant="secondary" disabled={busy} onClick={() => setOpen(true)}>
@@ -25,6 +32,67 @@ export function PackEpisodes({monitor, busy, refresh}: {
       refresh();
     }} />}
   </>;
+}
+
+function episodeList(numbers: number[]) {
+  return numbers.map(n => "E" + String(n).padStart(2, "0")).join(", ");
+}
+
+function ReplacePackDialog({monitor, close}: {monitor: Schema["Monitor"]; close: () => void}) {
+  const [plan, setPlan] = useState<Schema["PackReplacementReview"]>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const id = monitor.id;
+  useEffect(() => {
+    const controller = new AbortController();
+    const {signal} = controller;
+    void (async () => {
+      try {
+        const api = await authenticatedApiClient();
+        const {data, error} = await api.GET("/api/v1/monitors/{id}/pack/replacement", {
+          params: {path: {id}}, signal, cache: "no-store",
+        });
+        if (signal.aborted) return;
+        if (data) setPlan(data);
+        else setError(error?.detail ?? "Could not review the current pack.");
+      } catch {
+        if (!signal.aborted) setError("Could not reach monitoring.");
+      }
+    })();
+    return () => controller.abort();
+  }, [id]);
+
+  async function save() {
+    if (busy || !plan) return;
+    setBusy(true);
+    try {
+      const api = await authenticatedApiClient();
+      const {data, error} = await api.PUT("/api/v1/monitors/{id}/pack/replacement", {
+        params: {path: {id}, header: {"If-Match": '"rev-' + plan.revision + '"'}},
+        body: {review: plan.review},
+      });
+      if (data) close();
+      else setError(error?.detail ?? "Review the pack again before continuing.");
+    } catch {
+      setError("Could not confirm the change. Check Wanted before retrying.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <Review title="Replace season pack" busy={busy} close={close} error={error}
+    commit="Search for another pack" disabled={!plan || !!error} apply={() => void save()}>
+    <strong>{monitor.media.title} · Season {monitor.media.season_number}</strong>
+    {!plan && !error && <p role="status">Checking pack episodes…</p>}
+    {plan && <>
+      {plan.release && <p className="block-note">{plan.release}</p>}
+      <p>Search together for {episodeList(plan.failed)}</p>
+      {plan.kept.length > 0 && <p>Keep existing files for {episodeList(plan.kept)}</p>}
+      <p className="muted">Cask will skip this pack for the season and may download another full pack.
+        Only the failed episodes will be imported. The original transfer stays in your client.</p>
+      {monitor.auto_replace && <p className="muted">This manual search turns off automatic pack retries.</p>}
+    </>}
+  </Review>;
 }
 
 function PackDialog({monitor, close}: {monitor: Schema["Monitor"]; close: () => void}) {

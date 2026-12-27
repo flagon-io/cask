@@ -153,6 +153,19 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 		data, err := s.addMonitors(r.Context(), in)
 		response(w, data, err)
 	})
+	register("GET /v1/monitors/{id}/pack/replacement", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		v, err := s.packReplacement(r.PathValue("id"))
+		response(w, v, err)
+	})
+	register("PUT /v1/monitors/{id}/pack/replacement", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.PackReplacementWrite
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.replacePack(r.Context(), r.PathValue("id"), in)
+		response(w, v, err)
+	})
 	register("GET /v1/monitors/{id}/pack", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		data, err := s.packOptions(r.Context(), r.PathValue("id"))
 		response(w, data, err)

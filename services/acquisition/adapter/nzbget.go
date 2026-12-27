@@ -170,6 +170,11 @@ func (s *nzbgetAdapter) SubmitNZB(ctx context.Context, c Connection, title strin
 	params := []any{filename, base64.StdEncoding.EncodeToString(data), "", 0, false, false, "", 0, "SCORE", false, []any{}}
 	var id int64
 	review := contract.MovieResult{Status: "needs_review", Message: "Check NZBGet before retrying. Cask could not confirm the submitted job."}
+	ctx, cancel := submissionContext(ctx)
+	defer cancel()
+	if ctx.Err() != nil {
+		return blocked
+	}
 	if s.call(ctx, c, "append", params, &id) != nil || id <= 0 {
 		return review
 	}

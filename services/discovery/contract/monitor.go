@@ -38,7 +38,7 @@ type MonitorInput struct {
 	MovieWindow      *MovieWindow          `json:"movie_window,omitempty" doc:"Wait for the specified regional release. Omit to use the original date."`
 	PreferPacks      bool                  `json:"prefer_packs,omitempty" doc:"For subscriptions with imports, try a season pack first for newly monitored fully aired seasons with multiple missing episodes."`
 	Specials         bool                  `json:"specials,omitempty" doc:"Select individual TMDB specials explicitly with season zero. Never included in regular season subscriptions."`
-	AutoReplace      bool                  `json:"auto_replace,omitempty" doc:"Try up to two alternate releases on confirmed client failures per movie or episode with imports enabled, including new episodes from a subscription."`
+	AutoReplace      bool                  `json:"auto_replace,omitempty" doc:"Try up to two alternatives on confirmed client failures per movie, episode or explicitly selected season pack. Requires imports. Incompatible with prefer_packs."`
 	FromSeason       int                   `json:"from_season,omitempty" minimum:"1" maximum:"999" doc:"Start a series subscription at this regular season, inclusive. Omit for all regular seasons."`
 	FollowSeries     bool                  `json:"follow_series,omitempty" doc:"Monitor regular seasons including future seasons. Omit season and episode selectors."`
 	Upgrade          bool                  `json:"upgrade,omitempty" doc:"Watch each new monitor’s own imports for a better resolution or score, including future episodes."`
@@ -64,12 +64,13 @@ type MonitorRuleWrite struct {
 }
 
 type SkipGroup struct {
-	ID       string           `json:"id" format:"uuid"`
-	Revision int              `json:"revision"`
-	Media    Media            `json:"media"`
-	Removed  bool             `json:"removed"`
-	CanAllow bool             `json:"can_allow"`
-	Skipped  []SkippedRelease `json:"skipped" nullable:"false" maxItems:"20"`
+	SeasonPack bool             `json:"season_pack,omitempty"`
+	ID         string           `json:"id" format:"uuid"`
+	Revision   int              `json:"revision"`
+	Media      Media            `json:"media"`
+	Removed    bool             `json:"removed"`
+	CanAllow   bool             `json:"can_allow"`
+	Skipped    []SkippedRelease `json:"skipped" nullable:"false" maxItems:"20"`
 }
 type SkipPage struct {
 	Items []SkipGroup `json:"items" nullable:"false"`
@@ -91,43 +92,45 @@ type SkippedRelease struct {
 }
 
 type Monitor struct {
-	Metadata         *MetadataSchedule      `json:"metadata_schedule,omitempty"`
-	AirsAt           string                 `json:"airs_at,omitempty" format:"date-time" doc:"Broadcast instant for a timed episode with a confirmed air date."`
-	Tags             []string               `json:"tags,omitempty" maxItems:"8"`
-	TagRevision      int                    `json:"tag_revision,omitempty" minimum:"0"`
-	CanReschedule    bool                   `json:"can_reschedule,omitempty" doc:"Active or paused individual movie search eligible for a new release date policy."`
-	CanTryPack       bool                   `json:"can_try_pack,omitempty" doc:"Eligible for a one-time season pack search with matching episode monitors."`
-	CanRebind        bool                   `json:"can_rebind,omitempty" doc:"Eligible for a reviewed change of indexer and download client."`
-	Skipped          []SkippedRelease       `json:"skipped,omitempty" maxItems:"20"`
-	CanAllow         bool                   `json:"can_allow,omitempty"`
-	Staging          bool                   `json:"staging,omitempty"`
-	Review           *CodecReview           `json:"review,omitempty"`
-	CanAdopt         bool                   `json:"can_adopt,omitempty"`
-	CanSwitch        bool                   `json:"can_switch,omitempty"`
-	Switching        bool                   `json:"switching,omitempty"`
-	Adopted          bool                   `json:"adopted,omitempty"`
-	CanInspect       bool                   `json:"can_inspect,omitempty"`
-	StreamState      string                 `json:"stream_state,omitempty" enum:"ok,no_audio,unknown"`
-	StreamsChecked   string                 `json:"streams_checked,omitempty" format:"date-time"`
-	FileState        string                 `json:"file_state,omitempty" enum:"verified,changed,missing,unavailable" doc:"Last completed check of the imported file"`
-	CanRestore       bool                   `json:"can_restore,omitempty"`
-	AutoReplace      bool                   `json:"auto_replace,omitempty"`
-	BlockedReleases  int                    `json:"blocked_releases,omitempty"`
-	CanSplitPack     bool                   `json:"can_split_pack,omitempty" doc:"This failed pack episode can return to individual searches."`
-	CanReplace       bool                   `json:"can_replace,omitempty"`
-	Stalled          bool                   `json:"stalled,omitempty"`
-	Upgrade          bool                   `json:"upgrade,omitempty"`
-	UpgradeScore     int                    `json:"upgrade_score,omitempty"`
-	InstalledQuality string                 `json:"installed_quality,omitempty"`
-	InstalledScore   int                    `json:"installed_score,omitempty"`
-	SeasonPack       bool                   `json:"season_pack,omitempty"`
-	PackRequired     bool                   `json:"pack_removal_blocked,omitempty" doc:"Other episode monitors still rely on this sole record of the pack submission."`
-	Rule             *acquisition.MovieRule `json:"rule,omitempty" doc:"Current search settings for this individual monitor"`
-	ID               string                 `json:"id" format:"uuid"`
-	Media            Media                  `json:"media"`
-	EpisodeName      string                 `json:"episode_name,omitempty"`
-	Quality          string                 `json:"quality"`
-	Fulfillment      Fulfillment            `json:"fulfillment"`
+	PackReplacementHold string                 `json:"pack_replacement_hold,omitempty" doc:"Why a failed episode is not eligible for a shared replacement search."`
+	CanReplacePack      bool                   `json:"can_replace_pack,omitempty"`
+	Metadata            *MetadataSchedule      `json:"metadata_schedule,omitempty"`
+	AirsAt              string                 `json:"airs_at,omitempty" format:"date-time" doc:"Broadcast instant for a timed episode with a confirmed air date."`
+	Tags                []string               `json:"tags,omitempty" maxItems:"8"`
+	TagRevision         int                    `json:"tag_revision,omitempty" minimum:"0"`
+	CanReschedule       bool                   `json:"can_reschedule,omitempty" doc:"Active or paused individual movie search eligible for a new release date policy."`
+	CanTryPack          bool                   `json:"can_try_pack,omitempty" doc:"Eligible for a one-time season pack search with matching episode monitors."`
+	CanRebind           bool                   `json:"can_rebind,omitempty" doc:"Eligible for a reviewed change of indexer and download client."`
+	Skipped             []SkippedRelease       `json:"skipped,omitempty" maxItems:"20"`
+	CanAllow            bool                   `json:"can_allow,omitempty"`
+	Staging             bool                   `json:"staging,omitempty"`
+	Review              *CodecReview           `json:"review,omitempty"`
+	CanAdopt            bool                   `json:"can_adopt,omitempty"`
+	CanSwitch           bool                   `json:"can_switch,omitempty"`
+	Switching           bool                   `json:"switching,omitempty"`
+	Adopted             bool                   `json:"adopted,omitempty"`
+	CanInspect          bool                   `json:"can_inspect,omitempty"`
+	StreamState         string                 `json:"stream_state,omitempty" enum:"ok,no_audio,unknown"`
+	StreamsChecked      string                 `json:"streams_checked,omitempty" format:"date-time"`
+	FileState           string                 `json:"file_state,omitempty" enum:"verified,changed,missing,unavailable" doc:"Last completed check of the imported file"`
+	CanRestore          bool                   `json:"can_restore,omitempty"`
+	AutoReplace         bool                   `json:"auto_replace,omitempty"`
+	BlockedReleases     int                    `json:"blocked_releases,omitempty"`
+	CanSplitPack        bool                   `json:"can_split_pack,omitempty" doc:"This failed pack episode can return to individual searches."`
+	CanReplace          bool                   `json:"can_replace,omitempty"`
+	Stalled             bool                   `json:"stalled,omitempty"`
+	Upgrade             bool                   `json:"upgrade,omitempty"`
+	UpgradeScore        int                    `json:"upgrade_score,omitempty"`
+	InstalledQuality    string                 `json:"installed_quality,omitempty"`
+	InstalledScore      int                    `json:"installed_score,omitempty"`
+	SeasonPack          bool                   `json:"season_pack,omitempty"`
+	PackRequired        bool                   `json:"pack_removal_blocked,omitempty" doc:"Other episode monitors still rely on this sole record of the pack submission."`
+	Rule                *acquisition.MovieRule `json:"rule,omitempty" doc:"Current search settings for this individual monitor"`
+	ID                  string                 `json:"id" format:"uuid"`
+	Media               Media                  `json:"media"`
+	EpisodeName         string                 `json:"episode_name,omitempty"`
+	Quality             string                 `json:"quality"`
+	Fulfillment         Fulfillment            `json:"fulfillment"`
 }
 type SeasonFollow struct {
 	Paused           bool     `json:"paused,omitempty" doc:"New episode discovery is paused. Existing monitors remain independent."`
@@ -203,6 +206,20 @@ type FileReport struct {
 	Unavailable      int `json:"unavailable"`
 	Untracked        int `json:"untracked" doc:"Older imports without file identity evidence"`
 	Skipped          int `json:"skipped" doc:"Jobs changed during the check"`
+}
+
+type PackReplacement struct {
+	Review string `json:"review" pattern:"^[a-f0-9]{64}$" doc:"Snapshot of the reviewed pack and its episode revisions."`
+}
+type PackReplacementWrite struct {
+	PackReplacement
+	Revision int `json:"revision"`
+}
+type PackReplacementReview struct {
+	PackReplacementWrite
+	Release string `json:"release,omitempty"`
+	Failed  []int  `json:"failed" nullable:"false"`
+	Kept    []int  `json:"kept" nullable:"false"`
 }
 
 // PackOptions lists aired episodes without any overlapping monitor. Actual
