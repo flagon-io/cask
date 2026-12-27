@@ -3573,7 +3573,7 @@ export interface components {
              * @description Absolute release number of episode one in this season. Zero disables absolute matching.
              */
             absolute_start?: number;
-            /** @description Consecutive seasons immediately after the first season of a numbered pack. Select at least one episode per season, up to 250 total. */
+            /** @description Later seasons in ascending order. The full range through the last selection is downloaded, including skipped seasons. Up to ten seasons in the range and 250 selected episodes total. */
             additional_seasons?: components["schemas"]["PackSeason"][] | null;
             /** @description Interpret episode dates at this local time. Individual episodes and subscriptions only. Omit for midnight UTC. */
             air_time?: components["schemas"]["AirTime"];
@@ -4118,6 +4118,11 @@ export interface components {
             episodes: components["schemas"]["Episode"][];
             /** Format: int64 */
             revision: number;
+            /**
+             * Format: int64
+             * @description Season of the returned episode choices.
+             */
+            season: number;
         };
         PackReplacement: {
             /**
@@ -4161,6 +4166,11 @@ export interface components {
              */
             readonly $schema?: string;
             episodes: number[] | null;
+            /**
+             * Format: int64
+             * @description Season containing the selected episodes. Defaults to the original monitor's season.
+             */
+            season?: number;
         };
         PackSpan: {
             /** Format: int64 */
@@ -12331,7 +12341,10 @@ export interface operations {
     };
     "get-pack-options": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Season within the release. Defaults to the monitor's season. */
+                season?: number;
+            };
             header?: never;
             path: {
                 id: string;

@@ -102,14 +102,20 @@ func (s *Service) packLocked(id string, revision int) (monitorRecord, fulfillmen
 	return monitorRecord{}, j, failure(409, "Choose an imported episode from a season pack.")
 }
 
-func (s *Service) packOptions(ctx context.Context, id string) (contract.PackOptions, error) {
+func (s *Service) packOptions(ctx context.Context, id string, number int) (contract.PackOptions, error) {
 	s.mu.Lock()
 	m, j, err := s.packLocked(id, 0)
 	s.mu.Unlock()
 	if err != nil {
 		return contract.PackOptions{}, err
 	}
-	season, err := s.season(ctx, m.Media.TMDBID, m.Media.SeasonNumber)
+	if number == 0 {
+		number = m.Media.SeasonNumber
+	}
+	if !packContainsSeason(m.Media, number) {
+		return contract.PackOptions{}, failure(409, "Choose a season from this pack.")
+	}
+	season, err := s.season(ctx, m.Media.TMDBID, number)
 	if err != nil {
 		return contract.PackOptions{}, err
 	}
@@ -126,15 +132,18 @@ func (s *Service) packOptions(ctx context.Context, id string) (contract.PackOpti
 	if _, _, err = s.packLocked(id, j.Display.Revision); err != nil {
 		return contract.PackOptions{}, err
 	}
-	out := contract.PackOptions{Revision: j.Display.Revision, Episodes: []contract.Episode{}}
+	out := contract.PackOptions{Season: number, Revision: j.Display.Revision, Episodes: []contract.Episode{}}
 	today := time.Now().UTC().Format(time.DateOnly)
-	for _, ep := range season.Episodes {
-		if ep.AirDate == "" || ep.AirDate > today || !packIncludes(m.Media, ep.Number) {
-			continue
+	monitored := map[int]bool{}
+	for _, other := range s.state.Monitors {
+		if sameTitle(m.Media, other.Media) && number == other.Media.SeasonNumber {
+			for n := other.Media.EpisodeNumber; n <= max(other.Media.EpisodeNumber, other.Media.EpisodeEnd); n++ {
+				monitored[n] = true
+			}
 		}
-		if !slices.ContainsFunc(s.state.Monitors, func(other monitorRecord) bool {
-			return sameTitle(m.Media, other.Media) && m.Media.SeasonNumber == other.Media.SeasonNumber && covers(other.Media, ep.Number)
-		}) {
+	}
+	for _, ep := range season.Episodes {
+		if ep.AirDate != "" && ep.AirDate <= today && packIncludes(m.Media, ep.Number) && !monitored[ep.Number] {
 			out.Episodes = append(out.Episodes, ep)
 		}
 	}
@@ -146,7 +155,7 @@ func (s *Service) extendPack(ctx context.Context, id string, in contract.PackWri
 	if in.Revision < 1 || len(in.Episodes) == 0 || len(in.Episodes) > 250 {
 		return none, failure(400, "Select 1 to 250 episodes and a current pack revision.")
 	}
-	options, err := s.packOptions(ctx, id)
+	options, err := s.packOptions(ctx, id, in.Season)
 	if err != nil {
 		return none, err
 	}
@@ -168,6 +177,7 @@ func (s *Service) extendPack(ctx context.Context, id string, in contract.PackWri
 	for _, ep := range options.Episodes {
 		if slices.Contains(in.Episodes, ep.Number) {
 			media := m.Media
+			media.SeasonNumber = options.Season
 			media.EpisodeNumber, media.ReleaseDate = ep.Number, ep.AirDate
 			if media.AbsoluteGroup != "" {
 				media.AbsoluteEpisodeID = ep.ProviderID

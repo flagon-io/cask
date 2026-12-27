@@ -105,7 +105,7 @@ type PackSeason struct {
 }
 
 type MonitorInput struct {
-	AdditionalSeasons []PackSeason          `json:"additional_seasons,omitempty" maxItems:"9" doc:"Consecutive seasons immediately after the first season of a numbered pack. Select at least one episode per season, up to 250 total."`
+	AdditionalSeasons []PackSeason          `json:"additional_seasons,omitempty" maxItems:"9" doc:"Later seasons in ascending order. The full range through the last selection is downloaded, including skipped seasons. Up to ten seasons in the range and 250 selected episodes total."`
 	AbsolutePositions []int                 `json:"absolute_positions,omitempty" maxItems:"2000" doc:"Reviewed release numbers for the full nonconsecutive TMDB season, in regular episode order."`
 	MovieEdition      string                `json:"movie_edition,omitempty" enum:"theatrical,extended,directors_cut,final_cut,unrated" doc:"Require one explicit movie edition in both the release and the imported filename."`
 	FutureRoute       *FutureRoute          `json:"future_route,omitempty" doc:"Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions."`
@@ -318,10 +318,12 @@ type PackReplacementReview struct {
 // PackOptions lists aired episodes without any overlapping monitor. Actual
 // file availability and library ownership are rechecked before each import.
 type PackOptions struct {
+	Season   int       `json:"season" doc:"Season of the returned episode choices."`
 	Revision int       `json:"revision"`
 	Episodes []Episode `json:"episodes" nullable:"false"`
 }
 type PackSelection struct {
+	Season   int   `json:"season,omitempty" minimum:"1" maximum:"999" doc:"Season containing the selected episodes. Defaults to the original monitor's season."`
 	Episodes []int `json:"episodes" minItems:"1" maxItems:"250" uniqueItems:"true"`
 }
 type PackWrite struct {

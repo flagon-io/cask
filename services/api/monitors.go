@@ -96,6 +96,10 @@ type ReplacePackInput struct {
 	IfMatch       string `header:"If-Match" required:"false"`
 	Body          contract.PackReplacement
 }
+type PackOptionsInput struct {
+	VersionsInput
+	Season int `query:"season" minimum:"1" maximum:"999" doc:"Season within the release. Defaults to the monitor's season."`
+}
 type ExtendPackInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            string `path:"id" format:"uuid"`
@@ -243,8 +247,12 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		}
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath(i.ID, "pack", "replacement"), "PUT", i.Authorization, contract.PackReplacementWrite{PackReplacement: i.Body, Revision: rev}, true)
 	})
-	huma.Register(hapi, op("get-pack-options", "GET", "monitors/{id}/pack", "List unmonitored aired episodes for an imported season pack"), func(ctx context.Context, i *VersionsInput) (*connectionOutput[contract.PackOptions], error) {
-		return discoveryCall[contract.PackOptions](ctx, cfg, verifier, client, monitors.JoinPath(i.ID, "pack"), "GET", i.Authorization, nil, true)
+	huma.Register(hapi, op("get-pack-options", "GET", "monitors/{id}/pack", "List unmonitored aired episodes for an imported season pack"), func(ctx context.Context, i *PackOptionsInput) (*connectionOutput[contract.PackOptions], error) {
+		target := monitors.JoinPath(i.ID, "pack")
+		if i.Season != 0 {
+			target.RawQuery = "season=" + strconv.Itoa(i.Season)
+		}
+		return discoveryCall[contract.PackOptions](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, true)
 	})
 	huma.Register(hapi, op("extend-season-pack", "PUT", "monitors/{id}/pack", "Check additional episodes against the original season transfer without submitting a download"), func(ctx context.Context, i *ExtendPackInput) (*connectionOutput[contract.MonitorResult], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {

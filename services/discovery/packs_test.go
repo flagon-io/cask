@@ -214,7 +214,7 @@ func TestPackReusesTransferAfterRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := s.state.Monitors[0].ID
-	if _, err := s.packOptions(ctx, id); err == nil {
+	if _, err := s.packOptions(ctx, id, 0); err == nil {
 		t.Fatal("unconfirmed pack offered")
 	}
 	if err := s.searchOne(ctx, time.Now()); err != nil {
@@ -257,12 +257,15 @@ func TestPackReusesTransferAfterRestart(t *testing.T) {
 		originals[path] = info
 	}
 	s = open()
-	options, err := s.packOptions(ctx, id)
+	options, err := s.packOptions(ctx, id, 0)
 	if err != nil || len(options.Episodes) != 2 || options.Episodes[0].Number != 1 || options.Episodes[1].Number != 3 {
 		t.Fatal(options, err)
 	}
 	extend := func(rev int, eps ...int) (contract.MonitorResult, error) {
 		return s.extendPack(ctx, id, contract.PackWrite{Revision: rev, PackSelection: contract.PackSelection{Episodes: eps}})
+	}
+	if _, err := s.extendPack(ctx, id, contract.PackWrite{Revision: options.Revision, PackSelection: contract.PackSelection{Season: 2, Episodes: []int{3}}}); err == nil || len(s.state.Monitors) != 1 {
+		t.Fatal("season outside the release")
 	}
 	if _, err := extend(options.Revision-1, 3); err == nil {
 		t.Fatal("stale revision")

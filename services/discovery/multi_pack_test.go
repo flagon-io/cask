@@ -3,15 +3,26 @@ package discovery
 import (
 	"context"
 	"fmt"
-	"github.com/flagon-io/cask/services/discovery/contract"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
+
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
 func TestMultiSeasonPack(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/tv/42/season/2" {
+			fmt.Fprint(w, `{"season_number":2,"episodes":[{"season_number":2,"episode_number":1,"id":21,"air_date":"2020-01-01"},{"season_number":2,"episode_number":2,"id":22,"air_date":"2020-01-01"}]}`)
+			return
+		}
+		if r.URL.Path == "/tv/42/season/4" {
+			fmt.Fprint(w, `{"season_number":4,"episodes":[{"season_number":4,"episode_number":1,"id":41,"air_date":"2021-01-01"}]}`)
+			return
+		}
 		if r.URL.Path != "/tv/42/season/3" {
 			http.NotFound(w, r)
 			return
@@ -31,7 +42,7 @@ func TestMultiSeasonPack(t *testing.T) {
 	if !validExtraSeasons(in) {
 		t.Fatal(in)
 	}
-	for _, pick := range []contract.PackSeason{{Season: 4, Episodes: []int{1}}, {Season: 3}, {Season: 3, Episodes: make([]int, 250)}} {
+	for _, pick := range []contract.PackSeason{{Season: 12, Episodes: []int{1}}, {Season: 2, Episodes: []int{1}}, {Season: 3}, {Season: 3, Episodes: make([]int, 250)}} {
 		bad := in
 		bad.AdditionalSeasons = []contract.PackSeason{pick}
 		if validExtraSeasons(bad) {
@@ -41,6 +52,57 @@ func TestMultiSeasonPack(t *testing.T) {
 	m := contract.Media{Kind: "series", TMDBID: 42, Title: "A Show", SeasonNumber: 2}
 	current := contract.Season{Number: 2, Episodes: []contract.Episode{{Number: 2, ProviderID: 22, AirDate: "2020-01-01"}, {Number: 1, ProviderID: 21, AirDate: "2020-01-01"}}}
 	ctx := context.Background()
+	sparse := in
+	sparse.AdditionalSeasons = []contract.PackSeason{{Season: 4, Episodes: []int{1}}}
+	picks, err := s.multiTargets(ctx, sparse, m, current)
+	if !validExtraSeasons(sparse) || err != nil || len(picks) != 2 || picks[1].Media.SeasonNumber != 4 || !packContainsSeason(picks[0].Media, 3) || picks[0].Media.PackSpan.Last != 4 {
+		t.Fatal(picks, err)
+	}
+	t.Run("add from skipped season", func(t *testing.T) {
+		other, err := Open("", srv.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = other.SetEnvironmentToken("fixture"); err != nil {
+			t.Fatal(err)
+		}
+		other.roots.remote = "/downloads"
+		if _, err = other.addMultiLocked(sparse, picks); err != nil {
+			t.Fatal(err)
+		}
+		id := other.state.Monitors[1].ID
+		job := other.state.Jobs[id]
+		job.Hash, job.ClientBinding = "confirmed", job.Rule.ClientBinding
+		job.Selection = &acquisition.MovieSelection{}
+		updateJob(&job, "imported", "Imported")
+		other.state.Jobs[id] = job
+		for season, want := range map[int]int{0: 0, 2: 1, 3: 1, 4: 0} {
+			out, err := other.packOptions(ctx, id, season)
+			if err != nil || len(out.Episodes) != want || season != 0 && out.Season != season || season == 0 && out.Season != 4 {
+				t.Fatal(season, out, err)
+			}
+		}
+		input := contract.PackWrite{Revision: job.Display.Revision, PackSelection: contract.PackSelection{Season: 3, Episodes: []int{1}}}
+		if added, err := other.extendPack(ctx, id, input); err != nil || added.Count != 1 {
+			t.Fatal(added, err)
+		}
+		index := slices.IndexFunc(other.state.Monitors, func(row monitorRecord) bool { return row.Media.SeasonNumber == 3 })
+		if index < 0 {
+			t.Fatal("missing season three")
+		}
+		row := other.state.Monitors[index]
+		attached := other.state.Jobs[row.ID]
+		if row.Media.SeasonNumber != 3 || row.Media.EpisodeNumber != 1 || attached.Hash != job.Hash || attached.PackGroup != job.PackGroup || attached.Display.Status != "waiting" {
+			t.Fatal(row, attached.Display)
+		}
+		if _, err := other.extendPack(ctx, id, input); err == nil || len(other.state.Monitors) != 3 {
+			t.Fatal("duplicate episode")
+		}
+	})
+	sparse.AdditionalSeasons = append(sparse.AdditionalSeasons, in.AdditionalSeasons...)
+	if validExtraSeasons(sparse) {
+		t.Fatal("unordered picks")
+	}
 	rows, err := s.multiTargets(ctx, in, m, current)
 	if err != nil || len(rows) != 2 || !validPackSpan(rows[1].Media) || rows[1].Media.SeasonNumber != 3 {
 		t.Fatal(rows, err)

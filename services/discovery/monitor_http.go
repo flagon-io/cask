@@ -205,7 +205,12 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 		response(w, v, err)
 	})
 	register("GET /v1/monitors/{id}/pack", true, func(w http.ResponseWriter, r *http.Request, a actor) {
-		data, err := s.packOptions(r.Context(), r.PathValue("id"))
+		season, err := param(r, "season", 0, 1, 999)
+		if err != nil {
+			response(w, nil, failure(400, "Invalid pack season"))
+			return
+		}
+		data, err := s.packOptions(r.Context(), r.PathValue("id"), season)
 		response(w, data, err)
 	})
 	register("PUT /v1/monitors/{id}/pack", true, func(w http.ResponseWriter, r *http.Request, a actor) {

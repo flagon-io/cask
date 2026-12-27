@@ -17,14 +17,16 @@ func validExtraSeasons(in contract.MonitorInput) bool {
 	if len(in.AdditionalSeasons) == 0 {
 		return true
 	}
-	if !in.SeasonPack || !in.Rule.CopyToLibrary || in.AbsoluteStart != 0 || in.Season < 1 || len(in.AdditionalSeasons) > 9 || in.Season+len(in.AdditionalSeasons) > 999 {
+	if !in.SeasonPack || !in.Rule.CopyToLibrary || in.AbsoluteStart != 0 || in.Season < 1 || len(in.AdditionalSeasons) > 9 {
 		return false
 	}
 	count := len(in.Episodes)
-	for i, p := range in.AdditionalSeasons {
-		if p.Season != in.Season+i+1 || len(p.Episodes) == 0 {
+	previous := in.Season
+	for _, p := range in.AdditionalSeasons {
+		if p.Season <= previous || p.Season > 999 || p.Season-in.Season >= 10 || len(p.Episodes) == 0 {
 			return false
 		}
+		previous = p.Season
 		count += len(p.Episodes)
 	}
 	return count <= 250
@@ -102,7 +104,7 @@ func (s *Service) bundle(ctx context.Context, m contract.Media, current contract
 }
 
 func (s *Service) multiTargets(ctx context.Context, in contract.MonitorInput, media contract.Media, current contract.Season) ([]monitorRecord, error) {
-	media.PackSpan = &contract.PackSpan{First: in.Season, Last: in.Season + len(in.AdditionalSeasons)}
+	media.PackSpan = &contract.PackSpan{First: in.Season, Last: in.AdditionalSeasons[len(in.AdditionalSeasons)-1].Season}
 	data, err := s.bundle(ctx, media, current, time.Now())
 	if err != nil {
 		return nil, err

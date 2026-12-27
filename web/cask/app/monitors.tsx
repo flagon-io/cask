@@ -213,10 +213,10 @@ export function MonitorDialog({
   const extra = usePack && !absolute ? more : [];
   const lastSeason = season + extra.length;
   const multi = extra.length > 0;
-  const extraPicks = extra.map(({season,selected}) => ({season, episodes:selected}));
+  const extraPicks = extra.filter(p => p.selected.length).map(({season,selected}) => ({season, episodes:selected}));
   const selectedTotal = chosen.length + extra.reduce((sum,p) => sum+p.selected.length,0);
   const packReady = !usePack || (!loadingSeason && selectedTotal <= 250 &&
-    (multi || (episodes?.length ?? 0) > 1) && extra.every(p => p.selected.length > 0));
+    (multi ? !!extra.at(-1)?.selected.length : (episodes?.length ?? 0) > 1));
   useEffect(() => {
     if (!usePack || absolute) { setMore([]); setLoadingSeason(false); }
   }, [usePack,absolute,season]);
@@ -770,7 +770,7 @@ export function MonitorDialog({
                       {multi && <Button type="button" variant="secondary" disabled={loadingSeason}
                         onClick={() => setMore(old => old.slice(0,-1))}>Remove season {lastSeason}</Button>}
                     </div>
-                    {multi && <small>Match S{two(season)}-S{two(lastSeason)} as one download. Select at least one episode per season. {selectedTotal} of 250 selected.</small>}
+                    {multi && <small>Download S{two(season)}-S{two(lastSeason)} together. Select an episode in the last season or remove it. Leave intervening seasons empty to skip importing them. {selectedTotal} of 250 selected.</small>}
                     {!multi && episodes?.length === 1 && <small>Include another season or turn off pack search for a single episode.</small>}
                   </>}
                   {usePack && absolute && fullSeason && (
