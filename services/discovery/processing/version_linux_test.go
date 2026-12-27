@@ -260,3 +260,60 @@ func TestLinkedSeasonMovedBeforePublication(t *testing.T) {
 		}
 	}
 }
+
+func TestLinkedMovieExchangeFailure(t *testing.T) {
+	for _, move := range []bool{false, true} {
+		downloads, library := t.TempDir(), t.TempDir()
+		m := Movie{Title: "Film", Year: "2020", TMDBID: 42, LinkedMovie: true, Path: "film.mkv", Size: 3, Receipt: &Receipt{}, BeforePublish: func() bool { return true }}
+		dir, name, err := m.PreviewName()
+		if err != nil {
+			t.Fatal(err)
+		}
+		folder := filepath.Join(library, dir)
+		if err := os.MkdirAll(folder, 0700); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, name+".mkv")
+		source := filepath.Join(downloads, m.Path)
+		if err := os.WriteFile(source, []byte("new"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(library, path), []byte("old"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(filepath.Join(library, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := receipt(path, info)
+		m.Previous = &old
+		called := false
+		m.PrepareExchange = func(current, next Receipt) bool {
+			called = true
+			if current != old || next.Path != old.Path || next.Inode == old.Inode {
+				t.Fatal("incorrect exchange identities")
+			}
+			if move {
+				if err := os.Rename(folder, folder+".prior"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(folder, 0700); err != nil {
+					t.Fatal(err)
+				}
+				folder += ".prior"
+			}
+			return move
+		}
+		if err := Import(t.Context(), downloads, library, m); err != ErrChanged || !called {
+			t.Fatal(err, called)
+		}
+		if entries, err := os.ReadDir(folder); err != nil || len(entries) != 1 {
+			t.Fatal(entries, err)
+		}
+		for file, want := range map[string]string{source: "new", filepath.Join(folder, name+".mkv"): "old"} {
+			if b, err := os.ReadFile(file); err != nil || string(b) != want {
+				t.Fatal("changed file", file, err)
+			}
+		}
+	}
+}

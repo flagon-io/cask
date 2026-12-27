@@ -96,10 +96,10 @@ func (s *Service) inspectBatch(ctx context.Context, targets []contract.MonitorTa
 					row.Problem = "The file changed during inspection."
 					continue
 				}
-				if f.LinkedSeries {
+				if f.LinkedSeries || f.LinkedMovie {
 					for k, match := range matches.Items {
-						if owner[k] == i && match.LinkedSeriesID != seriesFolderID(a.File) {
-							row.Problem = "Cannot verify the linked series folder. Review the match in Library."
+						if owner[k] == i && (f.LinkedSeries && match.LinkedSeriesID != seriesFolderID(a.File) || f.LinkedMovie && (match.LinkedMovieKey == "" || match.LinkedMovieKey != movieFileKey(a.File))) {
+							row.Problem = "Cannot verify the linked library item. Review the match in Library."
 							break
 						}
 					}
@@ -153,6 +153,7 @@ func (s *Service) adoptBatch(ctx context.Context, in contract.UpgradeBatch) (con
 		if j.Display.Revision != t.Revision || !j.canAdopt() {
 			return none, failure(412, "Monitor changed. Review the selected files again.")
 		}
+		j.LinkedMovie = report.Items[i].File.LinkedMovie
 		if report.Items[i].File.LinkedSeries {
 			j.LinkedSeriesID = seriesFolderID(active[i].File)
 		}

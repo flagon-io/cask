@@ -2836,6 +2836,8 @@ export interface components {
             height?: number;
             /** @description Opaque version identifier bound to this monitor */
             id: string;
+            /** @description The reviewed movie match must stay linked through each exchange. */
+            linked_movie?: boolean;
             /** @description This file is in a manually linked series folder. Continued upgrades require that match. */
             linked_series?: boolean;
             quality: string;

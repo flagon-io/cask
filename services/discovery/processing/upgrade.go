@@ -127,6 +127,12 @@ func (m Movie) publish(root *os.Root, dir, final string, next Receipt, link func
 			}
 			return ErrChanged
 		}
+		if m.LinkedMovie && (!m.PrepareExchange(*m.Previous, next) || !next.matches(root, backup) || !m.Previous.matches(root, final)) {
+			if next.matches(root, backup) {
+				_ = root.Remove(backup)
+			}
+			return ErrChanged
+		}
 		if err := exchange(root, backup, final); err != nil {
 			if next.matches(root, backup) {
 				_ = root.Remove(backup)

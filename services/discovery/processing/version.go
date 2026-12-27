@@ -256,6 +256,22 @@ func Inspect(ctx context.Context, library string, m Movie) (LocalFile, error) {
 		return out, ErrSource
 	}
 	defer dst.Close()
+	if m.LinkedMovie {
+		tagged := m
+		tagged.LinkedMovie = false
+		standard, _, err := tagged.destination()
+		if err != nil {
+			return out, ErrSource
+		}
+		if _, err := dst.Lstat(standard); !os.IsNotExist(err) {
+			return out, ErrSource
+		}
+		for _, component := range []string{filepath.Dir(dir), dir} {
+			if info, err := dst.Lstat(component); err != nil || !info.IsDir() {
+				return out, ErrSource
+			}
+		}
+	}
 	if m.LinkedSeries {
 		if m.Episode == 0 {
 			return out, ErrSource
@@ -308,7 +324,7 @@ func Inspect(ctx context.Context, library string, m Movie) (LocalFile, error) {
 		if out.File.Path != "" || (ext != ".mkv" && ext != ".mp4" && ext != ".m4v" && ext != ".webm") {
 			return LocalFile{}, ErrSource
 		}
-		if name != stem+ext || m.LinkedSeries && m.FilenameTemplate == "" {
+		if name != stem+ext || (m.LinkedSeries || m.LinkedMovie) && m.FilenameTemplate == "" {
 			pattern, ok := m.inferTemplate(strings.TrimSuffix(name, ext))
 			if !ok {
 				return LocalFile{}, ErrSource

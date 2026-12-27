@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 	"github.com/flagon-io/cask/services/discovery/processing"
 )
@@ -218,5 +219,18 @@ func TestStreamCheckOrder(t *testing.T) {
 	ids := streamOrder(pending, health)
 	if len(ids) != 3 || ids[0] != "c" || ids[1] != "b" || ids[2] != "a" {
 		t.Fatal(ids)
+	}
+}
+
+func TestMissingLinkedMovieRequiresReview(t *testing.T) {
+	j := fulfillmentJob{Independent: true, Hash: "download", Selection: &acquisition.MovieSelection{}, ImportMode: "copy",
+		Published: &publication{Download: processing.Receipt{Inode: 7}, Health: "missing"}}
+	j.Display.Status = "imported"
+	if !j.canRestore() {
+		t.Fatal("ordinary restore unavailable")
+	}
+	j.LinkedMovie = true
+	if j.canRestore() {
+		t.Fatal("missing linked movie offered restore without a verifiable match")
 	}
 }

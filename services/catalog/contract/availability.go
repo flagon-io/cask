@@ -11,6 +11,21 @@ func LibraryItemID(kind, root, label string) string {
 	return fmt.Sprintf("cask:library:%x", sha256.Sum256([]byte(kind+"/"+root+"/"+label)))
 }
 
+// MovieFileKey compares the same library-relative file across services
+// without sending its path. The path is always the visible destination.
+func MovieFileKey(path string, device, inode uint64, size, modified int64) string {
+	if inode == 0 || size <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s\x00%d:%d:%d:%d", path, device, inode, size, modified))))
+}
+
+type MovieExchange struct {
+	TMDBID  int    `json:"tmdb_id"`
+	Current string `json:"current"`
+	Next    string `json:"next"`
+}
+
 // Availability is a read-only identity lookup, not an assertion that a file
 // is playable, complete or absent. Movie and series IDs are separate.
 type MediaIdentity struct {
@@ -25,6 +40,7 @@ type AvailabilityQuery struct {
 	Items []MediaIdentity `json:"items"`
 }
 type AvailabilityMatch struct {
+	LinkedMovieKey string       `json:"linked_movie_key,omitempty"`
 	LinkedSeriesID string       `json:"linked_series_id,omitempty"`
 	MovieEditions  []string     `json:"movie_editions,omitempty"`
 	Players        []PlayerLink `json:"players,omitempty"`

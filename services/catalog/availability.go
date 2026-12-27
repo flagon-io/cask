@@ -289,6 +289,11 @@ func upgradeAvailability(data snapshot, q contract.AvailabilityQuery) contract.A
 	out := matchAvailability(managers, q, true)
 	attachSeriesLinks(data, out, true)
 	for i, v := range out.Items {
+		if v.Kind == "movie" {
+			if item := linkedMovie(data, v.TMDBID); item != nil {
+				out.Items[i].LinkedMovieKey = item.MovieKey
+			}
+		}
 		if v.State == "no_match" {
 			out.Items[i].State = "upgrade_clear"
 		}

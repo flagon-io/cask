@@ -175,6 +175,11 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 				}
 				record := &items[idx]
 				if kind == "movie" {
+					if group != "" && *record.FileCount == 0 {
+						record.MovieKey = movieKey(path, info)
+					} else {
+						record.MovieKey = ""
+					}
 					if id := medianame.LibraryEdition(name); id != "" && !slices.Contains(record.MovieEditions, id) {
 						record.MovieEditions = append(record.MovieEditions, id)
 					}

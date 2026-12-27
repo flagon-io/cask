@@ -20,6 +20,8 @@ import (
 // Source captures the pinned input identity. Restoring requires the original input and destination.
 type Movie struct {
 	LinkedSeries                bool
+	LinkedMovie                 bool
+	PrepareExchange             func(current, next Receipt) bool
 	MovieEdition                string
 	FilenameTemplate            string
 	StageReady                  func(Receipt) error
@@ -79,6 +81,9 @@ var ErrEncode = errors.New("video conversion failed")
 // Import never removes a download. Publish only a complete, synced output via
 // a same-directory no-replace link. Unsupported filesystems fail closed.
 func Import(ctx context.Context, downloads, library string, m Movie) error {
+	if m.LinkedMovie && (m.BeforePublish == nil || m.StageID == "" && (m.Previous == nil || m.PrepareExchange == nil)) {
+		return ErrSource
+	}
 	if m.LinkedSeries && (m.Episode == 0 || m.BeforePublish == nil) {
 		return ErrSource
 	}
@@ -191,6 +196,12 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		if m.Previous != nil || m.Restore.Path != filepath.Join(dir, name+ext) || m.Restore.Health(library) != "missing" {
 			return ErrChanged
 		}
+	} else if m.LinkedMovie {
+		for _, component := range []string{filepath.Dir(dir), dir} {
+			if info, err := dst.Lstat(component); err != nil || !info.IsDir() {
+				return ErrChanged
+			}
+		}
 	} else if m.LinkedSeries {
 		// A link grants access only to the existing series directory.
 		// Create at most one season directory, never a missing title or root.
@@ -233,6 +244,17 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			return ErrSpace
 		}
 	}
+	sameFolder := func() bool {
+		pinned, e := root.Stat(".")
+		current, err := dst.Lstat(dir)
+		return e == nil && err == nil && current.IsDir() && os.SameFile(pinned, current)
+	}
+	if m.LinkedMovie && m.Previous != nil {
+		prepare := m.PrepareExchange
+		m.PrepareExchange = func(current, next Receipt) bool {
+			return prepare != nil && prepare(current, next) && ctx.Err() == nil && sameFolder()
+		}
+	}
 	guardPublication := func() error {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -248,11 +270,9 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 				return ErrSource
 			}
 		}
-		if m.LinkedSeries {
+		if m.LinkedSeries || m.LinkedMovie {
 			// A folder can move while the catalog lookup or copy is running.
-			pinned, e := root.Stat(".")
-			current, err := dst.Lstat(dir)
-			if e != nil || err != nil || !current.IsDir() || !os.SameFile(pinned, current) {
+			if !sameFolder() {
 				return ErrChanged
 			}
 		}
@@ -496,6 +516,13 @@ func (m Movie) destination() (string, string, error) {
 	}
 	dir := filepath.Join("Movies", m.name())
 	name := m.name()
+	if m.LinkedMovie {
+		if m.Season != 0 || m.Episode != 0 || m.LinkedSeries || m.cleanTitle() == "" || strings.Contains(m.FilenameTemplate, "{id}") || strings.Contains(strings.ToLower(m.cleanTitle()), "{tmdb-") {
+			return "", "", ErrSource
+		}
+		name = fmt.Sprintf("%s (%s)", m.cleanTitle(), m.Year)
+		dir = filepath.Join("Movies", name)
+	}
 	var episode string
 	if m.EpisodeEnd != 0 && (m.Season <= 0 || m.EpisodeEnd <= m.Episode || m.EpisodeEnd > 9999 || m.EpisodeEnd-m.Episode >= 8) {
 		return "", "", ErrSource

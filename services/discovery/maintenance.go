@@ -25,7 +25,8 @@ type publication struct {
 }
 
 func (j fulfillmentJob) canRestore() bool {
-	return j.Independent && j.Display.Status == "imported" && j.Published != nil && j.Published.Health == "missing" && j.Published.Download.Inode != 0 && j.Hash != "" && j.Selection != nil && j.ImportMode == "copy"
+	// A missing movie cannot prove the manual link needed for publication.
+	return !j.LinkedMovie && j.Independent && j.Display.Status == "imported" && j.Published != nil && j.Published.Health == "missing" && j.Published.Download.Inode != 0 && j.Hash != "" && j.Selection != nil && j.ImportMode == "copy"
 }
 
 func (j fulfillmentJob) fileProblem() bool {
