@@ -38,6 +38,7 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
+	RetiredSkips     []retiredSkips                        `json:"retired_skips,omitempty"`
 	Rotation         workerRotation                        `json:"worker_rotation,omitzero"`
 	Watchlists       map[string]contract.Watchlist         `json:"watchlists,omitempty"`
 	RequestHistory   map[string][]contract.RequestActivity `json:"request_history,omitempty"`

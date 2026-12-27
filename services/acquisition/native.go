@@ -174,14 +174,24 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 	hit := contract.MovieCandidate{Priority: c.rank(), Protocol: r.Protocol, Quality: quality, ID: id, Title: title, Source: c.Name, SizeBytes: *r.SizeBytes, Seeders: seeders}
 	// The dispatch ID pins the exact listing. A failed torrent must also
 	// stay excluded when relisted with a different GUID, size or name.
-	if q.Rule != nil && q.RequestID != "preview" {
+	if q.Rule != nil && q.RequestID != "preview" || len(q.SkipKeys) > 0 {
 		identity := "torrent:" + hash
 		if r.Protocol == "usenet" {
 			// NZB URLs can contain rotating access keys. Usenet clients also use
 			// the release name when looking for duplicate submissions.
 			identity = "usenet:" + words(title)
 		}
-		hit.ReleaseKey = adapter.OpaqueID(q.RequestID, identity)
+		scope := q.ReleaseScope
+		if scope == "" {
+			scope = q.RequestID
+		}
+		key := adapter.OpaqueID(scope, identity)
+		if slices.Contains(q.SkipKeys, key) {
+			return candidate{}, "previously_skipped"
+		}
+		if q.Rule != nil && q.RequestID != "preview" {
+			hit.ReleaseKey = key
+		}
 	}
 	if !scoreRelease(suffix, q.Rule, &hit) {
 		return candidate{}, "score"

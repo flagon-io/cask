@@ -101,6 +101,9 @@ func (j *fulfillmentJob) allowRelease(position int) error {
 	}
 	j.Skipped = slices.Delete(j.skips(), position-1, position)
 	j.Excluded = slices.Delete(slices.Clone(j.Excluded), position-1, position)
+	if len(j.Excluded) == 0 {
+		j.ReleaseScope = ""
+	}
 	// Keep the original replacement budget and fresh inventory requirement.
 	j.AllowedCount = min(automaticLimit, j.AllowedCount+1)
 	j.Display.Revision++

@@ -145,12 +145,13 @@ func requestService[T any](ctx context.Context, client *http.Client, cfg Config,
 	if service == "Catalog" && method == "GET" && strings.HasSuffix(path, "/v1/comparison") {
 		out.links = paging.Links("/api/v1/catalog/comparison", target.Query(), res.Header)
 	}
-	if service == "Discovery" && method == "GET" && (strings.HasSuffix(path, "/v1/requests") || strings.HasSuffix(path, "/v1/monitors")) {
-		publicPath := "/api/v1/requests"
-		if strings.HasSuffix(path, "/v1/monitors") {
-			publicPath = "/api/v1/monitors"
+	if service == "Discovery" && method == "GET" {
+		for _, resource := range []string{"/v1/requests", "/v1/monitors", "/v1/skipped-releases"} {
+			if strings.HasSuffix(path, resource) {
+				out.links = paging.Links("/api"+resource, target.Query(), res.Header)
+				break
+			}
 		}
-		out.links = paging.Links(publicPath, target.Query(), res.Header)
 	}
 	return out, nil
 }

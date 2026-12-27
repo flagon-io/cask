@@ -52,6 +52,29 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 		}
 		response(w, data, err)
 	})
+	register("GET /v1/skipped-releases", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		limit, err := param(r, "limit", 10, 1, 25)
+		query := r.URL.Query().Get("query")
+		if err != nil || !(monitorFilter{query: query}).valid() {
+			response(w, nil, failure(400, "Invalid skipped release filter"))
+			return
+		}
+		pager, err := paging.New(w, r, token, a.subject)
+		if err != nil {
+			response(w, nil, failure(422, err.Error()))
+			return
+		}
+		response(w, s.skippedReleases(query, limit, pager), nil)
+	})
+	register("PUT /v1/skipped-releases/{id}/allow", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.AllowSkipWrite
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.allowRetiredRelease(r.PathValue("id"), in)
+		response(w, v, err)
+	})
 	register("GET /v1/monitors", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		offset, e := param(r, "offset", 0, 0, maxRequests)
 		limit, e2 := param(r, "limit", 50, 1, 100)

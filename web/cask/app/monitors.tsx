@@ -1624,7 +1624,7 @@ export function Wanted({
                     <small>
                       {m.can_split_pack
                         ? "Search for this episode separately? This can start a new download. Other episodes and the original pack stay untouched."
-                        : "Skip this release for this monitor? The original transfer stays in your client."}
+                        : "Skip this release for future searches of this movie or episode? The original transfer stays in your client."}
                     </small>
                     <Button
                       disabled={busy}
@@ -1638,7 +1638,7 @@ export function Wanted({
                   </>
                 ) : remove === m.id && !m.pack_removal_blocked ? (
                   <>
-                    <small>Keep files and transfers. Remove tracking?</small>
+                    <small>Remove tracking? Files and transfers stay in place.{!!m.blocked_releases&&" Skipped releases stay on the Blocklist."}</small>
                     <Button
                       disabled={busy}
                       onClick={() => void change(m, "remove")}
