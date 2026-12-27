@@ -10,6 +10,11 @@ import (
 )
 
 func (s *Service) registerMonitors(token string, register func(string, bool, func(http.ResponseWriter, *http.Request, actor))) {
+	register("GET /v1/series/{id}/search-options", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		id, _ := strconv.Atoi(r.PathValue("id"))
+		options, err := s.seriesSearchOptions(r.Context(), id)
+		response(w, options, err)
+	})
 	register("POST /v1/monitors/naming", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.NamingSelection
 		if err := decode(w, r, &in); err != nil {

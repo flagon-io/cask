@@ -417,6 +417,9 @@ if (process.env.CASK_SMOKE_FIXTURE === "true") {
   const settings=await request("/api/v1/discovery/settings",{method:"PUT",token,body:{token:"fixture-tmdb-token"}});
   assert.equal(settings.configured,true);assert.ok(!JSON.stringify(settings).includes("fixture-tmdb-token"));
   const providers=await request("/api/v1/discovery/watch-providers?kind=movie&region=US",{token});
+  const seriesOptions=await request("/api/v1/discovery/series/2000/search-options",{token});
+  assert.deepEqual(seriesOptions.titles,["Serie Original","Alternate Series"]);
+  assert.deepEqual(seriesOptions.numbering.map(n=>n.first),[1,3,6]);
   assert.ok(providers.items.some(p=>p.name==="Netflix"));
   const streaming=await request("/api/v1/discovery/search?kind=movie&region=US&provider_id=8",{token});
   assert.deepEqual(streaming.items.map(m=>m.tmdbId),[1000]);

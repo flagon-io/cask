@@ -729,6 +729,8 @@ body:has(dialog[open]) {overflow:hidden}
 .library-preview section small {color:var(--muted)}
 .filename-options .series-search-title,.monitor-dialog .series-search-title {display:grid;gap:6px;min-width:0;margin:10px 0}
 .series-search-title input {width:100%;min-width:0}
+.numbering-estimate {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0}
+.numbering-estimate small {flex:1 1 200px}
 .indexer-alias {display:block;overflow-wrap:anywhere}
 .quality-fields .custom-format {min-width:0;display:grid;gap:10px;margin:14px 0;padding:12px;border:1px solid var(--border);border-radius:10px}
 .custom-format .format-alternative {display:grid;gap:8px;min-width:0;border:1px solid var(--border);border-radius:8px;padding:10px;margin:0}

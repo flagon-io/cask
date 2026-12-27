@@ -13,6 +13,18 @@ type Season struct {
 	Number   int       `json:"number"`
 	Episodes []Episode `json:"episodes" nullable:"false"`
 }
+
+type SeriesSearchOptions struct {
+	TMDBID    int               `json:"tmdb_id"`
+	Titles    []string          `json:"titles" nullable:"false" maxItems:"20" doc:"Original and alternative series names for review. Choosing one requires an exact TMDB release ID."`
+	Numbering []SeasonNumbering `json:"numbering" nullable:"false" doc:"Continuous regular-season numbering estimates, excluding specials. Review before use."`
+}
+
+type SeasonNumbering struct {
+	Season   int `json:"season"`
+	Episodes int `json:"episodes"`
+	First    int `json:"first"`
+}
 type AirTime struct {
 	LocalTime string `json:"local_time" pattern:"^([01][0-9]|2[0-3]):[0-5][0-9]$" doc:"Local broadcast time in 24-hour HH:MM format."`
 	TimeZone  string `json:"time_zone" minLength:"1" maxLength:"64" doc:"IANA zone, for example America/Denver, or UTC."`
