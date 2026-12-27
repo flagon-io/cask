@@ -9,6 +9,8 @@ import {once} from "node:events";
 const editions=process.argv.includes("--collections");
 export const release=editions?"Fixture.Automatic.Movie.2024.Extended.1080p.WEB":"Fixture.Automatic.Movie.2024.1080p.WEB";
 const absolute=process.argv.includes("--absolute");
+const irregular=process.argv.includes("--irregular");
+export const mappedTitle=n=>"Fixture.Discovery.Series.-.0"+(n===1?13:15)+".1080p.WEB";
 const daily=process.argv.includes("--daily");
 export const dailyTitle=n=>"Fixture.Discovery.Series.2025.01.01.Part."+n+".1080p.WEB";
 const partial=process.argv.includes("--partial");
@@ -47,7 +49,8 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
     }).join("");
     return '<file poster="fixture" date="1700000000" subject="&quot;'+name+'&quot; yEnc (1/2)"><groups><group>test</group></groups><segments>'+segments+'</segments></file>';
   }
-  const releases=daily?[2,1].map(n=>({title:dailyTitle(n),names:[dailyTitle(n)+".webm"]})):series?[
+  const singleTitle=irregular?mappedTitle:dailyTitle;
+  const releases=daily||irregular?[2,1].map(n=>({title:singleTitle(n),names:[singleTitle(n)+".webm"]})):series?[
     {title:firstTitle,names:[firstTitle+".bin"]},
     {title:seasonTitle,names:(absolute&&!partial?[1,2,3]:[1,2]).map(episodeName)},
   ]:[{title:release,names:editions?[release.replace("Extended","Theatrical")+".webm",release+".webm"]:[release+".webm"]}];
@@ -81,7 +84,7 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
       stats.fetches++;
       return res.end(nzbs[index]);
     }
-    const query=daily?"Fixture Discovery Series 2025.01.01":partial?"Fixture Discovery Series 13-14":absolute?"Fixture Discovery Series 13-15":series?"Fixture Discovery Series S02":"Fixture Automatic Movie 2024";
+    const query=irregular?(/^Fixture Discovery Series (13|15)$/.test(q.get("q"))?q.get("q"):"no match"):daily?"Fixture Discovery Series 2025.01.01":partial?"Fixture Discovery Series 13-14":absolute?"Fixture Discovery Series 13-15":series?"Fixture Discovery Series S02":"Fixture Automatic Movie 2024";
     if(q.get("q")===query)onSearch();
     const item=q.get("q")===query?releases.map((r,i)=>
       '<item><title>'+r.title+'</title><enclosure url="/api?t=get&amp;id=fixture'+i+'"/><size>'+video.length*r.names.length+'</size><attr name="tmdbid" value="'+(series?2000:1003)+'"/></item>').join(""):"";

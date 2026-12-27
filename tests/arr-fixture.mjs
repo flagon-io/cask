@@ -374,7 +374,11 @@ createServer(async (req,res) => {
         season_number:order<2?1:order<12?0:2,
         episode_number:order<2?order+1:order<12?order-1:order-11,
       })).reverse();
-      body={id:"0123456789abcdef01234567",type:2,episode_count:15,group_count:1,groups:[{episodes}]};
+      if(process.env.CASK_FIXTURE_ORDER==="irregular"){
+        for(const ep of episodes)if(ep.order>=13)ep.order++;
+        episodes.push({show_id:2000,id:9100,order:13,season_number:0,episode_number:11});
+      }
+      body={id:"0123456789abcdef01234567",type:2,episode_count:episodes.length,group_count:1,groups:[{episodes}]};
     }
     else if (path === "/tv/2000") {
       body={...series,seasons:[{season_number:0,episode_count:1},{season_number:1,episode_count:2},{season_number:2,episode_count:3},{season_number:3,episode_count:2}]};

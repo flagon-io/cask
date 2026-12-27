@@ -50,7 +50,7 @@ func searchWithRule(r contract.Request, quality string, rule *acquisition.MovieR
 	if r.Media.AbsoluteStart > 0 {
 		q.AbsolutePackStart = r.Media.AbsolutePackStart
 		q.AbsoluteEnd = r.Media.AbsolutePackEnd
-		q.Absolute = r.Media.AbsoluteStart + r.Media.EpisodeNumber - 1
+		q.Absolute = absoluteNumber(r.Media)
 	}
 	if r.Media.Daily {
 		q.AirDate = r.Media.ReleaseDate

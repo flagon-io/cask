@@ -1752,6 +1752,8 @@ export interface components {
     schemas: {
         AbsoluteOrder: {
             group_id: string;
+            /** @description Complete seasons requiring individual release numbers instead of a constant offset. */
+            irregular?: components["schemas"]["EpisodePositions"][] | null;
             /** @description Seasons with consecutive TMDB absolute positions. Checked against episode identities before use. */
             seasons: components["schemas"]["SeasonNumbering"][];
         };
@@ -2617,6 +2619,12 @@ export interface components {
             /** Format: int64 */
             runtime_minutes?: number;
         };
+        EpisodePositions: {
+            /** @description Absolute release numbers in regular episode order, starting with episode one. */
+            positions: number[];
+            /** Format: int64 */
+            season: number;
+        };
         EpisodeProgress: {
             /** Format: int64 */
             active: number;
@@ -3277,6 +3285,11 @@ export interface components {
             absolute_pack_start?: number;
             /**
              * Format: int64
+             * @description Individual TMDB release number for a nonconsecutive season. Overrides the season offset.
+             */
+            absolute_position?: number;
+            /**
+             * Format: int64
              * @description Absolute release number of episode one in this season. Zero disables absolute matching.
              */
             absolute_start?: number;
@@ -3524,6 +3537,8 @@ export interface components {
              * @description First absolute release in an explicit partial-season batch. Omit for full-season coverage.
              */
             absolute_pack_start?: number;
+            /** @description Reviewed release numbers for the full nonconsecutive TMDB season, in regular episode order. */
+            absolute_positions?: number[] | null;
             /**
              * Format: int64
              * @description Absolute release number of episode one in this season. Zero disables absolute matching.
@@ -4889,6 +4904,7 @@ export interface components {
             future_route?: components["schemas"]["FutureRouteStatus"];
             /** Format: uuid */
             id: string;
+            individual_positions?: boolean;
             /** Format: int64 */
             known_count?: number;
             /** Format: date-time */

@@ -183,7 +183,7 @@ func feedPrefixes(m contract.Media, pack bool) []string {
 		return []string{fmt.Sprintf("batch:%s:%d:%d:", title, packFirst(m), m.AbsolutePackEnd)}
 	}
 	if m.AbsoluteStart > 0 {
-		return []string{fmt.Sprintf("absolute:%s:%d:", title, m.AbsoluteStart+m.EpisodeNumber-1)}
+		return []string{fmt.Sprintf("absolute:%s:%d:", title, absoluteNumber(m))}
 	}
 	if m.Daily {
 		if m.ReleaseDate == "" {

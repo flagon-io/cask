@@ -121,7 +121,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	}
 	for _, f := range s.state.Following {
 		_, route := s.state.futurePolicy(f.RouteTag, f.monitorPolicy, tags)
-		out.Following = append(out.Following, contract.SeasonFollow{FutureRoute: route, StartAt: f.StartAt, Paused: f.Paused, FromSeason: f.FromSeason, FilenameTemplate: f.Series.FilenameTemplate, AbsoluteGroup: f.Series.AbsoluteGroup, AbsoluteStart: f.Series.AbsoluteStart, Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
+		out.Following = append(out.Following, contract.SeasonFollow{FutureRoute: route, StartAt: f.StartAt, Paused: f.Paused, FromSeason: f.FromSeason, FilenameTemplate: f.Series.FilenameTemplate, IndividualPositions: len(f.AbsolutePositions) > 0, AbsoluteGroup: f.Series.AbsoluteGroup, AbsoluteStart: f.Series.AbsoluteStart, Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
 	var indices []int
 	for idx, m := range s.state.Monitors {
@@ -321,6 +321,9 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if in.AbsolutePackStart != 0 && in.AbsolutePackEnd == 0 || (in.AbsolutePackEnd != 0) != (in.SeasonPack && in.AbsoluteStart > 0) {
 		return nil, failure(400, "Confirm the last absolute release number for a season batch")
 	}
+	if len(in.AbsolutePositions) > 0 && (in.AbsoluteGroup == "" || in.SeasonPack || len(in.AbsolutePositions) > 2000) {
+		return nil, failure(400, "Use individual releases with a reviewed TMDB episode map.")
+	}
 	if in.AbsoluteGroup != "" && (!groupKey.MatchString(in.AbsoluteGroup) || in.AbsoluteStart == 0) {
 		return nil, failure(400, "Choose a valid TMDB absolute order and first number")
 	}
@@ -423,7 +426,8 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if err != nil {
 		return nil, err
 	}
-	if err := s.verifyAbsoluteOrder(ctx, media, season); err != nil {
+	positions, err := s.verifySeasonOrder(ctx, media, season, in.AbsolutePositions, false)
+	if err != nil {
 		return nil, err
 	}
 	if in.SeasonPack {
@@ -463,6 +467,9 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 		m.EpisodeNumber = ep.Number
 		if m.AbsoluteGroup != "" {
 			m.AbsoluteEpisodeID = ep.ProviderID
+			if len(positions) > 0 {
+				m.AbsolutePosition = positions[ep.Number-1]
+			}
 		}
 		if !validAbsolute(m) {
 			return nil, failure(400, "Selected episodes must fit the batch and their absolute numbers cannot exceed 9999")
@@ -583,7 +590,7 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 				continue
 			}
 			for _, target := range targets {
-				if covers(old.Media, target.Media.EpisodeNumber) && (old.Media.AbsoluteGroup != in.AbsoluteGroup || old.Media.AbsoluteStart != in.AbsoluteStart || old.Media.AbsoluteEpisodeID != target.Media.AbsoluteEpisodeID) {
+				if covers(old.Media, target.Media.EpisodeNumber) && (old.Media.AbsoluteGroup != in.AbsoluteGroup || old.Media.AbsoluteStart != in.AbsoluteStart || old.Media.AbsoluteEpisodeID != target.Media.AbsoluteEpisodeID || old.Media.AbsolutePosition != target.Media.AbsolutePosition) {
 					return result, failure(409, "A selected episode already uses different numbering. Review Wanted first.")
 				}
 			}
@@ -1189,11 +1196,14 @@ func matchesAbsoluteSeason(m contract.Media, season contract.Season) bool {
 }
 
 func validAbsolute(m contract.Media) bool {
+	if m.AbsolutePosition != 0 && (m.AbsoluteGroup == "" || m.AbsolutePosition < 1 || m.AbsolutePosition > 9999 || m.AbsoluteStart > 9999 || m.AbsolutePackEnd != 0 || m.EpisodeNumber > 2000 || m.EpisodeNumber == 1 && m.AbsolutePosition != m.AbsoluteStart) {
+		return false
+	}
 	if m.AbsoluteGroup != "" && (m.AbsoluteEpisodeID <= 0 || m.AbsoluteStart == 0 || !groupKey.MatchString(m.AbsoluteGroup)) || m.AbsoluteGroup == "" && m.AbsoluteEpisodeID != 0 {
 		return false
 	}
 	if (m.AbsolutePackStart != 0 || m.AbsolutePackEnd != 0) && (!validBatch(m) || !packIncludes(m, m.EpisodeNumber)) {
 		return false
 	}
-	return m.AbsoluteStart == 0 || (m.AbsoluteStart > 0 && m.AbsoluteStart <= 9999 && m.Kind == "series" && m.SeasonNumber > 0 && m.EpisodeNumber > 0 && m.EpisodeNumber <= 10000-m.AbsoluteStart && m.EpisodeEnd == 0 && !m.Daily)
+	return m.AbsoluteStart == 0 || (m.AbsoluteStart > 0 && m.AbsoluteStart <= 9999 && m.Kind == "series" && m.SeasonNumber > 0 && m.EpisodeNumber > 0 && (m.AbsolutePosition > 0 || m.EpisodeNumber <= 10000-m.AbsoluteStart) && m.EpisodeEnd == 0 && !m.Daily)
 }

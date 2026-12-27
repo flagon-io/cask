@@ -15,9 +15,15 @@ type Season struct {
 	Episodes []Episode `json:"episodes" nullable:"false"`
 }
 
+type EpisodePositions struct {
+	Season    int   `json:"season"`
+	Positions []int `json:"positions" nullable:"false" maxItems:"2000" doc:"Absolute release numbers in regular episode order, starting with episode one."`
+}
+
 type AbsoluteOrder struct {
-	GroupID string            `json:"group_id"`
-	Seasons []SeasonNumbering `json:"seasons" nullable:"false" doc:"Seasons with consecutive TMDB absolute positions. Checked against episode identities before use."`
+	Irregular []EpisodePositions `json:"irregular,omitempty" doc:"Complete seasons requiring individual release numbers instead of a constant offset."`
+	GroupID   string             `json:"group_id"`
+	Seasons   []SeasonNumbering  `json:"seasons" nullable:"false" doc:"Seasons with consecutive TMDB absolute positions. Checked against episode identities before use."`
 }
 
 type SeriesSearchOptions struct {
@@ -88,6 +94,7 @@ type MovieMonitorSelection struct {
 }
 
 type MonitorInput struct {
+	AbsolutePositions []int                 `json:"absolute_positions,omitempty" maxItems:"2000" doc:"Reviewed release numbers for the full nonconsecutive TMDB season, in regular episode order."`
 	MovieEdition      string                `json:"movie_edition,omitempty" enum:"theatrical,extended,directors_cut,final_cut,unrated" doc:"Require one explicit movie edition in both the release and the imported filename."`
 	FutureRoute       *FutureRoute          `json:"future_route,omitempty" doc:"Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions."`
 	AbsolutePackStart int                   `json:"absolute_pack_start,omitempty" minimum:"0" maximum:"9999" doc:"First absolute release in an explicit partial-season batch. Omit for full-season coverage."`
@@ -197,32 +204,33 @@ type Monitor struct {
 	Fulfillment         Fulfillment            `json:"fulfillment"`
 }
 type SeasonFollow struct {
-	FutureRoute      *FutureRouteStatus `json:"future_route,omitempty"`
-	StartAt          *SeriesStart       `json:"start_at,omitempty"`
-	Paused           bool               `json:"paused,omitempty" doc:"New episode discovery is paused. Existing monitors remain independent."`
-	FilenameTemplate string             `json:"filename_template,omitempty" maxLength:"96" doc:"Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}."`
-	AbsoluteGroup    string             `json:"absolute_group,omitempty" maxLength:"24" doc:"Optional TMDB absolute order group. The selected offset must match the group."`
-	AbsoluteStart    int                `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
-	Daily            bool               `json:"daily,omitempty" doc:"Match a single TV release by air date and explicit part when required."`
-	SearchTitle      string             `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`
-	AirTime          *AirTime           `json:"air_time,omitempty"`
-	SourceBinding    string             `json:"source_binding,omitempty"`
-	ClientBinding    string             `json:"client_binding,omitempty"`
-	PreferPacks      bool               `json:"prefer_packs,omitempty"`
-	Upgrade          bool               `json:"upgrade,omitempty"`
-	UpgradeScore     int                `json:"upgrade_score,omitempty"`
-	AutoReplace      bool               `json:"auto_replace,omitempty"`
-	FromSeason       int                `json:"from_season,omitempty" minimum:"1" maximum:"999" doc:"Start a series subscription at this regular season, inclusive. Omit for all regular seasons."`
-	FollowSeries     bool               `json:"follow_series,omitempty"`
-	Remaining        int                `json:"remaining,omitempty"`
-	KnownCount       int                `json:"known_count,omitempty"`
-	ID               string             `json:"id" format:"uuid"`
-	Revision         int                `json:"revision"`
-	Title            string             `json:"title"`
-	Season           int                `json:"season"`
-	Quality          string             `json:"quality"`
-	NextCheck        string             `json:"next_check" format:"date-time"`
-	Problem          string             `json:"problem,omitempty"`
+	IndividualPositions bool               `json:"individual_positions,omitempty"`
+	FutureRoute         *FutureRouteStatus `json:"future_route,omitempty"`
+	StartAt             *SeriesStart       `json:"start_at,omitempty"`
+	Paused              bool               `json:"paused,omitempty" doc:"New episode discovery is paused. Existing monitors remain independent."`
+	FilenameTemplate    string             `json:"filename_template,omitempty" maxLength:"96" doc:"Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}."`
+	AbsoluteGroup       string             `json:"absolute_group,omitempty" maxLength:"24" doc:"Optional TMDB absolute order group. The selected offset must match the group."`
+	AbsoluteStart       int                `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
+	Daily               bool               `json:"daily,omitempty" doc:"Match a single TV release by air date and explicit part when required."`
+	SearchTitle         string             `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`
+	AirTime             *AirTime           `json:"air_time,omitempty"`
+	SourceBinding       string             `json:"source_binding,omitempty"`
+	ClientBinding       string             `json:"client_binding,omitempty"`
+	PreferPacks         bool               `json:"prefer_packs,omitempty"`
+	Upgrade             bool               `json:"upgrade,omitempty"`
+	UpgradeScore        int                `json:"upgrade_score,omitempty"`
+	AutoReplace         bool               `json:"auto_replace,omitempty"`
+	FromSeason          int                `json:"from_season,omitempty" minimum:"1" maximum:"999" doc:"Start a series subscription at this regular season, inclusive. Omit for all regular seasons."`
+	FollowSeries        bool               `json:"follow_series,omitempty"`
+	Remaining           int                `json:"remaining,omitempty"`
+	KnownCount          int                `json:"known_count,omitempty"`
+	ID                  string             `json:"id" format:"uuid"`
+	Revision            int                `json:"revision"`
+	Title               string             `json:"title"`
+	Season              int                `json:"season"`
+	Quality             string             `json:"quality"`
+	NextCheck           string             `json:"next_check" format:"date-time"`
+	Problem             string             `json:"problem,omitempty"`
 }
 type Monitors struct {
 	MovieFollowing []MovieFollow  `json:"movie_following,omitempty"`

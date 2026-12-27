@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -88,6 +89,10 @@ func TestAbsoluteOrderVerification(t *testing.T) {
 			}
 			if tc == "good" || tc == "wrong episode" {
 				if options.AbsoluteOrder == nil || len(options.AbsoluteOrder.Seasons) != 1 || options.AbsoluteOrder.Seasons[0].First != 2 {
+					t.Fatal(options)
+				}
+			} else if tc == "inverted" {
+				if options.AbsoluteOrder == nil || len(options.AbsoluteOrder.Irregular) != 1 || len(options.AbsoluteOrder.Seasons) != 0 || options.AbsoluteOrder.Irregular[0].Positions[0] != 3 {
 					t.Fatal(options)
 				}
 			} else if options.AbsoluteOrder != nil {
@@ -182,5 +187,86 @@ func TestAbsolutePackPeerChanged(t *testing.T) {
 	season := contract.Season{Number: 2, Episodes: []contract.Episode{{Number: 1, ProviderID: 101, AirDate: "2023-01-01"}, {Number: 2, ProviderID: 103, AirDate: "2023-01-02"}}}
 	if held, err := s.checkPackSchedule(contract.Request{ID: id, Media: m}, s.state.Jobs[id], season, time.Now()); err != nil || !held || s.state.Jobs[id].Display.Status != "blocked" {
 		t.Fatal(held, err)
+	}
+}
+
+func TestIrregularOrderSubscription(t *testing.T) {
+	var moved atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		send := json.NewEncoder(w).Encode
+		switch r.URL.Path {
+		case "/tv/42/episode_groups":
+			send(testGroupList())
+		case "/tv/episode_group/" + testGroupKey:
+			eps := testGroupDetails()
+			// The special follows episode two, episode one airs last.
+			eps[0]["order"], eps[1]["order"], eps[2]["order"] = 0, 2, 1
+			eps = append(eps, map[string]int{"id": 103, "show_id": 42, "season_number": 2, "episode_number": 3, "order": 3})
+			if moved.Load() {
+				eps[0]["order"], eps[2]["order"] = 1, 0
+			}
+			raw := groupResponse(eps)
+			raw["episode_count"] = 4
+			send(raw)
+		case "/tv/42/season/2":
+			w.Write([]byte(`{"season_number":2,"episodes":[{"id":101,"season_number":2,"episode_number":1},{"id":102,"season_number":2,"episode_number":2},{"id":103,"season_number":2,"episode_number":3}]}`))
+		default:
+			t.Error(r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	path := filepath.Join(t.TempDir(), "state.json")
+	open := func() *Service {
+		s, err := Open(path, srv.URL)
+		if err != nil || s.SetEnvironmentToken("fixture") != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	s := open()
+	ctx := t.Context()
+	m := contract.Media{Kind: "series", TMDBID: 42, Title: "Show", Year: "2023", SeasonNumber: 2, AbsoluteGroup: testGroupKey, AbsoluteStart: 3}
+	season, err := s.season(ctx, 42, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, wrong := range [][]int{nil, {3, 1}, {3, 2, 4}, {3, 1, 4, 5}} {
+		if _, err := s.verifySeasonOrder(ctx, m, season, wrong, false); err == nil {
+			t.Fatal("unreviewed map", wrong)
+		}
+	}
+	if _, err := s.verifySeasonOrder(ctx, m, season, []int{3, 1, 4}, false); err != nil {
+		t.Fatal(err)
+	}
+	m.EpisodeNumber, m.AbsoluteEpisodeID, m.AbsolutePosition = 2, 102, 1
+	if !validAbsolute(m) || s.verifyAbsoluteOrder(ctx, m, season) != nil || feedPrefixes(m, false)[0] != "absolute:show:1:" || searchWithRule(contract.Request{Media: m}, "1080p", testMovieRule()).Absolute != 1 {
+		t.Fatal(m)
+	}
+	in := contract.MonitorInput{Kind: "series", TMDBID: 42, Season: 2, Episodes: []int{2, 1}, FollowSeason: true, AbsoluteGroup: testGroupKey, AbsoluteStart: 3, AbsolutePositions: []int{3, 1}, Rule: *testMovieRule()}
+	if err := followSeason(&s.state, m, in); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.commit(s.state); err != nil {
+		t.Fatal(err)
+	}
+	moved.Store(true)
+	if s.verifyAbsoluteOrder(ctx, m, season) == nil {
+		t.Fatal("changed part accepted")
+	}
+	for _, bad := range []bool{true, false} {
+		moved.Store(bad)
+		s = open()
+		if err := s.refreshSeason(ctx, s.state.Following[0].Next); err != nil {
+			t.Fatal(err)
+		}
+		s = open()
+		f := s.state.Following[0]
+		if bad {
+			if f.Problem == "" || len(s.state.Monitors) != 0 || !slices.Equal(f.AbsolutePositions, []int{3, 1}) {
+				t.Fatal("accepted moved release")
+			}
+		} else if f.Problem != "" || len(s.state.Monitors) != 1 || s.state.Monitors[0].Media.AbsolutePosition != 4 || !slices.Equal(f.AbsolutePositions, []int{3, 1, 4}) {
+			t.Fatal("lost new episode after restart", f)
+		}
 	}
 }

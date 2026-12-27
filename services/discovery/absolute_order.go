@@ -94,64 +94,113 @@ func (s *Service) absoluteOrder(ctx context.Context, id int, key string) (absolu
 	return out, nil
 }
 
-func (a absoluteMapping) first(season, count int) int {
+func (a absoluteMapping) positions(season, count int) []int {
 	eps := a.bySeason[season]
-	if season < 1 || count < 1 || count > 2000 || len(eps) != count || eps[1].Order == nil {
-		return 0
+	if season < 1 || count < 1 || count > 2000 || len(eps) != count {
+		return nil
 	}
-	first := *eps[1].Order + 1
+	positions := make([]int, count)
 	for n, ep := range eps {
-		if n > count || *ep.Order+1 != first+n-1 {
-			return 0
+		if n < 1 || n > count {
+			return nil
+		}
+		positions[n-1] = *ep.Order + 1
+	}
+	return positions
+}
+
+func consecutive(positions []int) bool {
+	for i, n := range positions {
+		if n != positions[0]+i {
+			return false
 		}
 	}
-	return first
+	return len(positions) > 0
+}
+
+func absoluteNumber(m contract.Media) int {
+	if m.AbsolutePosition != 0 {
+		return m.AbsolutePosition
+	}
+	return m.AbsoluteStart + m.EpisodeNumber - 1
 }
 
 func (a absoluteMapping) suggestion(counts map[int]int) *contract.AbsoluteOrder {
-	out := &contract.AbsoluteOrder{GroupID: a.group}
+	out := &contract.AbsoluteOrder{GroupID: a.group, Seasons: []contract.SeasonNumbering{}}
 	for n, count := range counts {
-		if first := a.first(n, count); first != 0 {
-			out.Seasons = append(out.Seasons, contract.SeasonNumbering{Season: n, First: first, Episodes: count})
+		positions := a.positions(n, count)
+		if positions == nil {
+			continue
+		}
+		if consecutive(positions) {
+			out.Seasons = append(out.Seasons, contract.SeasonNumbering{Season: n, First: positions[0], Episodes: count})
+		} else {
+			out.Irregular = append(out.Irregular, contract.EpisodePositions{Season: n, Positions: positions})
 		}
 	}
-	if len(out.Seasons) == 0 {
+	if len(out.Seasons)+len(out.Irregular) == 0 {
 		return nil
 	}
 	slices.SortFunc(out.Seasons, func(a, b contract.SeasonNumbering) int { return a.Season - b.Season })
+	slices.SortFunc(out.Irregular, func(a, b contract.EpisodePositions) int { return a.Season - b.Season })
 	return out
 }
 
 // Check membership and the current season's episode identities before
 // preview, monitoring, each search and dispatch. Never remap a saved job.
-func (s *Service) verifyAbsoluteOrder(ctx context.Context, m contract.Media, season contract.Season) error {
+func (s *Service) verifiedPositions(ctx context.Context, m contract.Media, season contract.Season) ([]int, error) {
 	if m.AbsoluteGroup == "" {
-		return nil
+		return nil, nil
 	}
 	var list groupListing
 	if err := s.provider.get(ctx, s.token(), s.provider.base.JoinPath("tv", strconv.Itoa(m.TMDBID), "episode_groups"), &list); err != nil {
-		return err
+		return nil, err
 	}
 	if list.absolute(m.TMDBID) != m.AbsoluteGroup {
-		return orderConflict()
+		return nil, orderConflict()
 	}
 	a, err := s.absoluteOrder(ctx, m.TMDBID, m.AbsoluteGroup)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if m.SeasonNumber != 0 && m.SeasonNumber != season.Number {
-		return orderConflict()
+		return nil, orderConflict()
 	}
-	if m.AbsoluteStart < 1 || a.first(season.Number, len(season.Episodes)) != m.AbsoluteStart {
-		return orderConflict()
+	positions := a.positions(season.Number, len(season.Episodes))
+	if len(positions) == 0 || positions[0] != m.AbsoluteStart {
+		return nil, orderConflict()
 	}
 	for _, ep := range season.Episodes {
 		if ep.ProviderID < 1 || a.bySeason[season.Number][ep.Number].ID != ep.ProviderID {
-			return orderConflict()
+			return nil, orderConflict()
 		}
 	}
-	if m.EpisodeNumber > 0 && a.bySeason[season.Number][m.EpisodeNumber].ID != m.AbsoluteEpisodeID {
+	if m.EpisodeNumber > 0 && (m.EpisodeNumber > len(positions) || a.bySeason[season.Number][m.EpisodeNumber].ID != m.AbsoluteEpisodeID || positions[m.EpisodeNumber-1] != absoluteNumber(m)) {
+		return nil, orderConflict()
+	}
+	return positions, nil
+}
+
+func (s *Service) verifyAbsoluteOrder(ctx context.Context, m contract.Media, season contract.Season) error {
+	positions, err := s.verifiedPositions(ctx, m, season)
+	if err == nil && m.AbsoluteGroup != "" && m.AbsolutePosition == 0 && !consecutive(positions) {
 		return orderConflict()
 	}
-	return nil
+	return err
+}
+
+// When a season grows, never let a follow silently change previously
+// reviewed positions. Only the new suffix may be learned automatically.
+func (s *Service) verifySeasonOrder(ctx context.Context, m contract.Media, season contract.Season, reviewed []int, follow bool) ([]int, error) {
+	if len(reviewed) == 0 {
+		return nil, s.verifyAbsoluteOrder(ctx, m, season)
+	}
+	positions, err := s.verifiedPositions(ctx, m, season)
+	if err != nil {
+		return nil, err
+	}
+	if len(positions) < len(reviewed) || !follow && len(positions) != len(reviewed) || !slices.Equal(positions[:len(reviewed)], reviewed) || consecutive(positions) {
+		return nil, orderConflict()
+	}
+	return positions, nil
 }

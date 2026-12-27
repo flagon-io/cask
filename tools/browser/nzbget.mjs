@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import {mkdir,writeFile,readFile,stat,unlink} from "node:fs/promises";
+import {mkdir,writeFile,readFile,readdir,stat,unlink} from "node:fs/promises";
 import {writeFileSync} from "node:fs";
 import {chromium} from "playwright";
 import {video,run,startCask,button,row,session,configure,request,restart,playback,shutdown} from "./transfer-setup.mjs";
-import {release,dailyTitle,seasonTitle,firstTitle,episodeName,serveNews} from "./nntp.mjs";
+import {release,mappedTitle,dailyTitle,seasonTitle,firstTitle,episodeName,serveNews} from "./nntp.mjs";
 import {choose} from "./select.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
 import {createServer} from "node:http";
@@ -29,7 +29,8 @@ const fixture=await serveNews(video,series,automatic,()=>{
 // Hold NZBGet's second successful append response across SIGTERM. The
 // operator can still inspect the real queue directly on the private port.
 const daily=process.argv.includes("--daily");
-const interrupt=series&&!automatic&&!daily;
+const irregular=process.argv.includes("--irregular");
+const interrupt=series&&!automatic&&!daily&&!irregular;
 const rpcPort=interrupt?6790:6789;
 const rpcURL="http://127.0.0.1:"+rpcPort+"/jsonrpc";
 const accepted=Promise.withResolvers();
@@ -70,6 +71,7 @@ let owner;
 try{
   if(interrupt)await once(relay.listen(6789,"127.0.0.1"),"listening");
   run("node",["arr-fixture.mjs"],{
+    ...(irregular?{CASK_FIXTURE_ORDER:"irregular"}:{}),
     ...(absolute&&!partial?{CASK_FIXTURE_ORDER:"1"}:{}),
     ...(daily?{CASK_FIXTURE_DAILY:"1"}:{}),
     ...(continuing?{CASK_FIXTURE_CONTINUING:"1"}:{}),
@@ -526,18 +528,32 @@ async function checkSeason(app,member){
   await dialog.getByText(daily?"Return Part 2":"Departure",{exact:true}).waitFor();
   await button(dialog,"Select all").click();
   await dialog.getByRole("checkbox",{name:/Unselected/}).uncheck();
-  if(daily){
-    await dialog.getByLabel("Match daily shows by air date").check();
+  if(daily||irregular){
+    const title=irregular?mappedTitle:dailyTitle;
+    if(irregular){
+      await dialog.getByLabel("Match absolute episode numbers").check();
+      await dialog.getByText(/E01 → 13, E02 → 15, E03 → 16/).waitFor();
+      await button(dialog,"Use TMDB episode numbers").click();
+      await dialog.getByText("Departure · Release 15",{exact:true}).waitFor();
+      assert.equal(await dialog.getByLabel("Search for a season pack").count(),0);
+      assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    }else await dialog.getByLabel("Match daily shows by air date").check();
     await dialog.getByLabel("Hardlink completed videos into the library").check();
     await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
-    await button(dialog,"Preview 2025-01-01").click();
-    await dialog.getByText(dailyTitle(1),{exact:true}).waitFor();
-    assert.equal(await dialog.getByText(dailyTitle(2),{exact:true}).count(),0);
+    await button(dialog,irregular?"Preview absolute 13":"Preview 2025-01-01").click();
+    await dialog.getByText(title(1),{exact:true}).waitFor();
+    assert.equal(await dialog.getByText(title(2),{exact:true}).count(),0);
     fixture.release();
     await button(dialog,"Start monitoring").click();
     for(const n of [1,2]){
       await monitor(n).getByText("Imported",{exact:true}).waitFor({timeout:90000});
-      const source=await stat("/data/usenet/complete/"+dailyTitle(n)+"/"+dailyTitle(n)+".webm",{bigint:true});
+      const sources=[];
+      for(const job of await clientRPC("history",[false])){
+        const dir=await jobDir(job.NZBID);
+        if((await readdir(dir)).includes(title(n)+".webm"))sources.push(dir+"/"+title(n)+".webm");
+      }
+      assert.equal(sources.length,1,"one completed source for "+title(n));
+      const source=await stat(sources[0],{bigint:true});
       const copy=await stat(dest(n),{bigint:true});
       assert.equal(source.ino,copy.ino);
       assert.equal(source.dev,copy.dev);
@@ -546,7 +562,7 @@ async function checkSeason(app,member){
     assert.deepEqual(fixture.stats,{fetches:2,articles:[1,1,1,1]});
     await restart(app);
     await owner.reload();
-    for(const n of [1,2])await monitor(n).getByText(new RegExp("Daily · Part "+n)).waitFor();
+    for(const n of [1,2])await monitor(n).getByText(new RegExp(irregular?"Absolute "+(n===1?13:15)+" · TMDB order":"Daily · Part "+n)).waitFor();
     await member.bringToFront();
     await member.reload();
     await requestRow(member).getByText("2 of 2 tracked episodes available").waitFor();
@@ -559,7 +575,8 @@ async function checkSeason(app,member){
       if(n===1)await button(player,"Next S02E02").click();
     }
     assert.equal(fixture.stats.fetches,2);
-    console.log("PASS: reversed daily parts imported into distinct numbered episodes and played in order after restart");
+    if(irregular)console.log("PASS: absolute releases 13 and 15 skipped special 14, imported as S02E01 and S02E02 and played in order after restart");
+    else console.log("PASS: reversed daily parts imported into distinct numbered episodes and played in order after restart");
     return;
   }
   if(partial)await dialog.getByLabel("Match absolute episode numbers").check();

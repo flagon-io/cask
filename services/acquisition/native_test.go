@@ -485,6 +485,19 @@ func TestAbsoluteRelease(t *testing.T) {
 	}
 }
 
+func TestReorderedAbsoluteEpisode(t *testing.T) {
+	q := contract.MovieSearch{Title: "A Show", Year: "2020", TMDBID: 40, Quality: "1080p", Season: 1, Episode: 3, Absolute: 1}
+	size, seeds := int64(250000000), 4
+	r := adapter.Release{Title: "A Show - 001 [1080p WEB]", Protocol: "torrent", SizeBytes: &size, Seeders: &seeds, Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("d", 40)}
+	if _, reason := matchMovie(q, savedConnection{}, r); reason != "" {
+		t.Fatal(reason)
+	}
+	q.SeasonPack, q.AbsoluteEnd = true, 5
+	if validTarget(q) {
+		t.Fatal("accepted reordered batch")
+	}
+}
+
 func TestAbsoluteSeasonPack(t *testing.T) {
 	q := contract.MovieSearch{Title: "A Show", Year: "2020", TMDBID: 40, Quality: "1080p", Season: 2, Episode: 2, Absolute: 14, AbsoluteEnd: 15, SeasonPack: true}
 	c := savedConnection{}
