@@ -1142,8 +1142,8 @@ async function checkSeason(app,member){
     const restarted=restart(app);
     await sleep(250);
     resume.resolve();
-    await restarted;
-  }else await restart(app);
+    app=await restarted;
+  }else app=await restart(app);
   await owner.reload();
   assert.deepEqual((await clientRPC("listgroups")).map(j=>j.NZBID),[id]);
   for(const n of [1,2])await assert.rejects(stat(dest(n)),{code:"ENOENT"});
@@ -1292,4 +1292,32 @@ async function checkSeason(app,member){
   await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
   await button(member,"Close player").click();
   console.log("PASS: starting playback from episode history selected episode one after watching episode two");
+  if(listed||reordered){
+    await owner.bringToFront();
+    const inode=async path=>(await stat(path,{bigint:true})).ino;
+    const firstInode=await inode(dest(1)),secondInode=await inode(dest(2));
+    await unlink(dest(2));
+    await button(owner,"Check files").click();
+    await monitor(2).getByText("File missing",{exact:true}).waitFor();
+    await button(monitor(2),"Replace episode separately").click();
+    await button(monitor(2),"Cancel").click();
+    assert.equal(submissions,2);
+    fixture.offerEpisode();
+    await button(monitor(2),"Replace episode separately").click();
+    await button(monitor(2),"Confirm episode replacement").click();
+    await monitor(2).getByText("Imported",{exact:true}).waitFor({timeout:85000});
+    await restart(app);
+    await owner.reload();
+    await button(monitor(1),"Add from pack").waitFor();
+    await monitor(2).getByText("Imported",{exact:true}).waitFor();
+    assert.equal(await button(monitor(2),"Add from pack").count(),0);
+    assert.equal(await inode(dest(1)),firstInode);
+    assert.equal(await inode(await jobDir(id)+"/"+episodeName(2)),secondInode);
+    assert.notEqual(await inode(dest(2)),secondInode);
+    assert.ok(video.equals(await readFile(dest(2))));
+    assert.equal(submissions,3);
+    assert.equal(fixture.stats.fetches,3);
+    assert.ok(fixture.stats.articles.every(n=>n===1));
+    console.log("PASS: replaced only missing S02E02 after leaving the pack, preserving the first episode and original transfer across restart");
+  }
 }

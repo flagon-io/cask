@@ -1560,7 +1560,7 @@ export function Wanted({
   }
 
   async function change(m: Monitor | Schema["SeasonFollow"] | Schema["MovieFollow"], action: Action) {
-    if (action === "reacquire" && "fulfillment" in m) {
+    if ((action === "reacquire" || action === "reacquire_episode") && "fulfillment" in m) {
       const key = "new/" + m.id + "/" + m.fulfillment.revision;
       if (replace !== key) {
         setReplace(key);
@@ -2065,7 +2065,18 @@ export function Wanted({
               </div>
               <Badge>{stateLabel(m)}</Badge>
               <div className="actions" hidden={bulk.active}>
-                {m.can_reacquire && replace === "new/" + m.id + "/" + m.fulfillment.revision ? (
+                {m.can_reacquire_episode && replace === "new/" + m.id + "/" + m.fulfillment.revision ? (
+                  <>
+                    <small>
+                      Leave the pack and start a new download for this episode only?
+                      This monitor will lose access to the shared transfer. Other episodes
+                      and the original download stay in place. Try Restore file first if
+                      the pack is still available.
+                    </small>
+                    <Button disabled={busy} onClick={() => void change(m, "reacquire_episode")}>Confirm episode replacement</Button>
+                    <Button variant="secondary" onClick={() => setReplace("")}>Cancel</Button>
+                  </>
+                ) : m.can_reacquire && replace === "new/" + m.id + "/" + m.fulfillment.revision ? (
                   <>
                     <small>
                       Start a new search and download using this monitor’s quality rules?
@@ -2153,6 +2164,7 @@ export function Wanted({
                     <PackEpisodes monitor={m} busy={busy} refresh={refresh} />
                     <MonitorVersions monitor={m} busy={busy} refresh={refresh} />
                     {m.can_reacquire && <Button variant="secondary" disabled={busy} onClick={() => void change(m, "reacquire")}>Find replacement</Button>}
+                    {m.can_reacquire_episode && <Button variant="secondary" disabled={busy} onClick={() => void change(m, "reacquire_episode")}>Replace episode separately</Button>}
                     {m.extension_change && <Button disabled={busy} onClick={() => void change(m, "change_extension")}>Review extension change</Button>}
                     {controls(m).filter(a => !(a === "retry" && m.extension_change) && (a !== "remove" || !m.pack_removal_blocked)).map((a) => (
                       <Button

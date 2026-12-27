@@ -4635,6 +4635,10 @@
             "description": "A checked missing video can be searched for again with explicit approval.",
             "type": "boolean"
           },
+          "can_reacquire_episode": {
+            "description": "This missing pack member can leave its shared transfer and search for one replacement episode.",
+            "type": "boolean"
+          },
           "can_rebind": {
             "description": "Eligible for a reviewed change of indexer and download client.",
             "type": "boolean"
@@ -4806,7 +4810,7 @@
             "type": "string"
           },
           "action": {
-            "description": "Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Use route_future with future_route to route new subscription additions, or clear_route to resume the original settings. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Reacquire authorizes a new search and download for a checked missing video. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.",
+            "description": "Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Use route_future with future_route to route new subscription additions, or clear_route to resume the original settings. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Reacquire authorizes a new search and download for a checked missing video. Reacquire_episode detaches one checked missing episode from its confirmed pack and authorizes an individual search and download. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.",
             "enum": [
               "pause",
               "resume",
@@ -4826,6 +4830,7 @@
               "poll",
               "restore",
               "reacquire",
+              "reacquire_episode",
               "space",
               "allow_release",
               "change_extension"

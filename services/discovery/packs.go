@@ -253,13 +253,34 @@ func (st state) packRemovalBlocked(id string, j fulfillmentJob) bool {
 // Keep evidence of the accepted transfer until all peers have attached.
 // Otherwise a pending peer could mistake a detached leader for a new pack.
 func (st state) canSplitPack(j fulfillmentJob) bool {
-	if !j.Independent || j.PackGroup == "" || j.Display.Status != "import_failed" || j.Restoring || j.Published != nil || j.SwitchID != "" || j.Selection == nil || j.Hash == "" || j.Rule == nil || !j.Rule.CopyToLibrary || j.Rule.ClientBinding != j.ClientBinding {
+	return j.Display.Status == "import_failed" && !j.Restoring && j.Published == nil && st.canLeavePack(j)
+}
+
+func (st state) canLeavePack(j fulfillmentJob) bool {
+	if !j.Independent || j.PackGroup == "" || j.SwitchID != "" || j.Selection == nil || j.Hash == "" || j.Rule == nil || !j.Rule.CopyToLibrary || j.Rule.ClientBinding != j.ClientBinding {
 		return false
 	}
 	for _, peer := range st.Jobs {
-		if peer.PackGroup == j.PackGroup && (peer.Hash != j.Hash || peer.ClientBinding != j.ClientBinding || peer.Selection == nil) {
+		if peer.PackGroup == j.PackGroup && (peer.Hash != j.Hash || peer.ClientBinding != j.ClientBinding || peer.Selection == nil || *peer.Selection != *j.Selection || !hasPackSubmission(peer)) {
 			return false
 		}
 	}
 	return true
+}
+
+// Keep the episode's mapped position and identity. Only the shared search
+// coordinates and transfer state belong to the pack. The caller commits the
+// changed monitor and job together, without editing any peer.
+func (st *state) detachEpisode(index int, j *fulfillmentJob) contract.Media {
+	st.Monitors = slices.Clone(st.Monitors)
+	m := &st.Monitors[index].Media
+	m.PackSpan = nil
+	m.AbsolutePackStart, m.AbsolutePackEnd = 0, 0
+	m.BatchEpisodes = nil
+	resetTransfer(j)
+	j.PackGroup, j.PackOwner, j.ReleaseTitle = "", "", ""
+	j.AutoReplace, j.PackRetries, j.PackClientFailed = false, 0, false
+	j.ExpectedBytes, j.Usenet = 0, false
+	st.restoreSkips(*m, j)
+	return *m
 }

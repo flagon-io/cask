@@ -183,6 +183,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		row.CanSwitch = j.canSwitch()
 		row.BackupCount = len(j.Versions)
 		row.CanReacquire = j.canReacquire()
+		row.CanReacquireEpisode = s.state.canReacquireEpisode(j)
 		row.Reacquiring = j.ReacquireFolder != 0
 		row.Staging = j.StageID != ""
 		row.Switching = j.SwitchID != "" || row.Staging
@@ -791,8 +792,8 @@ func appendTargets(next *state, targets []monitorRecord, policy monitorPolicy, p
 }
 
 func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.MonitorResult, error) {
-	if in.Action == "reacquire" && in.FutureRoute == nil {
-		return s.reacquire(id, in.Revision)
+	if (in.Action == "reacquire" || in.Action == "reacquire_episode") && in.FutureRoute == nil {
+		return s.reacquire(id, in.Revision, in.Action == "reacquire_episode")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -839,21 +840,7 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 		if !s.state.canSplitPack(j) {
 			return none, failure(409, "This episode cannot leave its pack. Check the transfer and remaining episodes.")
 		}
-		if m.Media.AbsolutePackEnd != 0 || m.Media.PackSpan != nil {
-			m.Media.PackSpan = nil
-			next.Monitors = slices.Clone(next.Monitors)
-			m.Media.AbsolutePackStart = 0
-			m.Media.AbsolutePackEnd = 0
-			m.Media.BatchEpisodes = nil
-			next.Monitors[i] = m
-		}
-		j.PackGroup, j.ReleaseKey, j.Hash, j.ClientBinding, j.ImportMode = "", "", "", "", ""
-		j.PackOwner, j.ReleaseTitle = "", ""
-		j.AutoReplace, j.PackRetries = false, 0
-		j.Selection, j.Watch = nil, nil
-		j.AutoCopy, j.Usenet = false, false
-		j.ExpectedBytes, j.PollErrors, j.Searches, j.SearchFailures = 0, 0, 0, 0
-		next.restoreSkips(m.Media, &j)
+		m.Media = next.detachEpisode(i, &j)
 		schedule(&j, m.Media, time.Now().UTC())
 		putJob(&next, id, j)
 		return contract.MonitorResult{Count: 1}, s.commit(next)

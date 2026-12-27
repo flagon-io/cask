@@ -26,7 +26,15 @@ type publication struct {
 }
 
 func (j fulfillmentJob) canReacquire() bool {
-	if !j.Independent || j.Rule == nil || !j.Rule.CopyToLibrary || j.PackGroup != "" || j.PackTrial != "" || j.ReacquireFolder != 0 || j.conversion() || j.Published == nil || j.Published.Health != "missing" || j.Published.Library.Sample == "" || j.StageID != "" || j.SwitchID != "" {
+	return j.PackGroup == "" && j.missingForSearch()
+}
+
+func (st state) canReacquireEpisode(j fulfillmentJob) bool {
+	return j.PackGroup != "" && j.missingForSearch() && st.canLeavePack(j)
+}
+
+func (j fulfillmentJob) missingForSearch() bool {
+	if !j.Independent || j.Rule == nil || !j.Rule.CopyToLibrary || j.PackTrial != "" || j.ReacquireFolder != 0 || j.conversion() || j.Published == nil || j.Published.Health != "missing" || j.Published.Library.Sample == "" || j.StageID != "" || j.SwitchID != "" {
 		return false
 	}
 	if j.Restoring {
@@ -369,7 +377,7 @@ func (s *Service) checkStreams(ctx context.Context, pending map[string]fulfillme
 
 // Reacquisition is a separate, revision-bound choice. Do filesystem reads
 // outside the state lock. The worker repeats these checks before each step.
-func (s *Service) reacquire(id string, revision int) (contract.MonitorResult, error) {
+func (s *Service) reacquire(id string, revision int, detach bool) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
 	s.mu.Lock()
 	j, ok := s.state.Jobs[id]
@@ -380,7 +388,7 @@ func (s *Service) reacquire(id string, revision int) (contract.MonitorResult, er
 	if j.Display.Revision != revision {
 		return none, failure(412, "Monitor changed. Refresh before continuing.")
 	}
-	if !j.canReacquire() || s.sharedOffline(j) {
+	if !j.missingForSearch() || (j.PackGroup != "") != detach || s.sharedOffline(j) {
 		return none, failure(409, "Check the missing file and storage before searching again.")
 	}
 	folder := j.Published.Library.VacantFolder(s.roots.library)
@@ -390,22 +398,29 @@ func (s *Service) reacquire(id string, revision int) (contract.MonitorResult, er
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	current := s.state.Jobs[id]
-	if current.Display.ID != j.Display.ID || current.Display.Revision != revision || !current.canReacquire() {
+	if current.Display.ID != j.Display.ID || current.Display.Revision != revision {
 		return none, failure(412, "Monitor changed. Refresh before continuing.")
 	}
-	for _, m := range s.state.Monitors {
+	if detach && !s.state.canReacquireEpisode(current) || !detach && !current.canReacquire() {
+		return none, failure(409, "Check the original transfer and remaining episodes before searching again.")
+	}
+	for i, m := range s.state.Monitors {
 		if m.ID != id {
 			continue
 		}
 		j = current
-		resetTransfer(&j)
-		j.ReleaseTitle = ""
-		j.ExpectedBytes = 0
-		j.Usenet = false
+		next := s.state
+		if detach {
+			m.Media = next.detachEpisode(i, &j)
+		} else {
+			resetTransfer(&j)
+			j.ReleaseTitle = ""
+			j.ExpectedBytes = 0
+			j.Usenet = false
+		}
 		j.Restoring = false
 		j.ReacquireFolder = folder
 		schedule(&j, m.Media, time.Now().UTC())
-		next := s.state
 		putJob(&next, id, j)
 		return contract.MonitorResult{Count: 1}, s.commit(next)
 	}
