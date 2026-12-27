@@ -114,14 +114,16 @@ COPY --from=comparison /tmp/comparison.ok /
 COPY --from=collections /tmp/collections.ok /
 COPY --from=continue-series /tmp/continue-series.ok /
 
-FROM scratch AS transfer-checks
-COPY --from=nzbget /tmp/nzbget.ok /
-COPY --from=nzb-regional /tmp/nzb-regional.ok /
-COPY --from=nzb-subtitles /tmp/nzb-subtitles.ok /
+FROM scratch AS episode-checks
 COPY --from=nzb-reordered /tmp/nzb-reordered.ok /
 COPY --from=nzb-gaps /tmp/nzb-gaps.ok /
 COPY --from=nzb-irregular /tmp/nzb-irregular.ok /
 COPY --from=nzb-daily /tmp/nzb-daily.ok /
+
+FROM scratch AS transfer-checks
+COPY --from=nzbget /tmp/nzbget.ok /
+COPY --from=nzb-regional /tmp/nzb-regional.ok /
+COPY --from=nzb-subtitles /tmp/nzb-subtitles.ok /
 COPY --from=nzb-absolute /tmp/nzb-absolute.ok /
 COPY --from=nzb-partial /tmp/nzb-partial.ok /
 COPY --from=nzb-season /tmp/nzb-season.ok /
@@ -134,4 +136,5 @@ COPY --from=replacement /tmp/replacement.ok /
 # Run every clean installation when no individual target is specified.
 FROM scratch AS checks
 COPY --from=browser-checks / /
+COPY --from=episode-checks / /
 COPY --from=transfer-checks / /
