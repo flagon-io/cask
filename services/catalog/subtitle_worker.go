@@ -61,10 +61,14 @@ func (s *Service) checkSubtitle(ctx context.Context, plan contract.SubtitlePlan)
 		}
 	}
 	// A failed or truncated inventory is not evidence of a missing track.
-	if sidecars == nil || len(sidecars) >= 16 || len(format.Subtitles) >= 32 || len(imported) >= 16 {
+	if subtitleScanIncomplete(sidecars, format.Subtitles, imported) {
 		return nil, false, errSelection
 	}
 	return v, false, nil
+}
+
+func subtitleScanIncomplete(sidecars, embedded, imported []contract.PlaybackSubtitle) bool {
+	return sidecars == nil || len(sidecars) >= 16 || len(embedded) >= 32 || len(imported) >= 16
 }
 
 func (s *Service) RunSubtitleJobs(ctx context.Context) {

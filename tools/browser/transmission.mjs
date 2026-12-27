@@ -144,7 +144,7 @@ async function checkPack(app,member,daemon){
     await waitForTorrent(pack);
     peer=await seed(pack);
     await monitor(2).getByText(/4[5-9]%|50%/).waitFor({timeout:85000});
-    await restart(app);
+    app=await restart(app);
     await owner.reload();
     await monitor(3).getByText(/4[5-9]%|50%/).waitFor({timeout:85000});
     peer.finish();
@@ -156,6 +156,8 @@ async function checkPack(app,member,daemon){
     assert.equal(preserved.dev,original.dev);
     assert.equal(preserved.ctimeNs,original.ctimeNs);
     assert.equal(await readFile(sidecar,"utf8"),caption);
+    await addSubtitle(2,"fr.forced");
+    for(const lang of "ar bg cs da de el en es fi he hi hu it ja ko nl".split(" "))await addSubtitle(3,lang);
     const jobs=await transfers();
     assert.equal(jobs.length,2);
     assert.ok(jobs.every(j=>j.status===6));
@@ -232,6 +234,11 @@ async function checkPack(app,member,daemon){
   console.log("PASS: selected hardlinks matched both files, the third was added later and Transmission kept seeding one pack");
   await playSeason();
 
+  async function addSubtitle(n,lang){
+    const file=destination(n).replace(/\.webm$/,"."+lang+".srt");
+    await writeFile(file,"1\n00:00:00,000 --> 00:00:01,000\nFixture\n",{flag:"wx"});
+  }
+
   async function playSeason(){
     await member.bringToFront();
     await reopen(member);
@@ -239,6 +246,16 @@ async function checkPack(app,member,daemon){
     if(failedPack){
       await button(season(member),"Episode history").click();
       const timeline=member.getByRole("dialog",{name:"Episode history"});
+      const summary=n=>timeline.locator("summary").filter({hasText:"S02E0"+n});
+      await button(timeline,"Check requested subtitles").click();
+      await summary(1).getByText("Requested subtitles available",{exact:true}).waitFor();
+      await summary(2).getByText(/Missing .*French .*Full dialogue/).waitFor();
+      await summary(3).getByText(/Could not verify .*French .*Full dialogue/).waitFor();
+      await addSubtitle(2,"fr");
+      await button(timeline,"Recheck subtitles").click();
+      await summary(2).getByText("Requested subtitles available",{exact:true}).waitFor();
+      await summary(3).getByText(/Could not verify .*French/).waitFor();
+      console.log("PASS: requested subtitles distinguished full dialogue, forced-only tracks and an incomplete inventory after partial pack recovery");
       for(const n of [1,2,3]){
         const code="S02E0"+n;
         await timeline.locator("summary").filter({hasText:code}).click();
@@ -256,13 +273,13 @@ async function checkPack(app,member,daemon){
       const coverage=dialog.getByRole("region",{name:"Requested subtitles"});
       const episode=dialog.getByLabel("Episode to play");
       await coverage.getByText(/Available .*French .*Full dialogue/).waitFor();
-      for(const index of ["1","2"]){
-        await choose(episode,index);
-        await coverage.getByText(/Missing .*French .*Full dialogue/).waitFor();
-      }
+      await choose(episode,"2");
+      await coverage.getByText(/Could not verify .*French .*Full dialogue/).waitFor();
+      await choose(episode,"1");
+      await coverage.getByText(/Available .*French .*Full dialogue/).waitFor();
       await choose(episode,"0");
       await coverage.getByText(/Available .*French .*Full dialogue/).waitFor();
-      console.log("PASS: requester saw French dialogue on the preserved episode and separate gaps for both replacements");
+      console.log("PASS: requester saw French dialogue on the preserved episode and the repaired episode, with incomplete coverage on the third");
     }
     await button(member,"Watch in Cask").click();
     for(const n of [1,2,3]){

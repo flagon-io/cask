@@ -195,6 +195,7 @@ func (s *Service) registerPlayback(mux *http.ServeMux, token string) {
 					http.Error(w, "Cannot read subtitle storage", 503)
 					return
 				}
+				format.SubtitleScanIncomplete = subtitleScanIncomplete(sidecars, format.Subtitles, imported)
 				format.Subtitles = append(sidecars, format.Subtitles...)
 				format.Subtitles = append(format.Subtitles, imported...)
 				connectionResponse(w, format, nil)

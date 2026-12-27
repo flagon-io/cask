@@ -6,7 +6,20 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/flagon-io/cask/services/catalog/contract"
 )
+
+func TestSubtitleInventoryLimits(t *testing.T) {
+	tracks := func(n int) []contract.PlaybackSubtitle { return make([]contract.PlaybackSubtitle, n) }
+	if subtitleScanIncomplete(tracks(0), nil, nil) || subtitleScanIncomplete(tracks(15), tracks(31), tracks(15)) {
+		t.Fatal("a complete scan must distinguish missing subtitles from unavailable coverage")
+	}
+	if !subtitleScanIncomplete(nil, nil, nil) || !subtitleScanIncomplete(tracks(16), nil, nil) ||
+		!subtitleScanIncomplete(tracks(0), tracks(32), nil) || !subtitleScanIncomplete(tracks(0), nil, tracks(16)) {
+		t.Fatal("missing tracks cannot be confirmed after a failed or limited scan")
+	}
+}
 
 func TestPlainTimedSubtitles(t *testing.T) {
 	const cue = "WEBVTT\n\n00:00:01.123 --> 00:01:02.400\nText &amp; music\nNext line\n\n"

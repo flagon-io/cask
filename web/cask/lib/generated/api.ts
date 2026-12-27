@@ -4356,6 +4356,8 @@ export interface components {
             readonly $schema?: string;
             audio?: string;
             mime: string;
+            /** @description Known tracks can be used, but a scan limit or read failure prevents confirming missing subtitles. */
+            subtitle_scan_incomplete?: boolean;
             /** @description An administrator may search for subtitles for this linked file. Download access is checked separately. */
             subtitle_search?: boolean;
             subtitles?: components["schemas"]["PlaybackSubtitle"][] | null;

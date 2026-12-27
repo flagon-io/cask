@@ -6738,6 +6738,10 @@
           "mime": {
             "type": "string"
           },
+          "subtitle_scan_incomplete": {
+            "description": "Known tracks can be used, but a scan limit or read failure prevents confirming missing subtitles.",
+            "type": "boolean"
+          },
           "subtitle_search": {
             "description": "An administrator may search for subtitles for this linked file. Download access is checked separately.",
             "type": "boolean"

@@ -21,6 +21,24 @@ type Props = {
 };
 
 const pageSize = 24;
+type Inventory = {tracks: Track[]; incomplete?: boolean};
+
+export async function readSubtitleInventory(id: string, signal: AbortSignal): Promise<Inventory | null> {
+  try {
+    const client = await authenticatedApiClient();
+    if (signal.aborted) return null;
+    const { data } = await client.GET("/api/v1/playback/files/{id}/format", {
+      params: { path: { id } },
+      cache: "no-store",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+    });
+    if (data) return {tracks: data.subtitles ?? [], incomplete: data.subtitle_scan_incomplete};
+  } catch {
+    // An unreadable video cannot establish that a subtitle is missing.
+  }
+  return null;
+}
+
 export function matches(track: Track, tag: string, kind: string) {
   // Match ISO 639 aliases (fra/fr) and accept regional tracks for a broad request.
   const actual = language(track.language).toLowerCase();
@@ -56,7 +74,7 @@ function CoveragePanel({
   const [start, setStart] = useState(0);
   const [revision, refresh] = useState(0);
   const [editing, edit] = useState<Video>();
-  const [results, setResults] = useState<Record<string, Track[] | null>>({});
+  const [results, setResults] = useState<Record<string, Inventory | null>>({});
   const page = videos.slice(start, start + pageSize);
   const ids = page.map((v) => v.id).join(",");
   useEffect(() => {
@@ -69,36 +87,17 @@ function CoveragePanel({
     // One format probe at a time. Never fetch video bytes or subtitle text.
     void (async () => {
       for (const id of ids.split(",")) {
-        let tracks: Track[] | null = null;
-        try {
-          const client = await authenticatedApiClient();
-          if (ctrl.signal.aborted) return;
-          const { data } = await client.GET(
-            "/api/v1/playback/files/{id}/format",
-            {
-              params: { path: { id } },
-              cache: "no-store",
-              signal: AbortSignal.any([
-                ctrl.signal,
-                AbortSignal.timeout(15000),
-              ]),
-            },
-          );
-          if (data) tracks = data.subtitles ?? [];
-        } catch {
-          /* Keep unavailable files separate from missing captions. */
-        }
+        const inventory = await readSubtitleInventory(id, ctrl.signal);
         if (ctrl.signal.aborted) return;
-        setResults((prev) => ({ ...prev, [id]: tracks }));
+        setResults((prev) => ({ ...prev, [id]: inventory }));
       }
     })();
     return () => ctrl.abort();
   }, [ids, revision]);
 
-  const missing = page.filter(
-    (v) => results[v.id]?.some((t) => matches(t, tag, kind)) === false,
-  );
-  const failed = page.filter((v) => results[v.id] === null);
+  const unmatched = (v: Video) => results[v.id]?.tracks.some(t => matches(t, tag, kind)) === false;
+  const missing = page.filter(v => unmatched(v) && !results[v.id]?.incomplete);
+  const failed = page.filter(v => results[v.id] === null || (results[v.id]?.incomplete && unmatched(v)));
   const pending = page.filter((v) => results[v.id] === undefined).length;
   function label(v: Video) {
     return [
@@ -178,11 +177,11 @@ function CoveragePanel({
             kind={kind}
             label={label}
             added={(id, track) => {
-              const prior = results[id] ?? [];
+              const prior = results[id]?.tracks ?? [];
               const tracks = prior.some((t) => t.id === track.id)
                 ? prior
                 : [...prior, track];
-              setResults((prev) => ({ ...prev, [id]: tracks }));
+              setResults((prev) => ({ ...prev, [id]: {tracks} }));
               changed(id, tracks);
             }}
           />
@@ -245,10 +244,10 @@ function CoveragePanel({
         <SubtitlePanel
           id={editing.id}
           name={title + " · " + label(editing)}
-          tracks={results[editing.id] ?? []}
+          tracks={results[editing.id]?.tracks ?? []}
           close={() => edit(undefined)}
           changed={(tracks) => {
-            setResults((prev) => ({ ...prev, [editing.id]: tracks }));
+            setResults((prev) => ({ ...prev, [editing.id]: {tracks} }));
             changed(editing.id, tracks);
           }}
         />

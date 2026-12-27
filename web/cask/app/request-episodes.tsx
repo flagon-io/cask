@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Panel } from "@/components/ui/panel";
 import { authenticatedApiClient, pageLinks, type PageLinks } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
 import { milestone } from "./fulfillment-history";
-import { episodeCode, RequestPlayback } from "./playback";
+import { episodeCode, PlaybackAccess, RequestPlayback } from "./playback";
+import { containsEpisode } from "./episode-code";
+import { matches, readSubtitleInventory } from "./subtitle-coverage";
+import { ruleName } from "./subtitle-profiles";
 
 type Schema = components["schemas"];
 const states: Record<Schema["RequestEpisode"]["status"], string> = {
@@ -68,18 +71,7 @@ function EpisodeDialog({item, close}: {item: Schema["Request"]; close: () => voi
       <small>Expand an episode to see recent changes since approval.</small>
       {error ? <p role="alert">{error}</p> : !result ? <p role="status">Loading episodes…</p> :
         !result.items.length ? <p role="status">{query.trim() ? "No matching episodes." : "No tracked episodes yet."}</p> :
-        result.items.map(row => {
-          const code = episodeCode(row);
-          return <details key={code}>
-            <summary>{code}{row.name && " · " + row.name}<small>{states[row.status]}</small></summary>
-            {row.status === "available" && <RequestPlayback item={item} episode={row} />}
-            {!row.history.length ? <p>No recent changes recorded.</p> :
-              <ol aria-label={code + " history"}>{row.history.map(change => <li key={change.id}>
-                {milestone[change.status]}
-                <small><time dateTime={change.at}>{new Date(change.at).toLocaleString()}</time></small>
-              </li>)}</ol>}
-          </details>;
-        })}
+        <EpisodeRows item={item} rows={result.items} />}
     </div>
     <div className="panel-foot"><div className="actions">
       <Button variant="secondary" disabled={!result || !links.prev} onClick={() => setPage(links.prev)}>Previous</Button>
@@ -87,4 +79,84 @@ function EpisodeDialog({item, close}: {item: Schema["Request"]; close: () => voi
       <Button variant="secondary" disabled={!result || !links.next} onClick={() => setPage(links.next)}>Next</Button>
     </div></div>
   </Panel>;
+}
+
+type Episode = Schema["RequestEpisode"];
+type Inventory = Awaited<ReturnType<typeof readSubtitleInventory>>;
+
+function EpisodeRows({item, rows}: {item: Schema["Request"]; rows: Episode[]}) {
+  const {allowed} = useContext(PlaybackAccess);
+  const [attempt, check] = useState(0);
+  const [results, setResults] = useState<Record<string, Inventory>>({});
+  const rules = item.subtitle_requirements;
+  const available = rows.filter(row => row.status === "available");
+  const enabled = allowed && !!rules?.length && available.length > 0;
+  const pending = available.filter(row => results[episodeCode(row)] === undefined).length;
+  useEffect(() => {
+    if (!enabled || !attempt) return;
+    const ctrl = new AbortController();
+    const signal = ctrl.signal;
+    void (async () => {
+      const files = new Map<string, Inventory>();
+      let tracks: Schema["PlaybackTrack"][] = [];
+      try {
+        const client = await authenticatedApiClient();
+        const {data} = await client.GET("/api/v1/playback/titles/{key}", {
+          params: {path: {key: "series-" + item.media.tmdbId}},
+          cache: "no-store",
+          signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+        });
+        tracks = data?.tracks ?? [];
+      } catch {
+        // Report unavailable coverage without changing episode availability.
+      }
+      for (const row of rows) {
+        if (signal.aborted) return;
+        if (row.status !== "available") continue;
+        // Match the file opened by RequestPlayback. Combined episodes share
+        // a probe, and alternate copies cannot contribute tracks to it.
+        const file = tracks.find(t => (t.season ?? 0) === row.season && containsEpisode(t, row.episode));
+        if (file && !files.has(file.id)) files.set(file.id, await readSubtitleInventory(file.id, signal));
+        if (signal.aborted) return;
+        const inventory = file ? files.get(file.id) ?? null : null;
+        setResults(prev => ({...prev, [episodeCode(row)]: inventory}));
+      }
+    })();
+    return () => ctrl.abort();
+  }, [attempt, enabled, item.media.tmdbId, rows]);
+
+  function report(row: Episode) {
+    if (!enabled || !attempt || !rules || row.status !== "available") return null;
+    const result = results[episodeCode(row)];
+    if (result === undefined) return <small>Checking subtitles…</small>;
+    if (!result) return <small>Could not check subtitles</small>;
+    const gaps = rules.filter(rule => !result.tracks.some(t => matches(t, rule.language, rule.kind)));
+    if (!gaps.length) return <small>Requested subtitles available</small>;
+    return <small className={result.incomplete ? "muted" : "error"}>
+      {result.incomplete ? "Could not verify" : "Missing"} · {gaps.map(ruleName).join(", ")}
+    </small>;
+  }
+
+  return <>
+    {enabled && <div className="requested-tracks">
+      <Button variant="secondary" disabled={!!attempt && pending > 0}
+        onClick={() => {setResults({}); check(n => n + 1);}}>
+        {attempt ? "Recheck subtitles" : "Check requested subtitles"}
+      </Button>
+      <small role="status">{attempt && pending ? `Checking ${available.length - pending + 1} of ${available.length}` :
+        "Checks the playback file for each available episode on this page."}</small>
+    </div>}
+    {rows.map(row => {
+      const code = episodeCode(row);
+      return <details key={code}>
+        <summary>{code}{row.name && " · " + row.name}<small>{states[row.status]}</small>{report(row)}</summary>
+        {row.status === "available" && <RequestPlayback item={item} episode={row} />}
+        {!row.history.length ? <p>No recent changes recorded.</p> :
+          <ol aria-label={code + " history"}>{row.history.map(change => <li key={change.id}>
+            {milestone[change.status]}
+            <small><time dateTime={change.at}>{new Date(change.at).toLocaleString()}</time></small>
+          </li>)}</ol>}
+      </details>;
+    })}
+  </>;
 }
