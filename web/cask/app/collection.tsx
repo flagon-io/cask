@@ -1,4 +1,5 @@
 "use client";
+import { Input } from "@/components/ui/input";
 import { Panel } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -52,6 +53,7 @@ export function CollectionPicker({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [list, setList] = useState<Collection>();
+  const [filter, setFilter] = useState("");
   const [chosen, choose] = useState<number[]>([]);
   const [subtitles, setSubtitles] = useState<Rule[]>([]);
   const [error, setError] = useState("");
@@ -79,7 +81,7 @@ export function CollectionPicker({
         }
         setList(data);
         choose(
-          selectable
+          selectable && data.items.length <= 100
             ? data.items
                 .filter((v) => !status(v) && released(v))
                 .map((v) => v.media.tmdbId)
@@ -113,10 +115,17 @@ export function CollectionPicker({
     }
   }
   const available = list?.items.filter((v) => !status(v)) ?? [];
-  const movies = available.map(v => v.media).filter(m => chosen.includes(m.tmdbId));
+  const query = filter.trim().toLowerCase();
+  const visible = list?.items.filter(({media}) =>
+    !query || (media.title+" "+(media.year ?? "")).toLowerCase().includes(query)
+  ) ?? [];
+  const selected = new Set(chosen);
+  const shown = visible.filter(v=>!status(v)).map(v=>v.media.tmdbId);
+  const clear = shown.some(id=>selected.has(id));
+  const movies = available.map(v => v.media).filter(m => selected.has(m.tmdbId));
   const count = list?.items.length ?? 0;
   const upcoming = available.filter(
-    (v) => chosen.includes(v.media.tmdbId) && !released(v),
+    (v) => selected.has(v.media.tmdbId) && !released(v),
   ).length;
   return (
     <Panel
@@ -152,24 +161,27 @@ export function CollectionPicker({
                 list.items.filter((v) => v.media.availability === "on_server")
                   .length
               }{" "}
-              in library
+              in library{count > 20 && ` · ${chosen.length} selected`}
             </small>
-            {selectable && available.length > 0 && (
+            {selectable && shown.length > 0 && (
               <Button
                 disabled={busy}
                 onClick={() =>
                   choose(
-                    chosen.length
-                      ? []
-                      : available.filter(released).map((v) => v.media.tmdbId),
+                    clear
+                      ? chosen.filter(id=>!shown.includes(id))
+                      : [...chosen, ...visible.filter(v=>!status(v) && released(v)).map(v=>v.media.tmdbId)],
                   )
                 }
               >
-                {chosen.length ? "Clear selection" : "Select released"}
+                {clear ? query ? "Clear shown" : "Clear selection" : query ? "Select shown releases" : "Select released"}
               </Button>
             )}
           </div>
         )}
+        {count>20 && <Input type="search" value={filter} disabled={busy}
+          aria-label="Filter collection titles" placeholder="Filter by title or year"
+          onChange={e=>setFilter(e.target.value)}/>}
       </header>
       <div className="films">
         {enabled && available.length > 0 && (
@@ -177,10 +189,11 @@ export function CollectionPicker({
         )}
         {!list && !error && <Rows label="Loading movies" posters/>}
         {list && !count && <p>No movies listed yet.</p>}
-        {list?.items.map((v) => {
+        {query && !visible.length && <p>No matching titles.</p>}
+        {visible.map((v) => {
           const { media } = v;
           const label = status(v);
-          const checked = chosen.includes(media.tmdbId);
+          const checked = selected.has(media.tmdbId);
           return (
             <Label className="film-option" key={media.tmdbId}>
               <Poster media={media} />

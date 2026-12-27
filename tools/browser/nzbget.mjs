@@ -118,7 +118,7 @@ async function checkMovieFollow(app,member){
   await list.getByLabel("TMDB list ID").fill("45");
   await button(list,"Preview").click();
   await button(list,"Set up movie monitoring").click();
-  await button(list,"Clear all").click();
+  assert.equal(await list.getByRole("checkbox").count(),498);
   await button(list,"Follow future movies").click();
   const review=owner.locator("dialog").filter({has:owner.locator(".movie-selection")});
   assert.ok(await review.getByLabel("Monitor future movies daily").isChecked());
@@ -199,13 +199,57 @@ async function checkCollections(app,member){
   await movie.getByText("Imported",{exact:true}).waitFor({timeout:95000});
   const title="Fixture Automatic Movie (2024) {tmdb-1003}";
   assert.ok(video.equals(await readFile("/data/media/movies/"+title+"/"+title+".webm")));
-  await restart(app);
+  const afterImport=await restart(app);
   await owner.reload();
   await future.waitFor();
   await movie.getByText("Imported",{exact:true}).waitFor();
   assert.equal(await rows.count(),3);
   assert.equal(fixture.stats.fetches,1);
   console.log("PASS: collection and mixed list created independent movie monitors, imported one via NZBGet and survived restart");
+
+  await button(owner,"Discover").click();
+  await button(owner,"Import TMDB list").click();
+  await owner.setViewportSize({width:320,height:680});
+  await list.getByLabel("TMDB list ID").fill("43");
+  await button(list,"Preview").click();
+  await list.getByText("100 selected · 100 spaces",{exact:true}).waitFor();
+  assert.ok(await list.evaluate(el=>el.scrollHeight<=el.clientHeight+1 && el.scrollWidth<=el.clientWidth),"small phone list layout");
+  await list.getByLabel("TMDB list ID").fill("46");
+  await button(list,"Preview").click();
+  await list.getByText(/0 selected · 100 spaces/).waitFor();
+  assert.ok(await button(list,"Select all").isDisabled());
+  await button(list,"Set up movie monitoring").click();
+  const filter=list.getByLabel("Filter list titles");
+  await filter.fill("Festival film 500");
+  await button(list,"Select shown").click();
+  await filter.fill("Festival film 499");
+  await button(list,"Select shown").click();
+  await list.getByText("2 selected · 1 shown").waitFor();
+  await filter.clear();
+  await button(list,"Clear all").click();
+  await button(list,"Select all").click();
+  await list.getByText("500 selected",{exact:true}).waitFor();
+  assert.ok(await list.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await button(list,"Monitor selected").click();
+  await review.getByText("500 movies selected").waitFor();
+  const result=owner.waitForResponse(r=>r.url().endsWith("/monitors/movie-selection")&&r.request().method()==="POST");
+  await button(review,"Start monitoring").click();
+  const saved=await result;
+  assert.equal(saved.status(),200);
+  assert.equal((await saved.json()).count,500);
+  await rows.filter({hasText:"Festival film 1"}).first().waitFor();
+  assert.equal(fixture.stats.fetches,1);
+  await restart(afterImport);
+  await owner.reload();
+  await rows.filter({hasText:"Festival film 1"}).first().waitFor();
+  const session=await (await owner.request.get(base+"/api/auth/token")).json();
+  const replay=await owner.request.post(saved.url(),{
+    headers:{Authorization:"Bearer "+session.token},data:saved.request().postDataJSON(),
+  });
+  assert.equal(replay.status(),200);
+  assert.equal((await replay.json()).count,0);
+  assert.equal(fixture.stats.fetches,1);
+  console.log("PASS: filtered selections across 25 TMDB pages, 500 future monitors, restart and replay without premature downloads");
 }
 
 async function checkContinuing(app){

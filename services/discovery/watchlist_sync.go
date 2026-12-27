@@ -16,7 +16,7 @@ func validFollow(f *contract.FollowedList) bool {
 	}
 	_, e1 := time.Parse(time.RFC3339, f.Checked)
 	_, e2 := time.Parse(time.RFC3339, f.Next)
-	if e1 != nil || e2 != nil || f.ListID < 1 || f.ListID > 2147483647 || f.Baseline == nil || len(f.Baseline) > 100 {
+	if e1 != nil || e2 != nil || f.ListID < 1 || f.ListID > 2147483647 || f.Baseline == nil || len(f.Baseline) > maxMovieSource {
 		return false
 	}
 	seen := map[contract.WatchlistKey]bool{}
@@ -119,7 +119,7 @@ func (s *Service) syncWatchlist(ctx context.Context, now time.Time) error {
 		return err
 	}
 	if err != nil {
-		return retry("Could not read the list. Check that it is public and has at most 100 entries.")
+		return retry("Could not read the list. Check that it is public and has at most 500 entries.")
 	}
 	var add []contract.Media
 	for _, m := range source.Items {

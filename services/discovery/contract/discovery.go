@@ -153,7 +153,7 @@ type WatchProviders struct {
 type Collection struct {
 	ID    int               `json:"id"`
 	Name  string            `json:"name"`
-	Items []CollectionMovie `json:"items" nullable:"false"`
+	Items []CollectionMovie `json:"items" nullable:"false" maxItems:"500"`
 }
 type CollectionMovie struct {
 	Media     Media `json:"media"`
@@ -161,7 +161,7 @@ type CollectionMovie struct {
 }
 type CollectionSelection struct {
 	SubtitleRequirements []SubtitleRequirement `json:"subtitle_requirements,omitempty" nullable:"false" maxItems:"5" uniqueItems:"true" doc:"Optional subtitle requirements for each newly requested movie."`
-	MovieIDs             []int                 `json:"movie_ids" minItems:"1" maxItems:"100" uniqueItems:"true"`
+	MovieIDs             []int                 `json:"movie_ids" minItems:"1" maxItems:"500" uniqueItems:"true"`
 }
 type CollectionResult struct {
 	Created []Request `json:"created" nullable:"false"`

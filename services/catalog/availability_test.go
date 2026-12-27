@@ -60,3 +60,22 @@ func TestUpgradeManagerConflict(t *testing.T) {
 		}
 	}
 }
+
+func TestLargeMovieQuery(t *testing.T) {
+	var q contract.AvailabilityQuery
+	for i := range 500 {
+		q.Items = append(q.Items, contract.MediaIdentity{Kind: "movie", TMDBID: 2000000000 + i})
+	}
+	if !validLookup(q) {
+		t.Fatal("large selection rejected")
+	}
+	q.Items[499].Kind = "series"
+	if validLookup(q) {
+		t.Fatal("mixed source exceeded its bound")
+	}
+	q.Items[499].Kind = "movie"
+	q.Items = append(q.Items, contract.MediaIdentity{Kind: "movie", TMDBID: 1})
+	if validLookup(q) {
+		t.Fatal("oversized lookup accepted")
+	}
+}

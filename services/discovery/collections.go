@@ -30,7 +30,7 @@ func (s *Service) collection(ctx context.Context, id int) (contract.Collection, 
 	if err := s.provider.get(ctx, s.token(), s.provider.base.JoinPath("collection", strconv.Itoa(id)), &raw); err != nil {
 		return out, err
 	}
-	if raw.ID != id || strings.TrimSpace(raw.Name) == "" || raw.Parts == nil || len(raw.Parts) > 100 {
+	if raw.ID != id || strings.TrimSpace(raw.Name) == "" || raw.Parts == nil || len(raw.Parts) > maxMovieSource {
 		return out, failure(503, "Invalid or oversized movie collection")
 	}
 	out.ID = id
@@ -81,8 +81,8 @@ func (s *Service) requestCollection(ctx context.Context, a actor, id int, in con
 		return out, failure(400, "Choose up to five distinct subtitle requirements.")
 	}
 	selected := map[int]bool{}
-	if len(in.MovieIDs) < 1 || len(in.MovieIDs) > 100 {
-		return out, failure(400, "Select 1 to 100 movies")
+	if len(in.MovieIDs) < 1 || len(in.MovieIDs) > maxMovieSource {
+		return out, failure(400, "Select 1 to 500 movies")
 	}
 	for _, n := range in.MovieIDs {
 		if n < 1 || n > 2147483647 || selected[n] {
