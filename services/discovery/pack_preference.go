@@ -136,7 +136,7 @@ func (s *Service) trySeasonPack(ctx context.Context, r contract.Request, j fulfi
 		}
 		if missing[r.ID] && len(missing) > 1 {
 			var err error
-			preview, selection, err = s.matchRule(ctx, r, j.Rule, true)
+			preview, selection, err = s.matchRule(ctx, r, j.Rule, true, nil)
 			if err != nil {
 				if hold, ok := err.(queryHold); ok {
 					retry = hold.until

@@ -8,7 +8,7 @@ import (
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
-func (s *Service) attachRuntime(ctx context.Context, q *acquisition.MovieSearch, m contract.Media) {
+func (s *Service) attachRuntime(ctx context.Context, q *acquisition.MovieSearch, m contract.Media, episodes []contract.Episode) {
 	if q.Rule == nil || !q.Rule.UsesRuntime() {
 		return
 	}
@@ -23,10 +23,15 @@ func (s *Service) attachRuntime(ctx context.Context, q *acquisition.MovieSearch,
 		q.RuntimeMinutes = m.RuntimeMinutes
 		return
 	}
-	season, err := s.season(ctx, q.TMDBID, q.Season)
-	if err == nil {
-		q.RuntimeMinutes = releaseRuntime(*q, season.Episodes)
+	// Use the same season snapshot as the air-date check when available.
+	if episodes == nil {
+		season, err := s.season(ctx, q.TMDBID, q.Season)
+		if err != nil {
+			return
+		}
+		episodes = season.Episodes
 	}
+	q.RuntimeMinutes = releaseRuntime(*q, episodes)
 }
 
 // Use the entire download scope, including episodes already in the library.

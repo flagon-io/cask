@@ -9,10 +9,10 @@ import (
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
-// Only untouched single episode searches can inherit a new calendar date.
+// A rescheduled episode may have been searched before its postponement.
 // A cooldown, submitted download or paused job keeps its own deadline.
 func (m monitorRecord) awaitingAirDate(j fulfillmentJob, now time.Time) bool {
-	if m.Media.Kind != "series" || m.Media.EpisodeEnd != 0 || j.Display.Status != "monitoring" || j.Searches != 0 ||
+	if m.Media.Kind != "series" || m.Media.EpisodeEnd != 0 || j.Display.Status != "monitoring" ||
 		j.Selection != nil || j.PackTrial != "" || j.PackGroup != "" || j.Hash != "" {
 		return false
 	}

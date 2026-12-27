@@ -175,7 +175,7 @@ type Monitors struct {
 }
 type MonitorAction struct {
 	Position int    `json:"position,omitempty" minimum:"1" maximum:"20" doc:"One-based position in skipped for allow_release only. Bound to the reviewed monitor revision."`
-	Action   string `json:"action" enum:"pause,resume,retry,remove,unfollow,pause_follow,resume_follow,check_follow,split_pack,replace,search,poll,restore,space,allow_release" doc:"Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply."`
+	Action   string `json:"action" enum:"pause,resume,retry,remove,unfollow,pause_follow,resume_follow,check_follow,split_pack,replace,search,check_release,poll,restore,space,allow_release" doc:"Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply."`
 }
 type MonitorWrite struct {
 	MonitorAction

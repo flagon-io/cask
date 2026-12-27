@@ -129,49 +129,84 @@ func (s *Service) resumeMovieDates(now time.Time) error {
 	return s.commit(next)
 }
 
-// An approval is bound to a specific automation revision. Recheck that
-// binding after metadata I/O so cancellation or a rule edit wins the race.
-func (s *Service) checkApprovalWindow(ctx context.Context, r contract.Request, j fulfillmentJob, now time.Time) (bool, error) {
-	s.mu.Lock()
-	rule := s.state.Automation
-	s.mu.Unlock()
-	if rule.Revision != j.Route.Revision {
-		return true, nil
+// Recheck before each automatic search and new submission. Approval rules
+// default to immediate searches. Direct monitors always have a date policy.
+func (s *Service) checkMovieSchedule(ctx context.Context, r contract.Request, j fulfillmentJob, now time.Time) (bool, error) {
+	m := r.Media
+	window := m.MovieWindow
+	if !j.Independent {
+		s.mu.Lock()
+		rule := s.state.Automation
+		s.mu.Unlock()
+		if rule.Revision != j.Route.Revision {
+			return true, nil
+		}
+		window = rule.MovieWindow
+		if window == nil {
+			return false, nil
+		}
 	}
-	if rule.MovieWindow == nil {
-		return false, nil
+	details, err := s.provider.monitorDetail(ctx, s.token(), "movie", m.TMDBID, window)
+	label := "original"
+	if window != nil {
+		label = window.Region + " " + window.Type
 	}
-	window := rule.MovieWindow
-	media, err := s.provider.monitorDetail(ctx, s.token(), "movie", r.Media.TMDBID, window)
-	if ctx.Err() != nil {
-		return true, nil
-	}
-	label := window.Region + " " + window.Type
 	message := "Waiting for a confirmed " + label + " release date"
 	retry := now.UTC().Add(24 * time.Hour)
 	if err != nil {
 		message = "Cannot verify the " + label + " release. Retrying in one hour."
 		retry = now.UTC().Add(time.Hour)
-	} else if media.ReleaseDate != "" {
-		if media.ReleaseDate <= now.UTC().Format(time.DateOnly) {
-			return false, nil
+	} else {
+		m.ReleaseDate = details.ReleaseDate
+		if details.Year != "" {
+			m.Year = details.Year
 		}
-		release, _ := time.Parse(time.DateOnly, media.ReleaseDate)
-		retry = movieDateCheck(now, release)
-		message = "Waiting for the " + label + " release on " + media.ReleaseDate
+		if released(m, now) {
+			if !j.Independent || m.ReleaseDate == r.Media.ReleaseDate && m.Year == r.Media.Year {
+				return false, nil
+			}
+			message = "Updated release date information"
+			retry = now.UTC().Add(time.Second)
+		} else if m.ReleaseDate != "" {
+			retry = movieDateCheck(now, releaseInstant(m))
+			message = "Waiting for the " + label + " release on " + m.ReleaseDate
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	current := s.state.Jobs[r.ID]
-	if current.Display.ID != j.Display.ID || current.Display.Revision != j.Display.Revision || s.state.Automation.Revision != j.Route.Revision {
+	if current.Display.ID != j.Display.ID || current.Display.Revision != j.Display.Revision ||
+		!j.Independent && s.state.Automation.Revision != j.Route.Revision {
 		return true, nil
 	}
+	j.discardPreview()
 	updateJob(&j, "monitoring", message)
 	j.Display.ReleaseHold = true
 	j.NextAttempt = retry
 	next := s.state
+	if j.Independent {
+		next.Monitors = slices.Clone(next.Monitors)
+		for i := range next.Monitors {
+			if next.Monitors[i].ID == r.ID {
+				next.Monitors[i].Media = m
+				break
+			}
+		}
+	}
 	putJob(&next, r.ID, j)
 	return true, s.commit(next)
+}
+
+// An explicit recheck advances the metadata lookup only. Search and
+// submission still need a confirmed release under the same settings.
+func (j *fulfillmentJob) requestDateCheck(now time.Time) error {
+	if j.Display.Status != "monitoring" || j.Selection != nil || !j.NextAttempt.After(now) || j.Rule == nil || j.Route.Kind != "movie" {
+		return failure(409, "No movie release check is waiting")
+	}
+	updateJob(j, "monitoring", "Checking the release date")
+	j.Display.ReleaseHold = true
+	j.NextAttempt = time.Time{}
+	return nil
 }
 
 func (j fulfillmentJob) canReschedule(m contract.Media) bool {

@@ -282,6 +282,21 @@ func (s *Service) withFulfillmentLocked(r contract.Request) contract.Request {
 	}
 	return r
 }
+
+// Only discard a selection before attempting a submission. Keep exclusions,
+// upgrade history and pack membership through a schedule change.
+func (j *fulfillmentJob) discardPreview() {
+	if j.Selection == nil {
+		return
+	}
+	j.Selection = nil
+	j.ReleaseTitle, j.ReleaseKey, j.PackOwner = "", "", ""
+	j.ExpectedBytes, j.SelectedScore, j.Usenet = 0, 0, false
+	if j.Display.Attempts > 0 {
+		j.Display.Attempts--
+	}
+}
+
 func updateJob(j *fulfillmentJob, status, message string) {
 	j.PackClientFailed = false
 	if status != "dispatching" && j.DispatchID != "" {

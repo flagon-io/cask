@@ -1582,7 +1582,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Apply the current movie rule to one previously approved request */
+        /** Apply the current movie rule or recheck a pending regional release */
         put: operations["start-movie-search"];
         post?: never;
         delete?: never;
@@ -2905,7 +2905,7 @@ export interface components {
             next_search_at?: string;
             /** Format: double */
             progress?: number;
-            /** @description Waiting for regional release confirmation. */
+            /** @description Waiting for movie release confirmation. */
             release_hold?: boolean;
             /** Format: int64 */
             revision: number;
@@ -3359,10 +3359,10 @@ export interface components {
              */
             readonly $schema?: string;
             /**
-             * @description Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
+             * @description Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
              * @enum {string}
              */
-            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "pause_follow" | "resume_follow" | "check_follow" | "split_pack" | "replace" | "search" | "poll" | "restore" | "space" | "allow_release";
+            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "pause_follow" | "resume_follow" | "check_follow" | "split_pack" | "replace" | "search" | "check_release" | "poll" | "restore" | "space" | "allow_release";
             /**
              * Format: int64
              * @description One-based position in skipped for allow_release only. Bound to the reviewed monitor revision.
@@ -3529,7 +3529,7 @@ export interface components {
              * @example https://example.com/api/v1/schemas/MovieAutomation.json
              */
             readonly $schema?: string;
-            /** @description Wait for a confirmed regional release before the first automatic search. */
+            /** @description Wait for a confirmed regional release before automatic searches and submission. */
             movie_window?: components["schemas"]["MovieWindow"];
             /** @description Processing and filename settings for approved movies. Omit for original quality with the default name. */
             processing?: components["schemas"]["ImportConfig"];
@@ -3547,7 +3547,7 @@ export interface components {
             is_enabled: boolean;
             /** @description For this rule edit only, finish already submitted automatic imports with their original settings. Both rules must enable library imports. */
             keep_waiting_imports?: boolean;
-            /** @description Wait for a confirmed regional release before the first automatic search. */
+            /** @description Wait for a confirmed regional release before automatic searches and submission. */
             movie_window?: components["schemas"]["MovieWindow"];
             /** @description Processing and filename settings for approved movies. Omit for original quality with the default name. */
             processing?: components["schemas"]["ImportConfig"];
@@ -3564,7 +3564,7 @@ export interface components {
             endpoints: components["schemas"]["MovieEndpoints"];
             endpoints_available: boolean;
             hardlink_imports?: boolean;
-            /** @description Wait for a confirmed regional release before the first automatic search. */
+            /** @description Wait for a confirmed regional release before automatic searches and submission. */
             movie_window?: components["schemas"]["MovieWindow"];
             /** @description Processing and filename settings for approved movies. Omit for original quality with the default name. */
             processing?: components["schemas"]["ImportConfig"];
@@ -4842,6 +4842,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/StartSearch.json
              */
             readonly $schema?: string;
+            /** @description Advance a pending regional release check without replacing the job or changing the rule. */
+            recheck_release?: boolean;
             /** Format: int64 */
             rule_revision: number;
         };

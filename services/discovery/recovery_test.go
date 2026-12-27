@@ -29,6 +29,8 @@ func TestAlternateReleaseBudgetAcrossRestarts(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		send := json.NewEncoder(w).Encode
 		switch r.URL.Path {
+		case "/movie/123":
+			w.Write([]byte(`{"id":123,"title":"Test","release_date":"2004-04-10"}`))
 		case "/v1/movie/preview":
 			send(acquisition.MovieOptions{Sources: 1, Clients: []acquisition.MovieClient{{ID: client, Revision: 1}}, Items: candidates})
 		case "/v1/availability":
@@ -54,7 +56,7 @@ func TestAlternateReleaseBudgetAcrossRestarts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil || s.ConfigureImports("/downloads", dir, filepath.Join(dir, "media")) != nil {
+		if s.SetEnvironmentToken("test") != nil || s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil || s.ConfigureImports("/downloads", dir, filepath.Join(dir, "media")) != nil {
 			t.Fatal("configuration")
 		}
 		return s

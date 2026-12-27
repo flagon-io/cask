@@ -3,7 +3,7 @@ package contract
 import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 
 type MovieAutomation struct {
-	MovieWindow *MovieWindow           `json:"movie_window,omitempty" doc:"Wait for a confirmed regional release before the first automatic search."`
+	MovieWindow *MovieWindow           `json:"movie_window,omitempty" doc:"Wait for a confirmed regional release before automatic searches and submission."`
 	Processing  *ImportConfig          `json:"processing,omitempty" doc:"Processing and filename settings for approved movies. Omit for original quality with the default name."`
 	Revision    int                    `json:"revision" minimum:"0"`
 	Rule        *acquisition.MovieRule `json:"rule,omitempty"`
@@ -17,7 +17,7 @@ type MovieAutomationSettings struct {
 }
 type MovieAutomationConfig struct {
 	KeepWaitingImports bool                   `json:"keep_waiting_imports,omitempty" doc:"For this rule edit only, finish already submitted automatic imports with their original settings. Both rules must enable library imports."`
-	MovieWindow        *MovieWindow           `json:"movie_window,omitempty" doc:"Wait for a confirmed regional release before the first automatic search."`
+	MovieWindow        *MovieWindow           `json:"movie_window,omitempty" doc:"Wait for a confirmed regional release before automatic searches and submission."`
 	Processing         *ImportConfig          `json:"processing,omitempty" doc:"Processing and filename settings for approved movies. Omit for original quality with the default name."`
 	Enabled            bool                   `json:"is_enabled"`
 	Rule               *acquisition.MovieRule `json:"rule,omitempty"`
@@ -27,7 +27,8 @@ type MovieAutomationWrite struct {
 	Revision int `json:"revision"`
 }
 type StartSearch struct {
-	RuleRevision int `json:"rule_revision" minimum:"1"`
+	RecheckRelease bool `json:"recheck_release,omitempty" doc:"Advance a pending regional release check without replacing the job or changing the rule."`
+	RuleRevision   int  `json:"rule_revision" minimum:"1"`
 }
 type StartSearchWrite struct {
 	StartSearch

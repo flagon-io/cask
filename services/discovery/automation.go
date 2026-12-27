@@ -163,13 +163,13 @@ func retryDeadline(raw string) (time.Time, bool) {
 
 // A preview uses the same selection algorithm as the scheduler. Neither path
 // sends an add request. Only the durable fulfillment worker can submit.
-func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acquisition.MovieRule, pack bool, excluded ...string) (contract.MoviePreview, acquisition.MovieSelection, error) {
+func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acquisition.MovieRule, pack bool, episodes []contract.Episode, excluded ...string) (contract.MoviePreview, acquisition.MovieSelection, error) {
 	var preview contract.MoviePreview
 	var selection acquisition.MovieSelection
 	q := searchWithRule(r, rule.Quality, rule)
 	q.SeasonPack = pack
 	s.applySkips(&q, r.Media)
-	s.attachRuntime(ctx, &q, r.Media)
+	s.attachRuntime(ctx, &q, r.Media, episodes)
 	var opts acquisition.MovieOptions
 	if s.catalog == nil || s.acquisition == nil || s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("preview"), "POST", acquisition.MovieDispatch{Search: q}, &opts) != nil {
 		return preview, selection, failure(503, "Could not reach the selected source")
@@ -236,7 +236,7 @@ func (s *Service) previewRule(ctx context.Context, in contract.MoviePreviewInput
 	if !movieYear.MatchString(media.Year) {
 		return contract.MoviePreview{}, failure(409, "Choose a movie with a known release year")
 	}
-	preview, _, err := s.matchRule(ctx, contract.Request{ID: "preview", Media: media}, &in.Rule, false)
+	preview, _, err := s.matchRule(ctx, contract.Request{ID: "preview", Media: media}, &in.Rule, false, nil)
 	return preview, err
 }
 
@@ -308,7 +308,7 @@ func (st *state) holdBacklog(id string, job fulfillmentJob, now, until time.Time
 	putJob(st, id, hold(job)) // Clone the job map once for the whole change.
 	for key, j := range st.Jobs {
 		if key == id || j.Display.Status != "monitoring" || j.Rule == nil ||
-			j.Rule.SourceBinding != job.Rule.SourceBinding || j.Searches == 0 ||
+			j.Rule.SourceBinding != job.Rule.SourceBinding || j.Display.ReleaseHold || j.Searches == 0 ||
 			j.NextAttempt.After(now) || j.Selection != nil || j.PackTrial != "" || j.PackGroup != "" {
 			continue
 		}
@@ -321,13 +321,26 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 	if !ok {
 		return nil
 	}
-	if j.Independent {
-		if waiting, err := s.checkMonitor(ctx, &r, j, now); waiting || err != nil {
+	if j.Independent && s.sharedOffline(j) {
+		_, err := s.holdMonitor(r, j, r.Media, now, "monitoring", "Shared storage is unavailable. Checking again in five minutes.", 5*time.Minute)
+		return err
+	}
+	var season contract.Season
+	if j.Independent && r.Media.Kind == "series" {
+		var wait bool
+		var err error
+		season, wait, err = s.verifyEpisodeSchedule(ctx, r, j, now)
+		if wait || err != nil {
 			return err
 		}
 	}
-	if !j.Independent && j.Searches == 0 {
-		if waiting, err := s.checkApprovalWindow(ctx, r, j, now); waiting || err != nil {
+	if r.Media.Kind == "movie" {
+		if waiting, err := s.checkMovieSchedule(ctx, r, j, now); waiting || err != nil {
+			return err
+		}
+	}
+	if j.Independent {
+		if waiting, err := s.checkMonitor(ctx, &r, j, now); waiting || err != nil {
 			return err
 		}
 	}
@@ -338,8 +351,11 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 		if handled, err := s.reusePack(r, j, now); handled {
 			return err
 		}
+		if wait, err := s.checkPackSchedule(r, j, season, now); wait || err != nil {
+			return err
+		}
 	}
-	preview, selection, err := s.matchRule(ctx, r, j.Rule, j.PackGroup != "", j.Excluded...)
+	preview, selection, err := s.matchRule(ctx, r, j.Rule, j.PackGroup != "", season.Episodes, j.Excluded...)
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -469,6 +485,27 @@ func (s *Service) startSearch(id string, in contract.StartSearchWrite) (contract
 	}
 	if s.state.Jobs[id].Display.Revision != in.Revision {
 		return contract.Request{}, failure(412, "Request changed. Reload before applying the movie rule.")
+	}
+	if in.RecheckRelease {
+		j := s.state.Jobs[id]
+		if j.Independent || !j.Display.ReleaseHold || s.state.Automation.MovieWindow == nil || j.Route.Revision != in.RuleRevision {
+			return contract.Request{}, failure(409, "No regional release check is waiting")
+		}
+		for _, r := range s.state.Requests {
+			if r.ID != id || r.Status != "approved" || r.Media.Kind != "movie" {
+				continue
+			}
+			if err := j.requestDateCheck(time.Now()); err != nil {
+				return contract.Request{}, err
+			}
+			next := s.state
+			putJob(&next, id, j)
+			if err := s.commit(next); err != nil {
+				return contract.Request{}, err
+			}
+			return s.withFulfillmentLocked(r), nil
+		}
+		return contract.Request{}, failure(409, "No approved movie is waiting")
 	}
 	r, err := s.movieLocked(id)
 	if err != nil {

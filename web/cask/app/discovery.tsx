@@ -354,7 +354,8 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
       document.removeEventListener("visibilitychange",refresh);
     };
   },[hasActive,hasImports,hasSearches,awaitingReview,loading,pending]);
-  async function changeSearch(item: Request, start: boolean) {
+  async function changeSearch(item: Request, action: "start" | "stop" | "recheck") {
+    const start = action !== "stop";
     if (start && !movieRule) return;
     setSearchConflict(undefined);
     setPending(item.id); setError("");
@@ -362,7 +363,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
       const c = await authenticatedApiClient();
       const params = {path:{id:item.id},header:{"If-Match":`"rev-${item.fulfillment?.revision??0}"`}};
       const {data,error,response} = start && movieRule
-        ? await c.PUT("/api/v1/requests/{id}/start-search", {params,body:{rule_revision:movieRule}})
+        ? await c.PUT("/api/v1/requests/{id}/start-search", {params,body:{rule_revision:movieRule,recheck_release:action === "recheck" || undefined}})
         : await c.PUT("/api/v1/requests/{id}/stop-search", {params});
       if (!data) {
         if (response.status === 412 || response.status === 409) {
@@ -463,12 +464,18 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
           </Button>
           {admin&&<Button variant="secondary" onClick={()=>onManagePermissions(item.requestedBy)}>Set permission</Button>}<Badge className={`${item.status==="approved"?"good":item.status==="pending"?"warn":""}`}>{item.status}</Badge>
         {admin&&item.status==="approved"&&!item.fulfillment&&item.media.kind==="series"&&enabledRoutes&&!enabledRoutes.includes("series")&&<Button onClick={()=>setMonitor(item)}>{item.season===undefined?"Monitor series":"Monitor "+seasonName(item.season).toLowerCase()}</Button>}
-        {admin&&item.fulfillment?.status==="monitoring"&&<Button variant="secondary" disabled={pending!==undefined || (searchConflict===item.id && (loading || !!error))} onClick={()=>void changeSearch(item,false)}>Stop search</Button>}
+        {admin && item.fulfillment?.status === "monitoring" && <>
+          {movieRule && item.fulfillment.release_hold && item.fulfillment.next_search_at &&
+            <Button variant="secondary" disabled={pending!==undefined || (searchConflict===item.id && (loading || !!error))}
+              onClick={()=>void changeSearch(item,"recheck")}>Check release date</Button>}
+          <Button variant="secondary" disabled={pending!==undefined || (searchConflict===item.id && (loading || !!error))}
+            onClick={()=>void changeSearch(item,"stop")}>Stop search</Button>
+        </>}
         {admin&&item.status==="approved"&&item.fulfillment?.can_import&&<MovieImport item={item} onQueued={()=>setRevision(v=>v+1)}/>}
         {admin&&item.status==="approved"&&item.media.kind==="movie"&&item.fulfillment?.status==="waiting"&&!!item.fulfillment.transfer_checks_failed&&item.fulfillment.next_poll&&!item.fulfillment.space_hold&&
           <Button variant="secondary" disabled={pending!==undefined} onClick={()=>void checkTransfer(item)}>Check transfer</Button>}
         {admin&&item.status==="approved"&&item.media.kind==="movie"&&item.media.year&&enabledRoutes&&!enabledRoutes.includes("movie")&&(!item.fulfillment||(item.fulfillment.is_native&&item.fulfillment.status==="blocked"))&&<>
-          {movieRule && <Button disabled={pending!==undefined || (searchConflict===item.id && (loading || !!error))} onClick={()=>void changeSearch(item,true)}>Apply movie rule</Button>}
+          {movieRule && <Button disabled={pending!==undefined || (searchConflict===item.id && (loading || !!error))} onClick={()=>void changeSearch(item,"start")}>Apply movie rule</Button>}
           <Button className={movieRule?"secondary":undefined} disabled={pending!==undefined} onClick={()=>setPicker(item)}>Find releases</Button>
         </>}
         {admin&&item.season===undefined&&item.status==="approved"&&(!item.fulfillment?.is_native||(item.fulfillment.status==="blocked"&&enabledRoutes?.includes("movie")))&&((!item.fulfillment&&enabledRoutes?.includes(item.media.kind))||(item.fulfillment&&["blocked","needs_review"].includes(item.fulfillment.status)))&&<Button variant="secondary" disabled={pending!==undefined} onClick={()=>void queue(item)}>{item.fulfillment?.status==="needs_review"?"Check manager":item.fulfillment&&!item.fulfillment.is_native?"Retry delegation":"Queue delegation"}</Button>}

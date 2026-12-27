@@ -3137,7 +3137,7 @@
             "type": "number"
           },
           "release_hold": {
-            "description": "Waiting for regional release confirmation.",
+            "description": "Waiting for movie release confirmation.",
             "type": "boolean"
           },
           "revision": {
@@ -4418,7 +4418,7 @@
             "type": "string"
           },
           "action": {
-            "description": "Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.",
+            "description": "Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.",
             "enum": [
               "pause",
               "resume",
@@ -4431,6 +4431,7 @@
               "split_pack",
               "replace",
               "search",
+              "check_release",
               "poll",
               "restore",
               "space",
@@ -4846,7 +4847,7 @@
           },
           "movie_window": {
             "$ref": "#/components/schemas/MovieWindow",
-            "description": "Wait for a confirmed regional release before the first automatic search."
+            "description": "Wait for a confirmed regional release before automatic searches and submission."
           },
           "processing": {
             "$ref": "#/components/schemas/ImportConfig",
@@ -4887,7 +4888,7 @@
           },
           "movie_window": {
             "$ref": "#/components/schemas/MovieWindow",
-            "description": "Wait for a confirmed regional release before the first automatic search."
+            "description": "Wait for a confirmed regional release before automatic searches and submission."
           },
           "processing": {
             "$ref": "#/components/schemas/ImportConfig",
@@ -4928,7 +4929,7 @@
           },
           "movie_window": {
             "$ref": "#/components/schemas/MovieWindow",
-            "description": "Wait for a confirmed regional release before the first automatic search."
+            "description": "Wait for a confirmed regional release before automatic searches and submission."
           },
           "processing": {
             "$ref": "#/components/schemas/ImportConfig",
@@ -8261,6 +8262,10 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "recheck_release": {
+            "description": "Advance a pending regional release check without replacing the job or changing the rule.",
+            "type": "boolean"
           },
           "rule_revision": {
             "format": "int64",
@@ -25836,7 +25841,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Apply the current movie rule to one previously approved request",
+        "summary": "Apply the current movie rule or recheck a pending regional release",
         "tags": [
           "Fulfillment"
         ]

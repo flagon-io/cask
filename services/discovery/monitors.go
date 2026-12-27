@@ -456,7 +456,7 @@ func (s *Service) previewMonitor(ctx context.Context, in contract.MonitorInput) 
 	if !released(m, time.Now()) {
 		return contract.MoviePreview{}, failure(409, "Search is available after the confirmed release date")
 	}
-	preview, _, err := s.matchRule(ctx, contract.Request{ID: "preview", Media: m}, &in.Rule, in.SeasonPack)
+	preview, _, err := s.matchRule(ctx, contract.Request{ID: "preview", Media: m}, &in.Rule, in.SeasonPack, nil)
 	return preview, err
 }
 
@@ -699,6 +699,8 @@ func applyMonitor(m monitorRecord, j *fulfillmentJob, action string, now time.Ti
 		j.SpaceHold = false
 		j.NextAttempt = time.Time{}
 		updateJob(j, status, "Rechecking storage")
+	case action == "check_release" && (j.Display.ReleaseHold || !released(m.Media, now)):
+		return j.requestDateCheck(now)
 	case action == "search" && status == "monitoring":
 		if !released(m.Media, now) || !j.NextAttempt.After(now) || j.Selection != nil {
 			return failure(409, "Only a released title waiting for its next search can be checked now.")
@@ -986,83 +988,40 @@ func validMonitor(m monitorRecord) bool {
 	return movieYear.MatchString(v.Year) && v.TMDBID > 0 && v.Title != "" && ((v.Kind == "movie" && v.SeasonNumber == 0 && v.EpisodeNumber == 0) || (v.Kind == "series" && v.SeasonNumber >= 0 && v.SeasonNumber <= 999 && v.EpisodeNumber > 0 && v.EpisodeNumber <= 9999))
 }
 
-// Confirm scheduled dates again before first acquisition. A metadata outage
-// or an unverified inventory must never be treated as permission to download.
+// A schedule or inventory hold is committed with the monitor it describes.
+// A stale read must not overwrite a pause, removal or rule change.
+func (s *Service) holdMonitor(r contract.Request, j fulfillmentJob, m contract.Media, now time.Time, status, message string, delay time.Duration) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current := s.state.Jobs[r.ID]
+	if current.Display.ID != j.Display.ID || current.Display.Revision != j.Display.Revision {
+		return true, nil
+	}
+	updateJob(&j, status, message)
+	j.NextAttempt = time.Time{}
+	if delay > 0 {
+		j.NextAttempt = now.UTC().Add(delay)
+	}
+	next := s.state
+	next.Monitors = slices.Clone(next.Monitors)
+	for i := range next.Monitors {
+		if next.Monitors[i].ID == r.ID {
+			next.Monitors[i].Media = m
+		}
+	}
+	putJob(&next, r.ID, j)
+	// If every episode was already present or blocked, no remaining
+	// search will enter trySeasonPack to release this trial.
+	if j.PackTrial != "" && status != "monitoring" {
+		next.finishIdleTrial(j.PackTrial)
+	}
+	return true, s.commit(next)
+}
+
 func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfillmentJob, now time.Time) (bool, error) {
 	m := r.Media
 	deferJob := func(status, message string, delay time.Duration) (bool, error) {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		current := s.state.Jobs[r.ID]
-		if current.Display.ID != j.Display.ID || current.Display.Revision != j.Display.Revision {
-			return true, nil
-		}
-		updateJob(&j, status, message)
-		j.NextAttempt = time.Time{}
-		if delay > 0 {
-			j.NextAttempt = now.UTC().Add(delay)
-		}
-		next := s.state
-		next.Monitors = slices.Clone(next.Monitors)
-		for i := range next.Monitors {
-			if next.Monitors[i].ID == r.ID {
-				next.Monitors[i].Media = m
-			}
-		}
-		putJob(&next, r.ID, j)
-		// If every episode was already present or blocked, no remaining
-		// search will enter trySeasonPack to release this trial.
-		if j.PackTrial != "" && status != "monitoring" {
-			next.finishIdleTrial(j.PackTrial)
-		}
-		return true, s.commit(next)
-	}
-	if s.sharedOffline(j) {
-		return deferJob("monitoring", "Shared storage is unavailable. Checking again in five minutes.", 5*time.Minute)
-	}
-	if j.Searches == 0 || m.Daily {
-		if m.Kind == "series" {
-			season, err := s.season(ctx, m.TMDBID, m.SeasonNumber)
-			if err != nil {
-				return deferJob("monitoring", "Cannot verify the air date. Retrying in one hour.", time.Hour)
-			}
-			m.ReleaseDate = ""
-			confirmed := 0
-			for _, ep := range season.Episodes {
-				if covers(m, ep.Number) && ep.AirDate != "" {
-					m.ReleaseDate = max(m.ReleaseDate, ep.AirDate)
-					confirmed++
-				}
-			}
-			if confirmed != max(m.EpisodeNumber, m.EpisodeEnd)-m.EpisodeNumber+1 {
-				m.ReleaseDate = ""
-			}
-			if m.Daily && m.ReleaseDate != "" && !uniqueAirDate(season, m) {
-				return deferJob("blocked", "Multiple episodes share this air date. Use numbered releases.", 0)
-			}
-		} else {
-			details, err := s.provider.monitorDetail(ctx, s.token(), m.Kind, m.TMDBID, m.MovieWindow)
-			if err != nil {
-				return deferJob("monitoring", "Cannot verify the release date. Retrying in one hour.", time.Hour)
-			}
-			m.ReleaseDate = details.ReleaseDate
-			if details.Year != m.Year && details.Year != "" {
-				m.Year = details.Year
-			}
-		}
-		date := releaseInstant(m)
-		if date.IsZero() {
-			return deferJob("monitoring", "Waiting for a confirmed date", 24*time.Hour)
-		}
-		if date.After(now) {
-			if m.Kind == "movie" {
-				date = movieDateCheck(now, date)
-			}
-			return deferJob("monitoring", "Scheduled for "+m.ReleaseDate, date.Sub(now))
-		}
-		if m.ReleaseDate != r.Media.ReleaseDate || m.Year != r.Media.Year {
-			return deferJob("monitoring", "Updated release date information", time.Second)
-		}
+		return s.holdMonitor(*r, j, m, now, status, message, delay)
 	}
 	switch s.monitorAvailability(ctx, m, j) {
 	case "partial":

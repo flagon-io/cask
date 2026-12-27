@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import {readFile,stat} from "node:fs/promises";
+import {readFile,stat,unlink} from "node:fs/promises";
+import {writeFileSync} from "node:fs";
 import {chromium} from "playwright";
 import {video,run,startCask,button,row,session,configure,request,restart,playback,shutdown} from "./transfer-setup.mjs";
 import {release,seasonTitle,firstTitle,episodeName,serveNews} from "./nntp.mjs";
@@ -10,10 +11,19 @@ import {once} from "node:events";
 
 const subtitles=process.argv.includes("--subtitles")?
   await (await import("./subtitle-provider.mjs")).subtitleProvider():null;
+const regional=process.argv.includes("--regional");
 const continuing=process.argv.includes("--continue-series");
 const series=process.argv.includes("--series");
 const automatic=process.argv.includes("--automatic");
-const fixture=await serveNews(video,series,automatic);
+let postpone=false;
+const fixture=await serveNews(video,series,automatic,()=>{
+  if(postpone){
+    // Change the provider listing after the date check, before the
+    // automatic preview returns for the movie or season pack.
+    writeFileSync("/tmp/postponed","fixture");
+    postpone=false;
+  }
+});
 // Hold NZBGet's second successful append response across SIGTERM. The
 // operator can still inspect the real queue directly on the private port.
 const interrupt=series&&!automatic;
@@ -56,7 +66,11 @@ let browser;
 let owner;
 try{
   if(interrupt)await once(relay.listen(6789,"127.0.0.1"),"listening");
-  run("node",["arr-fixture.mjs"],continuing?{CASK_FIXTURE_CONTINUING:"1"}:{});
+  run("node",["arr-fixture.mjs"],{
+    ...(continuing?{CASK_FIXTURE_CONTINUING:"1"}:{}),
+    ...(regional?{CASK_FIXTURE_REGIONAL:"1"}:{}),
+    ...(interrupt?{CASK_FIXTURE_POSTPONE:"1"}:{}),
+  });
   run("nzbget",["-n","-s",...[
     "MainDir=/tmp/nzbget","DestDir=/data/usenet/complete","InterDir=/tmp/inter",
     "TempDir=/tmp/tmp","QueueDir=/tmp/queue","NzbDir=/tmp/nzb",
@@ -130,7 +144,23 @@ async function checkMovie(app,member){
   await request(owner,member);
   assert.equal(fixture.stats.fetches,0);
   assert.equal(await clientRPC("pausedownload"),true);
+  postpone=regional;
   await button(row(owner),"Approve").click();
+  if(regional){
+    const recheck=button(row(owner),"Check release date");
+    await row(owner).getByText(/Waiting for the US digital release on 2099-04-20/).waitFor({timeout:45000});
+    assert.equal(fixture.stats.fetches,0);
+    assert.equal((await clientRPC("listgroups")).length,0);
+    app=await restart(app);
+    await member.reload();
+    await row(member).getByText("Awaiting release",{exact:true}).waitFor();
+    assert.equal(await button(row(member),"Check release date").count(),0);
+    await owner.reload();
+    await recheck.waitFor();
+    await unlink("/tmp/postponed");
+    await recheck.click();
+    console.log("PASS: regional postponement after preview survived restart and only the administrator could request another check");
+  }
   await row(owner).getByText(/Paused in the download client/).waitFor({timeout:45000});
   assert.deepEqual(fixture.stats,{fetches:1,articles:[0,0]});
   const queued=await clientRPC("listgroups");
@@ -231,7 +261,21 @@ async function checkSeason(app,member){
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
   await button(dialog,"Preview season pack").click();
   await dialog.getByText(firstTitle,{exact:true}).waitFor();
+  postpone=interrupt;
   await button(dialog,"Start monitoring").click();
+  if(interrupt){
+    const held=owner.locator("article.monitor-row").filter({hasText:/Waiting for a complete, fully aired season/});
+    await held.first().waitFor({timeout:40000});
+    assert.equal(fixture.stats.fetches,0);
+    assert.equal((await clientRPC("listgroups")).length,0);
+    app=await restart(app);
+    await owner.reload();
+    await held.first().waitFor();
+    assert.equal(submissions,0);
+    await unlink("/tmp/postponed");
+    await button(held.first(),"Search now").click();
+    console.log("PASS: a postponed unselected episode stopped the pack before submission and the hold survived restart");
+  }
   for(const n of [1,2]){
     const expected=automatic?/Trying alternative 1 of 2/:"Import failed";
     await monitor(n).getByText(expected,{exact:true}).waitFor({timeout:85000});

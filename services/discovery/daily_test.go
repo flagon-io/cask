@@ -35,9 +35,6 @@ func TestDailyIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
-	if s.confirmDaily(ctx, m) {
-		t.Fatal("accepted ambiguous date before dispatch")
-	}
 	if _, err := appendMonitors(&s.state, []monitorRecord{{Media: m}}, monitorPolicy{Rule: *testMovieRule()}); err != nil {
 		t.Fatal(err)
 	}

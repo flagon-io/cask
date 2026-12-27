@@ -29,6 +29,9 @@ COPY tools/browser/nntp.mjs tools/browser/nzbget.mjs ./
 FROM news AS nzbget
 RUN --network=none timeout 300s node nzbget.mjs && touch /tmp/nzbget.ok
 
+FROM news AS nzb-regional
+RUN --network=none timeout 300s node nzbget.mjs --regional && touch /tmp/nzb-regional.ok
+
 FROM news AS nzb-subtitles
 COPY tools/browser/subtitle-provider.mjs ./
 RUN --network=none openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=fixture' \
@@ -69,6 +72,7 @@ FROM scratch AS checks
 COPY --from=discover /tmp/discover.ok /
 COPY --from=comparison /tmp/comparison.ok /
 COPY --from=nzbget /tmp/nzbget.ok /
+COPY --from=nzb-regional /tmp/nzb-regional.ok /
 COPY --from=nzb-subtitles /tmp/nzb-subtitles.ok /
 COPY --from=continue-series /tmp/continue-series.ok /
 COPY --from=nzb-season /tmp/nzb-season.ok /
