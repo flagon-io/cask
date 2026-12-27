@@ -45,7 +45,8 @@ func (p monitorPolicy) valid() bool {
 // Remember the announced numbers separately from active jobs. Removing a
 // monitor is deliberate and a later metadata refresh must not recreate it.
 type seasonFollow struct {
-	FromSeason int `json:"from_season,omitempty"`
+	Paused     bool `json:"paused,omitempty"`
+	FromSeason int  `json:"from_season,omitempty"`
 	// Progress protects background writes without invalidating a viewer's stop action.
 	Progress uint64         `json:"progress,omitempty"`
 	All      bool           `json:"all,omitempty"`
@@ -128,7 +129,7 @@ func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 	st.Following = append(slices.Clone(st.Following), f)
 	return nil
 }
-func (s *Service) stopFollowingLocked(id string, revision int) (contract.MonitorResult, error) {
+func (s *Service) changeFollowLocked(id string, revision int, action string, now time.Time) (contract.MonitorResult, error) {
 	i := slices.IndexFunc(s.state.Following, func(f seasonFollow) bool { return f.ID == id })
 	if i < 0 {
 		return contract.MonitorResult{}, failure(404, "Subscription not found")
@@ -137,7 +138,33 @@ func (s *Service) stopFollowingLocked(id string, revision int) (contract.Monitor
 		return contract.MonitorResult{}, failure(412, "Subscription changed. Refresh before continuing.")
 	}
 	next := s.state
-	next.Following = slices.Delete(slices.Clone(next.Following), i, i+1)
+	next.Following = slices.Clone(next.Following)
+	f := &next.Following[i]
+	switch action {
+	case "unfollow":
+		next.Following = slices.Delete(next.Following, i, i+1)
+	case "pause_follow", "resume_follow":
+		pause := action == "pause_follow"
+		if f.Paused == pause {
+			return contract.MonitorResult{}, nil
+		}
+		f.Paused = pause
+		if !pause {
+			f.Next = now.UTC()
+		}
+		f.Revision++
+	case "check_follow":
+		if f.Paused {
+			return contract.MonitorResult{}, failure(409, "Resume the subscription before checking for new episodes.")
+		}
+		if !f.Next.After(now) {
+			return contract.MonitorResult{}, nil
+		}
+		f.Next = now.UTC()
+		f.Revision++
+	default:
+		return contract.MonitorResult{}, failure(400, "Unknown subscription action")
+	}
 	return contract.MonitorResult{Count: 1}, s.commit(next)
 }
 
@@ -147,7 +174,7 @@ func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
 	s.mu.Lock()
 	var f seasonFollow
 	for _, v := range s.state.Following {
-		if !v.Next.After(now) && (f.ID == "" || v.Next.Before(f.Next)) {
+		if !v.Paused && !v.Next.After(now) && (f.ID == "" || v.Next.Before(f.Next)) {
 			f = v
 		}
 	}
@@ -164,14 +191,14 @@ func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	i := slices.IndexFunc(s.state.Following, func(v seasonFollow) bool { return f.ID == v.ID && v.Revision == f.Revision })
+	i := slices.IndexFunc(s.state.Following, func(v seasonFollow) bool { return f.ID == v.ID && v.Revision == f.Revision && v.Progress == f.Progress })
 	if i < 0 {
 		return nil
 	}
 	next := s.state
 	next.Following = slices.Clone(next.Following)
 	f.Next = seasonCheck(now)
-	f.Revision++
+	f.Progress++
 	f.Problem = ""
 	var targets []monitorRecord
 	for _, ep := range season.Episodes {

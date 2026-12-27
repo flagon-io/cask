@@ -106,7 +106,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	now := time.Now().UTC()
 	today := now.Format(time.DateOnly)
 	for _, f := range s.state.Following {
-		out.Following = append(out.Following, contract.SeasonFollow{FromSeason: f.FromSeason, FilenameTemplate: f.Series.FilenameTemplate, AbsoluteStart: f.Series.AbsoluteStart, Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
+		out.Following = append(out.Following, contract.SeasonFollow{Paused: f.Paused, FromSeason: f.FromSeason, FilenameTemplate: f.Series.FilenameTemplate, AbsoluteStart: f.Series.AbsoluteStart, Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
 	var indices []int
 	tags := map[string]bool{}
@@ -585,8 +585,9 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var none contract.MonitorResult
-	if in.Action == "unfollow" {
-		return s.stopFollowingLocked(id, in.Revision)
+	switch in.Action {
+	case "unfollow", "pause_follow", "resume_follow", "check_follow":
+		return s.changeFollowLocked(id, in.Revision, in.Action, time.Now())
 	}
 	i := slices.IndexFunc(s.state.Monitors, func(m monitorRecord) bool { return m.ID == id })
 	if i < 0 {

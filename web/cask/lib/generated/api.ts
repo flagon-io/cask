@@ -3076,10 +3076,10 @@ export interface components {
              */
             readonly $schema?: string;
             /**
-             * @description Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
+             * @description Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
              * @enum {string}
              */
-            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "split_pack" | "replace" | "search" | "poll" | "restore" | "space" | "allow_release";
+            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "pause_follow" | "resume_follow" | "check_follow" | "split_pack" | "replace" | "search" | "poll" | "restore" | "space" | "allow_release";
             /**
              * Format: int64
              * @description One-based position in skipped for allow_release only. Bound to the reviewed monitor revision.
@@ -4349,6 +4349,8 @@ export interface components {
             known_count?: number;
             /** Format: date-time */
             next_check: string;
+            /** @description New episode discovery is paused. Existing monitors remain independent. */
+            paused?: boolean;
             prefer_packs?: boolean;
             problem?: string;
             quality: string;

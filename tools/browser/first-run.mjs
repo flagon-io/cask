@@ -1306,6 +1306,16 @@ try{
     await page.getByText(/Auto-upgrade to .*Retry failed downloads/).waitFor();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"subscription settings fit on mobile");
   }
+  const followRow=page.locator(".follow-row").filter({hasText:"Regional series"});
+  await followRow.getByRole("button",{name:"Pause discovery"}).click();
+  await followRow.getByText(/Discovery paused/).waitFor();
+  assert.equal(await followRow.getByRole("button",{name:"Check now"}).count(),0);
+  assert.ok(await followRow.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await followRow.getByRole("button",{name:"Resume discovery"}).click();
+  await followRow.getByRole("button",{name:"Check now"}).click({timeout:30000});
+  await followRow.getByRole("button",{name:"Pause discovery"}).waitFor();
+  await page.locator("article.monitor-row").getByText("Indexer title · Regional series",{exact:true}).first().waitFor();
+  console.log("PASS: pause, resume and queue subscription checks without losing episode monitors");
   await page.getByRole("button",{name:"Stop following"}).click();
   await page.getByText(identified).waitFor({state:"detached"});
   assert.equal(limited,0,"interactive use should not hit the token rate limit");

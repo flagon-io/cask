@@ -131,6 +131,8 @@ Under **Entire series**, use **Start at season** to follow a continuing show fro
 
 **Entire series** checks TMDB for new seasons and episodes about every six hours. Cask checks one regular season per scheduler tick and saves progress between restarts. It skips specials, waits for a premiere year, and checks air dates and library availability before searching. Existing monitors keep their rules. Removed episodes stay removed while the subscription is active. Each series remembers up to 5,000 episodes, subject to the shared monitor limit. Stop following under **Wanted → Following** to keep current monitors and stop adding new ones.
 
+In **Wanted → Following**, choose **Pause discovery** to suspend new episode checks without losing your place. **Resume discovery** queues the next check, including unfinished seasons. **Check now** brings a scheduled check forward. These controls leave existing monitors, air-date updates, downloads and files alone. **Stop following** removes the subscription and its history of previously identified episodes.
+
 **Filename template** appears when you enable imports on a new movie or series monitor. Leave it blank for the standard Cask name or choose **Use short name**. Start a custom name with `{title}`. Optionally add `{year}` or `{id}` once each. Use spaces, dots, dashes or underscores between fields. The year can use parentheses or square brackets. TV names must end with `{episode}`, which includes the full range for a combined file.
 
 | Template | Example file |

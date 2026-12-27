@@ -98,6 +98,7 @@ type Monitor struct {
 	Fulfillment      Fulfillment            `json:"fulfillment"`
 }
 type SeasonFollow struct {
+	Paused           bool     `json:"paused,omitempty" doc:"New episode discovery is paused. Existing monitors remain independent."`
 	FilenameTemplate string   `json:"filename_template,omitempty" maxLength:"96" doc:"Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}."`
 	AbsoluteStart    int      `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
 	Daily            bool     `json:"daily,omitempty" doc:"Use a unique air date instead of the episode number for a single TV release."`
@@ -132,7 +133,7 @@ type Monitors struct {
 }
 type MonitorAction struct {
 	Position int    `json:"position,omitempty" minimum:"1" maximum:"20" doc:"One-based position in skipped for allow_release only. Bound to the reviewed monitor revision."`
-	Action   string `json:"action" enum:"pause,resume,retry,remove,unfollow,split_pack,replace,search,poll,restore,space,allow_release" doc:"Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply."`
+	Action   string `json:"action" enum:"pause,resume,retry,remove,unfollow,pause_follow,resume_follow,check_follow,split_pack,replace,search,poll,restore,space,allow_release" doc:"Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply."`
 }
 type MonitorWrite struct {
 	MonitorAction

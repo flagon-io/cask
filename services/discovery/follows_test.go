@@ -182,7 +182,7 @@ func TestFollowEntireSeries(t *testing.T) {
 	if f.Problem != "" || f.count() != 3 || len(s.state.Monitors) != 2 || s.state.Monitors[0].Media.SeasonNumber != 3 || s.state.Monitors[1].Media.SeasonNumber != 4 {
 		t.Fatal("failed to preserve removal, retry and add a new season", f)
 	}
-	if _, err := s.stopFollowingLocked(f.ID, f.Revision); err != nil || len(s.state.Monitors) != 2 {
+	if _, err := s.changeFollowLocked(f.ID, f.Revision, "unfollow", time.Now()); err != nil || len(s.state.Monitors) != 2 {
 		t.Fatal("stopping changed existing jobs", err)
 	}
 }
@@ -346,5 +346,103 @@ func TestFollowFromSeason(t *testing.T) {
 	for _, in := range []contract.MonitorInput{{Kind: "movie", FromSeason: 1}, {Kind: "series", FollowSeason: true, FromSeason: 3}, {Kind: "series", FollowSeries: true, FromSeason: 1000}} {
 		_, err := s.monitorTargets(t.Context(), in)
 		assertStatus(t, err, 400)
+	}
+}
+
+func TestSubscriptionControls(t *testing.T) {
+	for _, all := range []bool{false, true} {
+		name := "season"
+		if all {
+			name = "series"
+		}
+		t.Run(name, func(t *testing.T) {
+			var calls atomic.Int32
+			started, release := make(chan struct{}), make(chan struct{})
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/tv/43/season/1" {
+					t.Error(r.URL.Path)
+				}
+				if calls.Add(1) == 1 {
+					close(started)
+					select {
+					case <-release:
+					case <-r.Context().Done():
+						return
+					}
+				}
+				w.Write([]byte(`{"season_number":1,"episodes":[{"season_number":1,"episode_number":1,"air_date":"2099-01-01"},{"season_number":1,"episode_number":2,"air_date":"2099-01-02"}]}`))
+			}))
+			defer up.Close()
+			ctx := t.Context()
+			path := filepath.Join(t.TempDir(), "state.json")
+			open := func() *Service {
+				s, err := Open(path, up.URL)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err = s.SetEnvironmentToken("test"); err != nil {
+					t.Fatal(err)
+				}
+				return s
+			}
+			s := open()
+			in := contract.MonitorInput{FollowSeason: !all, FollowSeries: all, Rule: *testMovieRule()}
+			m := contract.Media{Kind: "series", TMDBID: 43, Title: "Show", Year: "2023"}
+			if all {
+				m.SeasonNumbers = []int{1, 2}
+			} else {
+				m.SeasonNumber = 1
+				in.Episodes = []int{1}
+			}
+			if err := followSeason(&s.state, m, in); err != nil {
+				t.Fatal(err)
+			}
+			id := s.state.Following[0].ID
+			change := func(action string, rev int) error {
+				_, err := s.changeMonitor(id, contract.MonitorWrite{MonitorAction: contract.MonitorAction{Action: action}, Revision: rev})
+				return err
+			}
+			due := time.Now().UTC().Add(5 * time.Hour)
+			s.state.Following[0].Next = due
+			if err := change("check_follow", 1); err != nil {
+				t.Fatal(err)
+			}
+			if !s.state.Following[0].Next.Before(due) {
+				t.Fatal("check did not advance")
+			}
+			done := make(chan error, 1)
+			go func() { done <- s.refreshSeason(ctx, time.Now().UTC()) }()
+			select {
+			case <-started:
+			case <-time.After(5 * time.Second):
+				t.Fatal("no metadata fetch")
+			}
+			err := change("pause_follow", 2)
+			close(release)
+			if e := <-done; e != nil || err != nil {
+				t.Fatal(e, err)
+			}
+			s = open()
+			f := s.state.Following[0]
+			if !f.Paused || f.Revision != 3 || len(s.state.Monitors) != 0 || all && len(f.Pending) != 2 {
+				t.Fatal("late write", f)
+			}
+			assertStatus(t, change("resume_follow", 2), 412)
+			assertStatus(t, change("check_follow", 3), 409)
+			if err := s.refreshSeason(ctx, due); err != nil || calls.Load() != 1 {
+				t.Fatal("polled a paused subscription", err)
+			}
+			if err := change("resume_follow", 3); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.refreshSeason(ctx, time.Now().UTC()); err != nil {
+				t.Fatal(err)
+			}
+			s = open()
+			f = s.state.Following[0]
+			if f.Paused || f.Revision != 4 || calls.Load() != 2 || f.count() != 2 || all && len(f.Pending) != 1 || !all && len(s.state.Monitors) != 1 {
+				t.Fatal(f)
+			}
+		})
 	}
 }
