@@ -231,6 +231,8 @@ type Monitor struct {
 	Fulfillment         Fulfillment            `json:"fulfillment"`
 }
 type SeasonFollow struct {
+	AdditionalSources []acquisition.SourcePreference `json:"additional_sources,omitempty" maxItems:"11" doc:"Additional pinned indexers in tie-break order, using the same client protocol."`
+
 	UseLinkedSeries     bool               `json:"use_linked_series,omitempty" doc:"Use the manually linked title-and-year series folder for episode imports. Requires a verified link and filenames without TMDB tags."`
 	IndividualPositions bool               `json:"individual_positions,omitempty"`
 	FutureRoute         *FutureRouteStatus `json:"future_route,omitempty"`

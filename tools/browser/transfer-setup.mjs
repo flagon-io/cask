@@ -70,6 +70,7 @@ async function configure(page,client){
   const torrent=client==="transmission";
   for(const [kind,name,url] of [
     [torrent?"torznab":"newznab","Local indexer",source+":8120/api"],
+    ...(process.argv.includes("--two-sources")?[["newznab","Second indexer",source+":8120/second/api"]]:[]),
     [client,torrent?"Local Transmission":"Local NZBGet",source+(torrent?":9091/transmission/rpc":":6789")],
   ]){
     await button(page,kind!==client?"Add search source":"Add download client").click();
@@ -103,6 +104,15 @@ async function configure(page,client){
     await rule.locator("summary").filter({hasText:"Runtime and delays"}).click();
     await rule.getByLabel("Usenet delay (min)",{exact:true}).fill("1");
   }
+  if(process.argv.includes("--two-sources")){
+    const primary=rule.getByRole("combobox",{name:/Search source/});
+    if(!(await primary.innerText()).includes("Local indexer")){
+      await choose(primary,{label:"Local indexer"});
+      await choose(rule.getByRole("combobox",{name:/Download client/}),{label:"Local NZBGet"});
+    }
+    await choose(rule.getByRole("combobox",{name:"Add another indexer"}),{label:"Second indexer"});
+    await rule.getByLabel(/Second indexer.*Minimum age/).fill("30");
+  }
   if(process.argv.includes("--regional"))await choose(rule.getByLabel("First search",{exact:true}),"digital");
   await rule.getByLabel("Import completed movies to the library").check();
   if(process.argv.includes("--restore-conversion")){
@@ -113,6 +123,10 @@ async function configure(page,client){
   await button(rule,"Enable automatic downloads").click();
   await button(rule,"Confirm").click();
   await rule.getByText("Automatic downloads enabled for new movie approvals.",{exact:true}).waitFor();
+  if(process.argv.includes("--two-sources")){
+    await page.reload();
+    assert.equal(await rule.getByLabel(/Second indexer.*Minimum age/).inputValue(),"30");
+  }
 }
 
 async function request(owner,member){

@@ -4957,6 +4957,17 @@
       "MonitorConnections": {
         "additionalProperties": false,
         "properties": {
+          "additional_sources": {
+            "description": "Additional pinned indexers in tie-break order, using the same client protocol.",
+            "items": {
+              "$ref": "#/components/schemas/SourcePreference"
+            },
+            "maxItems": 11,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "client_binding": {
             "pattern": "^[a-f0-9]{64}$",
             "type": "string"
@@ -5914,6 +5925,11 @@
               "array",
               "null"
             ]
+          },
+          "unavailable_sources": {
+            "description": "Selected indexers that could not complete this search.",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -5956,6 +5972,17 @@
       "MovieRule": {
         "additionalProperties": false,
         "properties": {
+          "additional_sources": {
+            "description": "Additional pinned indexers in tie-break order, using the same client protocol.",
+            "items": {
+              "$ref": "#/components/schemas/SourcePreference"
+            },
+            "maxItems": 11,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "audio_labels": {
             "description": "Require any comma-separated audio label after the title.",
             "maxLength": 100,
@@ -8766,6 +8793,17 @@
             "minimum": 0,
             "type": "integer"
           },
+          "additional_sources": {
+            "description": "Additional pinned indexers in tie-break order, using the same client protocol.",
+            "items": {
+              "$ref": "#/components/schemas/SourcePreference"
+            },
+            "maxItems": 11,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "air_time": {
             "$ref": "#/components/schemas/AirTime"
           },
@@ -9230,6 +9268,27 @@
             "$ref": "#/components/schemas/SourceCheck"
           }
         },
+        "type": "object"
+      },
+      "SourcePreference": {
+        "additionalProperties": false,
+        "properties": {
+          "binding": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "delay_minutes": {
+            "description": "Minimum listing age for this source. The protocol minimum also applies.",
+            "format": "int64",
+            "maximum": 10080,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "binding",
+          "delay_minutes"
+        ],
         "type": "object"
       },
       "StartSearch": {

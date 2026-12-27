@@ -106,10 +106,14 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
     stats.articles.push(0,0);
   }
   let publishedAt, fetchedAt;
+  // A listing without a GUID uses its original publication time as part of its identity.
+  const published=new Date(Date.now()-3600000).toUTCString();
   const indexer=http((req,res)=>{
     const url=new URL(req.url,"http://localhost");
     const q=url.searchParams;
-    if(url.pathname!=="/api"||q.get("apikey")!=="fixture-key")return res.writeHead(403).end();
+    const two=process.argv.includes("--two-sources"),second=two&&url.pathname==="/second/api";
+    if(!second&&url.pathname!=="/api"||q.get("apikey")!=="fixture-key")return res.writeHead(403).end();
+    if(two&&!second)return res.end("<rss><channel/></rss>");
     if(q.get("t")==="get"){
       const index=releases.findIndex((_,i)=>q.get("id")==="fixture"+i);
       if(index<0)return res.writeHead(404).end();
@@ -143,7 +147,8 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
       const offset=Number(q.get("offset"));
       return res.end('<rss><channel><response offset="'+offset+'" total="'+items.length+'"/>'+items[offset]+'</channel></rss>');
     }
-    res.end("<rss><channel>"+items.join("")+"</channel></rss>");
+    const body=items.join("");
+    res.end("<rss><channel>"+(second?body.replaceAll('<item>', '<item><pubDate>'+published+'</pubDate>').replaceAll('url="/api?', 'url="/second/api?'):body)+"</channel></rss>");
   });
   await Promise.all([once(news.listen(8119,"127.0.0.1"),"listening"),once(indexer.listen(8120,"127.0.0.1"),"listening")]);
   return {get publishedAt(){return publishedAt;},get fetchedAt(){return fetchedAt;},stats,offerMovie,offerEpisode,release:hold.resolve,close(){hold.resolve();news.close();indexer.close();}};

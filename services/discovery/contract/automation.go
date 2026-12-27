@@ -40,6 +40,8 @@ type MoviePreviewInput struct {
 	Rule        acquisition.MovieRule `json:"rule"`
 }
 type MoviePreview struct {
+	UnavailableSources int `json:"unavailable_sources,omitempty" doc:"Selected indexers that could not complete this search."`
+
 	PagesRead     int                            `json:"pages_read,omitempty" doc:"Successful indexer pages read across all searches."`
 	SearchLimited bool                           `json:"search_limited,omitempty" doc:"At least one query stopped because of the page limit or a non-advancing source."`
 	RetryAt       string                         `json:"retry_at,omitempty" format:"date-time" doc:"Earliest time a delayed release can qualify."`

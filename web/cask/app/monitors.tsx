@@ -1,4 +1,6 @@
 "use client";
+import { IndexerPreferences, validSources, type Preferences } from "./indexer-preferences";
+
 import { pageLinks, type PageLinks } from "@/lib/api-client";
 import { Panel } from "@/components/ui/panel";
 import { SelectField, SelectItem } from "@/components/ui/select";
@@ -377,6 +379,7 @@ export function MonitorDialog({
       });
     return () => controller.abort();
   }, [season, series, media.tmdbId, existing, whole, continuing]);
+  const [extras, setExtras] = useState<Preferences>(existing?.rule?.additional_sources ?? []);
   const [sourceID, setSourceID] = useState(existing?.rule?.source_binding);
   const [clientID, setClientID] = useState(existing?.rule?.client_binding);
   const currentSource = settings?.endpoints.sources.find(
@@ -386,6 +389,7 @@ export function MonitorDialog({
     settings?.endpoints.clients.filter(
       (c) => c.protocol === currentSource?.protocol,
     ) ?? [];
+  const sourcesOK = validSources(settings?.endpoints.sources ?? [],currentSource,extras);
   const currentClient = compatible.find((c) => c.binding === (clientID ?? compatible[0]?.binding));
   const ready =
     settings?.endpoints_available &&
@@ -483,6 +487,7 @@ export function MonitorDialog({
       upgrade_score: enabled ? target : 0,
       rule: {
         source_binding: String(f.get("source")),
+        additional_sources: extras.length ? extras : undefined,
         client_binding: String(f.get("client")),
         ...limits,
         copy_to_library: f.has("copy"),
@@ -1042,6 +1047,7 @@ export function MonitorDialog({
                     required
                     onValueChange={(next) => {
                       setSourceID(next);
+                      setExtras([]);
                       setClientID(undefined);
                       resetPreview((v) => v + 1);
                     }}
@@ -1081,6 +1087,8 @@ export function MonitorDialog({
                   </SelectField>
                 </Label>
               </div>
+              <IndexerPreferences sources={settings.endpoints.sources} primary={currentSource} values={extras}
+                change={v => { setExtras(v); resetPreview(n=>n+1); }}/>
               {!series && (
                 <div className="air-options">
                   <Label>Movie edition
@@ -1243,7 +1251,7 @@ export function MonitorDialog({
                     limits,
                     connectionRevision,
                   ])}
-                  valid={mappingReady && packReady && (!existing?.media.absolute_position || !!previewPositions) && templateOK && numberingOK && validName && validLimits(limits) && validTarget && !needsImport}
+                  valid={sourcesOK && mappingReady && packReady && (!existing?.media.absolute_position || !!previewPositions) && templateOK && numberingOK && validName && validLimits(limits) && validTarget && !needsImport}
                   label={
                     multi ? "Preview "+packLabel :
                     absolute && usePack && numberingOK ? "Preview batch " + two(firstRelease) + "–" + two(absoluteEnd) :
@@ -1309,7 +1317,7 @@ export function MonitorDialog({
                 <Button
                   type="submit"
                   disabled={
-                    busy || !mappingReady || !packReady || !currentSource || !currentClient || !templateOK || !numberingOK || !validName || needsImport ||
+                    busy || !mappingReady || !packReady || !currentSource || !sourcesOK || !currentClient || !templateOK || !numberingOK || !validName || needsImport ||
                     !validLimits(limits) ||
                     !validTarget || (continuing && !startAt) ||
                     (series &&

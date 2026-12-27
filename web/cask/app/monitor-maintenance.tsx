@@ -1,4 +1,5 @@
 "use client";
+import { IndexerPreferences, validSources, type Preferences } from "./indexer-preferences";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -385,6 +386,7 @@ function ConnectionReview({
   saved: (count: number) => void;
 }) {
   const [settings, setSettings] = useState<Schema["MovieAutomationSettings"]>();
+  const [extras, setExtras] = useState<Preferences>([]);
   const [source, setSource] = useState("");
   const [client, setClient] = useState("");
   const [busy, setBusy] = useState(false);
@@ -415,9 +417,11 @@ function ConnectionReview({
   const { sources = [], clients = [] } = settings?.endpoints ?? {};
   const indexer = sources.find(s => s.binding === source);
   const compatible = clients.filter(c => indexer && c.protocol === indexer.protocol);
-  const ready = !!indexer && compatible.some(c => c.binding === client);
+  const ready = !!indexer && validSources(sources,indexer,extras) && compatible.some(c => c.binding === client);
   const changed = (rule: typeof targets[number]["rule"]) =>
-    rule?.source_binding !== source || rule?.client_binding !== client;
+    rule?.source_binding !== source || rule?.client_binding !== client ||
+    (rule?.additional_sources?.length ?? 0) !== extras.length || extras.some((v,i) =>
+      v.binding !== rule?.additional_sources?.[i]?.binding || v.delay_minutes !== rule?.additional_sources?.[i]?.delay_minutes);
   const count = ready ? targets.filter(t => changed(t.rule)).length : 0;
   const needsMounts = settings && !settings.can_import && rows.some(m => m.rule?.copy_to_library);
 
@@ -430,7 +434,7 @@ function ConnectionReview({
       const { data, error } = await api.POST("/api/v1/monitors/batch", {
         body: {
           action: "connections",
-          connections: { source_binding: source, client_binding: client, future: !!follow },
+          connections: { source_binding: source, client_binding: client, additional_sources: extras, future: !!follow },
           targets: targets.map(({ id, revision }) => ({ id, revision })),
         },
       });
@@ -459,7 +463,7 @@ function ConnectionReview({
       ) : (
         <>
           <SelectField aria-label="New indexer" value={source} disabled={busy}
-            onValueChange={v => { setSource(v); setClient(""); setError(""); }}>
+            onValueChange={v => { setSource(v); setExtras([]); setClient(""); setError(""); }}>
             <SelectItem value="">Choose an indexer</SelectItem>
             {sources.map(s => <SelectItem key={s.binding} value={s.binding}>{s.name}</SelectItem>)}
           </SelectField>
@@ -469,6 +473,7 @@ function ConnectionReview({
             <SelectItem value="">Choose a download client</SelectItem>
             {compatible.map(c => <SelectItem key={c.binding} value={c.binding}>{c.name}</SelectItem>)}
           </SelectField>
+          <IndexerPreferences sources={sources} primary={indexer} values={extras} change={setExtras}/>
           <div role="status" className="muted mt-2 text-sm">
             {indexer && !compatible.length ? "No compatible client. Choose another indexer or enable a matching client."
               : ready && !count ? "Already using these connections."
@@ -479,6 +484,7 @@ function ConnectionReview({
               <li key={id}>{label}
                 <small className="track-empty">
                   {sources.find(s => s.binding === rule?.source_binding)?.name ?? "Indexer changed or missing"}
+                  {rule?.additional_sources?.map(v => " + " + (sources.find(s=>s.binding===v.binding)?.name ?? "missing") + " (" + v.delay_minutes + " min)")}
                   {" → "}
                   {clients.find(c => c.binding === rule?.client_binding)?.name ?? "Client changed or missing"}
                   {ready && (changed(rule) ? " · Will change" : " · Unchanged")}

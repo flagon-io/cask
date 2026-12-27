@@ -36,6 +36,7 @@ export function ReleasePreview({
   return (
     <div className="release-preview">
       {(preview.pages_read ?? 0) > 1 && <small>Checked {preview.pages_read} indexer pages</small>}
+      {!!preview.unavailable_sources && <p className="notice">Unavailable indexers · {preview.unavailable_sources}. Results include only sources that responded.</p>}
       {preview.search_limited && <p className="notice">Some results could not be checked. The source stopped advancing or reached the search limit.</p>}
       {preview.retry_at && (
         <p>First release clears its delay <time dateTime={preview.retry_at}>{new Date(preview.retry_at).toLocaleString()}</time></p>
@@ -46,6 +47,7 @@ export function ReleasePreview({
             <Check size={16} /> Top match
           </h3>
           <strong>{best.title}</strong>
+          <small>{best.source}</small>
           <Points item={best} />
           {best.quality && (
             <small>
@@ -70,6 +72,7 @@ export function ReleasePreview({
           {preview.alternatives.map((r, i) => (
             <div key={r.id + i}>
               <strong>{r.title}</strong>
+              <small>{r.source}</small>
               <Points item={r} />
               <small>
                 {r.quality} · {(r.size_bytes / 2 ** 30).toFixed(2)} GiB ·{" "}

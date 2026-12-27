@@ -3670,6 +3670,8 @@ export interface components {
             targets: components["schemas"]["MonitorTarget"][];
         };
         MonitorConnections: {
+            /** @description Additional pinned indexers in tie-break order, using the same client protocol. */
+            additional_sources?: components["schemas"]["SourcePreference"][] | null;
             client_binding: string;
             /** @description Apply to future episodes of the reviewed subscriptions only. */
             future?: boolean;
@@ -4045,6 +4047,11 @@ export interface components {
             search_limited?: boolean;
             /** @description First failed check for each rejected result across the source pages */
             skipped?: components["schemas"]["ReleaseRejection"][] | null;
+            /**
+             * Format: int64
+             * @description Selected indexers that could not complete this search.
+             */
+            unavailable_sources?: number;
         };
         MoviePreviewInput: {
             /**
@@ -4060,6 +4067,8 @@ export interface components {
             tmdb_id: number;
         };
         MovieRule: {
+            /** @description Additional pinned indexers in tie-break order, using the same client protocol. */
+            additional_sources?: components["schemas"]["SourcePreference"][] | null;
             /** @description Require any comma-separated audio label after the title. */
             audio_labels?: string;
             client_binding: string;
@@ -5144,6 +5153,8 @@ export interface components {
              * @description Absolute release number of episode one in this season. Zero disables absolute matching.
              */
             absolute_start?: number;
+            /** @description Additional pinned indexers in tie-break order, using the same client protocol. */
+            additional_sources?: components["schemas"]["SourcePreference"][] | null;
             air_time?: components["schemas"]["AirTime"];
             auto_replace?: boolean;
             client_binding?: string;
@@ -5310,6 +5321,14 @@ export interface components {
              */
             retry_at?: string;
             search?: components["schemas"]["SourceCheck"];
+        };
+        SourcePreference: {
+            binding: string;
+            /**
+             * Format: int64
+             * @description Minimum listing age for this source. The protocol minimum also applies.
+             */
+            delay_minutes: number;
         };
         StartSearch: {
             /**

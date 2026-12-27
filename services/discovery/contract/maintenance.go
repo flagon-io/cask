@@ -1,5 +1,7 @@
 package contract
 
+import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+
 type CheckSchedule struct {
 	Streams   bool   `json:"streams,omitempty" doc:"Inspect streams on verified imports during scheduled checks."`
 	Frequency string `json:"frequency" enum:"manual,daily,weekly"`
@@ -43,6 +45,8 @@ type ProfileChoice struct {
 }
 
 type MonitorConnections struct {
+	AdditionalSources []acquisition.SourcePreference `json:"additional_sources,omitempty" maxItems:"11" doc:"Additional pinned indexers in tie-break order, using the same client protocol."`
+
 	SourceBinding string `json:"source_binding" pattern:"^[a-f0-9]{64}$"`
 	ClientBinding string `json:"client_binding" pattern:"^[a-f0-9]{64}$"`
 	Future        bool   `json:"future,omitempty" doc:"Apply to future episodes of the reviewed subscriptions only."`

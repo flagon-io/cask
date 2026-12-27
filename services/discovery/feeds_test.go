@@ -362,3 +362,83 @@ func TestBoundedBackfill(t *testing.T) {
 		srv.Close()
 	}
 }
+
+func TestAlternateFeedWakesOneBoundSearch(t *testing.T) {
+	now := time.Now().UTC()
+	rule := testMovieRule()
+	alternate := strings.Repeat("c", 64)
+	rule.AdditionalSources = []acquisition.SourcePreference{{Binding: alternate, DelayMinutes: 30}}
+	client, _ := ident.NewV7()
+	var calls atomic.Int32
+	var stale atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/movie/feed":
+			var q acquisition.FeedQuery
+			if json.NewDecoder(r.Body).Decode(&q) != nil || rule.SourceOrder(q.SourceBinding) < 0 {
+				t.Error("wrong feed")
+				return
+			}
+			items := []acquisition.FeedNotice{}
+			if q.SourceBinding == alternate {
+				items = append(items, acquisition.FeedNotice{Key: strings.Repeat("3", 64), Title: "Test.2026.1080p", TMDBID: 123})
+			}
+			json.NewEncoder(w).Encode(acquisition.FeedPage{Source: "Fixture", Items: items})
+		case "/v1/movie/preview":
+			calls.Add(1)
+			var in acquisition.MovieDispatch
+			if json.NewDecoder(r.Body).Decode(&in) != nil || !sameRule(in.Search.Rule, rule) {
+				t.Error("lost source policy")
+				return
+			}
+			sources := 2
+			if stale.Load() {
+				sources = 1
+			}
+			json.NewEncoder(w).Encode(acquisition.MovieOptions{Sources: sources, Unavailable: 1, Clients: []acquisition.MovieClient{{ID: client, Revision: 1}}, Items: []acquisition.MovieCandidate{{ID: strings.Repeat("d", 64), Quality: "1080p", Source: "Fixture"}}})
+		default:
+			t.Error("unexpected submission", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	path := filepath.Join(t.TempDir(), "state.json")
+	open := func() *Service {
+		s, err := Open(path, DefaultTMDBURL)
+		if err != nil || s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	s := open()
+	r := movieApproval(strings.Repeat("a", 32))
+	s.state.Automation = contract.MovieAutomation{Rule: rule, Revision: 1}
+	s.state.Requests = []contract.Request{r}
+	if err := attachJob(&s.state, &r); err != nil {
+		t.Fatal(err)
+	}
+	j := s.state.Jobs[r.ID]
+	j.Searches = 1
+	j.NextAttempt = now.Add(time.Hour)
+	s.state.Jobs[r.ID] = j
+	for range 2 {
+		if err := s.refreshFeed(t.Context(), now); err != nil {
+			t.Fatal(err)
+		}
+		s = open()
+	}
+	if len(s.state.Feeds) != 2 || s.state.Feeds[alternate+"/movie"].Status.Searches != 1 || !s.state.Jobs[r.ID].NextAttempt.Equal(now) || calls.Load() != 0 {
+		t.Fatal("missed alternate feed", s.state.Feeds)
+	}
+	stale.Store(true)
+	if _, _, err := s.matchRule(t.Context(), r, rule, false, nil); err == nil {
+		t.Fatal("accepted only one of two pins")
+	}
+	stale.Store(false)
+	if err := s.searchOne(t.Context(), now); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	if got := s.state.Jobs[r.ID]; got.Selection == nil || got.Display.Status != "queued" || !sameRule(got.Rule, rule) || calls.Load() != 2 {
+		t.Fatal(got.Display)
+	}
+}
