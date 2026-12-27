@@ -196,6 +196,7 @@ func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acqui
 		}
 		opts.Items = slices.DeleteFunc(opts.Items, func(v acquisition.MovieCandidate) bool { return slices.Contains(excluded, v.ReleaseKey) })
 	}
+	preview.PagesRead, preview.SearchLimited = opts.PagesRead, opts.SearchLimited
 	preview.Count = len(opts.Items)
 	preview.Skipped = opts.Skipped
 	preview.RetryAt = opts.RetryAt
@@ -262,6 +263,9 @@ func attachSearch(st *state, r *contract.Request) error {
 	return nil
 }
 func searchSummary(p contract.MoviePreview) string {
+	if p.SearchLimited {
+		return "No match in the pages checked. Reached the search limit or the source stopped advancing."
+	}
 	if _, err := time.Parse(time.RFC3339, p.RetryAt); err == nil {
 		return "Waiting for the release delay before trying again."
 	}

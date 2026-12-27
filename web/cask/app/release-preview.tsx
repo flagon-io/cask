@@ -35,6 +35,8 @@ export function ReleasePreview({
   const best = preview.best;
   return (
     <div className="release-preview">
+      {(preview.pages_read ?? 0) > 1 && <small>Checked {preview.pages_read} indexer pages</small>}
+      {preview.search_limited && <p className="notice">Some results could not be checked. The source stopped advancing or reached the search limit.</p>}
       {preview.retry_at && (
         <p>First release clears its delay <time dateTime={preview.retry_at}>{new Date(preview.retry_at).toLocaleString()}</time></p>
       )}
@@ -57,7 +59,7 @@ export function ReleasePreview({
         </div>
       ) : (
         <p>
-          {total
+          {preview.search_limited ? "No match in the pages checked." : total
             ? "No matching release."
             : "This source returned no releases for the search."}
         </p>

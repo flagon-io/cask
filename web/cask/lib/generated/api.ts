@@ -3872,6 +3872,11 @@ export interface components {
             clients: components["schemas"]["MovieClient"][];
             items: components["schemas"]["MovieCandidate"][];
             /**
+             * Format: int64
+             * @description Successful indexer pages read across all searches.
+             */
+            pages_read?: number;
+            /**
              * Format: date-time
              * @description Earliest retry after a source quota or rate limit, before any client submission.
              */
@@ -3881,6 +3886,8 @@ export interface components {
              * @description Earliest time a delayed release can qualify.
              */
             retry_at?: string;
+            /** @description At least one query stopped without a match because of the page limit or a non-advancing source. */
+            search_limited?: boolean;
             skipped?: components["schemas"]["ReleaseRejection"][] | null;
             /** Format: int64 */
             sources: number;
@@ -3900,11 +3907,18 @@ export interface components {
             /** Format: int64 */
             count: number;
             /**
+             * Format: int64
+             * @description Successful indexer pages read across all searches.
+             */
+            pages_read?: number;
+            /**
              * Format: date-time
              * @description Earliest time a delayed release can qualify.
              */
             retry_at?: string;
-            /** @description First failed check for each rejected result in the source page */
+            /** @description At least one query stopped without a match because of the page limit or a non-advancing source. */
+            search_limited?: boolean;
+            /** @description First failed check for each rejected result across the source pages */
             skipped?: components["schemas"]["ReleaseRejection"][] | null;
         };
         MoviePreviewInput: {

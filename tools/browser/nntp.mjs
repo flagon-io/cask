@@ -104,6 +104,15 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
     // The replacement is only indexed under the spelled-out season label.
     // A repeat of the exact search still returns the excluded first NZB.
     const fallback=multi&&q.get("q")==="Fixture Discovery Series";
+    // A usable listing exists only beyond the first 50 raw rows. Both
+    // preview and submission must repeat the same scoped search.
+    if((listed&&fallback)||(process.argv.includes("--named")&&q.get("q")===query)){
+      if(q.get("offset")==="0"){
+        const other=Array.from({length:50},(_,n)=>'<item><guid>'+n+'</guid><title>Other.Series.S01E01.1080p.WEB</title><size>9000000</size></item>').join("");
+        return res.end('<rss><channel><response offset="0" total="52"/>'+other+'</channel></rss>');
+      }
+      if(q.get("offset")!=="50")return res.writeHead(400).end();
+    }
     const item=q.get("q")===query||fallback?releases.map((r,i)=>
       (multi&&!fallback&&i===1)||(upgrade&&i>stats.fetches)?"":
       '<item><title>'+r.title+'</title><enclosure url="/api?t=get&amp;id=fixture'+i+'"/><size>'+(r.data??video).length*r.names.length+'</size><attr name="tmdbid" value="'+(series?2000:1003)+'"/></item>').join(""):"";

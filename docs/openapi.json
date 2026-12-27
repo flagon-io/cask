@@ -5716,6 +5716,11 @@
             },
             "type": "array"
           },
+          "pages_read": {
+            "description": "Successful indexer pages read across all searches.",
+            "format": "int64",
+            "type": "integer"
+          },
           "query_retry_at": {
             "description": "Earliest retry after a source quota or rate limit, before any client submission.",
             "format": "date-time",
@@ -5725,6 +5730,10 @@
             "description": "Earliest time a delayed release can qualify.",
             "format": "date-time",
             "type": "string"
+          },
+          "search_limited": {
+            "description": "At least one query stopped without a match because of the page limit or a non-advancing source.",
+            "type": "boolean"
           },
           "skipped": {
             "items": {
@@ -5781,13 +5790,22 @@
             "format": "int64",
             "type": "integer"
           },
+          "pages_read": {
+            "description": "Successful indexer pages read across all searches.",
+            "format": "int64",
+            "type": "integer"
+          },
           "retry_at": {
             "description": "Earliest time a delayed release can qualify.",
             "format": "date-time",
             "type": "string"
           },
+          "search_limited": {
+            "description": "At least one query stopped without a match because of the page limit or a non-advancing source.",
+            "type": "boolean"
+          },
           "skipped": {
-            "description": "First failed check for each rejected result in the source page",
+            "description": "First failed check for each rejected result across the source pages",
             "items": {
               "$ref": "#/components/schemas/ReleaseRejection"
             },

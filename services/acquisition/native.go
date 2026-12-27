@@ -377,22 +377,18 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 					req.tv.Episode = 0
 				}
 			}
-			// Try a title-only page when a source indexes ranges under
-			// different labels. Both calls share the original timeout and
-			// reserve their own query budget. Never loosen release matching.
-			search := func(req indexerRequest) (noMatches bool) {
-				items, _, err := s.queryIndexer(ctx, c, searcher, mode, req)
+			// Stop on the first eligible page. Share the source deadline across
+			// all pages and the optional title-only pack search.
+			consider := func(items []adapter.Release, seen map[string]bool) (matched, advanced bool) {
 				mu.Lock()
 				defer mu.Unlock()
-				if err != nil {
-					out.Unavailable++
-					if q.Rule != nil {
-						out.QueryRetryAt = queryDeadline(err)
-					}
-					return false
-				}
-				before := len(out.Items)
+				out.PagesRead++
 				for _, item := range items {
+					if item.Identity != "" && seen[item.Identity] {
+						continue
+					}
+					seen[item.Identity] = true
+					advanced = true
 					hit, reason := matchMovie(q, c, item)
 					if reason == "" {
 						var retry time.Time
@@ -413,8 +409,40 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 					}
 					targets[hit.ID] = releaseTarget{torrentURL: item.TorrentURL, size: hit.SizeBytes, hash: hit.hash, url: item.NZBURL, name: hit.Title, source: c}
 					out.Items = append(out.Items, hit.MovieCandidate)
+					matched = true
 				}
-				return len(out.Items) == before
+				return matched, advanced
+			}
+			search := func(req indexerRequest) (noMatches bool) {
+				const maxPages = 10
+				seen := map[string]bool{}
+				for n := 0; n < maxPages; n++ {
+					page, err := s.queryIndexer(ctx, c, searcher, mode, req)
+					if err != nil {
+						mu.Lock()
+						out.Unavailable++
+						if q.Rule != nil {
+							out.QueryRetryAt = queryDeadline(err)
+						}
+						mu.Unlock()
+						return false
+					}
+					matched, advanced := consider(page.Items, seen)
+					if matched {
+						return false
+					}
+					if !page.More {
+						return true
+					}
+					if page.NextOffset <= req.offset || !advanced && len(page.Items) > 0 {
+						break
+					}
+					req.offset = page.NextOffset
+				}
+				mu.Lock()
+				out.SearchLimited = true
+				mu.Unlock()
+				return true
 			}
 			if search(req) && q.PackFirstSeason > 0 && validTarget(q) && ctx.Err() == nil {
 				req.text = q.Title

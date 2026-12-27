@@ -152,9 +152,14 @@ type indexerRequest struct {
 	limit, offset int
 }
 
-func (s *Service) queryIndexer(ctx context.Context, c savedConnection, driver adapter.Searcher, mode queryMode, req indexerRequest) ([]adapter.Release, bool, error) {
+func (s *Service) queryIndexer(ctx context.Context, c savedConnection, driver adapter.Searcher, mode queryMode, req indexerRequest) (adapter.SearchPage, error) {
 	if err := s.reserveQuery(c, mode); err != nil {
-		return nil, false, err
+		return adapter.SearchPage{}, err
+	}
+	if paged, ok := driver.(adapter.PagedSearcher); ok {
+		page, err := paged.Page(ctx, c.driverConnection(), req.text, req.tv, req.category, req.limit, req.offset)
+		s.observeSource(ctx, c, sourceSearch, err)
+		return page, err
 	}
 	var items []adapter.Release
 	var more bool
@@ -162,12 +167,12 @@ func (s *Service) queryIndexer(ctx context.Context, c savedConnection, driver ad
 	if req.tv != nil {
 		tv, ok := driver.(adapter.TVSearcher)
 		if !ok {
-			return nil, false, fail(400, "Indexer does not support structured TV queries")
+			return adapter.SearchPage{}, fail(400, "Indexer does not support structured TV queries")
 		}
 		items, more, err = tv.SearchTV(ctx, c.driverConnection(), *req.tv, req.category, req.limit, req.offset)
 	} else {
 		items, more, err = driver.Search(ctx, c.driverConnection(), req.text, req.category, req.limit, req.offset)
 	}
 	s.observeSource(ctx, c, sourceSearch, err)
-	return items, more, err
+	return adapter.SearchPage{Items: items, More: more, NextOffset: req.offset + len(items)}, err
 }
