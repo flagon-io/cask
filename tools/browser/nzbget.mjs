@@ -812,6 +812,7 @@ async function checkMovie(app,member){
   assert.equal(fixture.stats.fetches,0);
   assert.equal(await clientRPC("pausedownload"),true);
   postpone=regional;
+  const approvalStarted=Date.now();
   await button(row(owner),"Approve").click();
   if(regional){
     const recheck=button(row(owner),"Check release date");
@@ -828,19 +829,37 @@ async function checkMovie(app,member){
     await recheck.click();
     console.log("PASS: regional postponement after preview survived restart and only the administrator could request another check");
   }
+  const waitingForSource=process.argv.includes("--two-sources");
+  if(waitingForSource){
+    const waiting=row(owner).getByText(/Waiting for preferred indexers until/);
+    await waiting.waitFor({timeout:45000});
+    const message=await waiting.innerText();
+    assert.equal(fixture.stats.fetches,0);
+    app=await restart(app);
+    await owner.reload();
+    await waiting.waitFor();
+    assert.equal(await waiting.innerText(),message);
+    assert.equal((await clientRPC("listgroups")).length,0);
+  }
   if(household){
     await row(owner).getByText(/Waiting for the release delay/).waitFor({timeout:45000});
     assert.equal(fixture.stats.fetches,0);
     assert.equal((await clientRPC("listgroups")).length,0);
     console.log("PASS: approved household request held before the Usenet minimum age");
+  }
+  if(household||waitingForSource){
     // Release eligibility and the first transfer poll run on separate clocks.
     // Start the UI deadline only after the indexer has served the NZB.
     const deadline=Date.now()+180000;
     while(!fixture.fetchedAt && Date.now()<deadline)await sleep(250);
     assert.ok(fixture.fetchedAt,"delayed NZB was never fetched");
-    assert.ok(fixture.fetchedAt>=Math.floor(fixture.publishedAt/1000)*1000+60000);
+    if(waitingForSource){
+      assert.ok(fixture.fetchedAt>=Math.floor(approvalStarted/1000)*1000+60000);
+      console.log('PASS: preferred source deadline persisted across restart and held the fallback for one minute');
+    }
+    if(household)assert.ok(fixture.fetchedAt>=Math.floor(fixture.publishedAt/1000)*1000+60000);
   }
-  await row(owner).getByText(/Paused in the download client/).waitFor({timeout:household?85000:45000});
+  await row(owner).getByText(/Paused in the download client/).waitFor({timeout:household||waitingForSource?85000:45000});
   assert.deepEqual(fixture.stats,{fetches:1,articles:[0,0]});
   const queued=await clientRPC("listgroups");
   assert.equal(queued.length,1);

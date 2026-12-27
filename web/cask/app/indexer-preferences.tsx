@@ -21,9 +21,9 @@ function secondProtocol(sources: Source[], primary: Source | undefined, values: 
 export function validSources(sources: Source[], primary: Source | undefined, values: Preferences, clients: Source[], alternate?: Client) {
   const other = secondProtocol(sources, primary, values);
   if (other !== alternate?.protocol || (other && !clients.some(c => c.protocol === other && c.binding === alternate?.binding))) return false;
-  return values.every(({binding, delay_minutes: delay}) =>
+  return values.every(({binding, delay_minutes: delay, wait_minutes: wait = 0}) =>
     primary && sources.some(s => s.binding === binding && (s.protocol === primary.protocol || s.protocol === other)) &&
-    binding !== primary.binding && Number.isInteger(delay) && delay >= 0 && delay <= 10080);
+    binding !== primary.binding && Number.isInteger(delay) && delay >= 0 && delay <= 10080 && Number.isInteger(wait) && wait >= 0 && wait <= 10080);
 }
 
 export function IndexerPreferences({ sources, clients, primary, values, alternate, change }: {
@@ -43,7 +43,7 @@ export function IndexerPreferences({ sources, clients, primary, values, alternat
   }
   if (!available.length && !values.length) return null;
   return <div className="space-y-2">
-    <small>Search selected indexers together. Resolution and score come first. Ties favor the primary source, then the order below. The longer of the source and protocol delays applies from publication.</small>
+    <small>Search selected indexers together. Resolution and score come first. Ties favor the primary source, then the order below. Minimum age uses publication time and includes the protocol delay. The first eligible fallback starts one timer for this search. Set a wait to give other indexers a chance to match before this one can win.</small>
     {values.map((v,i) => {
       const source = sources.find(s => s.binding === v.binding);
       const name = source?.name ?? "Indexer changed or missing";
@@ -51,6 +51,11 @@ export function IndexerPreferences({ sources, clients, primary, values, alternat
         <Label className="min-w-0 flex-1">{i+2}. {name} · {source?.protocol} · Minimum age (min)
           <Input type="number" min={0} max={10080} required value={Number.isNaN(v.delay_minutes) ? "" : v.delay_minutes}
             onChange={e => edit(values.map((x,j) => i === j ? {...x, delay_minutes: e.target.valueAsNumber} : x))}/>
+        </Label>
+        <Label className="min-w-0 flex-1">Wait from first match (min)
+          <Input type="number" min={0} max={10080} required aria-label={name+" wait from first match (min)"}
+            value={Number.isNaN(v.wait_minutes) ? "" : (v.wait_minutes ?? 0)}
+            onChange={e => edit(values.map((x,j) => i === j ? {...x, wait_minutes: e.target.valueAsNumber || (e.target.value === "" ? NaN : undefined)} : x))}/>
         </Label>
         {i > 0 && <Button type="button" variant="secondary" aria-label={"Move "+name+" up"} onClick={() => {
           const sorted = [...values];

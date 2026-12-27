@@ -10,6 +10,7 @@ import (
 )
 
 type SourcePreference struct {
+	WaitMinutes  int    `json:"wait_minutes,omitempty" minimum:"0" maximum:"10080" doc:"Wait from the first qualifying fallback in this search before using this indexer."`
 	Binding      string `json:"binding" pattern:"^[a-f0-9]{64}$"`
 	DelayMinutes int    `json:"delay_minutes" minimum:"0" maximum:"10080" doc:"Minimum listing age for this source. The protocol minimum also applies."`
 }
@@ -41,7 +42,7 @@ func (r MovieRule) ValidSources() bool {
 	}
 	seen := map[string]bool{r.SourceBinding: true}
 	for _, s := range r.AdditionalSources {
-		if seen[s.Binding] || !bindingPattern.MatchString(s.Binding) || s.DelayMinutes < 0 || s.DelayMinutes > 10080 {
+		if seen[s.Binding] || !bindingPattern.MatchString(s.Binding) || s.DelayMinutes < 0 || s.DelayMinutes > 10080 || s.WaitMinutes < 0 || s.WaitMinutes > 10080 {
 			return false
 		}
 		seen[s.Binding] = true

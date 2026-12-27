@@ -171,6 +171,7 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 		client := s.catalog.delegationClient
 		in := acquisition.MovieDispatch{DispatchID: j.DispatchID, Search: searchWithRule(r, j.Selection.Quality, j.Rule), Selection: *j.Selection}
 		in.Search.SeasonPack = j.PackGroup != ""
+		in.Search.WaitedMinutes = j.waitedMinutes(time.Now())
 		s.applySkips(&in.Search, r.Media)
 		if j.ReconcileAttempts > 0 {
 			// A claimed dispatch may already have reached the client. Never

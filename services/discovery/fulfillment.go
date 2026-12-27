@@ -35,6 +35,7 @@ type pendingExtension struct {
 }
 
 type fulfillmentJob struct {
+	FirstFallback     time.Time                   `json:"first_fallback,omitzero"`
 	FeedMirrors       []feedMirror                `json:"feed_mirrors,omitempty"`
 	ExtensionPending  *pendingExtension           `json:"extension_pending,omitempty"`
 	ExtensionSource   *processing.Receipt         `json:"extension_source,omitempty"`
@@ -315,6 +316,10 @@ func (j *fulfillmentJob) discardPreview() {
 }
 
 func updateJob(j *fulfillmentJob, status, message string) {
+	switch status {
+	case "submitted", "waiting", "imported", "available", "cancelled", "import_failed":
+		j.FirstFallback = time.Time{}
+	}
 	if status != "importing" {
 		j.ExtensionPending = nil
 	}

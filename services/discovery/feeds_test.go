@@ -430,7 +430,7 @@ func TestAlternateFeedWakesOneBoundSearch(t *testing.T) {
 		t.Fatal("missed alternate feed", s.state.Feeds)
 	}
 	stale.Store(true)
-	if _, _, err := s.matchRule(t.Context(), r, rule, false, nil); err == nil {
+	if _, _, err := s.matchRule(t.Context(), r, rule, false, nil, 0); err == nil {
 		t.Fatal("accepted only one of two pins")
 	}
 	stale.Store(false)
@@ -444,12 +444,15 @@ func TestAlternateFeedWakesOneBoundSearch(t *testing.T) {
 }
 
 func TestMirrorAfterSearchAndRestart(t *testing.T) {
-	for _, mode := range []string{"mirror", "concurrent", "different", "incomplete", "backoff", "limited", "different delay", "legacy", "expired"} {
+	for _, mode := range []string{"mirror", "concurrent", "different", "incomplete", "backoff", "limited", "different delay", "different wait", "legacy", "expired"} {
 		t.Run(mode, func(t *testing.T) {
 			now := time.Now().UTC()
 			rule := testMovieRule()
 			alternate := strings.Repeat("c", 64)
 			rule.AdditionalSources = []acquisition.SourcePreference{{Binding: alternate}}
+			if mode == "different wait" {
+				rule.AdditionalSources[0].WaitMinutes = 20
+			}
 			if mode == "different delay" {
 				rule.AdditionalSources[0].DelayMinutes = 10
 			}
@@ -459,7 +462,7 @@ func TestMirrorAfterSearchAndRestart(t *testing.T) {
 				switch r.URL.Path {
 				case "/v1/movie/preview":
 					previews.Add(1)
-					opts := acquisition.MovieOptions{Sources: 2, Clients: []acquisition.MovieClient{{ID: client, Revision: 1}}, SearchLimited: mode == "limited"}
+					opts := acquisition.MovieOptions{WaitSupported: true, Sources: 2, Clients: []acquisition.MovieClient{{ID: client, Revision: 1}}, SearchLimited: mode == "limited"}
 					if mode == "incomplete" || mode == "backoff" {
 						opts.Unavailable = 1
 						if mode == "incomplete" {

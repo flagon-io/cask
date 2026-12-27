@@ -293,6 +293,7 @@ func (f feedTitles) contains(id int, prefix string) bool {
 const maxFeedMirrors = 32
 
 type feedMirror struct {
+	Wait  int       `json:"wait,omitempty"`
 	Key   string    `json:"key"`
 	Delay int       `json:"delay,omitempty"`
 	At    time.Time `json:"at"`
@@ -303,7 +304,7 @@ func validMirrors(entries []feedMirror) bool {
 		return false
 	}
 	for _, e := range entries {
-		if !validBinding.MatchString(e.Key) || e.At.IsZero() || e.Delay < 0 || e.Delay > 10080 {
+		if !validBinding.MatchString(e.Key) || e.At.IsZero() || e.Delay < 0 || e.Delay > 10080 || e.Wait < 0 || e.Wait > 10080 {
 			return false
 		}
 	}
@@ -317,8 +318,9 @@ func (f feedTitles) wakes(j *fulfillmentJob, m contract.Media, order int, now ti
 	if len(j.Rule.AdditionalSources) == 0 {
 		return slices.ContainsFunc(prefixes, func(prefix string) bool { return f.contains(m.TMDBID, prefix) })
 	}
-	delay := 0
+	delay, wait := 0, 0
 	if order > 0 {
+		wait = j.Rule.AdditionalSources[order-1].WaitMinutes
 		delay = j.Rule.AdditionalSources[order-1].DelayMinutes
 	}
 	var recent []feedMirror
@@ -326,7 +328,7 @@ func (f feedTitles) wakes(j *fulfillmentJob, m contract.Media, order int, now ti
 	for _, e := range j.FeedMirrors {
 		if age := now.Sub(e.At); age >= 0 && age < 35*time.Minute {
 			recent = append(recent, e)
-			if e.Delay == delay {
+			if e.Delay == delay && e.Wait == wait {
 				seen[e.Key] = true
 			}
 		}
@@ -342,7 +344,7 @@ func (f feedTitles) wakes(j *fulfillmentJob, m contract.Media, order int, now ti
 			if !seen[key] {
 				wake = true
 				seen[key] = true
-				recent = append(recent, feedMirror{key, delay, now})
+				recent = append(recent, feedMirror{Key: key, Delay: delay, Wait: wait, At: now})
 				if len(recent)-initial == maxFeedMirrors {
 					j.FeedMirrors = slices.Clone(recent[initial:])
 					return true

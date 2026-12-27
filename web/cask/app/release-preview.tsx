@@ -38,6 +38,9 @@ export function ReleasePreview({
       {(preview.pages_read ?? 0) > 1 && <small>Checked {preview.pages_read} indexer pages</small>}
       {!!preview.unavailable_sources && <p className="notice">Unavailable indexers · {preview.unavailable_sources}. Results include only sources that responded.</p>}
       {preview.search_limited && <p className="notice">Some results could not be checked. The source stopped advancing or reached the search limit.</p>}
+      {!!preview.pending_wait_minutes && (
+        <p>A matching fallback has a {preview.pending_wait_minutes} minute wait. Only automatic searches start the timer.</p>
+      )}
       {preview.retry_at && (
         <p>First release clears its delay <time dateTime={preview.retry_at}>{new Date(preview.retry_at).toLocaleString()}</time></p>
       )}

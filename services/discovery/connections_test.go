@@ -74,14 +74,14 @@ func TestChangeMonitorConnections(t *testing.T) {
 	reject(batch)
 	choice.SourceBinding = source
 	for _, pref := range []acquisition.SourcePreference{
-		{Binding: source}, {Binding: nzb}, {Binding: extra, DelayMinutes: 10081}, {Binding: extra, DelayMinutes: -1}, {Binding: strings.Repeat("9", 64)},
+		{Binding: source}, {Binding: nzb}, {Binding: extra, DelayMinutes: 10081}, {Binding: extra, DelayMinutes: -1}, {Binding: extra, WaitMinutes: -1}, {Binding: extra, WaitMinutes: 10081}, {Binding: strings.Repeat("9", 64)},
 	} {
 		choice.AdditionalSources = []acquisition.SourcePreference{pref}
 		reject(batch)
 	}
 	choice.AdditionalSources = []acquisition.SourcePreference{{Binding: extra, DelayMinutes: 15}, {Binding: extra}}
 	reject(batch)
-	choice.AdditionalSources = []acquisition.SourcePreference{{Binding: extra, DelayMinutes: 15}, {Binding: nzb, DelayMinutes: 20}}
+	choice.AdditionalSources = []acquisition.SourcePreference{{Binding: extra, DelayMinutes: 15}, {Binding: nzb, DelayMinutes: 20, WaitMinutes: 10080}}
 	choice.AlternateClient = &acquisition.ProtocolClient{Binding: nzbClient, Protocol: "torrent"}
 	reject(batch)
 	choice.AlternateClient.Protocol = "usenet"

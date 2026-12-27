@@ -149,12 +149,12 @@ func (s *Service) trySeasonPack(ctx context.Context, r contract.Request, j fulfi
 		}
 		if missing[r.ID] && len(missing) > 1 {
 			var err error
-			preview, selection, err = s.matchRule(ctx, r, j.Rule, true, nil)
+			preview, selection, err = s.matchRule(ctx, r, j.Rule, true, nil, j.waitedMinutes(now))
 			if err != nil {
 				if hold, ok := err.(queryHold); ok {
 					retry = hold.until
 				}
-				preview.Best = nil
+				preview = contract.MoviePreview{}
 			}
 		}
 	}
@@ -172,6 +172,15 @@ func (s *Service) trySeasonPack(ctx context.Context, r contract.Request, j fulfi
 	next.Jobs = maps.Clone(next.Jobs)
 	for id := range revisions {
 		peer := next.Jobs[id]
+		if preview.Best == nil && preview.PendingWaitMinutes > 0 && retry.IsZero() {
+			if peer.Display.Status == "monitoring" {
+				peer.FirstFallback = j.FirstFallback
+				peer.NextAttempt = nextReleaseSearch(now, j, preview.RetryAt)
+				peer.waitForFallback(now, preview.PendingWaitMinutes)
+				next.Jobs[id] = peer
+			}
+			continue
+		}
 		if !retry.IsZero() {
 			// Keep one shared deadline so the first episode to wake still sees
 			// the whole trial, even after a restart.
@@ -199,6 +208,7 @@ func (s *Service) trySeasonPack(ctx context.Context, r contract.Request, j fulfi
 					updateJob(&peer, "monitoring", "Waiting for the shared season pack")
 				}
 			} else {
+				peer.FirstFallback = time.Time{}
 				updateJob(&peer, "monitoring", "Checking individual episodes")
 			}
 		}
@@ -271,6 +281,9 @@ func (s *Service) groupEpisodes(ctx context.Context, ids map[string]int) (contra
 	for id := range ids {
 		j := next.Jobs[id]
 		j.PackTrial, j.PackTrialSize = group, count
+		// A matching episode says nothing about when a pack first qualified.
+		j.FirstFallback = time.Time{}
+		j.FeedMirrors = nil
 		j.NextAttempt = time.Time{}
 		updateJob(&j, "monitoring", "Checking for a season pack")
 		next.Jobs[id] = j

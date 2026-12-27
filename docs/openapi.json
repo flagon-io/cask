@@ -5837,6 +5837,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "pending_wait_minutes": {
+            "description": "Earliest source window with a qualifying release, measured from first discovery.",
+            "format": "int64",
+            "type": "integer"
+          },
           "query_retry_at": {
             "description": "Earliest retry after a source quota or rate limit, before any client submission.",
             "format": "date-time",
@@ -5867,6 +5872,9 @@
           "unavailable": {
             "format": "int64",
             "type": "integer"
+          },
+          "wait_supported": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -5908,6 +5916,11 @@
           },
           "pages_read": {
             "description": "Successful indexer pages read across all searches.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "pending_wait_minutes": {
+            "description": "Earliest matching fallback window in minutes from first discovery.",
             "format": "int64",
             "type": "integer"
           },
@@ -9312,6 +9325,13 @@
           },
           "delay_minutes": {
             "description": "Minimum listing age for this source. The protocol minimum also applies.",
+            "format": "int64",
+            "maximum": 10080,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "wait_minutes": {
+            "description": "Wait from the first qualifying fallback in this search before using this indexer.",
             "format": "int64",
             "maximum": 10080,
             "minimum": 0,
