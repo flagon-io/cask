@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { StreamSummary, FileSchedule, FollowProfile, followScope, useMonitorBatch } from "./monitor-maintenance";
+import { StreamSummary, FileSchedule, FollowRoute, FollowProfile, followScope, useMonitorBatch } from "./monitor-maintenance";
 import { FulfillmentHistory } from "./fulfillment-history";
 import { Rows } from "./skeletons";
 import { useEffect, useRef, useState } from "react";
@@ -99,6 +99,7 @@ export function MonitorDialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const series = media.kind === "series";
+  const [futureRoute, setFutureRoute] = useState<Schema["FutureRoute"]>();
   const [followMovies, setFollowMovies] = useState(selection?.items.length === 0);
   const [alias, setAlias] = useState(existing?.media.search_title ?? "");
   const searchTitle = alias.trim();
@@ -358,6 +359,7 @@ export function MonitorDialog({
       kind: media.kind,
       movie_window: existing ? media.movie_window : windowType && media.date_region
         ? {type:windowType,region:media.date_region} : undefined,
+      future_route: subscription ? futureRoute : undefined,
       follow_series: whole,
       from_season: scope === "all" && fromSeason>1 ? fromSeason : undefined,
       start_at: startAt,
@@ -392,6 +394,7 @@ export function MonitorDialog({
           body: {
             source: selection.source, source_id: selection.source_id,
             follow: followMovies,
+            future_route: followMovies ? futureRoute : undefined,
             movie_ids: selection.items.map(m => m.tmdbId),
             rule, filename_template, movie_window, auto_replace, upgrade, upgrade_score,
           },
@@ -842,6 +845,8 @@ export function MonitorDialog({
                 </Label>
               </div>
               <QualityFields
+                future={!existing && (subscription || (selection && followMovies))
+                  ? {choice: futureRoute, change: setFutureRoute, whole} : undefined}
                 usenet={currentSource?.protocol === "usenet"}
                 value={limits}
                 change={setLimits}
@@ -1484,13 +1489,15 @@ export function Wanted({
             <div key={f.id} className="follow-row">
               <div className="monitor-info">
                 <strong>{f.name || "TMDB list"} · {f.source} #{f.source_id}</strong>
-                <small>{f.quality} · {f.import ? "Import to library" : "Download only"}
+                <small>{f.future_route && "Fixed quality · "}{f.quality} · {f.import ? "Import to library" : "Download only"}
                   {f.movie_window && " · "+windowLabels[f.movie_window.type]+" in "+f.movie_window.region}</small>
+                <RouteStatus route={f.future_route} />
                 <small>Checked {new Date(f.checked_at).toLocaleString()} · Next {new Date(f.next_check).toLocaleString()}</small>
                 {f.problem ? <small role="alert">{f.problem}</small> :
                   <small>Last check · {f.added} added · {f.skipped} already covered or blocked · {f.waiting} awaiting a year</small>}
               </div>
               <div className="follow-actions">
+                <FollowRoute follow={f} busy={busy} refresh={refresh} />
                 <Button variant="secondary" disabled={busy || Date.parse(f.next_check)<=Date.now()}
                   onClick={()=>void change(f,"check_source")}>Check now</Button>
                 <Button variant="secondary" disabled={busy} onClick={()=>void change(f,"unfollow")}>Stop following</Button>
@@ -1521,8 +1528,9 @@ export function Wanted({
                 <strong>
                   {f.title} ·{" "}
                   {followScope(f)} ·{" "}
-                  {f.quality}
+                  {f.future_route && "Fixed quality · "}{f.quality}
                 </strong>
+                <RouteStatus route={f.future_route} />
                 {f.filename_template && <small>Filenames · {f.filename_template}</small>}
                 {!!f.absolute_start && <small>Absolute · Episode 1 starts at {f.absolute_start}</small>}
                 {f.daily && <small>Daily · Air-date matching</small>}
@@ -1531,7 +1539,8 @@ export function Wanted({
                 {(f.prefer_packs || f.upgrade || f.auto_replace) && (
                   <small>
                     {[
-                      f.upgrade && (f.upgrade_score
+                      f.upgrade && f.future_route && "Auto-upgrade using routed quality",
+                      f.upgrade && !f.future_route && (f.upgrade_score
                         ? "Auto-upgrade to " + f.quality + " · " + f.upgrade_score + " pts"
                         : "Auto-upgrade to " + f.quality),
                       f.prefer_packs && "Prefer season packs",
@@ -1553,6 +1562,7 @@ export function Wanted({
                 {f.problem && <small className="error">{f.problem}</small>}
               </div>
               <div className="follow-actions">
+              <FollowRoute follow={f} busy={busy} refresh={refresh} />
               <Button variant="secondary" disabled={busy}
                 onClick={()=>void change(f,f.paused ? "resume_follow" : "pause_follow")}>
                 {f.paused ? "Resume discovery" : "Pause discovery"}
@@ -1909,4 +1919,11 @@ export function Wanted({
       )}
     </main>
   );
+}
+
+function RouteStatus({route}: {route?: Schema["FutureRouteStatus"]}) {
+  if (!route) return null;
+  return <small role={route.problem ? "alert" : undefined}>
+    Automatic · {route.tag} → {route.problem || (route.profile + " · " + route.quality)}
+  </small>;
 }

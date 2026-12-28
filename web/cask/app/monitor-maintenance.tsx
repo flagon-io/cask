@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ReleaseRegion, windowLabels, type WindowType } from "./movie-dates";
-import { order } from "./quality-fields";
+import { FuturePicker, order, profileChanges } from "./quality-fields";
 import { CalendarClock, ListChecks, X } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmbeddedTracks } from "./embedded-tracks";
@@ -320,6 +320,7 @@ const operations: Record<BatchAction, [string, string]> = {
     "Cask checks the full season has aired and at least two selected episodes are missing. Size limits apply to the whole download. Only selected missing episodes are imported. If no pack qualifies, individual searches resume.",
   ],
   connections: ["Change connections", "Choose an indexer and a compatible download client."],
+  route_tags: ["Apply profiles by tag", "Review each matching profile before changing quality settings."],
   profile: ["Apply profile", "Only the quality settings change."],
   pause: [
     "Pause monitoring",
@@ -491,11 +492,13 @@ function ConnectionReview({
 }
 
 function ProfileReview({
+  routing,
   rows,
   follow,
   close,
   saved,
 }: {
+  routing?: boolean;
   rows?: Monitor[];
   follow?: Follow;
   close: () => void;
@@ -506,6 +509,18 @@ function ProfileReview({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const current = profiles?.items.find((p) => p.name === name);
+  const [addTag, setAddTag] = useState("");
+  const routed = (rows ?? []).map(m => {
+    const tags = new Set(m.tags);
+    if (addTag) tags.add(addTag);
+    const matches = profiles?.tag_routes?.filter(r => tags.has(r.tag)) ?? [];
+    const names = new Set(matches.map(r => r.profile));
+    const profile = profiles?.items.find(p => names.has(p.name));
+    const problem = tags.size > 8 ? "Too many tags" : names.size > 1 ? "Conflicting profiles" :
+      !profile ? "No matching tag" : "";
+    return {m, tags, profile, problem};
+  });
+  const ready = routing ? !!profiles && routed.every(r => !r.problem) : !!current;
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -527,15 +542,17 @@ function ProfileReview({
     return () => controller.abort();
   }, []);
   async function apply() {
-    if (!current || !profiles) return;
+    if (!ready || !profiles) return;
     setBusy(true);
     setError("");
     try {
       const c = await authenticatedApiClient();
       const { data, error } = await c.POST("/api/v1/monitors/batch", {
         body: {
-          action: "profile",
-          profile: {
+          action: routing ? "route_tags" : "profile",
+          routes_revision: routing ? profiles.revision : undefined,
+          tag: routing && addTag ? addTag : undefined,
+          profile: routing || !current ? undefined : {
             name: current.name,
             revision: profiles.revision,
             future: !!follow,
@@ -544,6 +561,7 @@ function ProfileReview({
             ? [{ id: follow.id, revision: follow.revision }]
             : (rows ?? []).map((m) => ({
                 id: m.id,
+                tag_revision: routing ? m.tag_revision ?? 0 : undefined,
                 revision: m.fulfillment.revision,
               })),
         },
@@ -563,10 +581,10 @@ function ProfileReview({
       title={
         follow
           ? "Future episode profile"
-          : "Apply profile (" + rows?.length + ")"
+          : routing ? "Apply profiles by tag" : "Apply profile (" + rows?.length + ")"
       }
-      commit="Apply profile"
-      disabled={!current}
+      commit={routing ? "Apply tag routes" : "Apply profile"}
+      disabled={!ready}
       busy={busy}
       error={error}
       apply={apply}
@@ -582,6 +600,27 @@ function ProfileReview({
         !error && <span role="status">Loading profiles…</span>
       ) : !profiles.items.length ? (
         <strong>Save a quality profile in Automation first.</strong>
+      ) : routing ? (
+        !profiles.tag_routes?.length ? <p>Set up Wanted tag routes under Quality profile in Automation first.</p> : <>
+          <Label>Tag to add to every selection
+            <SelectField aria-label="Tag to add to every selection" value={addTag} onValueChange={setAddTag} disabled={busy}>
+              <SelectItem value="">Use existing tags only</SelectItem>
+              {profiles.tag_routes.map(r => <SelectItem key={r.tag} value={r.tag}>{r.tag} → {r.profile}</SelectItem>)}
+            </SelectField>
+          </Label>
+          <p>Each title must match exactly one profile. Changes are saved together. Later tag and profile edits require a new review.</p>
+          {routed.map(({m, tags, profile, problem}) => (
+            <div className="maintenance-history" key={m.id}>
+              <strong>{describe(m)}</strong>
+              <span>{[...tags].join(" · ") || "Untagged"}</span>
+              {problem || !profile || !m.rule ? <span role="alert">{problem}</span> : <>
+                <strong>{profile.name} · {order(profile)}</strong>
+                {profileChanges(m.rule, profile).map(c =>
+                  <span key={c.field}>{c.field} · {c.before} → {c.after}</span>)}
+              </>}
+            </div>
+          ))}
+        </>
       ) : (
         <SelectField
           aria-label="Saved quality profile"
@@ -617,7 +656,7 @@ function ProfileReview({
           {current.require_tmdb && <span>Exact TMDB ID required</span>}
         </div>
       )}
-      <ul className="profile-targets">
+      {!routing && <ul className="profile-targets">
         {follow ? (
           <li>
             {follow.title} ·{" "}
@@ -631,7 +670,7 @@ function ProfileReview({
             </li>
           ))
         )}
-      </ul>
+      </ul>}
     </Review>
   );
 }
@@ -653,7 +692,7 @@ export function FollowProfile({
     <div className="flex flex-wrap items-center gap-2">
       <Button
         variant="secondary"
-        disabled={busy}
+        disabled={busy || !!follow.future_route}
         onClick={() => {
           setMessage("");
           setConnections(false);
@@ -746,7 +785,7 @@ export function useMonitorBatch(
     action === "remove_tag" ? !!m.tags?.length :
     action === "release" || action === "schedule_metadata" || action === "refresh_movies" ? !!m.can_reschedule :
     action === "try_pack" ? matchesSeason(m) :
-    action === "connections" ? !!m.can_rebind : action === "retry_imports"
+    action === "connections" || action === "route_tags" ? !!m.can_rebind : action === "retry_imports"
       ? m.fulfillment.status === "import_failed" && !m.switching
       : action === "adopt"
       ? !!m.can_adopt
@@ -917,8 +956,9 @@ export function useMonitorBatch(
               refresh();
             }}
           />
-        ) : review && (action === "profile" || action === "connections") ? (
+        ) : review && (action === "profile" || action === "connections" || action === "route_tags") ? (
           <RuleEditor
+            routing={action === "route_tags"}
             rows={selected}
             close={() => {
               setReview(false);
@@ -1285,4 +1325,70 @@ function BatchUpgrades({
       )}
     </Review>
   );
+}
+
+type Subscription = Schema["SeasonFollow"] | Schema["MovieFollow"];
+
+export function FollowRoute({follow, busy, refresh}: {
+  follow: Subscription;
+  busy: boolean;
+  refresh: () => void;
+}) {
+  const [snapshot, setSnapshot] = useState<Subscription>();
+  return <>
+    <Button variant="secondary" disabled={busy} onClick={() => setSnapshot(follow)}>
+      {follow.future_route ? "Change route" : "Route by tag"}
+    </Button>
+    {snapshot && <RouteReview follow={snapshot} close={() => {
+      setSnapshot(undefined);
+      refresh();
+    }} />}
+  </>;
+}
+
+function RouteReview({follow, close}: {follow: Subscription; close: () => void}) {
+  const [profiles, setProfiles] = useState<Schema["QualityProfiles"]>();
+  const [choice, setChoice] = useState<Schema["FutureRoute"]>();
+  const [changed, setChanged] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const current = follow.future_route?.tag ?? "";
+  const value = changed ? choice?.tag ?? "" : current;
+  useEffect(() => {
+    const ctrl = new AbortController();
+    void authenticatedApiClient().then(c => c.GET("/api/v1/quality-profiles", {
+      signal: ctrl.signal, cache: "no-store",
+    })).then(({data}) => {
+      if (!data) throw Error();
+      if (!ctrl.signal.aborted) setProfiles(data);
+    }).catch(() => {
+      if (!ctrl.signal.aborted) setError("Could not load tag routes. Close and retry.");
+    });
+    return () => ctrl.abort();
+  }, []);
+  async function save() {
+    setBusy(true);
+    try {
+      const api = await authenticatedApiClient();
+      const {data, error} = await api.PUT("/api/v1/monitors/{id}", {
+        params: {path: {id: follow.id}, header: {"If-Match": `"rev-${follow.revision}"`}},
+        body: choice ? {action: "route_future", future_route: choice} : {action: "clear_route"},
+      });
+      if (data) close();
+      else setError(error?.detail ?? "Could not change routing. Close and review again.");
+    } catch {
+      setError("Connection interrupted. Check the subscription before retrying.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <Review title="Subscription routing" commit={value ? "Save route" : "Use fixed settings"}
+    busy={busy} error={error} close={close} apply={save} disabled={!profiles || value === current}>
+    <strong>{"title" in follow ? follow.title + " · " + followScope(follow) : follow.name}</strong>
+    <p>Fixed quality · {follow.quality}. Existing monitors, transfers and import permissions stay unchanged.</p>
+    {profiles && <fieldset disabled={busy} className="quality-fields">
+      <FuturePicker profiles={profiles} value={value}
+        change={v => { setChoice(v); setChanged(true); }} scope="New monitors" />
+    </fieldset>}
+  </Review>;
 }

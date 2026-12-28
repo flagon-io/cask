@@ -165,7 +165,47 @@ func TestMovieFollowLifecycle(t *testing.T) {
 		}
 	}
 	stage.Store(4)
-	f = run(f.Next)
+	p := contract.ReleaseProfile{Name: "List", QualityLimits: rule.QualityLimits}
+	p.MinMiB++
+	routes := []contract.TagRoute{{Tag: "queue", Profile: p.Name}}
+	profiles, err := s.saveProfiles(contract.QualityProfiles{ProfileList: contract.ProfileList{Items: []contract.ReleaseProfile{p}, TagRoutes: &routes}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit := contract.MonitorWrite{Revision: f.Revision, MonitorAction: contract.MonitorAction{Action: "route_future", FutureRoute: &contract.FutureRoute{Tag: "queue", Revision: profiles.Revision}}}
+	if _, err := s.changeMonitor(f.ID, edit); err != nil {
+		t.Fatal(err)
+	}
+	profiles.TagRoutes = &[]contract.TagRoute{}
+	profiles, err = s.saveProfiles(profiles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := run(f.Next)
+	if held.Problem == "" || !slices.Equal(held.Known, f.Known) || len(s.state.Monitors) != 2 {
+		t.Fatal("missing route consumed a movie", held)
+	}
+	edit.Revision = held.Revision
+	if _, err := s.changeMonitor(f.ID, edit); err == nil {
+		t.Fatal("accepted stale route review")
+	}
+	profiles.TagRoutes = &routes
+	profiles.Items = slices.Clone(profiles.Items)
+	profiles.Items[0].MinMiB++
+	if _, err := s.saveProfiles(profiles); err != nil {
+		t.Fatal(err)
+	}
+	f = run(held.Next)
+	for _, m := range s.state.Monitors {
+		job := s.state.Jobs[m.ID]
+		if m.Media.TMDBID == 7 {
+			if !m.hasTag("queue") || m.TagRevision != 1 || job.Rule.MinMiB != p.MinMiB+1 || job.Rule.ClientBinding != rule.ClientBinding || job.Rule.SourceBinding != rule.SourceBinding {
+				t.Fatal("wrong route", m)
+			}
+		} else if len(m.Tags) > 0 || job.Rule.MinMiB != rule.MinMiB {
+			t.Fatal("changed existing movie")
+		}
+	}
 	if f.Added != 1 || f.Waiting != 0 || len(s.state.Monitors) != 3 || !slices.Contains(f.Known, 7) {
 		t.Fatal("excluded movie re-added or announced date missed")
 	}
@@ -185,7 +225,7 @@ func TestMovieFollowLifecycle(t *testing.T) {
 		close(release)
 		t.Fatal("refresh not started")
 	}
-	err := stop(f.Revision)
+	err = stop(f.Revision)
 	close(release)
 	if e := <-done; err != nil || e != nil {
 		t.Fatalf("stop %v refresh %v", err, e)

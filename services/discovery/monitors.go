@@ -105,18 +105,18 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	slices.SortFunc(out.Feeds, func(a, b contract.FeedStatus) int { return strings.Compare(a.Source+"|"+a.Kind, b.Source+"|"+b.Kind) })
 	now := time.Now().UTC()
 	today := now.Format(time.DateOnly)
+	tags := s.state.wantedTags()
 	for _, f := range s.state.MovieFollowing {
-		out.MovieFollowing = append(out.MovieFollowing, f.display())
+		row := f.display()
+		_, row.FutureRoute = s.state.futurePolicy(f.RouteTag, moviePolicy(f.Selection), tags)
+		out.MovieFollowing = append(out.MovieFollowing, row)
 	}
 	for _, f := range s.state.Following {
-		out.Following = append(out.Following, contract.SeasonFollow{StartAt: f.StartAt, Paused: f.Paused, FromSeason: f.FromSeason, FilenameTemplate: f.Series.FilenameTemplate, AbsoluteStart: f.Series.AbsoluteStart, Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
+		_, route := s.state.futurePolicy(f.RouteTag, f.monitorPolicy, tags)
+		out.Following = append(out.Following, contract.SeasonFollow{FutureRoute: route, StartAt: f.StartAt, Paused: f.Paused, FromSeason: f.FromSeason, FilenameTemplate: f.Series.FilenameTemplate, AbsoluteStart: f.Series.AbsoluteStart, Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
 	var indices []int
-	tags := map[string]bool{}
 	for idx, m := range s.state.Monitors {
-		for _, tag := range m.Tags {
-			tags[tag] = true
-		}
 		if !m.hasTag(filter.tag) {
 			continue
 		}
@@ -297,6 +297,9 @@ func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.
 }
 
 func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
+	if in.FutureRoute != nil && !in.FollowSeries && !in.FollowSeason {
+		return nil, failure(400, "Enable an episode subscription before choosing a future route")
+	}
 	if !validStart(in.FollowSeries, in.StartAt, in.FromSeason) {
 		return nil, failure(400, "Choose a regular starting episode for a series subscription")
 	}
@@ -656,6 +659,12 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var none contract.MonitorResult
+	if (in.Action == "route_future") != (in.FutureRoute != nil) {
+		return none, failure(400, "Choose a future route only for route_future")
+	}
+	if in.Action == "route_future" || in.Action == "clear_route" {
+		return s.changeFutureRouteLocked(id, in)
+	}
 	if in.Action == "unfollow" || in.Action == "check_source" {
 		if i := slices.IndexFunc(s.state.MovieFollowing, func(f movieFollow) bool { return f.ID == id }); i >= 0 {
 			return s.changeMovieFollowLocked(i, in)
@@ -790,7 +799,7 @@ func (j fulfillmentJob) canRebind() bool {
 // reviewed revisions in one private map before committing any changes.
 func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
-	if len(in.Targets) < 1 || len(in.Targets) > 100 || (in.Action == "connections") != (in.Connections != nil) || (in.Action == "profile") != (in.Profile != nil) || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search", "profile", "space", "retry_imports", "connections", "try_pack", "release", "refresh_movies", "schedule_metadata", "add_tag", "remove_tag"}, in.Action) {
+	if len(in.Targets) < 1 || len(in.Targets) > 100 || (in.Action == "connections") != (in.Connections != nil) || (in.Action == "profile") != (in.Profile != nil) || !slices.Contains([]string{"pause", "resume", "restore", "poll", "search", "profile", "space", "retry_imports", "connections", "try_pack", "release", "refresh_movies", "schedule_metadata", "add_tag", "remove_tag", "route_tags"}, in.Action) {
 		return none, failure(400, "Select an action and 1 to 100 monitors")
 	}
 	if (in.Action == "schedule_metadata") != (in.Frequency != "") || !slices.Contains([]string{"", "manual", "daily", "weekly"}, in.Frequency) {
@@ -806,7 +815,10 @@ func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (
 		}
 		ids[t.ID] = t.Revision
 	}
-	if in.Action == "add_tag" || in.Action == "remove_tag" {
+	if in.Action == "route_tags" && in.RoutesRevision < 1 || in.Action != "route_tags" && in.RoutesRevision != 0 {
+		return none, failure(400, "Use a current profile revision when routing by tag")
+	}
+	if in.Action == "add_tag" || in.Action == "remove_tag" || in.Action == "route_tags" {
 		return s.tagMonitors(in)
 	}
 	if in.Tag != "" {
@@ -871,6 +883,9 @@ func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (
 				return none, failure(412, "Subscription changed. Review it again.")
 			}
 			delete(ids, f.ID)
+			if f.RouteTag != "" && in.Profile != nil {
+				return none, failure(409, "Turn off automatic tag routing before changing the fixed profile.")
+			}
 			rule, err := revisedRule(f.Rule)
 			if err != nil {
 				return none, err

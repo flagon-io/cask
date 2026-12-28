@@ -18,6 +18,7 @@ const maxMovieFollows = 50
 // Known is cumulative. A list owner removing and re-adding a title must not
 // undo an administrator's choice to exclude it or remove its monitor.
 type movieFollow struct {
+	RouteTag  string                         `json:"route_tag,omitempty"`
 	ID        string                         `json:"id"`
 	Revision  int                            `json:"revision"`
 	Name      string                         `json:"name"`
@@ -49,7 +50,7 @@ func validMovieFollows(st state) bool {
 	sources := map[string]map[int]bool{"collection": {}, "list": {}}
 	for _, f := range st.MovieFollowing {
 		in := f.Selection
-		if !ident.ValidV7(f.ID) || ids[f.ID] || f.Revision < 1 || f.Checked.IsZero() || f.Next.IsZero() || f.Known == nil || len(f.Known) > maxRequests {
+		if in.FutureRoute != nil || f.RouteTag != "" && !tagName.MatchString(f.RouteTag) || !ident.ValidV7(f.ID) || ids[f.ID] || f.Revision < 1 || f.Checked.IsZero() || f.Next.IsZero() || f.Known == nil || len(f.Known) > maxRequests {
 			return false
 		}
 		if sources[in.Source] == nil || in.SourceID < 1 || in.SourceID > 2147483647 || sources[in.Source][in.SourceID] || !in.Follow || len(in.MovieIDs) != 0 || !validMovieSelection(in) {
@@ -69,6 +70,11 @@ func validMovieFollows(st state) bool {
 }
 
 func (st *state) startMovieFollow(in contract.MovieMonitorSelection, source movieSource, now time.Time) (bool, error) {
+	tag, err := st.reviewedRoute(in.FutureRoute, moviePolicy(in))
+	if err != nil {
+		return false, err
+	}
+	in.FutureRoute = nil
 	in.MovieIDs = []int{}
 	for _, f := range st.MovieFollowing {
 		if f.Selection.Source == in.Source && f.Selection.SourceID == in.SourceID {
@@ -76,7 +82,7 @@ func (st *state) startMovieFollow(in contract.MovieMonitorSelection, source movi
 			// retry with [] after restart like the same rule with nil.
 			current, e1 := json.Marshal(f.Selection)
 			requested, e2 := json.Marshal(in)
-			if e1 != nil || e2 != nil || !bytes.Equal(current, requested) {
+			if f.RouteTag != tag || e1 != nil || e2 != nil || !bytes.Equal(current, requested) {
 				return false, failure(409, "Already following this source with another rule. Stop following it in Wanted before changing the rule.")
 			}
 			return false, nil
@@ -89,7 +95,7 @@ func (st *state) startMovieFollow(in contract.MovieMonitorSelection, source movi
 	if err != nil {
 		return false, failure(503, "Could not assign a subscription ID")
 	}
-	f := movieFollow{ID: id, Revision: 1, Name: source.name, Selection: in, Known: []int{}, Checked: now, Next: now.Add(24 * time.Hour)}
+	f := movieFollow{RouteTag: tag, ID: id, Revision: 1, Name: source.name, Selection: in, Known: []int{}, Checked: now, Next: now.Add(24 * time.Hour)}
 	for _, m := range source.films {
 		if m.Kind == "movie" {
 			f.Known = append(f.Known, m.TMDBID)
@@ -165,6 +171,19 @@ func (s *Service) syncMovieFollow(ctx context.Context, now time.Time) error {
 	f.Next = f.Checked.Add(24 * time.Hour)
 	f.Problem = ""
 	f.Added, f.Skipped, f.Waiting = 0, 0, 0
+	if err == nil && f.RouteTag != "" {
+		policy, status := next.futurePolicy(f.RouteTag, moviePolicy(in), nil)
+		if status.Problem != "" {
+			problem = status.Problem
+			err = failure(409, problem)
+		} else {
+			in.Rule = policy.Rule
+			for i := range candidates {
+				candidates[i].record.Tags = []string{f.RouteTag}
+				candidates[i].record.TagRevision = 1
+			}
+		}
+	}
 	if err == nil && len(f.Known)+len(candidates) > maxRequests {
 		problem = "Subscription history is full. Stop following and review the source again."
 		err = failure(409, problem)

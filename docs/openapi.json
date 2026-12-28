@@ -3424,6 +3424,47 @@
         ],
         "type": "object"
       },
+      "FutureRoute": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "description": "Reviewed quality profile list revision. Future additions use the latest profile mapped to this tag.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tag": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "FutureRouteStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "problem": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "quality": {
+            "type": "string"
+          },
+          "tag": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag"
+        ],
+        "type": "object"
+      },
       "HealthBody": {
         "additionalProperties": false,
         "properties": {
@@ -4512,7 +4553,7 @@
             "type": "string"
           },
           "action": {
-            "description": "Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.",
+            "description": "Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Use route_future with future_route to route new subscription additions, or clear_route to resume the original settings. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.",
             "enum": [
               "pause",
               "resume",
@@ -4522,6 +4563,8 @@
               "pause_follow",
               "resume_follow",
               "check_follow",
+              "route_future",
+              "clear_route",
               "check_source",
               "split_pack",
               "replace",
@@ -4533,6 +4576,10 @@
               "allow_release"
             ],
             "type": "string"
+          },
+          "future_route": {
+            "$ref": "#/components/schemas/FutureRoute",
+            "description": "Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions."
           },
           "position": {
             "description": "One-based position in skipped for allow_release only. Bound to the reviewed monitor revision.",
@@ -4575,6 +4622,7 @@
               "release",
               "add_tag",
               "remove_tag",
+              "route_tags",
               "refresh_movies",
               "schedule_metadata"
             ],
@@ -4601,8 +4649,14 @@
             "$ref": "#/components/schemas/ReleaseChoice",
             "description": "Required only for the release action. Choose the original release or a regional window."
           },
+          "routes_revision": {
+            "description": "For route_tags only. Use the reviewed quality profile revision. All targets must resolve to a single profile each.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "tag": {
-            "description": "Required for add_tag and remove_tag only.",
+            "description": "Required for add_tag and remove_tag. Optional for route_tags to add this mapped tag before routing.",
             "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$",
             "type": "string"
           },
@@ -4723,6 +4777,10 @@
             "maximum": 999,
             "minimum": 1,
             "type": "integer"
+          },
+          "future_route": {
+            "$ref": "#/components/schemas/FutureRoute",
+            "description": "Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions."
           },
           "kind": {
             "enum": [
@@ -4862,7 +4920,7 @@
             "type": "integer"
           },
           "tag_revision": {
-            "description": "Reviewed tag revision for add_tag and remove_tag. Defaults to zero for a never-tagged monitor.",
+            "description": "Reviewed tag revision for add_tag, remove_tag and route_tags. Defaults to zero for a never-tagged monitor.",
             "format": "int64",
             "minimum": 0,
             "type": "integer"
@@ -5237,6 +5295,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "future_route": {
+            "$ref": "#/components/schemas/FutureRouteStatus"
+          },
           "id": {
             "type": "string"
           },
@@ -5321,6 +5382,10 @@
           "follow": {
             "description": "Monitor new movies added to this source daily. Pass an empty movie_ids array for future additions only.",
             "type": "boolean"
+          },
+          "future_route": {
+            "$ref": "#/components/schemas/FutureRoute",
+            "description": "Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions."
           },
           "movie_ids": {
             "items": {
@@ -6471,6 +6536,14 @@
             },
             "maxItems": 16,
             "type": "array"
+          },
+          "tag_routes": {
+            "description": "Exact Wanted tags mapped to saved profile names. Omit to keep routes to retained profiles. An empty list clears all routes.",
+            "items": {
+              "$ref": "#/components/schemas/TagRoute"
+            },
+            "maxItems": 128,
+            "type": "array"
           }
         },
         "required": [
@@ -6841,6 +6914,14 @@
             "format": "int64",
             "minimum": 0,
             "type": "integer"
+          },
+          "tag_routes": {
+            "description": "Exact Wanted tags mapped to saved profile names. Omit to keep routes to retained profiles. An empty list clears all routes.",
+            "items": {
+              "$ref": "#/components/schemas/TagRoute"
+            },
+            "maxItems": 128,
+            "type": "array"
           }
         },
         "required": [
@@ -8100,6 +8181,9 @@
             "minimum": 1,
             "type": "integer"
           },
+          "future_route": {
+            "$ref": "#/components/schemas/FutureRouteStatus"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -9191,6 +9275,25 @@
         ],
         "type": "object"
       },
+      "TagRoute": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "tag": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "profile"
+        ],
+        "type": "object"
+      },
       "TestInput": {
         "additionalProperties": false,
         "properties": {
@@ -9370,7 +9473,7 @@
             "type": "integer"
           },
           "tag_revision": {
-            "description": "Reviewed tag revision for add_tag and remove_tag. Defaults to zero for a never-tagged monitor.",
+            "description": "Reviewed tag revision for add_tag, remove_tag and route_tags. Defaults to zero for a never-tagged monitor.",
             "format": "int64",
             "minimum": 0,
             "type": "integer"
@@ -9395,7 +9498,7 @@
             "type": "integer"
           },
           "tag_revision": {
-            "description": "Reviewed tag revision for add_tag and remove_tag. Defaults to zero for a never-tagged monitor.",
+            "description": "Reviewed tag revision for add_tag, remove_tag and route_tags. Defaults to zero for a never-tagged monitor.",
             "format": "int64",
             "minimum": 0,
             "type": "integer"

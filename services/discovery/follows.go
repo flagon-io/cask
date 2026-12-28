@@ -45,6 +45,7 @@ func (p monitorPolicy) valid() bool {
 // Remember the announced numbers separately from active jobs. Removing a
 // monitor is deliberate and a later metadata refresh must not recreate it.
 type seasonFollow struct {
+	RouteTag   string                `json:"route_tag,omitempty"`
 	Paused     bool                  `json:"paused,omitempty"`
 	FromSeason int                   `json:"from_season,omitempty"`
 	StartAt    *contract.SeriesStart `json:"start_at,omitempty"`
@@ -71,7 +72,7 @@ func validFollows(st state) bool {
 	for _, f := range st.Following {
 		m := f.Series
 		k := [2]int{m.TMDBID, m.SeasonNumber}
-		if !processing.ValidTemplate(m.FilenameTemplate, true) || m.AbsoluteStart != 0 && (m.AbsoluteStart < 1 || m.AbsoluteStart > 9999 || f.All || m.Daily || f.PreferPacks) || m.Daily && f.PreferPacks || !validSearchTitle(m.Kind, m.SearchTitle) || !validAirTime(m.Kind, m.AirTime) || m.AirTime != nil && f.PreferPacks || !ident.ValidV7(f.ID) || ids[f.ID] || seasons[k] || f.Revision < 1 || f.Next.IsZero() || !f.monitorPolicy.valid() || m.Kind != "series" || m.TMDBID < 1 || m.TMDBID > 2147483647 || !f.validScope() || m.EpisodeNumber != 0 || !(f.All && m.Year == "") && !movieYear.MatchString(m.Year) || m.Title == "" {
+		if f.RouteTag != "" && !tagName.MatchString(f.RouteTag) || !processing.ValidTemplate(m.FilenameTemplate, true) || m.AbsoluteStart != 0 && (m.AbsoluteStart < 1 || m.AbsoluteStart > 9999 || f.All || m.Daily || f.PreferPacks) || m.Daily && f.PreferPacks || !validSearchTitle(m.Kind, m.SearchTitle) || !validAirTime(m.Kind, m.AirTime) || m.AirTime != nil && f.PreferPacks || !ident.ValidV7(f.ID) || ids[f.ID] || seasons[k] || f.Revision < 1 || f.Next.IsZero() || !f.monitorPolicy.valid() || m.Kind != "series" || m.TMDBID < 1 || m.TMDBID > 2147483647 || !f.validScope() || m.EpisodeNumber != 0 || !(f.All && m.Year == "") && !movieYear.MatchString(m.Year) || m.Title == "" {
 			return false
 		}
 		ids[f.ID], seasons[k] = true, true
@@ -91,12 +92,16 @@ func seasonCheck(now time.Time) time.Time {
 }
 
 func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
+	tag, err := st.reviewedRoute(in.FutureRoute, policyFor(in))
+	if err != nil {
+		return err
+	}
 	for _, f := range st.Following {
 		if sameTitle(f.Series, m) && f.All != in.FollowSeries {
 			return failure(409, "Stop the existing subscription in Wanted before changing its scope. Active monitors will stay in place.")
 		}
 		if sameTitle(f.Series, m) && f.Series.SeasonNumber == m.SeasonNumber {
-			if !reflect.DeepEqual(f.StartAt, in.StartAt) || max(1, f.FromSeason) != max(1, in.FromSeason) || f.Series.FilenameTemplate != m.FilenameTemplate || f.Series.AbsoluteStart != m.AbsoluteStart || f.Series.Daily != m.Daily || f.Series.SearchTitle != m.SearchTitle || !reflect.DeepEqual(f.Series.AirTime, m.AirTime) || !reflect.DeepEqual(f.monitorPolicy, policyFor(in)) {
+			if f.RouteTag != tag || !reflect.DeepEqual(f.StartAt, in.StartAt) || max(1, f.FromSeason) != max(1, in.FromSeason) || f.Series.FilenameTemplate != m.FilenameTemplate || f.Series.AbsoluteStart != m.AbsoluteStart || f.Series.Daily != m.Daily || f.Series.SearchTitle != m.SearchTitle || !reflect.DeepEqual(f.Series.AirTime, m.AirTime) || !reflect.DeepEqual(f.monitorPolicy, policyFor(in)) {
 				return failure(409, "Already following with different settings. Stop following in Wanted before changing the rule.")
 			}
 			return nil
@@ -111,7 +116,7 @@ func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 	}
 	m.EpisodeNumber = 0
 	m.ReleaseDate = ""
-	f := seasonFollow{ID: id, Revision: 1, Series: m, monitorPolicy: policyFor(in), Known: slices.Clone(in.Episodes), Next: seasonCheck(time.Now())}
+	f := seasonFollow{RouteTag: tag, ID: id, Revision: 1, Series: m, monitorPolicy: policyFor(in), Known: slices.Clone(in.Episodes), Next: seasonCheck(time.Now())}
 	if in.FollowSeries {
 		f.All = true
 		if in.FromSeason > 1 {
@@ -224,8 +229,9 @@ func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
 		f.Problem = "Too many new episodes. Review the season manually."
 	case len(targets) > 0:
 		candidate := next
-		if _, err := appendSubscription(&candidate, targets, f.monitorPolicy, len(season.Episodes)); err != nil {
-			f.Problem = "Could not add episodes. Check the monitor limit."
+		if problem := candidate.appendFollowEpisodes(f, targets, len(season.Episodes)); problem != "" {
+			f.Problem = problem
+			f.Next = seasonCheck(now).Add(-5 * time.Hour)
 		} else {
 			next = candidate
 			f.Known = slices.Clone(f.Known)

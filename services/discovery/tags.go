@@ -1,8 +1,10 @@
 package discovery
 
 import (
+	"maps"
 	"regexp"
 	"slices"
+	"time"
 
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
@@ -29,7 +31,8 @@ func (m monitorRecord) hasTag(filter string) bool {
 // worker's in-flight search, transfer receipt, import or recovery attempt.
 func (s *Service) tagMonitors(in contract.MonitorBatch) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
-	if !tagName.MatchString(in.Tag) {
+	routing := in.Action == "route_tags"
+	if (!routing || in.Tag != "") && !tagName.MatchString(in.Tag) {
 		return none, failure(400, "Use 1–32 lowercase letters, digits, hyphens or underscores. Start with a letter or digit.")
 	}
 	targets := make(map[string]contract.MonitorTarget, len(in.Targets))
@@ -40,6 +43,22 @@ func (s *Service) tagMonitors(in contract.MonitorBatch) (contract.MonitorResult,
 	defer s.mu.Unlock()
 	next := s.state
 	next.Monitors = slices.Clone(next.Monitors)
+	routes := map[string]string{}
+	now := time.Now().UTC()
+	if routing {
+		if next.Profiles.Revision != in.RoutesRevision {
+			return none, failure(412, "Tag routes or quality profiles changed. Review the current settings.")
+		}
+		if next.Profiles.TagRoutes != nil {
+			for _, r := range *next.Profiles.TagRoutes {
+				routes[r.Tag] = r.Profile
+			}
+		}
+		if in.Tag != "" && routes[in.Tag] == "" {
+			return none, failure(409, "Choose a tag mapped to a saved profile")
+		}
+		next.Jobs = maps.Clone(next.Jobs)
+	}
 	count := 0
 	names := map[string]bool{}
 	for i, m := range next.Monitors {
@@ -49,7 +68,8 @@ func (s *Service) tagMonitors(in contract.MonitorBatch) (contract.MonitorResult,
 				return none, failure(412, "A selected monitor or its tags changed. Refresh and review the selection.")
 			}
 			idx, found := slices.BinarySearch(m.Tags, in.Tag)
-			if found != (in.Action == "add_tag") {
+			changed := in.Tag != "" && found != (in.Action != "remove_tag")
+			if changed {
 				if found {
 					m.Tags = slices.Delete(slices.Clone(m.Tags), idx, idx+1)
 				} else {
@@ -60,6 +80,37 @@ func (s *Service) tagMonitors(in contract.MonitorBatch) (contract.MonitorResult,
 				}
 				m.TagRevision++
 				next.Monitors[i] = m
+			}
+			if routing {
+				var name string
+				for _, tag := range m.Tags {
+					if target := routes[tag]; target != "" {
+						if name != "" && name != target {
+							return none, failure(409, "A selected title matches multiple profiles. Resolve its tags first.")
+						}
+						name = target
+					}
+				}
+				profile, found := profileByName(next.Profiles.Items, name)
+				if !found {
+					return none, failure(409, "Every selected title needs a mapped tag")
+				}
+				j := next.Jobs[m.ID]
+				if !j.canRebind() {
+					return none, failure(409, "Choose active, paused or blocked individual searches without transfers, upgrades or packs")
+				}
+				rule := *j.Rule
+				rule.QualityLimits = profile.QualityLimits
+				updated, err := updateSearchRule(&j, m.Media, rule, now, false)
+				if err != nil {
+					return none, err
+				}
+				if updated {
+					next.Jobs[m.ID] = j
+					changed = true
+				}
+			}
+			if changed {
 				count++
 			}
 		}
