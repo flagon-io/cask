@@ -254,18 +254,25 @@ func (s *indexerAdapter) Recent(ctx context.Context, c Connection, category []in
 }
 
 func (s *indexerAdapter) Search(ctx context.Context, c Connection, q string, category []int, limit, offset int) ([]Release, bool, error) {
-	return s.searchPage(ctx, c, url.Values{"t": {"search"}}, q, category, limit, offset)
+	page, err := s.Page(ctx, c, q, nil, category, limit, offset)
+	return page.Items, page.More, err
 }
 
 func (s *indexerAdapter) SearchTV(ctx context.Context, c Connection, tv TVQuery, category []int, limit, offset int) ([]Release, bool, error) {
-	params := url.Values{"t": {"tvsearch"}, "season": {strconv.Itoa(tv.Season)}}
-	if tv.Episode > 0 {
-		params.Set("ep", strconv.Itoa(tv.Episode))
-	}
-	return s.searchPage(ctx, c, params, tv.Title, category, limit, offset)
+	page, err := s.Page(ctx, c, tv.Title, &tv, category, limit, offset)
+	return page.Items, page.More, err
 }
 
-func (s *indexerAdapter) searchPage(ctx context.Context, c Connection, params url.Values, q string, category []int, limit, offset int) ([]Release, bool, error) {
+func (s *indexerAdapter) Page(ctx context.Context, c Connection, q string, tv *TVQuery, category []int, limit, offset int) (SearchPage, error) {
+	params := url.Values{"t": {"search"}}
+	if tv != nil {
+		q = tv.Title
+		params.Set("t", "tvsearch")
+		params.Set("season", strconv.Itoa(tv.Season))
+		if tv.Episode > 0 {
+			params.Set("ep", strconv.Itoa(tv.Episode))
+		}
+	}
 	params.Set("o", "xml")
 	params.Set("limit", strconv.Itoa(limit))
 	params.Set("offset", strconv.Itoa(offset))
@@ -281,15 +288,20 @@ func (s *indexerAdapter) searchPage(ctx context.Context, c Connection, params ur
 	}
 	b, err := s.indexerGET(ctx, c, params)
 	if err != nil {
-		return nil, false, err
+		return SearchPage{}, err
 	}
 	var rss xmlRSS
 	if parseXML(b, &rss) != nil || rss.Channel == nil {
-		return nil, false, errors.New("Indexer rejected search or returned invalid RSS; check credentials and capabilities")
+		return SearchPage{}, errors.New("Indexer rejected search or returned invalid RSS; check credentials and capabilities")
 	}
 	items := make([]Release, 0, min(limit, len(rss.Channel.Items)))
 	seen := map[string]bool{}
-	for _, r := range rss.Channel.Items {
+	if resp := rss.Channel.Response; resp != nil && resp.Offset != "" {
+		if n := number(resp.Offset); n == nil || *n != int64(offset) {
+			return SearchPage{}, errors.New("Indexer returned an unexpected page offset")
+		}
+	}
+	for _, r := range rss.Channel.Items[:min(limit, len(rss.Channel.Items))] {
 		title := r.Title
 		if title == "" {
 			continue
@@ -390,5 +402,5 @@ func (s *indexerAdapter) searchPage(ctx context.Context, c Connection, params ur
 			truncated = len(rss.Channel.Items) > limit || *n > int64(offset+len(rss.Channel.Items))
 		}
 	}
-	return items, truncated, nil
+	return SearchPage{Items: items, More: truncated, NextOffset: offset + min(limit, len(rss.Channel.Items))}, nil
 }

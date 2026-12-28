@@ -386,7 +386,10 @@ createServer(async (req,res) => {
     else if(path==="/tv/2000/season/2"){
       body={season_number:2,episodes:[{season_number:2,episode_number:1,name:"Return",air_date:"2025-01-01"},{season_number:2,episode_number:2,name:"Departure",air_date:"2025-01-08"},{season_number:2,episode_number:3,name:"Unselected",air_date:"2025-01-15"}]};
       if(process.env.CASK_FIXTURE_ORDER||process.env.CASK_FIXTURE_MULTI)body.episodes.forEach(ep=>ep.id=9011+ep.episode_number);
-      if(process.env.CASK_FIXTURE_DAILY==="named"){
+      if(process.env.CASK_FIXTURE_DAILY==="manual"){
+        Object.assign(body.episodes[0],{id:5101,name:"Daily Report"});
+        Object.assign(body.episodes[1],{id:5102,name:"Daily Report",air_date:"2025-01-01"});
+      }else if(process.env.CASK_FIXTURE_DAILY==="named"){
         Object.assign(body.episodes[0],{id:5101,name:"Morning Report"});
         Object.assign(body.episodes[1],{id:5102,name:"Evening Report",air_date:"2025-01-01"});
       }else if(process.env.CASK_FIXTURE_DAILY){

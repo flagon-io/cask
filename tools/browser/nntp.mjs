@@ -16,9 +16,10 @@ const gaps=process.argv.includes("--gaps");
 const absolute=process.argv.includes("--absolute");
 const irregular=process.argv.includes("--irregular");
 export const mappedTitle=n=>"Fixture.Discovery.Series.-.0"+(n===1?13:15)+".1080p.WEB";
+const numbered=process.argv.includes("--numbered-day");
 const daily=process.argv.includes("--daily");
 export const doubleTitle="Fixture.Discovery.Series.2025.01.01.Parts.1-2.1080p.WEB";
-export const dailyTitle=n=>"Fixture.Discovery.Series.2025.01.01."+
+export const dailyTitle=n=>numbered?"Fixture.Discovery.Series.S02E0"+n+".1080p.WEB":"Fixture.Discovery.Series.2025.01.01."+
   (process.argv.includes("--named")?(n===1?"Morning.Report":"Evening.Report"):"Part."+n)+".1080p.WEB";
 const partial=process.argv.includes("--partial");
 export const seasonTitle=listed?"Fixture.Discovery.Series.Seasons.4-5.and.2.COMPLETE.1080p.WEB":multi?"Fixture.Discovery.Series.Seasons.2-4.COMPLETE.1080p.WEB":gaps?"Fixture.Discovery.Series.-.013-016.Batch.1080p.WEB":partial?"Fixture.Discovery.Series.-.013-014.Batch.1080p.WEB":absolute?"Fixture.Discovery.Series.-.013-015.Batch.1080p.WEB":"Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB";
@@ -99,15 +100,28 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
       stats.fetches++;
       return res.end(nzbs[index]);
     }
-    const query=listed?"Fixture Discovery Series S02+S04+S05":multi?"Fixture Discovery Series S02-S04":irregular?(/^Fixture Discovery Series (13|15)$/.test(q.get("q"))?q.get("q"):"no match"):daily?"Fixture Discovery Series 2025.01.01":gaps?"Fixture Discovery Series 13-16":partial?"Fixture Discovery Series 13-14":absolute?"Fixture Discovery Series 13-15":series?"Fixture Discovery Series S02":"Fixture Automatic Movie 2024";
+    const query=listed?"Fixture Discovery Series S02+S04+S05":multi?"Fixture Discovery Series S02-S04":irregular?(/^Fixture Discovery Series (13|15)$/.test(q.get("q"))?q.get("q"):"no match"):numbered?(/^Fixture Discovery Series S02E0[12]$/.test(q.get("q"))?q.get("q"):"no match"):daily?"Fixture Discovery Series 2025.01.01":gaps?"Fixture Discovery Series 13-16":partial?"Fixture Discovery Series 13-14":absolute?"Fixture Discovery Series 13-15":series?"Fixture Discovery Series S02":"Fixture Automatic Movie 2024";
     if(q.get("q")===query)onSearch();
     // The replacement is only indexed under the spelled-out season label.
     // A repeat of the exact search still returns the excluded first NZB.
     const fallback=multi&&q.get("q")==="Fixture Discovery Series";
-    const item=q.get("q")===query||fallback?releases.map((r,i)=>
+    // A usable listing exists only beyond the first 50 raw rows. Both
+    // preview and submission must repeat the same scoped search.
+    if((listed&&fallback)||(process.argv.includes("--named")&&q.get("q")===query)){
+      if(q.get("offset")==="0"){
+        const other=Array.from({length:50},(_,n)=>'<item><guid>'+n+'</guid><title>Other.Series.S01E01.1080p.WEB</title><size>9000000</size></item>').join("");
+        return res.end('<rss><channel><response offset="0" total="52"/>'+other+'</channel></rss>');
+      }
+      if(q.get("offset")!=="50")return res.writeHead(400).end();
+    }
+    const items=q.get("q")===query||fallback?releases.map((r,i)=>
       (multi&&!fallback&&i===1)||(upgrade&&i>stats.fetches)?"":
-      '<item><title>'+r.title+'</title><enclosure url="/api?t=get&amp;id=fixture'+i+'"/><size>'+(r.data??video).length*r.names.length+'</size><attr name="tmdbid" value="'+(series?2000:1003)+'"/></item>').join(""):"";
-    res.end("<rss><channel>"+item+"</channel></rss>");
+      '<item><title>'+r.title+'</title><enclosure url="/api?t=get&amp;id=fixture'+i+'"/><size>'+(r.data??video).length*r.names.length+'</size><attr name="tmdbid" value="'+(series?2000:1003)+'"/></item>').filter(Boolean):[];
+    if(upgrade && items.length>1){
+      const offset=Number(q.get("offset"));
+      return res.end('<rss><channel><response offset="'+offset+'" total="'+items.length+'"/>'+items[offset]+'</channel></rss>');
+    }
+    res.end("<rss><channel>"+items.join("")+"</channel></rss>");
   });
   await Promise.all([once(news.listen(8119,"127.0.0.1"),"listening"),once(indexer.listen(8120,"127.0.0.1"),"listening")]);
   return {stats,release:hold.resolve,close(){hold.resolve();news.close();indexer.close();}};

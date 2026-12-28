@@ -98,6 +98,9 @@ export function ReleasePicker({item, close}: {item: Request; close: (refresh: bo
     {!options && !error && <p role="status" className="muted">Searching for {quality} releases…</p>}
     {options && <>
       {(!options.sources || !client) && <p className="notice">Enable {!options.sources && !client ? "a source and a download client" : !client ? "downloads in a compatible client" : "a search source"} in Settings → Sources &amp; clients.</p>}
+      {(options.pages_read ?? 0) > options.sources && <small>Checked {options.pages_read} indexer pages</small>}
+      {(options.eligible_count ?? 0) > options.items.length && <small>Showing {options.items.length} of {options.eligible_count} matches, up to 50 per source.</small>}
+      {options.search_limited && <p className="notice">Some results could not be checked. A source stopped advancing or reached the search limit.</p>}
       {options.unavailable > 0 && <p className="notice">{options.unavailable} of {options.sources} sources unavailable.</p>}
       {results.length > 0 ? <fieldset disabled={busy} className="release-list">
         <legend className="muted">{nzb?"Usenet releases":"Torrent releases · priority, then seeders"}</legend>

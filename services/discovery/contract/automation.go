@@ -40,9 +40,11 @@ type MoviePreviewInput struct {
 	Rule        acquisition.MovieRule `json:"rule"`
 }
 type MoviePreview struct {
-	RetryAt      string                         `json:"retry_at,omitempty" format:"date-time" doc:"Earliest time a delayed release can qualify."`
-	Alternatives []acquisition.MovieCandidate   `json:"alternatives,omitempty" doc:"Next three eligible candidates in preference order"`
-	Skipped      []acquisition.ReleaseRejection `json:"skipped,omitempty" doc:"First failed check for each rejected result in the source page"`
-	Count        int                            `json:"count"`
-	Best         *acquisition.MovieCandidate    `json:"best,omitempty"`
+	PagesRead     int                            `json:"pages_read,omitempty" doc:"Successful indexer pages read across all searches."`
+	SearchLimited bool                           `json:"search_limited,omitempty" doc:"At least one query stopped because of the page limit or a non-advancing source."`
+	RetryAt       string                         `json:"retry_at,omitempty" format:"date-time" doc:"Earliest time a delayed release can qualify."`
+	Alternatives  []acquisition.MovieCandidate   `json:"alternatives,omitempty" doc:"Next three eligible candidates in preference order"`
+	Skipped       []acquisition.ReleaseRejection `json:"skipped,omitempty" doc:"First failed check for each rejected result across the source pages"`
+	Count         int                            `json:"count"`
+	Best          *acquisition.MovieCandidate    `json:"best,omitempty"`
 }

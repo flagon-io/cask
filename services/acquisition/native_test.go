@@ -38,6 +38,14 @@ func TestMovieSelectionAndSubmission(t *testing.T) {
 	var uncertain atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/indexer" {
+			switch r.URL.Query().Get("offset") {
+			case "0":
+				fmt.Fprint(w, `<rss><channel><response offset="0" total="4"/><item/><item><title>Other</title></item><item><title>Other</title></item></channel></rss>`)
+				return
+			case "3":
+			default:
+				t.Error("expected raw offset 3")
+			}
 			fmt.Fprintf(w, `<rss><channel><item><title>The.Movie.2026.1080p</title><guid>secret</guid><enclosure url="%s&amp;xs=http://private" length="333"/><attr name="seeders" value="8"/></item></channel></rss>`, magnet)
 			return
 		}
@@ -90,7 +98,7 @@ func TestMovieSelectionAndSubmission(t *testing.T) {
 	ctx := context.Background()
 	opts, _, _ := s.movieOptions(ctx, q)
 	encoded, _ := json.Marshal(opts)
-	if len(opts.Items) != 1 || len(opts.Clients) != 1 || strings.Contains(string(encoded), "secret") || strings.Contains(string(encoded), hash) || adds.Load() != 0 {
+	if opts.PagesRead != 2 || len(opts.Items) != 1 || len(opts.Clients) != 1 || strings.Contains(string(encoded), "secret") || strings.Contains(string(encoded), hash) || adds.Load() != 0 {
 		t.Fatal("bad preview")
 	}
 	in := contract.MovieDispatch{Search: q, Selection: contract.MovieSelection{Quality: q.Quality, ClientID: clientID, ClientRevision: 2, ReleaseID: opts.Items[0].ID}}
@@ -750,5 +758,145 @@ func TestMultiSeasonSearchFallback(t *testing.T) {
 				t.Fatal(calls.Load(), opts)
 			}
 		})
+	}
+}
+
+func TestNativeSearchPaging(t *testing.T) {
+	for _, tc := range []struct {
+		name                     string
+		calls, hits, unavailable int
+		limited                  bool
+	}{
+		{"structured", 2, 1, 0, false},
+		{"quota", 1, 0, 1, false},
+		{"throttle", 2, 0, 1, false},
+		{"repeated", 2, 0, 0, true},
+		{"no progress", 1, 0, 0, true},
+		{"wrong offset", 2, 0, 1, false},
+		{"cap", 10, 0, 0, true},
+		{"cap with matches", 10, 10, 0, true},
+		{"filtered", 2, 1, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				p := r.URL.Query()
+				n := int(calls.Add(1)) - 1
+				if p.Get("t") != "tvsearch" || p.Get("q") != "Show" || p.Get("season") != "2" || p.Get("ep") != "1" || p.Get("offset") != fmt.Sprint(n) || p.Get("limit") != "50" || p.Get("cat") != "5000" {
+					t.Error("lost structured query or wrong offset")
+				}
+				if n == 1 && tc.name == "throttle" {
+					w.Header().Set("Retry-After", "60")
+					w.WriteHeader(429)
+					return
+				}
+				offset := n
+				if tc.name == "wrong offset" {
+					offset = 0
+				}
+				total := 200
+				if tc.name == "structured" || tc.name == "filtered" {
+					total = 2
+				}
+				fmt.Fprintf(w, `<rss><channel><response total="%d" offset="%d"/>`, total, offset)
+				switch {
+				case tc.name == "quota" || tc.name == "throttle" || tc.name == "cap with matches" || tc.name == "wrong offset":
+					fmt.Fprintf(w, `<item><guid>%d</guid><title>Show.S02E01.1080p.WEB</title><link>magnet:?xt=urn:btih:%040x</link><size>1500000000</size><attr name="seeders" value="%d"/></item>`, n, n+1, n+5)
+				case tc.name == "no progress":
+				case n == 0 && tc.name == "filtered":
+					fmt.Fprint(w, "<item/>")
+				case n == 0 || tc.name == "cap" || tc.name == "repeated":
+					if tc.name == "repeated" {
+						n = 0
+					}
+					fmt.Fprintf(w, "<item><guid>%d</guid><title>Wrong episode</title></item>", n)
+				default:
+					fmt.Fprintf(w, `<item><title>Show.S02E01.1080p.WEB</title><link>magnet:?xt=urn:btih:%s</link><size>1500000000</size><attr name="seeders" value="5"/></item>`, strings.Repeat("a", 40))
+				}
+				fmt.Fprint(w, "</channel></rss>")
+			}))
+			defer server.Close()
+			s, err := Open("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			id, _ := ident.NewV7()
+			budget := 20
+			if tc.name == "quota" {
+				budget = 1
+			}
+			_, err = s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Kind: "torznab", Name: "TV", URL: server.URL, Enabled: true, SeriesCategory: 5000, EpisodeQuery: "tvsearch", HourlyQueries: budget}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := contract.MovieSearch{Title: "Show", Year: "2024", TMDBID: 1, Quality: "1080p", RequestID: "preview", Season: 2, Episode: 1}
+			if tc.name == "quota" || tc.name == "throttle" {
+				q.RequestID = "background"
+				q.Rule = &contract.MovieRule{SourceBinding: s.state.Connections[0].binding(), QualityLimits: contract.QualityLimits{Quality: q.Quality, MinSeeders: 1, MinMiB: 10, MaxGiB: 8}}
+			}
+			opts, targets, _ := s.movieOptions(t.Context(), q)
+			if len(targets) != tc.hits || tc.name == "cap with matches" && (len(opts.Items) == 0 || opts.Items[0].Seeders != 14) {
+				t.Fatal("incorrect ranked targets", len(targets), opts)
+			}
+			if int(calls.Load()) != tc.calls || len(opts.Items) != tc.hits || opts.Unavailable != tc.unavailable || opts.SearchLimited != tc.limited || s.Connections().Items[0].QueriesUsed != tc.calls {
+				t.Fatal(calls.Load(), opts)
+			}
+			if q.Rule != nil && opts.QueryRetryAt == "" {
+				t.Fatal("missing retry deadline")
+			}
+			if tc.name == "repeated" && (len(opts.Skipped) != 1 || opts.Skipped[0].Count != 1) {
+				t.Fatal("double counted listings")
+			}
+		})
+	}
+}
+
+func TestManualPreviewKeepsTopMatchesPerSource(t *testing.T) {
+	var opts contract.MovieOptions
+	targets := map[string]releaseTarget{}
+	for i := range 53 {
+		id := fmt.Sprint(i)
+		var target releaseTarget
+		target.source.ID = "first"
+		if i == 52 {
+			target.source.ID = "second"
+		}
+		targets[id] = target
+		opts.Items = append(opts.Items, contract.MovieCandidate{ID: id})
+	}
+	limitManualPreview(&opts, targets)
+	if opts.EligibleCount != 53 || len(opts.Items) != 51 || opts.Items[49].ID != "49" || opts.Items[50].ID != "52" {
+		t.Fatal(opts)
+	}
+}
+
+func TestManualSearchIsolatesLateFailure(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("offset") != "0" {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		fmt.Fprint(w, "<rss><channel>")
+		if r.URL.Path == "/broken" {
+			fmt.Fprint(w, `<response offset="0" total="2"/>`)
+		}
+		// Both sources list the same torrent. Only the healthy source
+		// should participate in deduplication or retain a private target.
+		fmt.Fprint(w, `<item><title>Film.2025.1080p.WEB</title><link>magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</link><size>1500000000</size><attr name="seeders" value="5"/></item></channel></rss>`)
+	}))
+	defer server.Close()
+	s, err := Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"healthy", "broken"} {
+		id, _ := ident.NewV7()
+		if _, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Name: name, Kind: "torznab", URL: server.URL + "/" + name, Enabled: true}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	opts, targets, _ := s.movieOptions(t.Context(), contract.MovieSearch{Title: "Film", Year: "2025", Quality: "1080p", RequestID: "preview"})
+	if opts.Unavailable != 1 || opts.PagesRead != 2 || len(opts.Items) != 1 || opts.Items[0].Source != "healthy" || len(targets) != 1 || targets[opts.Items[0].ID].source.Name != "healthy" {
+		t.Fatal(opts)
 	}
 }

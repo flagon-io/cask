@@ -19,6 +19,7 @@ type PackSpan struct {
 }
 
 type Media struct {
+	DailyMapping      *DailyMapping        `json:"daily_mapping,omitempty" doc:"Reviewed part order for ambiguous same-day broadcasts."`
 	PackSpan          *PackSpan            `json:"pack_span,omitempty" doc:"Full seasons covered by a shared multi-season release."`
 	BatchEpisodes     []int                `json:"batch_episodes,omitempty" maxItems:"250" doc:"Season episode at each absolute release position in a reviewed batch. Zero marks a skipped special."`
 	MovieEdition      string               `json:"movie_edition,omitempty" enum:"theatrical,extended,directors_cut,final_cut,unrated" doc:"Require one explicit movie edition in both the release and the imported filename."`
@@ -30,8 +31,8 @@ type Media struct {
 	AbsoluteEpisodeID int                  `json:"absolute_episode_id,omitempty" doc:"TMDB episode identity pinned to the reviewed absolute number."`
 	AbsoluteStart     int                  `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
 	DailyTitle        string               `json:"daily_title,omitempty" doc:"Normalized episode name required immediately after the date when unnumbered broadcasts share one day."`
-	DailyEpisodeID    int                  `json:"daily_episode_id,omitempty" doc:"TMDB identity for a same-day episode matched by title."`
-	DailyPart         int                  `json:"daily_part,omitempty" doc:"Explicit provider part for episodes sharing one air date."`
+	DailyEpisodeID    int                  `json:"daily_episode_id,omitempty" doc:"Pinned TMDB episode ID for a shared broadcast date. Without a daily title, require the exact season and episode number."`
+	DailyPart         int                  `json:"daily_part,omitempty" doc:"Explicit provider or reviewed part for episodes sharing one air date."`
 	Daily             bool                 `json:"daily,omitempty" doc:"Match a single TV release by air date and explicit part when required."`
 	SearchTitle       string               `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`
 	TVMazeID          int                  `json:"tvmaze_id,omitempty" doc:"TVmaze show selected through the series TVDB identity for automatic scheduling."`

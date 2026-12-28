@@ -2436,6 +2436,12 @@ export interface components {
             /** Format: int64 */
             waiting: number;
         };
+        DailyMapping: {
+            /** @description Episode numbers in release part order, beginning with part 1. Include all broadcasts that day. */
+            order: number[];
+            /** @description Current daily_review for the entire day. */
+            review: string;
+        };
         Decision: {
             /**
              * Format: uri
@@ -2619,6 +2625,8 @@ export interface components {
              * @enum {string}
              */
             availability?: "on_server" | "managed" | "no_match" | "unknown";
+            /** @description Administrator review token for ambiguous broadcasts sharing an air date. */
+            daily_review?: string;
             name: string;
             /** Format: int64 */
             number: number;
@@ -3318,12 +3326,14 @@ export interface components {
             daily?: boolean;
             /**
              * Format: int64
-             * @description TMDB identity for a same-day episode matched by title.
+             * @description Pinned TMDB episode ID for a shared broadcast date. Without a daily title, require the exact season and episode number.
              */
             daily_episode_id?: number;
+            /** @description Reviewed part order for ambiguous same-day broadcasts. */
+            daily_mapping?: components["schemas"]["DailyMapping"];
             /**
              * Format: int64
-             * @description Explicit provider part for episodes sharing one air date.
+             * @description Explicit provider or reviewed part for episodes sharing one air date.
              */
             daily_part?: number;
             /** @description Normalized episode name required immediately after the date when unnumbered broadcasts share one day. */
@@ -3585,6 +3595,8 @@ export interface components {
             combined?: boolean;
             /** @description Match a single TV release by air date and explicit part when required. */
             daily?: boolean;
+            /** @description Explicit episode-to-part mapping for selected episodes on one ambiguous date. */
+            daily_mapping?: components["schemas"]["DailyMapping"];
             episodes?: number[] | null;
             /** @description Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}. */
             filename_template?: string;
@@ -3858,7 +3870,17 @@ export interface components {
              */
             readonly $schema?: string;
             clients: components["schemas"]["MovieClient"][];
+            /**
+             * Format: int64
+             * @description Manual matches after deduplication, before limiting results to the top 50 per source.
+             */
+            eligible_count?: number;
             items: components["schemas"]["MovieCandidate"][];
+            /**
+             * Format: int64
+             * @description Successful indexer pages read across all searches.
+             */
+            pages_read?: number;
             /**
              * Format: date-time
              * @description Earliest retry after a source quota or rate limit, before any client submission.
@@ -3869,6 +3891,8 @@ export interface components {
              * @description Earliest time a delayed release can qualify.
              */
             retry_at?: string;
+            /** @description At least one query stopped because of the page limit or a non-advancing source. */
+            search_limited?: boolean;
             skipped?: components["schemas"]["ReleaseRejection"][] | null;
             /** Format: int64 */
             sources: number;
@@ -3888,11 +3912,18 @@ export interface components {
             /** Format: int64 */
             count: number;
             /**
+             * Format: int64
+             * @description Successful indexer pages read across all searches.
+             */
+            pages_read?: number;
+            /**
              * Format: date-time
              * @description Earliest time a delayed release can qualify.
              */
             retry_at?: string;
-            /** @description First failed check for each rejected result in the source page */
+            /** @description At least one query stopped because of the page limit or a non-advancing source. */
+            search_limited?: boolean;
+            /** @description First failed check for each rejected result across the source pages */
             skipped?: components["schemas"]["ReleaseRejection"][] | null;
         };
         MoviePreviewInput: {

@@ -57,6 +57,19 @@ type Searcher interface {
 	Search(context.Context, Connection, string, []int, int, int) ([]Release, bool, error)
 }
 
+// SearchPage counts positions in the raw response. Filtering malformed or
+// duplicate entries can leave a short or even empty page with more to read.
+type SearchPage struct {
+	Items      []Release
+	More       bool
+	NextOffset int
+}
+
+type PagedSearcher interface {
+	Searcher
+	Page(context.Context, Connection, string, *TVQuery, []int, int, int) (SearchPage, error)
+}
+
 // TVSearcher accepts separate series and episode coordinates. Episode zero
 // means a season pack, while season zero identifies specials.
 type TVSearcher interface {

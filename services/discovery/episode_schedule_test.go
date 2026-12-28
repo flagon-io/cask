@@ -17,7 +17,7 @@ import (
 )
 
 func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
-	for _, mode := range []string{"postponed", "broadcast moved", "broadcast outage", "combined", "combined daily", "daily", "reassigned part", "renamed", "new identity", "provider order", "provider outage", "outage", "pack", "absolute batch", "receipt"} {
+	for _, mode := range []string{"numbered daily", "manual parts", "postponed", "broadcast moved", "broadcast outage", "combined", "combined daily", "daily", "reassigned part", "renamed", "new identity", "provider order", "provider outage", "outage", "pack", "absolute batch", "receipt"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
 			var changed atomic.Bool
@@ -36,6 +36,11 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 				m.AbsoluteStart, m.AbsolutePackEnd = 13, 14
 			case "renamed", "new identity":
 				m.Daily, m.DailyTitle, m.DailyEpisodeID = true, "morning report", 201
+			case "numbered daily":
+				m.Daily, m.DailyEpisodeID = true, 201
+			case "manual parts":
+				m.Daily, m.DailyPart = true, 2
+				m.DailyMapping = &contract.DailyMapping{Review: dailyReview(42, ambiguousDay(original), original), Order: []int{2, 1}}
 			case "reassigned part":
 				m.Daily, m.DailyPart = true, 1
 			case "combined daily":
@@ -94,7 +99,7 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 						}})
 						return
 					}
-					if mode == "renamed" || mode == "new identity" {
+					if mode == "renamed" || mode == "new identity" || mode == "numbered daily" {
 						name, id := "Morning Report", 201
 						if changed.Load() {
 							if mode == "renamed" {
@@ -106,6 +111,17 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 						send(map[string]any{"season_number": 2, "episodes": []map[string]any{
 							{"id": id, "season_number": 2, "episode_number": 1, "air_date": original, "name": name},
 							{"id": 202, "season_number": 2, "episode_number": 2, "air_date": original, "name": "Evening Report"},
+						}})
+						return
+					}
+					if mode == "manual parts" {
+						id := 202
+						if changed.Load() {
+							id = 203
+						}
+						send(map[string]any{"season_number": 2, "episodes": []map[string]any{
+							{"id": 201, "season_number": 2, "episode_number": 1, "air_date": original, "name": "News"},
+							{"id": id, "season_number": 2, "episode_number": 2, "air_date": original, "name": "News"},
 						}})
 						return
 					}
@@ -238,9 +254,22 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 				}
 				return
 			}
+			if mode == "manual parts" {
+				if j.Display.Status != "blocked" || !strings.Contains(j.Display.Message, "lineup changed") || s.state.Monitors[0].Media.DailyPart != 2 {
+					t.Fatal(j.Display)
+				}
+				return
+			}
 			if mode == "absolute batch" {
 				if j.Display.Status != "blocked" || !strings.Contains(j.Display.Message, "absolute range") {
 					t.Fatal(j.Display)
+				}
+				return
+			}
+			if mode == "numbered daily" {
+				saved := s.state.Monitors[0].Media
+				if j.Display.Status != "blocked" || !numberedDaily(saved) || saved.DailyEpisodeID != 201 {
+					t.Fatal(j.Display, saved)
 				}
 				return
 			}

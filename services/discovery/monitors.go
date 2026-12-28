@@ -241,6 +241,7 @@ func (s *Service) editMonitor(ctx context.Context, id string, in contract.Monito
 		if m.Kind != "series" || m.SeasonNumber < 1 || m.EpisodeEnd != 0 {
 			return none, failure(400, "Choose a single regular episode for air-date matching")
 		}
+		m.DailyMapping = nil
 		m.Daily = *in.Daily
 		m.DailyPart = 0
 		m.DailyTitle, m.DailyEpisodeID = "", 0
@@ -313,6 +314,9 @@ func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.
 }
 
 func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
+	if in.DailyMapping != nil && (!in.Daily || in.Combined || in.FollowSeries || in.FollowSeason || len(in.Episodes) == 0) {
+		return nil, failure(400, "Assign parts only to individual daily episodes on one date.")
+	}
 	if !validExtraSeasons(in) {
 		return nil, failure(400, "Enable imports and choose up to ten seasons in ascending order with at most 250 selected episodes.")
 	}
@@ -505,8 +509,14 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 		}
 		m.ReleaseDate = ep.AirDate
 		broadcasts.assign(&m, ep.Name)
-		if !in.Combined && !setDailyPart(season, &m) {
-			return nil, failure(409, "Episodes sharing a date need distinct titles or consecutive part numbers. Use numbered releases for ambiguous dates.")
+		if in.DailyMapping != nil {
+			m.DailyMapping = in.DailyMapping
+			m.DailyPart = 1 + slices.Index(in.DailyMapping.Order, ep.Number)
+			if !matchesDailyMapping(season, m) {
+				return nil, failure(409, "Review the current broadcasts and assign every part exactly once.")
+			}
+		} else if !in.Combined && !setDailyPart(season, &m) {
+			return nil, failure(409, "Cannot verify the identity of every same-day broadcast. Review the season before using numbered releases.")
 		}
 		records = append(records, monitorRecord{Media: m, EpisodeName: ep.Name})
 	}
@@ -629,6 +639,19 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 			return result, nil
 		}
 		return contract.MonitorResult{Count: 1}, s.commit(next)
+	}
+	if in.DailyMapping != nil {
+		for _, old := range next.Monitors {
+			m := old.Media
+			if !sameTitle(m, targets[0].Media) || m.SeasonNumber != in.Season {
+				continue
+			}
+			if m.Daily && m.ReleaseDate == targets[0].Media.ReleaseDate || slices.ContainsFunc(in.Episodes, func(n int) bool { return covers(m, n) }) {
+				if m.DailyMapping == nil || m.DailyMapping.Review != in.DailyMapping.Review || !slices.Equal(m.DailyMapping.Order, in.DailyMapping.Order) {
+					return result, failure(409, "An existing monitor uses a different episode mapping. Review Wanted first.")
+				}
+			}
+		}
 	}
 	if in.AbsoluteGroup != "" {
 		for _, old := range next.Monitors {
@@ -1123,11 +1146,11 @@ func validMonitor(m monitorRecord) bool {
 	if m.Metadata != nil && (m.Media.Kind != "movie" || !validMetadataPlan(m.Metadata)) {
 		return false
 	}
-	if !validPackSpan(m.Media) || !validBroadcast(m.Media) || !medianame.ValidEdition(m.Media.Kind, m.Media.MovieEdition) || !processing.ValidTemplate(m.Media.FilenameTemplate, m.Media.Kind == "series") || !validAbsolute(m.Media) {
+	if !validDailyMapping(m.Media) || !validPackSpan(m.Media) || !validBroadcast(m.Media) || !medianame.ValidEdition(m.Media.Kind, m.Media.MovieEdition) || !processing.ValidTemplate(m.Media.FilenameTemplate, m.Media.Kind == "series") || !validAbsolute(m.Media) {
 		return false
 	}
 	if m.Media.DailyTitle != "" || m.Media.DailyEpisodeID != 0 {
-		if !m.Media.Daily || m.Media.DailyEpisodeID < 1 || m.Media.ReleaseDate == "" || m.Media.EpisodeEnd != 0 || m.Media.DailyPart != 0 || !medianame.ValidDailyTitle(m.Media.DailyTitle) {
+		if !m.Media.Daily || m.Media.DailyEpisodeID < 1 || m.Media.ReleaseDate == "" || m.Media.EpisodeEnd != 0 || m.Media.DailyPart != 0 || m.Media.DailyMapping != nil || m.Media.DailyTitle != "" && !medianame.ValidDailyTitle(m.Media.DailyTitle) {
 			return false
 		}
 	}

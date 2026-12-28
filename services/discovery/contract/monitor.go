@@ -3,6 +3,7 @@ package contract
 import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 
 type Episode struct {
+	DailyReview    string `json:"daily_review,omitempty" doc:"Administrator review token for ambiguous broadcasts sharing an air date."`
 	ProviderID     int    `json:"-"`
 	Availability   string `json:"availability,omitempty" enum:"on_server,managed,no_match,unknown" doc:"Episode inventory status, only when requested with catalog access."`
 	RuntimeMinutes int    `json:"runtime_minutes,omitempty"`
@@ -104,7 +105,13 @@ type PackSeason struct {
 	Episodes []int `json:"episodes" minItems:"1" maxItems:"250" uniqueItems:"true"`
 }
 
+type DailyMapping struct {
+	Review string `json:"review" pattern:"^[a-f0-9]{64}$" doc:"Current daily_review for the entire day."`
+	Order  []int  `json:"order" nullable:"false" uniqueItems:"true" minItems:"2" maxItems:"99" doc:"Episode numbers in release part order, beginning with part 1. Include all broadcasts that day."`
+}
+
 type MonitorInput struct {
+	DailyMapping      *DailyMapping         `json:"daily_mapping,omitempty" doc:"Explicit episode-to-part mapping for selected episodes on one ambiguous date."`
 	ListedPack        bool                  `json:"listed_pack,omitempty" doc:"Require an explicit release list such as S02+S04 containing exactly the selected seasons."`
 	AdditionalSeasons []PackSeason          `json:"additional_seasons,omitempty" maxItems:"9" doc:"Later seasons in ascending order. Unless listed_pack is set, the download includes every season through the last selection. Up to ten seasons and 250 selected episodes total."`
 	AbsolutePositions []int                 `json:"absolute_positions,omitempty" maxItems:"2000" doc:"Reviewed release numbers for the full nonconsecutive TMDB season, in regular episode order."`

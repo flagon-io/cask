@@ -24,10 +24,11 @@ func (s *Service) search(ctx context.Context, c savedConnection, q string, categ
 	if !ok {
 		return nil, false, fail(400, "Adapter does not support search")
 	}
-	rows, truncated, err := s.queryIndexer(ctx, c, driver, manualQuery, indexerRequest{text: q, category: categoryIDs(category, nil), limit: limit, offset: offset})
+	page, err := s.queryIndexer(ctx, c, driver, manualQuery, indexerRequest{text: q, category: categoryIDs(category, nil), limit: limit, offset: offset})
 	if err != nil {
 		return nil, false, err
 	}
+	rows := page.Items
 	items := make([]contract.AcquisitionRelease, 0, min(limit, len(rows)))
 	seen := map[string]bool{}
 	for _, r := range rows {
@@ -63,7 +64,7 @@ func (s *Service) search(ctx context.Context, c savedConnection, q string, categ
 			break
 		}
 	}
-	return items, truncated || len(rows) > limit, nil
+	return items, page.More || len(rows) > limit, nil
 }
 func (s *Service) transfers(ctx context.Context, c savedConnection) ([]contract.AcquisitionTransfer, bool, error) {
 	d, def, _ := s.registry.Get(c.Kind)

@@ -62,6 +62,9 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 			return
 		}
 		data, err := s.season(r.Context(), id, number)
+		if err == nil && a.admin {
+			markDailyReviews(id, data)
+		}
 		if err == nil && r.URL.Query().Get("coverage") == "true" {
 			s.coverSeason(r.Context(), id, &data)
 		}

@@ -292,6 +292,10 @@ func TestDailyImportRejectsDifferentPart(t *testing.T) {
 	testDailyImportMismatch(t, "News.2025.01.02.Part.1.1080p.webm", "required part", 2, "", 0)
 }
 
+func TestNumberedDailyRejectsPlainDate(t *testing.T) {
+	testDailyImportMismatch(t, "News.2025.01.02.1080p.webm", "selected episode", 0, "", 102)
+}
+
 func TestDailyImportRejectsDifferentTitle(t *testing.T) {
 	testDailyImportMismatch(t, "News.2025.01.02.Morning.Report.1080p.webm", "exact episode title", 0, "evening report", 102)
 }
@@ -341,5 +345,103 @@ func testDailyImportMismatch(t *testing.T, file, reason string, part int, title 
 	}
 	if entries, err := os.ReadDir(dst); err != nil || len(entries) != 0 {
 		t.Fatal("destination changed")
+	}
+}
+
+func TestReviewedDayChangesDuringTransfer(t *testing.T) {
+	for _, mode := range []string{"manual", "numbered", "date", "title", "part", "combined"} {
+		t.Run(mode, func(t *testing.T) { checkChangedBroadcast(t, mode) })
+	}
+}
+
+func checkChangedBroadcast(t *testing.T, mode string) {
+	src, dst := t.TempDir(), t.TempDir()
+	const date = "2023-01-02"
+	want := "original broadcast date"
+	m := contract.Media{Kind: "series", Title: "News", Year: "2021", TMDBID: 42, SeasonNumber: 2, EpisodeNumber: 1, ReleaseDate: date, Daily: true}
+	label := "2023.01.02"
+	switch mode {
+	case "manual":
+		want = "reviewed same-day"
+		label += ".Part.2"
+		m.DailyPart = 2
+		m.DailyMapping = &contract.DailyMapping{Review: dailyReview(42, ambiguousDay(date), date), Order: []int{2, 1}}
+	case "numbered":
+		want = "numbered broadcast"
+		label = "S02E02"
+		m.EpisodeNumber, m.DailyEpisodeID = 2, 202
+	case "title":
+		label += ".Morning.Report"
+		m.DailyTitle, m.DailyEpisodeID = "morning report", 201
+	case "part":
+		label += ".Pt01"
+		m.DailyPart = 1
+	case "combined":
+		label += ".Parts.1-2"
+		m.DailyPart, m.EpisodeEnd = 1, 2
+	}
+	file := "News." + label + ".1080p.webm"
+	if err := os.WriteFile(filepath.Join(src, file), []byte("orig"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var checked atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		send := json.NewEncoder(w).Encode
+		switch r.URL.Path {
+		case "/v1/movie/completion":
+			send(acquisition.TransferFile{Status: "ready", Directory: "/done", Path: file, Size: 4})
+		case "/v1/availability":
+			var q catalog.AvailabilityQuery
+			if json.NewDecoder(r.Body).Decode(&q) != nil || len(q.Items) != max(1, m.EpisodeEnd) {
+				t.Error("availability")
+				return
+			}
+			var out catalog.AvailabilityResult
+			for _, item := range q.Items {
+				out.Items = append(out.Items, catalog.AvailabilityMatch{MediaIdentity: item, State: "no_match"})
+			}
+			send(out)
+		case "/tv/42/season/2":
+			checked.Store(true)
+			w.Write([]byte(`{"season_number":2,"episodes":[{"season_number":2,"episode_number":1,"name":"News","id":201,"air_date":"2023-01-02"},{"season_number":2,"episode_number":2,"name":"News","id":203,"air_date":"2023-01-02"}]}`))
+		default:
+			t.Error(r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	s, err := Open("", srv.URL)
+	if err != nil || s.SetEnvironmentToken("fixture") != nil || s.ConnectCatalog(srv.URL, "internal") != nil || s.ConnectAcquisition(srv.URL) != nil || s.ConfigureImports("/done", src, dst) != nil {
+		t.Fatal("setup", err)
+	}
+	rule := testMovieRule()
+	rule.CopyToLibrary = true
+	if _, err := appendMonitors(&s.state, []monitorRecord{{Media: m}}, monitorPolicy{Rule: *rule}); err != nil {
+		t.Fatal(err)
+	}
+	id := s.state.Monitors[0].ID
+	j := s.state.Jobs[id]
+	client, _ := ident.NewV7()
+	j.Selection = &acquisition.MovieSelection{Quality: "1080p", ClientID: client, ClientRevision: 1, ReleaseID: strings.Repeat("a", 64)}
+	j.Hash = strings.Repeat("a", 40)
+	j.ClientBinding = rule.ClientBinding
+	j.ImportMode = "copy"
+	updateJob(&j, "waiting", "waiting")
+	putJob(&s.state, id, j)
+	if ok, err := s.importOne(t.Context()); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if got := s.state.Jobs[id].Display; !checked.Load() || got.Status != "import_failed" || !strings.Contains(got.Message, want) {
+		t.Fatal(got)
+	}
+	if data, err := os.ReadFile(filepath.Join(src, file)); err != nil || string(data) != "orig" {
+		t.Fatal("source changed")
+	}
+	if err := filepath.Walk(dst, func(path string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() {
+			t.Errorf("file published: %s", path)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
