@@ -4,6 +4,29 @@ Cask is a native media control plane, not a permanent wrapper around other appli
 
 ## First side-by-side trial
 
+### Disposable inventory comparison
+
+Use this option from a source checkout with Docker Compose on a trusted computer. It runs a separate project on [127.0.0.1 port 18080](http://127.0.0.1:18080). It has no host mounts, blocks manager delegation and starts with empty read-only media and download directories. The configuration, owner account and saved connections disappear when the container stops or restarts.
+
+```sh
+docker compose -p cask-trial -f compose.trial.yml up -d --build --wait
+docker compose -p cask-trial -f compose.trial.yml exec trial cat /config/setup-token
+```
+
+Keep the setup token private. Open the local URL, create the owner account and add only Radarr and Sonarr under **Settings ? Media connections**. Use addresses reachable from the trial container. Loopback inside Docker refers to the container. Keep automation, download clients and shared storage disconnected. The trial can reach network services and the manager guard only covers Radarr and Sonarr.
+
+1. Verify **Compare libraries** reports manager writes blocked. Stop if a manager is unavailable or any ID conflicts appear.
+2. Check a known movie with a file, one monitored movie without a file, and a partially downloaded show against each manager. Compare IDs, monitoring flags and reported file counts. Unknown counts require manual review. The empty local library is intentional. A manager-only result does not establish that a file is missing on your server.
+3. Record discrepancies before stopping. Keep both managers running. A successful comparison only establishes what Cask can read.
+
+```sh
+docker compose -p cask-trial -f compose.trial.yml down
+```
+
+The [trial test](../tests/trial.mjs) checks the mount flags, initial owner setup, both inventories, denied delegation options and GET-only traffic against local fixtures. The [browser test](../tools/browser/comparison.mjs) checks conflicts and member access. Neither uses production credentials.
+
+### Existing installation checklist
+
 1. Use a separate Cask configuration directory and empty media directories. Leave download clients, automation and shared storage disconnected. The default Compose installation mounts `/library` writable. You can compare manager inventories without mounting any production files.
 2. Set `CASK_MANAGERS_READ_ONLY=true` in `.env` and run `docker compose up -d --build --wait` from the source checkout. In split mode the setting belongs on the catalog service. On Unraid enable **Read-only Radarr and Sonarr**. Changes take effect when the container is recreated.
 3. Add one manager at a time under **Settings → Media connections**. Test and save each connection. Check the source count and any unavailable sources under **System health → Library**. In **Library**, compare a movie with a file, a monitored movie without a file and a partially downloaded series against the corresponding manager. Check each source separately because the combined view can group titles.

@@ -1,0 +1,19 @@
+# A separate, disposable install for comparing existing inventories.
+name: cask-trial
+services:
+  trial:
+    build: .
+    ports:
+      - "127.0.0.1:18080:8080"
+    environment:
+      CASK_BASE_URL: "http://127.0.0.1:18080"
+      CASK_MANAGERS_READ_ONLY: "true"
+      CASK_ALLOW_SIGNUP: "false"
+      CASK_OPENSUBTITLES_DOWNLOADS: "false"
+    read_only: true
+    tmpfs:
+      - /config:mode=0700,size=256m
+      - /tmp:mode=1777,size=128m
+      - /data:ro
+      - /downloads:ro
+      - /library:ro

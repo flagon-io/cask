@@ -4,6 +4,15 @@ A replacement test starts on a clean Cask volume with no other media manager run
 
 **Keep your existing managers for now.** The current standalone path covers a subset of movie acquisition. Administrators can monitor selected episodes directly or from an approved series request. An administrator can follow new episodes in a selected season or all current and future regular seasons. Do not retire a manager on the strength of an inventory match.
 
+## Replacement decision
+
+| Decision | Evidence and remaining work |
+| --- | --- |
+| Compare manager inventories | Use the [disposable trial](coexistence.md#disposable-inventory-comparison). Local fixtures verify GET-only inventory traffic and blocked delegation. Check actual IDs and counts against your managers before relying on them. |
+| Retire Radarr | Keep it running. [Movie tests](../tools/browser/nzbget.mjs) exercise acquisition, recovery and rollback. The full household request, subtitle, playback and notification scenario still needs one end-to-end proof with retries. |
+| Retire Sonarr | Keep it running. [Pack tests](../tools/browser/transmission.mjs) cover recovery and seeding. Verify episode coverage, per-episode subtitle gaps and provider schedule changes together. |
+| Replace the whole stack | Keep the existing stack. Shared policy and storage failure scenarios below remain open. Music, books and comics still lack independent workflows. |
+
 ## Capability audit
 
 Each row names a workflow to prove. Partial means only the behaviors in the middle column are implemented. The last column is outstanding work, including the acceptance test for replacing that tool. Project links identify the reference behavior, not a runtime dependency.

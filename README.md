@@ -483,7 +483,9 @@ Both invitations expire after seven days. **Revoke** cancels an unused invitatio
 
 ## Observe your existing stack
 
-For a first trial, set `CASK_MANAGERS_READ_ONLY=true` in `.env` before starting Compose. On Unraid, enable **Read-only Radarr and Sonarr**. This blocks manager creates even from previously queued jobs. Download clients and library writes have separate controls. Follow the [side-by-side checklist](docs/coexistence.md#first-side-by-side-trial) before connecting production services.
+For a [disposable inventory comparison](docs/coexistence.md#disposable-inventory-comparison), use the separate Compose trial with empty read-only media directories. It discards its configuration on stop or restart.
+
+For an existing installation, set `CASK_MANAGERS_READ_ONLY=true` in `.env` before starting Compose. On Unraid, enable **Read-only Radarr and Sonarr**. This blocks manager creates even from previously queued jobs. Download clients and library writes have separate controls. Follow the [side-by-side checklist](docs/coexistence.md#first-side-by-side-trial) before connecting production services.
 
 1. Sign in as owner and open **Settings → Media connections**.
 2. Add any combination of Plex, Jellyfin, Emby, Radarr and Sonarr instances with a friendly name and reachable base URL. For Plex, use **Connect Plex**. For Jellyfin or Emby, create a server API key in the administration dashboard. Enter the server base URL including any reverse proxy prefix. Cask adds the standard /emby suffix for Emby if needed. These two connections sync inventory only. Local and Plex sign-in work independently of server inventory. These credentials may be privileged, so keep Cask and its configuration private.
