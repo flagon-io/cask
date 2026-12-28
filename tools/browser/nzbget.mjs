@@ -833,9 +833,14 @@ async function checkMovie(app,member){
     assert.equal(fixture.stats.fetches,0);
     assert.equal((await clientRPC("listgroups")).length,0);
     console.log("PASS: approved household request held before the Usenet minimum age");
+    // Release eligibility and the first transfer poll run on separate clocks.
+    // Start the UI deadline only after the indexer has served the NZB.
+    const deadline=Date.now()+180000;
+    while(!fixture.fetchedAt && Date.now()<deadline)await sleep(250);
+    assert.ok(fixture.fetchedAt,"delayed NZB was never fetched");
+    assert.ok(fixture.fetchedAt>=Math.floor(fixture.publishedAt/1000)*1000+60000);
   }
-  await row(owner).getByText(/Paused in the download client/).waitFor({timeout:household?180000:45000});
-  if(household)assert.ok(fixture.fetchedAt>=Math.floor(fixture.publishedAt/1000)*1000+60000);
+  await row(owner).getByText(/Paused in the download client/).waitFor({timeout:household?85000:45000});
   assert.deepEqual(fixture.stats,{fetches:1,articles:[0,0]});
   const queued=await clientRPC("listgroups");
   assert.equal(queued.length,1);

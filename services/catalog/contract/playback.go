@@ -16,10 +16,11 @@ type PlaybackList struct {
 	Tracks []PlaybackTrack `json:"tracks" nullable:"false"`
 }
 type SubtitleUpload struct {
-	ReplaceID string `json:"replace_id,omitempty" pattern:"^[0-9a-f]{64}$" doc:"Replace this exact Cask import only if it still occupies the same video, language and variant"`
-	Language  string `json:"language" pattern:"^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$" doc:"Lowercase language tag, or und if unknown"`
-	Variant   string `json:"variant,omitempty" enum:"forced,sdh,cc"`
-	Text      string `json:"text" minLength:"1" maxLength:"524288" doc:"UTF-8 SRT or WebVTT text, at most 512 KiB"`
+	MissingKind string `json:"missing_kind,omitempty" enum:"full,accessible,forced" doc:"For episode batches, create only if this language and track requirement is still unmet. Cannot replace an existing track."`
+	ReplaceID   string `json:"replace_id,omitempty" pattern:"^[0-9a-f]{64}$" doc:"Replace this exact Cask import only if it still occupies the same video, language and variant"`
+	Language    string `json:"language" pattern:"^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$" doc:"Lowercase language tag, or und if unknown"`
+	Variant     string `json:"variant,omitempty" enum:"forced,sdh,cc"`
+	Text        string `json:"text" minLength:"1" maxLength:"524288" doc:"UTF-8 SRT or WebVTT text, at most 512 KiB"`
 }
 
 type SubtitleRemoval struct {
@@ -38,11 +39,12 @@ type SubtitleFile struct {
 	VTT string `json:"vtt"`
 }
 type PlaybackFormat struct {
-	SubtitleSearch bool               `json:"subtitle_search,omitempty" doc:"An administrator may search for subtitles for this linked file. Download access is checked separately."`
-	Subtitles      []PlaybackSubtitle `json:"subtitles,omitempty"`
-	Video          string             `json:"video"`
-	Audio          string             `json:"audio,omitempty"`
-	MIME           string             `json:"mime"`
+	SubtitleScanIncomplete bool               `json:"subtitle_scan_incomplete,omitempty" doc:"Known tracks can be used, but a scan limit or read failure prevents confirming missing subtitles."`
+	SubtitleSearch         bool               `json:"subtitle_search,omitempty" doc:"An administrator may search for subtitles for this linked file. Download access is checked separately."`
+	Subtitles              []PlaybackSubtitle `json:"subtitles,omitempty"`
+	Video                  string             `json:"video"`
+	Audio                  string             `json:"audio,omitempty"`
+	MIME                   string             `json:"mime"`
 }
 type PlaybackPosition struct {
 	Seconds   float64 `json:"seconds" minimum:"0" maximum:"604800"`

@@ -102,6 +102,68 @@ func TestImportedSubtitleLifecycle(t *testing.T) {
 	}
 }
 
+func TestEpisodeSubtitleGap(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "TV", "Series {tmdb-1}", "S01E02.webm")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("video"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(filepath.Join(t.TempDir(), "sources.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if s.progressDB != nil {
+			s.progressDB.Close()
+		}
+	})
+	s.WithLibrary(root)
+	data, err := s.inventory(t.Context())
+	if err != nil || len(data.files) != 1 {
+		t.Fatal("inventory", err)
+	}
+	var v *localVideo
+	for _, file := range data.files {
+		v = file
+	}
+	v.format = &contract.PlaybackFormat{Video: "vp9", Subtitles: []contract.PlaybackSubtitle{{Language: "fra", Variant: "forced"}}}
+	token := "this-is-a-test-token-with-32-characters"
+	handler := s.Handler(token)
+	post := func(language, variant, kind string, want int) {
+		t.Helper()
+		body := `{"language":"` + language + `","variant":"` + variant + `","missing_kind":"` + kind + `","text":"00:01.000 --> 00:02.000\nHello"}`
+		req := httptest.NewRequest("POST", "/v1/playback/files/"+v.track.ID+"/subtitles", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("X-Cask-Admin", "true")
+		req.Header.Set("X-Cask-Subject", "owner")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Fatalf("%s %s %s got %d, want %d", language, variant, kind, w.Code, want)
+		}
+	}
+	post("fr", "forced", "full", 422)
+	post("fr", "forced", "forced", 409)
+	post("fr", "sdh", "full", 200)
+	post("fr", "sdh", "full", 200)
+	post("fra", "", "full", 409)
+	post("fr", "cc", "accessible", 409)
+	post("es", "", "full", 200)
+	post("es", "sdh", "accessible", 200)
+	v.format.Subtitles = make([]contract.PlaybackSubtitle, 32)
+	post("de", "", "full", 409)
+	v.format.Subtitles = nil
+	v.track.EpisodeEnd = 3
+	post("de", "", "full", 409)
+	tracks, err := s.importedTracks(t.Context(), v.track.ID)
+	if err != nil || len(tracks) != 3 {
+		t.Fatal("unexpected imports", len(tracks), err)
+	}
+}
+
 func TestSubtitleManagementRequiresAdminAndCurrentVideo(t *testing.T) {
 	dir := t.TempDir()
 	library := t.TempDir()

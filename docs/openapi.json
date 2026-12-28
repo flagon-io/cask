@@ -6738,6 +6738,10 @@
           "mime": {
             "type": "string"
           },
+          "subtitle_scan_incomplete": {
+            "description": "Known tracks can be used, but a scan limit or read failure prevents confirming missing subtitles.",
+            "type": "boolean"
+          },
           "subtitle_search": {
             "description": "An administrator may search for subtitles for this linked file. Download access is checked separately.",
             "type": "boolean"
@@ -9842,6 +9846,15 @@
           "language": {
             "description": "Lowercase language tag, or und if unknown",
             "pattern": "^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$",
+            "type": "string"
+          },
+          "missing_kind": {
+            "description": "For episode batches, create only if this language and track requirement is still unmet. Cannot replace an existing track.",
+            "enum": [
+              "full",
+              "accessible",
+              "forced"
+            ],
             "type": "string"
           },
           "replace_id": {

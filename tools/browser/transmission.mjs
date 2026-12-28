@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mkdir,readFile,stat,writeFile} from "node:fs/promises";
+import {mkdir,readFile,stat,unlink,writeFile} from "node:fs/promises";
 import {chromium} from "playwright";
 import {split,video,run,startCask,button,row,session,configure,request,restart,reopen,playback,shutdown,interruptSubmission} from "./transfer-setup.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
@@ -144,7 +144,7 @@ async function checkPack(app,member,daemon){
     await waitForTorrent(pack);
     peer=await seed(pack);
     await monitor(2).getByText(/4[5-9]%|50%/).waitFor({timeout:85000});
-    await restart(app);
+    app=await restart(app);
     await owner.reload();
     await monitor(3).getByText(/4[5-9]%|50%/).waitFor({timeout:85000});
     peer.finish();
@@ -156,6 +156,8 @@ async function checkPack(app,member,daemon){
     assert.equal(preserved.dev,original.dev);
     assert.equal(preserved.ctimeNs,original.ctimeNs);
     assert.equal(await readFile(sidecar,"utf8"),caption);
+    await addSubtitle(2,"fr.forced");
+    for(const lang of "ar bg cs da de el en es fi he hi hu it ja ko nl".split(" "))await addSubtitle(3,lang);
     const jobs=await transfers();
     assert.equal(jobs.length,2);
     assert.ok(jobs.every(j=>j.status===6));
@@ -232,6 +234,11 @@ async function checkPack(app,member,daemon){
   console.log("PASS: selected hardlinks matched both files, the third was added later and Transmission kept seeding one pack");
   await playSeason();
 
+  async function addSubtitle(n,lang){
+    const file=destination(n).replace(/\.webm$/,"."+lang+".srt");
+    await writeFile(file,"1\n00:00:00,000 --> 00:00:01,000\nFixture\n",{flag:"wx"});
+  }
+
   async function playSeason(){
     await member.bringToFront();
     await reopen(member);
@@ -239,6 +246,51 @@ async function checkPack(app,member,daemon){
     if(failedPack){
       await button(season(member),"Episode history").click();
       const timeline=member.getByRole("dialog",{name:"Episode history"});
+      const summary=n=>timeline.locator("summary").filter({hasText:"S02E0"+n});
+      await button(timeline,"Check requested subtitles").click();
+      await summary(1).getByText("Requested subtitles available",{exact:true}).waitFor();
+      await summary(2).getByText(/Missing .*French .*Full dialogue/).waitFor();
+      await summary(3).getByText(/Could not verify .*French .*Full dialogue/).waitFor();
+      assert.equal(await timeline.getByLabel("Choose episode subtitles").count(),0);
+      await owner.bringToFront();
+      await owner.goto("http://127.0.0.1:8080/#requests");
+      await owner.reload();
+      await button(season(owner),"Episode history").click();
+      const report=owner.getByRole("dialog",{name:"Episode history"});
+      await button(report,"Check requested subtitles").click();
+      const upload=report.getByLabel("Choose episode subtitles");
+      const caption=n=>({name:"S02E0"+n+".fr.srt",mimeType:"text/plain",
+        buffer:Buffer.from("1\n00:00:00,000 --> 00:00:02,000\nFixture "+n+"\n")});
+      await upload.setInputFiles([1,2,3].map(caption));
+      const review=owner.getByRole("dialog",{name:"Review episode subtitles"});
+      await review.getByText(/0 imported .*2 skipped/).waitFor();
+      assert.equal(await review.getByRole("checkbox").count(),1);
+      assert.ok(await review.getByLabel("Import S02E02.fr.srt").isChecked());
+      const submit=async()=>{
+        const [response]=await Promise.all([
+          owner.waitForResponse(r=>r.url().endsWith("/subtitles")&&r.request().method()==="POST"),
+          button(review,"Import selected (1)").click(),
+        ]);
+        return response;
+      };
+      await addSubtitle(2,"fr");
+      const conflict=await submit();
+      assert.equal(conflict.status(),409);
+      const token=await (await member.request.get("http://127.0.0.1:8080/api/auth/token")).json();
+      assert.equal((await member.request.post(conflict.url(),{headers:{Authorization:"Bearer "+token.token},
+        data:conflict.request().postDataJSON()})).status(),403);
+      await unlink(destination(2).replace(/\.webm$/,".fr.srt"));
+      assert.ok((await submit()).ok());
+      await review.getByText(/1 imported .*2 skipped/).waitFor();
+      await button(review,"Done").click();
+      await report.locator("summary").filter({hasText:"S02E02"}).getByText("Requested subtitles available").waitFor();
+      assert.equal(await upload.count(),0);
+      app=await restart(app);
+      await member.bringToFront();
+      await button(timeline,"Recheck subtitles").click();
+      await summary(2).getByText("Requested subtitles available",{exact:true}).waitFor();
+      await summary(3).getByText(/Could not verify .*French/).waitFor();
+      console.log("PASS: only the confirmed gap was imported, a late sidecar prevented a duplicate, and the member saw the repaired episode after restart");
       for(const n of [1,2,3]){
         const code="S02E0"+n;
         await timeline.locator("summary").filter({hasText:code}).click();
@@ -256,13 +308,13 @@ async function checkPack(app,member,daemon){
       const coverage=dialog.getByRole("region",{name:"Requested subtitles"});
       const episode=dialog.getByLabel("Episode to play");
       await coverage.getByText(/Available .*French .*Full dialogue/).waitFor();
-      for(const index of ["1","2"]){
-        await choose(episode,index);
-        await coverage.getByText(/Missing .*French .*Full dialogue/).waitFor();
-      }
+      await choose(episode,"2");
+      await coverage.getByText(/Could not verify .*French .*Full dialogue/).waitFor();
+      await choose(episode,"1");
+      await coverage.getByText(/Available .*French .*Full dialogue/).waitFor();
       await choose(episode,"0");
       await coverage.getByText(/Available .*French .*Full dialogue/).waitFor();
-      console.log("PASS: requester saw French dialogue on the preserved episode and separate gaps for both replacements");
+      console.log("PASS: requester saw French dialogue on the preserved episode and the repaired episode, with incomplete coverage on the third");
     }
     await button(member,"Watch in Cask").click();
     for(const n of [1,2,3]){

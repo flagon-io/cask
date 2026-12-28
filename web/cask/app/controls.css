@@ -191,6 +191,9 @@ html:has(dialog[open]) {overflow:hidden}
 .conversation small {color:var(--muted)}
 .conversation li p {white-space:pre-wrap;margin:4px 0}
 .episode-history input {margin:10px 0}
+.episode-history .episode-import:not(:empty) {margin-top:14px}
+.episode-history .episode-import .subtitle-upload {display:grid;margin-top:6px}
+.episode-history .subtitle-upload input {margin:0}
 .episode-history details {border-top:1px solid var(--border);margin-top:10px}
 .episode-history summary {cursor:pointer;font-weight:600;padding:12px 0 4px}
 .episode-history summary small {margin:4px 0 0 1.2rem;font-weight:400}

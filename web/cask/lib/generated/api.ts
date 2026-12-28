@@ -4356,6 +4356,8 @@ export interface components {
             readonly $schema?: string;
             audio?: string;
             mime: string;
+            /** @description Known tracks can be used, but a scan limit or read failure prevents confirming missing subtitles. */
+            subtitle_scan_incomplete?: boolean;
             /** @description An administrator may search for subtitles for this linked file. Download access is checked separately. */
             subtitle_search?: boolean;
             subtitles?: components["schemas"]["PlaybackSubtitle"][] | null;
@@ -5494,6 +5496,11 @@ export interface components {
             readonly $schema?: string;
             /** @description Lowercase language tag, or und if unknown */
             language: string;
+            /**
+             * @description For episode batches, create only if this language and track requirement is still unmet. Cannot replace an existing track.
+             * @enum {string}
+             */
+            missing_kind?: "full" | "accessible" | "forced";
             /** @description Replace this exact Cask import only if it still occupies the same video, language and variant */
             replace_id?: string;
             /** @description UTF-8 SRT or WebVTT text, at most 512 KiB */

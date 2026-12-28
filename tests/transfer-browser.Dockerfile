@@ -55,7 +55,7 @@ COPY tools/browser/subtitle-provider.mjs tools/browser/household.mjs ./
 RUN --network=none openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=fixture' \
     -addext 'subjectAltName=DNS:api.opensubtitles.com,DNS:www.opensubtitles.com' \
     -keyout /tmp/provider.key -out /tmp/provider.crt && \
-    timeout 360s node nzbget.mjs --subtitles && touch /tmp/nzb-subtitles.ok
+    timeout 450s node nzbget.mjs --subtitles && touch /tmp/nzb-subtitles.ok
 
 FROM news AS upgrade-fixtures
 RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -vf scale=1280:720 -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -threads 2 -b:v 1400k -c:a copy /tmp/fallback.webm && \

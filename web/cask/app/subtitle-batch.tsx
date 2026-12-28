@@ -16,7 +16,7 @@ type Props = {
   videos: Video[];
   missing: Video[];
   tag: string;
-  kind: string;
+  kind: NonNullable<Upload["missing_kind"]>;
   label: (video: Video) => string;
   added: (id: string, track: Track) => void;
 };
@@ -104,7 +104,7 @@ export function SubtitleBatch(props: Props) {
   }
   return (
     <>
-      <label className="subtitle-upload">
+      {props.missing.length > 0 && <label className="subtitle-upload">
         <FileUp size={18} />
         Import episode files
         <small>
@@ -123,7 +123,7 @@ export function SubtitleBatch(props: Props) {
           accept=".srt,.vtt"
           onChange={(e) => choose(e.currentTarget)}
         />
-      </label>
+      </label>}
       {error && <p role="alert">{error}</p>}
       {rows.length > 0 && (
         <Review {...props} initial={rows} close={() => setRows([])} />
@@ -136,6 +136,7 @@ function Review({
   initial,
   title,
   label,
+  kind,
   added,
   close,
 }: Props & { initial: Row[]; close: () => void }) {
@@ -173,7 +174,7 @@ function Review({
             "/api/v1/playback/files/{id}/subtitles",
             {
               params: { path: { id } },
-              body: { language: row.tag, variant: row.variant, text },
+              body: { language: row.tag, variant: row.variant, text, missing_kind: kind },
               signal: AbortSignal.timeout(20000),
             },
           );

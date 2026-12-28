@@ -15,7 +15,7 @@ import {
   useState,
 } from "react";
 import { matches, SubtitleCoverage } from "./subtitle-coverage";
-import { episodeCode as code } from "./episode-code";
+import { containsEpisode, episodeCode as code } from "./episode-code";
 import { RequestedSubtitleSearch } from "./subtitle-queue";
 import { ruleName, type Rule } from "./subtitle-profiles";
 import { SubtitleManager } from "./subtitle-manager";
@@ -193,6 +193,7 @@ function LocalTitle({
     id: string;
     available: boolean;
     subtitles?: Format["subtitles"];
+    incomplete?: boolean;
     search?: boolean;
     message?: string;
   }>();
@@ -220,7 +221,7 @@ function LocalTitle({
         setTracks(matches);
         // An explicit episode must never fall back to the last watched file.
         const idx = startEpisode === undefined ? startIndex(matches) :
-          matches.findIndex(t => t.episode && t.episode <= startEpisode && startEpisode <= (t.episode_end ?? t.episode));
+          matches.findIndex(t => containsEpisode(t, startEpisode));
         select(idx);
         const current = matches[idx];
         if (
@@ -256,6 +257,7 @@ function LocalTitle({
           id,
           available,
           subtitles: data.subtitles ?? [],
+          incomplete: data.subtitle_scan_incomplete,
           search: data.subtitle_search,
           message: available
             ? undefined
@@ -343,9 +345,9 @@ function LocalTitle({
             requirements.map(rule => {
               const found = format.subtitles?.some(track => matches(track, rule.language, rule.kind));
               return <div key={t.id + ":" + rule.language + ":" + rule.kind}>
-                <span className={found ? "muted" : "error"}>{found ? "Available" : "Missing"}</span>
+                <span className={found ? "muted" : "error"}>{found ? "Available" : format.incomplete ? "Could not verify" : "Missing"}</span>
                 {" · "}{ruleName(rule)}
-                {!found && admin && format.search && (
+                {!found && !format.incomplete && admin && format.search && (
                   <RequestedSubtitleSearch title={title} track={t} rule={rule}
                     imported={track => setFormat(current => {
                       if (current?.id !== t.id || current.subtitles?.some(s => s.id === track.id)) return current;
