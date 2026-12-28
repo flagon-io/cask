@@ -4229,6 +4229,10 @@
               "null"
             ]
           },
+          "broadcast_at": {
+            "description": "Confirmed UTC episode broadcast timestamp from TVmaze. Empty while awaiting schedule verification.",
+            "type": "string"
+          },
           "collection_id": {
             "format": "int64",
             "type": "integer"
@@ -4240,10 +4244,19 @@
             "description": "Match a single TV release by air date and explicit part when required.",
             "type": "boolean"
           },
+          "daily_episode_id": {
+            "description": "TMDB identity for a same-day episode matched by title.",
+            "format": "int64",
+            "type": "integer"
+          },
           "daily_part": {
             "description": "Explicit provider part for episodes sharing one air date.",
             "format": "int64",
             "type": "integer"
+          },
+          "daily_title": {
+            "description": "Normalized episode name required immediately after the date when unnumbered broadcasts share one day.",
+            "type": "string"
           },
           "date_region": {
             "type": "string"
@@ -4389,6 +4402,16 @@
             "type": "integer"
           },
           "tvdbId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tvmaze_episode_id": {
+            "description": "Verified TVmaze episode identity.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "tvmaze_id": {
+            "description": "TVmaze show selected through the series TVDB identity for automatic scheduling.",
             "format": "int64",
             "type": "integer"
           },
@@ -4877,8 +4900,12 @@
             "description": "Try up to two alternatives on confirmed client failures per movie, episode or explicitly selected season pack. Requires imports. Incompatible with prefer_packs.",
             "type": "boolean"
           },
+          "automatic_air_time": {
+            "description": "Use verified TVmaze broadcast timestamps for regular individual episodes and subscriptions.",
+            "type": "boolean"
+          },
           "combined": {
-            "description": "Monitor one file covering exactly two to eight consecutive aired regular episodes",
+            "description": "Monitor one file covering exactly two to eight consecutive aired regular episodes. With daily matching, they must share a date and the file must identify the exact range.",
             "type": "boolean"
           },
           "daily": {
@@ -8438,6 +8465,10 @@
           },
           "title": {
             "type": "string"
+          },
+          "tvmaze_id": {
+            "format": "int64",
+            "type": "integer"
           },
           "upgrade": {
             "type": "boolean"

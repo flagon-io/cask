@@ -289,8 +289,16 @@ func TestPerClientDownloadMapping(t *testing.T) {
 }
 
 func TestDailyImportRejectsDifferentPart(t *testing.T) {
+	testDailyImportMismatch(t, "News.2025.01.02.Part.1.1080p.webm", "required part", 2, "", 0)
+}
+
+func TestDailyImportRejectsDifferentTitle(t *testing.T) {
+	testDailyImportMismatch(t, "News.2025.01.02.Morning.Report.1080p.webm", "exact episode title", 0, "evening report", 102)
+}
+
+func testDailyImportMismatch(t *testing.T, file, reason string, part int, title string, episodeID int) {
+	t.Helper()
 	src, dst := t.TempDir(), t.TempDir()
-	const file = "News.2025.01.02.Part.1.1080p.webm"
 	if err := os.WriteFile(filepath.Join(src, file), []byte("orig"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +315,7 @@ func TestDailyImportRejectsDifferentPart(t *testing.T) {
 	if err != nil || s.ConnectCatalog(srv.URL, "internal") != nil || s.ConnectAcquisition(srv.URL) != nil || s.ConfigureImports("/done", src, dst) != nil {
 		t.Fatal("setup", err)
 	}
-	m := contract.Media{Kind: "series", Title: "News", Year: "2021", TMDBID: 42, SeasonNumber: 2, EpisodeNumber: 8, ReleaseDate: "2025-01-02", Daily: true, DailyPart: 2}
+	m := contract.Media{Kind: "series", Title: "News", Year: "2021", TMDBID: 42, SeasonNumber: 2, EpisodeNumber: 8, ReleaseDate: "2025-01-02", Daily: true, DailyPart: part, DailyTitle: title, DailyEpisodeID: episodeID}
 	rule := testMovieRule()
 	rule.CopyToLibrary = true
 	if _, err := appendMonitors(&s.state, []monitorRecord{{Media: m}}, monitorPolicy{Rule: *rule}); err != nil {
@@ -325,7 +333,7 @@ func TestDailyImportRejectsDifferentPart(t *testing.T) {
 	if ok, err := s.importOne(t.Context()); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
-	if got := s.state.Jobs[id].Display; got.Status != "import_failed" || !strings.Contains(got.Message, "required part") {
+	if got := s.state.Jobs[id].Display; got.Status != "import_failed" || !strings.Contains(got.Message, reason) {
 		t.Fatal(got)
 	}
 	if data, err := os.ReadFile(filepath.Join(src, file)); err != nil || string(data) != "orig" {

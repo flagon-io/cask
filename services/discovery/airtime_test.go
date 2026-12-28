@@ -59,19 +59,42 @@ func TestBroadcastClock(t *testing.T) {
 }
 
 func TestBroadcastSearchAfterRestart(t *testing.T) {
+	t.Run("manual", func(t *testing.T) { broadcastRestart(t, false) })
+	t.Run("automatic", func(t *testing.T) { broadcastRestart(t, true) })
+}
+
+func broadcastRestart(t *testing.T, automatic bool) {
 	var previews atomic.Int32
 	rule := testMovieRule()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		send := json.NewEncoder(w).Encode
 		switch r.URL.Path {
+		case "/lookup/shows":
+			if r.URL.RawQuery != "thetvdb=202" || r.Header.Get("Authorization") != "" {
+				t.Error("invalid TVmaze lookup")
+			}
+			http.Redirect(w, r, "/shows/91", 301)
+		case "/shows/91", "/shows/91/episodebynumber":
+			if r.Header.Get("Authorization") != "" {
+				t.Error("schedule credential leak")
+			}
+			ep := map[string]any{"id": 301, "type": "regular", "season": 1, "number": 1, "name": "Pilot", "airdate": "2099-01-01", "airtime": "20:30", "airstamp": "2099-01-02T03:30:00+00:00", "_links": map[string]any{"show": map[string]string{"href": "http://" + r.Host + "/shows/91"}}}
+			if r.URL.Path == "/shows/91" {
+				if r.URL.RawQuery != "embed=episodes" {
+					t.Error("expected embedded episodes")
+				}
+				send(map[string]any{"id": 91, "externals": map[string]int{"thetvdb": 202}, "_embedded": map[string]any{"episodes": []any{ep}}})
+			} else {
+				send(ep)
+			}
 		case "/tv/42":
-			w.Write([]byte(`{"id":42,"name":"Show","first_air_date":"2022-01-01","seasons":[{"season_number":1}]}`))
+			w.Write([]byte(`{"id":42,"external_ids":{"tvdb_id":202},"name":"Show","first_air_date":"2022-01-01","seasons":[{"season_number":1}]}`))
 		case "/tv/42/season/1":
 			w.Write([]byte(`{"season_number":1,"episodes":[{"season_number":1,"episode_number":1,"air_date":"2099-01-01","name":"Pilot"}]}`))
 		case "/v1/movie/endpoints":
 			send(acquisition.MovieEndpoints{Sources: []acquisition.MovieEndpoint{{Binding: rule.SourceBinding}}, Clients: []acquisition.MovieEndpoint{{Binding: rule.ClientBinding}}})
 		case "/v1/availability":
-			send(catalog.AvailabilityResult{Items: []catalog.AvailabilityMatch{{MediaIdentity: catalog.MediaIdentity{Kind: "series", TMDBID: 42, Season: 1, Episode: 1}, State: "no_match"}}})
+			send(catalog.AvailabilityResult{Items: []catalog.AvailabilityMatch{{MediaIdentity: catalog.MediaIdentity{Kind: "series", TMDBID: 42, TVDBID: 202, Season: 1, Episode: 1}, State: "no_match"}}})
 		case "/v1/movie/preview":
 			previews.Add(1)
 			send(acquisition.MovieOptions{Sources: 1, Clients: []acquisition.MovieClient{{ID: "01942710-1f88-7000-8000-000000000001", Revision: 1}}, Items: []acquisition.MovieCandidate{}})
@@ -83,7 +106,7 @@ func TestBroadcastSearchAfterRestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	open := func() *Service {
 		s, err := Open(path, srv.URL)
-		if err != nil || s.SetEnvironmentToken("fixture") != nil || s.ConnectCatalog(srv.URL, "fixture") != nil || s.ConnectAcquisition(srv.URL) != nil {
+		if err != nil || s.ConfigureTVMaze(srv.URL) != nil || s.SetEnvironmentToken("fixture") != nil || s.ConnectCatalog(srv.URL, "fixture") != nil || s.ConnectAcquisition(srv.URL) != nil {
 			t.Fatal("setup", err)
 		}
 		return s
@@ -91,6 +114,10 @@ func TestBroadcastSearchAfterRestart(t *testing.T) {
 	s := open()
 	ctx := t.Context()
 	in := contract.MonitorInput{Kind: "series", TMDBID: 42, FollowSeries: true, Rule: *rule, AirTime: &contract.AirTime{LocalTime: "20:30", TimeZone: "America/Denver"}}
+	if automatic {
+		in.AirTime = nil
+		in.AutomaticAirTime = true
+	}
 	if _, err := s.addMonitors(ctx, in); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +127,7 @@ func TestBroadcastSearchAfterRestart(t *testing.T) {
 	}
 	s = open()
 	list := s.monitors(0, 10, monitorFilter{status: "upcoming"})
-	if len(list.Items) != 1 || list.Items[0].AirsAt != "2099-01-02T03:30:00Z" || list.Following[0].AirTime == nil {
+	if len(list.Items) != 1 || list.Items[0].AirsAt != "2099-01-02T03:30:00Z" || (!automatic && list.Following[0].AirTime == nil) || automatic && (list.Following[0].TVMazeID != 91 || list.Items[0].Media.TVMazeEpisodeID != 301) {
 		t.Fatal(list)
 	}
 	at, _ := time.Parse(time.RFC3339, list.Items[0].AirsAt)
@@ -109,5 +136,47 @@ func TestBroadcastSearchAfterRestart(t *testing.T) {
 	}
 	if err := open().searchOne(ctx, at); err != nil || previews.Load() != 1 {
 		t.Fatal("missed broadcast", err, previews.Load())
+	}
+}
+
+func TestBroadcastVerification(t *testing.T) {
+	base := contract.Media{TVMazeID: 91, TVDBID: 202, Kind: "series", SeasonNumber: 1, EpisodeNumber: 1, ReleaseDate: "2025-01-02"}
+	ep := mazeEpisode{ID: 301, Season: 1, Number: 1, Name: "Pilot", Type: "regular", Airdate: base.ReleaseDate, Airtime: "07:00", Airstamp: "2025-01-01T21:00:00Z"}
+	m := base
+	if !ep.apply(&m, "Pilot") || !validBroadcast(m) || !released(m, time.Date(2025, 1, 1, 21, 0, 0, 0, time.UTC)) {
+		t.Fatal(m)
+	}
+	for _, change := range []func(*mazeEpisode){
+		func(e *mazeEpisode) { e.ID++ }, func(e *mazeEpisode) { e.Type = "special" }, func(e *mazeEpisode) { e.Season++ }, func(e *mazeEpisode) { e.Number++ }, func(e *mazeEpisode) { e.Name = "Other" }, func(e *mazeEpisode) { e.Airdate = "2025-01-03" }, func(e *mazeEpisode) { e.Airtime = "" }, func(e *mazeEpisode) { e.Airstamp = "2025-01-03T07:00:00Z" },
+	} {
+		bad := ep
+		change(&bad)
+		if bad.apply(&m, "Pilot") {
+			t.Fatal(bad)
+		}
+	}
+	if released(base, time.Now()) {
+		t.Fatal("missing schedule fell back to midnight")
+	}
+	var show mazeShow
+	show.ID = 91
+	show.Embedded.Episodes = []mazeEpisode{ep, ep}
+	show.assign(&base, "Pilot")
+	if base.BroadcastAt != "" {
+		t.Fatal("ambiguous schedule")
+	}
+}
+
+func TestBroadcastLookupRejectsForeignRedirect(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://example.invalid/shows/91", 301)
+	}))
+	defer srv.Close()
+	s, err := Open("", srv.URL)
+	if err != nil || s.ConfigureTVMaze(srv.URL) != nil {
+		t.Fatal("setup")
+	}
+	if _, err := s.mazeSchedule(t.Context(), contract.Media{TVDBID: 202}); err == nil {
+		t.Fatal("foreign redirect")
 	}
 }

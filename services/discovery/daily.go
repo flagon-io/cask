@@ -2,8 +2,10 @@ package discovery
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/flagon-io/cask/pkg/medianame"
 	"github.com/flagon-io/cask/services/discovery/contract"
@@ -51,12 +53,81 @@ func dailyIdentity(season contract.Season, m contract.Media) (int, bool) {
 	return part, found
 }
 
+// Only use titles if the entire day is distinguishable. Refuse prefixes
+// such as "Morning" and "Morning News" rather than guess at tag boundaries.
+func dailyTitle(season contract.Season, m contract.Media) (string, int) {
+	if m.SeasonNumber != season.Number {
+		return "", 0
+	}
+	var names []string
+	ids := map[int]bool{}
+	var title string
+	var id int
+	for _, ep := range season.Episodes {
+		if ep.AirDate != m.ReleaseDate {
+			continue
+		}
+		name := medianame.Words(ep.Name)
+		if ep.ProviderID < 1 || ids[ep.ProviderID] || utf8.RuneCountInString(ep.Name) >= 160 || !medianame.ValidDailyTitle(name) {
+			return "", 0
+		}
+		ids[ep.ProviderID] = true
+		names = append(names, name)
+		if ep.Number == m.EpisodeNumber {
+			title, id = name, ep.ProviderID
+		}
+	}
+	if len(names) < 2 {
+		return "", 0
+	}
+	slices.Sort(names)
+	for i := 1; i < len(names); i++ {
+		if strings.HasPrefix(names[i]+" ", names[i-1]+" ") {
+			return "", 0
+		}
+	}
+	return title, id
+}
+
 func setDailyPart(season contract.Season, m *contract.Media) bool {
 	m.DailyPart = 0
+	m.DailyTitle, m.DailyEpisodeID = "", 0
 	if !m.Daily || m.ReleaseDate == "" {
+		return true
+	}
+	if m.EpisodeEnd > 0 {
+		// A numbered range remains unambiguous when part names are
+		// missing or out of order. Never infer a part range in that case.
+		if m.SeasonNumber != season.Number || m.EpisodeEnd <= m.EpisodeNumber || m.EpisodeEnd-m.EpisodeNumber >= 8 {
+			return false
+		}
+		count := 0
+		for _, ep := range season.Episodes {
+			if covers(*m, ep.Number) && ep.AirDate == m.ReleaseDate {
+				count++
+			}
+		}
+		if count != m.EpisodeEnd-m.EpisodeNumber+1 {
+			return false
+		}
+		first, ok := dailyIdentity(season, *m)
+		if !ok || first == 0 {
+			return true
+		}
+		ep := *m
+		for n := m.EpisodeNumber + 1; n <= m.EpisodeEnd; n++ {
+			ep.EpisodeNumber = n
+			if part, ok := dailyIdentity(season, ep); !ok || part != first+n-m.EpisodeNumber {
+				return true
+			}
+		}
+		m.DailyPart = first
 		return true
 	}
 	var ok bool
 	m.DailyPart, ok = dailyIdentity(season, *m)
-	return ok
+	if !ok {
+		m.DailyTitle, m.DailyEpisodeID = dailyTitle(season, *m)
+	}
+	return ok || m.DailyTitle != ""
 }

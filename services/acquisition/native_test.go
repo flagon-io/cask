@@ -448,7 +448,7 @@ func TestDailyRelease(t *testing.T) {
 			t.Error("accepted", title)
 		}
 	}
-	for _, change := range []func(*contract.MovieSearch){func(p *contract.MovieSearch) { p.AirDate = "2025-02-30" }, func(p *contract.MovieSearch) { p.Season = 0 }, func(p *contract.MovieSearch) { p.EpisodeEnd = 8 }, func(p *contract.MovieSearch) { p.SeasonPack = true }} {
+	for _, change := range []func(*contract.MovieSearch){func(p *contract.MovieSearch) { p.AirDate = "2025-02-30" }, func(p *contract.MovieSearch) { p.Season = 0 }, func(p *contract.MovieSearch) { p.EpisodeEnd = 16 }, func(p *contract.MovieSearch) { p.SeasonPack = true }} {
 		v := q
 		change(&v)
 		if validTarget(v) {
@@ -578,5 +578,25 @@ func TestReorderedBatchQuery(t *testing.T) {
 	q.MappedBatch = false
 	if validTarget(q) {
 		t.Fatal("accepted unverified inversion")
+	}
+}
+
+func TestDailyCombinedRelease(t *testing.T) {
+	q := contract.MovieSearch{Title: "News", Year: "2001", TMDBID: 42, Quality: "1080p", Season: 1, Episode: 7, EpisodeEnd: 8, DailyPart: 1, AirDate: "2025-01-02"}
+	size, seeds := int64(250000000), 4
+	r := adapter.Release{Protocol: "torrent", SizeBytes: &size, Seeders: &seeds, Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("d", 40)}
+	if !validTarget(q) || releaseQuery(q) != "News 2025.01.02" {
+		t.Fatal(q)
+	}
+	for _, tc := range []struct {
+		name string
+		ok   bool
+	}{
+		{"Parts.1-2", true}, {"S01E07-E08", true}, {"Part.1", false}, {"Parts.1-3", false}, {"S01E06E07", false}, {"", false},
+	} {
+		r.Title = "News.2025.01.02." + tc.name + ".1080p.WEB"
+		if _, why := matchMovie(q, savedConnection{}, r); (why == "") != tc.ok {
+			t.Fatal(tc, why)
+		}
 	}
 }

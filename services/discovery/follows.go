@@ -73,7 +73,7 @@ func validFollows(st state) bool {
 	for _, f := range st.Following {
 		m := f.Series
 		k := [2]int{m.TMDBID, m.SeasonNumber}
-		if m.AbsolutePosition != 0 || !validFollowPositions(f) {
+		if !validBroadcast(m) || m.TVMazeID > 0 && f.PreferPacks || m.AbsolutePosition != 0 || !validFollowPositions(f) {
 			return false
 		}
 		if m.AbsoluteEpisodeID != 0 || m.AbsoluteGroup != "" && (!groupKey.MatchString(m.AbsoluteGroup) || m.AbsoluteStart == 0) {
@@ -108,7 +108,7 @@ func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 			return failure(409, "Stop the existing subscription in Wanted before changing its scope. Active monitors will stay in place.")
 		}
 		if sameTitle(f.Series, m) && f.Series.SeasonNumber == m.SeasonNumber {
-			if !slices.Equal(f.AbsolutePositions, in.AbsolutePositions) || f.RouteTag != tag || !reflect.DeepEqual(f.StartAt, in.StartAt) || max(1, f.FromSeason) != max(1, in.FromSeason) || f.Series.FilenameTemplate != m.FilenameTemplate || f.Series.AbsoluteGroup != m.AbsoluteGroup || f.Series.AbsoluteStart != m.AbsoluteStart || f.Series.Daily != m.Daily || f.Series.SearchTitle != m.SearchTitle || !reflect.DeepEqual(f.Series.AirTime, m.AirTime) || !reflect.DeepEqual(f.monitorPolicy, policyFor(in)) {
+			if f.Series.TVMazeID != m.TVMazeID || !slices.Equal(f.AbsolutePositions, in.AbsolutePositions) || f.RouteTag != tag || !reflect.DeepEqual(f.StartAt, in.StartAt) || max(1, f.FromSeason) != max(1, in.FromSeason) || f.Series.FilenameTemplate != m.FilenameTemplate || f.Series.AbsoluteGroup != m.AbsoluteGroup || f.Series.AbsoluteStart != m.AbsoluteStart || f.Series.Daily != m.Daily || f.Series.SearchTitle != m.SearchTitle || !reflect.DeepEqual(f.Series.AirTime, m.AirTime) || !reflect.DeepEqual(f.monitorPolicy, policyFor(in)) {
 				return failure(409, "Already following with different settings. Stop following in Wanted before changing the rule.")
 			}
 			return nil
@@ -122,9 +122,11 @@ func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 		return failure(503, "Could not create season subscription")
 	}
 	m.EpisodeNumber = 0
+	m.BroadcastAt, m.TVMazeEpisodeID = "", 0
 	m.AbsoluteEpisodeID = 0
 	m.AbsolutePosition = 0
 	m.DailyPart = 0
+	m.DailyTitle, m.DailyEpisodeID = "", 0
 	m.ReleaseDate = ""
 	f := seasonFollow{AbsolutePositions: slices.Clone(in.AbsolutePositions), RouteTag: tag, ID: id, Revision: 1, Series: m, monitorPolicy: policyFor(in), Known: slices.Clone(in.Episodes), Next: seasonCheck(time.Now())}
 	if in.FollowSeries {
@@ -206,6 +208,10 @@ func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
 		return s.refreshSeries(ctx, now, f)
 	}
 	season, err := s.season(ctx, f.Series.TMDBID, f.Series.SeasonNumber)
+	var broadcasts mazeShow
+	if err == nil && f.Series.TVMazeID > 0 {
+		broadcasts, err = s.mazeSchedule(ctx, f.Series)
+	}
 	var orderErr error
 	var positions []int
 	if err == nil {
@@ -238,6 +244,7 @@ func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
 				m.AbsolutePosition = positions[ep.Number-1]
 			}
 		}
+		broadcasts.assign(&m, ep.Name)
 		setDailyPart(season, &m)
 		targets = append(targets, monitorRecord{Media: m, EpisodeName: ep.Name})
 	}

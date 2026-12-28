@@ -38,3 +38,42 @@ func TestDailyParts(t *testing.T) {
 		}
 	}
 }
+
+func TestDailyRange(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		part int
+		ok   bool
+	}{
+		{"Parts.01-02", 1, true}, {"Pt1-Pt2", 1, true}, {"Part.2-3", 2, true}, {"S01E07E08", 0, true}, {"S01E07-E08", 1, true},
+		{"Parts.01-02", 0, false}, {"Parts.1-2.3", 1, false}, {"Part.1-2.Part.3", 1, false}, {"Parts.1-2.S01E07", 1, false},
+		{"Part.1", 1, false}, {"Part.1-3", 1, false}, {"S01E07-E09", 0, false}, {"S02E07E08", 0, false}, {"S01E07E08.Pt2", 1, false}, {"S01E07E08.2025.01.03", 0, false},
+	} {
+		name := "News.2025.01.02." + tc.name + ".1080p.webm"
+		if _, ok := DailyRelease(name, "News", "2001", "2025-01-02", tc.part, 1, 7, 8); ok != tc.ok {
+			t.Fatal(tc)
+		}
+		if _, ok := DailyPart(name, "News", "2001", "2025-01-02", 1); ok && tc.ok {
+			t.Fatal("single part matched", tc)
+		}
+	}
+}
+
+func TestDailyNamed(t *testing.T) {
+	for _, tc := range []struct {
+		file string
+		ok   bool
+	}{
+		{"News.2025-01-02.Morning.Report.webm", true}, {"News 2001 2025.01.02 Morning Report WEB-DL 1080p", true},
+		{"News.2025.01.02.Evening.Report.1080p", false}, {"News.2025.01.02.Morning.Report.Extra.1080p", false},
+		{"News.2025.01.02.Morning.Report.1080p.Part.1", false}, {"News.2025.01.02.Morning.Report.S02E08", false},
+		{"News.2025.01.02.1080p", false}, {"News.2025.01.03.Morning.Report.mkv", false}, {"Another.News.2025.01.02.Morning.Report.mkv", false},
+	} {
+		if _, ok := DailyNamed(tc.file, "News", "2001", "2025-01-02", "morning report"); ok != tc.ok {
+			t.Fatal(tc)
+		}
+	}
+	if _, ok := DailyNamed("News.2025.01.02.朝の便り.1080p", "News", "2001", "2025-01-02", "朝の便り"); !ok {
+		t.Fatal("unicode title")
+	}
+}

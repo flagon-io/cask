@@ -52,7 +52,7 @@ func (j fulfillmentJob) monitorState(m contract.Media, now time.Time) string {
 	if j.SpaceHold || j.fileProblem() || j.stalled() || j.Display.Status == "waiting" && j.PollErrors >= 5 {
 		return "attention"
 	}
-	if j.Display.Status == "monitoring" && m.AirTime != nil {
+	if j.Display.Status == "monitoring" && (m.AirTime != nil || m.TVMazeID > 0) {
 		if !released(m, now) {
 			return "upcoming"
 		}

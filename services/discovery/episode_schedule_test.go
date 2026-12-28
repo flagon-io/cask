@@ -17,7 +17,7 @@ import (
 )
 
 func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
-	for _, mode := range []string{"postponed", "combined", "daily", "reassigned part", "provider order", "provider outage", "outage", "pack", "absolute batch", "receipt"} {
+	for _, mode := range []string{"postponed", "broadcast moved", "broadcast outage", "combined", "combined daily", "daily", "reassigned part", "renamed", "new identity", "provider order", "provider outage", "outage", "pack", "absolute batch", "receipt"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
 			var changed atomic.Bool
@@ -28,12 +28,18 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 			const later = "2099-01-04"
 			m := contract.Media{Title: "Show", Year: "2023", TMDBID: 42, Kind: "series", SeasonNumber: 2, EpisodeNumber: 1, ReleaseDate: original}
 			switch mode {
+			case "broadcast moved", "broadcast outage":
+				m.TVMazeID, m.TVDBID, m.TVMazeEpisodeID, m.BroadcastAt = 91, 202, 301, "2023-01-03T01:00:00Z"
 			case "provider order", "provider outage":
 				m.AbsoluteStart, m.AbsoluteGroup, m.AbsoluteEpisodeID = 2, testGroupKey, 101
 			case "absolute batch":
 				m.AbsoluteStart, m.AbsolutePackEnd = 13, 14
+			case "renamed", "new identity":
+				m.Daily, m.DailyTitle, m.DailyEpisodeID = true, "morning report", 201
 			case "reassigned part":
 				m.Daily, m.DailyPart = true, 1
+			case "combined daily":
+				m.Daily, m.EpisodeEnd = true, 2
 			case "daily":
 				m.Daily = true
 			case "combined":
@@ -44,6 +50,21 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				send := json.NewEncoder(w).Encode
 				switch r.URL.Path {
+				case "/tv/42":
+					w.Write([]byte(`{"id":42,"name":"Show","external_ids":{"tvdb_id":202},"first_air_date":"2023-01-01","seasons":[{"season_number":2}]}`))
+				case "/shows/91/episodebynumber":
+					if r.Header.Get("Authorization") != "" || r.URL.RawQuery != "number=1&season=2" {
+						t.Error("invalid schedule request")
+					}
+					clock, stamp := "20:00", "2023-01-03T01:00:00Z"
+					if changed.Load() {
+						if mode == "broadcast outage" {
+							w.WriteHeader(429)
+							return
+						}
+						clock, stamp = "21:30", "2023-01-03T02:30:00Z"
+					}
+					send(map[string]any{"id": 301, "type": "regular", "season": 2, "number": 1, "name": "Return", "airdate": original, "airtime": clock, "airstamp": stamp, "_links": map[string]any{"show": map[string]string{"href": "http://" + r.Host + "/shows/91"}}})
 				case "/tv/42/episode_groups":
 					send(testGroupList())
 				case "/tv/episode_group/" + testGroupKey:
@@ -58,6 +79,10 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 					send(groupResponse(order))
 				case "/tv/42/season/2":
 					lookups.Add(1)
+					if m.TVMazeID > 0 {
+						w.Write([]byte(`{"season_number":2,"episodes":[{"season_number":2,"episode_number":1,"air_date":"2023-01-02","name":"Return"}]}`))
+						return
+					}
 					if m.AbsoluteGroup != "" {
 						firstID := 101
 						if changed.Load() {
@@ -66,6 +91,21 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 						send(map[string]any{"season_number": 2, "episodes": []map[string]any{
 							{"id": firstID, "season_number": 2, "episode_number": 1, "air_date": original},
 							{"id": 102, "season_number": 2, "episode_number": 2, "air_date": original},
+						}})
+						return
+					}
+					if mode == "renamed" || mode == "new identity" {
+						name, id := "Morning Report", 201
+						if changed.Load() {
+							if mode == "renamed" {
+								name = "Morning Update"
+							} else {
+								id = 203
+							}
+						}
+						send(map[string]any{"season_number": 2, "episodes": []map[string]any{
+							{"id": id, "season_number": 2, "episode_number": 1, "air_date": original, "name": name},
+							{"id": 202, "season_number": 2, "episode_number": 2, "air_date": original, "name": "Evening Report"},
 						}})
 						return
 					}
@@ -81,6 +121,9 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 						return
 					}
 					first, second := original, "2023-01-01"
+					if mode == "combined daily" && !changed.Load() {
+						second = original
+					}
 					if changed.Load() {
 						switch mode {
 						case "absolute batch":
@@ -139,7 +182,7 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "state.json")
 			open := func() *Service {
 				s, err := Open(path, srv.URL)
-				if err != nil || s.SetEnvironmentToken("fixture") != nil || s.ConnectCatalog(srv.URL, "fixture") != nil || s.ConnectAcquisition(srv.URL) != nil {
+				if err != nil || s.ConfigureTVMaze(srv.URL) != nil || s.SetEnvironmentToken("fixture") != nil || s.ConnectCatalog(srv.URL, "fixture") != nil || s.ConnectAcquisition(srv.URL) != nil {
 					t.Fatal("setup", err)
 				}
 				return s
@@ -201,6 +244,19 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 				}
 				return
 			}
+			if mode == "renamed" || mode == "new identity" {
+				saved := s.state.Monitors[0].Media
+				if j.Display.Status != "blocked" || saved.DailyTitle != "morning report" || saved.DailyEpisodeID != 201 {
+					t.Fatal(j.Display, saved)
+				}
+				return
+			}
+			if mode == "combined daily" {
+				if j.Display.Status != "blocked" || !strings.Contains(j.Display.Message, "share one air date") {
+					t.Fatal(j.Display)
+				}
+				return
+			}
 			if mode == "daily" {
 				if j.Display.Status != "blocked" || !strings.Contains(j.Display.Message, "Multiple episodes") {
 					t.Fatal(j.Display)
@@ -209,6 +265,13 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 			}
 			if j.Display.Status != "monitoring" || !j.NextAttempt.After(now) {
 				t.Fatal(j.Display, j.NextAttempt)
+			}
+			if m.TVMazeID > 0 {
+				got := s.state.Monitors[0].Media
+				if mode == "broadcast moved" && got.BroadcastAt != "2023-01-03T02:30:00Z" || mode == "broadcast outage" && (got.BroadcastAt != m.BroadcastAt || j.NextAttempt.Before(now.Add(time.Hour))) {
+					t.Fatal(got, j.Display)
+				}
+				return
 			}
 			if mode == "reassigned part" {
 				if s.state.Monitors[0].Media.DailyPart != 2 {

@@ -79,6 +79,7 @@ type Service struct {
 	mu                 sync.Mutex
 	state              state
 	path               string
+	mazeBase           *url.URL
 	provider           tmdb
 	environmentToken   string
 	catalog            *catalogClient

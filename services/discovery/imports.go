@@ -345,9 +345,13 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		if !ok || title != medianame.Words(indexerTitle(r.Media)) || number != absoluteNumber(r.Media) {
 			return fail("The video filename does not match the series and absolute episode number. Review the download manually.")
 		}
+	} else if r.Media.DailyTitle != "" {
+		if _, ok := medianame.DailyNamed(path.Base(relative), indexerTitle(r.Media), r.Media.Year, r.Media.ReleaseDate, r.Media.DailyTitle); !ok {
+			return fail("The video filename must include the series, air date and exact episode title. Review the download manually.")
+		}
 	} else if r.Media.Daily {
-		if _, ok := medianame.DailyPart(path.Base(relative), indexerTitle(r.Media), r.Media.Year, r.Media.ReleaseDate, r.Media.DailyPart); !ok {
-			return fail("The video filename does not match the series, air date or required part. Review the download manually.")
+		if _, ok := medianame.DailyRelease(path.Base(relative), indexerTitle(r.Media), r.Media.Year, r.Media.ReleaseDate, r.Media.DailyPart, r.Media.SeasonNumber, r.Media.EpisodeNumber, r.Media.EpisodeEnd); !ok {
+			return fail("The video filename does not match the series, air date or required part or episode range. Review the download manually.")
 		}
 	} else if r.Media.EpisodeEnd > 0 {
 		span, ok := medianame.Combined(path.Base(relative))

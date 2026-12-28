@@ -111,6 +111,7 @@ type MonitorInput struct {
 	AbsoluteStart     int                   `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
 	Daily             bool                  `json:"daily,omitempty" doc:"Match a single TV release by air date and explicit part when required."`
 	SearchTitle       string                `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`
+	AutomaticAirTime  bool                  `json:"automatic_air_time,omitempty" doc:"Use verified TVmaze broadcast timestamps for regular individual episodes and subscriptions."`
 	AirTime           *AirTime              `json:"air_time,omitempty" doc:"Interpret episode dates at this local time. Individual episodes and subscriptions only. Omit for midnight UTC."`
 	MovieWindow       *MovieWindow          `json:"movie_window,omitempty" doc:"Wait for the specified regional release. Omit to use the original date."`
 	PreferPacks       bool                  `json:"prefer_packs,omitempty" doc:"For subscriptions with imports, try a season pack first for newly monitored fully aired seasons with multiple missing episodes."`
@@ -120,7 +121,7 @@ type MonitorInput struct {
 	FollowSeries      bool                  `json:"follow_series,omitempty" doc:"Monitor regular seasons including future seasons. Omit season and episode selectors."`
 	Upgrade           bool                  `json:"upgrade,omitempty" doc:"Watch each new monitor’s own imports for a better resolution or score, including future episodes."`
 	UpgradeScore      int                   `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"Stop at the preferred resolution and this minimum score. Zero targets resolution alone."`
-	Combined          bool                  `json:"combined,omitempty" doc:"Monitor one file covering exactly two to eight consecutive aired regular episodes"`
+	Combined          bool                  `json:"combined,omitempty" doc:"Monitor one file covering exactly two to eight consecutive aired regular episodes. With daily matching, they must share a date and the file must identify the exact range."`
 	SeasonPack        bool                  `json:"season_pack,omitempty" doc:"Download one aired season or an explicit absolute range. Selecting fewer episodes than the download contains requires imports."`
 	FollowSeason      bool                  `json:"follow_season,omitempty" doc:"Follow new episodes in this season. Requires selecting all announced episodes."`
 	Kind              string                `json:"kind" enum:"movie,series"`
@@ -219,6 +220,7 @@ type SeasonFollow struct {
 	AbsoluteStart       int                `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
 	Daily               bool               `json:"daily,omitempty" doc:"Match a single TV release by air date and explicit part when required."`
 	SearchTitle         string             `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`
+	TVMazeID            int                `json:"tvmaze_id,omitempty"`
 	AirTime             *AirTime           `json:"air_time,omitempty"`
 	SourceBinding       string             `json:"source_binding,omitempty"`
 	ClientBinding       string             `json:"client_binding,omitempty"`

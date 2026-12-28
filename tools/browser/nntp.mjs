@@ -14,7 +14,9 @@ const absolute=process.argv.includes("--absolute");
 const irregular=process.argv.includes("--irregular");
 export const mappedTitle=n=>"Fixture.Discovery.Series.-.0"+(n===1?13:15)+".1080p.WEB";
 const daily=process.argv.includes("--daily");
-export const dailyTitle=n=>"Fixture.Discovery.Series.2025.01.01.Part."+n+".1080p.WEB";
+export const doubleTitle="Fixture.Discovery.Series.2025.01.01.Parts.1-2.1080p.WEB";
+export const dailyTitle=n=>"Fixture.Discovery.Series.2025.01.01."+
+  (process.argv.includes("--named")?(n===1?"Morning.Report":"Evening.Report"):"Part."+n)+".1080p.WEB";
 const partial=process.argv.includes("--partial");
 export const seasonTitle=gaps?"Fixture.Discovery.Series.-.013-016.Batch.1080p.WEB":partial?"Fixture.Discovery.Series.-.013-014.Batch.1080p.WEB":absolute?"Fixture.Discovery.Series.-.013-015.Batch.1080p.WEB":"Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB";
 export const firstTitle=seasonTitle+".First";
@@ -52,7 +54,10 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
     return '<file poster="fixture" date="1700000000" subject="&quot;'+name+'&quot; yEnc (1/2)"><groups><group>test</group></groups><segments>'+segments+'</segments></file>';
   }
   const singleTitle=irregular?mappedTitle:dailyTitle;
-  const releases=daily||irregular?[2,1].map(n=>({title:singleTitle(n),names:[singleTitle(n)+".webm"]})):series?[
+  const releases=process.argv.includes("--double")?[
+    {title:dailyTitle(1),names:[dailyTitle(1)+".webm"]},
+    {title:doubleTitle,names:[doubleTitle+".webm"]},
+  ]:daily||irregular?[2,1].map(n=>({title:singleTitle(n),names:[singleTitle(n)+".webm"]})):series?[
     {title:firstTitle,names:[firstTitle+".bin"]},
     {title:seasonTitle,names:(reordered?[2,0,1,3]:gaps?[1,0,2,3]:absolute&&!partial?[1,2,3]:[1,2]).map(episodeName)},
   ]:[{title:release,names:editions?[release.replace("Extended","Theatrical")+".webm",release+".webm"]:[release+".webm"]}];

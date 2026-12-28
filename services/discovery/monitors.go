@@ -121,7 +121,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	}
 	for _, f := range s.state.Following {
 		_, route := s.state.futurePolicy(f.RouteTag, f.monitorPolicy, tags)
-		out.Following = append(out.Following, contract.SeasonFollow{FutureRoute: route, StartAt: f.StartAt, Paused: f.Paused, FromSeason: f.FromSeason, FilenameTemplate: f.Series.FilenameTemplate, IndividualPositions: len(f.AbsolutePositions) > 0, AbsoluteGroup: f.Series.AbsoluteGroup, AbsoluteStart: f.Series.AbsoluteStart, Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
+		out.Following = append(out.Following, contract.SeasonFollow{FutureRoute: route, StartAt: f.StartAt, Paused: f.Paused, FromSeason: f.FromSeason, FilenameTemplate: f.Series.FilenameTemplate, IndividualPositions: len(f.AbsolutePositions) > 0, AbsoluteGroup: f.Series.AbsoluteGroup, AbsoluteStart: f.Series.AbsoluteStart, Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, TVMazeID: f.Series.TVMazeID, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
 	var indices []int
 	for idx, m := range s.state.Monitors {
@@ -155,7 +155,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 			row.Skipped = j.skips()
 			row.CanAllow = j.canAllowRelease()
 		}
-		if m.Media.AirTime != nil {
+		if m.Media.AirTime != nil || m.Media.TVMazeID > 0 {
 			if at := releaseInstant(m.Media); !at.IsZero() {
 				row.AirsAt = at.Format(time.RFC3339)
 			}
@@ -243,6 +243,7 @@ func (s *Service) editMonitor(ctx context.Context, id string, in contract.Monito
 		}
 		m.Daily = *in.Daily
 		m.DailyPart = 0
+		m.DailyTitle, m.DailyEpisodeID = "", 0
 	}
 	renumber := in.AbsoluteStart != nil && *in.AbsoluteStart != m.AbsoluteStart
 	if renumber && m.AbsoluteGroup != "" {
@@ -330,11 +331,14 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if in.AbsoluteStart != 0 && (in.AbsoluteStart < 1 || in.AbsoluteStart > 9999 || in.Kind != "series" || in.Season < 1 || in.Daily || in.Combined || in.Specials || in.FollowSeries || in.PreferPacks) {
 		return nil, failure(400, "Use absolute numbering for one regular season without daily or combined releases")
 	}
-	if in.Daily && (in.Kind != "series" || in.Specials || in.Combined || in.SeasonPack || in.PreferPacks) {
-		return nil, failure(400, "Use air-date matching for individual regular episodes or subscriptions")
+	if in.Daily && (in.Kind != "series" || in.Specials || in.SeasonPack || in.PreferPacks) {
+		return nil, failure(400, "Use air-date matching for regular episodes without season packs")
 	}
 	if !validSearchTitle(in.Kind, in.SearchTitle) {
 		return nil, failure(400, "Enter a valid series search title")
+	}
+	if in.AutomaticAirTime && (in.Kind != "series" || in.AirTime != nil || in.Specials || in.Combined || in.SeasonPack || in.PreferPacks) {
+		return nil, failure(400, "Use automatic TVmaze scheduling for individual regular episodes or subscriptions without a manual clock.")
 	}
 	if !validAirTime(in.Kind, in.AirTime) || in.AirTime != nil && (in.Combined || in.SeasonPack || in.PreferPacks) {
 		return nil, failure(400, "Select a valid time and time zone for individual episodes without season packs")
@@ -413,6 +417,14 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	media.Daily = in.Daily
 	media.SearchTitle = in.SearchTitle
 	media.AirTime = in.AirTime
+	var broadcasts mazeShow
+	if in.AutomaticAirTime {
+		broadcasts, err = s.mazeSchedule(ctx, media)
+		if err != nil {
+			return nil, err
+		}
+		media.TVMazeID = broadcasts.ID
+	}
 	media.Overview = ""
 	media.Genres = nil
 	media.BackdropURL = ""
@@ -483,8 +495,9 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 			return nil, failure(400, "Selected episodes must fit the batch and their absolute numbers cannot exceed 9999")
 		}
 		m.ReleaseDate = ep.AirDate
-		if !setDailyPart(season, &m) {
-			return nil, failure(409, "Episodes sharing a date need distinct Part 1, Part 2 and subsequent labels. Use numbered releases for this season.")
+		broadcasts.assign(&m, ep.Name)
+		if !in.Combined && !setDailyPart(season, &m) {
+			return nil, failure(409, "Episodes sharing a date need distinct titles or consecutive part numbers. Use numbered releases for ambiguous dates.")
 		}
 		records = append(records, monitorRecord{Media: m, EpisodeName: ep.Name})
 	}
@@ -501,6 +514,9 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 			first.Media.ReleaseDate = max(first.Media.ReleaseDate, record.Media.ReleaseDate)
 		}
 		first.Media.EpisodeEnd = records[len(records)-1].Media.EpisodeNumber
+		if !setDailyPart(season, &first.Media) {
+			return nil, failure(409, "Every episode in a combined daily file must share one air date")
+		}
 		first.EpisodeName = fmt.Sprintf("%d episodes in one file", len(records))
 		return []monitorRecord{first}, nil
 	}
@@ -517,6 +533,9 @@ func (s *Service) previewMonitor(ctx context.Context, in contract.MonitorInput) 
 		return contract.MoviePreview{}, err
 	}
 	m := targets[0].Media
+	if m.TVMazeID > 0 && m.BroadcastAt == "" {
+		return contract.MoviePreview{}, mazeConflict()
+	}
 	if !released(m, time.Now()) {
 		return contract.MoviePreview{}, failure(409, "Search is available after the confirmed release date")
 	}
@@ -535,6 +554,10 @@ func schedule(j *fulfillmentJob, m contract.Media, now time.Time) {
 				j.NextAttempt = movieDateCheck(now, date)
 			}
 			j.Display.Message = "Scheduled for " + m.ReleaseDate
+			if m.TVMazeID > 0 {
+				j.NextAttempt = now.Add(broadcastDelay(now, date))
+				j.Display.Message = "TVmaze broadcast scheduled for " + m.BroadcastAt
+			}
 		}
 	}
 }
@@ -1081,13 +1104,18 @@ func validMonitor(m monitorRecord) bool {
 	if m.Metadata != nil && (m.Media.Kind != "movie" || !validMetadataPlan(m.Metadata)) {
 		return false
 	}
-	if !medianame.ValidEdition(m.Media.Kind, m.Media.MovieEdition) || !processing.ValidTemplate(m.Media.FilenameTemplate, m.Media.Kind == "series") || !validAbsolute(m.Media) {
+	if !validBroadcast(m.Media) || !medianame.ValidEdition(m.Media.Kind, m.Media.MovieEdition) || !processing.ValidTemplate(m.Media.FilenameTemplate, m.Media.Kind == "series") || !validAbsolute(m.Media) {
 		return false
+	}
+	if m.Media.DailyTitle != "" || m.Media.DailyEpisodeID != 0 {
+		if !m.Media.Daily || m.Media.DailyEpisodeID < 1 || m.Media.ReleaseDate == "" || m.Media.EpisodeEnd != 0 || m.Media.DailyPart != 0 || !medianame.ValidDailyTitle(m.Media.DailyTitle) {
+			return false
+		}
 	}
 	if m.Media.DailyPart != 0 && (!m.Media.Daily || m.Media.DailyPart < 1 || m.Media.DailyPart > 99 || m.Media.ReleaseDate == "") {
 		return false
 	}
-	if m.Media.Daily && (m.Media.Kind != "series" || m.Media.SeasonNumber < 1 || m.Media.EpisodeEnd != 0) {
+	if m.Media.Daily && (m.Media.Kind != "series" || m.Media.SeasonNumber < 1 || m.Media.EpisodeEnd != 0 && m.Media.DailyPart+m.Media.EpisodeEnd-m.Media.EpisodeNumber > 99) {
 		return false
 	}
 	if !validSearchTitle(m.Media.Kind, m.Media.SearchTitle) || !validAirTime(m.Media.Kind, m.Media.AirTime) || m.Media.AirTime != nil && m.Media.EpisodeEnd > 0 || !m.validTags() || !validWindow(m.Media.Kind, m.Media.MovieWindow) {

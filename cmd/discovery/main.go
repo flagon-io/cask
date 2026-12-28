@@ -21,6 +21,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if err := s.ConfigureTVMaze(config.Env("CASK_TVMAZE_URL", discovery.DefaultTVMazeURL)); err != nil {
+		log.Fatal(err)
+	}
 	if err := s.SetEnvironmentToken(config.Env("CASK_TMDB_READ_TOKEN", "")); err != nil {
 		log.Fatal(err)
 	}

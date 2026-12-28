@@ -136,7 +136,7 @@ func (s *Service) dueSearch(now time.Time) (contract.Request, fulfillmentJob, bo
 		}
 		m := r.Media
 		day := m.ReleaseDate
-		if m.AirTime != nil && day != "" {
+		if (m.AirTime != nil || m.TVMazeID > 0) && day != "" {
 			day = releaseInstant(m).Format(time.DateOnly)
 		}
 		if m.Kind == "series" && m.EpisodeNumber > 0 && (day == today || day == yesterday) && j.Searches == 0 && j.Installed == nil && j.SearchFailures == 0 {
