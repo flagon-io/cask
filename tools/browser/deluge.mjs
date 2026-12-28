@@ -46,6 +46,7 @@ export async function deluge(){
   await connect();
   await rpc("core.set_config",{download_location:"/data/torrents",random_port:false,
     move_completed:!process.argv.includes("--series"),move_completed_path:"/data/torrents/default",
+    ...(process.argv.includes("--private-tracker")?{enc_out_policy:2}:{}),
     listen_ports:[51413,51413],dht:false,utpex:false,lsd:false,upnp:false,natpmp:false});
   async function restart(){
     await rpc("web.disconnect");

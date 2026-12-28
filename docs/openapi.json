@@ -308,6 +308,11 @@
             "minimum": 0,
             "type": "integer"
           },
+          "private_tracker_origin": {
+            "description": "Trusted HTTPS tracker origin for private Torznab files.",
+            "maxLength": 300,
+            "type": "string"
+          },
           "queries_used": {
             "description": "Queries charged in the current UTC hour.",
             "format": "int64",
@@ -480,6 +485,11 @@
             "maximum": 50,
             "minimum": 0,
             "type": "integer"
+          },
+          "private_tracker_origin": {
+            "description": "Private Torznab only. Trust one HTTPS tracker origin without a path or credentials. Omit to preserve, send an empty string to disable.",
+            "maxLength": 300,
+            "type": "string"
           },
           "remote_download_root": {
             "description": "Absolute Unix path reported by this client. Omit to use the deployment default.",

@@ -10,23 +10,24 @@ type AcquisitionConnectionConfig struct {
 	Priority                   int   `json:"priority,omitempty" minimum:"0" maximum:"50" doc:"Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules."`
 	DownloadMapping
 	DownloadFolders
-	AllowSubmissions   bool   `json:"allow_submissions,omitempty" doc:"Allow this opt-in client to receive new downloads. Queue observation alone does not grant write access."`
-	FlareSolverrURL    string `json:"flaresolverr_url,omitempty" maxLength:"2048" doc:"Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key."`
-	InteractiveReserve int    `json:"interactive_reserve,omitempty" minimum:"0" maximum:"10000" doc:"Queries per UTC hour reserved for manual searches, manual release checks and rule previews. Cannot exceed the hourly budget."`
-	HourlyQueries      int    `json:"hourly_queries,omitempty" minimum:"0" maximum:"10000" doc:"Search and feed page budget per UTC hour. Zero disables the limit."`
-	MovieCategory      int    `json:"movie_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native movie searches. Zero leaves the search unfiltered."`
-	ResumeFeed         bool   `json:"resume_feed,omitempty" doc:"Resume a missed release window over up to five scheduled checks."`
-	SearchPages        int    `json:"search_pages,omitempty" minimum:"0" maximum:"100" doc:"Maximum pages of 50 listings per native movie or TV query. Zero uses ten pages. Each page counts against the source budget."`
-	FeedPages          int    `json:"feed_pages,omitempty" minimum:"0" maximum:"20" doc:"Maximum pages of 50 recent releases read per check. Zero uses four pages."`
-	EpisodeQuery       string `json:"episode_query,omitempty" enum:"1x02,01x02,tvsearch" doc:"Omit for S01E02. Use x labels for single episodes up to 99 or tvsearch for structured title, season and episode parameters."`
-	SeriesCategory     int    `json:"series_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native episode searches. Zero leaves the search unfiltered."`
-	Name               string `json:"name" minLength:"1" maxLength:"100"`
-	Kind               string `json:"kind" pattern:"^[a-z][a-z0-9_-]{0,63}$" doc:"Registered acquisition adapter ID; list available adapters to discover supported kinds"`
-	URL                string `json:"url" minLength:"1" maxLength:"2048"`
-	Enabled            bool   `json:"is_enabled"`
-	Username           string `json:"username,omitempty" maxLength:"256"`
-	Secret             string `json:"secret,omitempty" maxLength:"4096" writeOnly:"true" doc:"API key or password; omit on edit to retain existing credentials"`
-	ClearSecret        bool   `json:"clear_secret,omitempty" doc:"Explicitly remove a saved credential"`
+	AllowSubmissions     bool    `json:"allow_submissions,omitempty" doc:"Allow this opt-in client to receive new downloads. Queue observation alone does not grant write access."`
+	PrivateTrackerOrigin *string `json:"private_tracker_origin,omitempty" maxLength:"300" doc:"Private Torznab only. Trust one HTTPS tracker origin without a path or credentials. Omit to preserve, send an empty string to disable."`
+	FlareSolverrURL      string  `json:"flaresolverr_url,omitempty" maxLength:"2048" doc:"Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key."`
+	InteractiveReserve   int     `json:"interactive_reserve,omitempty" minimum:"0" maximum:"10000" doc:"Queries per UTC hour reserved for manual searches, manual release checks and rule previews. Cannot exceed the hourly budget."`
+	HourlyQueries        int     `json:"hourly_queries,omitempty" minimum:"0" maximum:"10000" doc:"Search and feed page budget per UTC hour. Zero disables the limit."`
+	MovieCategory        int     `json:"movie_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native movie searches. Zero leaves the search unfiltered."`
+	ResumeFeed           bool    `json:"resume_feed,omitempty" doc:"Resume a missed release window over up to five scheduled checks."`
+	SearchPages          int     `json:"search_pages,omitempty" minimum:"0" maximum:"100" doc:"Maximum pages of 50 listings per native movie or TV query. Zero uses ten pages. Each page counts against the source budget."`
+	FeedPages            int     `json:"feed_pages,omitempty" minimum:"0" maximum:"20" doc:"Maximum pages of 50 recent releases read per check. Zero uses four pages."`
+	EpisodeQuery         string  `json:"episode_query,omitempty" enum:"1x02,01x02,tvsearch" doc:"Omit for S01E02. Use x labels for single episodes up to 99 or tvsearch for structured title, season and episode parameters."`
+	SeriesCategory       int     `json:"series_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native episode searches. Zero leaves the search unfiltered."`
+	Name                 string  `json:"name" minLength:"1" maxLength:"100"`
+	Kind                 string  `json:"kind" pattern:"^[a-z][a-z0-9_-]{0,63}$" doc:"Registered acquisition adapter ID; list available adapters to discover supported kinds"`
+	URL                  string  `json:"url" minLength:"1" maxLength:"2048"`
+	Enabled              bool    `json:"is_enabled"`
+	Username             string  `json:"username,omitempty" maxLength:"256"`
+	Secret               string  `json:"secret,omitempty" maxLength:"4096" writeOnly:"true" doc:"API key or password; omit on edit to retain existing credentials"`
+	ClearSecret          bool    `json:"clear_secret,omitempty" doc:"Explicitly remove a saved credential"`
 }
 type AcquisitionConnectionWrite struct {
 	AcquisitionConnectionConfig
@@ -54,24 +55,25 @@ type AcquisitionConnection struct {
 	Health                     *SourceHealth `json:"health,omitempty" doc:"Last observed indexer results for this configuration. Tests, searches and feed checks are independent."`
 	DownloadMapping
 	DownloadFolders
-	AllowSubmissions   bool   `json:"allow_submissions,omitempty" doc:"Allow this opt-in client to receive new magnet downloads. Queue observation alone does not grant write access."`
-	FlareSolverrURL    string `json:"flaresolverr_url,omitempty" maxLength:"2048" doc:"Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key."`
-	InteractiveReserve int    `json:"interactive_reserve,omitempty" minimum:"0" maximum:"10000" doc:"Queries per UTC hour reserved for manual searches, manual release checks and rule previews. Cannot exceed the hourly budget."`
-	HourlyQueries      int    `json:"hourly_queries,omitempty" minimum:"0" maximum:"10000" doc:"Search and feed page budget per UTC hour. Zero disables the limit."`
-	MovieCategory      int    `json:"movie_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native movie searches. Zero leaves the search unfiltered."`
-	ResumeFeed         bool   `json:"resume_feed,omitempty" doc:"Resume a missed release window over up to five scheduled checks."`
-	SearchPages        int    `json:"search_pages,omitempty" minimum:"0" maximum:"100" doc:"Maximum pages of 50 listings per native movie or TV query. Zero uses ten pages. Each page counts against the source budget."`
-	FeedPages          int    `json:"feed_pages,omitempty" minimum:"0" maximum:"20" doc:"Maximum pages of 50 recent releases read per check. Zero uses four pages."`
-	EpisodeQuery       string `json:"episode_query,omitempty" enum:"1x02,01x02,tvsearch" doc:"Omit for S01E02. Use x labels for single episodes up to 99 or tvsearch for structured title, season and episode parameters."`
-	SeriesCategory     int    `json:"series_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native episode searches. Zero leaves the search unfiltered."`
-	ID                 string `json:"id" format:"uuid"`
-	Name               string `json:"name"`
-	Kind               string `json:"kind" pattern:"^[a-z][a-z0-9_-]{0,63}$" doc:"Registered acquisition adapter ID; list available adapters to discover supported kinds"`
-	URL                string `json:"url"`
-	Enabled            bool   `json:"is_enabled"`
-	Username           string `json:"username,omitempty"`
-	HasSecret          bool   `json:"has_secret"`
-	Revision           int    `json:"revision"`
+	AllowSubmissions     bool   `json:"allow_submissions,omitempty" doc:"Allow this opt-in client to receive new magnet downloads. Queue observation alone does not grant write access."`
+	PrivateTrackerOrigin string `json:"private_tracker_origin,omitempty" maxLength:"300" doc:"Trusted HTTPS tracker origin for private Torznab files."`
+	FlareSolverrURL      string `json:"flaresolverr_url,omitempty" maxLength:"2048" doc:"Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key."`
+	InteractiveReserve   int    `json:"interactive_reserve,omitempty" minimum:"0" maximum:"10000" doc:"Queries per UTC hour reserved for manual searches, manual release checks and rule previews. Cannot exceed the hourly budget."`
+	HourlyQueries        int    `json:"hourly_queries,omitempty" minimum:"0" maximum:"10000" doc:"Search and feed page budget per UTC hour. Zero disables the limit."`
+	MovieCategory        int    `json:"movie_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native movie searches. Zero leaves the search unfiltered."`
+	ResumeFeed           bool   `json:"resume_feed,omitempty" doc:"Resume a missed release window over up to five scheduled checks."`
+	SearchPages          int    `json:"search_pages,omitempty" minimum:"0" maximum:"100" doc:"Maximum pages of 50 listings per native movie or TV query. Zero uses ten pages. Each page counts against the source budget."`
+	FeedPages            int    `json:"feed_pages,omitempty" minimum:"0" maximum:"20" doc:"Maximum pages of 50 recent releases read per check. Zero uses four pages."`
+	EpisodeQuery         string `json:"episode_query,omitempty" enum:"1x02,01x02,tvsearch" doc:"Omit for S01E02. Use x labels for single episodes up to 99 or tvsearch for structured title, season and episode parameters."`
+	SeriesCategory       int    `json:"series_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native episode searches. Zero leaves the search unfiltered."`
+	ID                   string `json:"id" format:"uuid"`
+	Name                 string `json:"name"`
+	Kind                 string `json:"kind" pattern:"^[a-z][a-z0-9_-]{0,63}$" doc:"Registered acquisition adapter ID; list available adapters to discover supported kinds"`
+	URL                  string `json:"url"`
+	Enabled              bool   `json:"is_enabled"`
+	Username             string `json:"username,omitempty"`
+	HasSecret            bool   `json:"has_secret"`
+	Revision             int    `json:"revision"`
 }
 type AcquisitionConnections struct {
 	Items []AcquisitionConnection `json:"items"`

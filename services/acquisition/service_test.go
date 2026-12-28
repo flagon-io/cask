@@ -229,3 +229,46 @@ func TestTransfers(t *testing.T) {
 		t.Fatal("raw identity or credential leaked")
 	}
 }
+
+func TestTrackerSetting(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := put(t, s, "torznab", "http://source/api", "", "secret")
+	origin := "https://tracker.example/"
+	in := contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Kind: c.Kind, Name: c.Name, URL: c.URL, Enabled: true, PrivateTrackerOrigin: &origin}, Revision: c.Revision}
+	c, err = s.Put(c.ID, in)
+	if err != nil || c.PrivateTrackerOrigin != "https://tracker.example" {
+		t.Fatal(c, err)
+	}
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Revision = c.Revision
+	in.PrivateTrackerOrigin = nil
+	c, err = s.Put(c.ID, in)
+	if err != nil || c.PrivateTrackerOrigin != "https://tracker.example" {
+		t.Fatal("legacy edit lost private setting", err)
+	}
+	in.Revision = c.Revision
+	in.PrivateTrackerOrigin = &origin
+	origin = "https://tracker.example/secret"
+	if _, err = s.Put(c.ID, in); err == nil || strings.Contains(err.Error(), "secret") {
+		t.Fatal("accepted or echoed secret path")
+	}
+	origin = ""
+	c, err = s.Put(c.ID, in)
+	if err != nil || c.PrivateTrackerOrigin != "" {
+		t.Fatal("failed to clear", err)
+	}
+	in.Kind = "newznab"
+	in.Revision = c.Revision
+	in.Secret = "new-key"
+	origin = "https://tracker.example"
+	if _, err = s.Put(c.ID, in); err == nil {
+		t.Fatal("tracker on unrelated source")
+	}
+}

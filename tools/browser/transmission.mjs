@@ -22,6 +22,8 @@ const failedPack=series&&process.argv.includes("--replace-pack")?{
   query:pack.query,title:firstTitle,tmdb:2000,seeders:100,
   ...torrent(firstTitle,episodes.map((ep,i)=>i?{...ep,name:ep.name+".bin"}:ep)),
 }:null;
+const privateMode=process.argv.includes("--private-tracker");
+const tracker=privateMode?await (await import("./tracker.mjs")).tracker(failedPack?[failedPack,pack]:[movie]):null;
 const listen=split?"0.0.0.0":"127.0.0.1";
 const bad=process.argv.includes("--skip")?{query:movie.query,title:title+".First",tmdb:movie.tmdb,...torrent(title+".bin",[{bytes:video}])}:null;
 const server=await indexer(failedPack?[failedPack,pack]:[bad??pack??movie],listen);
@@ -624,6 +626,7 @@ async function test(){
 }
 try{
   await test();
+  if(tracker)tracker.verify(failedPack?[failedPack,pack]:[movie]);
   if(proxy)assert.equal(acceptedAdds,failedPack?2:1);
   interruption?.verify();
 }catch(error){
@@ -635,6 +638,7 @@ try{
   throw error;
 }finally{
   peer?.close();
+  tracker?.close();
   server.close();
   alternate?.close();
   interruption?.close();

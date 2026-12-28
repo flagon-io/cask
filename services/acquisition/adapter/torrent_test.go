@@ -16,6 +16,10 @@ const torrentTail = "4:name4:Demo12:piece lengthi16384e6:pieces20:01234567890123
 const movieInfo = "d6:lengthi7e" + torrentTail
 const packInfo = "d5:filesld6:lengthi7e4:pathl5:a.mkveee" + torrentTail
 
+func verifyTorrent(data []byte, hash string, size int64) (Torrent, error) {
+	return verifyTorrentForSource(data, hash, size, Connection{})
+}
+
 func TestVerifyTorrent(t *testing.T) {
 	for _, info := range []string{movieInfo, packInfo} {
 		f, err := verifyTorrent([]byte("d8:announce6:secret4:info"+info+"8:url-list6:secrete"), testInfoHash(info), 7)
@@ -81,6 +85,45 @@ func TestQbitTorrentUpload(t *testing.T) {
 	for _, want := range []string{"submitted", "blocked"} {
 		if res := q.SubmitTorrent(t.Context(), c, file, "/tv"); res.Status != want || writes.Load() != 1 {
 			t.Fatal(res)
+		}
+	}
+}
+
+func TestPrivateTorrentOrigin(t *testing.T) {
+	const trusted = "https://tracker.example:8443"
+	c := Connection{PrivateTrackerOrigin: trusted}
+	for _, raw := range []string{"", "http://tracker.example", "https://user@tracker.example", "https://tracker.example/secret", "https://tracker.example?passkey=hidden", "https://tracker.example#fragment", "https://tracker.example:65536", "https://tracker.example:0", "https://tracker.example:", "https://tracker.example\\path", "https://tracker.example%2Fpath"} {
+		if ValidTrackerOrigin(raw) {
+			t.Fatal("accepted invalid origin")
+		}
+	}
+	for _, base := range []string{movieInfo, packInfo} {
+		private := strings.TrimSuffix(base, "e") + "7:privatei1e6:source4:Demoe"
+		const announce = trusted + "/passkey/announce?x=1"
+		meta := func(url, info string) []byte {
+			return []byte(fmt.Sprintf("d8:announce%d:%s13:announce-listll6:secretee4:info%s8:url-list6:secrete", len(url), url, info))
+		}
+		hash := testInfoHash(private)
+		file, err := verifyTorrentForSource(meta(announce, private), hash, 7, c)
+		if err != nil || file.hash != hash || string(file.data) != fmt.Sprintf("d8:announce%d:%s4:info%se", len(announce), announce, private) {
+			t.Fatal("unexpected private upload", err)
+		}
+		for _, url := range []string{"", trusted, trusted + "/a#fragment", trusted + "/a\nb", trusted + "/\\bad", "https://tracker.example/announce", trusted + "@other.example/announce", "https://tracker.example.other:8443/announce", "https://other.example/announce", "http://tracker.example:8443/announce", trusted + "/" + strings.Repeat("x", 4096)} {
+			if _, err := verifyTorrentForSource(meta(url, private), hash, 7, c); err == nil {
+				t.Fatal("accepted untrusted announce")
+			}
+		}
+		if _, err := verifyTorrent(meta(announce, private), hash, 7); err == nil {
+			t.Fatal("private uploads must be opt in")
+		}
+		if _, err := verifyTorrentForSource(meta(announce, base), testInfoHash(base), 7, c); err == nil {
+			t.Fatal("public torrent on a private source")
+		}
+		if _, err := verifyTorrentForSource(meta(announce, private), hash, 8, c); err == nil {
+			t.Fatal("changed size")
+		}
+		if _, err := verifyTorrentForSource(meta(announce, private), testInfoHash(base), 7, c); err == nil {
+			t.Fatal("changed identity")
 		}
 	}
 }

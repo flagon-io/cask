@@ -51,6 +51,11 @@ export function SourceOptions({
 
   return (
     <div className="source-options span-two">
+      {adapter.id==="torznab"&&<Label className="span-two">Private tracker origin (optional)
+        <Input type="url" autoComplete="off" maxLength={300} placeholder="https://tracker.example" value={config.private_tracker_origin ?? ""}
+          onChange={e=>update({...config,private_tracker_origin:e.target.value})}/>
+        <small>Use only for a dedicated private source. Enter the HTTPS origin without a passkey or path. Requires a private torrent file. Only the matching announce URL goes to the download client. Leave blank for public sources.</small>
+      </Label>}
       <Label>
         Connection method
         <SelectField
