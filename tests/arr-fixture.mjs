@@ -312,7 +312,7 @@ createServer(async (req,res) => {
     else if(path==="/list/44") body={id:44,name:"Weekend picks",item_count:3,items:[archive,automated,{id:9002,name:"Weekly Feature",media_type:"tv",first_air_date:"2020-05-01"}]};
     else if(path==="/list/45" || path==="/list/46"){
       const follow=path==="/list/45";
-      const items=Array.from({length:follow?497:500},(_,i)=>({
+      const items=Array.from({length:follow?997:1000},(_,i)=>({
         id:2000000000+i,title:"Festival film "+(i+1),release_date:"2099-05-01",media_type:"movie"
       }));
       if(follow){

@@ -149,3 +149,81 @@ func TestMovieMonitorEditions(t *testing.T) {
 	add("", 1, false)
 	add("extended", 0, true)
 }
+
+func TestMovieSelectionLateCatalogFailure(t *testing.T) {
+	rule := testMovieRule()
+	var status atomic.Value
+	var batches atomic.Int32
+	in := contract.MovieMonitorSelection{Source: "list", SourceID: 9, Follow: true, Rule: *rule}
+	var movies []map[string]any
+	for id := 1; id <= 501; id++ {
+		movies = append(movies, map[string]any{"id": id, "title": "Movie", "release_date": "2099-01-01"})
+		in.MovieIDs = append(in.MovieIDs, id)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/list/9":
+			json.NewEncoder(w).Encode(map[string]any{"id": 9, "name": "Festival", "item_count": len(movies), "items": movies})
+		case "/v1/movie/endpoints":
+			json.NewEncoder(w).Encode(acquisition.MovieEndpoints{Sources: []acquisition.MovieEndpoint{{Binding: rule.SourceBinding}}, Clients: []acquisition.MovieEndpoint{{Binding: rule.ClientBinding}}})
+		case "/v1/availability":
+			var q catalog.AvailabilityQuery
+			if json.NewDecoder(r.Body).Decode(&q) != nil || r.URL.Query().Get("fresh") != "true" || len(q.Items) == 0 || len(q.Items) > 500 {
+				t.Error("expected bounded fresh catalog query")
+				return
+			}
+			batches.Add(1)
+			var result catalog.AvailabilityResult
+			for _, m := range q.Items {
+				state := "no_match"
+				if m.TMDBID == 501 {
+					state = status.Load().(string)
+					switch state {
+					case "offline":
+						w.WriteHeader(503)
+						return
+					case "mismatch":
+						m.TMDBID = 1
+						state = "no_match"
+					case "missing":
+						continue
+					}
+				}
+				result.Items = append(result.Items, catalog.AvailabilityMatch{MediaIdentity: m, State: state})
+			}
+			json.NewEncoder(w).Encode(result)
+		default:
+			t.Error(r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	path := filepath.Join(t.TempDir(), "state.json")
+	open := func() *Service {
+		s, err := Open(path, srv.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil || s.SetEnvironmentToken("fixture") != nil {
+			t.Fatal("setup")
+		}
+		return s
+	}
+	for _, phase := range []string{"offline", "mismatch", "missing", "unknown", "managed", "no_match"} {
+		s := open()
+		batches.Store(0)
+		status.Store(phase)
+		got, err := s.monitorMovies(t.Context(), in)
+		if batches.Load() != 2 {
+			t.Fatalf("%s: %d batches: %v", phase, batches.Load(), err)
+		}
+		st := open().state
+		if phase == "no_match" {
+			if err != nil || got.Count != 501 || len(st.MovieFollowing) != 1 || len(st.MovieFollowing[0].Known) != 501 || len(st.Monitors) != 501 || len(st.Jobs) != 501 {
+				t.Fatalf("recovery: %v, %d", err, got.Count)
+			}
+		} else if err == nil || len(st.MovieFollowing)+len(st.Monitors)+len(st.Jobs) != 0 || len(s.state.Monitors) != 0 {
+			t.Fatalf("%s: partially accepted selection", phase)
+		}
+	}
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ListPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -10,6 +10,7 @@ import type { components } from "@/lib/generated/api";
 import type { WatchlistState } from "./watchlist";
 
 type Preview = components["schemas"]["ListPreview"];
+const pageSize = 50;
 const key = (m: Preview["items"][number]) => m.kind + m.tmdbId;
 
 export function WatchlistImport({watch,onMonitorMovies}:{
@@ -35,6 +36,19 @@ export function WatchlistImport({watch,onMonitorMovies}:{
   const query = filter.trim().toLowerCase();
   const rows = monitoring ? movies : preview?.items ?? [];
   const visible = rows.filter(m=>!query || (m.title+" "+(m.year ?? "")).toLowerCase().includes(query));
+  // Render progressively, but filter and select across the entire provider list.
+  const [limit,setLimit] = useState(pageSize);
+  const more = useRef<HTMLButtonElement>(null);
+  const hasMore = limit < visible.length;
+  useEffect(() => {
+    const node = more.current;
+    if (!node || !hasMore || !window.IntersectionObserver) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setLimit(limit + pageSize);
+    }, {rootMargin:"240px"});
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [limit,hasMore,query,monitoring,preview,open]);
   const keys = visible.filter(m=>monitoring || !watch.has(m)).map(key);
   const missing = keys.filter(k=>!chosen.has(k));
   const clear = keys.some(k=>chosen.has(k));
@@ -44,7 +58,7 @@ export function WatchlistImport({watch,onMonitorMovies}:{
     if (!valid || busy) return;
     setError("");
     setPending("preview");
-    setFilter("");
+    setFilter(""); setLimit(pageSize);
     setMonitoring(false);
     setPreview(undefined);
     try {
@@ -135,7 +149,7 @@ export function WatchlistImport({watch,onMonitorMovies}:{
             onClick={()=>{
               setError("");
               setMonitoring(!monitoring);
-              setFilter("");
+              setFilter(""); setLimit(pageSize);
               setSelected(monitoring || movies.length>100 ? [] : movies.map(key));
             }}>
             {monitoring ? "Back to watchlist" : "Set up movie monitoring"}
@@ -143,7 +157,7 @@ export function WatchlistImport({watch,onMonitorMovies}:{
           {monitoring && <small>Only movies with a premiere year are shown. Monitoring leaves your watchlist unchanged.</small>}
           {rows.length>20 && <Input type="search" value={filter} disabled={busy}
             aria-label="Filter list titles" placeholder="Filter by title or year"
-            onChange={e=>setFilter(e.target.value)}/>}
+            onChange={e=>{setFilter(e.target.value); setLimit(pageSize);}}/>}
           <div className="list-count">
             <small aria-live="polite">{titles.length} selected{query && " · "+visible.length+" shown"}{!monitoring && " · "+remaining+" spaces"}</small>
             {keys.length>0 && <Button type="button" variant="secondary"
@@ -152,9 +166,9 @@ export function WatchlistImport({watch,onMonitorMovies}:{
               {query ? clear ? "Clear shown" : "Select shown" : clear ? "Clear all" : "Select all"}
             </Button>}
           </div>
-          <div className="list-choices">
+          <div className="list-choices" key={String(monitoring)+query}>
             {!visible.length && <small>No matching titles.</small>}
-            {visible.map(m=>{
+            {visible.slice(0,limit).map(m=>{
               const saved = !monitoring && watch.has(m);
               const checked = chosen.has(key(m));
               return <label key={key(m)}>
@@ -163,6 +177,9 @@ export function WatchlistImport({watch,onMonitorMovies}:{
                 <span>{m.title} {m.year && "("+m.year+")"}<br/><small>{m.kind==="movie"?"Movie":"Series"}{saved && " · Already saved"}</small></span>
               </label>;
             })}
+            {hasMore && <Button ref={more} type="button" variant="secondary" onClick={()=>setLimit(limit+pageSize)}>
+              Show more titles ({limit} of {visible.length})
+            </Button>}
           </div>
           {monitoring && onMonitorMovies ? <Button type="button" disabled={busy} onClick={()=>{
             setOpen(false);
