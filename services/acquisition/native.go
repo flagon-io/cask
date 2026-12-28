@@ -64,6 +64,9 @@ func releaseQuery(q contract.MovieSearch) string {
 // Change only the outgoing search term. Result matching, release identity
 // and submission checks still use the canonical episode coordinates.
 func (c savedConnection) indexerQuery(q contract.MovieSearch) string {
+	if c.Kind == adapter.TorrentRSS {
+		return q.Title
+	}
 	if q.Absolute == 0 && q.AirDate == "" && !q.SeasonPack && q.EpisodeEnd == 0 && q.Episode > 0 && q.Episode <= 99 && q.Season <= 99 {
 		switch c.EpisodeQuery {
 		case "1x02":
@@ -465,6 +468,12 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 				if maxPages == 0 {
 					maxPages = contract.DefaultSearchPages
 				}
+				// A direct feed has no remote pagination. Rank the configured
+				// number of listings from one immutable response per search.
+				if c.Kind == adapter.TorrentRSS {
+					req.limit *= maxPages
+					maxPages = 1
+				}
 				seen := map[string]bool{}
 				for n := 0; n < maxPages; n++ {
 					page, err := s.queryIndexer(ctx, c, searcher, mode, req)
@@ -484,7 +493,7 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 				return nil
 			}
 			err := search(req)
-			if err == nil && len(result.Items) == 0 && q.PackFirstSeason > 0 && validTarget(q) {
+			if err == nil && len(result.Items) == 0 && c.Kind != adapter.TorrentRSS && q.PackFirstSeason > 0 && validTarget(q) {
 				req.text = q.Title
 				err = search(req)
 			}

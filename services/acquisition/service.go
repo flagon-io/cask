@@ -125,8 +125,8 @@ func (s *Service) validate(c savedConnection) error {
 	if c.AllowSubmissions && !slices.Contains(definition.Capabilities, adapter.SubmissionOptIn) {
 		return fail(400, "This adapter does not support a separate submission grant")
 	}
-	if c.PrivateTrackerOrigin != "" && (c.Kind != "torznab" || !adapter.ValidTrackerOrigin(c.PrivateTrackerOrigin)) {
-		return fail(400, "Private trackers require a Torznab source and an HTTPS origin without a path, query or credentials")
+	if c.PrivateTrackerOrigin != "" && ((c.Kind != "torznab" && c.Kind != adapter.TorrentRSS) || !adapter.ValidTrackerOrigin(c.PrivateTrackerOrigin)) {
+		return fail(400, "Private trackers require a Torznab or torrent RSS source and an HTTPS origin without a path, query or credentials")
 	}
 	if c.FlareSolverrURL != "" && !slices.Contains(definition.Capabilities, "flaresolverr") {
 		return fail(400, "This connection cannot use FlareSolverr")

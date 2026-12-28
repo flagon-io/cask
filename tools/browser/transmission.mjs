@@ -198,6 +198,7 @@ async function checkPack(app,member,daemon){
   await dialog.getByLabel("Search for a season pack").check();
   await dialog.getByLabel("Hardlink completed videos into the library").check();
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
+  if(process.argv.includes("--rss"))await dialog.getByLabel("Require an exact TMDB ID").uncheck();
   await button(dialog,"Preview season pack").click();
   await dialog.getByText(failedPack?firstTitle:packTitle,{exact:true}).waitFor();
   assert.equal(pack.fetches,0);

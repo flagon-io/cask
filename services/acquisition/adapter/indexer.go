@@ -79,7 +79,10 @@ func releaseURL(c Connection, raw string) string {
 }
 
 func (s *indexerAdapter) fetchRelease(ctx context.Context, c Connection, raw, accept string) ([]byte, error) {
-	target := releaseURL(c, raw)
+	target := downloadURL(c, raw)
+	if s.definition.ID != TorrentRSS {
+		target = releaseURL(c, raw)
+	}
 	if target == "" {
 		return nil, errUpstream
 	}
@@ -128,6 +131,10 @@ func parseXML(data []byte, out any) error {
 	}
 }
 func (s *indexerAdapter) Capabilities(ctx context.Context, c Connection) (contract.AcquisitionCapabilities, error) {
+	if s.definition.ID == TorrentRSS {
+		_, err := s.rssPage(ctx, c, "", 1, 0)
+		return contract.AcquisitionCapabilities{Search: true, Categories: []contract.AcquisitionCategory{}}, err
+	}
 	b, err := s.indexerGET(ctx, c, url.Values{"t": {"caps"}, "o": {"xml"}})
 	if err != nil {
 		return contract.AcquisitionCapabilities{}, err
@@ -204,6 +211,10 @@ type xmlAttr struct {
 	Value string `xml:"value,attr"`
 }
 type xmlRelease struct {
+	RSSHash   string `xml:"infoHash"`
+	RSSMagnet string `xml:"magnetURI"`
+	RSSLength string `xml:"contentLength"`
+	RSSSeeds  string `xml:"seeds"`
 	Title     string `xml:"title"`
 	Link      string `xml:"link"`
 	GUID      string `xml:"guid"`
@@ -264,6 +275,12 @@ func (s *indexerAdapter) SearchTV(ctx context.Context, c Connection, tv TVQuery,
 }
 
 func (s *indexerAdapter) Page(ctx context.Context, c Connection, q string, tv *TVQuery, category []int, limit, offset int) (SearchPage, error) {
+	if s.definition.ID == TorrentRSS {
+		if tv != nil || len(category) > 0 {
+			return SearchPage{}, errUpstream
+		}
+		return s.rssPage(ctx, c, q, limit, offset)
+	}
 	params := url.Values{"t": {"search"}}
 	if tv != nil {
 		q = tv.Title
@@ -294,6 +311,10 @@ func (s *indexerAdapter) Page(ctx context.Context, c Connection, q string, tv *T
 	if parseXML(b, &rss) != nil || rss.Channel == nil {
 		return SearchPage{}, errors.New("Indexer rejected search or returned invalid RSS; check credentials and capabilities")
 	}
+	return s.releasePage(c, rss, limit, offset)
+}
+
+func (s *indexerAdapter) releasePage(c Connection, rss xmlRSS, limit, offset int) (SearchPage, error) {
 	items := make([]Release, 0, min(limit, len(rss.Channel.Items)))
 	seen := map[string]bool{}
 	if resp := rss.Channel.Response; resp != nil && resp.Offset != "" {

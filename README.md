@@ -751,6 +751,14 @@ Cask checks fresh library and manager identities, searches again for the exact s
 
 For both Newznab and Torznab, Cask adds the saved indexer API key when a release points to the configured API endpoint with exactly `t=get` and one nonempty `id`. For example, a feed at `https://indexer.example/api` can return `/api?t=get&id=123`. Existing signed links keep their own query parameters. Other paths never receive the saved key from Cask. The download client receives file content only.
 
+### Connect a torrent RSS feed directly
+
+In **Settings ? Sources & clients**, add a search source, select **Torrent RSS** and enter the feed URL. Choose no authentication for a public feed or enter a separate API key for feeds that accept `apikey`. Keep secrets out of the endpoint URL. Test the connection, then preview a movie or season before enabling downloads in Deluge.
+
+Cask fetches up to 5,000 entries in one feed and matches titles locally. It sends no search terms to the provider. Manual searches and monitors can only find releases still in the feed. For older releases, use a searchable source. The default automation rule requires a TMDB ID. If your feed omits IDs, review the matching risk before clearing **Require an exact TMDB ID** on the relevant rule. Conflicting IDs remain ineligible.
+
+Eligible entries need a title, payload size (`size` or `torrent:contentLength`), positive seeder count (`torrent:seeds` or a seeders attribute) and a v1 magnet or same-origin torrent download with a v1 info hash (`torrent:infoHash`). A torrent file's enclosure length alone cannot establish the payload size. Private sources require a dedicated tracker origin and verified private torrent files. Magnet-only entries cannot carry private tracker credentials.
+
 ### Use Torznab torrent files
 
 When a result has no magnet, the feed must provide an `infohash` attribute, the total payload size and a same-origin enclosure or link. Cask fetches the selected file only at submission and never follows redirects. It checks the original v1 info hash, size, piece count and file paths before uploading to Deluge, qBittorrent or Transmission. For public sources the client receives only the validated info dictionary. Trackers, web seeds and source URLs stay out of the upload.
