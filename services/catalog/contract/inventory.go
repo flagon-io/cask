@@ -18,6 +18,7 @@ type LocalMetadata struct {
 }
 
 type Item struct {
+	RefreshPlan       *LibraryRefresh `json:"refresh_plan,omitempty"`
 	MetadataToken     string          `json:"metadata_token,omitempty" doc:"Review token for refreshing local metadata without relinking a title."`
 	Metadata          *LocalMetadata  `json:"metadata,omitempty"`
 	MatchToken        string          `json:"match_token,omitempty" doc:"Review token for eligible local titles without an embedded TMDB tag"`

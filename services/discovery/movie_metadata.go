@@ -200,12 +200,18 @@ func (s *Service) refreshDueMovie(ctx context.Context, now time.Time) error {
 
 // Limit catch-up after downtime independently of indexer and transfer work.
 func (s *Service) RunMetadataRefresh(ctx context.Context) {
+	library := time.NewTicker(30 * time.Second)
+	defer library.Stop()
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-library.C:
+			if err := s.refreshDueLibrary(ctx); err != nil && ctx.Err() == nil {
+				slog.Warn("library metadata schedule unavailable")
+			}
 		case now := <-ticker.C:
 			if err := s.syncMovieFollow(ctx, now.UTC()); err != nil && ctx.Err() == nil {
 				slog.Warn("movie subscription update interrupted")

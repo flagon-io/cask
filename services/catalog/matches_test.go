@@ -3,12 +3,14 @@ package catalog
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
@@ -121,6 +123,13 @@ func TestReviewedLibraryMatches(t *testing.T) {
 func TestMatchBoundary(t *testing.T) {
 	s, _ := New(Config{})
 	handler := s.Handler("this-is-a-test-token-with-32-characters")
+	for method, path := range map[string]string{"GET": "/v1/library/refresh/due", "POST": "/v1/library/refresh/defer"} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+		if w.Code != 401 {
+			t.Fatalf("%s returned %d", path, w.Code)
+		}
+	}
 	for _, tc := range []struct {
 		auth, admin string
 		status      int
@@ -204,6 +213,8 @@ func TestRefreshLocalMetadata(t *testing.T) {
 		return f
 	}
 	original := files()
+	movie.Frequency = "weekly"
+	manual.Frequency = "daily"
 	assert(200, movie, series, manual)
 	assert(412, movie)
 	s = open()
@@ -213,6 +224,68 @@ func TestRefreshLocalMetadata(t *testing.T) {
 			t.Fatalf("snapshot %+v", i)
 		}
 	}
+	now := time.Now().UTC()
+	if after[90].RefreshPlan.Next.Sub(after[90].RefreshPlan.Last) != 7*24*time.Hour || after[80].RefreshPlan != nil || s.dueMatch(now).ItemID != "" {
+		t.Fatal("unexpected schedule")
+	}
+	if got := s.dueMatch(now.Add(48 * time.Hour)); got.ItemID != manual.ItemID {
+		t.Fatal(got)
+	}
+	// Advance a deadline and reopen the durable state for each worker operation.
+	advance := func() contract.LocalMatchChange {
+		next := maps.Clone(s.matches)
+		m := next[manual.ItemID]
+		plan := *m.Plan
+		plan.Next = now.Add(-time.Hour)
+		m.Plan = &plan
+		next[manual.ItemID] = m
+		if s.publishMatches(ctx, next) != 200 {
+			t.Fatal("save")
+		}
+		s = open()
+		return s.dueMatch(now)
+	}
+	due := advance()
+	if s.deferMatch(ctx, due, now) != 200 || s.dueMatch(now).ItemID != "" {
+		t.Fatal("defer")
+	}
+	s = open()
+	retry := rows()[70]
+	if !retry.RefreshPlan.Retrying || retry.RefreshPlan.Next.Before(now.Add(time.Hour)) || retry.Title != after[70].Title || retry.MetadataToken != after[70].MetadataToken {
+		t.Fatal("retry changed snapshot")
+	}
+	worker := refresh(retry)
+	worker.Scheduled = true
+	worker.LocalMatchChange = due
+	assert(412, worker)
+	worker.LocalMatchChange = advance()
+	assert(200, worker)
+	assert(412, worker)
+	s = open()
+	fresh := rows()[70]
+	if fresh.RefreshPlan.Retrying || fresh.Title != worker.Title || fresh.RefreshPlan.Next.Sub(fresh.RefreshPlan.Last) != 24*time.Hour {
+		t.Fatal("worker did not renew")
+	}
+	worker.LocalMatchChange = advance()
+	path := filepath.Join(dir, "TV", "Untagged", "Pilot.S01E01.mp4")
+	if err := os.Rename(path, path+".offline"); err != nil {
+		t.Fatal(err)
+	}
+	assert(412, worker)
+	if err := os.Rename(path+".offline", path); err != nil {
+		t.Fatal(err)
+	}
+	if open().matches[manual.ItemID].Title != fresh.Title {
+		t.Fatal("updated missing title")
+	}
+	stop := refresh(fresh).LocalMatchChange
+	stop.Frequency = "manual"
+	assert(200, contract.VerifiedMatch{LocalMatchChange: stop})
+	assert(412, worker)
+	if s.deferMatch(ctx, worker.LocalMatchChange, now) != 200 || open().matches[manual.ItemID].Plan != nil {
+		t.Fatal("late failure revived schedule")
+	}
+	after = rows()
 	current := files()
 	if len(original) != 3 {
 		t.Fatal("missing files")
@@ -237,7 +310,7 @@ func TestRefreshLocalMetadata(t *testing.T) {
 	}
 	assert(200, clear(after[90]))
 	assert(412, movie)
-	if i := rows()[90]; i.Title != "Original" || i.Year != 1999 || i.Metadata != nil || i.MatchToken != "" || i.MetadataToken == before[90].MetadataToken {
+	if i := rows()[90]; i.RefreshPlan != nil || i.Title != "Original" || i.Year != 1999 || i.Metadata != nil || i.MatchToken != "" || i.MetadataToken == before[90].MetadataToken {
 		t.Fatalf("restore %+v", i)
 	}
 }

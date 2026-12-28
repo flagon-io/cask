@@ -216,6 +216,8 @@ export function LibraryMatches({
   const [mode, setMode] = useState<"unmatched" | "manual" | "metadata">(
     refreshOnly ? "metadata" : "unmatched",
   );
+  type Frequency = NonNullable<components["schemas"]["LocalMatchChange"]["frequency"]>;
+  const [frequency, setFrequency] = useState<Frequency | "">("");
   const metadata = mode === "metadata";
   const [links, setLinks] = useState<PageLinks>({});
   const [page, setPage] = useState<string>();
@@ -280,6 +282,7 @@ export function LibraryMatches({
       return;
     }
     if (review) {
+      setFrequency("");
       setReview(false);
       if (single) setActive(single);
       return;
@@ -340,6 +343,7 @@ export function LibraryMatches({
             kind: item.kind,
             token: metadata ? item.metadata_token! : item.match_token!,
             refresh: metadata || undefined,
+            frequency: metadata && !restore && frequency ? frequency : undefined,
             tmdb_id: metadata
               ? restore
                 ? 0
@@ -358,6 +362,7 @@ export function LibraryMatches({
         return;
       }
       setChoices({});
+      setFrequency("");
       setReview(false);
       setPage(undefined);
       reload((n) => n + 1);
@@ -451,6 +456,23 @@ export function LibraryMatches({
                 ? "Update library details for everyone. Files, provider IDs and playback history stay in place."
                 : "This changes availability and player links for everyone. Your files stay in place."}
             </p>
+            {metadata && selected.some(({ restore }) => !restore) && (
+              <div className="match-origin">
+                <label>
+                  Metadata schedule
+                  <select className="cask-select" disabled={saving} value={frequency}
+                    onChange={e => setFrequency(e.target.value as Frequency | "")}>
+                    <option value="">Refresh now, keep current schedule</option>
+                    <option value="daily">Refresh now and daily</option>
+                    <option value="weekly">Refresh now and weekly</option>
+                    {selected.every(({ item }) => item.refresh_plan) && (
+                      <option value="manual">Stop scheduled checks</option>
+                    )}
+                  </select>
+                </label>
+                {frequency === "manual" && <small>Keep saved details without contacting TMDB.</small>}
+              </div>
+            )}
             {selected.map(({ item, media, restore }) => (
               <div key={item.id} className="match-origin">
                 <small>
@@ -471,11 +493,22 @@ export function LibraryMatches({
                       ? "Restore " +
                         item.local_title +
                         " · Remove saved details"
+                      : frequency === "manual" ? "Stop scheduled checks for TMDB " + item.tmdbId
                       : "Refresh from TMDB " + item.tmdbId
                     : media
                       ? label(media) + " · TMDB " + media.tmdbId
                       : "Remove link to " + label(item)}
                 </strong>
+                {metadata && item.refresh_plan && (
+                  <small>
+                    {restore ? "Restoring also removes the schedule." : <>
+                      Currently {item.refresh_plan.frequency} · Last refreshed {new Date(item.refresh_plan.last).toLocaleString()}
+                      <br />
+                      {item.refresh_plan.retrying ? "Refresh failed. Retrying " : "Next check "}
+                      {new Date(item.refresh_plan.next).toLocaleString()}
+                    </>}
+                  </small>
+                )}
                 {metadata && item.metadata && !item.match_token && (
                   <Button
                     variant="secondary"
@@ -600,7 +633,9 @@ export function LibraryMatches({
                             ? (item.kind === "movie" ? "Movie" : "Series") +
                               " · TMDB " +
                               item.tmdbId +
-                              (item.metadata ? " · Saved" : "")
+                              (item.metadata ? " · Saved" : "") +
+                              (item.refresh_plan ? " · " + item.refresh_plan.frequency : "") +
+                              (item.refresh_plan?.retrying ? " · Refresh failed" : "")
                             : choices[item.id]
                               ? choices[item.id].media
                                 ? label(choices[item.id].media!)

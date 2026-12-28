@@ -75,7 +75,9 @@ Cask verifies each selection against TMDB, checks the local inventory again, the
 
 For a movie or series already linked or tagged with a TMDB ID, open its Library details and choose **Refresh metadata**. For a batch, use **Library → Match local titles → Metadata**, select up to 12 titles and review the changes. Cask fetches the latest title, year, genres and available details when you save. The saved overview, runtime or season count and rating remain available if TMDB goes offline. Poster images still need a local copy or network access. Search also finds the original local name.
 
-Refresh keeps the same provider ID, files and playback history. For a tagged title, choose **Restore filename title** during review to clear saved details and use its original name and year again. The tag stays in place.
+Under **Metadata schedule**, choose **Refresh now and daily** or **Refresh now and weekly** to repeat the check for the selected titles. The default refresh keeps each existing schedule. New titles start with manual checks. The review shows the last refresh and next check. Choose **Stop scheduled checks** for scheduled titles to keep their saved details even when TMDB is offline.
+
+Discovery checks one due title every 30 seconds. If verification fails, Cask keeps the saved details and retries in about an hour. Open **Library → Match local titles → Metadata** to see failed checks and review retry times. Refresh keeps the same provider ID, files and playback history. For a tagged title, choose **Restore filename title** during review to clear saved details and use its original name and year again. The tag stays in place. Restoring the filename or changing a manual link also removes its schedule.
 
 ### Watch from the library
 

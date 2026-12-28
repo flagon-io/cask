@@ -16,6 +16,10 @@ import (
 // Verify the reviewed identities with the configured provider. Browser titles,
 // artwork URLs and external IDs are never persisted as trusted metadata.
 func (s *Service) matchLibrary(ctx context.Context, batch catalog.LocalMatchBatch) (catalog.MatchResult, error) {
+	return s.verifyMatches(ctx, batch, false)
+}
+
+func (s *Service) verifyMatches(ctx context.Context, batch catalog.LocalMatchBatch, scheduled bool) (catalog.MatchResult, error) {
 	var out catalog.MatchResult
 	if s.catalog == nil {
 		return out, failure(503, "Catalog unavailable")
@@ -30,6 +34,9 @@ func (s *Service) matchLibrary(ctx context.Context, batch catalog.LocalMatchBatc
 		if seen[e.ItemID] || len(e.ItemID) != 77 || len(e.Token) != 64 || !validKind(e.Kind) || e.TMDBID < 0 || e.TMDBID > 2147483647 {
 			return out, failure(400, "Choose each local title once with its current review token")
 		}
+		if e.Frequency != "" && (!e.Refresh || e.TMDBID == 0 || e.Frequency != "daily" && e.Frequency != "weekly" && e.Frequency != "manual") {
+			return out, failure(400, "Choose a schedule for an existing library title")
+		}
 		seen[e.ItemID] = true
 	}
 	token := s.token()
@@ -41,8 +48,8 @@ func (s *Service) matchLibrary(ctx context.Context, batch catalog.LocalMatchBatc
 		wg.Go(func() {
 			for i := worker; i < len(verified); i += 3 {
 				e := batch.Changes[i]
-				v := catalog.VerifiedMatch{LocalMatchChange: e}
-				if e.TMDBID > 0 {
+				v := catalog.VerifiedMatch{LocalMatchChange: e, Scheduled: scheduled}
+				if e.TMDBID > 0 && e.Frequency != "manual" {
 					m, err := s.provider.detail(ctx, token, e.Kind, e.TMDBID)
 					if err != nil {
 						errs[i] = err
@@ -96,4 +103,22 @@ func (s *Service) matchLibrary(ctx context.Context, batch catalog.LocalMatchBatc
 		return out, failure(412, "A local title changed. Reload the library and review your selection again.")
 	}
 	return out, failure(503, "Could not verify the saved matches. Check the library and configuration mounts.")
+}
+
+func (s *Service) refreshDueLibrary(ctx context.Context) error {
+	c := s.catalog
+	if c == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	queue := c.target.JoinPath("..", "library", "refresh")
+	var e catalog.LocalMatchChange
+	if err := c.callDelegation(ctx, c.delegationClient, queue.JoinPath("due"), "GET", nil, &e); err != nil || e.ItemID == "" {
+		return err
+	}
+	if _, err := s.verifyMatches(ctx, catalog.LocalMatchBatch{Changes: []catalog.LocalMatchChange{e}}, true); err != nil && ctx.Err() == nil {
+		return c.callDelegation(ctx, c.delegationClient, queue.JoinPath("defer"), "POST", e, &struct{}{})
+	}
+	return ctx.Err()
 }

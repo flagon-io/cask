@@ -83,7 +83,11 @@ try {
   await action("Review (2)").click();
   await panel.getByText("Refresh from TMDB 1000").waitFor();
   await panel.getByText("Refresh from TMDB 2000").waitFor();
+  const schedule = panel.getByLabel("Metadata schedule");
+  await schedule.selectOption("weekly");
+  assert.ok(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth));
   const data = await save();
+  assert.ok(data.changes.every((e) => e.frequency === "weekly"));
   assert.ok(data.changes.every((e) => e.refresh));
   await panel.getByText("2 titles updated.").waitFor();
   await action("Done").click();
@@ -96,7 +100,25 @@ try {
   const stopped = once(app, "exit", { signal: AbortSignal.timeout(15000) });
   app.kill("SIGTERM");
   assert.deepEqual(await stopped, [0, null]);
+  // Advance one deadline while this isolated fixture is stopped.
+  const path = "/config/integrations/library-matches.json";
+  const state = async () => JSON.parse(await readFile(path, "utf8"));
+  const matches = await state();
+  const movie = data.changes.find((e) => e.tmdb_id === 1000).item_id;
+  const series = data.changes.find((e) => e.tmdb_id === 2000).item_id;
+  matches[movie].refresh_plan.next = "2025-01-01T00:00:00Z";
+  matches[movie].metadata.overview = "Outdated movie synopsis";
+  await writeFile(path, JSON.stringify(matches));
   await startCask(2);
+  for (let i = 0; i < 100 && (await state())[movie].revision === matches[movie].revision; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  const refreshed = await state();
+  assert.notEqual(refreshed[movie].revision, matches[movie].revision);
+  assert.deepEqual(refreshed[series], matches[series]);
+  assert.equal(refreshed[movie].refresh_plan.frequency, "weekly");
+  assert.equal(refreshed[movie].refresh_plan.retrying, false);
+  console.log("PASS: scheduled refresh after restart updated only the due title");
   await owner.route("**/api/v1/discovery/media/**", (r) =>
     r.fulfill({ status: 503, json: {} }),
   );
@@ -106,6 +128,12 @@ try {
   await button(owner, "Fixture Discovery Movie").click();
   await owner.getByText("A fictional movie for automated testing.").waitFor();
   await owner.getByText(/103 min.*8\.2\/10/).waitFor();
+  await button(owner, "Refresh metadata").click();
+  await panel.getByText(/Currently weekly/).waitFor();
+  await schedule.selectOption("manual");
+  await save();
+  assert.equal((await state())[movie].refresh_plan, undefined);
+  await button(owner, "Fixture Discovery Movie").click();
   await button(owner, "Refresh metadata").click();
   await action("Restore filename title").click();
   const restored = await save();
