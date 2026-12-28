@@ -2494,6 +2494,10 @@
           "runtime_minutes": {
             "format": "int64",
             "type": "integer"
+          },
+          "tracked": {
+            "description": "An existing Cask monitor covers this episode. Only included in administrator coverage checks.",
+            "type": "boolean"
           }
         },
         "required": [

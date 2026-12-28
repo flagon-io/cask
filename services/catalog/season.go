@@ -36,7 +36,9 @@ func (s *Service) seasonView(ctx context.Context, in contract.SeasonLookup) (con
 		return empty, errors.New("inventory changed")
 	}
 	s.probeEpisodes(ctx, cfg, data, q)
-	result := matchAvailability(data, q, false)
+	// A successful scan of an empty local library leaves it out of the
+	// visible sources. Keep that evidence distinct from an unconfigured catalog.
+	result := matchAvailability(data, q, data.files != nil)
 	if ctx.Err() != nil || !s.sameSeasonGeneration(generation) {
 		return empty, errors.New("inventory changed or timed out")
 	}

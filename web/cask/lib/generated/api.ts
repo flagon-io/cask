@@ -2797,6 +2797,8 @@ export interface components {
             number: number;
             /** Format: int64 */
             runtime_minutes?: number;
+            /** @description An existing Cask monitor covers this episode. Only included in administrator coverage checks. */
+            tracked?: boolean;
         };
         EpisodeComparison: {
             /**

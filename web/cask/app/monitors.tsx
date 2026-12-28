@@ -136,6 +136,44 @@ export function MonitorDialog({
         ]
       : undefined,
   );
+  const coverageRequest = useRef<AbortController | null>(null);
+  const [checkingLibrary, setCheckingLibrary] = useState(false);
+  const [coverageError, setCoverageError] = useState("");
+  const checkedLibrary = !!episodes?.length && episodes.every(ep => !!ep.availability);
+  const missingEpisodes = (episodes ?? []).filter(ep =>
+    !ep.tracked && ep.availability === "no_match" && ep.air_date && ep.air_date <= today(),
+  );
+  async function checkLibrary() {
+    if (!episodes?.length) return;
+    coverageRequest.current?.abort();
+    const controller = new AbortController();
+    coverageRequest.current = controller;
+    setCheckingLibrary(true);
+    setCoverageError("");
+    try {
+      const api = await authenticatedApiClient();
+      const { data } = await api.GET("/api/v1/discovery/series/{id}/seasons/{season}", {
+        params: { path: { id: media.tmdbId, season }, query: { coverage: true } },
+        signal: controller.signal, cache: "no-store",
+      });
+      if (controller.signal.aborted) return;
+      if (!data || !data.episodes.every(ep => ep.availability)) {
+        setCoverageError("Could not check the library. Check catalog access and try again.");
+        return;
+      }
+      if (data.number !== season || data.episodes.length !== episodes.length ||
+          data.episodes.some((ep, i) => ep.number !== episodes[i].number ||
+            ep.name !== episodes[i].name || ep.air_date !== episodes[i].air_date)) {
+        setCoverageError("The season changed. Reopen the monitor to review the new lineup.");
+        return;
+      }
+      setEpisodes(data.episodes);
+    } catch {
+      if (!controller.signal.aborted) setCoverageError("Could not reach the library. Try again.");
+    } finally {
+      if (!controller.signal.aborted) setCheckingLibrary(false);
+    }
+  }
   const [chosen, choose] = useState<number[]>(
     existing && series ? [media.episode_number!] : [],
   );
@@ -354,6 +392,9 @@ export function MonitorDialog({
     };
   }, []);
   useEffect(() => {
+    coverageRequest.current?.abort();
+    setCheckingLibrary(false);
+    setCoverageError("");
     if (!series || existing || (whole && !continuing)) return;
     const controller = new AbortController();
     setEpisodes(undefined);
@@ -382,7 +423,10 @@ export function MonitorDialog({
           setEpisodes([]);
         }
       });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      coverageRequest.current?.abort();
+    };
   }, [season, series, media.tmdbId, existing, whole, continuing]);
   const [alternate, setAlternate] = useState(existing?.rule?.alternate_client);
   const [extras, setExtras] = useState<Preferences>(existing?.rule?.additional_sources ?? []);
@@ -706,6 +750,28 @@ export function MonitorDialog({
                 </Button>
                 </>}
               </div>
+              {!continuing && !!episodes?.length && <div className="episode-coverage-tools">
+                <Button type="button" variant="secondary" disabled={checkingLibrary} onClick={() => void checkLibrary()}>
+                  {checkingLibrary ? "Checking library..." : checkedLibrary ? "Recheck library" : "Check library"}
+                </Button>
+                {checkedLibrary && !coverageError && <Button type="button" variant="secondary"
+                  disabled={checkingLibrary || !missingEpisodes.length}
+                  onClick={() => {
+                    setCombined(false);
+                    setPack(false);
+                    setFollowing(false);
+                    setMore([]);
+                    setPartial(false);
+                    choose(missingEpisodes.slice(0,250).map(ep => ep.number));
+                  }}>
+                  Select missing ({Math.min(missingEpisodes.length,250)})
+                </Button>}
+                {coverageError && <small role="alert">{coverageError}</small>}
+                {checkedLibrary && !coverageError && <small role="status">
+                  {missingEpisodes.length > 250 && "First 250 of " + missingEpisodes.length + " eligible episodes. "}
+                  Select only untracked episodes dated today or earlier with no library or manager match. Check unrecognized files before starting.
+                </small>}
+              </div>}
               <div className="episode-list">
                 {!episodes ? (
                   <Rows label="Loading episodes" count={3}/>
@@ -732,7 +798,11 @@ export function MonitorDialog({
                       />
                       <span>E{two(ep.number)}</span>
                       <strong>{ep.name || "Untitled episode"}{absolute && positions && " · Release " + two(releaseNumber(ep.number))}</strong>
-                      <small>{ep.air_date ?? "Unscheduled"}</small>
+                      <small>{ep.air_date ?? "Unscheduled"}
+                        {ep.availability && !coverageError && <span className="episode-availability">
+                          {ep.tracked ? "Tracked" : ({on_server:"In library",managed:"Managed",no_match:"No match",unknown:"Unknown"})[ep.availability]}
+                        </span>}
+                      </small>
                     </Label>
                   ))
                 )}
