@@ -27,7 +27,7 @@ function run(command,args,env={}){
   child.once("exit",()=>children.delete(child));
   return child;
 }
-async function startCask(expectedChildren=3){
+async function startCask(expectedChildren=process.argv.includes("--deluge")?4:3){
   if(split)return null;
   const app=run("/opt/cask/entrypoint.sh",[],{
     CASK_SHARED_DATA_DIR:"/data",CASK_TMDB_READ_TOKEN:"fixture-tmdb-token",
@@ -79,10 +79,10 @@ export async function mixedSources(panel){
   await choose(alternate,{label:"Local NZBGet"});
 }
 
-async function configure(page,client){
+async function configure(page,client,mapping){
   await button(page,"Settings").click();
   await page.getByRole("button",{name:/^Sources & clients External/}).click();
-  const torrent=client==="transmission";
+  const torrent=client==="transmission"||client==="deluge";
   for(const [kind,name,url] of [
     ...(process.argv.includes("--mixed-sources")?[
       ["torznab","Local Torznab",source+":8120/torznab"],
@@ -90,7 +90,7 @@ async function configure(page,client){
     ]:[]),
     [torrent?"torznab":"newznab","Local indexer",source+":8120/api"],
     ...(process.argv.includes("--two-sources")?[["newznab","Second indexer",source+":8120/second/api"]]:[]),
-    [client,torrent?"Local Transmission":"Local NZBGet",source+(torrent?":9091/transmission/rpc":":6789")],
+    [client,client==="deluge"?"Local Deluge":torrent?"Local Transmission":"Local NZBGet",source+(client==="deluge"?":8112":torrent?":9091/transmission/rpc":":6789")],
   ]){
     const indexer=kind==="torznab"||kind==="newznab";
     await button(page,indexer?"Add search source":"Add download client").click();
@@ -105,6 +105,8 @@ async function configure(page,client){
         await depth.fill("12");
         await page.getByText(/Rank up to 600 listings/).waitFor();
       }
+    }else if(kind==="deluge"){
+      await page.getByLabel("Password",{exact:true}).fill("deluge");
     }else{
       if(kind==="transmission")await choose(page.getByLabel("Authentication"),"username_password");
       await page.getByLabel("Username",{exact:true}).fill("fixture");
@@ -112,6 +114,31 @@ async function configure(page,client){
       const grant=page.getByLabel("Allow new downloads");
       assert.equal(await grant.isChecked(),false);
       await grant.check();
+    }
+    if(mapping&&kind===client){
+      await page.getByText("Download folders",{exact:true}).click();
+      const preview=page.locator(".mapping-example");
+      const save=button(page,"Save connection");
+      for(const [label,invalid,value] of [
+        ["Client folder","relative",mapping.remote],
+        ["Cask subfolder","../outside",mapping.local],
+        ["Movie subfolder","/absolute",mapping.movies],
+        ["TV subfolder","é".repeat(257),mapping.tv],
+      ]){
+        const field=page.getByLabel(label,{exact:true});
+        await field.fill(invalid);
+        await preview.locator(".error").waitFor();
+        assert.equal(await preview.locator("code").count(),0);
+        assert.ok(await save.isDisabled());
+        await field.fill(value);
+        await preview.locator(".error").waitFor({state:"detached"});
+        assert.ok(await save.isEnabled());
+      }
+      for(const path of [mapping.movies+"/Film.mkv",mapping.tv+"/Show.S01E01.mkv"]){
+        await preview.getByText(mapping.remote+"/"+path,{exact:true}).waitFor();
+        await preview.getByText(mapping.local+"/"+path,{exact:true}).waitFor();
+      }
+      assert.ok(await preview.evaluate(node=>node.scrollWidth<=node.clientWidth));
     }
     await button(page,"Save connection").click();
     await page.getByRole("heading",{name,exact:true}).waitFor();

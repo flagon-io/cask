@@ -687,7 +687,7 @@ Search exposes metadata and opaque observation IDs, not download URLs. Transfer 
 
 ### Sort new downloads by media type
 
-In **Settings → Sources & clients**, edit Deluge, qBittorrent or Transmission and open **Download folders**. Choose **Use Unraid folders** for `/data/torrents/movies` and `/data/torrents/tv`, or supply your own client folder and relative subfolders. Leave a subfolder empty to use the client default. Existing transfers keep their locations. See [client path examples](docs/unraid.md#route-new-movie-and-tv-downloads) before changing existing rules.
+In **Settings → Sources & clients**, edit Deluge, qBittorrent or Transmission and open **Download folders**. Choose **Use Unraid folders** for `/data/torrents/movies` and `/data/torrents/tv`, or supply your own client folder and relative subfolders. Leave a subfolder empty to use the client default. Check both path previews before saving. With Deluge's move-on-completion setting enabled, Cask sets the destination for completed files and preserves the incomplete folder. Existing transfers keep their locations. See [client path examples](docs/unraid.md#route-new-movie-and-tv-downloads) before changing existing rules.
 
 ### Enable Usenet downloads
 

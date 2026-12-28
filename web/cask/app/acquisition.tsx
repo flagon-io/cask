@@ -14,7 +14,7 @@ import { Cards, Rows } from "./skeletons";
 import { useEffect, useState } from "react";
 import { authenticatedApiClient } from "@/lib/api-client";
 import { SourceHealth } from "./source-health";
-import { ClientPaths, SourceOptions, validCategoryLists } from "./source-options";
+import { ClientPaths, SourceOptions, downloadPathProblem, validCategoryLists } from "./source-options";
 import { uuidV7 } from "@/lib/uuid";
 import type { components } from "@/lib/generated/api";
 
@@ -112,8 +112,9 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
       setError("Could not read categories. Check the source and try again.");
     } finally {setDetecting(false);}
   }
+  const valid = validCategoryLists(body) && !downloadPathProblem(body);
   async function save() {
-    if(detecting || !validCategoryLists(body))return;
+    if(detecting || !valid)return;
     setBusy(true);setError("");
     try {
       const c=await authenticatedApiClient();
@@ -129,7 +130,7 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
     busy={busy||detecting}
     error={error}
     onSubmit={e=>{e.preventDefault();void save();}}
-    actions={<Button disabled={busy||detecting||!validCategoryLists(body)}>{busy?"Saving…":"Save connection"}</Button>}
+    actions={<Button disabled={busy||detecting||!valid}>{busy?"Saving…":"Save connection"}</Button>}
   >
     <div className="form-grid">
       <Label>Name<Input value={body.name} required maxLength={100} onChange={e=>setBody({...body,name:e.target.value})}/></Label>
