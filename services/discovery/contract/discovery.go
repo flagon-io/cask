@@ -12,12 +12,17 @@ type MovieDate struct {
 	Date string `json:"date" format:"date"`
 }
 type Media struct {
+	BatchEpisodes     []int                `json:"batch_episodes,omitempty" maxItems:"250" doc:"Season episode at each absolute release position in a reviewed batch. Zero marks a skipped special."`
 	MovieEdition      string               `json:"movie_edition,omitempty" enum:"theatrical,extended,directors_cut,final_cut,unrated" doc:"Require one explicit movie edition in both the release and the imported filename."`
 	FilenameTemplate  string               `json:"filename_template,omitempty" maxLength:"96" doc:"Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}."`
 	AbsolutePackStart int                  `json:"absolute_pack_start,omitempty" minimum:"0" maximum:"9999" doc:"First absolute release in an explicit partial-season batch. Omit for full-season coverage."`
 	AbsolutePackEnd   int                  `json:"absolute_pack_end,omitempty" minimum:"0" maximum:"9999" doc:"Last absolute release number in the reviewed batch."`
+	AbsolutePosition  int                  `json:"absolute_position,omitempty" doc:"Individual TMDB release number for a nonconsecutive season. Overrides the season offset."`
+	AbsoluteGroup     string               `json:"absolute_group,omitempty" doc:"Reviewed TMDB absolute episode group."`
+	AbsoluteEpisodeID int                  `json:"absolute_episode_id,omitempty" doc:"TMDB episode identity pinned to the reviewed absolute number."`
 	AbsoluteStart     int                  `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
-	Daily             bool                 `json:"daily,omitempty" doc:"Use a unique air date instead of the episode number for a single TV release."`
+	DailyPart         int                  `json:"daily_part,omitempty" doc:"Explicit provider part for episodes sharing one air date."`
+	Daily             bool                 `json:"daily,omitempty" doc:"Match a single TV release by air date and explicit part when required."`
 	SearchTitle       string               `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`
 	AirTime           *AirTime             `json:"air_time,omitempty" doc:"Local broadcast schedule for a direct episode monitor."`
 	RequestBlocked    bool                 `json:"request_blocked,omitempty"`

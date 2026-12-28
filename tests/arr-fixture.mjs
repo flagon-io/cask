@@ -276,6 +276,10 @@ createServer(async (req,res) => {
     if (req.headers.authorization !== "Bearer fixture-tmdb-token") { res.writeHead(401); return res.end(); }
     const archive={id:9001,title:"Archive Feature",release_date:"1997-01-02"};
     const movie = {id:1000,title:"Fixture Discovery Movie",release_date:"2025-01-01",overview:"A fictional movie for automated testing.",genre_ids:[18],vote_average:8.2,runtime:103,genres:[{name:"Drama"}]};
+    const episodeGroups={id:2000,results:[
+      ...(process.env.CASK_FIXTURE_ORDER==="irregular"?[{type:2,id:"abcdef0123456789abcdef01",name:"Broadcast sequence"}]:[]),
+      {type:2,id:"0123456789abcdef01234567",name:"Include specials"},
+    ]};
     const series = {id:2000,name:"Fixture Discovery Series",first_air_date:"2024-01-01",external_ids:{tvdb_id:202},number_of_seasons:3};
     const other = {id:1001,title:"Fixture Second Movie",release_date:"2026-01-01"};
     const available={id:1002,title:"Fixture Already Available",release_date:"2024-01-01"};
@@ -359,12 +363,34 @@ createServer(async (req,res) => {
     else if(path==="/tv/2000/season/3")body={season_number:3,episodes:[{season_number:3,episode_number:1,name:"Double feature",air_date:"2026-01-01"},{season_number:3,episode_number:2,name:"Finale",air_date:"2026-01-08"}]};
     else if(path==="/tv/2000/season/2"){
       body={season_number:2,episodes:[{season_number:2,episode_number:1,name:"Return",air_date:"2025-01-01"},{season_number:2,episode_number:2,name:"Departure",air_date:"2025-01-08"},{season_number:2,episode_number:3,name:"Unselected",air_date:"2025-01-15"}]};
+      if(process.env.CASK_FIXTURE_ORDER)body.episodes.forEach(ep=>ep.id=9011+ep.episode_number);
+      if(process.env.CASK_FIXTURE_DAILY){
+        Object.assign(body.episodes[0],{name:"Return Part 1"});
+        Object.assign(body.episodes[1],{name:"Return Part 2",air_date:"2025-01-01"});
+      }
       if(process.env.CASK_FIXTURE_POSTPONE && existsSync("/tmp/postponed"))body.episodes[2].air_date="2099-02-01";
     }
     else if(path==="/tv/2000/season/1")body={season_number:1,episodes:[{season_number:1,episode_number:1,name:"Pilot",air_date:"2024-01-01"},{season_number:1,episode_number:2,name:"Tomorrow",air_date:"2099-05-02"}]};
+    else if(path==="/tv/2000/episode_groups")body=episodeGroups;
+    else if(path==="/tv/episode_group/0123456789abcdef01234567"||path==="/tv/episode_group/abcdef0123456789abcdef01"){
+      const episodes=Array.from({length:15},(_,order)=>({
+        show_id:2000,id:9000+order,order,
+        season_number:order<2?1:order<12?0:2,
+        episode_number:order<2?order+1:order<12?order-1:order-11,
+      })).reverse();
+      if(process.env.CASK_FIXTURE_ORDER==="irregular"&&path.endsWith("234567")){
+        for(const ep of episodes)if(ep.order>=13)ep.order++;
+        if(process.env.CASK_FIXTURE_REORDER){
+          for(const ep of episodes)if(ep.order===12||ep.order===14)ep.order=26-ep.order;
+        }
+        episodes.push({show_id:2000,id:9100,air_date:"2023-01-01",order:13,season_number:0,episode_number:11});
+      }
+      body={id:path.split("/").pop(),type:2,episode_count:episodes.length,group_count:1,groups:[{episodes}]};
+    }
     else if (path === "/tv/2000") {
       body={...series,seasons:[{season_number:0,episode_count:1},{season_number:1,episode_count:2},{season_number:2,episode_count:3},{season_number:3,episode_count:2}]};
-      if(url.searchParams.get("append_to_response")==="alternative_titles"){
+      if(url.searchParams.get("append_to_response")?.includes("alternative_titles")){
+        if(process.env.CASK_FIXTURE_ORDER)body.episode_groups=episodeGroups;
         body.original_name="Serie Original";
         body.alternative_titles={id:2000,results:[{title:"Serie Original"},{title:"Alternate Series"}]};
       }

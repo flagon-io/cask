@@ -1,6 +1,52 @@
 {
   "components": {
     "schemas": {
+      "AbsoluteGroupOption": {
+        "additionalProperties": false,
+        "properties": {
+          "group_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "group_id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "AbsoluteOrder": {
+        "additionalProperties": false,
+        "properties": {
+          "group_id": {
+            "type": "string"
+          },
+          "irregular": {
+            "description": "Complete seasons requiring individual release numbers instead of a constant offset.",
+            "items": {
+              "$ref": "#/components/schemas/EpisodePositions"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "seasons": {
+            "description": "Seasons with consecutive TMDB absolute positions. Checked against episode identities before use.",
+            "items": {
+              "$ref": "#/components/schemas/SeasonNumbering"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "group_id",
+          "seasons"
+        ],
+        "type": "object"
+      },
       "AcquisitionAdapter": {
         "additionalProperties": false,
         "properties": {
@@ -2380,6 +2426,29 @@
         ],
         "type": "object"
       },
+      "EpisodePositions": {
+        "additionalProperties": false,
+        "properties": {
+          "positions": {
+            "description": "Absolute release numbers in regular episode order, starting with episode one.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 2000,
+            "type": "array"
+          },
+          "season": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "season",
+          "positions"
+        ],
+        "type": "object"
+      },
       "EpisodeProgress": {
         "additionalProperties": false,
         "properties": {
@@ -4096,6 +4165,15 @@
             "readOnly": true,
             "type": "string"
           },
+          "absolute_episode_id": {
+            "description": "TMDB episode identity pinned to the reviewed absolute number.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "absolute_group": {
+            "description": "Reviewed TMDB absolute episode group.",
+            "type": "string"
+          },
           "absolute_pack_end": {
             "description": "Last absolute release number in the reviewed batch.",
             "format": "int64",
@@ -4108,6 +4186,11 @@
             "format": "int64",
             "maximum": 9999,
             "minimum": 0,
+            "type": "integer"
+          },
+          "absolute_position": {
+            "description": "Individual TMDB release number for a nonconsecutive season. Overrides the season offset.",
+            "format": "int64",
             "type": "integer"
           },
           "absolute_start": {
@@ -4134,6 +4217,18 @@
           "backdropUrl": {
             "type": "string"
           },
+          "batch_episodes": {
+            "description": "Season episode at each absolute release position in a reviewed batch. Zero marks a skipped special.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 250,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "collection_id": {
             "format": "int64",
             "type": "integer"
@@ -4142,8 +4237,13 @@
             "type": "string"
           },
           "daily": {
-            "description": "Use a unique air date instead of the episode number for a single TV release.",
+            "description": "Match a single TV release by air date and explicit part when required.",
             "type": "boolean"
+          },
+          "daily_part": {
+            "description": "Explicit provider part for episodes sharing one air date.",
+            "format": "int64",
+            "type": "integer"
           },
           "date_region": {
             "type": "string"
@@ -4731,6 +4831,11 @@
             "readOnly": true,
             "type": "string"
           },
+          "absolute_group": {
+            "description": "Optional TMDB absolute order group. The selected offset must match the group.",
+            "maxLength": 24,
+            "type": "string"
+          },
           "absolute_pack_end": {
             "description": "Required last release number when using absolute numbering for a season pack. Rechecked against the current season.",
             "format": "int64",
@@ -4744,6 +4849,18 @@
             "maximum": 9999,
             "minimum": 0,
             "type": "integer"
+          },
+          "absolute_positions": {
+            "description": "Reviewed release numbers for the full nonconsecutive TMDB season, in regular episode order.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 2000,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "absolute_start": {
             "description": "Absolute release number of episode one in this season. Zero disables absolute matching.",
@@ -4765,7 +4882,7 @@
             "type": "boolean"
           },
           "daily": {
-            "description": "Use a unique air date instead of the episode number for a single TV release.",
+            "description": "Match a single TV release by air date and explicit part when required.",
             "type": "boolean"
           },
           "episodes": {
@@ -8225,6 +8342,11 @@
       "SeasonFollow": {
         "additionalProperties": false,
         "properties": {
+          "absolute_group": {
+            "description": "Optional TMDB absolute order group. The selected offset must match the group.",
+            "maxLength": 24,
+            "type": "string"
+          },
           "absolute_start": {
             "description": "Absolute release number of episode one in this season. Zero disables absolute matching.",
             "format": "int64",
@@ -8242,7 +8364,7 @@
             "type": "string"
           },
           "daily": {
-            "description": "Use a unique air date instead of the episode number for a single TV release.",
+            "description": "Match a single TV release by air date and explicit part when required.",
             "type": "boolean"
           },
           "filename_template": {
@@ -8266,6 +8388,9 @@
           "id": {
             "format": "uuid",
             "type": "string"
+          },
+          "individual_positions": {
+            "type": "boolean"
           },
           "known_count": {
             "format": "int64",
@@ -8366,6 +8491,19 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "absolute_groups": {
+            "description": "TMDB absolute orders available for explicit review. Choose a group_id to preview its numbering.",
+            "items": {
+              "$ref": "#/components/schemas/AbsoluteGroupOption"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "absolute_order": {
+            "$ref": "#/components/schemas/AbsoluteOrder"
           },
           "numbering": {
             "description": "Continuous regular-season numbering estimates, excluding specials. Review before use.",
@@ -15271,6 +15409,17 @@
               "minimum": 1,
               "type": "integer"
             }
+          },
+          {
+            "description": "Review one absolute episode group listed for this series.",
+            "explode": false,
+            "in": "query",
+            "name": "group_id",
+            "schema": {
+              "description": "Review one absolute episode group listed for this series.",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -15397,7 +15546,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Find alternative titles and estimate continuous episode numbering for review",
+        "summary": "Review alternate titles, TMDB absolute episode order and regular-season numbering estimates",
         "tags": [
           "Monitoring"
         ]

@@ -113,6 +113,9 @@ jobs:
       - name: Verify isolated browser workflows
         if: matrix.deployment == 'split'
         run: docker build --target browser-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+      - name: Verify episode ordering and same-day broadcasts
+        if: matrix.deployment == 'split'
+        run: docker build --target episode-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
       - name: Verify movie and season recovery across service outages
         if: matrix.deployment == 'split'
         run: |

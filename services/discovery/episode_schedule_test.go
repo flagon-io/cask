@@ -17,7 +17,7 @@ import (
 )
 
 func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
-	for _, mode := range []string{"postponed", "combined", "daily", "outage", "pack", "absolute batch", "receipt"} {
+	for _, mode := range []string{"postponed", "combined", "daily", "reassigned part", "provider order", "provider outage", "outage", "pack", "absolute batch", "receipt"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
 			var changed atomic.Bool
@@ -28,8 +28,12 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 			const later = "2099-01-04"
 			m := contract.Media{Title: "Show", Year: "2023", TMDBID: 42, Kind: "series", SeasonNumber: 2, EpisodeNumber: 1, ReleaseDate: original}
 			switch mode {
+			case "provider order", "provider outage":
+				m.AbsoluteStart, m.AbsoluteGroup, m.AbsoluteEpisodeID = 2, testGroupKey, 101
 			case "absolute batch":
 				m.AbsoluteStart, m.AbsolutePackEnd = 13, 14
+			case "reassigned part":
+				m.Daily, m.DailyPart = true, 1
 			case "daily":
 				m.Daily = true
 			case "combined":
@@ -40,8 +44,42 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				send := json.NewEncoder(w).Encode
 				switch r.URL.Path {
+				case "/tv/42/episode_groups":
+					send(testGroupList())
+				case "/tv/episode_group/" + testGroupKey:
+					if mode == "provider outage" && changed.Load() {
+						w.WriteHeader(503)
+						return
+					}
+					order := testGroupDetails()
+					if changed.Load() {
+						order[1]["id"] = 201
+					}
+					send(groupResponse(order))
 				case "/tv/42/season/2":
 					lookups.Add(1)
+					if m.AbsoluteGroup != "" {
+						firstID := 101
+						if changed.Load() {
+							firstID = 201
+						}
+						send(map[string]any{"season_number": 2, "episodes": []map[string]any{
+							{"id": firstID, "season_number": 2, "episode_number": 1, "air_date": original},
+							{"id": 102, "season_number": 2, "episode_number": 2, "air_date": original},
+						}})
+						return
+					}
+					if mode == "reassigned part" {
+						a, b := "News Part 1", "News Part 2"
+						if changed.Load() {
+							a, b = b, a
+						}
+						send(map[string]any{"season_number": 2, "episodes": []map[string]any{
+							{"season_number": 2, "episode_number": 1, "air_date": original, "name": a},
+							{"season_number": 2, "episode_number": 2, "air_date": original, "name": b},
+						}})
+						return
+					}
 					first, second := original, "2023-01-01"
 					if changed.Load() {
 						switch mode {
@@ -144,6 +182,19 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 			if j.DispatchID != "" || j.Selection != nil || j.ReleaseKey != "" || j.ExpectedBytes != 0 || j.Display.Attempts != 0 || receipts.Load() != 0 {
 				t.Fatal("stale selection", j)
 			}
+			if mode == "provider order" || mode == "provider outage" {
+				want := "blocked"
+				if mode == "provider outage" {
+					want = "monitoring"
+					if !j.NextAttempt.After(now) {
+						t.Fatal("no retry")
+					}
+				}
+				if j.Display.Status != want || s.state.Monitors[0].Media.AbsoluteEpisodeID != 101 {
+					t.Fatal(j.Display)
+				}
+				return
+			}
 			if mode == "absolute batch" {
 				if j.Display.Status != "blocked" || !strings.Contains(j.Display.Message, "absolute range") {
 					t.Fatal(j.Display)
@@ -158,6 +209,12 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 			}
 			if j.Display.Status != "monitoring" || !j.NextAttempt.After(now) {
 				t.Fatal(j.Display, j.NextAttempt)
+			}
+			if mode == "reassigned part" {
+				if s.state.Monitors[0].Media.DailyPart != 2 {
+					t.Fatal("old part retained")
+				}
+				return
 			}
 			if mode == "combined" && s.state.Monitors[0].Media.ReleaseDate != "" {
 				t.Fatal("partial date used")

@@ -52,7 +52,10 @@ func (st *state) applyEpisodeCalendar(series int, season contract.Season, now ti
 		if !ok {
 			m.CalendarCheck = now.UTC().Add(time.Hour)
 		}
-		if ok && (m.Media.ReleaseDate != ep.AirDate || ep.Name != "" && ep.Name != m.EpisodeName) {
+		updated := m.Media
+		updated.ReleaseDate = ep.AirDate
+		setDailyPart(season, &updated)
+		if ok && (m.Media.DailyPart != updated.DailyPart || m.Media.ReleaseDate != ep.AirDate || ep.Name != "" && ep.Name != m.EpisodeName) {
 			if !jobsCopied {
 				st.Jobs = maps.Clone(st.Jobs)
 				jobsCopied = true
@@ -60,8 +63,8 @@ func (st *state) applyEpisodeCalendar(series int, season contract.Season, now ti
 			if ep.Name != "" {
 				m.EpisodeName = ep.Name
 			}
-			if m.Media.ReleaseDate != ep.AirDate {
-				m.Media.ReleaseDate = ep.AirDate
+			if m.Media.ReleaseDate != ep.AirDate || m.Media.DailyPart != updated.DailyPart {
+				m.Media = updated
 				schedule(&j, m.Media, now)
 			} else {
 				j.Display.Revision++

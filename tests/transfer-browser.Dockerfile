@@ -60,6 +60,18 @@ RUN --network=none timeout 180s node nzbget.mjs --collections && touch /tmp/coll
 FROM news AS continue-series
 RUN --network=none timeout 180s node nzbget.mjs --continue-series && touch /tmp/continue-series.ok
 
+FROM news AS nzb-reordered
+RUN --network=none timeout 330s node nzbget.mjs --series --absolute --gaps --reordered && touch /tmp/nzb-reordered.ok
+
+FROM news AS nzb-gaps
+RUN --network=none timeout 330s node nzbget.mjs --series --absolute --gaps && touch /tmp/nzb-gaps.ok
+
+FROM news AS nzb-irregular
+RUN --network=none timeout 240s node nzbget.mjs --series --irregular && touch /tmp/nzb-irregular.ok
+
+FROM news AS nzb-daily
+RUN --network=none timeout 240s node nzbget.mjs --series --daily && touch /tmp/nzb-daily.ok
+
 FROM news AS nzb-absolute
 RUN --network=none timeout 330s node nzbget.mjs --series --absolute && touch /tmp/nzb-absolute.ok
 
@@ -102,6 +114,12 @@ COPY --from=comparison /tmp/comparison.ok /
 COPY --from=collections /tmp/collections.ok /
 COPY --from=continue-series /tmp/continue-series.ok /
 
+FROM scratch AS episode-checks
+COPY --from=nzb-reordered /tmp/nzb-reordered.ok /
+COPY --from=nzb-gaps /tmp/nzb-gaps.ok /
+COPY --from=nzb-irregular /tmp/nzb-irregular.ok /
+COPY --from=nzb-daily /tmp/nzb-daily.ok /
+
 FROM scratch AS transfer-checks
 COPY --from=nzbget /tmp/nzbget.ok /
 COPY --from=nzb-regional /tmp/nzb-regional.ok /
@@ -118,4 +136,5 @@ COPY --from=replacement /tmp/replacement.ok /
 # Run every clean installation when no individual target is specified.
 FROM scratch AS checks
 COPY --from=browser-checks / /
+COPY --from=episode-checks / /
 COPY --from=transfer-checks / /

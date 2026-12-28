@@ -413,6 +413,21 @@ func TestStructuredTVSearch(t *testing.T) {
 	}
 }
 
+func TestDailyParts(t *testing.T) {
+	q := contract.MovieSearch{Title: "News", Year: "2001", TMDBID: 99, Quality: "1080p", Season: 1, Episode: 8, AirDate: "2025-01-02", DailyPart: 2}
+	size, seeds := int64(250000000), 4
+	for _, part := range []string{"Part.2", "Pt02", "Part.1", "", "Part.1-2"} {
+		r := adapter.Release{Title: "News.2025.01.02." + part + ".1080p.WEB", Protocol: "torrent", SizeBytes: &size, Seeders: &seeds, Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("d", 40)}
+		if _, reason := matchMovie(q, savedConnection{}, r); (reason == "") != (part == "Part.2" || part == "Pt02") {
+			t.Fatal(part, reason)
+		}
+	}
+	q.AirDate = ""
+	if validTarget(q) {
+		t.Fatal("part without air date")
+	}
+}
+
 func TestDailyRelease(t *testing.T) {
 	q := contract.MovieSearch{Title: "Night News", Year: "2001", TMDBID: 99, Quality: "1080p", Season: 10, Episode: 7, AirDate: "2025-06-01"}
 	c := savedConnection{}
@@ -470,6 +485,19 @@ func TestAbsoluteRelease(t *testing.T) {
 	}
 }
 
+func TestReorderedAbsoluteEpisode(t *testing.T) {
+	q := contract.MovieSearch{Title: "A Show", Year: "2020", TMDBID: 40, Quality: "1080p", Season: 1, Episode: 3, Absolute: 1}
+	size, seeds := int64(250000000), 4
+	r := adapter.Release{Title: "A Show - 001 [1080p WEB]", Protocol: "torrent", SizeBytes: &size, Seeders: &seeds, Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("d", 40)}
+	if _, reason := matchMovie(q, savedConnection{}, r); reason != "" {
+		t.Fatal(reason)
+	}
+	q.SeasonPack, q.AbsoluteEnd = true, 5
+	if validTarget(q) {
+		t.Fatal("accepted reordered batch")
+	}
+}
+
 func TestAbsoluteSeasonPack(t *testing.T) {
 	q := contract.MovieSearch{Title: "A Show", Year: "2020", TMDBID: 40, Quality: "1080p", Season: 2, Episode: 2, Absolute: 14, AbsoluteEnd: 15, SeasonPack: true}
 	c := savedConnection{}
@@ -523,5 +551,32 @@ func TestMovieEditionMatching(t *testing.T) {
 	q.Season, q.Episode = 1, 1
 	if validTarget(q) {
 		t.Fatal("edition on a series")
+	}
+}
+
+func TestMappedBatchRequiresExactBounds(t *testing.T) {
+	q := contract.MovieSearch{Title: "Show", Year: "2020", TMDBID: 40, Season: 2, Episode: 2, Absolute: 15, AbsolutePackStart: 13, AbsoluteEnd: 16, SeasonPack: true}
+	if validTarget(q) {
+		t.Fatal("accepted an unreviewed gap")
+	}
+	q.MappedBatch = true
+	if !validTarget(q) || releaseQuery(q) != "Show 13-16" {
+		t.Fatal(q)
+	}
+	for _, q.AbsolutePackStart = range []int{-1, 0, 16} {
+		if validTarget(q) {
+			t.Fatal(q)
+		}
+	}
+}
+
+func TestReorderedBatchQuery(t *testing.T) {
+	q := contract.MovieSearch{Title: "Show", Year: "2020", TMDBID: 40, Season: 1, Episode: 4, Absolute: 1, AbsolutePackStart: 1, AbsoluteEnd: 3, SeasonPack: true, MappedBatch: true}
+	if !validTarget(q) || releaseQuery(q) != "Show 01-03" {
+		t.Fatal(q)
+	}
+	q.MappedBatch = false
+	if validTarget(q) {
+		t.Fatal("accepted unverified inversion")
 	}
 }

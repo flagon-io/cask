@@ -23,6 +23,14 @@ func (s *Service) attachRuntime(ctx context.Context, q *acquisition.MovieSearch,
 		q.RuntimeMinutes = m.RuntimeMinutes
 		return
 	}
+	if len(m.BatchEpisodes) > 0 {
+		// Include skipped specials in the size budget for the complete transfer.
+		order, err := s.absoluteOrder(ctx, m.TMDBID, m.AbsoluteGroup)
+		if err == nil {
+			q.RuntimeMinutes = order.batchRuntime(m)
+		}
+		return
+	}
 	// Use the same season snapshot as the air-date check when available.
 	if episodes == nil {
 		season, err := s.season(ctx, q.TMDBID, q.Season)
@@ -65,4 +73,26 @@ func nextReleaseSearch(now time.Time, j fulfillmentJob, retry string) time.Time 
 		return now.Add(max(time.Minute, at.Sub(now)))
 	}
 	return next
+}
+
+func (a absoluteMapping) batchRuntime(m contract.Media) int {
+	total, count := 0, 0
+	for season, eps := range a.bySeason {
+		for _, ep := range eps {
+			i := *ep.Order + 1 - packFirst(m)
+			if i < 0 || i >= len(m.BatchEpisodes) {
+				continue
+			}
+			n := m.BatchEpisodes[i]
+			if ep.Runtime <= 0 || ep.Runtime > 1440 || n == 0 && season != 0 || n != 0 && (season != m.SeasonNumber || ep.Number != n) {
+				return 0
+			}
+			total += ep.Runtime
+			count++
+		}
+	}
+	if count != len(m.BatchEpisodes) {
+		return 0
+	}
+	return total
 }

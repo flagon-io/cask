@@ -18,7 +18,7 @@ func TestSeriesSearchOptions(t *testing.T) {
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		if r.Method != "GET" || r.URL.RawQuery != "append_to_response=alternative_titles" || r.Header.Get("Authorization") != "Bearer fixture" {
+		if r.Method != "GET" || r.URL.RawQuery != "append_to_response=alternative_titles,episode_groups" || r.Header.Get("Authorization") != "Bearer fixture" {
 			t.Error("unexpected provider request")
 		}
 		id, _ := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/tv/"))
@@ -78,17 +78,17 @@ func TestSeriesSearchOptions(t *testing.T) {
 		t.Fatal(out)
 	}
 	for _, id := range []int{2, 3, 4, 9} {
-		v, err := s.seriesSearchOptions(t.Context(), id)
+		v, err := s.seriesSearchOptions(t.Context(), id, "")
 		if err != nil || len(v.Numbering) != 0 || len(v.Titles) != 2 {
 			t.Fatal("invalid counts affected aliases or produced a number", id, v, err)
 		}
 	}
 	for _, id := range []int{0, 5, 7, 8} {
-		if _, err := s.seriesSearchOptions(t.Context(), id); err == nil {
+		if _, err := s.seriesSearchOptions(t.Context(), id, ""); err == nil {
 			t.Fatal("unsafe series", id)
 		}
 	}
-	if v, err := s.seriesSearchOptions(t.Context(), 6); err != nil || len(v.Titles) != 20 {
+	if v, err := s.seriesSearchOptions(t.Context(), 6, ""); err != nil || len(v.Titles) != 20 {
 		t.Fatal("unbounded options", v, err)
 	}
 }

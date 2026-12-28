@@ -527,7 +527,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Find alternative titles and estimate continuous episode numbering for review */
+        /** Review alternate titles, TMDB absolute episode order and regular-season numbering estimates */
         get: operations["get-series-search-options"];
         put?: never;
         post?: never;
@@ -1750,6 +1750,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AbsoluteGroupOption: {
+            group_id: string;
+            name: string;
+        };
+        AbsoluteOrder: {
+            group_id: string;
+            /** @description Complete seasons requiring individual release numbers instead of a constant offset. */
+            irregular?: components["schemas"]["EpisodePositions"][] | null;
+            /** @description Seasons with consecutive TMDB absolute positions. Checked against episode identities before use. */
+            seasons: components["schemas"]["SeasonNumbering"][];
+        };
         AcquisitionAdapter: {
             /** @description Supported credential shapes: none, api_key, password, username_password */
             authentication: string[];
@@ -2612,6 +2623,12 @@ export interface components {
             /** Format: int64 */
             runtime_minutes?: number;
         };
+        EpisodePositions: {
+            /** @description Absolute release numbers in regular episode order, starting with episode one. */
+            positions: number[];
+            /** Format: int64 */
+            season: number;
+        };
         EpisodeProgress: {
             /** Format: int64 */
             active: number;
@@ -3255,6 +3272,13 @@ export interface components {
             readonly $schema?: string;
             /**
              * Format: int64
+             * @description TMDB episode identity pinned to the reviewed absolute number.
+             */
+            absolute_episode_id?: number;
+            /** @description Reviewed TMDB absolute episode group. */
+            absolute_group?: string;
+            /**
+             * Format: int64
              * @description Last absolute release number in the reviewed batch.
              */
             absolute_pack_end?: number;
@@ -3263,6 +3287,11 @@ export interface components {
              * @description First absolute release in an explicit partial-season batch. Omit for full-season coverage.
              */
             absolute_pack_start?: number;
+            /**
+             * Format: int64
+             * @description Individual TMDB release number for a nonconsecutive season. Overrides the season offset.
+             */
+            absolute_position?: number;
             /**
              * Format: int64
              * @description Absolute release number of episode one in this season. Zero disables absolute matching.
@@ -3276,11 +3305,18 @@ export interface components {
              */
             availability?: "on_server" | "managed" | "no_match" | "unknown";
             backdropUrl?: string;
+            /** @description Season episode at each absolute release position in a reviewed batch. Zero marks a skipped special. */
+            batch_episodes?: number[] | null;
             /** Format: int64 */
             collection_id?: number;
             collection_name?: string;
-            /** @description Use a unique air date instead of the episode number for a single TV release. */
+            /** @description Match a single TV release by air date and explicit part when required. */
             daily?: boolean;
+            /**
+             * Format: int64
+             * @description Explicit provider part for episodes sharing one air date.
+             */
+            daily_part?: number;
             date_region?: string;
             /**
              * Format: int64
@@ -3495,6 +3531,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/MonitorInput.json
              */
             readonly $schema?: string;
+            /** @description Optional TMDB absolute order group. The selected offset must match the group. */
+            absolute_group?: string;
             /**
              * Format: int64
              * @description Required last release number when using absolute numbering for a season pack. Rechecked against the current season.
@@ -3505,6 +3543,8 @@ export interface components {
              * @description First absolute release in an explicit partial-season batch. Omit for full-season coverage.
              */
             absolute_pack_start?: number;
+            /** @description Reviewed release numbers for the full nonconsecutive TMDB season, in regular episode order. */
+            absolute_positions?: number[] | null;
             /**
              * Format: int64
              * @description Absolute release number of episode one in this season. Zero disables absolute matching.
@@ -3516,7 +3556,7 @@ export interface components {
             auto_replace?: boolean;
             /** @description Monitor one file covering exactly two to eight consecutive aired regular episodes */
             combined?: boolean;
-            /** @description Use a unique air date instead of the episode number for a single TV release. */
+            /** @description Match a single TV release by air date and explicit part when required. */
             daily?: boolean;
             episodes?: number[] | null;
             /** @description Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}. */
@@ -4847,6 +4887,8 @@ export interface components {
             created: components["schemas"]["Request"][];
         };
         SeasonFollow: {
+            /** @description Optional TMDB absolute order group. The selected offset must match the group. */
+            absolute_group?: string;
             /**
              * Format: int64
              * @description Absolute release number of episode one in this season. Zero disables absolute matching.
@@ -4855,7 +4897,7 @@ export interface components {
             air_time?: components["schemas"]["AirTime"];
             auto_replace?: boolean;
             client_binding?: string;
-            /** @description Use a unique air date instead of the episode number for a single TV release. */
+            /** @description Match a single TV release by air date and explicit part when required. */
             daily?: boolean;
             /** @description Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}. */
             filename_template?: string;
@@ -4868,6 +4910,7 @@ export interface components {
             future_route?: components["schemas"]["FutureRouteStatus"];
             /** Format: uuid */
             id: string;
+            individual_positions?: boolean;
             /** Format: int64 */
             known_count?: number;
             /** Format: date-time */
@@ -4907,6 +4950,9 @@ export interface components {
              * @example https://example.com/api/v1/schemas/SeriesSearchOptions.json
              */
             readonly $schema?: string;
+            /** @description TMDB absolute orders available for explicit review. Choose a group_id to preview its numbering. */
+            absolute_groups?: components["schemas"]["AbsoluteGroupOption"][] | null;
+            absolute_order?: components["schemas"]["AbsoluteOrder"];
             /** @description Continuous regular-season numbering estimates, excluding specials. Review before use. */
             numbering: components["schemas"]["SeasonNumbering"][];
             /** @description Original and alternative series names for review. Choosing one requires an exact TMDB release ID. */
@@ -9177,7 +9223,10 @@ export interface operations {
     };
     "get-series-search-options": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Review one absolute episode group listed for this series. */
+                group_id?: string;
+            };
             header?: never;
             path: {
                 id: number;

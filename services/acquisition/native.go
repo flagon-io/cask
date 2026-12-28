@@ -65,18 +65,21 @@ func (c savedConnection) indexerQuery(q contract.MovieSearch) string {
 }
 
 func validTarget(q contract.MovieSearch) bool {
+	if q.DailyPart != 0 && (q.AirDate == "" || q.DailyPart < 1 || q.DailyPart > 99) {
+		return false
+	}
 	if q.MovieEdition != "" && (q.Episode != 0 || medianame.EditionLabel(q.MovieEdition) == "") {
 		return false
 	}
-	if q.Absolute != 0 && (q.Absolute < q.Episode || q.Absolute > 9999 || q.Season < 1 || q.Episode < 1 || q.SeasonPack != (q.AbsoluteEnd != 0) || q.EpisodeEnd != 0 || q.AirDate != "") {
+	if q.Absolute != 0 && (q.Absolute < 1 || q.SeasonPack && !q.MappedBatch && q.Absolute < q.Episode || q.Absolute > 9999 || q.Season < 1 || q.Episode < 1 || q.SeasonPack != (q.AbsoluteEnd != 0) || q.EpisodeEnd != 0 || q.AirDate != "") {
 		return false
 	}
-	if q.AbsolutePackStart != 0 && q.AbsoluteEnd == 0 {
+	if q.MappedBatch && q.AbsolutePackStart < 1 || q.AbsolutePackStart != 0 && q.AbsoluteEnd == 0 {
 		return false
 	}
 	if q.AbsoluteEnd != 0 {
 		first := batchFirst(q)
-		if first < q.Absolute-q.Episode+1 || first > q.Absolute {
+		if !q.MappedBatch && first < q.Absolute-q.Episode+1 || first > q.Absolute {
 			return false
 		}
 		if !q.SeasonPack || q.Absolute < 1 || q.AbsoluteEnd < q.Absolute || q.AbsoluteEnd <= first || q.AbsoluteEnd > 9999 || q.AbsoluteEnd-first >= 250 {
@@ -158,7 +161,7 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 		series, number, labels, valid := medianame.Absolute(title)
 		suffix, ok = labels, valid && series == words(q.Title) && number == q.Absolute
 	} else if q.AirDate != "" {
-		suffix, ok = medianame.Daily(title, q.Title, q.Year, q.AirDate)
+		suffix, ok = medianame.DailyPart(title, q.Title, q.Year, q.AirDate, q.DailyPart)
 	} else if q.EpisodeEnd > 0 {
 		span, valid := medianame.Combined(title)
 		if !valid || span.Season != q.Season || span.First != q.Episode || span.Last != q.EpisodeEnd {

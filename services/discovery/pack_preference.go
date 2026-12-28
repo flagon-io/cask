@@ -52,7 +52,7 @@ func (s *Service) missingForPack(ctx context.Context, r contract.Request, rows [
 		return nil
 	}
 	season, err := s.season(ctx, r.Media.TMDBID, r.Media.SeasonNumber)
-	if err != nil || r.Media.AbsolutePackEnd > 0 && !matchesAbsoluteSeason(r.Media, season) || reviewed == 0 && len(season.Episodes) != len(rows) {
+	if err != nil || len(r.Media.BatchEpisodes) > 0 && s.verifyAbsoluteOrder(ctx, r.Media, season) != nil || r.Media.AbsolutePackEnd > 0 && !matchesAbsoluteSeason(r.Media, season) || reviewed == 0 && len(season.Episodes) != len(rows) {
 		return nil
 	}
 	aired := map[int]bool{}

@@ -3,24 +3,26 @@ package discovery
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
 func TestDailyIdentity(t *testing.T) {
 	m := contract.Media{Kind: "series", Title: "Night News", Year: "2001", TMDBID: 42, SeasonNumber: 2, EpisodeNumber: 7, Daily: true, ReleaseDate: "2024-01-01"}
 	season := contract.Season{Number: 2, Episodes: []contract.Episode{{Number: 7, AirDate: m.ReleaseDate}}}
-	if !uniqueAirDate(season, m) || feedPrefixes(m, false)[0] != "night news 2024 01 01 " {
+	if part, ok := dailyIdentity(season, m); !ok || part != 0 || feedPrefixes(m, false)[0] != "night news 2024 01 01 " {
 		t.Fatal(m)
 	}
 	season.Episodes = append(season.Episodes, contract.Episode{Number: 8, AirDate: m.ReleaseDate})
-	if uniqueAirDate(season, m) {
+	if _, ok := dailyIdentity(season, m); ok {
 		t.Fatal("same-date double bill")
 	}
 	season.Episodes[0].AirDate = "2024-02-01"
-	if uniqueAirDate(season, m) {
+	if _, ok := dailyIdentity(season, m); ok {
 		t.Fatal("different episode took over date")
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -47,5 +49,35 @@ func TestDailyIdentity(t *testing.T) {
 	s.state.Jobs[id] = j
 	if err := s.searchOne(ctx, time.Now()); err != nil || s.state.Jobs[id].Display.Status != "blocked" || s.state.Jobs[id].Searches != 15 {
 		t.Fatal("ambiguous repeat search", err, s.state.Jobs[id].Display)
+	}
+}
+
+func TestSameDayEpisodes(t *testing.T) {
+	m := contract.Media{Kind: "series", Daily: true, SeasonNumber: 1, EpisodeNumber: 7, ReleaseDate: "2025-01-02"}
+	for _, tc := range []struct {
+		a, b string
+		part int
+	}{
+		{"News (Part 2)", "News Part 1", 2}, {"Pt. 01", "Part 02", 1}, {"First", "Second", 0}, {"Part 1", "Part 1", 0}, {"Part 1", "News", 0}, {"Part 1", "Part 3", 0}, {"Part 1", "Part 2 trailer", 0}, {"Part 1", "Part 1 and Part 2", 0},
+	} {
+		season := contract.Season{Number: 1, Episodes: []contract.Episode{{Number: 8, Name: tc.b, AirDate: m.ReleaseDate}, {Number: 7, Name: tc.a, AirDate: m.ReleaseDate}}}
+		if ok := setDailyPart(season, &m); ok != (tc.part != 0) || m.DailyPart != tc.part {
+			t.Fatal(tc, m.DailyPart)
+		}
+	}
+}
+
+func TestDailyFeedPart(t *testing.T) {
+	m := contract.Media{Kind: "series", Title: "News", TMDBID: 1, Year: "2000", Daily: true, DailyPart: 2, ReleaseDate: "2025-01-02"}
+	for _, tc := range []struct {
+		title string
+		want  bool
+	}{
+		{"News.2025.01.02.Part.2.1080p", true}, {"News 2000 2025-01-02 Pt02 WEB", true}, {"News.2025.01.02.Part.20.1080p", false}, {"News.2025.01.02.1080p", false}, {"News.2025.01.02.Part.1.1080p", false},
+	} {
+		idx := indexFeed([]acquisition.FeedNotice{{Title: tc.title, TMDBID: 1}}, "series")
+		if slices.ContainsFunc(feedPrefixes(m, false), func(prefix string) bool { return idx.contains(1, prefix) }) != tc.want {
+			t.Fatal(tc)
+		}
 	}
 }

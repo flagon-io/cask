@@ -183,14 +183,29 @@ func feedPrefixes(m contract.Media, pack bool) []string {
 		return []string{fmt.Sprintf("batch:%s:%d:%d:", title, packFirst(m), m.AbsolutePackEnd)}
 	}
 	if m.AbsoluteStart > 0 {
-		return []string{fmt.Sprintf("absolute:%s:%d:", title, m.AbsoluteStart+m.EpisodeNumber-1)}
+		return []string{fmt.Sprintf("absolute:%s:%d:", title, absoluteNumber(m))}
 	}
 	if m.Daily {
 		if m.ReleaseDate == "" {
 			return nil
 		}
 		date := " " + medianame.Words(m.ReleaseDate) + " "
-		return []string{title + date, title + " " + m.Year + date}
+		bases := []string{title + date, title + " " + m.Year + date}
+		if m.DailyPart == 0 {
+			return bases
+		}
+		// Avoid waking every monitor sharing the air date. Acquisition
+		// still checks the entire original title before any submission.
+		var prefixes []string
+		for _, base := range bases {
+			for _, label := range []string{"part ", "part", "pt ", "pt"} {
+				prefixes = append(prefixes, fmt.Sprintf("%s%s%d ", base, label, m.DailyPart))
+				if m.DailyPart < 10 {
+					prefixes = append(prefixes, fmt.Sprintf("%s%s%02d ", base, label, m.DailyPart))
+				}
+			}
+		}
+		return prefixes
 	}
 	code := fmt.Sprintf(" s%02d", m.SeasonNumber)
 	if !pack {
