@@ -26,7 +26,16 @@ const privateMode=process.argv.includes("--private-tracker");
 const tracker=privateMode?await (await import("./tracker.mjs")).tracker(failedPack?[failedPack,pack]:[movie]):null;
 const listen=split?"0.0.0.0":"127.0.0.1";
 const bad=process.argv.includes("--skip")?{query:movie.query,title:title+".First",tmdb:movie.tmdb,...torrent(title+".bin",[{bytes:video}])}:null;
-const server=await indexer(failedPack?[failedPack,pack]:[bad??pack??movie],listen);
+const fallbackTitle=title.replace("1080p","720p");
+const fallback=process.argv.includes("--upgrade")?{
+  query:movie.query,title:fallbackTitle,tmdb:movie.tmdb,
+  ...torrent(fallbackTitle+".webm",[{bytes:await readFile("/tmp/fallback.webm")}]),
+}:null;
+const listings=fallback?[fallback]:null;
+// The upgrade only appears once Cask polls recent releases.
+const server=fallback?await indexer(listings,listen,8120,()=>{
+  if(listings.length===1)listings.push(movie);
+}):await indexer(failedPack?[failedPack,pack]:[bad??pack??movie],listen);
 const relisted=bad&&{...bad,title:title+".Relisted",seeders:100};
 const alternate=bad&&await indexer([relisted,movie],listen,8122);
 const interruption=await interruptSubmission();
@@ -119,8 +128,8 @@ async function transfers(){
   assert.equal(res.status,200);
   return (await res.json()).arguments.torrents;
 }
-async function waitForTorrent(release){
-  for(let i=0;i<60;i++){
+async function waitForTorrent(release,attempts=60){
+  for(let i=0;i<attempts;i++){
     const job=(await transfers()).find(j=>j.hashString===release.hash);
     if(job?.status===4)return job;
     await sleep(500);
@@ -594,6 +603,70 @@ async function setupDaemon(){
   }));
   return startDaemon();
 }
+async function checkMovieUpgrade(app){
+  await owner.bringToFront();
+  await owner.goto("http://127.0.0.1:8080/");
+  await button(owner,"Details for Fixture Automatic Movie").first().click();
+  await button(owner,"Monitor movie").click();
+  const dialog=owner.getByRole("dialog");
+  await dialog.getByLabel("Hardlink completed videos into the library").check();
+  await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
+  await dialog.getByLabel(/Automatically upgrade/).check();
+  await choose(dialog.getByRole("combobox",{name:"Fallback",exact:true}),"720p");
+  await button(dialog,"Start monitoring").click();
+  const monitor=owner.locator("article.monitor-row").filter({hasText:"Fixture Automatic Movie"});
+  const name="Fixture Automatic Movie (2024) {tmdb-1003}";
+  const dir="/data/media/movies/"+name;
+  const active=dir+"/"+name+".webm";
+  const source=r=>downloadRoot+"/"+r.title+".webm";
+  const linked=async(path,r)=>{
+    const [a,b]=await Promise.all([path,source(r)].map(p=>stat(p,{bigint:true})));
+    assert.equal(a.dev,b.dev);
+    assert.equal(a.ino,b.ino);
+    assert.ok(r.data.equals(await readFile(path)));
+  };
+  await waitForTorrent(fallback);
+  peer=await seed(fallback);
+  peer.finish();
+  for(let i=0;i<170&&!await stat(active).catch(()=>null);i++)await sleep(500);
+  await linked(active,fallback);
+  peer.close();
+  console.log("PASS: Deluge imported the only available 720p fallback by hardlink");
+  await waitForTorrent(movie,120);
+  assert.equal(listings.length,2);
+  console.log("PASS: the first feed poll triggered an upgrade without a manual search");
+  await linked(active,fallback);
+  peer=await seed(movie);
+  peer.finish();
+  await button(monitor,"Versions").waitFor({timeout:85000});
+  peer.close();
+  await linked(active,movie);
+  const backups=(await readdir(dir)).filter(n=>n.endsWith(".previous"));
+  assert.equal(backups.length,1);
+  const backup=dir+"/"+backups[0];
+  await linked(backup,fallback);
+  console.log("PASS: 1080p replaced the fallback without modifying either seeding file");
+  await button(monitor,"Versions").click();
+  const versions=owner.getByRole("dialog",{name:"Previous versions"});
+  await versions.getByRole("radio",{name:/720p/}).check();
+  await versions.getByRole("checkbox",{name:/Switch to this version/}).check();
+  await button(versions,"Switch version").click();
+  await button(monitor,"Resume").waitFor({timeout:35000});
+  await restart(app);
+  await owner.reload();
+  await button(monitor,"Resume").waitFor();
+  await linked(active,fallback);
+  await linked(backup,movie);
+  const jobs=await transfers();
+  assert.equal(jobs.length,2);
+  for(const r of listings){
+    assert.equal(r.fetches,1);
+    assert.equal(jobs.find(j=>j.hashString===r.hash)?.status,6);
+    assert.ok(await readBack(r)>0);
+  }
+  console.log("PASS: rollback survived restart and Deluge served verified pieces from both versions");
+}
+
 async function test(){
   run("node",["arr-fixture.mjs"]);
   const daemon=await setupDaemon();
@@ -603,6 +676,7 @@ async function test(){
   traceAccess(owner);
   await configure(owner,client,mapping);
   const member=await session(browser,false);
+  if(fallback)return checkMovieUpgrade(app);
   if(bad)return checkSkips(app,member);
   if(series)return checkPack(app,member,daemon);
   await request(owner,member);

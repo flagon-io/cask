@@ -174,6 +174,10 @@ USER node
 RUN --network=none dpkg-query -W deluged deluge-web libtorrent-rasterbar2.0
 COPY tools/browser/deluge.mjs ./
 
+FROM deluge AS deluge-upgrade
+RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -vf scale=1280:720 -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -threads 2 -b:v 1400k -c:a copy /tmp/fallback.webm
+RUN --network=none timeout 360s node transmission.mjs --deluge --upgrade && touch /tmp/deluge-upgrade.ok
+
 FROM deluge AS deluge-movie
 RUN --network=none timeout 330s node transmission.mjs --deluge && touch /tmp/deluge-movie.ok
 
@@ -207,6 +211,7 @@ FROM deluge-private AS private-season
 RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker --series --replace-pack && touch /tmp/private-season.ok
 
 FROM scratch AS deluge-checks
+COPY --from=deluge-upgrade /tmp/deluge-upgrade.ok /
 COPY --from=rss-movie /tmp/rss-movie.ok /
 COPY --from=rss-series /tmp/rss-series.ok /
 COPY --from=private-movie /tmp/private-movie.ok /
