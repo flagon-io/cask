@@ -676,11 +676,25 @@ function ProfileReview({
             · {follow.quality}
           </li>
         ) : (
-          rows?.map((m) => (
-            <li key={m.id}>
-              {describe(m)} · {m.quality}
-            </li>
-          ))
+          rows?.map((m) => {
+            const changes = current && m.rule ? profileChanges(m.rule, current) : undefined;
+            return (
+              <li key={m.id}>
+                {describe(m)} · {m.quality}
+                {changes && (changes.length ? (
+                  <dl className="profile-diff" aria-label={`Changes for ${describe(m)}`}>
+                    {changes.map(({ field, before, after }) => (
+                      <div key={field}>
+                        <dt>{field}</dt>
+                        <dd><span>Current</span>{before}</dd>
+                        <dd><span>New</span>{after}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : <p>No quality changes</p>)}
+              </li>
+            );
+          })
         )}
       </ul>}
     </Review>
