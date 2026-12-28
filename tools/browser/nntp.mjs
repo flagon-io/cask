@@ -105,6 +105,7 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
     nzbs.push('<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">'+file(name,mkv??video)+'</nzb>');
     stats.articles.push(0,0);
   }
+  let publishedAt, fetchedAt;
   const indexer=http((req,res)=>{
     const url=new URL(req.url,"http://localhost");
     const q=url.searchParams;
@@ -112,6 +113,7 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
     if(q.get("t")==="get"){
       const index=releases.findIndex((_,i)=>q.get("id")==="fixture"+i);
       if(index<0)return res.writeHead(404).end();
+      fetchedAt=Date.now();
       stats.fetches++;
       return res.end(nzbs[index]);
     }
@@ -130,10 +132,12 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
       if(q.get("offset")!=="50")return res.writeHead(400).end();
     }
     const separate=individual && q.get("q")===(reordered?"Fixture Discovery Series 13":"Fixture Discovery Series S02E02");
+    const publication=process.argv.includes("--subtitles") && q.get("q")===query
+      ? "<pubDate>"+new Date(publishedAt??=Date.now()).toUTCString()+"</pubDate>" : "";
     const items=separate||q.get("q")===query||fallback?releases.map((r,i)=>
       individual && separate!==(i===releases.length-1)?"":
       (multi&&!fallback&&i===1)||(upgrade&&(adopt?i!==(releases.length===4&&stats.fetches?3:2):i>stats.fetches))?"":
-      '<item><title>'+r.title+'</title><enclosure url="/api?t=get&amp;id=fixture'+i+'"/><size>'+(r.data??video).length*r.names.length+'</size><attr name="tmdbid" value="'+(series?2000:1003)+'"/></item>').filter(Boolean):[];
+      '<item>'+publication+'<title>'+r.title+'</title><enclosure url="/api?t=get&amp;id=fixture'+i+'"/><size>'+(r.data??video).length*r.names.length+'</size><attr name="tmdbid" value="'+(series?2000:1003)+'"/></item>').filter(Boolean):[];
     if(upgrade && items.length>1){
       const offset=Number(q.get("offset"));
       return res.end('<rss><channel><response offset="'+offset+'" total="'+items.length+'"/>'+items[offset]+'</channel></rss>');
@@ -141,5 +145,5 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
     res.end("<rss><channel>"+items.join("")+"</channel></rss>");
   });
   await Promise.all([once(news.listen(8119,"127.0.0.1"),"listening"),once(indexer.listen(8120,"127.0.0.1"),"listening")]);
-  return {stats,offerMovie,offerEpisode,release:hold.resolve,close(){hold.resolve();news.close();indexer.close();}};
+  return {get publishedAt(){return publishedAt;},get fetchedAt(){return fetchedAt;},stats,offerMovie,offerEpisode,release:hold.resolve,close(){hold.resolve();news.close();indexer.close();}};
 }

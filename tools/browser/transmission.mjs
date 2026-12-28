@@ -82,6 +82,12 @@ async function checkPack(app,member,daemon){
   await button(member,"Series").click();
   await button(member,"Details for Fixture Discovery Series").click();
   await choose(member.getByLabel("Request scope"),"2");
+  if(failedPack){
+    const request=member.getByRole("dialog");
+    await request.getByText("Request subtitles (optional)").click();
+    await button(request,"Add requirement").click();
+    await choose(request.getByLabel("Language 1"),"fr");
+  }
   await button(member,"Request season 2").click();
   await button(member,"View requests").click();
   await season(member).getByText("pending",{exact:true}).waitFor();
@@ -105,6 +111,12 @@ async function checkPack(app,member,daemon){
     peer=await seed(failedPack);
     peer.finish();
     await checkEpisode(1,firstTitle);
+    // Only the preserved episode has a matching sidecar. A title-level
+    // subtitle flag would incorrectly mark the replacement episodes ready.
+    const sidecar=destination(1).replace(/\.webm$/,".fr.srt");
+    const caption="1\n00:00:01,000 --> 00:00:02,000\nBonjour\n";
+    await writeFile(sidecar,caption,{flag:"wx"});
+    const original=await stat(destination(1),{bigint:true});
     for(const n of [2,3]){
       await monitor(n).getByText("Import failed",{exact:true}).waitFor({timeout:85000});
       await assert.rejects(stat(destination(n)),{code:"ENOENT"});
@@ -139,6 +151,11 @@ async function checkPack(app,member,daemon){
     await checkEpisode(2);
     await checkEpisode(3);
     await checkEpisode(1,firstTitle);
+    const preserved=await stat(destination(1),{bigint:true});
+    assert.equal(preserved.ino,original.ino);
+    assert.equal(preserved.dev,original.dev);
+    assert.equal(preserved.ctimeNs,original.ctimeNs);
+    assert.equal(await readFile(sidecar,"utf8"),caption);
     const jobs=await transfers();
     assert.equal(jobs.length,2);
     assert.ok(jobs.every(j=>j.status===6));
@@ -234,6 +251,19 @@ async function checkPack(app,member,daemon){
       console.log("PASS: the first episode retained its own clean history while the other two showed failure and recovery");
     }
     await button(season(member),"Playback").click();
+    if(failedPack){
+      const dialog=member.getByRole("dialog",{name:"Request playback"});
+      const coverage=dialog.getByRole("region",{name:"Requested subtitles"});
+      const episode=dialog.getByLabel("Episode to play");
+      await coverage.getByText(/Available .*French .*Full dialogue/).waitFor();
+      for(const index of ["1","2"]){
+        await choose(episode,index);
+        await coverage.getByText(/Missing .*French .*Full dialogue/).waitFor();
+      }
+      await choose(episode,"0");
+      await coverage.getByText(/Available .*French .*Full dialogue/).waitFor();
+      console.log("PASS: requester saw French dialogue on the preserved episode and separate gaps for both replacements");
+    }
     await button(member,"Watch in Cask").click();
     for(const n of [1,2,3]){
       const player=member.getByRole("dialog",{name:/Playing Fixture Discovery Series/});

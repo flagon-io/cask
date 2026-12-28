@@ -9,8 +9,8 @@ A replacement test starts on a clean Cask volume with no other media manager run
 | Decision | Evidence and remaining work |
 | --- | --- |
 | Compare manager inventories | Use the [disposable trial](coexistence.md#disposable-inventory-comparison). Local fixtures verify GET-only inventory traffic and blocked delegation. Check actual IDs and counts against your managers before relying on them. |
-| Retire Radarr | Keep it running. [Movie tests](../tools/browser/nzbget.mjs) exercise acquisition, recovery and rollback. The full household request, subtitle, playback and notification scenario still needs one end-to-end proof with retries. |
-| Retire Sonarr | Keep it running. [Pack tests](../tools/browser/transmission.mjs) cover recovery and seeding. Verify episode coverage, per-episode subtitle gaps and provider schedule changes together. |
+| Retire Radarr | Keep it running. The [household scenario](#cross-stack-acceptance-scenarios) passes with NZBGet and local providers. Live indexer coverage, sustained searches and recovery with real libraries remain unverified. |
+| Retire Sonarr | Keep it running. The [pack scenario](#cross-stack-acceptance-scenarios) verifies recovery, seeding and subtitle gaps together. Verify changing schedules with real providers and compare full season coverage before cutover. |
 | Replace the whole stack | Keep the existing stack. Shared policy and storage failure scenarios below remain open. Music, books and comics still lack independent workflows. |
 
 ## Capability audit
@@ -62,7 +62,19 @@ On an imported monitor, choose **Inspect streams** to read video dimensions, cod
 | Processing and retention | Simulate a corrupt transcode and a full filesystem. Preserve the verified original, report the failed job and require a separate reviewed decision before removing any version. |
 | Independent media domains | Give a movie, album, audiobook and comic the same title. Verify separate provider IDs, access rules, paths, histories and completion criteria. |
 
-These scenarios span multiple rows and remain acceptance targets until each step has test evidence.
+**Request to playback passes in the isolated NZBGet scenario.** The [household fixture](../tools/browser/household.mjs) starts with a different movie already on disk and no delegated routes. It rejects a request for the existing file, replays the new request and rejects the first webhook with HTTP 503. The [browser run](../tools/browser/nzbget.mjs) uses the configured Newznab source, checks the minimum release age before NZB retrieval, restarts Cask during transfer, imports a hardlink, obtains the requested French subtitle and resumes 1080p playback. It checks the refreshed catalog and counts one request, one NZBGet job, and one accepted submission, approval and import notification each. A receiver that accepts a message but loses its acknowledgement can still see duplicates.
+
+**Shared transfer recovery passes in the isolated Transmission scenario.** The [replacement run](../tools/browser/transmission.mjs) keeps the first episode and its French sidecar while two failed episodes share a replacement. It restarts Cask during that transfer, checks the first file's identity and change time, verifies both seeding jobs and plays all three episodes in order. The member sees French dialogue available on episode one and missing on episodes two and three.
+
+Run these checks after building the local image from the repository root.
+
+```sh
+docker build -t cask:local .
+docker build --target nzb-subtitles --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+docker build --target replacement --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+```
+
+Both runs use disposable media and local provider fixtures with external networking disabled during the scenarios. The policy change, processing and retention, and independent media domain scenarios remain open.
 
 ### Open verification issue
 
