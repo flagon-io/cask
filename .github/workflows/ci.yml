@@ -118,6 +118,16 @@ jobs:
       - run: docker compose -f compose.yml -f compose.shared.yml config --quiet
       - run: docker compose -f compose.split.yml -f compose.split-shared.yml config --quiet
       - run: docker build -t cask:local .
+      - name: Verify disposable inventory trial
+        if: matrix.deployment == 'split'
+        run: |
+          trial() { docker compose -p cask-test-trial -f compose.trial.yml "$@"; }
+          trap 'trial down' EXIT
+          trial up -d --build --wait --wait-timeout 120
+          trial exec -T trial node --input-type=module < tests/trial.mjs
+          trial restart trial
+          trial up -d --no-build --wait --wait-timeout 120
+          trial exec -T trial node --input-type=module < tests/trial.mjs
       - name: Verify isolated browser workflows
         if: matrix.deployment == 'split'
         run: docker build --target browser-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
