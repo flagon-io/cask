@@ -80,16 +80,18 @@ try {
 
   // Keep the identity inconsistent for the whole navigation, even if the
   // session client revalidates while the page is mounting.
-  const mismatch=route=>route.fulfill({json:{
+  // Chromium can discard a response body when the previous document unloads.
+  // Identify this exact fixture by its response header across the reload.
+  const mismatch=route=>route.fulfill({headers:{"x-fixture":"mismatched-identity"},json:{
     subject:"different-account",admin:true,catalogAccess:true,playback_access:true
   }});
   await member.route(me,mismatch);
   await member.evaluate(()=>history.replaceState(null,"","#wanted"));
-  const [identity]=await Promise.all([
-    member.waitForResponse(r=>new URL(r.url()).pathname==="/api/v1/me" && r.ok()),
+  await Promise.all([
+    member.waitForResponse(r=>new URL(r.url()).pathname==="/api/v1/me" && r.ok() &&
+      r.headers()["x-fixture"]==="mismatched-identity"),
     member.reload(),
   ]);
-  assert.equal((await identity.json()).subject,"different-account");
   await retrySession.waitFor();
   await member.unroute(me,mismatch);
   assert.equal(memberReads,0);

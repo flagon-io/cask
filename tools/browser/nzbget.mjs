@@ -11,6 +11,7 @@ import {once} from "node:events";
 
 const subtitles=process.argv.includes("--subtitles")?
   await (await import("./subtitle-provider.mjs")).subtitleProvider():null;
+const household=subtitles?await (await import("./household.mjs")).household(video):null;
 const regional=process.argv.includes("--regional");
 const continuing=process.argv.includes("--continue-series");
 const linkedDir="/data/media/tv/Fixture Discovery Series (2024)/Season 02";
@@ -141,6 +142,7 @@ try{
 }finally{
   resume.resolve();
   if(interrupt){relay.close();relay.closeAllConnections();}
+  household?.close();
   subtitles?.close();
   shutdown();
   fixture.close();
@@ -803,7 +805,10 @@ async function checkContinuing(app){
 }
 
 async function checkMovie(app,member){
+  await household?.prepare(owner,member);
+  const created=household && member.waitForResponse(r=>new URL(r.url()).pathname==="/api/v1/requests" && r.request().method()==="POST" && r.ok());
   await request(owner,member);
+  if(household)await household.replay(member,await created);
   assert.equal(fixture.stats.fetches,0);
   assert.equal(await clientRPC("pausedownload"),true);
   postpone=regional;
@@ -823,7 +828,14 @@ async function checkMovie(app,member){
     await recheck.click();
     console.log("PASS: regional postponement after preview survived restart and only the administrator could request another check");
   }
-  await row(owner).getByText(/Paused in the download client/).waitFor({timeout:45000});
+  if(household){
+    await row(owner).getByText(/Waiting for the release delay/).waitFor({timeout:45000});
+    assert.equal(fixture.stats.fetches,0);
+    assert.equal((await clientRPC("listgroups")).length,0);
+    console.log("PASS: approved household request held before the Usenet minimum age");
+  }
+  await row(owner).getByText(/Paused in the download client/).waitFor({timeout:household?180000:45000});
+  if(household)assert.ok(fixture.fetchedAt>=Math.floor(fixture.publishedAt/1000)*1000+60000);
   assert.deepEqual(fixture.stats,{fetches:1,articles:[0,0]});
   const queued=await clientRPC("listgroups");
   assert.equal(queued.length,1);
@@ -983,6 +995,13 @@ async function checkMovie(app,member){
     console.log("PASS: owner scheduled missing French dialogue, one quota request survived restart and the member received the track");
   }
   await playback(member);
+  if(household){
+    await household.verify(owner);
+    assert.deepEqual((await clientRPC("history",[false])).map(job=>job.NZBID),[id]);
+    assert.equal((await clientRPC("listgroups")).length,0);
+    assert.equal(fixture.stats.fetches,1);
+    console.log("PASS: replay and notification outage preserved one request, one transfer, one catalog file and one delivered message per event");
+  }
   console.log("PASS: NZBGet completed the original job, Cask hardlinked the matching WebM and the member played and resumed it in 1080p");
 }
 

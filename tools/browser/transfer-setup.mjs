@@ -32,6 +32,7 @@ async function startCask(expectedChildren=3){
   const app=run("/opt/cask/entrypoint.sh",[],{
     CASK_SHARED_DATA_DIR:"/data",CASK_TMDB_READ_TOKEN:"fixture-tmdb-token",
     ...(process.argv.includes("--subtitles")?{
+      CASK_DISCORD_FIXTURE_URL:"http://127.0.0.1:8186",
       HTTPS_PROXY:"http://127.0.0.1:8184",SSL_CERT_FILE:"/tmp/provider.crt",
       CASK_OPENSUBTITLES_API_KEY:"fixture-key",CASK_OPENSUBTITLES_TOKEN:"fixture-token",
       CASK_OPENSUBTITLES_DOWNLOADS:"true",
@@ -92,6 +93,10 @@ async function configure(page,client){
   await page.reload();
   const rule=page.locator(".movie-rule");
   await rule.getByLabel("Min MiB",{exact:true}).fill("1");
+  if(process.argv.includes("--subtitles")){
+    await rule.locator("summary").filter({hasText:"Runtime and delays"}).click();
+    await rule.getByLabel("Usenet delay (min)",{exact:true}).fill("1");
+  }
   if(process.argv.includes("--regional"))await choose(rule.getByLabel("First search",{exact:true}),"digital");
   await rule.getByLabel("Import completed movies to the library").check();
   if(process.argv.includes("--restore-conversion")){

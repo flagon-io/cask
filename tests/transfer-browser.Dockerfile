@@ -51,7 +51,7 @@ FROM news AS nzb-regional
 RUN --network=none timeout 300s node nzbget.mjs --regional && touch /tmp/nzb-regional.ok
 
 FROM news AS nzb-subtitles
-COPY tools/browser/subtitle-provider.mjs ./
+COPY tools/browser/subtitle-provider.mjs tools/browser/household.mjs ./
 RUN --network=none openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=fixture' \
     -addext 'subjectAltName=DNS:api.opensubtitles.com,DNS:www.opensubtitles.com' \
     -keyout /tmp/provider.key -out /tmp/provider.crt && \
