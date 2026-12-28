@@ -28,6 +28,8 @@ For an existing Deluge container that reports `/downloads` for the same host dir
 
 In **Download folders**, select **Use Unraid folders** to fill in `/data/torrents`, `movies` and `tv`. If you already entered the client folder, **Use movies and tv subfolders** keeps it. The two subfolders are optional and relative to that client folder. Leave either blank to keep the client’s own policy for that media type. The Cask subfolder is only for translating the client path into the mounted storage.
 
+Check the two previews before saving. Each shows the path reported by the client, followed by its location relative to Cask’s downloads mount. Nested names such as `finished/TV Shows` are valid. Omit the trailing slash. Cask checks path syntax before saving. The preview cannot verify that the client and Cask actually see the same files.
+
 | Setting | Standard Unraid | Existing Deluge container |
 | --- | --- | --- |
 | Client folder | `/data/torrents` | `/downloads` |

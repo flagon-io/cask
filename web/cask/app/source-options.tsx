@@ -205,6 +205,38 @@ export function SourceOptions({
   );
 }
 
+// Mirror Acquisition's Unix path rules before showing a mount translation.
+// Lengths on the service boundary are UTF-8 bytes, including separators.
+export function downloadPathProblem(config: Config) {
+  const root = config.remote_download_root ?? "";
+  const fields = [
+    ["Client folder", root, "root"],
+    ["Cask subfolder", config.download_subfolder, "local"],
+    ["Movie subfolder", config.movie_folder, "route"],
+    ["TV subfolder", config.series_folder, "route"],
+  ] as const;
+  const bytes = (value: string) => new TextEncoder().encode(value).length;
+  for (const [label, path, role] of fields) {
+    if (!path) continue;
+    const absolute = role === "root";
+    if (!root) return "Enter the client folder before setting subfolders.";
+    if (absolute && (!path.startsWith("/") || path === "/"))
+      return "Use an absolute client folder such as /downloads.";
+    if (!absolute && path.startsWith("/"))
+      return label + " must be relative. Remove the leading slash.";
+    if (/^\p{White_Space}|\p{White_Space}$/u.test(path))
+      return label + " cannot start or end with whitespace.";
+    if (/[\\:\p{Cc}]/u.test(path))
+      return label + " cannot contain backslashes, colons or control characters.";
+    if ((absolute ? path.slice(1) : path).split("/").some(p => !p || p === "." || p === ".."))
+      return label + " cannot contain . or .. segments, repeated slashes or a trailing slash.";
+    const routed = role === "route";
+    if (bytes(path) > (routed ? 512 : 1024) || (routed && bytes(root + "/" + path) > 1024))
+      return label + " is too long. Shorten the path.";
+  }
+  return "";
+}
+
 export function ClientPaths({
   canRoute,
   config,
@@ -218,14 +250,17 @@ export function ClientPaths({
   const remote = config.remote_download_root ?? "";
   const folder = config.download_subfolder ?? "";
   const folderID = useId();
+  const problem = downloadPathProblem(config);
   const movies = config.movie_folder ?? "";
   const series = config.series_folder ?? "";
-  const sample = movies ? `${movies}/Film.mkv` : series ? `${series}/Show.S01E01.mkv` : "Film.mkv";
-  const example = folder ? `${folder}/${sample}` : sample;
+  const samples = canRoute ? [
+    { label: "Movies", path: movies ? `${movies}/Film.mkv` : "Film.mkv" },
+    { label: "TV", path: series ? `${series}/Show.S01E01.mkv` : "Show.S01E01.mkv" },
+  ] : [{ label: "Completed file", path: "Film.mkv" }];
   return (
     <div className="source-options span-two">
       <details>
-        <summary>Download folders{remote && " · Custom"}</summary>
+        <summary>Download folders{problem ? " · Check paths" : remote && " · Custom"}</summary>
         {usenet&&<small>Map the completed folder only. On shared installations, Cask looks in /data/usenet/complete. Your client controls unpacking and categories.</small>}
         {canRoute && !movies && !series && (
           <Button
@@ -289,13 +324,18 @@ export function ClientPaths({
             <small>Applies to new downloads only. Leave a subfolder blank to let the client choose.</small>
           </>
         )}
-        <small id={folderID} className="mapping-example" aria-live="polite">
-          {remote ? (
-            <>Cask reads <code>{remote}/{sample}</code> from <code>{example}</code> inside the downloads folder.</>
-          ) : (
-            "Use a relative subfolder inside the downloads folder."
-          )}
-        </small>
+        <div id={folderID} className="mapping-example" aria-live="polite">
+          {problem ? <small className="error">{problem}</small> : remote ? <>
+            <small>Examples show the client path and where Cask reads it inside the downloads folder.</small>
+            {samples.map(({ label, path }) => (
+              <small key={label}>
+                <strong>{label}</strong>
+                <code>{remote}/{path}</code>
+                <code>{folder ? folder + "/" : ""}{path}</code>
+              </small>
+            ))}
+          </> : <small>Use a relative subfolder inside the downloads folder.</small>}
+        </div>
         <small>
           Imports require storage setup in Compose or Unraid. Review rules and monitors after saving changes.
         </small>

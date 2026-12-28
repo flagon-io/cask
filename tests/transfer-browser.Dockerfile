@@ -167,6 +167,23 @@ FROM torrent AS split-fixture
 RUN --network=none for n in 1 2 3; do ffmpeg -nostdin -loglevel error -i /tmp/movie.webm \
     -c copy -metadata title="Episode $n" "/tmp/episode$n.webm" || exit 1; done
 
+FROM split-fixture AS deluge
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends deluged deluge-web
+USER node
+RUN --network=none dpkg-query -W deluged deluge-web libtorrent-rasterbar2.0
+COPY tools/browser/deluge.mjs ./
+
+FROM deluge AS deluge-movie
+RUN --network=none timeout 330s node transmission.mjs --deluge && touch /tmp/deluge-movie.ok
+
+FROM deluge AS deluge-replacement
+RUN --network=none timeout 360s node transmission.mjs --deluge --series --replace-pack && touch /tmp/deluge-replacement.ok
+
+FROM scratch AS deluge-checks
+COPY --from=deluge-movie /tmp/deluge-movie.ok /
+COPY --from=deluge-replacement /tmp/deluge-replacement.ok /
+
 FROM split-fixture AS season
 RUN --network=none timeout 300s node transmission.mjs --series && touch /tmp/season.ok
 

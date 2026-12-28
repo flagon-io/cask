@@ -120,20 +120,27 @@ export async function seed(release){
   };
 }
 
-// Verify that import left Transmission able to serve a complete piece to
+// Verify that import left the client able to serve a complete piece to
 // another peer. Request blocks only from the generated torrent.
 export async function readBack(release){
   const block=16384;
   const pending=new Set([0,block,2*block,3*block]);
+  let choked=true;
   const complete=Promise.withResolvers();
   const {socket}=await openPeer(release,"-CS0002-123456789012","127.0.0.2",send=>send(2),(send,msg)=>{
-    if(msg[0]===1){
+    // Request unresolved blocks once per transition to unchoked.
+    if(msg[0]===0)choked=true;
+    if(msg[0]===1&&choked){
+      choked=false;
       for(const offset of pending)send(6,word(0),word(offset),word(block));
     }
     if(msg[0]!==7)return;
     assert.equal(msg.readUInt32BE(1),0);
     const offset=msg.readUInt32BE(5);
-    assert.ok(pending.delete(offset));
+    // A late response after a choke can duplicate a reissued block.
+    // Validate every response and count each expected offset once.
+    assert.ok(offset<pieceSize&&offset%block===0);
+    pending.delete(offset);
     assert.ok(msg.subarray(9).equals(release.data.subarray(offset,offset+block)));
     if(!pending.size)complete.resolve(pieceSize);
   });

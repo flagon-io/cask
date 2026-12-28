@@ -1,0 +1,56 @@
+// Only used by the network-isolated Docker fixtures. Initialize empty
+// daemons before Cask starts, then observe transfers through their own APIs.
+import assert from "node:assert/strict";
+import {mkdir,readFile,writeFile} from "node:fs/promises";
+import {setTimeout as sleep} from "node:timers/promises";
+import {run,split} from "./transfer-setup.mjs";
+
+async function ready(child,probe){
+  for(let i=0;i<60;i++){
+    assert.equal(child.exitCode,null,"test client exited during startup");
+    if(await probe().catch(()=>false))return;
+    await sleep(250);
+  }
+  throw new Error("Disposable client did not become ready");
+}
+
+export async function deluge(){
+  assert.equal(split,false);
+  const dir="/tmp/deluge";
+  await mkdir(dir);
+  const daemon=run("deluged",["-d","-c",dir]);
+  // Web builds its first host list from the daemon's local credentials.
+  // Wait for the daemon to initialize the shared test profile first.
+  await ready(daemon,async()=>(await readFile(dir+"/auth","utf8")).startsWith("localclient:"));
+  const web=run("deluge-web",["-d","-c",dir,"-i","127.0.0.1"]);
+  const url="http://127.0.0.1:8112";
+  let cookie="";
+  async function rpc(method,...params){
+    const response=await fetch(url+"/json",{method:"POST",signal:AbortSignal.timeout(3000),
+      headers:{"content-type":"application/json",cookie},body:JSON.stringify({id:1,method,params})});
+    assert.equal(response.status,200);
+    if(method==="auth.login")cookie=response.headers.get("set-cookie").split(";")[0];
+    const data=await response.json();
+    assert.ok(!data.error,"fixture RPC failed: "+method);
+    return data.result;
+  }
+  await ready(web,()=>fetch(url).then(r=>r.ok));
+  assert.equal(await rpc("auth.login","deluge"),true);
+  const [[host]]=await rpc("web.get_hosts");
+  await ready(daemon,async()=>{
+    if(!await rpc("web.connected"))await rpc("web.connect",host);
+    return rpc("web.connected");
+  });
+  await rpc("core.set_config",{download_location:"/data/torrents",random_port:false,
+    move_completed:!process.argv.includes("--series"),move_completed_path:"/data/torrents/default",
+    listen_ports:[51413,51413],dht:false,utpex:false,lsd:false,upnp:false,natpmp:false});
+  return async()=>{
+    const rows=await rpc("core.get_torrents_status",{},["state","progress","time_added","total_done","total_wanted","total_uploaded","ratio","save_path"]);
+    return Object.entries(rows).map(([hashString,t])=>({
+      hashString,percentDone:t.progress/100,addedDate:t.time_added,downloadDir:t.save_path,
+      status:t.state==="Downloading"?4:t.state==="Seeding"?6:0,
+      state:t.state,downloadedEver:t.total_done,leftUntilDone:t.total_wanted-t.total_done,
+      uploadedEver:t.total_uploaded,uploadRatio:t.ratio,
+    }));
+  };
+}

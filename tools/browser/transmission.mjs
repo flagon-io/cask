@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mkdir,readFile,stat,unlink,writeFile} from "node:fs/promises";
+import {mkdir,readFile,stat,symlink,unlink,writeFile} from "node:fs/promises";
 import {chromium} from "playwright";
 import {split,video,run,startCask,button,row,session,configure,request,restart,reopen,playback,shutdown,interruptSubmission} from "./transfer-setup.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
@@ -28,8 +28,21 @@ const alternate=bad&&await indexer([relisted,movie],listen,8122);
 const interruption=await interruptSubmission();
 
 // Independent read-only assertions against the disposable daemon.
+const client=process.argv.includes("--deluge")?"deluge":"transmission";
+const mapping=client==="deluge"?{
+  remote:"/tmp/client downloads",local:"clients/deluge",movies:"finished/Feature Films",tv:"finished/TV Shows",
+}:null;
+const route=mapping&&(series?mapping.tv:mapping.movies);
+const downloadRoot=mapping?"/data/torrents/"+mapping.local+"/"+route:"/data/torrents";
+function checkRouting(jobs){
+  if(!mapping)return;
+  for(const job of jobs)assert.equal(job.downloadDir.replace(/\/$/,""),mapping.remote+"/"+route);
+  console.log("PASS: Deluge reported the routed "+(series?"TV":"movie")+" folder under its own mount");
+}
+let observe;
 let sid="";
 async function transfers(){
+  if(observe)return observe();
   const res=await fetch("http://127.0.0.1:9091/transmission/rpc",{
     method:"POST",signal:AbortSignal.timeout(3000),
     headers:{"X-Transmission-Session-Id":sid,Authorization:"Basic "+Buffer.from("fixture:fixture").toString("base64")},
@@ -49,7 +62,7 @@ async function waitForTorrent(release){
     if(job?.status===4)return job;
     await sleep(500);
   }
-  throw new Error("Transmission did not begin downloading");
+  throw new Error(client+" did not begin downloading");
 }
 function startDaemon(){
   sid="";
@@ -74,7 +87,7 @@ async function checkPack(app,member,daemon){
   async function checkEpisode(n,folder=packTitle){
     await monitor(n).getByText("Imported",{exact:true}).waitFor({timeout:85000});
     const episode=episodes[n-1];
-    const source=await stat("/data/torrents/"+folder+"/"+episode.name,{bigint:true});
+    const source=await stat(downloadRoot+"/"+folder+"/"+episode.name,{bigint:true});
     const copy=await stat(destination(n),{bigint:true});
     assert.ok(source.ino===copy.ino&&source.dev===copy.dev);
     assert.ok(episode.bytes.equals(await readFile(destination(n))));
@@ -160,7 +173,9 @@ async function checkPack(app,member,daemon){
     for(const lang of "ar bg cs da de el en es fi he hi hu it ja ko nl".split(" "))await addSubtitle(3,lang);
     const jobs=await transfers();
     assert.equal(jobs.length,2);
-    assert.ok(jobs.every(j=>j.status===6));
+    assert.deepEqual(jobs.map(j=>j.hashString).sort(),[failedPack.hash,pack.hash].sort());
+    checkRouting(jobs);
+    assert.ok(jobs.every(j=>j.status===6&&j.leftUntilDone===0));
     assert.equal(failedPack.fetches,1);
     assert.equal(pack.fetches,1);
     assert.equal(failedPack.bytesSent,failedPack.data.length);
@@ -429,7 +444,16 @@ function traceAccess(page,tab="owner"){
   page.on("response",response=>record(response.request(),response.status()));
   page.on("requestfailed",request=>record(request,"network failure"));
 }
-async function test(){
+async function setupDaemon(){
+  if(client==="deluge"){
+    // Simulate a different client mount. Cask must resolve the normal local directory.
+    const local="/data/torrents/"+mapping.local;
+    await mkdir(local,{recursive:true});
+    await symlink(local,mapping.remote);
+    const {deluge}=await import("./deluge.mjs");
+    observe=await deluge();
+    return;
+  }
   await mkdir("/tmp/transmission");
   await writeFile("/tmp/transmission/settings.json",JSON.stringify({
     "rpc-bind-address":listen,"rpc-authentication-required":true,
@@ -439,13 +463,16 @@ async function test(){
     "encryption":0,"port-forwarding-enabled":false,"dht-enabled":false,"pex-enabled":false,
     "lpd-enabled":false,"utp-enabled":false,"incomplete-dir-enabled":false,
   }));
+  return startDaemon();
+}
+async function test(){
   run("node",["arr-fixture.mjs"]);
-  const daemon=startDaemon();
+  const daemon=await setupDaemon();
   const app=await startCask();
   browser=await chromium.launch({executablePath:"/usr/bin/chromium"});
   owner=await session(browser,true);
   traceAccess(owner);
-  await configure(owner,"transmission");
+  await configure(owner,client,mapping);
   const member=await session(browser,false);
   if(bad)return checkSkips(app,member);
   if(series)return checkPack(app,member,daemon);
@@ -455,8 +482,9 @@ async function test(){
   await button(row(owner),"Approve").click();
   const job=await waitForTorrent(movie);
   assert.equal(job.percentDone,0);
+  if(mapping)assert.equal(job.downloadDir.replace(/\/$/,""),"/data/torrents");
   assert.equal(movie.fetches,1);
-  console.log("PASS: Transmission accepted the verified movie torrent after approval");
+  console.log("PASS: "+client+" accepted the verified movie torrent after approval");
   peer=await seed(movie);
   await row(owner).getByText(/Download progress .* (4[5-9]|50)%/).waitFor({timeout:85000});
   const name="Fixture Automatic Movie (2024) {tmdb-1003}";
@@ -479,15 +507,20 @@ async function test(){
   assert.equal(done.downloadedEver,video.length);
   assert.equal(movie.bytesSent,video.length);
   assert.equal(movie.fetches,1);
-  const source="/data/torrents/"+title+".webm";
+  checkRouting(jobs);
+  const source=downloadRoot+"/"+title+".webm";
   const a=await stat(source,{bigint:true}),b=await stat(target,{bigint:true});
   assert.ok(a.ino===b.ino&&a.dev===b.dev);
   assert.ok(video.equals(await readFile(target)));
   await playback(member);
-  console.log("PASS: the member played and resumed the imported movie while Transmission kept seeding");
+  console.log("PASS: the member played and resumed the imported movie while "+client+" kept seeding");
   peer.close();
   const sent=await readBack(movie);
-  const [seeding]=await transfers();
+  let [seeding]=await transfers();
+  for(let i=0;i<40&&seeding.uploadedEver<sent;i++){
+    await sleep(250);
+    [seeding]=await transfers();
+  }
   // Transmission 3 includes the four 13-byte piece message headers in
   // uploadedEver. The peer verifies the payload separately, byte for byte.
   assert.ok(seeding.uploadedEver>=sent);
@@ -498,7 +531,7 @@ async function test(){
   await owner.getByText("Uploaded "+(seeding.uploadedEver/1000).toFixed(1)+" KB",{exact:true}).waitFor();
   await owner.getByText(/^Up .*\/s$/).waitFor();
   assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  console.log("PASS: Transmission served a verified piece after import and mobile Activity showed its upload and share ratio");
+  console.log("PASS: "+client+" served a verified piece after import and mobile Activity showed its upload and share ratio");
 }
 try{
   await test();
