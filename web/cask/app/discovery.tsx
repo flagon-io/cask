@@ -19,6 +19,7 @@ import { DirectPlay, RequestPlayback } from "./playback";
 import { Players } from "./library-details";
 import { useEffect, useRef, useState } from "react";
 import { authenticatedApiClient } from "@/lib/api-client";
+import { FollowTorrent } from "./follow-torrent";
 import type { RequestMode } from "./permissions";
 import { MonitorDialog, type MovieSelection } from "./monitors";
 import { ConversionQueue } from "./conversion-queue";
@@ -476,6 +477,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
             onClick={()=>void changeSearch(item,"stop")}>Stop search</Button>
         </>}
         {admin&&item.status==="approved"&&item.fulfillment?.can_import&&<MovieImport item={item} onQueued={()=>setRevision(v=>v+1)}/>}
+        {admin&&item.status==="approved"&&item.fulfillment?.can_follow_torrent&&<FollowTorrent key={item.fulfillment.revision} job={item.fulfillment} title={item.media.title} refresh={()=>setRevision(v=>v+1)} disabled={pending!==undefined}/> }
         {admin&&item.status==="approved"&&item.fulfillment?.can_check_file&&<RequestFileCheck key={item.id+":"+item.fulfillment.revision} item={item} onQueued={()=>setRevision(v=>v+1)}/>}
         {admin&&item.status==="approved"&&item.media.kind==="movie"&&item.fulfillment?.status==="waiting"&&!!item.fulfillment.transfer_checks_failed&&item.fulfillment.next_poll&&!item.fulfillment.space_hold&&
           <Button variant="secondary" disabled={pending!==undefined} onClick={()=>void checkTransfer(item)}>Check transfer</Button>}

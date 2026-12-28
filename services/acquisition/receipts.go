@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 
 	"github.com/flagon-io/cask/pkg/ident"
 	"github.com/flagon-io/cask/services/acquisition/adapter"
@@ -20,10 +21,11 @@ const receiptBytes = 512 << 10
 var receiptKey = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 type dispatchReceipt struct {
-	ID       string `json:"id"`
-	Identity string `json:"identity"`
-	Binding  string `json:"binding"`
-	Hash     string `json:"hash,omitempty"`
+	ReviewHash string `json:"review_hash,omitempty"`
+	ID         string `json:"id"`
+	Identity   string `json:"identity"`
+	Binding    string `json:"binding"`
+	Hash       string `json:"hash,omitempty"`
 }
 
 func receiptIdentity(in contract.MovieDispatch) string {
@@ -53,6 +55,9 @@ func (s *Service) loadReceipts() error {
 			return invalid
 		}
 		seen[r.ID] = true
+		if r.ReviewHash != "" && (r.Hash != "" || adapter.MagnetHash("magnet:?xt=urn:btih:"+r.ReviewHash) != r.ReviewHash) {
+			return invalid
+		}
 	}
 	return nil
 }
@@ -75,7 +80,13 @@ func (s *Service) receiptLocked(in contract.MovieDispatch) (contract.MovieResult
 			continue
 		}
 		c, ok := s.connection(in.Selection.ClientID)
-		if r.Hash == "" || r.Identity != receiptIdentity(in) || !ok || !s.canSubmit(c) || c.binding() != r.Binding || c.Revision != in.Selection.ClientRevision {
+		if r.Identity != receiptIdentity(in) || !ok || !s.canSubmit(c) || c.binding() != r.Binding || c.Revision != in.Selection.ClientRevision {
+			return review, true
+		}
+		if r.Hash == "" {
+			if r.ReviewHash != "" {
+				review.ReviewHash, review.DispatchID, review.ClientBinding = r.ReviewHash, r.ID, r.Binding
+			}
 			return review, true
 		}
 		return contract.MovieResult{Status: "submitted", Message: "Recovered the original submission. Follow progress in Activity.", DispatchID: r.ID, Hash: r.Hash, ClientBinding: r.Binding}, true
@@ -85,6 +96,20 @@ func (s *Service) receiptLocked(in contract.MovieDispatch) (contract.MovieResult
 
 // Called under writeMu after duplicate receipt and connection checks. Reserve
 // the ID before the external side effect. Only a confirmed response fills it.
+func (s *Service) submitTorrentOnce(in contract.MovieDispatch, c savedConnection, hash string, add func() contract.MovieResult) contract.MovieResult {
+	result := s.submitOnce(in, c, add)
+	// Only an ambiguous result after the adapter's duplicate preflight
+	// permits review. An empty reservation or a blocked add never does.
+	if result.Status == "needs_review" && in.DispatchID != "" && hash != "" && adapter.MagnetHash("magnet:?xt=urn:btih:"+hash) == hash {
+		next := slices.Clone(s.receipts)
+		next[0].ReviewHash = hash
+		if s.saveReceipts(next) == nil {
+			result.ReviewHash, result.DispatchID, result.ClientBinding = hash, in.DispatchID, c.binding()
+		}
+	}
+	return result
+}
+
 func (s *Service) submitOnce(in contract.MovieDispatch, c savedConnection, add func() contract.MovieResult) contract.MovieResult {
 	if in.DispatchID != "" {
 		next := append([]dispatchReceipt{{ID: in.DispatchID, Identity: receiptIdentity(in), Binding: c.binding()}}, s.receipts...)

@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { authenticatedApiClient } from "@/lib/api-client";
+import { FollowTorrent } from "./follow-torrent";
 import type { components, operations } from "@/lib/generated/api";
 import {
   defaultLimits,
@@ -2172,6 +2173,7 @@ export function Wanted({
                         </Button>
                       )}
                     <PackEpisodes monitor={m} busy={busy} refresh={refresh} />
+                    {m.fulfillment.can_follow_torrent && <FollowTorrent key={m.fulfillment.revision} job={m.fulfillment} title={m.media.kind === "series" ? m.media.title + " · S" + m.media.season_number + "E" + m.media.episode_number : m.media.title} refresh={refresh} disabled={busy} />}
                     <MonitorVersions monitor={m} busy={busy} refresh={refresh} />
                     {m.can_reacquire && <Button variant="secondary" disabled={busy} onClick={() => void change(m, "reacquire")}>Find replacement</Button>}
                     {m.can_reacquire_episode && <Button variant="secondary" disabled={busy} onClick={() => void change(m, "reacquire_episode")}>Replace episode separately</Button>}

@@ -99,6 +99,8 @@ type MovieOptions struct {
 	Unavailable        int                `json:"unavailable"`
 }
 type MovieResult struct {
+	// Private candidate for explicit review only. Never a confirmed add.
+	ReviewHash    string `json:"review_hash,omitempty"`
 	DispatchID    string `json:"dispatch_id,omitempty"`
 	QueryRetryAt  string `json:"query_retry_at,omitempty" format:"date-time" doc:"Earliest retry after a source quota or rate limit, before any client submission."`
 	ClientBinding string `json:"client_binding,omitempty"`

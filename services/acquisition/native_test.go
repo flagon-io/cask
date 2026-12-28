@@ -163,12 +163,18 @@ func TestMovieSelectionAndSubmission(t *testing.T) {
 	}
 	uncertain.Store(true)
 	in.DispatchID, _ = ident.NewV7()
-	if s.dispatch(ctx, in).Status != "needs_review" || adds.Load() != 2 {
+	if got := s.dispatch(ctx, in); got.Status != "needs_review" || got.ReviewHash != hash || got.Hash != "" || adds.Load() != 2 {
 		t.Fatal("ambiguous response")
 	}
+	ambiguous := in
 	reopen()
-	if got := s.dispatch(ctx, in); got.Status != "needs_review" || got.Hash != "" || adds.Load() != 2 {
+	if got := s.dispatch(ctx, in); got.Status != "needs_review" || got.Hash != "" || got.ReviewHash != hash || got.DispatchID != in.DispatchID || got.ClientBinding != submitted.ClientBinding || adds.Load() != 2 {
 		t.Fatal("uncertain submission retried")
+	}
+	other = in
+	other.Selection.ReleaseID = strings.Repeat("0", 64)
+	if got := lookup(other, true); got.ReviewHash != "" || got.DispatchID != "" {
+		t.Fatal("wrong release inherited review")
 	}
 	in.DispatchID = ""
 	for _, id := range []string{sourceID, clientID} {
@@ -191,6 +197,9 @@ func TestMovieSelectionAndSubmission(t *testing.T) {
 	if got := lookup(confirmed, true); got.Status != "needs_review" || got.Hash != "" {
 		t.Fatal("recreated client inherited receipt")
 	}
+	if got := lookup(ambiguous, true); got.ReviewHash != "" || got.DispatchID != "" {
+		t.Fatal("recreated client inherited review")
+	}
 }
 
 func TestReceiptStorageFailurePreventsSubmission(t *testing.T) {
@@ -203,7 +212,7 @@ func TestReceiptStorageFailurePreventsSubmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	id, _ := ident.NewV7()
-	got := s.submitOnce(contract.MovieDispatch{DispatchID: id}, savedConnection{}, func() contract.MovieResult {
+	got := s.submitTorrentOnce(contract.MovieDispatch{DispatchID: id}, savedConnection{}, "", func() contract.MovieResult {
 		t.Fatal("wrote to client without a durable reservation")
 		return contract.MovieResult{}
 	})

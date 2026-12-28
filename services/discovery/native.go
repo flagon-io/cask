@@ -178,7 +178,8 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 			// repeat the search or submission, even if the receipt is absent.
 			var receipt acquisition.MovieResult
 			err := call(ctx, client, s.acquisition.JoinPath("receipt"), "POST", in, &receipt)
-			if err != nil || receipt.Status != "submitted" || receipt.DispatchID != j.DispatchID || j.DispatchID == "" || receipt.Hash == "" || !validBinding.MatchString(receipt.ClientBinding) || j.Rule != nil && j.Rule.ClientFor(j.Usenet) != receipt.ClientBinding {
+			confirmed := receipt.Status == "submitted" && receipt.Hash != "" && receipt.ReviewHash == ""
+			if err != nil || (!confirmed && !j.reviewableReceipt(receipt)) || receipt.DispatchID != j.DispatchID || j.DispatchID == "" || !validBinding.MatchString(receipt.ClientBinding) || j.Rule != nil && j.Rule.ClientFor(j.Usenet) != receipt.ClientBinding {
 				return s.awaitReceipt(r.ID, j)
 			}
 			out = receipt
@@ -264,6 +265,14 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 	if s.state.Jobs[r.ID].Display.Revision != j.Display.Revision {
 		return nil
 	}
+	if j.reviewableReceipt(out) && out.DispatchID == j.DispatchID {
+		j.ReviewDispatch = j.DispatchID
+		out.Message = "The client did not confirm this torrent. Check its queue before following the transfer."
+	}
+	return s.finishDispatchLocked(r, j, out)
+}
+
+func (s *Service) finishDispatchLocked(r contract.Request, j fulfillmentJob, out acquisition.MovieResult) error {
 	j.NextAttempt = time.Time{}
 	updateJob(&j, out.Status, out.Message)
 	j.Hash = out.Hash

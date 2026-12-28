@@ -4,6 +4,8 @@ import {chromium} from "playwright";
 import {split,video,run,startCask,button,row,session,configure,request,restart,reopen,playback,shutdown,interruptSubmission} from "./transfer-setup.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
 import {once} from "node:events";
+import {createServer,request as forward} from "node:http";
+import {buffer} from "node:stream/consumers";
 import {indexer,readBack,seed,torrent} from "./torrent-peer.mjs";
 import {choose} from "./select.mjs";
 
@@ -26,9 +28,68 @@ const server=await indexer(failedPack?[failedPack,pack]:[bad??pack??movie],liste
 const relisted=bad&&{...bad,title:title+".Relisted",seeders:100};
 const alternate=bad&&await indexer([relisted,movie],listen,8122);
 const interruption=await interruptSubmission();
+const client=process.argv.includes("--deluge")?"deluge":"transmission";
+let acceptedAdds=0;
+const upstreamPort=8112;
+function acceptedAdd(req,body,data){
+  if(req.method!=="POST"||JSON.parse(body).method!=="core.add_torrent_file")return false;
+  const expected=failedPack?(acceptedAdds?pack:failedPack):movie;
+  assert.equal(JSON.parse(data).result,expected.hash);
+  return true;
+}
+const proxy=process.argv.includes("--lose-client-reply")&&createServer(async(req,res)=>{
+  const body=await buffer(req);
+  const headers={...req.headers,host:"127.0.0.1:"+upstreamPort,"accept-encoding":"identity"};
+  for(const key of ["origin","referer"])if(headers[key])headers[key]=headers[key].replace(":9093",":"+upstreamPort);
+  const upstream=forward({host:"127.0.0.1",port:upstreamPort,path:req.url,method:req.method,headers},async reply=>{
+    const data=await buffer(reply);
+    if(reply.statusCode===200&&acceptedAdd(req,body,data)){
+      if(++acceptedAdds===1){
+        res.destroy();
+        return;
+      }
+    }
+    res.writeHead(reply.statusCode,reply.headers);
+    res.end(data);
+  });
+  upstream.on("error",()=>res.destroy());
+  upstream.end(body);
+});
+if(proxy)await once(proxy.listen(9093,"127.0.0.1"),"listening");
+
+async function reviewTorrent(app,member){
+  const review=button(row(owner),"Review torrent");
+  await review.waitFor();
+  assert.equal(acceptedAdds,1);
+  app=await restart(app);
+  await owner.reload();
+  await member.reload();
+  await review.waitFor();
+  await row(member).getByText(/client did not confirm/).waitFor();
+  assert.equal(await button(row(member),"Review torrent").count(),0);
+  const base="http://127.0.0.1:8080";
+  async function auth(page){
+    const {token}=await (await page.request.get(base+"/api/auth/token")).json();
+    return {Authorization:"Bearer "+token};
+  }
+  const headers=await auth(owner);
+  const {items}=await (await owner.request.get(base+"/api/v1/requests",{headers})).json();
+  assert.ok(!JSON.stringify(items).includes(movie.hash));
+  const [{fulfillment}]=items;
+  const url=base+"/api/v1/fulfillments/"+fulfillment.id+"/follow-torrent";
+  const revision={"If-Match":'"rev-'+fulfillment.revision+'"'};
+  assert.equal((await member.request.put(url,{headers:{...await auth(member),...revision}})).status(),403);
+  await review.click();
+  const [response]=await Promise.all([owner.waitForResponse(r=>r.url()===url&&r.request().method()==="PUT"),
+    button(owner,"Follow torrent").click()]);
+  assert.equal(response.status(),200);
+  assert.equal((await owner.request.put(url,{headers:{...headers,...revision}})).status(),412);
+  assert.equal(acceptedAdds,1);
+  console.log("PASS: only the administrator could recover a lost "+client+" reply across restart without another add");
+  return app;
+}
 
 // Independent read-only assertions against the disposable daemon.
-const client=process.argv.includes("--deluge")?"deluge":"transmission";
 const mapping=client==="deluge"?{
   remote:"/tmp/client downloads",local:"clients/deluge",movies:"finished/Feature Films",tv:"finished/TV Shows",
 }:null;
@@ -121,6 +182,17 @@ async function checkPack(app,member,daemon){
   await button(dialog,"Start monitoring").click();
   if(failedPack){
     await waitForTorrent(failedPack);
+    if(proxy){
+      await owner.getByText("Waiting for administrator review of the shared season pack",{exact:false}).first().waitFor();
+      await button(owner,"Review torrent").click();
+      const [response]=await Promise.all([
+        owner.waitForResponse(r=>r.url().endsWith("/follow-torrent")&&r.request().method()==="PUT"),
+        button(owner,"Follow torrent").click(),
+      ]);
+      assert.equal(response.status(),200);
+      assert.equal(acceptedAdds,1);
+      console.log("PASS: the administrator verified the unconfirmed season pack from Wanted");
+    }
     peer=await seed(failedPack);
     peer.finish();
     await checkEpisode(1,firstTitle);
@@ -468,7 +540,7 @@ async function setupDaemon(){
 async function test(){
   run("node",["arr-fixture.mjs"]);
   const daemon=await setupDaemon();
-  const app=await startCask();
+  let app=await startCask();
   browser=await chromium.launch({executablePath:"/usr/bin/chromium"});
   owner=await session(browser,true);
   traceAccess(owner);
@@ -481,6 +553,7 @@ async function test(){
   assert.deepEqual(await transfers(),[]);
   await button(row(owner),"Approve").click();
   const job=await waitForTorrent(movie);
+  if(proxy)app=await reviewTorrent(app,member);
   assert.equal(job.percentDone,0);
   if(mapping)assert.equal(job.downloadDir.replace(/\/$/,""),"/data/torrents");
   assert.equal(movie.fetches,1);
@@ -535,6 +608,7 @@ async function test(){
 }
 try{
   await test();
+  if(proxy)assert.equal(acceptedAdds,failedPack?2:1);
   interruption?.verify();
 }catch(error){
   console.error("Recent access checks",accessTrace);
@@ -548,6 +622,7 @@ try{
   server.close();
   alternate?.close();
   interruption?.close();
+  if(proxy)proxy.close();
   shutdown();
   await browser?.close();
 }

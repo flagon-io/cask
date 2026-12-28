@@ -914,6 +914,15 @@ func (s *Service) Handler(token string) http.Handler {
 		v, err := s.recoverRequest(r.Context(), r.PathValue("id"), in.Revision, nil, true)
 		response(w, v, err)
 	})
+	register("PUT /v1/fulfillments/{id}/follow-torrent", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.FulfillmentAction
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.followTorrent(r.Context(), r.PathValue("id"), in.Revision)
+		response(w, v, err)
+	})
 	register("PUT /v1/requests/{id}/check-transfer", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.FulfillmentAction
 		if err := decode(w, r, &in); err != nil {

@@ -684,11 +684,11 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 		if err != nil {
 			return contract.MovieResult{Status: "blocked", Message: "Could not verify a public v1 torrent against the selected hash and size."}
 		}
-		return s.submitOnce(in, c, func() contract.MovieResult {
+		return s.submitTorrentOnce(in, c, hash, func() contract.MovieResult {
 			return client.SubmitTorrent(ctx, c.driverConnection(), file, destination)
 		})
 	} else if folder == "" {
-		return s.submitOnce(in, c, func() contract.MovieResult {
+		return s.submitTorrentOnce(in, c, hash, func() contract.MovieResult {
 			return target.SubmitMagnet(ctx, c.driverConnection(), hash)
 		})
 	} else {
@@ -696,7 +696,7 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 		if !ok {
 			return blocked
 		}
-		return s.submitOnce(in, c, func() contract.MovieResult {
+		return s.submitTorrentOnce(in, c, hash, func() contract.MovieResult {
 			return routed.SubmitMagnetTo(ctx, c.driverConnection(), hash, destination)
 		})
 	}
