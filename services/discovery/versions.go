@@ -69,6 +69,7 @@ func (s *Service) inspectVersions(ctx context.Context, id string) (contract.File
 		if problem != "" {
 			return out, active, failure(409, problem)
 		}
+		j.LinkedMovie = out.Active.LinkedMovie
 		if out.Active.LinkedSeries {
 			j.LinkedSeriesID = seriesFolderID(active.File)
 		}
@@ -77,6 +78,8 @@ func (s *Service) inspectVersions(ctx context.Context, id string) (contract.File
 	} else {
 		active = *j.Installed
 		out.Active = versionInfo(s.roots.library, "active", active)
+		out.Active.LinkedMovie = j.LinkedMovie
+		out.Active.LooseMovie = j.LinkedMovie && active.File.LooseMovie()
 		for _, backup := range j.Versions {
 			v := versionInfo(s.roots.library, backup.Release.File.VersionID(), backup.Release)
 			v.Format = out.Active.Format
@@ -90,6 +93,9 @@ func (s *Service) inspectVersions(ctx context.Context, id string) (contract.File
 	switch s.monitorAvailability(ctx, m, j) {
 	case "no_match":
 	case "link_changed":
+		if j.LinkedMovie {
+			return out, active, failure(409, "Cannot verify the linked movie. Review the match in Library.")
+		}
 		return out, active, failure(409, "Cannot verify the linked series folder. Review the match in Library.")
 	default:
 		return out, active, failure(409, "Cannot verify exclusive control. Check the local file and connected media managers.")
@@ -128,6 +134,7 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 	}
 	switch {
 	case in.Action == "adopt" && info.Adoption && in.VersionID == info.Active.ID:
+		j.LinkedMovie = info.Active.LinkedMovie
 		if info.Active.LinkedSeries {
 			j.LinkedSeriesID = seriesFolderID(active.File)
 		}
@@ -184,7 +191,7 @@ func (s *Service) switchVersion(ctx context.Context, r contract.Request, j fulfi
 	}
 	current, chosen := *j.Installed, j.Versions[idx].Release
 	if !processing.Swapped(s.roots.library, current.File, chosen.File) {
-		if s.monitorAvailability(ctx, r.Media, j) != "no_match" || ctx.Err() != nil || processing.SwapVersion(s.roots.library, current.File, chosen.File) != nil {
+		if s.monitorAvailability(ctx, r.Media, j) != "no_match" || j.LinkedMovie && (!chosen.File.Matches(s.roots.library) || !s.prepareMovieExchange(ctx, r.Media, current.File, chosen.File, false)) || ctx.Err() != nil || processing.SwapVersion(s.roots.library, current.File, chosen.File) != nil {
 			return fail()
 		}
 	}
@@ -202,6 +209,9 @@ func (j fulfillmentJob) validVersions() bool {
 		return false
 	}
 	if j.StageOutcome != "" && (j.StageID != "" || !j.Independent || j.Display.Status != "cancelled" || j.StageOutcome != "imported" && j.StageOutcome != "import_failed") {
+		return false
+	}
+	if j.LinkedMovie && (!j.Adopted || j.Published == nil || j.LinkedSeriesID != "" || j.Installed == nil && (!j.Restoring || j.Published.MovieFolderInode == 0 || j.Published.Download.Sample == "")) {
 		return false
 	}
 	if j.LinkedSeriesID != "" {
@@ -250,15 +260,21 @@ func (s *Service) inspectLocal(ctx context.Context, id string, m contract.Media,
 		target.LinkedSeries = true
 		local, err = processing.Inspect(ctx, s.roots.library, target)
 	}
+	if err == processing.ErrSource && m.Kind == "movie" && j.Published == nil {
+		target.LinkedMovie = true
+		local, err = processing.Inspect(ctx, s.roots.library, target)
+	}
 	if err == processing.ErrQuality {
 		return contract.FileVersion{}, active, "Cannot verify a single 720p, 1080p or 2160p video stream."
 	}
 	if err != nil || j.Published != nil && !j.Published.Library.Identifies(local.File) {
-		return contract.FileVersion{}, active, "Expected one matching local file in the standard Cask folder. Check the filename and other versions."
+		return contract.FileVersion{}, active, "Expected one matching local file in a tagged folder or a linked movie or series location. Check the filename and other versions."
 	}
 	active = installedRelease{File: local.File, Quality: local.Quality}
 	fingerprint := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s:%#v", id, active))))
 	file := versionInfo(s.roots.library, fingerprint, active)
+	file.LinkedMovie = target.LinkedMovie
+	file.LooseMovie = target.LinkedMovie && local.File.LooseMovie()
 	file.LinkedSeries = local.LinkedSeries
 	file.Filename, file.DetectedTemplate = filepath.Base(local.File.Path), local.DetectedTemplate
 	file.Width, file.Height = local.Width, local.Height
@@ -415,7 +431,7 @@ func (s *Service) stageVersion(ctx context.Context, r contract.Request, j fulfil
 	}
 	media := r.Media
 	var saved processing.Receipt
-	m := processing.Movie{LinkedSeries: media.UseLinkedSeries || j.LinkedSeriesID != "", MovieEdition: media.MovieEdition, FilenameTemplate: media.FilenameTemplate, Report: s.reportConversion, StageID: stage, StageSource: &p, Path: p.Path, Size: p.Size, Receipt: &saved, Title: media.Title, Year: media.Year, TMDBID: media.TMDBID, Season: media.SeasonNumber, Episode: media.EpisodeNumber, EpisodeEnd: media.EpisodeEnd, Shared: s.roots.shared, ReserveBytes: reserve, Transcode: true, ReuseStreams: true, KeepSubtitles: true, Encoder: encoder}
+	m := processing.Movie{LinkedMovie: j.LinkedMovie, LinkedSeries: media.UseLinkedSeries || j.LinkedSeriesID != "", MovieEdition: media.MovieEdition, FilenameTemplate: media.FilenameTemplate, Report: s.reportConversion, StageID: stage, StageSource: &p, Path: p.Path, Size: p.Size, Receipt: &saved, Title: media.Title, Year: media.Year, TMDBID: media.TMDBID, Season: media.SeasonNumber, Episode: media.EpisodeNumber, EpisodeEnd: media.EpisodeEnd, Shared: s.roots.shared, ReserveBytes: reserve, Transcode: true, ReuseStreams: true, KeepSubtitles: true, Encoder: encoder}
 	m.MaxOutputBytes = stageByteLimit(p.Size, percent)
 	m.BeforePublish = func() bool { return s.monitorAvailability(ctx, media, j) == "no_match" && ctx.Err() == nil }
 	m.StageReady = func(file processing.Receipt) error {
@@ -442,4 +458,27 @@ func (s *Service) stageVersion(ctx context.Context, r contract.Request, j fulfil
 		return finish("import_failed", "Could not stage a copy. Check storage, encoder and subtitle compatibility. Original retained.")
 	}
 	return record(saved)
+}
+
+func movieFileKey(file processing.Receipt) string {
+	return catalog.MovieFileKey(file.Path, file.Device, file.Inode, file.Size, file.Modified)
+}
+
+func (s *Service) prepareMovieExchange(ctx context.Context, media contract.Media, current, next processing.Receipt, restore bool) bool {
+	c := s.catalog
+	if c == nil {
+		return false
+	}
+	next.Path = current.Path
+	in := catalog.MovieExchange{TMDBID: media.TMDBID, MovieEdition: media.MovieEdition, Current: movieFileKey(current), Next: movieFileKey(next)}
+	if restore {
+		folder := filepath.Dir(current.Path)
+		if current.LooseMovie() {
+			stem := strings.TrimSuffix(filepath.Base(current.Path), filepath.Ext(current.Path))
+			in.RestoreItemID = catalog.LibraryItemID("movie", folder, stem)
+		} else {
+			in.RestoreItemID = catalog.LibraryItemID("movie", filepath.Dir(folder), filepath.Base(folder))
+		}
+	}
+	return in.Current != "" && in.Next != "" && c.callDelegation(ctx, c.delegationClient, c.target.JoinPath("movie-exchange"), "PUT", in, &struct{}{}) == nil && ctx.Err() == nil
 }

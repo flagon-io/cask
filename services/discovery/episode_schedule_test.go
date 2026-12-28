@@ -253,7 +253,7 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 				t.Fatal("stale selection", j)
 			}
 			if mode == "unlinked" {
-				if j.Display.Status != "blocked" || !strings.Contains(j.Display.Message, "linked series folder") || !s.state.Monitors[0].Media.UseLinkedSeries {
+				if j.Display.Status != "blocked" || !strings.Contains(j.Display.Message, "linked library item") || !s.state.Monitors[0].Media.UseLinkedSeries {
 					t.Fatal(j.Display)
 				}
 				return

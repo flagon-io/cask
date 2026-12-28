@@ -30,6 +30,7 @@ const maxDispatchAttempts = 5
 const maxReconcileAttempts = 3
 
 type fulfillmentJob struct {
+	LinkedMovie       bool                        `json:"linked_movie,omitempty"`
 	LinkedSeriesID    string                      `json:"linked_series_id,omitempty"`
 	PackOwner         string                      `json:"pack_owner,omitempty"`
 	ReleaseScope      string                      `json:"release_scope,omitempty"`

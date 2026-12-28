@@ -367,7 +367,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	// Transfers can outlive the availability check that authorized submission.
 	switch s.monitorAvailability(ctx, r.Media, j) {
 	case "link_changed":
-		return fail("Cannot verify the linked series folder. Review the match in Library before retrying.")
+		return fail("Cannot verify the linked library item. Review the match in Library before retrying.")
 	case "on_server", "managed":
 		if j.PackGroup != "" && !j.Restoring && !j.Upgrade && len(j.Excluded)+j.AllowedCount == 0 {
 			return s.saveImport(r.ID, &j, "available", "Episode appeared in a connected library or manager. Skipped the import.")
@@ -381,11 +381,15 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	if !j.Independent {
 		template = j.Display.FilenameTemplate
 	}
-	m := processing.Movie{LinkedSeries: r.Media.UseLinkedSeries || j.LinkedSeriesID != "", MovieEdition: r.Media.MovieEdition, FilenameTemplate: template, ReserveBytes: uint64(s.reserve().GiB) << 30, EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.conversion(), ReuseStreams: j.ImportMode == "selective"}
+	m := processing.Movie{LinkedMovie: j.LinkedMovie, LinkedSeries: r.Media.UseLinkedSeries || j.LinkedSeriesID != "", MovieEdition: r.Media.MovieEdition, FilenameTemplate: template, ReserveBytes: uint64(s.reserve().GiB) << 30, EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.conversion(), ReuseStreams: j.ImportMode == "selective"}
 	if j.Rule != nil {
 		m.RequiredAudioLanguages = j.Rule.RequiredAudioLanguages
 	}
 	var receipt, source, backup processing.Receipt
+	var folderInode uint64
+	if j.LinkedMovie {
+		m.MovieFolderInode = &folderInode
+	}
 	if j.Independent {
 		m.Receipt = &receipt
 		m.Source = &source
@@ -394,6 +398,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		if j.Published == nil {
 			return fail("Missing original file record. Check the library.")
 		}
+		folderInode = j.Published.MovieFolderInode
 		source = j.Published.Download
 		m.Restore = &j.Published.Library
 	}
@@ -462,6 +467,12 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		blocked = availability != "no_match"
 		return !blocked && ctx.Err() == nil && (!m.Transcode || s.claimPublication(r.ID, j.Display.Revision))
 	}
+	if j.LinkedMovie {
+		m.PrepareExchange = func(current, next processing.Receipt) bool {
+			linkChanged = !s.prepareMovieExchange(ctx, r.Media, current, next, j.Restoring)
+			return !linkChanged
+		}
+	}
 	err := processing.Import(ctx, downloads, s.roots.library, m)
 	if mappingChanged && numberedDaily(r.Media) {
 		return fail("Cannot verify the numbered broadcast against its original TMDB episode. Nothing was published.")
@@ -473,7 +484,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		return fail("Could not verify the reviewed same-day broadcasts. Nothing was published. Check the part assignments before retrying.")
 	}
 	if linkChanged {
-		return fail("The linked series folder changed during processing. Nothing was published. Review the match in Library.")
+		return fail("The linked library item changed during processing. Nothing was published. Review the match in Library.")
 	}
 	if blocked {
 		return fail("Library or manager availability changed or could not be verified during processing. Nothing was published. Review before retrying.")
@@ -494,7 +505,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	case nil:
 		s.catalog.invalidateInventory(ctx)
 		if j.Independent {
-			j.Published = &publication{Library: receipt, Download: source}
+			j.Published = &publication{Library: receipt, Download: source, MovieFolderInode: folderInode}
 			j.Restoring = false
 		}
 		if j.Upgrade {

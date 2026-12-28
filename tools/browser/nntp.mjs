@@ -7,7 +7,7 @@ import {crc32} from "node:zlib";
 import {readFile} from "node:fs/promises";
 import {once} from "node:events";
 
-const editions=process.argv.includes("--collections");
+const editions=process.argv.includes("--collections")||process.argv.includes("--linked-cuts");
 export const release=editions?"Fixture.Automatic.Movie.2024.Extended.1080p.WEB":"Fixture.Automatic.Movie.2024.1080p.WEB";
 const reordered=process.argv.includes("--reordered");
 const listed=process.argv.includes("--listed");

@@ -1122,6 +1122,8 @@ export function UpgradeFilename({ file }: { file: Schema["FileVersion"] }) {
   return (
     <small style={{ overflowWrap: "anywhere" }}>
       Keep filename <strong>{file.filename}</strong>
+      {file.loose_movie && <> · Keep directly in the movies root.</>}
+      {file.linked_movie && <> · Upgrades require this movie to stay linked in Library.</>}
       {file.linked_series && <> · Upgrades require this series to stay linked in Library.</>}
       {file.detected_template && <> · This monitor will use <code>{file.detected_template}</code></>}
     </small>

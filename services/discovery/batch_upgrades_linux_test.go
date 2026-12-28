@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 
 	catalog "github.com/flagon-io/cask/services/catalog/contract"
@@ -16,10 +17,11 @@ import (
 )
 
 func TestAdoptSelectedVideos(t *testing.T) {
-	t.Run("tagged", func(t *testing.T) { testAdoptSelectedVideos(t, false) })
-	t.Run("linked", func(t *testing.T) { testAdoptSelectedVideos(t, true) })
+	t.Run("tagged", func(t *testing.T) { testAdoptSelectedVideos(t, false, false) })
+	t.Run("linked", func(t *testing.T) { testAdoptSelectedVideos(t, true, false) })
+	t.Run("loose", func(t *testing.T) { testAdoptSelectedVideos(t, true, true) })
 }
-func testAdoptSelectedVideos(t *testing.T, linked bool) {
+func testAdoptSelectedVideos(t *testing.T, linked, loose bool) {
 	for _, cmd := range []string{"ffmpeg", "ffprobe"} {
 		if _, err := exec.LookPath(cmd); err != nil {
 			t.Skip(cmd + " unavailable")
@@ -31,9 +33,13 @@ func testAdoptSelectedVideos(t *testing.T, linked bool) {
 	movie := filepath.Join(library, "Movies", "Film (2023) {tmdb-12}", "Film (2023).mkv")
 	combined := filepath.Join(library, "TV", "Show (2024) {tmdb-22}", "Season 01", "Show - S01E03-E04.mkv")
 	if linked {
+		movie = filepath.Join(library, "Movies", "Film (2023)", "Film (2023).mkv")
 		combined = filepath.Join(library, "TV", "Show (2024)", "Season 01", "Show - S01E03-E04.mkv")
 	}
-	var unlink atomic.Bool
+	if loose {
+		movie = filepath.Join(library, "Movies", "Film (2023).mkv")
+	}
+	var unlink, unlinkMovie atomic.Bool
 	generate := func(path, res string) {
 		t.Helper()
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
@@ -46,6 +52,16 @@ func testAdoptSelectedVideos(t *testing.T, linked bool) {
 	}
 	generate(movie, "1280x720")
 	generate(combined, "1920x1080")
+	fi, err := os.Stat(movie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stat := fi.Sys().(*syscall.Stat_t)
+	relative, err := filepath.Rel(library, movie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	movieKey := catalog.MovieFileKey(relative, uint64(stat.Dev), stat.Ino, fi.Size(), fi.ModTime().UnixNano())
 	var scans atomic.Int32
 	var conflict, moveDuringLookup atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -59,6 +75,10 @@ func testAdoptSelectedVideos(t *testing.T, linked bool) {
 		if moveDuringLookup.Load() && len(q.Items) == 1 {
 			if err := os.Rename(movie, movie+".saved"); err != nil {
 				t.Error(err)
+			}
+		} else if linked && unlinkMovie.Load() && len(q.Items) == 1 {
+			if q.Items[0].Kind != "movie" {
+				t.Error("missing movie identity")
 			}
 		} else if linked && unlink.Load() && len(q.Items) == 2 {
 			if q.Items[0].Episode != 3 || q.Items[1].Episode != 4 {
@@ -77,7 +97,11 @@ func testAdoptSelectedVideos(t *testing.T, linked bool) {
 			if linked && v.Kind == "series" && !(unlink.Load() && v.Episode == 4) {
 				key = catalog.LibraryItemID("series", "TV", "Show (2024)")
 			}
-			out.Items = append(out.Items, catalog.AvailabilityMatch{MediaIdentity: v, State: state, LinkedSeriesID: key})
+			mk := ""
+			if linked && v.Kind == "movie" && !unlinkMovie.Load() {
+				mk = movieKey
+			}
+			out.Items = append(out.Items, catalog.AvailabilityMatch{MediaIdentity: v, State: state, LinkedSeriesID: key, LinkedMovieKey: mk})
 		}
 		json.NewEncoder(w).Encode(out)
 	}))
@@ -119,7 +143,7 @@ func testAdoptSelectedVideos(t *testing.T, linked bool) {
 		if v.Problem != "" || v.File == nil || !v.File.Verified || v.File.VideoCodec != "mpeg4" || v.File.Quality != []string{"720p", "1080p"}[i] {
 			t.Fatal(v)
 		}
-		if v.File.LinkedSeries != (linked && i == 1) || v.File.Filename != filepath.Base([]string{movie, combined}[i]) || v.File.DetectedTemplate != patterns[i] || s.state.Monitors[i].Media.FilenameTemplate != "" {
+		if v.File.LooseMovie != (loose && i == 0) || v.File.LinkedMovie != (linked && i == 0) || v.File.LinkedSeries != (linked && i == 1) || v.File.Filename != filepath.Base([]string{movie, combined}[i]) || v.File.DetectedTemplate != patterns[i] || s.state.Monitors[i].Media.FilenameTemplate != "" {
 			t.Fatal("review changed or misidentified name", v.File)
 		}
 		batch.Targets = append(batch.Targets, contract.UpgradeChoice{MonitorTarget: v.MonitorTarget, VersionID: v.File.ID, Target: []string{"1080p", "2160p"}[i]})
@@ -154,6 +178,9 @@ func testAdoptSelectedVideos(t *testing.T, linked bool) {
 		unlink.Store(true)
 		checkRejected()
 		unlink.Store(false)
+		unlinkMovie.Store(true)
+		checkRejected()
+		unlinkMovie.Store(false)
 	}
 	conflict.Store(true)
 	checkRejected()
@@ -181,6 +208,12 @@ func testAdoptSelectedVideos(t *testing.T, linked bool) {
 	}
 	for i, v := range batch.Targets {
 		j := s.state.Jobs[v.ID]
+		if linked && i == 0 {
+			unlinkMovie.Store(true)
+			if !j.LinkedMovie || s.monitorAvailability(ctx, s.state.Monitors[i].Media, j) != "link_changed" {
+				t.Fatal("missing movie match accepted after restart")
+			}
+		}
 		if linked && i == 1 {
 			unlink.Store(true)
 			if j.LinkedSeriesID == "" || s.monitorAvailability(ctx, s.state.Monitors[i].Media, j) != "link_changed" {

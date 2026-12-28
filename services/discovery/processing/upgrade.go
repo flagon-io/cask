@@ -22,6 +22,13 @@ type Receipt struct {
 	Sample   string `json:"sample_sha256,omitempty"`
 }
 
+// LooseMovie reports the original layout from a verified receipt.
+// Never infer a new destination from the current directory listing.
+func (p Receipt) LooseMovie() bool {
+	dir := filepath.Dir(p.Path)
+	return dir == "Movies" || dir == "movies"
+}
+
 func receipt(path string, info os.FileInfo) Receipt {
 	device, inode := identity(info)
 	return Receipt{Path: path, Device: device, Inode: inode, Size: info.Size(), Modified: info.ModTime().UnixNano()}
@@ -105,6 +112,9 @@ func (m Movie) publish(root *os.Root, dir, final string, next Receipt, link func
 	path := filepath.Join(dir, final)
 	next.Path = path
 	if m.Previous == nil {
+		if m.LinkedMovie && m.Restore != nil && !m.PrepareExchange(*m.Restore, next) {
+			return ErrChanged
+		}
 		if err := link(final); err != nil {
 			return err
 		}
@@ -122,6 +132,12 @@ func (m Movie) publish(root *os.Root, dir, final string, next Receipt, link func
 		}
 		// Both names must survive a successful exchange, including on crash.
 		if !next.matches(root, backup) || !m.Previous.matches(root, final) {
+			if next.matches(root, backup) {
+				_ = root.Remove(backup)
+			}
+			return ErrChanged
+		}
+		if m.LinkedMovie && (!m.PrepareExchange(*m.Previous, next) || !next.matches(root, backup) || !m.Previous.matches(root, final)) {
 			if next.matches(root, backup) {
 				_ = root.Remove(backup)
 			}

@@ -19,6 +19,9 @@ type LocalMetadata struct {
 }
 
 type Item struct {
+	// Eligible local cuts keyed by edition. File identities stay internal.
+	EditionKeys map[string]string `json:"-"`
+
 	DuplicateEpisodes bool            `json:"-"`
 	MovieEditions     []string        `json:"movie_editions,omitempty" doc:"Recognized movie cuts reported by the primary source."`
 	RefreshPlan       *LibraryRefresh `json:"refresh_plan,omitempty"`
@@ -26,6 +29,7 @@ type Item struct {
 	Metadata          *LocalMetadata  `json:"metadata,omitempty"`
 	MatchToken        string          `json:"match_token,omitempty" doc:"Review token for eligible local titles without an embedded TMDB tag"`
 	LocalTitle        string          `json:"local_title,omitempty" doc:"Original local title for matched or refreshed records"`
+	MovieKey          string          `json:"-"`
 	MatchAnchor       string          `json:"-"`
 	PosterID          string          `json:"poster_id,omitempty" doc:"Opaque catalog poster key. Request through the authenticated posters endpoint."`
 	Genres            []string        `json:"genres,omitempty"`

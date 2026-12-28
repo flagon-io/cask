@@ -18,6 +18,7 @@ import (
 
 	"github.com/flagon-io/cask/pkg/auth"
 	"github.com/flagon-io/cask/pkg/ident"
+	"github.com/flagon-io/cask/pkg/medianame"
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
 
@@ -28,16 +29,18 @@ var digest = regexp.MustCompile(`^[a-f0-9]{64}$`)
 var metadataPoster = regexp.MustCompile(`^https://image\.tmdb\.org/t/p/w342/[A-Za-z0-9_-]+\.(jpg|png|webp)$`)
 
 type savedMatch struct {
-	Plan     *contract.LibraryRefresh `json:"refresh_plan,omitempty"`
-	Metadata *contract.LocalMetadata  `json:"metadata,omitempty"`
-	Anchor   string                   `json:"anchor"`
-	Revision string                   `json:"revision"`
-	Kind     string                   `json:"kind"`
-	TMDBID   int                      `json:"tmdb_id"`
-	Title    string                   `json:"title"`
-	Year     int                      `json:"year"`
-	TVDBID   int                      `json:"tvdb_id"`
-	Genres   []string                 `json:"genres,omitempty"`
+	EditionKeys map[string][2]string     `json:"edition_keys,omitempty"`
+	MovieKeys   [2]string                `json:"movie_keys,omitzero"`
+	Plan        *contract.LibraryRefresh `json:"refresh_plan,omitempty"`
+	Metadata    *contract.LocalMetadata  `json:"metadata,omitempty"`
+	Anchor      string                   `json:"anchor"`
+	Revision    string                   `json:"revision"`
+	Kind        string                   `json:"kind"`
+	TMDBID      int                      `json:"tmdb_id"`
+	Title       string                   `json:"title"`
+	Year        int                      `json:"year"`
+	TVDBID      int                      `json:"tvdb_id"`
+	Genres      []string                 `json:"genres,omitempty"`
 }
 
 func matchDigest(values ...string) string {
@@ -70,6 +73,19 @@ func (s *Service) loadMatches() error {
 	return nil
 }
 func (m savedMatch) valid() bool {
+	if len(m.EditionKeys) > 0 {
+		if m.Kind != "movie" || m.TMDBID == 0 || len(m.EditionKeys) < 2 || m.MovieKeys != [2]string{} {
+			return false
+		}
+		for cut, pair := range m.EditionKeys {
+			if medianame.EditionLabel(cut) == "" || !digest.MatchString(pair[0]) || pair[1] != "" && (!digest.MatchString(pair[1]) || pair[0] == pair[1]) {
+				return false
+			}
+		}
+	}
+	if m.MovieKeys != [2]string{} && (m.Kind != "movie" || m.TMDBID == 0 || !digest.MatchString(m.MovieKeys[0]) || !digest.MatchString(m.MovieKeys[1]) || m.MovieKeys[0] == m.MovieKeys[1]) {
+		return false
+	}
 	if p := m.Plan; p != nil && (m.Metadata == nil || p.Frequency != "daily" && p.Frequency != "weekly" || p.Last.IsZero() || p.Next.IsZero()) {
 		return false
 	}
@@ -108,7 +124,14 @@ func (s *Service) applyMatches(items []contract.Item, files map[string]*localVid
 		} else {
 			continue
 		}
-		if m.Anchor != item.MatchAnchor || m.Kind != item.Kind || m.TMDBID == 0 {
+		same := m.Anchor == item.MatchAnchor
+		if m.MovieKeys != [2]string{} {
+			same = !embedded && item.MovieKey != "" && (m.MovieKeys[0] == item.MovieKey || m.MovieKeys[1] == item.MovieKey)
+		}
+		if len(m.EditionKeys) > 0 {
+			same = !embedded && m.matchesEditions(*item, "")
+		}
+		if !same || m.Kind != item.Kind || m.TMDBID == 0 {
 			continue
 		}
 		item.LocalTitle, item.Title = item.Title, m.Title
@@ -131,6 +154,7 @@ func (s *Service) applyMatches(items []contract.Item, files map[string]*localVid
 
 func (s *Service) registerMatches(mux *http.ServeMux, token string) {
 	s.registerRefreshQueue(mux, token)
+	s.registerMovieExchange(mux, token)
 	mux.Handle("PUT /v1/library/matches", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
@@ -250,6 +274,8 @@ func (s *Service) saveMatches(ctx context.Context, edits []contract.VerifiedMatc
 		// Keep a revision on unlink so a stale review cannot reapply an old match.
 		m := savedMatch{Metadata: e.Metadata, Anchor: item.MatchAnchor, Revision: rev, Kind: e.Kind, TMDBID: e.TMDBID, Title: e.Title, TVDBID: e.TVDBID, Year: e.Year, Genres: cleanGenres(e.Genres)}
 		if e.Refresh && e.TMDBID > 0 {
+			m.MovieKeys = prior.MovieKeys
+			m.EditionKeys = prior.EditionKeys
 			frequency := e.Frequency
 			if frequency == "" && item.RefreshPlan != nil {
 				frequency = item.RefreshPlan.Frequency
@@ -260,6 +286,12 @@ func (s *Service) saveMatches(ctx context.Context, edits []contract.VerifiedMatc
 					days = 7
 				}
 				m.Plan = &contract.LibraryRefresh{Frequency: frequency, Last: now, Next: now.AddDate(0, 0, days)}
+			}
+		}
+		if !e.Refresh && e.TMDBID > 0 && len(item.EditionKeys) > 1 {
+			m.EditionKeys = map[string][2]string{}
+			for cut, key := range item.EditionKeys {
+				m.EditionKeys[cut] = [2]string{key, ""}
 			}
 		}
 		if !m.valid() {
