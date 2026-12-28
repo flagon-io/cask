@@ -42,25 +42,29 @@ func TestSeasonCoverageAccess(t *testing.T) {
 		t.Fatal("setup", err)
 	}
 	const token = "service-token-at-least-32-characters"
+	s.state.Monitors = []monitorRecord{{Media: contract.Media{Kind: "series", TMDBID: 3, EpisodeNumber: 2, EpisodeEnd: 3}}}
 	h := s.Handler(token)
-	check := func(scope, query, one, three string) {
+	check := func(scope, query, one, three string, admin, tracked bool) {
 		t.Helper()
 		req := httptest.NewRequest("GET", "/v1/series/3/seasons/0"+query, nil)
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("X-Cask-Subject", "member")
 		req.Header.Set("X-Cask-Catalog-Access", scope)
+		if admin {
+			req.Header.Set("X-Cask-Admin", "true")
+		}
 		res := httptest.NewRecorder()
 		h.ServeHTTP(res, req)
 		var season contract.Season
-		if res.Code != 200 || json.Unmarshal(res.Body.Bytes(), &season) != nil || len(season.Episodes) != 2 || season.Episodes[0].Availability != one || season.Episodes[1].Availability != three {
+		if res.Code != 200 || json.Unmarshal(res.Body.Bytes(), &season) != nil || len(season.Episodes) != 2 || season.Episodes[0].Tracked || season.Episodes[1].Tracked != tracked || season.Episodes[0].Availability != one || season.Episodes[1].Availability != three {
 			t.Fatal(res.Code, res.Body.String())
 		}
 	}
-	check("false", "?coverage=true", "", "")
-	check("true", "", "", "")
+	check("false", "?coverage=true", "", "", true, false)
+	check("true", "", "", "", true, false)
 	if lookups.Load() != 0 {
 		t.Fatal("unexpected inventory access")
 	}
-	check("true", "?coverage=true", "on_server", "no_match")
-	check("true", "?coverage=true", "unknown", "unknown")
+	check("true", "?coverage=true", "on_server", "no_match", false, false)
+	check("true", "?coverage=true", "unknown", "unknown", true, true)
 }

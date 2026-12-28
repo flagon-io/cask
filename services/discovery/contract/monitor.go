@@ -3,6 +3,7 @@ package contract
 import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 
 type Episode struct {
+	Tracked        bool   `json:"tracked,omitempty" doc:"An existing Cask monitor covers this episode. Only included in administrator coverage checks."`
 	DailyReview    string `json:"daily_review,omitempty" doc:"Administrator review token for ambiguous broadcasts sharing an air date."`
 	ProviderID     int    `json:"-"`
 	Availability   string `json:"availability,omitempty" enum:"on_server,managed,no_match,unknown" doc:"Episode inventory status, only when requested with catalog access."`

@@ -47,3 +47,23 @@ func (s *Service) coverSeason(ctx context.Context, id int, season *contract.Seas
 		season.Episodes[i].Availability = v.State
 	}
 }
+
+// Paused, failed and combined monitors still own their episode numbers.
+func (s *Service) markTrackedEpisodes(id int, season *contract.Season) {
+	s.mu.Lock()
+	monitors := s.state.Monitors
+	s.mu.Unlock()
+	tracked := map[int]bool{}
+	for _, monitor := range monitors {
+		m := monitor.Media
+		if m.Kind != "series" || m.TMDBID != id || m.SeasonNumber != season.Number {
+			continue
+		}
+		for n := m.EpisodeNumber; n <= max(m.EpisodeNumber, m.EpisodeEnd); n++ {
+			tracked[n] = true
+		}
+	}
+	for i, ep := range season.Episodes {
+		season.Episodes[i].Tracked = tracked[ep.Number]
+	}
+}

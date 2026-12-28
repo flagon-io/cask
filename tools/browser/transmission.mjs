@@ -173,7 +173,27 @@ async function checkPack(app,member,daemon){
   await button(season(owner),"Monitor season 2").click();
   const dialog=owner.getByRole("dialog");
   await dialog.getByText("Departure",{exact:true}).waitFor();
-  await button(dialog,"Select all").click();
+  if(client==="deluge" && failedPack && !privateMode && !proxy){
+    // Preview a partial response, then repeat against the real empty fixture library.
+    await owner.route("**/series/2000/seasons/2?coverage=true",async route=>{
+      const response=await route.fetch();
+      const data=await response.json();
+      data.episodes[0].availability="on_server";
+      data.episodes[2].tracked=true;
+      await route.fulfill({response,json:data});
+    },{times:1});
+    await button(dialog,"Check library").click();
+    await button(dialog,"Select missing (1)").click();
+    assert.equal(await dialog.getByRole("checkbox",{name:/E01/}).isChecked(),false);
+    assert.equal(await dialog.getByRole("checkbox",{name:/E02/}).isChecked(),true);
+    assert.equal(await dialog.getByRole("checkbox",{name:/E03/}).isChecked(),false);
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await button(dialog,"Recheck library").click();
+    await button(dialog,"Select missing (3)").click();
+    assert.equal(await dialog.getByRole("checkbox",{name:/S02E0[123]|E0[123]/,checked:true}).count(),3);
+    assert.equal(pack.fetches,0);
+    console.log("PASS: selected only aired gaps in the empty Cask library without submitting a torrent");
+  }else await button(dialog,"Select all").click();
   if(!failedPack)await dialog.getByRole("checkbox",{name:/Unselected/}).uncheck();
   await dialog.getByLabel("Search for a season pack").check();
   await dialog.getByLabel("Hardlink completed videos into the library").check();

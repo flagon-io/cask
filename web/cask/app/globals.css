@@ -422,7 +422,7 @@ button.account-avatar {padding:0}
 .season-tools button,.monitor-row button {padding:5px 9px;font-size:.85rem}
 .episode-list {border:1px solid var(--border);border-radius:10px;overflow-y:auto;max-height:215px;margin:10px 0 5px;background:#14151a}
 .episode-list p {padding:14px}
-.episode-list label {display:grid;grid-template-columns:18px 31px 1fr auto;align-items:center;gap:9px;padding:11px;margin:0;cursor:pointer}
+.episode-list label {display:grid;grid-template-columns:18px minmax(31px,auto) minmax(0,1fr) auto;align-items:center;gap:9px;padding:11px;margin:0;cursor:pointer}
 .episode-list label+label {border-top:1px solid var(--border)}
 .episode-list label:has(:checked){background:#202333}
 .episode-list strong {overflow-wrap:anywhere;font-weight:550}
@@ -888,3 +888,7 @@ body:has(dialog[open]) {overflow:hidden}
 .system-health .settings-tile small {white-space:normal}
 .system-health .settings-tile .health-issue {color:var(--accent)}
 .system-health .storage-check {margin-top:24px}
+
+.episode-coverage-tools { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:10px 0 }
+.episode-coverage-tools small { flex-basis:100%; color:var(--muted) }
+.episode-list .episode-availability { display:block; text-align:right }

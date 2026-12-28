@@ -112,3 +112,26 @@ func TestCombinedOneTrackMultipleEpisodes(t *testing.T) {
 		}
 	}
 }
+
+func TestSeasonCoverageRequiresScannedLibrary(t *testing.T) {
+	root := t.TempDir()
+	for _, tc := range []struct{ name, path, want string }{
+		{"unconfigured", "", "unknown"},
+		{"offline", filepath.Join(root, "missing"), "unknown"},
+		{"empty", root, "no_match"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, err := New(Config{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.path != "" {
+				s.WithLibrary(tc.path)
+			}
+			got, err := s.seasonView(t.Context(), contract.SeasonLookup{TMDBID: 123, Season: 1, Episodes: []int{1}})
+			if err != nil || len(got.Items) != 1 || got.Items[0].State != tc.want {
+				t.Fatalf("unexpected state %+v %v", got, err)
+			}
+		})
+	}
+}

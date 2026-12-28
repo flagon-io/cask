@@ -67,6 +67,9 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 		}
 		if err == nil && r.URL.Query().Get("coverage") == "true" {
 			s.coverSeason(r.Context(), id, &data)
+			if a.admin && canViewCatalog(r.Context()) {
+				s.markTrackedEpisodes(id, &data)
+			}
 		}
 		response(w, data, err)
 	})
