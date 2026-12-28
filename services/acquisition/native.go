@@ -682,7 +682,7 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 		file, err := reader.FetchTorrent(ctx, release.source.driverConnection(), release.torrentURL, hash, release.size)
 		s.observeSource(ctx, release.source, sourceDownload, err)
 		if err != nil {
-			return contract.MovieResult{Status: "blocked", Message: "Could not verify a public v1 torrent against the selected hash and size."}
+			return contract.MovieResult{Status: "blocked", Message: "Could not verify the v1 torrent. Check its hash, size and tracker settings."}
 		}
 		return s.submitTorrentOnce(in, c, hash, func() contract.MovieResult {
 			return client.SubmitTorrent(ctx, c.driverConnection(), file, destination)

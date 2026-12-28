@@ -144,3 +144,54 @@ func TestPriorityGrouping(t *testing.T) {
 		}
 	}
 }
+
+func TestPrivateTrackerRejectsUnverifiedDispatch(t *testing.T) {
+	const info = "d6:lengthi333e4:name4:Demo12:piece lengthi16384e6:pieces20:012345678901234567897:privatei1ee"
+	hash := fmt.Sprintf("%x", sha1.Sum([]byte(info)))
+	var clientCalls, fetches atomic.Int32
+	var fileAvailable atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/indexer":
+			enclosure := ""
+			if fileAvailable.Load() {
+				enclosure = "<enclosure url=\"/file\"/>"
+			}
+			fmt.Fprintf(w, "<rss><channel><item><title>The.Movie.2026.1080p</title><size>333</size><link>magnet:?xt=urn:btih:%s</link>%s<attr name=\"seeders\" value=\"8\"/></item></channel></rss>", hash, enclosure)
+		case "/file":
+			fetches.Add(1)
+			const url = "https://unexpected.example/private-passkey/announce"
+			fmt.Fprintf(w, "d8:announce%d:%s4:info%se", len(url), url, info)
+		default:
+			clientCalls.Add(1)
+			w.WriteHeader(500)
+		}
+	}))
+	defer srv.Close()
+	s, err := Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := put(t, s, "deluge", srv.URL, "", "fixture")
+	source, _ := ident.NewV7()
+	origin := "https://tracker.example"
+	_, err = s.Put(source, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Kind: "torznab", Name: "private", URL: srv.URL + "/indexer", Enabled: true, PrivateTrackerOrigin: &origin}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := contract.MovieSearch{Title: "The Movie", Year: "2026", Quality: "1080p", RequestID: "test"}
+	if opts, _, _ := s.movieOptions(t.Context(), q); len(opts.Items) != 0 {
+		t.Fatal("bare magnet eligible for private submission")
+	}
+	fileAvailable.Store(true)
+	opts, _, _ := s.movieOptions(t.Context(), q)
+	if len(opts.Items) != 1 || fetches.Load() != 0 {
+		t.Fatal("expected one unfetched private listing")
+	}
+	in := contract.MovieDispatch{Search: q, Selection: contract.MovieSelection{Quality: q.Quality, ClientID: client.ID, ClientRevision: client.Revision, ReleaseID: opts.Items[0].ID}}
+	out := s.dispatch(t.Context(), in)
+	raw, _ := json.Marshal(out)
+	if out.Status != "blocked" || fetches.Load() != 1 || clientCalls.Load() != 0 || strings.Contains(string(raw), "private-passkey") {
+		t.Fatal("untrusted announce was not safely rejected")
+	}
+}

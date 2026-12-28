@@ -129,7 +129,7 @@ See [storage and recovery](docs/storage.md) for the SQLite databases, backup ste
 
 ### Monitor a movie or selected episodes
 
-1. In **Settings → Sources & clients**, configure a Torznab source that returns magnets or public v1 torrent files and Deluge Web, qBittorrent or Transmission. For Usenet, pair Newznab with SABnzbd or NZBGet. For SABnzbd, NZBGet, qBittorrent or Transmission, check **Allow new downloads**. Use sources you are authorized to access. Leave manager delegation off for the title type.
+1. In **Settings → Sources & clients**, configure a Torznab source that returns magnets or supported v1 torrent files and Deluge Web, qBittorrent or Transmission. For Usenet, pair Newznab with SABnzbd or NZBGet. For SABnzbd, NZBGet, qBittorrent or Transmission, check **Allow new downloads**. Use sources you are authorized to access. Leave manager delegation off for the title type.
 2. Open a title in **Discover** as an administrator. Choose **Monitor movie** or **Monitor series**. Keep **Entire series** to follow every regular season, or use **Select episodes** to choose up to 250 announced episodes in one season. Select all to optionally follow newly announced episodes for that season. You can also select episodes on an approved series request. Each monitor runs independently of the request and stays active if the request is later cancelled.
 3. Choose a source, client, resolution, seed and size limits. Verify the optional copy setting before selecting **Start monitoring**. This allows Cask to submit matching releases automatically. Enabling the separate movie approval rule is unnecessary. Re-adding an existing monitor leaves its rule unchanged.
 4. Open **Wanted** to review the release calendar, pause or resume searches, retry blocked jobs and inspect transfers. Stop a pending search before removing its monitor. Removing a monitor keeps existing files and client jobs.
@@ -731,7 +731,7 @@ The browser route accepts XML feeds only. A login page, invalid response, timeou
 
 ### Download an approved movie
 
-1. Enable a Torznab source that returns magnets or public v1 torrent files and a download client (Deluge Web connected to its daemon, qBittorrent or Transmission with **Allow new downloads**). Leave movie delegation off.
+1. Enable a Torznab source that returns magnets or supported v1 torrent files and a download client (Deluge Web connected to its daemon, qBittorrent or Transmission with **Allow new downloads**). Leave movie delegation off.
 2. Open **Requests → Find releases** for an approved movie. Choose 720p, 1080p or 2160p. Cask ranks seeded torrents by source priority, then seeder count, then smaller size. You’ll see up to 50 matches per source after ranking and deduplication. Manual searches group torrents with the same info hash and size, preferring a magnet. Expand the skipped count to see why other listings did not match. If a different client has matches, switch to it without repeating the search.
 3. Check the title and destination, select a release and choose **Queue download**. Follow the transfer in **Activity**. Cancelling a request leaves any submitted transfer alone.
 
@@ -743,9 +743,17 @@ For both Newznab and Torznab, Cask adds the saved indexer API key when a release
 
 ### Use Torznab torrent files
 
-When a result has no magnet, the feed must provide an `infohash` attribute, the total payload size and a same-origin enclosure or link. Cask fetches the selected file only at submission and never follows redirects. It checks the original v1 info hash, size, piece count and file paths before uploading to Deluge, qBittorrent or Transmission. The client receives only the validated info dictionary. Trackers, web seeds and source URLs stay out of the upload.
+When a result has no magnet, the feed must provide an `infohash` attribute, the total payload size and a same-origin enclosure or link. Cask fetches the selected file only at submission and never follows redirects. It checks the original v1 info hash, size, piece count and file paths before uploading to Deluge, qBittorrent or Transmission. For public sources the client receives only the validated info dictionary. Trackers, web seeds and source URLs stay out of the upload.
 
-Use standard public v1 files up to 8 MiB. Private torrents, v2 or hybrid files and unsupported info extensions are rejected. A failed check leaves the client queue unchanged.
+Use standard v1 files up to 8 MiB. Cask rejects v2, hybrid files and unsupported info extensions. A failed check leaves the client queue unchanged.
+
+#### Private Torznab sources
+
+Use a separate Torznab connection for each private tracker. Under **Settings → Sources & clients**, edit the source and set **Private tracker origin** to the HTTPS scheme and host of its announce URL, including the port if specified. For example, enter `https://tracker.example`. Leave out paths, queries and passkeys. Leave the field blank for a public source.
+
+Private mode requires a same-origin torrent download from the indexer, a total size, and a v1 hash from the listing or its matching magnet. Cask uses the file even when both are available. It requires the private flag and a primary announce URL matching the configured tracker. A magnet alone cannot supply that URL.
+
+Cask sends the selected client the verified info dictionary and that one announce URL, which may contain a passkey. Use a trusted client and connection. Deluge handles announces and peer discovery. Cask discards alternate trackers, web seeds and comments. Review existing automation rules after changing the source. The Deluge checks use generated media and a local HTTPS tracker. Live trackers remain unverified.
 
 ### Automatically download approved movies
 

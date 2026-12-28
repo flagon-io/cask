@@ -1943,6 +1943,8 @@ export interface components {
              * @description Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules.
              */
             priority?: number;
+            /** @description Trusted HTTPS tracker origin for private Torznab files. */
+            private_tracker_origin?: string;
             /**
              * Format: int64
              * @description Queries charged in the current UTC hour.
@@ -2024,6 +2026,8 @@ export interface components {
              * @description Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules.
              */
             priority?: number;
+            /** @description Private Torznab only. Trust one HTTPS tracker origin without a path or credentials. Omit to preserve, send an empty string to disable. */
+            private_tracker_origin?: string;
             /** @description Absolute Unix path reported by this client. Omit to use the deployment default. */
             remote_download_root?: string;
             /** @description Resume a missed release window over up to five scheduled checks. */

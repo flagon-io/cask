@@ -189,7 +189,20 @@ RUN --network=none timeout 420s node transmission.mjs --deluge --series --replac
 FROM deluge AS deluge-magnet
 RUN --network=none timeout 330s node transmission.mjs --deluge --magnet && touch /tmp/deluge-magnet.ok
 
+FROM deluge AS deluge-private
+COPY tools/browser/tracker.mjs ./
+RUN --network=none openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=fixture -addext subjectAltName=IP:127.0.0.1 -keyout /tmp/tracker.key -out /tmp/tracker.crt
+ENV SSL_CERT_FILE=/tmp/tracker.crt
+
+FROM deluge-private AS private-movie
+RUN --network=none timeout 330s node transmission.mjs --deluge --private-tracker && touch /tmp/private-movie.ok
+
+FROM deluge-private AS private-season
+RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker --series --replace-pack && touch /tmp/private-season.ok
+
 FROM scratch AS deluge-checks
+COPY --from=private-movie /tmp/private-movie.ok /
+COPY --from=private-season /tmp/private-season.ok /
 COPY --from=deluge-magnet /tmp/deluge-magnet.ok /
 COPY --from=deluge-lost-movie /tmp/deluge-lost-movie.ok /
 COPY --from=deluge-lost-pack /tmp/deluge-lost-pack.ok /

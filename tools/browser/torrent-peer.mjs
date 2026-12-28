@@ -7,6 +7,7 @@ import {once} from "node:events";
 import {createServer} from "node:http";
 import {connect} from "node:net";
 
+const privateMode=process.argv.includes("--private-tracker");
 const pieceSize=65536;
 const digest=bytes=>createHash("sha1").update(bytes).digest();
 function word(n){
@@ -24,11 +25,12 @@ export function torrent(name,files){
     "5:filesl"+files.map(f=>"d6:lengthi"+f.bytes.length+"e4:pathl"+str(f.name)+"ee").join("")+"e";
   const info=Buffer.concat([
     Buffer.from("d"+layout+"4:name"+str(name)+"12:piece lengthi"+pieceSize+"e6:pieces"+pieces.length*20+":"),
-    ...pieces,Buffer.from("e"),
+    ...pieces,Buffer.from(privateMode?"7:privatei1e6:source7:Fixturee":"e"),
   ]);
   const hash=digest(info);
+  const announce="https://127.0.0.1:8443/announce?passkey=fixture";
   return {data,info,metadataRequests:0,hash:hash.toString("hex"),count:pieces.length,fetches:0,bytesSent:0,
-    metainfo:Buffer.concat([Buffer.from("d4:info"),info,Buffer.from("e")])};
+    metainfo:Buffer.concat([Buffer.from(privateMode?"d8:announce"+str(announce)+"4:info":"d4:info"),info,Buffer.from("e")])};
 }
 
 export async function indexer(releases,host="127.0.0.1",port=8120){
@@ -43,6 +45,7 @@ export async function indexer(releases,host="127.0.0.1",port=8120){
       return res.writeHead(200,{"content-type":"application/x-bittorrent"}).end(release.metainfo);
     }
     const item=releases.filter(r=>r.query===q.get("q")).map(release=>'<item><title>'+release.title+'</title>'+
+      (privateMode?'<attr name="magneturl" value="magnet:?xt=urn:btih:'+release.hash+'"/>':"")+
       (release.magnet?'<link>magnet:?xt=urn:btih:'+release.hash+'</link>':'<enclosure url="/api?t=get&amp;id='+release.hash+'"/>')+
       '<attr name="infohash" value="'+release.hash+'"/><size>'+release.data.length+'</size>'+
       '<attr name="seeders" value="'+(release.seeders??12)+'"/><attr name="tmdbid" value="'+release.tmdb+'"/></item>').join("");
@@ -53,12 +56,12 @@ export async function indexer(releases,host="127.0.0.1",port=8120){
 }
 
 // One peer per connection. Both directions use the same v1 wire framing.
-async function openPeer(release,id,localAddress,onReady,onMessage,metadata=false){
+async function openPeer(release,id,localAddress,onReady,onMessage,metadata=false,incoming){
   // Transmission tracks known seeds by address. The receiver must be a
   // distinct peer, also confined to the loopback network.
-  const socket=connect({host:"127.0.0.1",port:51413,localAddress});
+  const socket=incoming?await incoming():connect({host:"127.0.0.1",port:51413,localAddress});
   socket.setTimeout(30000,()=>socket.destroy(new Error("Peer handshake timed out")));
-  await once(socket,"connect");
+  if(!incoming)await once(socket,"connect");
   const accepted=Promise.withResolvers();
   socket.once("error",accepted.reject);
   socket.once("close",()=>accepted.reject(new Error("Peer closed before handshake")));
@@ -132,7 +135,7 @@ export async function seed(release){
     assert.ok(piece<available&&size>0&&size<=16384&&offset+size<=pieceSize&&start+size<=release.data.length);
     send(7,msg.subarray(1,9),release.data.subarray(start,start+size));
     release.bytesSent+=size;
-  },release.magnet);
+  },release.magnet,release.incoming);
   return {
     finish(){
       assert.ok(!socket.destroyed);

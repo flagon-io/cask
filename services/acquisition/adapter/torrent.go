@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/sha1" // BitTorrent v1 info hash
 	"encoding/hex"
+	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
 	"unicode"
@@ -33,7 +35,7 @@ func (s *indexerAdapter) FetchTorrent(ctx context.Context, c Connection, raw, ha
 	if err != nil {
 		return Torrent{}, err
 	}
-	return verifyTorrent(data, hash, size)
+	return verifyTorrentForSource(data, hash, size, c)
 }
 
 // Decode canonical bencode with bounded nesting and allocations. Keep the
@@ -165,7 +167,56 @@ func validFiles(info map[string]any, size int64) bool {
 	return size == 0
 }
 
-func verifyTorrent(data []byte, hash string, size int64) (Torrent, error) {
+// Only the origin is configuration. Never persist or return announce paths,
+// which often contain a tracker passkey. Cask never contacts this URL.
+func ValidTrackerOrigin(raw string) bool {
+	if len(raw) > 300 || strings.ContainsAny(raw, "?#@\\%") {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || raw != "https://"+u.Host || strings.HasSuffix(u.Host, ":") {
+		return false
+	}
+	hostname := u.Hostname()
+	if strings.HasPrefix(u.Host, "[") {
+		addr, err := netip.ParseAddr(hostname)
+		if err != nil || !addr.Is6() {
+			return false
+		}
+	} else {
+		if len(hostname) > 253 {
+			return false
+		}
+		for _, label := range strings.Split(hostname, ".") {
+			if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+				return false
+			}
+			for _, r := range label {
+				if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-') {
+					return false
+				}
+			}
+		}
+	}
+	if port := u.Port(); port != "" {
+		n, err := strconv.ParseUint(port, 10, 16)
+		if err != nil || n == 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func trustedAnnounce(origin, announce string) bool {
+	if !ValidTrackerOrigin(origin) || len(announce) > 4096 || strings.ContainsAny(announce, "#\\") || strings.IndexFunc(announce, func(r rune) bool { return r <= 32 || r > 126 }) >= 0 {
+		return false
+	}
+	u, err := url.Parse(announce)
+	return err == nil && u.User == nil && u.Scheme == "https" &&
+		strings.EqualFold("https://"+u.Host, origin) && strings.HasPrefix(announce, "https://"+u.Host+"/")
+}
+
+func verifyTorrentForSource(data []byte, hash string, size int64, c Connection) (Torrent, error) {
 	d := bdecoder{rest: data}
 	root, _ := d.value(0).(map[string]any)
 	info, _ := root["info"].(map[string]any)
@@ -173,13 +224,26 @@ func verifyTorrent(data []byte, hash string, size int64) (Torrent, error) {
 	if len(d.rest) != 0 || size <= 0 || hex.EncodeToString(sum[:]) != hash || !torrentPart(info["name"]) {
 		return Torrent{}, errUpstream
 	}
-	// Reject private, hybrid, symlink and alternate-path metadata. Discard
-	// all outer fields including trackers, web seeds and provider comments.
+	// Preserve only a pinned announce on private sources. Never forward
+	// alternate trackers, comments, web seeds or other outer metadata.
+	private := c.PrivateTrackerOrigin != ""
+	prefix := "d"
+	if private {
+		announce, _ := root["announce"].(string)
+		if info["private"] != int64(1) || !trustedAnnounce(c.PrivateTrackerOrigin, announce) {
+			return Torrent{}, errUpstream
+		}
+		prefix += "8:announce" + strconv.Itoa(len(announce)) + ":" + announce
+	}
 	for k, v := range info {
 		switch k {
 		case "name", "length", "files", "piece length", "pieces":
+		case "source":
+			if !private || !torrentPart(v) {
+				return Torrent{}, errUpstream
+			}
 		case "private":
-			if v != int64(0) {
+			if !private && v != int64(0) {
 				return Torrent{}, errUpstream
 			}
 		default:
@@ -191,6 +255,6 @@ func verifyTorrent(data []byte, hash string, size int64) (Torrent, error) {
 	if length <= 0 || length > 64<<20 || len(pieces)%20 != 0 || int64(len(pieces)/20) != 1+(size-1)/length || !validFiles(info, size) {
 		return Torrent{}, errUpstream
 	}
-	clean := append([]byte("d4:info"), d.info...)
+	clean := append([]byte(prefix+"4:info"), d.info...)
 	return Torrent{hash, append(clean, 'e')}, nil
 }

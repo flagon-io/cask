@@ -375,9 +375,17 @@ func (s *indexerAdapter) Page(ctx context.Context, c Connection, q string, tv *T
 			if invalidHash || hash != "" && strings.HasPrefix(magnet, "magnet:") && MagnetHash(magnet) != hash {
 				continue
 			}
+			// A bare magnet loses the private announce URL. Require a verified file
+			// even when the indexer also advertises a magnet for the same release.
+			if c.PrivateTrackerOrigin != "" {
+				if hash == "" {
+					hash = MagnetHash(magnet)
+				}
+				magnet = ""
+			}
 			if hash != "" && !strings.HasPrefix(magnet, "magnet:") {
 				raw := r.Enclosure.URL
-				if raw == "" {
+				if raw == "" || strings.HasPrefix(raw, "magnet:") {
 					raw = r.Link
 				}
 				torrent = downloadURL(c, raw)

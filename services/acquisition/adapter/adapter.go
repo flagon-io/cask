@@ -16,6 +16,7 @@ import (
 
 // Connection is an internal credential-bearing snapshot, never a public DTO.
 type Connection struct {
+	PrivateTrackerOrigin      string
 	ID, URL, Username, Secret string
 	FlareSolverrURL           string
 	AllowSubmissions          bool
