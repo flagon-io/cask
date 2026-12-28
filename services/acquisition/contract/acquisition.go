@@ -132,6 +132,8 @@ type AcquisitionSearchResult struct {
 	ObservedAt string                    `json:"observed_at" format:"date-time"`
 }
 type AcquisitionTransfer struct {
+	Label                  string   `json:"label,omitempty" doc:"Client-reported transfer label when available."`
+	AddedAt                string   `json:"added_at,omitempty" format:"date-time" doc:"Time the client added the transfer, when known."`
 	ID                     string   `json:"id"`
 	ConnectionID           string   `json:"connection_id" format:"uuid"`
 	SourceName             string   `json:"source_name"`
@@ -147,6 +149,7 @@ type AcquisitionTransfer struct {
 	ETASeconds             *int64   `json:"eta_seconds,omitempty"`
 }
 type AcquisitionTransferOverview struct {
+	Total      *int                      `json:"total,omitempty" doc:"Matches across the observed snapshot when paging is requested."`
 	Items      []AcquisitionTransfer     `json:"items"`
 	Sources    []AcquisitionSourceStatus `json:"sources"`
 	ObservedAt string                    `json:"observed_at" format:"date-time"`

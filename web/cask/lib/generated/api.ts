@@ -2117,6 +2117,11 @@ export interface components {
             status: "connected" | "unavailable";
         };
         AcquisitionTransfer: {
+            /**
+             * Format: date-time
+             * @description Time the client added the transfer, when known.
+             */
+            added_at?: string;
             /** Format: uuid */
             connection_id: string;
             /** Format: int64 */
@@ -2124,6 +2129,8 @@ export interface components {
             /** Format: int64 */
             eta_seconds?: number;
             id: string;
+            /** @description Client-reported transfer label when available. */
+            label?: string;
             /** Format: double */
             progress?: number;
             /** @description Adapter-reported protocol identifier */
@@ -2161,6 +2168,11 @@ export interface components {
             /** Format: date-time */
             observed_at: string;
             sources: components["schemas"]["AcquisitionSourceStatus"][] | null;
+            /**
+             * Format: int64
+             * @description Matches across the observed snapshot when paging is requested.
+             */
+            total?: number;
         };
         AirTime: {
             /** @description Local broadcast time in 24-hour HH:MM format. */
@@ -6845,7 +6857,15 @@ export interface operations {
     };
     "list-acquisition-transfers": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page size across clients. Omit for the original 100 items per client. */
+                limit?: number;
+                offset?: number;
+                /** @description Match terms in title, client, label, state or opaque transfer ID. Requires limit. */
+                query?: string;
+                /** @description Reuse a previous snapshot for paging. Refresh on conflict. */
+                observed_at?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

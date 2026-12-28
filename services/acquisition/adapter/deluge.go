@@ -15,7 +15,12 @@ import (
 )
 
 type delugeAdapter struct{ baseAdapter }
+
+const MaxDelugeTransfers = 5000
+
 type delugeRecord struct {
+	Label    string   `json:"label"`
+	Added    float64  `json:"time_added"`
 	Upload   *int64   `json:"upload_payload_rate"`
 	Uploaded *int64   `json:"total_uploaded"`
 	Ratio    *float64 `json:"ratio"`
@@ -116,7 +121,7 @@ func (s *delugeAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, 
 		return nil, false, err
 	}
 	var records map[string]delugeRecord
-	if err := call("core.get_torrents_status", []any{map[string]any{}, []string{"name", "state", "progress", "total_size", "download_payload_rate", "eta", "upload_payload_rate", "total_uploaded", "ratio"}}, &records); err != nil {
+	if err := call("core.get_torrents_status", []any{map[string]any{}, []string{"name", "label", "time_added", "state", "progress", "total_size", "download_payload_rate", "eta", "upload_payload_rate", "total_uploaded", "ratio"}}, &records); err != nil {
 		return nil, false, err
 	}
 	if records == nil {
@@ -126,7 +131,18 @@ func (s *delugeAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, 
 	for id := range records {
 		ids = append(ids, id)
 	}
-	sort.Strings(ids)
+	// Rank before truncation so a large seeding library cannot hide failures.
+	priority := map[string]int{"failed": 0, "downloading": 1, "checking": 2, "queued": 3, "paused": 4, "unknown": 5, "seeding": 6}
+	sort.Slice(ids, func(i, j int) bool {
+		a, b := records[ids[i]], records[ids[j]]
+		if p, q := priority[delugeState(a.State)], priority[delugeState(b.State)]; p != q {
+			return p < q
+		}
+		if a.Added != b.Added {
+			return a.Added > b.Added
+		}
+		return ids[i] < ids[j]
+	})
 	items := []Transfer{}
 	for _, id := range ids {
 		r := records[id]
@@ -137,12 +153,15 @@ func (s *delugeAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, 
 		if p != nil {
 			*p /= 100
 		}
-		items = append(items, observedTorrent(id, r.Name, delugeState(r.State), p, r.Size, r.Rate, r.ETA, r.Upload, r.Uploaded, r.Ratio))
-		if len(items) == maxTransfers {
+		item := observedTorrent(id, r.Name, delugeState(r.State), p, r.Size, r.Rate, r.ETA, r.Upload, r.Uploaded, r.Ratio)
+		item.Label = r.Label
+		item.AddedUnix = int64(r.Added)
+		items = append(items, item)
+		if len(items) == MaxDelugeTransfers {
 			break
 		}
 	}
-	return items, len(records) > maxTransfers, nil
+	return items, len(records) > MaxDelugeTransfers, nil
 }
 
 type CompletedFileReader interface {

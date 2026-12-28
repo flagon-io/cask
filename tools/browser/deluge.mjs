@@ -66,5 +66,21 @@ export async function deluge(){
       uploadedEver:t.total_uploaded,uploadRatio:t.ratio,
     }));
   }
-  return {transfers,restart};
+  // Only the isolated fixture assigns a label. Cask must just observe it.
+  async function label(hash){
+    await rpc("core.enable_plugin","Label");
+    await ready(daemon,async()=>(await rpc("core.get_enabled_plugins")).includes("Label"));
+    await rpc("label.add","household");
+    await rpc("label.set_torrent",hash,"household");
+  }
+  async function populate(){
+    // Populate the disposable daemon only after the movie has finished.
+    // These paused placeholders have no peers or payload.
+    for(let i=1;i<=101;i++){
+      const hash=i.toString(16).padStart(40,"0");
+      const result=await rpc("core.add_torrent_magnet","magnet:?xt=urn:btih:"+hash+"&dn=Queue"+i,{add_paused:true});
+      assert.equal(result,hash);
+    }
+  }
+  return {transfers,restart,label,populate};
 }

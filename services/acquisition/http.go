@@ -138,6 +138,20 @@ func (s *Service) Handler(token string) http.Handler {
 		v, err := s.Search(r.Context(), r.URL.Query().Get("query"), r.URL.Query().Get("source_id"), category, limit, offset)
 		respond(w, v, err)
 	})
-	register("GET /v1/transfers", func(w http.ResponseWriter, r *http.Request) { v, err := s.Queue(r.Context()); respond(w, v, err) })
+	register("GET /v1/transfers", func(w http.ResponseWriter, r *http.Request) {
+		limit, err := queryInt(r, "limit", 0, 1, 100)
+		if err != nil {
+			respond(w, nil, err)
+			return
+		}
+		offset, err := queryInt(r, "offset", 0, 0, 60000)
+		if err != nil {
+			respond(w, nil, err)
+			return
+		}
+		q := r.URL.Query()
+		v, err := s.queuePage(r.Context(), limit, offset, q.Get("query"), q.Get("observed_at"))
+		respond(w, v, err)
+	})
 	return mux
 }
