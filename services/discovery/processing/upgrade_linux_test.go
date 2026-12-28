@@ -130,3 +130,45 @@ func TestRestoreConfinedToOriginalFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestMovieEditionUpgrade(t *testing.T) {
+	for _, shared := range []bool{false, true} {
+		src, dst := t.TempDir(), t.TempDir()
+		var old, next Receipt
+		m := Movie{TMDBID: 11, Title: "Test", Year: "2024", MovieEdition: "extended", Path: "Test.2024.Extended.720p.mkv", FilenameTemplate: "{title}", Size: 4, Receipt: &old, Shared: shared}
+		if err := os.WriteFile(filepath.Join(src, m.Path), []byte("orig"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := Import(t.Context(), src, dst, m); err != nil || filepath.Base(old.Path) != "Test {edition-Extended}.mkv" {
+			t.Fatal(err, old)
+		}
+		sibling := m
+		var theatrical Receipt
+		sibling.MovieEdition, sibling.Path, sibling.Receipt = "theatrical", "Test.2024.Theatrical.720p.mkv", &theatrical
+		if err := os.WriteFile(filepath.Join(src, sibling.Path), []byte("film"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := Import(t.Context(), src, dst, sibling); err != nil || !old.Matches(dst) {
+			t.Fatal("second cut", err)
+		}
+		m.Previous = &old
+		m.Receipt = &next
+		for _, name := range []string{"Test.2024.Theatrical.mkv", "Test.2024.Extended.Unrated.mkv", "Test.2024.mkv", "Other.2024.Extended.mkv", "Test.2024.Extended.1080p.mkv"} {
+			m.Path = name
+			if err := os.WriteFile(filepath.Join(src, m.Path), []byte("next"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			err := Import(t.Context(), src, dst, m)
+			if !theatrical.Matches(dst) {
+				t.Fatal("upgrade touched sibling")
+			}
+			if name == "Test.2024.Extended.1080p.mkv" {
+				if err != nil || !next.Matches(dst) || next.Path != old.Path {
+					t.Fatal(err, next)
+				}
+			} else if err != ErrSource || !old.Matches(dst) {
+				t.Fatal("wrong edition changed original", err)
+			}
+		}
+	}
+}

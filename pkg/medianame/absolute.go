@@ -45,13 +45,21 @@ func AbsoluteBatch(name string) (string, int, int, string, bool) {
 	return title, first, last, suffix, true
 }
 
-// PackEpisode keeps the canonical coordinates distinct from the optional
-// release number. Discovery also verifies title and identity before import.
-type PackEpisode struct {
-	Season, Episode, Absolute int
+// VideoTarget selects one video from a multi-file transfer. Discovery
+// independently verifies the final file before publishing it.
+type VideoTarget struct {
+	Season, Episode, Absolute           int
+	MovieEdition, MovieTitle, MovieYear string
 }
 
-func (p PackEpisode) Matches(name string) bool {
+type PackEpisode = VideoTarget
+
+func (p VideoTarget) Required() bool { return p.Episode > 0 || p.MovieEdition != "" }
+
+func (p VideoTarget) Matches(name string) bool {
+	if p.MovieEdition != "" {
+		return p.Episode == 0 && p.Season == 0 && p.Absolute == 0 && EditionFile(name, p.MovieTitle, p.MovieYear, p.MovieEdition)
+	}
 	if p.Absolute != 0 {
 		_, n, _, ok := Absolute(name)
 		return ok && n == p.Absolute

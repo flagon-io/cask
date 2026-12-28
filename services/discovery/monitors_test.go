@@ -40,6 +40,10 @@ func TestDirectMonitoring(t *testing.T) {
 			}
 			var matches catalog.AvailabilityResult
 			for _, m := range q.Items {
+				if m.MovieEdition != "" {
+					matches.Items = append(matches.Items, catalog.AvailabilityMatch{MediaIdentity: m, State: "on_server", MovieEditions: []string{"extended", "directors_cut"}})
+					continue
+				}
 				state := "no_match"
 				if m.Episode == 1 {
 					state = "on_server"
@@ -120,6 +124,34 @@ func TestDirectMonitoring(t *testing.T) {
 	if err != nil || len(targets) != 1 || targets[0].Media.EpisodeNumber != 1 || targets[0].Media.EpisodeEnd != 2 || targets[0].Media.ReleaseDate != "2005-02-02" || !parseMonitorSearch("S01E02").matches(targets[0], "") {
 		t.Fatal(targets, err)
 	}
+	t.Run("server edition labels confirm presence but never authorize a missing cut", func(t *testing.T) {
+		original := path
+		defer func() { path = original }()
+		path = filepath.Join(t.TempDir(), "cuts.json")
+		isolated := open()
+		want := map[string]string{"extended": "available", "theatrical": "blocked"}
+		for cut := range want {
+			got, err := isolated.addMonitors(ctx, contract.MonitorInput{Kind: "movie", TMDBID: 42, MovieEdition: cut, Rule: *rule})
+			if err != nil || got.Count != 1 {
+				t.Fatal(got, err)
+			}
+		}
+		for range want {
+			if err := isolated.searchOne(ctx, time.Now().UTC()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		items := open().monitors(0, 100, monitorFilter{}).Items
+		if len(items) != 2 || searches.Load() != 0 || submits.Load() != 0 {
+			t.Fatal("unexpected download", items)
+		}
+		for _, row := range items {
+			if row.Fulfillment.Status != want[row.Media.MovieEdition] {
+				t.Fatal(row)
+			}
+			delete(want, row.Media.MovieEdition)
+		}
+	})
 	t.Run("combined monitor survives restart and blocks partial availability", func(t *testing.T) {
 		original := path
 		defer func() { path = original }()

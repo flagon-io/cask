@@ -65,7 +65,7 @@ func searchWithRule(r contract.Request, quality string, rule *acquisition.MovieR
 }
 
 func movieSearch(r contract.Request, quality string) acquisition.MovieSearch {
-	return acquisition.MovieSearch{EpisodeEnd: r.Media.EpisodeEnd, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, TMDBID: r.Media.TMDBID, Title: indexerTitle(r.Media), Year: r.Media.Year, Quality: quality, RequestID: r.ID}
+	return acquisition.MovieSearch{MovieEdition: r.Media.MovieEdition, EpisodeEnd: r.Media.EpisodeEnd, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, TMDBID: r.Media.TMDBID, Title: indexerTitle(r.Media), Year: r.Media.Year, Quality: quality, RequestID: r.ID}
 }
 func (s *Service) movieLocked(id string) (contract.Request, error) {
 	for _, r := range s.state.Requests {

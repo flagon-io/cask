@@ -6,7 +6,8 @@ import {createInterface} from "node:readline";
 import {crc32} from "node:zlib";
 import {once} from "node:events";
 
-export const release="Fixture.Automatic.Movie.2024.1080p.WEB";
+const editions=process.argv.includes("--collections");
+export const release=editions?"Fixture.Automatic.Movie.2024.Extended.1080p.WEB":"Fixture.Automatic.Movie.2024.1080p.WEB";
 const absolute=process.argv.includes("--absolute");
 const partial=process.argv.includes("--partial");
 export const seasonTitle=partial?"Fixture.Discovery.Series.-.013-014.Batch.1080p.WEB":absolute?"Fixture.Discovery.Series.-.013-015.Batch.1080p.WEB":"Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB";
@@ -47,7 +48,7 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
   const releases=series?[
     {title:firstTitle,names:[firstTitle+".bin"]},
     {title:seasonTitle,names:(absolute&&!partial?[1,2,3]:[1,2]).map(episodeName)},
-  ]:[{title:release,names:[release+".webm"]}];
+  ]:[{title:release,names:editions?[release.replace("Extended","Theatrical")+".webm",release+".webm"]:[release+".webm"]}];
   const nzbs=releases.map(r=>'<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">'+r.names.map(file).join("")+'</nzb>');
   const stats={fetches:0,articles:parts.map(()=>0)};
   const hold=Promise.withResolvers();

@@ -12,7 +12,7 @@ import (
 
 // A Usenet client reports either a final filename or its job directory. Resolve only
 // this job under the operator's mount. Never select the largest file in a pack.
-func (s *Service) usenetVideo(file acquisition.TransferFile, target medianame.PackEpisode) (string, string, int64, bool) {
+func (s *Service) usenetVideo(file acquisition.TransferFile, target medianame.VideoTarget) (string, string, int64, bool) {
 	downloads, remote := s.roots.downloads, s.roots.remote
 	if s.roots.shared {
 		downloads = filepath.Join(filepath.Dir(downloads), "usenet", "complete")
@@ -62,7 +62,7 @@ func (s *Service) usenetVideo(file acquisition.TransferFile, target medianame.Pa
 
 type jobVideos struct {
 	remaining int
-	target    medianame.PackEpisode
+	target    medianame.VideoTarget
 	selected  string
 }
 
@@ -92,7 +92,7 @@ func (j *jobVideos) visit(root *os.Root, folder string, depth int) bool {
 				return false
 			}
 		case videoName(name) && !sampleVideo(name):
-			if j.target.Episode > 0 && !j.target.Matches(name) {
+			if j.target.Required() && !j.target.Matches(name) {
 				continue
 			}
 			if j.selected != "" || !entry.Type().IsRegular() {

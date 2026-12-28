@@ -143,7 +143,7 @@ func (s *transmissionAdapter) CompletedEpisode(ctx context.Context, c Connection
 		}
 		switch strings.ToLower(path.Ext(file.Name)) {
 		case ".mkv", ".mp4", ".m4v", ".webm":
-			if target.Episode > 0 {
+			if target.Required() {
 				if !target.Matches(path.Base(file.Name)) {
 					continue
 				}

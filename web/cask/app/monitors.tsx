@@ -34,6 +34,8 @@ import { MonitorPreview } from "./release-preview";
 import { MovieSchedule, windowLabels, type WindowType } from "./movie-dates";
 import { Poster } from "./explore";
 
+import { editions, type Edition } from "./movie-editions";
+
 type Schema = components["schemas"];
 type Media = Schema["Media"];
 type Monitor = Schema["Monitor"];
@@ -99,6 +101,7 @@ export function MonitorDialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const series = media.kind === "series";
+  const [edition, setEdition] = useState<Edition | "">(existing?.media.movie_edition ?? "");
   const [futureRoute, setFutureRoute] = useState<Schema["FutureRoute"]>();
   const [followMovies, setFollowMovies] = useState(selection?.items.length === 0);
   const [alias, setAlias] = useState(existing?.media.search_title ?? "");
@@ -360,6 +363,7 @@ export function MonitorDialog({
       movie_window: existing ? media.movie_window : windowType && media.date_region
         ? {type:windowType,region:media.date_region} : undefined,
       future_route: subscription ? futureRoute : undefined,
+      movie_edition: edition || undefined,
       follow_series: whole,
       from_season: scope === "all" && fromSeason>1 ? fromSeason : undefined,
       start_at: startAt,
@@ -393,6 +397,7 @@ export function MonitorDialog({
         const {data, error} = await c.POST("/api/v1/monitors/movie-selection", {
           body: {
             source: selection.source, source_id: selection.source_id,
+            movie_edition: body.movie_edition,
             follow: followMovies,
             future_route: followMovies ? futureRoute : undefined,
             movie_ids: selection.items.map(m => m.tmdbId),
@@ -844,6 +849,19 @@ export function MonitorDialog({
                   </SelectField>
                 </Label>
               </div>
+              {!series && (
+                <div className="air-options">
+                  <Label>Movie edition
+                    <SelectField aria-label="Movie edition" value={edition} disabled={!!existing}
+                      onValueChange={v => setEdition(v as Edition | "")}>
+                      <SelectItem value="">Any edition</SelectItem>
+                      {Object.entries(editions).map(([id, name]) =>
+                        <SelectItem key={id} value={id}>{name}</SelectItem>)}
+                    </SelectField>
+                  </Label>
+                  {edition && <small>Require this cut in the release name and one video filename with the movie title and year. Cask checks labels only. You can monitor different cuts separately when every local copy has an edition label. An unlabelled copy or another server’s match blocks a new download.</small>}
+                </div>
+              )}
               <QualityFields
                 future={!existing && (subscription || (selection && followMovies))
                   ? {choice: futureRoute, change: setFutureRoute, whole} : undefined}
@@ -877,7 +895,7 @@ export function MonitorDialog({
               {copy && !existing && <FilenameField series={series} value={template} change={setTemplate}/>}
               {copy && existing && template && <small>Saved filename template · <code>{template}</code></small>}
               {copy && !whole && templateOK && (
-                <LibraryPreview media={media} template={template} season={series ? season : undefined}
+                <LibraryPreview media={{...media, movie_edition: edition || undefined}} template={template} season={series ? season : undefined}
                   episodes={series ? chosen : undefined} combined={useCombined}/>
               )}
               {!absolute && !daily && !timed && canManageImports && subscription && (
@@ -973,7 +991,7 @@ export function MonitorDialog({
                     windowType,
                     airTime,
                     searchTitle,
-                    daily, baseNumber, absolutePackStart, absoluteEnd, template, copy,
+                    edition, daily, baseNumber, absolutePackStart, absoluteEnd, template, copy,
                     season,
                     sample?.number,
                     usePack,
@@ -1490,6 +1508,7 @@ export function Wanted({
               <div className="monitor-info">
                 <strong>{f.name || "TMDB list"} · {f.source} #{f.source_id}</strong>
                 <small>{f.future_route && "Fixed quality · "}{f.quality} · {f.import ? "Import to library" : "Download only"}
+                  {f.movie_edition && " · " + editions[f.movie_edition]}
                   {f.movie_window && " · "+windowLabels[f.movie_window.type]+" in "+f.movie_window.region}</small>
                 <RouteStatus route={f.future_route} />
                 <small>Checked {new Date(f.checked_at).toLocaleString()} · Next {new Date(f.next_check).toLocaleString()}</small>
@@ -1708,6 +1727,7 @@ export function Wanted({
                       m.episode_name
                     : m.media.year}{" "}
                   · {m.rule ? order(m.rule) : m.quality}
+                  {m.media.movie_edition && " · " + editions[m.media.movie_edition]}
                   {m.media.movie_window && " · "+windowLabels[m.media.movie_window.type]+" ("+m.media.movie_window.region+")"}
                   {!!m.media.absolute_pack_end && " · Batch " + (m.media.absolute_pack_start || m.media.absolute_start) + "–" + m.media.absolute_pack_end}
                   {!!m.media.absolute_start && " · Absolute " + (m.media.absolute_start + m.media.episode_number! - 1)}

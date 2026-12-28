@@ -174,6 +174,11 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 					items = append(items, contract.Item{ID: key, SourceID: localID, Kind: kind, Title: strings.TrimSpace(parts[1]), Year: year, TMDBID: int(id), FileState: "has_files", FileCount: new(int)})
 				}
 				record := &items[idx]
+				if kind == "movie" {
+					if id := medianame.LibraryEdition(name); id != "" && !slices.Contains(record.MovieEditions, id) {
+						record.MovieEditions = append(record.MovieEditions, id)
+					}
+				}
 				untagged := parts[3] == "" && !strings.Contains(strings.ToLower(label+" "+name), "{tmdb-")
 				if record.Title != "" && (record.TMDBID > 0 || untagged) {
 					fingerprints[key] = append(fingerprints[key], fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s\x00%d:%d", path, info.Size(), info.ModTime().UnixNano())))))

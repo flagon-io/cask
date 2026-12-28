@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/flagon-io/cask/pkg/medianame"
 	catalog "github.com/flagon-io/cask/services/catalog/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 	"github.com/flagon-io/cask/services/discovery/processing"
@@ -38,7 +39,7 @@ func moviePolicy(in contract.MovieMonitorSelection) monitorPolicy {
 	return monitorPolicy{Rule: in.Rule, Upgrade: in.Upgrade, UpgradeScore: in.UpgradeScore, AutoReplace: in.AutoReplace}
 }
 func validMovieSelection(in contract.MovieMonitorSelection) bool {
-	return moviePolicy(in).valid() && validWindow("movie", in.MovieWindow) &&
+	return medianame.ValidEdition("movie", in.MovieEdition) && moviePolicy(in).valid() && validWindow("movie", in.MovieWindow) &&
 		(in.FilenameTemplate == "" || in.Rule.CopyToLibrary && processing.ValidTemplate(in.FilenameTemplate, false))
 }
 
@@ -58,11 +59,12 @@ func (s *Service) movieCandidates(ctx context.Context, in contract.MovieMonitorS
 		}
 		delete(wanted, film.TMDBID)
 		m := bookmark(film)
+		m.MovieEdition = in.MovieEdition
 		if !movieYear.MatchString(m.Year) {
 			return nil, failure(409, "Only movies with a premiere year can be monitored")
 		}
 		if in.FilenameTemplate != "" {
-			check := processing.Movie{FilenameTemplate: in.FilenameTemplate, Title: m.Title, Year: m.Year, TMDBID: m.TMDBID}
+			check := processing.Movie{MovieEdition: m.MovieEdition, FilenameTemplate: in.FilenameTemplate, Title: m.Title, Year: m.Year, TMDBID: m.TMDBID}
 			if _, _, err := check.PreviewName(); err != nil {
 				return nil, failure(400, "The filename template cannot be used for every selected movie")
 			}
@@ -119,6 +121,13 @@ func (st *state) addMovieCandidates(candidates []movieCandidate, in contract.Mov
 	for _, candidate := range candidates {
 		m := candidate.record.Media
 		if monitorsTitle(*st, m) {
+			if !scheduled {
+				for _, old := range st.Monitors {
+					if overlapsTitle(old.Media, m) && old.Media.MovieEdition != m.MovieEdition {
+						return contract.MonitorResult{}, failure(409, "A selected movie has a different edition in Wanted.")
+					}
+				}
+			}
 			continue
 		}
 		if candidate.covered || st.blocks(m) || movieStatus(*st, m) != "" {

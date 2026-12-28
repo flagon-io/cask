@@ -508,3 +508,20 @@ func TestAbsoluteSeasonPack(t *testing.T) {
 		}
 	}
 }
+
+func TestMovieEditionMatching(t *testing.T) {
+	q := contract.MovieSearch{Title: "Final Cut", Year: "2020", Quality: "1080p", MovieEdition: "extended", TMDBID: 42}
+	size, seeds := int64(250000000), 4
+	r := adapter.Release{Protocol: "torrent", SizeBytes: &size, Seeders: &seeds, Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("d", 40)}
+	for _, suffix := range []string{"Extended", "Theatrical", "Extended.Final.Cut", "", "Unrated"} {
+		r.Title = "Final.Cut.2020." + suffix + ".1080p.WEB"
+		_, reason := matchMovie(q, savedConnection{}, r)
+		if suffix == "Extended" && reason != "" || suffix != "Extended" && reason != "edition" {
+			t.Fatal(suffix, reason)
+		}
+	}
+	q.Season, q.Episode = 1, 1
+	if validTarget(q) {
+		t.Fatal("edition on a series")
+	}
+}

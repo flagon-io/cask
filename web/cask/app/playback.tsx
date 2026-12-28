@@ -564,7 +564,7 @@ function Player({
       <section className="cinema-heading">
       <header>
         <div>
-          <small>{track.episode ? code(track) : "Movie"}</small>
+          <small>{code(track)}</small>
           <h2>{title}</h2>
         </div>
         {!!subtitles?.length && !failure && (

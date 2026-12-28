@@ -3129,6 +3129,8 @@ export interface components {
             /** @description Review token for refreshing local metadata without relinking a title. */
             metadata_token?: string;
             monitored: boolean;
+            /** @description Recognized movie cuts reported by the primary source. */
+            movie_editions?: string[] | null;
             /** @description Additional matching source IDs in the grouped library view. File counts belong to the primary source only. */
             other_sources?: string[] | null;
             players?: components["schemas"]["PlayerLink"][] | null;
@@ -3294,6 +3296,11 @@ export interface components {
             /** @enum {string} */
             kind: "movie" | "series";
             movie_dates?: components["schemas"]["MovieDate"][] | null;
+            /**
+             * @description Require one explicit movie edition in both the release and the imported filename.
+             * @enum {string}
+             */
+            movie_edition?: "theatrical" | "extended" | "directors_cut" | "final_cut" | "unrated";
             /** @description Regional release selected for a direct movie monitor. */
             movie_window?: components["schemas"]["MovieWindow"];
             overview?: string;
@@ -3527,6 +3534,11 @@ export interface components {
             future_route?: components["schemas"]["FutureRoute"];
             /** @enum {string} */
             kind: "movie" | "series";
+            /**
+             * @description Require one explicit movie edition in both the release and the imported filename.
+             * @enum {string}
+             */
+            movie_edition?: "theatrical" | "extended" | "directors_cut" | "final_cut" | "unrated";
             /** @description Wait for the specified regional release. Omit to use the original date. */
             movie_window?: components["schemas"]["MovieWindow"];
             /** @description For subscriptions with imports, try a season pack first for newly monitored fully aired seasons with multiple missing episodes. */
@@ -3718,6 +3730,11 @@ export interface components {
             future_route?: components["schemas"]["FutureRouteStatus"];
             id: string;
             import: boolean;
+            /**
+             * @description Require one explicit movie edition in both the release and the imported filename.
+             * @enum {string}
+             */
+            movie_edition?: "theatrical" | "extended" | "directors_cut" | "final_cut" | "unrated";
             movie_window?: components["schemas"]["MovieWindow"];
             name: string;
             /** Format: date-time */
@@ -3748,6 +3765,11 @@ export interface components {
             follow?: boolean;
             /** @description Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions. */
             future_route?: components["schemas"]["FutureRoute"];
+            /**
+             * @description Require one explicit movie edition in both the release and the imported filename.
+             * @enum {string}
+             */
+            movie_edition?: "theatrical" | "extended" | "directors_cut" | "final_cut" | "unrated";
             movie_ids: number[];
             movie_window?: components["schemas"]["MovieWindow"];
             rule: components["schemas"]["MovieRule"];
@@ -3985,6 +4007,11 @@ export interface components {
             filename_template?: string;
             /** @enum {string} */
             kind: "movie" | "series";
+            /**
+             * @description Require one explicit movie edition in both the release and the imported filename.
+             * @enum {string}
+             */
+            movie_edition?: "theatrical" | "extended" | "directors_cut" | "final_cut" | "unrated";
             /** Format: int64 */
             season?: number;
             title: string;
@@ -4137,6 +4164,8 @@ export interface components {
             /** Format: int64 */
             bytes: number;
             container: string;
+            /** @description Recognized movie edition from the local filename. */
+            edition?: string;
             /** Format: int64 */
             episode?: number;
             /**
@@ -4170,6 +4199,8 @@ export interface components {
         PlayerLink: {
             /** @enum {string} */
             kind: "plex" | "jellyfin" | "emby";
+            /** @description Recognized cuts reported for this player destination. */
+            movie_editions?: string[] | null;
             name: string;
             source_id: string;
             url: string;

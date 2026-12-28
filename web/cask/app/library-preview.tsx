@@ -56,7 +56,7 @@ export function LibraryPreview({
 }) {
   if (!media.year || (media.kind === "series" && !episodes?.length)) return null;
   const input: Selection = {
-    kind: media.kind, title: media.title, year: media.year, tmdb_id: media.tmdbId,
+    movie_edition: media.movie_edition, kind: media.kind, title: media.title, year: media.year, tmdb_id: media.tmdbId,
     season, episodes, combined, filename_template: template || undefined,
   };
   // Replacing the selection also discards late responses for the old title.

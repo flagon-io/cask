@@ -235,3 +235,25 @@ func TestMovieFollowLifecycle(t *testing.T) {
 		t.Fatal("stopped source applied a late response or removed a monitor")
 	}
 }
+
+func TestEditionSubscriptions(t *testing.T) {
+	var st state
+	in := contract.MovieMonitorSelection{Source: "list", SourceID: 42, Follow: true, Rule: *testMovieRule()}
+	for _, cut := range []string{"extended", "theatrical"} {
+		in.MovieEdition = cut
+		for _, want := range []bool{true, false} {
+			added, err := st.startMovieFollow(in, movieSource{}, time.Now().UTC())
+			if err != nil || added != want || !validMovieFollows(st) {
+				t.Fatalf("%v: %v %v", cut, added, err)
+			}
+		}
+	}
+	in.MovieEdition = ""
+	if _, err := st.startMovieFollow(in, movieSource{}, time.Now().UTC()); err == nil {
+		t.Fatal("any cut overlaps both subscriptions")
+	}
+	st.MovieFollowing[1].Selection.MovieEdition = ""
+	if validMovieFollows(st) {
+		t.Fatal("conflicting subscriptions survived restart")
+	}
+}

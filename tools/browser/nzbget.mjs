@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {readFile,stat,unlink} from "node:fs/promises";
+import {mkdir,writeFile,readFile,stat,unlink} from "node:fs/promises";
 import {writeFileSync} from "node:fs";
 import {chromium} from "playwright";
 import {video,run,startCask,button,row,session,configure,request,restart,playback,shutdown} from "./transfer-setup.mjs";
@@ -253,16 +253,45 @@ async function checkCollections(app,member){
   assert.equal(await list.getByRole("checkbox").count(),2);
   await button(list,"Monitor selected").click();
   await review.getByText("2 movies selected").waitFor();
+  await choose(review.getByLabel("Movie edition",{exact:true}),"extended");
   await review.getByLabel("Min MiB",{exact:true}).fill("1");
   await review.locator('input[name="copy"]').check();
   assert.ok(await review.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await review.getByLabel("Monitor future movies daily").check();
+  const title="Fixture Automatic Movie (2024) {tmdb-1003}";
+  const folder="/data/media/movies/"+title;
+  const original=folder+"/"+title+" {edition-Theatrical}.webm";
+  await mkdir(folder,{recursive:true});
+  await writeFile(original,video,{flag:"wx"});
+  const before=await stat(original,{bigint:true});
+  const selection=owner.waitForResponse(r=>r.url().endsWith("/monitors/movie-selection")&&r.request().method()==="POST");
   fixture.release();
   await button(review,"Start monitoring").click();
+  const selected=await selection;
+  assert.equal(selected.status(),200);
   await rows.filter({hasText:"Archive Feature"}).waitFor();
   const movie=rows.filter({hasText:"Fixture Automatic Movie"});
   await movie.getByText("Imported",{exact:true}).waitFor({timeout:95000});
-  const title="Fixture Automatic Movie (2024) {tmdb-1003}";
-  assert.ok(video.equals(await readFile("/data/media/movies/"+title+"/"+title+".webm")));
+  const editionPath="/data/media/movies/"+title+"/"+title+" {edition-Extended}.webm";
+  const actual=await stat(editionPath,{bigint:true});
+  const dir="/data/usenet/complete/"+release+"/";
+  const extended=await stat(dir+release+".webm",{bigint:true});
+  const theatrical=await stat(dir+release.replace("Extended","Theatrical")+".webm",{bigint:true});
+  assert.equal(actual.ino,extended.ino);
+  assert.notEqual(actual.ino,theatrical.ino);
+  assert.ok(video.equals(await readFile(editionPath)));
+  assert.ok(video.equals(await readFile(dir+release.replace("Extended","Theatrical")+".webm")));
+  const body=selected.request().postDataJSON();
+  const auth=(await (await owner.request.get(base+"/api/auth/token")).json()).token;
+  const monitorCut=movie_edition=>owner.request.post(selected.url(),{
+    headers:{Authorization:"Bearer "+auth},
+    data:{...body,movie_ids:body.movie_ids.filter(id=>id!==1003),movie_edition}
+  });
+  const second=await monitorCut("theatrical");
+  assert.equal(second.status(),200);
+  assert.equal((await second.json()).count,1);
+  assert.equal((await (await monitorCut("theatrical")).json()).count,0);
+  assert.equal((await monitorCut(undefined)).status(),409);
   const afterImport=await restart(app);
   await owner.reload();
   await future.waitFor();
@@ -277,11 +306,23 @@ async function checkCollections(app,member){
   assert.equal(matches.total,1);
   assert.equal(matches.items[0].id,reviewed.targets[0].id);
   assert.equal(matches.items[0].rule.min_mib,12);
+  const playbackList=await owner.request.get(base+"/api/v1/playback/titles/movie-1003",{
+    headers:{Authorization:"Bearer "+ownerToken}
+  });
+  assert.equal(playbackList.status(),200);
+  assert.deepEqual((await playbackList.json()).tracks.map(t=>t.edition).sort(),["Extended","Theatrical"]);
+  assert.equal((await stat(original,{bigint:true})).ino,before.ino);
+  assert.ok(video.equals(await readFile(original)));
+  for(const cut of ["Extended","Theatrical"]){
+    await rows.filter({hasText:"Archive Feature"}).filter({hasText:cut}).waitFor();
+    await owner.locator(".movie-following .follow-row").filter({hasText:"list #44"}).filter({hasText:cut}).waitFor();
+  }
+  console.log("PASS: separate monitors and subscriptions survived restart, the extended file was hardlinked and playback listed both cuts without replacing the theatrical file");
   assert.equal((await owner.request.post(resultRoute.url(),{
     data:reviewed,headers:{Authorization:"Bearer "+ownerToken}
   })).status(),412);
   console.log("PASS: reviewed tag routing changed a future movie's quality settings with no download, denied a member and retained the tag across restart");
-  assert.equal(await rows.count(),3);
+  assert.equal(await rows.count(),4);
   assert.equal(fixture.stats.fetches,1);
   console.log("PASS: collection and mixed list created independent movie monitors, imported one via NZBGet and survived restart");
 

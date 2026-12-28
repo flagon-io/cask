@@ -2,8 +2,11 @@ package catalog
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/flagon-io/cask/services/catalog/contract"
@@ -36,7 +39,7 @@ func TestMediaServerAvailability(t *testing.T) {
 				w.WriteHeader(400)
 			}
 		case "/jellyfin/Items":
-			if r.Header.Get("Authorization") != `MediaBrowser Token="jelly-secret"` || r.URL.Query().Get("Fields") != "ProviderIds,Genres,DateCreated" {
+			if r.Header.Get("Authorization") != `MediaBrowser Token="jelly-secret"` || r.URL.Query().Get("Fields") != "ProviderIds,Genres,DateCreated,MediaSources" {
 				t.Error("incorrect Jellyfin request")
 			}
 			switch r.URL.Query().Get("StartIndex") {
@@ -126,5 +129,82 @@ func TestEmbyIndependentConnections(t *testing.T) {
 	got, err := s.Availability(t.Context(), contract.AvailabilityQuery{Items: []contract.MediaIdentity{{Kind: "movie", TMDBID: 992}, {Kind: "series", TMDBID: 993}}})
 	if err != nil || got.Items[0].State != "on_server" || got.Items[1].State != "no_match" {
 		t.Fatalf("%+v %v", got, err)
+	}
+}
+
+func TestRemoteEditionPresence(t *testing.T) {
+	for _, kind := range []string{"plex", "jellyfin", "emby"} {
+		t.Run(kind, func(t *testing.T) {
+			fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != "GET" || strings.Contains(r.URL.String(), "fixture-secret") {
+					t.Error("unsafe request")
+				}
+				switch r.URL.Path {
+				case "/identity":
+					w.Write([]byte(`{"MediaContainer":{"machineIdentifier":"server"}}`))
+				case "/library/sections":
+					w.Write([]byte(`{"MediaContainer":{"size":1,"Directory":[{"key":"1","type":"movie"}]}}`))
+				case "/library/sections/1/all":
+					w.Write([]byte(`{"MediaContainer":{"size":3,"Metadata":[
+						{"ratingKey":"1","type":"movie","title":"Film","editionTitle":"Extended Edition","Guid":[{"id":"tmdb://1"}]},
+						{"ratingKey":"2","type":"movie","title":"Film","editionTitle":"Director’s Cut","Guid":[{"id":"tmdb://1"}]},
+						{"ratingKey":"3","type":"movie","title":"The Final Cut","editionTitle":"private-notes Extended Theatrical","Guid":[{"id":"tmdb://2"}]}
+					]}}`))
+				case "/Items", "/emby/Items":
+					if !strings.Contains(r.URL.Query().Get("Fields"), "MediaSources") {
+						t.Error("missing media sources")
+					}
+					first, second := "1", "2"
+					if kind == "jellyfin" {
+						first, second = strings.Repeat("1", 32), strings.Repeat("2", 32)
+					}
+					w.Write([]byte(`{"TotalRecordCount":2,"Items":[
+						{"Id":"` + first + `","ServerId":"server","Name":"Film","Type":"Movie","ProviderIds":{"Tmdb":"1"},"MediaSources":[{"Name":"Extended Edition","Path":"/private-notes/movie.mkv"},{"Name":"Director's Cut"},{"Name":"Extended"},{"Name":"Not Theatrical"}]},
+						{"Id":"` + second + `","ServerId":"server","Name":"Final Cut","Type":"Movie","ProviderIds":{"Tmdb":"2"},"MediaSources":[{"Name":"Final Cut"},{"Name":"private-notes Extended Theatrical"}]}
+					]}`))
+				default:
+					t.Errorf("unexpected %s", r.URL.Path)
+					w.WriteHeader(404)
+				}
+			}))
+			defer fixture.Close()
+			src := SourceConfig{ID: "home", Name: "Home", Kind: kind, URL: fixture.URL, APIKey: "fixture-secret"}
+			if kind != "plex" {
+				src.PlayerURL = "https://watch.example.test"
+			}
+			s, err := New(Config{Sources: []SourceConfig{src}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := contract.AvailabilityQuery{Items: []contract.MediaIdentity{{Kind: "movie", TMDBID: 1, MovieEdition: "theatrical"}}}
+			result, err := s.Availability(t.Context(), q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := result.Items[0]
+			if got.State != "on_server" || !slices.Equal(got.MovieEditions, []string{"directors_cut", "extended"}) {
+				t.Fatal(got)
+			}
+			if kind == "plex" {
+				if len(got.Players) != 2 || got.Players[0].URL == got.Players[1].URL || got.Players[0].MovieEditions[0] != "extended" || got.Players[1].MovieEditions[0] != "directors_cut" {
+					t.Fatal(got.Players)
+				}
+			} else if len(got.Players) != 1 || !slices.Equal(got.Players[0].MovieEditions, got.MovieEditions) {
+				t.Fatal(got.Players)
+			}
+			q.Items[0].TMDBID = 2
+			unknown, err := s.Availability(t.Context(), q)
+			if err != nil || len(unknown.Items[0].MovieEditions) != 0 {
+				t.Fatal(unknown, err)
+			}
+			page, err := s.Page(t.Context(), contract.Filter{Limit: 10})
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := json.Marshal(page)
+			if err != nil || strings.Contains(string(b), "private-notes") || strings.Contains(string(b), "fixture-secret") {
+				t.Fatal("private metadata returned")
+			}
+		})
 	}
 }

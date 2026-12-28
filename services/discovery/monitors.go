@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/flagon-io/cask/pkg/ident"
+	"github.com/flagon-io/cask/pkg/medianame"
 	"github.com/flagon-io/cask/pkg/paging"
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	catalog "github.com/flagon-io/cask/services/catalog/contract"
@@ -85,9 +86,15 @@ func (st state) work() iter.Seq[contract.Request] {
 		}
 	}
 }
-func sameTitle(a, b contract.Media) bool { return a.Kind == b.Kind && a.TMDBID == b.TMDBID }
+func sameTitle(a, b contract.Media) bool   { return a.Kind == b.Kind && a.TMDBID == b.TMDBID }
+func overlappingEditions(a, b string) bool { return a == "" || b == "" || a == b }
+
+func overlapsTitle(a, b contract.Media) bool {
+	return sameTitle(a, b) && overlappingEditions(a.MovieEdition, b.MovieEdition)
+}
+
 func monitorsTitle(st state, m contract.Media) bool {
-	return slices.ContainsFunc(st.Following, func(f seasonFollow) bool { return sameTitle(f.Series, m) }) || slices.ContainsFunc(st.Monitors, func(v monitorRecord) bool { return sameTitle(v.Media, m) })
+	return slices.ContainsFunc(st.Following, func(f seasonFollow) bool { return sameTitle(f.Series, m) }) || slices.ContainsFunc(st.Monitors, func(v monitorRecord) bool { return overlapsTitle(v.Media, m) })
 }
 func (s *Service) monitors(offset, limit int, filter monitorFilter) contract.Monitors {
 	return s.monitorWindow(offset, limit, filter, nil)
@@ -321,6 +328,9 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if !validAirTime(in.Kind, in.AirTime) || in.AirTime != nil && (in.Combined || in.SeasonPack || in.PreferPacks) {
 		return nil, failure(400, "Select a valid time and time zone for individual episodes without season packs")
 	}
+	if !medianame.ValidEdition(in.Kind, in.MovieEdition) {
+		return nil, failure(400, "Choose a supported edition for a movie")
+	}
 	if !validWindow(in.Kind, in.MovieWindow) {
 		return nil, failure(400, "Select a valid movie release window")
 	}
@@ -376,9 +386,10 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if !movieYear.MatchString(media.Year) && !in.FollowSeries {
 		return nil, failure(409, "A premiere year is required for matching releases")
 	}
+	media.MovieEdition = in.MovieEdition
 	media.FilenameTemplate = in.FilenameTemplate
 	if in.FilenameTemplate != "" {
-		check := processing.Movie{FilenameTemplate: in.FilenameTemplate, Title: media.Title, Year: "2000", TMDBID: media.TMDBID}
+		check := processing.Movie{MovieEdition: in.MovieEdition, FilenameTemplate: in.FilenameTemplate, Title: media.Title, Year: "2000", TMDBID: media.TMDBID}
 		if in.Kind == "series" {
 			check.Season, check.Episode = 1, 1
 		}
@@ -618,8 +629,13 @@ func appendTargets(next *state, targets []monitorRecord, policy monitorPolicy, p
 		next.Jobs = map[string]fulfillmentJob{}
 	}
 	for _, m := range targets {
+		if m.Media.Kind == "movie" && slices.ContainsFunc(next.Monitors, func(old monitorRecord) bool {
+			return overlapsTitle(old.Media, m.Media) && old.Media.MovieEdition != m.Media.MovieEdition
+		}) {
+			return contract.MonitorResult{}, failure(409, "Any edition overlaps a specific cut in Wanted. Review the existing monitor first.")
+		}
 		if slices.ContainsFunc(next.Monitors, func(old monitorRecord) bool {
-			return sameTitle(m.Media, old.Media) && m.Media.SeasonNumber == old.Media.SeasonNumber && (covers(old.Media, m.Media.EpisodeNumber) || covers(m.Media, old.Media.EpisodeNumber))
+			return overlapsTitle(m.Media, old.Media) && m.Media.SeasonNumber == old.Media.SeasonNumber && (covers(old.Media, m.Media.EpisodeNumber) || covers(m.Media, old.Media.EpisodeNumber))
 		}) {
 			continue
 		}
@@ -967,7 +983,7 @@ func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (
 	return contract.MonitorResult{Count: count}, nil
 }
 func mediaIdentity(m contract.Media) catalog.MediaIdentity {
-	return catalog.MediaIdentity{Kind: m.Kind, TMDBID: m.TMDBID, TVDBID: m.TVDBID, Season: m.SeasonNumber, Episode: m.EpisodeNumber}
+	return catalog.MediaIdentity{MovieEdition: m.MovieEdition, Kind: m.Kind, TMDBID: m.TMDBID, TVDBID: m.TVDBID, Season: m.SeasonNumber, Episode: m.EpisodeNumber}
 }
 
 func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j fulfillmentJob) string {
@@ -1012,6 +1028,9 @@ func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j f
 			return "unknown"
 		}
 	}
+	if state == "on_server" && m.MovieEdition != "" && !slices.Contains(matches.Items[0].MovieEditions, m.MovieEdition) {
+		return "edition_unknown"
+	}
 	return state
 }
 
@@ -1019,7 +1038,7 @@ func validMonitor(m monitorRecord) bool {
 	if m.Metadata != nil && (m.Media.Kind != "movie" || !validMetadataPlan(m.Metadata)) {
 		return false
 	}
-	if !processing.ValidTemplate(m.Media.FilenameTemplate, m.Media.Kind == "series") || !validAbsolute(m.Media) {
+	if !medianame.ValidEdition(m.Media.Kind, m.Media.MovieEdition) || !processing.ValidTemplate(m.Media.FilenameTemplate, m.Media.Kind == "series") || !validAbsolute(m.Media) {
 		return false
 	}
 	if m.Media.Daily && (m.Media.Kind != "series" || m.Media.SeasonNumber < 1 || m.Media.EpisodeEnd != 0) {
@@ -1076,6 +1095,8 @@ func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfi
 		return s.holdMonitor(*r, j, m, now, status, message, delay)
 	}
 	switch s.monitorAvailability(ctx, m, j) {
+	case "edition_unknown":
+		return deferJob("blocked", "This movie is already present, but the requested edition could not be confirmed. Review the library.", 0)
 	case "partial":
 		return deferJob("blocked", "Only part of this range is missing. Check your library and select individual episodes.", 0)
 	case "changed":

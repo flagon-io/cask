@@ -26,12 +26,12 @@ type retiredSkips struct {
 }
 
 type skipTarget struct {
-	kind                       string
+	kind, edition              string
 	tmdb, season, episode, end int
 }
 
 func targetForSkips(m contract.Media) skipTarget {
-	return skipTarget{m.Kind, m.TMDBID, m.SeasonNumber, m.EpisodeNumber, m.EpisodeEnd}
+	return skipTarget{m.Kind, m.MovieEdition, m.TMDBID, m.SeasonNumber, m.EpisodeNumber, m.EpisodeEnd}
 }
 
 func (st state) validRetiredSkips() bool {
@@ -67,7 +67,7 @@ func (st *state) retainSkips(m monitorRecord, j fulfillmentJob) {
 	// Keep only title identification and release history. Never restore the
 	// transfer, its paths, automation settings or permissions.
 	v := m.Media
-	media := contract.Media{Kind: v.Kind, TMDBID: v.TMDBID, Title: v.Title, Year: v.Year, SeasonNumber: v.SeasonNumber, EpisodeNumber: v.EpisodeNumber, EpisodeEnd: v.EpisodeEnd}
+	media := contract.Media{MovieEdition: v.MovieEdition, Kind: v.Kind, TMDBID: v.TMDBID, Title: v.Title, Year: v.Year, SeasonNumber: v.SeasonNumber, EpisodeNumber: v.EpisodeNumber, EpisodeEnd: v.EpisodeEnd}
 	h := retiredSkips{ID: m.ID, Revision: j.Display.Revision + 1, Media: media, Scope: j.ReleaseScope, Keys: j.Excluded, Details: j.skips(), AllowedCount: j.AllowedCount}
 	if h.Scope == "" {
 		h.Scope = m.ID

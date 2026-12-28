@@ -17,6 +17,7 @@ import (
 	"syscall"
 
 	"github.com/flagon-io/cask/pkg/auth"
+	"github.com/flagon-io/cask/pkg/medianame"
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
 
@@ -38,6 +39,9 @@ func indexVideo(files map[string]*localVideo, item contract.Item, path string, i
 	}
 	id := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s\x00%d:%d", path, info.Size(), info.ModTime().UnixNano()))))
 	v := &localVideo{path: path, info: info, titleID: strings.TrimPrefix(item.ID, localID+":"), track: contract.PlaybackTrack{ID: id, Season: season, Episode: episode, EpisodeEnd: end, Container: ext[1:], Bytes: info.Size()}}
+	if item.Kind == "movie" {
+		v.track.Edition = medianame.EditionLabel(medianame.LibraryEdition(path))
+	}
 	if item.TMDBID > 0 {
 		v.providerID = fmt.Sprintf("%s-%d", item.Kind, item.TMDBID)
 	}
