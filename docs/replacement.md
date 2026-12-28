@@ -147,16 +147,7 @@ The named broadcast fixture also puts the two matching releases on page twelve a
 
 ### Live schedule verification
 
-With `CASK_TMDB_READ_TOKEN` set privately and `CASK_LIVE_BROADCAST=1`, run `go test ./services/discovery -run '^TestLiveBroadcast
-
-After verifying the storage mount, an administrator can review and recreate missing Cask movie and season folders or approve empty replacements. Review covers all affected monitors in the season. Restoring files and authorizing new transfers remain separate decisions. The [Deluge browser tests](../tools/browser/transmission.mjs) restore a requested movie from one seeding job and three episodes from two seeding jobs after a Cask restart. They check the hardlinks and playback. The fixture restores the first episode's subtitle separately. Verify recovery on the target share before cutover.
-
-## Optional apps and migration
-
-A connector should declare its permissions and supported operations. Connecting a server grants no delegation rights. Preview inventory conflicts, explicitly transfer responsibility per title, stop the other monitor, then enable Cask automation. Preserve external records, files and client jobs when disconnecting. Today the built-in integrations are configured individually. A permissioned app installation system and automatic ownership transfer remain outstanding.
-
-A release claiming parity should publish a passing end-to-end test for each supported workflow, including a restart, an offline upstream and a second run with no duplicate writes. Validate both single-container and split deployments, with an Unraid storage and permissions check before advertising that platform as verified.
- -count=1 -v -timeout 4m`. This opt-in [test](../services/discovery/broadcast_live_test.go) opens an empty in-memory service and queries TMDB and TVmaze for five public seasons. It never contacts a manager, indexer or download client. It checks per-episode eligibility immediately before and at the search threshold.
+With `CASK_TMDB_READ_TOKEN` set privately and `CASK_LIVE_BROADCAST=1`, run `go test ./services/discovery -run '^TestLiveBroadcast$' -count=1 -v -timeout 4m`. This opt-in [test](../services/discovery/broadcast_live_test.go) opens an empty in-memory service and queries TMDB and TVmaze for five public seasons. It never contacts a manager, indexer or download client. It checks per-episode eligibility immediately before and at the search threshold.
 
 The live run on 2026-12-28 matched and refreshed all 47 episodes. TMDB series 1396, 1399 and 100088 season 1 and series 57243 season 5 supplied 39 timed episodes. Series 66732 season 1 supplied eight date-only episodes. The original scheduler held 14 of these episodes indefinitely. Historical listings do not exercise a provider changing the schedule during a search.
 
