@@ -1331,6 +1331,10 @@
               "null"
             ]
           },
+          "sonarr_id": {
+            "description": "Sonarr record available for on-demand season comparison.",
+            "type": "string"
+          },
           "status": {
             "enum": [
               "conflict",
@@ -2495,6 +2499,87 @@
         "required": [
           "number",
           "name"
+        ],
+        "type": "object"
+      },
+      "EpisodeComparison": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/EpisodeComparison.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "episodes": {
+            "items": {
+              "$ref": "#/components/schemas/EpisodeObservation"
+            },
+            "maxItems": 10000,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "inventory_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "library_status": {
+            "enum": [
+              "verified",
+              "unavailable",
+              "ambiguous",
+              "unmatched"
+            ],
+            "type": "string"
+          },
+          "series_monitored": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "inventory_at",
+          "series_monitored",
+          "library_status",
+          "episodes"
+        ],
+        "type": "object"
+      },
+      "EpisodeObservation": {
+        "additionalProperties": false,
+        "properties": {
+          "air_date_utc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "episode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "library_file": {
+            "description": "Absent when library coverage cannot be verified.",
+            "type": "boolean"
+          },
+          "monitored": {
+            "description": "Sonarr episode flag. Absent for episodes not listed by Sonarr.",
+            "type": "boolean"
+          },
+          "season": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sonarr_file": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "season",
+          "episode",
+          "sonarr_file"
         ],
         "type": "object"
       },
@@ -12460,6 +12545,133 @@
           }
         ],
         "summary": "Compare manager and library inventories by provider ID",
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/api/v1/catalog/comparison/episodes": {
+      "get": {
+        "operationId": "compare-episodes",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "series_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "tvdb_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "library",
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpisodeComparison"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Compare one Sonarr series with a matching library by episode number",
         "tags": [
           "Catalog"
         ]

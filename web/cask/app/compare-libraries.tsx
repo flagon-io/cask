@@ -11,6 +11,7 @@ import {
   type PageLinks,
 } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
+import { EpisodeComparison } from "./episode-comparison";
 import "./compare-libraries.css";
 
 type Report = components["schemas"]["Comparison"];
@@ -103,6 +104,7 @@ function GroupRow({
             </span>
           </div>
         ))}
+        {group.sonarr_id && <EpisodeComparison group={group} names={names} />}
         {group.record_count > rows.length && (
           <small>
             Showing {rows.length} of {group.record_count} records.
@@ -330,7 +332,7 @@ export function CompareLibraries({
           >
             {report.groups?.length ? (
               report.groups.map((group) => (
-                <GroupRow key={group.id} group={group} names={names} />
+                <GroupRow key={report.refreshed_at + ":" + group.id + ":" + revision} group={group} names={names} />
               ))
             ) : (
               <p className="muted">

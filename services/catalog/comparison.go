@@ -203,6 +203,9 @@ func (s *Service) serveComparison(w http.ResponseWriter, r *http.Request, token 
 			}
 			if manager(sources[item.SourceID]) {
 				record.Monitored = &item.Monitored
+				if item.Kind == "series" && item.TVDBID > 0 && item.ExternalID > 0 && sources[item.SourceID].Kind == "sonarr" && g.status != "conflict" && g.status != "duplicate" && len(g.rows) <= 12 {
+					row.SonarrID = item.ID
+				}
 			}
 			row.Records = append(row.Records, record)
 		}
