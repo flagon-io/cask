@@ -47,8 +47,9 @@ const two = (n: number) => String(n).padStart(2, "0");
 const today = () => new Date().toISOString().slice(0, 10);
 
 function hasAired(item: Monitor) {
-  return item.airs_at
-    ? Date.parse(item.airs_at) <= Date.now()
+  const eligibleAt = item.airs_at ?? item.search_after;
+  return eligibleAt
+    ? Date.parse(eligibleAt) <= Date.now()
     : !item.media.tvmaze_id && !!item.media.release_date && item.media.release_date <= today();
 }
 
@@ -110,6 +111,7 @@ export function MonitorDialog({
   const [alias, setAlias] = useState(existing?.media.search_title ?? "");
   const searchTitle = alias.trim();
   const validName = !searchTitle || (/[\p{L}\p{Nd}]/u.test(searchTitle) && !/[\u0000-\u001f\u007f-\u009f]/.test(searchTitle));
+  const [allowDateOnly, setAllowDateOnly] = useState(!!existing?.media.allow_date_only);
   const [useSchedule, setSchedule] = useState(!!existing?.media.tvmaze_id);
   const [timed, setTimed] = useState(!!existing?.media.air_time);
   const [clock, setClock] = useState(existing?.media.air_time?.local_time ?? "20:00");
@@ -457,6 +459,7 @@ export function MonitorDialog({
       tmdb_id: media.tmdbId,
       air_time: airTime,
       automatic_air_time: automaticTime || undefined,
+      allow_date_only: (automaticTime && allowDateOnly) || undefined,
       search_title: searchTitle || undefined,
       daily: daily || undefined,
       daily_mapping: dailyMapping,
@@ -1009,7 +1012,13 @@ export function MonitorDialog({
                     <input type="checkbox" checked={automaticTime} onChange={e => setSchedule(e.target.checked)}/>
                     Use TVmaze broadcast times
                   </Label>}
-                  {automaticTime ? <small>Check each episode against <a href="https://www.tvmaze.com/" target="_blank" rel="noreferrer">TVmaze</a> using the show’s TVDB ID. Cask waits for a matching title, date and time before searching. New episodes inherit this setting.</small> :
+                  {automaticTime ? <><small>Check each episode against <a href="https://www.tvmaze.com/" target="_blank" rel="noreferrer">TVmaze</a> using the show’s TVDB ID. Cask waits for a matching title, date and time. New episodes inherit these settings.</small>
+                  <Label className="monitor-check">
+                    <input type="checkbox" checked={allowDateOnly} onChange={e => setAllowDateOnly(e.target.checked)}/>
+                    Search after the air date if the time is missing
+                  </Label>
+                  {allowDateOnly && <small>When both providers agree on the date but TVmaze omits the time, wait until noon UTC the next day. This lets the air date finish in every time zone.</small>}
+                  </> :
                   <Label className="monitor-check">
                     <input type="checkbox" checked={timed} onChange={e => setTimed(e.target.checked)}/>
                     Set broadcast time
@@ -1815,7 +1824,7 @@ export function Wanted({
                 {!!f.absolute_start && <small>Absolute · Episode 1 starts at {f.absolute_start}{f.individual_positions ? " · Individual TMDB numbers" : f.absolute_group && " · TMDB order"}</small>}
                 {f.daily && <small>Daily · Air-date matching</small>}
                 {f.search_title && <small className="indexer-alias">Indexer title · {f.search_title}</small>}
-                {!!f.tvmaze_id && <small>Broadcasts from <a href={"https://www.tvmaze.com/shows/" + f.tvmaze_id} target="_blank" rel="noreferrer">TVmaze</a></small>}
+                {!!f.tvmaze_id && <small>Broadcasts from <a href={"https://www.tvmaze.com/shows/" + f.tvmaze_id} target="_blank" rel="noreferrer">TVmaze</a>{f.allow_date_only && " (date fallback enabled)"}</small>}
                 {f.air_time && <small>Broadcast time · {f.air_time.local_time} {f.air_time.time_zone}</small>}
                 {(f.prefer_packs || f.upgrade || f.auto_replace) && (
                   <small>
@@ -2001,7 +2010,7 @@ export function Wanted({
                   {!!m.media.daily_episode_id && !m.media.daily_title && " · Match by episode number"}
                   {m.media.daily_part && " · Part " + m.media.daily_part + (m.media.episode_end ? "–" + (m.media.daily_part + m.media.episode_end - m.media.episode_number!) : "")}
                   {m.media.daily_mapping && " · Manually assigned"}
-                  {!!m.media.tvmaze_id && <> · <a href={"https://www.tvmaze.com/shows/" + m.media.tvmaze_id} target="_blank" rel="noreferrer">TVmaze</a> · {m.airs_at ? new Date(m.airs_at).toLocaleString() : "Waiting for broadcast time"}</>}
+                  {!!m.media.tvmaze_id && <> · <a href={"https://www.tvmaze.com/shows/" + m.media.tvmaze_id} target="_blank" rel="noreferrer">TVmaze</a> · {m.airs_at ? new Date(m.airs_at).toLocaleString() : m.search_after ? "Date only. Search after " + new Date(m.search_after).toLocaleString() : "Waiting for broadcast time"}</>}
                   {m.media.air_time && " · " + m.media.air_time.local_time + " " + m.media.air_time.time_zone}
                   {m.media.pack_span ? " · Pack "+(m.media.pack_span.listed?.map(n => "S"+two(n)).join("+") ?? "S"+two(m.media.pack_span.first)+"-S"+two(m.media.pack_span.last)) : m.season_pack && " · Season pack"}
                   {!!m.rule?.required_audio_languages && " · Required audio · "+m.rule.required_audio_languages}

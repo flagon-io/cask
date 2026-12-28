@@ -126,6 +126,7 @@ type MonitorInput struct {
 	AbsoluteStart     int                   `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
 	Daily             bool                  `json:"daily,omitempty" doc:"Match a single TV release by air date and explicit part when required."`
 	SearchTitle       string                `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`
+	AllowDateOnly     bool                  `json:"allow_date_only,omitempty" doc:"When TVmaze omits the airtime, wait until the verified air date has ended in every time zone."`
 	AutomaticAirTime  bool                  `json:"automatic_air_time,omitempty" doc:"Use verified TVmaze broadcast timestamps for regular individual episodes and subscriptions."`
 	AirTime           *AirTime              `json:"air_time,omitempty" doc:"Interpret episode dates at this local time. Individual episodes and subscriptions only. Omit for midnight UTC."`
 	MovieWindow       *MovieWindow          `json:"movie_window,omitempty" doc:"Wait for the specified regional release. Omit to use the original date."`
@@ -197,6 +198,7 @@ type Monitor struct {
 	PackReplacementHold string                 `json:"pack_replacement_hold,omitempty" doc:"Why a failed episode is not eligible for a shared replacement search."`
 	CanReplacePack      bool                   `json:"can_replace_pack,omitempty"`
 	Metadata            *MetadataSchedule      `json:"metadata_schedule,omitempty"`
+	SearchAfter         string                 `json:"search_after,omitempty" format:"date-time" doc:"Conservative search threshold when TVmaze confirms only the date."`
 	AirsAt              string                 `json:"airs_at,omitempty" format:"date-time" doc:"Broadcast instant for a timed episode with a confirmed air date."`
 	Tags                []string               `json:"tags,omitempty" maxItems:"8"`
 	TagRevision         int                    `json:"tag_revision,omitempty" minimum:"0"`
@@ -253,6 +255,7 @@ type SeasonFollow struct {
 	AbsoluteStart       int                `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
 	Daily               bool               `json:"daily,omitempty" doc:"Match a single TV release by air date and explicit part when required."`
 	SearchTitle         string             `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`
+	AllowDateOnly       bool               `json:"allow_date_only,omitempty" doc:"When TVmaze omits the airtime, wait until the verified air date has ended in every time zone."`
 	TVMazeID            int                `json:"tvmaze_id,omitempty"`
 	AirTime             *AirTime           `json:"air_time,omitempty"`
 	SourceBinding       string             `json:"source_binding,omitempty"`

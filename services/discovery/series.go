@@ -126,7 +126,7 @@ func (s *Service) refreshSeries(ctx context.Context, now time.Time, f seasonFoll
 			}
 			m := f.Series
 			m.SeasonNumber, m.EpisodeNumber, m.ReleaseDate = n, ep.Number, ep.AirDate
-			broadcasts.assign(&m, ep.Name)
+			broadcasts.assign(&m, ep.Name, season)
 			setDailyPart(season, &m)
 			targets = append(targets, monitorRecord{Media: m, EpisodeName: ep.Name})
 			known = append(known, ep.Number)

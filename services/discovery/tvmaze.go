@@ -117,6 +117,46 @@ func (s *Service) mazeSchedule(ctx context.Context, m contract.Media) (mazeShow,
 	return show, nil
 }
 
+func broadcastMessage(m contract.Media) string {
+	if m.BroadcastAt == "" {
+		return "No broadcast time. Search after " + releaseInstant(m).Format(time.RFC3339)
+	}
+	return "TVmaze broadcast scheduled for " + m.BroadcastAt
+}
+
+// TMDB sometimes decorates distinct consecutive titles with (1) and (2).
+// Only ignore that annotation for a verified pair, never for reused titles.
+func (ep mazeEpisode) scheduleName(name string, season contract.Season) string {
+	if medianame.Words(name) == medianame.Words(ep.Name) {
+		return name
+	}
+	base, other, suffix := strings.TrimSuffix(name, " (1)"), ep.Number+1, " (2)"
+	if base == name {
+		base, other, suffix = strings.TrimSuffix(name, " (2)"), ep.Number-1, " (1)"
+	}
+	if base == name || medianame.Words(base) != medianame.Words(ep.Name) {
+		return name
+	}
+	var id, peer int
+	for _, row := range season.Episodes {
+		plain := strings.TrimSuffix(strings.TrimSuffix(row.Name, " (1)"), " (2)")
+		if row.Number == ep.Number {
+			id = row.ProviderID
+			continue
+		}
+		if medianame.Words(plain) == medianame.Words(base) {
+			return name
+		}
+		if row.Number == other && strings.HasSuffix(row.Name, suffix) && medianame.Words(plain) != "" {
+			peer = row.ProviderID
+		}
+	}
+	if id > 0 && peer > 0 && id != peer {
+		return base
+	}
+	return name
+}
+
 func (ep mazeEpisode) apply(m *contract.Media, name string) bool {
 	if ep.ID < 1 || m.TVMazeEpisodeID != 0 && ep.ID != m.TVMazeEpisodeID || ep.Type != "regular" || ep.Season != m.SeasonNumber || ep.Number != m.EpisodeNumber ||
 		ep.Airdate != m.ReleaseDate || medianame.Words(name) == "" || medianame.Words(name) != medianame.Words(ep.Name) {
@@ -124,6 +164,14 @@ func (ep mazeEpisode) apply(m *contract.Media, name string) bool {
 	}
 	wall, err := time.Parse("2006-01-02 15:04", ep.Airdate+" "+ep.Airtime)
 	at, parseErr := time.Parse(time.RFC3339, ep.Airstamp)
+	if m.AllowDateOnly && ep.Airtime == "" {
+		date, e := time.Parse(time.DateOnly, ep.Airdate)
+		if e != nil || parseErr != nil || at.Before(date.Add(-14*time.Hour)) || !at.Before(date.Add(36*time.Hour)) {
+			return false
+		}
+		m.TVMazeEpisodeID, m.BroadcastAt = ep.ID, ""
+		return true
+	}
 	delta := wall.Sub(at)
 	if err != nil || parseErr != nil || delta < -12*time.Hour || delta > 14*time.Hour || delta%(15*time.Minute) != 0 {
 		return false
@@ -133,7 +181,7 @@ func (ep mazeEpisode) apply(m *contract.Media, name string) bool {
 	return true
 }
 
-func (show mazeShow) assign(m *contract.Media, name string) {
+func (show mazeShow) assign(m *contract.Media, name string, season contract.Season) {
 	if show.ID == 0 || show.ID != m.TVMazeID {
 		return
 	}
@@ -148,7 +196,7 @@ func (show mazeShow) assign(m *contract.Media, name string) {
 		}
 	}
 	if match != nil {
-		match.apply(m, name)
+		match.apply(m, match.scheduleName(name, season))
 	}
 }
 
@@ -171,7 +219,7 @@ func (s *Service) refreshBroadcast(ctx context.Context, m *contract.Media, seaso
 		return mazeConflict()
 	}
 	for _, row := range season.Episodes {
-		if row.Number == m.EpisodeNumber && ep.apply(m, row.Name) {
+		if row.Number == m.EpisodeNumber && ep.apply(m, ep.scheduleName(row.Name, season)) {
 			return nil
 		}
 	}
@@ -180,13 +228,13 @@ func (s *Service) refreshBroadcast(ctx context.Context, m *contract.Media, seaso
 
 func validBroadcast(m contract.Media) bool {
 	if m.TVMazeID == 0 {
-		return m.BroadcastAt == "" && m.TVMazeEpisodeID == 0
+		return !m.AllowDateOnly && m.BroadcastAt == "" && m.TVMazeEpisodeID == 0
 	}
 	if m.TVMazeID < 1 || m.TVDBID < 1 || m.Kind != "series" || m.AirTime != nil || m.EpisodeEnd != 0 || m.EpisodeNumber > 0 && m.SeasonNumber < 1 {
 		return false
 	}
 	if m.BroadcastAt == "" {
-		return m.TVMazeEpisodeID == 0
+		return m.TVMazeEpisodeID == 0 || m.AllowDateOnly && m.EpisodeNumber > 0 && m.TVMazeEpisodeID > 0 && !releaseInstant(m).IsZero()
 	}
 	at, err := time.Parse(time.RFC3339, m.BroadcastAt)
 	return m.EpisodeNumber > 0 && m.TVMazeEpisodeID > 0 && err == nil && at.UTC().Format(time.RFC3339) == m.BroadcastAt

@@ -67,7 +67,7 @@ func (s *Service) verifyEpisodeSchedule(ctx context.Context, r contract.Request,
 		}
 		at := releaseInstant(m)
 		if at.After(now) {
-			return hold("monitoring", "TVmaze broadcast scheduled for "+m.BroadcastAt, broadcastDelay(now, at))
+			return hold("monitoring", broadcastMessage(m), broadcastDelay(now, at))
 		}
 		if m.BroadcastAt != r.Media.BroadcastAt || m.TVMazeEpisodeID != r.Media.TVMazeEpisodeID {
 			return hold("monitoring", "TVmaze broadcast updated. Checking again before searching.", time.Second)
