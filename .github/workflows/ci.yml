@@ -44,6 +44,8 @@ jobs:
           ffmpeg -version
           ffprobe -version
       - run: go test -race ./...
+      - name: Verify failed conversions and retention on a bounded filesystem
+        run: docker build --output=type=cacheonly -f tests/retention.Dockerfile .
       - name: Verify isolated NZBGet transfers and restart recovery
         run: docker build --output=type=cacheonly -f tests/nzbget.Dockerfile .
       - run: go build ./cmd/...

@@ -572,7 +572,9 @@ func (s *Service) stageVersion(ctx context.Context, r contract.Request, j fulfil
 		case processing.ErrOutputLimit:
 			return finish("import_failed", fmt.Sprintf("Copy exceeded %d%% of the original size. Choose a higher limit in Versions. Original retained.", percent))
 		case processing.ErrSpace:
-			return finish("import_failed", "Not enough space above the library reserve. Free space and try again in Versions. Original retained.")
+			return finish("import_failed", "Not enough library space. Free space or check the storage reserve, then retry in Versions. Original retained.")
+		case processing.ErrConversionCheck:
+			return finish("import_failed", "The encoded copy failed verification. Check the source and encoder before retrying. Original retained.")
 		case processing.ErrSubtitleCopy:
 			return finish("import_failed", "Could not preserve embedded subtitles. Original retained.")
 		}
