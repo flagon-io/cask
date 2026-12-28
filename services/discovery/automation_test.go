@@ -23,6 +23,41 @@ func movieApproval(id string) contract.Request {
 	return contract.Request{ID: id, Status: "approved", Media: contract.Media{Kind: "movie", TMDBID: 123, Title: "Test", Year: "2026"}}
 }
 
+func TestUpgradeImportedPackEpisode(t *testing.T) {
+	rule := testMovieRule()
+	rule.CopyToLibrary = true
+	j := fulfillmentJob{Independent: true, Rule: rule, PackGroup: "group", PackOwner: "one", Hash: "original", ClientBinding: rule.ClientBinding, Selection: &acquisition.MovieSelection{}, ImportMode: "copy", Published: &publication{}}
+	j.Display.Status = "imported"
+	st := state{Monitors: []monitorRecord{{ID: "one"}, {ID: "two"}}, Jobs: map[string]fulfillmentJob{"one": j, "two": j}}
+	if !st.canAdopt(j) {
+		t.Fatal("attached siblings blocked")
+	}
+	peer := j
+	peer.Selection = nil
+	peer.Display.Status = "monitoring"
+	st.Jobs["two"] = peer
+	active := installedRelease{Quality: "720p"}
+	if err := st.adoptVersion("one", &j, active, "1080p"); err == nil || j.PackGroup == "" || j.Hash == "" {
+		t.Fatal("unattached sibling lost its submission")
+	}
+	peer = j
+	peer.Hash = "different"
+	st.Jobs["two"] = peer
+	if st.canAdopt(j) {
+		t.Fatal("inconsistent submissions accepted")
+	}
+	st.Jobs["two"] = j
+	if err := st.adoptVersion("one", &j, active, "1080p"); err != nil {
+		t.Fatal(err)
+	}
+	if !j.Upgrade || j.PackGroup != "" || j.Hash != "" || j.PackOwner != "" || j.Installed == nil || j.Selection != nil {
+		t.Fatal("not an independent upgrade")
+	}
+	if p := st.Jobs["two"]; p.Hash != "original" || p.PackGroup != "group" || p.Selection == nil || p.Upgrade {
+		t.Fatal("sibling changed")
+	}
+}
+
 func TestMovieRuleScheduleAndRestart(t *testing.T) {
 	t.Run("download only", func(t *testing.T) { exerciseMovieRule(t, nil) })
 	for _, mode := range []string{"selective", "transcode"} {

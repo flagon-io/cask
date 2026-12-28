@@ -25,8 +25,12 @@ type archivedRelease struct {
 	Archived time.Time        `json:"archived"`
 }
 
-func (j fulfillmentJob) canAdopt() bool {
-	return j.ReacquireFolder == 0 && j.Independent && j.PackGroup == "" && j.Installed == nil && j.Rule != nil && j.Rule.CopyToLibrary && !j.Restoring &&
+func (st state) canAdopt(j fulfillmentJob) bool {
+	// Keep a shared submission intact until every selected episode has attached.
+	if j.PackGroup != "" && (j.Display.Status != "imported" || !st.canLeavePack(j)) {
+		return false
+	}
+	return j.ReacquireFolder == 0 && j.Independent && j.Installed == nil && j.Rule != nil && j.Rule.CopyToLibrary && !j.Restoring &&
 		(j.Display.Status == "available" || j.Display.Status == "imported" && !j.Upgrade && j.ImportMode == "copy" && j.Published != nil)
 }
 
@@ -60,13 +64,14 @@ func (s *Service) inspectVersions(ctx context.Context, id string) (contract.File
 		return out, active, failure(404, "Monitor not found")
 	}
 	m, j := s.state.Monitors[i].Media, s.state.Jobs[id]
+	adoption := s.state.canAdopt(j)
 	s.mu.Unlock()
-	if (!j.canAdopt() && !j.canSwitch()) || s.roots.library == "" || s.sharedOffline(j) {
+	if (!adoption && !j.canSwitch()) || s.roots.library == "" || s.sharedOffline(j) {
 		return out, active, failure(409, "No eligible local video or storage is offline.")
 	}
 	out.Revision = j.Display.Revision
 	out.Backups = []contract.FileVersion{}
-	out.Adoption = j.canAdopt()
+	out.Adoption = adoption
 	out.CanStage = j.canStage()
 	if out.Adoption {
 		var problem string
@@ -162,6 +167,7 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 	if !ok || in.Revision != info.Revision || j.Display.Revision != in.Revision {
 		return none, failure(412, "Monitor changed. Reopen the video details.")
 	}
+	next := s.state
 	switch {
 	case info.Missing && in.Action == "recover" && in.Target == "":
 		if !slices.ContainsFunc(info.Backups, func(v contract.FileVersion) bool { return v.ID == in.VersionID && v.CanRecover }) {
@@ -182,7 +188,7 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 		if info.Active.LinkedSeries {
 			j.LinkedSeriesID = seriesFolderID(active.File)
 		}
-		if err := adoptVersion(&j, active, in.Target); err != nil {
+		if err := next.adoptVersion(id, &j, active, in.Target); err != nil {
 			return none, err
 		}
 	case in.Action == "stage" && info.CanStage && j.canStage() && in.Target == "" && in.VersionID == info.Active.ID:
@@ -208,7 +214,6 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 	default:
 		return none, failure(409, "File or action changed. Reopen the video details.")
 	}
-	next := s.state
 	if info.Adoption && info.Active.DetectedTemplate != "" {
 		next.Monitors = slices.Clone(next.Monitors)
 		next.pinUpgradeTemplate(id, info.Active.DetectedTemplate)
@@ -398,7 +403,7 @@ func (st *state) pinUpgradeTemplate(id, pattern string) {
 	}
 }
 
-func adoptVersion(j *fulfillmentJob, active installedRelease, target string) error {
+func (st *state) adoptVersion(id string, j *fulfillmentJob, active installedRelease, target string) error {
 	if !(active.Quality == "720p" && (target == "1080p" || target == "2160p") || active.Quality == "1080p" && target == "2160p") {
 		return failure(409, "Choose a higher resolution than the current file.")
 	}
@@ -407,7 +412,18 @@ func adoptVersion(j *fulfillmentJob, active installedRelease, target string) err
 	if !validUpgrade(&rule, 0) {
 		return failure(409, "Cannot use this upgrade rule.")
 	}
-	resetTransfer(j)
+	if !st.canAdopt(*j) {
+		return failure(412, "The shared transfer changed. Review the episode again.")
+	}
+	if j.PackGroup != "" {
+		index := slices.IndexFunc(st.Monitors, func(m monitorRecord) bool { return m.ID == id })
+		if index < 0 {
+			return failure(404, "Monitor not found")
+		}
+		st.detachEpisode(index, j)
+	} else {
+		resetTransfer(j)
+	}
 	j.Adopted, j.Upgrade, j.UpgradeScore = true, true, 0
 	j.Rule = &rule
 	j.Installed = &active
