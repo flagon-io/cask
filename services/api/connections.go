@@ -20,6 +20,12 @@ import (
 type ConnectionListInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 }
+type EpisodeComparisonInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	SeriesID      string `query:"series_id" required:"true" minLength:"1" maxLength:"128"`
+	TVDBID        int    `query:"tvdb_id" required:"true" minimum:"1" maximum:"2147483647"`
+	Library       string `query:"library" maxLength:"128"`
+}
 type ComparisonInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Kind          string `query:"kind" enum:"movie,series"`
@@ -159,6 +165,19 @@ func requestService[T any](ctx context.Context, client *http.Client, cfg Config,
 	return out, nil
 }
 func registerConnections(hapi huma.API, cfg Config, catalog *url.URL, verifier *auth.Verifier, client *http.Client) {
+	huma.Register(hapi, huma.Operation{OperationID: "compare-episodes", Method: "GET", Path: "/api/v1/catalog/comparison/episodes", Summary: "Compare one Sonarr series with a matching library by episode number", Tags: []string{"Catalog"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{401, 403, 409, 422, 503}},
+		func(ctx context.Context, i *EpisodeComparisonInput) (*connectionOutput[contract.EpisodeComparison], error) {
+			p, err := verifier.Verify(ctx, i.Authorization)
+			if err != nil {
+				return nil, huma.Error401Unauthorized("Valid bearer token required")
+			}
+			if !cfg.isAdmin(p) {
+				return nil, huma.Error403Forbidden("Cask administrator access required")
+			}
+			target := catalog.JoinPath("v1", "comparison", "episodes")
+			target.RawQuery = url.Values{"series_id": {i.SeriesID}, "tvdb_id": {strconv.Itoa(i.TVDBID)}, "library": {i.Library}}.Encode()
+			return requestService[contract.EpisodeComparison](ctx, client, cfg, target, "GET", nil, http.Header{"X-Cask-Admin": {"true"}, "X-Cask-Viewer": {p.Subject}}, "Catalog")
+		})
 	huma.Register(hapi, huma.Operation{OperationID: "compare-catalog", Method: "GET", Path: "/api/v1/catalog/comparison",
 		Summary: "Compare manager and library inventories by provider ID", Tags: []string{"Catalog"},
 		Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{401, 403, 422, 503}},

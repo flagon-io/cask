@@ -11,6 +11,7 @@ type ComparisonRecord struct {
 }
 
 type ComparisonGroup struct {
+	SonarrID    string             `json:"sonarr_id,omitempty" doc:"Sonarr record available for on-demand season comparison."`
 	ID          string             `json:"id" doc:"Representative inventory record ID for this snapshot"`
 	Kind        string             `json:"kind" enum:"movie,series"`
 	Status      string             `json:"status" enum:"conflict,duplicate,unidentified,incomplete,manager_only,library_only,shared"`

@@ -231,6 +231,7 @@ func (s *Service) Handler(token string) http.Handler {
 	mux.Handle("GET /v1/comparison", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.serveComparison(w, r, token)
 	})))
+	mux.Handle("GET /v1/comparison/episodes", auth.RequireService(token, http.HandlerFunc(s.serveEpisodeComparison)))
 	s.registerMatches(mux, token)
 	s.registerPlayback(mux, token)
 	s.registerConnections(mux, token)

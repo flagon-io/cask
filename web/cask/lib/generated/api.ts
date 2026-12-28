@@ -159,6 +159,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/comparison/episodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Compare one Sonarr series with a matching library by episode number */
+        get: operations["compare-episodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/connections": {
         parameters: {
             query?: never;
@@ -2371,6 +2388,8 @@ export interface components {
             record_count: number;
             /** @description Up to twelve observations linked by provider ID. Conflicting groups are for review only. */
             records: components["schemas"]["ComparisonRecord"][] | null;
+            /** @description Sonarr record available for on-demand season comparison. */
+            sonarr_id?: string;
             /** @enum {string} */
             status: "conflict" | "duplicate" | "unidentified" | "incomplete" | "manager_only" | "library_only" | "shared";
         };
@@ -2778,6 +2797,33 @@ export interface components {
             number: number;
             /** Format: int64 */
             runtime_minutes?: number;
+        };
+        EpisodeComparison: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/EpisodeComparison.json
+             */
+            readonly $schema?: string;
+            episodes: components["schemas"]["EpisodeObservation"][] | null;
+            /** Format: date-time */
+            inventory_at: string;
+            /** @enum {string} */
+            library_status: "verified" | "unavailable" | "ambiguous" | "unmatched";
+            series_monitored: boolean;
+        };
+        EpisodeObservation: {
+            /** Format: date-time */
+            air_date_utc?: string;
+            /** Format: int64 */
+            episode: number;
+            /** @description Absent when library coverage cannot be verified. */
+            library_file?: boolean;
+            /** @description Sonarr episode flag. Absent for episodes not listed by Sonarr. */
+            monitored?: boolean;
+            /** Format: int64 */
+            season: number;
+            sonarr_file: boolean;
         };
         EpisodePositions: {
             /**
@@ -7110,6 +7156,85 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "compare-episodes": {
+        parameters: {
+            query: {
+                series_id: string;
+                tvdb_id: number;
+                library?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeComparison"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

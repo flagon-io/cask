@@ -50,6 +50,18 @@ Administrators can search by title or numeric provider ID, select movies or seri
 
 Conflicts take priority over duplicates. The report links movies by TMDB and series by TMDB or TVDB, keeping movie and series identities separate. It shows up to twelve records per group. The comparison cannot change a match, queue a job or transfer ownership.
 
+### Checking episode coverage
+
+Expand a Sonarr series and choose **Check episodes**. The series needs a TVDB ID, a unique manager record and a group with at most twelve records. Resolve conflicting IDs or duplicate records first. If several libraries match, select the library to compare. An installation without a matching library still shows Sonarr's episode inventory. In the disposable trial, expect **Unknown** in the Library column.
+
+The administrator report checks the Sonarr series ID and provider IDs, reads its episode list, then compares season and episode numbers against the selected library. Local coverage comes from the catalog snapshot. Plex, Jellyfin and Emby use a series-specific episode lookup. Unavailable listings, duplicate local episodes and ambiguous local names leave library coverage unknown. A changed identity or an episode count inconsistent with Sonarr's series statistics requires a refresh. The report is limited to 10,000 distinct episode numbers across the series.
+
+- **File differences** includes both directions. Two sources can each report two episodes while only agreeing on one. A combined video can cover several episodes.
+- **Monitored without file** uses the individual Sonarr episode flag. Check series monitoring and the UTC air date separately. Future episodes may appear here.
+- Select a season or **Specials** to narrow the list. Filtering and paging use the current response. **Refresh episodes** repeats the check.
+
+No manager writes, searches, file changes or ownership transfers occur. Confirm alternate release orders and actual playback separately. A matching number does not establish that two files contain the same video.
+
 ## Adoption workflow
 
 1. **Connect:** register existing Radarr, Sonarr, Lidarr, Readarr, Prowlarr, Bazarr, Seerr, Tdarr/other processors, transfer clients, and media servers using explicitly configured endpoints and credentials. Check connectivity and adapter capabilities.

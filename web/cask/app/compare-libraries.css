@@ -45,3 +45,11 @@
  .compare-evidence > div { grid-template-columns:1fr; gap:3px }
  .compare-tools button { flex:auto }
 }
+
+.episode-comparison { border-top:1px solid var(--border); padding:12px 0; overflow-wrap:anywhere }
+.episode-selectors { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:6px 0 12px }
+.episode-selectors > * { max-width:100%; min-width:0 }
+.episode-comparison table { width:100%; table-layout:fixed; border-collapse:collapse; text-align:left }
+.episode-comparison th,.episode-comparison td { border-top:1px solid var(--border); padding:9px 4px; vertical-align:top }
+.episode-comparison tr[data-different=true] { color:var(--warn); background:#f2b26608 }
+.episode-comparison small { color:var(--muted); font-weight:400 }
