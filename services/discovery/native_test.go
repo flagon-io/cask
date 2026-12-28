@@ -223,3 +223,39 @@ func TestReviewUnconfirmedTorrent(t *testing.T) {
 		t.Fatal("follow not persisted", got.Display)
 	}
 }
+
+func TestTransferLinksOnlyForAdmin(t *testing.T) {
+	s, err := Open("", DefaultTMDBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, _ := ident.NewV7()
+	r := movieApproval(strings.Repeat("a", 32))
+	r.RequestedBy = "member"
+	s.state.Requests = []contract.Request{r}
+	job := fulfillmentJob{Display: contract.Fulfillment{Native: true, Status: "imported"}, Hash: strings.Repeat("b", 40), Selection: &acquisition.MovieSelection{ClientID: client}}
+	s.state.Jobs = map[string]fulfillmentJob{r.ID: job}
+	ref := func(admin bool) string {
+		list := s.requestWindow(actor{"member", admin}, 0, 10, requestFilter{}, nil)
+		if len(list.Items) != 1 || list.Items[0].Fulfillment == nil {
+			t.Fatal("missing request")
+		}
+		return list.Items[0].Fulfillment.TransferID
+	}
+	if ref(true) != acquisition.ObservationID(client, job.Hash) || ref(false) != "" || s.state.Jobs[r.ID].Display.TransferID != "" {
+		t.Fatal("incorrect access scope")
+	}
+	for _, change := range []func(*fulfillmentJob){
+		func(j *fulfillmentJob) { j.Usenet = true },
+		func(j *fulfillmentJob) { j.Hash = "" },
+		func(j *fulfillmentJob) { j.Display.Native = false },
+		func(j *fulfillmentJob) { j.Selection = nil },
+	} {
+		j := job
+		change(&j)
+		s.state.Jobs[r.ID] = j
+		if ref(true) != "" {
+			t.Fatal("unconfirmed job linked")
+		}
+	}
+}

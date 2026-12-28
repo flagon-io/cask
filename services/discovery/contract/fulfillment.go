@@ -35,6 +35,7 @@ type FulfillmentAction struct {
 
 // Fulfillment is independent of request approval and never asserts playback.
 type Fulfillment struct {
+	TransferID       string   `json:"transfer_id,omitempty" doc:"Administrator-only Activity reference for a confirmed torrent."`
 	CanCheckFile     bool     `json:"can_check_file,omitempty" doc:"File identity recorded for administrator review."`
 	CanFollowTorrent bool     `json:"can_follow_torrent,omitempty" doc:"An administrator may check for the exact unconfirmed torrent on the original client and approve tracking it without another submission."`
 	FilenameTemplate string   `json:"filename_template,omitempty" maxLength:"96" doc:"Movie filename template pinned to this import. Empty uses the default."`

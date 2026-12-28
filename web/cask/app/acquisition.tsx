@@ -377,14 +377,17 @@ function ReleaseSearch({
     </>
   );
 }
-function Transfers() {
+function Transfers({transfer}:{transfer:string}) {
   const limit=50;
   const [result,setResult]=useState<Overview>();
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
-  const [term,setTerm]=useState("");
-  const [page,setPage]=useState({offset:0,query:"",observed_at:""});
-  const start=(query:string)=>setPage({offset:0,query:query.trim(),observed_at:""});
+  const [term,setTerm]=useState(transfer);
+  const [page,setPage]=useState({offset:0,query:transfer,observed_at:""});
+  const start=(query:string)=>{
+    if(transfer&&query.trim()!==transfer&&window.location.hash==="#activity/"+transfer)window.history.replaceState(null,"","#activity");
+    setPage({offset:0,query:query.trim(),observed_at:""});
+  };
   function move(offset:number){
     if(result)setPage({...page,offset,observed_at:result.observed_at});
   }
@@ -467,12 +470,12 @@ function Transfers() {
             </TableCell>
             <TableCell data-label="ETA">{eta(r.eta_seconds)}</TableCell>
           </TableRow>)}</TableBody>
-        </Table>:<p className="empty">{page.query?"No matching transfers.":result.sources?.length?"No observed transfers.":"Add and enable a transfer client first."}</p>}
+        </Table>:<p className="empty">{transfer&&page.query===transfer?"Torrent not found in this queue. Check the client connection or refresh transfers.":page.query?"No matching transfers.":result.sources?.length?"No observed transfers.":"Add and enable a transfer client first."}</p>}
       </section>
     </>}
   </>;
 }
-export default function Acquisition({embedded=false,mode="settings",onSettings}:{embedded?:boolean;mode?:"settings"|"activity";onSettings?:()=>void}) {
+export default function Acquisition({embedded=false,mode="settings",onSettings,transfer=""}:{transfer?:string;embedded?:boolean;mode?:"settings"|"activity";onSettings?:()=>void}) {
   const [connections,setConnections]=useState<Connection[]>();const [adapters,setAdapters]=useState<Adapter[]>([]);const [error,setError]=useState("");const [revision,setRevision]=useState(0);const [editing,setEditing]=useState<Connection|"new-client"|"new-source">();
   useEffect(()=>{const controller=new AbortController();void(async()=>{try{const c=await authenticatedApiClient();const [connectionsResult,adapterResult]=await Promise.all([c.GET("/api/v1/acquisition/connections",{cache:"no-store",signal:controller.signal}),c.GET("/api/v1/acquisition/adapters",{cache:"no-store",signal:controller.signal})]);if(controller.signal.aborted)return;if(connectionsResult.data&&adapterResult.data){setConnections(connectionsResult.data.items??[]);setAdapters(adapterResult.data.items??[]);}else setError(connectionsResult.error?.detail??adapterResult.error?.detail??"Could not load acquisition adapters and connections.");}catch{if(!controller.signal.aborted)setError("Could not reach acquisition.");}})();return()=>controller.abort();},[revision]);
   async function remove(cn:Connection){if(!window.confirm(`Remove Cask's connection to ${cn.name}? The upstream client and its data will not change.`))return;setError("");try{const c=await authenticatedApiClient();const {error,response}=await c.DELETE("/api/v1/acquisition/connections/{id}",{params:{path:{id:cn.id},header:{"If-Match":`"rev-${cn.revision}"`}}});if(response.ok)setRevision(v=>v+1);else setError(error?.detail??"Could not remove connection.");}catch{setError("Could not reach acquisition.");}}
@@ -490,7 +493,7 @@ export default function Acquisition({embedded=false,mode="settings",onSettings}:
         <TabsTrigger value="transfers">Transfers</TabsTrigger>
         <TabsTrigger value="search">Release search</TabsTrigger>
       </TabsList>
-      <TabsContent value="transfers"><Transfers/></TabsContent>
+      <TabsContent value="transfers"><Transfers transfer={transfer}/></TabsContent>
       <TabsContent value="search"><ReleaseSearch connections={connections??[]} adapters={adapters}/></TabsContent>
     </Tabs>}
   </Root>;

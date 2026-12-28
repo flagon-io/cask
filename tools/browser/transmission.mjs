@@ -254,6 +254,19 @@ async function checkPack(app,member,daemon){
     assert.equal(pack.fetches,1);
     assert.equal(failedPack.bytesSent,failedPack.data.length);
     assert.equal(pack.bytesSent,pack.data.length);
+    if(client==="deluge"&&!proxy&&!privateMode){
+      const link=n=>monitor(n).getByRole("link",{name:"View transfer"});
+      const originalLink=await link(1).getAttribute("href");
+      const replacementLink=await link(2).getAttribute("href");
+      assert.match(replacementLink,/^#activity\/[a-f0-9]{64}$/);
+      assert.notEqual(replacementLink,originalLink);
+      assert.equal(await link(3).getAttribute("href"),replacementLink);
+      await link(2).click();
+      await owner.getByText("1 to 1 of 1 transfer",{exact:true}).waitFor();
+      await owner.getByText("ID "+replacementLink.split("/")[1].slice(0,12)).waitFor();
+      await owner.getByText("seeding",{exact:true}).waitFor();
+      console.log("PASS: both recovered episodes opened the shared replacement job while the first retained its original transfer");
+    }
     await button(owner,"Blocklist").click();
     await button(owner,"Skipped releases").click();
     await owner.getByText("Season 2 · Season pack").waitFor();
@@ -655,6 +668,17 @@ async function test(){
     await owner.getByText(transferID,{exact:true}).waitFor();
     await owner.getByText("Label household",{exact:true}).waitFor();
     assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.equal(await row(member).getByRole("link",{name:"View transfer"}).count(),0);
+    await button(owner,"Requests").click();
+    const link=row(owner).getByRole("link",{name:"View transfer"});
+    assert.match(await link.getAttribute("href"),/^#activity\/[a-f0-9]{64}$/);
+    await link.click();
+    await owner.getByText(transferID,{exact:true}).waitFor();
+    await owner.reload();
+    await owner.getByText(transferID,{exact:true}).waitFor();
+    await button(owner,"Clear").click();
+    await owner.getByText("1 to 50 of 102 transfers").waitFor();
+    console.log("PASS: Requests opened exactly the confirmed Deluge job across reload and Clear restored the queue");
     console.log("PASS: mobile Activity filtered a real Deluge label, seeding status and opaque transfer ID");
   }
   console.log("PASS: "+client+" served a verified piece after import and mobile Activity showed its upload and share ratio");

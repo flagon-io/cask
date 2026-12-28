@@ -2,8 +2,6 @@ package adapter
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +12,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
 const maxBodyBytes = 8 << 20
@@ -70,10 +70,7 @@ func (s *httpDriver) readStatus(req *http.Request, allowed ...int) ([]byte, *htt
 	}
 	return data, res, nil
 }
-func OpaqueID(source, identity string) string {
-	sum := sha256.Sum256([]byte(source + "\x00" + identity))
-	return hex.EncodeToString(sum[:])
-}
+func OpaqueID(source, identity string) string { return contract.ObservationID(source, identity) }
 func CleanTitle(c Connection, v string) string {
 	// Redact known credentials and bound untrusted title metadata. The UI
 	// renders plain text; provider links and paths are not mapped into results.

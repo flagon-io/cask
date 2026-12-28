@@ -271,6 +271,16 @@ func attachJob(st *state, r *contract.Request) error {
 	r.Fulfillment = &j.Display
 	return nil
 }
+
+// Only enrich administrator list responses. Never persist a queue reference
+// on the shared display object or expose it through household request history.
+func (j fulfillmentJob) transferID() string {
+	if j.Usenet || !j.Display.Native || j.Selection == nil || !ident.ValidV7(j.Selection.ClientID) || !validTorrentHash.MatchString(j.Hash) {
+		return ""
+	}
+	return acquisition.ObservationID(j.Selection.ClientID, j.Hash)
+}
+
 func (s *Service) withFulfillmentLocked(r contract.Request) contract.Request {
 	r.Media.RequestBlocked = s.state.blocks(r.Media)
 	if j, ok := s.state.Jobs[r.ID]; ok {
