@@ -20,6 +20,13 @@ import (
 type ConnectionListInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 }
+type LocalCollectionInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Kind          string `query:"kind" required:"true" enum:"music,books,audiobooks,comics"`
+	Offset        int    `query:"offset" minimum:"0" maximum:"20000"`
+	Query         string `query:"q" maxLength:"100"`
+	Issues        bool   `query:"issues"`
+}
 type EpisodeComparisonInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	SeriesID      string `query:"series_id" required:"true" minLength:"1" maxLength:"128"`
@@ -165,6 +172,23 @@ func requestService[T any](ctx context.Context, client *http.Client, cfg Config,
 	return out, nil
 }
 func registerConnections(hapi huma.API, cfg Config, catalog *url.URL, verifier *auth.Verifier, client *http.Client) {
+	for _, op := range []struct{ method, id, summary string }{
+		{"GET", "list-collection", "Browse the last local music, book, audiobook or comic scan"},
+		{"POST", "scan-collection", "Refresh a local collection without modifying files"},
+	} {
+		huma.Register(hapi, huma.Operation{OperationID: op.id, Method: op.method, Path: "/api/v1/catalog/collections", Summary: op.summary, Tags: []string{"Catalog"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{401, 403, 422, 503}}, func(ctx context.Context, i *LocalCollectionInput) (*connectionOutput[contract.CollectionPage], error) {
+			p, err := verifier.Verify(ctx, i.Authorization)
+			if err != nil {
+				return nil, huma.Error401Unauthorized("Valid bearer token required")
+			}
+			if !cfg.isAdmin(p) {
+				return nil, huma.Error403Forbidden("Cask administrator access required")
+			}
+			target := catalog.JoinPath("v1", "collections")
+			target.RawQuery = url.Values{"kind": {i.Kind}, "offset": {strconv.Itoa(i.Offset)}, "q": {i.Query}, "issues": {strconv.FormatBool(i.Issues)}}.Encode()
+			return requestService[contract.CollectionPage](ctx, client, cfg, target, op.method, nil, http.Header{"X-Cask-Admin": {"true"}, "X-Cask-Viewer": {p.Subject}}, "Catalog")
+		})
+	}
 	huma.Register(hapi, huma.Operation{OperationID: "compare-episodes", Method: "GET", Path: "/api/v1/catalog/comparison/episodes", Summary: "Compare one Sonarr series with a matching library by episode number", Tags: []string{"Catalog"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{401, 403, 409, 422, 503}},
 		func(ctx context.Context, i *EpisodeComparisonInput) (*connectionOutput[contract.EpisodeComparison], error) {
 			p, err := verifier.Verify(ctx, i.Authorization)

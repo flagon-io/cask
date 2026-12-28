@@ -15,6 +15,10 @@ RUN --network=none ffmpeg -nostdin -loglevel error -f lavfi -i testsrc2=size=192
 COPY tests/arr-fixture.mjs ./
 COPY tools/browser/select.mjs tools/browser/transfer-setup.mjs ./
 
+FROM browser AS collections-local
+COPY tools/browser/collections.mjs ./
+RUN --network=none timeout 120s node collections.mjs && touch /tmp/collections-local.ok
+
 FROM browser AS scroll
 COPY tools/browser/library-scroll.mjs ./
 RUN --network=none timeout 120s node library-scroll.mjs && touch /tmp/scroll.ok
@@ -245,6 +249,7 @@ RUN --network=none timeout 330s node transmission.mjs --series --replace-pack &&
 
 # Keep concurrent browser sessions bounded on CI runners.
 FROM scratch AS browser-checks
+COPY --from=collections-local /tmp/collections-local.ok /
 COPY --from=scroll /tmp/scroll.ok /
 COPY --from=metadata /tmp/metadata.ok /
 COPY --from=recovery /tmp/recovery.ok /

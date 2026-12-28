@@ -67,6 +67,21 @@ Library opens in poster view. Switch to the list for source and file details. Mo
 
 Cask reads artwork from Plex, Jellyfin and Emby through the catalog service. A local movie or series folder can also contain a `poster.jpg`, `poster.jpeg`, `poster.png` or `poster.webp` file up to 5 MiB. For series, put the image in the show folder above the season folders. When artwork is unavailable, Cask can use a matched TMDB ID and your configured TMDB credential. Titles without artwork remain browsable.
 
+### Check music, books, audiobooks and comics
+
+With local storage configured, an administrator can open **Library → Other libraries** and choose **Scan folder**. Each tab reads one directory under the existing media root. Folder names are case insensitive. Scans leave media unchanged and never submit downloads. Only administrators can browse this inventory.
+
+| Directory | Example relative path | What Cask counts |
+| --- | --- | --- |
+| music | `Artist/Sunrise [tracks-12+8]/CD 2/01 - Dawn.flac` | Numbered tracks on each disc. A gap of 2.4 means track four on disc two. |
+| books | `Author/Sunrise {isbn-9780306406157}.epub` | A nonempty EPUB, PDF, MOBI, AZW3 or FB2 file. Formats with the same file stem in the same folder share one entry. |
+| audiobooks | `Author/Sunrise {isbn-9780306406157} [chapters-12]/01.m4b` | Numbered audio files, independent of the ebook. Embedded chapters are not counted. |
+| comics | `Series/Sunrise {comicvine-1200} [issues-6]/Sunrise #1.cbz` | Numbered CBZ, CBR, CB7 or PDF files. Put each volume in its own directory. |
+
+Use one folder per album, audiobook or volume. Optional provider tags go before the optional total. For music, use `{mbid-UUID}` with the MusicBrainz release UUID. Provider tags are local labels. Cask does not contact these providers. Numbers start at one. Without totals or with unnumbered files, coverage is unknown. Duplicate numbers, invalid totals, empty files and duplicate provider IDs within a collection need review. The list shows the first 20 missing positions. A complete count does not verify media integrity.
+
+Search by title, parent folder or ID. **Needs review** includes unknown, incomplete and conflicting entries. Catalog adds a library_collections table to its local playback.sqlite database on first use. Existing playback records stay unchanged. Each tab stores its last successful inventory and up to 20 change summaries. Identical scans refresh the latest timestamp. Missing folders and failed scans preserve the previous inventory. Scans skip hidden entries and symbolic links and stop at 20,000 titles, 250,000 directory entries or eight folder levels. These limits apply separately to each scan.
+
 ### Match a local library
 
 Administrators can open **Library → Match local titles** beside Refresh, or choose **Match title** on an individual movie or series. Select an untagged title and search by name or enter a TMDB ID such as `#329865`. **Find suggestions** searches TMDB for dated titles on the current page. Only unique exact title and year matches on a single results page are suggested. Review up to 12 at once before saving. The **Linked** tab lets you change or remove a match.
