@@ -1,7 +1,8 @@
 // Only used by the network-isolated Docker fixtures. Initialize empty
 // daemons before Cask starts, then observe transfers through their own APIs.
 import assert from "node:assert/strict";
-import {mkdir,readFile,writeFile} from "node:fs/promises";
+import {once} from "node:events";
+import {mkdir,readFile} from "node:fs/promises";
 import {setTimeout as sleep} from "node:timers/promises";
 import {run,split} from "./transfer-setup.mjs";
 
@@ -18,7 +19,8 @@ export async function deluge(){
   assert.equal(split,false);
   const dir="/tmp/deluge";
   await mkdir(dir);
-  const daemon=run("deluged",["-d","-c",dir]);
+  const start=()=>run("deluged",["-d","-c",dir]);
+  let daemon=start();
   // Web builds its first host list from the daemon's local credentials.
   // Wait for the daemon to initialize the shared test profile first.
   await ready(daemon,async()=>(await readFile(dir+"/auth","utf8")).startsWith("localclient:"));
@@ -37,14 +39,24 @@ export async function deluge(){
   await ready(web,()=>fetch(url).then(r=>r.ok));
   assert.equal(await rpc("auth.login","deluge"),true);
   const [[host]]=await rpc("web.get_hosts");
-  await ready(daemon,async()=>{
+  const connect=()=>ready(daemon,async()=>{
     if(!await rpc("web.connected"))await rpc("web.connect",host);
     return rpc("web.connected");
   });
+  await connect();
   await rpc("core.set_config",{download_location:"/data/torrents",random_port:false,
     move_completed:!process.argv.includes("--series"),move_completed_path:"/data/torrents/default",
     listen_ports:[51413,51413],dht:false,utpex:false,lsd:false,upnp:false,natpmp:false});
-  return async()=>{
+  async function restart(){
+    await rpc("web.disconnect");
+    const stopped=once(daemon,"exit",{signal:AbortSignal.timeout(20000)});
+    daemon.kill("SIGTERM");
+    assert.deepEqual(await stopped,[0,null]);
+    daemon=start();
+    // The fixture owns this disposable daemon. Cask only observes it.
+    await connect();
+  }
+  async function transfers(){
     const rows=await rpc("core.get_torrents_status",{},["state","progress","time_added","total_done","total_wanted","total_uploaded","ratio","save_path"]);
     return Object.entries(rows).map(([hashString,t])=>({
       hashString,percentDone:t.progress/100,addedDate:t.time_added,downloadDir:t.save_path,
@@ -52,5 +64,6 @@ export async function deluge(){
       state:t.state,downloadedEver:t.total_done,leftUntilDone:t.total_wanted-t.total_done,
       uploadedEver:t.total_uploaded,uploadRatio:t.ratio,
     }));
-  };
+  }
+  return {transfers,restart};
 }

@@ -10,7 +10,7 @@ import {indexer,readBack,seed,torrent} from "./torrent-peer.mjs";
 import {choose} from "./select.mjs";
 
 const title="Fixture.Automatic.Movie.2024.1080p.WEB";
-const movie={query:"Fixture Automatic Movie 2024",title,tmdb:1003,...torrent(title+".webm",[{bytes:video}])};
+const movie={magnet:process.argv.includes("--magnet"),query:"Fixture Automatic Movie 2024",title,tmdb:1003,...torrent(title+".webm",[{bytes:video}])};
 const series=process.argv.includes("--series");
 const packTitle="Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB";
 const episodes=series?await Promise.all([1,2,3].map(async n=>({
@@ -103,7 +103,7 @@ function checkRouting(jobs){
 let observe;
 let sid="";
 async function transfers(){
-  if(observe)return observe();
+  if(observe)return observe.transfers();
   const res=await fetch("http://127.0.0.1:9091/transmission/rpc",{
     method:"POST",signal:AbortSignal.timeout(3000),
     headers:{"X-Transmission-Session-Id":sid,Authorization:"Basic "+Buffer.from("fixture:fixture").toString("base64")},
@@ -556,7 +556,7 @@ async function test(){
   if(proxy)app=await reviewTorrent(app,member);
   assert.equal(job.percentDone,0);
   if(mapping)assert.equal(job.downloadDir.replace(/\/$/,""),"/data/torrents");
-  assert.equal(movie.fetches,1);
+  assert.equal(movie.fetches,movie.magnet?0:1);
   console.log("PASS: "+client+" accepted the verified movie torrent after approval");
   peer=await seed(movie);
   await row(owner).getByText(/Download progress .* (4[5-9]|50)%/).waitFor({timeout:85000});
@@ -567,6 +567,18 @@ async function test(){
   await owner.reload();
   await row(owner).getByText(/Download progress .* (4[5-9]|50)%/).waitFor({timeout:85000});
   console.log("PASS: Cask restarted with an incomplete movie and retained progress");
+  if(movie.magnet){
+    const before=await waitForTorrent(movie);
+    assert.ok(before.percentDone>0&&before.percentDone<1);
+    peer.close();
+    await observe.restart();
+    const after=await waitForTorrent(movie);
+    assert.equal(after.addedDate,before.addedDate);
+    assert.equal(after.leftUntilDone,before.leftUntilDone);
+    assert.equal((await transfers()).length,1);
+    peer=await seed(movie);
+    console.log("PASS: Deluge restored the same partially downloaded magnet after a daemon restart");
+  }
   peer.finish();
   await member.bringToFront();
   await member.reload();
@@ -579,7 +591,11 @@ async function test(){
   assert.equal(done.leftUntilDone,0);
   assert.equal(done.downloadedEver,video.length);
   assert.equal(movie.bytesSent,video.length);
-  assert.equal(movie.fetches,1);
+  assert.equal(movie.fetches,movie.magnet?0:1);
+  if(movie.magnet){
+    assert.equal(movie.metadataRequests,1);
+    console.log("PASS: Deluge obtained the magnet metadata from the local peer without fetching a torrent file");
+  }
   checkRouting(jobs);
   const source=downloadRoot+"/"+title+".webm";
   const a=await stat(source,{bigint:true}),b=await stat(target,{bigint:true});
