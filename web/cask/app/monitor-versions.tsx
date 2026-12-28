@@ -150,7 +150,7 @@ function VersionsDialog({
                 <p>
                   Cask will search for the selected resolution using this
                   monitor’s source, client and quality limits. It will verify
-                  the resolution and require the same extension. If this file
+                  the resolution and ask before changing the extension. If this file
                   has audio, the replacement must have a recognized audio track other than commentary.
                   Languages may change.
                 </p>

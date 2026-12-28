@@ -29,7 +29,15 @@ var validBinding = regexp.MustCompile(`^[a-f0-9]{64}$`)
 const maxDispatchAttempts = 5
 const maxReconcileAttempts = 3
 
+type pendingExtension struct {
+	Swap   processing.ExtensionSwap `json:"swap"`
+	Folder uint64                   `json:"folder,omitempty"`
+}
+
 type fulfillmentJob struct {
+	ExtensionPending  *pendingExtension           `json:"extension_pending,omitempty"`
+	ExtensionSource   *processing.Receipt         `json:"extension_source,omitempty"`
+	ExtensionApproved bool                        `json:"extension_approved,omitempty"`
 	LinkedMovie       bool                        `json:"linked_movie,omitempty"`
 	LinkedSeriesID    string                      `json:"linked_series_id,omitempty"`
 	PackOwner         string                      `json:"pack_owner,omitempty"`
@@ -303,6 +311,15 @@ func (j *fulfillmentJob) discardPreview() {
 }
 
 func updateJob(j *fulfillmentJob, status, message string) {
+	if status != "importing" {
+		j.ExtensionPending = nil
+	}
+	if status != "waiting" && status != "importing" {
+		j.ExtensionApproved = false
+	}
+	if status != "import_failed" && !j.ExtensionApproved {
+		j.ExtensionSource = nil
+	}
 	j.PackClientFailed = false
 	if status != "dispatching" && j.DispatchID != "" {
 		j.DispatchID = ""

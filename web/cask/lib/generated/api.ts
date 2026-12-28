@@ -3474,6 +3474,11 @@ export interface components {
             can_try_pack?: boolean;
             episode_name?: string;
             /**
+             * @description A verified upgrade needs approval to change the file extension for this transfer only.
+             * @enum {string}
+             */
+            extension_change?: "mkv" | "mp4" | "m4v" | "webm";
+            /**
              * @description Last completed check of the imported file
              * @enum {string}
              */
@@ -3521,7 +3526,7 @@ export interface components {
              * @description Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Use route_future with future_route to route new subscription additions, or clear_route to resume the original settings. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
              * @enum {string}
              */
-            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "pause_follow" | "resume_follow" | "check_follow" | "route_future" | "clear_route" | "check_source" | "split_pack" | "replace" | "search" | "check_release" | "poll" | "restore" | "space" | "allow_release";
+            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "pause_follow" | "resume_follow" | "check_follow" | "route_future" | "clear_route" | "check_source" | "split_pack" | "replace" | "search" | "check_release" | "poll" | "restore" | "space" | "allow_release" | "change_extension";
             /** @description Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions. */
             future_route?: components["schemas"]["FutureRoute"];
             /**

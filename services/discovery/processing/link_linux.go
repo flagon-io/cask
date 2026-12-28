@@ -48,13 +48,21 @@ func identity(info os.FileInfo) (uint64, uint64) {
 }
 
 func exchange(root *os.Root, a, b string) error {
+	return renameFiles(root, a, b, unix.RENAME_EXCHANGE)
+}
+
+func moveNew(root *os.Root, a, b string) error {
+	return renameFiles(root, a, b, unix.RENAME_NOREPLACE)
+}
+
+func renameFiles(root *os.Root, a, b string, flags uint) error {
 	dir, err := root.Open(".")
 	if err != nil {
 		return err
 	}
 	defer dir.Close()
 	fd := int(dir.Fd())
-	return unix.Renameat2(fd, a, fd, b, unix.RENAME_EXCHANGE)
+	return unix.Renameat2(fd, a, fd, b, flags)
 }
 
 func freeBytes(root *os.Root) *uint64 {

@@ -178,6 +178,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 			}
 		}
 		row.PackRequired = s.state.packRemovalBlocked(m.ID, j)
+		row.ExtensionChange = j.extensionChange()
 		row.CanAdopt = j.canAdopt() && s.roots.library != ""
 		row.CanSwitch = j.canSwitch()
 		row.Staging = j.StageID != ""
@@ -906,7 +907,13 @@ func applyMonitor(m monitorRecord, j *fulfillmentJob, action string, now time.Ti
 		j.SearchFailures = 0
 		j.Selection = nil
 		schedule(j, m.Media, now)
-	case (action == "retry" || action == "retry_imports") && status == "import_failed":
+	case (action == "retry" || action == "retry_imports" || action == "change_extension") && status == "import_failed":
+		if action == "change_extension" {
+			if j.extensionChange() == "" {
+				return failure(409, "Review a verified upgrade before changing extensions.")
+			}
+			j.ExtensionApproved = true
+		}
 		if j.Selection == nil || j.Hash == "" || j.ImportMode == "" {
 			return failure(409, "The original transfer is unavailable.")
 		}

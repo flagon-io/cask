@@ -27,11 +27,13 @@ func TestUpgradeLifecycle(t *testing.T) {
 			t.Skip(bin + " required for media verification")
 		}
 	}
-	t.Run("movie-copy", func(t *testing.T) { exerciseUpgrade(t, false) })
-	t.Run("episode-hardlink", func(t *testing.T) { exerciseUpgrade(t, true) })
+	t.Run("movie-copy", func(t *testing.T) { exerciseUpgrade(t, false, false) })
+	t.Run("episode-hardlink", func(t *testing.T) { exerciseUpgrade(t, true, false) })
+	t.Run("movie-extension", func(t *testing.T) { exerciseUpgrade(t, false, true) })
+	t.Run("episode-extension", func(t *testing.T) { exerciseUpgrade(t, true, true) })
 }
 
-func exerciseUpgrade(t *testing.T, series bool) {
+func exerciseUpgrade(t *testing.T, series, change bool) {
 	rule := testMovieRule()
 	rule.CopyToLibrary = true
 	rule.Fallback = "720p"
@@ -52,10 +54,14 @@ func exerciseUpgrade(t *testing.T, series bool) {
 	// Index 7 is a silent 1080p replacement.
 	var wrongFile atomic.Bool
 	name := func(i int) string {
-		if series {
-			return fmt.Sprintf("Show.S01E02.WEB.v%d.mkv", i)
+		ext := ".mkv"
+		if change && i == 6 {
+			ext = ".mp4"
 		}
-		return fmt.Sprintf("%d.mkv", i)
+		if series {
+			return fmt.Sprintf("Show.S01E02.WEB.v%d%s", i, ext)
+		}
+		return fmt.Sprintf("%d%s", i, ext)
 	}
 	files := map[int][]byte{}
 	for _, i := range []int{0, 2, 4, 6, 7} {
@@ -64,7 +70,9 @@ func exerciseUpgrade(t *testing.T, series bool) {
 			size = "1280x720"
 		}
 		args := []string{"-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=" + size + ":rate=1"}
-		if i != 7 {
+		if change && i == 6 {
+			args = append(args, "-f", "lavfi", "-i", "anullsrc=r=8000:cl=stereo", "-c:a", "aac")
+		} else if i != 7 {
 			args = append(args, "-f", "lavfi", "-i", "anullsrc=r=8000:cl=stereo", "-c:a", "pcm_s16le")
 		}
 		path := filepath.Join(dir, name(i))
@@ -242,6 +250,58 @@ func exerciseUpgrade(t *testing.T, series bool) {
 		}
 		s = open()
 		job := s.state.Jobs[id]
+		if change && i == 6 {
+			for trial := 0; trial < 2; trial++ {
+				if job.extensionChange() != "mp4" || !job.Installed.File.Matches(library) {
+					t.Fatal("review", job.Display)
+				}
+				approve := contract.MonitorWrite{Revision: job.Display.Revision, MonitorAction: contract.MonitorAction{Action: "change_extension"}}
+				if _, err := s.changeMonitor(id, approve); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := s.changeMonitor(id, approve); err == nil {
+					t.Fatal("stale approval")
+				}
+				s = open()
+				pending := s.state.Jobs[id]
+				if trial == 0 {
+					file := filepath.Join(dir, name(i))
+					if err := os.Rename(file, file+".old"); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(file, files[i], 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if ok, err := s.importOne(ctx); !ok || err != nil {
+					t.Fatal("reviewed import", err)
+				}
+				s = open()
+				job = s.state.Jobs[id]
+				if trial == 0 {
+					continue
+				}
+				if job.Display.Status != "imported" || job.ExtensionApproved || job.ExtensionPending != nil || filepath.Ext(job.Installed.File.Path) != ".mp4" {
+					t.Fatal("approved change", job.Display)
+				}
+				// Simulate a restart after both moves but before the final state commit.
+				pending.ExtensionPending = &pendingExtension{Swap: processing.ExtensionSwap{Current: pending.Installed.File, Incoming: job.Installed.File, Backup: job.Versions[0].Release.File}}
+				if ok, err := s.saveImport(id, &job, "importing", "Simulating interrupted commit"); !ok || err != nil {
+					t.Fatal(err)
+				}
+				pending.Display = job.Display
+				next := s.state
+				putJob(&next, id, pending)
+				if err := s.commit(next); err != nil {
+					t.Fatal(err)
+				}
+				s = open()
+				if ok, err := s.importOne(ctx); !ok || err != nil {
+					t.Fatal("interrupted change", err)
+				}
+				job = open().state.Jobs[id]
+			}
+		}
 		if job.Installed == nil || job.Installed.Quality != c.quality || job.Installed.Score != c.score || !job.Installed.File.Matches(library) {
 			t.Fatalf("phase %d: %+v", i, job.Display)
 		}
@@ -273,7 +333,19 @@ func exerciseUpgrade(t *testing.T, series bool) {
 		t.Fatal("resumed during exchange")
 	}
 	// Model a crash after the filesystem committed but before the state file did.
-	if err := processing.SwapVersion(library, j.Installed.File, j.Versions[2].Release.File); err != nil {
+	if change {
+		if versions.Active.Format != "mp4" || versions.Backups[2].Format != "mkv" {
+			t.Fatal("formats", versions)
+		}
+		incoming := j.Versions[2].Release.File
+		backup := j.Installed.File
+		backup.Path = incoming.Path
+		incoming.Path = strings.TrimSuffix(j.Installed.File.Path, ".mp4") + ".mkv"
+		swap := processing.ExtensionSwap{Current: j.Installed.File, Incoming: incoming, Backup: backup}
+		if err := swap.Apply(library); err != nil {
+			t.Fatal(err)
+		}
+	} else if err := processing.SwapVersion(library, j.Installed.File, j.Versions[2].Release.File); err != nil {
 		t.Fatal(err)
 	}
 	s = open()

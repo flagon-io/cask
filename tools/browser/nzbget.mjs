@@ -18,6 +18,8 @@ const linkedFile=linkedDir+"/Fixture Discovery Series - S02E01.webm";
 const linked=process.argv.includes("--linked-series");
 const linkedCuts=process.argv.includes("--linked-cuts");
 const looseMovie=process.argv.includes("--loose-movie");
+const changeExtension=process.argv.includes("--change-extension");
+const baseline=changeExtension?"/tmp/fallback.mkv":"/tmp/fallback.webm";
 const neighbor="Fixture Automatic Sequel (2024).webm";
 const series=process.argv.includes("--series");
 const partial=process.argv.includes("--partial");
@@ -112,7 +114,7 @@ try{
     await mkdir(dir,{recursive:true});
     if(looseMovie)await writeFile(dir+"/"+neighbor,await readFile("/tmp/fallback.webm"),{flag:"wx"});
     for(const suffix of linkedCuts?[" {edition-Extended}"," {edition-Theatrical}"]:[""]){
-      await writeFile(dir+"/"+movie+suffix+".webm",await readFile("/tmp/fallback.webm"),{flag:"wx"});
+      await writeFile(dir+"/"+movie+suffix+(changeExtension?".mkv":".webm"),await readFile(baseline),{flag:"wx"});
     }
   }
   const app=await startCask();
@@ -243,7 +245,7 @@ async function checkUpgrade(app){
   const linkedMovie=process.argv.includes("--linked-movie");
   const title=linkedMovie?"Fixture Automatic Movie (2024)":"Fixture Automatic Movie (2024) {tmdb-1003}";
   const dir=looseMovie?"/data/media/movies":"/data/media/movies/"+title;
-  const original=await readFile("/tmp/fallback.webm");
+  const original=await readFile(baseline);
   const sibling=looseMovie?neighbor:title+" {edition-Theatrical}.webm";
   const untouched=linkedCuts||looseMovie?await stat(dir+"/"+sibling,{bigint:true}):null;
   if(linkedMovie){
@@ -271,8 +273,8 @@ async function checkUpgrade(app){
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
   const adopt=process.argv.includes("--adopt");
   if(linkedCuts)await choose(dialog.getByLabel("Movie edition",{exact:true}),"extended");
-  const filename=(adopt?"Fixture Automatic Movie (2024)":title)+(linkedCuts?" {edition-Extended}":"")+".webm";
-  const active=dir+"/"+filename;
+  const filename=(adopt?"Fixture Automatic Movie (2024)":title)+(linkedCuts?" {edition-Extended}":"")+(changeExtension?".mkv":".webm");
+  let active=dir+"/"+filename;
   const backups=async()=> (await readdir(dir)).filter(n=>n.endsWith(".previous"));
   if(adopt&&!linkedMovie){
     await mkdir(dir,{recursive:true});
@@ -316,7 +318,18 @@ async function checkUpgrade(app){
     await button(movie,"Skip release").click();
     await button(movie,"Search for another").click();
   }
+  if(changeExtension){
+    await button(movie,"Review extension change").waitFor({timeout:75000});
+    assert.deepEqual(await backups(),[]);
+    assert.ok(original.equals(await readFile(active)));
+    app=await restart(app);
+    await owner.reload();
+    await button(movie,"Review extension change").click();
+    await button(movie,"Confirm extension change").click();
+    active=active.replace(/\.mkv$/,".webm");
+  }
   await button(movie,"Versions").waitFor({timeout:75000});
+  if(changeExtension)assert.ok(!(await readdir(dir)).includes(filename));
   assert.ok(video.equals(await readFile(active)));
   const previous=await backups();
   assert.equal(previous.length,1);
@@ -347,6 +360,11 @@ async function checkUpgrade(app){
   await restart(app);
   await owner.reload();
   await button(movie,"Resume").waitFor();
+  if(changeExtension){
+    assert.ok(!(await readdir(dir)).includes(filename.replace(/\.mkv$/,".webm")));
+    active=dir+"/"+filename;
+    console.log("PASS: one approved MKV to WebM change survived restore and rolled back to the original MKV after restart");
+  }
   assert.equal((await stat(active,{bigint:true})).ino,initial.ino);
   assert.ok(original.equals(await readFile(active)));
   assert.ok(video.equals(await readFile(dir+"/"+previous[0])));
@@ -376,10 +394,10 @@ async function checkUpgrade(app){
     console.log("PASS: unlinking blocked movie version changes and kept the restored original");
   }
   if(adopt){
-    assert.deepEqual((await readdir(dir)).filter(n=>n.endsWith(".webm")).sort(),untouched?[filename,sibling].sort():[filename]);
+    assert.deepEqual((await readdir(dir)).filter(n=>/\.(webm|mkv)$/.test(n)).sort(),untouched?[filename,sibling].sort():[filename]);
     if(untouched){
       assert.equal((await stat(dir+"/"+sibling,{bigint:true})).ino,untouched.ino);
-      assert.ok(original.equals(await readFile(dir+"/"+sibling)));
+      assert.ok((await readFile("/tmp/fallback.webm")).equals(await readFile(dir+"/"+sibling)));
       if(looseMovie){
         assert.ok(!(await readdir(dir)).some(n=>n.startsWith(title)&&n!==filename));
         console.log("PASS: loose movie stayed in the movies root and the neighboring film kept its original contents and inode");

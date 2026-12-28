@@ -1267,8 +1267,8 @@ function BatchUpgrades({
         <>
           <p>
             Choose a higher resolution for each file. Cask keeps the source,
-            client and release filters. Upgrades must keep the file extension
-            and include audio if the original has it. Languages may change.
+            client and release filters. Extension changes need separate approval.
+            Upgrades must include audio if the original has it. Languages may change.
           </p>
           {ready.length > 1 && (
             <div className="upgrade-actions">

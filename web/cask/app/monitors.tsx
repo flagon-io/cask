@@ -1564,8 +1564,8 @@ export function Wanted({
       setRestore(m.id);
       return;
     }
-    if ((action === "replace" || action === "split_pack") && "fulfillment" in m) {
-      const key = m.id + "/" + m.fulfillment.revision;
+    if ((action === "replace" || action === "split_pack" || action === "change_extension") && "fulfillment" in m) {
+      const key = (action === "change_extension" ? "ext/" : "") + m.id + "/" + m.fulfillment.revision;
       if (replace !== key) {
         setReplace(key);
         return;
@@ -2048,7 +2048,13 @@ export function Wanted({
               </div>
               <Badge>{stateLabel(m)}</Badge>
               <div className="actions" hidden={bulk.active}>
-                {restore === m.id && m.can_restore ? (
+                {m.extension_change && replace === "ext/" + m.id + "/" + m.fulfillment.revision ? (
+                  <>
+                    <small>Use .{m.extension_change} for this download only? Cask will keep the original as a backup. Both filenames may briefly be visible during the change.</small>
+                    <Button disabled={busy} onClick={() => void change(m, "change_extension")}>Confirm extension change</Button>
+                    <Button variant="secondary" onClick={() => setReplace("")}>Cancel</Button>
+                  </>
+                ) : restore === m.id && m.can_restore ? (
                   <>
                     <small>
                       Restore from the original download? Cask will recheck the
@@ -2117,7 +2123,8 @@ export function Wanted({
                       )}
                     <PackEpisodes monitor={m} busy={busy} refresh={refresh} />
                     <MonitorVersions monitor={m} busy={busy} refresh={refresh} />
-                    {controls(m).filter(a => a !== "remove" || !m.pack_removal_blocked).map((a) => (
+                    {m.extension_change && <Button disabled={busy} onClick={() => void change(m, "change_extension")}>Review extension change</Button>}
+                    {controls(m).filter(a => !(a === "retry" && m.extension_change) && (a !== "remove" || !m.pack_removal_blocked)).map((a) => (
                       <Button
                         key={a}
                         variant="secondary"

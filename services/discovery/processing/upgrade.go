@@ -119,7 +119,8 @@ func (m Movie) publish(root *os.Root, dir, final string, next Receipt, link func
 			return err
 		}
 	} else {
-		if m.Receipt == nil || next.Inode == 0 || m.Previous.Path != path || !m.Previous.matches(root, final) || next.Device == m.Previous.Device && next.Inode == m.Previous.Inode {
+		old := filepath.Base(m.Previous.Path)
+		if m.Receipt == nil || next.Inode == 0 || !m.Previous.matches(root, old) || next.Device == m.Previous.Device && next.Inode == m.Previous.Inode {
 			return ErrChanged
 		}
 		id, err := ident.NewV7()
@@ -131,17 +132,35 @@ func (m Movie) publish(root *os.Root, dir, final string, next Receipt, link func
 			return err
 		}
 		// Both names must survive a successful exchange, including on crash.
-		if !next.matches(root, backup) || !m.Previous.matches(root, final) {
+		if !next.matches(root, backup) || !m.Previous.matches(root, old) {
 			if next.matches(root, backup) {
 				_ = root.Remove(backup)
 			}
 			return ErrChanged
 		}
-		if m.LinkedMovie && (!m.PrepareExchange(*m.Previous, next) || !next.matches(root, backup) || !m.Previous.matches(root, final)) {
+		if m.LinkedMovie && (!m.PrepareExchange(*m.Previous, next) || !next.matches(root, backup) || !m.Previous.matches(root, old)) {
 			if next.matches(root, backup) {
 				_ = root.Remove(backup)
 			}
 			return ErrChanged
+		}
+		if old != final {
+			saved := *m.Previous
+			saved.Path = filepath.Join(dir, backup)
+			swap := ExtensionSwap{Current: *m.Previous, Incoming: next, Backup: saved}
+			err := ErrChanged
+			if swap.Valid() && m.ChangeReady != nil && m.ChangeReady(swap) {
+				err = swap.apply(root)
+			}
+			if err != nil {
+				if next.matches(root, backup) {
+					_ = root.Remove(backup)
+				}
+				return err
+			}
+			*m.Backup = saved
+			*m.Receipt = next
+			return nil
 		}
 		if err := exchange(root, backup, final); err != nil {
 			if next.matches(root, backup) {
