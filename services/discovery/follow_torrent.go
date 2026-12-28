@@ -68,7 +68,7 @@ func (s *Service) followTorrent(ctx context.Context, id string, revision int) (c
 	probe.Hash = out.ReviewHash
 	var file acquisition.TransferFile
 	if err := call(ctx, client, s.acquisition.JoinPath("completion"), "POST", importTransfer(r, probe), &file); err != nil ||
-		file.Usenet || (file.Status != "waiting" && file.Status != "ready" && file.Status != "multipart") {
+		file.Usenet || (file.Status != "waiting" && file.Status != "ready") {
 		return none, failure(409, "Cannot confirm the exact torrent on the original client. Check its queue and try again.")
 	}
 	if s.monitorAvailability(ctx, r.Media, j) != "no_match" || ctx.Err() != nil {
