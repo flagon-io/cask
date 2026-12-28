@@ -290,7 +290,12 @@ try{
   await previewList.getByRole("button",{name:"Clear all",exact:true}).click();
   assert.ok(await previewList.getByRole("button",{name:"Add to watchlist"}).isDisabled());
   await previewList.getByRole("button",{name:"Select all",exact:true}).click();
+  const choices=previewList.getByRole("checkbox");
+  assert.equal(await choices.count(),50);
+  await previewList.getByRole("button",{name:"Show more titles (50 of 100)"}).scrollIntoViewIfNeeded();
   const lastChoice=previewList.getByRole("checkbox",{name:/Film number 100/});
+  await lastChoice.waitFor({state:"attached"});
+  assert.equal(await choices.count(),100);
   assert.ok(await lastChoice.isChecked());
   await lastChoice.uncheck();
   await previewList.getByText("99 selected · 100 spaces",{exact:true}).waitFor();
