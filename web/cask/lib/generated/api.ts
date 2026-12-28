@@ -822,7 +822,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Check completed monitor imports for missing, changed or inaccessible files */
+        /** Check monitored library videos for missing, changed or inaccessible files */
         post: operations["check-monitor-files"];
         delete?: never;
         options?: never;
@@ -838,7 +838,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Schedule read-only checks of completed monitor imports in UTC */
+        /** Schedule read-only checks of monitored library videos in UTC */
         put: operations["schedule-file-checks"];
         post?: never;
         delete?: never;
@@ -1009,7 +1009,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read video, audio and subtitle details from a recorded import */
+        /** Read video, audio and subtitle details from a monitored library video */
         get: operations["get-monitor-streams"];
         put?: never;
         post?: never;
@@ -1028,7 +1028,7 @@ export interface paths {
         };
         /** Inspect a local upgrade candidate or verified previous versions */
         get: operations["get-monitor-versions"];
-        /** Authorize local upgrades or switch to a recorded backup and pause monitoring */
+        /** Authorize upgrades, prepare, switch or recover versions, or manage individual backups in Trash */
         put: operations["change-monitor-version"];
         post?: never;
         delete?: never;
@@ -2826,6 +2826,10 @@ export interface components {
             archived?: string;
             /** Format: int64 */
             bytes: number;
+            /** @description A separate verified backup is available. */
+            can_purge?: boolean;
+            /** @description This verified backup can become the active video at a vacant path. */
+            can_recover?: boolean;
             compatible_copy?: boolean;
             /** @description Filename template that the monitor will retain after adoption. */
             detected_template?: string;
@@ -2842,11 +2846,15 @@ export interface components {
             linked_series?: boolean;
             /** @description The reviewed movie is directly under the movies root and will remain there. */
             loose_movie?: boolean;
+            /** @description Removal interrupted. Review and confirm again to finish. */
+            purging?: boolean;
             quality: string;
             /** Format: int64 */
             score: number;
             /** @description Embedded audio and subtitle streams from the local file inspection */
             tracks?: components["schemas"]["EmbeddedTrack"][] | null;
+            /** @description Set aside without removing the file. Restore before switching. */
+            trashed?: boolean;
             /** @description Recorded file identity still matches */
             verified: boolean;
             video_codec?: string;
@@ -2864,6 +2872,8 @@ export interface components {
             adoption: boolean;
             backups: components["schemas"]["FileVersion"][];
             can_stage?: boolean;
+            /** @description The active video is missing. A verified backup can be promoted without replacing another file. */
+            missing?: boolean;
             /** Format: int64 */
             revision: number;
         };
@@ -3455,6 +3465,11 @@ export interface components {
              */
             airs_at?: string;
             auto_replace?: boolean;
+            /**
+             * Format: int64
+             * @description Recorded backups including Trash. Versions verifies each file before use.
+             */
+            backup_count?: number;
             /** Format: int64 */
             blocked_releases?: number;
             can_adopt?: boolean;
@@ -3479,7 +3494,7 @@ export interface components {
              */
             extension_change?: "mkv" | "mp4" | "m4v" | "webm";
             /**
-             * @description Last completed check of the imported file
+             * @description Last completed check of the monitored library video
              * @enum {string}
              */
             file_state?: "verified" | "changed" | "missing" | "unavailable";
@@ -5504,7 +5519,9 @@ export interface components {
              */
             readonly $schema?: string;
             /** @enum {string} */
-            action: "adopt" | "switch" | "stage";
+            action: "adopt" | "switch" | "stage" | "trash" | "restore" | "purge" | "recover";
+            /** @description Required only for permanent removal of a previously trashed backup. */
+            confirm_removal?: boolean;
             /**
              * Format: int64
              * @description Compatible copies only. Output byte limit as a percentage of the verified original. Zero disables this limit.

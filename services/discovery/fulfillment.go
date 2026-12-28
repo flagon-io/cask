@@ -55,6 +55,7 @@ type fulfillmentJob struct {
 	SpaceHold         bool                        `json:"space_hold,omitempty"`
 	Adopted           bool                        `json:"adopted,omitempty"`
 	SwitchID          string                      `json:"switch_id,omitempty"`
+	RecoverBackup     bool                        `json:"recover_backup,omitempty"`
 	Versions          []archivedRelease           `json:"versions,omitempty"`
 	Published         *publication                `json:"publication,omitempty"`
 	Restoring         bool                        `json:"restoring,omitempty"`

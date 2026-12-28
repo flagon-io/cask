@@ -196,7 +196,9 @@ func (s *Service) saveImport(id string, j *fulfillmentJob, status, message strin
 	if s.state.Jobs[id].Display.Revision != j.Display.Revision {
 		return false, nil
 	}
-	if status == "imported" && s.state.Jobs[id].Display.Status != "importing" {
+	// An unsuccessful backup recovery can return to the completed transfer.
+	previous := s.state.Jobs[id]
+	if status == "imported" && previous.Display.Status != "importing" && !previous.RecoverBackup {
 		return false, nil
 	}
 	// Check at the durable transition as well as selection. An admin can
@@ -416,6 +418,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		// The first import becomes the baseline for every later comparison.
 		m.VerifiedQuality = j.Selection.Quality
 		if j.Installed != nil {
+			if len(j.Versions) >= backupLimit {
+				return fail(backupsFull)
+			}
 			if !j.improves(j.Selection.Quality, j.SelectedScore) {
 				return fail("The release is no longer an upgrade.")
 			}

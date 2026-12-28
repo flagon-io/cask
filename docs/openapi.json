@@ -2855,6 +2855,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "can_purge": {
+            "description": "A separate verified backup is available.",
+            "type": "boolean"
+          },
+          "can_recover": {
+            "description": "This verified backup can become the active video at a vacant path.",
+            "type": "boolean"
+          },
           "compatible_copy": {
             "type": "boolean"
           },
@@ -2889,6 +2897,10 @@
             "description": "The reviewed movie is directly under the movies root and will remain there.",
             "type": "boolean"
           },
+          "purging": {
+            "description": "Removal interrupted. Review and confirm again to finish.",
+            "type": "boolean"
+          },
           "quality": {
             "type": "string"
           },
@@ -2905,6 +2917,10 @@
               "array",
               "null"
             ]
+          },
+          "trashed": {
+            "description": "Set aside without removing the file. Restore before switching.",
+            "type": "boolean"
           },
           "verified": {
             "description": "Recorded file identity still matches",
@@ -2953,6 +2969,10 @@
             "type": "array"
           },
           "can_stage": {
+            "type": "boolean"
+          },
+          "missing": {
+            "description": "The active video is missing. A verified backup can be promoted without replacing another file.",
             "type": "boolean"
           },
           "revision": {
@@ -4593,6 +4613,11 @@
           "auto_replace": {
             "type": "boolean"
           },
+          "backup_count": {
+            "description": "Recorded backups including Trash. Versions verifies each file before use.",
+            "format": "int64",
+            "type": "integer"
+          },
           "blocked_releases": {
             "format": "int64",
             "type": "integer"
@@ -4648,7 +4673,7 @@
             "type": "string"
           },
           "file_state": {
-            "description": "Last completed check of the imported file",
+            "description": "Last completed check of the monitored library video",
             "enum": [
               "verified",
               "changed",
@@ -10087,9 +10112,17 @@
             "enum": [
               "adopt",
               "switch",
-              "stage"
+              "stage",
+              "trash",
+              "restore",
+              "purge",
+              "recover"
             ],
             "type": "string"
+          },
+          "confirm_removal": {
+            "description": "Required only for permanent removal of a previously trashed backup.",
+            "type": "boolean"
           },
           "max_source_percent": {
             "description": "Compatible copies only. Output byte limit as a percentage of the verified original. Zero disables this limit.",
@@ -18671,7 +18704,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Check completed monitor imports for missing, changed or inaccessible files",
+        "summary": "Check monitored library videos for missing, changed or inaccessible files",
         "tags": [
           "Monitoring"
         ]
@@ -18823,7 +18856,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Schedule read-only checks of completed monitor imports in UTC",
+        "summary": "Schedule read-only checks of monitored library videos in UTC",
         "tags": [
           "Monitoring"
         ]
@@ -20623,7 +20656,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Read video, audio and subtitle details from a recorded import",
+        "summary": "Read video, audio and subtitle details from a monitored library video",
         "tags": [
           "Monitoring"
         ]
@@ -20926,7 +20959,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Authorize local upgrades or switch to a recorded backup and pause monitoring",
+        "summary": "Authorize upgrades, prepare, switch or recover versions, or manage individual backups in Trash",
         "tags": [
           "Monitoring"
         ]

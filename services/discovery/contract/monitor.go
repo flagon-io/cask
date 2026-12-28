@@ -199,13 +199,14 @@ type Monitor struct {
 	Staging             bool                   `json:"staging,omitempty"`
 	Review              *CodecReview           `json:"review,omitempty"`
 	CanAdopt            bool                   `json:"can_adopt,omitempty"`
+	BackupCount         int                    `json:"backup_count,omitempty" doc:"Recorded backups including Trash. Versions verifies each file before use."`
 	CanSwitch           bool                   `json:"can_switch,omitempty"`
 	Switching           bool                   `json:"switching,omitempty"`
 	Adopted             bool                   `json:"adopted,omitempty"`
 	CanInspect          bool                   `json:"can_inspect,omitempty"`
 	StreamState         string                 `json:"stream_state,omitempty" enum:"ok,no_audio,unknown"`
 	StreamsChecked      string                 `json:"streams_checked,omitempty" format:"date-time"`
-	FileState           string                 `json:"file_state,omitempty" enum:"verified,changed,missing,unavailable" doc:"Last completed check of the imported file"`
+	FileState           string                 `json:"file_state,omitempty" enum:"verified,changed,missing,unavailable" doc:"Last completed check of the monitored library video"`
 	ExtensionChange     string                 `json:"extension_change,omitempty" enum:"mkv,mp4,m4v,webm" doc:"A verified upgrade needs approval to change the file extension for this transfer only."`
 	CanRestore          bool                   `json:"can_restore,omitempty"`
 	AutoReplace         bool                   `json:"auto_replace,omitempty"`

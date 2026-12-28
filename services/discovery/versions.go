@@ -15,7 +15,12 @@ import (
 	"github.com/flagon-io/cask/services/discovery/processing"
 )
 
+const backupLimit = 20
+const backupsFull = "Versions is full. Review old backups in Versions before resuming upgrades."
+
 type archivedRelease struct {
+	Trashed  bool             `json:"trashed,omitempty"`
+	PurgeID  string           `json:"purge_id,omitempty"`
 	Release  installedRelease `json:"release"`
 	Archived time.Time        `json:"archived"`
 }
@@ -31,7 +36,7 @@ func (j fulfillmentJob) canSwitch() bool {
 }
 
 func (j fulfillmentJob) canStage() bool {
-	return j.Independent && j.Upgrade && j.Installed != nil && !j.Installed.CompatibleCopy && filepath.Ext(j.Installed.File.Path) == ".mkv" && j.StageID == "" && j.SwitchID == "" && !j.Restoring && len(j.Versions) < 20 && !slices.ContainsFunc(j.Versions, func(v archivedRelease) bool { return v.Release.CompatibleCopy }) && (j.Display.Status == "imported" || j.Display.Status == "cancelled")
+	return j.Independent && j.Upgrade && j.Installed != nil && !j.Installed.CompatibleCopy && filepath.Ext(j.Installed.File.Path) == ".mkv" && j.StageID == "" && j.SwitchID == "" && !j.Restoring && len(j.Versions) < backupLimit && !slices.ContainsFunc(j.Versions, func(v archivedRelease) bool { return v.Release.CompatibleCopy }) && (j.Display.Status == "imported" || j.Display.Status == "cancelled")
 }
 
 func versionInfo(library, id string, v installedRelease) contract.FileVersion {
@@ -78,10 +83,21 @@ func (s *Service) inspectVersions(ctx context.Context, id string) (contract.File
 	} else {
 		active = *j.Installed
 		out.Active = versionInfo(s.roots.library, "active", active)
+		if !out.Active.Verified && len(j.Versions) > 0 && active.File.Health(s.roots.library) == "missing" {
+			out.Missing = true
+			out.CanStage = false
+		}
 		out.Active.LinkedMovie = j.LinkedMovie
 		out.Active.LooseMovie = j.LinkedMovie && active.File.LooseMovie()
 		for _, backup := range j.Versions {
 			v := versionInfo(s.roots.library, backup.Release.File.VersionID(), backup.Release)
+			v.Trashed, v.Purging = backup.Trashed, backup.PurgeID != ""
+			if out.Missing && !v.Trashed {
+				op := processing.Recovery{Missing: active.File, Backup: backup.Release.File, Extension: backup.Release.Extension}
+				dest, ok := op.Destination()
+				v.CanRecover = v.Verified && ok && dest.Health(s.roots.library) == "missing"
+			}
+			v.CanPurge = !out.Missing && v.Trashed && (v.Verified || v.Purging) && backup.Release.File.Sample != "" && j.fallback(s.roots.library, backup.Release.File) != nil
 			v.Format = strings.TrimPrefix(backup.Release.Extension, ".")
 			if v.Format == "" {
 				v.Format = out.Active.Format
@@ -90,7 +106,12 @@ func (s *Service) inspectVersions(ctx context.Context, id string) (contract.File
 			out.Backups = append(out.Backups, v)
 		}
 	}
-	if !out.Active.Verified {
+	if out.Missing {
+		// Check absence and manager conflicts as for a missing download restore.
+		// The linked movie exchange verifies the saved identity before publication.
+		j.Installed = nil
+		j.Restoring = true
+	} else if !out.Active.Verified {
 		return out, active, failure(409, "Cannot verify the original file. Check the library before retrying.")
 	}
 	switch s.monitorAvailability(ctx, m, j) {
@@ -105,6 +126,9 @@ func (s *Service) inspectVersions(ctx context.Context, id string) (contract.File
 	}
 	// The manager inventory can take seconds. Do not offer or accept
 	// ownership if the reviewed file moved during that request.
+	if out.Missing && active.File.Health(s.roots.library) != "missing" {
+		return out, active, failure(412, "The video changed during inspection. Review it again.")
+	}
 	if out.Adoption && active.File.Health(s.roots.library) != "verified" {
 		return out, active, failure(412, "The video changed during inspection. Review it again.")
 	}
@@ -122,6 +146,9 @@ func resetTransfer(j *fulfillmentJob) {
 
 func (s *Service) changeVersion(ctx context.Context, id string, in contract.VersionWrite) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
+	if in.ConfirmRemoval != (in.Action == "purge") {
+		return none, failure(400, "Permanent removal requires a separate confirmation.")
+	}
 	if in.MaxSourcePercent < 0 || in.MaxSourcePercent > 200 || (in.Action != "stage" && in.MaxSourcePercent != 0) {
 		return none, failure(400, "Only compatible copies accept a size limit of up to 200% of the original.")
 	}
@@ -136,6 +163,20 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 		return none, failure(412, "Monitor changed. Reopen the video details.")
 	}
 	switch {
+	case info.Missing && in.Action == "recover" && in.Target == "":
+		if !slices.ContainsFunc(info.Backups, func(v contract.FileVersion) bool { return v.ID == in.VersionID && v.CanRecover }) {
+			return none, failure(409, "Choose a verified backup outside Trash.")
+		}
+		j.SwitchID = in.VersionID
+		j.RecoverBackup = true
+		// Keep a completed transfer until promotion succeeds. If the folder
+		// or manager changes, the original download can still be restored.
+		if j.Display.Status != "imported" {
+			resetTransfer(&j)
+		}
+		updateJob(&j, "cancelled", "Recovering the missing video from a backup. Monitoring is paused.")
+	case info.Missing && in.Action != "restore":
+		return none, failure(409, "The video is missing. Review recovery options in Versions.")
 	case in.Action == "adopt" && info.Adoption && in.VersionID == info.Active.ID:
 		j.LinkedMovie = info.Active.LinkedMovie
 		if info.Active.LinkedSeries {
@@ -153,8 +194,10 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 		j.StageID = stage
 		j.StagePercent = in.MaxSourcePercent
 		updateJob(&j, "cancelled", "Queued a compatible copy. Monitoring paused. The original stays active.")
+	case !info.Adoption && in.Target == "" && slices.Contains([]string{"trash", "restore", "purge"}, in.Action):
+		return s.retainVersion(ctx, id, j, in)
 	case in.Action == "switch" && !info.Adoption && in.Target == "":
-		if !slices.ContainsFunc(info.Backups, func(v contract.FileVersion) bool { return v.ID == in.VersionID && v.Verified }) {
+		if !slices.ContainsFunc(info.Backups, func(v contract.FileVersion) bool { return v.ID == in.VersionID && v.Verified && !v.Trashed }) {
 			return none, failure(409, "The backup is missing or has changed.")
 		}
 		// Persist intent before the exchange. The single import worker can
@@ -181,7 +224,7 @@ func (j *fulfillmentJob) archive(file processing.Receipt) {
 	previous := *j.Installed
 	previous.Extension = filepath.Ext(previous.File.Path)
 	previous.File = file
-	j.Versions = append([]archivedRelease{{previous, time.Now().UTC()}}, j.Versions[:min(len(j.Versions), 19)]...)
+	j.Versions = append([]archivedRelease{{Release: previous, Archived: time.Now().UTC()}}, j.Versions...)
 	// Older backups always shared the then-active extension.
 	for i := range j.Versions {
 		if j.Versions[i].Release.Extension == "" {
@@ -196,8 +239,12 @@ func (s *Service) switchVersion(ctx context.Context, r contract.Request, j fulfi
 	fail := func() (bool, error) {
 		return s.saveImport(r.ID, &j, "cancelled", "Could not switch versions. Check the files, storage and connected managers before retrying.")
 	}
-	if idx < 0 || j.Installed == nil {
+	if idx < 0 || j.Versions[idx].Trashed || j.Installed == nil {
+		j.RecoverBackup = false
 		return fail()
+	}
+	if j.RecoverBackup {
+		return s.recoverBackup(ctx, r, j, idx)
 	}
 	current, chosen := *j.Installed, j.Versions[idx].Release
 	active := chosen.File
@@ -259,7 +306,7 @@ func (j fulfillmentJob) validVersions() bool {
 			return false
 		}
 	}
-	if j.Adopted && !j.Upgrade || len(j.Versions) > 20 || len(j.Versions) > 0 && !j.Upgrade {
+	if j.Adopted && !j.Upgrade || len(j.Versions) > backupLimit || len(j.Versions) > 0 && !j.Upgrade {
 		return false
 	}
 	if j.StageReceipt != nil && (j.StageID == "" || j.StageReceipt.VersionID() != j.StageID || j.Installed == nil || filepath.Dir(j.StageReceipt.Path) != filepath.Dir(j.Installed.File.Path)) {
@@ -273,6 +320,9 @@ func (j fulfillmentJob) validVersions() bool {
 		}
 	}
 	pending := j.SwitchID != ""
+	if j.RecoverBackup && !pending {
+		return false
+	}
 	if pending && (j.Installed == nil || j.Display.Status != "cancelled") {
 		return false
 	}
@@ -280,6 +330,9 @@ func (j fulfillmentJob) validVersions() bool {
 	for _, v := range j.Versions {
 		id := v.Release.File.VersionID()
 		if v.Release.Extension != "" && !processing.VideoExtension(v.Release.Extension) || id == "" || ids[id] || v.Archived.IsZero() || !validQuality(v.Release.Quality) {
+			return false
+		}
+		if v.Trashed && j.SwitchID == id || v.PurgeID != "" && (!v.Trashed || !ident.ValidV7(v.PurgeID)) {
 			return false
 		}
 		ids[id] = true
@@ -360,7 +413,7 @@ func (s *Service) importStreams(ctx context.Context, id string) (contract.Import
 	if !exists {
 		return out, failure(404, "Monitor not found")
 	}
-	if j.Display.Status != "imported" || j.Published == nil || s.roots.library == "" || s.sharedOffline(j) {
+	if !j.checkableFile() || s.roots.library == "" || s.sharedOffline(j) {
 		return out, failure(409, "No recorded import is available.")
 	}
 	p := j.Published.Library
@@ -374,7 +427,7 @@ func (s *Service) importStreams(ctx context.Context, id string) (contract.Import
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	current := s.state.Jobs[id]
-	if current.Display.Revision != j.Display.Revision || current.Published == nil || current.Published.Library != p || current.Display.Status != "imported" {
+	if current.Display.Revision != j.Display.Revision || !current.checkableFile() || current.Published.Library != p {
 		return out, failure(409, "Import changed. Refresh the monitor.")
 	}
 	out.Revision = j.Display.Revision
@@ -520,4 +573,49 @@ func (s *Service) prepareMovieExchange(ctx context.Context, media contract.Media
 		}
 	}
 	return in.Current != "" && in.Next != "" && c.callDelegation(ctx, c.delegationClient, c.target.JoinPath("movie-exchange"), "PUT", in, &struct{}{}) == nil && ctx.Err() == nil
+}
+
+func (s *Service) recoverBackup(ctx context.Context, r contract.Request, j fulfillmentJob, idx int) (bool, error) {
+	j.RecoverBackup = false
+	fail := func() (bool, error) {
+		status := "cancelled"
+		if j.Selection != nil && j.Hash != "" && validImportMode(j.ImportMode) {
+			status = "imported"
+		}
+		return s.saveImport(r.ID, &j, status, "Could not recover the missing video. Check both filenames, the backup and connected managers before retrying.")
+	}
+	chosen := j.Versions[idx].Release
+	operation := processing.Recovery{Missing: j.Installed.File, Backup: chosen.File, Extension: chosen.Extension}
+	active, ok := operation.Destination()
+	if !ok || s.sharedOffline(j) {
+		return fail()
+	}
+	if !operation.Completed(s.roots.library) {
+		check := j
+		check.Installed = nil
+		check.Restoring = true
+		if s.monitorAvailability(ctx, r.Media, check) != "no_match" || ctx.Err() != nil ||
+			operation.Missing.Health(s.roots.library) != "missing" || active.Health(s.roots.library) != "missing" || chosen.File.Health(s.roots.library) != "verified" {
+			return fail()
+		}
+		if j.LinkedMovie && !s.prepareMovieExchange(ctx, r.Media, operation.Missing, active, true) {
+			return fail()
+		}
+		if ctx.Err() != nil || operation.Apply(s.roots.library) != nil {
+			return fail()
+		}
+	}
+	s.catalog.invalidateInventory(ctx)
+	j.Versions = slices.Delete(slices.Clone(j.Versions), idx, idx+1)
+	for i := range j.Versions {
+		if j.Versions[i].Release.Extension == "" {
+			j.Versions[i].Release.Extension = filepath.Ext(operation.Missing.Path)
+		}
+	}
+	chosen.File = active
+	chosen.Extension = ""
+	j.Installed = &chosen
+	j.Published = &publication{Library: active}
+	resetTransfer(&j)
+	return s.saveImport(r.ID, &j, "cancelled", "Recovered "+chosen.Quality+" from a backup. Monitoring paused.")
 }

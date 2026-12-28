@@ -1,0 +1,66 @@
+package processing
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// Recovery describes a move from a hidden version into a vacant video path.
+// Both the original and the selected extension must be absent.
+type Recovery struct {
+	Missing, Backup Receipt
+	Extension       string
+}
+
+func (x Recovery) Destination() (Receipt, bool) {
+	p := x.Missing
+	ext := filepath.Ext(p.Path)
+	next := x.Extension
+	if next == "" {
+		next = ext
+	}
+	if !VideoExtension(ext) || !VideoExtension(next) || !filepath.IsLocal(p.Path) || filepath.Clean(p.Path) != p.Path || strings.HasPrefix(filepath.Base(p.Path), ".") ||
+		x.Backup.VersionID() == "" || filepath.Dir(x.Backup.Path) != filepath.Dir(p.Path) || filepath.Clean(x.Backup.Path) != x.Backup.Path || p.Device != x.Backup.Device || p.Inode == 0 || x.Backup.Inode == 0 || x.Backup.Sample == "" {
+		return Receipt{}, false
+	}
+	active := x.Backup
+	active.Path = strings.TrimSuffix(p.Path, ext) + next
+	return active, true
+}
+
+// Completed only recognizes the reviewed file after a crash between rename
+// and state commit. A copy or a second visible version is not completion.
+func (x Recovery) Completed(library string) bool {
+	active, ok := x.Destination()
+	return ok && active.Health(library) == "verified" && x.Backup.Health(library) == "missing" && (active.Path == x.Missing.Path || x.Missing.Health(library) == "missing")
+}
+
+func (x Recovery) Apply(library string) error {
+	active, ok := x.Destination()
+	if !ok || x.Missing.Health(library) != "missing" || active.Health(library) != "missing" || x.Backup.Health(library) != "verified" {
+		return ErrChanged
+	}
+	dst, err := os.OpenRoot(library)
+	if err != nil {
+		return ErrChanged
+	}
+	defer dst.Close()
+	root, err := dst.OpenRoot(filepath.Dir(active.Path))
+	if err != nil {
+		return ErrChanged
+	}
+	defer root.Close()
+	old, hidden, next := filepath.Base(x.Missing.Path), filepath.Base(x.Backup.Path), filepath.Base(active.Path)
+	vacant := func(name string) bool { _, err := root.Lstat(name); return os.IsNotExist(err) }
+	if !x.Backup.matches(root, hidden) || !vacant(old) || moveNew(root, hidden, next) != nil {
+		return ErrChanged
+	}
+	if !active.matches(root, next) || old != next && !vacant(old) {
+		if active.matches(root, next) {
+			_ = moveNew(root, next, hidden)
+		}
+		return ErrChanged
+	}
+	return nil
+}

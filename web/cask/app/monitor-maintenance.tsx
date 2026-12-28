@@ -199,8 +199,9 @@ function ScheduleForm({
       close={close}
     >
       <p>
-        Check completed imports for missing or changed files. Restores always
-        require your approval.
+        Check imported videos and files managed for upgrades, including paused
+        monitors. Cask skips active transfers and version changes. Restores
+        always require your approval.
       </p>
       <div className="schedule-fields">
         <label>

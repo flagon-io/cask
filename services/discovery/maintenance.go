@@ -32,8 +32,23 @@ func (j fulfillmentJob) canRestore() bool {
 	return j.Independent && j.Display.Status == "imported" && j.Published != nil && j.Published.Health == "missing" && j.Published.Download.Inode != 0 && j.Hash != "" && j.Selection != nil && j.ImportMode == "copy"
 }
 
+// A monitor may still own a video while paused or looking for an upgrade.
+// Never race an exchange, restore, or transfer by revising its job mid-flight.
+func (j fulfillmentJob) checkableFile() bool {
+	if j.Published == nil || j.Restoring || j.SwitchID != "" || j.StageID != "" {
+		return false
+	}
+	switch j.Display.Status {
+	case "imported":
+		return true
+	case "cancelled", "monitoring", "blocked", "import_failed":
+		return j.Independent && j.Upgrade && j.Installed != nil && j.Installed.File == j.Published.Library
+	}
+	return false
+}
+
 func (j fulfillmentJob) fileProblem() bool {
-	return j.Display.Status == "imported" && j.Published != nil && j.Published.Health != "" && (j.Published.Health != "verified" || j.Published.StreamState == "no_audio" || j.Published.StreamState == "unknown")
+	return j.checkableFile() && j.Published.Health != "" && (j.Published.Health != "verified" || j.Published.StreamState == "no_audio" || j.Published.StreamState == "unknown")
 }
 
 // Snapshot under the state lock, perform read-only checks outside it, then
@@ -63,14 +78,11 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 	pending := make(map[string]fulfillmentJob)
 	for _, m := range s.state.Monitors {
 		j := s.state.Jobs[m.ID]
-		if j.Display.Status != "imported" {
-			continue
-		}
-		if j.Published == nil {
+		if j.checkableFile() {
+			pending[m.ID] = j
+		} else if j.Display.Status == "imported" && j.Published == nil {
 			report.Untracked++
-			continue
 		}
-		pending[m.ID] = j
 	}
 	s.mu.Unlock()
 	results := make(map[string]string, len(pending))
@@ -102,7 +114,7 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 	next.Jobs = maps.Clone(next.Jobs)
 	for id, health := range results {
 		j := next.Jobs[id]
-		if j.Display.Revision != pending[id].Display.Revision || j.Published == nil || j.Published.Library != pending[id].Published.Library || j.Display.Status != "imported" {
+		if j.Display.Revision != pending[id].Display.Revision || !j.checkableFile() || j.Published.Library != pending[id].Published.Library {
 			report.Skipped++
 			continue
 		}
@@ -150,7 +162,10 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 		}
 		if updated != *j.Published {
 			if updated.Review != j.Published.Review || updated.Health != j.Published.Health || updated.StreamState != j.Published.StreamState {
-				updateJob(&j, "imported", j.Display.Message)
+				// A file check is not a workflow transition. In particular,
+				// keep release holds, retries, and extension approvals intact.
+				j.Display.Revision++
+				j.Display.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
 			}
 			j.Published = &updated
 			next.Jobs[id] = j

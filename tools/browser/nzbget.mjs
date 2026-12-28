@@ -342,6 +342,42 @@ async function checkUpgrade(app){
     await movie.getByText("File missing",{exact:true}).waitFor();
     app=await restart(app);
     await owner.reload();
+    if(process.argv.includes("--recover-backup")){
+      await button(movie,"Versions").click();
+      const review=owner.getByRole("dialog",{name:"Previous versions"});
+      await review.getByRole("radio",{name:/720p/}).check();
+      await review.getByRole("checkbox",{name:/Move this backup/}).check();
+      await button(review,"Recover video").click();
+      await movie.getByText(/Recovered 720p from a backup/).waitFor({timeout:35000});
+      app=await restart(app);
+      await owner.reload();
+      await button(movie,"Resume").waitFor();
+      assert.equal((await stat(dir+"/"+filename,{bigint:true})).ino,initial.ino);
+      assert.ok(original.equals(await readFile(dir+"/"+filename)));
+      assert.ok(!(await readdir(dir)).includes(filename.replace(/\.mkv$/,".webm")));
+      assert.deepEqual(await backups(),[]);
+      assert.equal(fixture.stats.fetches,1);
+      await button(movie,"Versions").click();
+      await review.getByText(/Current.*720p/).waitFor();
+      await owner.reload();
+      await button(owner,"Check files").click();
+      await movie.getByText(/File identity verified at last check/).waitFor();
+      const streams=owner.waitForResponse(r=>r.url().includes("/monitors/") && r.url().endsWith("/streams"));
+      await button(movie,"Inspect streams").click();
+      assert.equal((await (await streams).json()).file.quality,"720p");
+      await unlink(dir+"/"+filename);
+      await button(owner,"Check files").click();
+      await movie.getByText("File missing",{exact:true}).waitFor();
+      for(const status of ["missing","paused","attention"]){
+        await choose(owner.getByRole("combobox",{name:"Monitor status"}),status);
+        await button(movie,"Resume").waitFor();
+        await movie.getByText("File missing",{exact:true}).waitFor();
+      }
+      assert.equal(fixture.stats.fetches,1);
+      console.log("PASS: checked a recovered paused movie, detected subsequent loss and kept it paused without fetching again");
+      console.log("PASS: recovered the original linked MKV from a backup after losing the WebM and retained the match through restart");
+      return;
+    }
     await button(movie,"Restore file").click();
     await button(movie,"Confirm restore").click();
     await movie.getByText("Imported",{exact:true}).waitFor({timeout:45000});
@@ -353,6 +389,21 @@ async function checkUpgrade(app){
   }
   await button(movie,"Versions").click();
   const versions=owner.getByRole("dialog",{name:"Previous versions"});
+  if(changeExtension){
+    await versions.getByRole("radio",{name:/720p/}).check();
+    await choose(versions.getByRole("combobox",{name:"Backup action"}),"trash");
+    await versions.getByRole("checkbox",{name:/Set aside/}).check();
+    await button(versions,"Move to Trash").click();
+    await versions.waitFor({state:"hidden"});
+    await button(movie,"Versions").click();
+    await versions.getByRole("radio",{name:/Trash.*720p/}).check();
+    await versions.getByText(/Deletion requires/).waitFor();
+    await versions.getByRole("checkbox",{name:/Return this backup/}).check();
+    await button(versions,"Restore backup").click();
+    await versions.waitFor({state:"hidden"});
+    await button(movie,"Versions").click();
+    console.log("PASS: set aside and restored the only backup without permitting permanent removal");
+  }
   await versions.getByRole("radio",{name:/720p/}).check();
   await versions.getByRole("checkbox",{name:/Switch to this version/}).check();
   await button(versions,"Switch version").click();
