@@ -27,7 +27,7 @@ func qualityOrder(r *acquisition.MovieRule) string {
 }
 
 func validRule(r *acquisition.MovieRule) bool {
-	return r != nil && (r.RequiredAudioLanguages == "" || r.CopyToLibrary) && r.QualityLimits.Valid() && validBinding.MatchString(r.SourceBinding) && validBinding.MatchString(r.ClientBinding)
+	return r != nil && (r.RequiredAudioLanguages == "" || r.CopyToLibrary) && r.QualityLimits.Valid() && r.ValidSources() && validBinding.MatchString(r.ClientBinding)
 }
 func sameRule(a, b *acquisition.MovieRule) bool {
 	return reflect.DeepEqual(a, b)
@@ -48,12 +48,20 @@ func (s *Service) movieSettings(ctx context.Context) contract.MovieAutomationSet
 }
 
 func compatibleEndpoints(endpoints acquisition.MovieEndpoints, rule *acquisition.MovieRule) bool {
-	for _, src := range endpoints.Sources {
-		if src.Binding == rule.SourceBinding {
-			return slices.ContainsFunc(endpoints.Clients, func(c acquisition.MovieEndpoint) bool {
-				return c.Binding == rule.ClientBinding && c.Protocol == src.Protocol
-			})
+	if !rule.ValidSources() {
+		return false
+	}
+	for _, client := range endpoints.Clients {
+		if client.Binding != rule.ClientBinding {
+			continue
 		}
+		matched := map[string]bool{}
+		for _, src := range endpoints.Sources {
+			if src.Protocol == client.Protocol && rule.SourceOrder(src.Binding) >= 0 {
+				matched[src.Binding] = true
+			}
+		}
+		return len(matched) == 1+len(rule.AdditionalSources)
 	}
 	return false
 }
@@ -170,12 +178,25 @@ func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acqui
 	q.SeasonPack = pack
 	s.applySkips(&q, r.Media)
 	s.attachRuntime(ctx, &q, r.Media, episodes)
-	var opts acquisition.MovieOptions
-	if s.catalog == nil || s.acquisition == nil || s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("preview"), "POST", acquisition.MovieDispatch{Search: q}, &opts) != nil {
+	if s.catalog == nil || s.acquisition == nil {
 		return preview, selection, failure(503, "Could not reach the selected source")
 	}
-	if opts.Unavailable != 0 {
-		if until, ok := retryDeadline(opts.QueryRetryAt); ok && opts.Sources == 1 && opts.Unavailable == 1 {
+	// Request the winner and three alternatives only when Acquisition can
+	// apply all the exclusions before ranking. Older services return all rows.
+	target := s.acquisition.JoinPath("preview")
+	compact := len(excluded) == 0 || slices.Equal(excluded, q.SkipKeys)
+	if compact {
+		target.RawQuery = "top=4"
+	}
+	var opts acquisition.MovieOptions
+	if s.catalog.callDelegation(ctx, s.catalog.delegationClient, target, "POST", acquisition.MovieDispatch{Search: q}, &opts) != nil {
+		return preview, selection, failure(503, "Could not reach the selected source")
+	}
+	if len(rule.AdditionalSources) > 0 && opts.Sources != 1+len(rule.AdditionalSources) {
+		return preview, selection, failure(409, "An indexer changed or is missing. Review the saved sources.")
+	}
+	if opts.Unavailable != 0 && (opts.Unavailable >= opts.Sources || len(opts.Items) == 0 && opts.RetryAt == "") {
+		if until, ok := retryDeadline(opts.QueryRetryAt); ok && opts.Sources == 1+len(rule.AdditionalSources) {
 			if r.ID == "preview" {
 				return preview, selection, failure(503, "Source query limit reached. Try again after "+until.Format(time.RFC3339))
 			}
@@ -183,7 +204,8 @@ func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acqui
 		}
 		return preview, selection, failure(503, "Could not reach the selected source")
 	}
-	if opts.Sources != 1 || len(opts.Clients) != 1 {
+	preview.UnavailableSources = opts.Unavailable
+	if opts.Sources != 1+len(rule.AdditionalSources) || len(opts.Clients) != 1 {
 		return preview, selection, failure(409, "Source or client changed. Review the movie rule.")
 	}
 	if len(excluded) > 0 {
@@ -198,6 +220,9 @@ func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acqui
 	}
 	preview.PagesRead, preview.SearchLimited = opts.PagesRead, opts.SearchLimited
 	preview.Count = len(opts.Items)
+	if compact && len(opts.Items) == 4 && opts.EligibleCount > 4 {
+		preview.Count = opts.EligibleCount
+	}
 	preview.Skipped = opts.Skipped
 	preview.RetryAt = opts.RetryAt
 	if preview.Count > 0 {
@@ -310,9 +335,13 @@ func (st *state) holdBacklog(id string, job fulfillmentJob, now, until time.Time
 		return j
 	}
 	putJob(st, id, hold(job)) // Clone the job map once for the whole change.
+	// Other monitors may have a different set of healthy indexers.
+	if len(job.Rule.AdditionalSources) > 0 {
+		return
+	}
 	for key, j := range st.Jobs {
 		if key == id || j.Display.Status != "monitoring" || j.Rule == nil ||
-			j.Rule.SourceBinding != job.Rule.SourceBinding || j.Display.ReleaseHold || j.Searches == 0 ||
+			j.Rule.SourceBinding != job.Rule.SourceBinding || len(j.Rule.AdditionalSources) > 0 || j.Display.ReleaseHold || j.Searches == 0 ||
 			j.NextAttempt.After(now) || j.Selection != nil || j.PackTrial != "" || j.PackGroup != "" {
 			continue
 		}

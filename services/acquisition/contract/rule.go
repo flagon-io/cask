@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -8,12 +9,48 @@ import (
 	"github.com/flagon-io/cask/pkg/medianame"
 )
 
-// MovieRule pins one source and one client to their exact saved configuration.
+type SourcePreference struct {
+	Binding      string `json:"binding" pattern:"^[a-f0-9]{64}$"`
+	DelayMinutes int    `json:"delay_minutes" minimum:"0" maximum:"10080" doc:"Minimum listing age for this source. The protocol minimum also applies."`
+}
+
+var bindingPattern = regexp.MustCompile("^[a-f0-9]{64}$")
+
+// MovieRule pins the ordered indexers and one client to their exact configurations.
 type MovieRule struct {
+	AdditionalSources []SourcePreference `json:"additional_sources,omitempty" maxItems:"11" doc:"Additional pinned indexers in tie-break order, using the same client protocol."`
+
 	SourceBinding string `json:"source_binding" pattern:"^[a-f0-9]{64}$"`
 	ClientBinding string `json:"client_binding" pattern:"^[a-f0-9]{64}$"`
 	QualityLimits
 	CopyToLibrary bool `json:"copy_to_library"`
+}
+
+func (r MovieRule) ValidSources() bool {
+	if !bindingPattern.MatchString(r.SourceBinding) || len(r.AdditionalSources) > 11 {
+		return false
+	}
+	seen := map[string]bool{r.SourceBinding: true}
+	for _, s := range r.AdditionalSources {
+		if seen[s.Binding] || !bindingPattern.MatchString(s.Binding) || s.DelayMinutes < 0 || s.DelayMinutes > 10080 {
+			return false
+		}
+		seen[s.Binding] = true
+	}
+	return true
+}
+
+// SourceOrder returns -1 for an indexer outside the approved rule.
+func (r MovieRule) SourceOrder(binding string) int {
+	if binding == r.SourceBinding {
+		return 0
+	}
+	for i, s := range r.AdditionalSources {
+		if s.Binding == binding {
+			return i + 1
+		}
+	}
+	return -1
 }
 
 // FormatAlternative is an OR branch. Its groups are joined by AND,

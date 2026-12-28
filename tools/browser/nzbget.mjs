@@ -1097,7 +1097,7 @@ async function checkSeason(app,member){
     }
     await button(dialog,irregular?"Preview absolute 13":numbered?"Preview S02E01":"Preview 2025-01-01").click();
     await dialog.getByText(title(1),{exact:true}).waitFor();
-    if(named)await dialog.getByText("Checked 2 indexer pages",{exact:true}).waitFor();
+    if(named)await dialog.getByText("Checked 12 indexer pages",{exact:true}).waitFor();
     assert.equal(await dialog.getByText(title(2),{exact:true}).count(),0);
     fixture.release();
     await button(dialog,"Start monitoring").click();

@@ -48,6 +48,10 @@ func (st state) activeFeeds(now time.Time) map[string]feedScope {
 		if feedCandidate(r, j, now) {
 			scope := feedScope{j.Rule.SourceBinding, r.Media.Kind}
 			active[scope.key()] = scope
+			for _, source := range j.Rule.AdditionalSources {
+				extra := feedScope{source.Binding, r.Media.Kind}
+				active[extra.key()] = extra
+			}
 		}
 	}
 	return active
@@ -341,7 +345,7 @@ func (s *Service) refreshFeed(ctx context.Context, now time.Time) error {
 			next.Jobs = maps.Clone(s.state.Jobs)
 			for r := range s.state.work() {
 				j := s.state.Jobs[r.ID]
-				if !feedCandidate(r, j, now) || j.Rule.SourceBinding != scope.source || r.Media.Kind != scope.kind || !j.NextAttempt.After(now) || j.SearchFailures > 0 {
+				if !feedCandidate(r, j, now) || j.Rule.SourceOrder(scope.source) < 0 || r.Media.Kind != scope.kind || !j.NextAttempt.After(now) || j.SearchFailures > 0 {
 					continue
 				}
 				for _, prefix := range feedPrefixes(r.Media, j.PackGroup != "") {

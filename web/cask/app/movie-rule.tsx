@@ -1,4 +1,5 @@
 "use client";
+import { IndexerPreferences, validSources } from "./indexer-preferences";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -119,7 +120,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
   const source = sources.find(s => s.binding === rule.source_binding);
   const client = clients.find(c => c.binding === rule.client_binding);
   const missing = !sources.length || !clients.length;
-  const valid = validFilename(template,false) && !invalidCap && source && client && source.protocol===client.protocol && validLimits(rule) && (!rule.required_audio_languages || rule.copy_to_library) && (!rule.copy_to_library || settings.can_import);
+  const valid = validFilename(template,false) && !invalidCap && source && client && source.protocol===client.protocol && validSources(sources,source,rule.additional_sources??[]) && validLimits(rule) && (!rule.required_audio_languages || rule.copy_to_library) && (!rule.copy_to_library || settings.can_import);
   const dirty = template !== (settings.processing?.filename_template ?? "") || movieWindow?.type!==settings.movie_window?.type || movieWindow?.region!==settings.movie_window?.region || !!processing?.keep_subtitles !== !!settings.processing?.keep_subtitles || processing?.mode !== settings.processing?.mode ||
     processing?.max_output_gib !== settings.processing?.max_output_gib || !settings.rule || (Object.keys(rule) as (keyof Rule)[]).some(k => settings.rule?.[k] !== rule[k]);
   function change(update: Partial<Rule>) {
@@ -151,13 +152,14 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
       : <div className="rule-columns">
         <fieldset className="rule-fields" disabled={busy}>
           <div className="form-grid">
-            <Label>Search source<SelectField value={source?.binding ?? ""} onValueChange={next => change({source_binding:next,client_binding:""})}>
+            <Label>Search source<SelectField value={source?.binding ?? ""} onValueChange={next => change({source_binding:next,client_binding:"",additional_sources:undefined})}>
               {!source && <SelectItem value="">Select a source</SelectItem>}{sources.map(s => <SelectItem key={s.binding} value={s.binding}>{s.name}</SelectItem>)}
             </SelectField></Label>
             <Label>Download client<SelectField value={client?.binding ?? ""} onValueChange={next => change({client_binding:next})}>
               {!client && <SelectItem value="">Select a client</SelectItem>}{clients.filter(c=>c.protocol===source?.protocol).map(c => <SelectItem key={c.binding} value={c.binding}>{c.name}</SelectItem>)}
             </SelectField></Label>
           </div>
+          <IndexerPreferences sources={sources} primary={source} values={rule.additional_sources??[]} change={values=>change({additional_sources:values.length?values:undefined})}/>
           {(!source || !client) && <p className="notice">A saved connection changed. Select it again to resume new approvals.</p>}
           {source&&!clients.some(c=>c.protocol===source.protocol)&&<p>Enable a {source.protocol} client in Sources &amp; clients.</p>}
           <div className="form-grid">

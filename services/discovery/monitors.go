@@ -121,7 +121,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	}
 	for _, f := range s.state.Following {
 		_, route := s.state.futurePolicy(f.RouteTag, f.monitorPolicy, tags)
-		out.Following = append(out.Following, contract.SeasonFollow{UseLinkedSeries: f.Series.UseLinkedSeries, FutureRoute: route, StartAt: f.StartAt, Paused: f.Paused, FromSeason: f.FromSeason, FilenameTemplate: f.Series.FilenameTemplate, IndividualPositions: len(f.AbsolutePositions) > 0, AbsoluteGroup: f.Series.AbsoluteGroup, AbsoluteStart: f.Series.AbsoluteStart, Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, TVMazeID: f.Series.TVMazeID, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
+		out.Following = append(out.Following, contract.SeasonFollow{UseLinkedSeries: f.Series.UseLinkedSeries, FutureRoute: route, StartAt: f.StartAt, Paused: f.Paused, FromSeason: f.FromSeason, FilenameTemplate: f.Series.FilenameTemplate, IndividualPositions: len(f.AbsolutePositions) > 0, AbsoluteGroup: f.Series.AbsoluteGroup, AbsoluteStart: f.Series.AbsoluteStart, Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, TVMazeID: f.Series.TVMazeID, AdditionalSources: f.Rule.AdditionalSources, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
 	var indices []int
 	for idx, m := range s.state.Monitors {
@@ -974,7 +974,7 @@ func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (
 		if !endpoints.EndpointsAvailable {
 			return none, failure(503, "Could not verify transfer settings")
 		}
-		if !compatibleEndpoints(endpoints.Endpoints, &acquisition.MovieRule{SourceBinding: c.SourceBinding, ClientBinding: c.ClientBinding}) {
+		if !compatibleEndpoints(endpoints.Endpoints, &acquisition.MovieRule{AdditionalSources: c.AdditionalSources, SourceBinding: c.SourceBinding, ClientBinding: c.ClientBinding}) {
 			return none, failure(409, "Connections changed or use different protocols. Review the current indexer and client.")
 		}
 	}
@@ -999,6 +999,7 @@ func (s *Service) batchMonitors(ctx context.Context, in contract.MonitorBatch) (
 				return rule, failure(409, "Configure download and library folders before changing import connections")
 			}
 			rule.SourceBinding, rule.ClientBinding = c.SourceBinding, c.ClientBinding
+			rule.AdditionalSources = c.AdditionalSources
 		} else {
 			if limits.RequiredAudioLanguages != "" && !rule.CopyToLibrary {
 				return rule, failure(409, "Audio language checks require library imports on every selection.")

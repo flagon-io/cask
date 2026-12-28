@@ -137,6 +137,9 @@ func (s *Service) validate(c savedConnection) error {
 	if c.HourlyQueries < 0 || c.HourlyQueries > 10000 || c.HourlyQueries > 0 && !slices.Contains(definition.Capabilities, adapter.SearchCapability) || c.QueriesUsed < 0 || c.QueriesUsed > 10000 {
 		return fail(400, "Choose a search source and a query budget from 0 to 10000")
 	}
+	if c.SearchPages < 0 || c.SearchPages > contract.MaxSearchPages || c.SearchPages != 0 && !slices.Contains(definition.Capabilities, adapter.SearchCapability) {
+		return fail(400, "Choose a search source and a limit between 1 and 100 pages or clear it for the default.")
+	}
 	if c.FeedPages != 0 || c.ResumeFeed {
 		if _, ok := driver.(adapter.FeedReader); !ok || c.FeedPages < 0 || c.FeedPages > contract.MaxFeedPages {
 			return fail(400, "Choose a feed source and a limit between 1 and 20 pages")
@@ -278,6 +281,7 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 	}
 	c.AdditionalMovieCategories = sortedCategories(in.AdditionalMovieCategories)
 	c.AdditionalSeriesCategories = sortedCategories(in.AdditionalSeriesCategories)
+	c.SearchPages = in.SearchPages
 	c.FeedPages = in.FeedPages
 	c.ResumeFeed = in.ResumeFeed
 	c.EpisodeQuery = in.EpisodeQuery

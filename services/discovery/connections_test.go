@@ -19,6 +19,7 @@ func TestChangeMonitorConnections(t *testing.T) {
 		t.Fatal(err)
 	}
 	source, client, nzb := strings.Repeat("c", 64), strings.Repeat("d", 64), strings.Repeat("e", 64)
+	extra := strings.Repeat("f", 64)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/movie/endpoints" || r.Method != "GET" || r.Header.Get("Authorization") != "Bearer test" {
 			t.Error("unexpected endpoint")
@@ -26,7 +27,7 @@ func TestChangeMonitorConnections(t *testing.T) {
 			return
 		}
 		json.NewEncoder(w).Encode(acquisition.MovieEndpoints{
-			Sources: []acquisition.MovieEndpoint{{Binding: source, Protocol: "torrent"}},
+			Sources: []acquisition.MovieEndpoint{{Binding: source, Protocol: "torrent"}, {Binding: extra, Protocol: "torrent"}, {Binding: nzb, Protocol: "usenet"}},
 			Clients: []acquisition.MovieEndpoint{{Binding: client, Protocol: "torrent"}, {Binding: nzb, Protocol: "usenet"}},
 		})
 	}))
@@ -71,6 +72,15 @@ func TestChangeMonitorConnections(t *testing.T) {
 	choice.SourceBinding = rule.SourceBinding
 	reject(batch)
 	choice.SourceBinding = source
+	for _, pref := range []acquisition.SourcePreference{
+		{Binding: source}, {Binding: nzb}, {Binding: extra, DelayMinutes: 10081}, {Binding: extra, DelayMinutes: -1}, {Binding: strings.Repeat("9", 64)},
+	} {
+		choice.AdditionalSources = []acquisition.SourcePreference{pref}
+		reject(batch)
+	}
+	choice.AdditionalSources = []acquisition.SourcePreference{{Binding: extra, DelayMinutes: 15}, {Binding: extra}}
+	reject(batch)
+	choice.AdditionalSources = choice.AdditionalSources[:1]
 	choice.Future = true
 	reject(batch)
 	choice.Future = false
@@ -112,6 +122,7 @@ func TestChangeMonitorConnections(t *testing.T) {
 	}
 	want := *rule
 	want.SourceBinding, want.ClientBinding = source, client
+	want.AdditionalSources = choice.AdditionalSources
 	if !sameRule(&s.state.Following[0].Rule, &want) || s.state.Following[0].Revision != f.Revision+1 {
 		t.Fatal("lost subscription")
 	}

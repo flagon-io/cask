@@ -106,10 +106,14 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
     stats.articles.push(0,0);
   }
   let publishedAt, fetchedAt;
+  // A listing without a GUID uses its original publication time as part of its identity.
+  const published=new Date(Date.now()-3600000).toUTCString();
   const indexer=http((req,res)=>{
     const url=new URL(req.url,"http://localhost");
     const q=url.searchParams;
-    if(url.pathname!=="/api"||q.get("apikey")!=="fixture-key")return res.writeHead(403).end();
+    const two=process.argv.includes("--two-sources"),second=two&&url.pathname==="/second/api";
+    if(!second&&url.pathname!=="/api"||q.get("apikey")!=="fixture-key")return res.writeHead(403).end();
+    if(two&&!second)return res.end("<rss><channel/></rss>");
     if(q.get("t")==="get"){
       const index=releases.findIndex((_,i)=>q.get("id")==="fixture"+i);
       if(index<0)return res.writeHead(404).end();
@@ -122,14 +126,15 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
     // The replacement is only indexed under the spelled-out season label.
     // A repeat of the exact search still returns the excluded first NZB.
     const fallback=multi&&q.get("q")==="Fixture Discovery Series";
-    // A usable listing exists only beyond the first 50 raw rows. Both
+    // A usable listing exists only on page twelve, past the default depth. Both
     // preview and submission must repeat the same scoped search.
     if((listed&&fallback)||(process.argv.includes("--named")&&q.get("q")===query)){
-      if(q.get("offset")==="0"){
-        const other=Array.from({length:50},(_,n)=>'<item><guid>'+n+'</guid><title>Other.Series.S01E01.1080p.WEB</title><size>9000000</size></item>').join("");
-        return res.end('<rss><channel><response offset="0" total="52"/>'+other+'</channel></rss>');
+      const offset=Number(q.get("offset"));
+      if(offset<550&&offset%50===0){
+        const other=Array.from({length:50},(_,n)=>'<item><guid>'+(offset+n)+'</guid><title>Other.Series.S01E01.1080p.WEB</title><size>9000000</size></item>').join("");
+        return res.end('<rss><channel><response offset="'+offset+'" total="552"/>'+other+'</channel></rss>');
       }
-      if(q.get("offset")!=="50")return res.writeHead(400).end();
+      if(offset!==550)return res.writeHead(400).end();
     }
     const separate=individual && q.get("q")===(reordered?"Fixture Discovery Series 13":"Fixture Discovery Series S02E02");
     const publication=process.argv.includes("--subtitles") && q.get("q")===query
@@ -142,7 +147,8 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
       const offset=Number(q.get("offset"));
       return res.end('<rss><channel><response offset="'+offset+'" total="'+items.length+'"/>'+items[offset]+'</channel></rss>');
     }
-    res.end("<rss><channel>"+items.join("")+"</channel></rss>");
+    const body=items.join("");
+    res.end("<rss><channel>"+(second?body.replaceAll('<item>', '<item><pubDate>'+published+'</pubDate>').replaceAll('url="/api?', 'url="/second/api?'):body)+"</channel></rss>");
   });
   await Promise.all([once(news.listen(8119,"127.0.0.1"),"listening"),once(indexer.listen(8120,"127.0.0.1"),"listening")]);
   return {get publishedAt(){return publishedAt;},get fetchedAt(){return fetchedAt;},stats,offerMovie,offerEpisode,release:hold.resolve,close(){hold.resolve();news.close();indexer.close();}};

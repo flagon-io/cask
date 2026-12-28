@@ -293,9 +293,11 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 
 // Dispatch details live only for one search. Never serialize provider links.
 type releaseTarget struct {
+	order                       int
 	hash, url, name, torrentURL string
 	size                        int64
 	source                      savedConnection
+	viaFile                     bool
 }
 
 // Prefer magnets, then higher priority sources. Break ties with the
@@ -322,7 +324,7 @@ func uniqueTorrents(items []contract.MovieCandidate, targets map[string]releaseT
 			continue
 		}
 		old := unique[index]
-		oldFile, newFile := targets[old.ID].torrentURL != "", target.torrentURL != ""
+		oldFile, newFile := targets[old.ID].viaFile, target.viaFile
 		oldRank, newRank := targets[old.ID].source.rank(), target.source.rank()
 		if oldFile && !newFile || oldFile == newFile && (newRank < oldRank || newRank == oldRank && hit.ID < old.ID) {
 			unique[index] = hit
@@ -332,9 +334,18 @@ func uniqueTorrents(items []contract.MovieCandidate, targets map[string]releaseT
 }
 
 func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (contract.MovieOptions, map[string]releaseTarget, uint64) {
+	return s.searchReleases(ctx, q, "")
+}
+
+// Only a submission needs a provider URL. Keep the chosen target private
+// and discard every other URL as soon as its page has been scored.
+func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, selected string) (contract.MovieOptions, map[string]releaseTarget, uint64) {
 	out := contract.MovieOptions{Items: []contract.MovieCandidate{}, Clients: []contract.MovieClient{}}
 	targets := map[string]releaseTarget{}
 	skipped := map[string]int{}
+	if q.Rule != nil && len(q.Rule.AdditionalSources) > 0 && !q.Rule.ValidSources() {
+		return out, targets, 0
+	}
 	connections, generation := s.selectConnections(func(savedConnection) bool { return true })
 	// Manual previews have no saved rule. Bind their opaque release IDs to
 	// the set of destinations available when the administrator made the choice.
@@ -357,8 +368,23 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 			out.Clients = append(out.Clients, contract.MovieClient{Protocol: def.Protocols[0], ID: c.ID, Revision: c.Revision, Name: c.Name})
 		}
 		searcher, ok := driver.(adapter.Searcher)
-		if !ok || (!slices.Contains(def.Protocols, "torrent") && !(hasNZBClient && slices.Contains(def.Protocols, "usenet"))) || (q.Rule != nil && c.binding() != q.Rule.SourceBinding) {
+		if !ok || (!slices.Contains(def.Protocols, "torrent") && !(hasNZBClient && slices.Contains(def.Protocols, "usenet"))) {
 			continue
+		}
+		order := 0
+		ageRule := q.Rule
+		if q.Rule != nil {
+			order = q.Rule.SourceOrder(c.binding())
+			if order < 0 {
+				continue
+			}
+			if order > 0 {
+				local := *q.Rule
+				delay := local.AdditionalSources[order-1].DelayMinutes
+				local.TorrentDelay = max(local.TorrentDelay, delay)
+				local.UsenetDelay = max(local.UsenetDelay, delay)
+				ageRule = &local
+			}
 		}
 		out.Sources++
 		wg.Go(func() {
@@ -386,15 +412,16 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 			consider := func(items []adapter.Release, seen map[string]bool) (advanced bool) {
 				result.PagesRead++
 				for _, item := range items {
-					if item.Identity != "" && seen[item.Identity] {
+					identity := adapter.OpaqueID("page", item.Identity)
+					if item.Identity != "" && seen[identity] {
 						continue
 					}
-					seen[item.Identity] = true
+					seen[identity] = true
 					advanced = true
 					hit, reason := matchMovie(q, c, item)
 					if reason == "" {
 						var retry time.Time
-						reason, retry = releaseAge(q.Rule, item, time.Now())
+						reason, retry = releaseAge(ageRule, item, time.Now())
 						if !retry.IsZero() {
 							at := retry.UTC().Format(time.RFC3339)
 							if result.RetryAt == "" || at < result.RetryAt {
@@ -409,13 +436,20 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 					if scope != "" {
 						hit.ID = adapter.OpaqueID(scope, hit.ID)
 					}
-					hits[hit.ID] = releaseTarget{torrentURL: item.TorrentURL, size: hit.SizeBytes, hash: hit.hash, url: item.NZBURL, name: hit.Title, source: c}
+					target := releaseTarget{order: order, size: hit.SizeBytes, hash: hit.hash, name: hit.Title, source: c, viaFile: item.TorrentURL != ""}
+					if hit.ID == selected {
+						target.torrentURL, target.url = item.TorrentURL, item.NZBURL
+					}
+					hits[hit.ID] = target
 					result.Items = append(result.Items, hit.MovieCandidate)
 				}
 				return advanced
 			}
 			search := func(req indexerRequest) error {
-				const maxPages = 10
+				maxPages := c.SearchPages
+				if maxPages == 0 {
+					maxPages = contract.DefaultSearchPages
+				}
 				seen := map[string]bool{}
 				for n := 0; n < maxPages; n++ {
 					page, err := s.queryIndexer(ctx, c, searcher, mode, req)
@@ -446,7 +480,9 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 			if err != nil {
 				out.Unavailable++
 				if q.Rule != nil {
-					out.QueryRetryAt = queryDeadline(err)
+					if at := queryDeadline(err); at != "" && (out.QueryRetryAt == "" || at < out.QueryRetryAt) {
+						out.QueryRetryAt = at
+					}
 				}
 				return
 			}
@@ -482,6 +518,9 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 		if a.Score != b.Score {
 			return a.Score > b.Score
 		}
+		if q.Rule != nil && targets[a.ID].order != targets[b.ID].order {
+			return targets[a.ID].order < targets[b.ID].order
+		}
 		if q.Rule == nil && a.Priority != b.Priority {
 			return a.Priority < b.Priority
 		}
@@ -493,12 +532,28 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 		}
 		return a.ID < b.ID
 	})
+	if q.Rule != nil && len(q.Rule.AdditionalSources) > 0 {
+		// Collapse mirrors after ranking so a duplicate cannot consume a preview slot.
+		seen := map[string]bool{}
+		out.Items = slices.DeleteFunc(out.Items, func(hit contract.MovieCandidate) bool {
+			key := "torrent:" + targets[hit.ID].hash
+			if hit.Protocol == "usenet" {
+				key = "usenet:" + words(hit.Title)
+			}
+			if seen[key] {
+				return true
+			}
+			seen[key] = true
+			return false
+		})
+	}
 	if q.Rule != nil && len(out.Clients) == 1 {
 		for _, src := range connections {
-			if src.binding() == q.Rule.SourceBinding {
+			if q.Rule.SourceOrder(src.binding()) >= 0 {
 				_, def, _ := s.registry.Get(src.Kind)
 				if !slices.Contains(def.Protocols, out.Clients[0].Protocol) {
 					out.Clients = nil
+					break
 				}
 			}
 		}
@@ -521,16 +576,18 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 	if in.Search.Quality != in.Selection.Quality {
 		return blocked
 	}
-	opts, targets, generation := s.movieOptions(ctx, in.Search)
-	// Only a single bound source can prove the selected release was
-	// unavailable due to throttling. No client call has been made yet.
-	if in.Search.Rule != nil && opts.QueryRetryAt != "" && opts.Sources == 1 && opts.Unavailable == 1 && len(opts.Clients) == 1 && opts.Clients[0].ID == in.Selection.ClientID && opts.Clients[0].Revision == in.Selection.ClientRevision {
-		return contract.MovieResult{Status: "deferred", QueryRetryAt: opts.QueryRetryAt}
+	opts, targets, generation := s.searchReleases(ctx, in.Search, in.Selection.ReleaseID)
+	if r := in.Search.Rule; r != nil && len(r.AdditionalSources) > 0 && (opts.Sources != 1+len(r.AdditionalSources) || len(opts.Clients) != 1) {
+		return blocked
 	}
-	// Pin the submitted resolution to the release that actually won the preview.
+	// A quota on another indexer must not delay a verified selection.
+	// Never substitute an alternate listing for the pinned release.
 	if !slices.ContainsFunc(opts.Items, func(hit contract.MovieCandidate) bool {
 		return hit.ID == in.Selection.ReleaseID && hit.Quality == in.Selection.Quality
 	}) {
+		if in.Search.Rule != nil && opts.QueryRetryAt != "" && opts.Sources == 1+len(in.Search.Rule.AdditionalSources) && opts.Unavailable > 0 && len(opts.Clients) == 1 && opts.Clients[0].ID == in.Selection.ClientID && opts.Clients[0].Revision == in.Selection.ClientRevision {
+			return contract.MovieResult{Status: "deferred", QueryRetryAt: opts.QueryRetryAt}
+		}
 		return blocked
 	}
 	release := targets[in.Selection.ReleaseID]
@@ -659,6 +716,9 @@ func (s *Service) registerNative(mux *http.ServeMux, token string) {
 			opts, targets, _ := s.movieOptions(r.Context(), in.Search)
 			if in.Search.Rule == nil {
 				limitManualPreview(&opts, targets)
+			} else if r.URL.Query().Get("top") == "4" {
+				opts.EligibleCount = len(opts.Items)
+				opts.Items = opts.Items[:min(len(opts.Items), 4)]
 			}
 			respond(w, opts, nil)
 		})))

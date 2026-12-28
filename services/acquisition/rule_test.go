@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/flagon-io/cask/pkg/ident"
 	"github.com/flagon-io/cask/services/acquisition/adapter"
@@ -297,5 +298,95 @@ func TestFormatRanking(t *testing.T) {
 	rule.ScoreWeb = 1001
 	if rule.Valid() {
 		t.Fatal("unbounded weight")
+	}
+}
+
+func TestOrderedIndexerSearch(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	var empty, offline atomic.Bool
+	var unexpected atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/primary" && offline.Load() {
+			w.WriteHeader(503)
+			return
+		}
+		fmt.Fprint(w, "<rss><channel>")
+		write := func(name, key string, seeds int, age time.Duration) {
+			fmt.Fprintf(w, `<item><title>%s</title><link>magnet:?xt=urn:btih:%s</link><size>1073741824</size><attr name="seeders" value="%d"/><pubDate>%s</pubDate></item>`, name, strings.Repeat(key, 40), seeds, now.Add(-age).Format(time.RFC1123Z))
+		}
+		switch r.URL.Path {
+		case "/primary":
+			if !empty.Load() {
+				write("Show.S01E03.1080p.WEB", "a", 5, time.Hour)
+			}
+		case "/alternate":
+			write("Show.S01E03.1080p.WEB", "a", 40, time.Hour)
+			write("Show.S01E03.1080p.WEB.PROPER", "b", 50, time.Hour)
+			write("Show.S01E03.1080p.BLURAY", "c", 90, 10*time.Minute)
+		default:
+			unexpected.Add(1)
+		}
+		fmt.Fprint(w, "</channel></rss>")
+	}))
+	defer srv.Close()
+	path := filepath.Join(t.TempDir(), "connections.json")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"primary", "alternate", "ignored", "client"} {
+		c := contract.AcquisitionConnectionConfig{Name: name, Kind: "torznab", URL: srv.URL + "/" + name, Enabled: true}
+		if name == "client" {
+			c.Kind = "deluge"
+			c.Secret = "fixture"
+		}
+		id, _ := ident.NewV7()
+		if _, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: c}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	endpoints := s.movieEndpoints()
+	bind := map[string]string{}
+	for _, src := range endpoints.Sources {
+		bind[src.Name] = src.Binding
+	}
+	rule := &contract.MovieRule{SourceBinding: bind["primary"], ClientBinding: endpoints.Clients[0].Binding, AdditionalSources: []contract.SourcePreference{{Binding: bind["alternate"], DelayMinutes: 30}}, QualityLimits: contract.QualityLimits{Quality: "1080p", MinSeeders: 1, MinMiB: 1, MaxGiB: 10, ScoreBluray: 100}}
+	q := contract.MovieSearch{RequestID: "episode", TMDBID: 5, Title: "Show", Year: "2026", Season: 1, Episode: 3, Quality: rule.Quality, Rule: rule}
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	search := func() contract.MovieOptions { opts, _, _ := s.movieOptions(t.Context(), q); return opts }
+	first := search()
+	if first.Sources != 2 || first.Unavailable != 0 || len(first.Items) != 2 || first.Items[0].Source != "primary" || first.Items[1].Source != "alternate" || first.RetryAt != now.Add(20*time.Minute).Format(time.RFC3339) {
+		t.Fatal(first)
+	}
+	q.SkipKeys = []string{first.Items[0].ReleaseKey}
+	if next := search(); len(next.Items) != 1 || next.Items[0].ID != first.Items[1].ID {
+		t.Fatal("skipped mirror eligible", next)
+	}
+	q.SkipKeys = nil
+	empty.Store(true)
+	if next := search(); len(next.Items) != 2 || next.Items[0].Source != "alternate" {
+		t.Fatal(next)
+	}
+	offline.Store(true)
+	if next := search(); next.Unavailable != 1 || len(next.Items) != 2 {
+		t.Fatal(next)
+	}
+	offline.Store(false)
+	empty.Store(false)
+	rule.AdditionalSources[0].DelayMinutes = 0
+	rule.TorrentDelay = 20
+	if next := search(); next.RetryAt != now.Add(10*time.Minute).Format(time.RFC3339) {
+		t.Fatal("protocol delay lost", next)
+	}
+	rule.TorrentDelay = 0
+	if next := search(); len(next.Items) != 3 || next.Items[0].Score != 100 || next.Items[0].Source != "alternate" {
+		t.Fatal("score priority", next)
+	}
+	rule.AdditionalSources[0].Binding = rule.SourceBinding
+	if next := search(); next.Sources != 0 || unexpected.Load() != 0 {
+		t.Fatal("unapproved source", next)
 	}
 }
