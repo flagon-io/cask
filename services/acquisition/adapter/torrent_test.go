@@ -127,3 +127,37 @@ func TestPrivateTorrentOrigin(t *testing.T) {
 		}
 	}
 }
+
+func TestPrivateTrackerTiers(t *testing.T) {
+	const origin = "https://tracker.example"
+	const primary = origin + "/announce"
+	const backup = origin + "/backup?passkey=fixture"
+	const third = origin + "/third"
+	enc := func(u string) string { return fmt.Sprintf("%d:%s", len(u), u) }
+	tier := func(entries string) string { return "l" + entries + "e" }
+	private := strings.TrimSuffix(packInfo, "e") + "7:privatei1ee"
+	hash := testInfoHash(private)
+	check := func(raw, want string) {
+		t.Helper()
+		prefix := "d8:announce" + enc(primary) + "13:announce-list"
+		suffix := "4:info" + private + "e"
+		file, err := verifyTorrentForSource([]byte(prefix+tier(raw)+suffix), hash, 7, Connection{PrivateTrackerOrigin: origin})
+		if err != nil || file.hash != hash || string(file.data) != prefix+tier(want)+suffix {
+			t.Fatal("incorrect sanitized tracker tiers", err)
+		}
+	}
+	a, b, c := enc(primary), enc(backup), enc(third)
+	bad := enc("https://tracker.example.other/secret") + enc("http://tracker.example/announce") + enc(origin+":8443/announce") + enc("https://user@tracker.example/announce")
+	check(tier(a+bad)+tier(bad)+tier(b+c+b)+tier(a), tier(a)+tier(b+c))
+	check("i1e"+tier(bad+b)+tier(c), tier(a)+tier(b)+tier(c))
+	var raw, want string
+	for i := 0; i < 22; i++ {
+		entry := tier(enc(fmt.Sprintf("%s/%d", origin, i)))
+		raw += entry
+		if i < 15 {
+			want += entry
+		}
+	}
+	check(raw, tier(a)+want)
+	check(raw+tier(a), want+tier(a))
+}

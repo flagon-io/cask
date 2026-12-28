@@ -216,6 +216,40 @@ func trustedAnnounce(origin, announce string) bool {
 		strings.EqualFold("https://"+u.Host, origin) && strings.HasPrefix(announce, "https://"+u.Host+"/")
 }
 
+// Clients may ignore announce when announce-list is present. Keep the pinned
+// primary reachable even if the source omitted it from the tiers. Bound the
+// number of distinct endpoints a single torrent can ask the client to try.
+func privateAnnounces(origin, primary string, raw any) string {
+	encode := func(s string) string { return strconv.Itoa(len(s)) + ":" + s }
+	out := "8:announce" + encode(primary)
+	tiers, _ := raw.([]any)
+	seen := map[string]bool{primary: false}
+	var list strings.Builder
+	for _, tier := range tiers {
+		urls, _ := tier.([]any)
+		var group strings.Builder
+		for _, v := range urls {
+			u, ok := v.(string)
+			if !ok || seen[u] || (len(seen) >= 16 && u != primary) || !trustedAnnounce(origin, u) {
+				continue
+			}
+			seen[u] = true
+			group.WriteString(encode(u))
+		}
+		if group.Len() > 0 {
+			list.WriteString("l" + group.String() + "e")
+		}
+	}
+	if len(seen) == 1 {
+		return out
+	}
+	out += "13:announce-listl"
+	if !seen[primary] {
+		out += "l" + encode(primary) + "e"
+	}
+	return out + list.String() + "e"
+}
+
 func verifyTorrentForSource(data []byte, hash string, size int64, c Connection) (Torrent, error) {
 	d := bdecoder{rest: data}
 	root, _ := d.value(0).(map[string]any)
@@ -224,8 +258,7 @@ func verifyTorrentForSource(data []byte, hash string, size int64, c Connection) 
 	if len(d.rest) != 0 || size <= 0 || hex.EncodeToString(sum[:]) != hash || !torrentPart(info["name"]) {
 		return Torrent{}, errUpstream
 	}
-	// Preserve only a pinned announce on private sources. Never forward
-	// alternate trackers, comments, web seeds or other outer metadata.
+	// Only pinned tracker URLs survive outside the original info dictionary.
 	private := c.PrivateTrackerOrigin != ""
 	prefix := "d"
 	if private {
@@ -233,7 +266,7 @@ func verifyTorrentForSource(data []byte, hash string, size int64, c Connection) 
 		if info["private"] != int64(1) || !trustedAnnounce(c.PrivateTrackerOrigin, announce) {
 			return Torrent{}, errUpstream
 		}
-		prefix += "8:announce" + strconv.Itoa(len(announce)) + ":" + announce
+		prefix += privateAnnounces(c.PrivateTrackerOrigin, announce, root["announce-list"])
 	}
 	for k, v := range info {
 		switch k {

@@ -767,11 +767,11 @@ Use standard v1 files up to 8 MiB. Cask rejects v2, hybrid files and unsupported
 
 #### Private Torznab sources
 
-Use a separate Torznab connection for each private tracker. Under **Settings → Sources & clients**, edit the source and set **Private tracker origin** to the HTTPS scheme and host of its announce URL, including the port if specified. For example, enter `https://tracker.example`. Leave out paths, queries and passkeys. Leave the field blank for a public source.
+Use a separate Torznab or Torrent RSS connection for each private tracker. Under **Settings → Sources & clients**, edit the source and set **Private tracker origin** to the HTTPS scheme and host of its announce URL, including the port if specified. For example, enter `https://tracker.example`. Leave out paths, queries and passkeys. Leave the field blank for a public source.
 
 Private mode requires a same-origin torrent download from the indexer, a total size, and a v1 hash from the listing or its matching magnet. Cask uses the file even when both are available. It requires the private flag and a primary announce URL matching the configured tracker. A magnet alone cannot supply that URL.
 
-Cask sends the selected client the verified info dictionary and that one announce URL, which may contain a passkey. Use a trusted client and connection. Deluge handles announces and peer discovery. Cask discards alternate trackers, web seeds and comments. Review existing automation rules after changing the source. The Deluge checks use generated media and a local HTTPS tracker. Live trackers remain unverified.
+Cask sends the selected client the verified info dictionary and up to 16 distinct HTTPS announce URLs on the configured origin, including the primary. These URLs may contain passkeys. Use a trusted client and connection. Deluge handles announces and peer discovery. Cask preserves tracker tiers on the same origin and drops other origins, web seeds and comments. If the list omits the primary URL, Cask adds it as the first tier. Review existing automation rules after changing the source. The Deluge checks use generated media and a local HTTPS tracker. Live trackers remain unverified.
 
 ### Automatically download approved movies
 
