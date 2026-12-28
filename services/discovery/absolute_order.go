@@ -80,19 +80,46 @@ func (s *Service) absoluteOrder(ctx context.Context, id int, key string) (absolu
 		Count      int    `json:"episode_count"`
 		GroupCount int    `json:"group_count"`
 		Groups     []struct {
+			Order    *int              `json:"order"`
 			Episodes []absoluteEpisode `json:"episodes"`
 		} `json:"groups"`
 	}
 	if err := s.provider.get(ctx, s.token(), s.provider.base.JoinPath("tv", "episode_group", key), &raw); err != nil {
 		return empty, err
 	}
-	if raw.ID != key || raw.Type != 2 || raw.GroupCount != 1 || len(raw.Groups) != 1 || raw.Count < 1 || raw.Count > 9999 || len(raw.Groups[0].Episodes) != raw.Count {
+	if raw.ID != key || raw.Type != 2 || raw.GroupCount != len(raw.Groups) || raw.Count < 1 || raw.Count > 9999 || len(raw.Groups) < 1 || len(raw.Groups) > 2 {
+		return empty, orderConflict()
+	}
+	// A separate season-zero block has its own numbering. Never prepend
+	// its length to release numbers or concatenate competing regular orders.
+	regular := raw.Groups[0].Episodes
+	ids := map[int]bool{}
+	if len(raw.Groups) == 2 {
+		a, b := raw.Groups[0], raw.Groups[1]
+		if a.Order == nil || b.Order == nil {
+			return empty, orderConflict()
+		}
+		if *a.Order == 1 {
+			a, b = b, a
+		}
+		if *a.Order != 0 || *b.Order != 1 || len(a.Episodes) == 0 || len(b.Episodes) == 0 || len(a.Episodes)+len(b.Episodes) != raw.Count {
+			return empty, orderConflict()
+		}
+		numbers, orders := map[int]bool{}, map[int]bool{}
+		for _, ep := range a.Episodes {
+			if ep.Show != id || ep.ID < 1 || ids[ep.ID] || ep.Season == nil || *ep.Season != 0 || ep.Number < 1 || ep.Number > 9999 || numbers[ep.Number] || ep.Order == nil || *ep.Order < 0 || *ep.Order >= len(a.Episodes) || orders[*ep.Order] {
+				return empty, orderConflict()
+			}
+			ids[ep.ID], numbers[ep.Number], orders[*ep.Order] = true, true, true
+		}
+		regular = b.Episodes
+	} else if len(regular) != raw.Count {
 		return empty, orderConflict()
 	}
 	out := absoluteMapping{group: key, bySeason: map[int]map[int]absoluteEpisode{}}
-	used, ids := map[int]bool{}, map[int]bool{}
-	for _, ep := range raw.Groups[0].Episodes {
-		if ep.Show != id || ep.ID < 1 || ids[ep.ID] || ep.Season == nil || *ep.Season < 0 || *ep.Season > 999 || ep.Number < 1 || ep.Number > 9999 || ep.Order == nil || *ep.Order < 0 || *ep.Order >= raw.Count || used[*ep.Order] {
+	used := map[int]bool{}
+	for _, ep := range regular {
+		if ep.Show != id || ep.ID < 1 || ids[ep.ID] || ep.Season == nil || *ep.Season < 0 || *ep.Season > 999 || ep.Number < 1 || ep.Number > 9999 || ep.Order == nil || *ep.Order < 0 || *ep.Order >= len(regular) || len(raw.Groups) == 2 && *ep.Season == 0 || used[*ep.Order] {
 			return empty, orderConflict()
 		}
 		used[*ep.Order], ids[ep.ID] = true, true
@@ -108,19 +135,39 @@ func (s *Service) absoluteOrder(ctx context.Context, id int, key string) (absolu
 	return out, nil
 }
 
+func (a absoluteMapping) firstEpisode(season int) int {
+	first := 10000
+	for n := range a.bySeason[season] {
+		first = min(first, n)
+	}
+	return first
+}
+
 func (a absoluteMapping) positions(season, count int) []int {
 	eps := a.bySeason[season]
 	if season < 1 || count < 1 || count > 2000 || len(eps) != count {
 		return nil
 	}
+	first := a.firstEpisode(season)
 	positions := make([]int, count)
 	for n, ep := range eps {
-		if n < 1 || n > count {
+		if n < first || n-first >= count {
 			return nil
 		}
-		positions[n-1] = *ep.Order + 1
+		positions[n-first] = *ep.Order + 1
+	}
+	if first > 1 && consecutive(positions) && positions[0] < first {
+		return nil
 	}
 	return positions
+}
+
+func firstSeasonEpisode(season contract.Season) int {
+	first := 10000
+	for _, ep := range season.Episodes {
+		first = min(first, ep.Number)
+	}
+	return first
 }
 
 func consecutive(positions []int) bool {
@@ -147,9 +194,17 @@ func (a absoluteMapping) suggestion(counts map[int]int) *contract.AbsoluteOrder 
 			continue
 		}
 		if consecutive(positions) {
-			out.Seasons = append(out.Seasons, contract.SeasonNumbering{Season: n, First: positions[0], Episodes: count})
+			entry := contract.SeasonNumbering{Season: n, First: positions[0], Episodes: count}
+			if first := a.firstEpisode(n); first > 1 {
+				entry.FirstEpisode = first
+			}
+			out.Seasons = append(out.Seasons, entry)
 		} else {
-			out.Irregular = append(out.Irregular, contract.EpisodePositions{Season: n, Positions: positions})
+			entry := contract.EpisodePositions{Season: n, Positions: positions}
+			if first := a.firstEpisode(n); first > 1 {
+				entry.FirstEpisode = first
+			}
+			out.Irregular = append(out.Irregular, entry)
 		}
 	}
 	if len(out.Seasons)+len(out.Irregular) == 0 {
@@ -181,7 +236,15 @@ func (s *Service) verifiedPositions(ctx context.Context, m contract.Media, seaso
 		return nil, orderConflict()
 	}
 	positions := a.positions(season.Number, len(season.Episodes))
-	if len(positions) == 0 || positions[0] != m.AbsoluteStart {
+	first := a.firstEpisode(season.Number)
+	if len(positions) == 0 {
+		return nil, orderConflict()
+	}
+	start := positions[0]
+	if consecutive(positions) {
+		start -= first - 1
+	}
+	if start != m.AbsoluteStart || first > 1 && len(m.BatchEpisodes) > 0 {
 		return nil, orderConflict()
 	}
 	for _, ep := range season.Episodes {
@@ -189,7 +252,7 @@ func (s *Service) verifiedPositions(ctx context.Context, m contract.Media, seaso
 			return nil, orderConflict()
 		}
 	}
-	if m.EpisodeNumber > 0 && (m.EpisodeNumber > len(positions) || a.bySeason[season.Number][m.EpisodeNumber].ID != m.AbsoluteEpisodeID || positions[m.EpisodeNumber-1] != absoluteNumber(m)) {
+	if m.EpisodeNumber > 0 && (m.EpisodeNumber < first || m.EpisodeNumber-first >= len(positions) || a.bySeason[season.Number][m.EpisodeNumber].ID != m.AbsoluteEpisodeID || positions[m.EpisodeNumber-first] != absoluteNumber(m)) {
 		return nil, orderConflict()
 	}
 	if len(m.BatchEpisodes) > 0 {

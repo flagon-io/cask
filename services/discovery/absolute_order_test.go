@@ -209,6 +209,10 @@ func TestAbsolutePackPeerChanged(t *testing.T) {
 }
 
 func TestIrregularOrderSubscription(t *testing.T) {
+	t.Run("reset", func(t *testing.T) { testIrregularSubscription(t, 0) })
+	t.Run("continuing", func(t *testing.T) { testIrregularSubscription(t, 1088) })
+}
+func testIrregularSubscription(t *testing.T, offset int) {
 	var moved atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		send := json.NewEncoder(w).Encode
@@ -223,11 +227,20 @@ func TestIrregularOrderSubscription(t *testing.T) {
 			if moved.Load() {
 				eps[0]["order"], eps[2]["order"] = 1, 0
 			}
+			for _, ep := range eps {
+				if ep["season_number"] == 2 {
+					ep["episode_number"] += offset
+				}
+			}
 			raw := groupResponse(eps)
 			raw["episode_count"] = 4
 			send(raw)
 		case "/tv/42/season/2":
-			w.Write([]byte(`{"season_number":2,"episodes":[{"id":101,"season_number":2,"episode_number":1},{"id":102,"season_number":2,"episode_number":2},{"id":103,"season_number":2,"episode_number":3}]}`))
+			rows := []map[string]int{}
+			for i := 1; i <= 3; i++ {
+				rows = append(rows, map[string]int{"id": 100 + i, "season_number": 2, "episode_number": offset + i})
+			}
+			send(map[string]any{"season_number": 2, "episodes": rows})
 		default:
 			t.Error(r.URL.Path)
 		}
@@ -256,11 +269,11 @@ func TestIrregularOrderSubscription(t *testing.T) {
 	if _, err := s.verifySeasonOrder(ctx, m, season, []int{3, 1, 4}, false); err != nil {
 		t.Fatal(err)
 	}
-	m.EpisodeNumber, m.AbsoluteEpisodeID, m.AbsolutePosition = 2, 102, 1
+	m.EpisodeNumber, m.AbsoluteEpisodeID, m.AbsolutePosition = offset+2, 102, 1
 	if !validAbsolute(m) || s.verifyAbsoluteOrder(ctx, m, season) != nil || feedPrefixes(m, false)[0] != "absolute:show:1:" || searchWithRule(contract.Request{Media: m}, "1080p", testMovieRule()).Absolute != 1 {
 		t.Fatal(m)
 	}
-	in := contract.MonitorInput{Kind: "series", TMDBID: 42, Season: 2, Episodes: []int{2, 1}, FollowSeason: true, AbsoluteGroup: testGroupKey, AbsoluteStart: 3, AbsolutePositions: []int{3, 1}, Rule: *testMovieRule()}
+	in := contract.MonitorInput{Kind: "series", TMDBID: 42, Season: 2, Episodes: []int{offset + 2, offset + 1}, FollowSeason: true, AbsoluteGroup: testGroupKey, AbsoluteStart: 3, AbsolutePositions: []int{3, 1}, Rule: *testMovieRule()}
 	if err := followSeason(&s.state, m, in); err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +296,7 @@ func TestIrregularOrderSubscription(t *testing.T) {
 			if f.Problem == "" || len(s.state.Monitors) != 0 || !slices.Equal(f.AbsolutePositions, []int{3, 1}) {
 				t.Fatal("accepted moved release")
 			}
-		} else if f.Problem != "" || len(s.state.Monitors) != 1 || s.state.Monitors[0].Media.AbsolutePosition != 4 || !slices.Equal(f.AbsolutePositions, []int{3, 1, 4}) {
+		} else if f.Problem != "" || len(s.state.Monitors) != 1 || s.state.Monitors[0].Media.EpisodeNumber != offset+3 || s.state.Monitors[0].Media.AbsolutePosition != 4 || !slices.Equal(f.AbsolutePositions, []int{3, 1, 4}) {
 			t.Fatal("lost new episode after restart", f)
 		}
 	}
@@ -409,5 +422,72 @@ func TestReorderedBatch(t *testing.T) {
 	m.AbsolutePackEnd = 14
 	if batchEpisodes(m, positions) != nil {
 		t.Fatal("special at boundary")
+	}
+}
+
+func TestSeparateSpecialsBlock(t *testing.T) {
+	for _, mode := range []string{"valid", "foreign", "duplicate", "mixed", "second regular", "ambiguous", "bad order"} {
+		t.Run(mode, func(t *testing.T) {
+			special := map[string]int{"show_id": 42, "season_number": 0, "episode_number": 1, "order": 0, "id": 11}
+			regular := []map[string]int{}
+			for i := 1; i <= 4; i++ {
+				n := 1
+				if i >= 3 {
+					n = 2
+				}
+				regular = append(regular, map[string]int{"show_id": 42, "season_number": n, "episode_number": i, "order": i - 1, "id": 100 + i})
+			}
+			index := 0
+			switch mode {
+			case "foreign":
+				special["show_id"] = 41
+			case "duplicate":
+				special["id"] = 101
+			case "mixed":
+				regular[0]["season_number"] = 0
+			case "second regular":
+				special["season_number"] = 1
+			case "ambiguous":
+				index = 1
+			case "bad order":
+				regular[3]["order"] = 4
+			}
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				send := json.NewEncoder(w).Encode
+				if r.URL.Path == "/tv/42/episode_groups" {
+					send(testGroupList())
+					return
+				}
+				send(map[string]any{"id": testGroupKey, "type": 2, "episode_count": 5, "group_count": 2, "groups": []map[string]any{{"order": 1, "episodes": regular}, {"order": index, "episodes": []map[string]int{special}}}})
+			}))
+			defer srv.Close()
+			s, err := Open("", srv.URL)
+			if err != nil || s.SetEnvironmentToken("fixture") != nil {
+				t.Fatal(err)
+			}
+			order, err := s.absoluteOrder(t.Context(), 42, testGroupKey)
+			if mode != "valid" {
+				if err == nil {
+					t.Fatal("ambiguous numbering accepted")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			suggestion := order.suggestion(map[int]int{2: 2})
+			if suggestion == nil || len(suggestion.Seasons) != 1 || suggestion.Seasons[0].FirstEpisode != 3 || suggestion.Seasons[0].First != 3 {
+				t.Fatal(suggestion)
+			}
+			season := contract.Season{Number: 2, Episodes: []contract.Episode{{ProviderID: 103, Number: 3}, {ProviderID: 104, Number: 4}}}
+			m := contract.Media{TMDBID: 42, Kind: "series", SeasonNumber: 2, EpisodeNumber: 4, AbsoluteEpisodeID: 104, AbsoluteStart: 1, AbsoluteGroup: testGroupKey}
+			if s.verifyAbsoluteOrder(t.Context(), m, season) != nil || searchWithRule(contract.Request{Media: m}, "1080p", testMovieRule()).Absolute != 4 {
+				t.Fatal("double offset")
+			}
+			m.EpisodeNumber = 1
+			if s.verifyAbsoluteOrder(t.Context(), m, season) == nil {
+				t.Fatal("out-of-season episode accepted")
+			}
+		})
 	}
 }
