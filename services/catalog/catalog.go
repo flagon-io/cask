@@ -31,6 +31,7 @@ type snapshot struct {
 	at            time.Time
 }
 type Service struct {
+	collectionMu       sync.Mutex
 	matches            map[string]savedMatch
 	matchMu            sync.Mutex
 	historyMu          sync.Mutex
@@ -231,6 +232,9 @@ func (s *Service) Handler(token string) http.Handler {
 	mux.Handle("GET /v1/comparison", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.serveComparison(w, r, token)
 	})))
+	for _, method := range []string{"GET", "POST"} {
+		mux.Handle(method+" /v1/collections", auth.RequireService(token, http.HandlerFunc(s.serveCollection)))
+	}
 	mux.Handle("GET /v1/comparison/episodes", auth.RequireService(token, http.HandlerFunc(s.serveEpisodeComparison)))
 	s.registerMatches(mux, token)
 	s.registerPlayback(mux, token)

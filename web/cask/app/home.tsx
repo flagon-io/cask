@@ -49,6 +49,7 @@ import {
 } from "./library-navigation";
 import { LibraryScroll, refreshWindow, type LibraryWindow } from "./library-scroll";
 import { LibraryMatches } from "./library-matches";
+import { LocalCollections } from "./local-collections";
 import { SubtitleQueue } from "./subtitle-queue";
 import { LibraryDetails, Players } from "./library-details";
 import { Brand, Sidebar, SettingsHome, isSettings, type View } from "./shell";
@@ -509,6 +510,7 @@ function Library({
                 role="group"
                 aria-label="Library view"
               >
+                {admin && !forbidden && sources.some((s)=>s.kind==="local") && <LocalCollections />}
                 {admin && sources.some((s)=>s.kind==="local") && (
                   <Button variant="ghost" aria-label="Match local titles" title="Match local titles" onClick={()=>setMatching(true)}>
                     <ScanSearch size={17}/>

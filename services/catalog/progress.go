@@ -72,6 +72,9 @@ func (s *Service) progressStore() (*sql.DB, error) {
 	if err == nil && version <= 1 {
 		_, err = db.Exec(subtitleJobSchema)
 	}
+	if err == nil && version <= 1 {
+		_, err = db.Exec(collectionSchema)
+	}
 	if err != nil || version > 1 {
 		db.Close()
 		return nil, errPersistence

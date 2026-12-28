@@ -1,0 +1,29 @@
+package contract
+
+// CollectionEntry is a local inventory observation. Provider identifiers are
+// scoped to a collection and are never used as video or playback identifiers.
+type CollectionEntry struct {
+	Title      string   `json:"title"`
+	Creator    string   `json:"creator,omitempty"`
+	ProviderID string   `json:"provider_id,omitempty"`
+	Formats    []string `json:"formats"`
+	Files      int      `json:"files"`
+	Expected   int      `json:"expected,omitempty"`
+	Missing    int      `json:"missing,omitempty"`
+	Gaps       []string `json:"gaps,omitempty" maxItems:"20"`
+	State      string   `json:"state" enum:"complete,incomplete,unverified,conflict"`
+}
+type CollectionCheck struct {
+	CheckedAt  string `json:"checked_at" format:"date-time"`
+	Titles     int    `json:"titles"`
+	Files      int    `json:"files"`
+	Complete   int    `json:"complete"`
+	Incomplete int    `json:"incomplete"`
+	Conflicts  int    `json:"conflicts"`
+}
+type CollectionPage struct {
+	Kind    string            `json:"kind" enum:"music,books,audiobooks,comics"`
+	Items   []CollectionEntry `json:"items" nullable:"false"`
+	Total   int               `json:"total"`
+	History []CollectionCheck `json:"history" nullable:"false" maxItems:"20"`
+}
