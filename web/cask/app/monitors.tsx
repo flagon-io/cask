@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { StreamSummary, FileSchedule, FollowRoute, FollowProfile, followScope, useMonitorBatch } from "./monitor-maintenance";
+import { MonitorFolder, StreamSummary, FileSchedule, FollowRoute, FollowProfile, followScope, useMonitorBatch } from "./monitor-maintenance";
 import { FulfillmentHistory } from "./fulfillment-history";
 import { Rows } from "./skeletons";
 import { useEffect, useRef, useState } from "react";
@@ -2175,6 +2175,7 @@ export function Wanted({
                     <PackEpisodes monitor={m} busy={busy} refresh={refresh} />
                     {m.fulfillment.transfer_id&&<a className="link-button" href={"#activity/"+m.fulfillment.transfer_id}>View transfer</a>}
                     {m.fulfillment.can_follow_torrent && <FollowTorrent key={m.fulfillment.revision} job={m.fulfillment} title={m.media.kind === "series" ? m.media.title + " · S" + m.media.season_number + "E" + m.media.episode_number : m.media.title} refresh={refresh} disabled={busy} />}
+                    {m.can_review_folder && <MonitorFolder monitor={m} busy={busy} refresh={refresh} />}
                     <MonitorVersions monitor={m} busy={busy} refresh={refresh} />
                     {m.can_reacquire && <Button variant="secondary" disabled={busy} onClick={() => void change(m, "reacquire")}>Find replacement</Button>}
                     {m.can_reacquire_episode && <Button variant="secondary" disabled={busy} onClick={() => void change(m, "reacquire_episode")}>Replace episode separately</Button>}

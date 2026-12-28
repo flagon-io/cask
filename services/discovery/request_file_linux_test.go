@@ -117,6 +117,64 @@ func TestRequestFileRestore(t *testing.T) {
 				t.Fatal(check)
 			}
 			must(os.Remove(target))
+			titleDir := filepath.Dir(target)
+			movies := filepath.Dir(titleDir)
+			must(os.Rename(titleDir, titleDir+".old"))
+			reviewFolder := func(action string) contract.RequestFile {
+				t.Helper()
+				f, err := s.requestFile(id)
+				must(err)
+				if f.FolderAction != action || (f.FolderToken != "") != (action != "") || action != "" && (f.CanRestore || f.CanReacquire || f.CanRetry) {
+					t.Fatal(action, f)
+				}
+				return f
+			}
+			repair := func(f contract.RequestFile, ok bool) {
+				t.Helper()
+				result, err := s.repairRequestFolder(ctx, id, contract.MovieFolderWrite{Revision: f.Revision, MovieFolderApproval: contract.MovieFolderApproval{Token: f.FolderToken}})
+				if (err == nil) != ok || ok && (!result.CanRestore || result.FolderToken != "" || result.Revision <= f.Revision) {
+					t.Fatal(err, result, ok)
+				}
+			}
+			missing := reviewFolder("create")
+			managed.Store(true)
+			repair(missing, false)
+			managed.Store(false)
+			if _, err := os.Stat(titleDir); !os.IsNotExist(err) {
+				t.Fatal("managed movie created folder")
+			}
+			must(os.Symlink(titleDir+".old", titleDir))
+			reviewFolder("")
+			repair(missing, false)
+			must(os.Remove(titleDir))
+			must(os.Rename(movies, movies+".old"))
+			reviewFolder("")
+			must(os.Mkdir(movies, 0755))
+			repair(missing, false)
+			must(os.Remove(movies))
+			must(os.Rename(movies+".old", movies))
+			must(os.Mkdir(titleDir, 0755))
+			repair(missing, false)
+			empty := reviewFolder("use_empty")
+			sidecar := filepath.Join(titleDir, ".keep")
+			must(os.WriteFile(sidecar, []byte("keep"), 0600))
+			reviewFolder("")
+			repair(empty, false)
+			if b, err := os.ReadFile(sidecar); err != nil || string(b) != "keep" {
+				t.Fatal("sidecar changed")
+			}
+			must(os.Remove(sidecar))
+			if mode == "copy" {
+				repair(reviewFolder("use_empty"), true)
+			} else {
+				must(os.Remove(titleDir))
+				repair(reviewFolder("create"), true)
+			}
+			repair(missing, false)
+			s = open()
+			if !reviewFolder("").CanRestore || len(s.state.Outbox) != 1 || s.state.Jobs[id].Display.Status != "imported" {
+				t.Fatal("folder repair changed fulfillment")
+			}
 			restore := func(want bool) {
 				t.Helper()
 				rev := s.state.Jobs[id].Display.Revision
@@ -209,6 +267,14 @@ func TestRequestFileRestore(t *testing.T) {
 				t.Fatal("destination changed")
 			}
 			must(os.Remove(target))
+			must(os.Rename(titleDir, titleDir+".failed"))
+			failedFolder := reviewFolder("create")
+			retry, err := s.repairRequestFolder(ctx, id, contract.MovieFolderWrite{Revision: failedFolder.Revision, MovieFolderApproval: contract.MovieFolderApproval{Token: failedFolder.FolderToken}})
+			must(err)
+			if !retry.CanRetry || retry.CanRestore {
+				t.Fatal(retry)
+			}
+			s = open()
 			check, err = s.requestFile(id)
 			must(err)
 			if !check.CanRetry {

@@ -184,7 +184,16 @@ type SkippedRelease struct {
 	Automatic bool   `json:"automatic"`
 }
 
+type MonitorFolder struct {
+	Revision int    `json:"revision"`
+	Token    string `json:"token"`
+	Action   string `json:"action" enum:"create,create_series,use_empty"`
+	Count    int    `json:"count" doc:"Number of monitors sharing the directory."`
+	Backups  int    `json:"backups" doc:"Recorded backups that are not recovered by folder repair."`
+}
+
 type Monitor struct {
+	CanReviewFolder     bool                   `json:"can_review_folder,omitempty"`
 	PackReplacementHold string                 `json:"pack_replacement_hold,omitempty" doc:"Why a failed episode is not eligible for a shared replacement search."`
 	CanReplacePack      bool                   `json:"can_replace_pack,omitempty"`
 	Metadata            *MetadataSchedule      `json:"metadata_schedule,omitempty"`

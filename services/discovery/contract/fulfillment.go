@@ -56,7 +56,18 @@ type Fulfillment struct {
 	UpdatedAt        string   `json:"updated_at" format:"date-time"`
 }
 
+type MovieFolderApproval struct {
+	Token string `json:"token" pattern:"^[a-f0-9]{64}$" doc:"Opaque review token for this storage location and folder state."`
+}
+
+type MovieFolderWrite struct {
+	MovieFolderApproval
+	Revision int `json:"revision"`
+}
+
 type RequestFile struct {
+	FolderAction     string       `json:"folder_action,omitempty" enum:"create,use_empty" doc:"A separate review can recreate or accept an empty directory at the recorded title location."`
+	FolderToken      string       `json:"folder_token,omitempty" doc:"Submit only after reviewing the folder action. Does not authorize a download or import."`
 	LibraryExtension string       `json:"library_extension,omitempty" enum:"mkv,mp4,m4v,webm" doc:"Recorded library video extension."`
 	ExtensionChange  string       `json:"extension_change,omitempty" enum:"mkv,mp4,m4v,webm" doc:"A verified replacement needs administrator approval to publish this extension for this transfer only."`
 	Revision         int          `json:"revision"`
