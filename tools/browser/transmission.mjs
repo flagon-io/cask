@@ -957,6 +957,10 @@ async function test(){
     await apply("unmatched");
     await owner.getByText("No matching transfers.").waitFor();
     await apply("HOUSEHOLD seeding "+transferID.slice(3));
+    const history=owner.locator("details").filter({hasText:"Torrent history"});
+    await history.locator("summary").click();
+    await history.getByText(" / Share ratio "+seeding.uploadRatio.toFixed(2),{exact:true}).first().waitFor();
+    await history.locator("summary").click();
     await owner.getByText(transferID,{exact:true}).waitFor();
     await owner.getByText("Label household",{exact:true}).waitFor();
     assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

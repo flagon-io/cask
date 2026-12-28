@@ -845,6 +845,19 @@
             "readOnly": true,
             "type": "string"
           },
+          "history": {
+            "description": "Up to 50 recent matching torrent state and ratio changes on paged reads. Includes jobs no longer present.",
+            "items": {
+              "$ref": "#/components/schemas/TransferChange"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "history_unsaved": {
+            "type": "boolean"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/AcquisitionTransfer"
@@ -10560,6 +10573,49 @@
           "video_id",
           "name",
           "type"
+        ],
+        "type": "object"
+      },
+      "TransferChange": {
+        "additionalProperties": false,
+        "properties": {
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "description": "Opaque transfer ID shared with the queue.",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "share_ratio": {
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "source_name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "connection_id",
+          "source_name",
+          "title",
+          "status",
+          "observed_at"
         ],
         "type": "object"
       },

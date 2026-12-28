@@ -2234,6 +2234,9 @@ export interface components {
              * @example https://example.com/api/v1/schemas/AcquisitionTransferOverview.json
              */
             readonly $schema?: string;
+            /** @description Up to 50 recent matching torrent state and ratio changes on paged reads. Includes jobs no longer present. */
+            history?: components["schemas"]["TransferChange"][] | null;
+            history_unsaved?: boolean;
             items: components["schemas"]["AcquisitionTransfer"][] | null;
             /** Format: date-time */
             observed_at: string;
@@ -5862,6 +5865,20 @@ export interface components {
             type: "Trailer" | "Teaser";
             /** @description YouTube video ID from an official trailer or teaser. */
             video_id: string;
+        };
+        TransferChange: {
+            /** Format: uuid */
+            connection_id: string;
+            /** @description Opaque transfer ID shared with the queue. */
+            id: string;
+            label?: string;
+            /** Format: date-time */
+            observed_at: string;
+            /** Format: double */
+            share_ratio?: number;
+            source_name: string;
+            status: string;
+            title: string;
         };
         UpgradeBatch: {
             /**
