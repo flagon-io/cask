@@ -314,7 +314,7 @@ func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.
 
 func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
 	if !validExtraSeasons(in) {
-		return nil, failure(400, "Enable imports and choose up to ten consecutive numbered seasons with at most 250 selected episodes.")
+		return nil, failure(400, "Enable imports and choose up to ten seasons in ascending order with at most 250 selected episodes.")
 	}
 	if in.FutureRoute != nil && !in.FollowSeries && !in.FollowSeason {
 		return nil, failure(400, "Enable an episode subscription before choosing a future route")
@@ -583,7 +583,7 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 	}
 	for _, r := range s.state.Requests {
 		if sameTitle(r.Media, targets[0].Media) && (r.Status == "approved" || r.Status == "pending") {
-			if r.Season != nil && !in.FollowSeries && (*r.Season < in.Season || *r.Season > in.Season+len(in.AdditionalSeasons)) {
+			if r.Season != nil && !in.FollowSeries && !packContainsSeason(targets[0].Media, *r.Season) {
 				continue
 			}
 			if r.Status == "pending" || s.state.Jobs[r.ID].Display.ID != "" {
@@ -1229,7 +1229,7 @@ func packIncludes(m contract.Media, episode int) bool {
 
 func sameBatch(a, b contract.Media) bool {
 	if a.PackSpan != nil || b.PackSpan != nil {
-		return a.PackSpan != nil && b.PackSpan != nil && *a.PackSpan == *b.PackSpan
+		return a.PackSpan != nil && b.PackSpan != nil && samePackScope(a, b) && a.PackSpan.Snapshot == b.PackSpan.Snapshot
 	}
 	return slices.Equal(a.BatchEpisodes, b.BatchEpisodes) && a.AbsoluteGroup == b.AbsoluteGroup && a.AbsoluteStart == b.AbsoluteStart && a.AbsolutePackStart == b.AbsolutePackStart && a.AbsolutePackEnd == b.AbsolutePackEnd
 }

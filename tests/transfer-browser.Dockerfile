@@ -99,6 +99,9 @@ RUN --network=none timeout 330s node nzbget.mjs --series --absolute && touch /tm
 FROM news AS nzb-partial
 RUN --network=none timeout 330s node nzbget.mjs --series --absolute --partial && touch /tmp/nzb-partial.ok
 
+FROM news AS nzb-listed
+RUN --network=none timeout 360s node nzbget.mjs --series --listed && touch /tmp/nzb-listed.ok
+
 FROM news AS nzb-multi
 RUN --network=none timeout 360s node nzbget.mjs --series --multi && touch /tmp/nzb-multi.ok
 
@@ -144,6 +147,7 @@ COPY --from=audio-mismatch /tmp/audio-mismatch.ok /
 COPY --from=movie-upgrade /tmp/movie-upgrade.ok /
 
 FROM scratch AS episode-checks
+COPY --from=nzb-listed /tmp/nzb-listed.ok /
 COPY --from=nzb-multi /tmp/nzb-multi.ok /
 COPY --from=nzb-reordered /tmp/nzb-reordered.ok /
 COPY --from=nzb-gaps /tmp/nzb-gaps.ok /

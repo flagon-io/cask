@@ -88,7 +88,7 @@ function ReplacePackDialog({monitor, close}: {monitor: Schema["Monitor"]; close:
       {plan.release && <p className="block-note">{plan.release}</p>}
       <p>Search together for {plan.failed_labels?.join(", ") || episodeList(plan.failed)}</p>
       {plan.kept.length > 0 && <p>Keep existing files for {plan.kept_labels?.join(", ") || episodeList(plan.kept)}</p>}
-      <p className="muted">Cask will skip this pack for the same season range and may download another full pack.
+      <p className="muted">Cask will skip this pack for the same seasons and may download another full pack.
         Only the failed episodes will be imported. The original transfer stays in your client.</p>
       {monitor.auto_replace && <p className="muted">This manual search turns off automatic pack retries.</p>}
     </>}
@@ -97,6 +97,10 @@ function ReplacePackDialog({monitor, close}: {monitor: Schema["Monitor"]; close:
 
 function PackDialog({monitor, close}: {monitor: Schema["Monitor"]; close: () => void}) {
   const [options, setOptions] = useState<Schema["PackOptions"]>();
+  const original = monitor.media.season_number!;
+  const [season, setSeason] = useState(original);
+  const span = monitor.media.pack_span;
+  const episodes = options?.episodes ?? [];
   const [selected, select] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -108,17 +112,17 @@ function PackDialog({monitor, close}: {monitor: Schema["Monitor"]; close: () => 
       try {
         const api = await authenticatedApiClient();
         const {data, error} = await api.GET("/api/v1/monitors/{id}/pack", {
-          params: {path: {id}}, signal, cache: "no-store",
+          params: {path: {id}, query: {season: season === original ? undefined : season}}, signal, cache: "no-store",
         });
         if (signal.aborted) return;
-        if (data) setOptions(data);
+        if (data && data.season === season) setOptions(data);
         else setError(error?.detail ?? "Could not load episodes.");
       } catch {
         if (!signal.aborted) setError("Could not reach monitoring.");
       }
     })();
     return () => controller.abort();
-  }, [id]);
+  }, [id, original, season]);
 
   async function save() {
     if (busy || !options || !selected.length) return;
@@ -128,7 +132,7 @@ function PackDialog({monitor, close}: {monitor: Schema["Monitor"]; close: () => 
       const api = await authenticatedApiClient();
       const {data, error} = await api.PUT("/api/v1/monitors/{id}/pack", {
         params: {path: {id}, header: {"If-Match": '"rev-' + options.revision + '"'}},
-        body: {episodes: selected},
+        body: {episodes: selected, season: season === original ? undefined : season},
       });
       if (data) close();
       else setError(error?.detail ?? "Could not add episodes.");
@@ -148,19 +152,24 @@ function PackDialog({monitor, close}: {monitor: Schema["Monitor"]; close: () => 
     disabled={!selected.length}
     apply={() => void save()}
   >
-    <strong>{monitor.media.title} · Season {monitor.media.season_number}</strong>
+    <strong>{monitor.media.title} · Season {season}</strong>
+    {span && <div className="actions">
+      {(span.listed ?? Array.from({length:span.last-span.first+1}, (_,i) => span.first+i)).map(n =>
+        <Button key={n} variant="secondary" disabled={busy || season === n}
+          onClick={() => {setSeason(n); setOptions(undefined); select([]); setError("");}}>Season {n}</Button>)}
+    </div>}
     <p className="muted">Cask checks the original transfer and skips episodes already in your library. No new download will start.</p>
     {!options && !error && <p role="status">Checking aired episodes…</p>}
-    {options && (options.episodes.length === 0
-      ? <p>All aired episodes are already monitored.</p>
+    {options && (episodes.length === 0
+      ? <p>All aired episodes in this season are already monitored.</p>
       : <>
         <div className="actions">
-          <Button variant="secondary" disabled={busy || options.episodes.length > 250}
-            onClick={() => select(options.episodes.map(ep => ep.number))}>Select all</Button>
+          <Button variant="secondary" disabled={busy || episodes.length > 250}
+            onClick={() => select(episodes.map(ep => ep.number))}>Select all</Button>
           <Button variant="secondary" disabled={busy || !selected.length} onClick={() => select([])}>Clear</Button>
         </div>
         <div className="episode-list">
-          {options.episodes.map(ep => (
+          {episodes.map(ep => (
             <Label key={ep.number}>
               <input type="checkbox" checked={selected.includes(ep.number)}
                 disabled={busy || (selected.length >= 250 && !selected.includes(ep.number))}
@@ -171,7 +180,7 @@ function PackDialog({monitor, close}: {monitor: Schema["Monitor"]; close: () => 
             </Label>
           ))}
         </div>
-        {options.episodes.length > 250 && <small>Choose up to 250 episodes at a time.</small>}
+        {episodes.length > 250 && <small>Choose up to 250 episodes at a time.</small>}
       </>)}
   </Review>;
 }

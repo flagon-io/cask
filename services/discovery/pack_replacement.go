@@ -26,9 +26,7 @@ type packSkips struct {
 
 func (st state) packSkipIndex(m contract.Media) int {
 	return slices.IndexFunc(st.PackSkips, func(h packSkips) bool {
-		a, b := packBounds(h.Media)
-		c, d := packBounds(m)
-		return sameTitle(h.Media, m) && a == c && b == d
+		return sameTitle(h.Media, m) && samePackScope(h.Media, m)
 	})
 }
 

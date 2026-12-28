@@ -45,6 +45,9 @@ func releaseQuery(q contract.MovieSearch) string {
 	if q.AirDate != "" {
 		return q.Title + " " + strings.ReplaceAll(q.AirDate, "-", ".")
 	}
+	if len(q.PackSeasons) > 0 {
+		return q.Title + " " + medianame.SeasonListLabel(q.PackSeasons)
+	}
 	if q.PackFirstSeason > 0 {
 		return fmt.Sprintf("%s S%02d-S%02d", q.Title, q.PackFirstSeason, q.PackLastSeason)
 	}
@@ -72,8 +75,13 @@ func (c savedConnection) indexerQuery(q contract.MovieSearch) string {
 }
 
 func validTarget(q contract.MovieSearch) bool {
+	if list := q.PackSeasons; len(list) > 0 {
+		if !medianame.ValidSeasonList(list) || list[0] != q.PackFirstSeason || list[len(list)-1] != q.PackLastSeason || !slices.Contains(list, q.Season) {
+			return false
+		}
+	}
 	if q.PackFirstSeason != 0 || q.PackLastSeason != 0 {
-		if !q.SeasonPack || q.PackFirstSeason < 1 || q.PackLastSeason <= q.PackFirstSeason || q.PackLastSeason > 999 || q.PackLastSeason-q.PackFirstSeason >= 10 || q.Season < q.PackFirstSeason || q.Season > q.PackLastSeason || q.Absolute != 0 || q.AirDate != "" {
+		if !q.SeasonPack || q.PackFirstSeason < 1 || q.PackLastSeason <= q.PackFirstSeason || q.PackLastSeason > 999 || len(q.PackSeasons) == 0 && q.PackLastSeason-q.PackFirstSeason >= 10 || q.Season < q.PackFirstSeason || q.Season > q.PackLastSeason || q.Absolute != 0 || q.AirDate != "" {
 			return false
 		}
 	}
@@ -190,6 +198,13 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 		if episodeExtra.MatchString(suffix) || numericRange.MatchString(suffix) {
 			return candidate{}, "format"
 		}
+	} else if len(q.PackSeasons) > 0 {
+		prefix, seasons, labels := medianame.SeasonList(title)
+		if !slices.Equal(seasons, q.PackSeasons) || packExtra.MatchString(labels) || numericRange.MatchString(labels) {
+			return candidate{}, "format"
+		}
+		suffix = labels
+		ok = prefix == words(q.Title) || prefix == words(q.Title)+" "+q.Year
 	} else if q.PackFirstSeason > 0 {
 		match := multiSeasonLabel.FindStringSubmatchIndex(title)
 		if match == nil {

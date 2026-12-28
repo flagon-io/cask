@@ -4901,7 +4901,7 @@
             "type": "integer"
           },
           "additional_seasons": {
-            "description": "Consecutive seasons immediately after the first season of a numbered pack. Select at least one episode per season, up to 250 total.",
+            "description": "Later seasons in ascending order. Unless listed_pack is set, the download includes every season through the last selection. Up to ten seasons and 250 selected episodes total.",
             "items": {
               "$ref": "#/components/schemas/PackSeason"
             },
@@ -4972,6 +4972,10 @@
               "series"
             ],
             "type": "string"
+          },
+          "listed_pack": {
+            "description": "Require an explicit release list such as S02+S04 containing exactly the selected seasons.",
+            "type": "boolean"
           },
           "movie_edition": {
             "description": "Require one explicit movie edition in both the release and the imported filename.",
@@ -6307,9 +6311,15 @@
           "revision": {
             "format": "int64",
             "type": "integer"
+          },
+          "season": {
+            "description": "Season of the returned episode choices.",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
+          "season",
           "revision",
           "episodes"
         ],
@@ -6458,6 +6468,13 @@
               "null"
             ],
             "uniqueItems": true
+          },
+          "season": {
+            "description": "Season containing the selected episodes. Defaults to the original monitor's season.",
+            "format": "int64",
+            "maximum": 999,
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "required": [
@@ -6479,6 +6496,18 @@
             "maximum": 999,
             "minimum": 2,
             "type": "integer"
+          },
+          "listed": {
+            "description": "Exact season list for an enumerated release. Absent for inclusive ranges.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 10,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "snapshot": {
             "description": "Fingerprint of the reviewed episode identities across all included seasons.",
@@ -19579,6 +19608,19 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "description": "Season within the release. Defaults to the monitor's season.",
+            "explode": false,
+            "in": "query",
+            "name": "season",
+            "schema": {
+              "description": "Season within the release. Defaults to the monitor's season.",
+              "format": "int64",
+              "maximum": 999,
+              "minimum": 1,
+              "type": "integer"
             }
           }
         ],
