@@ -64,3 +64,30 @@ func (x Recovery) Apply(library string) error {
 	}
 	return nil
 }
+
+// VacantFolder pins the reviewed directory for a new download. Check the
+// whole video stem, since another format may have appeared since the scan.
+func (p Receipt) VacantFolder(library string) uint64 {
+	if p.Sample == "" || !VideoExtension(filepath.Ext(p.Path)) || p.Health(library) != "missing" {
+		return 0
+	}
+	root, err := os.OpenRoot(library)
+	if err != nil {
+		return 0
+	}
+	defer root.Close()
+	dir := filepath.Dir(p.Path)
+	info, err := root.Lstat(dir)
+	if err != nil || !info.IsDir() {
+		return 0
+	}
+	dev, ino := identity(info)
+	stem := strings.TrimSuffix(filepath.Base(p.Path), filepath.Ext(p.Path))
+	if dev != p.Device || stem == "" || strings.HasPrefix(stem, ".") {
+		return 0
+	}
+	if entry, err := looseEntry(root, dir, stem); err != nil || entry != nil {
+		return 0
+	}
+	return ino
+}

@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -406,7 +407,20 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		m.Receipt = &receipt
 		m.Source = &source
 	}
-	if j.Restoring {
+	if j.ReacquireFolder != 0 {
+		if j.Published == nil || j.Selection == nil {
+			return fail("Missing original video record.")
+		}
+		m.VerifiedQuality = j.Selection.Quality
+		m.Restore = &j.Published.Library
+		m.ReacquireFolder = j.ReacquireFolder
+		if j.LinkedMovie {
+			folderInode = j.ReacquireFolder
+		}
+		if j.ExtensionApproved {
+			m.ApprovedSource = j.ExtensionSource
+		}
+	} else if j.Restoring {
 		if j.Published == nil {
 			return fail("Missing original file record. Check the library.")
 		}
@@ -417,7 +431,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	if j.Upgrade {
 		// The first import becomes the baseline for every later comparison.
 		m.VerifiedQuality = j.Selection.Quality
-		if j.Installed != nil {
+		if j.ReacquireFolder == 0 && j.Installed != nil {
 			if len(j.Versions) >= backupLimit {
 				return fail(backupsFull)
 			}
@@ -484,7 +498,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	if j.LinkedMovie {
 		m.PrepareExchange = func(current, next processing.Receipt) bool {
-			linkChanged = !s.prepareMovieExchange(ctx, r.Media, current, next, j.Restoring)
+			linkChanged = !s.prepareMovieExchange(ctx, r.Media, current, next, j.Restoring || j.ReacquireFolder != 0)
 			return !linkChanged
 		}
 	}
@@ -525,10 +539,16 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	switch err {
 	case processing.ErrExtension:
 		j.ExtensionSource = &source
+		if j.ReacquireFolder != 0 {
+			return fail("Replacement uses a different extension. Review the change before publishing.")
+		}
 		return fail("Verified upgrade changes the extension from " + filepath.Ext(j.Installed.File.Path) + " to " + strings.ToLower(filepath.Ext(source.Path)) + ". Review the change before replacing the file.")
 	case processing.ErrAudioLanguage:
 		return fail("Could not verify every required audio language (" + m.RequiredAudioLanguages + "). Nothing was published. Check the audio tags or choose another release. Commentary does not count.")
 	case processing.ErrAudio:
+		if j.ReacquireFolder != 0 {
+			return fail("The replacement has no recognized main audio track. Choose another release.")
+		}
 		return fail("The upgrade has no recognized non-commentary audio track. Original retained. Choose another release.")
 	case processing.ErrQuality:
 		return fail("Could not verify the downloaded video at the selected resolution. Nothing was published.")
@@ -543,6 +563,15 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		if j.Independent {
 			j.Published = &publication{Library: receipt, Download: source, MovieFolderInode: folderInode}
 			j.Restoring = false
+			if j.ReacquireFolder != 0 {
+				j.ReacquireFolder = 0
+				j.Versions = slices.Clone(j.Versions)
+				for i := range j.Versions {
+					if j.Versions[i].Release.Extension == "" {
+						j.Versions[i].Release.Extension = filepath.Ext(m.Restore.Path)
+					}
+				}
+			}
 		}
 		if j.Upgrade {
 			if backup.Inode != 0 {
@@ -630,11 +659,11 @@ func (s *Service) reportConversion(p processing.Progress) {
 }
 
 func (j fulfillmentJob) extensionChange() string {
-	if !j.Independent || !j.Upgrade || j.Installed == nil || j.ExtensionSource == nil || j.ExtensionSource.Sample == "" || j.Display.Status != "import_failed" || j.ImportMode != "copy" || j.Selection == nil || j.Hash == "" {
+	if !j.Independent || j.ReacquireFolder == 0 && (!j.Upgrade || j.Installed == nil) || j.ExtensionSource == nil || j.ExtensionSource.Sample == "" || j.Display.Status != "import_failed" || j.ImportMode != "copy" || j.Selection == nil || j.Hash == "" {
 		return ""
 	}
 	ext := strings.ToLower(filepath.Ext(j.ExtensionSource.Path))
-	if !processing.VideoExtension(ext) || ext == filepath.Ext(j.Installed.File.Path) {
+	if !processing.VideoExtension(ext) || j.ReacquireFolder == 0 && ext == filepath.Ext(j.Installed.File.Path) || j.ReacquireFolder != 0 && (j.Published == nil || ext == filepath.Ext(j.Published.Library.Path)) {
 		return ""
 	}
 	return strings.TrimPrefix(ext, ".")

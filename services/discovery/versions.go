@@ -26,17 +26,17 @@ type archivedRelease struct {
 }
 
 func (j fulfillmentJob) canAdopt() bool {
-	return j.Independent && j.PackGroup == "" && j.Installed == nil && j.Rule != nil && j.Rule.CopyToLibrary && !j.Restoring &&
+	return j.ReacquireFolder == 0 && j.Independent && j.PackGroup == "" && j.Installed == nil && j.Rule != nil && j.Rule.CopyToLibrary && !j.Restoring &&
 		(j.Display.Status == "available" || j.Display.Status == "imported" && !j.Upgrade && j.ImportMode == "copy" && j.Published != nil)
 }
 
 func (j fulfillmentJob) canSwitch() bool {
-	return j.Independent && j.Upgrade && j.Installed != nil && (len(j.Versions) > 0 || j.canStage()) && j.StageID == "" && j.SwitchID == "" && !j.Restoring &&
+	return j.ReacquireFolder == 0 && j.Independent && j.Upgrade && j.Installed != nil && (len(j.Versions) > 0 || j.canStage()) && j.StageID == "" && j.SwitchID == "" && !j.Restoring &&
 		slices.Contains([]string{"imported", "monitoring", "cancelled", "blocked"}, j.Display.Status)
 }
 
 func (j fulfillmentJob) canStage() bool {
-	return j.Independent && j.Upgrade && j.Installed != nil && !j.Installed.CompatibleCopy && filepath.Ext(j.Installed.File.Path) == ".mkv" && j.StageID == "" && j.SwitchID == "" && !j.Restoring && len(j.Versions) < backupLimit && !slices.ContainsFunc(j.Versions, func(v archivedRelease) bool { return v.Release.CompatibleCopy }) && (j.Display.Status == "imported" || j.Display.Status == "cancelled")
+	return j.ReacquireFolder == 0 && j.Independent && j.Upgrade && j.Installed != nil && !j.Installed.CompatibleCopy && filepath.Ext(j.Installed.File.Path) == ".mkv" && j.StageID == "" && j.SwitchID == "" && !j.Restoring && len(j.Versions) < backupLimit && !slices.ContainsFunc(j.Versions, func(v archivedRelease) bool { return v.Release.CompatibleCopy }) && (j.Display.Status == "imported" || j.Display.Status == "cancelled")
 }
 
 func versionInfo(library, id string, v installedRelease) contract.FileVersion {
@@ -289,6 +289,9 @@ func (s *Service) switchVersion(ctx context.Context, r contract.Request, j fulfi
 }
 
 func (j fulfillmentJob) validVersions() bool {
+	if j.ReacquireFolder != 0 && (!j.Independent || j.Rule == nil || !j.Rule.CopyToLibrary || j.PackGroup != "" || j.Restoring || j.Published == nil || j.Published.Library.Sample == "" || j.Published.Health != "missing" || j.StageID != "" || j.SwitchID != "") {
+		return false
+	}
 	if p := j.ExtensionPending; p != nil && (j.Display.Status != "importing" || !j.Upgrade || j.Installed == nil || !p.Swap.Valid() || p.Swap.Current != j.Installed.File || j.Selection == nil || j.ExtensionSource == nil || !j.ExtensionApproved) {
 		return false
 	}
@@ -298,7 +301,7 @@ func (j fulfillmentJob) validVersions() bool {
 	if j.StageOutcome != "" && (j.StageID != "" || !j.Independent || j.Display.Status != "cancelled" || j.StageOutcome != "imported" && j.StageOutcome != "import_failed") {
 		return false
 	}
-	if j.LinkedMovie && (!j.Adopted || j.Published == nil || j.LinkedSeriesID != "" || j.Installed == nil && (!j.Restoring || j.Published.MovieFolderInode == 0 || j.Published.Download.Sample == "")) {
+	if j.LinkedMovie && (!j.Adopted || j.Published == nil || j.LinkedSeriesID != "" || j.Installed == nil && j.ReacquireFolder == 0 && (!j.Restoring || j.Published.MovieFolderInode == 0 || j.Published.Download.Sample == "")) {
 		return false
 	}
 	if j.LinkedSeriesID != "" {

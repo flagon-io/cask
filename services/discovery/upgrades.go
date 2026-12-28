@@ -35,7 +35,7 @@ func validUpgrade(rule *acquisition.MovieRule, score int) bool {
 }
 
 func (j fulfillmentJob) improves(quality string, score int) bool {
-	if j.Installed == nil {
+	if j.Installed == nil || j.ReacquireFolder != 0 {
 		return true
 	}
 	if !j.Upgrade || j.Rule == nil {

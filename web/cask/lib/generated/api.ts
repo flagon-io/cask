@@ -3475,6 +3475,10 @@ export interface components {
             can_adopt?: boolean;
             can_allow?: boolean;
             can_inspect?: boolean;
+            /** @description A checked missing video can be searched for again with explicit approval. */
+            can_reacquire?: boolean;
+            /** @description This missing pack member can leave its shared transfer and search for one replacement episode. */
+            can_reacquire_episode?: boolean;
             /** @description Eligible for a reviewed change of indexer and download client. */
             can_rebind?: boolean;
             can_replace?: boolean;
@@ -3511,6 +3515,8 @@ export interface components {
             /** @description Why a failed episode is not eligible for a shared replacement search. */
             pack_replacement_hold?: string;
             quality: string;
+            /** @description This search or transfer is for a missing file. */
+            reacquiring?: boolean;
             review?: components["schemas"]["CodecReview"];
             /** @description Current search settings for this individual monitor */
             rule?: components["schemas"]["MovieRule"];
@@ -3538,10 +3544,10 @@ export interface components {
              */
             readonly $schema?: string;
             /**
-             * @description Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Use route_future with future_route to route new subscription additions, or clear_route to resume the original settings. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
+             * @description Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Use route_future with future_route to route new subscription additions, or clear_route to resume the original settings. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Reacquire authorizes a new search and download for a checked missing video. Reacquire_episode detaches one checked missing episode from its confirmed pack and authorizes an individual search and download. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
              * @enum {string}
              */
-            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "pause_follow" | "resume_follow" | "check_follow" | "route_future" | "clear_route" | "check_source" | "split_pack" | "replace" | "search" | "check_release" | "poll" | "restore" | "space" | "allow_release" | "change_extension";
+            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "pause_follow" | "resume_follow" | "check_follow" | "route_future" | "clear_route" | "check_source" | "split_pack" | "replace" | "search" | "check_release" | "poll" | "restore" | "reacquire" | "reacquire_episode" | "space" | "allow_release" | "change_extension";
             /** @description Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions. */
             future_route?: components["schemas"]["FutureRoute"];
             /**

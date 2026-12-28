@@ -182,6 +182,9 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		row.CanAdopt = j.canAdopt() && s.roots.library != ""
 		row.CanSwitch = j.canSwitch()
 		row.BackupCount = len(j.Versions)
+		row.CanReacquire = j.canReacquire()
+		row.CanReacquireEpisode = s.state.canReacquireEpisode(j)
+		row.Reacquiring = j.ReacquireFolder != 0
 		row.Staging = j.StageID != ""
 		row.Switching = j.SwitchID != "" || row.Staging
 		row.Adopted = j.Adopted
@@ -195,7 +198,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 			row.StreamsChecked = j.Published.StreamsChecked
 			row.CanRestore = j.canRestore()
 		}
-		if j.Installed != nil {
+		if j.Installed != nil && j.ReacquireFolder == 0 {
 			row.InstalledQuality = j.Installed.Quality
 			row.InstalledScore = j.Installed.Score
 		}
@@ -281,6 +284,9 @@ func (s *Service) editMonitor(ctx context.Context, id string, in contract.Monito
 func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.MovieRule, now time.Time, matchingChanged bool) (bool, error) {
 	if !slices.Contains([]string{"monitoring", "cancelled", "blocked"}, j.Display.Status) {
 		return false, failure(409, "Pause queued searches before editing. Transfers cannot be changed.")
+	}
+	if j.ReacquireFolder != 0 {
+		return false, failure(409, "The approved replacement search must keep its reviewed settings.")
 	}
 	if rule.RequiredAudioLanguages != "" && !rule.CopyToLibrary {
 		return false, failure(409, "Audio language checks require library imports on every selected monitor.")
@@ -786,6 +792,9 @@ func appendTargets(next *state, targets []monitorRecord, policy monitorPolicy, p
 }
 
 func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.MonitorResult, error) {
+	if (in.Action == "reacquire" || in.Action == "reacquire_episode") && in.FutureRoute == nil {
+		return s.reacquire(id, in.Revision, in.Action == "reacquire_episode")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var none contract.MonitorResult
@@ -831,21 +840,7 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 		if !s.state.canSplitPack(j) {
 			return none, failure(409, "This episode cannot leave its pack. Check the transfer and remaining episodes.")
 		}
-		if m.Media.AbsolutePackEnd != 0 || m.Media.PackSpan != nil {
-			m.Media.PackSpan = nil
-			next.Monitors = slices.Clone(next.Monitors)
-			m.Media.AbsolutePackStart = 0
-			m.Media.AbsolutePackEnd = 0
-			m.Media.BatchEpisodes = nil
-			next.Monitors[i] = m
-		}
-		j.PackGroup, j.ReleaseKey, j.Hash, j.ClientBinding, j.ImportMode = "", "", "", "", ""
-		j.PackOwner, j.ReleaseTitle = "", ""
-		j.AutoReplace, j.PackRetries = false, 0
-		j.Selection, j.Watch = nil, nil
-		j.AutoCopy, j.Usenet = false, false
-		j.ExpectedBytes, j.PollErrors, j.Searches, j.SearchFailures = 0, 0, 0, 0
-		next.restoreSkips(m.Media, &j)
+		m.Media = next.detachEpisode(i, &j)
 		schedule(&j, m.Media, time.Now().UTC())
 		putJob(&next, id, j)
 		return contract.MonitorResult{Count: 1}, s.commit(next)
@@ -929,7 +924,7 @@ func applyMonitor(m monitorRecord, j *fulfillmentJob, action string, now time.Ti
 }
 
 func (j fulfillmentJob) canRebind() bool {
-	return j.Independent && j.Rule != nil && !j.Upgrade && j.Hash == "" && j.PackTrial == "" && j.PackGroup == "" && j.SwitchID == "" &&
+	return j.ReacquireFolder == 0 && j.Independent && j.Rule != nil && !j.Upgrade && j.Hash == "" && j.PackTrial == "" && j.PackGroup == "" && j.SwitchID == "" &&
 		slices.Contains([]string{"monitoring", "cancelled", "blocked"}, j.Display.Status)
 }
 
@@ -1122,6 +1117,16 @@ func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j f
 	}
 	target := *s.catalog.target
 	target.RawQuery = "fresh=true"
+	if j.ReacquireFolder != 0 {
+		if j.Published == nil || j.Published.Library.VacantFolder(s.roots.library) != j.ReacquireFolder {
+			return "changed"
+		}
+		if j.LinkedMovie && !s.prepareMovieExchange(ctx, m, j.Published.Library, j.Published.Library, true) {
+			return "link_changed"
+		}
+		j.Installed = nil
+		j.Restoring = true
+	}
 	if j.Installed != nil {
 		if !j.Upgrade || j.Installed.File.Health(s.roots.library) != "verified" {
 			return "changed"
@@ -1245,7 +1250,7 @@ func (s *Service) checkMonitor(ctx context.Context, r *contract.Request, j fulfi
 	deferJob := func(status, message string, delay time.Duration) (bool, error) {
 		return s.holdMonitor(*r, j, m, now, status, message, delay)
 	}
-	if j.Installed != nil && len(j.Versions) >= backupLimit {
+	if j.ReacquireFolder == 0 && j.Installed != nil && len(j.Versions) >= backupLimit {
 		return deferJob("blocked", backupsFull, 0)
 	}
 	switch s.monitorAvailability(ctx, m, j) {

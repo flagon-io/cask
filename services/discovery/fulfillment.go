@@ -59,6 +59,7 @@ type fulfillmentJob struct {
 	Versions          []archivedRelease           `json:"versions,omitempty"`
 	Published         *publication                `json:"publication,omitempty"`
 	Restoring         bool                        `json:"restoring,omitempty"`
+	ReacquireFolder   uint64                      `json:"reacquire_folder,omitempty"`
 	AutoReplace       bool                        `json:"auto_replace,omitempty"`
 	PackRetries       int                         `json:"pack_retries,omitempty"`
 	PackClientFailed  bool                        `json:"pack_client_failed,omitempty"`
