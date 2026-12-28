@@ -177,7 +177,7 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 			// repeat the search or submission, even if the receipt is absent.
 			var receipt acquisition.MovieResult
 			err := call(ctx, client, s.acquisition.JoinPath("receipt"), "POST", in, &receipt)
-			if err != nil || receipt.Status != "submitted" || receipt.DispatchID != j.DispatchID || j.DispatchID == "" || receipt.Hash == "" || !validBinding.MatchString(receipt.ClientBinding) || j.Rule != nil && j.Rule.ClientBinding != receipt.ClientBinding {
+			if err != nil || receipt.Status != "submitted" || receipt.DispatchID != j.DispatchID || j.DispatchID == "" || receipt.Hash == "" || !validBinding.MatchString(receipt.ClientBinding) || j.Rule != nil && j.Rule.ClientFor(j.Usenet) != receipt.ClientBinding {
 				return s.awaitReceipt(r.ID, j)
 			}
 			out = receipt
@@ -251,7 +251,7 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 						return err
 					}
 				}
-				if err != nil || (result.Status != "blocked" && result.Status != "submitted" && result.Status != "needs_review") {
+				if err != nil || result.Status == "submitted" && j.Rule != nil && j.Rule.AlternateClient != nil && (result.ClientBinding != j.Rule.ClientFor(j.Usenet) || result.Hash == "") || (result.Status != "blocked" && result.Status != "submitted" && result.Status != "needs_review") {
 					return s.awaitReceipt(r.ID, j)
 				}
 				out = result

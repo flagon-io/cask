@@ -38,6 +38,12 @@ RUN --network=none timeout 100s node comparison.mjs && touch /tmp/comparison.ok
 FROM browser AS news
 COPY tools/browser/nntp.mjs tools/browser/nzbget.mjs ./
 
+FROM news AS mixed-movie
+RUN --network=none timeout 300s node nzbget.mjs --mixed-sources && touch /tmp/mixed-movie.ok
+
+FROM news AS mixed-series
+RUN --network=none timeout 360s node nzbget.mjs --mixed-sources --series && touch /tmp/mixed-series.ok
+
 FROM news AS two-sources
 RUN --network=none timeout 300s node nzbget.mjs --two-sources && touch /tmp/two-sources.ok
 
@@ -189,6 +195,8 @@ COPY --from=movie-adopt /tmp/movie-adopt.ok /
 COPY --from=movie-upgrade /tmp/movie-upgrade.ok /
 
 FROM scratch AS recovery-checks
+COPY --from=mixed-movie /tmp/mixed-movie.ok /
+COPY --from=mixed-series /tmp/mixed-series.ok /
 COPY --from=two-sources /tmp/two-sources.ok /
 COPY --from=movie-extension /tmp/movie-extension.ok /
 COPY --from=movie-recovery /tmp/movie-recovery.ok /

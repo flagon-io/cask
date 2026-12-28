@@ -347,6 +347,9 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 		return out, targets, 0
 	}
 	connections, generation := s.selectConnections(func(savedConnection) bool { return true })
+	if q.Rule != nil && q.Rule.AlternateClient != nil && !q.Rule.Compatible(s.endpointsFor(connections)) {
+		return out, targets, generation
+	}
 	// Manual previews have no saved rule. Bind their opaque release IDs to
 	// the set of destinations available when the administrator made the choice.
 	hasNZBClient := slices.ContainsFunc(connections, func(c savedConnection) bool { return s.canSubmit(c) && s.registry.Supports(c.Kind, "submit_nzb") })
@@ -364,7 +367,7 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 	var mu sync.Mutex
 	for _, c := range connections {
 		driver, def, _ := s.registry.Get(c.Kind)
-		if s.canSubmit(c) && (q.Rule == nil || c.binding() == q.Rule.ClientBinding) {
+		if s.canSubmit(c) && (q.Rule == nil || c.binding() == q.Rule.ClientFor(def.Protocols[0] == "usenet")) {
 			out.Clients = append(out.Clients, contract.MovieClient{Protocol: def.Protocols[0], ID: c.ID, Revision: c.Revision, Name: c.Name})
 		}
 		searcher, ok := driver.(adapter.Searcher)
@@ -547,7 +550,7 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 			return false
 		})
 	}
-	if q.Rule != nil && len(out.Clients) == 1 {
+	if q.Rule != nil && q.Rule.AlternateClient == nil && len(out.Clients) == 1 {
 		for _, src := range connections {
 			if q.Rule.SourceOrder(src.binding()) >= 0 {
 				_, def, _ := s.registry.Get(src.Kind)
@@ -577,7 +580,7 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 		return blocked
 	}
 	opts, targets, generation := s.searchReleases(ctx, in.Search, in.Selection.ReleaseID)
-	if r := in.Search.Rule; r != nil && len(r.AdditionalSources) > 0 && (opts.Sources != 1+len(r.AdditionalSources) || len(opts.Clients) != 1) {
+	if r := in.Search.Rule; r != nil && len(r.AdditionalSources) > 0 && (opts.Sources != 1+len(r.AdditionalSources) || len(opts.Clients) != r.ClientCount()) {
 		return blocked
 	}
 	// A quota on another indexer must not delay a verified selection.
@@ -585,7 +588,9 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 	if !slices.ContainsFunc(opts.Items, func(hit contract.MovieCandidate) bool {
 		return hit.ID == in.Selection.ReleaseID && hit.Quality == in.Selection.Quality
 	}) {
-		if in.Search.Rule != nil && opts.QueryRetryAt != "" && opts.Sources == 1+len(in.Search.Rule.AdditionalSources) && opts.Unavailable > 0 && len(opts.Clients) == 1 && opts.Clients[0].ID == in.Selection.ClientID && opts.Clients[0].Revision == in.Selection.ClientRevision {
+		if in.Search.Rule != nil && opts.QueryRetryAt != "" && opts.Sources == 1+len(in.Search.Rule.AdditionalSources) && opts.Unavailable > 0 && len(opts.Clients) == in.Search.Rule.ClientCount() && slices.ContainsFunc(opts.Clients, func(c contract.MovieClient) bool {
+			return c.ID == in.Selection.ClientID && c.Revision == in.Selection.ClientRevision
+		}) {
 			return contract.MovieResult{Status: "deferred", QueryRetryAt: opts.QueryRetryAt}
 		}
 		return blocked
@@ -608,7 +613,7 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 		return blocked
 	}
 	c := connections[0]
-	if in.Search.Rule != nil && c.binding() != in.Search.Rule.ClientBinding {
+	if in.Search.Rule != nil && c.binding() != in.Search.Rule.ClientFor(release.url != "") {
 		return blocked
 	}
 	driver, _, _ := s.registry.Get(c.Kind)

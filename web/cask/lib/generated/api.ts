@@ -3670,8 +3670,10 @@ export interface components {
             targets: components["schemas"]["MonitorTarget"][];
         };
         MonitorConnections: {
-            /** @description Additional pinned indexers in tie-break order, using the same client protocol. */
+            /** @description Additional pinned indexers in tie-break order. */
             additional_sources?: components["schemas"]["SourcePreference"][] | null;
+            /** @description Client for indexers using the other protocol. Required only when mixing torrents and Usenet. */
+            alternate_client?: components["schemas"]["ProtocolClient"];
             client_binding: string;
             /** @description Apply to future episodes of the reviewed subscriptions only. */
             future?: boolean;
@@ -4067,8 +4069,10 @@ export interface components {
             tmdb_id: number;
         };
         MovieRule: {
-            /** @description Additional pinned indexers in tie-break order, using the same client protocol. */
+            /** @description Additional pinned indexers in tie-break order. */
             additional_sources?: components["schemas"]["SourcePreference"][] | null;
+            /** @description Client for indexers using the other protocol. Required only when mixing torrents and Usenet. */
+            alternate_client?: components["schemas"]["ProtocolClient"];
             /** @description Require any comma-separated audio label after the title. */
             audio_labels?: string;
             client_binding: string;
@@ -4519,6 +4523,11 @@ export interface components {
             profile: components["schemas"]["ReleaseProfile"];
             /** Format: int64 */
             revision: number;
+        };
+        ProtocolClient: {
+            binding: string;
+            /** @enum {string} */
+            protocol: "torrent" | "usenet";
         };
         QualityLimits: {
             /** @description Require any comma-separated audio label after the title. */
@@ -5153,9 +5162,11 @@ export interface components {
              * @description Absolute release number of episode one in this season. Zero disables absolute matching.
              */
             absolute_start?: number;
-            /** @description Additional pinned indexers in tie-break order, using the same client protocol. */
+            /** @description Additional pinned indexers in tie-break order. */
             additional_sources?: components["schemas"]["SourcePreference"][] | null;
             air_time?: components["schemas"]["AirTime"];
+            /** @description Client for indexers using the other protocol. Required only when mixing torrents and Usenet. */
+            alternate_client?: components["schemas"]["ProtocolClient"];
             auto_replace?: boolean;
             client_binding?: string;
             /** @description Match a single TV release by air date and explicit part when required. */

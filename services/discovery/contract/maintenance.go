@@ -45,7 +45,8 @@ type ProfileChoice struct {
 }
 
 type MonitorConnections struct {
-	AdditionalSources []acquisition.SourcePreference `json:"additional_sources,omitempty" maxItems:"11" doc:"Additional pinned indexers in tie-break order, using the same client protocol."`
+	AlternateClient   *acquisition.ProtocolClient    `json:"alternate_client,omitempty" doc:"Client for indexers using the other protocol. Required only when mixing torrents and Usenet."`
+	AdditionalSources []acquisition.SourcePreference `json:"additional_sources,omitempty" maxItems:"11" doc:"Additional pinned indexers in tie-break order."`
 
 	SourceBinding string `json:"source_binding" pattern:"^[a-f0-9]{64}$"`
 	ClientBinding string `json:"client_binding" pattern:"^[a-f0-9]{64}$"`

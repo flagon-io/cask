@@ -288,7 +288,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		}
 	}
 	if j.Rule != nil {
-		lookup.ClientBinding = j.Rule.ClientBinding
+		lookup.ClientBinding = j.Rule.ClientFor(j.Usenet)
 	}
 	var file acquisition.TransferFile
 	lookupErr := s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("completion"), "POST", lookup, &file)

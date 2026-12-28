@@ -386,6 +386,7 @@ function ConnectionReview({
   saved: (count: number) => void;
 }) {
   const [settings, setSettings] = useState<Schema["MovieAutomationSettings"]>();
+  const [alternate, setAlternate] = useState<Schema["ProtocolClient"]>();
   const [extras, setExtras] = useState<Preferences>([]);
   const [source, setSource] = useState("");
   const [client, setClient] = useState("");
@@ -417,9 +418,9 @@ function ConnectionReview({
   const { sources = [], clients = [] } = settings?.endpoints ?? {};
   const indexer = sources.find(s => s.binding === source);
   const compatible = clients.filter(c => indexer && c.protocol === indexer.protocol);
-  const ready = !!indexer && validSources(sources,indexer,extras) && compatible.some(c => c.binding === client);
+  const ready = !!indexer && validSources(sources,indexer,extras,clients,alternate) && compatible.some(c => c.binding === client);
   const changed = (rule: typeof targets[number]["rule"]) =>
-    rule?.source_binding !== source || rule?.client_binding !== client ||
+    rule?.alternate_client?.binding !== alternate?.binding || rule?.source_binding !== source || rule?.client_binding !== client ||
     (rule?.additional_sources?.length ?? 0) !== extras.length || extras.some((v,i) =>
       v.binding !== rule?.additional_sources?.[i]?.binding || v.delay_minutes !== rule?.additional_sources?.[i]?.delay_minutes);
   const count = ready ? targets.filter(t => changed(t.rule)).length : 0;
@@ -434,7 +435,7 @@ function ConnectionReview({
       const { data, error } = await api.POST("/api/v1/monitors/batch", {
         body: {
           action: "connections",
-          connections: { source_binding: source, client_binding: client, additional_sources: extras, future: !!follow },
+          connections: { source_binding: source, client_binding: client, additional_sources: extras, alternate_client: alternate, future: !!follow },
           targets: targets.map(({ id, revision }) => ({ id, revision })),
         },
       });
@@ -463,7 +464,7 @@ function ConnectionReview({
       ) : (
         <>
           <SelectField aria-label="New indexer" value={source} disabled={busy}
-            onValueChange={v => { setSource(v); setExtras([]); setClient(""); setError(""); }}>
+            onValueChange={v => { setSource(v); setExtras([]); setAlternate(undefined); setClient(""); setError(""); }}>
             <SelectItem value="">Choose an indexer</SelectItem>
             {sources.map(s => <SelectItem key={s.binding} value={s.binding}>{s.name}</SelectItem>)}
           </SelectField>
@@ -473,7 +474,8 @@ function ConnectionReview({
             <SelectItem value="">Choose a download client</SelectItem>
             {compatible.map(c => <SelectItem key={c.binding} value={c.binding}>{c.name}</SelectItem>)}
           </SelectField>
-          <IndexerPreferences sources={sources} primary={indexer} values={extras} change={setExtras}/>
+          <IndexerPreferences clients={clients} alternate={alternate} sources={sources} primary={indexer} values={extras}
+            change={(values,other) => { setExtras(values); setAlternate(other); }}/>
           <div role="status" className="muted mt-2 text-sm">
             {indexer && !compatible.length ? "No compatible client. Choose another indexer or enable a matching client."
               : ready && !count ? "Already using these connections."
@@ -487,6 +489,7 @@ function ConnectionReview({
                   {rule?.additional_sources?.map(v => " + " + (sources.find(s=>s.binding===v.binding)?.name ?? "missing") + " (" + v.delay_minutes + " min)")}
                   {" → "}
                   {clients.find(c => c.binding === rule?.client_binding)?.name ?? "Client changed or missing"}
+                  {rule?.alternate_client && " + " + (clients.find(c => c.binding === rule.alternate_client?.binding)?.name ?? "Client changed or missing")}
                   {ready && (changed(rule) ? " · Will change" : " · Unchanged")}
                 </small>
               </li>

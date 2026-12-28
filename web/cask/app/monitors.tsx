@@ -379,6 +379,7 @@ export function MonitorDialog({
       });
     return () => controller.abort();
   }, [season, series, media.tmdbId, existing, whole, continuing]);
+  const [alternate, setAlternate] = useState(existing?.rule?.alternate_client);
   const [extras, setExtras] = useState<Preferences>(existing?.rule?.additional_sources ?? []);
   const [sourceID, setSourceID] = useState(existing?.rule?.source_binding);
   const [clientID, setClientID] = useState(existing?.rule?.client_binding);
@@ -389,7 +390,7 @@ export function MonitorDialog({
     settings?.endpoints.clients.filter(
       (c) => c.protocol === currentSource?.protocol,
     ) ?? [];
-  const sourcesOK = validSources(settings?.endpoints.sources ?? [],currentSource,extras);
+  const sourcesOK = validSources(settings?.endpoints.sources ?? [],currentSource,extras,settings?.endpoints.clients ?? [],alternate);
   const currentClient = compatible.find((c) => c.binding === (clientID ?? compatible[0]?.binding));
   const ready =
     settings?.endpoints_available &&
@@ -487,6 +488,7 @@ export function MonitorDialog({
       upgrade_score: enabled ? target : 0,
       rule: {
         source_binding: String(f.get("source")),
+        alternate_client: alternate,
         additional_sources: extras.length ? extras : undefined,
         client_binding: String(f.get("client")),
         ...limits,
@@ -1047,7 +1049,7 @@ export function MonitorDialog({
                     required
                     onValueChange={(next) => {
                       setSourceID(next);
-                      setExtras([]);
+                      setExtras([]); setAlternate(undefined);
                       setClientID(undefined);
                       resetPreview((v) => v + 1);
                     }}
@@ -1087,8 +1089,8 @@ export function MonitorDialog({
                   </SelectField>
                 </Label>
               </div>
-              <IndexerPreferences sources={settings.endpoints.sources} primary={currentSource} values={extras}
-                change={v => { setExtras(v); resetPreview(n=>n+1); }}/>
+              <IndexerPreferences clients={settings.endpoints.clients} alternate={alternate} sources={settings.endpoints.sources} primary={currentSource} values={extras}
+                change={(v,client) => { setExtras(v); setAlternate(client); resetPreview(n=>n+1); }}/>
               {!series && (
                 <div className="air-options">
                   <Label>Movie edition
@@ -1105,7 +1107,7 @@ export function MonitorDialog({
               <QualityFields
                 future={!existing && (subscription || (selection && followMovies))
                   ? {choice: futureRoute, change: setFutureRoute, whole} : undefined}
-                usenet={currentSource?.protocol === "usenet"}
+                usenet={currentSource?.protocol === "usenet" && !alternate}
                 value={limits}
                 change={setLimits}
                 series={series}

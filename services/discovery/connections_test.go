@@ -18,6 +18,7 @@ func TestChangeMonitorConnections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	nzbClient := strings.Repeat("8", 64)
 	source, client, nzb := strings.Repeat("c", 64), strings.Repeat("d", 64), strings.Repeat("e", 64)
 	extra := strings.Repeat("f", 64)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -28,7 +29,7 @@ func TestChangeMonitorConnections(t *testing.T) {
 		}
 		json.NewEncoder(w).Encode(acquisition.MovieEndpoints{
 			Sources: []acquisition.MovieEndpoint{{Binding: source, Protocol: "torrent"}, {Binding: extra, Protocol: "torrent"}, {Binding: nzb, Protocol: "usenet"}},
-			Clients: []acquisition.MovieEndpoint{{Binding: client, Protocol: "torrent"}, {Binding: nzb, Protocol: "usenet"}},
+			Clients: []acquisition.MovieEndpoint{{Binding: client, Protocol: "torrent"}, {Binding: nzbClient, Protocol: "usenet"}},
 		})
 	}))
 	defer srv.Close()
@@ -66,7 +67,7 @@ func TestChangeMonitorConnections(t *testing.T) {
 	}
 	reject(batch) // imports unavailable
 	s.roots.remote = "/downloads"
-	choice.ClientBinding = nzb
+	choice.ClientBinding = nzbClient
 	reject(batch)
 	choice.ClientBinding = client
 	choice.SourceBinding = rule.SourceBinding
@@ -80,7 +81,10 @@ func TestChangeMonitorConnections(t *testing.T) {
 	}
 	choice.AdditionalSources = []acquisition.SourcePreference{{Binding: extra, DelayMinutes: 15}, {Binding: extra}}
 	reject(batch)
-	choice.AdditionalSources = choice.AdditionalSources[:1]
+	choice.AdditionalSources = []acquisition.SourcePreference{{Binding: extra, DelayMinutes: 15}, {Binding: nzb, DelayMinutes: 20}}
+	choice.AlternateClient = &acquisition.ProtocolClient{Binding: nzbClient, Protocol: "torrent"}
+	reject(batch)
+	choice.AlternateClient.Protocol = "usenet"
 	choice.Future = true
 	reject(batch)
 	choice.Future = false
@@ -123,6 +127,7 @@ func TestChangeMonitorConnections(t *testing.T) {
 	want := *rule
 	want.SourceBinding, want.ClientBinding = source, client
 	want.AdditionalSources = choice.AdditionalSources
+	want.AlternateClient = choice.AlternateClient
 	if !sameRule(&s.state.Following[0].Rule, &want) || s.state.Following[0].Revision != f.Revision+1 {
 		t.Fatal("lost subscription")
 	}

@@ -111,6 +111,9 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
   const indexer=http((req,res)=>{
     const url=new URL(req.url,"http://localhost");
     const q=url.searchParams;
+    if(process.argv.includes("--mixed-sources") && url.pathname==="/torznab"){
+      return res.end("<rss><channel/></rss>");
+    }
     const two=process.argv.includes("--two-sources"),second=two&&url.pathname==="/second/api";
     if(!second&&url.pathname!=="/api"||q.get("apikey")!=="fixture-key")return res.writeHead(403).end();
     if(two&&!second)return res.end("<rss><channel/></rss>");
