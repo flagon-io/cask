@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mkdir,writeFile,readFile,readdir,stat,unlink} from "node:fs/promises";
+import {mkdir,writeFile,readFile,readdir,stat,unlink,rmdir,rename} from "node:fs/promises";
 import {writeFileSync} from "node:fs";
 import {chromium} from "playwright";
 import {mixedSources,video,run,startCask,button,row,session,configure,request,restart,playback,shutdown} from "./transfer-setup.mjs";
@@ -906,8 +906,19 @@ async function checkMovie(app,member){
     assert.equal((await member.request.get(file.url(),{headers})).status(),403);
     assert.equal((await member.request.put(file.url().replace(/\/file$/,"/restore-file"),{headers})).status(),403);
     await unlink(target);
+    const titleFolder="/data/media/movies/"+title;
+    await rmdir(titleFolder);
     await button(review,"Check again").click();
+    const repair=owner.waitForResponse(r=>r.url().endsWith("/repair-folder"));
+    await button(review,"Recreate movie folder").click();
+    const repaired=await repair;
+    assert.equal(repaired.status(),200);
+    const repairRequest=repaired.request();
+    assert.equal((await member.request.put(repaired.url(),{headers:{...headers,"If-Match":await repairRequest.headerValue("if-match")},data:repairRequest.postDataJSON()})).status(),403);
     await review.getByText("Library video · missing").waitFor();
+    assert.deepEqual(await readdir(titleFolder),[]);
+    assert.deepEqual(fixture.stats,{fetches:1,articles:[1,1]});
+    console.log("PASS: administrator recreated the missing title folder without importing or downloading and member replay was denied");
     const restored=owner.waitForResponse(r=>r.url().endsWith("/restore-file"));
     await button(review,"Restore movie").click();
     assert.equal((await restored).status(),200);
@@ -928,8 +939,10 @@ async function checkMovie(app,member){
     console.log("PASS: administrator rebuilt a missing movie with the reviewed options, preserved the NZBGet source and denied member access");
     await unlink(target);
     await unlink(source);
+    await rmdir(titleFolder);
     fixture.offerMovie(extension?await readFile("/tmp/replacement.mkv"):undefined);
     await button(review,"Check again").click();
+    await button(review,"Recreate movie folder").click();
     await button(review,"Find replacement").click();
     const picker=owner.getByRole("dialog").filter({hasText:"Select a release"});
     await picker.getByRole("radio",{name:/REPACK/}).check();
@@ -1426,6 +1439,36 @@ async function checkSeason(app,member){
   await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
   await button(member,"Close player").click();
   console.log("PASS: starting playback from episode history selected episode one after watching episode two");
+  if(process.argv.length===3&&series){
+    await owner.bringToFront();
+    const inode=async path=>(await stat(path,{bigint:true})).ino;
+    const originals=await Promise.all([1,2].map(n=>inode(dest(n))));
+    const title=dest(1).split("/Season 02/")[0];
+    await rename(title,"/data/removed-fixture-series");
+    await button(owner,"Check files").click();
+    await button(monitor(1),"Review folder").click();
+    const review=owner.getByRole("dialog",{name:"Repair library folder"});
+    await review.getByText(/series and season folders/).waitFor();
+    await review.getByText(/updates 2 monitors/).waitFor();
+    const repaired=owner.waitForResponse(r=>r.url().endsWith("/folder")&&r.request().method()==="PUT");
+    await button(review,"Recreate folder").click();
+    const result=await repaired;
+    assert.equal(result.status(),200);
+    assert.equal((await result.json()).count,2);
+    assert.deepEqual(await readdir(title+"/Season 02"),[]);
+    await monitor(2).getByText("File missing",{exact:true}).waitFor();
+    app=await restart(app);
+    await owner.reload();
+    for(const n of [1,2]){
+      await button(monitor(n),"Restore file").click();
+      await button(monitor(n),"Confirm restore").click();
+      await monitor(n).getByText("Imported",{exact:true}).waitFor({timeout:35000});
+      assert.equal(await inode(dest(n)),originals[n-1]);
+    }
+    assert.equal(submissions,2);
+    assert.equal(fixture.stats.fetches,2);
+    console.log("PASS: recreated the missing series and season folders, then restored both pack hardlinks after restart without another transfer");
+  }
   if(listed||reordered){
     await owner.bringToFront();
     const inode=async path=>(await stat(path,{bigint:true})).ino;

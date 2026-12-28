@@ -109,7 +109,11 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 		if ctx.Err() != nil {
 			break
 		}
-		results[id] = j.Published.Library.Health(s.roots.library)
+		p := j.Published
+		results[id] = p.Library.Health(s.roots.library)
+		if results[id] == "missing" && p.MovieFolderInode != 0 && p.Library.VacantFolder(s.roots.library) != p.MovieFolderInode {
+			results[id] = "unavailable"
+		}
 	}
 	inspect := scheduled && settings.Schedule.Streams
 	var streams map[string]streamResult

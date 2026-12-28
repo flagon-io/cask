@@ -47,6 +47,10 @@ type ReleaseSearchInput struct {
 	ID            string `path:"id" pattern:"^[a-f0-9]{32}$"`
 	Quality       string `query:"quality" enum:"720p,1080p,2160p" default:"1080p"`
 }
+type MovieFolderInput struct {
+	FulfillmentRequestInput
+	Body contract.MovieFolderApproval
+}
 type MovieImportInput struct {
 	FulfillmentRequestInput
 	Body contract.ImportConfig
@@ -212,6 +216,16 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 			return nil, err
 		}
 		return discoveryCall[contract.Request](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "requests", i.ID, "restore-file"), "PUT", i.Authorization, contract.FulfillmentAction{Revision: revision}, true)
+	})
+	huma.Register(hapi, op("repair-request-folder", "PUT", "/api/v1/requests/{id}/repair-folder", "Recreate or accept the reviewed empty movie folder without importing"), func(ctx context.Context, i *MovieFolderInput) (*connectionOutput[contract.RequestFile], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		revision, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.RequestFile](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "requests", i.ID, "repair-folder"), "PUT", i.Authorization, contract.MovieFolderWrite{Revision: revision, MovieFolderApproval: i.Body}, true)
 	})
 	huma.Register(hapi, op("approve-request-extension", "PUT", "/api/v1/requests/{id}/approve-extension", "Approve the verified replacement extension for one movie transfer"), func(ctx context.Context, i *FulfillmentRequestInput) (*connectionOutput[contract.Request], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {

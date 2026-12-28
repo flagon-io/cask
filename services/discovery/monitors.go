@@ -198,6 +198,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 			}
 			row.StreamsChecked = j.Published.StreamsChecked
 			row.CanRestore = j.canRestore()
+			row.CanReviewFolder = j.reviewableFolder(m.Media)
 		}
 		if j.Installed != nil && j.ReacquireFolder == 0 {
 			row.InstalledQuality = j.Installed.Quality

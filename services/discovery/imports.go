@@ -390,7 +390,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	var receipt, source, backup processing.Receipt
 	var folderInode uint64
-	if j.LinkedMovie || !j.Independent {
+	if !j.Restoring || j.Published != nil && j.Published.MovieFolderInode != 0 || j.LinkedMovie || !j.Independent {
 		m.MovieFolderInode = &folderInode
 	}
 	m.Receipt = &receipt
@@ -402,9 +402,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		m.VerifiedQuality = j.Selection.Quality
 		m.Restore = &j.Published.Library
 		m.ReacquireFolder = j.ReacquireFolder
-		if j.LinkedMovie || !j.Independent {
-			folderInode = j.ReacquireFolder
-		}
+		folderInode = j.ReacquireFolder
 		if j.ExtensionApproved {
 			m.ApprovedSource = j.ExtensionSource
 		}

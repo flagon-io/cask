@@ -106,6 +106,11 @@ type ExtendPackInput struct {
 	IfMatch       string `header:"If-Match" required:"false"`
 	Body          contract.PackSelection
 }
+type MonitorFolderInput struct {
+	VersionsInput
+	IfMatch string `header:"If-Match" required:"false"`
+	Body    contract.MovieFolderApproval
+}
 type ChangeVersionInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            string `path:"id" format:"uuid"`
@@ -279,6 +284,19 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 			return nil, err
 		}
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath(i.ID, "versions"), "PUT", i.Authorization, contract.VersionWrite{VersionAction: i.Body, Revision: rev}, true)
+	})
+	huma.Register(hapi, op("get-monitor-folder", "GET", "monitors/{id}/folder", "Review a missing monitored movie or season folder"), func(ctx context.Context, i *VersionsInput) (*connectionOutput[contract.MonitorFolder], error) {
+		return discoveryCall[contract.MonitorFolder](ctx, cfg, verifier, client, monitors.JoinPath(i.ID, "folder"), "GET", i.Authorization, nil, true)
+	})
+	huma.Register(hapi, op("repair-monitor-folder", "PUT", "monitors/{id}/folder", "Prepare a reviewed folder for all affected monitors without starting transfers"), func(ctx context.Context, i *MonitorFolderInput) (*connectionOutput[contract.MonitorResult], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		rev, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath(i.ID, "folder"), "PUT", i.Authorization, contract.MovieFolderWrite{MovieFolderApproval: i.Body, Revision: rev}, true)
 	})
 	huma.Register(hapi, op("edit-monitor-rule", "PUT", "monitors/{id}/rule", "Change one monitor's search rule while preserving paused and blocked states"), func(ctx context.Context, i *MonitorEditInput) (*connectionOutput[contract.MonitorResult], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {

@@ -908,6 +908,15 @@ func (s *Service) Handler(token string) http.Handler {
 		v, err := s.restoreRequestFile(r.Context(), r.PathValue("id"), in.Revision)
 		response(w, v, err)
 	})
+	register("PUT /v1/requests/{id}/repair-folder", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.MovieFolderWrite
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.repairRequestFolder(r.Context(), r.PathValue("id"), in)
+		response(w, v, err)
+	})
 	register("PUT /v1/requests/{id}/approve-extension", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.FulfillmentAction
 		if err := decode(w, r, &in); err != nil {
