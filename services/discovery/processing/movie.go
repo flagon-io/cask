@@ -19,6 +19,7 @@ import (
 
 // Source captures the pinned input identity. Restoring requires the original input and destination.
 type Movie struct {
+	LinkedSeries                bool
 	MovieEdition                string
 	FilenameTemplate            string
 	StageReady                  func(Receipt) error
@@ -78,6 +79,9 @@ var ErrEncode = errors.New("video conversion failed")
 // Import never removes a download. Publish only a complete, synced output via
 // a same-directory no-replace link. Unsupported filesystems fail closed.
 func Import(ctx context.Context, downloads, library string, m Movie) error {
+	if m.LinkedSeries && (m.Episode == 0 || m.BeforePublish == nil) {
+		return ErrSource
+	}
 	if m.Size <= 0 || m.TMDBID <= 0 || len(m.Year) != 4 || strings.Trim(m.Year, "0123456789") != "" || !filepath.IsLocal(m.Path) {
 		return ErrSource
 	}
@@ -187,6 +191,21 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		if m.Previous != nil || m.Restore.Path != filepath.Join(dir, name+ext) || m.Restore.Health(library) != "missing" {
 			return ErrChanged
 		}
+	} else if m.LinkedSeries {
+		// A link grants access only to the existing series directory.
+		// Create at most one season directory, never a missing title or root.
+		parent := filepath.Dir(dir)
+		for _, component := range []string{filepath.Dir(parent), parent} {
+			if info, err := dst.Lstat(component); err != nil || !info.IsDir() {
+				return ErrChanged
+			}
+		}
+		if err := dst.Mkdir(dir, dirMode); err != nil && !os.IsExist(err) {
+			return ErrOutput
+		}
+		if info, err := dst.Lstat(dir); err != nil || !info.IsDir() {
+			return ErrChanged
+		}
 	} else if dst.MkdirAll(dir, dirMode) != nil {
 		return ErrOutput
 	}
@@ -227,6 +246,14 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			current, err := src.Lstat(m.Path)
 			if err != nil || !os.SameFile(before, current) || current.Size() != m.Size || !current.ModTime().Equal(before.ModTime()) {
 				return ErrSource
+			}
+		}
+		if m.LinkedSeries {
+			// A folder can move while the catalog lookup or copy is running.
+			pinned, e := root.Stat(".")
+			current, err := dst.Lstat(dir)
+			if e != nil || err != nil || !current.IsDir() || !os.SameFile(pinned, current) {
+				return ErrChanged
 			}
 		}
 		if input.Sample != "" {
@@ -454,7 +481,19 @@ func (m Movie) PreviewName() (string, string, error) {
 	return filepath.ToSlash(dir), name, err
 }
 
+// LinkedFolder uses the same root casing and title cleanup as publication.
+func (m Movie) LinkedFolder() (string, string) {
+	root := "TV"
+	if m.Shared {
+		root = "tv"
+	}
+	return root, fmt.Sprintf("%s (%s)", m.cleanTitle(), m.Year)
+}
+
 func (m Movie) destination() (string, string, error) {
+	if m.LinkedSeries && (m.Episode == 0 || strings.Contains(m.FilenameTemplate, "{id}") || m.cleanTitle() == "" || strings.Contains(strings.ToLower(m.cleanTitle()), "{tmdb-")) {
+		return "", "", ErrSource
+	}
 	dir := filepath.Join("Movies", m.name())
 	name := m.name()
 	var episode string
@@ -465,7 +504,12 @@ func (m Movie) destination() (string, string, error) {
 		if m.Season < 0 || m.Season > 999 || m.Episode < 1 || m.Episode > 9999 {
 			return "", "", ErrSource
 		}
-		dir = filepath.Join("TV", name, fmt.Sprintf("Season %02d", m.Season))
+		folder := name
+		if m.LinkedSeries {
+			_, folder = m.LinkedFolder()
+			name = m.cleanTitle()
+		}
+		dir = filepath.Join("TV", folder, fmt.Sprintf("Season %02d", m.Season))
 		episode = fmt.Sprintf("S%02dE%02d", m.Season, m.Episode)
 		if m.EpisodeEnd != 0 {
 			episode += fmt.Sprintf("-E%02d", m.EpisodeEnd)
@@ -480,6 +524,17 @@ func (m Movie) destination() (string, string, error) {
 		}
 	} else if episode != "" {
 		name += " - " + episode
+	}
+	// The catalog must be able to recover the same episode coordinates.
+	if episode != "" {
+		if m.EpisodeEnd != 0 {
+			span, ok := medianame.Combined(name + ".mkv")
+			if !ok || span.Season != m.Season || span.First != m.Episode || span.Last != m.EpisodeEnd {
+				return "", "", ErrSource
+			}
+		} else if season, ep, _, ok := medianame.Episode(name + ".mkv"); !ok || season != m.Season || ep != m.Episode {
+			return "", "", ErrSource
+		}
 	}
 	if m.MovieEdition != "" {
 		label := medianame.EditionLabel(m.MovieEdition)

@@ -221,3 +221,42 @@ func TestAudioLanguageConversion(t *testing.T) {
 		}
 	}
 }
+
+func TestLinkedSeasonMovedBeforePublication(t *testing.T) {
+	for _, shared := range []bool{true, false} {
+		downloads, library := t.TempDir(), t.TempDir()
+		m := Movie{Title: "Show", Year: "2024", TMDBID: 42, Season: 3, Episode: 2, Shared: shared, LinkedSeries: true, Path: "episode.mkv", Size: 6}
+		src := filepath.Join(downloads, m.Path)
+		if err := os.WriteFile(src, []byte("source"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		dir, name, err := m.PreviewName()
+		if err != nil {
+			t.Fatal(err)
+		}
+		season := filepath.Join(library, dir)
+		if err := os.MkdirAll(season, 0700); err != nil {
+			t.Fatal(err)
+		}
+		m.BeforePublish = func() bool {
+			if err := os.Rename(season, season+".prior"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(season, 0700); err != nil {
+				t.Fatal(err)
+			}
+			return true
+		}
+		if err := Import(t.Context(), downloads, library, m); err != ErrChanged {
+			t.Fatal("moved season accepted", err)
+		}
+		for _, p := range []string{season, season + ".prior"} {
+			if entries, err := os.ReadDir(p); err != nil || len(entries) != 0 {
+				t.Fatal("published", name, entries, err)
+			}
+		}
+		if data, err := os.ReadFile(src); err != nil || string(data) != "source" {
+			t.Fatal("source changed")
+		}
+	}
+}

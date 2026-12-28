@@ -96,3 +96,35 @@ func TestLibraryNamingIsReadOnlyAndPrivate(t *testing.T) {
 		}
 	}
 }
+
+func TestLinkedSeriesNaming(t *testing.T) {
+	s := &Service{}
+	for _, shared := range []bool{false, true} {
+		s.roots.shared = shared
+		in := contract.NamingSelection{Kind: "series", UseLinkedSeries: true, Title: "Show", Year: "2024", TMDBID: 42, Season: 3, Episodes: []int{2, 3}, Combined: true}
+		root := "TV"
+		if shared {
+			root = "tv"
+		}
+		out, err := s.previewNames(in)
+		if err != nil || out.Directory != root+"/Show (2024)/Season 03" || len(out.Names) != 1 || out.Names[0] != "Show - S03E02-E03" {
+			t.Fatal(out, err)
+		}
+		in.FilenameTemplate = "{title}.{id}.{episode}"
+		if _, err = s.previewNames(in); err == nil {
+			t.Fatal("allowed a tag that would break the link")
+		}
+	}
+	for _, in := range []contract.MonitorInput{
+		{Kind: "movie", UseLinkedSeries: true},
+		{Kind: "series", UseLinkedSeries: true},
+		{Kind: "series", UseLinkedSeries: true, Rule: *testMovieRule(), FilenameTemplate: "{title}.{id}.{episode}"},
+	} {
+		if in.FilenameTemplate != "" {
+			in.Rule.CopyToLibrary = true
+		}
+		if _, err := s.monitorTargets(t.Context(), in); err == nil || !strings.Contains(err.Error(), "Linked folders") {
+			t.Fatal(in, err)
+		}
+	}
+}

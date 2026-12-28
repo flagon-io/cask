@@ -16,7 +16,8 @@ const gaps=process.argv.includes("--gaps");
 const absolute=process.argv.includes("--absolute");
 const irregular=process.argv.includes("--irregular");
 export const mappedTitle=n=>"Fixture.Discovery.Series.-.0"+(n===1?13:15)+".1080p.WEB";
-const numbered=process.argv.includes("--numbered-day");
+const linked=process.argv.includes("--linked-series");
+const numbered=linked||process.argv.includes("--numbered-day");
 const daily=process.argv.includes("--daily");
 export const doubleTitle="Fixture.Discovery.Series.2025.01.01.Parts.1-2.1080p.WEB";
 export const dailyTitle=n=>numbered?"Fixture.Discovery.Series.S02E0"+n+".1080p.WEB":"Fixture.Discovery.Series.2025.01.01."+
@@ -49,6 +50,7 @@ function article(video,number,start,end,name){
 
 export async function serveNews(video,series,missing=false,onSearch=()=>{}){
   const upgrade=process.argv.includes("--upgrade");
+  const adopt=process.argv.includes("--adopt");
   const parts=[];
   function file(name,video){
     const half=Math.floor(video.length/2);
@@ -66,7 +68,7 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
   ].map(r=>({...r,names:[r.title+".webm"]})):process.argv.includes("--double")?[
     {title:dailyTitle(1),names:[dailyTitle(1)+".webm"]},
     {title:doubleTitle,names:[doubleTitle+".webm"]},
-  ]:daily||irregular?[2,1].map(n=>({title:singleTitle(n),names:[singleTitle(n)+".webm"]})):series?[
+  ]:linked||daily||irregular?[2,1].map(n=>({title:singleTitle(n),names:[singleTitle(n)+".webm"]})):series?[
     {title:firstTitle,names:[firstTitle+".bin"]},
     {title:seasonTitle,names:multi?[...[1,2,3].map(episodeName),...(listed?["Fixture.Discovery.Series.S04E02.webm","Fixture.Discovery.Series.S05E01.webm"]:["Fixture.Discovery.Series.S03E01.webm","Fixture.Discovery.Series.S03E02.webm"]),"Fixture.Discovery.Series.S04E01.webm"]:(reordered?[2,0,1,3]:gaps?[1,0,2,3]:absolute&&!partial?[1,2,3]:[1,2]).map(episodeName)},
   ]:[{title:release,names:editions?[release.replace("Extended","Theatrical")+".webm",release+".webm"]:[release+".webm"]}];
@@ -115,7 +117,7 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
       if(q.get("offset")!=="50")return res.writeHead(400).end();
     }
     const items=q.get("q")===query||fallback?releases.map((r,i)=>
-      (multi&&!fallback&&i===1)||(upgrade&&i>stats.fetches)?"":
+      (multi&&!fallback&&i===1)||(upgrade&&(adopt?i!==2:i>stats.fetches))?"":
       '<item><title>'+r.title+'</title><enclosure url="/api?t=get&amp;id=fixture'+i+'"/><size>'+(r.data??video).length*r.names.length+'</size><attr name="tmdbid" value="'+(series?2000:1003)+'"/></item>').filter(Boolean):[];
     if(upgrade && items.length>1){
       const offset=Number(q.get("offset"));

@@ -136,7 +136,9 @@ export function MonitorDialog({
   );
   const [copy, setCopy] = useState(!!existing?.rule?.copy_to_library);
   const [template,setTemplate] = useState(existing?.media.filename_template ?? "");
-  const templateOK = !copy || validFilename(template,series);
+  const [linked,setLinked] = useState(!!existing?.media.use_linked_series);
+  const useLinked = series && copy && linked;
+  const templateOK = !copy || (validFilename(template,series) && !(useLinked && template.includes("{id}")));
   const [preferPacks, setPreferPacks] = useState(false);
   const [upgrade, setUpgrade] = useState(false);
   const [score, setScore] = useState("");
@@ -452,6 +454,7 @@ export function MonitorDialog({
       search_title: searchTitle || undefined,
       daily: daily || undefined,
       daily_mapping: dailyMapping,
+      use_linked_series: useLinked || undefined,
       filename_template: f.has("copy") && template ? template : undefined,
       absolute_group: absolute ? group : undefined,
       absolute_positions: absolute ? previewPositions : undefined,
@@ -1108,6 +1111,7 @@ export function MonitorDialog({
                     checked={copy}
                     onChange={(e) => {
                       setCopy(e.target.checked);
+                      if (!existing) setLinked(false);
                       setPreferPacks(false);
                       setUpgrade(false);
                     }}
@@ -1122,10 +1126,17 @@ export function MonitorDialog({
                   download path to enable imports.
                 </small>
               )}
-              {copy && !existing && <FilenameField series={series} value={template} change={setTemplate}/>}
+              {copy && series && !existing && (
+                <Label className="monitor-check">
+                  <input type="checkbox" checked={linked} onChange={e=>setLinked(e.target.checked)} />
+                  Import into the linked series folder
+                </Label>
+              )}
+              {useLinked && <small>Use the existing title-and-year folder matched in Library. Cask checks the link before downloading and importing. New episodes use numbered filenames without TMDB tags. Existing files are kept.</small>}
+              {copy && !existing && <FilenameField linked={useLinked} series={series} value={template} change={setTemplate}/>}
               {copy && existing && template && <small>Saved filename template · <code>{template}</code></small>}
               {copy && !whole && templateOK && (
-                <LibraryPreview media={{...media, movie_edition: edition || undefined}} template={template} season={series ? season : undefined}
+                <LibraryPreview media={{...media, use_linked_series:useLinked || undefined, movie_edition: edition || undefined}} template={template} season={series ? season : undefined}
                   episodes={series ? chosen : undefined} combined={useCombined}/>
               )}
               {!absolute && !daily && !timed && !automaticTime && canManageImports && subscription && (
@@ -1221,7 +1232,7 @@ export function MonitorDialog({
                     windowType,
                     airTime, automaticTime,
                     searchTitle,
-                    edition, daily, dailyMapping, group, previewPositions, baseNumber, absolutePackStart, absoluteEnd, template, copy,
+                    edition, daily, dailyMapping, group, previewPositions, baseNumber, absolutePackStart, absoluteEnd, template, copy, useLinked,
                     season,
                     sample?.number,
                     usePack, listed, extraPicks,
@@ -1781,6 +1792,7 @@ export function Wanted({
                   {f.future_route && "Fixed quality · "}{f.quality}
                 </strong>
                 <RouteStatus route={f.future_route} />
+                {f.use_linked_series && <small>Import into linked series folder</small>}
                 {f.filename_template && <small>Filenames · {f.filename_template}</small>}
                 {!!f.absolute_start && <small>Absolute · Episode 1 starts at {f.absolute_start}{f.individual_positions ? " · Individual TMDB numbers" : f.absolute_group && " · TMDB order"}</small>}
                 {f.daily && <small>Daily · Air-date matching</small>}
@@ -1964,6 +1976,7 @@ export function Wanted({
                   {!!m.media.absolute_pack_end && " · Batch " + (m.media.batch_episodes?.length ? m.media.absolute_pack_end - m.media.batch_episodes.length + 1 : m.media.absolute_pack_start || m.media.absolute_start) + "–" + m.media.absolute_pack_end}
                   {!!m.media.absolute_start && " · Absolute " + (m.media.absolute_position ?? (m.media.absolute_start + m.media.episode_number! - 1))}
                   {m.media.absolute_group && " · TMDB order"}
+                  {m.media.use_linked_series && " · Linked folder"}
                   {m.media.daily && " · Daily"}
                   {m.media.daily_title && " · Match by title"}
                   {!!m.media.daily_episode_id && !m.media.daily_title && " · Match by episode number"}

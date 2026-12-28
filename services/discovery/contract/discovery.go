@@ -19,6 +19,7 @@ type PackSpan struct {
 }
 
 type Media struct {
+	UseLinkedSeries   bool                 `json:"use_linked_series,omitempty" doc:"Use the manually linked title-and-year series folder for episode imports. Requires a verified link and filenames without TMDB tags."`
 	DailyMapping      *DailyMapping        `json:"daily_mapping,omitempty" doc:"Reviewed part order for ambiguous same-day broadcasts."`
 	PackSpan          *PackSpan            `json:"pack_span,omitempty" doc:"Full seasons covered by a shared multi-season release."`
 	BatchEpisodes     []int                `json:"batch_episodes,omitempty" maxItems:"250" doc:"Season episode at each absolute release position in a reviewed batch. Zero marks a skipped special."`

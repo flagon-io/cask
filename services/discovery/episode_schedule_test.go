@@ -17,7 +17,7 @@ import (
 )
 
 func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
-	for _, mode := range []string{"numbered daily", "manual parts", "postponed", "broadcast moved", "broadcast outage", "combined", "combined daily", "daily", "reassigned part", "renamed", "new identity", "provider order", "provider outage", "outage", "pack", "absolute batch", "receipt"} {
+	for _, mode := range []string{"unlinked", "numbered daily", "manual parts", "postponed", "broadcast moved", "broadcast outage", "combined", "combined daily", "daily", "reassigned part", "renamed", "new identity", "provider order", "provider outage", "outage", "pack", "absolute batch", "receipt"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
 			var changed atomic.Bool
@@ -36,6 +36,9 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 				m.AbsoluteStart, m.AbsolutePackEnd = 13, 14
 			case "renamed", "new identity":
 				m.Daily, m.DailyTitle, m.DailyEpisodeID = true, "morning report", 201
+			case "unlinked":
+				m.UseLinkedSeries = true
+				rule.CopyToLibrary = true
 			case "numbered daily":
 				m.Daily, m.DailyEpisodeID = true, 201
 			case "manual parts":
@@ -173,7 +176,11 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 					}
 					var out catalog.AvailabilityResult
 					for _, id := range q.Items {
-						out.Items = append(out.Items, catalog.AvailabilityMatch{MediaIdentity: id, State: "no_match"})
+						match := catalog.AvailabilityMatch{MediaIdentity: id, State: "no_match"}
+						if mode == "unlinked" && !changed.Load() {
+							match.LinkedSeriesID = catalog.LibraryItemID("series", "TV", "Show (2023)")
+						}
+						out.Items = append(out.Items, match)
 					}
 					send(out)
 				case "/v1/movie/preview":
@@ -196,10 +203,14 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 			}))
 			defer srv.Close()
 			path := filepath.Join(t.TempDir(), "state.json")
+			downloads, library := t.TempDir(), t.TempDir()
 			open := func() *Service {
 				s, err := Open(path, srv.URL)
 				if err != nil || s.ConfigureTVMaze(srv.URL) != nil || s.SetEnvironmentToken("fixture") != nil || s.ConnectCatalog(srv.URL, "fixture") != nil || s.ConnectAcquisition(srv.URL) != nil {
 					t.Fatal("setup", err)
+				}
+				if mode == "unlinked" && s.ConfigureImports("/downloads", downloads, library) != nil {
+					t.Fatal("linked imports")
 				}
 				return s
 			}
@@ -240,6 +251,12 @@ func TestEpisodeScheduleBeforeSubmission(t *testing.T) {
 			}
 			if j.DispatchID != "" || j.Selection != nil || j.ReleaseKey != "" || j.ExpectedBytes != 0 || j.Display.Attempts != 0 || receipts.Load() != 0 {
 				t.Fatal("stale selection", j)
+			}
+			if mode == "unlinked" {
+				if j.Display.Status != "blocked" || !strings.Contains(j.Display.Message, "linked series folder") || !s.state.Monitors[0].Media.UseLinkedSeries {
+					t.Fatal(j.Display)
+				}
+				return
 			}
 			if mode == "provider order" || mode == "provider outage" {
 				want := "blocked"

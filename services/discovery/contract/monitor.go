@@ -111,6 +111,7 @@ type DailyMapping struct {
 }
 
 type MonitorInput struct {
+	UseLinkedSeries   bool                  `json:"use_linked_series,omitempty" doc:"Use the manually linked title-and-year series folder for episode imports. Requires a verified link and filenames without TMDB tags."`
 	DailyMapping      *DailyMapping         `json:"daily_mapping,omitempty" doc:"Explicit episode-to-part mapping for selected episodes on one ambiguous date."`
 	ListedPack        bool                  `json:"listed_pack,omitempty" doc:"Require an explicit release list such as S02+S04 containing exactly the selected seasons."`
 	AdditionalSeasons []PackSeason          `json:"additional_seasons,omitempty" maxItems:"9" doc:"Later seasons in ascending order. Unless listed_pack is set, the download includes every season through the last selection. Up to ten seasons and 250 selected episodes total."`
@@ -225,6 +226,7 @@ type Monitor struct {
 	Fulfillment         Fulfillment            `json:"fulfillment"`
 }
 type SeasonFollow struct {
+	UseLinkedSeries     bool               `json:"use_linked_series,omitempty" doc:"Use the manually linked title-and-year series folder for episode imports. Requires a verified link and filenames without TMDB tags."`
 	IndividualPositions bool               `json:"individual_positions,omitempty"`
 	FutureRoute         *FutureRouteStatus `json:"future_route,omitempty"`
 	StartAt             *SeriesStart       `json:"start_at,omitempty"`

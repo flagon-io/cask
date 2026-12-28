@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/flagon-io/cask/pkg/ident"
+	catalog "github.com/flagon-io/cask/services/catalog/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 	"github.com/flagon-io/cask/services/discovery/processing"
 )
@@ -68,6 +69,9 @@ func (s *Service) inspectVersions(ctx context.Context, id string) (contract.File
 		if problem != "" {
 			return out, active, failure(409, problem)
 		}
+		if out.Active.LinkedSeries {
+			j.LinkedSeriesID = seriesFolderID(active.File)
+		}
 		j.Upgrade = true
 		j.Installed = &active
 	} else {
@@ -80,8 +84,20 @@ func (s *Service) inspectVersions(ctx context.Context, id string) (contract.File
 			out.Backups = append(out.Backups, v)
 		}
 	}
-	if !out.Active.Verified || s.monitorAvailability(ctx, m, j) != "no_match" {
+	if !out.Active.Verified {
+		return out, active, failure(409, "Cannot verify the original file. Check the library before retrying.")
+	}
+	switch s.monitorAvailability(ctx, m, j) {
+	case "no_match":
+	case "link_changed":
+		return out, active, failure(409, "Cannot verify the linked series folder. Review the match in Library.")
+	default:
 		return out, active, failure(409, "Cannot verify exclusive control. Check the local file and connected media managers.")
+	}
+	// The manager inventory can take seconds. Do not offer or accept
+	// ownership if the reviewed file moved during that request.
+	if out.Adoption && active.File.Health(s.roots.library) != "verified" {
+		return out, active, failure(412, "The video changed during inspection. Review it again.")
 	}
 	return out, active, nil
 }
@@ -112,6 +128,9 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 	}
 	switch {
 	case in.Action == "adopt" && info.Adoption && in.VersionID == info.Active.ID:
+		if info.Active.LinkedSeries {
+			j.LinkedSeriesID = seriesFolderID(active.File)
+		}
 		if err := adoptVersion(&j, active, in.Target); err != nil {
 			return none, err
 		}
@@ -137,6 +156,10 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 		return none, failure(409, "File or action changed. Reopen the video details.")
 	}
 	next := s.state
+	if info.Adoption && info.Active.DetectedTemplate != "" {
+		next.Monitors = slices.Clone(next.Monitors)
+		next.pinUpgradeTemplate(id, info.Active.DetectedTemplate)
+	}
 	putJob(&next, id, j)
 	if err := s.commit(next); err != nil {
 		return none, err
@@ -181,6 +204,11 @@ func (j fulfillmentJob) validVersions() bool {
 	if j.StageOutcome != "" && (j.StageID != "" || !j.Independent || j.Display.Status != "cancelled" || j.StageOutcome != "imported" && j.StageOutcome != "import_failed") {
 		return false
 	}
+	if j.LinkedSeriesID != "" {
+		if !j.Adopted || j.Published == nil || seriesFolderID(j.Published.Library) != j.LinkedSeriesID {
+			return false
+		}
+	}
 	if j.Adopted && !j.Upgrade || len(j.Versions) > 20 || len(j.Versions) > 0 && !j.Upgrade {
 		return false
 	}
@@ -209,9 +237,19 @@ func (j fulfillmentJob) validVersions() bool {
 	return !pending || ids[j.SwitchID]
 }
 
+func seriesFolderID(file processing.Receipt) string {
+	folder := filepath.Dir(filepath.Dir(file.Path))
+	return catalog.LibraryItemID("series", filepath.Dir(folder), filepath.Base(folder))
+}
+
 func (s *Service) inspectLocal(ctx context.Context, id string, m contract.Media, j fulfillmentJob) (contract.FileVersion, installedRelease, string) {
 	var active installedRelease
-	local, err := processing.Inspect(ctx, s.roots.library, processing.Movie{MovieEdition: m.MovieEdition, FilenameTemplate: m.FilenameTemplate, Title: m.Title, TMDBID: m.TMDBID, Year: m.Year, Season: m.SeasonNumber, Episode: m.EpisodeNumber, EpisodeEnd: m.EpisodeEnd, Shared: s.roots.shared})
+	target := processing.Movie{LinkedSeries: m.UseLinkedSeries, MovieEdition: m.MovieEdition, FilenameTemplate: m.FilenameTemplate, Title: m.Title, TMDBID: m.TMDBID, Year: m.Year, Season: m.SeasonNumber, Episode: m.EpisodeNumber, EpisodeEnd: m.EpisodeEnd, Shared: s.roots.shared}
+	local, err := processing.Inspect(ctx, s.roots.library, target)
+	if err == processing.ErrSource && !m.UseLinkedSeries && m.Kind == "series" && j.Published == nil {
+		target.LinkedSeries = true
+		local, err = processing.Inspect(ctx, s.roots.library, target)
+	}
 	if err == processing.ErrQuality {
 		return contract.FileVersion{}, active, "Cannot verify a single 720p, 1080p or 2160p video stream."
 	}
@@ -221,10 +259,22 @@ func (s *Service) inspectLocal(ctx context.Context, id string, m contract.Media,
 	active = installedRelease{File: local.File, Quality: local.Quality}
 	fingerprint := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s:%#v", id, active))))
 	file := versionInfo(s.roots.library, fingerprint, active)
+	file.LinkedSeries = local.LinkedSeries
+	file.Filename, file.DetectedTemplate = filepath.Base(local.File.Path), local.DetectedTemplate
 	file.Width, file.Height = local.Width, local.Height
 	file.VideoCodec, file.Tracks = local.VideoCodec, local.Tracks
 
 	return file, active, ""
+}
+
+// Called only on a private monitor slice, with a freshly inspected template.
+func (st *state) pinUpgradeTemplate(id, pattern string) {
+	for i := range st.Monitors {
+		if st.Monitors[i].ID == id {
+			st.Monitors[i].Media.FilenameTemplate = pattern
+			return
+		}
+	}
 }
 
 func adoptVersion(j *fulfillmentJob, active installedRelease, target string) error {
@@ -365,7 +415,7 @@ func (s *Service) stageVersion(ctx context.Context, r contract.Request, j fulfil
 	}
 	media := r.Media
 	var saved processing.Receipt
-	m := processing.Movie{MovieEdition: media.MovieEdition, FilenameTemplate: media.FilenameTemplate, Report: s.reportConversion, StageID: stage, StageSource: &p, Path: p.Path, Size: p.Size, Receipt: &saved, Title: media.Title, Year: media.Year, TMDBID: media.TMDBID, Season: media.SeasonNumber, Episode: media.EpisodeNumber, EpisodeEnd: media.EpisodeEnd, Shared: s.roots.shared, ReserveBytes: reserve, Transcode: true, ReuseStreams: true, KeepSubtitles: true, Encoder: encoder}
+	m := processing.Movie{LinkedSeries: media.UseLinkedSeries || j.LinkedSeriesID != "", MovieEdition: media.MovieEdition, FilenameTemplate: media.FilenameTemplate, Report: s.reportConversion, StageID: stage, StageSource: &p, Path: p.Path, Size: p.Size, Receipt: &saved, Title: media.Title, Year: media.Year, TMDBID: media.TMDBID, Season: media.SeasonNumber, Episode: media.EpisodeNumber, EpisodeEnd: media.EpisodeEnd, Shared: s.roots.shared, ReserveBytes: reserve, Transcode: true, ReuseStreams: true, KeepSubtitles: true, Encoder: encoder}
 	m.MaxOutputBytes = stageByteLimit(p.Size, percent)
 	m.BeforePublish = func() bool { return s.monitorAvailability(ctx, media, j) == "no_match" && ctx.Err() == nil }
 	m.StageReady = func(file processing.Receipt) error {

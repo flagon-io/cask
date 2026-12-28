@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -95,6 +96,17 @@ func (s *Service) inspectBatch(ctx context.Context, targets []contract.MonitorTa
 					row.Problem = "The file changed during inspection."
 					continue
 				}
+				if f.LinkedSeries {
+					for k, match := range matches.Items {
+						if owner[k] == i && match.LinkedSeriesID != seriesFolderID(a.File) {
+							row.Problem = "Cannot verify the linked series folder. Review the match in Library."
+							break
+						}
+					}
+					if row.Problem != "" {
+						continue
+					}
+				}
 				active[i] = a
 				row.File = &f
 				if f.Quality == "2160p" {
@@ -135,13 +147,20 @@ func (s *Service) adoptBatch(ctx context.Context, in contract.UpgradeBatch) (con
 	defer s.mu.Unlock()
 	next := s.state
 	next.Jobs = maps.Clone(next.Jobs)
+	next.Monitors = slices.Clone(next.Monitors)
 	for i, t := range in.Targets {
 		j := next.Jobs[t.ID]
 		if j.Display.Revision != t.Revision || !j.canAdopt() {
 			return none, failure(412, "Monitor changed. Review the selected files again.")
 		}
+		if report.Items[i].File.LinkedSeries {
+			j.LinkedSeriesID = seriesFolderID(active[i].File)
+		}
 		if err := adoptVersion(&j, active[i], t.Target); err != nil {
 			return none, err
+		}
+		if pattern := report.Items[i].File.DetectedTemplate; pattern != "" {
+			next.pinUpgradeTemplate(t.ID, pattern)
 		}
 		next.Jobs[t.ID] = j
 	}

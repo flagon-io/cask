@@ -81,7 +81,7 @@ func (s *Service) refreshSeries(ctx context.Context, now time.Time, f seasonFoll
 		if err != nil {
 			f.Problem = "Could not refresh the season list. Retrying in an hour."
 		} else {
-			if movieYear.MatchString(media.Year) {
+			if !f.Series.UseLinkedSeries && movieYear.MatchString(media.Year) {
 				f.Series.Year = media.Year
 			}
 			if f.Series.Year != "" {

@@ -3,6 +3,7 @@ package contract
 // NamingSelection is descriptive only. No client-supplied destination is
 // accepted by the importer, which resolves its own trusted metadata.
 type NamingSelection struct {
+	UseLinkedSeries  bool   `json:"use_linked_series,omitempty" doc:"Use the manually linked title-and-year series folder for episode imports. Requires a verified link and filenames without TMDB tags."`
 	MovieEdition     string `json:"movie_edition,omitempty" enum:"theatrical,extended,directors_cut,final_cut,unrated" doc:"Require one explicit movie edition in both the release and the imported filename."`
 	FilenameTemplate string `json:"filename_template,omitempty" maxLength:"96" doc:"Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}."`
 	Kind             string `json:"kind" enum:"movie,series"`

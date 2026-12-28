@@ -33,7 +33,9 @@ type videoInfo struct {
 }
 
 type LocalFile struct {
-	File Receipt
+	LinkedSeries     bool
+	DetectedTemplate string
+	File             Receipt
 	videoInfo
 }
 
@@ -241,8 +243,8 @@ func checkReplacement(ctx context.Context, root *os.Root, previous Receipt, qual
 	return nil
 }
 
-// No client-supplied paths. Only adopt one exact, unambiguous canonical
-// destination, never infer identity from a title or an upstream library.
+// A linked series can only use the exact title-and-year directory when the
+// tagged directory is absent. Discovery verifies the catalog link separately.
 func Inspect(ctx context.Context, library string, m Movie) (LocalFile, error) {
 	var out LocalFile
 	dir, stem, err := m.destination()
@@ -254,6 +256,21 @@ func Inspect(ctx context.Context, library string, m Movie) (LocalFile, error) {
 		return out, ErrSource
 	}
 	defer dst.Close()
+	if m.LinkedSeries {
+		if m.Episode == 0 {
+			return out, ErrSource
+		}
+		tagged := m
+		tagged.LinkedSeries = false
+		standard, _, err := tagged.destination()
+		if err != nil {
+			return out, ErrSource
+		}
+		if _, err := dst.Lstat(filepath.Dir(standard)); !os.IsNotExist(err) {
+			return out, ErrSource
+		}
+		out.LinkedSeries = true
+	}
 	folder, err := dst.Open(dir)
 	if err != nil {
 		return out, ErrSource
@@ -288,8 +305,15 @@ func Inspect(ctx context.Context, library string, m Movie) (LocalFile, error) {
 			}
 		}
 		ext := filepath.Ext(name)
-		if out.File.Path != "" || name != stem+ext || (ext != ".mkv" && ext != ".mp4" && ext != ".m4v" && ext != ".webm") {
+		if out.File.Path != "" || (ext != ".mkv" && ext != ".mp4" && ext != ".m4v" && ext != ".webm") {
 			return LocalFile{}, ErrSource
+		}
+		if name != stem+ext || m.LinkedSeries && m.FilenameTemplate == "" {
+			pattern, ok := m.inferTemplate(strings.TrimSuffix(name, ext))
+			if !ok {
+				return LocalFile{}, ErrSource
+			}
+			out.DetectedTemplate = pattern
 		}
 		path := filepath.Join(dir, name)
 		info, err := dst.Lstat(path)

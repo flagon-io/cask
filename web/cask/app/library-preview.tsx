@@ -22,11 +22,11 @@ export function validFilename(value: string, series: boolean) {
     /^\{title\}(?:[ ._-]+(?:\{year\}|\(\{year\}\)|\[\{year\}\]|\{id\})){0,2}(?:[ ._-]+\{episode\})?$/.test(value);
 }
 
-export function FilenameField({series, value, change}: {
-  series: boolean; value: string; change: (v: string)=>void;
+export function FilenameField({series, value, change, linked}: {
+  series: boolean; linked?: boolean; value: string; change: (v: string)=>void;
 }) {
-  const valid = validFilename(value, series);
-  const fallback = "{title} ({year}) {id}" + (series ? " - {episode}" : "");
+  const valid = validFilename(value, series) && !(linked && value.includes("{id}"));
+  const fallback = linked ? "{title} - {episode}" : "{title} ({year}) {id}" + (series ? " - {episode}" : "");
   return <details className="filename-options">
     <summary>Filename template{value && (valid ? " · Custom" : " · Check format")}</summary>
     <Label className="series-search-title">
@@ -34,7 +34,7 @@ export function FilenameField({series, value, change}: {
       <Input maxLength={96} spellCheck={false} value={value} placeholder={fallback}
         onChange={e=>change(e.target.value)} aria-invalid={!valid}/>
     </Label>
-    <small>{'Start with {title}. Add {year} and {id} once each if needed. '}
+    <small>{linked ? 'Start with {title}. You can include {year}. Omit {id} to keep the series link. ' : 'Start with {title}. Add {year} and {id} once each if needed. '}
       {series && 'End with {episode}. '}Use spaces, dots, underscores or dashes between fields. Leave blank for the default.</small>
     {!valid && <small role="alert" className="error">Check the fields and separators. Example: {fallback}</small>}
     <div className="actions">
@@ -57,7 +57,7 @@ export function LibraryPreview({
   if (!media.year || (media.kind === "series" && !episodes?.length)) return null;
   const input: Selection = {
     movie_edition: media.movie_edition, kind: media.kind, title: media.title, year: media.year, tmdb_id: media.tmdbId,
-    season, episodes, combined, filename_template: template || undefined,
+    season, episodes, combined, use_linked_series: media.use_linked_series, filename_template: template || undefined,
   };
   // Replacing the selection also discards late responses for the old title.
   return <NameList key={JSON.stringify(input)} input={input} converting={converting}/>;
