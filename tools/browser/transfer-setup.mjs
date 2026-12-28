@@ -132,6 +132,7 @@ async function configure(page,client){
     }
     await choose(rule.getByRole("combobox",{name:"Add another indexer"}),{label:"Second indexer"});
     await rule.getByLabel(/Second indexer.*Minimum age/).fill("30");
+    await rule.getByLabel(/Second indexer wait from first match/).fill("1");
   }
   if(process.argv.includes("--mixed-sources"))await mixedSources(rule);
   if(process.argv.includes("--regional"))await choose(rule.getByLabel("First search",{exact:true}),"digital");
@@ -151,6 +152,7 @@ async function configure(page,client){
   if(process.argv.includes("--two-sources")){
     await page.reload();
     assert.equal(await rule.getByLabel(/Second indexer.*Minimum age/).inputValue(),"30");
+    assert.equal(await rule.getByLabel(/Second indexer wait from first match/).inputValue(),"1");
   }
 }
 

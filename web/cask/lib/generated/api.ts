@@ -4006,6 +4006,11 @@ export interface components {
              */
             pages_read?: number;
             /**
+             * Format: int64
+             * @description Earliest source window with a qualifying release, measured from first discovery.
+             */
+            pending_wait_minutes?: number;
+            /**
              * Format: date-time
              * @description Earliest retry after a source quota or rate limit, before any client submission.
              */
@@ -4022,6 +4027,7 @@ export interface components {
             sources: number;
             /** Format: int64 */
             unavailable: number;
+            wait_supported?: boolean;
         };
         MoviePreview: {
             /**
@@ -4040,6 +4046,11 @@ export interface components {
              * @description Successful indexer pages read across all searches.
              */
             pages_read?: number;
+            /**
+             * Format: int64
+             * @description Earliest matching fallback window in minutes from first discovery.
+             */
+            pending_wait_minutes?: number;
             /**
              * Format: date-time
              * @description Earliest time a delayed release can qualify.
@@ -5340,6 +5351,11 @@ export interface components {
              * @description Minimum listing age for this source. The protocol minimum also applies.
              */
             delay_minutes: number;
+            /**
+             * Format: int64
+             * @description Wait from the first qualifying fallback in this search before using this indexer.
+             */
+            wait_minutes?: number;
         };
         StartSearch: {
             /**

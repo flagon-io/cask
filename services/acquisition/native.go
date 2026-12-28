@@ -343,8 +343,11 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 	out := contract.MovieOptions{Items: []contract.MovieCandidate{}, Clients: []contract.MovieClient{}}
 	targets := map[string]releaseTarget{}
 	skipped := map[string]int{}
-	if q.Rule != nil && len(q.Rule.AdditionalSources) > 0 && !q.Rule.ValidSources() {
-		return out, targets, 0
+	if q.Rule != nil && len(q.Rule.AdditionalSources) > 0 {
+		if !q.Rule.ValidSources() || q.WaitedMinutes < 0 || q.WaitedMinutes > 10080 || q.RequestID == "preview" && q.WaitedMinutes != 0 {
+			return out, targets, 0
+		}
+		out.WaitSupported = true
 	}
 	connections, generation := s.selectConnections(func(savedConnection) bool { return true })
 	if q.Rule != nil && q.Rule.AlternateClient != nil && !q.Rule.Compatible(s.endpointsFor(connections)) {
@@ -375,6 +378,7 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 			continue
 		}
 		order := 0
+		wait := 0
 		ageRule := q.Rule
 		if q.Rule != nil {
 			order = q.Rule.SourceOrder(c.binding())
@@ -383,6 +387,7 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 			}
 			if order > 0 {
 				local := *q.Rule
+				wait = local.AdditionalSources[order-1].WaitMinutes
 				delay := local.AdditionalSources[order-1].DelayMinutes
 				local.TorrentDelay = max(local.TorrentDelay, delay)
 				local.UsenetDelay = max(local.UsenetDelay, delay)
@@ -434,6 +439,13 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 					}
 					if reason != "" {
 						rejections[reason]++
+						continue
+					}
+					// Only a release that already passes all ordinary checks can
+					// start a preference window. Never retain its submission target.
+					if wait > q.WaitedMinutes {
+						result.PendingWaitMinutes = wait
+						rejections["delayed"]++
 						continue
 					}
 					if scope != "" {
@@ -488,6 +500,9 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 					}
 				}
 				return
+			}
+			if w := result.PendingWaitMinutes; w > 0 && (out.PendingWaitMinutes == 0 || w < out.PendingWaitMinutes) {
+				out.PendingWaitMinutes = w
 			}
 			if result.RetryAt != "" && (out.RetryAt == "" || result.RetryAt < out.RetryAt) {
 				out.RetryAt = result.RetryAt

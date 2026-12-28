@@ -156,11 +156,12 @@ func retryDeadline(raw string) (time.Time, bool) {
 
 // A preview uses the same selection algorithm as the scheduler. Neither path
 // sends an add request. Only the durable fulfillment worker can submit.
-func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acquisition.MovieRule, pack bool, episodes []contract.Episode, excluded ...string) (contract.MoviePreview, acquisition.MovieSelection, error) {
+func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acquisition.MovieRule, pack bool, episodes []contract.Episode, waited int, excluded ...string) (contract.MoviePreview, acquisition.MovieSelection, error) {
 	var preview contract.MoviePreview
 	var selection acquisition.MovieSelection
 	q := searchWithRule(r, rule.Quality, rule)
 	q.SeasonPack = pack
+	q.WaitedMinutes = waited
 	s.applySkips(&q, r.Media)
 	s.attachRuntime(ctx, &q, r.Media, episodes)
 	if s.catalog == nil || s.acquisition == nil {
@@ -180,7 +181,16 @@ func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acqui
 	if len(rule.AdditionalSources) > 0 && opts.Sources != 1+len(rule.AdditionalSources) {
 		return preview, selection, failure(409, "An indexer changed or is missing. Review the saved sources.")
 	}
-	if opts.Unavailable != 0 && (opts.Unavailable >= opts.Sources || len(opts.Items) == 0 && opts.RetryAt == "") {
+	if !opts.WaitSupported && slices.ContainsFunc(rule.AdditionalSources, func(p acquisition.SourcePreference) bool { return p.WaitMinutes > 0 }) {
+		return preview, selection, failure(409, "Update Acquisition before enabling fallback waits.")
+	}
+	if w := opts.PendingWaitMinutes; w != 0 {
+		if w <= waited || !slices.ContainsFunc(rule.AdditionalSources, func(p acquisition.SourcePreference) bool { return p.WaitMinutes == w }) {
+			return preview, selection, failure(503, "Invalid fallback wait")
+		}
+		preview.PendingWaitMinutes = w
+	}
+	if opts.Unavailable != 0 && (opts.Unavailable >= opts.Sources || len(opts.Items) == 0 && opts.RetryAt == "" && opts.PendingWaitMinutes == 0) {
 		if until, ok := retryDeadline(opts.QueryRetryAt); ok && opts.Sources == 1+len(rule.AdditionalSources) {
 			if r.ID == "preview" {
 				return preview, selection, failure(503, "Source query limit reached. Try again after "+until.Format(time.RFC3339))
@@ -261,7 +271,7 @@ func (s *Service) previewRule(ctx context.Context, in contract.MoviePreviewInput
 	if !movieYear.MatchString(media.Year) {
 		return contract.MoviePreview{}, failure(409, "Choose a movie with a known release year")
 	}
-	preview, _, err := s.matchRule(ctx, contract.Request{ID: "preview", Media: media}, &in.Rule, false, nil)
+	preview, _, err := s.matchRule(ctx, contract.Request{ID: "preview", Media: media}, &in.Rule, false, nil, 0)
 	return preview, err
 }
 
@@ -309,6 +319,24 @@ func searchSummary(p contract.MoviePreview) string {
 		return "No matching release"
 	}
 	return fmt.Sprintf("%d skipped · %s (%d)", total, label, top.Count)
+}
+
+func (j fulfillmentJob) waitedMinutes(now time.Time) int {
+	if j.FirstFallback.IsZero() {
+		return 0
+	}
+	return min(10080, max(0, int(now.Sub(j.FirstFallback)/time.Minute)))
+}
+
+func (j *fulfillmentJob) waitForFallback(now time.Time, minutes int) {
+	if j.FirstFallback.IsZero() || j.FirstFallback.After(now) {
+		j.FirstFallback = now.UTC()
+	}
+	until := j.FirstFallback.Add(time.Duration(minutes) * time.Minute)
+	if until.Before(j.NextAttempt) {
+		j.NextAttempt = until
+	}
+	updateJob(j, "monitoring", "Waiting for preferred indexers until "+until.UTC().Format(time.RFC3339))
 }
 
 // Reduce traffic for long-missing titles without expiring the monitor.
@@ -396,7 +424,7 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 			}
 		}
 	}
-	preview, selection, err := s.matchRule(ctx, r, j.Rule, j.PackGroup != "", season.Episodes, j.Excluded...)
+	preview, selection, err := s.matchRule(ctx, r, j.Rule, j.PackGroup != "", season.Episodes, j.waitedMinutes(now), j.Excluded...)
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -407,6 +435,10 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 	current := s.state.Jobs[r.ID]
 	if current.Display.ID != j.Display.ID || current.Display.Revision != j.Display.Revision || (!j.Independent && s.state.Automation.Revision != j.Route.Revision) {
 		return nil
+	}
+	// An incomplete search cannot establish that every mirror was checked.
+	if err != nil || preview.UnavailableSources > 0 || preview.SearchLimited {
+		j.FeedMirrors = nil
 	}
 	if hold, ok := err.(queryHold); ok {
 		next := s.state
@@ -444,6 +476,7 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 		if j.Upgrade {
 			j.SelectedScore = preview.Best.Score
 		}
+		j.FeedMirrors = nil
 		j.ExpectedBytes = preview.Best.SizeBytes
 		j.Usenet = preview.Best.Protocol == "usenet"
 		j.ReleaseTitle = shorten(preview.Best.Title, 180)
@@ -456,6 +489,9 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 	}
 	if j.Display.Status == "monitoring" {
 		j.NextAttempt = j.NextAttempt.UTC().Add(time.Duration(rand.IntN(90)) * time.Second)
+		if err == nil && preview.PendingWaitMinutes > 0 {
+			j.waitForFallback(now, preview.PendingWaitMinutes)
+		}
 	}
 	next := s.state
 	putJob(&next, r.ID, j)

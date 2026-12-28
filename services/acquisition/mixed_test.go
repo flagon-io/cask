@@ -89,12 +89,17 @@ func TestMixedProtocolDispatch(t *testing.T) {
 	if opts := search(); len(opts.Items) != 2 || opts.Items[0].Protocol != "torrent" || len(opts.Clients) != 2 {
 		t.Fatal(opts)
 	}
+	rule.AdditionalSources[0].WaitMinutes = 15
+	if opts := search(); !opts.WaitSupported || opts.PendingWaitMinutes != 15 || len(opts.Items) != 1 || opts.Items[0].Protocol != "usenet" {
+		t.Fatal("preferred source should win", opts)
+	}
 	rule.TorrentDelay = 120
-	if opts := search(); len(opts.Items) != 1 || opts.Items[0].Protocol != "usenet" || opts.RetryAt == "" {
+	if opts := search(); len(opts.Items) != 1 || opts.Items[0].Protocol != "usenet" || opts.RetryAt == "" || opts.PendingWaitMinutes != 0 {
 		t.Fatal(opts)
 	}
 	rule.TorrentDelay = 0
 	rule.UsenetDelay = 120
+	q.WaitedMinutes = 15
 	opts := search()
 	if len(opts.Items) != 1 || opts.Items[0].Protocol != "torrent" {
 		t.Fatal(opts)
@@ -105,6 +110,11 @@ func TestMixedProtocolDispatch(t *testing.T) {
 	}
 	in.Selection.ClientID = ids["deluge"]
 	in.DispatchID, _ = ident.NewV7()
+	in.Search.WaitedMinutes = 14
+	if got := s.dispatch(t.Context(), in); got.Status != "blocked" || adds.Load() != 0 {
+		t.Fatal("early fallback", got)
+	}
+	in.Search.WaitedMinutes = 15
 	got := s.dispatch(t.Context(), in)
 	if got.Status != "submitted" || got.ClientBinding != bind["deluge"] || got.Hash != hash || adds.Load() != 1 {
 		t.Fatal(got)

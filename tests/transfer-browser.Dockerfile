@@ -45,7 +45,7 @@ FROM news AS mixed-series
 RUN --network=none timeout 360s node nzbget.mjs --mixed-sources --series && touch /tmp/mixed-series.ok
 
 FROM news AS two-sources
-RUN --network=none timeout 300s node nzbget.mjs --two-sources && touch /tmp/two-sources.ok
+RUN --network=none timeout 450s node nzbget.mjs --two-sources && touch /tmp/two-sources.ok
 
 FROM news AS nzbget
 RUN --network=none timeout 300s node nzbget.mjs && touch /tmp/nzbget.ok

@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"fmt"
+	"iter"
 	"log/slog"
 	"maps"
 	"math/rand/v2"
@@ -125,7 +126,7 @@ func (s *Service) readFeed(ctx context.Context, scope feedScope, cursor feedCurs
 		batch.source = page.Source
 		overlap := false
 		for _, item := range page.Items {
-			if !validBinding.MatchString(item.Key) || item.Title == "" || len(item.Title) > 1200 || item.TMDBID < 0 {
+			if item.Mirror != "" && !validBinding.MatchString(item.Mirror) || !validBinding.MatchString(item.Key) || item.Title == "" || len(item.Title) > 1200 || item.TMDBID < 0 {
 				return feedBatch{}, failure(503, "Invalid feed item")
 			}
 			if received[item.Key] {
@@ -239,7 +240,8 @@ func feedPrefixes(m contract.Media, pack bool) []string {
 
 // Build outside the service lock. Look up each prefix in just the matching
 // TMDB bucket and the bucket for notices without a provider ID.
-type feedTitles map[int][]string
+type feedTitle struct{ title, mirror string }
+type feedTitles map[int][]feedTitle
 
 func indexFeed(items []acquisition.FeedNotice, kind string) feedTitles {
 	normalize := medianame.Words
@@ -250,32 +252,110 @@ func indexFeed(items []acquisition.FeedNotice, kind string) feedTitles {
 	for _, item := range items {
 		if kind == "series" {
 			if title, list, _ := medianame.SeasonList(item.Title); len(list) > 0 {
-				out[item.TMDBID] = append(out[item.TMDBID], "list:"+title+":"+medianame.SeasonListLabel(list)+":")
+				out[item.TMDBID] = append(out[item.TMDBID], feedTitle{"list:" + title + ":" + medianame.SeasonListLabel(list) + ":", item.Mirror})
 				// A punctuation-normalized list would also wake a range.
 				continue
 			}
 			if title, num, _, ok := medianame.Absolute(item.Title); ok {
-				out[item.TMDBID] = append(out[item.TMDBID], fmt.Sprintf("absolute:%s:%d:", title, num))
+				out[item.TMDBID] = append(out[item.TMDBID], feedTitle{fmt.Sprintf("absolute:%s:%d:", title, num), item.Mirror})
 			} else if title, first, last, _, ok := medianame.AbsoluteBatch(item.Title); ok {
-				out[item.TMDBID] = append(out[item.TMDBID], fmt.Sprintf("batch:%s:%d:%d:", title, first, last))
+				out[item.TMDBID] = append(out[item.TMDBID], feedTitle{fmt.Sprintf("batch:%s:%d:%d:", title, first, last), item.Mirror})
 			}
 		}
-		out[item.TMDBID] = append(out[item.TMDBID], normalize(item.Title))
+		out[item.TMDBID] = append(out[item.TMDBID], feedTitle{normalize(item.Title), item.Mirror})
 	}
 	for _, titles := range out {
-		slices.Sort(titles)
+		slices.SortFunc(titles, func(a, b feedTitle) int { return strings.Compare(a.title, b.title) })
 	}
 	return out
 }
 
-func (f feedTitles) contains(id int, prefix string) bool {
-	for _, titles := range [][]string{f[id], f[0]} {
-		i, _ := slices.BinarySearch(titles, prefix)
-		if i < len(titles) && strings.HasPrefix(titles[i], prefix) {
-			return true
+func (f feedTitles) matches(id int, prefix string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for _, titles := range [][]feedTitle{f[id], f[0]} {
+			i, _ := slices.BinarySearchFunc(titles, prefix, func(a feedTitle, b string) int { return strings.Compare(a.title, b) })
+			for ; i < len(titles) && strings.HasPrefix(titles[i].title, prefix); i++ {
+				if !yield(titles[i].mirror) {
+					return
+				}
+			}
 		}
 	}
+}
+
+func (f feedTitles) contains(id int, prefix string) bool {
+	for range f.matches(id, prefix) {
+		return true
+	}
 	return false
+}
+
+const maxFeedMirrors = 32
+
+type feedMirror struct {
+	Wait  int       `json:"wait,omitempty"`
+	Key   string    `json:"key"`
+	Delay int       `json:"delay,omitempty"`
+	At    time.Time `json:"at"`
+}
+
+func validMirrors(entries []feedMirror) bool {
+	if len(entries) > maxFeedMirrors {
+		return false
+	}
+	for _, e := range entries {
+		if !validBinding.MatchString(e.Key) || e.At.IsZero() || e.Delay < 0 || e.Delay > 10080 || e.Wait < 0 || e.Wait > 10080 {
+			return false
+		}
+	}
+	return true
+}
+
+// Cover one quiet feed poll plus jitter. A mirror cannot extend its own
+// suppression window, affect another job or move a scheduled search later.
+func (f feedTitles) wakes(j *fulfillmentJob, m contract.Media, order int, now time.Time) bool {
+	prefixes := feedPrefixes(m, j.PackGroup != "")
+	if len(j.Rule.AdditionalSources) == 0 {
+		return slices.ContainsFunc(prefixes, func(prefix string) bool { return f.contains(m.TMDBID, prefix) })
+	}
+	delay, wait := 0, 0
+	if order > 0 {
+		wait = j.Rule.AdditionalSources[order-1].WaitMinutes
+		delay = j.Rule.AdditionalSources[order-1].DelayMinutes
+	}
+	var recent []feedMirror
+	seen := map[string]bool{}
+	for _, e := range j.FeedMirrors {
+		if age := now.Sub(e.At); age >= 0 && age < 35*time.Minute {
+			recent = append(recent, e)
+			if e.Delay == delay && e.Wait == wait {
+				seen[e.Key] = true
+			}
+		}
+	}
+	wake := false
+	initial := len(recent)
+	for _, prefix := range prefixes {
+		for key := range f.matches(m.TMDBID, prefix) {
+			if key == "" {
+				wake = true
+				continue
+			}
+			if !seen[key] {
+				wake = true
+				seen[key] = true
+				recent = append(recent, feedMirror{Key: key, Delay: delay, Wait: wait, At: now})
+				if len(recent)-initial == maxFeedMirrors {
+					j.FeedMirrors = slices.Clone(recent[initial:])
+					return true
+				}
+			}
+		}
+	}
+	if wake {
+		j.FeedMirrors = slices.Clone(recent[max(0, len(recent)-maxFeedMirrors):])
+	}
+	return wake
 }
 
 func (s *Service) refreshFeed(ctx context.Context, now time.Time) error {
@@ -287,6 +367,10 @@ func (s *Service) refreshFeed(ctx context.Context, now time.Time) error {
 	if scope.source == "" {
 		return nil
 	}
+	return s.refreshFeedScope(ctx, now, scope, prior)
+}
+
+func (s *Service) refreshFeedScope(ctx context.Context, now time.Time, scope feedScope, prior feedCursor) error {
 	batch, err := s.readFeed(ctx, scope, prior)
 	titles := indexFeed(batch.items, scope.kind)
 	if ctx.Err() != nil {
@@ -345,17 +429,14 @@ func (s *Service) refreshFeed(ctx context.Context, now time.Time) error {
 			next.Jobs = maps.Clone(s.state.Jobs)
 			for r := range s.state.work() {
 				j := s.state.Jobs[r.ID]
-				if !feedCandidate(r, j, now) || j.Rule.SourceOrder(scope.source) < 0 || r.Media.Kind != scope.kind || !j.NextAttempt.After(now) || j.SearchFailures > 0 {
+				if !feedCandidate(r, j, now) || r.Media.Kind != scope.kind || !j.NextAttempt.After(now) || j.SearchFailures > 0 {
 					continue
 				}
-				for _, prefix := range feedPrefixes(r.Media, j.PackGroup != "") {
-					if titles.contains(r.Media.TMDBID, prefix) {
-						j.NextAttempt = now
-						updateJob(&j, "monitoring", "New release detected. Checking matches.")
-						next.Jobs[r.ID] = j
-						current.Status.Searches++
-						break
-					}
+				if order := j.Rule.SourceOrder(scope.source); order >= 0 && titles.wakes(&j, r.Media, order, now) {
+					j.NextAttempt = now
+					updateJob(&j, "monitoring", "New release detected. Checking matches.")
+					next.Jobs[r.ID] = j
+					current.Status.Searches++
 				}
 			}
 		}

@@ -28,6 +28,8 @@ func TestSubscriptionPackPreference(t *testing.T) {
 		{"reviewed one missing", false, true, true, 2, 0, 1},
 		{"reviewed both available", false, true, true, 3, 0, 0},
 		{"season", false, true, false, 1, 1, 0},
+		{"wait", false, true, false, 1, 1, 0},
+		{"reviewed wait", false, true, true, 1, 1, 0},
 		{"no matching pack", true, false, false, 1, 1, 2},
 		{"single gap", false, true, false, 2, 0, 1},
 	} {
@@ -35,6 +37,10 @@ func TestSubscriptionPackPreference(t *testing.T) {
 			ctx := t.Context()
 			rule := testMovieRule()
 			rule.CopyToLibrary = true
+			wait := strings.HasSuffix(tc.name, "wait")
+			if wait {
+				rule.AdditionalSources = []acquisition.SourcePreference{{Binding: strings.Repeat("c", 64), WaitMinutes: 10}}
+			}
 			cid, _ := ident.NewV7()
 			var packs, singles, submits atomic.Int32
 			var throttled atomic.Bool
@@ -47,7 +53,7 @@ func TestSubscriptionPackPreference(t *testing.T) {
 				case "/tv/43/season/1":
 					w.Write([]byte(`{"season_number":1,"episodes":[{"season_number":1,"episode_number":1,"air_date":"2023-01-01"},{"season_number":1,"episode_number":2,"air_date":"2023-01-02"},{"season_number":1,"episode_number":3,"air_date":"2023-01-03"}]}`))
 				case "/v1/movie/endpoints":
-					send(acquisition.MovieEndpoints{Sources: []acquisition.MovieEndpoint{{Binding: rule.SourceBinding}}, Clients: []acquisition.MovieEndpoint{{Binding: rule.ClientBinding}}})
+					send(acquisition.MovieEndpoints{Sources: []acquisition.MovieEndpoint{{Binding: rule.SourceBinding}, {Binding: strings.Repeat("c", 64)}}, Clients: []acquisition.MovieEndpoint{{Binding: rule.ClientBinding}}})
 				case "/v1/availability":
 					var q catalog.AvailabilityQuery
 					json.NewDecoder(r.Body).Decode(&q)
@@ -66,7 +72,7 @@ func TestSubscriptionPackPreference(t *testing.T) {
 						t.Error("unexpected search")
 					}
 					if r.URL.Path == "/v1/movie/submit" {
-						if !in.Search.SeasonPack || tc.singles != 0 {
+						if !in.Search.SeasonPack || tc.singles != 0 || wait && in.Search.WaitedMinutes < 10 {
 							t.Error("unexpected submission")
 						}
 						submits.Add(1)
@@ -74,6 +80,14 @@ func TestSubscriptionPackPreference(t *testing.T) {
 						return
 					}
 					opts := acquisition.MovieOptions{Sources: 1, Clients: []acquisition.MovieClient{{ID: cid, Revision: 1}}}
+					if wait {
+						opts.Sources, opts.WaitSupported = 2, true
+						if in.Search.WaitedMinutes < 10 {
+							opts.PendingWaitMinutes = 10
+							send(opts)
+							return
+						}
+					}
 					if in.Search.SeasonPack {
 						if tc.whole && !throttled.Swap(true) {
 							opts.Unavailable = 1
@@ -127,6 +141,12 @@ func TestSubscriptionPackPreference(t *testing.T) {
 			}
 			s = open()
 			if tc.reviewed {
+				if wait {
+					for id, job := range s.state.Jobs {
+						job.FirstFallback = now.Add(-time.Hour)
+						s.state.Jobs[id] = job
+					}
+				}
 				batch := contract.MonitorBatch{Action: "try_pack"}
 				for _, row := range s.monitors(0, 10, monitorFilter{}).Items {
 					if !row.CanTryPack {
@@ -148,7 +168,7 @@ func TestSubscriptionPackPreference(t *testing.T) {
 				}
 				s = open()
 				for _, row := range s.monitors(0, 10, monitorFilter{}).Items {
-					if row.CanTryPack || s.state.Jobs[row.ID].PackTrialSize != 2 {
+					if row.CanTryPack || s.state.Jobs[row.ID].PackTrialSize != 2 || !s.state.Jobs[row.ID].FirstFallback.IsZero() {
 						t.Fatal("lost pending trial")
 					}
 				}
@@ -172,6 +192,22 @@ func TestSubscriptionPackPreference(t *testing.T) {
 					}
 				}
 				now = until.Add(time.Minute)
+			}
+			if wait {
+				now = now.Add(-20 * time.Minute)
+				for range 3 {
+					if err := s.searchOne(ctx, now); err != nil {
+						t.Fatal(err)
+					}
+					s = open()
+				}
+				for _, m := range s.state.Monitors {
+					peer := s.state.Jobs[m.ID]
+					if m.Media.EpisodeNumber > tc.present && (peer.PackTrial == "" || !peer.FirstFallback.Equal(now) || !peer.NextAttempt.Equal(now.Add(10*time.Minute)) || peer.Selection != nil) {
+						t.Fatal("lost shared wait", peer.Display, peer.NextAttempt)
+					}
+				}
+				now = now.Add(10 * time.Minute)
 			}
 			for range 6 {
 				if err := s.searchOne(ctx, now); err != nil {

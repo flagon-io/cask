@@ -68,7 +68,25 @@ func (s *Service) feedPage(ctx context.Context, q contract.FeedQuery) (contract.
 		if title == "" || v.Identity == "" || v.TMDBID < 0 {
 			continue
 		}
-		page.Items = append(page.Items, contract.FeedNotice{Key: adapter.OpaqueID(q.SourceBinding, v.Identity), Title: title, TMDBID: v.TMDBID})
+		page.Items = append(page.Items, contract.FeedNotice{Mirror: feedMirror(v, title), Key: adapter.OpaqueID(q.SourceBinding, v.Identity), Title: title, TMDBID: v.TMDBID})
 	}
 	return page, nil
+}
+
+func feedMirror(v adapter.Release, title string) string {
+	switch v.Protocol {
+	case "torrent":
+		hash := v.InfoHash
+		if hash == "" {
+			hash = adapter.MagnetHash(v.Magnet)
+		}
+		if hash != "" {
+			return adapter.OpaqueID("feed/torrent", hash)
+		}
+	case "usenet":
+		if name := words(title); name != "" {
+			return adapter.OpaqueID("feed/usenet", name)
+		}
+	}
+	return ""
 }

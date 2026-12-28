@@ -512,8 +512,88 @@ func TestDeepRulePreview(t *testing.T) {
 	if err != nil || s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil {
 		t.Fatal("setup", err)
 	}
-	result, chosen, err := s.matchRule(t.Context(), movieApproval("preview"), rule, false, nil)
+	result, chosen, err := s.matchRule(t.Context(), movieApproval("preview"), rule, false, nil, 0)
 	if err != nil || result.Count != 5000 || len(result.Alternatives) != 3 || chosen.ReleaseID != strings.Repeat("a", 64) || result.PagesRead != 100 {
 		t.Fatal(result, err)
+	}
+}
+
+func TestFallbackWindow(t *testing.T) {
+	for _, mode := range []string{"preferred", "fallback", "old service", "invalid wait"} {
+		t.Run(mode, func(t *testing.T) {
+			cid, _ := ident.NewV7()
+			rule := testMovieRule()
+			rule.AdditionalSources = []acquisition.SourcePreference{{Binding: strings.Repeat("c", 64), WaitMinutes: 20}}
+			var calls atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var in acquisition.MovieDispatch
+				if r.URL.Path != "/v1/movie/preview" || json.NewDecoder(r.Body).Decode(&in) != nil {
+					t.Error("unexpected request")
+					return
+				}
+				n := calls.Add(1)
+				opts := acquisition.MovieOptions{Sources: 2, WaitSupported: mode != "old service", Clients: []acquisition.MovieClient{{ID: cid, Revision: 1}}}
+				if in.Search.WaitedMinutes < 20 && mode != "old service" {
+					opts.PendingWaitMinutes = 20
+					if mode == "invalid wait" {
+						opts.PendingWaitMinutes = 3
+					}
+				}
+				if n == 1 && in.Search.WaitedMinutes != 0 || n == 2 && in.Search.WaitedMinutes != 5 || n == 3 && in.Search.WaitedMinutes != 20 {
+					t.Error("wrong wait", n, in.Search.WaitedMinutes)
+				}
+				if mode == "old service" || n == 2 && mode == "preferred" || in.Search.WaitedMinutes >= 20 {
+					opts.Items = []acquisition.MovieCandidate{{ID: strings.Repeat("d", 64), Quality: "1080p"}}
+				}
+				json.NewEncoder(w).Encode(opts)
+			}))
+			defer srv.Close()
+			path := filepath.Join(t.TempDir(), "state.json")
+			open := func() *Service {
+				s, err := Open(path, DefaultTMDBURL)
+				if err != nil || s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil {
+					t.Fatal("open", err)
+				}
+				return s
+			}
+			s := open()
+			r := movieApproval(strings.Repeat("b", 32))
+			s.state.Automation = contract.MovieAutomation{Rule: rule, Revision: 1}
+			s.state.Requests = []contract.Request{r}
+			if err := attachJob(&s.state, &r); err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now().UTC()
+			check := func(at time.Time) fulfillmentJob {
+				if err := s.searchOne(t.Context(), at); err != nil {
+					t.Fatal(err)
+				}
+				s = open()
+				return s.state.Jobs[r.ID]
+			}
+			j := check(now)
+			if mode == "old service" || mode == "invalid wait" {
+				if j.Selection != nil || !j.FirstFallback.IsZero() || mode == "old service" && j.Display.Status != "blocked" {
+					t.Fatal(j.Display)
+				}
+				return
+			}
+			until := now.Add(20 * time.Minute)
+			if j.Selection != nil || !j.NextAttempt.Equal(until) || !j.FirstFallback.Equal(now) {
+				t.Fatal("lost window", j.Display, j.NextAttempt)
+			}
+			j.NextAttempt = now.Add(5 * time.Minute)
+			s.state.Jobs[r.ID] = j
+			j = check(j.NextAttempt)
+			if mode == "fallback" {
+				if j.Selection != nil || !j.NextAttempt.Equal(until) {
+					t.Fatal("extended window", j.Display)
+				}
+				j = check(until)
+			}
+			if j.Selection == nil || j.Display.Status != "queued" {
+				t.Fatal("no winner", j.Display)
+			}
+		})
 	}
 }

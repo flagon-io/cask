@@ -306,6 +306,8 @@ func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.
 	j.PackTrial, j.PackTrialSize = "", 0
 	j.ReleaseKey = ""
 	j.Rule = &rule
+	j.FeedMirrors = nil
+	j.FirstFallback = time.Time{}
 	j.Selection = nil
 	j.Searches = 0
 	j.SearchFailures = 0
@@ -575,7 +577,7 @@ func (s *Service) previewMonitor(ctx context.Context, in contract.MonitorInput) 
 	if !released(m, time.Now()) {
 		return contract.MoviePreview{}, failure(409, "Search is available after the confirmed release date")
 	}
-	preview, _, err := s.matchRule(ctx, contract.Request{ID: "preview", Media: m}, &in.Rule, in.SeasonPack, nil)
+	preview, _, err := s.matchRule(ctx, contract.Request{ID: "preview", Media: m}, &in.Rule, in.SeasonPack, nil, 0)
 	return preview, err
 }
 

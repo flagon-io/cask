@@ -422,7 +422,8 @@ function ConnectionReview({
   const changed = (rule: typeof targets[number]["rule"]) =>
     rule?.alternate_client?.binding !== alternate?.binding || rule?.source_binding !== source || rule?.client_binding !== client ||
     (rule?.additional_sources?.length ?? 0) !== extras.length || extras.some((v,i) =>
-      v.binding !== rule?.additional_sources?.[i]?.binding || v.delay_minutes !== rule?.additional_sources?.[i]?.delay_minutes);
+      v.binding !== rule?.additional_sources?.[i]?.binding || v.delay_minutes !== rule?.additional_sources?.[i]?.delay_minutes ||
+      (v.wait_minutes ?? 0) !== (rule?.additional_sources?.[i]?.wait_minutes ?? 0));
   const count = ready ? targets.filter(t => changed(t.rule)).length : 0;
   const needsMounts = settings && !settings.can_import && rows.some(m => m.rule?.copy_to_library);
 
@@ -486,7 +487,7 @@ function ConnectionReview({
               <li key={id}>{label}
                 <small className="track-empty">
                   {sources.find(s => s.binding === rule?.source_binding)?.name ?? "Indexer changed or missing"}
-                  {rule?.additional_sources?.map(v => " + " + (sources.find(s=>s.binding===v.binding)?.name ?? "missing") + " (" + v.delay_minutes + " min)")}
+                  {rule?.additional_sources?.map(v => " + " + (sources.find(s=>s.binding===v.binding)?.name ?? "missing") + " (" + v.delay_minutes + " min age, " + (v.wait_minutes ?? 0) + " min wait)")}
                   {" → "}
                   {clients.find(c => c.binding === rule?.client_binding)?.name ?? "Client changed or missing"}
                   {rule?.alternate_client && " + " + (clients.find(c => c.binding === rule.alternate_client?.binding)?.name ?? "Client changed or missing")}

@@ -27,7 +27,7 @@ func TestRecentFeedReadOnlyAndScoped(t *testing.T) {
 				if kind == "torznab" && query.Get("cat") != "5000,5040,5070" {
 					t.Error("lost series category")
 				}
-				fmt.Fprint(w, `<rss><channel><item><title>Show.S01E03.1080p private-token</title><guid>https://private.invalid/key</guid><link>https://private.invalid/file</link><attr name="tmdbid" value="23"/></item></channel></rss>`)
+				fmt.Fprint(w, `<rss><channel><item><title>Show.S01E03.1080p private-token</title><guid>https://private.invalid/key</guid><link>https://private.invalid/file</link><attr name="tmdbid" value="23"/><attr name="infohash" value="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"/></item></channel></rss>`)
 			}))
 			defer upstream.Close()
 			s, _ := Open("")
@@ -57,6 +57,9 @@ func TestRecentFeedReadOnlyAndScoped(t *testing.T) {
 			var page contract.FeedPage
 			if w.Code != 200 || strings.Contains(w.Body.String(), "private") || json.Unmarshal(w.Body.Bytes(), &page) != nil || len(page.Items) != 1 || len(page.Items[0].Key) != 64 || page.Items[0].TMDBID != 23 {
 				t.Fatal("missing feed item or credential exposure", w.Code)
+			}
+			if len(page.Items[0].Mirror) != 64 || strings.Contains(w.Body.String(), strings.Repeat("a", 40)) {
+				t.Fatal("missing or unsafe mirror")
 			}
 			q.Offset = 200
 			if request(strings.Repeat("i", 40)).Code != 400 {
@@ -155,5 +158,42 @@ func TestResumableFeedPageLimits(t *testing.T) {
 	q.Offset = 500
 	if _, err = s.feedPage(t.Context(), q); err == nil || calls.Load() != 1 {
 		t.Fatal("queried beyond five windows")
+	}
+}
+
+func TestCrossSourceFeedIdentity(t *testing.T) {
+	for _, kind := range []string{"torznab", "newznab"} {
+		t.Run(kind, func(t *testing.T) {
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				name, attr := "Show.S01E02.1080p", `<attr name="infohash" value="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"/>`
+				if strings.HasPrefix(r.URL.Path, "/mirror") {
+					name, attr = "SHOW S01E02 1080P", `<attr name="magneturl" value="magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"/>`
+				}
+				fmt.Fprintf(w, `<rss><channel><item><title>%s</title><guid>%s</guid>%s</item><item><title>Show.S01E02.720p</title><guid>second</guid></item></channel></rss>`, name, r.URL.Path, attr)
+			}))
+			defer up.Close()
+			s, _ := Open("")
+			for _, name := range []string{"origin", "mirror"} {
+				id, _ := ident.NewV7()
+				cfg := contract.AcquisitionConnectionConfig{Name: name, Kind: kind, Enabled: true, Secret: "private-token", URL: up.URL + "/" + name}
+				if _, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: cfg}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var rows []contract.FeedNotice
+			for _, src := range s.movieEndpoints().Sources {
+				p, err := s.feedPage(t.Context(), contract.FeedQuery{SourceBinding: src.Binding, Kind: "series"})
+				if err != nil || len(p.Items) != 2 {
+					t.Fatal(err)
+				}
+				if p.Items[0].Mirror == "" || p.Items[0].Mirror == p.Items[1].Mirror || (kind == "torznab" && p.Items[1].Mirror != "") {
+					t.Fatal("ambiguous release")
+				}
+				rows = append(rows, p.Items[0])
+			}
+			if len(rows) != 2 || rows[0].Key == rows[1].Key || rows[0].Mirror != rows[1].Mirror {
+				t.Fatal("mismatched mirror")
+			}
+		})
 	}
 }

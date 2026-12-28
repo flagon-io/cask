@@ -40,6 +40,7 @@ type MoviePreviewInput struct {
 	Rule        acquisition.MovieRule `json:"rule"`
 }
 type MoviePreview struct {
+	PendingWaitMinutes int `json:"pending_wait_minutes,omitempty" doc:"Earliest matching fallback window in minutes from first discovery."`
 	UnavailableSources int `json:"unavailable_sources,omitempty" doc:"Selected indexers that could not complete this search."`
 
 	PagesRead     int                            `json:"pages_read,omitempty" doc:"Successful indexer pages read across all searches."`
