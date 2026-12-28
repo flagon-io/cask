@@ -17,8 +17,9 @@ type Season struct {
 }
 
 type EpisodePositions struct {
-	Season    int   `json:"season"`
-	Positions []int `json:"positions" nullable:"false" maxItems:"2000" doc:"Absolute release numbers in regular episode order, starting with episode one."`
+	FirstEpisode int   `json:"first_episode,omitempty" doc:"First TMDB episode number for continuing seasons. Defaults to 1."`
+	Season       int   `json:"season"`
+	Positions    []int `json:"positions" nullable:"false" maxItems:"2000" doc:"Absolute release numbers in regular episode order, starting at first_episode or episode one."`
 }
 
 type AbsoluteOrder struct {
@@ -41,9 +42,10 @@ type SeriesSearchOptions struct {
 }
 
 type SeasonNumbering struct {
-	Season   int `json:"season"`
-	Episodes int `json:"episodes"`
-	First    int `json:"first"`
+	FirstEpisode int `json:"first_episode,omitempty" doc:"First TMDB episode number for continuing seasons. Defaults to 1."`
+	Season       int `json:"season"`
+	Episodes     int `json:"episodes"`
+	First        int `json:"first"`
 }
 type AirTime struct {
 	LocalTime string `json:"local_time" pattern:"^([01][0-9]|2[0-3]):[0-5][0-9]$" doc:"Local broadcast time in 24-hour HH:MM format."`
@@ -123,7 +125,7 @@ type MonitorInput struct {
 	StartAt           *SeriesStart          `json:"start_at,omitempty" doc:"Optional inclusive starting episode for follow_series. Earlier episodes and seasons are excluded from this subscription."`
 	FilenameTemplate  string                `json:"filename_template,omitempty" maxLength:"96" doc:"Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}."`
 	AbsoluteGroup     string                `json:"absolute_group,omitempty" maxLength:"24" doc:"Optional TMDB absolute order group. The selected offset must match the group."`
-	AbsoluteStart     int                   `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
+	AbsoluteStart     int                   `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Release number for episode one, or the first reviewed position for a reordered season. Zero disables absolute matching."`
 	Daily             bool                  `json:"daily,omitempty" doc:"Match a single TV release by air date and explicit part when required."`
 	SearchTitle       string                `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`
 	AllowDateOnly     bool                  `json:"allow_date_only,omitempty" doc:"When TVmaze omits the airtime, wait until the verified air date has ended in every time zone."`
@@ -147,7 +149,7 @@ type MonitorInput struct {
 	Rule              acquisition.MovieRule `json:"rule"`
 }
 type MonitorRuleInput struct {
-	AbsoluteStart *int                  `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
+	AbsoluteStart *int                  `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Release number for episode one, or the first reviewed position for a reordered season. Zero disables absolute matching."`
 	Daily         *bool                 `json:"daily,omitempty" doc:"Set true for daily episodes, false for numbered releases. Omit to preserve."`
 	SearchTitle   *string               `json:"search_title,omitempty" maxLength:"150" doc:"Override the series name for this search. Empty restores the original title. Omit to preserve."`
 	Rule          acquisition.MovieRule `json:"rule"`
@@ -252,7 +254,7 @@ type SeasonFollow struct {
 	Paused              bool               `json:"paused,omitempty" doc:"New episode discovery is paused. Existing monitors remain independent."`
 	FilenameTemplate    string             `json:"filename_template,omitempty" maxLength:"96" doc:"Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}."`
 	AbsoluteGroup       string             `json:"absolute_group,omitempty" maxLength:"24" doc:"Optional TMDB absolute order group. The selected offset must match the group."`
-	AbsoluteStart       int                `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Absolute release number of episode one in this season. Zero disables absolute matching."`
+	AbsoluteStart       int                `json:"absolute_start,omitempty" minimum:"0" maximum:"9999" doc:"Release number for episode one, or the first reviewed position for a reordered season. Zero disables absolute matching."`
 	Daily               bool               `json:"daily,omitempty" doc:"Match a single TV release by air date and explicit part when required."`
 	SearchTitle         string             `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`
 	AllowDateOnly       bool               `json:"allow_date_only,omitempty" doc:"When TVmaze omits the airtime, wait until the verified air date has ended in every time zone."`

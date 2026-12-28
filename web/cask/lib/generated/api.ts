@@ -2780,7 +2780,12 @@ export interface components {
             runtime_minutes?: number;
         };
         EpisodePositions: {
-            /** @description Absolute release numbers in regular episode order, starting with episode one. */
+            /**
+             * Format: int64
+             * @description First TMDB episode number for continuing seasons. Defaults to 1.
+             */
+            first_episode?: number;
+            /** @description Absolute release numbers in regular episode order, starting at first_episode or episode one. */
             positions: number[];
             /** Format: int64 */
             season: number;
@@ -3805,7 +3810,7 @@ export interface components {
             absolute_positions?: number[] | null;
             /**
              * Format: int64
-             * @description Absolute release number of episode one in this season. Zero disables absolute matching.
+             * @description Release number for episode one, or the first reviewed position for a reordered season. Zero disables absolute matching.
              */
             absolute_start?: number;
             /** @description Later seasons in ascending order. Unless listed_pack is set, the download includes every season through the last selection. Up to ten seasons and 250 selected episodes total. */
@@ -3893,7 +3898,7 @@ export interface components {
             readonly $schema?: string;
             /**
              * Format: int64
-             * @description Absolute release number of episode one in this season. Zero disables absolute matching.
+             * @description Release number for episode one, or the first reviewed position for a reordered season. Zero disables absolute matching.
              */
             absolute_start?: number;
             /** @description Set true for daily episodes, false for numbered releases. Omit to preserve. */
@@ -5292,7 +5297,7 @@ export interface components {
             absolute_group?: string;
             /**
              * Format: int64
-             * @description Absolute release number of episode one in this season. Zero disables absolute matching.
+             * @description Release number for episode one, or the first reviewed position for a reordered season. Zero disables absolute matching.
              */
             absolute_start?: number;
             /** @description Additional pinned indexers in tie-break order. */
@@ -5351,6 +5356,11 @@ export interface components {
             episodes: number;
             /** Format: int64 */
             first: number;
+            /**
+             * Format: int64
+             * @description First TMDB episode number for continuing seasons. Defaults to 1.
+             */
+            first_episode?: number;
             /** Format: int64 */
             season: number;
         };

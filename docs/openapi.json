@@ -2501,8 +2501,13 @@
       "EpisodePositions": {
         "additionalProperties": false,
         "properties": {
+          "first_episode": {
+            "description": "First TMDB episode number for continuing seasons. Defaults to 1.",
+            "format": "int64",
+            "type": "integer"
+          },
           "positions": {
-            "description": "Absolute release numbers in regular episode order, starting with episode one.",
+            "description": "Absolute release numbers in regular episode order, starting at first_episode or episode one.",
             "items": {
               "format": "int64",
               "type": "integer"
@@ -5126,7 +5131,7 @@
             ]
           },
           "absolute_start": {
-            "description": "Absolute release number of episode one in this season. Zero disables absolute matching.",
+            "description": "Release number for episode one, or the first reviewed position for a reordered season. Zero disables absolute matching.",
             "format": "int64",
             "maximum": 9999,
             "minimum": 0,
@@ -5326,7 +5331,7 @@
             "type": "string"
           },
           "absolute_start": {
-            "description": "Absolute release number of episode one in this season. Zero disables absolute matching.",
+            "description": "Release number for episode one, or the first reviewed position for a reordered season. Zero disables absolute matching.",
             "format": "int64",
             "maximum": 9999,
             "minimum": 0,
@@ -8959,7 +8964,7 @@
             "type": "string"
           },
           "absolute_start": {
-            "description": "Absolute release number of episode one in this season. Zero disables absolute matching.",
+            "description": "Release number for episode one, or the first reviewed position for a reordered season. Zero disables absolute matching.",
             "format": "int64",
             "maximum": 9999,
             "minimum": 0,
@@ -9103,6 +9108,11 @@
             "type": "integer"
           },
           "first": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "first_episode": {
+            "description": "First TMDB episode number for continuing seasons. Defaults to 1.",
             "format": "int64",
             "type": "integer"
           },

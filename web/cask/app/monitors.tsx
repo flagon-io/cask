@@ -223,7 +223,9 @@ export function MonitorDialog({
   const [batchTo, setBatchTo] = useState("");
   const fullSeason = !!episodes && episodes.length <= 250 &&
     episodes.every((ep) => ep.air_date && ep.air_date <= today());
+  const episodeBase = episodes?.length ? Math.min(...episodes.map(ep=>ep.number)) : 1;
   const canPack =
+    !(absolute && positions && episodeBase > 1) &&
     !daily && !timed && !automaticTime && season > 0 &&
     !!series &&
     !existing &&
@@ -429,14 +431,17 @@ export function MonitorDialog({
   const order = !reviewGroup || suggestions?.absolute_order?.group_id === reviewGroup
     ? suggestions?.absolute_order : undefined;
   const selectedGroup = choices.find(option => option.group_id === group);
-  const irregular = order?.irregular?.find(n => n.season === season &&
-    (existing || n.positions.length === episodes?.length))?.positions;
+  const irregularOrder = order?.irregular?.find(n => n.season === season &&
+    (existing || (n.positions.length === episodes?.length && (n.first_episode ?? 1) === episodeBase)));
+  const irregular = irregularOrder?.positions;
+  const positionBase = irregularOrder?.first_episode ?? 1;
   const previewPositions = existing?.media.absolute_position && order?.group_id === group &&
-    irregular?.[media.episode_number! - 1] === media.absolute_position ? irregular : positions;
+    irregular?.[media.episode_number! - positionBase] === media.absolute_position ? irregular : positions;
   const releaseNumber = (episode: number) =>
-    media.absolute_position ?? positions?.[episode - 1] ?? (baseNumber + episode - 1);
+    media.absolute_position ?? positions?.[episode - episodeBase] ?? (baseNumber + episode - 1);
   const mapping = order?.seasons.find(n => n.season === season &&
-    episodes?.length === n.episodes && episodes.every(ep => ep.number <= n.episodes));
+    episodes?.length === n.episodes && episodes.every(ep =>
+      ep.number >= (n.first_episode ?? 1) && ep.number < (n.first_episode ?? 1) + n.episodes));
   const estimate = suggestions?.numbering.find((n) =>
     n.season === season && (existing
       ? (media.episode_number ?? 0) <= n.episodes
@@ -927,7 +932,7 @@ export function MonitorDialog({
                       <div className="numbering-estimate">
                         <small>
                           TMDB lists a different order for this season. {irregular.slice(0, 4).map(
-                            (number, i) => "E" + two(i + 1) + " → " + two(number),
+                            (number, i) => "E" + two(i + positionBase) + " → " + two(number),
                           ).join(", ")}{irregular.length > 4 && "…"}.
                           {" "}Cask matches files by release number and keeps season order in the library.
                         </small>
@@ -942,12 +947,12 @@ export function MonitorDialog({
                     ) : !existing && order && mapping ? (
                       <div className="numbering-estimate">
                         <small>
-                          TMDB lists season {season} as {mapping.first}–{mapping.first + mapping.episodes - 1} in absolute order.
+                          TMDB lists season {season}{mapping.first_episode ? " starting at episode " + mapping.first_episode : ""} as {mapping.first}–{mapping.first + mapping.episodes - 1} in absolute order.
                           {estimate && estimate.first !== mapping.first && " Counting regular seasons alone gives " + estimate.first + " for episode 1."}
                         </small>
                         <Button type="button" variant="secondary" onClick={() => {
                           setGroup(order.group_id);
-                          setStart(String(mapping.first));
+                          setStart(String(mapping.first - (mapping.first_episode ?? 1) + 1));
                         }}>Use TMDB order</Button>
                       </div>
                     ) : estimate ? (
@@ -965,7 +970,7 @@ export function MonitorDialog({
                     ) : suggestions !== undefined && (
                       <small>Continuous numbering could not be verified. Enter the release number manually.</small>
                     )}
-                    <Label>Release number for episode 1
+                    <Label>{positions && episodeBase > 1 ? 'First reviewed release number' : 'Release number for episode 1'}
                       <Input type="number" min={1} max={9999} required value={start} readOnly={!!group} placeholder="13"
                         aria-invalid={!!start && !numberingOK} onChange={e=>setStart(e.target.value)}/>
                     </Label>
@@ -974,7 +979,7 @@ export function MonitorDialog({
                         ? "Each episode uses its own TMDB release number. Library names stay season-based."
                         : usePack
                         ? (range ? "Partial batch “" : "Full batch “")+(searchTitle || media.title)+" - "+two(firstRelease)+"-"+two(absoluteEnd)+"”. Each selected video must carry the series name and its own absolute number. Library names stay season-based."
-                        : "S"+two(season)+"E01 matches “"+(searchTitle || media.title)+" - "+two(baseNumber)+"”. Each episode adds one. Library names stay season-based."
+                        : "S"+two(season)+"E"+two(episodeBase)+" matches “"+(searchTitle || media.title)+" - "+two(releaseNumber(episodeBase))+"”. Each episode adds one. Library names stay season-based."
                       : usePack ? "Choose a range of 2–250 aired releases covering your selection. Release numbers must fit between 1 and 9999." : "Enter the first release number for this season. All mapped numbers must be between 1 and 9999."}</small>
                   </>}
                 </div>
@@ -1821,7 +1826,7 @@ export function Wanted({
                 <RouteStatus route={f.future_route} />
                 {f.use_linked_series && <small>Import into linked series folder</small>}
                 {f.filename_template && <small>Filenames · {f.filename_template}</small>}
-                {!!f.absolute_start && <small>Absolute · Episode 1 starts at {f.absolute_start}{f.individual_positions ? " · Individual TMDB numbers" : f.absolute_group && " · TMDB order"}</small>}
+                {!!f.absolute_start && <small>Absolute starting value {f.absolute_start}{f.individual_positions ? " · Individual TMDB numbers" : f.absolute_group && " · TMDB order"}</small>}
                 {f.daily && <small>Daily · Air-date matching</small>}
                 {f.search_title && <small className="indexer-alias">Indexer title · {f.search_title}</small>}
                 {!!f.tvmaze_id && <small>Broadcasts from <a href={"https://www.tvmaze.com/shows/" + f.tvmaze_id} target="_blank" rel="noreferrer">TVmaze</a>{f.allow_date_only && " (date fallback enabled)"}</small>}

@@ -220,6 +220,10 @@ func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
 	var positions []int
 	if err == nil {
 		positions, orderErr = s.verifySeasonOrder(ctx, f.Series, season, f.AbsolutePositions, true)
+		if len(f.AbsolutePositions) > 0 && len(f.Known) > 0 && firstSeasonEpisode(season) != slices.Min(f.Known) {
+			orderErr = orderConflict()
+			positions = nil
+		}
 	}
 	if ctx.Err() != nil {
 		return nil
@@ -236,6 +240,7 @@ func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
 	f.Progress++
 	f.Problem = ""
 	var targets []monitorRecord
+	first := firstSeasonEpisode(season)
 	for _, ep := range season.Episodes {
 		if slices.Contains(f.Known, ep.Number) {
 			continue
@@ -245,7 +250,7 @@ func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
 		if m.AbsoluteGroup != "" {
 			m.AbsoluteEpisodeID = ep.ProviderID
 			if len(positions) > 0 {
-				m.AbsolutePosition = positions[ep.Number-1]
+				m.AbsolutePosition = positions[ep.Number-first]
 			}
 		}
 		broadcasts.assign(&m, ep.Name, season)
@@ -292,8 +297,9 @@ func validFollowPositions(f seasonFollow) bool {
 		return false
 	}
 	seen := map[int]bool{}
+	first := slices.Min(f.Known)
 	for i, n := range f.AbsolutePositions {
-		if n < 1 || n > 9999 || seen[n] || f.Known[i] > len(f.AbsolutePositions) {
+		if n < 1 || n > 9999 || seen[n] || f.Known[i]-first >= len(f.AbsolutePositions) {
 			return false
 		}
 		seen[n] = true

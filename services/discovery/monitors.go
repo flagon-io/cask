@@ -520,6 +520,7 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 		return nil, failure(409, "Select all announced episodes to follow this season. Refresh if the season has changed.")
 	}
 	records := []monitorRecord{}
+	first := firstSeasonEpisode(season)
 	for _, ep := range season.Episodes {
 		if !slices.Contains(in.Episodes, ep.Number) {
 			continue
@@ -530,7 +531,7 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 		if m.AbsoluteGroup != "" {
 			m.AbsoluteEpisodeID = ep.ProviderID
 			if len(positions) > 0 {
-				m.AbsolutePosition = positions[ep.Number-1]
+				m.AbsolutePosition = positions[ep.Number-first]
 			}
 		}
 		if !validAbsolute(m) {
@@ -1364,7 +1365,7 @@ func validAbsolute(m contract.Media) bool {
 	} else if m.AbsolutePosition != 0 && m.AbsolutePackEnd != 0 {
 		return false
 	}
-	if m.AbsolutePosition != 0 && (m.AbsoluteGroup == "" || m.AbsolutePosition < 1 || m.AbsolutePosition > 9999 || m.AbsoluteStart > 9999 || m.EpisodeNumber > 2000 || m.EpisodeNumber == 1 && m.AbsolutePosition != m.AbsoluteStart) {
+	if m.AbsolutePosition != 0 && (m.AbsoluteGroup == "" || m.AbsolutePosition < 1 || m.AbsolutePosition > 9999 || m.AbsoluteStart > 9999 || m.EpisodeNumber > 9999 || m.EpisodeNumber == 1 && m.AbsolutePosition != m.AbsoluteStart) {
 		return false
 	}
 	if m.AbsoluteGroup != "" && (m.AbsoluteEpisodeID <= 0 || m.AbsoluteStart == 0 || !groupKey.MatchString(m.AbsoluteGroup)) || m.AbsoluteGroup == "" && m.AbsoluteEpisodeID != 0 {
