@@ -37,6 +37,20 @@ export async function indexer(releases,host="127.0.0.1",port=8120){
   const server=createServer((req,res)=>{
     const url=new URL(req.url,"http://localhost");
     const q=url.searchParams;
+    if(process.argv.includes("--rss")){
+      if(req.method!=="GET")return res.writeHead(405).end();
+      if(req.url==="/releases.rss?apikey=fixture-key"){
+        const entries=releases.map(r=>'<item><title>'+r.title+'</title>'+
+          (r.magnet?'<torrent:magnetURI>magnet:?xt=urn:btih:'+r.hash+'</torrent:magnetURI>':
+            '<torrent:infoHash>'+r.hash+'</torrent:infoHash><enclosure url="/files/'+r.hash+'.torrent" length="'+r.metainfo.length+'"/>')+
+          '<torrent:contentLength>'+r.data.length+'</torrent:contentLength><torrent:seeds>'+(r.seeders??12)+'</torrent:seeds></item>');
+        return res.end('<rss version="2.0" xmlns:torrent="urn:fixture"><channel>'+entries.join("")+'</channel></rss>');
+      }
+      const release=releases.find(r=>req.url==="/files/"+r.hash+".torrent");
+      if(!release)return res.writeHead(403).end();
+      release.fetches++;
+      return res.writeHead(200,{"content-type":"application/x-bittorrent"}).end(release.metainfo);
+    }
     if(url.pathname!=="/api"||q.get("apikey")!=="fixture-key")return res.writeHead(403).end();
     if(q.get("t")==="get"){
       const release=releases.find(r=>r.hash===q.get("id"));

@@ -47,16 +47,18 @@ export function SourceOptions({
   const canFill = (movie&&!config.movie_category)||(tv&&!config.series_category);
   const proxy = config.flaresolverr_url !== undefined;
   const canFilter = adapter.capabilities.includes("media_categories");
-  if (!adapter.capabilities.includes("flaresolverr")) return null;
+  const rss = adapter.id === "torrent_rss";
+  if (!rss && !adapter.capabilities.includes("flaresolverr")) return null;
 
   return (
     <div className="source-options span-two">
-      {adapter.id==="torznab"&&<Label className="span-two">Private tracker origin (optional)
+      {rss && <small className="span-two">Only the feed is requested. Searches run locally against up to 5,000 entries. Use a v1 magnet or a same-origin torrent link with a hash and payload size.</small>}
+      {(rss || adapter.id==="torznab")&&<Label className="span-two">Private tracker origin (optional)
         <Input type="url" autoComplete="off" maxLength={300} placeholder="https://tracker.example" value={config.private_tracker_origin ?? ""}
           onChange={e=>update({...config,private_tracker_origin:e.target.value})}/>
         <small>Use only for a dedicated private source. Enter the HTTPS origin without a passkey or path. Requires a private torrent file. Only the matching announce URL goes to the download client. Leave blank for public sources.</small>
       </Label>}
-      <Label>
+      {!rss && <Label>
         Connection method
         <SelectField
           value={proxy ? "proxy" : "direct"}
@@ -70,7 +72,7 @@ export function SourceOptions({
           <SelectItem value="direct">Direct</SelectItem>
           <SelectItem value="proxy">FlareSolverr</SelectItem>
         </SelectField>
-      </Label>
+      </Label>}
       <Label>
         Indexer priority
         <Input type="number" min={1} max={50} aria-label="Indexer priority" placeholder="25"
@@ -91,7 +93,7 @@ export function SourceOptions({
         <Input type="number" min={1} max={100} step={1} aria-label="Search page limit"
           placeholder="10 pages" value={config.search_pages || ""}
           onChange={e => update({...config, search_pages:e.target.value === "" ? undefined : Number(e.target.value)})}/>
-        <small>Rank up to {(config.search_pages || 10) * 50} listings per movie or TV query. Each page costs one query, including when checking a release again before download.</small>
+        <small>Rank up to {(config.search_pages || 10) * 50} listings per movie or TV query. {rss ? 'Cask reads the feed once per search and again before download.' : 'Each page costs one query, including when checking a release again before download.'}</small>
       </Label>
       {canFilter && (
         <Label>

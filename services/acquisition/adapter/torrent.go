@@ -15,7 +15,7 @@ import (
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
-// Only the Torznab reader can construct a non-empty verified upload.
+// Only the torrent source reader can construct a non-empty verified upload.
 type Torrent struct {
 	hash string
 	data []byte

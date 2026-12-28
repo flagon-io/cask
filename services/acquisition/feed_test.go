@@ -197,3 +197,44 @@ func TestCrossSourceFeedIdentity(t *testing.T) {
 		})
 	}
 }
+
+func TestDirectRSSFeedAndSearch(t *testing.T) {
+	var reads atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reads.Add(1)
+		if r.URL.RequestURI() != "/recent?apikey=private-token" || r.Method != "GET" {
+			t.Error("unexpected feed request")
+		}
+		fmt.Fprint(w, "<rss><channel>")
+		for i := 1; i <= 63; i++ {
+			fmt.Fprintf(w, "<item><title>The.Movie.2026.1080p.WEB</title><link>magnet:?xt=urn:btih:%040x</link><size>321</size><seeds>%d</seeds></item>", i, i)
+		}
+		fmt.Fprint(w, "</channel></rss>")
+	}))
+	defer server.Close()
+	s, _ := Open("")
+	id, _ := ident.NewV7()
+	config := contract.AcquisitionConnectionConfig{Kind: "torrent_rss", Name: "Direct", Enabled: true, URL: server.URL + "/recent", Secret: "private-token", SearchPages: 2}
+	if _, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: config}); err != nil {
+		t.Fatal(err)
+	}
+	binding := s.movieEndpoints().Sources[0].Binding
+	page, err := s.feedPage(t.Context(), contract.FeedQuery{Kind: "movie", SourceBinding: binding, Offset: 50})
+	if err != nil || len(page.Items) != 13 || page.More || reads.Load() != 1 {
+		t.Fatal("missing recent page", err, len(page.Items))
+	}
+	q := contract.MovieSearch{RequestID: "test", Title: "The Movie", Year: "2026", Quality: "1080p"}
+	out, _, _ := s.searchReleases(t.Context(), q, "")
+	if reads.Load() != 2 || len(out.Items) != 63 || out.SearchLimited || out.Items[0].Seeders != 63 {
+		t.Fatal("unexpected search", reads.Load(), len(out.Items))
+	}
+	b, _ := json.Marshal([]any{out, page})
+	if bytes.Contains(b, []byte("private-token")) || bytes.Contains(b, []byte("magnet:")) {
+		t.Fatal("private target returned")
+	}
+	q.Year = "2025"
+	out, _, _ = s.searchReleases(t.Context(), q, "")
+	if len(out.Items) != 0 || reads.Load() != 3 {
+		t.Fatal("year mismatch or stale search")
+	}
+}

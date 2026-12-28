@@ -166,7 +166,7 @@ func NewRegistry(drivers ...Adapter) (*Registry, error) {
 		if _, ok := a.(Searcher); ok {
 			d.Capabilities = append(d.Capabilities, SearchCapability)
 		}
-		if _, ok := a.(*indexerAdapter); ok {
+		if _, ok := a.(*indexerAdapter); ok && d.ID != TorrentRSS {
 			d.Capabilities = append(d.Capabilities, "flaresolverr")
 			if slices.Contains(d.Protocols, "torrent") || slices.Contains(d.Protocols, "usenet") {
 				d.Capabilities = append(d.Capabilities, "media_categories")
@@ -241,6 +241,7 @@ func Builtins() []Adapter {
 		&transmissionAdapter{base("transmission", "Transmission", "torrent", "http://transmission:9091/transmission/rpc", "Full RPC endpoint.", "none", "username_password")},
 		&sabAdapter{base("sabnzbd", "SABnzbd", "usenet", "http://sabnzbd:8080", "Web UI base URL or full API endpoint.", "api_key")},
 		&nzbgetAdapter{base("nzbget", "NZBGet", "usenet", "http://nzbget:6789", "Web UI base URL or full JSON-RPC endpoint.", "username_password", "none")},
+		&indexerAdapter{base(TorrentRSS, "Torrent RSS", "torrent", "https://feeds.example/releases.rss", "Direct RSS feed. Cask filters titles locally. Use a feed with v1 magnets or hashed torrent enclosures. Optional key is sent as apikey.", "api_key", "none"), "torrent"},
 		&delugeAdapter{base("deluge", "Deluge", "torrent", "http://deluge:8112", "Web UI base URL. Connect the Web UI to your existing daemon first.", "password")},
 	}
 }

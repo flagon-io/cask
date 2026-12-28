@@ -88,11 +88,11 @@ async function configure(page,client,mapping){
       ["torznab","Local Torznab",source+":8120/torznab"],
       ["transmission","Local Transmission",source+":8120/transmission/rpc"]
     ]:[]),
-    [torrent?"torznab":"newznab","Local indexer",source+":8120/api"],
+    process.argv.includes("--rss") ? ["torrent_rss","Local indexer",source+":8120/releases.rss"] : [torrent?"torznab":"newznab","Local indexer",source+":8120/api"],
     ...(process.argv.includes("--two-sources")?[["newznab","Second indexer",source+":8120/second/api"]]:[]),
     [client,client==="deluge"?"Local Deluge":torrent?"Local Transmission":"Local NZBGet",source+(client==="deluge"?(process.argv.includes("--lose-client-reply")?":9093":":8112"):torrent?":9091/transmission/rpc":":6789")],
   ]){
-    const indexer=kind==="torznab"||kind==="newznab";
+    const indexer=kind==="torznab"||kind==="newznab"||kind==="torrent_rss";
     await button(page,indexer?"Add search source":"Add download client").click();
     await choose(page.getByLabel("Type",{exact:true}),kind);
     await page.getByLabel("Name",{exact:true}).fill(name);
@@ -148,6 +148,7 @@ async function configure(page,client,mapping){
   await page.reload();
   const rule=page.locator(".movie-rule");
   await rule.getByLabel("Min MiB",{exact:true}).fill("1");
+  if(process.argv.includes("--rss"))await rule.getByLabel("Require an exact TMDB ID").uncheck();
   if(process.argv.includes("--subtitles")){
     await rule.locator("summary").filter({hasText:"Runtime and delays"}).click();
     await rule.getByLabel("Usenet delay (min)",{exact:true}).fill("1");
