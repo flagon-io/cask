@@ -20,7 +20,7 @@ func (s *Service) reusePack(r contract.Request, j fulfillmentJob, now time.Time)
 	var uncertain bool
 	for _, m := range s.state.Monitors {
 		peer := s.state.Jobs[m.ID]
-		if m.ID == r.ID || peer.PackGroup != j.PackGroup || !sameTitle(r.Media, m.Media) || m.Media.SearchTitle != r.Media.SearchTitle || !sameBatch(m.Media, r.Media) || r.Media.SeasonNumber != m.Media.SeasonNumber || !sameRule(j.Rule, peer.Rule) {
+		if m.ID == r.ID || peer.PackGroup != j.PackGroup || !sameTitle(r.Media, m.Media) || m.Media.SearchTitle != r.Media.SearchTitle || !sameBatch(m.Media, r.Media) || !packContainsSeason(r.Media, m.Media.SeasonNumber) || !sameRule(j.Rule, peer.Rule) {
 			continue
 		}
 		switch peer.Display.Status {
@@ -112,6 +112,11 @@ func (s *Service) packOptions(ctx context.Context, id string) (contract.PackOpti
 	season, err := s.season(ctx, m.Media.TMDBID, m.Media.SeasonNumber)
 	if err != nil {
 		return contract.PackOptions{}, err
+	}
+	if m.Media.PackSpan != nil {
+		if _, err := s.bundle(ctx, m.Media, season, time.Now()); err != nil {
+			return contract.PackOptions{}, err
+		}
 	}
 	if err := s.verifyAbsoluteOrder(ctx, m.Media, season); err != nil {
 		return contract.PackOptions{}, err

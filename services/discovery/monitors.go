@@ -310,6 +310,9 @@ func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.
 }
 
 func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
+	if !validExtraSeasons(in) {
+		return nil, failure(400, "Enable imports and choose up to ten consecutive numbered seasons with at most 250 selected episodes.")
+	}
 	if in.FutureRoute != nil && !in.FollowSeries && !in.FollowSeason {
 		return nil, failure(400, "Enable an episode subscription before choosing a future route")
 	}
@@ -437,6 +440,9 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	season, err := s.season(ctx, in.TMDBID, in.Season)
 	if err != nil {
 		return nil, err
+	}
+	if len(in.AdditionalSeasons) > 0 {
+		return s.multiTargets(ctx, in, media, season)
 	}
 	if in.SeasonPack && in.AbsoluteStart > 0 {
 		media.AbsolutePackStart = in.AbsolutePackStart
@@ -574,7 +580,7 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 	}
 	for _, r := range s.state.Requests {
 		if sameTitle(r.Media, targets[0].Media) && (r.Status == "approved" || r.Status == "pending") {
-			if r.Season != nil && !in.FollowSeries && *r.Season != in.Season {
+			if r.Season != nil && !in.FollowSeries && (*r.Season < in.Season || *r.Season > in.Season+len(in.AdditionalSeasons)) {
 				continue
 			}
 			if r.Status == "pending" || s.state.Jobs[r.ID].Display.ID != "" {
@@ -582,10 +588,16 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 			}
 		}
 	}
+	if len(in.AdditionalSeasons) > 0 {
+		return s.addMultiLocked(in, targets)
+	}
 	// A combined file is a single monitor. Never add it over an existing
 	// episode or let a partial pack take over any part of a range.
 	if in.Combined || in.SeasonPack {
 		for _, m := range s.state.Monitors {
+			if in.SeasonPack && m.Media.PackSpan != nil && sameTitle(m.Media, targets[0].Media) && packContainsSeason(m.Media, in.Season) {
+				return result, failure(409, "An existing multi-season pack covers this season. Review Wanted first.")
+			}
 			if !sameTitle(m.Media, targets[0].Media) || m.Media.SeasonNumber != in.Season {
 				continue
 			}
@@ -782,7 +794,8 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 		if !s.state.canSplitPack(j) {
 			return none, failure(409, "This episode cannot leave its pack. Check the transfer and remaining episodes.")
 		}
-		if m.Media.AbsolutePackEnd != 0 {
+		if m.Media.AbsolutePackEnd != 0 || m.Media.PackSpan != nil {
+			m.Media.PackSpan = nil
 			next.Monitors = slices.Clone(next.Monitors)
 			m.Media.AbsolutePackStart = 0
 			m.Media.AbsolutePackEnd = 0
@@ -1104,7 +1117,7 @@ func validMonitor(m monitorRecord) bool {
 	if m.Metadata != nil && (m.Media.Kind != "movie" || !validMetadataPlan(m.Metadata)) {
 		return false
 	}
-	if !validBroadcast(m.Media) || !medianame.ValidEdition(m.Media.Kind, m.Media.MovieEdition) || !processing.ValidTemplate(m.Media.FilenameTemplate, m.Media.Kind == "series") || !validAbsolute(m.Media) {
+	if !validPackSpan(m.Media) || !validBroadcast(m.Media) || !medianame.ValidEdition(m.Media.Kind, m.Media.MovieEdition) || !processing.ValidTemplate(m.Media.FilenameTemplate, m.Media.Kind == "series") || !validAbsolute(m.Media) {
 		return false
 	}
 	if m.Media.DailyTitle != "" || m.Media.DailyEpisodeID != 0 {
@@ -1209,6 +1222,9 @@ func packIncludes(m contract.Media, episode int) bool {
 }
 
 func sameBatch(a, b contract.Media) bool {
+	if a.PackSpan != nil || b.PackSpan != nil {
+		return a.PackSpan != nil && b.PackSpan != nil && *a.PackSpan == *b.PackSpan
+	}
 	return slices.Equal(a.BatchEpisodes, b.BatchEpisodes) && a.AbsoluteGroup == b.AbsoluteGroup && a.AbsoluteStart == b.AbsoluteStart && a.AbsolutePackStart == b.AbsolutePackStart && a.AbsolutePackEnd == b.AbsolutePackEnd
 }
 

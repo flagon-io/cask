@@ -16,6 +16,7 @@ const continuing=process.argv.includes("--continue-series");
 const series=process.argv.includes("--series");
 const partial=process.argv.includes("--partial");
 const reordered=process.argv.includes("--reordered");
+const multi=process.argv.includes("--multi");
 const gaps=process.argv.includes("--gaps");
 const absolute=process.argv.includes("--absolute");
 const automatic=process.argv.includes("--automatic");
@@ -75,6 +76,7 @@ try{
   if(interrupt)await once(relay.listen(6789,"127.0.0.1"),"listening");
   run("node",["arr-fixture.mjs"],{
     ...(reordered?{CASK_FIXTURE_REORDER:"1"}:{}),
+    ...(multi?{CASK_FIXTURE_MULTI:"1"}:{}),
     ...(irregular||gaps?{CASK_FIXTURE_ORDER:"irregular"}:absolute&&!partial?{CASK_FIXTURE_ORDER:"1"}:{}),
     ...(daily?{CASK_FIXTURE_DAILY:named?"named":"1"}:{}),
     ...(continuing?{CASK_FIXTURE_CONTINUING:"1"}:{}),
@@ -629,7 +631,11 @@ async function checkSeason(app,member){
   assert.equal(await retry.isChecked(),false);
   if(automatic)await retry.check();
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
-  if(absolute){
+  if(multi){
+    await button(dialog,"Include season 3").click();
+    await dialog.getByRole("checkbox",{name:/S03E01/}).check();
+    await button(dialog,"Preview S02-S03").click();
+  }else if(absolute){
     await dialog.getByLabel("Match absolute episode numbers").check();
     const first=dialog.getByLabel("Release number for episode 1");
     if(gaps){
@@ -674,7 +680,7 @@ async function checkSeason(app,member){
   postpone=interrupt&&!partial;
   await button(dialog,"Start monitoring").click();
   if(interrupt&&!partial){
-    const held=owner.locator("article.monitor-row").filter({hasText:/Waiting for a complete, fully aired season/});
+    const held=owner.locator("article.monitor-row").filter({hasText:multi?/Waiting for every included season to air/:/Waiting for a complete, fully aired season/});
     await held.first().waitFor({timeout:40000});
     assert.equal(fixture.stats.fetches,0);
     assert.equal((await clientRPC("listgroups")).length,0);
@@ -700,19 +706,20 @@ async function checkSeason(app,member){
     await owner.reload();
     console.log("PASS: confirmed client failure scheduled one automatic retry before restart");
   }else{
+    if(multi)await owner.locator("article.monitor-row").filter({hasText:"S03E01"}).getByText("Import failed",{exact:true}).waitFor({timeout:85000});
     await button(monitor(1),"Replace pack").click();
     const review=owner.getByRole("dialog",{name:"Replace season pack"});
-    await review.getByText("Search together for E01, E02").waitFor();
+    await review.getByText(multi?"Search together for S02E01, S02E02, S03E01":"Search together for E01, E02").waitFor();
     await button(review,"Search for another pack").click();
     await review.waitFor({state:"detached"});
   }
   for(let i=0;i<480&&fixture.stats.articles.at(-1)===0;i++)await sleep(250);
-  assert.deepEqual(fixture.stats,{fetches:2,articles:Array(gaps?10:absolute&&!partial?8:6).fill(1)});
+  assert.deepEqual(fixture.stats,{fetches:2,articles:Array(multi?12:gaps?10:absolute&&!partial?8:6).fill(1)});
   const queued=await clientRPC("listgroups");
   assert.equal(queued.length,1);
   const id=queued[0].NZBID;
   assert.notEqual(id,old[0].NZBID);
-  console.log("PASS: unusable NZB remained in history and two failed episodes shared one replacement job");
+  console.log("PASS: unusable NZB remained in history and failed episodes shared one replacement job");
   if(interrupt){
     assert.equal(await Promise.race([accepted.promise,sleep(2000).then(()=>null)]),id);
     const restarted=restart(app);
@@ -730,6 +737,16 @@ async function checkSeason(app,member){
     const copy=await stat(dest(n),{bigint:true});
     assert.ok(source.ino===copy.ino&&source.dev===copy.dev);
     assert.ok(video.equals(await readFile(dest(n))));
+  }
+  if(multi){
+    const third=n=>dest(n).replace("Season 02","Season 03").replace("S02E","S03E");
+    await owner.locator("article.monitor-row").filter({hasText:"S03E01"}).getByText("Imported",{exact:true}).waitFor({timeout:85000});
+    const source=await stat(await jobDir(id)+"/Fixture.Discovery.Series.S03E01.webm",{bigint:true});
+    const linked=await stat(third(1),{bigint:true});
+    assert.ok(source.ino===linked.ino&&source.dev===linked.dev);
+    await assert.rejects(stat(third(2)),{code:"ENOENT"});
+    await assert.rejects(stat(dest(3)),{code:"ENOENT"});
+    console.log("PASS: one replacement imported only the three selected episodes across two seasons");
   }
   if(absolute){
     if(!partial){
@@ -749,7 +766,7 @@ async function checkSeason(app,member){
     console.log("PASS: NZBGet acknowledged the replacement during shutdown and Cask recovered without replaying the add");
   }
   assert.deepEqual((await clientRPC("history",[false])).map(j=>j.NZBID),[id,old[0].NZBID]);
-  assert.deepEqual(fixture.stats,{fetches:2,articles:Array(gaps?10:absolute&&!partial?8:6).fill(1)});
+  assert.deepEqual(fixture.stats,{fetches:2,articles:Array(multi?12:gaps?10:absolute&&!partial?8:6).fill(1)});
   await button(owner,"Job history").click();
   const history=owner.getByRole("dialog",{name:"Job history"});
   const events=history.getByRole("list",{name:"Job changes"});
@@ -767,6 +784,23 @@ async function checkSeason(app,member){
   assert.match(changes,automatic?/Download failed/:/Import failed/);
   await button(history,"Done").click();
   console.log("PASS: mobile job history retained the original failure after recovery, including paging and episode filtering");
+  if(multi){
+    const third=owner.locator("article.monitor-row").filter({hasText:"S03E01"});
+    await button(third,"Add from pack").click();
+    const add=owner.getByRole("dialog",{name:"Add from season pack"});
+    await add.getByRole("checkbox",{name:/Finale/}).check();
+    assert.equal(await add.getByRole("checkbox").count(),1);
+    await button(add,"Add 1 episode").click();
+    await add.waitFor({state:"detached"});
+    await owner.locator("article.monitor-row").filter({hasText:"S03E02"}).getByText("Imported",{exact:true}).waitFor({timeout:85000});
+    const source=await stat(await jobDir(id)+"/Fixture.Discovery.Series.S03E02.webm",{bigint:true});
+    const copy=await stat(dest(2).replace("Season 02","Season 03").replace("S02E","S03E"),{bigint:true});
+    assert.ok(source.ino===copy.ino&&source.dev===copy.dev);
+    await assert.rejects(stat(dest(3)),{code:"ENOENT"});
+    assert.equal(fixture.stats.fetches,2);
+    assert.equal(submissions,2);
+    console.log("PASS: added the season three finale from the existing transfer without downloading again");
+  }
   await member.bringToFront();
   await member.reload();
   await requestRow(member).getByText("2 of 2 tracked episodes available").waitFor();

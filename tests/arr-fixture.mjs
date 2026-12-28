@@ -377,10 +377,10 @@ createServer(async (req,res) => {
       }
     }
     else if (path === "/movie/4010") body={id:4010,title:"Fixture Prequel",release_date:"1998-10-10",runtime:100};
-    else if(path==="/tv/2000/season/3")body={season_number:3,episodes:[{season_number:3,episode_number:1,name:"Double feature",air_date:"2026-01-01"},{season_number:3,episode_number:2,name:"Finale",air_date:"2026-01-08"}]};
+    else if(path==="/tv/2000/season/3")body={season_number:3,episodes:[{season_number:3,episode_number:1,id:9031,name:"Double feature",air_date:"2026-01-01"},{season_number:3,episode_number:2,id:9032,name:"Finale",air_date:process.env.CASK_FIXTURE_MULTI&&existsSync("/tmp/postponed")?"2099-01-01":"2026-01-08"}]};
     else if(path==="/tv/2000/season/2"){
       body={season_number:2,episodes:[{season_number:2,episode_number:1,name:"Return",air_date:"2025-01-01"},{season_number:2,episode_number:2,name:"Departure",air_date:"2025-01-08"},{season_number:2,episode_number:3,name:"Unselected",air_date:"2025-01-15"}]};
-      if(process.env.CASK_FIXTURE_ORDER)body.episodes.forEach(ep=>ep.id=9011+ep.episode_number);
+      if(process.env.CASK_FIXTURE_ORDER||process.env.CASK_FIXTURE_MULTI)body.episodes.forEach(ep=>ep.id=9011+ep.episode_number);
       if(process.env.CASK_FIXTURE_DAILY==="named"){
         Object.assign(body.episodes[0],{id:5101,name:"Morning Report"});
         Object.assign(body.episodes[1],{id:5102,name:"Evening Report",air_date:"2025-01-01"});
@@ -388,7 +388,7 @@ createServer(async (req,res) => {
         Object.assign(body.episodes[0],{name:"Return Part 1"});
         Object.assign(body.episodes[1],{name:"Return Part 2",air_date:"2025-01-01"});
       }
-      if(process.env.CASK_FIXTURE_POSTPONE && existsSync("/tmp/postponed"))body.episodes[2].air_date="2099-02-01";
+      if(!process.env.CASK_FIXTURE_MULTI && process.env.CASK_FIXTURE_POSTPONE && existsSync("/tmp/postponed"))body.episodes[2].air_date="2099-02-01";
     }
     else if(path==="/tv/2000/season/1")body={season_number:1,episodes:[{season_number:1,episode_number:1,name:"Pilot",air_date:"2024-01-01"},{season_number:1,episode_number:2,name:"Tomorrow",air_date:"2099-05-02"}]};
     else if(path==="/tv/2000/episode_groups")body=episodeGroups;

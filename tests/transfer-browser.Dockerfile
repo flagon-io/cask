@@ -84,6 +84,9 @@ RUN --network=none timeout 330s node nzbget.mjs --series --absolute && touch /tm
 FROM news AS nzb-partial
 RUN --network=none timeout 330s node nzbget.mjs --series --absolute --partial && touch /tmp/nzb-partial.ok
 
+FROM news AS nzb-multi
+RUN --network=none timeout 360s node nzbget.mjs --series --multi && touch /tmp/nzb-multi.ok
+
 FROM news AS nzb-season
 RUN --network=none timeout 300s node nzbget.mjs --series && touch /tmp/nzb-season.ok
 
@@ -121,6 +124,7 @@ COPY --from=collections /tmp/collections.ok /
 COPY --from=continue-series /tmp/continue-series.ok /
 
 FROM scratch AS episode-checks
+COPY --from=nzb-multi /tmp/nzb-multi.ok /
 COPY --from=nzb-reordered /tmp/nzb-reordered.ok /
 COPY --from=nzb-gaps /tmp/nzb-gaps.ok /
 COPY --from=nzb-irregular /tmp/nzb-irregular.ok /

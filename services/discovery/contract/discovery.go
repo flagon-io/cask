@@ -11,7 +11,14 @@ type MovieDate struct {
 	Type string `json:"type" enum:"premiere,limited,theatrical,digital,physical,tv"`
 	Date string `json:"date" format:"date"`
 }
+type PackSpan struct {
+	First    int    `json:"first" minimum:"1" maximum:"999"`
+	Last     int    `json:"last" minimum:"2" maximum:"999"`
+	Snapshot string `json:"snapshot" doc:"Fingerprint of the reviewed episode identities across all included seasons."`
+}
+
 type Media struct {
+	PackSpan          *PackSpan            `json:"pack_span,omitempty" doc:"Full seasons covered by a shared multi-season release."`
 	BatchEpisodes     []int                `json:"batch_episodes,omitempty" maxItems:"250" doc:"Season episode at each absolute release position in a reviewed batch. Zero marks a skipped special."`
 	MovieEdition      string               `json:"movie_edition,omitempty" enum:"theatrical,extended,directors_cut,final_cut,unrated" doc:"Require one explicit movie edition in both the release and the imported filename."`
 	FilenameTemplate  string               `json:"filename_template,omitempty" maxLength:"96" doc:"Optional filename stem for monitored imports. Start with {title}, optionally use {year} and {id}, and end TV names with {episode}."`

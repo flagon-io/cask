@@ -4322,6 +4322,10 @@
           "overview": {
             "type": "string"
           },
+          "pack_span": {
+            "$ref": "#/components/schemas/PackSpan",
+            "description": "Full seasons covered by a shared multi-season release."
+          },
           "players": {
             "items": {
               "$ref": "#/components/schemas/PlayerLink"
@@ -4892,6 +4896,17 @@
             "minimum": 0,
             "type": "integer"
           },
+          "additional_seasons": {
+            "description": "Consecutive seasons immediately after the first season of a numbered pack. Select at least one episode per season, up to 250 total.",
+            "items": {
+              "$ref": "#/components/schemas/PackSeason"
+            },
+            "maxItems": 9,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "air_time": {
             "$ref": "#/components/schemas/AirTime",
             "description": "Interpret episode dates at this local time. Individual episodes and subscriptions only. Omit for midnight UTC."
@@ -4988,7 +5003,7 @@
             "type": "integer"
           },
           "season_pack": {
-            "description": "Download one aired season or an explicit absolute range. Selecting fewer episodes than the download contains requires imports.",
+            "description": "Download fully aired seasons or an explicit absolute range. Selecting fewer episodes than the download contains requires imports.",
             "type": "boolean"
           },
           "specials": {
@@ -6333,12 +6348,32 @@
             },
             "type": "array"
           },
+          "failed_labels": {
+            "description": "Season-qualified failures for a multi-season pack.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "kept": {
             "items": {
               "format": "int64",
               "type": "integer"
             },
             "type": "array"
+          },
+          "kept_labels": {
+            "description": "Season-qualified retained episodes for a multi-season pack.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "release": {
             "type": "string"
@@ -6358,6 +6393,35 @@
           "kept",
           "revision",
           "review"
+        ],
+        "type": "object"
+      },
+      "PackSeason": {
+        "additionalProperties": false,
+        "properties": {
+          "episodes": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 250,
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ],
+            "uniqueItems": true
+          },
+          "season": {
+            "format": "int64",
+            "maximum": 999,
+            "minimum": 2,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "season",
+          "episodes"
         ],
         "type": "object"
       },
@@ -6389,6 +6453,33 @@
         },
         "required": [
           "episodes"
+        ],
+        "type": "object"
+      },
+      "PackSpan": {
+        "additionalProperties": false,
+        "properties": {
+          "first": {
+            "format": "int64",
+            "maximum": 999,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "last": {
+            "format": "int64",
+            "maximum": 999,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "snapshot": {
+            "description": "Fingerprint of the reviewed episode identities across all included seasons.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "first",
+          "last",
+          "snapshot"
         ],
         "type": "object"
       },

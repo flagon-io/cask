@@ -195,6 +195,8 @@ export function MonitorDialog({
     );
   const useCombined = !!canCombine && combined;
   const [pack, setPack] = useState(false);
+  const [more, setMore] = useState<{season:number; rows:Schema["Episode"][]; selected:number[]}[]>([]);
+  const [loadingSeason, setLoadingSeason] = useState(false);
   const [partial, setPartial] = useState(false);
   const [batchFrom, setBatchFrom] = useState("");
   const [batchTo, setBatchTo] = useState("");
@@ -205,9 +207,40 @@ export function MonitorDialog({
     !!series &&
     !existing &&
     !!episodes &&
-    episodes.length > 1 &&
+    episodes.length > 0 &&
     chosen.length > 0 && (absolute || fullSeason);
   const usePack = !whole && canPack && pack;
+  const extra = usePack && !absolute ? more : [];
+  const lastSeason = season + extra.length;
+  const multi = extra.length > 0;
+  const extraPicks = extra.map(({season,selected}) => ({season, episodes:selected}));
+  const selectedTotal = chosen.length + extra.reduce((sum,p) => sum+p.selected.length,0);
+  const packReady = !usePack || (!loadingSeason && selectedTotal <= 250 &&
+    (multi || (episodes?.length ?? 0) > 1) && extra.every(p => p.selected.length > 0));
+  useEffect(() => {
+    if (!usePack || absolute) { setMore([]); setLoadingSeason(false); }
+  }, [usePack,absolute,season]);
+  useEffect(() => {
+    if (!loadingSeason || !usePack || absolute) return;
+    const controller = new AbortController();
+    const n = lastSeason+1;
+    authenticatedApiClient().then(c => c.GET("/api/v1/discovery/series/{id}/seasons/{season}", {
+      params:{path:{id:media.tmdbId,season:n}}, signal:controller.signal, cache:"no-store",
+    })).then(({data}) => {
+      if (controller.signal.aborted) return;
+      if (!data || data.number !== n || !data.episodes.length ||
+        data.episodes.some(ep => !ep.air_date || ep.air_date > today())) {
+        setError("Season "+n+" must have a complete, fully aired episode list.");
+        return;
+      }
+      setMore(old => [...old, {season:n,rows:data.episodes,selected:[]}]);
+    }).catch(() => {
+      if (!controller.signal.aborted) setError("Could not load season "+n+".");
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoadingSeason(false);
+    });
+    return () => controller.abort();
+  },[loadingSeason,usePack,absolute,lastSeason,media.tmdbId]);
   const range = absolute && usePack && (partial || !fullSeason);
   const mapped = absolute && usePack ? positions : undefined;
   const from = range ? Number(batchFrom) : 1;
@@ -238,7 +271,7 @@ export function MonitorDialog({
     (usePack
       ? absoluteEnd <= 9999 && rangeOK
       : !!positions || !!existing?.media.absolute_position || baseNumber + (chosen.length ? Math.max(...chosen) : 1) <= 10000));
-  const needsImport = usePack && (chosen.length !== packSize || !!positions && absolute) && !copy;
+  const needsImport = usePack && (multi || chosen.length !== packSize || !!positions && absolute) && !copy;
   const subscription = whole || (series && season > 0 && following && !usePack && !useCombined);
   const canManageImports = !existing && settings?.can_import && copy && !usePack;
   const prefer = !absolute && !daily && !timed && !automaticTime && !!canManageImports && !!subscription && preferPacks;
@@ -417,6 +450,7 @@ export function MonitorDialog({
       combined: useCombined,
       follow_season: series && !usePack && !useCombined && f.has("follow"),
       season_pack: usePack,
+      additional_seasons: multi ? extraPicks : undefined,
       prefer_packs: prefer && (whole || f.has("follow")),
       auto_replace: f.has("auto_replace"),
       upgrade: enabled,
@@ -608,7 +642,7 @@ export function MonitorDialog({
                   variant="secondary"
                   onClick={() => {
                     setCombined(false);
-                    setPack(false);
+                    if (!multi) setPack(false);
                     choose(
                       (episodes ?? []).slice(0, 250).map((ep) => ep.number),
                     );
@@ -645,7 +679,7 @@ export function MonitorDialog({
                         onChange={(e) => {
                           if (continuing) { setFirst(ep.number); return; }
                           setCombined(false);
-                          setPack(false);
+                          if (!multi) setPack(false);
                           setFollowing(false);
                           choose(
                             e.target.checked
@@ -706,6 +740,39 @@ export function MonitorDialog({
                     />
                     Search for a season pack
                   </Label>
+                  {usePack && !absolute && <>
+                    {extra.map(({season:n,rows,selected}) => {
+                      const update = (numbers:number[]) => setMore(old => old.map(p =>
+                        p.season === n ? {...p,selected:numbers} : p));
+                      return <div key={n}>
+                        <div className="season-tools">
+                          <strong>Season {n}</strong>
+                          <Button type="button" variant="secondary" onClick={() => update(rows.map(ep => ep.number))}>Select all in season {n}</Button>
+                          <Button type="button" variant="secondary" onClick={() => update([])}>Clear season {n}</Button>
+                        </div>
+                        <div className="episode-list">
+                          {rows.map(ep => <Label key={ep.number}>
+                            <input type="checkbox" checked={selected.includes(ep.number)}
+                              onChange={e => update(e.target.checked ? [...selected,ep.number] : selected.filter(v => v!==ep.number))}/>
+                            <span>S{two(n)}E{two(ep.number)}</span>
+                            <strong>{ep.name || "Untitled episode"}</strong>
+                            <small>{ep.air_date}</small>
+                          </Label>)}
+                        </div>
+                      </div>;
+                    })}
+                    <div className="season-tools">
+                      {extra.length < 9 && lastSeason < 999 && (!media.season_numbers?.length || media.season_numbers.includes(lastSeason+1)) &&
+                        <Button type="button" variant="secondary" disabled={loadingSeason}
+                          onClick={() => {setError("");setLoadingSeason(true);}}>
+                          {loadingSeason ? "Loading episodes…" : "Include season "+(lastSeason+1)}
+                        </Button>}
+                      {multi && <Button type="button" variant="secondary" disabled={loadingSeason}
+                        onClick={() => setMore(old => old.slice(0,-1))}>Remove season {lastSeason}</Button>}
+                    </div>
+                    {multi && <small>Match S{two(season)}-S{two(lastSeason)} as one download. Select at least one episode per season. {selectedTotal} of 250 selected.</small>}
+                    {!multi && episodes?.length === 1 && <small>Include another season or turn off pack search for a single episode.</small>}
+                  </>}
                   {usePack && absolute && fullSeason && (
                     <Label className="monitor-check">
                       <input type="checkbox" checked={partial} onChange={e => setPartial(e.target.checked)} />
@@ -725,7 +792,7 @@ export function MonitorDialog({
                   )}
                   {usePack && (!range || rangeOK) && (
                     <p className="muted">
-                      Download all {releaseCount} files once.{" "}
+                      Download all {releaseCount + extra.reduce((sum,p) => sum+p.rows.length,0)} files once.{" "}
                       {releaseCount > packSize && <>Cask checks the air date of each special and leaves it out of the library. </>}
                       Cask checks only your selection for import and skips existing episodes.
                       Size limits apply to the whole pack.
@@ -772,7 +839,7 @@ export function MonitorDialog({
             </div>
           ) : (
             <>
-              {dailyAllowed && !whole && !daily && !useCombined && !prefer && (
+              {dailyAllowed && !whole && !multi && !daily && !useCombined && !prefer && (
                 <div className="air-options">
                   <Label className="monitor-check">
                     <input type="checkbox" checked={absolute} disabled={!!existing?.media.absolute_group} onChange={e=>{ setAbsolute(e.target.checked); if (e.target.checked && positions) setBatchBounds(positions); if (range) setPack(false); }}/>
@@ -1093,7 +1160,7 @@ export function MonitorDialog({
                     edition, daily, group, previewPositions, baseNumber, absolutePackStart, absoluteEnd, template, copy,
                     season,
                     sample?.number,
-                    usePack,
+                    usePack, extraPicks,
                     useCombined,
                     (useCombined || usePack) && chosen,
                     enabled,
@@ -1101,8 +1168,9 @@ export function MonitorDialog({
                     limits,
                     connectionRevision,
                   ])}
-                  valid={(!existing?.media.absolute_position || !!previewPositions) && templateOK && numberingOK && validName && validLimits(limits) && validTarget && !needsImport}
+                  valid={packReady && (!existing?.media.absolute_position || !!previewPositions) && templateOK && numberingOK && validName && validLimits(limits) && validTarget && !needsImport}
                   label={
+                    multi ? "Preview S"+two(season)+"-S"+two(lastSeason) :
                     absolute && usePack && numberingOK ? "Preview batch " + two(firstRelease) + "–" + two(absoluteEnd) :
                     absolute && sample && numberingOK ? "Preview absolute " + two(releaseNumber(sample.number)) : daily && sample ? "Preview " + sample.air_date : useCombined
                       ? "Preview combined file"
@@ -1166,7 +1234,7 @@ export function MonitorDialog({
                 <Button
                   type="submit"
                   disabled={
-                    busy || !currentSource || !currentClient || !templateOK || !numberingOK || !validName || needsImport ||
+                    busy || !packReady || !currentSource || !currentClient || !templateOK || !numberingOK || !validName || needsImport ||
                     !validLimits(limits) ||
                     !validTarget || (continuing && !startAt) ||
                     (series &&
@@ -1837,7 +1905,7 @@ export function Wanted({
                   {m.media.daily_part && " · Part " + m.media.daily_part + (m.media.episode_end ? "–" + (m.media.daily_part + m.media.episode_end - m.media.episode_number!) : "")}
                   {!!m.media.tvmaze_id && <> · <a href={"https://www.tvmaze.com/shows/" + m.media.tvmaze_id} target="_blank" rel="noreferrer">TVmaze</a> · {m.airs_at ? new Date(m.airs_at).toLocaleString() : "Waiting for broadcast time"}</>}
                   {m.media.air_time && " · " + m.media.air_time.local_time + " " + m.media.air_time.time_zone}
-                  {m.season_pack && " · Season pack"}
+                  {m.media.pack_span ? " · Pack S"+two(m.media.pack_span.first)+"-S"+two(m.media.pack_span.last) : m.season_pack && " · Season pack"}
                   {m.season_pack && m.auto_replace && " · Automatic pack retries enabled"}
                   {m.upgrade && m.fulfillment.status !== "imported" && (
                     <>

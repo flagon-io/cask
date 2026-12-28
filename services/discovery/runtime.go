@@ -32,6 +32,13 @@ func (s *Service) attachRuntime(ctx context.Context, q *acquisition.MovieSearch,
 		return
 	}
 	// Use the same season snapshot as the air-date check when available.
+	if episodes == nil && m.PackSpan != nil {
+		bundle, err := s.bundle(ctx, m, contract.Season{}, time.Now())
+		if err != nil {
+			return
+		}
+		episodes = bundle.episodes
+	}
 	if episodes == nil {
 		season, err := s.season(ctx, q.TMDBID, q.Season)
 		if err != nil {
