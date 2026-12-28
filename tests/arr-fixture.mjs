@@ -93,7 +93,7 @@ createServer(async (req,res) => {
     }
     const episodes=["Morning Report","Evening Report"].map((name,i)=>({
       name,id:300+i,season:2,number:i+1,type:"regular",airdate:"2025-01-01",
-      airtime:i?"20:00":"07:00",airstamp:i?"2025-01-02T03:00:00Z":"2025-01-01T14:00:00Z",
+      airtime:i?"20:00":"",airstamp:i?"2025-01-02T03:00:00Z":"2025-01-01T14:00:00Z",
       _links:{show:{href:root}},
     }));
     if(req.url==="/maze/shows/91?embed=episodes")return res.end(JSON.stringify({id:91,externals:{thetvdb:202},_embedded:{episodes}}));

@@ -3481,6 +3481,8 @@ export interface components {
             absolute_start?: number;
             /** @description Local broadcast schedule for a direct episode monitor. */
             air_time?: components["schemas"]["AirTime"];
+            /** @description When TVmaze omits the airtime, wait until the verified air date has ended in every time zone. */
+            allow_date_only?: boolean;
             /**
              * @description Observed identity match, visible only to authorized catalog viewers
              * @enum {string}
@@ -3489,7 +3491,7 @@ export interface components {
             backdropUrl?: string;
             /** @description Season episode at each absolute release position in a reviewed batch. Zero marks a skipped special. */
             batch_episodes?: number[] | null;
-            /** @description Confirmed UTC episode broadcast timestamp from TVmaze. Empty while awaiting schedule verification. */
+            /** @description Confirmed UTC episode broadcast timestamp from TVmaze. Empty when no precise time was confirmed. */
             broadcast_at?: string;
             /** Format: int64 */
             collection_id?: number;
@@ -3673,6 +3675,11 @@ export interface components {
             review?: components["schemas"]["CodecReview"];
             /** @description Current search settings for this individual monitor */
             rule?: components["schemas"]["MovieRule"];
+            /**
+             * Format: date-time
+             * @description Conservative search threshold when TVmaze confirms only the date.
+             */
+            search_after?: string;
             season_pack?: boolean;
             skipped?: components["schemas"]["SkippedRelease"][] | null;
             staging?: boolean;
@@ -3805,6 +3812,8 @@ export interface components {
             additional_seasons?: components["schemas"]["PackSeason"][] | null;
             /** @description Interpret episode dates at this local time. Individual episodes and subscriptions only. Omit for midnight UTC. */
             air_time?: components["schemas"]["AirTime"];
+            /** @description When TVmaze omits the airtime, wait until the verified air date has ended in every time zone. */
+            allow_date_only?: boolean;
             /** @description Try up to two alternatives on confirmed client failures per movie, episode or explicitly selected season pack. Requires imports. Incompatible with prefer_packs. */
             auto_replace?: boolean;
             /** @description Use verified TVmaze broadcast timestamps for regular individual episodes and subscriptions. */
@@ -5289,6 +5298,8 @@ export interface components {
             /** @description Additional pinned indexers in tie-break order. */
             additional_sources?: components["schemas"]["SourcePreference"][] | null;
             air_time?: components["schemas"]["AirTime"];
+            /** @description When TVmaze omits the airtime, wait until the verified air date has ended in every time zone. */
+            allow_date_only?: boolean;
             /** @description Client for indexers using the other protocol. Required only when mixing torrents and Usenet. */
             alternate_client?: components["schemas"]["ProtocolClient"];
             auto_replace?: boolean;

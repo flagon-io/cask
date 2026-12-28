@@ -248,7 +248,7 @@ func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
 				m.AbsolutePosition = positions[ep.Number-1]
 			}
 		}
-		broadcasts.assign(&m, ep.Name)
+		broadcasts.assign(&m, ep.Name, season)
 		setDailyPart(season, &m)
 		targets = append(targets, monitorRecord{Media: m, EpisodeName: ep.Name})
 	}

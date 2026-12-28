@@ -4328,6 +4328,10 @@
             "$ref": "#/components/schemas/AirTime",
             "description": "Local broadcast schedule for a direct episode monitor."
           },
+          "allow_date_only": {
+            "description": "When TVmaze omits the airtime, wait until the verified air date has ended in every time zone.",
+            "type": "boolean"
+          },
           "availability": {
             "description": "Observed identity match, visible only to authorized catalog viewers",
             "enum": [
@@ -4354,7 +4358,7 @@
             ]
           },
           "broadcast_at": {
-            "description": "Confirmed UTC episode broadcast timestamp from TVmaze. Empty while awaiting schedule verification.",
+            "description": "Confirmed UTC episode broadcast timestamp from TVmaze. Empty when no precise time was confirmed.",
             "type": "string"
           },
           "collection_id": {
@@ -4785,6 +4789,11 @@
             "$ref": "#/components/schemas/MovieRule",
             "description": "Current search settings for this individual monitor"
           },
+          "search_after": {
+            "description": "Conservative search threshold when TVmaze confirms only the date.",
+            "format": "date-time",
+            "type": "string"
+          },
           "season_pack": {
             "type": "boolean"
           },
@@ -5137,6 +5146,10 @@
           "air_time": {
             "$ref": "#/components/schemas/AirTime",
             "description": "Interpret episode dates at this local time. Individual episodes and subscriptions only. Omit for midnight UTC."
+          },
+          "allow_date_only": {
+            "description": "When TVmaze omits the airtime, wait until the verified air date has ended in every time zone.",
+            "type": "boolean"
           },
           "auto_replace": {
             "description": "Try up to two alternatives on confirmed client failures per movie, episode or explicitly selected season pack. Requires imports. Incompatible with prefer_packs.",
@@ -8965,6 +8978,10 @@
           },
           "air_time": {
             "$ref": "#/components/schemas/AirTime"
+          },
+          "allow_date_only": {
+            "description": "When TVmaze omits the airtime, wait until the verified air date has ended in every time zone.",
+            "type": "boolean"
           },
           "alternate_client": {
             "$ref": "#/components/schemas/ProtocolClient",

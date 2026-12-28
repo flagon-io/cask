@@ -43,6 +43,12 @@ func validAirTime(kind string, a *contract.AirTime) bool {
 // and shift forward by the size of the gap for a skipped time.
 func releaseInstant(m contract.Media) time.Time {
 	if m.TVMazeID > 0 {
+		if m.BroadcastAt == "" && m.AllowDateOnly && m.TVMazeEpisodeID > 0 {
+			// The last zone to leave the listed calendar date is UTC-12.
+			if date, err := time.Parse(time.DateOnly, m.ReleaseDate); err == nil {
+				return date.Add(36 * time.Hour)
+			}
+		}
 		at, _ := time.Parse(time.RFC3339, m.BroadcastAt)
 		return at
 	}

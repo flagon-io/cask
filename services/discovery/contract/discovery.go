@@ -36,9 +36,10 @@ type Media struct {
 	DailyPart         int                  `json:"daily_part,omitempty" doc:"Explicit provider or reviewed part for episodes sharing one air date."`
 	Daily             bool                 `json:"daily,omitempty" doc:"Match a single TV release by air date and explicit part when required."`
 	SearchTitle       string               `json:"search_title,omitempty" maxLength:"150" doc:"Optional series name used by the indexer. Matches must include the same TMDB ID."`
+	AllowDateOnly     bool                 `json:"allow_date_only,omitempty" doc:"When TVmaze omits the airtime, wait until the verified air date has ended in every time zone."`
 	TVMazeID          int                  `json:"tvmaze_id,omitempty" doc:"TVmaze show selected through the series TVDB identity for automatic scheduling."`
 	TVMazeEpisodeID   int                  `json:"tvmaze_episode_id,omitempty" doc:"Verified TVmaze episode identity."`
-	BroadcastAt       string               `json:"broadcast_at,omitempty" doc:"Confirmed UTC episode broadcast timestamp from TVmaze. Empty while awaiting schedule verification."`
+	BroadcastAt       string               `json:"broadcast_at,omitempty" doc:"Confirmed UTC episode broadcast timestamp from TVmaze. Empty when no precise time was confirmed."`
 	AirTime           *AirTime             `json:"air_time,omitempty" doc:"Local broadcast schedule for a direct episode monitor."`
 	RequestBlocked    bool                 `json:"request_blocked,omitempty"`
 	MovieWindow       *MovieWindow         `json:"movie_window,omitempty" doc:"Regional release selected for a direct movie monitor."`

@@ -1101,7 +1101,12 @@ async function checkSeason(app,member){
   }
   if(daily||irregular){
     const title=irregular?mappedTitle:manual?n=>dailyTitle(3-n):dailyTitle;
-    if(named)await dialog.getByLabel("Use TVmaze broadcast times").check();
+    if(named){
+      await dialog.getByLabel("Use TVmaze broadcast times").check();
+      const fallback=dialog.getByLabel("Search after the air date if the time is missing");
+      assert.equal(await fallback.isChecked(),false);
+      await fallback.check();
+    }
     if(irregular){
       await dialog.getByLabel("Match absolute episode numbers").check();
       await dialog.getByRole("combobox",{name:"TMDB absolute order"}).click();
@@ -1150,7 +1155,10 @@ async function checkSeason(app,member){
     assert.deepEqual(fixture.stats,{fetches:2,articles:[1,1,1,1]});
     await restart(app);
     await owner.reload();
-    if(named)for(const n of [1,2])await monitor(n).getByRole("link",{name:"TVmaze"}).waitFor();
+    if(named){
+      for(const n of [1,2])await monitor(n).getByRole("link",{name:"TVmaze"}).waitFor();
+      await monitor(1).getByText(/Date only. Search after/).waitFor();
+    }
     for(const n of [1,2])await monitor(n).getByText(new RegExp(irregular?"Absolute "+(n===1?13:15)+" · TMDB order":numbered?"Daily · Match by episode number":named?"Daily · Match by title":"Daily · Part "+(manual?(3-n)+" · Manually assigned":n))).waitFor();
     await member.bringToFront();
     await member.reload();
