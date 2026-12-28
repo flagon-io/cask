@@ -683,8 +683,18 @@ async function checkPolicyDuringTransfer(app){
   await selectProfile(dialog);
   await button(dialog,"Start monitoring").click();
   const rows=owner.locator("article.monitor-row").filter({hasText:/S02E0[12]/});
-  for(const n of [1,2])await button(rows.filter({hasText:"S02E0"+n}),"Pause").click({timeout:45000});
-  await rows.getByText("Paused",{exact:true}).nth(1).waitFor();
+  // The first search changes the revision used by Pause. Wait until each
+  // search has finished, then check its write and refreshed row separately.
+  for(const n of [1,2]){
+    const episode=rows.filter({hasText:"S02E0"+n});
+    await button(episode,"Search now").waitFor({timeout:85000});
+    const [pause]=await Promise.all([
+      owner.waitForResponse(r=>r.request().method()==="PUT" && /\/api\/v1\/monitors\/[^/]+$/.test(r.url())),
+      button(episode,"Pause").click(),
+    ]);
+    assert.equal(pause.status(),200,"pause episode "+n);
+    await episode.getByText("Paused",{exact:true}).waitFor();
+  }
   await inspect(5,5);
   await open("automation");
   const rule=owner.locator(".movie-rule");
