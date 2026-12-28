@@ -29,8 +29,9 @@ export function torrent(name,files){
   ]);
   const hash=digest(info);
   const announce="https://127.0.0.1:8443/announce?passkey=fixture";
+  const tiers=privateMode&&process.argv.includes("--series") ? "13:announce-listll"+str(announce)+"el"+str("https://127.0.0.1:8443/announce/backup?passkey=fixture")+"ee" : "";
   return {data,info,metadataRequests:0,hash:hash.toString("hex"),count:pieces.length,fetches:0,bytesSent:0,
-    metainfo:Buffer.concat([Buffer.from(privateMode?"d8:announce"+str(announce)+"4:info":"d4:info"),info,Buffer.from("e")])};
+    metainfo:Buffer.concat([Buffer.from(privateMode?"d8:announce"+str(announce)+tiers+"4:info":"d4:info"),info,Buffer.from("e")])};
 }
 
 export async function indexer(releases,host="127.0.0.1",port=8120){
