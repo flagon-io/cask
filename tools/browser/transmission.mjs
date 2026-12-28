@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mkdir,readFile,stat,writeFile} from "node:fs/promises";
+import {mkdir,readFile,stat,unlink,writeFile} from "node:fs/promises";
 import {chromium} from "playwright";
 import {split,video,run,startCask,button,row,session,configure,request,restart,reopen,playback,shutdown,interruptSubmission} from "./transfer-setup.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
