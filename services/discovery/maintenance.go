@@ -9,13 +9,23 @@ import (
 	"strings"
 	"time"
 
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 	"github.com/flagon-io/cask/services/discovery/processing"
 )
 
+// A fallback keeps its confirmed transfer separately while the job is free
+// to search for upgrades. Never infer a transfer for older publications.
+type fallbackTransfer struct {
+	Selection     acquisition.MovieSelection `json:"selection"`
+	Hash          string                     `json:"hash"`
+	ClientBinding string                     `json:"client_binding"`
+}
+
 // Private evidence from the original import. Paths and file identities
 // never cross the discovery API.
 type publication struct {
+	Fallback         *fallbackTransfer    `json:"fallback,omitempty"`
 	Usenet           bool                 `json:"usenet,omitempty"`
 	MovieFolderInode uint64               `json:"movie_folder_inode,omitempty"`
 	Review           contract.CodecReview `json:"review,omitzero"`
@@ -48,7 +58,17 @@ func (j fulfillmentJob) canRestore() bool {
 	if j.LinkedMovie && (!j.Adopted || j.Installed == nil || j.Published == nil || j.Published.MovieFolderInode == 0 || j.Installed.File != j.Published.Library || j.Published.Download.Sample == "") {
 		return false
 	}
-	return j.Independent && j.Display.Status == "imported" && j.Published != nil && j.Published.Health == "missing" && j.Published.Download.Inode != 0 && j.Hash != "" && j.Selection != nil && j.ImportMode == "copy"
+	if !j.Independent || j.Published == nil || j.Published.Health != "missing" || j.Published.Download.Inode == 0 {
+		return false
+	}
+	if j.Display.Status == "imported" {
+		return j.Hash != "" && j.Selection != nil && j.ImportMode == "copy"
+	}
+	f := j.Published.Fallback
+	return (j.Display.Status == "monitoring" || j.Display.Status == "blocked") && j.checkableFile() &&
+		j.Rule != nil && j.Rule.CopyToLibrary && j.Selection == nil && j.Hash == "" && j.Published.Download.Sample != "" &&
+		f != nil && f.Hash != "" && validSelection(f.Selection) && f.Selection.Quality == j.Installed.Quality &&
+		f.ClientBinding != "" && f.ClientBinding == j.Rule.ClientFor(j.Published.Usenet)
 }
 
 // A monitor may still own a video while paused or looking for an upgrade.

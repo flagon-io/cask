@@ -55,6 +55,11 @@ func (j *fulfillmentJob) recordImport(receipt processing.Receipt) (string, strin
 	if receipt.Inode == 0 {
 		return "imported", message + " · File identity unavailable. Upgrades stopped."
 	}
+	if j.Published != nil && j.ImportMode == "copy" && j.Hash != "" && j.Published.Download.Sample != "" {
+		pub := *j.Published
+		pub.Fallback = &fallbackTransfer{Selection: *j.Selection, Hash: j.Hash, ClientBinding: j.Rule.ClientFor(pub.Usenet)}
+		j.Published = &pub
+	}
 	j.ReleaseKey = ""
 	j.Selection = nil
 	j.Hash, j.ClientBinding, j.ImportMode = "", "", ""

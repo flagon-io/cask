@@ -179,6 +179,9 @@ RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -vf scale=1280:72
 FROM deluge-fallback AS deluge-upgrade
 RUN --network=none timeout 360s node transmission.mjs --deluge --upgrade && touch /tmp/deluge-upgrade.ok
 
+FROM deluge-fallback AS deluge-restore
+RUN --network=none timeout 360s node transmission.mjs --deluge --upgrade --restore-fallback && touch /tmp/deluge-restore.ok
+
 FROM deluge-fallback AS deluge-episode-upgrade
 RUN --network=none for n in 1 2 3; do ffmpeg -y -nostdin -loglevel error -i /tmp/fallback.webm \
     -c copy -metadata title="Episode $n" "/tmp/episode$n.webm" || exit 1; done
@@ -217,6 +220,7 @@ FROM deluge-private AS private-season
 RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker --series --replace-pack && touch /tmp/private-season.ok
 
 FROM scratch AS deluge-checks
+COPY --from=deluge-restore /tmp/deluge-restore.ok /
 COPY --from=deluge-episode-upgrade /tmp/deluge-episode-upgrade.ok /
 COPY --from=deluge-upgrade /tmp/deluge-upgrade.ok /
 COPY --from=rss-movie /tmp/rss-movie.ok /

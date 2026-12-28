@@ -1464,6 +1464,8 @@ function stateLabel(item: Monitor) {
 function controls(item: Monitor): Action[] {
   if (item.fulfillment.space_hold) return item.fulfillment.status==="queued" ? ["space","pause"] : ["space"];
   if (item.switching) return [];
+  if (item.can_restore && item.fulfillment.status === "monitoring") return ["restore", "pause"];
+  if (item.can_restore && item.fulfillment.status === "blocked") return ["restore", "remove"];
   switch (item.fulfillment.status) {
     case "monitoring":
       if (item.media.kind === "movie" && (item.fulfillment.release_hold || !hasAired(item)) &&
