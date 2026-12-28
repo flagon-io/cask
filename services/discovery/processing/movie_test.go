@@ -49,9 +49,15 @@ func TestImport(t *testing.T) {
 	}
 }
 
-func TestCopyRechecksSourceAfterPublicationGuard(t *testing.T) {
+func TestRecheckSourceAfterPublicationGuard(t *testing.T) {
+	for _, shared := range []bool{false, true} {
+		testRecheckSource(t, shared)
+	}
+}
+
+func testRecheckSource(t *testing.T, shared bool) {
 	source, dest := t.TempDir(), t.TempDir()
-	m := Movie{Path: "movie.mkv", Title: "Test", TMDBID: 100, Year: "2026", Size: 5}
+	m := Movie{Shared: shared, Path: "movie.mkv", Title: "Test", TMDBID: 100, Year: "2026", Size: 5}
 	file := filepath.Join(source, m.Path)
 	if err := os.WriteFile(file, []byte("hello"), 0600); err != nil {
 		t.Fatal(err)
@@ -68,7 +74,11 @@ func TestCopyRechecksSourceAfterPublicationGuard(t *testing.T) {
 	if err := Import(t.Context(), source, dest, m); err != ErrSource {
 		t.Fatal("accepted replaced input", err)
 	}
-	if out, err := os.ReadDir(filepath.Join(dest, "Movies", "Test (2026) {tmdb-100}")); err != nil || len(out) != 0 {
+	dir, _, err := m.destination()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := os.ReadDir(filepath.Join(dest, dir)); err != nil || len(out) != 0 {
 		t.Fatal("staged file survived", out, err)
 	}
 }

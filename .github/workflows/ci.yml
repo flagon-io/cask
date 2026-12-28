@@ -35,6 +35,14 @@ jobs:
           go mod verify
       - run: ./tools/architecture/check.sh
       - run: go vet ./...
+      - name: Ensure media processing tests can probe and convert files
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
       - run: go test -race ./...
       - name: Verify isolated NZBGet transfers and restart recovery
         run: docker build --output=type=cacheonly -f tests/nzbget.Dockerfile .
@@ -116,6 +124,9 @@ jobs:
       - name: Verify episode ordering and same-day broadcasts
         if: matrix.deployment == 'split'
         run: docker build --target episode-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+      - name: Verify audio selection and safe upgrades
+        if: matrix.deployment == 'split'
+        run: docker build --target import-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
       - name: Verify movie and season recovery across service outages
         if: matrix.deployment == 'split'
         run: |

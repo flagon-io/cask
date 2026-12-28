@@ -4,6 +4,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/flagon-io/cask/pkg/medianame"
 )
 
 // MovieRule pins one source and one client to their exact saved configuration.
@@ -38,29 +40,30 @@ type FormatRule struct {
 
 // QualityLimits is a snapshot. A profile never grants a source, client or import permission.
 type QualityLimits struct {
-	MinPerMinute   int          `json:"min_mib_per_minute,omitempty" minimum:"0" maximum:"1024" doc:"Minimum MiB per minute of TMDB runtime, zero disables."`
-	MaxPerMinute   int          `json:"max_mib_per_minute,omitempty" minimum:"0" maximum:"1024" doc:"Maximum MiB per minute of TMDB runtime, zero disables."`
-	TorrentDelay   int          `json:"torrent_delay_minutes,omitempty" minimum:"0" maximum:"10080" doc:"Minimum torrent age in minutes."`
-	UsenetDelay    int          `json:"usenet_delay_minutes,omitempty" minimum:"0" maximum:"10080" doc:"Minimum NZB age in minutes."`
-	Formats        []FormatRule `json:"formats,omitempty" maxItems:"8" doc:"Named custom formats evaluated before the minimum score"`
-	UpgradeDelta   int          `json:"upgrade_delta,omitempty" minimum:"0" maximum:"1000" doc:"Minimum score gain for same-resolution upgrades. Zero uses one point."`
-	LanguageLabels string       `json:"language_labels,omitempty" maxLength:"100" doc:"Require any comma-separated language label after the title."`
-	AudioLabels    string       `json:"audio_labels,omitempty" maxLength:"100" doc:"Require any comma-separated audio label after the title."`
-	EditionLabels  string       `json:"edition_labels,omitempty" maxLength:"100" doc:"Require any comma-separated edition label after the title."`
-	ExcludeLabels  string       `json:"exclude_labels,omitempty" maxLength:"100" doc:"Reject any matching comma-separated release phrase."`
-	PreferLabels   string       `json:"prefer_labels,omitempty" maxLength:"100" doc:"Apply the custom score once if any phrase matches."`
-	ScoreCustom    int          `json:"score_custom,omitempty" minimum:"-1000" maximum:"1000"`
-	ScoreWeb       int          `json:"score_web,omitempty" minimum:"-1000" maximum:"1000" doc:"WEB points"`
-	ScoreBluray    int          `json:"score_bluray,omitempty" minimum:"-1000" maximum:"1000" doc:"Blu-ray points"`
-	ScoreRemux     int          `json:"score_remux,omitempty" minimum:"-1000" maximum:"1000" doc:"Remux points"`
-	ScoreHdr       int          `json:"score_hdr,omitempty" minimum:"-1000" maximum:"1000" doc:"HDR points"`
-	ScoreDv        int          `json:"score_dv,omitempty" minimum:"-1000" maximum:"1000" doc:"Dolby Vision points"`
-	ScoreAtmos     int          `json:"score_atmos,omitempty" minimum:"-1000" maximum:"1000" doc:"Atmos points"`
-	ScoreLossless  int          `json:"score_lossless,omitempty" minimum:"-1000" maximum:"1000" doc:"Lossless audio points"`
-	ScoreRepack    int          `json:"score_repack,omitempty" minimum:"-1000" maximum:"1000" doc:"Proper / repack points"`
-	ScoreHevc      int          `json:"score_hevc,omitempty" minimum:"-1000" maximum:"1000" doc:"HEVC points"`
-	ScoreAv1       int          `json:"score_av1,omitempty" minimum:"-1000" maximum:"1000" doc:"AV1 points"`
-	ScoreMinimum   int          `json:"score_minimum,omitempty" minimum:"-1000" maximum:"1000" doc:"Minimum score points"`
+	MinPerMinute           int          `json:"min_mib_per_minute,omitempty" minimum:"0" maximum:"1024" doc:"Minimum MiB per minute of TMDB runtime, zero disables."`
+	MaxPerMinute           int          `json:"max_mib_per_minute,omitempty" minimum:"0" maximum:"1024" doc:"Maximum MiB per minute of TMDB runtime, zero disables."`
+	TorrentDelay           int          `json:"torrent_delay_minutes,omitempty" minimum:"0" maximum:"10080" doc:"Minimum torrent age in minutes."`
+	UsenetDelay            int          `json:"usenet_delay_minutes,omitempty" minimum:"0" maximum:"10080" doc:"Minimum NZB age in minutes."`
+	Formats                []FormatRule `json:"formats,omitempty" maxItems:"8" doc:"Named custom formats evaluated before the minimum score"`
+	UpgradeDelta           int          `json:"upgrade_delta,omitempty" minimum:"0" maximum:"1000" doc:"Minimum score gain for same-resolution upgrades. Zero uses one point."`
+	RequiredAudioLanguages string       `json:"required_audio_languages,omitempty" maxLength:"100" doc:"Require every comma-separated language tag on recognized audio streams before library import. Up to eight tags."`
+	LanguageLabels         string       `json:"language_labels,omitempty" maxLength:"100" doc:"Require any comma-separated language label after the title."`
+	AudioLabels            string       `json:"audio_labels,omitempty" maxLength:"100" doc:"Require any comma-separated audio label after the title."`
+	EditionLabels          string       `json:"edition_labels,omitempty" maxLength:"100" doc:"Require any comma-separated edition label after the title."`
+	ExcludeLabels          string       `json:"exclude_labels,omitempty" maxLength:"100" doc:"Reject any matching comma-separated release phrase."`
+	PreferLabels           string       `json:"prefer_labels,omitempty" maxLength:"100" doc:"Apply the custom score once if any phrase matches."`
+	ScoreCustom            int          `json:"score_custom,omitempty" minimum:"-1000" maximum:"1000"`
+	ScoreWeb               int          `json:"score_web,omitempty" minimum:"-1000" maximum:"1000" doc:"WEB points"`
+	ScoreBluray            int          `json:"score_bluray,omitempty" minimum:"-1000" maximum:"1000" doc:"Blu-ray points"`
+	ScoreRemux             int          `json:"score_remux,omitempty" minimum:"-1000" maximum:"1000" doc:"Remux points"`
+	ScoreHdr               int          `json:"score_hdr,omitempty" minimum:"-1000" maximum:"1000" doc:"HDR points"`
+	ScoreDv                int          `json:"score_dv,omitempty" minimum:"-1000" maximum:"1000" doc:"Dolby Vision points"`
+	ScoreAtmos             int          `json:"score_atmos,omitempty" minimum:"-1000" maximum:"1000" doc:"Atmos points"`
+	ScoreLossless          int          `json:"score_lossless,omitempty" minimum:"-1000" maximum:"1000" doc:"Lossless audio points"`
+	ScoreRepack            int          `json:"score_repack,omitempty" minimum:"-1000" maximum:"1000" doc:"Proper / repack points"`
+	ScoreHevc              int          `json:"score_hevc,omitempty" minimum:"-1000" maximum:"1000" doc:"HEVC points"`
+	ScoreAv1               int          `json:"score_av1,omitempty" minimum:"-1000" maximum:"1000" doc:"AV1 points"`
+	ScoreMinimum           int          `json:"score_minimum,omitempty" minimum:"-1000" maximum:"1000" doc:"Minimum score points"`
 
 	Quality     string `json:"quality" enum:"720p,1080p,2160p"`
 	MinSeeders  int    `json:"min_seeders" minimum:"1" maximum:"10000"`
@@ -89,6 +92,9 @@ func (l QualityLimits) Rank(quality string) int {
 func (l QualityLimits) UsesRuntime() bool { return l.MinPerMinute > 0 || l.MaxPerMinute > 0 }
 
 func (l QualityLimits) Valid() bool {
+	if !medianame.ValidAudioLanguages(l.RequiredAudioLanguages) {
+		return false
+	}
 	if l.MinPerMinute < 0 || l.MinPerMinute > 1024 || l.MaxPerMinute < 0 || l.MaxPerMinute > 1024 || (l.MaxPerMinute > 0 && l.MaxPerMinute < l.MinPerMinute) || l.TorrentDelay < 0 || l.TorrentDelay > 10080 || l.UsenetDelay < 0 || l.UsenetDelay > 10080 {
 		return false
 	}

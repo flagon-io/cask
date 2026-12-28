@@ -50,6 +50,11 @@ func TestInspectAndExchange(t *testing.T) {
 		m.Path = "1920x1080.mkv"
 		stat, _ = os.Stat(filepath.Join(downloads, m.Path))
 		m.Size = stat.Size()
+		m.PreviousQuality = "1080p"
+		if err := Import(t.Context(), downloads, library, m); err != ErrBaseline || !old.Matches(library) || backup.Path != "" || next.Path != "" {
+			t.Fatal("accepted incorrect recorded resolution", err)
+		}
+		m.PreviousQuality = "720p"
 		if err := Import(t.Context(), downloads, library, m); err != nil || backup.VersionID() == "" || !backup.Matches(library) {
 			t.Fatal("upgrade", err)
 		}
@@ -146,7 +151,73 @@ func TestAdoptedUpgradeProtectsAudio(t *testing.T) {
 	}
 	m.Shared = false
 	m.Path, m.Size = "stereo.mkv", create("stereo.mkv", "1920x1080", true)
+	m.RequiredAudioLanguages = "en"
+	for _, shared := range []bool{true, false} {
+		m.Shared = shared
+		if err := run(); err != ErrAudioLanguage || !old.Matches(library) || backup.Path != "" || next.Path != "" {
+			t.Fatal("accepted wrong audio language", err)
+		}
+	}
+	m.RequiredAudioLanguages = ""
+	originalPath, originalSize := m.Path, m.Size
+	m.Path = "commentary.mkv"
+	cmd := exec.CommandContext(t.Context(), "ffmpeg", "-nostdin", "-v", "error", "-i", filepath.Join(downloads, originalPath), "-c", "copy", "-disposition:a:0", "+comment", filepath.Join(downloads, m.Path))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	st, err := os.Stat(filepath.Join(downloads, m.Path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Size = st.Size()
+	if err := run(); err != ErrAudio || !old.Matches(library) || backup.Path != "" || next.Path != "" {
+		t.Fatal("accepted commentary-only upgrade", err)
+	}
+	m.Path, m.Size = originalPath, originalSize
+	m.RequiredAudioLanguages = "es"
 	if err := run(); err != nil || !next.Matches(library) || !backup.Matches(library) {
 		t.Fatal("audio replacement failed", err)
+	}
+}
+
+func TestAudioLanguageConversion(t *testing.T) {
+	for _, tool := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip(tool + " required")
+		}
+	}
+	downloads := t.TempDir()
+	path := filepath.Join(downloads, "movie.mkv")
+	cmd := exec.CommandContext(t.Context(), "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=1", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-map", "0:v", "-map", "1:a", "-map", "1:a", "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=jpn", "-map", "1:a", "-metadata:s:a:2", "language=fra", "-metadata:s:a:2", "title=Director Commentary", "-t", "1", "-threads", "1", "-c:v", "mpeg4", "-c:a", "pcm_s16le", path)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"hardlink", "copy", "convert", "selective"} {
+		library := t.TempDir()
+		var saved Receipt
+		m := Movie{Title: "Film", Year: "2025", TMDBID: 10, Path: "movie.mkv", Size: info.Size(), Shared: mode == "hardlink", Transcode: mode == "convert" || mode == "selective", ReuseStreams: mode == "selective", Receipt: &saved, RequiredAudioLanguages: "en, fr"}
+		if err := Import(t.Context(), downloads, library, m); err != ErrAudioLanguage || saved.Path != "" {
+			t.Fatal(mode, err, saved)
+		}
+		m.RequiredAudioLanguages = "en, JA"
+		if err := Import(t.Context(), downloads, library, m); err != nil || !saved.Matches(library) {
+			t.Fatal(mode, err)
+		}
+		f, err := os.Open(filepath.Join(library, saved.Path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		probe, err := probeStreams(t.Context(), f, videoFormats)
+		f.Close()
+		if err != nil || !hasAudioLanguages(probe.Streams, "eng,jpn") || len(probe.Streams) != 4 || !probe.Streams[3].commentary() || hasAudioLanguages(probe.Streams, "fr") {
+			t.Fatal(mode, err)
+		}
+		if after, err := os.Stat(path); err != nil || !os.SameFile(info, after) || info.Size() != after.Size() {
+			t.Fatal("changed original", mode)
+		}
 	}
 }

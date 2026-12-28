@@ -27,7 +27,7 @@ func qualityOrder(r *acquisition.MovieRule) string {
 }
 
 func validRule(r *acquisition.MovieRule) bool {
-	return r != nil && r.QualityLimits.Valid() && validBinding.MatchString(r.SourceBinding) && validBinding.MatchString(r.ClientBinding)
+	return r != nil && (r.RequiredAudioLanguages == "" || r.CopyToLibrary) && r.QualityLimits.Valid() && validBinding.MatchString(r.SourceBinding) && validBinding.MatchString(r.ClientBinding)
 }
 func sameRule(a, b *acquisition.MovieRule) bool {
 	return reflect.DeepEqual(a, b)

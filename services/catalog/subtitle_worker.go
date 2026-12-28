@@ -10,27 +10,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flagon-io/cask/pkg/medianame"
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
 
-// Common ISO 639-2 codes used by embedded tracks for the languages offered
-// by the subtitle picker. Regional requests remain specific.
-var subtitleAliasesISO = map[string]string{
-	"eng": "en", "spa": "es", "fra": "fr", "fre": "fr", "deu": "de", "ger": "de", "por": "pt", "ita": "it", "nld": "nl", "dut": "nl",
-	"swe": "sv", "dan": "da", "nor": "no", "fin": "fi", "pol": "pl", "ukr": "uk", "rus": "ru", "tur": "tr", "ara": "ar", "heb": "he",
-	"hin": "hi", "jpn": "ja", "kor": "ko", "zho": "zh", "chi": "zh",
-}
-
-func normalizedLanguage(tag string) string {
-	base, _, _ := strings.Cut(tag, "-")
-	if alias := subtitleAliasesISO[base]; alias != "" {
-		return alias + tag[len(base):]
-	}
-	return tag
-}
-
 func coversSubtitle(t contract.PlaybackSubtitle, plan contract.SubtitlePlan) bool {
-	actual, want := normalizedLanguage(t.Language), normalizedLanguage(plan.Language)
+	actual, want := medianame.NormalizeLanguage(t.Language), medianame.NormalizeLanguage(plan.Language)
 	if actual != want && !strings.HasPrefix(actual, want+"-") {
 		return false
 	}

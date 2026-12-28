@@ -1,12 +1,13 @@
 package contract
 
 type EmbeddedTrack struct {
-	Kind     string `json:"kind" enum:"audio,subtitle"`
-	Codec    string `json:"codec"`
-	Language string `json:"language,omitempty" doc:"Reported language tag, when known"`
-	Channels int    `json:"channels,omitempty"`
-	Default  bool   `json:"default,omitempty"`
-	Forced   bool   `json:"forced,omitempty"`
+	Commentary bool   `json:"commentary,omitempty" doc:"Audio marked as commentary by a disposition flag or recognized track label."`
+	Kind       string `json:"kind" enum:"audio,subtitle"`
+	Codec      string `json:"codec"`
+	Language   string `json:"language,omitempty" doc:"Reported language tag, when known"`
+	Channels   int    `json:"channels,omitempty"`
+	Default    bool   `json:"default,omitempty"`
+	Forced     bool   `json:"forced,omitempty"`
 }
 
 type FileVersion struct {

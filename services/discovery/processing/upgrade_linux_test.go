@@ -104,8 +104,11 @@ func TestRestoreConfinedToOriginalFiles(t *testing.T) {
 		if err := os.WriteFile(target, []byte("keep"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if old.Health(dst) != "changed" || Import(t.Context(), src, dst, m) != ErrChanged {
-			t.Fatal("replaced a changed file")
+		if old.Health(dst) != "changed" {
+			t.Fatal("failed to detect changed content")
+		}
+		if err := Import(t.Context(), src, dst, m); err != ErrChanged {
+			t.Fatal("accepted a changed file", err)
 		}
 		if data, err := os.ReadFile(target); err != nil || string(data) != "keep" {
 			t.Fatal("existing file changed")
@@ -169,6 +172,62 @@ func TestMovieEditionUpgrade(t *testing.T) {
 			} else if err != ErrSource || !old.Matches(dst) {
 				t.Fatal("wrong edition changed original", err)
 			}
+		}
+	}
+}
+
+func TestSampledReceipts(t *testing.T) {
+	for _, shared := range []bool{false, true} {
+		src, dst := t.TempDir(), t.TempDir()
+		var saved, source Receipt
+		m := Movie{Title: "Film", Year: "2026", TMDBID: 17, Path: "input.mkv", Size: 65536, Receipt: &saved, Source: &source, Shared: shared}
+		file := filepath.Join(src, m.Path)
+		if err := os.WriteFile(file, make([]byte, m.Size), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := Import(t.Context(), src, dst, m); err != nil || saved.Sample == "" || source.Sample != saved.Sample {
+			t.Fatal(err, saved)
+		}
+		legacy := saved
+		legacy.Sample = ""
+		if !legacy.Identifies(saved) || !legacy.Matches(dst) || legacy.Health(dst) != "verified" {
+			t.Fatal("legacy record rejected")
+		}
+		edit := func(path string, offset int64, b byte) {
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f, err := os.OpenFile(path, os.O_WRONLY, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = f.WriteAt([]byte{b}, offset)
+			if f.Close() != nil || err != nil {
+				t.Fatal("write failed", err)
+			}
+			if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		active := filepath.Join(dst, saved.Path)
+		for _, offset := range []int64{0, m.Size / 2, m.Size - 1} {
+			edit(active, offset, 1)
+			if !legacy.Matches(dst) || saved.Matches(dst) || saved.Health(dst) != "changed" {
+				t.Fatal("missed edit with identical filesystem metadata", offset)
+			}
+			edit(active, offset, 0)
+			if !saved.Matches(dst) {
+				t.Fatal("could not verify original")
+			}
+		}
+		if err := os.Remove(active); err != nil {
+			t.Fatal(err)
+		}
+		edit(file, m.Size/2, 1)
+		m.Restore = &saved
+		if err := Import(t.Context(), src, dst, m); err != ErrSource || saved.Health(dst) != "missing" {
+			t.Fatal("restored a modified download", err)
 		}
 	}
 }

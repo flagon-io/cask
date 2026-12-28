@@ -1,11 +1,13 @@
 package discovery
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -20,6 +22,16 @@ import (
 )
 
 func TestUpgradeLifecycle(t *testing.T) {
+	for _, bin := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(bin); err != nil {
+			t.Skip(bin + " required for media verification")
+		}
+	}
+	t.Run("movie-copy", func(t *testing.T) { exerciseUpgrade(t, false) })
+	t.Run("episode-hardlink", func(t *testing.T) { exerciseUpgrade(t, true) })
+}
+
+func exerciseUpgrade(t *testing.T, series bool) {
 	rule := testMovieRule()
 	rule.CopyToLibrary = true
 	rule.Fallback = "720p"
@@ -36,15 +48,44 @@ func TestUpgradeLifecycle(t *testing.T) {
 	}{
 		{"720p", 40}, {"720p", 40}, {"1080p", 10}, {"720p", 50}, {"1080p", 40}, {"1080p", 10}, {"1080p", 50},
 	}
-	for i := range candidates {
-		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d.mkv", i)), []byte{byte(i)}, 0600); err != nil {
+	// Use playable, distinct files for both resolution and score upgrades.
+	// Index 7 is a silent 1080p replacement.
+	var wrongFile atomic.Bool
+	name := func(i int) string {
+		if series {
+			return fmt.Sprintf("Show.S01E02.WEB.v%d.mkv", i)
+		}
+		return fmt.Sprintf("%d.mkv", i)
+	}
+	files := map[int][]byte{}
+	for _, i := range []int{0, 2, 4, 6, 7} {
+		size := "1920x1080"
+		if i == 0 {
+			size = "1280x720"
+		}
+		args := []string{"-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=" + size + ":rate=1"}
+		if i != 7 {
+			args = append(args, "-f", "lavfi", "-i", "anullsrc=r=8000:cl=stereo", "-c:a", "pcm_s16le")
+		}
+		path := filepath.Join(dir, name(i))
+		args = append(args, "-metadata", fmt.Sprintf("title=fixture-%d", i), "-t", "1", "-threads", "1", "-c:v", "mpeg4", path)
+		if out, err := exec.CommandContext(t.Context(), "ffmpeg", args...).CombinedOutput(); err != nil {
+			t.Fatalf("%s %v", out, err)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
 			t.Fatal(err)
 		}
+		files[i] = data
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		send := json.NewEncoder(w).Encode
 		i := phase.Load()
 		switch r.URL.Path {
+		case "/tv/42":
+			w.Write([]byte(`{"id":42,"name":"Show","first_air_date":"2005-02-03","seasons":[{"season_number":1,"episode_count":2}]}`))
+		case "/tv/42/season/1":
+			w.Write([]byte(`{"season_number":1,"episodes":[{"season_number":1,"episode_number":2,"name":"Test","air_date":"2005-02-10"}]}`))
 		case "/movie/42":
 			w.Write([]byte(`{"id":42,"title":"A Film","release_date":"2005-02-03"}`))
 		case "/v1/movie/endpoints":
@@ -82,7 +123,11 @@ func TestUpgradeLifecycle(t *testing.T) {
 			submits.Add(1)
 			send(acquisition.MovieResult{Status: "submitted", Hash: fmt.Sprintf("%040x", i+1), ClientBinding: rule.ClientBinding})
 		case "/v1/movie/completion":
-			send(acquisition.TransferFile{Status: "ready", Directory: "/downloads", Path: fmt.Sprintf("%d.mkv", i), Size: 1})
+			index := int(i)
+			if wrongFile.Load() {
+				index = map[int]int{0: 2, 2: 7, 4: 0}[index]
+			}
+			send(acquisition.TransferFile{Status: "ready", Directory: "/downloads", Path: name(index), Size: int64(len(files[index]))})
 		default:
 			t.Error(r.URL.Path)
 		}
@@ -96,11 +141,15 @@ func TestUpgradeLifecycle(t *testing.T) {
 		if s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil || s.SetEnvironmentToken("test") != nil || s.ConfigureImports("/downloads", dir, library) != nil {
 			t.Fatal("configuration")
 		}
+		s.roots.shared = series
 		return s
 	}
 	s := open()
 	ctx := t.Context()
 	batch := contract.MonitorInput{Kind: "movie", TMDBID: 42, Upgrade: true, UpgradeScore: 51, Rule: *rule}
+	if series {
+		batch.Kind, batch.Season, batch.Episodes = "series", 1, []int{2}
+	}
 	if _, err := s.addMonitors(ctx, batch); err == nil {
 		t.Fatal("unattainable target")
 	}
@@ -162,6 +211,32 @@ func TestUpgradeLifecycle(t *testing.T) {
 		if err := s.dispatchMovie(ctx, r, j); err != nil {
 			t.Fatal(err)
 		}
+		if i <= 4 {
+			wrongFile.Store(true)
+			if ok, err := s.importOne(ctx); !ok || err != nil {
+				t.Fatal("negative import", ok, err)
+			}
+			s = open()
+			failed := s.state.Jobs[id]
+			want := "resolution"
+			if i == 2 {
+				want = "audio"
+			}
+			if failed.Display.Status != "import_failed" || !strings.Contains(failed.Display.Message, want) || len(failed.Versions) != len(j.Versions) {
+				t.Fatalf("phase %d: %+v", i, failed.Display)
+			}
+			if i == 0 {
+				if failed.Installed != nil || failed.Published != nil {
+					t.Fatal("accepted false baseline")
+				}
+			} else if failed.Installed == nil || *failed.Installed != *j.Installed || !j.Installed.File.Matches(library) {
+				t.Fatal("lost installed file on failed upgrade")
+			}
+			wrongFile.Store(false)
+			if _, err := s.changeMonitor(id, contract.MonitorWrite{MonitorAction: contract.MonitorAction{Action: "retry"}, Revision: failed.Display.Revision}); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if ok, err := s.importOne(ctx); !ok || err != nil {
 			t.Fatal("import", ok, err)
 		}
@@ -171,7 +246,7 @@ func TestUpgradeLifecycle(t *testing.T) {
 			t.Fatalf("phase %d: %+v", i, job.Display)
 		}
 		data, err := os.ReadFile(filepath.Join(library, job.Installed.File.Path))
-		if err != nil || len(data) != 1 || int(data[0]) != i {
+		if err != nil || !bytes.Equal(data, files[i]) {
 			t.Fatal("wrong edition", err)
 		}
 	}

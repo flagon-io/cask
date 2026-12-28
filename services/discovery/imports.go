@@ -380,6 +380,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		template = j.Display.FilenameTemplate
 	}
 	m := processing.Movie{MovieEdition: r.Media.MovieEdition, FilenameTemplate: template, ReserveBytes: uint64(s.reserve().GiB) << 30, EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.conversion(), ReuseStreams: j.ImportMode == "selective"}
+	if j.Rule != nil {
+		m.RequiredAudioLanguages = j.Rule.RequiredAudioLanguages
+	}
 	var receipt, source, backup processing.Receipt
 	if j.Independent {
 		m.Receipt = &receipt
@@ -393,15 +396,15 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		m.Restore = &j.Published.Library
 	}
 	if j.Upgrade {
+		// The first import becomes the baseline for every later comparison.
+		m.VerifiedQuality = j.Selection.Quality
 		if j.Installed != nil {
 			if !j.improves(j.Selection.Quality, j.SelectedScore) {
 				return fail("The release is no longer an upgrade.")
 			}
 			m.Previous = &j.Installed.File
 			m.Backup = &backup
-			if j.Adopted {
-				m.VerifiedQuality = j.Selection.Quality
-			}
+			m.PreviousQuality = j.Installed.Quality
 		}
 	}
 	message := "Copying video to the library"
@@ -437,8 +440,8 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 			s.conversionProgress = nil
 		}()
 	}
-	// Copies and conversions can run for hours. Check again before linking
-	// the staged output. Direct hardlinks have no staging interval.
+	// Even direct hardlinks can wait on stream inspection. Check for new
+	// manager and library conflicts immediately before publication.
 	var blocked bool
 	m.BeforePublish = func() bool {
 		blocked = s.monitorAvailability(ctx, r.Media, j) != "no_match"
@@ -449,10 +452,14 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		return fail("Library or manager availability changed or could not be verified during processing. Nothing was published. Review before retrying.")
 	}
 	switch err {
+	case processing.ErrAudioLanguage:
+		return fail("Could not verify every required audio language (" + m.RequiredAudioLanguages + "). Nothing was published. Check the audio tags or choose another release. Commentary does not count.")
 	case processing.ErrAudio:
-		return fail("The upgrade has no recognized audio track. Original retained. Choose another release.")
+		return fail("The upgrade has no recognized non-commentary audio track. Original retained. Choose another release.")
 	case processing.ErrQuality:
-		return fail("Video resolution differs from the selected upgrade or could not be verified. Original retained.")
+		return fail("Could not verify the downloaded video at the selected resolution. Nothing was published.")
+	case processing.ErrBaseline:
+		return fail("Cannot verify the existing video at its recorded resolution. Original retained. Review the file before retrying.")
 	case processing.ErrChanged:
 		return fail("Original file or extension changed. Check the library before retrying.")
 	case processing.ErrExchange:

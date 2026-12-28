@@ -119,7 +119,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
   const source = sources.find(s => s.binding === rule.source_binding);
   const client = clients.find(c => c.binding === rule.client_binding);
   const missing = !sources.length || !clients.length;
-  const valid = validFilename(template,false) && !invalidCap && source && client && source.protocol===client.protocol && validLimits(rule) && (!rule.copy_to_library || settings.can_import);
+  const valid = validFilename(template,false) && !invalidCap && source && client && source.protocol===client.protocol && validLimits(rule) && (!rule.required_audio_languages || rule.copy_to_library) && (!rule.copy_to_library || settings.can_import);
   const dirty = template !== (settings.processing?.filename_template ?? "") || movieWindow?.type!==settings.movie_window?.type || movieWindow?.region!==settings.movie_window?.region || !!processing?.keep_subtitles !== !!settings.processing?.keep_subtitles || processing?.mode !== settings.processing?.mode ||
     processing?.max_output_gib !== settings.processing?.max_output_gib || !settings.rule || (Object.keys(rule) as (keyof Rule)[]).some(k => settings.rule?.[k] !== rule[k]);
   function change(update: Partial<Rule>) {
@@ -169,6 +169,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
           </div>
           {movieWindow&&<p className="rule-note">Cask checks daily for missing dates and verifies the selected release before each automatic search and download submission. Applies to new approvals and manually reapplied rules.</p>}
           <QualityFields usenet={source?.protocol==="usenet"} value={rule} change={change}/>
+          {!!rule.required_audio_languages && !rule.copy_to_library && <small role="alert">Enable library imports to verify audio languages.</small>}
           {(settings.can_import || rule.copy_to_library) && <Label className="automation-check"><input type="checkbox" checked={rule.copy_to_library} onChange={e=>change({copy_to_library:e.target.checked})}/>Import completed movies to the library</Label>}
           {rule.copy_to_library && <>
             <FilenameField series={false} value={filename} change={value=>{setFilename(value);setConfirm(undefined);}}/>

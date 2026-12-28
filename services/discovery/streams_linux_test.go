@@ -92,3 +92,43 @@ func TestImportedStreams(t *testing.T) {
 		t.Fatal(r, err)
 	}
 }
+
+func TestCommentaryOnlyScan(t *testing.T) {
+	for _, bin := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(bin); err != nil {
+			t.Skip(bin + " unavailable")
+		}
+	}
+	ctx := t.Context()
+	library := t.TempDir()
+	path := filepath.Join(library, "Movies", "Film (2023) {tmdb-12}", "Film (2023) {tmdb-12}.mkv")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=1", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-metadata:s:a:0", "language=jpn", "-metadata:s:a:0", "title=Director Commentary", "-t", "1", "-c:a", "aac", "-c:v", "mpeg4", "-threads", "1", path)
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%s %v", b, err)
+	}
+	local, err := processing.Inspect(ctx, library, processing.Movie{Title: "Film", Year: "2023", TMDBID: 12})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Service{roots: importRoots{library: library}}
+	s.state.Monitors = []monitorRecord{{ID: "m"}}
+	j := fulfillmentJob{Published: &publication{Library: local.File}}
+	j.Display.Status = "imported"
+	j.Display.Revision = 3
+	s.state.Jobs = map[string]fulfillmentJob{"m": j}
+	got, err := s.importStreams(ctx, "m")
+	if err != nil || got.RecognizedAudio || len(got.File.Tracks) != 1 || !got.File.Tracks[0].Commentary || got.File.Tracks[0].Language != "jpn" {
+		t.Fatal(got, err)
+	}
+	now := time.Now().UTC()
+	daily := contract.ScheduleWrite{CheckSchedule: contract.CheckSchedule{Frequency: "daily", Streams: true}}
+	if _, err := s.setSchedule(daily, now.Add(-25*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := s.scanFiles(ctx, now, true); err != nil || r.StreamsSilent != 1 || s.state.Jobs["m"].Published.StreamState != "no_audio" {
+		t.Fatal(r, err)
+	}
+}

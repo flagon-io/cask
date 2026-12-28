@@ -2593,6 +2593,8 @@ export interface components {
             /** Format: int64 */
             channels?: number;
             codec: string;
+            /** @description Audio marked as commentary by a disposition flag or recognized track label. */
+            commentary?: boolean;
             default?: boolean;
             forced?: boolean;
             /** @enum {string} */
@@ -3953,6 +3955,8 @@ export interface components {
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
             require_tmdb: boolean;
+            /** @description Require every comma-separated language tag on recognized audio streams before library import. Up to eight tags. */
+            required_audio_languages?: string;
             /**
              * Format: int64
              * @description Atmos points
@@ -4385,6 +4389,8 @@ export interface components {
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
             require_tmdb: boolean;
+            /** @description Require every comma-separated language tag on recognized audio streams before library import. Up to eight tags. */
+            required_audio_languages?: string;
             /**
              * Format: int64
              * @description Atmos points
@@ -4544,6 +4550,8 @@ export interface components {
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
             require_tmdb: boolean;
+            /** @description Require every comma-separated language tag on recognized audio streams before library import. Up to eight tags. */
+            required_audio_languages?: string;
             /**
              * Format: int64
              * @description Atmos points

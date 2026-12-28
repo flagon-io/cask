@@ -17,9 +17,11 @@ import (
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
+var ErrBaseline = errors.New("could not verify installed video resolution")
 var ErrQuality = errors.New("could not verify advertised video resolution")
 var probeSlots = make(chan struct{}, 2)
 
+var ErrAudioLanguage = errors.New("required audio languages could not be verified")
 var ErrAudio = errors.New("replacement has no recognized audio track")
 var languageTag = regexp.MustCompile(`^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$`)
 
@@ -36,7 +38,7 @@ type LocalFile struct {
 }
 
 // Inspect only an open descriptor. Limit container types, protocols, runtime,
-// concurrency and bytes captured. Never include stream titles or file paths.
+// concurrency and bytes captured. Discard track titles after classification and never log probe output.
 func probeStreams(ctx context.Context, f *os.File, formats string) (probeResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -46,7 +48,7 @@ func probeStreams(ctx context.Context, f *os.File, formats string) (probeResult,
 	case <-ctx.Done():
 		return probeResult{}, ctx.Err()
 	}
-	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", formats, "-probesize", "5000000", "-analyzeduration", "5000000", "-show_entries", "format=duration:stream=codec_type,codec_name,width,height,channels:stream_tags=language:stream_disposition=attached_pic,timed_thumbnails,still_image,default,forced", "-of", "json", "/proc/self/fd/3")
+	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", formats, "-probesize", "5000000", "-analyzeduration", "5000000", "-show_entries", "format=duration:stream=codec_type,codec_name,width,height,channels:stream_tags=language,title,handler_name:stream_disposition=comment,attached_pic,timed_thumbnails,still_image,default,forced", "-of", "json", "/proc/self/fd/3")
 	cmd.ExtraFiles = []*os.File{f}
 	var buf bytes.Buffer
 	cmd.Stdout = &limitedOutput{file: &buf, remaining: 128 << 10}
@@ -66,17 +68,43 @@ func probeVideo(ctx context.Context, f *os.File) (videoInfo, error) {
 	return classifyVideo(streams.Streams)
 }
 
+// Track titles are untrusted metadata. Retain only a classification, never
+// the free text, including when a conversion needs to preserve the marker.
+type streamTags struct {
+	Language   string
+	commentary bool
+}
+
+var commentaryLabel = regexp.MustCompile(`\b(?:commentar(?:y|ies)|audio ?kommentar|commentaires? audio|comentarios? del director)\b`)
+
+func (t *streamTags) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Language, Title string
+		Handler         string `json:"handler_name"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	t.Language = raw.Language
+	t.commentary = commentaryLabel.MatchString(medianame.Words(raw.Title)) || commentaryLabel.MatchString(medianame.Words(raw.Handler))
+	return nil
+}
+
 type probeStream struct {
 	Type                    string `json:"codec_type"`
 	Codec                   string `json:"codec_name"`
 	Width, Height, Channels int
-	Tags                    struct{ Language string }
+	Tags                    streamTags
 	Disposition             struct {
-		Cover           int `json:"attached_pic"`
-		Thumbnails      int `json:"timed_thumbnails"`
-		Still           int `json:"still_image"`
-		Default, Forced int
+		Cover                    int `json:"attached_pic"`
+		Thumbnails               int `json:"timed_thumbnails"`
+		Still                    int `json:"still_image"`
+		Default, Forced, Comment int
 	}
+}
+
+func (s probeStream) commentary() bool {
+	return s.Type == "audio" && (s.Disposition.Comment != 0 || s.Tags.commentary)
 }
 
 func (s probeStream) playable() bool {
@@ -126,7 +154,7 @@ func classifyVideo(streams []probeStream) (videoInfo, error) {
 				language = ""
 			}
 			out.Tracks = append(out.Tracks, contract.EmbeddedTrack{
-				Kind: stream.Type, Codec: stream.Codec, Language: language, Channels: stream.Channels, Default: d.Default != 0, Forced: d.Forced != 0,
+				Kind: stream.Type, Commentary: stream.commentary(), Codec: stream.Codec, Language: language, Channels: stream.Channels, Default: d.Default != 0, Forced: d.Forced != 0,
 			})
 		}
 	}
@@ -161,7 +189,7 @@ func (p Receipt) InspectStreams(ctx context.Context, library string) (LocalFile,
 	}
 	defer f.Close()
 	stat, err := f.Stat()
-	if err != nil || !stat.Mode().IsRegular() || receipt(p.Path, stat) != p {
+	if err != nil || !p.matchesOpen(f, stat) {
 		return LocalFile{}, ErrChanged
 	}
 	info, err := probeVideo(ctx, f)
@@ -176,19 +204,16 @@ func (p Receipt) InspectStreams(ctx context.Context, library string) (LocalFile,
 
 func (v videoInfo) RecognizedAudio() bool {
 	for _, t := range v.Tracks {
-		if t.Kind == "audio" && t.Codec != "" && t.Codec != "unknown" && t.Channels > 0 {
+		if t.Kind == "audio" && !t.Commentary && t.Codec != "" && t.Codec != "unknown" && t.Channels > 0 {
 			return true
 		}
 	}
 	return false
 }
 
-// A file with audio must never be upgraded to a video-only download.
-// Only probe the current file if the proposed replacement lacks audio.
-func checkAudio(ctx context.Context, root *os.Root, previous Receipt, next videoInfo) error {
-	if next.RecognizedAudio() {
-		return nil
-	}
+// Older monitors can have a baseline inferred from release labels. Verify
+// the pinned library file before relying on that quality for a replacement.
+func checkReplacement(ctx context.Context, root *os.Root, previous Receipt, quality string, next videoInfo) error {
 	if !previous.matches(root, previous.Path) {
 		return ErrChanged
 	}
@@ -198,12 +223,15 @@ func checkAudio(ctx context.Context, root *os.Root, previous Receipt, next video
 	}
 	defer f.Close()
 	stat, err := f.Stat()
-	if err != nil || receipt(previous.Path, stat) != previous {
+	if err != nil || !previous.matchesOpen(f, stat) {
 		return ErrChanged
 	}
 	original, err := probeVideo(ctx, f)
-	if err != nil {
-		return err
+	if err != nil || quality != "" && original.Quality != quality {
+		return ErrBaseline
+	}
+	if next.RecognizedAudio() {
+		return nil
 	}
 	for _, t := range original.Tracks {
 		if t.Kind == "audio" {
@@ -282,6 +310,10 @@ func Inspect(ctx context.Context, library string, m Movie) (LocalFile, error) {
 	if err != nil || out.File != receipt(out.File.Path, info) {
 		return LocalFile{}, ErrChanged
 	}
+	out.File.Sample, err = sampleFile(f, info.Size())
+	if err != nil {
+		return LocalFile{}, ErrSource
+	}
 	out.videoInfo, err = probeVideo(ctx, f)
 	if err != nil {
 		return LocalFile{}, err
@@ -343,13 +375,13 @@ func SwapVersion(library string, current, backup Receipt) error {
 // tiers. A phone recording may rotate during conversion.
 func validConversion(source, converted []probeStream, keepSubtitles bool) bool {
 	var video *probeStream
-	var audio []int
+	var audio []probeStream
 	for i, t := range source {
 		if video == nil && t.playable() {
 			video = &source[i]
 		}
 		if t.Type == "audio" {
-			audio = append(audio, t.Channels)
+			audio = append(audio, t)
 		}
 	}
 	if video == nil || video.Width <= 0 || video.Height <= 0 {
@@ -367,7 +399,7 @@ func validConversion(source, converted []probeStream, keepSubtitles bool) bool {
 			}
 			seen = true
 		case "audio":
-			if len(audio) == 0 || t.Codec != "aac" || t.Channels <= 0 || t.Channels != audio[0] {
+			if len(audio) == 0 || t.Codec != "aac" || t.Channels <= 0 || t.Channels != audio[0].Channels || t.commentary() != audio[0].commentary() {
 				return false
 			}
 			audio = audio[1:]
@@ -399,4 +431,31 @@ func (v videoInfo) CodecReview() contract.CodecReview {
 		}
 	}
 	return r
+}
+
+func hasAudioLanguages(streams []probeStream, required string) bool {
+	if required == "" {
+		return true
+	}
+	if !medianame.ValidAudioLanguages(required) {
+		return false
+	}
+	for raw := range strings.SplitSeq(required, ",") {
+		want := medianame.TrackLanguage(strings.Trim(raw, " "))
+		found := false
+		for _, stream := range streams {
+			if stream.Type != "audio" || stream.commentary() || stream.Codec == "" || stream.Codec == "unknown" || stream.Channels < 1 {
+				continue
+			}
+			tag := medianame.TrackLanguage(stream.Tags.Language)
+			if tag == want || strings.HasPrefix(tag, want+"-") {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
 }

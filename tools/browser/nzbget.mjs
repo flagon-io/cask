@@ -99,14 +99,15 @@ try{
   await configure(owner,"nzbget");
   console.log("Configured local Newznab, opt-in NZBGet and automatic movie imports");
   const member=await session(browser,false);
-  if(process.argv.includes("--movie-follow"))await checkMovieFollow(app,member);
+  if(process.argv.includes("--upgrade"))await checkUpgrade(app);
+  else if(process.argv.includes("--movie-follow"))await checkMovieFollow(app,member);
   else if(process.argv.includes("--collections"))await checkCollections(app,member);
   else if(continuing)await checkContinuing(app);
   else if(series)await checkSeason(app,member);
   else await checkMovie(app,member);
 }catch(error){
   console.error("Fixture counts",fixture.stats);
-  if(series){
+  if(series||process.argv.includes("--upgrade")){
     console.error("History statuses",(await clientRPC("history",[false])).map(j=>j.Status));
     if(owner)console.error(await owner.locator("article.monitor-row").allTextContents());
   }
@@ -119,6 +120,62 @@ try{
   shutdown();
   fixture.close();
   await browser?.close();
+}
+
+async function checkUpgrade(app){
+  await owner.bringToFront();
+  await owner.goto("http://127.0.0.1:8080/");
+  await button(owner,"Details for Fixture Automatic Movie").first().click();
+  await button(owner,"Monitor movie").click();
+  const dialog=owner.getByRole("dialog");
+  await dialog.getByLabel("Hardlink completed videos into the library").check();
+  await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
+  await dialog.getByLabel(/Automatically upgrade/).check();
+  await choose(dialog.getByRole("combobox",{name:"Fallback",exact:true}),"720p");
+  fixture.release();
+  await button(dialog,"Start monitoring").click();
+  const movie=owner.locator("article.monitor-row").filter({hasText:"Fixture Automatic Movie"});
+  const title="Fixture Automatic Movie (2024) {tmdb-1003}";
+  const dir="/data/media/movies/"+title;
+  const active=dir+"/"+title+".webm";
+  const original=await readFile("/tmp/fallback.webm");
+  const backups=async()=> (await readdir(dir)).filter(n=>n.endsWith(".previous"));
+  await button(movie,"Search now").waitFor({timeout:75000});
+  assert.ok(original.equals(await readFile(active)));
+  const initial=await stat(active,{bigint:true});
+  assert.ok(initial.nlink>=2n);
+  await button(movie,"Search now").click();
+  const rejected=movie.getByText(/no recognized non-commentary audio track/);
+  await rejected.waitFor({timeout:75000});
+  assert.deepEqual(await backups(),[]);
+  assert.equal((await stat(active,{bigint:true})).ino,initial.ino);
+  app=await restart(app);
+  await owner.reload();
+  await rejected.waitFor();
+  assert.equal(fixture.stats.fetches,2);
+  console.log("PASS: a silent 1080p upgrade left the 720p hardlink intact through restart");
+  await button(movie,"Skip release").click();
+  await button(movie,"Search for another").click();
+  await button(movie,"Versions").waitFor({timeout:75000});
+  assert.ok(video.equals(await readFile(active)));
+  const previous=await backups();
+  assert.equal(previous.length,1);
+  assert.equal((await stat(dir+"/"+previous[0],{bigint:true})).ino,initial.ino);
+  await button(movie,"Versions").click();
+  const versions=owner.getByRole("dialog",{name:"Previous versions"});
+  await versions.getByRole("radio",{name:/720p/}).check();
+  await versions.getByRole("checkbox",{name:/Switch to this version/}).check();
+  await button(versions,"Switch version").click();
+  await button(movie,"Resume").waitFor({timeout:35000});
+  await restart(app);
+  await owner.reload();
+  await button(movie,"Resume").waitFor();
+  assert.equal((await stat(active,{bigint:true})).ino,initial.ino);
+  assert.ok(original.equals(await readFile(active)));
+  assert.ok(video.equals(await readFile(dir+"/"+previous[0])));
+  assert.equal(fixture.stats.fetches,3);
+  assert.equal((await clientRPC("history",[false])).length,3);
+  console.log("PASS: one valid upgrade was archived after rollback and the restored movie stayed paused");
 }
 
 async function checkMovieFollow(app,member){
@@ -136,6 +193,14 @@ async function checkMovieFollow(app,member){
   assert.ok(await review.getByLabel("Monitor future movies daily").isChecked());
   const minimum=review.getByLabel("Min MiB",{exact:true});
   await minimum.fill("1");
+  const mismatch=process.argv.includes("--wrong-audio");
+  await review.locator("summary").filter({hasText:"Audio verification"}).click();
+  const languages=review.getByLabel("Required audio languages");
+  await languages.fill("und");
+  await review.getByText(/Use language codes such as/).waitFor();
+  await languages.fill(mismatch?"en, ja":"en");
+  assert.ok(await button(review,"Start monitoring").isDisabled());
+  await review.locator('input[name="copy"]').check();
   await button(review,"Save profile").click();
   await review.getByLabel("Profile name").fill("Weekly releases");
   await button(review,"Save").click();
@@ -146,6 +211,7 @@ async function checkMovieFollow(app,member){
   await review.getByText(/Tag routes saved/).waitFor();
   // The fixed profile cannot accept this small fixture. Only the route can.
   await minimum.fill("100");
+  await languages.clear();
   await choose(review.getByLabel("Automatic tag route"),"weekly");
   await review.locator('input[name="copy"]').check();
   await button(review,"Start monitoring").click();
@@ -153,7 +219,7 @@ async function checkMovieFollow(app,member){
   const rows=owner.locator("article.monitor-row");
   await follow.waitFor();
   assert.equal(await rows.count(),0);
-  await restart(app);
+  app=await restart(app);
   await owner.reload();
   await follow.waitFor();
   assert.ok(await follow.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -181,6 +247,27 @@ async function checkMovieFollow(app,member){
   assert.equal((await member.request.put(refresh.url(),{data:refresh.postDataJSON(),
     headers:{Authorization:"Bearer "+token,"If-Match":refresh.headers()["if-match"]}})).status(),403);
   await follow.getByText(/1 added/).waitFor({timeout:35000});
+  if(mismatch){
+    const failed=rows.filter({hasText:"Fixture Automatic Movie"}).getByText(/Could not verify every required audio language \(en, ja\)/);
+    await failed.waitFor({timeout:95000});
+    await restart(app);
+    await owner.reload();
+    await failed.waitFor();
+    assert.equal(fixture.stats.fetches,1);
+    const name="Fixture Automatic Movie (2024) {tmdb-1003}";
+    await assert.rejects(stat("/data/media/movies/"+name+"/"+name+".webm"),{code:"ENOENT"});
+    const history=await clientRPC("history",[false]);
+    assert.equal(history.length,1);
+    const dir=history[0].FinalDir||history[0].DestDir;
+    assert.ok(dir.startsWith("/data/usenet/complete/")&&!dir.includes(".."));
+    assert.ok(video.equals(await readFile(dir+"/"+release+".webm")));
+    if(process.argv.includes("--commentary")){
+      await rows.getByText(/Commentary does not count/).waitFor();
+      console.log("PASS: a Japanese commentary track did not satisfy the Japanese audio requirement");
+    }
+    console.log("PASS: routed profile required both languages, retained the download and kept the failed import visible through restart");
+    return;
+  }
   await rows.filter({hasText:"Fixture Automatic Movie"}).getByText("Imported",{exact:true}).waitFor({timeout:95000});
   assert.equal(await rows.count(),1);
   assert.equal(fixture.stats.fetches,1);

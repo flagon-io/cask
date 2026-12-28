@@ -4,6 +4,8 @@ package processing
 
 import "os"
 
+const readReceiptFlags = os.O_RDONLY
+
 func hardlink(*os.File, *os.Root, string) error { return ErrLink }
 
 func identity(os.FileInfo) (uint64, uint64)   { return 0, 0 }

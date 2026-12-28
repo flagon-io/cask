@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -52,16 +53,20 @@ func TestMovieDownloadLabel(t *testing.T) {
 
 func TestImportConflictAndReviewedRetry(t *testing.T) {
 	for _, tc := range []struct {
-		name, state             string
-		late, usenet, ambiguous bool
+		name, state                     string
+		late, usenet, ambiguous, shared bool
 	}{
 		{name: "manager while downloading", state: "managed"},
 		{name: "unavailable while downloading", state: "unknown", usenet: true},
 		{name: "new library copy while processing", state: "on_server", late: true},
+		{name: "manager before hardlink", state: "managed", late: true, shared: true},
 		{name: "manager while processing", state: "managed", late: true, usenet: true},
 		{name: "ambiguous unpacked job", state: "no_match", usenet: true, ambiguous: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.shared && runtime.GOOS != "linux" {
+				t.Skip("hardlinks require Linux")
+			}
 			downloads, library := t.TempDir(), t.TempDir()
 			src := filepath.Join(downloads, "movie.mkv")
 			reported := "movie.mkv"
@@ -79,6 +84,11 @@ func TestImportConflictAndReviewedRetry(t *testing.T) {
 			if err := os.WriteFile(src, []byte("data"), 0600); err != nil {
 				t.Fatal(err)
 			}
+			folder := "Movies"
+			if tc.shared {
+				folder = "movies"
+			}
+			target := filepath.Join(library, folder, "Test (2026) {tmdb-123}", "Test (2026) {tmdb-123}.mkv")
 			var checks, polls, notifications atomic.Int32
 			var resolved atomic.Bool
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -88,8 +98,7 @@ func TestImportConflictAndReviewedRetry(t *testing.T) {
 				switch r.URL.Path {
 				case "/v1/availability/invalidate":
 					notifications.Add(1)
-					path := filepath.Join(library, "Movies", "Test (2026) {tmdb-123}", "Test (2026) {tmdb-123}.mkv")
-					if b, err := os.ReadFile(path); err != nil || string(b) != "data" || r.Method != http.MethodPost {
+					if b, err := os.ReadFile(target); err != nil || string(b) != "data" || r.Method != http.MethodPost {
 						t.Error("invalid notification or file not yet published")
 					}
 					w.WriteHeader(http.StatusServiceUnavailable)
@@ -118,6 +127,7 @@ func TestImportConflictAndReviewedRetry(t *testing.T) {
 				if err != nil || s.ConnectCatalog(srv.URL, "internal") != nil || s.ConnectAcquisition(srv.URL) != nil || s.ConfigureImports("/done", downloads, library) != nil {
 					t.Fatal("setup", err)
 				}
+				s.roots.shared = tc.shared
 				return s
 			}
 			s := open()
@@ -187,7 +197,7 @@ func TestImportConflictAndReviewedRetry(t *testing.T) {
 			if _, err := s.decide(actor{"owner", true}, id, "cancelled"); err != nil || len(s.state.Outbox) != 2 || s.state.Outbox[1].Data.Version != 3 {
 				t.Fatal("post-import cancellation lost its sequence", err)
 			}
-			for _, file := range []string{src, filepath.Join(library, "Movies", "Test (2026) {tmdb-123}", "Test (2026) {tmdb-123}.mkv")} {
+			for _, file := range []string{src, target} {
 				if b, err := os.ReadFile(file); err != nil || string(b) != "data" {
 					t.Fatal("missing source or output", err)
 				}

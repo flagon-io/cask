@@ -1323,15 +1323,23 @@ try{
     await nzb.getByRole("button",{name:"Start monitoring"}).click();
     const nzbRow=page.locator("article.monitor-row").filter({hasText:"Fixture Already Available"});
     try {
-      await nzbRow.getByText("Imported",{exact:true}).waitFor({timeout:45000});
+      await nzbRow.getByText(nzbClip?"Imported":"Import failed",{exact:true}).waitFor({timeout:45000});
     } catch(error) {
       console.error("NZB fixture monitor",await nzbRow.allInnerTexts());
       throw error;
     }
-    await page.getByText(/Imported 1080p .*Target reached/).waitFor();
-    await checkImport(source,"/movies/Fixture Already Available (2024) {tmdb-1002}/Fixture Already Available (2024) {tmdb-1002}"+ext,nzbClip?await readFile(nzbClip):undefined);
+    const target="/movies/Fixture Already Available (2024) {tmdb-1002}/Fixture Already Available (2024) {tmdb-1002}"+ext;
+    if(nzbClip){
+      await page.getByText(/Imported 1080p .*Target reached/).waitFor();
+      await checkImport(source,target,await readFile(nzbClip));
+      console.log("PASS: Newznab and opt-in SABnzbd through completion and verified shared import");
+    }else{
+      await nzbRow.getByText(/Could not verify the downloaded video/).waitFor();
+      await assert.rejects(stat(process.env.CASK_LIBRARY_DIR+target),{code:"ENOENT"});
+      assert.equal(await readFile(source,"utf8"),"fixture");
+      console.log("PASS: rejected the non-video SABnzbd fixture as an upgrade baseline");
+    }
     assert.equal(await readFile(complete+"/sample.mkv","utf8"),"fixture");
-    console.log("PASS: Newznab and opt-in SABnzbd through completion and shared import");
   } else {
     await page.setViewportSize({width:360,height:740});
     await page.getByRole("button",{name:"Discover",exact:true}).click();

@@ -50,6 +50,7 @@ export function EmbeddedTracks({
                 languageName(track.language),
                 track.codec?.toUpperCase(),
                 track.channels && track.channels + " ch",
+                track.commentary && "Commentary",
                 track.default && "Default",
                 track.forced && "Forced",
               ]

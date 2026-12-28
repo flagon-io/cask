@@ -215,7 +215,7 @@ func (s *Service) inspectLocal(ctx context.Context, id string, m contract.Media,
 	if err == processing.ErrQuality {
 		return contract.FileVersion{}, active, "Cannot verify a single 720p, 1080p or 2160p video stream."
 	}
-	if err != nil || j.Published != nil && j.Published.Library != local.File {
+	if err != nil || j.Published != nil && !j.Published.Library.Identifies(local.File) {
 		return contract.FileVersion{}, active, "Expected one matching local file in the standard Cask folder. Check the filename and other versions."
 	}
 	active = installedRelease{File: local.File, Quality: local.Quality}

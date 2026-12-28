@@ -32,6 +32,8 @@ type Movie struct {
 	ReserveBytes                uint64
 	Backup                      *Receipt
 	VerifiedQuality             string
+	PreviousQuality             string
+	RequiredAudioLanguages      string
 	Source, Restore             *Receipt
 	Previous                    *Receipt
 	Receipt                     *Receipt
@@ -113,17 +115,23 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	if err != nil || !os.SameFile(before, stat) {
 		return ErrSource
 	}
+	input := receipt(m.Path, stat)
+	if m.Source != nil || m.Receipt != nil || m.StageID != "" {
+		input.Sample, err = sampleFile(file, stat.Size())
+		if err != nil {
+			return ErrSource
+		}
+	}
 	if m.StageID != "" {
-		if !ident.ValidV7(m.StageID) || m.StageSource == nil || !m.Transcode || ext != ".mkv" || m.Previous != nil || m.Restore != nil || downloads != library || *m.StageSource != receipt(m.Path, stat) || m.StageSource.Health(library) != "verified" {
+		if !ident.ValidV7(m.StageID) || m.StageSource == nil || !m.Transcode || ext != ".mkv" || m.Previous != nil || m.Restore != nil || downloads != library || !m.StageSource.Identifies(input) || m.StageSource.Health(library) != "verified" {
 			return ErrChanged
 		}
 	}
 	if m.Source != nil {
-		current := receipt(m.Path, stat)
-		if m.Restore != nil && (*m.Source != current || current.Inode == 0) {
+		if m.Restore != nil && (!m.Source.Identifies(input) || input.Inode == 0) {
 			return ErrSource
 		}
-		*m.Source = current
+		*m.Source = input
 	} else if m.Restore != nil {
 		return ErrSource
 	}
@@ -148,14 +156,23 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			return ErrSpace
 		}
 	}
-	if m.VerifiedQuality != "" {
-		video, err := probeVideo(ctx, file)
-		if err != nil || video.Quality != m.VerifiedQuality || m.Transcode {
-			return ErrQuality
+	if m.VerifiedQuality != "" || (!m.Transcode && m.RequiredAudioLanguages != "") {
+		probe, err := probeStreams(ctx, file, videoFormats)
+		if m.RequiredAudioLanguages != "" && (err != nil || !hasAudioLanguages(probe.Streams, m.RequiredAudioLanguages)) {
+			return ErrAudioLanguage
 		}
-		if m.Previous != nil {
-			if err := checkAudio(ctx, dst, *m.Previous, video); err != nil {
-				return err
+		if m.VerifiedQuality != "" {
+			if err != nil || m.Transcode {
+				return ErrQuality
+			}
+			video, err := classifyVideo(probe.Streams)
+			if err != nil || video.Quality != m.VerifiedQuality {
+				return ErrQuality
+			}
+			if m.Previous != nil {
+				if err := checkReplacement(ctx, dst, *m.Previous, m.PreviousQuality, video); err != nil {
+					return err
+				}
 			}
 		}
 		if _, err := file.Seek(0, io.SeekStart); err != nil {
@@ -197,15 +214,37 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			return ErrSpace
 		}
 	}
-	if m.Shared && !m.Transcode {
+	guardPublication := func() error {
 		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if m.BeforePublish != nil {
+			if !m.BeforePublish() || ctx.Err() != nil {
+				return context.Canceled
+			}
+			// The publication guard can perform network I/O. Verify the source
+			// path still refers to the input opened before processing.
+			current, err := src.Lstat(m.Path)
+			if err != nil || !os.SameFile(before, current) || current.Size() != m.Size || !current.ModTime().Equal(before.ModTime()) {
+				return ErrSource
+			}
+		}
+		if input.Sample != "" {
+			if after, err := sampleFile(file, input.Size); err != nil || after != input.Sample {
+				return ErrSource
+			}
+		}
+		return nil
+	}
+	if m.Shared && !m.Transcode {
+		if err := guardPublication(); err != nil {
 			return err
 		}
 		current, err := file.Stat()
 		if err != nil || current.Size() != m.Size || !current.ModTime().Equal(before.ModTime()) {
 			return ErrSource
 		}
-		return m.publish(root, dir, final, current, func(name string) error { return hardlink(file, root, name) })
+		return m.publish(root, dir, final, input, func(name string) error { return hardlink(file, root, name) })
 	}
 	if !m.Transcode {
 		if free := freeBytes(root); free != nil && *free < uint64(m.Size) {
@@ -229,6 +268,9 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		source, err := probeStreams(ctx, file, videoFormats)
 		if err != nil {
 			return ErrEncode
+		}
+		if !hasAudioLanguages(source.Streams, m.RequiredAudioLanguages) {
+			return ErrAudioLanguage
 		}
 		if _, err := file.Seek(0, io.SeekStart); err != nil {
 			return ErrSource
@@ -284,6 +326,9 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			return ErrEncode
 		}
 		converted, err := probeStreams(ctx, out, "matroska,webm")
+		if err == nil && !hasAudioLanguages(converted.Streams, m.RequiredAudioLanguages) {
+			return ErrAudioLanguage
+		}
 		if err == nil && m.KeepSubtitles && !sameSubtitles(source.Streams, converted.Streams) {
 			return ErrSubtitleCopy
 		}
@@ -311,7 +356,17 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		return ErrSource
 	}
 	info, err := out.Stat()
-	if err != nil || info.Size() == 0 || out.Sync() != nil || out.Close() != nil {
+	if err != nil || info.Size() == 0 || out.Sync() != nil {
+		return ErrOutput
+	}
+	output := receipt(filepath.Join(dir, final), info)
+	if m.Receipt != nil || m.StageID != "" {
+		output.Sample, err = sampleFile(out, info.Size())
+		if err != nil || (!m.Transcode && output.Sample != input.Sample) {
+			return ErrOutput
+		}
+	}
+	if out.Close() != nil {
 		return ErrOutput
 	}
 	if ctx.Err() != nil {
@@ -325,26 +380,18 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	if m.StageID != "" && m.StageSource.Health(library) != "verified" {
 		return ErrChanged
 	}
-	if m.BeforePublish != nil {
-		if !m.BeforePublish() || ctx.Err() != nil {
-			return context.Canceled
-		}
-		// The publication guard can perform network I/O. Verify the source
-		// path still refers to the input opened before processing.
-		current, err := src.Lstat(m.Path)
-		if err != nil || !os.SameFile(before, current) || current.Size() != m.Size || !current.ModTime().Equal(before.ModTime()) {
-			return ErrSource
-		}
+	if err := guardPublication(); err != nil {
+		return err
 	}
 	if m.StageID != "" {
 		if m.StageReady == nil || m.StageSource.Health(library) != "verified" {
 			return ErrChanged
 		}
-		if err := m.StageReady(receipt(filepath.Join(dir, final), info)); err != nil {
+		if err := m.StageReady(output); err != nil {
 			return err
 		}
 	}
-	return m.publish(root, dir, final, info, func(name string) error {
+	return m.publish(root, dir, final, output, func(name string) error {
 		staged, err := root.Lstat(temp)
 		if err != nil || !os.SameFile(info, staged) || staged.Size() != info.Size() || !staged.ModTime().Equal(info.ModTime()) {
 			return ErrOutput
@@ -384,6 +431,11 @@ func conversionCodecs(source []probeStream, reuse bool, encoder string) ([]strin
 			codec = "copy"
 		}
 		args = append(args, fmt.Sprintf("-c:a:%d", index), codec)
+		if stream.commentary() {
+			// Some containers lose disposition flags. Keep a fixed title as
+			// well so a later scan cannot count commentary as main audio.
+			args = append(args, fmt.Sprintf("-metadata:s:a:%d", index), "title=Commentary", fmt.Sprintf("-disposition:a:%d", index), "+comment")
+		}
 		if lang := strings.ToLower(stream.Tags.Language); languageTag.MatchString(lang) {
 			args = append(args, fmt.Sprintf("-metadata:s:a:%d", index), "language="+lang)
 		}

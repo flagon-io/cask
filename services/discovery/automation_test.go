@@ -470,3 +470,26 @@ func TestSearchNowGuardsAndRestart(t *testing.T) {
 		t.Fatal("lost search policy")
 	}
 }
+
+func TestAudioVerificationNeedsImports(t *testing.T) {
+	rule := testMovieRule()
+	rule.RequiredAudioLanguages = "en, jpn"
+	if validRule(rule) {
+		t.Fatal("download-only rule cannot verify imported audio")
+	}
+	j := fulfillmentJob{Rule: testMovieRule()}
+	j.Display.Status = "monitoring"
+	if _, err := updateSearchRule(&j, contract.Media{Kind: "movie"}, *rule, time.Now(), false); err == nil || j.Rule.RequiredAudioLanguages != "" {
+		t.Fatal("applied incompatible profile")
+	}
+	rule.CopyToLibrary = true
+	if !validRule(rule) {
+		t.Fatal("expected valid import rule")
+	}
+	for _, tags := range []string{"und", "en,", "en,,ja", "en\n", "en, zxx", "English", "eng_uk", "en,ja,fr,de,es,pt,da,sv,hi"} {
+		rule.RequiredAudioLanguages = tags
+		if validRule(rule) {
+			t.Fatal(tags)
+		}
+	}
+}

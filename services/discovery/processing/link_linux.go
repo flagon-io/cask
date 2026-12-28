@@ -10,6 +10,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+const readReceiptFlags = os.O_RDONLY | unix.O_NONBLOCK | unix.O_NOFOLLOW
+
 // Link the exact open file into the pinned destination directory. A client
 // rename between validation and publication cannot redirect us to another file.
 func hardlink(file *os.File, root *os.Root, name string) error {
