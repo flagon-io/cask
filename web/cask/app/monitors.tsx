@@ -970,7 +970,7 @@ export function MonitorDialog({
                     ) : suggestions !== undefined && (
                       <small>Continuous numbering could not be verified. Enter the release number manually.</small>
                     )}
-                    <Label>{positions ? 'First reviewed release number' : 'Release number for episode 1'}
+                    <Label>{positions && episodeBase > 1 ? 'First reviewed release number' : 'Release number for episode 1'}
                       <Input type="number" min={1} max={9999} required value={start} readOnly={!!group} placeholder="13"
                         aria-invalid={!!start && !numberingOK} onChange={e=>setStart(e.target.value)}/>
                     </Label>
