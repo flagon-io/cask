@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mkdir,readFile,stat,symlink,unlink,writeFile} from "node:fs/promises";
+import {mkdir,readFile,readdir,rename,stat,symlink,unlink,writeFile} from "node:fs/promises";
 import {chromium} from "playwright";
 import {split,video,run,startCask,button,row,session,configure,request,restart,reopen,playback,shutdown,interruptSubmission} from "./transfer-setup.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
@@ -243,6 +243,27 @@ async function checkPack(app,member,daemon){
     assert.equal(preserved.dev,original.dev);
     assert.equal(preserved.ctimeNs,original.ctimeNs);
     assert.equal(await readFile(sidecar,"utf8"),caption);
+    if(client==="deluge"&&!proxy&&!privateMode){
+      const root=destination(1).split("/Season 02/")[0];
+      await rename(root,"/data/saved-deluge-series");
+      await button(owner,"Check files").click();
+      await button(monitor(1),"Review folder").click();
+      const review=owner.getByRole("dialog",{name:"Repair library folder"});
+      await review.getByText(/updates 3 monitors/).waitFor();
+      await button(review,"Recreate folder").click();
+      await monitor(3).getByText("File missing",{exact:true}).waitFor();
+      assert.deepEqual(await readdir(root+"/Season 02"),[]);
+      app=await restart(app);
+      await owner.reload();
+      for(const n of [1,2,3]){
+        await button(monitor(n),"Restore file").click();
+        await button(monitor(n),"Confirm restore").click();
+        await checkEpisode(n,n===1?firstTitle:packTitle);
+      }
+      assert.equal(await readFile(sidecar.replace(root,"/data/saved-deluge-series"),"utf8"),caption);
+      await writeFile(sidecar,caption,{flag:"wx"});
+      console.log("PASS: restored all three episode hardlinks from two Deluge jobs after losing the series folder and restarting Cask");
+    }
     await addSubtitle(2,"fr.forced");
     for(const lang of "ar bg cs da de el en es fi he hi hu it ja ko nl".split(" "))await addSubtitle(3,lang);
     const jobs=await transfers();
@@ -618,6 +639,27 @@ async function test(){
   const a=await stat(source,{bigint:true}),b=await stat(target,{bigint:true});
   assert.ok(a.ino===b.ino&&a.dev===b.dev);
   assert.ok(video.equals(await readFile(target)));
+  if(checkLabel){
+    await owner.bringToFront();
+    await owner.reload();
+    const folder="/data/media/movies/"+name;
+    await rename(folder,"/data/saved-deluge-movie");
+    await button(row(owner),"Check movie file").click();
+    const review=owner.getByRole("dialog",{name:"Movie file check"});
+    await button(review,"Recreate movie folder").click();
+    await button(review,"Restore movie").waitFor();
+    assert.deepEqual(await readdir(folder),[]);
+    await button(review,"Restore movie").click();
+    await review.waitFor({state:"hidden"});
+    await member.bringToFront();
+    await member.reload();
+    await row(member).getByText("Imported",{exact:true}).waitFor({timeout:85000});
+    const restored=await stat(target,{bigint:true});
+    assert.ok(restored.ino===a.ino&&restored.dev===a.dev);
+    assert.deepEqual((await transfers()).map(j=>j.hashString),[movie.hash]);
+    assert.equal(movie.fetches,1);
+    console.log("PASS: restored the movie hardlink from the same Deluge job after losing its title folder");
+  }
   await playback(member);
   console.log("PASS: the member played and resumed the imported movie while "+client+" kept seeding");
   peer.close();
