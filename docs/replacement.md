@@ -11,7 +11,7 @@ A replacement test starts on a clean Cask volume with no other media manager run
 | Compare manager inventories | Use the [disposable trial](coexistence.md#disposable-inventory-comparison). Local fixtures verify GET-only inventory traffic and blocked delegation. Check actual IDs and counts against your managers before relying on them. |
 | Retire Radarr | Keep it running. The [household scenario](#cross-stack-acceptance-scenarios) passes with NZBGet and local providers. Live indexer coverage, sustained searches and recovery with real libraries remain unverified. |
 | Retire Sonarr | Keep it running. The [pack scenario](#cross-stack-acceptance-scenarios) verifies recovery, seeding and subtitle gaps together. The monitor editor can select aired gaps after checking the catalog. The [Deluge scenario](../tools/browser/transmission.mjs) checks a simulated partial selection, then verifies an empty local library before starting a real disposable pack. Use [Check episodes](coexistence.md#checking-episode-coverage) to compare Sonarr and library coverage by season. The [browser test](../tools/browser/comparison.mjs) catches differing episodes with equal file totals. Verify changing schedules and run this comparison against the installed library before cutover. |
-| Replace the whole stack | Keep the existing stack. Shared policy and storage failure scenarios below remain open. Music, books and comics still lack independent workflows. |
+| Replace the whole stack | Keep the existing stack. The policy change scenario passes with isolated Deluge. Storage failure coverage remains open. Music, books and comics still lack independent workflows. |
 
 ## Capability audit
 
@@ -66,15 +66,18 @@ On an imported monitor, choose **Inspect streams** to read video dimensions, cod
 
 **Shared transfer recovery passes with isolated Deluge and Transmission daemons.** The [replacement run](../tools/browser/transmission.mjs) keeps the first episode and its French sidecar while two failed episodes share a replacement. It restarts Cask during that transfer, checks the first file's identity and change time, verifies both seeding jobs and plays all three episodes in order. The member can distinguish a missing full-dialogue track from an incomplete scan and recheck after repair.
 
+**Policy change passes with isolated Deluge.** The [policy scenario](../tools/browser/transmission.mjs) holds a movie halfway through download, raises the saved minimum from 5 to 25 seeders and reviews both episode searches before applying the change. Restoring the saved profile to 5 leaves the two paused episodes at 25 and the movie at 5 across a Cask restart. The same transfer then finishes and the movie upgrades from 720p to 1080p.
+
 Run these checks after building the local image from the repository root.
 
 ```sh
 docker build -t cask:local .
 docker build --target nzb-subtitles --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
 docker build --target replacement --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+docker build --target deluge-policy --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
 ```
 
-Both runs use disposable media and local provider fixtures with external networking disabled during the scenarios. The policy change, processing and retention, and independent media domain scenarios remain open.
+These checks use disposable media and local provider fixtures with external networking disabled during the scenarios. Two scenarios remain open. One covers processing and retention, and the other covers independent media domains.
 
 ### Open verification issue
 

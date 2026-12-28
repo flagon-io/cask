@@ -642,6 +642,87 @@ async function setupDaemon(){
   }));
   return startDaemon();
 }
+async function checkPolicyDuringTransfer(app){
+  const base="http://127.0.0.1:8080";
+  const name="Household HD";
+  const selectProfile=scope=>choose(scope.getByRole("combobox",{name:"Quality profile",exact:true}),{label:name});
+  const open=async tab=>{
+    await owner.evaluate(tab=>history.replaceState(null,"","#"+tab),tab);
+    await owner.reload();
+  };
+  const inspect=async(saved,assigned)=>{
+    const {token}=await (await owner.request.get(base+"/api/auth/token")).json();
+    const get=async path=>{
+      const response=await owner.request.get(base+"/api/v1/"+path,{headers:{Authorization:"Bearer "+token}});
+      assert.equal(response.status(),200);
+      return response.json();
+    };
+    const profiles=await get("quality-profiles");
+    assert.equal(profiles.items.find(p=>p.name===name).min_seeders,saved);
+    const {items}=await get("monitors");
+    const film=items.find(m=>m.media.kind==="movie");
+    assert.equal(film.rule.min_seeders,5);
+    assert.equal(film.rule.fallback,"720p");
+    const episodes=items.filter(m=>m.media.kind==="series");
+    assert.equal(episodes.length,2);
+    for(const e of episodes)assert.equal(e.rule.min_seeders,assigned);
+    const jobs=await transfers();
+    assert.equal(jobs.length,1);
+    assert.equal(jobs[0].hashString,fallback.hash);
+    assert.ok(jobs[0].percentDone>0 && jobs[0].percentDone<1);
+  };
+  await button(owner,"Discover").click();
+  await button(owner,"Series").click();
+  await button(owner,"Details for Fixture Discovery Series").click();
+  await button(owner,"Monitor series").click();
+  const dialog=owner.getByRole("dialog");
+  await button(dialog,"Select episodes").click();
+  await choose(dialog.getByLabel("Season",{exact:true}),"2");
+  await button(dialog,"Select all").click();
+  await dialog.getByRole("checkbox",{name:/Unselected/}).uncheck();
+  await selectProfile(dialog);
+  await button(dialog,"Start monitoring").click();
+  const rows=owner.locator("article.monitor-row").filter({hasText:/S02E0[12]/});
+  for(const n of [1,2])await button(rows.filter({hasText:"S02E0"+n}),"Pause").click({timeout:45000});
+  await rows.getByText("Paused",{exact:true}).nth(1).waitFor();
+  await inspect(5,5);
+  await open("automation");
+  const rule=owner.locator(".movie-rule");
+  await selectProfile(rule);
+  await rule.getByLabel("Min seeders").fill("25");
+  await button(rule,"Update").click();
+  await button(rule,"Confirm update").click();
+  await rule.getByText(/Profile saved/).waitFor();
+  await inspect(25,5);
+  await open("wanted");
+  await button(owner,"Bulk actions").click();
+  await choose(owner.getByRole("combobox",{name:"Bulk action"}),"profile");
+  for(const n of [1,2])await rows.filter({hasText:"S02E0"+n}).getByRole("checkbox").check();
+  await button(owner,"Review (2)").click();
+  await choose(dialog.getByLabel("Saved quality profile"),name);
+  const changes=dialog.locator(".profile-diff");
+  await changes.nth(1).waitFor();
+  for(const diff of await changes.all()){
+    assert.deepEqual(await diff.locator("dt").allTextContents(),["Min seeders"]);
+    assert.deepEqual(await diff.locator("dd").allTextContents(),["Current5","New25"]);
+  }
+  await button(dialog,"Apply profile").click();
+  await dialog.waitFor({state:"detached"});
+  await inspect(25,25);
+  await open("automation");
+  await rule.locator("summary").filter({hasText:"Profile history"}).click();
+  await rule.getByRole("button",{name:/Review Household HD version/}).first().click();
+  await button(rule,"Confirm restore").click();
+  await rule.getByText(/Profile restored/).waitFor();
+  await inspect(5,25);
+  const restarted=await restart(app);
+  await open("wanted");
+  await inspect(5,25);
+  await rows.getByText("Paused",{exact:true}).nth(1).waitFor();
+  console.log("PASS: profile update, two reviewed assignments and rollback left the active Deluge movie pinned and both episodes paused after restart");
+  return restarted;
+}
+
 async function checkMovieUpgrade(app){
   await owner.bringToFront();
   await owner.goto("http://127.0.0.1:8080/");
@@ -652,6 +733,12 @@ async function checkMovieUpgrade(app){
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
   await dialog.getByLabel(/Automatically upgrade/).check();
   await choose(dialog.getByRole("combobox",{name:"Fallback",exact:true}),"720p");
+  if(process.argv.includes("--policy")){
+    await button(dialog,"Save profile").click();
+    await dialog.getByLabel("Profile name").fill("Household HD");
+    await button(dialog,"Save").click();
+    await dialog.getByText(/Profile saved/).waitFor();
+  }
   await button(dialog,"Start monitoring").click();
   const monitor=owner.locator("article.monitor-row").filter({hasText:"Fixture Automatic Movie"});
   const name="Fixture Automatic Movie (2024) {tmdb-1003}";
@@ -666,6 +753,7 @@ async function checkMovieUpgrade(app){
   };
   await waitForTorrent(fallback);
   peer=await seed(fallback);
+  if(process.argv.includes("--policy"))app=await checkPolicyDuringTransfer(app);
   peer.finish();
   for(let i=0;i<170&&!await stat(active).catch(()=>null);i++)await sleep(500);
   await linked(active,fallback);
