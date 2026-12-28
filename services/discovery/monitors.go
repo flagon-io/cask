@@ -896,6 +896,14 @@ func applyMonitor(m monitorRecord, j *fulfillmentJob, action string, now time.Ti
 		j.NextAttempt = time.Time{}
 		updateJob(j, "monitoring", "Search requested")
 	case action == "restore" && j.canRestore():
+		if j.Selection == nil {
+			f := j.Published.Fallback
+			selection := f.Selection
+			j.Selection = &selection
+			j.SelectedScore = j.Installed.Score
+			j.Hash, j.ClientBinding, j.ImportMode, j.Usenet = f.Hash, f.ClientBinding, "copy", j.Published.Usenet
+		}
+
 		j.Restoring = true
 		j.Installed = nil
 		j.PollErrors = 0

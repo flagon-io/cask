@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -247,6 +248,50 @@ func TestMissingLinkedMovieRequiresReview(t *testing.T) {
 	j.Installed.File.Inode++
 	if j.canRestore() {
 		t.Fatal("mismatched baseline accepted")
+	}
+}
+
+func TestRestoreWhileWatchingForUpgrade(t *testing.T) {
+	rule := testMovieRule()
+	rule.CopyToLibrary = true
+	rule.Fallback = "720p"
+	selection := acquisition.MovieSelection{Quality: "720p", ClientID: "01910000-0000-7000-8000-000000000001", ClientRevision: 2, ReleaseID: strings.Repeat("a", 64)}
+	receipt := processing.Receipt{Inode: 7, Sample: "fingerprint"}
+	hash := strings.Repeat("c", 40)
+	j := fulfillmentJob{Upgrade: true, Independent: true, Rule: rule, Selection: &selection, Hash: hash, SelectedScore: 4, ImportMode: "copy", Published: &publication{Library: receipt, Download: receipt}}
+	j.Display.Status, _ = j.recordImport(receipt)
+	if j.canRestore() || j.Hash != "" || j.Selection != nil {
+		t.Fatal("active transfer retained or present file offered restore")
+	}
+	j.Published.Health = "missing"
+	if !j.canRestore() {
+		t.Fatal("missing fallback cannot be restored")
+	}
+	for _, status := range []string{"cancelled", "queued", "importing", "waiting"} {
+		other := j
+		other.Display.Status = status
+		if other.canRestore() {
+			t.Fatal("restore during", status)
+		}
+	}
+	saved := j.Published.Fallback
+	j.Published.Fallback = nil
+	if j.canRestore() {
+		t.Fatal("guessed transfer for old publication")
+	}
+	j.Published.Fallback = saved
+	binding := rule.ClientBinding
+	rule.ClientBinding = strings.Repeat("d", 64)
+	if j.canRestore() {
+		t.Fatal("changed client accepted")
+	}
+	rule.ClientBinding = binding
+	j.Display.Status = "blocked"
+	if err := applyMonitor(monitorRecord{}, &j, "restore", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if j.Display.Status != "waiting" || !j.Restoring || j.Installed != nil || j.Hash != hash || j.ClientBinding != binding || j.SelectedScore != 4 || j.Selection == nil || *j.Selection != selection {
+		t.Fatal("incorrect restore state")
 	}
 }
 

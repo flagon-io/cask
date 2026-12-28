@@ -37,7 +37,7 @@ const fallback=process.argv.includes("--upgrade")?{
 const listings=fallback?[fallback]:null;
 // The upgrade only appears once Cask polls recent releases.
 const server=fallback?await indexer(listings,listen,8120,()=>{
-  if(listings.length===1)listings.push(movie);
+  if(listings.length===1&&!process.argv.includes("--restore-fallback"))listings.push(movie);
 }):await indexer(replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie],listen);
 const relisted=bad&&{...bad,title:title+".Relisted",seeders:100};
 const alternate=bad&&await indexer([relisted,movie],listen,8122);
@@ -671,9 +671,27 @@ async function checkMovieUpgrade(app){
   await linked(active,fallback);
   peer.close();
   console.log("PASS: Deluge imported the only available 720p fallback by hardlink");
+  if(process.argv.includes("--restore-fallback")){
+    await button(monitor,"Search now").waitFor({timeout:85000});
+    app=await restart(app);
+    await owner.reload();
+    await button(monitor,"Search now").waitFor({timeout:45000});
+    await unlink(active);
+    await button(owner,"Check files").click();
+    await button(monitor,"Restore file").click();
+    await button(monitor,"Confirm restore").click();
+    await button(monitor,"Search now").waitFor({timeout:85000});
+    await linked(active,fallback);
+    assert.equal(fallback.fetches,1);
+    assert.equal((await transfers()).length,1);
+    assert.ok(await readBack(fallback)>0);
+    console.log("PASS: restored missing 720p fallback from the original seeding transfer after restart");
+    listings.push(movie);
+    await button(monitor,"Search now").click();
+  }
   await waitForTorrent(movie,120);
   assert.equal(listings.length,2);
-  console.log("PASS: the first feed poll triggered an upgrade without a manual search");
+  if(!process.argv.includes("--restore-fallback"))console.log("PASS: the first feed poll triggered an upgrade without a manual search");
   await linked(active,fallback);
   peer=await seed(movie);
   peer.finish();
