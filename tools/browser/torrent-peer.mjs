@@ -34,7 +34,7 @@ export function torrent(name,files){
     metainfo:Buffer.concat([Buffer.from(privateMode?"d8:announce"+str(announce)+tiers+"4:info":"d4:info"),info,Buffer.from("e")])};
 }
 
-export async function indexer(releases,host="127.0.0.1",port=8120){
+export async function indexer(releases,host="127.0.0.1",port=8120,onRecent){
   const server=createServer((req,res)=>{
     const url=new URL(req.url,"http://localhost");
     const q=url.searchParams;
@@ -59,7 +59,9 @@ export async function indexer(releases,host="127.0.0.1",port=8120){
       release.fetches++;
       return res.writeHead(200,{"content-type":"application/x-bittorrent"}).end(release.metainfo);
     }
-    const item=releases.filter(r=>r.query===q.get("q")).map(release=>'<item><title>'+release.title+'</title>'+
+    const recent=onRecent && q.get("t")==="search" && !q.has("q");
+    if(recent)onRecent();
+    const item=releases.filter(r=>recent||r.query===q.get("q")).map(release=>'<item><title>'+release.title+'</title>'+
       (privateMode?'<attr name="magneturl" value="magnet:?xt=urn:btih:'+release.hash+'"/>':"")+
       (release.magnet?'<link>magnet:?xt=urn:btih:'+release.hash+'</link>':'<enclosure url="/api?t=get&amp;id='+release.hash+'"/>')+
       '<attr name="infohash" value="'+release.hash+'"/><size>'+release.data.length+'</size>'+

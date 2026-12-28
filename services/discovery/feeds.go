@@ -38,7 +38,10 @@ const maxFeedKeys = acquisition.MaxFeedPages * acquisition.FeedPageSize
 const maxFeeds = 24 // Twelve current connections, movie and TV categories.
 
 func feedCandidate(r contract.Request, j fulfillmentJob, now time.Time) bool {
-	return r.Status == "approved" && j.Display.Status == "monitoring" && !j.Display.ReleaseHold && j.Rule != nil && j.Selection == nil && j.PackTrial == "" && j.Searches > 0 &&
+	// Installing a fallback resets Searches for the next upgrade cycle.
+	// Keep watching during the delay before its first scheduled search.
+	watching := j.Searches > 0 || j.Upgrade && j.Installed != nil
+	return r.Status == "approved" && j.Display.Status == "monitoring" && !j.Display.ReleaseHold && j.Rule != nil && j.Selection == nil && j.PackTrial == "" && watching &&
 		(!j.Independent || released(r.Media, now))
 }
 

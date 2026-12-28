@@ -16,6 +16,34 @@ import (
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
+func TestFeedAfterFallbackImport(t *testing.T) {
+	now := time.Now().UTC()
+	r := movieApproval(strings.Repeat("b", 32))
+	j := fulfillmentJob{Upgrade: true, Rule: testMovieRule()}
+	j.Display.Status = "monitoring"
+	if feedCandidate(r, j, now) {
+		t.Fatal("unsearched request joined feed")
+	}
+	j.Installed = &installedRelease{Quality: "720p"}
+	if !feedCandidate(r, j, now) {
+		t.Fatal("fallback missed upgrade before next scheduled search")
+	}
+	j.Display.ReleaseHold = true
+	if feedCandidate(r, j, now) {
+		t.Fatal("release hold bypassed")
+	}
+	j.Display.ReleaseHold = false
+	j.Display.Status = "paused"
+	if feedCandidate(r, j, now) {
+		t.Fatal("paused monitor joined feed")
+	}
+	j.Display.Status = "monitoring"
+	j.Upgrade = false
+	if feedCandidate(r, j, now) {
+		t.Fatal("installed file without upgrade policy joined feed")
+	}
+}
+
 func TestFeedReplayAndRecovery(t *testing.T) {
 	now := time.Now().UTC()
 	var calls atomic.Int32
