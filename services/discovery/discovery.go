@@ -882,6 +882,28 @@ func (s *Service) Handler(token string) http.Handler {
 		v, err := s.startSearch(r.PathValue("id"), in)
 		response(w, v, err)
 	})
+	register("GET /v1/requests/{id}/file", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		v, err := s.requestFile(r.PathValue("id"))
+		response(w, v, err)
+	})
+	register("PUT /v1/requests/{id}/restore-file", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.FulfillmentAction
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.restoreRequestFile(r.Context(), r.PathValue("id"), in.Revision)
+		response(w, v, err)
+	})
+	register("PUT /v1/requests/{id}/approve-extension", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.FulfillmentAction
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.recoverRequest(r.Context(), r.PathValue("id"), in.Revision, nil, true)
+		response(w, v, err)
+	})
 	register("PUT /v1/requests/{id}/check-transfer", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.FulfillmentAction
 		if err := decode(w, r, &in); err != nil {
@@ -959,6 +981,15 @@ func (s *Service) Handler(token string) http.Handler {
 			return
 		}
 		out, err := s.queueMovie(r.PathValue("id"), in.MovieSelection, in.Revision)
+		response(w, out, err)
+	})
+	register("PUT /v1/requests/{id}/replacement", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in acquisition.MovieWrite
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		out, err := s.recoverRequest(r.Context(), r.PathValue("id"), in.Revision, &in.MovieSelection, false)
 		response(w, out, err)
 	})
 	register("PUT /v1/requests/{id}/fulfillment", true, func(w http.ResponseWriter, r *http.Request, a actor) {

@@ -290,7 +290,8 @@ func (s *Service) withFulfillmentLocked(r contract.Request) contract.Request {
 			}
 		}
 		j.Display.HardlinkImports = s.roots.shared
-		j.Display.CanImport = s.roots.remote != "" && j.Selection != nil && j.Hash != "" && (j.Display.Status == "submitted" || j.Display.Status == "import_failed")
+		j.Display.CanCheckFile = j.requestFileRecorded()
+		j.Display.CanImport = j.ReacquireFolder == 0 && !j.Restoring && s.roots.remote != "" && j.Selection != nil && j.Hash != "" && (j.Display.Status == "submitted" || j.Display.Status == "import_failed")
 		r.Fulfillment = &j.Display
 	} else {
 		r.Fulfillment = nil

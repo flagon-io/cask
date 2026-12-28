@@ -289,8 +289,17 @@ func (s *Service) switchVersion(ctx context.Context, r contract.Request, j fulfi
 }
 
 func (j fulfillmentJob) validVersions() bool {
-	if j.ReacquireFolder != 0 && (!j.Independent || j.Rule == nil || !j.Rule.CopyToLibrary || j.PackGroup != "" || j.Restoring || j.Published == nil || j.Published.Library.Sample == "" || j.Published.Health != "missing" || j.StageID != "" || j.SwitchID != "") {
-		return false
+	if j.ReacquireFolder != 0 {
+		if j.PackGroup != "" || j.Restoring || j.Published == nil || j.Published.Library.Sample == "" || j.Published.Health != "missing" || j.StageID != "" || j.SwitchID != "" {
+			return false
+		}
+		if j.Independent {
+			if j.Rule == nil || !j.Rule.CopyToLibrary {
+				return false
+			}
+		} else if j.Rule != nil || j.Selection == nil || !validImportMode(j.ImportMode) || j.Published.MovieFolderInode != j.ReacquireFolder || j.Published.Download.Sample == "" {
+			return false
+		}
 	}
 	if p := j.ExtensionPending; p != nil && (j.Display.Status != "importing" || !j.Upgrade || j.Installed == nil || !p.Swap.Valid() || p.Swap.Current != j.Installed.File || j.Selection == nil || j.ExtensionSource == nil || !j.ExtensionApproved) {
 		return false

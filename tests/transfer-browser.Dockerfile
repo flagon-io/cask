@@ -41,6 +41,12 @@ COPY tools/browser/nntp.mjs tools/browser/nzbget.mjs ./
 FROM news AS nzbget
 RUN --network=none timeout 300s node nzbget.mjs && touch /tmp/nzbget.ok
 
+FROM news AS nzb-request-extension
+RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -c copy /tmp/replacement.mkv && timeout 360s node nzbget.mjs --request-extension && touch /tmp/nzb-request-extension.ok
+
+FROM news AS nzb-conversion-restore
+RUN --network=none timeout 360s node nzbget.mjs --restore-conversion && touch /tmp/nzb-conversion-restore.ok
+
 FROM news AS nzb-regional
 RUN --network=none timeout 300s node nzbget.mjs --regional && touch /tmp/nzb-regional.ok
 
@@ -173,17 +179,21 @@ FROM scratch AS import-checks
 COPY --from=audio-commentary /tmp/audio-commentary.ok /
 COPY --from=audio-mismatch /tmp/audio-mismatch.ok /
 COPY --from=linked-series /tmp/linked-series.ok /
-COPY --from=movie-extension /tmp/movie-extension.ok /
-COPY --from=movie-recovery /tmp/movie-recovery.ok /
 COPY --from=loose-movie /tmp/loose-movie.ok /
 COPY --from=linked-cuts /tmp/linked-cuts.ok /
 COPY --from=linked-movie /tmp/linked-movie.ok /
 COPY --from=movie-adopt /tmp/movie-adopt.ok /
 COPY --from=movie-upgrade /tmp/movie-upgrade.ok /
 
-FROM scratch AS episode-checks
+FROM scratch AS recovery-checks
+COPY --from=movie-extension /tmp/movie-extension.ok /
+COPY --from=movie-recovery /tmp/movie-recovery.ok /
 COPY --from=nzb-listed /tmp/nzb-listed.ok /
 COPY --from=nzb-multi /tmp/nzb-multi.ok /
+COPY --from=nzb-request-extension /tmp/nzb-request-extension.ok /
+COPY --from=nzb-conversion-restore /tmp/nzb-conversion-restore.ok /
+
+FROM scratch AS episode-checks
 COPY --from=nzb-reordered /tmp/nzb-reordered.ok /
 COPY --from=nzb-gaps /tmp/nzb-gaps.ok /
 COPY --from=nzb-irregular /tmp/nzb-irregular.ok /
@@ -210,5 +220,6 @@ COPY --from=replacement /tmp/replacement.ok /
 FROM scratch AS checks
 COPY --from=browser-checks / /
 COPY --from=episode-checks / /
+COPY --from=recovery-checks / /
 COPY --from=import-checks / /
 COPY --from=transfer-checks / /

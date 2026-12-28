@@ -10,12 +10,18 @@ import (
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 )
 
+func (s *Service) usenetRoot() string {
+	if s.roots.shared {
+		return filepath.Join(filepath.Dir(s.roots.downloads), "usenet", "complete")
+	}
+	return s.roots.downloads
+}
+
 // A Usenet client reports either a final filename or its job directory. Resolve only
 // this job under the operator's mount. Never select the largest file in a pack.
 func (s *Service) usenetVideo(file acquisition.TransferFile, target medianame.VideoTarget) (string, string, int64, bool) {
-	downloads, remote := s.roots.downloads, s.roots.remote
+	downloads, remote := s.usenetRoot(), s.roots.remote
 	if s.roots.shared {
-		downloads = filepath.Join(filepath.Dir(downloads), "usenet", "complete")
 		remote = "/data/usenet/complete"
 	}
 	rel, ok := relativeDownload(remote, file)

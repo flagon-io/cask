@@ -16,6 +16,7 @@ import (
 // Private evidence from the original import. Paths and file identities
 // never cross the discovery API.
 type publication struct {
+	Usenet           bool                 `json:"usenet,omitempty"`
 	MovieFolderInode uint64               `json:"movie_folder_inode,omitempty"`
 	Review           contract.CodecReview `json:"review,omitzero"`
 	StreamState      string               `json:"stream_state,omitempty"`

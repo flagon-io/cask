@@ -14,7 +14,7 @@ type Request = components["schemas"]["Request"];
 type Quality = components["schemas"]["MovieSelection"]["quality"];
 type Options = components["schemas"]["MovieOptions"];
 
-export function ReleasePicker({item, close}: {item: Request; close: (refresh: boolean) => void}) {
+export function ReleasePicker({item, close, replacement}: {item: Request; replacement?: components["schemas"]["RequestFile"]; close: (refresh: boolean) => void}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [quality, setQuality] = useState<Quality>("1080p");
   const [options, setOptions] = useState<Options>();
@@ -64,8 +64,8 @@ export function ReleasePicker({item, close}: {item: Request; close: (refresh: bo
     setError("");
     try {
       const api = await authenticatedApiClient();
-      const {data, error} = await api.PUT("/api/v1/requests/{id}/download", {
-        params: {path: {id: item.id}, header: {"If-Match": `"rev-${item.fulfillment?.revision ?? 0}"`}},
+      const {data, error} = await api.PUT(replacement ? "/api/v1/requests/{id}/replacement" : "/api/v1/requests/{id}/download", {
+        params: {path: {id: item.id}, header: {"If-Match": `"rev-${replacement?.revision ?? item.fulfillment?.revision ?? 0}"`}},
         body: {release_id: release, client_id: client.id, client_revision: client.revision, quality}
       });
       if (data) close(true);
@@ -86,6 +86,7 @@ export function ReleasePicker({item, close}: {item: Request; close: (refresh: bo
       <Button className="icon-button" aria-label="Close" disabled={busy} onClick={() => close(true)}><X size={16}/></Button>
     </div>
     <div className="panel-body">
+    {replacement && <p className="notice">Queue a new transfer and automatically import it into the original folder using the saved settings. {replacement.processing.mode === "copy" ? `A change from .${replacement.library_extension} requires separate approval after download.` : "Cask will convert the result to MKV."} The video must match the selected resolution and have a main audio track.</p>}
     <div className="form-grid">
       <Label>Resolution<SelectField disabled={busy} value={quality} onValueChange={next => setQuality(next as Quality)}>
         {["720p","1080p","2160p"].map(q => <SelectItem key={q} value={q}>{q}</SelectItem>)}
@@ -132,7 +133,7 @@ export function ReleasePicker({item, close}: {item: Request; close: (refresh: bo
     </div>
     <div className="actions panel-foot">
       <Button variant="secondary" disabled={busy || (!options && !error)} onClick={() => setAttempt(v => v + 1)}>Search again</Button>
-      <Button disabled={!release || !client || busy} onClick={submit}><ArrowDownToLine size={16}/>{busy ? "Queuing…" : "Queue download"}</Button>
+      <Button disabled={!release || !client || busy} onClick={submit}><ArrowDownToLine size={16}/>{busy ? "Queuing…" : replacement ? "Download replacement" : "Queue download"}</Button>
     </div>
   </Panel>;
 }

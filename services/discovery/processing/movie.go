@@ -86,7 +86,7 @@ var ErrEncode = errors.New("video conversion failed")
 // Import never removes a download. Publish only a complete, synced output via
 // a same-directory no-replace link. Unsupported filesystems fail closed.
 func Import(ctx context.Context, downloads, library string, m Movie) error {
-	if m.ReacquireFolder != 0 && (m.Restore == nil || m.VerifiedQuality == "" || m.BeforePublish == nil || m.Transcode || m.Restore.VacantFolder(library) != m.ReacquireFolder) {
+	if m.ReacquireFolder != 0 && (m.Restore == nil || m.VerifiedQuality == "" || m.BeforePublish == nil || m.Restore.VacantFolder(library) != m.ReacquireFolder) {
 		return ErrChanged
 	}
 	if m.LinkedMovie && (m.BeforePublish == nil || m.StageID == "" && (m.Previous == nil && m.Restore == nil || m.PrepareExchange == nil || m.MovieFolderInode == nil)) {
@@ -206,7 +206,7 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			return ErrAudioLanguage
 		}
 		if m.VerifiedQuality != "" {
-			if err != nil || m.Transcode {
+			if err != nil || m.Transcode && m.ReacquireFolder == 0 {
 				return ErrQuality
 			}
 			video, err := classifyVideo(probe.Streams)
@@ -341,6 +341,17 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			return save(x) && ctx.Err() == nil && sameFolder() && input.matches(src, m.Path)
 		}
 	}
+	if !m.LinkedMovie && m.MovieFolderInode != nil {
+		info, err := root.Stat(".")
+		if err != nil {
+			return ErrChanged
+		}
+		_, inode := identity(info)
+		if m.Restore != nil && (inode == 0 || inode != *m.MovieFolderInode || m.Restore.VacantFolder(library) != inode) {
+			return ErrChanged
+		}
+		*m.MovieFolderInode = inode
+	}
 	if m.LinkedMovie && m.StageID == "" {
 		info, err := root.Stat(".")
 		if err != nil {
@@ -375,7 +386,10 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 				return ErrSource
 			}
 		}
-		if m.LinkedSeries || m.LinkedMovie || m.ReacquireFolder != 0 {
+		if !m.LinkedMovie && m.MovieFolderInode != nil && m.Restore != nil && m.Restore.VacantFolder(library) != *m.MovieFolderInode {
+			return ErrChanged
+		}
+		if m.LinkedSeries || m.LinkedMovie || m.MovieFolderInode != nil || m.ReacquireFolder != 0 {
 			// A folder can move while the catalog lookup or copy is running.
 			if !sameFolder() {
 				return ErrChanged

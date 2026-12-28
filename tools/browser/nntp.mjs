@@ -94,13 +94,16 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
     });
   });
   let individual=false;
+  function offerMovie(mkv){addRelease(release+".REPACK",mkv);}
   function offerEpisode(){
-    const title=(reordered?"Fixture.Discovery.Series.-.013":"Fixture.Discovery.Series.S02E02")+".1080p.WEB";
-    const name=title+".webm";
-    releases.push({title,names:[name]});
-    nzbs.push('<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">'+file(name,video)+'</nzb>');
-    stats.articles.push(0,0);
     individual=true;
+    addRelease((reordered?"Fixture.Discovery.Series.-.013":"Fixture.Discovery.Series.S02E02")+".1080p.WEB");
+  }
+  function addRelease(title,mkv){
+    const name=title+(mkv?".mkv":".webm");
+    releases.push({title,names:[name],data:mkv??video});
+    nzbs.push('<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">'+file(name,mkv??video)+'</nzb>');
+    stats.articles.push(0,0);
   }
   const indexer=http((req,res)=>{
     const url=new URL(req.url,"http://localhost");
@@ -138,5 +141,5 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
     res.end("<rss><channel>"+items.join("")+"</channel></rss>");
   });
   await Promise.all([once(news.listen(8119,"127.0.0.1"),"listening"),once(indexer.listen(8120,"127.0.0.1"),"listening")]);
-  return {stats,offerEpisode,release:hold.resolve,close(){hold.resolve();news.close();indexer.close();}};
+  return {stats,offerMovie,offerEpisode,release:hold.resolve,close(){hold.resolve();news.close();indexer.close();}};
 }

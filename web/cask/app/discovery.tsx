@@ -22,7 +22,7 @@ import { authenticatedApiClient } from "@/lib/api-client";
 import type { RequestMode } from "./permissions";
 import { MonitorDialog, type MovieSelection } from "./monitors";
 import { ConversionQueue } from "./conversion-queue";
-import { MovieImport } from "./movie-import";
+import { MovieImport, RequestFileCheck } from "./movie-import";
 import { ReleasePicker } from "./release-picker";
 import { TMDBHelp } from "./setup";
 import { Explore, Poster } from "./explore";
@@ -476,9 +476,10 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
             onClick={()=>void changeSearch(item,"stop")}>Stop search</Button>
         </>}
         {admin&&item.status==="approved"&&item.fulfillment?.can_import&&<MovieImport item={item} onQueued={()=>setRevision(v=>v+1)}/>}
+        {admin&&item.status==="approved"&&item.fulfillment?.can_check_file&&<RequestFileCheck key={item.id+":"+item.fulfillment.revision} item={item} onQueued={()=>setRevision(v=>v+1)}/>}
         {admin&&item.status==="approved"&&item.media.kind==="movie"&&item.fulfillment?.status==="waiting"&&!!item.fulfillment.transfer_checks_failed&&item.fulfillment.next_poll&&!item.fulfillment.space_hold&&
           <Button variant="secondary" disabled={pending!==undefined} onClick={()=>void checkTransfer(item)}>Check transfer</Button>}
-        {admin&&item.status==="approved"&&item.media.kind==="movie"&&item.media.year&&enabledRoutes&&!enabledRoutes.includes("movie")&&(!item.fulfillment||(item.fulfillment.is_native&&item.fulfillment.status==="blocked"))&&<>
+        {admin&&item.status==="approved"&&item.media.kind==="movie"&&item.media.year&&enabledRoutes&&!enabledRoutes.includes("movie")&&(!item.fulfillment||(item.fulfillment.is_native&&!item.fulfillment.can_check_file&&item.fulfillment.status==="blocked"))&&<>
           {movieRule && <Button disabled={pending!==undefined || (searchConflict===item.id && (loading || !!error))} onClick={()=>void changeSearch(item,"start")}>Apply movie rule</Button>}
           <Button className={movieRule?"secondary":undefined} disabled={pending!==undefined} onClick={()=>setPicker(item)}>Find releases</Button>
         </>}

@@ -35,6 +35,7 @@ type FulfillmentAction struct {
 
 // Fulfillment is independent of request approval and never asserts playback.
 type Fulfillment struct {
+	CanCheckFile     bool     `json:"can_check_file,omitempty" doc:"File identity recorded for administrator review."`
 	FilenameTemplate string   `json:"filename_template,omitempty" maxLength:"96" doc:"Movie filename template pinned to this import. Empty uses the default."`
 	ReleaseHold      bool     `json:"release_hold,omitempty" doc:"Waiting for movie release confirmation."`
 	SpaceHold        bool     `json:"space_hold,omitempty" doc:"Waiting for the configured storage reserve before submission or import"`
@@ -51,4 +52,16 @@ type Fulfillment struct {
 	Attempts         int      `json:"attempts"`
 	Message          string   `json:"message"`
 	UpdatedAt        string   `json:"updated_at" format:"date-time"`
+}
+
+type RequestFile struct {
+	LibraryExtension string       `json:"library_extension,omitempty" enum:"mkv,mp4,m4v,webm" doc:"Recorded library video extension."`
+	ExtensionChange  string       `json:"extension_change,omitempty" enum:"mkv,mp4,m4v,webm" doc:"A verified replacement needs administrator approval to publish this extension for this transfer only."`
+	Revision         int          `json:"revision"`
+	Library          string       `json:"library" enum:"verified,missing,changed,unavailable"`
+	Download         string       `json:"download" enum:"verified,missing,changed,unavailable"`
+	Processing       ImportConfig `json:"processing"`
+	CanReacquire     bool         `json:"can_reacquire" doc:"The original video and transfer are missing. An administrator can select a replacement using the recorded processing settings."`
+	CanRetry         bool         `json:"can_retry" doc:"Retry the already submitted replacement with its saved import settings."`
+	CanRestore       bool         `json:"can_restore" doc:"The original download matches and the recorded destination is vacant. The worker rechecks the client and library before publication."`
 }

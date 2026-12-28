@@ -148,6 +148,9 @@ func (s *Service) queueImport(id string, in contract.ImportAction) (contract.Req
 			}
 			return contract.Request{}, failure(412, "Refresh this request before importing")
 		}
+		if j.Restoring || j.ReacquireFolder != 0 {
+			return contract.Request{}, failure(409, "Review the recorded movie before retrying restoration.")
+		}
 		if j.Display.Status != "submitted" && j.Display.Status != "import_failed" {
 			return contract.Request{}, failure(409, "This download already has an import job")
 		}
@@ -225,7 +228,7 @@ func (s *Service) saveImport(id string, j *fulfillmentJob, status, message strin
 	updateJob(j, status, message)
 	next := s.state
 	putJob(&next, id, *j)
-	if status == "imported" && !j.Independent {
+	if status == "imported" && !j.Independent && !previous.Restoring && previous.ReacquireFolder == 0 {
 		for _, request := range next.Requests {
 			if request.ID == id && request.Status == "approved" && request.Media.Kind == "movie" {
 				if err := appendRequestEvent(&next, request, "request.imported", j.Display.UpdatedAt); err != nil {
@@ -400,13 +403,11 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	var receipt, source, backup processing.Receipt
 	var folderInode uint64
-	if j.LinkedMovie {
+	if j.LinkedMovie || !j.Independent {
 		m.MovieFolderInode = &folderInode
 	}
-	if j.Independent {
-		m.Receipt = &receipt
-		m.Source = &source
-	}
+	m.Receipt = &receipt
+	m.Source = &source
 	if j.ReacquireFolder != 0 {
 		if j.Published == nil || j.Selection == nil {
 			return fail("Missing original video record.")
@@ -414,7 +415,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		m.VerifiedQuality = j.Selection.Quality
 		m.Restore = &j.Published.Library
 		m.ReacquireFolder = j.ReacquireFolder
-		if j.LinkedMovie {
+		if j.LinkedMovie || !j.Independent {
 			folderInode = j.ReacquireFolder
 		}
 		if j.ExtensionApproved {
@@ -538,6 +539,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	switch err {
 	case processing.ErrExtension:
+		if !j.Independent {
+			j.Usenet = file.Usenet
+		}
 		j.ExtensionSource = &source
 		if j.ReacquireFolder != 0 {
 			return fail("Replacement uses a different extension. Review the change before publishing.")
@@ -560,16 +564,14 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		return fail("The library could not swap files atomically. Original retained.")
 	case nil:
 		s.catalog.invalidateInventory(ctx)
-		if j.Independent {
-			j.Published = &publication{Library: receipt, Download: source, MovieFolderInode: folderInode}
-			j.Restoring = false
-			if j.ReacquireFolder != 0 {
-				j.ReacquireFolder = 0
-				j.Versions = slices.Clone(j.Versions)
-				for i := range j.Versions {
-					if j.Versions[i].Release.Extension == "" {
-						j.Versions[i].Release.Extension = filepath.Ext(m.Restore.Path)
-					}
+		j.Published = &publication{Library: receipt, Download: source, MovieFolderInode: folderInode, Usenet: file.Usenet}
+		j.Restoring = false
+		if j.ReacquireFolder != 0 {
+			j.ReacquireFolder = 0
+			j.Versions = slices.Clone(j.Versions)
+			for i := range j.Versions {
+				if j.Versions[i].Release.Extension == "" {
+					j.Versions[i].Release.Extension = filepath.Ext(m.Restore.Path)
 				}
 			}
 		}
@@ -649,7 +651,7 @@ func (s *Service) checkStorage() contract.StorageCheck {
 	return processing.CheckStorage(s.roots.downloads, s.roots.library, s.roots.shared)
 }
 func (s *Service) sharedOffline(j fulfillmentJob) bool {
-	return s.roots.shared && j.Rule != nil && j.Rule.CopyToLibrary && !processing.RootsAvailable(s.roots.downloads, s.roots.library)
+	return s.roots.shared && (j.ReacquireFolder != 0 || j.Rule != nil && j.Rule.CopyToLibrary) && !processing.RootsAvailable(s.roots.downloads, s.roots.library)
 }
 
 func (s *Service) reportConversion(p processing.Progress) {
@@ -659,7 +661,7 @@ func (s *Service) reportConversion(p processing.Progress) {
 }
 
 func (j fulfillmentJob) extensionChange() string {
-	if !j.Independent || j.ReacquireFolder == 0 && (!j.Upgrade || j.Installed == nil) || j.ExtensionSource == nil || j.ExtensionSource.Sample == "" || j.Display.Status != "import_failed" || j.ImportMode != "copy" || j.Selection == nil || j.Hash == "" {
+	if j.ReacquireFolder == 0 && (!j.Independent || !j.Upgrade || j.Installed == nil) || j.ExtensionSource == nil || j.ExtensionSource.Sample == "" || j.Display.Status != "import_failed" || j.ImportMode != "copy" || j.Selection == nil || j.Hash == "" {
 		return ""
 	}
 	ext := strings.ToLower(filepath.Ext(j.ExtensionSource.Path))
