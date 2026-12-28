@@ -145,6 +145,9 @@ function VersionsDialog({
       {info && (
         <>
           <p>{info.missing ? "Missing" : "Current"} · {info.active.compatible_copy && "Compatible copy · "}{versionDetails(info.active)}</p>
+          {info.adoption && available && monitor.season_pack && (
+            <p>Starting upgrades moves this episode to its own search. Other episodes stay on the pack. Cask leaves the original download in your client.</p>
+          )}
           {info.adoption && available && <UpgradeFilename file={info.active} />}
           <EmbeddedTracks file={info.active} />
           {info.adoption ? (

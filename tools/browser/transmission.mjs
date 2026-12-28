@@ -12,11 +12,14 @@ import {choose} from "./select.mjs";
 const title="Fixture.Automatic.Movie.2024.1080p.WEB";
 const movie={magnet:process.argv.includes("--magnet"),query:"Fixture Automatic Movie 2024",title,tmdb:1003,...torrent(title+".webm",[{bytes:video}])};
 const series=process.argv.includes("--series");
-const packTitle="Fixture.Discovery.Series.S02.COMPLETE.1080p.WEB";
+const upgradeEpisode=process.argv.includes("--upgrade-episode");
+const packTitle="Fixture.Discovery.Series.S02.COMPLETE."+(upgradeEpisode?"720p":"1080p")+".WEB";
 const episodes=series?await Promise.all([1,2,3].map(async n=>({
   name:"Fixture.Discovery.Series.S02E0"+n+".webm",bytes:await readFile("/tmp/episode"+n+".webm"),
 }))):[];
 const pack=series?{query:"Fixture Discovery Series S02",title:packTitle,tmdb:2000,...torrent(packTitle,episodes)}:null;
+const episodeTitle="Fixture.Discovery.Series.S02E01.1080p.WEB";
+const replacement=upgradeEpisode?{query:"Fixture Discovery Series S02E01",title:episodeTitle,tmdb:pack.tmdb,...torrent(episodeTitle+".webm",[{bytes:video}])}:null;
 const firstTitle=packTitle+".First";
 const failedPack=series&&process.argv.includes("--replace-pack")?{
   query:pack.query,title:firstTitle,tmdb:2000,seeders:100,
@@ -35,7 +38,7 @@ const listings=fallback?[fallback]:null;
 // The upgrade only appears once Cask polls recent releases.
 const server=fallback?await indexer(listings,listen,8120,()=>{
   if(listings.length===1)listings.push(movie);
-}):await indexer(failedPack?[failedPack,pack]:[bad??pack??movie],listen);
+}):await indexer(replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie],listen);
 const relisted=bad&&{...bad,title:title+".Relisted",seeders:100};
 const alternate=bad&&await indexer([relisted,movie],listen,8122);
 const interruption=await interruptSubmission();
@@ -208,6 +211,7 @@ async function checkPack(app,member,daemon){
   await dialog.getByLabel("Hardlink completed videos into the library").check();
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
   if(process.argv.includes("--rss"))await dialog.getByLabel("Require an exact TMDB ID").uncheck();
+  if(replacement)await choose(dialog.getByRole("combobox",{name:"Fallback",exact:true}),"720p");
   await button(dialog,"Preview season pack").click();
   await dialog.getByText(failedPack?firstTitle:packTitle,{exact:true}).waitFor();
   assert.equal(pack.fetches,0);
@@ -324,6 +328,41 @@ async function checkPack(app,member,daemon){
     await owner.getByText(firstTitle,{exact:true}).waitFor();
     console.log("PASS: one alternate pack recovered two failed episodes after restart, preserved episode one and both seeding jobs, and rejected unauthorized and stale replacements");
     return playSeason();
+  }
+  if(replacement){
+    await waitForTorrent(pack);
+    peer=await seed(pack);
+    peer.finish();
+    for(const n of [1,2])await checkEpisode(n);
+    peer.close();
+    assert.equal(replacement.fetches,0);
+    const original=await stat(destination(1),{bigint:true});
+    await button(monitor(1),"Upgrade file").click();
+    await choose(dialog.getByRole("combobox",{name:"Upgrade to"}),"1080p");
+    assert.ok(await button(dialog,"Start upgrades").isDisabled());
+    await dialog.getByLabel(/Let Cask manage and replace/).check();
+    await button(dialog,"Start upgrades").click();
+    await waitForTorrent(replacement);
+    assert.equal((await stat(destination(1),{bigint:true})).ino,original.ino);
+    peer=await seed(replacement);
+    peer.finish();
+    await button(monitor(1),"Versions").waitFor({timeout:85000});
+    peer.close();
+    await restart(app);
+    await owner.reload();
+    await button(monitor(1),"Versions").waitFor();
+    await checkEpisode(2);
+    await assert.rejects(stat(destination(3)),{code:"ENOENT"});
+    assert.ok(video.equals(await readFile(destination(1))));
+    const source=downloadRoot+"/"+packTitle+"/"+episodes[0].name;
+    assert.equal((await stat(source,{bigint:true})).ino,original.ino);
+    assert.ok(episodes[0].bytes.equals(await readFile(source)));
+    assert.equal(pack.fetches,1);
+    assert.equal(replacement.fetches,1);
+    assert.equal((await transfers()).length,2);
+    for(const item of [pack,replacement])assert.ok(await readBack(item)>0);
+    console.log("PASS: upgraded one episode after pack import, preserved its sibling and unselected gap, and served both torrents after restart");
+    return;
   }
   const initial=await waitForTorrent(pack);
   peer=await seed(pack);

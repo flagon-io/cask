@@ -184,7 +184,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		}
 		row.PackRequired = s.state.packRemovalBlocked(m.ID, j)
 		row.ExtensionChange = j.extensionChange()
-		row.CanAdopt = j.canAdopt() && s.roots.library != ""
+		row.CanAdopt = s.state.canAdopt(j) && s.roots.library != ""
 		row.CanSwitch = j.canSwitch()
 		row.BackupCount = len(j.Versions)
 		row.CanReacquire = j.canReacquire()

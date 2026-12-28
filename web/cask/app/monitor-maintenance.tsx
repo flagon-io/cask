@@ -1281,6 +1281,9 @@ function BatchUpgrades({
             client and release filters. Extension changes need separate approval.
             Upgrades must include audio if the original has it. Languages may change.
           </p>
+          {rows.some((row) => row.season_pack) && (
+            <p>Each selected pack episode gets its own search. Other episodes stay on the pack. Cask leaves the original download in your client.</p>
+          )}
           {ready.length > 1 && (
             <div className="upgrade-actions">
               {ready.some((v) => v.file?.quality === "720p") && (

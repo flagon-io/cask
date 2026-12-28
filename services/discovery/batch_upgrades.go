@@ -32,10 +32,12 @@ func (s *Service) inspectBatch(ctx context.Context, targets []contract.MonitorTa
 	}
 	jobs := make([]fulfillmentJob, len(targets))
 	media := make([]contract.Media, len(targets))
+	eligible := make([]bool, len(targets))
 	s.mu.Lock()
 	for _, m := range s.state.Monitors {
 		if i, ok := positions[m.ID]; ok {
 			jobs[i] = s.state.Jobs[m.ID]
+			eligible[i] = s.state.canAdopt(jobs[i])
 			media[i] = m.Media
 		}
 	}
@@ -43,7 +45,7 @@ func (s *Service) inspectBatch(ctx context.Context, targets []contract.MonitorTa
 	var q catalog.AvailabilityQuery
 	var owner []int
 	for i, t := range targets {
-		if jobs[i].Display.Revision != t.Revision || !jobs[i].canAdopt() {
+		if jobs[i].Display.Revision != t.Revision || !eligible[i] {
 			return report, nil, failure(412, "A monitor changed. Select the files again.")
 		}
 		v := mediaIdentity(media[i])
@@ -150,14 +152,14 @@ func (s *Service) adoptBatch(ctx context.Context, in contract.UpgradeBatch) (con
 	next.Monitors = slices.Clone(next.Monitors)
 	for i, t := range in.Targets {
 		j := next.Jobs[t.ID]
-		if j.Display.Revision != t.Revision || !j.canAdopt() {
+		if j.Display.Revision != t.Revision {
 			return none, failure(412, "Monitor changed. Review the selected files again.")
 		}
 		j.LinkedMovie = report.Items[i].File.LinkedMovie
 		if report.Items[i].File.LinkedSeries {
 			j.LinkedSeriesID = seriesFolderID(active[i].File)
 		}
-		if err := adoptVersion(&j, active[i], t.Target); err != nil {
+		if err := next.adoptVersion(t.ID, &j, active[i], t.Target); err != nil {
 			return none, err
 		}
 		if pattern := report.Items[i].File.DetectedTemplate; pattern != "" {
