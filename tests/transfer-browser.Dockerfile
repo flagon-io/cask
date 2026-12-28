@@ -186,7 +186,11 @@ RUN --network=none timeout 360s node transmission.mjs --deluge --lose-client-rep
 FROM deluge AS deluge-lost-pack
 RUN --network=none timeout 420s node transmission.mjs --deluge --series --replace-pack --lose-client-reply && touch /tmp/deluge-lost-pack.ok
 
+FROM deluge AS deluge-magnet
+RUN --network=none timeout 330s node transmission.mjs --deluge --magnet && touch /tmp/deluge-magnet.ok
+
 FROM scratch AS deluge-checks
+COPY --from=deluge-magnet /tmp/deluge-magnet.ok /
 COPY --from=deluge-lost-movie /tmp/deluge-lost-movie.ok /
 COPY --from=deluge-lost-pack /tmp/deluge-lost-pack.ok /
 COPY --from=deluge-movie /tmp/deluge-movie.ok /
