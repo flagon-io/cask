@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 
 	catalog "github.com/flagon-io/cask/services/catalog/contract"
@@ -24,6 +26,19 @@ func TestStageAndRestoreMKV(t *testing.T) {
 	}
 	ctx := t.Context()
 	library, dir := t.TempDir(), t.TempDir()
+	small := os.Getenv("CASK_TEST_SMALL_TMPFS")
+	if small != "" {
+		var fs syscall.Statfs_t
+		if syscall.Statfs(small, &fs) != nil || fs.Type != 0x01021994 || fs.Blocks*uint64(fs.Bsize) > 4<<20 {
+			t.Fatal("expected isolated tmpfs of at most 4 MiB")
+		}
+		var err error
+		library, err = os.MkdirTemp(small, "stage-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.RemoveAll(library) })
+	}
 	var invalidations atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost && r.URL.Path == "/v1/availability/invalidate" {
@@ -115,6 +130,76 @@ func TestStageAndRestoreMKV(t *testing.T) {
 	if err != nil || len(files) != 1 {
 		t.Fatal("partial output left behind", files, err)
 	}
+	// Fail after the job was accepted. The original must survive, and a
+	// restart must expose the failure without retrying or publishing it.
+	checkFailure := func(want string) {
+		t.Helper()
+		in.Revision = s.state.Jobs[id].Display.Revision
+		in.MaxSourcePercent = 100
+		if _, err := s.changeVersion(ctx, id, in); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := s.processImport(ctx, true); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+		s = open()
+		q := s.conversions()
+		if q.Failed != 1 || len(q.Library) != 1 || !strings.Contains(q.Library[0].Message, want) || len(s.state.Jobs[id].Versions) != 0 || !original.Matches(library) {
+			t.Fatal("conversion failure not retained", q)
+		}
+		if ok, err := s.processImport(ctx, true); ok || err != nil {
+			t.Fatal("retried without approval", err)
+		}
+		entries, err := os.ReadDir(filepath.Dir(filepath.Join(library, original.Path)))
+		if err != nil || len(entries) != 1 {
+			t.Fatal("failed conversion left output", entries, err)
+		}
+	}
+	if small != "" {
+		// The state file lives outside this capped mount. Fill only the
+		// disposable tmpfs after publishing the original.
+		filler, err := os.CreateTemp(small, "fill-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.Remove(filler.Name()) })
+		_, err = filler.Write(make([]byte, 5<<20))
+		filler.Close()
+		if !errors.Is(err, syscall.ENOSPC) {
+			t.Fatal("expected real ENOSPC", err)
+		}
+		checkFailure("Not enough library space")
+		if err := os.Remove(filler.Name()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bin := t.TempDir()
+	bad := filepath.Join(bin, "bad.mkv")
+	encoder, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd = exec.CommandContext(ctx, encoder, "-v", "error", "-i", input, "-c:v", "libx264", "-threads", "1", "-bsf:v", "noise=amount=1", "-c:a", "aac", bad)
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatal(err, string(b))
+	}
+	probe := exec.CommandContext(ctx, "ffprobe", "-v", "quiet", "-show_entries", "stream=codec_name", "-of", "csv=p=0", bad)
+	if b, err := probe.Output(); err != nil || !strings.Contains(string(b), "h264") || !strings.Contains(string(b), "aac") {
+		t.Fatal("expected readable stream metadata", err)
+	}
+	// Substitute only the encoder output. Run the real decoder for verification.
+	marker := filepath.Join(bin, "decoder-ran")
+	script := "#!/bin/sh\ncase \" $* \" in *' -f null '*) : > \"" + marker + "\"; exec \"" + encoder + "\" \"$@\";; esac\nexec /bin/cat \"" + bad + "\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	oldPath := os.Getenv("PATH")
+	t.Setenv("PATH", bin+":"+oldPath)
+	checkFailure("failed verification")
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatal("corrupt fixture did not reach full decode", err)
+	}
+	t.Setenv("PATH", oldPath)
 	in.MaxSourcePercent = 100
 	in.Revision = s.state.Jobs[id].Display.Revision
 	if _, err := s.changeVersion(ctx, id, in); err != nil {
@@ -169,4 +254,27 @@ func TestStageAndRestoreMKV(t *testing.T) {
 			t.Fatal("wrong version")
 		}
 	}
+	// Trash is reversible across restart. Even an explicit deletion cannot
+	// purge the only fallback after switching back to the original.
+	saved := s.state.Jobs[id].Versions[0].Release.File
+	review := func(action string, confirm, want bool) {
+		t.Helper()
+		v, err := s.versions(ctx, id)
+		if err != nil || len(v.Backups) != 1 || v.Backups[0].ID != saved.VersionID() || v.Backups[0].CanPurge {
+			t.Fatal(v, err)
+		}
+		_, err = s.changeVersion(ctx, id, contract.VersionWrite{Revision: v.Revision, VersionAction: contract.VersionAction{Action: action, VersionID: saved.VersionID(), ConfirmRemoval: confirm}})
+		if (err == nil) != want {
+			t.Fatal(action, err)
+		}
+		s = open()
+		if !original.Matches(library) || !saved.Matches(library) {
+			t.Fatal("version lost", action)
+		}
+	}
+	review("purge", true, false)
+	review("trash", false, true)
+	review("purge", false, false)
+	review("purge", true, false)
+	review("restore", false, true)
 }

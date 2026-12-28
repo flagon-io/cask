@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -423,6 +424,9 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	}
 	temp := ".cask-" + id + ".partial"
 	out, err := root.OpenFile(temp, os.O_CREATE|os.O_EXCL|os.O_RDWR, fileMode)
+	if errors.Is(err, syscall.ENOSPC) {
+		return ErrSpace
+	}
 	if err != nil {
 		return ErrOutput
 	}
@@ -463,26 +467,29 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		if m.Report != nil {
 			cmd.Stderr = &progressWriter{report: m.Report, value: Progress{Duration: positiveNumber(source.Format.Duration)}}
 		}
-		cmd.Stdout = out
-		var limit *limitedOutput
+		// Always observe write errors in Go, including a disk filling while
+		// ffmpeg is running. The child exit status alone loses ENOSPC.
+		limit := &limitedOutput{file: out, remaining: ^uint64(0)}
+		cmd.Stdout = limit
 		if m.ReserveBytes != 0 {
 			free := freeBytes(root)
 			if free == nil || *free <= m.ReserveBytes {
 				return ErrSpace
 			}
-			limit = &limitedOutput{file: out, remaining: *free - m.ReserveBytes}
-			cmd.Stdout = limit
+			limit.remaining = *free - m.ReserveBytes
 		}
 		// Whichever constraint is reached first determines recovery. A
 		// per-movie limit requires a new decision, not an automatic space retry.
-		capped := m.MaxOutputBytes > 0 && (limit == nil || m.MaxOutputBytes <= limit.remaining)
+		capped := m.MaxOutputBytes > 0 && m.MaxOutputBytes <= limit.remaining
 		if capped {
-			limit = &limitedOutput{file: out, remaining: m.MaxOutputBytes}
-			cmd.Stdout = limit
+			limit.remaining = m.MaxOutputBytes
 		}
 		cmd.Env = []string{"LANG=C"}
 		err = cmd.Run()
-		if limit != nil && limit.full {
+		if limit.noSpace {
+			return ErrSpace
+		}
+		if limit.full {
 			if capped {
 				return ErrOutputLimit
 			}
@@ -498,7 +505,7 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		if err == nil && m.KeepSubtitles && !sameSubtitles(source.Streams, converted.Streams) {
 			return ErrSubtitleCopy
 		}
-		if err != nil || !validConversion(source.Streams, converted.Streams, m.KeepSubtitles) {
+		if err != nil || !validConversion(source.Streams, converted.Streams, m.KeepSubtitles) || !decodesCleanly(ctx, out) {
 			return ErrConversionCheck
 		}
 	} else {
@@ -522,7 +529,12 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		return ErrSource
 	}
 	info, err := out.Stat()
-	if err != nil || info.Size() == 0 || out.Sync() != nil {
+	if err != nil || info.Size() == 0 {
+		return ErrOutput
+	}
+	if err := out.Sync(); errors.Is(err, syscall.ENOSPC) {
+		return ErrSpace
+	} else if err != nil {
 		return ErrOutput
 	}
 	output := receipt(filepath.Join(dir, final), info)
@@ -699,7 +711,32 @@ func (m Movie) destination() (string, string, error) {
 	return dir, name, nil
 }
 
+// Probe metadata alone cannot establish that the encoded packets decode.
+// Use the same pinned descriptor and reject decoder diagnostics even when
+// ffmpeg exits successfully. Do not retain or expose decoder output.
+func decodesCleanly(ctx context.Context, file *os.File) bool {
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return false
+	}
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-err_detect", "explode", "-protocol_whitelist", "file", "-f", "matroska", "-threads", "2", "-i", "/proc/self/fd/3", "-map", "0:V:0", "-map", "0:a?", "-f", "null", "-")
+	cmd.Env = []string{"LANG=C"}
+	cmd.ExtraFiles = []*os.File{file}
+	var diagnostics decodeDiagnostics
+	cmd.Stderr = &diagnostics
+	return cmd.Run() == nil && !bool(diagnostics)
+}
+
+type decodeDiagnostics bool
+
+func (d *decodeDiagnostics) Write(p []byte) (int, error) {
+	if len(p) > 0 {
+		*d = true
+	}
+	return len(p), nil
+}
+
 type limitedOutput struct {
+	noSpace   bool
 	file      io.Writer
 	remaining uint64
 	full      bool
@@ -711,6 +748,7 @@ func (l *limitedOutput) Write(p []byte) (int, error) {
 		return 0, ErrSpace
 	}
 	n, err := l.file.Write(p)
+	l.noSpace = errors.Is(err, syscall.ENOSPC)
 	l.remaining -= uint64(n)
 	return n, err
 }
