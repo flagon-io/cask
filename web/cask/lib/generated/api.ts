@@ -3097,6 +3097,8 @@ export interface components {
              * @description Consecutive unavailable reads, capped at eight for backoff
              */
             transfer_checks_failed?: number;
+            /** @description Administrator-only Activity reference for a confirmed torrent. */
+            transfer_id?: string;
             /** Format: date-time */
             updated_at: string;
         };

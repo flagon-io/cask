@@ -423,6 +423,9 @@ func (s *Service) requestWindow(a actor, offset, limit int, filter requestFilter
 	out.Offset = start
 	for _, item := range rows[start:end] {
 		r := s.withFulfillmentLocked(s.state.Requests[item.index])
+		if a.admin && r.Fulfillment != nil {
+			r.Fulfillment.TransferID = s.state.Jobs[r.ID].transferID()
+		}
 		entries := s.state.Conversations[r.ID]
 		r.NeedsReply = needsReply(entries, r.RequestedBy, a)
 		if len(entries) > 0 {

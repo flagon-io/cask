@@ -3364,6 +3364,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "transfer_id": {
+            "description": "Administrator-only Activity reference for a confirmed torrent.",
+            "type": "string"
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"

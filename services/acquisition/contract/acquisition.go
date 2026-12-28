@@ -1,6 +1,18 @@
 // Package contract defines acquisition's HTTP boundary.
 package contract
 
+import (
+	"crypto/sha256"
+	"encoding/hex"
+)
+
+// ObservationID identifies the same client item across queue and fulfillment views
+// without exposing the private transfer identifier to the browser.
+func ObservationID(source, identity string) string {
+	sum := sha256.Sum256([]byte(source + "\x00" + identity))
+	return hex.EncodeToString(sum[:])
+}
+
 const DefaultSearchPages = 10
 const MaxSearchPages = 100
 

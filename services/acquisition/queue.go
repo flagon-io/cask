@@ -44,8 +44,14 @@ func (s *Service) queuePage(ctx context.Context, limit, offset int, query, obser
 	}
 	terms := strings.Fields(strings.ToLower(query))
 	total := 0
+	// An administrator following a direct link should never see an unrelated
+	// row merely because its title contains the reference.
+	exact := receiptKey.MatchString(query)
 	for _, item := range snapshot.Items {
-		if len(terms) > 0 {
+		if exact && item.ID != query {
+			continue
+		}
+		if !exact && len(terms) > 0 {
 			text := strings.ToLower(strings.Join([]string{item.Title, item.Label, item.SourceName, item.Status, item.ID}, " "))
 			if slices.ContainsFunc(terms, func(term string) bool { return !strings.Contains(text, term) }) {
 				continue

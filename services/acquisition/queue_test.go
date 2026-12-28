@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/flagon-io/cask/services/acquisition/adapter"
+	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
 func TestLargeDelugeQueue(t *testing.T) {
@@ -117,5 +118,23 @@ func TestQueuePageAccess(t *testing.T) {
 		if w.Code != tc.want {
 			t.Errorf("%s: got %d, want %d", tc.params, w.Code, tc.want)
 		}
+	}
+}
+
+func TestExactTransferReference(t *testing.T) {
+	s, err := Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := strings.Repeat("a", 64)
+	s.queueAt = time.Now()
+	s.queueGeneration = s.generation
+	s.queueCache.Items = []contract.AcquisitionTransfer{
+		{ID: strings.Repeat("b", 64), Title: "Also mentions " + id},
+		{ID: id, Title: "Correct torrent"},
+	}
+	page, err := s.queuePage(t.Context(), 50, 0, id, "")
+	if err != nil || len(page.Items) != 1 || page.Items[0].ID != id {
+		t.Fatal("transfer reference matched title", err)
 	}
 }

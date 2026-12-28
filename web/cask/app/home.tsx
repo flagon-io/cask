@@ -84,8 +84,12 @@ const views: View[] = [
   "notifications",
   "setup",
 ];
+function linkedTransfer() {
+  return typeof window === "undefined" ? "" : /^#activity\/([a-f0-9]{64})$/.exec(window.location.hash)?.[1] ?? "";
+}
 function currentView(admin: boolean) {
   if (typeof window === "undefined") return "discover";
+  if (admin && linkedTransfer()) return "activity";
   const candidate = window.location.hash.slice(1) as View;
   if (!views.includes(candidate)) return "discover";
   return admin ||
@@ -211,6 +215,7 @@ function Library({
   const [playback, allowPlayback] = useState(false);
   const [admin, setAdmin] = useState(false);
   const [view, setView] = useState<View>(() => currentView(true));
+  const [transfer, setTransfer] = useState(linkedTransfer);
   const [onboarding, setOnboarding] = useState(firstRun);
   const [identityLoaded, setIdentityLoaded] = useState(false);
   const [identityFailed, setIdentityFailed] = useState(false);
@@ -333,6 +338,9 @@ function Library({
     if (!identityLoaded || onboarding) return;
     function sync() {
       setView(currentView(admin));
+      const id = admin ? linkedTransfer() : "";
+      setTransfer(id);
+      if (id) window.scrollTo({ top: 0, behavior: "instant" });
     }
     sync();
     window.addEventListener("hashchange", sync);
@@ -376,6 +384,7 @@ function Library({
   function navigate(next: View, showAttention=false) {
     setAttention(next==="wanted" && showAttention);
     if (next === "permissions") setPermissionSubject("");
+    setTransfer("");
     setView(next);
     if (window.location.hash !== `#${next}`)
       window.history.pushState(null, "", `#${next}`);
@@ -475,6 +484,8 @@ function Library({
           />
         ) : view === "activity" && admin ? (
           <Acquisition
+            key={transfer}
+            transfer={transfer}
             mode="activity"
             onSettings={() => navigate("acquisition")}
           />
