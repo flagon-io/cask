@@ -378,19 +378,67 @@ function ReleaseSearch({
   );
 }
 function Transfers() {
-  const [result,setResult]=useState<Overview>();const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [revision,setRevision]=useState(0);
-  useEffect(()=>{const controller=new AbortController();setBusy(true);setError("");void(async()=>{try{const c=await authenticatedApiClient();const {data,error}=await c.GET("/api/v1/acquisition/transfers",{cache:"no-store",signal:controller.signal});if(controller.signal.aborted)return;if(data)setResult(data);else setError(error?.detail??"Could not load transfers.");}catch{if(!controller.signal.aborted)setError("Could not reach acquisition.");}finally{if(!controller.signal.aborted)setBusy(false);}})();return()=>controller.abort();},[revision]);
+  const limit=50;
+  const [result,setResult]=useState<Overview>();
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const [term,setTerm]=useState("");
+  const [page,setPage]=useState({offset:0,query:"",observed_at:""});
+  const start=(query:string)=>setPage({offset:0,query:query.trim(),observed_at:""});
+  function move(offset:number){
+    if(result)setPage({...page,offset,observed_at:result.observed_at});
+  }
+  useEffect(()=>{
+    const controller=new AbortController();
+    const signal=controller.signal;
+    setBusy(true);
+    setError("");
+    void(async()=>{
+      try{
+        const c=await authenticatedApiClient();
+        const {data,error,response}=await c.GET("/api/v1/acquisition/transfers",{
+          params:{query:{limit,offset:page.offset,query:page.query||undefined,observed_at:page.observed_at||undefined}},
+          cache:"no-store",signal,
+        });
+        if(signal.aborted)return;
+        if(data)setResult(data);
+        else {
+          setResult(undefined);
+          setError(response.status===409?"The queue changed. Refresh to return to the first page.":error?.detail??"Could not load transfers.");
+        }
+      }catch{
+        if(!signal.aborted){setResult(undefined);setError("Could not reach acquisition.");}
+      }finally{if(!signal.aborted)setBusy(false);}
+    })();
+    return()=>controller.abort();
+  },[page]);
+  const total=result?.total??result?.items?.length??0;
   return <>
     <div className="heading-row">
       <div><h2>Transfer queue</h2>
         <small className="muted">{result?"Observed "+new Date(result.observed_at).toLocaleTimeString():"Read-only observation"}</small>
       </div>
-      <Button variant="secondary" disabled={busy} onClick={()=>setRevision(v=>v+1)}>{busy?"Refreshing…":"Refresh"}</Button>
+      <Button variant="secondary" disabled={busy} onClick={()=>start(term)}>{busy?"Refreshing…":"Refresh"}</Button>
     </div>
     {error&&<p role="alert" className="notice error">{error}</p>}
+    <form className="actions transfer-search" onSubmit={e=>{e.preventDefault();start(term);}}>
+      <Input type="search" aria-label="Filter transfers" maxLength={200} value={term}
+        placeholder="Title, client, label, status or ID" onChange={e=>setTerm(e.target.value)}/>
+      <Button type="submit" disabled={busy}>Filter</Button>
+      {(term||page.query)&&<Button type="button" variant="secondary" disabled={busy}
+        onClick={()=>{setTerm("");start("");}}>Clear</Button>}
+    </form>
     {!result&&!error&&<Rows label="Loading transfers"/>}
     {result&&<>
       <SourceStatus sources={result.sources??[]}/>
+      {result.sources?.some(s=>s.is_truncated)&&<p className="notice">Some client queues exceed the observation limit. Filters cover only the transfers shown to Cask.</p>}
+      {total>0&&<nav aria-label="Transfer pages" className="pagination">
+        <span role="status">{busy?"Loading transfers...":<>{page.offset+1} to {Math.min(page.offset+limit,total)} of {total} {total===1?"transfer":"transfers"}</>}</span>
+        {total>limit&&<div>
+          <Button variant="secondary" disabled={busy||!page.offset} onClick={()=>move(page.offset-limit)}>Previous</Button>
+          <Button variant="secondary" disabled={busy||page.offset+limit>=total} onClick={()=>move(page.offset+limit)}>Next</Button>
+        </div>}
+      </nav>}
       <section className="surface">
         {result.items?.length?<Table>
           <TableHeader><TableRow>
@@ -399,6 +447,9 @@ function Transfers() {
           <TableBody>{result.items.map(r=><TableRow key={r.id}>
             <TableCell>
               {r.title}<br/><small className="muted">{r.source_name} · {size(r.size_bytes)}</small>
+              {r.label&&<><br/><small>Label {r.label}</small></>}
+              {r.added_at&&<><br/><small>Added <time dateTime={r.added_at}>{new Date(r.added_at).toLocaleString()}</time></small></>}
+              <br/><small className="muted">ID {r.id.slice(0,12)}</small>
               {r.uploaded_bytes!=null&&<><br/><small>Uploaded {size(r.uploaded_bytes)}</small></>}
             </TableCell>
             <TableCell data-label="Status">
@@ -416,7 +467,7 @@ function Transfers() {
             </TableCell>
             <TableCell data-label="ETA">{eta(r.eta_seconds)}</TableCell>
           </TableRow>)}</TableBody>
-        </Table>:<p className="empty">{result.sources?.length?"No observed transfers.":"Add and enable a transfer client first."}</p>}
+        </Table>:<p className="empty">{page.query?"No matching transfers.":result.sources?.length?"No observed transfers.":"Add and enable a transfer client first."}</p>}
       </section>
     </>}
   </>;

@@ -746,6 +746,11 @@
       "AcquisitionTransfer": {
         "additionalProperties": false,
         "properties": {
+          "added_at": {
+            "description": "Time the client added the transfer, when known.",
+            "format": "date-time",
+            "type": "string"
+          },
           "connection_id": {
             "format": "uuid",
             "type": "string"
@@ -759,6 +764,10 @@
             "type": "integer"
           },
           "id": {
+            "type": "string"
+          },
+          "label": {
+            "description": "Client-reported transfer label when available.",
             "type": "string"
           },
           "progress": {
@@ -857,6 +866,11 @@
               "array",
               "null"
             ]
+          },
+          "total": {
+            "description": "Matches across the observed snapshot when paging is requested.",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -12007,6 +12021,54 @@
     "/api/v1/acquisition/transfers": {
       "get": {
         "operationId": "list-acquisition-transfers",
+        "parameters": [
+          {
+            "description": "Page size across clients. Omit for the original 100 items per client.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "description": "Page size across clients. Omit for the original 100 items per client.",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "maximum": 60000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Match terms in title, client, label, state or opaque transfer ID. Requires limit.",
+            "explode": false,
+            "in": "query",
+            "name": "query",
+            "schema": {
+              "description": "Match terms in title, client, label, state or opaque transfer ID. Requires limit.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Reuse a previous snapshot for paging. Refresh on conflict.",
+            "explode": false,
+            "in": "query",
+            "name": "observed_at",
+            "schema": {
+              "description": "Reuse a previous snapshot for paging. Refresh on conflict.",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

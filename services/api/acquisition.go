@@ -34,6 +34,13 @@ type FormatTestInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.FormatSample
 }
+type AcquisitionTransfersInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Limit         int    `query:"limit" minimum:"1" maximum:"100" doc:"Page size across clients. Omit for the original 100 items per client."`
+	Offset        int    `query:"offset" minimum:"0" maximum:"60000"`
+	Query         string `query:"query" maxLength:"200" doc:"Match terms in title, client, label, state or opaque transfer ID. Requires limit."`
+	ObservedAt    string `query:"observed_at" maxLength:"64" doc:"Reuse a previous snapshot for paging. Refresh on conflict."`
+}
 type AcquisitionSearchInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Query         string `query:"query" minLength:"1" maxLength:"200" required:"true"`
@@ -151,7 +158,22 @@ func registerAcquisition(hapi huma.API, cfg Config, base *url.URL, verifier *aut
 		out.Link = providerLinks("/api/v1/acquisition/releases", target.Query(), "offset", 0, i.Offset, i.Limit, 5000, more)
 		return out, nil
 	})
-	huma.Register(hapi, op("list-acquisition-transfers", "GET", "/api/v1/acquisition/transfers", "Observe existing client queues without controlling downloads"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.AcquisitionTransferOverview], error) {
-		return acquisitionCall[contract.AcquisitionTransferOverview](ctx, cfg, verifier, client, base.JoinPath("v1", "transfers"), "GET", i.Authorization, nil)
+	huma.Register(hapi, op("list-acquisition-transfers", "GET", "/api/v1/acquisition/transfers", "Observe existing client queues without controlling downloads"), func(ctx context.Context, i *AcquisitionTransfersInput) (*connectionOutput[contract.AcquisitionTransferOverview], error) {
+		target := base.JoinPath("v1", "transfers")
+		q := target.Query()
+		if i.Limit > 0 {
+			q.Set("limit", strconv.Itoa(i.Limit))
+		}
+		if i.Offset != 0 {
+			q.Set("offset", strconv.Itoa(i.Offset))
+		}
+		if i.Query != "" {
+			q.Set("query", i.Query)
+		}
+		if i.ObservedAt != "" {
+			q.Set("observed_at", i.ObservedAt)
+		}
+		target.RawQuery = q.Encode()
+		return acquisitionCall[contract.AcquisitionTransferOverview](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil)
 	})
 }

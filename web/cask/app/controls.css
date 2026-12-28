@@ -208,3 +208,6 @@ html:has(dialog[open]) {overflow:hidden}
 .season-options {display:grid;max-height:12rem;overflow:auto;margin-top:8px}
 .season-options label {display:flex;align-items:center;gap:9px;padding:9px 4px;cursor:pointer}
 .season-options input[type=checkbox] {width:17px;height:17px;margin:0}
+
+.transfer-search { margin-block: 1rem; flex-wrap: wrap; }
+.transfer-search input { flex: 1 1 16rem; min-width: 0; }

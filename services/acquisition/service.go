@@ -502,7 +502,7 @@ func (s *Service) Search(ctx context.Context, q string, source string, category,
 	})
 	return out, nil
 }
-func (s *Service) Queue(ctx context.Context) (contract.AcquisitionTransferOverview, error) {
+func (s *Service) queueSnapshot(ctx context.Context, observed string) (contract.AcquisitionTransferOverview, error) {
 	// A nonblocking cache hit keeps simultaneous clients from opening many
 	// sessions. A slow refresh never holds the configuration mutex.
 	if !s.queueMu.TryLock() {
@@ -510,6 +510,12 @@ func (s *Service) Queue(ctx context.Context) (contract.AcquisitionTransferOvervi
 	}
 	defer s.queueMu.Unlock()
 	cs, generation := s.selectConnections(func(c savedConnection) bool { return s.registry.Supports(c.Kind, adapter.ObserveCapability) })
+	if observed != "" {
+		if s.queueGeneration != generation || observed != s.queueCache.ObservedAt || time.Since(s.queueAt) > 2*time.Minute {
+			return contract.AcquisitionTransferOverview{}, fail(409, "The queue changed. Refresh transfers to start again.")
+		}
+		return s.queueCache, nil
+	}
 	if s.queueGeneration == generation && !s.queueAt.IsZero() && time.Since(s.queueAt) < 10*time.Second {
 		return s.queueCache, nil
 	}

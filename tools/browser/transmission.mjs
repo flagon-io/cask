@@ -557,6 +557,8 @@ async function test(){
   const job=await waitForTorrent(movie);
   if(proxy)app=await reviewTorrent(app,member);
   assert.equal(job.percentDone,0);
+  const checkLabel=client==="deluge"&&!movie.magnet&&!privateMode&&!proxy;
+  if(checkLabel)await observe.label(movie.hash);
   if(mapping)assert.equal(job.downloadDir.replace(/\/$/,""),"/data/torrents");
   assert.equal(movie.fetches,movie.magnet?0:1);
   console.log("PASS: "+client+" accepted the verified movie torrent after approval");
@@ -617,11 +619,44 @@ async function test(){
   assert.ok(seeding.uploadedEver>=sent);
   assert.ok(seeding.uploadRatio>0);
   await owner.bringToFront();
+  if(checkLabel)await observe.populate();
   await button(owner,"Activity").click();
+  if(checkLabel){
+    const pages=owner.getByRole("navigation",{name:"Transfer pages"});
+    await pages.getByText("1 to 50 of 102 transfers").waitFor();
+    await button(pages,"Next").click();
+    await pages.getByText("51 to 100 of 102 transfers").waitFor();
+    await button(pages,"Next").click();
+    await pages.getByText("101 to 102 of 102 transfers").waitFor();
+    await owner.getByText("Label household",{exact:true}).waitFor();
+    assert.ok(await button(pages,"Next").isDisabled());
+    await button(pages,"Previous").click();
+    await pages.getByText("51 to 100 of 102 transfers").waitFor();
+    await owner.getByLabel("Filter transfers").fill("household");
+    await button(owner,"Filter").click();
+    await pages.getByText("1 to 1 of 1 transfer",{exact:true}).waitFor();
+    console.log("PASS: real Deluge activity reached the imported movie behind 101 other jobs");
+  }
   await owner.getByText("Ratio "+seeding.uploadRatio.toFixed(2),{exact:true}).waitFor();
   await owner.getByText("Uploaded "+(seeding.uploadedEver/1000).toFixed(1)+" KB",{exact:true}).waitFor();
   await owner.getByText(/^Up .*\/s$/).waitFor();
   assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(checkLabel){
+    await owner.getByText("Label household",{exact:true}).waitFor();
+    const transferID=await owner.getByText(/^ID [0-9a-f]{12}$/).innerText();
+    const field=owner.getByLabel("Filter transfers");
+    const apply=async query=>{
+      await field.fill(query);
+      await button(owner,"Filter").click();
+    };
+    await apply("unmatched");
+    await owner.getByText("No matching transfers.").waitFor();
+    await apply("HOUSEHOLD seeding "+transferID.slice(3));
+    await owner.getByText(transferID,{exact:true}).waitFor();
+    await owner.getByText("Label household",{exact:true}).waitFor();
+    assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    console.log("PASS: mobile Activity filtered a real Deluge label, seeding status and opaque transfer ID");
+  }
   console.log("PASS: "+client+" served a verified piece after import and mobile Activity showed its upload and share ratio");
 }
 try{
