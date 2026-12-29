@@ -16,15 +16,15 @@ func TestAdoptedUpgradeRetention(t *testing.T) {
 	j.Rule.CopyToLibrary = true
 	j.Display.Status = "available"
 	active := installedRelease{Quality: "1080p", File: processing.Receipt{Path: "movie.mkv", Inode: 1, Sample: "original"}}
-	if st.adoptVersion("one", &j, active, "2160p_via_1080p") == nil || j.Adopted {
+	if st.adoptVersion("one", &j, active, "2160p_via_1080p", 0) == nil || j.Adopted {
 		t.Fatal("accepted intermediate at current quality")
 	}
 	active.Quality = "720p"
 	direct := j
-	if err := st.adoptVersion("one", &direct, active, "2160p"); err != nil || direct.improves("1080p", 100) || !direct.improves("2160p", 0) {
+	if err := st.adoptVersion("one", &direct, active, "2160p", 0); err != nil || direct.improves("1080p", 100) || !direct.improves("2160p", 0) {
 		t.Fatal("direct upgrades changed", err)
 	}
-	if err := st.adoptVersion("one", &j, active, "2160p_via_1080p"); err != nil {
+	if err := st.adoptVersion("one", &j, active, "2160p_via_1080p", 0); err != nil {
 		t.Fatal(err)
 	}
 	if !j.improves("2160p", 0) || !j.improves("1080p", 0) || j.improves("720p", 100) {
@@ -71,5 +71,49 @@ func TestAdoptedUpgradeRetention(t *testing.T) {
 	j.Installed.ImportedUpgrade = false
 	if j.canRotate() {
 		t.Fatal("retention offered without a managed upgrade")
+	}
+}
+
+func TestAdoptedUpgradeCutoff(t *testing.T) {
+	var st state
+	j := fulfillmentJob{Independent: true, Rule: testMovieRule()}
+	j.Display.Status = "available"
+	j.Rule.CopyToLibrary = true
+	j.Rule.ScoreWeb, j.Rule.ScoreRepack = 10, 20
+	j.Rule.ScoreMinimum, j.Rule.UpgradeDelta = 5, 10
+	local := installedRelease{Quality: "720p", File: processing.Receipt{Inode: 1}}
+	for _, score := range []int{-1, 5, 31} {
+		if st.adoptVersion("one", &j, local, "2160p_via_1080p", score) == nil || j.Adopted || j.Installed != nil {
+			t.Fatalf("accepted invalid cutoff %d", score)
+		}
+	}
+	if err := st.adoptVersion("one", &j, local, "2160p_via_1080p", 20); err != nil {
+		t.Fatal(err)
+	}
+	if j.improves("720p", 30) {
+		t.Fatal("replaced original with unknown score")
+	}
+	importRelease := func(quality string, score int, status string) {
+		t.Helper()
+		if !j.improves(quality, score) {
+			t.Fatal("expected upgrade", quality, score)
+		}
+		j.Selection = &acquisition.MovieSelection{Quality: quality}
+		j.SelectedScore = score
+		if got, _ := j.recordImport(processing.Receipt{Inode: 2}); got != status {
+			t.Fatal(quality, score, got)
+		}
+	}
+	importRelease("1080p", 10, "monitoring")
+	if j.improves("1080p", 30) {
+		t.Fatal("replaced intermediate for points alone")
+	}
+	importRelease("2160p", 10, "monitoring")
+	if j.improves("2160p", 19) || j.improves("1080p", 30) {
+		t.Fatal("ignored minimum gain or resolution")
+	}
+	importRelease("2160p", 20, "imported")
+	if j.improves("2160p", 30) {
+		t.Fatal("kept searching past target")
 	}
 }

@@ -151,7 +151,7 @@ func (s *Service) adoptLibraryMovies(ctx context.Context, in contract.LibraryUpg
 			updateJob(&j, "available", "Verified existing library movie")
 			file := review.report.Items[i].File
 			j.LinkedMovie = file.LinkedMovie
-			if err := next.adoptVersion(id, &j, review.active[i], t.Target); err != nil {
+			if err := next.adoptVersion(id, &j, review.active[i], t.Target, t.UpgradeScore); err != nil {
 				return none, err
 			}
 			if file.DetectedTemplate != "" {

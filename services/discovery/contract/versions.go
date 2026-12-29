@@ -62,6 +62,7 @@ type FileVersions struct {
 	Adoption    bool          `json:"adoption"`
 }
 type VersionAction struct {
+	UpgradeScore     int    `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone."`
 	KeepBackups      int    `json:"keep_backups,omitempty" minimum:"0" maximum:"19" doc:"Retention only. Use active as the version ID. Zero disables automatic removal. Enabling requires explicit confirmation and a limit at least as high as the current backup count."`
 	ConfirmRotation  bool   `json:"confirm_rotation,omitempty" doc:"Authorize permanent removal of the oldest eligible backup after future upgrades."`
 	ConfirmRemoval   bool   `json:"confirm_removal,omitempty" doc:"Required only for permanent removal of a previously trashed backup."`
@@ -87,6 +88,7 @@ type UpgradeReport struct {
 	Items []UpgradeCandidate `json:"items" nullable:"false"`
 }
 type UpgradeChoice struct {
+	UpgradeScore int `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone."`
 	MonitorTarget
 	VersionID string `json:"version_id" pattern:"^[a-f0-9]{64}$" doc:"Verified file ID from the upgrade review."`
 	Target    string `json:"target" enum:"1080p,2160p,2160p_via_1080p" doc:"Strictly higher resolution. The intermediate 1080p option requires a 720p file."`

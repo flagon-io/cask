@@ -172,7 +172,7 @@ func (s *Service) adoptBatch(ctx context.Context, in contract.UpgradeBatch) (con
 		if report.Items[i].File.LinkedSeries {
 			j.LinkedSeriesID = seriesFolderID(active[i].File)
 		}
-		if err := next.adoptVersion(t.ID, &j, active[i], t.Target); err != nil {
+		if err := next.adoptVersion(t.ID, &j, active[i], t.Target, t.UpgradeScore); err != nil {
 			return none, err
 		}
 		if pattern := report.Items[i].File.DetectedTemplate; pattern != "" {

@@ -155,6 +155,9 @@ func resetTransfer(j *fulfillmentJob) {
 
 func (s *Service) changeVersion(ctx context.Context, id string, in contract.VersionWrite) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
+	if in.Action != "adopt" && in.UpgradeScore != 0 {
+		return none, failure(400, "A score target is only available when starting upgrades.")
+	}
 	if in.KeepBackups < 0 || in.KeepBackups >= backupLimit || in.KeepBackups != 0 && in.Action != "retention" || in.ConfirmRotation != (in.KeepBackups > 0) {
 		return none, failure(400, "Choose a backup limit and explicitly confirm automatic permanent removal.")
 	}
@@ -202,7 +205,7 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 		if info.Active.LinkedSeries {
 			j.LinkedSeriesID = seriesFolderID(active.File)
 		}
-		if err := next.adoptVersion(id, &j, active, in.Target); err != nil {
+		if err := next.adoptVersion(id, &j, active, in.Target, in.UpgradeScore); err != nil {
 			return none, err
 		}
 	case in.Action == "stage" && info.CanStage && j.canStage() && in.Target == "" && in.VersionID == info.Active.ID:
@@ -422,7 +425,7 @@ func (st *state) pinUpgradeTemplate(id, pattern string) {
 	}
 }
 
-func (st *state) adoptVersion(id string, j *fulfillmentJob, active installedRelease, target string) error {
+func (st *state) adoptVersion(id string, j *fulfillmentJob, active installedRelease, target string, score int) error {
 	intermediate := target == "2160p_via_1080p"
 	if intermediate {
 		if active.Quality != "720p" {
@@ -438,8 +441,8 @@ func (st *state) adoptVersion(id string, j *fulfillmentJob, active installedRele
 	if intermediate {
 		rule.Fallback, rule.LastChoice = "1080p", "720p"
 	}
-	if !validUpgrade(&rule, 0) {
-		return failure(409, "Cannot use this upgrade rule.")
+	if !validUpgrade(&rule, score) {
+		return failure(409, "Choose a score above the release minimum and within the configured points, or leave it blank.")
 	}
 	if !st.canAdopt(*j) {
 		return failure(412, "The shared transfer changed. Review the episode again.")
@@ -453,7 +456,7 @@ func (st *state) adoptVersion(id string, j *fulfillmentJob, active installedRele
 	} else {
 		resetTransfer(j)
 	}
-	j.Adopted, j.Upgrade, j.UpgradeScore = true, true, 0
+	j.Adopted, j.Upgrade, j.UpgradeScore = true, true, score
 	j.Rule = &rule
 	j.Installed = &active
 	j.Published = &publication{Library: active.File}

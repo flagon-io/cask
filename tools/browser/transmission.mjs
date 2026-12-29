@@ -1501,7 +1501,14 @@ async function checkLibraryUpgrade(app,member){
   await choose(dialog.getByRole("combobox",{name:"Upgrade target for Fixture Automatic Movie"}),"2160p_via_1080p");
   await dialog.getByText("Release filters and profiles").click();
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
+  await dialog.locator("summary").filter({hasText:"Release scoring"}).click();
+  await dialog.getByLabel("Proper / repack",{exact:true}).fill("20");
+  const cutoff=dialog.getByLabel("Target score",{exact:true});
+  await cutoff.fill("21");
   const start=button(dialog,"Start upgrades (1)");
+  await dialog.getByLabel(/Allow Cask to download upgrades/).check();
+  assert.ok(await start.isDisabled());
+  await cutoff.fill("20");
   assert.ok(await start.isDisabled());
   await dialog.getByLabel(/Allow Cask to download upgrades/).check();
   const saved=owner.waitForResponse(r=>r.url().endsWith("/monitors/library-upgrades")&&r.request().method()==="PUT");
@@ -1549,9 +1556,25 @@ async function checkLibraryUpgrade(app,member){
   await waitForTorrent(uhd,120);
   peer=await seed(uhd);
   peer.finish();
-  await monitor.getByText(/Target reached/).waitFor({timeout:85000});
+  await monitor.getByText(/Imported 2160p.*Watching for upgrades/).waitFor({timeout:85000});
   peer.close();
-  const final=await stat(downloadRoot+"/"+uhdTitle+".webm",{bigint:true});
+  const firstUhd=await stat(downloadRoot+"/"+uhdTitle+".webm",{bigint:true});
+  assert.equal((await stat(libraryFile,{bigint:true})).ino,firstUhd.ino);
+  assert.deepEqual((await readdir(libraryDir)).filter(n=>n.endsWith(".previous")),backups);
+  await verifyOriginal(backup);
+  app=await restart(app);
+  await owner.reload();
+  const properTitle=uhdTitle+".PROPER";
+  const proper={title:properTitle,tmdb:movie.tmdb,query:movie.query,...torrent(properTitle+".webm",[{bytes:await readFile("/tmp/proper.webm")}])};
+  adoptionListings.push(proper);
+  await button(monitor,"Search now").click();
+  await waitForTorrent(proper,120);
+  peer=await seed(proper);
+  peer.finish();
+  await monitor.getByText(/20 points.*Target reached/).waitFor({timeout:85000});
+  peer.close();
+  const final=await stat(downloadRoot+"/"+properTitle+".webm",{bigint:true});
+  assert.notEqual(final.ino,firstUhd.ino);
   assert.equal((await stat(libraryFile,{bigint:true})).ino,final.ino);
   assert.deepEqual((await readdir(libraryDir)).filter(n=>n.endsWith(".previous")),backups);
   await verifyOriginal(backup);
@@ -1567,13 +1590,13 @@ async function checkLibraryUpgrade(app,member){
   await verifyOriginal(libraryFile);
   assert.equal((await stat(backup,{bigint:true})).ino,final.ino);
   const jobs=await transfers();
-  assert.equal(jobs.length,2);
+  assert.equal(jobs.length,3);
   assert.ok(jobs.every(j=>j.status===6));
-  for(const release of [movie,uhd]){
+  for(const release of [movie,uhd,proper]){
     assert.equal(release.fetches,1);
     assert.ok(await readBack(release)>0);
   }
-  console.log("PASS: adopted 720p, upgraded via 1080p to 2160p, removed only the intermediate backup, rolled back after restart and kept both torrents seeding");
+  console.log("PASS: adopted 720p, upgraded via 1080p to 2160p and a 20-point repack, rotated intermediate backups, rolled back after restart and kept all three torrents seeding");
 }
 
 async function checkMovieUpgrade(app){

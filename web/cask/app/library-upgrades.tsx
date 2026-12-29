@@ -15,7 +15,7 @@ import type { components } from "@/lib/generated/api";
 import { EmbeddedTracks } from "./embedded-tracks";
 import { UpgradeFilename, versionDetails } from "./monitor-maintenance";
 import { editionLabels } from "./movie-editions";
-import { defaultLimits, QualityFields, validLimits } from "./quality-fields";
+import { defaultLimits, QualityFields, validLimits, UpgradeScore, validUpgradeScore } from "./quality-fields";
 import "./library-matches.css";
 
 type S = components["schemas"];
@@ -54,6 +54,7 @@ function UpgradePanel({ close }: { close: () => void }) {
   const [source, setSource] = useState("");
   const [client, setClient] = useState("");
   const [limits, setLimits] = useState(() => defaultLimits());
+  const [score, setScore] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -170,6 +171,7 @@ function UpgradePanel({ close }: { close: () => void }) {
         tmdb_id,
         movie_edition,
         target,
+        upgrade_score: Number(score) || undefined,
         version_id: file.id,
       });
   }
@@ -177,6 +179,7 @@ function UpgradePanel({ close }: { close: () => void }) {
     confirmed &&
     choices.length > 0 &&
     clients.some((c) => c.binding === client) &&
+    validUpgradeScore(limits, Number(score)) &&
     validLimits(limits);
   async function save() {
     if (!ready || busy) return;
@@ -439,6 +442,8 @@ function UpgradePanel({ close }: { close: () => void }) {
                     usenet={current?.protocol === "usenet"}
                   />
                 </details>
+                <UpgradeScore limits={limits} value={score} disabled={busy}
+                  change={(value) => { setConfirmed(false); setScore(value); }} />
                 {!validLimits(limits) && <p>Check your release filters.</p>}
               </fieldset>
             )}

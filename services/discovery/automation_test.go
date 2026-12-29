@@ -37,7 +37,7 @@ func TestUpgradeImportedPackEpisode(t *testing.T) {
 	peer.Display.Status = "monitoring"
 	st.Jobs["two"] = peer
 	active := installedRelease{Quality: "720p"}
-	if err := st.adoptVersion("one", &j, active, "1080p"); err == nil || j.PackGroup == "" || j.Hash == "" {
+	if err := st.adoptVersion("one", &j, active, "1080p", 0); err == nil || j.PackGroup == "" || j.Hash == "" {
 		t.Fatal("unattached sibling lost its submission")
 	}
 	peer = j
@@ -47,7 +47,7 @@ func TestUpgradeImportedPackEpisode(t *testing.T) {
 		t.Fatal("inconsistent submissions accepted")
 	}
 	st.Jobs["two"] = j
-	if err := st.adoptVersion("one", &j, active, "2160p_via_1080p"); err != nil {
+	if err := st.adoptVersion("one", &j, active, "2160p_via_1080p", 0); err != nil {
 		t.Fatal(err)
 	}
 	if !j.improves("1080p", 0) || !j.improves("2160p", 0) || j.improves("720p", 100) {

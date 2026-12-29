@@ -5056,6 +5056,13 @@
             "minimum": 1,
             "type": "integer"
           },
+          "upgrade_score": {
+            "description": "After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone.",
+            "format": "int64",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
+          },
           "version_id": {
             "pattern": "^[a-f0-9]{64}$",
             "type": "string"
@@ -12588,6 +12595,13 @@
             ],
             "type": "string"
           },
+          "upgrade_score": {
+            "description": "After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone.",
+            "format": "int64",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
+          },
           "version_id": {
             "description": "Verified file ID from the upgrade review.",
             "pattern": "^[a-f0-9]{64}$",
@@ -12708,6 +12722,13 @@
               "2160p_via_1080p"
             ],
             "type": "string"
+          },
+          "upgrade_score": {
+            "description": "After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone.",
+            "format": "int64",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
           },
           "version_id": {
             "maxLength": 64,

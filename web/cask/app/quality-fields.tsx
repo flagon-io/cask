@@ -44,6 +44,47 @@ const weights = {
 const weightKeys = Object.keys(weights) as (keyof typeof weights)[];
 const resolutions = ["720p", "1080p", "2160p"] as const;
 
+function scoreRange(limits?: Limits) {
+  const min = Math.max(0, limits?.score_minimum ?? 0) + 1;
+  const labels = weightKeys.reduce((sum, key) =>
+    key === "score_minimum" ? sum : sum + Math.max(0, limits?.[key] ?? 0), 0);
+  const formats = (limits?.formats ?? []).reduce((sum, f) => sum + Math.max(0, f.points), 0);
+  return { min, max: Math.min(10000, labels + formats) };
+}
+
+export function validUpgradeScore(limits: Limits | undefined, score: number) {
+  if (score === 0) return true;
+  const { min, max } = scoreRange(limits);
+  return Number.isInteger(score) && score >= min && score <= max;
+}
+
+export function UpgradeScore({ limits, value, change, disabled }: {
+  limits?: Limits;
+  value: string;
+  change: (value: string) => void;
+  disabled: boolean;
+}) {
+  const { min, max } = scoreRange(limits);
+  if (!value && max < min) return null;
+  const valid = validUpgradeScore(limits, Number(value));
+  return (
+    <div>
+      <Label>
+        Target score
+        <Input type="number" min={0} max={max} step={1} value={value}
+          placeholder="Resolution only" disabled={disabled} aria-invalid={!valid}
+          onChange={(e) => change(e.target.value)} />
+      </Label>
+      {max >= min ? (
+        <small role={valid ? undefined : "alert"}>
+          Leave blank to stop at the selected resolution. Enter {min} to {max} points
+          to keep searching there for better releases. Minimum gain per upgrade is {limits?.upgrade_delta || 1} points.
+        </small>
+      ) : <small role="alert">Clear this target or add points under Release scoring.</small>}
+    </div>
+  );
+}
+
 export function defaultLimits(series = false): Limits {
   return {
     quality: "1080p",

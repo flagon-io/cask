@@ -28,6 +28,7 @@ import {
   defaultLimits,
   QualityFields,
   validLimits,
+  validUpgradeScore,
   order,
   snapshot,
 } from "./quality-fields";
@@ -348,23 +349,13 @@ export function MonitorDialog({
   const canManageImports = !existing && settings?.can_import && copy && !usePack;
   const prefer = !absolute && !daily && !timed && !automaticTime && !!canManageImports && !!subscription && preferPacks;
   const canUpgrade = canManageImports && !prefer;
-  const maxScore = Object.entries(limits).reduce(
-    (sum, [key, value]) =>
-      sum +
-      (key.startsWith("score_") && key !== "score_minimum"
-        ? Math.max(0, Number(value ?? 0))
-        : 0),
-    (limits.formats??[]).reduce((n,f)=>n+Math.max(0,f.points),0),
-  );
   const target = Number(score);
   const enabled = !!canUpgrade && upgrade;
   const validTarget =
     !enabled ||
     (target === 0
       ? !!limits.fallback
-      : Number.isInteger(target) &&
-        target > Math.max(0, limits.score_minimum ?? 0) &&
-        target <= Math.min(10000,maxScore));
+      : validUpgradeScore(limits, target));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {

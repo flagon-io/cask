@@ -4064,6 +4064,11 @@ export interface components {
             target: "1080p" | "2160p" | "2160p_via_1080p";
             /** Format: int64 */
             tmdb_id: number;
+            /**
+             * Format: int64
+             * @description After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone.
+             */
+            upgrade_score?: number;
             version_id: string;
         };
         LibraryUpgradeReport: {
@@ -6897,6 +6902,11 @@ export interface components {
              * @enum {string}
              */
             target: "1080p" | "2160p" | "2160p_via_1080p";
+            /**
+             * Format: int64
+             * @description After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone.
+             */
+            upgrade_score?: number;
             /** @description Verified file ID from the upgrade review. */
             version_id: string;
         };
@@ -6947,6 +6957,11 @@ export interface components {
              * @enum {string}
              */
             target?: "1080p" | "2160p" | "2160p_via_1080p";
+            /**
+             * Format: int64
+             * @description After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone.
+             */
+            upgrade_score?: number;
             version_id: string;
         };
         WantedEpisode: {

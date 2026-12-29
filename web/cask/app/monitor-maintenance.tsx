@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ReleaseRegion, windowLabels, type WindowType } from "./movie-dates";
-import { FuturePicker, order, profileChanges } from "./quality-fields";
+import { FuturePicker, order, profileChanges, UpgradeScore, validUpgradeScore } from "./quality-fields";
 import { CalendarClock, ListChecks, X } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmbeddedTracks } from "./embedded-tracks";
@@ -1216,6 +1216,7 @@ function BatchUpgrades({
 }) {
   const [report, setReport] = useState<Schema["UpgradeReport"]>();
   const [targets, setTargets] = useState<Record<string, string>>({});
+  const [scores, setScores] = useState<Record<string, string>>({});
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -1266,9 +1267,10 @@ function BatchUpgrades({
   for (const { id, revision, file, problem } of report?.items ?? []) {
     const target = targets[id];
     if (file && !problem && (target === "1080p" || target === "2160p" || target === "2160p_via_1080p")) {
-      choices.push({ id, revision, version_id: file.id, target });
+      choices.push({ id, revision, version_id: file.id, target, upgrade_score: Number(scores[id] ?? "") });
     }
   }
+  const validScores = choices.every((c) => validUpgradeScore(rows.find((row) => row.id === c.id)?.rule, c.upgrade_score ?? 0));
   const ready = report?.items.filter((v) => v.file && !v.problem) ?? [];
   function select(id: string, value: string) {
     setConsent(false);
@@ -1287,7 +1289,7 @@ function BatchUpgrades({
     setConsent(false);
   }
   async function start() {
-    if (!consent || !choices.length || busy) return;
+    if (!consent || !choices.length || !validScores || busy) return;
     setBusy(true);
     try {
       const c = await authenticatedApiClient();
@@ -1313,7 +1315,7 @@ function BatchUpgrades({
     <Review
       title="Review local upgrades"
       commit={"Start upgrades (" + choices.length + ")"}
-      disabled={!consent || !choices.length || !!problem}
+      disabled={!consent || !validScores || !choices.length || !!problem}
       busy={busy}
       error={problem}
       close={close}
@@ -1390,6 +1392,10 @@ function BatchUpgrades({
                       <SelectItem value="2160p_via_1080p">2160p, accept 1080p while waiting</SelectItem>
                     )}
                   </SelectField>
+                )}
+                {file && !problem && targets[id] && (
+                  <UpgradeScore limits={rows[i].rule} value={scores[id] ?? ""} disabled={busy}
+                    change={(value) => { setConsent(false); setScores({ ...scores, [id]: value }); }} />
                 )}
               </li>
             ))}
