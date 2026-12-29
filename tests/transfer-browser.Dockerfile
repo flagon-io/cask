@@ -299,6 +299,9 @@ RUN --network=none timeout 420s node transmission.mjs --deluge --private-tracker
 FROM deluge-private AS private-rss
 RUN --network=none timeout 420s node transmission.mjs --deluge --private-tracker --rss --derive-hash --series --household --protect-seeding && touch /tmp/private-rss.ok
 
+FROM deluge-private AS deluge-cross
+RUN --network=none mkdir /data/seeds && timeout 420s node transmission.mjs --deluge --private-tracker --with-extras --cross-seed && touch /tmp/deluge-cross.ok
+
 FROM deluge-private AS private-movie
 RUN --network=none timeout 330s node transmission.mjs --deluge --private-tracker --tracker-goals && touch /tmp/private-movie.ok
 
@@ -328,6 +331,7 @@ COPY --from=deluge-choice /tmp/deluge-choice.ok /
 COPY --from=rss-enclosure /tmp/rss-enclosure.ok /
 COPY --from=rss-movie /tmp/rss-movie.ok /
 COPY --from=rss-series /tmp/rss-series.ok /
+COPY --from=deluge-cross /tmp/deluge-cross.ok /
 COPY --from=private-movie /tmp/private-movie.ok /
 COPY --from=private-season /tmp/private-season.ok /
 COPY --from=deluge-magnet /tmp/deluge-magnet.ok /

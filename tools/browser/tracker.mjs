@@ -5,7 +5,7 @@ import {createServer} from "node:https";
 import {createServer as listen} from "node:net";
 import {once} from "node:events";
 
-export async function tracker(releases){
+export async function tracker(releases,port=8443){
   const peers=new Map(),seen=new Set(),failed=new Set();
   for(const release of releases){
     const connected=Promise.withResolvers();
@@ -39,9 +39,10 @@ export async function tracker(releases){
       assert.equal(url.pathname,"/announce/backup");
     }else assert.equal(url.pathname,"/announce");
     seen.add(hash);
+    if(port===8444)return res.end("d8:intervali60e5:peers0:e");
     res.end(Buffer.concat([Buffer.from("d8:intervali60e5:peers6:"),peers.get(hash).address,Buffer.from("e")]));
   });
-  await once(server.listen(8443,"127.0.0.1"),"listening");
+  await once(server.listen(port,"127.0.0.1"),"listening");
   return {close(){server.close();for(const p of peers.values())p.listener.close()},verify(releases){
     assert.deepEqual(seen,new Set(releases.map(r=>r.hash)));
     if(process.argv.includes("--series")){

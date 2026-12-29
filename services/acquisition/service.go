@@ -44,6 +44,7 @@ type state struct {
 	Connections []savedConnection        `json:"connections"`
 }
 type Service struct {
+	cross       *crossSeeds
 	rssMu       sync.Mutex
 	rssHistory  map[string]rssSnapshot
 	healthMu    sync.Mutex

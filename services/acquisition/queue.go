@@ -23,6 +23,7 @@ func (s *Service) queuePage(ctx context.Context, limit, offset int, query, obser
 	if err != nil {
 		return out, err
 	}
+	out.CrossSeeding = s.cross != nil
 	out.ObservedAt = snapshot.ObservedAt
 	out.Sources = slices.Clone(snapshot.Sources)
 	out.Items = []contract.AcquisitionTransfer{}

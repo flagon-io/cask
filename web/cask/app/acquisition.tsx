@@ -13,6 +13,7 @@ import { Cards, Rows } from "./skeletons";
 
 import { useEffect, useState } from "react";
 import { authenticatedApiClient } from "@/lib/api-client";
+import { CrossSeed } from "./cross-seed";
 import { GoalStatus, SeedingGoals } from "./seeding-goals";
 import { SourceHealth } from "./source-health";
 import { ClientPaths, SourceOptions, downloadPathProblem, validCategoryLists } from "./source-options";
@@ -405,6 +406,7 @@ function ReleaseSearch({
 function Transfers({transfer}:{transfer:string}) {
   const limit=50;
   const [result,setResult]=useState<Overview>();
+  const [cross,setCross]=useState<S["AcquisitionTransfer"]|"history">();
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [term,setTerm]=useState(transfer);
@@ -447,6 +449,8 @@ function Transfers({transfer}:{transfer:string}) {
         <small className="muted">{result?"Observed "+new Date(result.observed_at).toLocaleTimeString():"Read-only observation"}</small>
       </div>
       <div className="actions">
+        {result?.cross_seeding&&<Button variant="secondary" onClick={()=>setCross("history")}>Cross-seeding jobs</Button>}
+        {cross&&<CrossSeed transfer={cross==="history"?undefined:cross} close={()=>setCross(undefined)}/>}
         <SeedingGoals refresh={()=>start(term)}/>
         <Button variant="secondary" disabled={busy} onClick={()=>start(term)}>{busy?"Refreshing…":"Refresh"}</Button>
       </div>
@@ -506,6 +510,7 @@ function Transfers({transfer}:{transfer:string}) {
               {r.seeding_seconds!=null && r.seeding_seconds>0 && <><br/><small>Seeded {Math.floor(r.seeding_seconds/3600)}h {Math.floor(r.seeding_seconds%3600/60)}m {r.seeding_seconds%60}s</small></>}
               {r.ratio_action&&<><br/><small>{ratioRule(r)}</small></>}
               <GoalStatus item={r}/>
+              {r.can_cross_seed&&<div><Button size="sm" variant="secondary" onClick={()=>setCross(r)}>Cross-seed</Button></div>}
             </TableCell>
             <TableCell data-label="Progress">{r.progress==null?"—":<>
               <Progress value={r.progress*100} aria-label={"Progress for "+r.title}/>

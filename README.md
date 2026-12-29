@@ -760,6 +760,19 @@ When Deluge finishes a torrent with one ZIP or one RAR set and no matching loose
 
 Allow free library space for the unpacked video. A separate copy or conversion also needs space for its output. Cask accepts single-volume RARs and consecutive sets of up to 256 parts in the same folder, including `.rar` with `.r00`, `.r01` and numbered `.part01.rar` sets. Deluge must report every part complete. Keep the whole set for recovery. If any volume changes or goes missing while others remain, Cask stops automatic recovery for review. Passwords, solid RAR entries and nested extraction are unsupported. Archives are limited to 4,096 entries. Review a failed import in Activity and keep the original download for troubleshooting.
 
+### Cross-seed an existing Deluge transfer
+
+Cross-seeding is off by default. An administrator can inspect a different private tracker for an existing seeding torrent, choose a match and have Cask verify every piece before creating a second Deluge torrent. Check both trackers' rules before using this feature. A tracker can count a metainfo request as a download.
+
+1. Give Acquisition read access to the existing download mount with the same client paths as imports. In split installations, configure storage on Acquisition too. Keep the existing media and download folders separate from staging.
+2. Create a dedicated, empty staging directory accessible to Cask and Deluge under the same Linux user. For example, mount the same folder at `/seeds` in both containers. Set `CASK_CROSS_SEED_DIR=/seeds` on Cask and `CASK_CROSS_SEED_ROOT=/seeds` on Cask for the path as seen by Deluge. These must point to the **same storage**. Mismatched paths can cause a new download in Deluge. The staging mount needs write access. This workflow needs Linux with `openat2` support.
+3. Configure a separate enabled Torznab or Torrent RSS source with a pinned HTTPS private tracker origin. In **Activity**, choose **Cross-seed** on a seeding Deluge transfer. Select that source, edit the search text and choose **Find matches**. Matching uses the files in the entire torrent, including extras. Searching and confirming each inspect up to eight torrent files on the first page, subject to source limits.
+4. Choose **Verify and seed** to recheck the selection. Cask creates a private folder for this job, uses copy-on-write clones when available and otherwise makes independent copies. Allow space for the entire torrent. Verification reads every staged byte in torrent order. Only after a successful check and another Deluge queue check can a new torrent be added. Existing transfers and the library remain unchanged.
+
+**Activity ? Cross-seeding jobs** shows the last 100 jobs and the staging folder ID. Keep the folder while Deluge uses it. After an interrupted or unconfirmed add, check the queue and that folder before taking further action. Cask cannot reclaim a submitted folder automatically. A new instance must use the same Acquisition state volume.
+
+This supports private BitTorrent v1 target files and complete seeding jobs with HTTPS trackers or no trackers. Deluge queues are limited to 5,000 entries. One verification runs at a time, up to 4,096 files, 256 GiB and two hours. Renamed files need an unambiguous match by relative path, filename or size. Magnet-only targets, partial file sets and automatic background discovery are outside this workflow.
+
 ### Deluge seeding goals
 
 In **Activity**, open **Transfers** and choose **Seeding goals**. Add the HTTPS tracker origin, such as `https://tracker.example.org:8443`. Leave out the announce path, query and passkey. Enter the minimum seeding hours, share ratio or both. Zero disables that minimum. For a torrent with several matching trackers, Cask uses the highest time and ratio requirements. These settings apply across Deluge connections.

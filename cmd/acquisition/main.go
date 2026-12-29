@@ -21,6 +21,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if err := svc.ConfigureCrossSeeding(ctx); err != nil {
+		log.Fatal(err)
+	}
 	if err = server.Run(ctx, "acquisition", config.Env("CASK_ACQUISITION_ADDR", "127.0.0.1:8084"), svc.Handler(token)); err != nil {
 		log.Fatal(err)
 	}

@@ -34,6 +34,12 @@ The acquisition module owns source and transfer-client configuration, with its o
 
 Acquisition adapters implement capability interfaces in `services/acquisition/adapter`: search, transfer observation and optional create-only magnet submission. The registry is immutable after construction, derives capabilities from implemented interfaces, and advertises configuration manifests through `GET /api/v1/acquisition/adapters`. Protocol and adapter IDs are open identifiers validated against the registry, not hardcoded UI/gateway enums. The domain owns credential storage, authorization, opaque observation IDs, deadlines and aggregation. Drivers own upstream authentication and wire formats; external transfer clients remain separate processes. New trusted adapters register at composition time; no runtime executable plugin loading or native transfer engine is implied.
 
+### Deluge cross-seeding
+
+Acquisition owns the optional [cross-seeding workflow](../README.md#cross-seed-an-existing-deluge-transfer). Only an administrator can request a search on a chosen private tracker or authorize one verified add. A candidate binds the current client, original transfer, file layout, source configuration and target info hash. Confirmation repeats discovery. The worker reads the download mount and writes into a dedicated staging directory. It never points a second torrent at the original files. It checks all v1 pieces across file boundaries, then serializes a fresh source transfer and duplicate check with client edits and other submissions.
+
+The optional `.cross-seeds.json` journal beside Acquisition state stores only opaque identifiers, display information and job outcomes. Interrupted verification fails before dispatch. The worker records a review state before calling Deluge. An uncertain response preserves the independent files and prevents an automatic replay. There is no new library import, media ownership change or control over an existing upstream transfer.
+
 ### Movie processing
 
 Discovery owns the import state on native movie jobs. A separate worker processes one file at a time so that fulfillment stays responsive. The admin-only import action requires a conditional revision and an explicit copy or transcode choice. Acquisition checks the pinned client revision and retrieves completion metadata only for the exact torrent returned by the original submission. The browser supplies neither a path nor a hash.

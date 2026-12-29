@@ -52,6 +52,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if err := acquire.ConfigureCrossSeeding(ctx); err != nil {
+		log.Fatal(err)
+	}
 	go notify.Run(ctx)
 	go notify.RunChecks(ctx)
 	go library.RunSubtitleJobs(ctx)

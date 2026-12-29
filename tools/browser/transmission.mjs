@@ -112,6 +112,15 @@ const failedPack=series&&process.argv.includes("--replace-pack")?{
   query:pack.query,title:firstTitle,tmdb:2000,seeders:100,
   ...torrent(firstTitle,episodes.map((ep,i)=>i?{...ep,name:ep.name+".bin"}:ep)),
 }:null;
+const cross=process.argv.includes("--cross-seed");
+const crossName="Fixture.Renamed.Movie.1080p";
+const otherRelease=corrupt=>{
+  const files=movieFiles.map(f=>({...f,bytes:Buffer.from(f.bytes)})).reverse();
+  if(corrupt)files[0].bytes[0]^=1;
+  return {query:corrupt?"Changed":"Second",title:crossName+(corrupt?".Bad":""),tmdb:movie.tmdb,...torrent(crossName,files,8444)};
+};
+const second=cross?otherRelease(false):null;
+const otherTracker=cross?await (await import("./tracker.mjs")).tracker([second],8444):null;
 const privateMode=process.argv.includes("--private-tracker");
 const trackerReleases=household?[movie,pack]:failedPack?[failedPack,pack]:[movie];
 const tracker=privateMode?await (await import("./tracker.mjs")).tracker(trackerReleases):null;
@@ -133,7 +142,7 @@ const server=fallback?await indexer(listings,listen,8120,()=>{
   if(listings.length===1&&!process.argv.includes("--restore-fallback"))listings.push(movie);
 }):await indexer(box?[incomplete,pack]:stall?stalledListings:partial?[replacement]:subscription?[pack,nextPack]:household?householdListings:staging?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie],listen);
 const relisted=bad&&{...bad,title:title+".Relisted",seeders:100};
-const alternate=bad&&!stall?await indexer([relisted,movie],listen,8122):null;
+const alternate=cross?await indexer([otherRelease(true),second],listen,8122):bad&&!stall?await indexer([relisted,movie],listen,8122):null;
 const interruption=await interruptSubmission();
 const client=process.argv.includes("--deluge")?"deluge":"transmission";
 let acceptedAdds=0;
@@ -1727,7 +1736,7 @@ async function test(){
   const name="Fixture Automatic Movie (2024) {tmdb-1003}";
   const target="/data/media/movies/"+name+"/"+name+".webm";
   await assert.rejects(stat(target),{code:"ENOENT"});
-  await restart(app,row(owner),member);
+  app=await restart(app,row(owner),member);
   await owner.reload();
   await row(owner).getByText(/Download progress .* (4[5-9]|50)%/).waitFor({timeout:85000});
   console.log("PASS: Cask restarted with an incomplete movie and retained progress");
@@ -1849,6 +1858,7 @@ async function test(){
   await owner.getByText("Uploaded "+(seeding.uploadedEver/1000).toFixed(1)+" KB",{exact:true}).waitFor();
   await owner.getByText(/^Up .*\/s$/).waitFor();
   assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(cross)await checkCrossSeed(app,member,source,a.ino);
   if(checkLabel){
     await owner.getByText("Label household",{exact:true}).waitFor();
     const transferID=await owner.getByText(/^ID [0-9a-f]{12}$/).innerText();
@@ -1925,6 +1935,7 @@ try{
 }finally{
   peer?.close();
   managerFixture?.server.close();
+  otherTracker?.close();
   tracker?.close();
   autoSubtitles?.close();
   server.close();
@@ -1933,4 +1944,73 @@ try{
   if(proxy)proxy.close();
   shutdown();
   await browser?.close();
+}
+
+async function checkCrossSeed(app,member,source,inode){
+  const base="http://127.0.0.1:8080";
+  const endpoint=base+"/api/v1/acquisition/cross-seeds";
+  const headers=async page=>({Authorization:"Bearer "+(await (await page.request.get(base+"/api/auth/token")).json()).token});
+  assert.equal((await member.request.get(endpoint,{headers:await headers(member)})).status(),403);
+  await button(owner,"Cross-seed").click();
+  const dialog=owner.getByRole("dialog",{name:"Cross-seed with Deluge"});
+  await choose(dialog.getByLabel("Private source"),{label:"Local indexer"});
+  await button(dialog,"Find matches").click();
+  await dialog.getByText(/different tracker. Check Deluge/).waitFor();
+  await choose(dialog.getByLabel("Private source"),{label:"Second tracker"});
+  const select=async query=>{
+    await dialog.getByLabel("Release search").fill(query);
+    await button(dialog,"Find matches").click();
+    await button(dialog,"Verify and seed").waitFor();
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  };
+  await select("Changed");
+  await button(dialog,"Verify and seed").click();
+  await dialog.getByText(/Piece verification failed/).waitFor();
+  assert.deepEqual(await readdir("/data/seeds"),[]);
+  assert.equal((await transfers()).length,1);
+  await select("Second");
+  await new Promise(resolve=>alternate.close(resolve));
+  await button(dialog,"Verify and seed").click();
+  await dialog.getByRole("alert").waitFor();
+  assert.deepEqual(await readdir("/data/seeds"),[]);
+  assert.equal((await transfers()).length,1);
+  await once(alternate.listen(8122,listen),"listening");
+  await select("Second");
+  const sent=owner.waitForRequest(r=>r.url()===endpoint&&r.method()==="POST");
+  await button(dialog,"Verify and seed").click();
+  const data=(await sent).postDataJSON();
+  const wire=JSON.stringify(data);
+  assert.ok(!wire.includes(second.hash)&&!wire.includes("passkey")&&!wire.includes("fixture-key"));
+  assert.equal((await member.request.post(endpoint,{headers:await headers(member),data})).status(),403);
+  await dialog.getByText(/Verified all pieces/).waitFor();
+  const dirs=await readdir("/data/seeds");
+  assert.equal(dirs.length,1);
+  const copy="/data/seeds/"+dirs[0]+"/"+crossName+"/"+title+".webm";
+  assert.notEqual((await stat(copy,{bigint:true})).ino,inode);
+  assert.ok((await readFile(copy)).equals(video));
+  for(let i=0;i<60;i++){
+    const rows=await transfers();
+    if(rows.length===2&&rows.every(j=>j.status===6))break;
+    await sleep(500);
+  }
+  assert.equal((await transfers()).filter(j=>j.status===6).length,2);
+  assert.ok(await readBack(second)>0);
+  otherTracker.verify([second]);
+  await button(dialog,"Close editor").click();
+  await restart(app);
+  await owner.reload();
+  const retry=await owner.request.post(endpoint,{headers:await headers(owner),data});
+  assert.equal(retry.status(),200);
+  assert.equal((await retry.json()).id,dirs[0]);
+  await button(owner,"Cross-seeding jobs").click();
+  await owner.getByText(/Verified all pieces/).waitFor();
+  const search=await owner.request.post(endpoint+"/search",{headers:await headers(owner),data:data.search});
+  const results=await search.json();
+  assert.equal(results.duplicates,1);
+  assert.deepEqual(results.items,[]);
+  assert.equal((await transfers()).length,2);
+  assert.deepEqual(await readdir("/data/seeds"),dirs);
+  assert.equal((await stat(source,{bigint:true})).ino,inode);
+  assert.ok(await readBack(movie)>0);
+  console.log("PASS: separate Deluge seeds served both swarms, rejected a corrupt copy and suppressed a duplicate across restart");
 }
