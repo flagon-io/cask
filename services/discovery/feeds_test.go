@@ -615,3 +615,124 @@ func TestSeriesMirrorsAreBoundedPerJob(t *testing.T) {
 		t.Fatal("woke wrong episode")
 	}
 }
+
+func TestAnnouncementSubscription(t *testing.T) {
+	for _, p := range []contract.AnnouncementPolicy{
+		{DelayMinutes: -1}, {DelayMinutes: 1441}, {IncludeAny: "WEB,,DL"}, {ExcludeAny: "!!!"},
+		{IncludeAny: "HEVC, web-dl", ExcludeAny: "Web.DL"}, {IncludeAny: strings.Repeat("a,", 13) + "b"},
+	} {
+		if validAnnouncements(p) {
+			t.Fatalf("accepted invalid subscription %+v", p)
+		}
+	}
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/movie/feed" || r.Header.Get("Authorization") != "Bearer test" {
+			t.Error("unexpected request", r.URL.Path)
+			w.WriteHeader(400)
+			return
+		}
+		page := acquisition.FeedPage{Source: "Movies", Items: []acquisition.FeedNotice{}}
+		n := calls.Add(1)
+		add := func(key, suffix string, id int) {
+			page.Items = append(page.Items, acquisition.FeedNotice{Key: strings.Repeat(key, 64), Title: "Test.2026." + suffix, TMDBID: id})
+		}
+		if n > 1 {
+			add("1", "WEB-DL.CAM", 123)
+			add("2", "WEB-DL", 0)
+			add("3", "Web.DLX", 123)
+			add("4", "720p", 123)
+			add("5", "2160p", 456)
+		}
+		if n >= 4 {
+			add("6", "1080p.WEB.DL", 123)
+		}
+		if n >= 5 {
+			add("7", "2160p", 123)
+		}
+		json.NewEncoder(w).Encode(page)
+	}))
+	defer srv.Close()
+	path := filepath.Join(t.TempDir(), "state.json")
+	open := func() *Service {
+		s, err := Open(path, DefaultTMDBURL)
+		if err != nil || s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil {
+			t.Fatal("open", err)
+		}
+		return s
+	}
+	now := time.Now().UTC()
+	s := open()
+	r := movieApproval(strings.Repeat("b", 32))
+	rule := testMovieRule()
+	s.state.Automation = contract.MovieAutomation{Revision: 1, Rule: rule}
+	s.state.Requests = []contract.Request{r}
+	if err := attachJob(&s.state, &r); err != nil {
+		t.Fatal(err)
+	}
+	j := s.state.Jobs[r.ID]
+	j.Searches, j.NextAttempt = 1, now.Add(6*time.Hour)
+	s.state.Jobs[r.ID] = j
+	key := rule.SourceBinding + "/movie"
+	poll := func(at time.Time) feedCursor {
+		t.Helper()
+		if err := s.refreshFeed(t.Context(), at); err != nil {
+			t.Fatal(err)
+		}
+		s = open()
+		return s.state.Feeds[key]
+	}
+	first := poll(now)
+	in := contract.AnnouncementWrite{SourceBinding: rule.SourceBinding, Kind: "movie", Policy: contract.AnnouncementPolicy{Paused: true, RequireTMDB: true, IncludeAny: "2160p, web-dl", ExcludeAny: "cam", DelayMinutes: 30}}
+	save := func(rev int) {
+		t.Helper()
+		result, err := s.saveAnnouncements(in)
+		if err != nil || result.Policy != in.Policy || result.Revision != rev || result.SourceBinding != in.SourceBinding {
+			t.Fatal(result, err)
+		}
+	}
+	save(1)
+	save(1)
+	s = open()
+	if scope, _ := s.dueFeed(first.Next); scope.source != "" {
+		t.Fatal("paused source still due")
+	}
+	in.Policy.Paused = false
+	if _, err := s.saveAnnouncements(in); err == nil {
+		t.Fatal("stale update")
+	}
+	in.Revision = 1
+	save(2)
+	second := poll(first.Next)
+	if second.Status.Filtered != 4 || second.Status.Searches != 0 || len(second.Seen) != 5 || !s.state.Jobs[r.ID].NextAttempt.Equal(j.NextAttempt) {
+		t.Fatal("filtered release woke the job", second)
+	}
+	in.Revision = 2
+	in.Policy = contract.AnnouncementPolicy{DelayMinutes: 30}
+	save(3)
+	third := poll(second.Next)
+	if third.Status.NewReleases != 0 || third.Status.Searches != 0 {
+		t.Fatal("filter change replayed past notices")
+	}
+	fourth := poll(third.Next)
+	wake := third.Next.Add(30 * time.Minute)
+	if fourth.Status.Searches != 1 || !s.state.Jobs[r.ID].NextAttempt.Equal(wake) || s.state.Jobs[r.ID].Selection != nil {
+		t.Fatal("delayed wake did not survive restart")
+	}
+	fifth := poll(fourth.Next)
+	if fifth.Status.NewReleases != 1 || fifth.Status.Searches != 0 || !s.state.Jobs[r.ID].NextAttempt.Equal(wake) {
+		t.Fatal("postponed earlier search")
+	}
+}
+
+func TestEarlierMirrorCanAdvanceDelayedAnnouncement(t *testing.T) {
+	now := time.Now().UTC()
+	rule := testMovieRule()
+	rule.AdditionalSources = []acquisition.SourcePreference{{Binding: strings.Repeat("b", 64)}}
+	j := fulfillmentJob{Rule: rule}
+	m := movieApproval("one").Media
+	f := indexFeed([]acquisition.FeedNotice{{Title: "Test.2026.1080p", TMDBID: m.TMDBID, Mirror: strings.Repeat("a", 64)}}, "movie")
+	if !f.wakesAt(&j, m, 0, now, now.Add(20*time.Minute)) || !f.wakesAt(&j, m, 1, now, now.Add(10*time.Minute)) || f.wakesAt(&j, m, 0, now, now.Add(15*time.Minute)) || !validMirrors(j.FeedMirrors) {
+		t.Fatal("failed to retain earliest mirror")
+	}
+}

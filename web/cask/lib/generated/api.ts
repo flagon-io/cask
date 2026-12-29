@@ -1023,6 +1023,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/monitors/announcements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Configure release announcements for one source and media kind */
+        put: operations["configure-announcements"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/monitors/batch": {
         parameters: {
             query?: never;
@@ -2623,6 +2640,35 @@ export interface components {
             /** Format: int64 */
             position: number;
         };
+        AnnouncementPolicy: {
+            /**
+             * Format: int64
+             * @description Wait after an announcement before checking a title. Never postpones a scheduled search.
+             */
+            delay_minutes?: number;
+            /** @description Ignore titles containing any of these comma-separated phrases. */
+            exclude_any?: string;
+            /** @description Comma-separated phrases. Require any one, ignoring case and punctuation. */
+            include_any?: string;
+            /** @description Stop polling this source and media kind. Ordinary title searches continue. */
+            paused?: boolean;
+            /** @description Only announcements with the matching TMDB identity can advance a search. */
+            require_tmdb?: boolean;
+        };
+        AnnouncementWrite: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/AnnouncementWrite.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            kind: "movie" | "series";
+            policy: components["schemas"]["AnnouncementPolicy"];
+            /** Format: int64 */
+            revision: number;
+            source_binding: string;
+        };
         BlockChange: {
             /**
              * Format: uri
@@ -3466,8 +3512,19 @@ export interface components {
             type: string;
         };
         FeedStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/FeedStatus.json
+             */
+            readonly $schema?: string;
             /** Format: date-time */
             checked_at: string;
+            /**
+             * Format: int64
+             * @description New announcements excluded by this subscription at the last check.
+             */
+            filtered: number;
             /** @enum {string} */
             kind: "movie" | "series";
             /** Format: int64 */
@@ -3484,6 +3541,7 @@ export interface components {
              * @description Pages read during the last successful check.
              */
             pages?: number;
+            policy: components["schemas"]["AnnouncementPolicy"];
             problem?: string;
             /**
              * Format: int64
@@ -3491,8 +3549,12 @@ export interface components {
              */
             resume_page?: number;
             /** Format: int64 */
+            revision: number;
+            /** Format: int64 */
             searches: number;
             source: string;
+            /** @description Opaque source revision for editing this subscription. */
+            source_binding?: string;
         };
         FileCheckRun: {
             /** Format: int64 */
@@ -14708,6 +14770,121 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MonitorResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "configure-announcements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnouncementWrite"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedStatus"];
                 };
             };
             /** @description Bad Request */

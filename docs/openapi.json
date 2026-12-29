@@ -1047,6 +1047,77 @@
         ],
         "type": "object"
       },
+      "AnnouncementPolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "delay_minutes": {
+            "description": "Wait after an announcement before checking a title. Never postpones a scheduled search.",
+            "format": "int64",
+            "maximum": 1440,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "exclude_any": {
+            "description": "Ignore titles containing any of these comma-separated phrases.",
+            "maxLength": 240,
+            "type": "string"
+          },
+          "include_any": {
+            "description": "Comma-separated phrases. Require any one, ignoring case and punctuation.",
+            "maxLength": 240,
+            "type": "string"
+          },
+          "paused": {
+            "description": "Stop polling this source and media kind. Ordinary title searches continue.",
+            "type": "boolean"
+          },
+          "require_tmdb": {
+            "description": "Only announcements with the matching TMDB identity can advance a search.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "AnnouncementWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/AnnouncementWrite.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "movie",
+              "series"
+            ],
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/AnnouncementPolicy"
+          },
+          "revision": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "source_binding": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_binding",
+          "kind",
+          "revision",
+          "policy"
+        ],
+        "type": "object"
+      },
       "BlockChange": {
         "additionalProperties": false,
         "properties": {
@@ -3401,9 +3472,23 @@
       "FeedStatus": {
         "additionalProperties": false,
         "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/FeedStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
           "checked_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "filtered": {
+            "description": "New announcements excluded by this subscription at the last check.",
+            "format": "int64",
+            "type": "integer"
           },
           "kind": {
             "enum": [
@@ -3434,6 +3519,9 @@
             "minimum": 0,
             "type": "integer"
           },
+          "policy": {
+            "$ref": "#/components/schemas/AnnouncementPolicy"
+          },
           "problem": {
             "type": "string"
           },
@@ -3444,15 +3532,26 @@
             "minimum": 0,
             "type": "integer"
           },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          },
           "searches": {
             "format": "int64",
             "type": "integer"
           },
           "source": {
             "type": "string"
+          },
+          "source_binding": {
+            "description": "Opaque source revision for editing this subscription.",
+            "type": "string"
           }
         },
         "required": [
+          "policy",
+          "revision",
+          "filtered",
           "source",
           "kind",
           "checked_at",
@@ -23767,6 +23866,149 @@
           }
         ],
         "summary": "Monitor a movie, select episodes, or follow a season or entire series",
+        "tags": [
+          "Monitoring"
+        ]
+      }
+    },
+    "/api/v1/monitors/announcements": {
+      "put": {
+        "operationId": "configure-announcements",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnouncementWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedStatus"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Configure release announcements for one source and media kind",
         "tags": [
           "Monitoring"
         ]

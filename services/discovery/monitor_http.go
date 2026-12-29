@@ -30,6 +30,15 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 		options, err := s.seriesSearchOptions(r.Context(), id, r.URL.Query().Get("group_id"))
 		response(w, options, err)
 	})
+	register("PUT /v1/monitors/announcements", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.AnnouncementWrite
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		data, err := s.saveAnnouncements(in)
+		response(w, data, err)
+	})
 	register("POST /v1/monitors/naming", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.NamingSelection
 		if err := decode(w, r, &in); err != nil {

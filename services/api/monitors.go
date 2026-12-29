@@ -86,6 +86,10 @@ type MovieSelectionInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.MovieMonitorSelection
 }
+type AnnouncementInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.AnnouncementWrite
+}
 type LibraryUpgradeReviewInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.LibraryUpgradeReview
@@ -220,6 +224,9 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		}
 		u.RawQuery = q.Encode()
 		return paged(discoveryCall[contract.Monitors](ctx, cfg, verifier, client, &u, "GET", i.Authorization, nil, true))
+	})
+	huma.Register(hapi, op("configure-announcements", "PUT", "monitors/announcements", "Configure release announcements for one source and media kind"), func(ctx context.Context, i *AnnouncementInput) (*connectionOutput[contract.FeedStatus], error) {
+		return discoveryCall[contract.FeedStatus](ctx, cfg, verifier, client, monitors.JoinPath("announcements"), "PUT", i.Authorization, i.Body, true)
 	})
 	huma.Register(hapi, op("schedule-file-checks", "PUT", "monitors/file-checks/schedule", "Schedule library checks and optional restoration from original torrents in UTC"), func(ctx context.Context, i *FileScheduleInput) (*connectionOutput[contract.FileChecks], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {

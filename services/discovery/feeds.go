@@ -68,7 +68,7 @@ func (s *Service) dueFeed(now time.Time) (feedScope, feedCursor) {
 	var cursor feedCursor
 	for key, scope := range s.state.activeFeeds(now) {
 		c := s.state.Feeds[key]
-		if c.Next.After(now) {
+		if c.Status.Policy.Paused || c.Next.After(now) {
 			continue
 		}
 		if selected.source == "" || c.Next.Before(cursor.Next) || c.Next.Equal(cursor.Next) && key < selected.key() {
@@ -296,6 +296,7 @@ func (f feedTitles) contains(id int, prefix string) bool {
 const maxFeedMirrors = 32
 
 type feedMirror struct {
+	Wake  time.Time `json:"wake,omitzero"`
 	Wait  int       `json:"wait,omitempty"`
 	Key   string    `json:"key"`
 	Delay int       `json:"delay,omitempty"`
@@ -307,7 +308,7 @@ func validMirrors(entries []feedMirror) bool {
 		return false
 	}
 	for _, e := range entries {
-		if !validBinding.MatchString(e.Key) || e.At.IsZero() || e.Delay < 0 || e.Delay > 10080 || e.Wait < 0 || e.Wait > 10080 {
+		if !e.Wake.IsZero() && (e.Wake.Before(e.At) || e.Wake.After(e.At.Add(24*time.Hour))) || !validBinding.MatchString(e.Key) || e.At.IsZero() || e.Delay < 0 || e.Delay > 10080 || e.Wait < 0 || e.Wait > 10080 {
 			return false
 		}
 	}
@@ -317,6 +318,10 @@ func validMirrors(entries []feedMirror) bool {
 // Cover one quiet feed poll plus jitter. A mirror cannot extend its own
 // suppression window, affect another job or move a scheduled search later.
 func (f feedTitles) wakes(j *fulfillmentJob, m contract.Media, order int, now time.Time) bool {
+	return f.wakesAt(j, m, order, now, now)
+}
+
+func (f feedTitles) wakesAt(j *fulfillmentJob, m contract.Media, order int, now, at time.Time) bool {
 	prefixes := feedPrefixes(m, j.PackGroup != "")
 	if len(j.Rule.AdditionalSources) == 0 {
 		return slices.ContainsFunc(prefixes, func(prefix string) bool { return f.contains(m.TMDBID, prefix) })
@@ -331,7 +336,7 @@ func (f feedTitles) wakes(j *fulfillmentJob, m contract.Media, order int, now ti
 	for _, e := range j.FeedMirrors {
 		if age := now.Sub(e.At); age >= 0 && age < 35*time.Minute {
 			recent = append(recent, e)
-			if e.Delay == delay && e.Wait == wait {
+			if e.Delay == delay && e.Wait == wait && !e.Wake.After(at) {
 				seen[e.Key] = true
 			}
 		}
@@ -347,7 +352,7 @@ func (f feedTitles) wakes(j *fulfillmentJob, m contract.Media, order int, now ti
 			if !seen[key] {
 				wake = true
 				seen[key] = true
-				recent = append(recent, feedMirror{Key: key, Delay: delay, Wait: wait, At: now})
+				recent = append(recent, feedMirror{Key: key, Delay: delay, Wait: wait, At: now, Wake: at})
 				if len(recent)-initial == maxFeedMirrors {
 					j.FeedMirrors = slices.Clone(recent[initial:])
 					return true
@@ -375,7 +380,10 @@ func (s *Service) refreshFeed(ctx context.Context, now time.Time) error {
 
 func (s *Service) refreshFeedScope(ctx context.Context, now time.Time, scope feedScope, prior feedCursor) error {
 	batch, err := s.readFeed(ctx, scope, prior)
-	titles := indexFeed(batch.items, scope.kind)
+	policy := prior.Status.Policy
+	notices := filterAnnouncements(batch.items, policy)
+	titles := indexFeed(notices, scope.kind)
+	wakeAt := now.Add(time.Duration(policy.DelayMinutes) * time.Minute)
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -383,7 +391,7 @@ func (s *Service) refreshFeedScope(ctx context.Context, now time.Time, scope fee
 	defer s.mu.Unlock()
 	key := scope.key()
 	active := s.state.activeFeeds(now)
-	if _, ok := active[key]; !ok || !s.state.Feeds[key].Next.Equal(prior.Next) {
+	if _, ok := active[key]; !ok || policy.Paused || s.state.Feeds[key].Status.Revision != prior.Status.Revision || !s.state.Feeds[key].Next.Equal(prior.Next) {
 		return nil
 	}
 	next := s.state
@@ -408,7 +416,7 @@ func (s *Service) refreshFeedScope(ctx context.Context, now time.Time, scope fee
 		}
 		delete(next.Feeds, oldest)
 	}
-	current := feedCursor{Status: contract.FeedStatus{Source: prior.Status.Source, Kind: scope.kind, CheckedAt: now.Format(time.RFC3339)}}
+	current := feedCursor{Status: contract.FeedStatus{Policy: policy, Revision: prior.Status.Revision, Source: prior.Status.Source, Kind: scope.kind, CheckedAt: now.Format(time.RFC3339)}}
 	delay := 15 * time.Minute
 	switch {
 	case err != nil:
@@ -425,19 +433,24 @@ func (s *Service) refreshFeedScope(ctx context.Context, now time.Time, scope fee
 		delay, current.Quiet = feedInterval(prior.Quiet, len(batch.items), batch.gap || batch.resumePage > 0)
 		current.Status.Source = batch.source
 		current.Status.NewReleases = len(batch.items)
+		current.Status.Filtered = len(batch.items) - len(notices)
 		if batch.gap {
 			current.Status.Problem = "Feed window exceeded. Scheduled searches cover older titles."
 		}
-		if len(batch.items) > 0 {
+		if len(notices) > 0 {
 			next.Jobs = maps.Clone(s.state.Jobs)
 			for r := range s.state.work() {
 				j := s.state.Jobs[r.ID]
-				if !feedCandidate(r, j, now) || r.Media.Kind != scope.kind || !j.NextAttempt.After(now) || j.SearchFailures > 0 {
+				if !feedCandidate(r, j, now) || r.Media.Kind != scope.kind || !j.NextAttempt.After(wakeAt) || j.SearchFailures > 0 {
 					continue
 				}
-				if order := j.Rule.SourceOrder(scope.source); order >= 0 && titles.wakes(&j, r.Media, order, now) {
-					j.NextAttempt = now
-					updateJob(&j, "monitoring", "New release detected. Checking matches.")
+				if order := j.Rule.SourceOrder(scope.source); order >= 0 && titles.wakesAt(&j, r.Media, order, now, wakeAt) {
+					j.NextAttempt = wakeAt
+					message := "New release detected. Checking matches."
+					if policy.DelayMinutes > 0 {
+						message = "New release detected. Checking matches at " + wakeAt.Format(time.RFC3339)
+					}
+					updateJob(&j, "monitoring", message)
 					next.Jobs[r.ID] = j
 					current.Status.Searches++
 				}
@@ -472,6 +485,9 @@ func validFeedState(feeds map[string]feedCursor) bool {
 		return false
 	}
 	for key, f := range feeds {
+		if !validAnnouncements(f.Status.Policy) || f.Status.Revision < 0 || f.Status.Filtered < 0 || f.Status.Filtered > f.Status.NewReleases {
+			return false
+		}
 		if f.Status.Pages < 0 || f.Status.Pages > f.Status.PageLimit || f.Status.PageLimit > acquisition.MaxFeedPages {
 			return false
 		}
