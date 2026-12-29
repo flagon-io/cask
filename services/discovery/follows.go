@@ -10,6 +10,7 @@ import (
 
 	"github.com/flagon-io/cask/pkg/ident"
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	catalog "github.com/flagon-io/cask/services/catalog/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 	"github.com/flagon-io/cask/services/discovery/processing"
 )
@@ -47,11 +48,12 @@ func (p monitorPolicy) valid() bool {
 // Remember the announced numbers separately from active jobs. Removing a
 // monitor is deliberate and a later metadata refresh must not recreate it.
 type seasonFollow struct {
-	AbsolutePositions []int                 `json:"absolute_positions,omitempty"`
-	RouteTag          string                `json:"route_tag,omitempty"`
-	Paused            bool                  `json:"paused,omitempty"`
-	FromSeason        int                   `json:"from_season,omitempty"`
-	StartAt           *contract.SeriesStart `json:"start_at,omitempty"`
+	StagedFrom        *catalog.WantedIdentity `json:"staged_from,omitempty"`
+	AbsolutePositions []int                   `json:"absolute_positions,omitempty"`
+	RouteTag          string                  `json:"route_tag,omitempty"`
+	Paused            bool                    `json:"paused,omitempty"`
+	FromSeason        int                     `json:"from_season,omitempty"`
+	StartAt           *contract.SeriesStart   `json:"start_at,omitempty"`
 	// Progress protects background writes without invalidating a viewer's stop action.
 	Progress uint64         `json:"progress,omitempty"`
 	All      bool           `json:"all,omitempty"`

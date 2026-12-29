@@ -1,6 +1,9 @@
 package contract
 
-import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+import (
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	catalog "github.com/flagon-io/cask/services/catalog/contract"
+)
 
 type Episode struct {
 	Tracked        bool   `json:"tracked,omitempty" doc:"An existing Cask monitor covers this episode. Only included in administrator coverage checks."`
@@ -87,6 +90,13 @@ type MovieFollow struct {
 	Skipped       int                `json:"skipped"`
 	Waiting       int                `json:"waiting"`
 	Problem       string             `json:"problem,omitempty"`
+}
+
+type ManagerSelection struct {
+	PreferPacks bool                     `json:"prefer_packs,omitempty" doc:"Prefer complete season packs on the paused series subscriptions. Requires library imports."`
+	Items       []catalog.WantedIdentity `json:"items" minItems:"1" maxItems:"20"`
+	MovieRule   *acquisition.MovieRule   `json:"movie_rule,omitempty"`
+	SeriesRule  *acquisition.MovieRule   `json:"series_rule,omitempty"`
 }
 
 type MovieMonitorSelection struct {

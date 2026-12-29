@@ -53,3 +53,11 @@
 .episode-comparison th,.episode-comparison td { border-top:1px solid var(--border); padding:9px 4px; vertical-align:top }
 .episode-comparison tr[data-different=true] { color:var(--warn); background:#f2b26608 }
 .episode-comparison small { color:var(--muted); font-weight:400 }
+
+.stage-wanted {padding:1rem; margin:1rem 0; overflow-wrap:anywhere}
+.stage-wanted summary {cursor:pointer;font-weight:600}
+.stage-wanted fieldset {border:0;min-width:0;padding:0}
+.stage-wanted fieldset > * {margin-block:.7rem}
+.stage-wanted .monitor-check {display:flex;align-items:center;gap:.6rem}
+.stage-wanted p {line-height:1.5;margin-block:.8rem}
+.stage-wanted .compare-tools {grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}

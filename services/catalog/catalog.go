@@ -235,6 +235,7 @@ func (s *Service) Handler(token string) http.Handler {
 	for _, method := range []string{"GET", "POST"} {
 		mux.Handle(method+" /v1/collections", auth.RequireService(token, http.HandlerFunc(s.serveCollection)))
 	}
+	mux.Handle("POST /v1/comparison/wanted", auth.RequireService(token, http.HandlerFunc(s.verifyWanted)))
 	mux.Handle("GET /v1/comparison/episodes", auth.RequireService(token, http.HandlerFunc(s.serveEpisodeComparison)))
 	s.registerMatches(mux, token)
 	s.registerPlayback(mux, token)

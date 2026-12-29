@@ -74,6 +74,10 @@ type MonitorAddInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.MonitorInput
 }
+type ManagerSelectionInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.ManagerSelection
+}
 type MovieSelectionInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.MovieMonitorSelection
@@ -226,6 +230,9 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	})
 	huma.Register(hapi, op("check-monitor-files", "POST", "monitors/check-files", "Check monitored library videos for missing, changed or inaccessible files"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.FileReport], error) {
 		return discoveryCall[contract.FileReport](ctx, cfg, verifier, client, monitors.JoinPath("check-files"), "POST", i.Authorization, nil, true)
+	})
+	huma.Register(hapi, op("stage-manager-wanted", "POST", "monitors/manager-selection", "Stage missing Radarr movies and Sonarr series as paused monitors"), func(ctx context.Context, i *ManagerSelectionInput) (*connectionOutput[contract.MonitorResult], error) {
+		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath("manager-selection"), "POST", i.Authorization, i.Body, true)
 	})
 	huma.Register(hapi, op("monitor-selected-movies", "POST", "monitors/movie-selection", "Monitor selected movies from a TMDB list or collection"), func(ctx context.Context, i *MovieSelectionInput) (*connectionOutput[contract.MonitorResult], error) {
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath("movie-selection"), "POST", i.Authorization, i.Body, true)
