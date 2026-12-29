@@ -21,6 +21,7 @@ var collectionFormats = map[string][]string{
 	"music":      {"flac", "alac", "mp3", "m4a", "opus", "ogg", "wav", "aac", "aiff"},
 	"audiobooks": {"m4b", "m4a", "mp3", "flac", "opus", "ogg", "aac"},
 	"books":      {"epub", "pdf", "mobi", "azw3", "fb2"},
+	"magazines":  {"pdf", "epub", "cbz", "cbr"},
 	"comics":     {"cbz", "cbr", "cb7", "pdf"},
 }
 var (
@@ -122,7 +123,7 @@ func (g *collectionGroup) add(kind, stem, format string, disc int, empty bool) {
 		g.State = "conflict"
 		return
 	}
-	if kind == "books" {
+	if kind == "books" || kind == "magazines" {
 		return
 	}
 	match := unitNumber.FindStringSubmatch(stem)
@@ -146,7 +147,7 @@ func (g *collectionGroup) finish(kind string) contract.CollectionEntry {
 	if g.State != "" {
 		return g.CollectionEntry
 	}
-	if kind == "books" {
+	if kind == "books" || kind == "magazines" {
 		g.State = "complete"
 		return g.CollectionEntry
 	}
@@ -268,6 +269,14 @@ func scanCollection(ctx context.Context, library, kind string) ([]contract.Colle
 				} else if base == "" || base == "." {
 					base = stem
 				}
+				var issue *collectionGroup
+				if kind == "magazines" {
+					issue = magazineIssue(folder, stem)
+					base = "file:" + filepath.Join(folder, stem)
+					if issue.ProviderID != "" {
+						base = issue.ProviderID
+					}
+				}
 				if len(base) > 1024 {
 					return errCollection
 				}
@@ -275,7 +284,14 @@ func scanCollection(ctx context.Context, library, kind string) ([]contract.Colle
 					if len(groups) >= 20000 {
 						return errCollection
 					}
-					groups[base] = newCollectionGroup(kind, base)
+					if issue != nil {
+						groups[base] = issue
+					} else {
+						groups[base] = newCollectionGroup(kind, base)
+					}
+				} else if issue != nil {
+					// Keep one entry for all copies of a numbered issue.
+					groups[base].State = "conflict"
 				}
 				groups[base].add(kind, stem, format, disc, info.Size() == 0)
 			}

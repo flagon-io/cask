@@ -79,6 +79,9 @@ func (s *Service) collection(ctx context.Context, kind string, scan bool) (contr
 	}
 	_, err = db.ExecContext(ctx, `INSERT INTO library_collections(kind,items,history) VALUES(?,?,?)
  ON CONFLICT(kind) DO UPDATE SET items=excluded.items,history=excluded.history`, kind, data, history)
+	if err == nil && (kind == "books" || kind == "magazines") {
+		_, err = db.ExecContext(ctx, "UPDATE publication_settings SET failed=0 WHERE kind=? AND failed=1", kind)
+	}
 	return out, err
 }
 
@@ -105,6 +108,20 @@ func (s *Service) serveCollection(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		w.WriteHeader(503)
 		return
+	}
+	if kind == "books" || kind == "magazines" {
+		db, err := s.progressStore()
+		if err != nil {
+			w.WriteHeader(503)
+			return
+		}
+		settings, failed, err := readWatches(ctx, db, kind)
+		if err != nil {
+			w.WriteHeader(503)
+			return
+		}
+		out.Watches = publicationReport(settings, out.Items, time.Now().UTC())
+		out.Watches.Failed = failed
 	}
 	rows := out.Items
 	out.Items = []contract.CollectionEntry{}

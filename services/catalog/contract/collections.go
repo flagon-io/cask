@@ -22,8 +22,9 @@ type CollectionCheck struct {
 	Conflicts  int    `json:"conflicts"`
 }
 type CollectionPage struct {
-	Kind    string            `json:"kind" enum:"music,books,audiobooks,comics"`
-	Items   []CollectionEntry `json:"items" nullable:"false"`
-	Total   int               `json:"total"`
-	History []CollectionCheck `json:"history" nullable:"false" maxItems:"20"`
+	Watches *PublicationReport `json:"watches,omitempty"`
+	Kind    string             `json:"kind" enum:"music,books,audiobooks,comics,magazines"`
+	Items   []CollectionEntry  `json:"items" nullable:"false"`
+	Total   int                `json:"total"`
+	History []CollectionCheck  `json:"history" nullable:"false" maxItems:"20"`
 }

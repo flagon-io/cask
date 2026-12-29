@@ -203,11 +203,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Browse the last local music, book, audiobook or comic scan */
+        /** Browse the last local music, book, audiobook, magazine or comic scan */
         get: operations["list-collection"];
         put?: never;
         /** Refresh a local collection without modifying files */
         post: operations["scan-collection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/collections/watches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set author, edition or magazine watches for local scans */
+        put: operations["set-publication-watches"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2701,9 +2718,10 @@ export interface components {
             history: components["schemas"]["CollectionCheck"][];
             items: components["schemas"]["CollectionEntry"][];
             /** @enum {string} */
-            kind: "music" | "books" | "audiobooks" | "comics";
+            kind: "music" | "books" | "audiobooks" | "comics" | "magazines";
             /** Format: int64 */
             total: number;
+            watches?: components["schemas"]["PublicationReport"];
         };
         CollectionResult: {
             /**
@@ -5223,6 +5241,49 @@ export interface components {
             binding: string;
             /** @enum {string} */
             protocol: "torrent" | "usenet";
+        };
+        PublicationReport: {
+            failed: boolean;
+            items: components["schemas"]["PublicationStatus"][];
+            /** Format: int64 */
+            revision: number;
+        };
+        PublicationSettings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/PublicationSettings.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            revision: number;
+            watches: components["schemas"]["PublicationWatch"][];
+        };
+        PublicationStatus: {
+            /** Format: int64 */
+            conflicts: number;
+            gaps?: string[] | null;
+            /** Format: int64 */
+            missing: number;
+            /** Format: date */
+            next_date?: string;
+            /** Format: int64 */
+            next_issue?: number;
+            /** Format: int64 */
+            present: number;
+            watch: components["schemas"]["PublicationWatch"];
+        };
+        PublicationWatch: {
+            author?: string;
+            /** Format: date */
+            first_date?: string;
+            /** Format: int64 */
+            first_issue?: number;
+            /** @enum {string} */
+            frequency?: "weekly" | "monthly" | "quarterly" | "yearly";
+            /** @description ISBN for an edition or ISSN for a periodical. */
+            identifier?: string;
+            title?: string;
         };
         QualityLimits: {
             /** @description Require any comma-separated audio label after the title. */
@@ -8582,7 +8643,7 @@ export interface operations {
     "list-collection": {
         parameters: {
             query: {
-                kind: "music" | "books" | "audiobooks" | "comics";
+                kind: "music" | "books" | "audiobooks" | "comics" | "magazines";
                 offset?: number;
                 q?: string;
                 issues?: boolean;
@@ -8653,7 +8714,7 @@ export interface operations {
     "scan-collection": {
         parameters: {
             query: {
-                kind: "music" | "books" | "audiobooks" | "comics";
+                kind: "music" | "books" | "audiobooks" | "comics" | "magazines";
                 offset?: number;
                 q?: string;
                 issues?: boolean;
@@ -8685,6 +8746,87 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "set-publication-watches": {
+        parameters: {
+            query: {
+                kind: "books" | "magazines";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicationSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationSettings"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
                 headers: {
                     [name: string]: unknown;
                 };

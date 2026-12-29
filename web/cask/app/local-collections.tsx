@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, Disc3, Headphones, LibraryBig, PanelsTopLeft, RefreshCw, X } from "lucide-react";
+import { BookOpen, Newspaper, Disc3, Headphones, LibraryBig, PanelsTopLeft, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Panel } from "@/components/ui/panel";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
+import { PublicationWatches } from "./publication-watches";
 import "./local-collections.css";
 
 type Page = components["schemas"]["CollectionPage"];
@@ -15,6 +16,7 @@ const shelves = {
   music: { label: "Music", icon: Disc3, hint: "Use one folder per album. For two discs, try Album [tracks-10+8] with CD 1 and CD 2 subfolders." },
   books: { label: "Books", icon: BookOpen, hint: "Use one EPUB, PDF, MOBI, AZW3 or FB2 file per edition. A file counts as present regardless of its audio edition." },
   audiobooks: { label: "Audiobooks", icon: Headphones, hint: "Use one folder per edition. Add [chapters-12] for twelve numbered chapter files." },
+  magazines: { label: "Magazines", icon: Newspaper, hint: "Use one folder per magazine, e.g. Orbit {issn-0317-8471}/Orbit #12.pdf. Duplicate issues need review." },
   comics: { label: "Comics", icon: PanelsTopLeft, hint: "Use a separate folder for each volume. Add [issues-6] for six numbered issues starting at #1." },
 };
 const labels = { complete: "Complete", incomplete: "Missing", conflict: "Check files", unverified: "Unknown coverage" };
@@ -23,7 +25,7 @@ const endpoint = "/api/v1/catalog/collections";
 export function LocalCollections() {
   const [open, setOpen] = useState(false);
   return <>
-    <Button variant="ghost" aria-label="Other libraries" title="Music, books, audiobooks and comics" onClick={() => setOpen(true)}>
+    <Button variant="ghost" aria-label="Other libraries" title="Music, books, audiobooks, magazines and comics" onClick={() => setOpen(true)}>
       <LibraryBig size={17} />
     </Button>
     {open && <CollectionBrowser close={() => setOpen(false)} />}
@@ -37,6 +39,7 @@ function CollectionBrowser({ close }: {close: () => void}) {
   const [issues, setIssues] = useState(false);
   const [offset, setOffset] = useState(0);
   const [scan, setScan] = useState(0);
+  const [refresh, reload] = useState(0);
   const started = useRef(0);
   const [page, setPage] = useState<Page>();
   const [error, setError] = useState("");
@@ -66,7 +69,7 @@ function CollectionBrowser({ close }: {close: () => void}) {
       }
     }, search && scan===started.current ? 200 : 0);
     return () => {clearTimeout(timer); controller.abort()};
-  }, [kind, search, issues, offset, scan]);
+  }, [kind, search, issues, offset, scan, refresh]);
   const data = page?.kind===kind ? page : undefined;
   const latest = data?.history[0];
   const [scanning,setScanning] = useState(false);
@@ -91,6 +94,9 @@ function CollectionBrowser({ close }: {close: () => void}) {
     </div>
     <p>{shelves[kind].hint} Coverage checks filenames and nonempty files only.</p>
     {error && <p role="alert">{error}</p>}
+    {data?.watches && (kind==="books" || kind==="magazines") &&
+      <PublicationWatches key={kind} kind={kind} report={data.watches} scanned={!!latest}
+        busy={busy} reload={()=>reload(v=>v+1)} />}
     {data && latest && <>
       <details>
         <summary>Scan history ({data.history.length})</summary>

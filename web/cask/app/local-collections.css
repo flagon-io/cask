@@ -17,7 +17,7 @@
 }
 .collection-browser header small {letter-spacing:.12em;color:var(--accent);font-size:.69rem}
 .collection-browser h2 {font-size:1.45rem;letter-spacing:-.03em}
-.collection-tabs {margin:20px 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.collection-tabs {margin:20px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px}
 .collection-tabs button[aria-pressed=true] {border-color:var(--accent);color:var(--accent)}
 .collection-scan {background:var(--bg);padding:12px;border-radius:10px}
 .collection-browser small {display:block;font-size:.8rem;color:var(--muted);margin-top:3px}
@@ -32,3 +32,12 @@
 .collection-browser [role=alert] {color:var(--warn)}
 .collection-browser footer {margin-top:12px;font-size:.82rem}
 @media(max-width:610px){.collection-tabs {grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.publication-watches {margin:16px 0}
+.publication-watches form {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));align-items:end;gap:12px;margin-bottom:16px}
+.publication-watches label {font-size:.85rem;display:grid;gap:6px;min-width:0}
+.publication-watches input:not([type=radio],[type=checkbox]) {min-width:0;width:100%}
+.publication-watches fieldset {display:flex;flex-wrap:wrap;gap:10px;grid-column:1/-1}
+.publication-watches legend {font-size:.85rem;margin-bottom:6px}
+.publication-watches fieldset label,.publication-watches .publication-edition {display:flex;align-items:center;min-height:34px}
+.publication-row {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--border)}
