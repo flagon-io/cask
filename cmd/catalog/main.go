@@ -22,6 +22,7 @@ func main() {
 	}
 	library.WithLibrary(config.MediaStorage().Library)
 	go library.RunSubtitleJobs(ctx)
+	go library.RunPublicationChecks(ctx)
 	if err := server.Run(ctx, "catalog", config.Env("CASK_CATALOG_ADDR", "127.0.0.1:8081"), library.Handler(token)); err != nil {
 		log.Fatal(err)
 	}

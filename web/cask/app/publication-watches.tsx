@@ -1,0 +1,109 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { authenticatedApiClient } from "@/lib/api-client";
+import type { components } from "@/lib/generated/api";
+
+type Watch = components["schemas"]["PublicationWatch"];
+type Report = components["schemas"]["PublicationReport"];
+type Props = {
+  kind: "books" | "magazines";
+  report: Report;
+  scanned: boolean;
+  busy: boolean;
+  reload: () => void;
+};
+
+export function PublicationWatches({ kind, report, scanned, busy, reload }: Props) {
+  const [edition, setEdition] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const serial = kind === "magazines";
+  const watches = report.items.map(item => item.watch);
+  const disabled = busy || saving;
+  async function save(next: Watch[], form?: HTMLFormElement) {
+    setSaving(true);
+    setError("");
+    try {
+      const api = await authenticatedApiClient();
+      const result = await api.PUT("/api/v1/catalog/collections/watches", {
+        params: { query: { kind } }, body: { revision: report.revision, watches: next },
+      });
+      if (result.response.status === 412) {
+        setError("The list changed. Review the latest watches and try again.");
+        reload();
+      } else if (result.response.status === 422) {
+        setError("Check the identifier, date and existing watches. Each identifier can be followed once.");
+      } else if (!result.data) {
+        throw Error();
+      } else {
+        form?.reset();
+        setEdition(false);
+        reload();
+      }
+    } catch {
+      setError("Couldn't confirm the change. Reopen the library to check your watches.");
+    } finally {
+      setSaving(false);
+    }
+  }
+  function add(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const value = (key: string) => String(fields.get(key) ?? "").trim();
+    const watch: Watch = serial ? {
+      frequency: value("frequency") as Watch["frequency"], first_issue: Number(value("issue")),
+    } : { author: value("author") };
+    if (serial || edition) {
+      watch.title = value("title");
+      watch.identifier = value("identifier");
+      watch.first_date = value("date");
+    }
+    void save([...watches, watch], event.currentTarget);
+  }
+  return <section className="publication-watches">
+    {report.failed && <p role="alert">Scheduled scan failed. Check the folder and scan again. Previous results are shown.</p>}
+    <details>
+      <summary>{serial ? "Issue schedules" : "Authors and editions"} ({watches.length})</summary>
+      <p>Follow local arrivals every 15 minutes. Scan the folder for an immediate check. Files stay in place.</p>
+      <form onSubmit={add}>
+        {!serial && <>
+          <label>Author folder<Input name="author" required maxLength={160}/></label>
+          <label className="publication-edition"><input type="checkbox" checked={edition}
+            onChange={event=>setEdition(event.target.checked)}/> Specific edition</label>
+        </>}
+        {(serial || edition) && <>
+          <label>{serial ? "Magazine title" : "Book title"}<Input name="title" required maxLength={160}/></label>
+          <label>{serial ? "ISSN" : "ISBN"}<Input name="identifier" required maxLength={24}/></label>
+          <label>{serial ? "First issue date" : "Publication date"}<Input type="date" name="date" required min="1900-01-01" max="9998-12-31"/></label>
+        </>}
+        {serial && <>
+          <label>First issue number<Input name="issue" type="number" min={1} max={99999} defaultValue={1} required/></label>
+          <fieldset><legend>Frequency</legend>
+            {["weekly","monthly","quarterly","yearly"].map(value=><label key={value}>
+              <input type="radio" name="frequency" value={value} defaultChecked={value==="monthly"}/>{value}
+            </label>)}
+          </fieldset>
+        </>}
+        <Button type="submit" disabled={disabled || watches.length>=100}>Add watch</Button>
+      </form>
+      {error && <p role="alert">{error}</p>}
+    </details>
+    <div aria-live="polite">
+      {report.items.map(({watch, present, missing, conflicts, gaps, next_date, next_issue}, index) =>
+        <div className="publication-row" key={watch.identifier || watch.author}>
+          <div>
+            <strong>{watch.title || watch.author}</strong>
+            {watch.identifier && <small>{[watch.author, watch.identifier, watch.frequency, watch.first_date].filter(Boolean).join(" / ")}</small>}
+            <small>{scanned ? present+" present / "+missing+" missing / "+conflicts+" to review" : "Waiting for first scan"}</small>
+            {scanned && !!gaps?.length && <small>Missing {gaps.join(", ")}{missing>gaps.length?"...":""}</small>}
+            {next_date && <small>Due {next_date}{next_issue ? " (#"+next_issue+")" : ""}</small>}
+          </div>
+          <Button variant="secondary" disabled={disabled} onClick={()=>save(watches.filter((_, i)=>i!==index))}>Unfollow</Button>
+        </div>
+      )}
+    </div>
+  </section>;
+}

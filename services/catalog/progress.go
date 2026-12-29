@@ -73,7 +73,7 @@ func (s *Service) progressStore() (*sql.DB, error) {
 		_, err = db.Exec(subtitleJobSchema + subtitleAutomationSchema)
 	}
 	if err == nil && version <= 1 {
-		_, err = db.Exec(collectionSchema)
+		_, err = db.Exec(collectionSchema + ";" + publicationSchema)
 	}
 	if err != nil || version > 1 {
 		db.Close()
