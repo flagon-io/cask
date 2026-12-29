@@ -26,7 +26,7 @@ func profileByName(items []contract.ReleaseProfile, name string) (contract.Relea
 }
 
 func validProfiles(p contract.QualityProfiles) bool {
-	if p.Revision < 0 || len(p.Items) > 16 || len(p.History) > 20 {
+	if !validOverrides(p) || p.Revision < 0 || len(p.Items) > 16 || len(p.History) > 20 {
 		return false
 	}
 	if p.TagRoutes != nil {
@@ -70,6 +70,11 @@ func (s *Service) profiles() contract.QualityProfiles {
 }
 
 func (s *Service) saveProfiles(p contract.QualityProfiles) (contract.QualityProfiles, error) {
+	p.Overrides = nil
+	return s.storeProfiles(p, nil)
+}
+
+func (s *Service) storeProfiles(p contract.QualityProfiles, overrides map[string][]string) (contract.QualityProfiles, error) {
 	p.History = nil // Only the service can archive a version.
 	if p.Items == nil || !validProfiles(p) {
 		return contract.QualityProfiles{}, failure(400, "Use valid quality profiles and map each Wanted tag to one existing profile.")
@@ -79,6 +84,10 @@ func (s *Service) saveProfiles(p contract.QualityProfiles) (contract.QualityProf
 	current := s.state.Profiles
 	if current.Revision != p.Revision {
 		return contract.QualityProfiles{}, failure(412, "Quality profiles changed. Reload before saving.")
+	}
+	p.Overrides = mergeOverrides(current.Overrides, p.Items, overrides)
+	if !validOverrides(p) {
+		return contract.QualityProfiles{}, failure(400, "Invalid preset overrides.")
 	}
 	// Older clients update only profile definitions. Keep local routes unless
 	// their destination was deleted. Explicit empty lists remove all routes.
@@ -92,7 +101,7 @@ func (s *Service) saveProfiles(p contract.QualityProfiles) (contract.QualityProf
 	if p.TagRoutes != nil && len(*p.TagRoutes) == 0 {
 		p.TagRoutes = nil
 	}
-	if (len(current.Items) == 0 && len(p.Items) == 0 || reflect.DeepEqual(current.Items, p.Items)) && reflect.DeepEqual(current.TagRoutes, p.TagRoutes) {
+	if (len(current.Items) == 0 && len(p.Items) == 0 || reflect.DeepEqual(current.Items, p.Items)) && reflect.DeepEqual(current.TagRoutes, p.TagRoutes) && reflect.DeepEqual(current.Overrides, p.Overrides) {
 		p.History = current.History
 		return p, nil
 	}
@@ -118,6 +127,19 @@ func (s *Service) saveProfiles(p contract.QualityProfiles) (contract.QualityProf
 }
 
 func (s *Service) registerProfiles(register func(string, bool, func(http.ResponseWriter, *http.Request, actor))) {
+	register("GET /v1/quality-profiles/presets", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		out, err := s.reviewPresets()
+		response(w, out, err)
+	})
+	register("PUT /v1/quality-profiles/presets", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.PresetUpdate
+		if err := decodeLimit(w, r, &in, 262144); err != nil {
+			response(w, nil, err)
+			return
+		}
+		out, err := s.syncPresets(in)
+		response(w, out, err)
+	})
 	register("POST /v1/quality-profiles/review", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var pack contract.ProfilePack
 		if err := decodeLimit(w, r, &pack, 262144); err != nil {

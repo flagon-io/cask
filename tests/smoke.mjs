@@ -206,6 +206,7 @@ await request(subtitleURL,{expected:401});
 const profilesURL="/api/v1/quality-profiles";
 const limits={name:"Cinema",quality:"2160p",fallback:"1080p",last_choice:"720p",codec:"h265",min_seeders:5,min_mib:512,max_gib:30,require_tmdb:true};
 await request(profilesURL,{expected:401});
+await request(profilesURL+"/presets",{expected:401});
 if(restarting) {
   assert.equal((await request("/api/auth/cask/setup")).setupRequired,false);
   await request("/api/auth/sign-in/email",{method:"POST",body:{email,password}});
@@ -289,6 +290,8 @@ if(restarting) {
       await request(blocked+"/"+"2".repeat(64),{...memberOptions,method:"DELETE"});
     }
     if(playback)await request(playlist,{token:memberToken,extraHeaders:{"X-Cask-Admin":"true"},expected:403});
+    await request(profilesURL+"/presets",{token:memberToken,expected:403});
+    await request(profilesURL+"/presets",{method:"PUT",token:memberToken,extraHeaders:{"If-Match":'"rev-1"'},body:{digest:"a".repeat(64),choices:[{name:"Cinema"}]},expected:403});
     const member=await request("/api/v1/me",{token:memberToken});
     assert.equal(member.admin,false);
     await request("/api/v1/members/access",{method:"POST",token:memberToken,body:{subjects:["test"]},expected:403});

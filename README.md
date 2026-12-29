@@ -326,6 +326,14 @@ Choose **Update** to compare each changed setting with the saved value before co
 
 Open **Settings → Quality profiles** to edit defaults before configuring any source or client. **Starter profiles** offers HD movie and series settings, UHD movies and compact episodes. **Export JSON** saves the current profiles in Cask's versioned format, without credentials, connection bindings, history or import permissions. **Import JSON** reviews a Cask file up to 256 KiB. New profiles are preselected. Replacements require an explicit selection, preserve local name casing and enter profile history. Unselected settings, existing rules, active monitors and your draft stay unchanged.
 
+#### Sync shared quality presets
+
+1. Export profiles from another Cask installation or maintain a `cask.quality.v1` file externally. Make it available as `/config/discovery/quality-presets.json` in the container. With a custom `CASK_DISCOVERY_FILE`, put the file beside that state file. Use a regular file up to 256 KiB with at most 16 profiles. A read-only file mount works.
+2. In **Settings > Quality profiles**, choose **Review shared presets**. Select the profiles to sync. Review differences and check settings to keep locally, such as minimum seeders. The resolution order stays together, as do custom formats.
+3. Choose **Sync selected**. Run the review again after updating the shared file. Checked fields keep their latest local values across restarts. Clear a check when you want to follow the shared value again.
+
+Sync runs on demand. A change to the file or the saved profiles invalidates an outstanding review. Removing a preset from the file leaves its local copy in place. Deleting a saved profile clears its overrides. Tag routes, credentials, existing monitors and active rules stay local. Cask never writes to the preset file. Convert third-party configuration to Cask's JSON format before sharing.
+
 **Profile history** retains the last 20 replaced or deleted profiles across the installation. Versions are labeled with the revision of the saved list before each change. Review the differences and confirm to restore one profile, including a deleted one. Restoring a previous version archives the one it replaces. The editor keeps its draft. Select the restored profile again or discard edits to use the saved settings. Existing monitors and download rules remain unchanged.
 
 **Organize Wanted with tags.** Choose **Bulk actions → Add tag** or **Remove tag** for up to 100 movie or episode monitors. Review the affected count before saving. Use up to eight tags per monitor and 128 distinct tags across Wanted. Names accept 1–32 lowercase letters, digits, hyphens and underscores, starting with a letter or digit. Click a tag to filter the calendar, or use **All tags → Untagged** to find unorganized titles. Tags combine with title, status and media filters. They stay on the selected monitors and leave downloads, rules and future episodes unchanged.
