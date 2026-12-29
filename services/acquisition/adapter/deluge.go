@@ -5,12 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/flagon-io/cask/pkg/medianame"
 	"net/http"
-	"path"
 	"sort"
 	"strings"
 
+	"github.com/flagon-io/cask/pkg/medianame"
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
@@ -238,23 +237,12 @@ func (s *delugeAdapter) CompletedEpisode(ctx context.Context, c Connection, hash
 	if !*info.Finished || info.Progress == nil || *info.Progress != 100 || (info.State != "Seeding" && info.State != "Paused") {
 		return contract.TransferFile{Status: "waiting"}
 	}
-	var selected contract.TransferFile
+	video := torrentVideo{target: target}
 	for _, file := range info.Files {
-		switch strings.ToLower(path.Ext(file.Path)) {
-		case ".mkv", ".mp4", ".m4v", ".webm":
-			if target.Required() {
-				if !target.Matches(path.Base(file.Path)) {
-					continue
-				}
-			}
-			if selected.Path != "" || file.Size <= 0 || file.Index < 0 || file.Index >= len(info.FileProgress) || info.FileProgress[file.Index] != 1 {
-				return contract.TransferFile{Status: "ambiguous"}
-			}
-			selected = contract.TransferFile{Status: "ready", Directory: info.Directory, Path: file.Path, Size: file.Size}
+		complete := file.Index >= 0 && file.Index < len(info.FileProgress) && info.FileProgress[file.Index] == 1
+		if !video.consider(file.Path, file.Size, complete) {
+			return contract.TransferFile{Status: "ambiguous"}
 		}
 	}
-	if selected.Path == "" {
-		return contract.TransferFile{Status: "ambiguous"}
-	}
-	return selected
+	return video.result(info.Directory)
 }

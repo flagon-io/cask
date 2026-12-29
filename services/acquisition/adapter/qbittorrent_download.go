@@ -175,27 +175,12 @@ func (s *qbitAdapter) CompletedEpisode(ctx context.Context, c Connection, hash s
 	if json.Unmarshal(b, &files) != nil || len(files) == 0 {
 		return unknown
 	}
-	ambiguous := contract.TransferFile{Status: "ambiguous"}
-	var selected contract.TransferFile
+	video := torrentVideo{target: target}
 	for _, f := range files {
-		if f.Name == "" || path.IsAbs(f.Name) || path.Clean(f.Name) != f.Name || f.Name == ".." || strings.HasPrefix(f.Name, "../") || strings.ContainsAny(f.Name, "\\\x00") {
-			return ambiguous
-		}
-		switch strings.ToLower(path.Ext(f.Name)) {
-		case ".mkv", ".mp4", ".m4v", ".webm":
-			if target.Required() {
-				if !target.Matches(path.Base(f.Name)) {
-					continue
-				}
-			}
-			if selected.Path != "" || f.Size <= 0 || f.Progress == nil || *f.Progress != 1 || f.Priority == nil || *f.Priority <= 0 {
-				return ambiguous
-			}
-			selected = contract.TransferFile{Status: "ready", Directory: record.SavePath, Path: f.Name, Size: f.Size}
+		complete := f.Progress != nil && *f.Progress == 1 && f.Priority != nil && *f.Priority > 0
+		if !video.consider(f.Name, f.Size, complete) {
+			return contract.TransferFile{Status: "ambiguous"}
 		}
 	}
-	if selected.Path == "" {
-		return ambiguous
-	}
-	return selected
+	return video.result(record.SavePath)
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"path"
 	"strings"
 
 	"github.com/flagon-io/cask/pkg/medianame"
@@ -135,32 +134,17 @@ func (s *transmissionAdapter) CompletedEpisode(ctx context.Context, c Connection
 	if r.Directory == "" || !contract.ValidDownloadMapping(contract.DownloadMapping{RemoteDownloadRoot: r.Directory}) || len(r.Files) == 0 || len(r.Files) != len(r.Stats) {
 		return unknown
 	}
-	ambiguous := contract.TransferFile{Status: "ambiguous"}
-	var selected contract.TransferFile
+	video := torrentVideo{target: target}
 	for i, file := range r.Files {
-		if !contract.ValidDownloadMapping(contract.DownloadMapping{RemoteDownloadRoot: r.Directory, DownloadSubfolder: file.Name}) || file.Name == "" {
-			return ambiguous
+		stats := r.Stats[i]
+		completed := stats.ModernCompleted
+		if rpc.legacy {
+			completed = stats.Completed
 		}
-		switch strings.ToLower(path.Ext(file.Name)) {
-		case ".mkv", ".mp4", ".m4v", ".webm":
-			if target.Required() {
-				if !target.Matches(path.Base(file.Name)) {
-					continue
-				}
-			}
-			stats := r.Stats[i]
-			completed := stats.ModernCompleted
-			if rpc.legacy {
-				completed = stats.Completed
-			}
-			if selected.Path != "" || !stats.Wanted || file.Length <= 0 || completed == nil || *completed != file.Length {
-				return ambiguous
-			}
-			selected = contract.TransferFile{Status: "ready", Directory: r.Directory, Path: file.Name, Size: file.Length}
+		valid := contract.ValidDownloadMapping(contract.DownloadMapping{RemoteDownloadRoot: r.Directory, DownloadSubfolder: file.Name})
+		if !valid || !video.consider(file.Name, file.Length, stats.Wanted && completed != nil && *completed == file.Length) {
+			return contract.TransferFile{Status: "ambiguous"}
 		}
 	}
-	if selected.Path == "" {
-		return ambiguous
-	}
-	return selected
+	return video.result(r.Directory)
 }

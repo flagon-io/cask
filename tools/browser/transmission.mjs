@@ -11,7 +11,13 @@ import {choose} from "./select.mjs";
 
 const title="Fixture.Automatic.Movie.2024.1080p.WEB";
 const deriveHash=process.argv.includes("--derive-hash");
-const movie={magnet:process.argv.includes("--magnet"),query:"Fixture Automatic Movie 2024",title,tmdb:1003,...torrent(title+".webm",[{bytes:video}])};
+const extras=process.argv.includes("--with-extras");
+const movieFiles=extras?[
+  {name:"sample.webm",bytes:await readFile("/tmp/episode1.webm")},
+  {name:title+".webm",bytes:video},
+  {name:title+".Trailer.webm",bytes:await readFile("/tmp/episode2.webm")},
+]:[{bytes:video}];
+const movie={magnet:process.argv.includes("--magnet"),query:"Fixture Automatic Movie 2024",title,tmdb:1003,...torrent(extras?title:title+".webm",movieFiles)};
 const subscription=process.argv.includes("--subscription");
 const protectSeeding=process.argv.includes("--protect-seeding");
 const inheritRatio=process.argv.includes("--inherit-ratio");
@@ -1133,15 +1139,22 @@ async function test(){
   assert.equal(done.hashString,movie.hash);
   assert.equal(done.status,6);
   assert.equal(done.leftUntilDone,0);
-  assert.equal(done.downloadedEver,video.length);
-  assert.equal(movie.bytesSent,video.length);
+  assert.equal(done.downloadedEver,movie.data.length);
+  assert.equal(movie.bytesSent,movie.data.length);
   assert.equal(movie.fetches,expectedFetches);
   if(movie.magnet){
     assert.equal(movie.metadataRequests,1);
     console.log("PASS: Deluge obtained the magnet metadata from the local peer without fetching a torrent file");
   }
   checkRouting(jobs);
-  const source=downloadRoot+"/"+title+".webm";
+  const source=downloadRoot+"/"+(extras?title+"/":"")+title+".webm";
+  if(extras){
+    for(const file of movieFiles){
+      assert.ok((await readFile(downloadRoot+"/"+title+"/"+file.name)).equals(file.bytes));
+    }
+    assert.deepEqual(await readdir("/data/media/movies/"+name),[name+".webm"]);
+    console.log("PASS: Deluge kept the sample and trailer while Cask imported only the feature");
+  }
   const a=await stat(source,{bigint:true}),b=await stat(target,{bigint:true});
   assert.ok(a.ino===b.ino&&a.dev===b.dev);
   assert.ok(video.equals(await readFile(target)));

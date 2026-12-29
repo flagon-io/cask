@@ -324,7 +324,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		if r.Media.MovieEdition != "" {
 			return fail("Expected one completed video labelled with the movie title, year and selected edition. Review the download.")
 		}
-		return fail("Expected one complete MKV, MP4, M4V or WebM video. Review the download manually.")
+		return fail("Expected one complete MKV, MP4, M4V or WebM video. Check for missing files or multiple main videos.")
 	}
 	downloads := s.roots.downloads
 	relative, valid := relativeDownload(s.roots.remote, file)
@@ -670,7 +670,7 @@ func (j fulfillmentJob) extensionChange() string {
 
 func importTransfer(r contract.Request, j fulfillmentJob) acquisition.TransferLookup {
 	lookup := acquisition.TransferLookup{ClientBinding: j.ClientBinding, Hash: j.Hash, ClientID: j.Selection.ClientID, ClientRevision: j.Selection.ClientRevision}
-	if r.Media.MovieEdition != "" {
+	if r.Media.Kind == "movie" {
 		lookup.MovieEdition, lookup.MovieTitle, lookup.MovieYear = r.Media.MovieEdition, r.Media.Title, r.Media.Year
 	}
 	if j.PackGroup != "" {
