@@ -996,7 +996,14 @@ async function checkSkips(app,member){
   await button(monitor,"Skip release").click();
   await button(monitor,"Search for another").click();
   await monitor.getByText(/Skipped releases 1/).waitFor();
+  // The skip is visible before the worker finishes its immediate search.
+  // Pause the revision that includes the result, then verify it before removal.
+  await monitor.getByText(/previously skipped releases/).waitFor({timeout:45000});
+  const paused=owner.waitForResponse(r=>r.url().includes("/api/v1/monitors/")&&
+    r.request().method()==="PUT"&&r.request().postDataJSON()?.action==="pause");
   await button(monitor,"Pause").click();
+  assert.equal((await paused).status(),200);
+  await monitor.getByText("Paused",{exact:true}).waitFor();
   await remove();
   await restart(app);
   await owner.reload();
