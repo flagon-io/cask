@@ -20,6 +20,14 @@ import (
 type ConnectionListInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 }
+type RestrictedSearchInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.RestrictedSearch
+}
+type RestrictedWatchInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.RestrictedWatch
+}
 type PublicationInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Kind          string `query:"kind" required:"true" enum:"books,magazines"`
@@ -194,6 +202,40 @@ func registerConnections(hapi huma.API, cfg Config, catalog *url.URL, verifier *
 			return requestService[contract.CollectionPage](ctx, client, cfg, target, op.method, nil, http.Header{"X-Cask-Admin": {"true"}, "X-Cask-Viewer": {p.Subject}}, "Catalog")
 		})
 	}
+	privateOp := func(id, method, path, summary string) huma.Operation {
+		return huma.Operation{OperationID: id, Method: method, Path: "/api/v1/catalog/restricted/" + path, Summary: summary, Tags: []string{"Catalog"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{401, 403, 409, 412, 422, 503}, MaxBodyBytes: 4096}
+	}
+	privateHeaders := func(ctx context.Context, authorization string) (http.Header, error) {
+		p, err := verifier.Verify(ctx, authorization)
+		if err != nil {
+			return nil, huma.Error401Unauthorized("Valid bearer token required")
+		}
+		if !cfg.isAdmin(p) {
+			return nil, huma.Error403Forbidden("Administrator required")
+		}
+		return http.Header{"X-Cask-Admin": {"true"}, "X-Cask-Viewer": {p.Subject}}, nil
+	}
+	huma.Register(hapi, privateOp("restricted-access", "GET", "access", "Check access to a separate restricted library"), func(ctx context.Context, i *ConnectionListInput) (*connectionOutput[contract.RestrictedAccess], error) {
+		h, err := privateHeaders(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[contract.RestrictedAccess](ctx, client, cfg, catalog.JoinPath("v1", "restricted", "access"), "GET", nil, h, "Catalog")
+	})
+	huma.Register(hapi, privateOp("restricted-search", "POST", "search", "Scan and search the restricted library"), func(ctx context.Context, i *RestrictedSearchInput) (*connectionOutput[contract.RestrictedPage], error) {
+		h, err := privateHeaders(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[contract.RestrictedPage](ctx, client, cfg, catalog.JoinPath("v1", "restricted", "search"), "POST", i.Body, h, "Catalog")
+	})
+	huma.Register(hapi, privateOp("restricted-watch", "PUT", "watches", "Track or forget one restricted provider identity"), func(ctx context.Context, i *RestrictedWatchInput) (*connectionOutput[contract.RestrictedRevision], error) {
+		h, err := privateHeaders(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[contract.RestrictedRevision](ctx, client, cfg, catalog.JoinPath("v1", "restricted", "watches"), "PUT", i.Body, h, "Catalog")
+	})
 	huma.Register(hapi, huma.Operation{OperationID: "set-publication-watches", Method: "PUT", Path: "/api/v1/catalog/collections/watches", Summary: "Set author, edition or magazine watches for local scans", Tags: []string{"Catalog"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{401, 403, 412, 422, 503}}, func(ctx context.Context, i *PublicationInput) (*connectionOutput[contract.PublicationSettings], error) {
 		p, err := verifier.Verify(ctx, i.Authorization)
 		if err != nil {

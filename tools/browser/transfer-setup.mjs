@@ -312,7 +312,7 @@ async function checkPermissions(member){
   assert.equal(denied.status(),403);
   console.log("PASS: the member could see the failed check but could not force a retry");
 }
-async function restart(app,transfer,member){
+async function restart(app,transfer,member,expectedChildren){
   if(split){
     await checkpoint("stop-acquisition");
     const outage=transfer.getByText(/Acquisition service unavailable/);
@@ -335,7 +335,7 @@ async function restart(app,transfer,member){
   const stopped=once(app,"exit",{signal:AbortSignal.timeout(15000)});
   app.kill("SIGTERM");
   assert.deepEqual(await stopped,[0,null]);
-  return startCask();
+  return startCask(expectedChildren);
 }
 async function reopen(member){
   if(split)await checkpoint("restart-gateway");

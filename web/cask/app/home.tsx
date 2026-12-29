@@ -50,6 +50,7 @@ import {
 import { LibraryScroll, refreshWindow, type LibraryWindow } from "./library-scroll";
 import { LibraryMatches } from "./library-matches";
 import { LibraryUpgrades } from "./library-upgrades";
+import { RestrictedLibrary } from "./restricted-library";
 import { LocalCollections } from "./local-collections";
 import { SubtitleQueue } from "./subtitle-queue";
 import { LibraryDetails, Players } from "./library-details";
@@ -513,6 +514,7 @@ function Library({
                 role="group"
                 aria-label="Library view"
               >
+                {admin && !forbidden && <RestrictedLibrary key={subject}/>}
                 {admin && !forbidden && sources.some((s)=>s.kind==="local") && <LocalCollections />}
                 {admin && sources.some((s)=>s.kind==="local") && (
                   <Button variant="ghost" aria-label="Match local titles" title="Match local titles" onClick={()=>setMatching(true)}>
