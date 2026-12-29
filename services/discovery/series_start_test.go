@@ -8,7 +8,9 @@ import (
 	"slices"
 	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/flagon-io/cask/pkg/ident"
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
@@ -54,13 +56,14 @@ func TestContinueSeries(t *testing.T) {
 	}))
 	defer srv.Close()
 	dir := t.TempDir()
-	open := func() *Service {
+	openAt := func(dir string) *Service {
 		s, err := Open(filepath.Join(dir, "state.json"), srv.URL)
 		if err != nil || s.SetEnvironmentToken("test") != nil || s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil || s.ConfigureImports("/downloads", dir, filepath.Join(dir, "library")) != nil {
 			t.Fatal("setup", err)
 		}
 		return s
 	}
+	open := func() *Service { return openAt(dir) }
 	s := open()
 	ctx := t.Context()
 	input := contract.MonitorInput{Kind: "series", TMDBID: 42, Rule: *rule, FollowSeries: true, PreferPacks: true, StartAt: &contract.SeriesStart{Season: 2, Episode: 3}}
@@ -79,6 +82,47 @@ func TestContinueSeries(t *testing.T) {
 	if _, err := s.addMonitors(ctx, bad); err == nil {
 		t.Fatal("accepted start_at outside series mode")
 	}
+	t.Run("approval matches series scope", func(t *testing.T) {
+		dir := t.TempDir()
+		service := openAt(dir)
+		admin := actor{admin: true, subject: "owner"}
+		in := input
+		id, _ := ident.NewV7()
+		in.ApproveRequestID = id
+		season := 2
+		now := time.Now().UTC().Format(time.RFC3339Nano)
+		r := contract.Request{ID: id, Status: "pending", RequestedBy: "member", Media: contract.Media{Kind: "series", TMDBID: 42, Title: "Show"}, Season: &season, CreatedAt: now, UpdatedAt: now}
+		service.state.Requests = []contract.Request{r}
+		reject := func(candidate contract.MonitorInput) {
+			t.Helper()
+			if _, err := service.addMonitorsAs(ctx, candidate, admin); err == nil || len(service.state.Outbox)+len(service.state.Following)+len(service.state.Monitors) != 0 {
+				t.Fatal("accepted invalid scope or saved a partial approval")
+			}
+		}
+		reject(in)
+		service.state.Requests[0].Season = nil
+		pick := in
+		pick.FollowSeries = false
+		pick.PreferPacks = false
+		pick.StartAt = nil
+		pick.Season = 2
+		pick.Episodes = []int{3}
+		reject(pick)
+		service.state.Requests[0].Status = "cancelled"
+		reject(in)
+		service.state.Requests[0].Status = "pending"
+		for _, want := range []int{1, 0} {
+			got, err := service.addMonitorsAs(ctx, in, admin)
+			if err != nil || got.Count != want {
+				t.Fatal(got, err)
+			}
+			service = openAt(dir)
+			st := service.state
+			if st.Requests[0].Status != "approved" || len(st.Outbox) != 1 || len(st.Following) != 1 || !slices.Equal(st.Following[0].Pending, []int{2, 3}) || *st.Following[0].StartAt != *in.StartAt {
+				t.Fatal("subscription did not retain its starting point and one approval")
+			}
+		}
+	})
 	for _, want := range []int{1, 0} {
 		if result, err := s.addMonitors(ctx, input); err != nil || result.Count != want {
 			t.Fatal(result, err)

@@ -130,6 +130,8 @@ The named broadcast fixture also puts the two matching releases on page twelve a
 
    The [Transmission season test](../tools/browser/transmission.mjs) starts with a household season request. The owner approves it and selects two episodes. Cask and Transmission restart separately during the transfer. The test checks the original torrent, remaining bytes, hardlinks and one pack download. It adds the third episode from the same pack and plays all three as the requesting member.
 
+   The [series subscription test](../tools/browser/transmission.mjs) starts with a whole-series request. The administrator selects S02E01 as the first episode and prefers season packs. After Cask restarts, Deluge finishes season three first. The test checks five hardlinks and two seeding torrents, then plays the episodes in order from S02E01 through S03E02.
+
    The [Deluge household test](../tools/browser/transmission.mjs) runs a movie and a season pack through one queue. On a pending season request, **Review and monitor** lets an administrator preview releases before saving approval and monitoring together. The test restarts Cask with both transfers incomplete, finishes the movie first and verifies that the episodes stay out of the library until the pack completes. It checks separate mapped folders, hardlinks, seeding and member playback for both requests.
 
    The [Deluge subscription test](../tools/browser/transmission.mjs) makes only the first pack's directory read-only in a disposable mount. Deluge reports a write failure. Cask restarts during the retry delay, downloads one alternate pack and hardlinks all three episodes. The requester plays them in order while the replacement seeds. The failed torrent stays in Deluge.

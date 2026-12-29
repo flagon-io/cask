@@ -12,6 +12,7 @@ import {choose} from "./select.mjs";
 const title="Fixture.Automatic.Movie.2024.1080p.WEB";
 const deriveHash=process.argv.includes("--derive-hash");
 const movie={magnet:process.argv.includes("--magnet"),query:"Fixture Automatic Movie 2024",title,tmdb:1003,...torrent(title+".webm",[{bytes:video}])};
+const subscription=process.argv.includes("--subscription");
 const household=process.argv.includes("--household");
 const series=process.argv.includes("--series");
 const upgradeEpisode=process.argv.includes("--upgrade-episode");
@@ -24,6 +25,11 @@ if(multi)for(const code of ["S03E01","S03E02","S04E01"]){
   episodes.push({name:"Fixture.Discovery.Series."+code+".webm",bytes:await readFile("/tmp/"+code+".webm")});
 }
 const pack=series?{query:multi?"Fixture Discovery Series S02-S04":"Fixture Discovery Series S02",title:packTitle,tmdb:2000,...torrent(packTitle,episodes)}:null;
+const nextTitle="Fixture.Discovery.Series.S03.COMPLETE.1080p.WEB";
+const nextEpisodes=subscription?await Promise.all([1,2].map(async n=>({
+  name:"Fixture.Discovery.Series.S03E0"+n+".webm",bytes:await readFile("/tmp/S03E0"+n+".webm"),
+}))):[];
+const nextPack=subscription?{query:"Fixture Discovery Series S03",title:nextTitle,tmdb:2000,...torrent(nextTitle,nextEpisodes)}:null;
 const episodeTitle="Fixture.Discovery.Series.S02E01.1080p.WEB";
 const replacement=upgradeEpisode?{query:"Fixture Discovery Series S02E01",title:episodeTitle,tmdb:pack.tmdb,...torrent(episodeTitle+".webm",[{bytes:video}])}:null;
 const firstTitle=packTitle+".First";
@@ -48,7 +54,7 @@ const listings=fallback?[fallback]:null;
 // The upgrade only appears once Cask polls recent releases.
 const server=fallback?await indexer(listings,listen,8120,()=>{
   if(listings.length===1&&!process.argv.includes("--restore-fallback"))listings.push(movie);
-}):await indexer(household?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie],listen);
+}):await indexer(subscription?[pack,nextPack]:household?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie],listen);
 const relisted=bad&&{...bad,title:title+".Relisted",seeders:100};
 const alternate=bad&&await indexer([relisted,movie],listen,8122);
 const interruption=await interruptSubmission();
@@ -185,6 +191,67 @@ async function checkPack(app,member,daemon){
   }
   await button(member,"Series").click();
   await button(member,"Details for Fixture Discovery Series").click();
+  if(subscription){
+    const seriesRow=p=>p.locator(".request-row").filter({hasText:"Fixture Discovery Series"});
+    await button(member,"Request series").click();
+    await button(member,"View requests").click();
+    await seriesRow(member).getByText("pending",{exact:true}).waitFor();
+    await owner.bringToFront();
+    await button(owner,"View requests").click();
+    await button(seriesRow(owner),"Review and monitor").click();
+    const dialog=owner.getByRole("dialog");
+    await button(dialog,"Start from").click();
+    await choose(dialog.getByLabel("Season",{exact:true}),2);
+    await dialog.getByRole("radio",{name:/Return/}).check();
+    await dialog.getByLabel("Hardlink completed videos into the library").check();
+    await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
+    await dialog.getByLabel("Prefer season packs").check();
+    await button(dialog,"Approve and monitor").click();
+    await waitForTorrent(pack,180);
+    await waitForTorrent(nextPack,180);
+    await restart(app);
+    await owner.reload();
+    await owner.locator(".follow-row").filter({hasText:"From S02E01"}).waitFor();
+    assert.equal(await owner.locator("article.monitor-row").filter({hasText:/S0[01]E/}).count(),0);
+    for(const release of [nextPack,pack]){
+      peer=await seed(release);
+      peer.finish();
+      if(release===pack){
+        for(const n of [1,2,3])await checkEpisode(n);
+      }else{
+        for(const ep of nextEpisodes){
+          const code=ep.name.match(/S03E0[12]/)[0];
+          const monitor=owner.locator("article.monitor-row").filter({hasText:code});
+          await monitor.getByText("Imported",{exact:true}).waitFor({timeout:85000});
+          const name="Fixture Discovery Series (2024) {tmdb-2000}";
+          const target="/data/media/tv/"+name+"/Season 03/"+name+" - "+code+".webm";
+          const source=await stat(downloadRoot+"/"+nextTitle+"/"+ep.name,{bigint:true});
+          const copy=await stat(target,{bigint:true});
+          assert.ok(source.ino===copy.ino&&source.dev===copy.dev);
+          assert.ok(ep.bytes.equals(await readFile(target)));
+        }
+      }
+      peer.close();
+      assert.equal(release.fetches,1);
+      assert.ok(await readBack(release)>0);
+    }
+    const jobs=await transfers();
+    assert.equal(jobs.length,2);
+    checkRouting(jobs);
+    await member.reload();
+    await seriesRow(member).getByText("5 of 5 tracked episodes available").waitFor();
+    await button(seriesRow(member),"Playback").click();
+    await button(member,"Watch in Cask").click();
+    for(const code of ["S02E01","S02E02","S02E03","S03E01","S03E02"]){
+      const player=member.getByRole("dialog",{name:/Playing Fixture Discovery Series/});
+      if(code!=="S02E01")await button(player,"Next "+code).click();
+      await player.getByText(code,{exact:true}).waitFor();
+      await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
+    }
+    await button(member,"Close player").click();
+    console.log("PASS: a requested series started at S02E01 and played across both Deluge packs after restart");
+    return;
+  }
   await choose(member.getByLabel("Request scope"),"2");
   if(failedPack){
     const request=member.getByRole("dialog");

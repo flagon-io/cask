@@ -631,16 +631,17 @@ func (s *Service) addMonitorsAs(ctx context.Context, in contract.MonitorInput, a
 	next := s.state
 	approving := false
 	if in.ApproveRequestID != "" {
-		if in.Kind != "series" || in.FollowSeries || len(in.AdditionalSeasons) > 0 {
-			return result, failure(400, "Select only the requested season")
+		if in.Kind != "series" || len(in.AdditionalSeasons) > 0 {
+			return result, failure(400, "Select the requested series or season")
 		}
 		i := slices.IndexFunc(next.Requests, func(r contract.Request) bool { return r.ID == in.ApproveRequestID })
 		if i < 0 {
 			return result, failure(404, "Request not found")
 		}
 		r := next.Requests[i]
-		if !sameTitle(r.Media, targets[0].Media) || r.Season == nil || *r.Season != in.Season || (r.Status != "pending" && r.Status != "approved") || next.blocks(r.Media) {
-			return result, failure(409, "Review the current season request before monitoring")
+		matchesScope := r.Season == nil && in.FollowSeries || r.Season != nil && !in.FollowSeries && *r.Season == in.Season
+		if !matchesScope || !sameTitle(r.Media, targets[0].Media) || (r.Status != "pending" && r.Status != "approved") || next.blocks(r.Media) {
+			return result, failure(409, "Review the current request before monitoring")
 		}
 		if r.Status == "pending" {
 			next.Requests = slices.Clone(next.Requests)
@@ -694,6 +695,9 @@ func (s *Service) addMonitorsAs(ctx context.Context, in contract.MonitorInput, a
 			return result, err
 		}
 		if len(next.Following) == len(s.state.Following) {
+			if approving {
+				return result, s.commit(next)
+			}
 			return result, nil
 		}
 		return contract.MonitorResult{Count: 1}, s.commit(next)

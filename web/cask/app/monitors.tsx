@@ -674,13 +674,13 @@ export function MonitorDialog({
                 >
                   Start from
                 </Button>
-                <Button
+                {!approveRequestId && <Button
                   type="button"
                   aria-pressed={!whole}
                   onClick={() => changeScope("pick")}
                 >
                   Select episodes
-                </Button>
+                </Button>}
               </div>
               {continuing && (
                 <p>Choose the first episode to monitor. Cask follows it, later episodes in this season and all later regular seasons. Existing monitors keep their settings.</p>
