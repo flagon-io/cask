@@ -32,13 +32,22 @@ try {
   member.on("request",r=>{if(new URL(r.url()).pathname==="/api/v1/monitors")memberReads++});
   await owner.route(me,outage,{times:1});
   await member.route(sessionURL,outage,{times:1});
-  const monitorRead=()=>owner.waitForResponse(r=>new URL(r.url()).pathname==="/api/v1/monitors" && r.ok());
-  const firstRead=monitorRead();
-  await Promise.all([owner.reload(),member.reload()]);
-  await Promise.race([wanted.waitFor(),heading(owner,"Discover").waitFor().then(()=>{
-    throw new Error("Temporary identity failure redirected the owner to Discover");
-  })]);
-  await Promise.all([discover.waitFor(),firstRead]);
+  // The owner can need both identity retries and a fresh token after a
+  // restart. Keep the response observer joined to the navigation so closing
+  // Chromium on a failed assertion cannot mask the original failure.
+  const recovery={timeout:30000};
+  const monitorRead=()=>owner.waitForResponse(r=>new URL(r.url()).pathname==="/api/v1/monitors" && r.ok(),recovery);
+  await Promise.all([
+    monitorRead(),
+    owner.reload(recovery).then(async()=>{
+      const first=await Promise.race([
+        wanted.waitFor(recovery).then(()=>"Wanted"),
+        heading(owner,"Discover").waitFor(recovery).then(()=>"Discover"),
+      ]);
+      assert.equal(first,"Wanted","Temporary identity failure redirected the owner to Discover");
+    }),
+    member.reload(recovery).then(()=>discover.waitFor(recovery)),
+  ]);
   assert.equal(memberReads,0);
   assert.equal(new URL(owner.url()).hash,"#wanted");
   console.log("PASS: concurrent owner and member sessions recovered after restart and retained the correct access");
