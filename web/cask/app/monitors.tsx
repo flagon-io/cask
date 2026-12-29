@@ -32,6 +32,7 @@ import {
   order,
   snapshot,
 } from "./quality-fields";
+import { FeedSubscription } from "./feed-subscription";
 import { PackEpisodes } from "./pack-episodes";
 import { ImportStreams, MonitorVersions } from "./monitor-versions";
 import { FilenameField, LibraryPreview, validFilename } from "./library-preview";
@@ -1839,20 +1840,23 @@ export function Wanted({
             <span className="muted">
               {feeds.some((feed) => feed.problem)
                 ? " · Needs attention"
-                : " · " + feeds.length + " active"}
+                : " · " + feeds.filter((f) => !f.policy?.paused).length + " active"}
             </span>
           </summary>
-          {feeds.map((feed, index) => (
-            <div className="follow-row" key={index}>
+          {feeds.map((feed) => (
+            <div className="follow-row" key={feed.source_binding + "/" + feed.kind}>
               <div className="monitor-info">
                 <strong>
                   {feed.source || "Source unavailable"} ·{" "}
                   {feed.kind === "movie" ? "Movies" : "Series"}
                 </strong>
-                <small>
+                {feed.policy?.paused ? <small>Feed paused</small> : <small>
                   Checked {new Date(feed.checked_at).toLocaleString()} · Next{" "}
                   {new Date(feed.next_check).toLocaleTimeString()}
-                </small>
+                </small>}
+                {!!feed.policy?.delay_minutes && <small>Search delay {feed.policy.delay_minutes} min</small>}
+                {(feed.policy?.include_any || feed.policy?.exclude_any || feed.policy?.require_tmdb) && <small>Announcement filters enabled</small>}
+                {!!feed.filtered && <small>{feed.filtered} filtered on last check</small>}
                 {!!feed.resume_page && <small>Backfill in progress · Resuming at page {feed.resume_page} on the next check</small>}
                 {!!feed.pages && <small>Last successful check · {feed.pages} of {feed.page_limit} pages read</small>}
                 {feed.problem && <small role="status">{feed.problem}</small>}
@@ -1861,6 +1865,7 @@ export function Wanted({
                 {feed.new_releases} new · {feed.searches}{" "}
                 {feed.searches === 1 ? "search" : "searches"} triggered
               </small>
+              <FeedSubscription feed={feed} refresh={refresh} />
             </div>
           ))}
         </details>

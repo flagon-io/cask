@@ -330,18 +330,37 @@ type MonitorResult struct {
 	Count int `json:"count"`
 }
 
+type AnnouncementPolicy struct {
+	Paused       bool   `json:"paused,omitempty" doc:"Stop polling this source and media kind. Ordinary title searches continue."`
+	RequireTMDB  bool   `json:"require_tmdb,omitempty" doc:"Only announcements with the matching TMDB identity can advance a search."`
+	IncludeAny   string `json:"include_any,omitempty" maxLength:"240" doc:"Comma-separated phrases. Require any one, ignoring case and punctuation."`
+	ExcludeAny   string `json:"exclude_any,omitempty" maxLength:"240" doc:"Ignore titles containing any of these comma-separated phrases."`
+	DelayMinutes int    `json:"delay_minutes,omitempty" minimum:"0" maximum:"1440" doc:"Wait after an announcement before checking a title. Never postpones a scheduled search."`
+}
+
+type AnnouncementWrite struct {
+	SourceBinding string             `json:"source_binding" pattern:"^[a-f0-9]{64}$"`
+	Kind          string             `json:"kind" enum:"movie,series"`
+	Revision      int                `json:"revision" minimum:"0"`
+	Policy        AnnouncementPolicy `json:"policy"`
+}
+
 // FeedStatus is only returned to administrators. No feed URL or raw ID is public.
 type FeedStatus struct {
-	ResumePage  int    `json:"resume_page,omitempty" minimum:"0" maximum:"100" doc:"Next page of an unfinished feed backfill, counting from one."`
-	Pages       int    `json:"pages,omitempty" minimum:"0" maximum:"20" doc:"Pages read during the last successful check."`
-	PageLimit   int    `json:"page_limit,omitempty" minimum:"0" maximum:"20" doc:"Configured maximum pages per check."`
-	Source      string `json:"source"`
-	Kind        string `json:"kind" enum:"movie,series"`
-	CheckedAt   string `json:"checked_at" format:"date-time"`
-	NextCheck   string `json:"next_check" format:"date-time"`
-	NewReleases int    `json:"new_releases"`
-	Searches    int    `json:"searches"`
-	Problem     string `json:"problem,omitempty"`
+	SourceBinding string             `json:"source_binding,omitempty" doc:"Opaque source revision for editing this subscription."`
+	Policy        AnnouncementPolicy `json:"policy"`
+	Revision      int                `json:"revision"`
+	Filtered      int                `json:"filtered" doc:"New announcements excluded by this subscription at the last check."`
+	ResumePage    int                `json:"resume_page,omitempty" minimum:"0" maximum:"100" doc:"Next page of an unfinished feed backfill, counting from one."`
+	Pages         int                `json:"pages,omitempty" minimum:"0" maximum:"20" doc:"Pages read during the last successful check."`
+	PageLimit     int                `json:"page_limit,omitempty" minimum:"0" maximum:"20" doc:"Configured maximum pages per check."`
+	Source        string             `json:"source"`
+	Kind          string             `json:"kind" enum:"movie,series"`
+	CheckedAt     string             `json:"checked_at" format:"date-time"`
+	NextCheck     string             `json:"next_check" format:"date-time"`
+	NewReleases   int                `json:"new_releases"`
+	Searches      int                `json:"searches"`
+	Problem       string             `json:"problem,omitempty"`
 }
 
 type FileReport struct {

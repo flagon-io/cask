@@ -107,8 +107,9 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := contract.Monitors{FileChecks: s.fileChecksLocked(), MonitorCount: len(s.state.Monitors), Items: []contract.Monitor{}}
-	for key := range s.state.activeFeeds(time.Now()) {
+	for key, scope := range s.state.activeFeeds(time.Now()) {
 		if f, ok := s.state.Feeds[key]; ok {
+			f.Status.SourceBinding = scope.source
 			out.Feeds = append(out.Feeds, f.Status)
 		}
 	}
