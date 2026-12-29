@@ -1265,7 +1265,7 @@ function BatchUpgrades({
   const choices: Schema["UpgradeChoice"][] = [];
   for (const { id, revision, file, problem } of report?.items ?? []) {
     const target = targets[id];
-    if (file && !problem && (target === "1080p" || target === "2160p")) {
+    if (file && !problem && (target === "1080p" || target === "2160p" || target === "2160p_via_1080p")) {
       choices.push({ id, revision, version_id: file.id, target });
     }
   }
@@ -1386,6 +1386,9 @@ function BatchUpgrades({
                       <SelectItem value="1080p">1080p</SelectItem>
                     )}
                     <SelectItem value="2160p">2160p</SelectItem>
+                    {file.quality === "720p" && (
+                      <SelectItem value="2160p_via_1080p">2160p, accept 1080p while waiting</SelectItem>
+                    )}
                   </SelectField>
                 )}
               </li>

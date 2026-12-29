@@ -93,7 +93,7 @@ function VersionsDialog({
     const body: Schema["VersionAction"] = info.adoption
       ? {
           action: "adopt",
-          target: choice as "1080p" | "2160p",
+          target: choice as Schema["VersionAction"]["target"],
           version_id: info.active.id,
         }
       : choice === "retention"
@@ -147,7 +147,7 @@ function VersionsDialog({
       )}
       {info && (
         <>
-          <p>{info.missing ? "Missing" : "Current"} · {info.active.compatible_copy && "Compatible copy · "}{versionDetails(info.active)}</p>
+          <p>{info.active.protected_original && "Protected from automatic cleanup / "}{info.missing ? "Missing" : "Current"} · {info.active.compatible_copy && "Compatible copy · "}{versionDetails(info.active)}</p>
           {info.adoption && available && monitor.season_pack && (
             <p>Starting upgrades moves this episode to its own search. Other episodes stay on the pack. Cask leaves the original download in your client.</p>
           )}
@@ -177,6 +177,9 @@ function VersionsDialog({
                     <SelectItem value="1080p">1080p</SelectItem>
                   )}
                   <SelectItem value="2160p">2160p</SelectItem>
+                    {info.active.quality === "720p" && (
+                      <SelectItem value="2160p_via_1080p">2160p, accept 1080p while waiting</SelectItem>
+                    )}
                 </SelectField>
               </>
             ) : (
@@ -200,7 +203,7 @@ function VersionsDialog({
                         <SelectItem key={n} value={String(n)}>Keep {n}</SelectItem>
                       ))}
                     </SelectField>
-                    <small>After a successful upgrade exceeds this limit, Cask permanently removes the oldest backup. Existing backups count. Nothing is deleted when you save. Trash, compatible copies or changed files stop automatic cleanup.</small>
+                    <small>After a successful upgrade exceeds this limit, Cask permanently removes the oldest eligible backup. Existing backups count. Adopted originals and earlier unclassified files are protected. Nothing is deleted when you save. Trash, compatible copies or changed files stop automatic cleanup.</small>
                   </>}
                 </div>
               )}
@@ -243,7 +246,7 @@ function VersionsDialog({
                       }}
                     />
                     <span>
-                      {v.trashed && "Trash · "}{v.compatible_copy && "Compatible copy · "}{versionDetails(v)}
+                      {v.protected_original && "Protected from automatic cleanup / "}{v.trashed && "Trash · "}{v.compatible_copy && "Compatible copy · "}{versionDetails(v)}
                       <small>
                         {info.missing && v.verified && !v.trashed && !v.can_recover ? "Check the destination and backup fingerprint" : v.purging ? "Removal interrupted" : v.verified
                           ? new Date(v.archived!).toLocaleString()
@@ -280,7 +283,7 @@ function VersionsDialog({
               />
               {info.adoption
                 ? "Let Cask manage and replace this file. Keep the original as a backup."
-                : choice === "retention" ? Number(keep)>0 ? "Allow permanent deletion of the oldest backup after future upgrades." : "Disable automatic backup deletion."
+                : choice === "retention" ? Number(keep)>0 ? "Allow permanent deletion of the oldest eligible backup after future upgrades." : "Disable automatic backup deletion."
                 : choice === "stage" ? "Prepare a separate copy and pause monitoring." : ({
                     recover: "Move this backup into the missing video’s place and pause monitoring.",
                     switch: "Switch to this version and pause monitoring.",

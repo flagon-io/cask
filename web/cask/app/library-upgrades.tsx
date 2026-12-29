@@ -370,6 +370,9 @@ function UpgradePanel({ close }: { close: () => void }) {
                         <SelectItem value="1080p">1080p</SelectItem>
                       )}
                       <SelectItem value="2160p">2160p</SelectItem>
+                    {row.file.quality === "720p" && (
+                      <SelectItem value="2160p_via_1080p">2160p, accept 1080p while waiting</SelectItem>
+                    )}
                     </SelectField>
                   )
                 )}

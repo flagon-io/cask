@@ -23,7 +23,7 @@ type LibraryUpgradeReport struct {
 type LibraryUpgradeChoice struct {
 	LibraryMovie
 	VersionID string `json:"version_id" pattern:"^[a-f0-9]{64}$"`
-	Target    string `json:"target" enum:"1080p,2160p"`
+	Target    string `json:"target" enum:"1080p,2160p,2160p_via_1080p" doc:"The intermediate 1080p option requires a 720p file."`
 }
 type LibraryUpgradeBatch struct {
 	Targets []LibraryUpgradeChoice `json:"targets" minItems:"1" maxItems:"12" nullable:"false"`

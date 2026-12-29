@@ -3698,6 +3698,10 @@
             "description": "The reviewed movie is directly under the movies root and will remain there.",
             "type": "boolean"
           },
+          "protected_original": {
+            "description": "Adopted or legacy version excluded from automatic backup removal.",
+            "type": "boolean"
+          },
           "purging": {
             "description": "Removal interrupted. Review and confirm again to finish.",
             "type": "boolean"
@@ -3770,7 +3774,7 @@
             "type": "array"
           },
           "can_rotate": {
-            "description": "This monitor can enable automatic removal of the oldest verified backup after a successful upgrade.",
+            "description": "This monitor can enable automatic removal of the oldest eligible verified backup after a successful upgrade.",
             "type": "boolean"
           },
           "can_stage": {
@@ -5038,9 +5042,11 @@
             "type": "string"
           },
           "target": {
+            "description": "The intermediate 1080p option requires a 720p file.",
             "enum": [
               "1080p",
-              "2160p"
+              "2160p",
+              "2160p_via_1080p"
             ],
             "type": "string"
           },
@@ -12574,10 +12580,11 @@
             "type": "integer"
           },
           "target": {
-            "description": "Strictly higher resolution than the inspected video.",
+            "description": "Strictly higher resolution. The intermediate 1080p option requires a 720p file.",
             "enum": [
               "1080p",
-              "2160p"
+              "2160p",
+              "2160p_via_1080p"
             ],
             "type": "string"
           },
@@ -12694,10 +12701,11 @@
             "type": "integer"
           },
           "target": {
-            "description": "Adoption only. Must exceed the verified resolution.",
+            "description": "Adoption only. The intermediate 1080p option requires an existing 720p video.",
             "enum": [
               "1080p",
-              "2160p"
+              "2160p",
+              "2160p_via_1080p"
             ],
             "type": "string"
           },

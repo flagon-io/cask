@@ -47,8 +47,11 @@ func TestUpgradeImportedPackEpisode(t *testing.T) {
 		t.Fatal("inconsistent submissions accepted")
 	}
 	st.Jobs["two"] = j
-	if err := st.adoptVersion("one", &j, active, "1080p"); err != nil {
+	if err := st.adoptVersion("one", &j, active, "2160p_via_1080p"); err != nil {
 		t.Fatal(err)
+	}
+	if !j.improves("1080p", 0) || !j.improves("2160p", 0) || j.improves("720p", 100) {
+		t.Fatal("episode upgrade ladder missing")
 	}
 	if !j.Upgrade || j.PackGroup != "" || j.Hash != "" || j.PackOwner != "" || j.Installed == nil || j.Selection != nil {
 		t.Fatal("not an independent upgrade")

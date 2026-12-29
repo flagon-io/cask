@@ -9,11 +9,14 @@ import (
 )
 
 type installedRelease struct {
-	Extension      string             `json:"extension,omitempty"`
-	CompatibleCopy bool               `json:"compatible_copy,omitempty"`
-	File           processing.Receipt `json:"file"`
-	Quality        string             `json:"quality"`
-	Score          int                `json:"score"`
+	// Set only on upgrades imported by Cask after adoption. Existing state
+	// cannot reliably distinguish the original from earlier replacements.
+	ImportedUpgrade bool               `json:"imported_upgrade,omitempty"`
+	Extension       string             `json:"extension,omitempty"`
+	CompatibleCopy  bool               `json:"compatible_copy,omitempty"`
+	File            processing.Receipt `json:"file"`
+	Quality         string             `json:"quality"`
+	Score           int                `json:"score"`
 }
 
 func validUpgrade(rule *acquisition.MovieRule, score int) bool {
@@ -47,7 +50,7 @@ func (j fulfillmentJob) improves(quality string, score int) bool {
 
 func (j *fulfillmentJob) recordImport(receipt processing.Receipt) (string, string) {
 	quality, score := j.Selection.Quality, j.SelectedScore
-	j.Installed = &installedRelease{File: receipt, Quality: quality, Score: score}
+	j.Installed = &installedRelease{ImportedUpgrade: j.Adopted && j.Installed != nil, File: receipt, Quality: quality, Score: score}
 	message := fmt.Sprintf("Imported %s · %d points", quality, score)
 	if quality == j.Rule.Quality && (j.UpgradeScore == 0 || score >= j.UpgradeScore) {
 		return "imported", message + " · Target reached"
