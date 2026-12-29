@@ -339,7 +339,7 @@ func TestLinkedSeriesUpgradeProof(t *testing.T) {
 		t.Helper()
 		data := s.scan(ctx, Config{})
 		out := upgradeAvailability(data, q)
-		if len(out.Items) != 3 || out.Items[0].LinkedSeriesID != want || out.Items[1].LinkedSeriesID != want || out.Items[2].LinkedSeriesID != "" {
+		if len(out.Items) != 3 || out.Items[0].LinkedSeriesID != want || out.Items[1].LinkedSeriesID != want || out.Items[2].LinkedSeriesID != "" || out.Items[0].LocalSeriesID != want || out.Items[1].LocalSeriesID != want || out.Items[2].LocalSeriesID != "" {
 			t.Fatal(out)
 		}
 	}

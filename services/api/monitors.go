@@ -231,10 +231,10 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		}
 		return discoveryCall[contract.FileChecks](ctx, cfg, verifier, client, monitors.JoinPath("file-checks", "schedule"), "PUT", i.Authorization, contract.ScheduleWrite{CheckSchedule: i.Body, Revision: rev}, true)
 	})
-	huma.Register(hapi, op("review-library-upgrades", "POST", "monitors/library-upgrades/review", "Check matched library movies for upgrade monitoring"), func(ctx context.Context, i *LibraryUpgradeReviewInput) (*connectionOutput[contract.LibraryUpgradeReport], error) {
+	huma.Register(hapi, op("review-library-upgrades", "POST", "monitors/library-upgrades/review", "Check matched library movies and episodes for upgrade monitoring"), func(ctx context.Context, i *LibraryUpgradeReviewInput) (*connectionOutput[contract.LibraryUpgradeReport], error) {
 		return discoveryCall[contract.LibraryUpgradeReport](ctx, cfg, verifier, client, monitors.JoinPath("library-upgrades", "review"), "POST", i.Authorization, i.Body, true)
 	})
-	huma.Register(hapi, op("enable-library-upgrades", "PUT", "monitors/library-upgrades", "Start monitoring reviewed library movies for higher resolutions"), func(ctx context.Context, i *LibraryUpgradeBatchInput) (*connectionOutput[contract.MonitorResult], error) {
+	huma.Register(hapi, op("enable-library-upgrades", "PUT", "monitors/library-upgrades", "Start monitoring reviewed library movies and episodes for higher resolutions"), func(ctx context.Context, i *LibraryUpgradeBatchInput) (*connectionOutput[contract.MonitorResult], error) {
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath("library-upgrades"), "PUT", i.Authorization, i.Body, true)
 	})
 	huma.Register(hapi, op("review-local-upgrades", "POST", "monitors/upgrades/review", "Inspect local videos and manager conflicts before authorizing upgrades"), func(ctx context.Context, i *UpgradeReviewInput) (*connectionOutput[contract.UpgradeReport], error) {

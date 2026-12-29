@@ -20,7 +20,92 @@ import "./library-matches.css";
 
 type S = components["schemas"];
 type Target = S["LibraryUpgradeChoice"]["target"];
-const title = "Upgrade library movies";
+const title = "Upgrade library videos";
+
+type PickedVideo = S["LibraryMovie"];
+
+function videoKey(row: PickedVideo) {
+  return row.track_id ?? row.item_id;
+}
+
+function episodeLabel(row: PickedVideo) {
+  if (!row.episode) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return " S" + pad(row.season ?? 0) + "E" + pad(row.episode)
+    + (row.episode_end ? "-E" + pad(row.episode_end) : "");
+}
+
+function SeriesVideos({ item, picked, change, busy }: {
+  item: S["Item"];
+  picked: PickedVideo[];
+  change: (picks: PickedVideo[]) => void;
+  busy: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [videos, setVideos] = useState<PickedVideo[]>();
+  const [season, setSeason] = useState(0);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const ctrl = new AbortController();
+    setFailed(false);
+    setVideos(undefined);
+    void (async () => {
+      try {
+        const api = await authenticatedApiClient();
+        const { data } = await api.GET("/api/v1/playback/titles/{key}", {
+          params: { path: { key: item.id.replace(/^cask:library:/, "") } },
+          signal: ctrl.signal,
+          cache: "no-store",
+        });
+        if (!data) throw Error();
+        if (ctrl.signal.aborted) return;
+        const rows = data.tracks.flatMap((t) => t.episode ? [{
+          item_id: item.id, tmdb_id: item.tmdbId!, track_id: t.id,
+          season: t.season ?? 0, episode: t.episode, episode_end: t.episode_end,
+        }] : []);
+        setSeason(rows[0]?.season ?? 0);
+        setVideos(rows);
+      } catch {
+        if (!ctrl.signal.aborted) setFailed(true);
+      }
+    })();
+    return () => ctrl.abort();
+  }, [open, item.id, item.tmdbId]);
+  const seasons = Array.from(new Set(videos?.map((v) => v.season ?? 0)));
+  const count = picked.filter((p) => p.item_id === item.id).length;
+  return (
+    <div className="match-origin">
+      <Button variant="secondary" aria-expanded={open} disabled={busy || !item.tmdbId}
+        onClick={() => setOpen(!open)}>
+        {item.title} ({item.year}) {count > 0 && " / " + count + " selected"}
+      </Button>
+      {open && <>
+        {failed ? <p role="alert">Could not read the episode list. Reopen the series to retry.</p>
+          : !videos ? <p role="status">Loading episodes...</p>
+          : videos.length === 0 ? <p>No numbered videos found.</p>
+          : <>
+            <SelectField aria-label={"Season of " + item.title} value={String(season)}
+              disabled={busy} onValueChange={(value) => setSeason(Number(value))}>
+              {seasons.map((n) => <SelectItem value={String(n)} key={n}>
+                {n === 0 ? "Specials" : "Season " + n}
+              </SelectItem>)}
+            </SelectField>
+            {videos.filter((v) => v.season === season).map((v) => {
+              const checked = picked.some((p) => p.track_id === v.track_id);
+              const unsupported = !!v.episode_end && (!season || v.episode_end - v.episode! >= 8);
+              return <label key={v.track_id} className="monitor-check">
+                <input type="checkbox" checked={checked}
+                  disabled={busy || unsupported || (!checked && picked.length >= 12)}
+                  onChange={() => change(checked ? picked.filter((p) => p.track_id !== v.track_id) : [...picked, v])} />
+                {item.title}{episodeLabel(v)}{unsupported && " (unsupported range)"}
+              </label>;
+            })}
+          </>}
+      </>}
+    </div>
+  );
+}
 
 export function LibraryUpgrades() {
   const [open, setOpen] = useState(false);
@@ -32,7 +117,7 @@ export function LibraryUpgrades() {
         title={title}
         onClick={() => setOpen(true)}
       >
-        <ArrowUpCircle size={17} /> Upgrade movies
+        <ArrowUpCircle size={17} /> Upgrade videos
       </Button>
       {open && <UpgradePanel close={() => setOpen(false)} />}
     </>
@@ -41,6 +126,8 @@ export function LibraryUpgrades() {
 
 function UpgradePanel({ close }: { close: () => void }) {
   const panel = useRef<HTMLDialogElement>(null);
+  const [series, setSeries] = useState(false);
+  const category = series ? "series" : "movies";
   const [query, setQuery] = useState("");
   const [page, setPage] = useState<string>();
   const [links, setLinks] = useState<PageLinks>({});
@@ -76,7 +163,7 @@ function UpgradePanel({ close }: { close: () => void }) {
             {
               params: {
                 query: {
-                  kind: "movie",
+                  kind: series ? "series" : "movie",
                   match_state: "metadata",
                   query,
                   limit: 12,
@@ -98,7 +185,7 @@ function UpgradePanel({ close }: { close: () => void }) {
         } catch {
           if (!signal.aborted)
             setError(
-              "Cannot read local movies. Refresh Library and try again.",
+              "Cannot read local videos. Refresh Library and try again.",
             );
         }
       },
@@ -108,7 +195,7 @@ function UpgradePanel({ close }: { close: () => void }) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, page, review]);
+  }, [query, page, review, series]);
 
   function browse(q: string, link?: string) {
     setItems(undefined);
@@ -130,7 +217,7 @@ function UpgradePanel({ close }: { close: () => void }) {
         api.GET("/api/v1/movie-automation", { cache: "no-store" }),
       ]);
       if (!data) {
-        setError(error?.detail ?? "Could not inspect the selected movies.");
+        setError(error?.detail ?? "Could not inspect the selected videos.");
         return;
       }
       if (!setup?.endpoints_available || !setup.can_import) {
@@ -149,7 +236,7 @@ function UpgradePanel({ close }: { close: () => void }) {
       setReview(data.items);
     } catch {
       setError(
-        "Could not inspect the selected movies. Check your connections.",
+        "Could not inspect the selected videos. Check your connections.",
       );
     } finally {
       setBusy(false);
@@ -164,12 +251,13 @@ function UpgradePanel({ close }: { close: () => void }) {
   const choices: S["LibraryUpgradeChoice"][] = [];
   for (const row of review ?? []) {
     const { item_id, tmdb_id, movie_edition, file, problem } = row;
-    const target = targets[item_id];
+    const target = targets[videoKey(row)];
     if (target && file && !problem)
       choices.push({
         item_id,
         tmdb_id,
         movie_edition,
+        season: row.season, episode: row.episode, episode_end: row.episode_end, track_id: row.track_id,
         target,
         upgrade_score: Number(score) || undefined,
         version_id: file.id,
@@ -245,7 +333,7 @@ function UpgradePanel({ close }: { close: () => void }) {
       >
         {added ? (
           <p role="status">
-            Monitoring {added} {added === 1 ? "movie" : "movies"} for upgrades.{" "}
+            Monitoring {added} {added === 1 ? "video" : "videos"} for upgrades.{" "}
             <a href="#wanted" onClick={close}>
               Open Wanted
             </a>
@@ -253,22 +341,32 @@ function UpgradePanel({ close }: { close: () => void }) {
         ) : !review ? (
           <>
             <p>
-              Choose up to 12 local movies. Match untagged titles in Library
+              Choose up to 12 local movies or episode files. Match untagged titles in Library
               first. Inspection checks files and connected managers without
               starting downloads.
             </p>
+            <div className="match-tabs">
+              <Button variant={series ? "secondary" : "default"} aria-pressed={!series} disabled={busy}
+                onClick={() => { if (series) { setSeries(false); browse(""); } }}>Movies</Button>
+              <Button variant={series ? "default" : "secondary"} aria-pressed={series} disabled={busy}
+                onClick={() => { if (!series) { setSeries(true); browse(""); } }}>Episodes</Button>
+              {!!picked.length && <Button variant="ghost" disabled={busy}
+                onClick={() => setPicked([])}>Clear selection ({picked.length})</Button>}
+            </div>
             <Input
               type="search"
-              aria-label="Search local movies"
-              placeholder="Search local movies"
+              aria-label={"Search local " + category}
+              placeholder={"Search local " + category}
               maxLength={200}
               value={query}
               disabled={busy}
               onChange={(e) => browse(e.target.value)}
             />
-            {!items && !error && <p role="status">Loading movies...</p>}
-            {items?.length === 0 && <p>No matched movies found.</p>}
-            {items?.map((item) =>
+            {!items && !error && <p role="status">Loading {category}...</p>}
+            {items?.length === 0 && <p>No matched {category} found.</p>}
+            {items?.map((item) => series ? (
+              <SeriesVideos key={item.id} item={item} picked={picked} change={setPicked} busy={busy} />
+            ) :
               (item.movie_editions?.length ? item.movie_editions : [""]).map(
                 (cut) => {
                   const choice = {
@@ -277,7 +375,7 @@ function UpgradePanel({ close }: { close: () => void }) {
                     movie_edition: cut || undefined,
                   };
                   const selected = picked.find(
-                    (p) => p.tmdb_id === item.tmdbId,
+                    (p) => !p.episode && p.tmdb_id === item.tmdbId,
                   );
                   const checked =
                     selected?.item_id === item.id &&
@@ -335,13 +433,13 @@ function UpgradePanel({ close }: { close: () => void }) {
         ) : (
           <>
             <p>
-              Choose a higher resolution for each movie you want Cask to manage.
+              Choose a higher resolution for each video you want Cask to manage.
               Skipped files stay unchanged.
             </p>
             {review.map((row) => (
-              <div key={row.item_id} className="match-origin">
+              <div key={videoKey(row)} className="match-origin">
                 <strong>
-                  {row.title} ({row.year}){" "}
+                  {row.title}{episodeLabel(row)} ({row.year}){" "}
                   {row.movie_edition && editionLabels([row.movie_edition])}
                 </strong>
                 {row.file && (
@@ -356,14 +454,14 @@ function UpgradePanel({ close }: { close: () => void }) {
                 ) : (
                   row.file && (
                     <SelectField
-                      aria-label={"Upgrade target for " + row.title}
+                      aria-label={"Upgrade target for " + row.title + episodeLabel(row)}
                       disabled={busy}
-                      value={targets[row.item_id] ?? "skip"}
+                      value={targets[videoKey(row)] ?? "skip"}
                       onValueChange={(v) => {
                         setConfirmed(false);
                         setTargets({
                           ...targets,
-                          [row.item_id]:
+                          [videoKey(row)]:
                             v === "skip" ? undefined : (v as Target),
                         });
                       }}

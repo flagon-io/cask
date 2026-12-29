@@ -138,7 +138,9 @@ const householdListings=household?[movie,pack]:null;
 const listings=fallback?[fallback]:null;
 // The upgrade only appears once Cask polls recent releases.
 const stalledListings=stall?[bad]:null;
-const adoptionListings=process.argv.includes("--library-upgrade")?[movie]:null;
+const libraryEpisode=process.argv.includes("--library-episode");
+const episodeListing=libraryEpisode?{title:episodeTitle,tmdb:2000,query:"Fixture Discovery Series S02E01",...torrent(episodeTitle+".webm",[{bytes:video}])}:null;
+const adoptionListings=libraryEpisode?[episodeListing]:process.argv.includes("--library-upgrade")?[movie]:null;
 const server=fallback?await indexer(listings,listen,8120,()=>{
   if(listings.length===1&&!process.argv.includes("--restore-fallback"))listings.push(movie);
 }):await indexer(adoptionListings??(box?[incomplete,pack]:stall?stalledListings:partial?[replacement]:subscription?[pack,nextPack]:household?householdListings:staging?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie]),listen);
@@ -254,12 +256,12 @@ async function reviewTorrent(app,member){
 const mapping=client==="deluge"?{
   remote:"/tmp/client downloads",local:"clients/deluge",movies:"finished/Feature Films",tv:"finished/TV Shows",
 }:null;
-const route=mapping&&(series?mapping.tv:mapping.movies);
+const route=mapping&&(series||libraryEpisode?mapping.tv:mapping.movies);
 const downloadRoot=mapping?"/data/torrents/"+mapping.local+"/"+route:"/data/torrents";
 function checkRouting(jobs){
   if(!mapping)return;
   for(const job of jobs)assert.equal(job.downloadDir.replace(/\/$/,""),mapping.remote+"/"+route);
-  console.log("PASS: Deluge reported the routed "+(series?"TV":"movie")+" folder under its own mount");
+  console.log("PASS: Deluge reported the routed "+(series||libraryEpisode?"TV":"movie")+" folder under its own mount");
 }
 let observe;
 let sid="";
@@ -1483,6 +1485,71 @@ async function checkReporting(app,member){
   }finally{receiver.close();}
 }
 
+const showName="Fixture Discovery Series (2024) {tmdb-2000}";
+const seasonDir="/data/media/tv/"+showName+"/Season 02";
+const episodeFile=seasonDir+"/"+showName+" - S02E01.webm";
+const siblingFile=seasonDir+"/"+showName+" - S02E02-E03.webm";
+
+async function checkLibraryEpisode(app,member){
+  const original=await stat(episodeFile,{bigint:true});
+  const sibling=await stat(siblingFile,{bigint:true});
+  await owner.bringToFront();
+  await owner.goto("http://127.0.0.1:8080/#library");
+  await owner.reload();
+  await button(owner,"Upgrade library videos").click();
+  const dialog=owner.getByRole("dialog",{name:"Upgrade library videos"});
+  await button(dialog,"Episodes").click();
+  await dialog.getByRole("button",{name:/Fixture Discovery Series/}).click();
+  await dialog.getByRole("checkbox",{name:/S02E01/}).check();
+  await dialog.getByRole("checkbox",{name:/S02E02-E03/}).check();
+  await button(dialog,"Inspect selected (2)").click();
+  const first=dialog.getByRole("combobox",{name:"Upgrade target for Fixture Discovery Series S02E01"});
+  const second=dialog.getByRole("combobox",{name:"Upgrade target for Fixture Discovery Series S02E02-E03"});
+  await second.waitFor();
+  assert.equal((await transfers()).length,0);
+  await choose(first,"1080p");
+  await dialog.getByText("Release filters and profiles").click();
+  await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
+  await dialog.getByLabel(/Allow Cask to download upgrades/).check();
+  const saved=owner.waitForResponse(r=>r.url().endsWith("/monitors/library-upgrades")&&r.request().method()==="PUT");
+  await button(dialog,"Start upgrades (1)").click();
+  const result=await saved;
+  assert.equal(result.status(),200);
+  const data=result.request().postDataJSON();
+  assert.deepEqual(data.targets.map(p=>[p.season,p.episode]),[[2,1]]);
+  const {token}=await (await member.request.get("http://127.0.0.1:8080/api/auth/token")).json();
+  assert.equal((await member.request.put(result.url(),{headers:{Authorization:"Bearer "+token},data})).status(),403);
+  await dialog.getByRole("link",{name:"Open Wanted"}).click();
+  await waitForTorrent(episodeListing,120);
+  peer=await seed(episodeListing);
+  peer.finish();
+  const monitor=owner.locator("article.monitor-row").filter({hasText:"Fixture Discovery Series"});
+  await monitor.getByText(/Target reached/).waitFor({timeout:85000});
+  peer.close();
+  const download=downloadRoot+"/"+episodeTitle+".webm";
+  const source=await stat(download,{bigint:true});
+  assert.equal((await stat(episodeFile,{bigint:true})).ino,source.ino);
+  assert.equal((await stat(siblingFile,{bigint:true})).ino,sibling.ino);
+  app=await restart(app);
+  await owner.reload();
+  await button(monitor,"Versions").click();
+  const versions=owner.getByRole("dialog",{name:"Previous versions"});
+  await versions.getByRole("radio",{name:/Protected from automatic cleanup.*720p/}).check();
+  await versions.getByRole("checkbox",{name:/Switch to this version/}).check();
+  await button(versions,"Switch version").click();
+  await button(monitor,"Resume").waitFor({timeout:35000});
+  assert.equal((await stat(episodeFile,{bigint:true})).ino,original.ino);
+  assert.equal((await stat(siblingFile,{bigint:true})).ino,sibling.ino);
+  for(const path of [episodeFile,siblingFile])assert.deepEqual(await readFile(path),await readFile("/tmp/fallback.webm"));
+  const jobs=await transfers();
+  assert.equal(jobs.length,1);
+  checkRouting(jobs);
+  assert.equal(jobs[0].status,6);
+  assert.equal(episodeListing.fetches,1);
+  assert.ok(await readBack(episodeListing)>0);
+  console.log("PASS: upgraded an existing episode directly from Library, skipped a combined sibling and rolled back after restart with Deluge seeding");
+}
+
 async function checkLibraryUpgrade(app,member){
   const original=await stat(libraryFile,{bigint:true});
   const verifyOriginal=async path=>{
@@ -1492,8 +1559,8 @@ async function checkLibraryUpgrade(app,member){
   await owner.bringToFront();
   await owner.goto("http://127.0.0.1:8080/#library");
   await owner.reload();
-  await button(owner,"Upgrade library movies").click();
-  const dialog=owner.getByRole("dialog",{name:"Upgrade library movies"});
+  await button(owner,"Upgrade library videos").click();
+  const dialog=owner.getByRole("dialog",{name:"Upgrade library videos"});
   await dialog.getByRole("checkbox",{name:/Fixture Automatic Movie/}).check();
   await button(dialog,"Inspect selected (1)").click();
   await dialog.getByText(/720p/).first().waitFor();
@@ -1713,6 +1780,10 @@ async function test(){
   if(staging)managerFixture=await (await import("./stage-wanted.mjs")).managers(partial);
   run("node",["arr-fixture.mjs"],multi?{CASK_FIXTURE_MULTI:"1"}:{});
   const daemon=await setupDaemon();
+  if(libraryEpisode){
+    await mkdir(seasonDir,{recursive:true});
+    for(const path of [episodeFile,siblingFile])await writeFile(path,await readFile("/tmp/fallback.webm"),{flag:"wx"});
+  }
   if(libraryUpgrade){
     await mkdir(libraryDir,{recursive:true});
     await writeFile(libraryFile,await readFile("/tmp/fallback.webm"),{flag:"wx"});
@@ -1770,6 +1841,7 @@ async function test(){
   }
   if(staging)return (await import("./stage-wanted.mjs")).stageWanted({app,owner,member,fixture:managerFixture,chooseFile:chooseEpisode?chooseTorrentVideo:null,gap:partial?replacement:null,movie,pack,transfers,waitForTorrent});
   if(process.argv.includes("--reporting"))return checkReporting(app,member);
+  if(libraryEpisode)return checkLibraryEpisode(app,member);
   if(libraryUpgrade)return checkLibraryUpgrade(app,member);
   if(fallback)return checkMovieUpgrade(app);
   if(bad)return checkSkips(app,member);

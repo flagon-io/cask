@@ -1082,7 +1082,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Start monitoring reviewed library movies for higher resolutions */
+        /** Start monitoring reviewed library movies and episodes for higher resolutions */
         put: operations["enable-library-upgrades"];
         post?: never;
         delete?: never;
@@ -1100,7 +1100,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Check matched library movies for upgrade monitoring */
+        /** Check matched library movies and episodes for upgrade monitoring */
         post: operations["review-library-upgrades"];
         delete?: never;
         options?: never;
@@ -4011,10 +4011,21 @@ export interface components {
             updated_at: string;
         };
         LibraryMovie: {
+            /** Format: int64 */
+            episode?: number;
+            /**
+             * Format: int64
+             * @description Inclusive last episode in a combined file of up to eight consecutive episodes.
+             */
+            episode_end?: number;
             item_id: string;
             movie_edition?: string;
             /** Format: int64 */
+            season?: number;
+            /** Format: int64 */
             tmdb_id: number;
+            /** @description Required for episodes. Select an exact local video from the title's playback list. */
+            track_id?: string;
         };
         LibraryRefresh: {
             /** @enum {string} */
@@ -4045,18 +4056,38 @@ export interface components {
             targets: components["schemas"]["LibraryUpgradeChoice"][];
         };
         LibraryUpgradeCandidate: {
+            /** Format: int64 */
+            episode?: number;
+            /**
+             * Format: int64
+             * @description Inclusive last episode in a combined file of up to eight consecutive episodes.
+             */
+            episode_end?: number;
             file?: components["schemas"]["FileVersion"];
             item_id: string;
             movie_edition?: string;
             problem?: string;
+            /** Format: int64 */
+            season?: number;
             title: string;
             /** Format: int64 */
             tmdb_id: number;
+            /** @description Required for episodes. Select an exact local video from the title's playback list. */
+            track_id?: string;
             year: string;
         };
         LibraryUpgradeChoice: {
+            /** Format: int64 */
+            episode?: number;
+            /**
+             * Format: int64
+             * @description Inclusive last episode in a combined file of up to eight consecutive episodes.
+             */
+            episode_end?: number;
             item_id: string;
             movie_edition?: string;
+            /** Format: int64 */
+            season?: number;
             /**
              * @description The intermediate 1080p option requires a 720p file.
              * @enum {string}
@@ -4064,6 +4095,8 @@ export interface components {
             target: "1080p" | "2160p" | "2160p_via_1080p";
             /** Format: int64 */
             tmdb_id: number;
+            /** @description Required for episodes. Select an exact local video from the title's playback list. */
+            track_id?: string;
             /**
              * Format: int64
              * @description After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone.

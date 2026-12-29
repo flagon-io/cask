@@ -81,7 +81,7 @@ jobs:
   deluge:
     name: Deluge movie and season
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7.0.1
         with:

@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"cmp"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,7 +36,7 @@ func indexVideo(files map[string]*localVideo, item contract.Item, path string, i
 	default:
 		return
 	}
-	id := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s\x00%d:%d", path, info.Size(), info.ModTime().UnixNano()))))
+	id := contract.PlaybackFileID(path, info.Size(), info.ModTime().UnixNano())
 	v := &localVideo{path: path, info: info, titleID: strings.TrimPrefix(item.ID, localID+":"), track: contract.PlaybackTrack{ID: id, Season: season, Episode: episode, EpisodeEnd: end, Container: ext[1:], Bytes: info.Size()}}
 	if item.Kind == "movie" {
 		v.track.Edition = medianame.EditionLabel(medianame.LibraryEdition(path))

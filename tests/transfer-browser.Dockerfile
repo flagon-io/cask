@@ -184,6 +184,9 @@ COPY tools/browser/deluge.mjs ./
 
 FROM deluge AS deluge-fallback
 RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -vf scale=1280:720 -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -threads 2 -b:v 1400k -c:a copy /tmp/fallback.webm
+FROM deluge-fallback AS deluge-library-episode
+RUN --network=none timeout 300s node transmission.mjs --deluge --library-episode && touch /tmp/deluge-library-episode.ok
+
 FROM deluge-fallback AS deluge-adopt
 RUN --network=none ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=3840x2160:rate=4 -f lavfi -i anullsrc=r=48000:cl=mono \
     -t 6 -threads 2 -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -b:v 5000k -c:a libopus /tmp/uhd.webm && \
@@ -326,6 +329,7 @@ COPY --from=deluge-subscription /tmp/deluge-subscription.ok /
 COPY --from=deluge-multi /tmp/deluge-multi.ok /
 COPY --from=deluge-extension /tmp/deluge-extension.ok /
 COPY --from=deluge-episode-upgrade /tmp/deluge-episode-upgrade.ok /
+COPY --from=deluge-library-episode /tmp/deluge-library-episode.ok /
 COPY --from=deluge-adopt /tmp/deluge-adopt.ok /
 COPY --from=deluge-upgrade /tmp/deluge-upgrade.ok /
 
