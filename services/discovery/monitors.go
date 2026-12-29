@@ -121,7 +121,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	}
 	for _, f := range s.state.Following {
 		_, route := s.state.futurePolicy(f.RouteTag, f.monitorPolicy, tags)
-		out.Following = append(out.Following, contract.SeasonFollow{UseLinkedSeries: f.Series.UseLinkedSeries, FutureRoute: route, StartAt: f.StartAt, Paused: f.Paused, FromSeason: f.FromSeason, FilenameTemplate: f.Series.FilenameTemplate, IndividualPositions: len(f.AbsolutePositions) > 0, AbsoluteGroup: f.Series.AbsoluteGroup, AbsoluteStart: f.Series.AbsoluteStart, Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, TVMazeID: f.Series.TVMazeID, AllowDateOnly: f.Series.AllowDateOnly, AlternateClient: f.Rule.AlternateClient, AdditionalSources: f.Rule.AdditionalSources, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
+		out.Following = append(out.Following, contract.SeasonFollow{AutoExtension: f.AutoExtension, UseLinkedSeries: f.Series.UseLinkedSeries, FutureRoute: route, StartAt: f.StartAt, Paused: f.Paused, FromSeason: f.FromSeason, FilenameTemplate: f.Series.FilenameTemplate, IndividualPositions: len(f.AbsolutePositions) > 0, AbsoluteGroup: f.Series.AbsoluteGroup, AbsoluteStart: f.Series.AbsoluteStart, Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, TVMazeID: f.Series.TVMazeID, AllowDateOnly: f.Series.AllowDateOnly, AlternateClient: f.Rule.AlternateClient, AdditionalSources: f.Rule.AdditionalSources, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
 	var indices []int
 	for idx, m := range s.state.Monitors {
@@ -151,7 +151,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		j := s.state.Jobs[m.ID]
 		state := s.withFulfillmentLocked(contract.Request{ID: m.ID})
 		state.Fulfillment.TransferID = j.transferID()
-		row := contract.Monitor{CanRebind: j.canRebind(), AutoReplace: j.AutoReplace, Stalled: j.stalled(), CanReplace: j.canReplace(), BlockedReleases: len(j.Excluded), Upgrade: j.Upgrade, UpgradeScore: j.UpgradeScore, SeasonPack: j.PackGroup != "", ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Rule: j.Rule, Fulfillment: *state.Fulfillment}
+		row := contract.Monitor{CanSetExtensionPolicy: j.canSetExtensionPolicy(), AutoExtension: j.AutoExtension, CanRebind: j.canRebind(), AutoReplace: j.AutoReplace, Stalled: j.stalled(), CanReplace: j.canReplace(), BlockedReleases: len(j.Excluded), Upgrade: j.Upgrade, UpgradeScore: j.UpgradeScore, SeasonPack: j.PackGroup != "", ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Rule: j.Rule, Fulfillment: *state.Fulfillment}
 		if filter.status == "skipped" {
 			row.Skipped = j.skips()
 			row.CanAllow = j.canAllowRelease()
@@ -396,7 +396,7 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if in.FollowSeries && (in.Kind != "series" || in.FollowSeason || in.SeasonPack || in.Season != 0 || len(in.Episodes) != 0) {
 		return nil, failure(400, "Select an entire series without individual episode options")
 	}
-	if in.Upgrade && (in.SeasonPack || !validUpgrade(&in.Rule, in.UpgradeScore)) || !in.Upgrade && in.UpgradeScore != 0 {
+	if in.Upgrade && (in.SeasonPack || !validUpgrade(&in.Rule, in.UpgradeScore)) || !in.Upgrade && (in.UpgradeScore != 0 || in.AutoExtension) {
 		return nil, failure(400, "Enable imports and choose a fallback or an attainable score target for upgrades without a season pack")
 	}
 	if in.SeasonPack && (in.Kind != "series" || in.FollowSeason || len(in.Episodes) < 1) {
@@ -786,6 +786,7 @@ func appendTargets(next *state, targets []monitorRecord, policy monitorPolicy, p
 		}
 		j.Independent = true
 		j.Rule = &policy.Rule
+		j.AutoExtension = policy.AutoExtension
 		j.Upgrade, j.UpgradeScore, j.AutoReplace = policy.Upgrade, policy.UpgradeScore, policy.AutoReplace
 		j.Display.Native = true
 		if !pack {
@@ -802,6 +803,10 @@ func appendTargets(next *state, targets []monitorRecord, policy monitorPolicy, p
 	}
 	slices.SortStableFunc(next.Monitors, func(a, b monitorRecord) int { return strings.Compare(a.Media.ReleaseDate, b.Media.ReleaseDate) })
 	return result, nil
+}
+
+func (j fulfillmentJob) canSetExtensionPolicy() bool {
+	return j.Independent && j.Upgrade && j.Rule != nil && j.Rule.CopyToLibrary && j.Selection == nil && j.ReacquireFolder == 0 && j.PackGroup == "" && j.SwitchID == "" && j.StageID == "" && slices.Contains([]string{"monitoring", "cancelled", "blocked"}, j.Display.Status)
 }
 
 func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.MonitorResult, error) {
@@ -841,6 +846,20 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 	next := s.state
 	if j.SwitchID != "" || j.StageID != "" {
 		return none, failure(409, "A version change is in progress")
+	}
+	if in.Action == "auto_extension" || in.Action == "review_extension" {
+		if !j.canSetExtensionPolicy() {
+			return none, failure(409, "Change extension review only on an idle upgrade monitor.")
+		}
+		enabled := in.Action == "auto_extension"
+		if j.AutoExtension != enabled {
+			j.AutoExtension = enabled
+			j.Display.Revision++
+			j.Display.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+			putJob(&next, id, j)
+			return contract.MonitorResult{Count: 1}, s.commit(next)
+		}
+		return contract.MonitorResult{Count: 1}, nil
 	}
 	if in.Action == "allow_release" {
 		if err := j.allowRelease(in.Position); err != nil {

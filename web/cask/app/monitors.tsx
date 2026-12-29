@@ -538,6 +538,7 @@ export function MonitorDialog({
       prefer_packs: prefer && (whole || f.has("follow")),
       auto_replace: f.has("auto_replace"),
       upgrade: enabled,
+      auto_extension: enabled && f.has("auto_extension"),
       upgrade_score: enabled ? target : 0,
       rule: {
         source_binding: String(f.get("source")),
@@ -565,6 +566,7 @@ export function MonitorDialog({
             follow: followMovies,
             future_route: followMovies ? futureRoute : undefined,
             movie_ids: selection.items.map(m => m.tmdbId),
+            auto_extension: body.auto_extension,
             rule, filename_template, movie_window, auto_replace, upgrade, upgrade_score,
           },
         });
@@ -1288,6 +1290,11 @@ export function MonitorDialog({
                   </Label>
                   {enabled && (
                     <div className="upgrade-options">
+                      <Label>
+                        <input type="checkbox" name="auto_extension" />
+                        Allow verified upgrades to change the file extension
+                      </Label>
+                      <small>Applies to these monitors and future additions. Each upgrade keeps a backup. Missing-file replacements still need approval for an extension change.</small>
                       <div className="quality-grid">
                         <Label>
                           Stop at <strong>{limits.quality}</strong>
@@ -1856,6 +1863,7 @@ export function Wanted({
                 <small>{f.future_route && "Fixed quality · "}{f.quality} · {f.import ? "Import to library" : "Download only"}
                   {f.movie_edition && " · " + editions[f.movie_edition]}
                   {f.movie_window && " · "+windowLabels[f.movie_window.type]+" in "+f.movie_window.region}</small>
+                {f.auto_extension && <small>Automatic extension changes enabled</small>}
                 <RouteStatus route={f.future_route} />
                 <small>Checked {new Date(f.checked_at).toLocaleString()} · Next {new Date(f.next_check).toLocaleString()}</small>
                 {f.problem ? <small role="alert">{f.problem}</small> :
@@ -1906,6 +1914,7 @@ export function Wanted({
                 {(f.prefer_packs || f.upgrade || f.auto_replace) && (
                   <small>
                     {[
+                      f.auto_extension && "Automatic extension changes enabled",
                       f.upgrade && f.future_route && "Auto-upgrade using routed quality",
                       f.upgrade && !f.future_route && (f.upgrade_score
                         ? "Auto-upgrade to " + f.quality + " · " + f.upgrade_score + " pts"
@@ -2092,6 +2101,7 @@ export function Wanted({
                   {m.media.pack_span ? " · Pack "+(m.media.pack_span.listed?.map(n => "S"+two(n)).join("+") ?? "S"+two(m.media.pack_span.first)+"-S"+two(m.media.pack_span.last)) : m.season_pack && " · Season pack"}
                   {!!m.rule?.required_audio_languages && " · Required audio · "+m.rule.required_audio_languages}
                   {m.season_pack && m.auto_replace && " · Automatic pack retries enabled"}
+                  {m.auto_extension && <small>Automatic extension changes enabled</small>}
                   {m.upgrade && m.fulfillment.status !== "imported" && (
                     <>
                       {" "}
@@ -2258,6 +2268,11 @@ export function Wanted({
                           Edit
                         </Button>
                       )}
+                    {m.can_set_extension_policy && (
+                      <Button variant="secondary" disabled={busy} onClick={() => void change(m, m.auto_extension ? "review_extension" : "auto_extension")}>
+                        {m.auto_extension ? "Require extension review" : "Allow automatic extension changes"}
+                      </Button>
+                    )}
                     <PackEpisodes monitor={m} busy={busy} refresh={refresh} />
                     {m.fulfillment.transfer_id&&<a className="link-button" href={"#activity/"+m.fulfillment.transfer_id}>View transfer</a>}
                     {m.fulfillment.can_follow_torrent && <FollowTorrent key={m.fulfillment.revision} job={m.fulfillment} title={m.media.kind === "series" ? m.media.title + " · S" + m.media.season_number + "E" + m.media.episode_number : m.media.title} refresh={refresh} disabled={busy} />}

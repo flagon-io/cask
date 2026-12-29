@@ -70,25 +70,27 @@ type FutureRouteStatus struct {
 }
 
 type MovieFollow struct {
-	MovieEdition string             `json:"movie_edition,omitempty" enum:"theatrical,extended,directors_cut,final_cut,unrated" doc:"Require one explicit movie edition in both the release and the imported filename."`
-	FutureRoute  *FutureRouteStatus `json:"future_route,omitempty"`
-	ID           string             `json:"id"`
-	Revision     int                `json:"revision"`
-	Source       string             `json:"source" enum:"list,collection"`
-	SourceID     int                `json:"source_id"`
-	Name         string             `json:"name"`
-	Quality      string             `json:"quality"`
-	Import       bool               `json:"import"`
-	MovieWindow  *MovieWindow       `json:"movie_window,omitempty"`
-	NextCheck    string             `json:"next_check" format:"date-time"`
-	CheckedAt    string             `json:"checked_at" format:"date-time"`
-	Added        int                `json:"added"`
-	Skipped      int                `json:"skipped"`
-	Waiting      int                `json:"waiting"`
-	Problem      string             `json:"problem,omitempty"`
+	AutoExtension bool               `json:"auto_extension,omitempty" doc:"Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval."`
+	MovieEdition  string             `json:"movie_edition,omitempty" enum:"theatrical,extended,directors_cut,final_cut,unrated" doc:"Require one explicit movie edition in both the release and the imported filename."`
+	FutureRoute   *FutureRouteStatus `json:"future_route,omitempty"`
+	ID            string             `json:"id"`
+	Revision      int                `json:"revision"`
+	Source        string             `json:"source" enum:"list,collection"`
+	SourceID      int                `json:"source_id"`
+	Name          string             `json:"name"`
+	Quality       string             `json:"quality"`
+	Import        bool               `json:"import"`
+	MovieWindow   *MovieWindow       `json:"movie_window,omitempty"`
+	NextCheck     string             `json:"next_check" format:"date-time"`
+	CheckedAt     string             `json:"checked_at" format:"date-time"`
+	Added         int                `json:"added"`
+	Skipped       int                `json:"skipped"`
+	Waiting       int                `json:"waiting"`
+	Problem       string             `json:"problem,omitempty"`
 }
 
 type MovieMonitorSelection struct {
+	AutoExtension    bool                  `json:"auto_extension,omitempty" doc:"Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval."`
 	MovieEdition     string                `json:"movie_edition,omitempty" enum:"theatrical,extended,directors_cut,final_cut,unrated" doc:"Require one explicit movie edition in both the release and the imported filename."`
 	FutureRoute      *FutureRoute          `json:"future_route,omitempty" doc:"Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions."`
 	Follow           bool                  `json:"follow,omitempty" doc:"Monitor new movies added to this source daily. Pass an empty movie_ids array for future additions only."`
@@ -114,6 +116,7 @@ type DailyMapping struct {
 }
 
 type MonitorInput struct {
+	AutoExtension     bool                  `json:"auto_extension,omitempty" doc:"Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval."`
 	UseLinkedSeries   bool                  `json:"use_linked_series,omitempty" doc:"Use the manually linked title-and-year series folder for episode imports. Requires a verified link and filenames without TMDB tags."`
 	DailyMapping      *DailyMapping         `json:"daily_mapping,omitempty" doc:"Explicit episode-to-part mapping for selected episodes on one ambiguous date."`
 	ListedPack        bool                  `json:"listed_pack,omitempty" doc:"Require an explicit release list such as S02+S04 containing exactly the selected seasons."`
@@ -197,54 +200,57 @@ type MonitorFolder struct {
 }
 
 type Monitor struct {
-	CanReviewFolder     bool                   `json:"can_review_folder,omitempty"`
-	PackReplacementHold string                 `json:"pack_replacement_hold,omitempty" doc:"Why a failed episode is not eligible for a shared replacement search."`
-	CanReplacePack      bool                   `json:"can_replace_pack,omitempty"`
-	Metadata            *MetadataSchedule      `json:"metadata_schedule,omitempty"`
-	SearchAfter         string                 `json:"search_after,omitempty" format:"date-time" doc:"Conservative search threshold when TVmaze confirms only the date."`
-	AirsAt              string                 `json:"airs_at,omitempty" format:"date-time" doc:"Broadcast instant for a timed episode with a confirmed air date."`
-	Tags                []string               `json:"tags,omitempty" maxItems:"8"`
-	TagRevision         int                    `json:"tag_revision,omitempty" minimum:"0"`
-	CanReschedule       bool                   `json:"can_reschedule,omitempty" doc:"Active or paused individual movie search eligible for a new release date policy."`
-	CanTryPack          bool                   `json:"can_try_pack,omitempty" doc:"Eligible for a one-time season pack search with matching episode monitors."`
-	CanRebind           bool                   `json:"can_rebind,omitempty" doc:"Eligible for a reviewed change of indexer and download client."`
-	Skipped             []SkippedRelease       `json:"skipped,omitempty" maxItems:"20"`
-	CanAllow            bool                   `json:"can_allow,omitempty"`
-	Staging             bool                   `json:"staging,omitempty"`
-	Review              *CodecReview           `json:"review,omitempty"`
-	CanAdopt            bool                   `json:"can_adopt,omitempty"`
-	BackupCount         int                    `json:"backup_count,omitempty" doc:"Recorded backups including Trash. Versions verifies each file before use."`
-	CanSwitch           bool                   `json:"can_switch,omitempty"`
-	Switching           bool                   `json:"switching,omitempty"`
-	Adopted             bool                   `json:"adopted,omitempty"`
-	CanInspect          bool                   `json:"can_inspect,omitempty"`
-	StreamState         string                 `json:"stream_state,omitempty" enum:"ok,no_audio,unknown"`
-	StreamsChecked      string                 `json:"streams_checked,omitempty" format:"date-time"`
-	FileState           string                 `json:"file_state,omitempty" enum:"verified,changed,missing,unavailable" doc:"Last completed check of the monitored library video"`
-	ExtensionChange     string                 `json:"extension_change,omitempty" enum:"mkv,mp4,m4v,webm" doc:"A verified upgrade needs approval to change the file extension for this transfer only."`
-	CanReacquireEpisode bool                   `json:"can_reacquire_episode,omitempty" doc:"This missing pack member can leave its shared transfer and search for one replacement episode."`
-	CanReacquire        bool                   `json:"can_reacquire,omitempty" doc:"A checked missing video can be searched for again with explicit approval."`
-	Reacquiring         bool                   `json:"reacquiring,omitempty" doc:"This search or transfer is for a missing file."`
-	CanRestore          bool                   `json:"can_restore,omitempty"`
-	AutoReplace         bool                   `json:"auto_replace,omitempty"`
-	BlockedReleases     int                    `json:"blocked_releases,omitempty"`
-	CanSplitPack        bool                   `json:"can_split_pack,omitempty" doc:"This failed pack episode can return to individual searches."`
-	CanReplace          bool                   `json:"can_replace,omitempty"`
-	Stalled             bool                   `json:"stalled,omitempty"`
-	Upgrade             bool                   `json:"upgrade,omitempty"`
-	UpgradeScore        int                    `json:"upgrade_score,omitempty"`
-	InstalledQuality    string                 `json:"installed_quality,omitempty"`
-	InstalledScore      int                    `json:"installed_score,omitempty"`
-	SeasonPack          bool                   `json:"season_pack,omitempty"`
-	PackRequired        bool                   `json:"pack_removal_blocked,omitempty" doc:"Other episode monitors still rely on this sole record of the pack submission."`
-	Rule                *acquisition.MovieRule `json:"rule,omitempty" doc:"Current search settings for this individual monitor"`
-	ID                  string                 `json:"id" format:"uuid"`
-	Media               Media                  `json:"media"`
-	EpisodeName         string                 `json:"episode_name,omitempty"`
-	Quality             string                 `json:"quality"`
-	Fulfillment         Fulfillment            `json:"fulfillment"`
+	CanSetExtensionPolicy bool                   `json:"can_set_extension_policy,omitempty"`
+	AutoExtension         bool                   `json:"auto_extension,omitempty" doc:"Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval."`
+	CanReviewFolder       bool                   `json:"can_review_folder,omitempty"`
+	PackReplacementHold   string                 `json:"pack_replacement_hold,omitempty" doc:"Why a failed episode is not eligible for a shared replacement search."`
+	CanReplacePack        bool                   `json:"can_replace_pack,omitempty"`
+	Metadata              *MetadataSchedule      `json:"metadata_schedule,omitempty"`
+	SearchAfter           string                 `json:"search_after,omitempty" format:"date-time" doc:"Conservative search threshold when TVmaze confirms only the date."`
+	AirsAt                string                 `json:"airs_at,omitempty" format:"date-time" doc:"Broadcast instant for a timed episode with a confirmed air date."`
+	Tags                  []string               `json:"tags,omitempty" maxItems:"8"`
+	TagRevision           int                    `json:"tag_revision,omitempty" minimum:"0"`
+	CanReschedule         bool                   `json:"can_reschedule,omitempty" doc:"Active or paused individual movie search eligible for a new release date policy."`
+	CanTryPack            bool                   `json:"can_try_pack,omitempty" doc:"Eligible for a one-time season pack search with matching episode monitors."`
+	CanRebind             bool                   `json:"can_rebind,omitempty" doc:"Eligible for a reviewed change of indexer and download client."`
+	Skipped               []SkippedRelease       `json:"skipped,omitempty" maxItems:"20"`
+	CanAllow              bool                   `json:"can_allow,omitempty"`
+	Staging               bool                   `json:"staging,omitempty"`
+	Review                *CodecReview           `json:"review,omitempty"`
+	CanAdopt              bool                   `json:"can_adopt,omitempty"`
+	BackupCount           int                    `json:"backup_count,omitempty" doc:"Recorded backups including Trash. Versions verifies each file before use."`
+	CanSwitch             bool                   `json:"can_switch,omitempty"`
+	Switching             bool                   `json:"switching,omitempty"`
+	Adopted               bool                   `json:"adopted,omitempty"`
+	CanInspect            bool                   `json:"can_inspect,omitempty"`
+	StreamState           string                 `json:"stream_state,omitempty" enum:"ok,no_audio,unknown"`
+	StreamsChecked        string                 `json:"streams_checked,omitempty" format:"date-time"`
+	FileState             string                 `json:"file_state,omitempty" enum:"verified,changed,missing,unavailable" doc:"Last completed check of the monitored library video"`
+	ExtensionChange       string                 `json:"extension_change,omitempty" enum:"mkv,mp4,m4v,webm" doc:"A verified upgrade needs approval to change the file extension for this transfer only."`
+	CanReacquireEpisode   bool                   `json:"can_reacquire_episode,omitempty" doc:"This missing pack member can leave its shared transfer and search for one replacement episode."`
+	CanReacquire          bool                   `json:"can_reacquire,omitempty" doc:"A checked missing video can be searched for again with explicit approval."`
+	Reacquiring           bool                   `json:"reacquiring,omitempty" doc:"This search or transfer is for a missing file."`
+	CanRestore            bool                   `json:"can_restore,omitempty"`
+	AutoReplace           bool                   `json:"auto_replace,omitempty"`
+	BlockedReleases       int                    `json:"blocked_releases,omitempty"`
+	CanSplitPack          bool                   `json:"can_split_pack,omitempty" doc:"This failed pack episode can return to individual searches."`
+	CanReplace            bool                   `json:"can_replace,omitempty"`
+	Stalled               bool                   `json:"stalled,omitempty"`
+	Upgrade               bool                   `json:"upgrade,omitempty"`
+	UpgradeScore          int                    `json:"upgrade_score,omitempty"`
+	InstalledQuality      string                 `json:"installed_quality,omitempty"`
+	InstalledScore        int                    `json:"installed_score,omitempty"`
+	SeasonPack            bool                   `json:"season_pack,omitempty"`
+	PackRequired          bool                   `json:"pack_removal_blocked,omitempty" doc:"Other episode monitors still rely on this sole record of the pack submission."`
+	Rule                  *acquisition.MovieRule `json:"rule,omitempty" doc:"Current search settings for this individual monitor"`
+	ID                    string                 `json:"id" format:"uuid"`
+	Media                 Media                  `json:"media"`
+	EpisodeName           string                 `json:"episode_name,omitempty"`
+	Quality               string                 `json:"quality"`
+	Fulfillment           Fulfillment            `json:"fulfillment"`
 }
 type SeasonFollow struct {
+	AutoExtension     bool                           `json:"auto_extension,omitempty" doc:"Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval."`
 	AlternateClient   *acquisition.ProtocolClient    `json:"alternate_client,omitempty" doc:"Client for indexers using the other protocol. Required only when mixing torrents and Usenet."`
 	AdditionalSources []acquisition.SourcePreference `json:"additional_sources,omitempty" maxItems:"11" doc:"Additional pinned indexers in tie-break order."`
 
@@ -292,7 +298,7 @@ type Monitors struct {
 type MonitorAction struct {
 	FutureRoute *FutureRoute `json:"future_route,omitempty" doc:"Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions."`
 	Position    int          `json:"position,omitempty" minimum:"1" maximum:"20" doc:"One-based position in skipped for allow_release only. Bound to the reviewed monitor revision."`
-	Action      string       `json:"action" enum:"pause,resume,retry,remove,unfollow,pause_follow,resume_follow,check_follow,route_future,clear_route,check_source,split_pack,replace,search,check_release,poll,restore,reacquire,reacquire_episode,space,allow_release,change_extension" doc:"Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Use route_future with future_route to route new subscription additions, or clear_route to resume the original settings. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Reacquire authorizes a new search and download for a checked missing video. Reacquire_episode detaches one checked missing episode from its confirmed pack and authorizes an individual search and download. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply."`
+	Action      string       `json:"action" enum:"pause,resume,retry,remove,unfollow,pause_follow,resume_follow,check_follow,route_future,clear_route,check_source,split_pack,replace,search,check_release,poll,restore,reacquire,reacquire_episode,space,allow_release,change_extension,auto_extension,review_extension" doc:"Auto_extension permits future verified upgrades to change the extension for one idle monitor. Review_extension restores manual review. Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Use route_future with future_route to route new subscription additions, or clear_route to resume the original settings. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Reacquire authorizes a new search and download for a checked missing video. Reacquire_episode detaches one checked missing episode from its confirmed pack and authorizes an individual search and download. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply."`
 }
 type MonitorWrite struct {
 	MonitorAction

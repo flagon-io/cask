@@ -19,15 +19,16 @@ const maxFollows = 250
 // Store the exact policy selected at subscription time. Missing fields on
 // older subscriptions preserve the original no-upgrade, no-retry behavior.
 type monitorPolicy struct {
-	PreferPacks  bool                  `json:"prefer_packs,omitempty"`
-	Rule         acquisition.MovieRule `json:"rule"`
-	Upgrade      bool                  `json:"upgrade,omitempty"`
-	UpgradeScore int                   `json:"upgrade_score,omitempty"`
-	AutoReplace  bool                  `json:"auto_replace,omitempty"`
+	AutoExtension bool                  `json:"auto_extension,omitempty"`
+	PreferPacks   bool                  `json:"prefer_packs,omitempty"`
+	Rule          acquisition.MovieRule `json:"rule"`
+	Upgrade       bool                  `json:"upgrade,omitempty"`
+	UpgradeScore  int                   `json:"upgrade_score,omitempty"`
+	AutoReplace   bool                  `json:"auto_replace,omitempty"`
 }
 
 func policyFor(in contract.MonitorInput) monitorPolicy {
-	return monitorPolicy{PreferPacks: in.PreferPacks, Rule: in.Rule, Upgrade: in.Upgrade, UpgradeScore: in.UpgradeScore, AutoReplace: in.AutoReplace}
+	return monitorPolicy{AutoExtension: in.AutoExtension, PreferPacks: in.PreferPacks, Rule: in.Rule, Upgrade: in.Upgrade, UpgradeScore: in.UpgradeScore, AutoReplace: in.AutoReplace}
 }
 
 func (p monitorPolicy) valid() bool {
@@ -40,7 +41,7 @@ func (p monitorPolicy) valid() bool {
 	if p.Upgrade {
 		return validUpgrade(&p.Rule, p.UpgradeScore)
 	}
-	return p.UpgradeScore == 0
+	return !p.AutoExtension && p.UpgradeScore == 0
 }
 
 // Remember the announced numbers separately from active jobs. Removing a

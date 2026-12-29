@@ -27,13 +27,15 @@ func TestUpgradeLifecycle(t *testing.T) {
 			t.Skip(bin + " required for media verification")
 		}
 	}
-	t.Run("movie-copy", func(t *testing.T) { exerciseUpgrade(t, false, false) })
-	t.Run("episode-hardlink", func(t *testing.T) { exerciseUpgrade(t, true, false) })
-	t.Run("movie-extension", func(t *testing.T) { exerciseUpgrade(t, false, true) })
-	t.Run("episode-extension", func(t *testing.T) { exerciseUpgrade(t, true, true) })
+	t.Run("movie-copy", func(t *testing.T) { exerciseUpgrade(t, false, false, false) })
+	t.Run("episode-hardlink", func(t *testing.T) { exerciseUpgrade(t, true, false, false) })
+	t.Run("movie-extension", func(t *testing.T) { exerciseUpgrade(t, false, true, false) })
+	t.Run("episode-extension", func(t *testing.T) { exerciseUpgrade(t, true, true, false) })
+	t.Run("movie-auto-extension", func(t *testing.T) { exerciseUpgrade(t, false, true, true) })
+	t.Run("episode-auto-extension", func(t *testing.T) { exerciseUpgrade(t, true, true, true) })
 }
 
-func exerciseUpgrade(t *testing.T, series, change bool) {
+func exerciseUpgrade(t *testing.T, series, change, automatic bool) {
 	rule := testMovieRule()
 	rule.CopyToLibrary = true
 	rule.Fallback = "720p"
@@ -163,10 +165,28 @@ func exerciseUpgrade(t *testing.T, series, change bool) {
 		t.Fatal("unattainable target")
 	}
 	batch.UpgradeScore = 50
+	batch.AutoExtension = automatic
 	if _, err := s.addMonitors(ctx, batch); err != nil {
 		t.Fatal(err)
 	}
 	id := s.state.Monitors[0].ID
+	if automatic {
+		s = open()
+		if !s.state.Jobs[id].AutoExtension {
+			t.Fatal("lost extension policy")
+		}
+		toggle := func(action string, rev int) error {
+			_, err := s.changeMonitor(id, contract.MonitorWrite{Revision: rev, MonitorAction: contract.MonitorAction{Action: action}})
+			return err
+		}
+		rev := s.state.Jobs[id].Display.Revision
+		if toggle("review_extension", rev) != nil || s.state.Jobs[id].AutoExtension || toggle("auto_extension", rev) == nil {
+			t.Fatal("extension policy revision")
+		}
+		if err := toggle("auto_extension", rev+1); err != nil {
+			t.Fatal(err)
+		}
+	}
 	now := time.Now().UTC()
 	for i, c := range candidates {
 		phase.Store(int32(i))
@@ -251,7 +271,12 @@ func exerciseUpgrade(t *testing.T, series, change bool) {
 		}
 		s = open()
 		job := s.state.Jobs[id]
-		if change && i == 6 {
+		if automatic && i == 6 {
+			if job.Display.Status != "imported" || job.ExtensionPending != nil || job.ExtensionApproved || filepath.Ext(job.Installed.File.Path) != ".mp4" {
+				t.Fatal("automatic change", job.Display)
+			}
+		}
+		if change && !automatic && i == 6 {
 			for trial := 0; trial < 2; trial++ {
 				if job.extensionChange() != "mp4" || !job.Installed.File.Matches(library) {
 					t.Fatal("review", job.Display)
@@ -703,6 +728,12 @@ func exerciseUpgrade(t *testing.T, series, change bool) {
 	s = open()
 	batch.Upgrade = false
 	batch.UpgradeScore = 0
+	if automatic {
+		if _, err := s.addMonitors(ctx, batch); err == nil {
+			t.Fatal("automatic extension changes accepted without upgrades")
+		}
+		batch.AutoExtension = false
+	}
 	phase.Store(0)
 	if _, err := s.addMonitors(ctx, batch); err != nil {
 		t.Fatal(err)

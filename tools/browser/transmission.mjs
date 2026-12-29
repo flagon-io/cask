@@ -30,10 +30,12 @@ const privateMode=process.argv.includes("--private-tracker");
 const tracker=privateMode?await (await import("./tracker.mjs")).tracker(failedPack?[failedPack,pack]:[movie]):null;
 const listen=split?"0.0.0.0":"127.0.0.1";
 const bad=process.argv.includes("--skip")?{query:movie.query,title:title+".First",tmdb:movie.tmdb,...torrent(title+".bin",[{bytes:video}])}:null;
+const autoExtension=process.argv.includes("--auto-extension");
+const fallbackExt=autoExtension?".mkv":".webm";
 const fallbackTitle=title.replace("1080p","720p");
 const fallback=process.argv.includes("--upgrade")?{
   query:movie.query,title:fallbackTitle,tmdb:movie.tmdb,
-  ...torrent(fallbackTitle+".webm",[{bytes:await readFile("/tmp/fallback.webm")}]),
+  ...torrent(fallbackTitle+fallbackExt,[{bytes:await readFile("/tmp/fallback"+fallbackExt)}]),
 }:null;
 const listings=fallback?[fallback]:null;
 // The upgrade only appears once Cask polls recent releases.
@@ -743,6 +745,7 @@ async function checkMovieUpgrade(app){
   await dialog.getByLabel("Hardlink completed videos into the library").check();
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
   await dialog.getByLabel(/Automatically upgrade/).check();
+  if(autoExtension)await dialog.getByLabel("Allow verified upgrades to change the file extension").check();
   await choose(dialog.getByRole("combobox",{name:"Fallback",exact:true}),"720p");
   if(process.argv.includes("--policy")){
     await button(dialog,"Save profile").click();
@@ -755,7 +758,8 @@ async function checkMovieUpgrade(app){
   const name="Fixture Automatic Movie (2024) {tmdb-1003}";
   const dir="/data/media/movies/"+name;
   const active=dir+"/"+name+".webm";
-  const source=r=>downloadRoot+"/"+r.title+".webm";
+  const baseline=dir+"/"+name+fallbackExt;
+  const source=r=>downloadRoot+"/"+r.title+(r===fallback?fallbackExt:".webm");
   const linked=async(path,r)=>{
     const [a,b]=await Promise.all([path,source(r)].map(p=>stat(p,{bigint:true})));
     assert.equal(a.dev,b.dev);
@@ -766,8 +770,8 @@ async function checkMovieUpgrade(app){
   peer=await seed(fallback);
   if(process.argv.includes("--policy"))app=await checkPolicyDuringTransfer(app);
   peer.finish();
-  for(let i=0;i<170&&!await stat(active).catch(()=>null);i++)await sleep(500);
-  await linked(active,fallback);
+  for(let i=0;i<170&&!await stat(baseline).catch(()=>null);i++)await sleep(500);
+  await linked(baseline,fallback);
   peer.close();
   console.log("PASS: Deluge imported the only available 720p fallback by hardlink");
   if(process.argv.includes("--restore-fallback")){
@@ -780,7 +784,7 @@ async function checkMovieUpgrade(app){
     await button(monitor,"Restore file").click();
     await button(monitor,"Confirm restore").click();
     await button(monitor,"Search now").waitFor({timeout:85000});
-    await linked(active,fallback);
+    await linked(baseline,fallback);
     assert.equal(fallback.fetches,1);
     assert.equal((await transfers()).length,1);
     assert.ok(await readBack(fallback)>0);
@@ -791,12 +795,16 @@ async function checkMovieUpgrade(app){
   await waitForTorrent(movie,120);
   assert.equal(listings.length,2);
   if(!process.argv.includes("--restore-fallback"))console.log("PASS: the first feed poll triggered an upgrade without a manual search");
-  await linked(active,fallback);
+  await linked(baseline,fallback);
   peer=await seed(movie);
   peer.finish();
   await button(monitor,"Versions").waitFor({timeout:85000});
   peer.close();
   await linked(active,movie);
+  if(autoExtension){
+    await monitor.getByText("Automatic extension changes enabled").waitFor();
+    await assert.rejects(stat(baseline),{code:"ENOENT"});
+  }
   const backups=(await readdir(dir)).filter(n=>n.endsWith(".previous"));
   assert.equal(backups.length,1);
   const backup=dir+"/"+backups[0];
@@ -811,8 +819,9 @@ async function checkMovieUpgrade(app){
   await restart(app);
   await owner.reload();
   await button(monitor,"Resume").waitFor();
-  await linked(active,fallback);
+  await linked(baseline,fallback);
   await linked(backup,movie);
+  if(autoExtension)await assert.rejects(stat(active),{code:"ENOENT"});
   const jobs=await transfers();
   assert.equal(jobs.length,2);
   for(const r of listings){

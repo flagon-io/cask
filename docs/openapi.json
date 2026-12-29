@@ -4917,6 +4917,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "auto_extension": {
+            "description": "Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval.",
+            "type": "boolean"
+          },
           "auto_replace": {
             "type": "boolean"
           },
@@ -4964,6 +4968,9 @@
             "type": "boolean"
           },
           "can_review_folder": {
+            "type": "boolean"
+          },
+          "can_set_extension_policy": {
             "type": "boolean"
           },
           "can_split_pack": {
@@ -5125,7 +5132,7 @@
             "type": "string"
           },
           "action": {
-            "description": "Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Use route_future with future_route to route new subscription additions, or clear_route to resume the original settings. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Reacquire authorizes a new search and download for a checked missing video. Reacquire_episode detaches one checked missing episode from its confirmed pack and authorizes an individual search and download. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.",
+            "description": "Auto_extension permits future verified upgrades to change the extension for one idle monitor. Review_extension restores manual review. Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Use route_future with future_route to route new subscription additions, or clear_route to resume the original settings. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Reacquire authorizes a new search and download for a checked missing video. Reacquire_episode detaches one checked missing episode from its confirmed pack and authorizes an individual search and download. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.",
             "enum": [
               "pause",
               "resume",
@@ -5148,7 +5155,9 @@
               "reacquire_episode",
               "space",
               "allow_release",
-              "change_extension"
+              "change_extension",
+              "auto_extension",
+              "review_extension"
             ],
             "type": "string"
           },
@@ -5402,6 +5411,10 @@
           },
           "allow_date_only": {
             "description": "When TVmaze omits the airtime, wait until the verified air date has ended in every time zone.",
+            "type": "boolean"
+          },
+          "auto_extension": {
+            "description": "Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval.",
             "type": "boolean"
           },
           "auto_replace": {
@@ -6010,6 +6023,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "auto_extension": {
+            "description": "Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval.",
+            "type": "boolean"
+          },
           "checked_at": {
             "format": "date-time",
             "type": "string"
@@ -6101,6 +6118,10 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "auto_extension": {
+            "description": "Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval.",
+            "type": "boolean"
           },
           "auto_replace": {
             "type": "boolean"
@@ -9239,6 +9260,10 @@
           "alternate_client": {
             "$ref": "#/components/schemas/ProtocolClient",
             "description": "Client for indexers using the other protocol. Required only when mixing torrents and Usenet."
+          },
+          "auto_extension": {
+            "description": "Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval.",
+            "type": "boolean"
           },
           "auto_replace": {
             "type": "boolean"

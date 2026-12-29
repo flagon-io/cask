@@ -323,7 +323,7 @@ func (j fulfillmentJob) validVersions() bool {
 			return false
 		}
 	}
-	if j.Adopted && !j.Upgrade || len(j.Versions) > backupLimit || len(j.Versions) > 0 && !j.Upgrade {
+	if (j.Adopted || j.AutoExtension) && !j.Upgrade || len(j.Versions) > backupLimit || len(j.Versions) > 0 && !j.Upgrade {
 		return false
 	}
 	if j.StageReceipt != nil && (j.StageID == "" || j.StageReceipt.VersionID() != j.StageID || j.Installed == nil || filepath.Dir(j.StageReceipt.Path) != filepath.Dir(j.Installed.File.Path)) {

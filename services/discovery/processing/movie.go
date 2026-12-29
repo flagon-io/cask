@@ -23,6 +23,7 @@ type Movie struct {
 	// A new transfer for a missing video requires separate authorization.
 	ReacquireFolder             uint64
 	ApprovedSource              *Receipt
+	AutoExtension               bool
 	ChangeReady                 func(ExtensionSwap) bool
 	LinkedSeries                bool
 	LinkedMovie                 bool
@@ -295,7 +296,7 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			if _, e := root.Lstat(final); !os.IsNotExist(e) {
 				return ErrExists
 			}
-			if m.ApprovedSource == nil || *m.ApprovedSource != input {
+			if m.ApprovedSource != nil && *m.ApprovedSource != input || m.ApprovedSource == nil && (!m.AutoExtension || input.Sample == "") {
 				return ErrExtension
 			}
 		}

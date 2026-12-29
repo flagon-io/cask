@@ -3735,6 +3735,8 @@ export interface components {
              * @description Broadcast instant for a timed episode with a confirmed air date.
              */
             airs_at?: string;
+            /** @description Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval. */
+            auto_extension?: boolean;
             auto_replace?: boolean;
             /**
              * Format: int64
@@ -3758,6 +3760,7 @@ export interface components {
             can_reschedule?: boolean;
             can_restore?: boolean;
             can_review_folder?: boolean;
+            can_set_extension_policy?: boolean;
             /** @description This failed pack episode can return to individual searches. */
             can_split_pack?: boolean;
             can_switch?: boolean;
@@ -3821,10 +3824,10 @@ export interface components {
              */
             readonly $schema?: string;
             /**
-             * @description Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Use route_future with future_route to route new subscription additions, or clear_route to resume the original settings. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Reacquire authorizes a new search and download for a checked missing video. Reacquire_episode detaches one checked missing episode from its confirmed pack and authorizes an individual search and download. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
+             * @description Auto_extension permits future verified upgrades to change the extension for one idle monitor. Review_extension restores manual review. Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Use route_future with future_route to route new subscription additions, or clear_route to resume the original settings. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Reacquire authorizes a new search and download for a checked missing video. Reacquire_episode detaches one checked missing episode from its confirmed pack and authorizes an individual search and download. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
              * @enum {string}
              */
-            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "pause_follow" | "resume_follow" | "check_follow" | "route_future" | "clear_route" | "check_source" | "split_pack" | "replace" | "search" | "check_release" | "poll" | "restore" | "reacquire" | "reacquire_episode" | "space" | "allow_release" | "change_extension";
+            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "pause_follow" | "resume_follow" | "check_follow" | "route_future" | "clear_route" | "check_source" | "split_pack" | "replace" | "search" | "check_release" | "poll" | "restore" | "reacquire" | "reacquire_episode" | "space" | "allow_release" | "change_extension" | "auto_extension" | "review_extension";
             /** @description Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions. */
             future_route?: components["schemas"]["FutureRoute"];
             /**
@@ -3931,6 +3934,8 @@ export interface components {
             air_time?: components["schemas"]["AirTime"];
             /** @description When TVmaze omits the airtime, wait until the verified air date has ended in every time zone. */
             allow_date_only?: boolean;
+            /** @description Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval. */
+            auto_extension?: boolean;
             /** @description Try up to two alternatives on confirmed client failures per movie, episode or explicitly selected season pack. Requires imports. Incompatible with prefer_packs. */
             auto_replace?: boolean;
             /** @description Use verified TVmaze broadcast timestamps for regular individual episodes and subscriptions. */
@@ -4162,6 +4167,8 @@ export interface components {
         MovieFollow: {
             /** Format: int64 */
             added: number;
+            /** @description Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval. */
+            auto_extension?: boolean;
             /** Format: date-time */
             checked_at: string;
             future_route?: components["schemas"]["FutureRouteStatus"];
@@ -4196,6 +4203,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/MovieMonitorSelection.json
              */
             readonly $schema?: string;
+            /** @description Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval. */
+            auto_extension?: boolean;
             auto_replace?: boolean;
             filename_template?: string;
             /** @description Monitor new movies added to this source daily. Pass an empty movie_ids array for future additions only. */
@@ -5419,6 +5428,8 @@ export interface components {
             allow_date_only?: boolean;
             /** @description Client for indexers using the other protocol. Required only when mixing torrents and Usenet. */
             alternate_client?: components["schemas"]["ProtocolClient"];
+            /** @description Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval. */
+            auto_extension?: boolean;
             auto_replace?: boolean;
             client_binding?: string;
             /** @description Match a single TV release by air date and explicit part when required. */
