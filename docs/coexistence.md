@@ -62,6 +62,15 @@ The administrator report checks the Sonarr series ID and provider IDs, reads its
 
 No manager writes, searches, file changes or ownership transfers occur. Confirm alternate release orders and actual playback separately. A matching number does not establish that two files contain the same video.
 
+## Stage a wanted list in Cask
+
+Connect a media server or index at least one local file so the comparison includes a library. On an installation configured for native downloads, open **Compare libraries** and expand **Stage in Wanted**. Cask offers individual monitored Radarr movies and Sonarr series with zero reported files and no matching library entry. Comparisons with unavailable sources, conflicting IDs, duplicates or unknown file counts are excluded. Use **Check episodes** for a partially filled series.
+
+1. Select up to 20 eligible titles on the current page. Choose the search source, client and separate movie and series quality settings. Library imports and preferred season packs are optional.
+2. Select **Stage**. Cask checks the current catalog snapshot and looks up the selected titles in TMDB. For a TVDB-only series, the lookup must resolve uniquely and the series details must confirm the TVDB ID. A failed check leaves the batch unchanged. Existing Cask monitors and subscriptions keep their settings.
+3. Review the paused entries in **Wanted**. Staging creates no transfers and makes no changes to the managers. A series subscription covers all regular seasons, including episodes previously disabled in Sonarr. It does not copy manager profiles, exclusions or queues.
+4. Check for in-flight transfers, unmatched local files and ownership conflicts before resuming. Keep the new entries paused during a side-by-side trial. After an explicit handoff, use **Resume** for movies and **Resume discovery** for series. Existing availability and manager checks still apply before download.
+
 ## Adoption workflow
 
 1. **Connect:** register existing Radarr, Sonarr, Lidarr, Readarr, Prowlarr, Bazarr, Seerr, Tdarr/other processors, transfer clients, and media servers using explicitly configured endpoints and credentials. Check connectivity and adapter capabilities.

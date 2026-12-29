@@ -11,6 +11,7 @@ import {
   type PageLinks,
 } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
+import { StageWanted } from "./stage-wanted";
 import { EpisodeComparison } from "./episode-comparison";
 import "./compare-libraries.css";
 
@@ -41,7 +42,7 @@ const labels: Record<Status, [string, string]> = {
   ],
   incomplete: [
     "Incomplete",
-    "A relevant source is offline or a manager or library is missing.",
+    "A source is offline or a manager or library is missing. Staging needs a connected media server or an indexed local file.",
   ],
 };
 const statuses = Object.keys(labels) as Status[];
@@ -323,6 +324,7 @@ export function CompareLibraries({
                 ? labels[status][1]
                 : "Expand a group to check provider IDs and reported files. Shared IDs alone cannot verify episode coverage."}
           </p>
+          {!loading && <StageWanted key={report.refreshed_at+":"+revision} groups={report.groups??[]} names={names}/>}
           <section
             ref={results}
             tabIndex={-1}

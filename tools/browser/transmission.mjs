@@ -15,6 +15,7 @@ const movie={magnet:process.argv.includes("--magnet"),query:"Fixture Automatic M
 const subscription=process.argv.includes("--subscription");
 const protectSeeding=process.argv.includes("--protect-seeding");
 const inheritRatio=process.argv.includes("--inherit-ratio");
+const staging=process.argv.includes("--stage-wanted");
 const household=process.argv.includes("--household");
 const series=process.argv.includes("--series");
 const upgradeEpisode=process.argv.includes("--upgrade-episode");
@@ -57,7 +58,7 @@ const listings=fallback?[fallback]:null;
 // The upgrade only appears once Cask polls recent releases.
 const server=fallback?await indexer(listings,listen,8120,()=>{
   if(listings.length===1&&!process.argv.includes("--restore-fallback"))listings.push(movie);
-}):await indexer(subscription?[pack,nextPack]:household?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie],listen);
+}):await indexer(subscription?[pack,nextPack]:household||staging?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie],listen);
 const relisted=bad&&{...bad,title:title+".Relisted",seeders:100};
 const alternate=bad&&await indexer([relisted,movie],listen,8122);
 const interruption=await interruptSubmission();
@@ -1072,7 +1073,9 @@ async function checkMovieUpgrade(app){
   console.log("PASS: rollback survived restart and Deluge served verified pieces from both versions");
 }
 
+let managerFixture;
 async function test(){
+  if(staging)managerFixture=await (await import("./stage-wanted.mjs")).managers();
   run("node",["arr-fixture.mjs"],multi?{CASK_FIXTURE_MULTI:"1"}:{});
   const daemon=await setupDaemon();
   let app=await startCask();
@@ -1081,6 +1084,7 @@ async function test(){
   traceAccess(owner);
   await configure(owner,client,mapping);
   const member=await session(browser,false);
+  if(staging)return (await import("./stage-wanted.mjs")).stageWanted({app,owner,member,fixture:managerFixture,movie,pack,transfers,waitForTorrent});
   if(fallback)return checkMovieUpgrade(app);
   if(bad)return checkSkips(app,member);
   if(series)return checkPack(app,member,daemon);
@@ -1264,6 +1268,7 @@ try{
   throw error;
 }finally{
   peer?.close();
+  managerFixture?.server.close();
   tracker?.close();
   server.close();
   alternate?.close();

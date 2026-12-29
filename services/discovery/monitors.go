@@ -20,6 +20,7 @@ import (
 )
 
 type monitorRecord struct {
+	StagedFrom    *catalog.WantedIdentity    `json:"staged_from,omitempty"`
 	Metadata      *contract.MetadataSchedule `json:"metadata_schedule,omitempty"`
 	CalendarCheck time.Time                  `json:"calendar_check,omitzero"`
 	Tags          []string                   `json:"tags,omitempty"`
