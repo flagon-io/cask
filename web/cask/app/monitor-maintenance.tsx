@@ -86,10 +86,13 @@ export function Review({
 }
 
 export function RestoreSummary({ report }: { report: Schema["FileReport"] }) {
-  if (!report.restores_queued && !report.request_movies) return null;
+  if (!report.restores_queued && !report.request_movies && !report.replacement_searches && !report.replacement_skipped) return null;
   return <span>
     {report.restores_queued ?? 0} queued for restoration from torrents.
     {!!report.request_movies && <> Checks included {report.request_movies} requested {report.request_movies === 1 ? "movie" : "movies"}.</>}
+    {!!(report.replacement_searches || report.replacement_skipped) && <>
+      {" "}New Deluge searches started {report.replacement_searches ?? 0}. Left for review or a later check {report.replacement_skipped ?? 0}.
+    </>}
     {" "}Review outcomes in Wanted and Requests.
   </span>;
 }
@@ -166,6 +169,7 @@ function ScheduleForm({
   const [hour, setHour] = useState(
     original.schedule.frequency === "manual" ? 4 : original.schedule.hour,
   );
+  const [replacements, setReplacements] = useState(original.schedule.deluge_replacements ?? 0);
   const [restore, setRestore] = useState(!!original.schedule.restore_torrents);
   const [streams, setStreams] = useState(!!original.schedule.streams);
   const [day, setDay] = useState(original.schedule.weekday);
@@ -182,6 +186,7 @@ function ScheduleForm({
           params: { header: { "If-Match": '"rev-' + original.revision + '"' } },
           body: {
             frequency: freq,
+            deluge_replacements: freq !== "manual" && restore ? replacements : 0,
             restore_torrents: freq !== "manual" && restore,
             streams: freq !== "manual" && streams,
             hour: freq === "manual" ? 0 : hour,
@@ -268,7 +273,22 @@ function ScheduleForm({
             Restore missing videos from original torrents
           </label>
           <p>Include approved movie requests. Scheduled checks can recreate deleted copies or hardlinks from a verified download, including episodes in a pack. Leave this off if you remove files on purpose.</p>
-          <p>Cask leaves existing files alone. Missing folders, conversions and unavailable downloads need review. Restores never start another download.</p>
+          <p>Restoring an existing torrent uses no new downloads. Missing folders, changed videos and conversions need review.</p>
+          {restore && <>
+            <label className="monitor-check version-confirm">
+              <input type="checkbox" checked={replacements > 0} onChange={(e) => setReplacements(e.target.checked ? 1 : 0)} />
+              Allow new Deluge downloads when both files are missing
+            </label>
+            {replacements > 0 && <>
+              <label>New searches per check
+                <SelectField aria-label="New searches per check" value={String(replacements)} onValueChange={v => setReplacements(Number(v))}>
+                  {Array.from({length:20},(_,i) => <SelectItem key={i} value={String(i+1)}>{i+1}</SelectItem>)}
+                </SelectField>
+              </label>
+              <p>Each search can start a new download using the original rule after Deluge confirms the old torrent is gone. Missing pack episodes count individually. This can use bandwidth and disk space.</p>
+              <p>Turning this off prevents new searches on later checks. Stop existing searches in Wanted or Requests.</p>
+            </>}
+          </>}
           <label className="monitor-check version-confirm">
             <input type="checkbox" checked={streams} onChange={(e) => setStreams(e.target.checked)} />
             Inspect video and audio streams

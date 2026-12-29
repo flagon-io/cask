@@ -1107,6 +1107,13 @@
             "readOnly": true,
             "type": "string"
           },
+          "deluge_replacements": {
+            "description": "Maximum new searches per scheduled check when the library video, original download and original Deluge torrent are all missing. Requires restore_torrents. Zero disables new searches.",
+            "format": "int64",
+            "maximum": 20,
+            "minimum": 0,
+            "type": "integer"
+          },
           "frequency": {
             "enum": [
               "manual",
@@ -3121,6 +3128,16 @@
             "type": "integer"
           },
           "missing": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "replacement_searches": {
+            "description": "New Deluge replacement searches started for missing imports.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "replacement_skipped": {
+            "description": "Missing downloads left for review or a later check.",
             "format": "int64",
             "type": "integer"
           },

@@ -69,11 +69,12 @@ const fallback=process.argv.includes("--upgrade")?{
   query:movie.query,title:fallbackTitle,tmdb:movie.tmdb,
   ...torrent(fallbackTitle+fallbackExt,[{bytes:await readFile("/tmp/fallback"+fallbackExt)}]),
 }:null;
+const householdListings=household?[movie,pack]:null;
 const listings=fallback?[fallback]:null;
 // The upgrade only appears once Cask polls recent releases.
 const server=fallback?await indexer(listings,listen,8120,()=>{
   if(listings.length===1&&!process.argv.includes("--restore-fallback"))listings.push(movie);
-}):await indexer(partial?[replacement]:subscription?[pack,nextPack]:household||staging?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie],listen);
+}):await indexer(partial?[replacement]:subscription?[pack,nextPack]:household?householdListings:staging?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie],listen);
 const relisted=bad&&{...bad,title:title+".Relisted",seeders:100};
 const alternate=bad&&await indexer([relisted,movie],listen,8122);
 const interruption=await interruptSubmission();
@@ -513,24 +514,32 @@ async function checkPack(app,member,daemon){
         await choose(schedule.getByLabel("Frequency"),"daily");
         assert.equal(await option.isChecked(),false);
         await option.check();
+        const permit=schedule.getByLabel("Allow new Deluge downloads when both files are missing");
+        assert.equal(await permit.isChecked(),false);
+        await permit.check();
+        await choose(schedule.getByLabel("New searches per check"),"2");
         await button(schedule,"Save schedule").click();
         await owner.getByText(/Next file check/).waitFor();
         const sibling=await stat(destination(1),{bigint:true});
-        const stopped=once(app,"exit",{signal:AbortSignal.timeout(15000)});
-        app.kill("SIGTERM");
-        assert.deepEqual(await stopped,[0,null]);
-        await unlink(destination(2));
-        await unlink(target);
-        const state="/config/discovery/state.json";
-        const raw=await readFile(state,"utf8");
-        const {file_checks:checks}=JSON.parse(raw);
-        assert.equal(checks.schedule.restore_torrents,true);
-        // Replace only the deadline so 64-bit filesystem identities stay exact.
-        const deadline='"next":"'+checks.next+'"';
-        assert.equal(raw.split(deadline).length,2);
-        await writeFile(state,raw.replace(deadline,'"next":"2020-01-01T00:00:00Z"'));
-        app=await startCask();
-        await owner.reload();
+        async function overdue(n){
+          const stopped=once(app,"exit",{signal:AbortSignal.timeout(15000)});
+          app.kill("SIGTERM");
+          assert.deepEqual(await stopped,[0,null]);
+          await unlink(destination(n));
+          await unlink(target);
+          const state="/config/discovery/state.json";
+          const raw=await readFile(state,"utf8");
+          const {file_checks:checks}=JSON.parse(raw);
+          assert.equal(checks.schedule.restore_torrents,true);
+          assert.equal(checks.schedule.deluge_replacements,2);
+          // Replace only the deadline so 64-bit filesystem identities stay exact.
+          const deadline='"next":"'+checks.next+'"';
+          assert.equal(raw.split(deadline).length,2);
+          await writeFile(state,raw.replace(deadline,'"next":"2020-01-01T00:00:00Z"'));
+          app=await startCask();
+          await owner.reload();
+        }
+        await overdue(2);
         for(let i=0;i<120;i++){
           if(await stat(target).catch(()=>null)&&await stat(destination(2)).catch(()=>null))break;
           await sleep(500);
@@ -555,6 +564,49 @@ async function checkPack(app,member,daemon){
         await member.reload();
         await row(member).getByText("Imported",{exact:true}).waitFor();
         console.log("PASS: scheduled recovery restored a movie and one pack episode after restart, preserving both Deluge transfers and the sibling file");
+
+        // Simulate retention by retiring both fixture jobs and moving the
+        // two originals aside. Keep the other episodes at their original paths.
+        const kept=await stat(destination(2),{bigint:true});
+        await observe.retire(movie.hash);
+        await observe.retire(pack.hash);
+        const movies="/data/torrents/"+mapping.local+"/"+mapping.movies+"/";
+        await rename(movies+title+".webm","/data/saved-movie.webm");
+        await rename(downloadRoot+"/"+packTitle+"/"+episodes[0].name,"/data/saved-episode.webm");
+        const newTitle=title+".REPACK";
+        const newMovie={query:movie.query,title:newTitle,tmdb:movie.tmdb,...torrent(newTitle+".webm",[{bytes:episodes[2].bytes}])};
+        const single={query:"Fixture Discovery Series S02E01",title:episodeTitle,tmdb:pack.tmdb,...torrent(episodeTitle+".webm",[{bytes:video}])};
+        householdListings.splice(0,2,newMovie,single);
+        await overdue(1);
+        const report=JSON.parse(await readFile("/config/discovery/state.json","utf8")).file_checks.report;
+        assert.equal(report.replacement_searches,2,JSON.stringify(report));
+        await button(owner,"File check schedule").click();
+        await schedule.getByText(/New Deluge searches started 2/).first().waitFor();
+        await Promise.all([waitForTorrent(newMovie,150),waitForTorrent(single,150)]);
+        app=await restart(app);
+        const secondMovie=await seed(newMovie);
+        const secondEpisode=await seed(single);
+        try{
+          secondMovie.finish();
+          secondEpisode.finish();
+          await member.reload();
+          await row(member).getByText("Imported",{exact:true}).waitFor({timeout:85000});
+          await owner.reload();
+          await monitor(1).getByText("Imported",{exact:true}).waitFor({timeout:85000});
+        }finally{secondMovie.close();secondEpisode.close();}
+        for(const [release,path,folder] of [[single,destination(1),downloadRoot+"/"],[newMovie,target,movies]]){
+          assert.equal(release.fetches,1);
+          assert.ok(release.data.equals(await readFile(path)));
+          const from=await stat(folder+release.title+".webm",{bigint:true});
+          const to=await stat(path,{bigint:true});
+          assert.ok(from.ino===to.ino&&from.dev===to.dev);
+          assert.ok(await readBack(release)>0);
+        }
+        assert.equal((await stat(destination(2),{bigint:true})).ctimeNs,kept.ctimeNs);
+        assert.equal((await transfers()).length,2);
+        assert.equal(pack.fetches,1);
+        assert.equal(movie.fetches,1);
+        console.log("PASS: one fresh movie and one individual episode replaced lost Deluge downloads across restart, preserving the other episodes");
       }
     }finally{moviePeer.close();peer.close();}
     console.log("PASS: one Deluge queue survived restart and seeded both releases from separate mapped folders");

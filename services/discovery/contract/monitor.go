@@ -341,21 +341,23 @@ type FeedStatus struct {
 }
 
 type FileReport struct {
-	RestoresQueued   int `json:"restores_queued,omitempty" doc:"Missing videos queued for transfer verification and restoration. Completion is reported on the individual job."`
-	RequestMovies    int `json:"request_movies,omitempty" doc:"Approved movie requests included in the check totals."`
-	VideoConversions int `json:"video_conversions,omitempty" doc:"Files with known video codecs other than H.264."`
-	AudioConversions int `json:"audio_conversions,omitempty" doc:"Files with at least one non-AAC audio track."`
-	SubtitleLoss     int `json:"subtitle_loss,omitempty" doc:"Files with embedded subtitles excluded from MKV conversions."`
-	StreamsOK        int `json:"streams_ok,omitempty"`
-	StreamsSilent    int `json:"streams_silent,omitempty" doc:"No recognized audio stream."`
-	StreamsUnknown   int `json:"streams_unknown,omitempty" doc:"Unsupported format or inspection failed."`
-	StreamsDeferred  int `json:"streams_deferred,omitempty"`
-	Verified         int `json:"verified"`
-	Missing          int `json:"missing"`
-	Changed          int `json:"changed"`
-	Unavailable      int `json:"unavailable"`
-	Untracked        int `json:"untracked" doc:"Older imports without file identity evidence"`
-	Skipped          int `json:"skipped" doc:"Jobs changed during the check"`
+	ReplacementSearches int `json:"replacement_searches,omitempty" doc:"New Deluge replacement searches started for missing imports."`
+	ReplacementSkipped  int `json:"replacement_skipped,omitempty" doc:"Missing downloads left for review or a later check."`
+	RestoresQueued      int `json:"restores_queued,omitempty" doc:"Missing videos queued for transfer verification and restoration. Completion is reported on the individual job."`
+	RequestMovies       int `json:"request_movies,omitempty" doc:"Approved movie requests included in the check totals."`
+	VideoConversions    int `json:"video_conversions,omitempty" doc:"Files with known video codecs other than H.264."`
+	AudioConversions    int `json:"audio_conversions,omitempty" doc:"Files with at least one non-AAC audio track."`
+	SubtitleLoss        int `json:"subtitle_loss,omitempty" doc:"Files with embedded subtitles excluded from MKV conversions."`
+	StreamsOK           int `json:"streams_ok,omitempty"`
+	StreamsSilent       int `json:"streams_silent,omitempty" doc:"No recognized audio stream."`
+	StreamsUnknown      int `json:"streams_unknown,omitempty" doc:"Unsupported format or inspection failed."`
+	StreamsDeferred     int `json:"streams_deferred,omitempty"`
+	Verified            int `json:"verified"`
+	Missing             int `json:"missing"`
+	Changed             int `json:"changed"`
+	Unavailable         int `json:"unavailable"`
+	Untracked           int `json:"untracked" doc:"Older imports without file identity evidence"`
+	Skipped             int `json:"skipped" doc:"Jobs changed during the check"`
 }
 
 type PackReplacement struct {

@@ -553,6 +553,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		j.Restoring = false
 		if j.ReacquireFolder != 0 {
 			j.ReacquireFolder = 0
+			j.LostTorrent = nil
 			j.Versions = slices.Clone(j.Versions)
 			for i := range j.Versions {
 				if j.Versions[i].Release.Extension == "" {

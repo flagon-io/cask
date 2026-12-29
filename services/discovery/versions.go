@@ -306,6 +306,11 @@ func (s *Service) switchVersion(ctx context.Context, r contract.Request, j fulfi
 }
 
 func (j fulfillmentJob) validVersions() bool {
+	if lost := j.LostTorrent; lost != nil {
+		if j.ReacquireFolder == 0 || !validTorrentHash.MatchString(lost.Hash) || lost.ClientRevision < 1 || !ident.ValidV7(lost.ClientID) || j.Rule == nil || !j.Rule.CopyToLibrary || j.Rule.AlternateClient != nil || lost.ClientBinding != j.Rule.ClientBinding {
+			return false
+		}
+	}
 	if j.ReacquireFolder != 0 {
 		if j.PackGroup != "" || j.Restoring || j.Published == nil || j.Published.Library.Sample == "" || j.Published.Health != "missing" || j.StageID != "" || j.SwitchID != "" {
 			return false
@@ -314,7 +319,7 @@ func (j fulfillmentJob) validVersions() bool {
 			if j.Rule == nil || !j.Rule.CopyToLibrary {
 				return false
 			}
-		} else if j.Rule != nil || j.Selection == nil || !validImportMode(j.ImportMode) || j.Published.MovieFolderInode != j.ReacquireFolder || j.Published.Download.Sample == "" {
+		} else if j.LostTorrent == nil && (j.Rule != nil || j.Selection == nil || !validImportMode(j.ImportMode)) || j.Published.MovieFolderInode != j.ReacquireFolder || j.Published.Download.Sample == "" {
 			return false
 		}
 	}
