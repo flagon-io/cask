@@ -46,7 +46,7 @@ export async function indexer(releases,host="127.0.0.1",port=8120,onRecent){
       if(req.method!=="GET")return res.writeHead(405).end();
       if(cookie&&(req.headers.cookie!=="uid=27; session=fixture-session"||url.search))return res.writeHead(403).end();
       if(req.url===(cookie?"/releases.rss":"/releases.rss?apikey=fixture-key")){
-        const entries=releases.map(r=>'<item><title>'+r.title+'</title>'+
+        const entries=releases.filter(r=>!r.rolledOff).map(r=>'<item><title>'+r.title+'</title>'+
           (r.magnet?'<torrent:magnetURI>magnet:?xt=urn:btih:'+r.hash+'</torrent:magnetURI>':
             (process.argv.includes("--derive-hash")?"":'<torrent:infoHash>'+r.hash+'</torrent:infoHash>')+'<enclosure url="/files/'+r.hash+'.torrent" length="'+r.metainfo.length+'"/>')+
           '<torrent:contentLength>'+r.data.length+'</torrent:contentLength><torrent:seeds>'+(r.seeders??12)+'</torrent:seeds></item>');

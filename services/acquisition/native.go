@@ -270,7 +270,7 @@ func matchResolvedMovie(q contract.MovieSearch, c savedConnection, r adapter.Rel
 	if r.Seeders != nil {
 		seeders = *r.Seeders
 	}
-	hit := contract.MovieCandidate{Priority: c.rank(), Protocol: r.Protocol, Quality: quality, ID: id, Title: title, Source: c.Name, SizeBytes: *r.SizeBytes, Seeders: seeders}
+	hit := contract.MovieCandidate{RSSLastSeen: r.RSSLastSeen, Priority: c.rank(), Protocol: r.Protocol, Quality: quality, ID: id, Title: title, Source: c.Name, SizeBytes: *r.SizeBytes, Seeders: seeders}
 	// The dispatch ID pins the exact listing. A failed torrent must also
 	// stay excluded when relisted with a different GUID, size or name.
 	if q.Rule != nil && q.RequestID != "preview" || len(q.SkipKeys) > 0 || len(q.SkippedPacks) > 0 {
@@ -338,6 +338,12 @@ func uniqueTorrents(items []contract.MovieCandidate, targets map[string]releaseT
 			continue
 		}
 		old := unique[index]
+		if (old.RSSLastSeen == "") != (hit.RSSLastSeen == "") {
+			if hit.RSSLastSeen == "" {
+				unique[index] = hit
+			}
+			continue
+		}
 		oldFile, newFile := targets[old.ID].viaFile, target.viaFile
 		oldRank, newRank := targets[old.ID].source.rank(), target.source.rank()
 		if oldFile && !newFile || oldFile == newFile && (newRank < oldRank || newRank == oldRank && hit.ID < old.ID) {
@@ -588,6 +594,9 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 		}
 		if q.Rule == nil && a.Priority != b.Priority {
 			return a.Priority < b.Priority
+		}
+		if (a.RSSLastSeen == "") != (b.RSSLastSeen == "") {
+			return a.RSSLastSeen == ""
 		}
 		if a.Seeders != b.Seeders {
 			return a.Seeders > b.Seeders

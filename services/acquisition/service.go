@@ -44,6 +44,8 @@ type state struct {
 	Connections []savedConnection        `json:"connections"`
 }
 type Service struct {
+	rssMu       sync.Mutex
+	rssHistory  map[string]rssSnapshot
 	healthMu    sync.Mutex
 	healthSaved time.Time
 	health      map[string]contract.SourceHealth
@@ -135,6 +137,9 @@ func (s *Service) validate(c savedConnection) error {
 	}
 	if c.AllowSubmissions && !slices.Contains(definition.Capabilities, adapter.SubmissionOptIn) {
 		return fail(400, "This adapter does not support a separate submission grant")
+	}
+	if c.RSSHistoryDays < 0 || c.RSSHistoryDays > 30 || c.RSSHistoryDays > 0 && c.Kind != adapter.TorrentRSS {
+		return fail(400, "Choose up to 30 days of history for a direct RSS source only")
 	}
 	if c.InspectPrivateEnclosures && (c.Kind != adapter.TorrentRSS || c.PrivateTrackerOrigin == "") {
 		return fail(400, "Private enclosure inspection requires a Torrent RSS source with a trusted tracker origin")
@@ -339,6 +344,11 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 	} else if c.Kind == old.Kind && c.URL == old.URL && c.PrivateTrackerOrigin == old.PrivateTrackerOrigin {
 		c.InspectPrivateEnclosures = old.InspectPrivateEnclosures
 	}
+	if in.RSSHistoryDays != nil {
+		c.RSSHistoryDays = *in.RSSHistoryDays
+	} else if c.Kind == old.Kind && c.URL == old.URL {
+		c.RSSHistoryDays = old.RSSHistoryDays
+	}
 	c.SearchPages = in.SearchPages
 	c.FeedPages = in.FeedPages
 	c.ResumeFeed = in.ResumeFeed
@@ -380,6 +390,9 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 	if err := s.commit(next); err != nil {
 		return contract.AcquisitionConnection{}, err
 	}
+	if old.RSSHistoryDays > 0 {
+		s.clearRSSLocked(id)
+	}
 	return c.usageAt(time.Now()).publicConnection(), nil
 }
 func (s *Service) Delete(id string, revision int) error {
@@ -404,6 +417,7 @@ func (s *Service) Delete(id string, revision int) error {
 	if err := s.commit(next); err != nil {
 		return err
 	}
+	s.clearRSSLocked(id)
 	return nil
 }
 func (s *Service) selectConnections(predicate func(savedConnection) bool) ([]savedConnection, uint64) {

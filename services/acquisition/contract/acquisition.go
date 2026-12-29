@@ -17,6 +17,7 @@ const DefaultSearchPages = 10
 const MaxSearchPages = 100
 
 type AcquisitionConnectionConfig struct {
+	RSSHistoryDays             *int  `json:"rss_history_days,omitempty" minimum:"0" maximum:"30" doc:"Direct RSS only. Allow manual and scheduled searches to use past listings for this many days. Zero disables history. Changing the source clears saved listings."`
 	InspectPrivateEnclosures   *bool `json:"inspect_private_enclosures,omitempty" doc:"Private Torrent RSS only. Allow matching searches and previews to inspect same-origin torrent enclosures without an advertised v1 hash. Trackers may count these requests."`
 	ArchiveLimitGiB            *int  `json:"archive_limit_gib,omitempty" minimum:"0" maximum:"128" doc:"Deluge only. Maximum GiB per video extracted from ZIP or RAR. Zero disables extraction. Omit to retain the previous setting."`
 	ProtectSeeding             *bool `json:"protect_seeding,omitempty" doc:"Deluge only. Disable ratio stops and removals on newly submitted torrents. Omit to retain the previous setting."`
@@ -63,6 +64,7 @@ type SourceHealth struct {
 	Probe    *SourceCheck `json:"probe,omitempty"`
 }
 type AcquisitionConnection struct {
+	RSSHistoryDays             int           `json:"rss_history_days,omitempty" minimum:"0" maximum:"30" doc:"Configured search history for a direct RSS source, in days."`
 	InspectPrivateEnclosures   bool          `json:"inspect_private_enclosures,omitempty" doc:"Private Torrent RSS only. Allow matching searches and previews to inspect same-origin torrent enclosures without an advertised v1 hash. Trackers may count these requests."`
 	ArchiveLimitGiB            int           `json:"archive_limit_gib,omitempty" doc:"Maximum extracted video size in GiB for Deluge. Disabled by default."`
 	ProtectSeeding             bool          `json:"protect_seeding,omitempty" doc:"Disable ratio stops and removals when creating Deluge torrents."`
@@ -135,6 +137,7 @@ type AcquisitionSourceStatus struct {
 	Truncated    bool   `json:"is_truncated"`
 }
 type AcquisitionRelease struct {
+	RSSLastSeen  string `json:"rss_last_seen,omitempty" format:"date-time" doc:"Last observed in a previous feed response. Seeder counts are from that observation."`
 	Priority     int    `json:"priority,omitempty" minimum:"0" maximum:"50" doc:"Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules."`
 	ID           string `json:"id" doc:"Opaque observation ID, not an acquisition command or download URL"`
 	ConnectionID string `json:"connection_id" format:"uuid"`

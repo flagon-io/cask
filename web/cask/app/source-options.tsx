@@ -53,6 +53,14 @@ export function SourceOptions({
   return (
     <div className="source-options span-two">
       {rss && <small className="span-two">Cask searches up to 5,000 feed entries locally. Public sources can use v1 magnets or same-origin torrent files. Searches may read matching .torrent files to verify missing hashes.</small>}
+      {rss && <div className="span-two">
+        <Label>Search history (days)
+          <Input aria-label="Search history (days)" type="number" min={0} max={30} step={1}
+            placeholder="Off" value={config.rss_history_days || ""}
+            onChange={e=>update({...config,rss_history_days:Number(e.target.value)})}/>
+        </Label>
+        <small>Leave blank to search only the current feed. Enter 1 to 30 days to let previews and automatic downloads use past listings and their last reported seeder counts. Cask saves titles and potentially signed torrent links in /config. Old links can expire. Changing the connection clears its history.</small>
+      </div>}
       {(rss || adapter.id==="torznab")&&<Label className="span-two">Private tracker origin (optional)
         <Input type="url" autoComplete="off" maxLength={300} placeholder="https://tracker.example" value={config.private_tracker_origin ?? ""}
           onChange={e=>update({...config,private_tracker_origin:e.target.value})}/>

@@ -60,6 +60,7 @@ export function ReleasePreview({
           )}
           <small>
             {(best.size_bytes / 2 ** 30).toFixed(2)} GiB · {best.protocol==="usenet"?"Usenet":`${best.seeders} seeders`} · {preview.count} eligible
+            {best.rss_last_seen && <> / RSS history. Last seen {new Date(best.rss_last_seen).toLocaleString()}</>}
           </small>
         </div>
       ) : (
@@ -75,7 +76,7 @@ export function ReleasePreview({
           {preview.alternatives.map((r, i) => (
             <div key={r.id + i}>
               <strong>{r.title}</strong>
-              <small>{r.source}</small>
+              <small>{r.source}{r.rss_last_seen && <> / RSS history. Last seen {new Date(r.rss_last_seen).toLocaleString()}</>}</small>
               <Points item={r} />
               <small>
                 {r.quality} · {(r.size_bytes / 2 ** 30).toFixed(2)} GiB ·{" "}

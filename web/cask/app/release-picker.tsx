@@ -107,7 +107,7 @@ export function ReleasePicker({item, close, replacement}: {item: Request; replac
         <legend className="muted">{nzb?"Usenet releases":"Torrent releases · priority, then seeders"}</legend>
         {results.map(r => <Label key={r.id}>
           <input type="radio" name="release" checked={release === r.id} onChange={() => setRelease(r.id)}/>
-          <span>{r.title}<small>{r.source} · Priority {r.priority||25} · {(r.size_bytes / 2 ** 30).toFixed(2)} GiB · {nzb?"NZB":`${r.seeders} seeders`}</small></span>
+          <span>{r.title}<small>{r.source}{r.rss_last_seen && <> / RSS history. Last seen {new Date(r.rss_last_seen).toLocaleString()}</>} · Priority {r.priority||25} · {(r.size_bytes / 2 ** 30).toFixed(2)} GiB · {nzb?"NZB":`${r.seeders} seeders`}</small></span>
         </Label>)}
       </fieldset> : client && options.sources > options.unavailable && (
         <div className="notice">

@@ -348,6 +348,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "rss_history_days": {
+            "description": "Configured search history for a direct RSS source, in days.",
+            "format": "int64",
+            "maximum": 30,
+            "minimum": 0,
+            "type": "integer"
+          },
           "search_pages": {
             "description": "Maximum pages of 50 listings per native movie or TV query. Zero uses ten pages. Each page counts against the source budget.",
             "format": "int64",
@@ -538,6 +545,13 @@
             "type": "string",
             "writeOnly": true
           },
+          "rss_history_days": {
+            "description": "Direct RSS only. Allow manual and scheduled searches to use past listings for this many days. Zero disables history. Changing the source clears saved listings.",
+            "format": "int64",
+            "maximum": 30,
+            "minimum": 0,
+            "type": "integer"
+          },
           "search_pages": {
             "description": "Maximum pages of 50 listings per native movie or TV query. Zero uses ten pages. Each page counts against the source budget.",
             "format": "int64",
@@ -674,6 +688,11 @@
             "type": "string"
           },
           "published_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "rss_last_seen": {
+            "description": "Last observed in a previous feed response. Seeder counts are from that observation.",
             "format": "date-time",
             "type": "string"
           },
@@ -6100,6 +6119,11 @@
           },
           "release_key": {
             "description": "Opaque content identity scoped to an automated monitor",
+            "type": "string"
+          },
+          "rss_last_seen": {
+            "description": "Last observed in a previous feed response. Seeder counts are from that observation.",
+            "format": "date-time",
             "type": "string"
           },
           "score": {

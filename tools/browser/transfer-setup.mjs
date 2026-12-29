@@ -113,6 +113,11 @@ async function configure(page,client,mapping){
         assert.equal(await optIn.isChecked(),false);
         await optIn.check();
       }
+      if(process.argv.includes("--rss-history")){
+        const days=page.getByLabel("Search history (days)",{exact:true});
+        assert.equal(await days.inputValue(),"");
+        await days.fill("7");
+      }
       if(process.argv.includes("--named")||process.argv.includes("--listed")){
         const depth=page.getByLabel("Search page limit");
         assert.equal(await depth.inputValue(),"");
