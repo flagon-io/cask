@@ -21,7 +21,7 @@ The checks below use the production Cask image, a disposable Deluge daemon, gene
 | Automatically fill missing movie and episode subtitles | Passed in `deluge-subtitles`. A French language rule imports four tracks across a restart. A member reads the WebVTT cues for the movie and three episodes. | Verify live provider results and subtitle timing. Automatic downloads require a unique exact release match. |
 | Automatically replace a stalled torrent once | Passed in `deluge-stall`. After opt-in and restart, a fresh Deluge sample triggers a new movie download. Cask imports the alternate, which seeds alongside the untouched incomplete job. The test advances the first sample time on a stopped disposable volume. | Shared packs require review. A stalled torrent may resume and consume space. |
 
-The [Deluge CI job](../.github/workflows/ci.yml) runs the [browser targets](../tests/transfer-browser.Dockerfile) in two groups. To repeat a row locally, build the image once and use its target name in the second command.
+The [Deluge CI job](../.github/workflows/ci.yml) runs the [browser targets](../tests/transfer-browser.Dockerfile) in three groups. To repeat a row locally, build the image once and use its target name in the second command.
 
 ```sh
 docker build -t cask:local .
