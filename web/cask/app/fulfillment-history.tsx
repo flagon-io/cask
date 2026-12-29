@@ -16,6 +16,7 @@ export const milestone: Record<Event["status"], string> = {
   blocked: "Blocked", needs_review: "Needs review", cancelled: "Stopped",
   retrying: "Retry scheduled", reconciling: "Checking submission",
   import_failed: "Import failed", client_failed: "Download failed",
+  stall_retry: "Download stalled. Alternative scheduled",
   automatic_retry: "Download failed · Alternative scheduled", skipped: "Release skipped",
   unavailable: "Transfer check unavailable", stalled: "Download stalled", removed: "Tracking removed",
 };

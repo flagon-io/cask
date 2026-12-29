@@ -111,7 +111,8 @@ const privateMode=process.argv.includes("--private-tracker");
 const trackerReleases=household?[movie,pack]:failedPack?[failedPack,pack]:[movie];
 const tracker=privateMode?await (await import("./tracker.mjs")).tracker(trackerReleases):null;
 const listen=split?"0.0.0.0":"127.0.0.1";
-const bad=process.argv.includes("--skip")?{query:movie.query,title:title+".First",tmdb:movie.tmdb,...torrent(title+".bin",[{bytes:video}])}:null;
+const stall=process.argv.includes("--stall");
+const bad=stall?{query:movie.query,title:title+".First",tmdb:movie.tmdb,...torrent(title+".First.webm",[{bytes:video}])}:process.argv.includes("--skip")?{query:movie.query,title:title+".First",tmdb:movie.tmdb,...torrent(title+".bin",[{bytes:video}])}:null;
 const autoExtension=process.argv.includes("--auto-extension");
 const fallbackExt=autoExtension?".mkv":".webm";
 const fallbackTitle=title.replace("1080p","720p");
@@ -122,11 +123,12 @@ const fallback=process.argv.includes("--upgrade")?{
 const householdListings=household?[movie,pack]:null;
 const listings=fallback?[fallback]:null;
 // The upgrade only appears once Cask polls recent releases.
+const stalledListings=stall?[bad]:null;
 const server=fallback?await indexer(listings,listen,8120,()=>{
   if(listings.length===1&&!process.argv.includes("--restore-fallback"))listings.push(movie);
-}):await indexer(partial?[replacement]:subscription?[pack,nextPack]:household?householdListings:staging?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie],listen);
+}):await indexer(stall?stalledListings:partial?[replacement]:subscription?[pack,nextPack]:household?householdListings:staging?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie],listen);
 const relisted=bad&&{...bad,title:title+".Relisted",seeders:100};
-const alternate=bad&&await indexer([relisted,movie],listen,8122);
+const alternate=bad&&!stall?await indexer([relisted,movie],listen,8122):null;
 const interruption=await interruptSubmission();
 const client=process.argv.includes("--deluge")?"deluge":"transmission";
 let acceptedAdds=0;
@@ -1044,6 +1046,7 @@ async function checkSkips(app,member){
     if(second)await dialog.getByText("Previously skipped release").waitFor();
     await button(dialog,"Start monitoring").click();
     await waitForTorrent(second?movie:bad);
+    if(stall)return;
     peer=await seed(second?movie:bad);
     peer.finish();
   };
@@ -1060,6 +1063,55 @@ async function checkSkips(app,member){
     assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   };
   await start(false);
+  if(stall){
+    await button(monitor,"Set stall recovery").click({timeout:80000});
+    const [result]=await Promise.all([
+      owner.waitForResponse(r=>r.request().method()==="PUT"&&r.request().postDataJSON()?.action==="replace_stall"),
+      button(monitor,"Allow one automatic skip").click(),
+    ]);
+    assert.equal(result.status(),200);
+    await button(monitor,"Cancel automatic skip").waitFor();
+    for(const page of [member,owner]){
+      const {token}=await (await page.request.get(base+"/api/auth/token")).json();
+      const headers={Authorization:"Bearer "+token,"If-Match":result.request().headers()["if-match"]};
+      const replay=await page.request.put(result.url(),{headers,data:{action:"review_stall"}});
+      assert.equal(replay.status(),page===member?403:412);
+    }
+    // Age only the first observation on the stopped disposable volume.
+    // The next sample must come from the still-running Deluge daemon.
+    const state="/config/discovery/state.json";
+    for(let i=0;i<80;i++){
+      if((await readFile(state,"utf8")).includes('"transfer_watch":'))break;
+      await sleep(500);
+    }
+    const stopped=once(app,"exit",{signal:AbortSignal.timeout(15000)});
+    app.kill("SIGTERM");
+    assert.deepEqual(await stopped,[0,null]);
+    const raw=await readFile(state,"utf8");
+    const [job]=Object.values(JSON.parse(raw).fulfillment_jobs);
+    assert.equal(job.replace_stall,true);
+    assert.equal(job.transfer_watch.progress,0);
+    const since='"since":"'+job.transfer_watch.since+'"';
+    assert.equal(raw.split(since).length,2);
+    await writeFile(state,raw.replace(since,'"since":"'+new Date(Date.now()-7300000).toISOString()+'"'));
+    stalledListings.push(movie);
+    await startCask();
+    await owner.reload();
+    await monitor.getByText(/Skipped releases 1/).waitFor({timeout:90000});
+    await waitForTorrent(movie,320);
+    peer=await seed(movie);
+    peer.finish();
+    await monitor.getByText("Imported",{exact:true}).waitFor({timeout:90000});
+    const jobs=await transfers();
+    assert.equal(jobs.length,2);
+    assert.equal(jobs.find(j=>j.hashString===bad.hash).percentDone,0);
+    assert.equal(bad.fetches,1);
+    assert.equal(movie.fetches,1);
+    assert.ok(await readBack(movie)>0);
+    assert.equal(await button(monitor,"Cancel automatic skip").count(),0);
+    console.log("PASS: one approved stall replacement survived restart, skipped the original torrent without removing it and imported a seeding alternative");
+    return;
+  }
   await monitor.getByText("Import failed",{exact:true}).waitFor({timeout:85000});
   peer.close();
   await button(monitor,"Skip release").click();

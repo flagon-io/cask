@@ -1676,6 +1676,13 @@ export function Wanted({
         return;
       }
     }
+    if (action === "replace_stall" && "fulfillment" in m) {
+      const key = "stall/" + m.id + "/" + m.fulfillment.revision;
+      if (replace !== key) {
+        setReplace(key);
+        return;
+      }
+    }
     if (action === "restore" && restore !== m.id) {
       setRestore(m.id);
       return;
@@ -2209,6 +2216,12 @@ export function Wanted({
                     <Button disabled={busy} onClick={() => void change(m, "change_extension")}>Confirm extension change</Button>
                     <Button variant="secondary" onClick={() => setReplace("")}>Cancel</Button>
                   </>
+                ) : replace === "stall/" + m.id + "/" + m.fulfillment.revision && m.can_arm_stall ? (
+                  <>
+                    <small>Allow one automatic skip for this torrent after two hours of unchanged active progress starting now? Cask can download another release. Both torrents may use space and bandwidth. Pauses and outages restart the timer.</small>
+                    <Button disabled={busy} onClick={() => void change(m, "replace_stall")}>Allow one automatic skip</Button>
+                    <Button variant="secondary" onClick={() => setReplace("")}>Cancel</Button>
+                  </>
                 ) : restore === m.id && m.can_restore ? (
                   <>
                     <small>
@@ -2276,6 +2289,14 @@ export function Wanted({
                           Edit
                         </Button>
                       )}
+                    {m.replace_stall ? (
+                      <>
+                        <small>Automatic skip enabled for this torrent after two hours without progress.</small>
+                        <Button variant="secondary" disabled={busy} onClick={() => void change(m, "review_stall")}>Cancel automatic skip</Button>
+                      </>
+                    ) : m.can_arm_stall && (
+                      <Button variant="secondary" disabled={busy} onClick={() => void change(m, "replace_stall")}>Set stall recovery</Button>
+                    )}
                     {m.can_set_extension_policy && (
                       <Button variant="secondary" disabled={busy} onClick={() => void change(m, m.auto_extension ? "review_extension" : "auto_extension")}>
                         {m.auto_extension ? "Require extension review" : "Allow automatic extension changes"}

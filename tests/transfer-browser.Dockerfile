@@ -246,6 +246,9 @@ RUN --network=none timeout 360s node transmission.mjs --deluge --series --multi 
 FROM deluge AS deluge-choice
 RUN --network=none timeout 360s node transmission.mjs --deluge --choose-video && touch /tmp/deluge-choice.ok
 
+FROM deluge AS deluge-stall
+RUN --network=none timeout 420s node transmission.mjs --deluge --stall && touch /tmp/deluge-stall.ok
+
 FROM deluge AS deluge-movie
 RUN --network=none timeout 330s node transmission.mjs --deluge --inherit-ratio --with-extras && touch /tmp/deluge-movie.ok
 
@@ -288,6 +291,7 @@ FROM deluge-private AS private-season
 RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker --series --replace-pack && touch /tmp/private-season.ok
 
 FROM scratch AS deluge-library-checks
+COPY --from=deluge-stall /tmp/deluge-stall.ok /
 COPY --from=deluge-subtitles /tmp/deluge-subtitles.ok /
 COPY --from=deluge-archive /tmp/deluge-archive.ok /
 COPY --from=deluge-rar /tmp/deluge-rar.ok /

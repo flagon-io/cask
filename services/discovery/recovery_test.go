@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,6 +17,13 @@ import (
 )
 
 func TestAlternateReleaseBudgetAcrossRestarts(t *testing.T) {
+	t.Run("confirmed failures", func(t *testing.T) { testReplacementBudget(t, false) })
+	t.Run("stall and failures", func(t *testing.T) { testReplacementBudget(t, true) })
+}
+
+func testReplacementBudget(t *testing.T, stall bool) {
+	var stalled atomic.Bool
+	stalled.Store(stall)
 	rule := testMovieRule()
 	rule.CopyToLibrary = true
 	client, _ := ident.NewV7()
@@ -43,6 +51,11 @@ func TestAlternateReleaseBudgetAcrossRestarts(t *testing.T) {
 		case "/v1/movie/submit":
 			send(acquisition.MovieResult{Status: "submitted", ClientBinding: rule.ClientBinding, Hash: "confirmed"})
 		case "/v1/movie/completion":
+			if stalled.Load() {
+				p := 0.25
+				send(acquisition.TransferFile{Status: "waiting", ActiveProgress: &p})
+				return
+			}
 			send(acquisition.TransferFile{Status: "failed"})
 		default:
 			t.Error(r.URL.Path)
@@ -89,6 +102,78 @@ func TestAlternateReleaseBudgetAcrossRestarts(t *testing.T) {
 		}
 		s = open()
 		j = s.state.Jobs[id]
+		if stalled.Load() {
+			if !j.canArmStall() || j.ReplaceStall || j.Watch == nil {
+				t.Fatal("expected an active torrent with no stall permission")
+			}
+			for name, change := range map[string]func(*fulfillmentJob){
+				"pack":               func(j *fulfillmentJob) { j.PackGroup = "shared" },
+				"restoring":          func(j *fulfillmentJob) { j.Restoring = true },
+				"reacquiring":        func(j *fulfillmentJob) { j.ReacquireFolder = 1 },
+				"usenet":             func(j *fulfillmentJob) { j.Usenet = true },
+				"exhausted":          func(j *fulfillmentJob) { j.AllowedCount = automaticLimit },
+				"no active progress": func(j *fulfillmentJob) { j.Watch = nil },
+				"disk space":         func(j *fulfillmentJob) { j.SpaceHold = true },
+				"unavailable":        func(j *fulfillmentJob) { j.PollErrors = 1 },
+			} {
+				check := j
+				change(&check)
+				if check.canArmStall() {
+					t.Fatal("unexpected stall permission", name)
+				}
+			}
+			pollStall := func() {
+				t.Helper()
+				j := s.state.Jobs[id]
+				now := time.Now().UTC()
+				j.Watch = &transferWatch{Since: now.Add(-3 * time.Hour), Checked: now, Progress: 0.25}
+				j.NextAttempt = time.Time{}
+				s.state.Jobs[id] = j
+				if ok, err := s.importOne(ctx); err != nil || !ok {
+					t.Fatal(ok, err)
+				}
+			}
+			pollStall()
+			if !s.state.Jobs[id].stalled() {
+				t.Fatal("failure retries also authorized stall recovery")
+			}
+			command := func(name string) {
+				t.Helper()
+				action := contract.MonitorWrite{Revision: s.state.Jobs[id].Display.Revision, MonitorAction: contract.MonitorAction{Action: name}}
+				if _, err := s.changeMonitor(id, action); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := s.changeMonitor(id, action); err == nil {
+					t.Fatal("accepted stale permission")
+				}
+				s = open()
+			}
+			command("replace_stall")
+			pending := s.state.Jobs[id]
+			if !pending.ReplaceStall || pending.Watch != nil {
+				t.Fatal("did not restart timer after opt-in")
+			}
+			command("review_stall")
+			pending.replace(true)
+			if saved, err := s.saveImport(id, &pending, "monitoring", "outdated poll"); err != nil || saved {
+				t.Fatal("cancelled permission lost to an in-flight poll", err)
+			}
+			pollStall()
+			if !s.state.Jobs[id].stalled() || s.state.Jobs[id].ReplaceStall {
+				t.Fatal("cancelled permission survived restart")
+			}
+			command("replace_stall")
+			pollStall()
+			stalled.Store(false)
+			s = open()
+			j = s.state.Jobs[id]
+			if got := s.state.History[len(s.state.History)-1].Event; got.Status != "stall_retry" || !got.Failure {
+				t.Fatal("expected stall recovery in job history", got)
+			}
+			if j.ReplaceStall || len(j.Skipped) != 1 || !j.Skipped[0].Automatic || !strings.Contains(j.Display.Message, "two hours") {
+				t.Fatal("stall permission was not consumed exactly once")
+			}
+		}
 		if i < 2 && (len(j.Excluded) != i+1 || j.Display.Status != "monitoring" || j.Selection != nil || j.Hash != "" || j.NextAttempt.Before(time.Now())) {
 			t.Fatal("did not atomically schedule replacement", j)
 		}

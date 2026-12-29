@@ -110,8 +110,8 @@ func cancelSeriesApproval(st *state, id string) error {
 			updateJob(&j, "cancelled", "Series request cancelled. Resume in Wanted to monitor independently.")
 			st.Jobs[m.ID] = j
 		case "waiting":
-			if j.AutoReplace {
-				j.AutoReplace = false
+			if j.AutoReplace || j.ReplaceStall {
+				j.AutoReplace, j.ReplaceStall = false, false
 				updateJob(&j, "waiting", "Request cancelled. Finishing the confirmed transfer without replacement searches.")
 				st.Jobs[m.ID] = j
 			}

@@ -76,6 +76,7 @@ type fulfillmentJob struct {
 	AllowedCount      int                         `json:"allowed_count,omitempty"`
 	Skipped           []contract.SkippedRelease   `json:"skipped,omitempty"`
 	Excluded          []string                    `json:"excluded,omitempty"`
+	ReplaceStall      bool                        `json:"replace_stall,omitempty"`
 	Watch             *transferWatch              `json:"transfer_watch,omitempty"`
 	Upgrade           bool                        `json:"upgrade,omitempty"`
 	UpgradeScore      int                         `json:"upgrade_score,omitempty"`
@@ -343,6 +344,9 @@ func (j *fulfillmentJob) discardPreview() {
 }
 
 func updateJob(j *fulfillmentJob, status, message string) {
+	if status != "waiting" {
+		j.ReplaceStall = false
+	}
 	if status != "import_failed" {
 		j.Display.CanChooseVideo = false
 	} else if j.VideoKey != "" && j.allowsVideoReview() {

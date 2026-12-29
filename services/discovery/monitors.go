@@ -153,7 +153,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		j := s.state.Jobs[m.ID]
 		state := s.withFulfillmentLocked(contract.Request{ID: m.ID})
 		state.Fulfillment.TransferID = j.transferID()
-		row := contract.Monitor{KeepBackups: j.KeepBackups, CanSetExtensionPolicy: j.canSetExtensionPolicy(), AutoExtension: j.AutoExtension, CanRebind: j.canRebind(), AutoReplace: j.AutoReplace, Stalled: j.stalled(), CanReplace: j.canReplace(), BlockedReleases: len(j.Excluded), Upgrade: j.Upgrade, UpgradeScore: j.UpgradeScore, SeasonPack: j.PackGroup != "", ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Rule: j.Rule, Fulfillment: *state.Fulfillment}
+		row := contract.Monitor{ReplaceStall: j.ReplaceStall, CanArmStall: j.canArmStall(), KeepBackups: j.KeepBackups, CanSetExtensionPolicy: j.canSetExtensionPolicy(), AutoExtension: j.AutoExtension, CanRebind: j.canRebind(), AutoReplace: j.AutoReplace, Stalled: j.stalled(), CanReplace: j.canReplace(), BlockedReleases: len(j.Excluded), Upgrade: j.Upgrade, UpgradeScore: j.UpgradeScore, SeasonPack: j.PackGroup != "", ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Rule: j.Rule, Fulfillment: *state.Fulfillment}
 		if filter.status == "skipped" {
 			row.Skipped = j.skips()
 			row.CanAllow = j.canAllowRelease()
@@ -883,6 +883,25 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 	next := s.state
 	if j.SwitchID != "" || j.StageID != "" {
 		return none, failure(409, "A version change is in progress")
+	}
+	if in.Action == "replace_stall" || in.Action == "review_stall" {
+		enable := in.Action == "replace_stall"
+		if enable != j.ReplaceStall {
+			if enable && !j.canArmStall() {
+				return none, failure(409, "Choose an active individual torrent with replacement attempts remaining.")
+			}
+			j.ReplaceStall = enable
+			if enable {
+				// Start observing from the next active sample after consent.
+				j.Watch = nil
+				j.NextAttempt = time.Time{}
+			}
+			j.Display.Revision++
+			j.Display.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+			putJob(&next, id, j)
+			return contract.MonitorResult{Count: 1}, s.commit(next)
+		}
+		return contract.MonitorResult{Count: 1}, nil
 	}
 	if in.Action == "auto_extension" || in.Action == "review_extension" {
 		if !j.canSetExtensionPolicy() {
