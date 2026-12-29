@@ -36,6 +36,7 @@ type pendingExtension struct {
 
 type fulfillmentJob struct {
 	LostTorrent       *acquisition.TransferLookup `json:"lost_torrent,omitempty"`
+	ManualSource      *processing.Receipt         `json:"manual_source,omitempty"`
 	VideoKey          string                      `json:"video_key,omitempty"`
 	KeepBackups       int                         `json:"keep_backups,omitempty"`
 	AutoExtension     bool                        `json:"auto_extension,omitempty"`
@@ -352,6 +353,9 @@ func updateJob(j *fulfillmentJob, status, message string) {
 	} else if j.VideoKey != "" && j.allowsVideoReview() {
 		// A chosen file can still fail later checks, such as audio or quality.
 		j.Display.CanChooseVideo = true
+	}
+	if status == "imported" || j.Hash == "" {
+		j.ManualSource = nil
 	}
 	if j.Hash == "" || status == "dispatching" {
 		j.VideoKey = ""
@@ -710,6 +714,9 @@ func validFulfillmentState(st state) bool {
 			return false
 		}
 		if j.DispatchID != "" && (!ident.ValidV7(j.DispatchID) || j.Selection == nil || j.Display.Status != "dispatching") {
+			return false
+		}
+		if j.ManualSource != nil && (!j.Independent || j.Rule == nil || !j.Rule.CopyToLibrary || j.Usenet || j.Selection == nil || !validTorrentHash.MatchString(j.Hash) || j.ManualSource.Sample == "" || j.ImportMode != "copy" || j.PackGroup != "") {
 			return false
 		}
 		if j.VideoKey != "" && !validBinding.MatchString(j.VideoKey) {

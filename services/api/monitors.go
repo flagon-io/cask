@@ -86,6 +86,14 @@ type MovieSelectionInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.MovieMonitorSelection
 }
+type DelugeReviewInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.DelugeTransfer
+}
+type DelugeBatchInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.DelugeImportBatch
+}
 type AnnouncementInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.AnnouncementWrite
@@ -224,6 +232,12 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		}
 		u.RawQuery = q.Encode()
 		return paged(discoveryCall[contract.Monitors](ctx, cfg, verifier, client, &u, "GET", i.Authorization, nil, true))
+	})
+	huma.Register(hapi, op("review-deluge-import", "POST", "monitors/deluge-imports/review", "Match completed Deluge videos to existing Wanted monitors"), func(ctx context.Context, i *DelugeReviewInput) (*connectionOutput[contract.DelugeImportReview], error) {
+		return discoveryCall[contract.DelugeImportReview](ctx, cfg, verifier, client, monitors.JoinPath("deluge-imports", "review"), "POST", i.Authorization, i.Body, true)
+	})
+	huma.Register(hapi, op("queue-deluge-import", "PUT", "monitors/deluge-imports", "Queue reviewed Deluge files for import without submitting a new transfer"), func(ctx context.Context, i *DelugeBatchInput) (*connectionOutput[contract.MonitorResult], error) {
+		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath("deluge-imports"), "PUT", i.Authorization, i.Body, true)
 	})
 	huma.Register(hapi, op("configure-announcements", "PUT", "monitors/announcements", "Configure release announcements for one source and media kind"), func(ctx context.Context, i *AnnouncementInput) (*connectionOutput[contract.FeedStatus], error) {
 		return discoveryCall[contract.FeedStatus](ctx, cfg, verifier, client, monitors.JoinPath("announcements"), "PUT", i.Authorization, i.Body, true)

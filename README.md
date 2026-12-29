@@ -774,6 +774,16 @@ Administrators can use **Settings → Sources & clients** to configure Torznab a
 
 Open **Activity → Transfers** to see the current queue. For torrents, Cask shows upload speed, total uploaded bytes and share ratio when the client reports them. Select **Refresh** for a new reading. Deluge also reports elapsed seeding time and whether it will pause or remove each torrent at a share ratio threshold. **Show ratio removals** filters the queue and history to that rule. Combine `ratio:remove` with a title or label to narrow the results. Other filters include `ratio:pause`, `ratio:continue` and `ratio:stop` (stop enabled, removal setting unknown).
 
+### Import a torrent already in Deluge
+
+An administrator can bring a completed movie or selected episodes into the library while Deluge keeps seeding. Configure the Deluge download mapping and library imports first.
+
+1. In Discover, choose **Monitor movie** or **Monitor series > Select episodes**. Choose the same Deluge connection, enable copying or hardlinking and check **Start paused** before saving. For a season torrent, create individual episode monitors. Existing active or paused monitors with no selected download also qualify.
+2. In **Activity > Transfers**, find the finished torrent and choose **Import to Wanted**. Check the filename, movie year or episode number, measured resolution and size. Select up to 12 files, one per monitor. Confirm the matches and choose **Queue imports**.
+3. Check progress or retry a failed import in **Wanted**. Unselected paused monitors stay paused. Existing automatic upgrade rules can start searching after import.
+
+This is a manual selection. Indexer search filters such as seeders and scores do not select the file. The video must match the title and year or episode numbering, use a resolution allowed by the monitor, and pass import checks. Cask rechecks ownership and the selected download before publication. A changed client, stale review, missing file or competing manager can stop an import. Sources stay in place. This action supports completed MKV, WebM, MP4 and M4V videos in torrents with up to 50 candidate videos. It excludes archives and incomplete files.
+
 ### Import a movie or season from a Deluge archive
 
 In **Settings → Sources & clients**, edit Deluge and set **Maximum unpacked video size (GiB)** before creating a download rule. Zero keeps unpacking off. A value from 1 to 128 enables unpacking and limits each video separately. Saving a client changes its revision, so review existing rules before changing this setting.

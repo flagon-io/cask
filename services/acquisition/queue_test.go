@@ -1,6 +1,7 @@
 package acquisition
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -49,6 +50,11 @@ func TestLargeDelugeQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := put(t, s, "deluge", server.URL, "", "private-password")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := s.queueSnapshot(ctx, ""); err != context.Canceled || !s.queueAt.IsZero() {
+		t.Fatal("cancelled Activity refresh cached a false Deluge outage", err)
+	}
 	old, err := s.Queue(t.Context())
 	if err != nil || len(old.Items) != 100 || old.Sources[0].Count != 100 || !old.Sources[0].Truncated {
 		t.Fatal("legacy bounds", err)

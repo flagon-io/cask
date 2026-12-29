@@ -1074,6 +1074,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/monitors/deluge-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Queue reviewed Deluge files for import without submitting a new transfer */
+        put: operations["queue-deluge-import"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/monitors/deluge-imports/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Match completed Deluge videos to existing Wanted monitors */
+        post: operations["review-deluge-import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/monitors/file-checks/schedule": {
         parameters: {
             query?: never;
@@ -2552,6 +2586,8 @@ export interface components {
              */
             added_at?: string;
             can_cross_seed?: boolean;
+            /** @description Deluge reports this transfer complete. An administrator can check for matching Wanted monitors. */
+            can_import_deluge?: boolean;
             /** Format: uuid */
             connection_id: string;
             /** Format: int64 */
@@ -3269,6 +3305,59 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        DelugeImportBatch: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/DelugeImportBatch.json
+             */
+            readonly $schema?: string;
+            choices: components["schemas"]["DelugeImportChoice"][];
+            /** Format: uuid */
+            client_id: string;
+            /** @description Explicit approval to import the selected completed files into the library. Deluge stays read-only. */
+            confirm: boolean;
+            transfer_id: string;
+        };
+        DelugeImportChoice: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            /** Format: int64 */
+            revision: number;
+            /**
+             * Format: int64
+             * @description Reviewed tag revision for add_tag, remove_tag and route_tags. Defaults to zero for a never-tagged monitor.
+             */
+            tag_revision?: number;
+        };
+        DelugeImportOption: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            name: string;
+            /** @enum {string} */
+            quality: "720p" | "1080p" | "2160p";
+            /** Format: int64 */
+            revision: number;
+            /** Format: int64 */
+            size: number;
+            /**
+             * Format: int64
+             * @description Reviewed tag revision for add_tag, remove_tag and route_tags. Defaults to zero for a never-tagged monitor.
+             */
+            tag_revision?: number;
+            title: string;
+        };
+        DelugeImportReview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/DelugeImportReview.json
+             */
+            readonly $schema?: string;
+            options: components["schemas"]["DelugeImportOption"][];
+        };
         Destination: {
             /**
              * Format: uri
@@ -3510,6 +3599,17 @@ export interface components {
              * @example https://example.com/errors/example
              */
             type: string;
+        };
+        ExistingTransfer: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ExistingTransfer.json
+             */
+            readonly $schema?: string;
+            /** Format: uuid */
+            client_id: string;
+            transfer_id: string;
         };
         FeedStatus: {
             /**
@@ -4700,6 +4800,8 @@ export interface components {
             specials?: boolean;
             /** @description Optional inclusive starting episode for follow_series. Earlier episodes and seasons are excluded from this subscription. */
             start_at?: components["schemas"]["SeriesStart"];
+            /** @description Create individual monitors paused so an administrator can import an existing transfer before any automatic search. */
+            start_paused?: boolean;
             /** Format: int64 */
             tmdb_id: number;
             /** @description Watch each new monitor’s own imports for a better resolution or score, including future episodes. */
@@ -15111,6 +15213,236 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FileReport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "queue-deluge-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DelugeImportBatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "review-deluge-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExistingTransfer"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelugeImportReview"];
                 };
             };
             /** @description Bad Request */

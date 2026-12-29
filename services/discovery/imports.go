@@ -301,6 +301,12 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	if (file.Status == "ready" || file.Status == "archive") && j.VideoKey != "" && reviewed == nil {
 		return fail("The reviewed torrent files changed. Check the original download before retrying.")
 	}
+	if j.ManualSource != nil {
+		if file.Status != "ready" && file.Status != "unavailable" {
+			return fail("The reviewed Deluge video is no longer complete. Check the transfer before retrying.")
+		}
+		reviewed = j.ManualSource
+	}
 	j.observeTransfer(file, time.Now().UTC())
 	if file.Status != "unavailable" {
 		j.PollErrors = 0
@@ -407,6 +413,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	m.Receipt = &receipt
 	m.Source = &source
+	if j.ManualSource != nil {
+		m.VerifiedQuality = j.Selection.Quality
+	}
 	if j.ReacquireFolder != 0 {
 		if j.Published == nil || j.Selection == nil {
 			return fail("Missing original video record.")
@@ -721,7 +730,9 @@ func (j fulfillmentJob) extensionChange() string {
 
 func importTransfer(r contract.Request, j fulfillmentJob) acquisition.TransferLookup {
 	lookup := acquisition.TransferLookup{ClientBinding: j.ClientBinding, Hash: j.Hash, ClientID: j.Selection.ClientID, ClientRevision: j.Selection.ClientRevision}
-	if r.Media.Kind == "movie" {
+	// Manual reviews bind to the original list of files. Do not narrow
+	// it to one edition before verifying the operator's video key.
+	if r.Media.Kind == "movie" && j.ManualSource == nil {
 		lookup.MovieEdition, lookup.MovieTitle, lookup.MovieYear = r.Media.MovieEdition, r.Media.Title, r.Media.Year
 	}
 	if j.PackGroup != "" {

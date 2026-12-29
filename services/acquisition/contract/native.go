@@ -112,6 +112,19 @@ type MovieResult struct {
 	Hash          string `json:"hash,omitempty"`
 }
 
+// ExistingTransfer is the opaque Activity row selected for a read-only check.
+type ExistingTransfer struct {
+	ClientID   string `json:"client_id" format:"uuid"`
+	TransferID string `json:"transfer_id" pattern:"^[a-f0-9]{64}$"`
+}
+
+// DelugeSnapshot is internal. Never return the raw lookup or paths to a browser.
+type DelugeSnapshot struct {
+	Lookup   TransferLookup `json:"lookup"`
+	File     TransferFile   `json:"file"`
+	Filename string         `json:"filename,omitempty"`
+}
+
 // TransferLookup and TransferFile are private service messages. Never expose
 // hashes or download paths in browser responses or job status.
 type TransferLookup struct {

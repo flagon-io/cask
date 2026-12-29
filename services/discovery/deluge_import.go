@@ -1,0 +1,199 @@
+package discovery
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"time"
+
+	"github.com/flagon-io/cask/pkg/ident"
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+	"github.com/flagon-io/cask/services/discovery/processing"
+)
+
+type delugeMatch struct {
+	option contract.DelugeImportOption
+	job    fulfillmentJob
+	media  contract.Media
+}
+
+func (st state) acceptsDeluge(r contract.Request, j fulfillmentJob, binding string, now time.Time) bool {
+	return j.Independent && j.Display.Native && (j.Display.Status == "monitoring" || j.Display.Status == "cancelled") &&
+		j.Rule != nil && j.Rule.CopyToLibrary && j.Rule.ClientFor(false) == binding && j.Selection == nil &&
+		j.Hash == "" && j.Installed == nil && j.Published == nil && j.PackGroup == "" && j.PackTrial == "" &&
+		j.ReacquireFolder == 0 && !j.Restoring && !j.Display.ReleaseHold && released(r.Media, now) &&
+		!getRoute(st, r.Media.Kind).Enabled && !st.blocks(r.Media) && movieStatus(st, r.Media) == ""
+}
+
+// Only a fresh lookup of an opaque Activity row can supply client details.
+// Match exact filenames before probing any video in the download mount.
+func (s *Service) delugeMatches(ctx context.Context, in contract.DelugeTransfer) ([]delugeMatch, error) {
+	if !ident.ValidV7(in.ClientID) || !validBinding.MatchString(in.TransferID) {
+		return nil, failure(400, "Select a Deluge transfer in Activity.")
+	}
+	if s.catalog == nil || s.acquisition == nil || s.roots.remote == "" || !processing.RootsAvailable(s.roots.downloads, s.roots.library) {
+		return nil, failure(503, "Check the download and library mounts and connected services.")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	var row acquisition.DelugeSnapshot
+	if err := s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("existing-deluge"), "POST", in, &row); err != nil {
+		return nil, failure(409, "Cannot verify the completed transfer. Refresh Activity and check Deluge.")
+	}
+	lookup, file := row.Lookup, row.File
+	if lookup.ClientID != in.ClientID || lookup.ClientRevision < 1 || !validBinding.MatchString(lookup.ClientBinding) || !validTorrentHash.MatchString(lookup.Hash) || acquisition.ObservationID(in.ClientID, lookup.Hash) != in.TransferID || file.Usenet {
+		return nil, failure(409, "The client or transfer changed. Refresh Activity.")
+	}
+	videos := file.Videos
+	if file.Status == "ready" {
+		videos = []acquisition.TorrentVideo{{Path: file.Path, Name: row.Filename, Size: file.Size}}
+	} else if file.Status != "ambiguous" || len(videos) < 2 || len(videos) > 50 {
+		return nil, failure(409, "Select a completed transfer with up to 50 videos.")
+	}
+	s.mu.Lock()
+	st := s.state
+	s.mu.Unlock()
+	now := time.Now().UTC()
+	var monitors []contract.Request
+	for _, m := range st.Monitors {
+		r := contract.Request{ID: m.ID, Media: m.Media, Status: "approved"}
+		if st.acceptsDeluge(r, st.Jobs[r.ID], lookup.ClientBinding, now) {
+			monitors = append(monitors, r)
+		}
+	}
+	var out []delugeMatch
+	for _, v := range videos {
+		single := file
+		single.Status, single.Path, single.Size, single.Videos = "ready", v.Path, v.Size, nil
+		relative, ok := relativeDownload(s.roots.remote, single)
+		if !ok || v.Name == "" || v.Size <= 0 {
+			continue
+		}
+		var local processing.LocalFile
+		for _, r := range monitors {
+			if ctx.Err() != nil {
+				return nil, failure(503, "Transfer inspection timed out.")
+			}
+			if !archiveMatch(r, relative) {
+				continue
+			}
+			if local.File.Path == "" {
+				src, ok := processing.DownloadReceipt(s.roots.downloads, relative, v.Size)
+				if !ok {
+					break
+				}
+				var err error
+				local, err = src.InspectStreams(ctx, s.roots.downloads)
+				if err != nil || !validQuality(local.Quality) {
+					break
+				}
+			}
+			j := st.Jobs[r.ID]
+			if j.Rule.Rank(local.Quality) < 0 {
+				continue
+			}
+			j.Selection = &acquisition.MovieSelection{ClientID: in.ClientID, ClientRevision: lookup.ClientRevision, ReleaseID: in.TransferID, Quality: local.Quality}
+			j.Hash, j.ClientBinding = lookup.Hash, lookup.ClientBinding
+			j.ReleaseTitle, j.ExpectedBytes, j.Usenet = v.Name, v.Size, false
+			j.ImportMode, j.AutoCopy, j.NextAttempt = "copy", true, time.Time{}
+			j.ReleaseKey, j.SelectedScore, j.PollErrors = "", 0, 0
+			source := local.File
+			j.ManualSource = &source
+			key := torrentVideoKey(j, single, source)
+			if file.Status == "ambiguous" {
+				j.VideoKey = key
+			}
+			m := r.Media
+			title := fmt.Sprintf("%s (%s)", m.Title, m.Year)
+			if m.Kind == "series" {
+				title += fmt.Sprintf(" S%02dE%02d", m.SeasonNumber, m.EpisodeNumber)
+				if m.EpisodeEnd > 0 {
+					title += fmt.Sprintf("-E%02d", m.EpisodeEnd)
+				}
+			}
+			option := contract.DelugeImportOption{MonitorTarget: contract.MonitorTarget{ID: r.ID, Revision: j.Display.Revision}, Key: key, Title: title, Name: v.Name, Quality: local.Quality, Size: v.Size}
+			out = append(out, delugeMatch{option: option, job: j, media: m})
+			if len(out) > 50 {
+				return nil, failure(409, "Too many matching files. Check overlapping Wanted monitors.")
+			}
+		}
+	}
+	if ctx.Err() != nil {
+		return nil, failure(503, "Transfer inspection timed out.")
+	}
+	return out, nil
+}
+
+func (s *Service) reviewDeluge(ctx context.Context, in contract.DelugeTransfer) (contract.DelugeImportReview, error) {
+	out := contract.DelugeImportReview{Options: []contract.DelugeImportOption{}}
+	matches, err := s.delugeMatches(ctx, in)
+	if err != nil {
+		return out, err
+	}
+	for _, match := range matches {
+		out.Options = append(out.Options, match.option)
+	}
+	return out, nil
+}
+
+// A reviewed batch enters the normal durable import queue in one write.
+// The import worker rechecks the client, source and ownership before publication.
+func (s *Service) queueDeluge(ctx context.Context, in contract.DelugeImportBatch) (contract.MonitorResult, error) {
+	var none contract.MonitorResult
+	if !in.Confirm || len(in.Choices) < 1 || len(in.Choices) > 12 {
+		return none, failure(400, "Confirm one to twelve reviewed imports.")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
+	defer cancel()
+	matches, err := s.delugeMatches(ctx, in.ExistingTransfer)
+	if err != nil {
+		return none, err
+	}
+	selected := map[string]delugeMatch{}
+	sources := map[string]bool{}
+	for _, choice := range in.Choices {
+		if _, ok := selected[choice.ID]; ok {
+			return none, failure(400, "Select one file per monitor.")
+		}
+		for _, match := range matches {
+			v := match.option
+			if v.ID != choice.ID || v.Revision != choice.Revision || v.Key != choice.Key {
+				continue
+			}
+			source := match.job.ManualSource.Path
+			if sources[source] {
+				return none, failure(400, "Select each video only once.")
+			}
+			if s.monitorAvailability(ctx, match.media, match.job) != "no_match" {
+				return none, failure(409, "A library or manager conflicts with this selection. Check ownership before importing.")
+			}
+			sources[source] = true
+			selected[v.ID] = match
+			break
+		}
+		if _, ok := selected[choice.ID]; !ok {
+			return none, failure(412, "A monitor or video changed. Review the transfer again.")
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.state
+	next.Jobs = maps.Clone(next.Jobs)
+	for id, match := range selected {
+		old := next.Jobs[id]
+		j := match.job
+		if old.Display.Revision != match.option.Revision || old.Display.ID != j.Display.ID || !next.acceptsDeluge(contract.Request{Media: match.media}, old, j.ClientBinding, time.Now().UTC()) || !j.ManualSource.Matches(s.roots.downloads) {
+			return none, failure(412, "The monitor or download changed during approval.")
+		}
+		updateJob(&j, "waiting", "Importing the reviewed Deluge video. The original will stay in place.")
+		next.Jobs[id] = j
+	}
+	if ctx.Err() != nil {
+		return none, ctx.Err()
+	}
+	if err := s.commit(next); err != nil {
+		return none, err
+	}
+	return contract.MonitorResult{Count: len(selected)}, nil
+}

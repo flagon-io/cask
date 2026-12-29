@@ -595,6 +595,11 @@ func (s *Service) queueSnapshot(ctx context.Context, observed string) (contract.
 		})
 	}
 	wg.Wait()
+	// A browser navigating away can cancel the client requests. Do not
+	// cache that interruption as an outage for the next Activity view.
+	if err := ctx.Err(); err != nil {
+		return contract.AcquisitionTransferOverview{}, err
+	}
 	for _, r := range results {
 		out.Items = append(out.Items, r.items...)
 		out.Sources = append(out.Sources, r.status)

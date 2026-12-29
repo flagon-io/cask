@@ -101,5 +101,11 @@ export async function deluge(){
     }
     throw new Error("Fixture torrent was not retired");
   }
-  return {transfers,restart,label,populate,verifyRatioDefaults,retire};
+  // The fixture seeds pre-existing data before the application is started.
+  async function addExisting(release,download_location){
+    const id=await rpc("core.add_torrent_file",release.title+".torrent",release.metainfo.toString("base64"),{download_location,move_completed:false});
+    assert.equal(id,release.hash);
+    await ready(daemon,async()=>(await transfers()).some(t=>t.hashString===id&&t.status===6));
+  }
+  return {transfers,restart,label,populate,verifyRatioDefaults,retire,addExisting};
 }
