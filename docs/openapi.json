@@ -1122,6 +1122,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "restore_torrents": {
+            "description": "On scheduled checks, queue missing original-quality torrent imports for restoration from verified downloads. Includes approved movie requests.",
+            "type": "boolean"
+          },
           "streams": {
             "description": "Inspect streams on verified imports during scheduled checks.",
             "type": "boolean"
@@ -3117,6 +3121,16 @@
             "type": "integer"
           },
           "missing": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "request_movies": {
+            "description": "Approved movie requests included in the check totals.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "restores_queued": {
+            "description": "Missing videos queued for transfer verification and restoration. Completion is reported on the individual job.",
             "format": "int64",
             "type": "integer"
           },
@@ -20862,7 +20876,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Schedule read-only checks of monitored library videos in UTC",
+        "summary": "Schedule library checks and optional restoration from original torrents in UTC",
         "tags": [
           "Monitoring"
         ]

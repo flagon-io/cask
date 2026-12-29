@@ -52,6 +52,8 @@ After changing an indexer or download client, use **Wanted → Bulk actions → 
 
 ## Cross-stack acceptance scenarios
 
+The [Deluge household scenario](../tools/browser/transmission.mjs) tests scheduled recovery after deleting a requested movie and one episode from a pack on a disposable volume. With **Restore missing videos from original torrents** enabled, Cask can reimport missing original-quality files after restart while both downloads keep seeding. The test checks the original hardlinks, the unaffected sibling and playback. [Recovery tests](../services/discovery/request_file_linux_test.go) exercise changed sources and directories, occupied destinations, conversions and a late manager conflict. Actual storage availability and tracker policies still require verification.
+
 In Wanted → File check schedule, opt into stream checks on a daily or weekly schedule. Each run checks file identities first. It spends up to two minutes inspecting up to 1,000 verified videos, preferring unchecked files and then the oldest inspections. Deferred files keep their last result. Manual checks only verify identities. A changed or missing file clears the old stream result. Filter Wanted by **Stream warnings** to review unsupported formats, failed probes or missing audio. These warnings never trigger restore or replacement.
 
 The scheduled report counts files whose video or audio would need encoding for a selective H.264/AAC MKV, and files with embedded subtitles that conversion would drop by default. A file may count in multiple groups. Filter Wanted by **Video outside H.264**, **Audio outside AAC** or **Embedded subtitles** to review the last inspection of each file. These checks never rewrite existing media.

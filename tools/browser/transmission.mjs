@@ -472,7 +472,7 @@ async function checkPack(app,member,daemon){
       for(let i=0;i<60&&!partial(await transfers());i++)await sleep(500);
       const before=await transfers();
       assert.ok(partial(before));
-      await restart(app);
+      app=await restart(app);
       await owner.reload();
       assert.ok(partial(await transfers()));
       const name="Fixture Automatic Movie (2024) {tmdb-1003}";
@@ -504,6 +504,57 @@ async function checkPack(app,member,daemon){
         assert.equal(job.downloadDir.replace(/\/$/,""),mapping.remote+"/"+folder);
         assert.equal(release.fetches,deriveHash?(release===pack?4:3):1);
         assert.ok(await readBack(release)>0);
+      }
+      if(!privateMode){
+        // Exercise a missed scheduled check at startup on the disposable volume.
+        const schedule=owner.getByRole("dialog",{name:"File check schedule"});
+        const option=schedule.getByLabel("Restore missing videos from original torrents");
+        await button(owner,"File check schedule").click();
+        await choose(schedule.getByLabel("Frequency"),"daily");
+        assert.equal(await option.isChecked(),false);
+        await option.check();
+        await button(schedule,"Save schedule").click();
+        await owner.getByText(/Next file check/).waitFor();
+        const sibling=await stat(destination(1),{bigint:true});
+        const stopped=once(app,"exit",{signal:AbortSignal.timeout(15000)});
+        app.kill("SIGTERM");
+        assert.deepEqual(await stopped,[0,null]);
+        await unlink(destination(2));
+        await unlink(target);
+        const state="/config/discovery/state.json";
+        const raw=await readFile(state,"utf8");
+        const {file_checks:checks}=JSON.parse(raw);
+        assert.equal(checks.schedule.restore_torrents,true);
+        // Replace only the deadline so 64-bit filesystem identities stay exact.
+        const deadline='"next":"'+checks.next+'"';
+        assert.equal(raw.split(deadline).length,2);
+        await writeFile(state,raw.replace(deadline,'"next":"2020-01-01T00:00:00Z"'));
+        app=await startCask();
+        await owner.reload();
+        for(let i=0;i<120;i++){
+          if(await stat(target).catch(()=>null)&&await stat(destination(2)).catch(()=>null))break;
+          await sleep(500);
+        }
+        const restored=await stat(target,{bigint:true});
+        assert.ok(restored.ino===original.ino&&restored.dev===original.dev);
+        await checkEpisode(2);
+        assert.equal((await stat(destination(1),{bigint:true})).ctimeNs,sibling.ctimeNs);
+        await button(owner,"File check schedule").click();
+        assert.ok(await option.isChecked());
+        await schedule.getByText(/2 queued for restoration from torrents/).first().waitFor();
+        await schedule.getByText(/Checks included 1 requested movie/).first().waitFor();
+        const recovered=await transfers();
+        assert.equal(recovered.length,2);
+        for(const job of jobs){
+          const after=recovered.find(v=>v.hashString===job.hashString);
+          assert.equal(after.addedDate,job.addedDate);
+          assert.equal(after.status,6);
+        }
+        assert.equal(movie.fetches,1);
+        assert.equal(pack.fetches,1);
+        await member.reload();
+        await row(member).getByText("Imported",{exact:true}).waitFor();
+        console.log("PASS: scheduled recovery restored a movie and one pack episode after restart, preserving both Deluge transfers and the sibling file");
       }
     }finally{moviePeer.close();peer.close();}
     console.log("PASS: one Deluge queue survived restart and seeded both releases from separate mapped folders");

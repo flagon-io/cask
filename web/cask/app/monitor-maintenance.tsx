@@ -85,6 +85,15 @@ export function Review({
   );
 }
 
+export function RestoreSummary({ report }: { report: Schema["FileReport"] }) {
+  if (!report.restores_queued && !report.request_movies) return null;
+  return <span>
+    {report.restores_queued ?? 0} queued for restoration from torrents.
+    {!!report.request_movies && <> Checks included {report.request_movies} requested {report.request_movies === 1 ? "movie" : "movies"}.</>}
+    {" "}Review outcomes in Wanted and Requests.
+  </span>;
+}
+
 export function StreamSummary({ report }: { report: Schema["FileReport"] }) {
   if (!report.streams_ok && !report.streams_silent && !report.streams_unknown && !report.streams_deferred) return null;
   return (
@@ -157,6 +166,7 @@ function ScheduleForm({
   const [hour, setHour] = useState(
     original.schedule.frequency === "manual" ? 4 : original.schedule.hour,
   );
+  const [restore, setRestore] = useState(!!original.schedule.restore_torrents);
   const [streams, setStreams] = useState(!!original.schedule.streams);
   const [day, setDay] = useState(original.schedule.weekday);
   const [busy, setBusy] = useState(false);
@@ -172,6 +182,7 @@ function ScheduleForm({
           params: { header: { "If-Match": '"rev-' + original.revision + '"' } },
           body: {
             frequency: freq,
+            restore_torrents: freq !== "manual" && restore,
             streams: freq !== "manual" && streams,
             hour: freq === "manual" ? 0 : hour,
             weekday: freq === "weekly" ? day : 0,
@@ -201,8 +212,8 @@ function ScheduleForm({
     >
       <p>
         Check imported videos and files managed for upgrades, including paused
-        monitors. Cask skips active transfers and version changes. Restores
-        always require your approval.
+        monitors. Cask skips active transfers and version changes. Manual checks
+        only report file health.
       </p>
       <div className="schedule-fields">
         <label>
@@ -253,6 +264,12 @@ function ScheduleForm({
       {freq !== "manual" && (
         <>
           <label className="monitor-check version-confirm">
+            <input type="checkbox" checked={restore} onChange={(e) => setRestore(e.target.checked)} />
+            Restore missing videos from original torrents
+          </label>
+          <p>Include approved movie requests. Scheduled checks can recreate deleted copies or hardlinks from a verified download, including episodes in a pack. Leave this off if you remove files on purpose.</p>
+          <p>Cask leaves existing files alone. Missing folders, conversions and unavailable downloads need review. Restores never start another download.</p>
+          <label className="monitor-check version-confirm">
             <input type="checkbox" checked={streams} onChange={(e) => setStreams(e.target.checked)} />
             Inspect video and audio streams
           </label>
@@ -266,6 +283,7 @@ function ScheduleForm({
             {report.verified} verified · {report.missing} missing ·{" "}
             {report.changed} changed · {report.unavailable} inaccessible
           </span>
+          <RestoreSummary report={report} />
           <StreamSummary report={report} />
           {!!(report.untracked + report.skipped) && (
             <span>
@@ -286,6 +304,7 @@ function ScheduleForm({
                 {run.report ? (
                   <>
                     <span>{run.report.verified} verified · {run.report.missing} missing · {run.report.changed} changed · {run.report.unavailable} inaccessible</span>
+                    <RestoreSummary report={run.report} />
                     <StreamSummary report={run.report} />
                     {!!(run.report.untracked + run.report.skipped) && (
                       <span>{run.report.untracked} without a file record · {run.report.skipped} skipped</span>

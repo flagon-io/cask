@@ -78,6 +78,17 @@ func (s *Service) requestFile(id string) (contract.RequestFile, error) {
 	return info, nil
 }
 
+func (j *fulfillmentJob) queueOriginalRestore() {
+	j.Restoring = true
+	j.Installed = nil
+	j.ExtensionApproved = false
+	j.AutoCopy = false
+	j.PollErrors = 0
+	j.Watch = nil
+	j.NextAttempt = time.Time{}
+	updateJob(j, "waiting", "Checking the original download before restoring the file")
+}
+
 // Reuse the existing completion lookup and import worker. No new submission,
 // no processing overrides, and no automatic retries with different settings.
 func (s *Service) restoreRequestFile(ctx context.Context, id string, revision int) (contract.Request, error) {
@@ -149,18 +160,18 @@ func (s *Service) recoverRequest(ctx context.Context, id string, revision int, s
 		replacement.Display.FilenameTemplate = job.Display.FilenameTemplate
 		replacement.ImportMode, replacement.MaxOutputGiB, replacement.KeepSubtitles = job.ImportMode, job.MaxOutputGiB, job.KeepSubtitles
 		job = replacement
+	} else if review.CanRestore {
+		job.queueOriginalRestore()
 	} else {
-		job.Restoring = review.CanRestore
+		job.Restoring = false
 		job.ExtensionApproved = approveExtension
 		job.AutoCopy = false
 		job.PollErrors = 0
 		job.Watch = nil
 		job.NextAttempt = time.Time{}
-		updateJob(&job, "waiting", "Checking the original transfer before restoring the movie")
+		updateJob(&job, "waiting", "Checking the replacement transfer before retrying import")
 		if approveExtension {
 			job.Display.Message = "Checking the approved ." + review.ExtensionChange + " replacement before import"
-		} else if review.CanRetry {
-			job.Display.Message = "Checking the replacement transfer before retrying import"
 		}
 	}
 	next := s.state

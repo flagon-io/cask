@@ -26,7 +26,7 @@ func TestCheckScheduleRestart(t *testing.T) {
 	if checks := s.monitors(0, 10, monitorFilter{}).FileChecks; checks.Schedule.Frequency != "manual" || checks.Next != "" {
 		t.Fatal(checks)
 	}
-	for _, v := range []contract.CheckSchedule{{Frequency: "daily", Hour: 24}, {Frequency: "daily", Weekday: 2}, {Frequency: "weekly", Weekday: 7}, {Frequency: "manual", Hour: 1}, {Frequency: "hourly"}} {
+	for _, v := range []contract.CheckSchedule{{Frequency: "daily", Hour: 24}, {Frequency: "daily", Weekday: 2}, {Frequency: "weekly", Weekday: 7}, {Frequency: "manual", Hour: 1}, {Frequency: "manual", RestoreTorrents: true}, {Frequency: "hourly"}} {
 		if _, err := s.setSchedule(contract.ScheduleWrite{CheckSchedule: v}, now); err == nil {
 			t.Fatal(v)
 		}

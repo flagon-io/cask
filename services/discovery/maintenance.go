@@ -91,6 +91,28 @@ func (j fulfillmentJob) fileProblem() bool {
 	return j.checkableFile() && j.Published.Health != "" && (j.Published.Health != "verified" || j.Published.StreamState == "no_audio" || j.Published.StreamState == "unknown")
 }
 
+// Scheduling only authorizes reusing confirmed, original-quality imports in
+// Cask-owned folders. The import worker repeats transfer, ownership, source
+// and destination checks before publishing without overwriting.
+func (s *Service) restoreSourceAvailable(j fulfillmentJob) bool {
+	p := j.Published
+	return j.Display.Status == "imported" && j.ImportMode == "copy" && !j.Usenet && !j.Adopted &&
+		!j.LinkedMovie && j.LinkedSeriesID == "" && p != nil && !p.Usenet && p.MovieFolderInode != 0 &&
+		p.Library.Sample != "" && p.Download.Sample != "" && s.roots.remote != "" &&
+		p.Download.DownloadHealth(s.roots.downloads) == "verified"
+}
+
+// Request status can change independently of the transfer's revision.
+func (st state) approvedRestores() map[string]bool {
+	approved := make(map[string]bool)
+	for _, r := range st.Requests {
+		if r.Status == "approved" {
+			approved[r.ID] = true
+		}
+	}
+	return approved
+}
+
 // Snapshot under the state lock, perform read-only checks outside it, then
 // commit only unchanged job revisions. No paths are supplied by the caller.
 func (s *Service) checkFiles(ctx context.Context) (contract.FileReport, error) {
@@ -116,10 +138,29 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 	started := time.Now()
 	defer func() { s.mu.Lock(); s.checking = false; s.mu.Unlock() }()
 	pending := make(map[string]fulfillmentJob)
+	restore := scheduled && settings.Schedule.RestoreTorrents
+	type restoreTarget struct {
+		requestID      string
+		requestMovie   bool
+		sourceVerified bool
+	}
+	targets := make(map[string]*restoreTarget)
+	if restore {
+		for _, r := range s.state.Requests {
+			j := s.state.Jobs[r.ID]
+			if r.Status == "approved" && r.Media.Kind == "movie" && j.Display.Status == "imported" && j.requestFileRecorded() && j.checkableFile() {
+				pending[r.ID] = j
+				targets[r.ID] = &restoreTarget{requestID: r.ID, requestMovie: true}
+			}
+		}
+	}
 	for _, m := range s.state.Monitors {
 		j := s.state.Jobs[m.ID]
 		if j.checkableFile() {
 			pending[m.ID] = j
+			if restore && !m.Media.UseLinkedSeries {
+				targets[m.ID] = &restoreTarget{requestID: m.RequestID}
+			}
 		} else if j.Display.Status == "imported" && j.Published == nil {
 			report.Untracked++
 		}
@@ -134,6 +175,9 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 		results[id] = p.Library.Health(s.roots.library)
 		if results[id] == "missing" && p.MovieFolderInode != 0 && p.Library.VacantFolder(s.roots.library) != p.MovieFolderInode {
 			results[id] = "unavailable"
+		}
+		if target := targets[id]; target != nil && results[id] == "missing" {
+			target.sourceVerified = s.restoreSourceAvailable(j)
 		}
 	}
 	inspect := scheduled && settings.Schedule.Streams
@@ -156,11 +200,23 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 		return contract.FileReport{}, failure(503, "File check interrupted. Try again.")
 	}
 	next.Jobs = maps.Clone(next.Jobs)
+	var approved map[string]bool
+	if restore && next.Checks.Revision == settings.Revision {
+		approved = next.approvedRestores()
+	}
 	for id, health := range results {
 		j := next.Jobs[id]
-		if j.Display.Revision != pending[id].Display.Revision || !j.checkableFile() || j.Published.Library != pending[id].Published.Library {
+		if j.Display.ID != pending[id].Display.ID || j.Display.Revision != pending[id].Display.Revision || !j.checkableFile() || j.Published != pending[id].Published {
 			report.Skipped++
 			continue
+		}
+		target := targets[id]
+		if target != nil && target.requestMovie {
+			if !approved[id] {
+				report.Skipped++
+				continue
+			}
+			report.RequestMovies++
 		}
 		switch health {
 		case "missing":
@@ -214,6 +270,12 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 			j.Published = &updated
 			next.Jobs[id] = j
 		}
+		if target != nil && target.sourceVerified && approved != nil && (target.requestID == "" || approved[target.requestID]) &&
+			(j.canRestore() || target.requestMovie && j.requestFileRecorded()) {
+			j.queueOriginalRestore()
+			next.Jobs[id] = j
+			report.RestoresQueued++
+		}
 	}
 	finished := time.Now().UTC()
 	recordCheck(&next.Checks, started, finished, scheduled, &report)
@@ -240,7 +302,7 @@ func validSchedule(p contract.CheckSchedule) bool {
 	}
 	switch p.Frequency {
 	case "manual":
-		return !p.Streams && p.Hour == 0 && p.Weekday == 0
+		return !p.RestoreTorrents && !p.Streams && p.Hour == 0 && p.Weekday == 0
 	case "daily":
 		return p.Weekday == 0
 	case "weekly":
@@ -327,7 +389,7 @@ func (s *Service) setSchedule(in contract.ScheduleWrite, now time.Time) (contrac
 }
 
 // A missed window runs once on startup. Each worker runs independently of
-// acquisition and imports. No scheduled action ever queues a repair.
+// acquisition and imports. Only an explicit schedule can queue restores.
 func (s *Service) RunFileChecks(ctx context.Context) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()

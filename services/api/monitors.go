@@ -213,7 +213,7 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		u.RawQuery = q.Encode()
 		return paged(discoveryCall[contract.Monitors](ctx, cfg, verifier, client, &u, "GET", i.Authorization, nil, true))
 	})
-	huma.Register(hapi, op("schedule-file-checks", "PUT", "monitors/file-checks/schedule", "Schedule read-only checks of monitored library videos in UTC"), func(ctx context.Context, i *FileScheduleInput) (*connectionOutput[contract.FileChecks], error) {
+	huma.Register(hapi, op("schedule-file-checks", "PUT", "monitors/file-checks/schedule", "Schedule library checks and optional restoration from original torrents in UTC"), func(ctx context.Context, i *FileScheduleInput) (*connectionOutput[contract.FileChecks], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
 			return nil, err
 		}
