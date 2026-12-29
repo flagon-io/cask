@@ -194,7 +194,7 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 			response(w, nil, err)
 			return
 		}
-		data, err := s.addMonitors(r.Context(), in)
+		data, err := s.addMonitorsAs(r.Context(), in, a)
 		response(w, data, err)
 	})
 	register("GET /v1/monitors/{id}/pack/replacement", true, func(w http.ResponseWriter, r *http.Request, a actor) {

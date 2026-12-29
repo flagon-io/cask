@@ -12,6 +12,7 @@ import {choose} from "./select.mjs";
 const title="Fixture.Automatic.Movie.2024.1080p.WEB";
 const deriveHash=process.argv.includes("--derive-hash");
 const movie={magnet:process.argv.includes("--magnet"),query:"Fixture Automatic Movie 2024",title,tmdb:1003,...torrent(title+".webm",[{bytes:video}])};
+const household=process.argv.includes("--household");
 const series=process.argv.includes("--series");
 const upgradeEpisode=process.argv.includes("--upgrade-episode");
 const multi=process.argv.includes("--multi");
@@ -47,7 +48,7 @@ const listings=fallback?[fallback]:null;
 // The upgrade only appears once Cask polls recent releases.
 const server=fallback?await indexer(listings,listen,8120,()=>{
   if(listings.length===1&&!process.argv.includes("--restore-fallback"))listings.push(movie);
-}):await indexer(rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie],listen);
+}):await indexer(household?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie],listen);
 const relisted=bad&&{...bad,title:title+".Relisted",seeders:100};
 const alternate=bad&&await indexer([relisted,movie],listen,8122);
 const interruption=await interruptSubmission();
@@ -176,6 +177,12 @@ async function checkPack(app,member,daemon){
     assert.ok(source.ino===copy.ino&&source.dev===copy.dev);
     assert.ok(episode.bytes.equals(await readFile(destination(n))));
   }
+  if(household){
+    await request(owner,member);
+    await button(row(owner),"Approve").click();
+    await waitForTorrent(movie);
+    for(const page of [member,owner])await page.goto("http://127.0.0.1:8080/");
+  }
   await button(member,"Series").click();
   await button(member,"Details for Fixture Discovery Series").click();
   await choose(member.getByLabel("Request scope"),"2");
@@ -190,8 +197,13 @@ async function checkPack(app,member,daemon){
   await season(member).getByText("pending",{exact:true}).waitFor();
   await owner.bringToFront();
   await button(owner,"View requests").click();
-  await button(season(owner),"Approve").click();
-  await button(season(owner),"Monitor season 2").click();
+  if(household){
+    assert.equal(await button(season(member),"Review and monitor").count(),0);
+    await button(season(owner),"Review and monitor").click();
+  }else{
+    await button(season(owner),"Approve").click();
+    await button(season(owner),"Monitor season 2").click();
+  }
   const dialog=owner.getByRole("dialog");
   await dialog.getByText("Departure",{exact:true}).waitFor();
   if(client==="deluge" && failedPack && !privateMode && !proxy){
@@ -218,7 +230,7 @@ async function checkPack(app,member,daemon){
   if(followRetry){
     await dialog.getByLabel(/Follow new episodes announced/).check();
   }else{
-    if(!failedPack)await dialog.getByRole("checkbox",{name:/Unselected/}).uncheck();
+    if(!failedPack&&!household)await dialog.getByRole("checkbox",{name:/Unselected/}).uncheck();
     await dialog.getByLabel("Search for a season pack").check();
   }
   await dialog.getByLabel("Hardlink completed videos into the library").check();
@@ -267,6 +279,50 @@ async function checkPack(app,member,daemon){
   await button(dialog,multi?"Preview S02-S04":"Preview season pack").click();
   await dialog.getByText(failedPack?firstTitle:packTitle,{exact:true}).waitFor();
   assert.equal(pack.fetches,0);
+  if(household){
+    await member.reload();
+    await season(member).getByText("pending",{exact:true}).waitFor();
+    assert.equal((await transfers()).length,1);
+    await button(dialog,"Approve and monitor").click();
+    await waitForTorrent(pack,120);
+    const moviePeer=await seed(movie);
+    peer=await seed(pack);
+    try{
+      const partial=jobs=>jobs.length===2&&jobs.every(j=>j.percentDone>0&&j.percentDone<1);
+      for(let i=0;i<60&&!partial(await transfers());i++)await sleep(500);
+      const before=await transfers();
+      assert.ok(partial(before));
+      await restart(app);
+      await owner.reload();
+      assert.ok(partial(await transfers()));
+      const name="Fixture Automatic Movie (2024) {tmdb-1003}";
+      const target="/data/media/movies/"+name+"/"+name+".webm";
+      await assert.rejects(stat(target),{code:"ENOENT"});
+      moviePeer.finish();
+      await member.reload();
+      await row(member).getByText("Imported",{exact:true}).waitFor({timeout:85000});
+      const original=await stat("/data/torrents/"+mapping.local+"/"+mapping.movies+"/"+title+".webm",{bigint:true});
+      const copy=await stat(target,{bigint:true});
+      assert.ok(original.ino===copy.ino&&original.dev===copy.dev);
+      assert.ok(video.equals(await readFile(target)));
+      for(const n of [1,2,3])await assert.rejects(stat(destination(n)),{code:"ENOENT"});
+      peer.finish();
+      for(const n of [1,2,3])await checkEpisode(n);
+      const jobs=await transfers();
+      assert.equal(jobs.length,2);
+      for(const [release,folder] of [[movie,mapping.movies],[pack,mapping.tv]]){
+        const job=jobs.find(j=>j.hashString===release.hash);
+        assert.equal(job.status,6);
+        assert.equal(job.addedDate,before.find(j=>j.hashString===release.hash).addedDate);
+        assert.equal(job.downloadDir.replace(/\/$/,""),mapping.remote+"/"+folder);
+        assert.equal(release.fetches,1);
+        assert.ok(await readBack(release)>0);
+      }
+    }finally{moviePeer.close();peer.close();}
+    console.log("PASS: one Deluge queue survived restart and seeded both releases from separate mapped folders");
+    await playback(member);
+    return playSeason();
+  }
   await button(dialog,"Start monitoring").click();
   if(failedPack){
     await waitForTorrent(failedPack);

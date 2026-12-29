@@ -5430,6 +5430,10 @@
             "description": "When TVmaze omits the airtime, wait until the verified air date has ended in every time zone.",
             "type": "boolean"
           },
+          "approve_request_id": {
+            "description": "Approve a matching pending season request atomically with monitoring.",
+            "type": "string"
+          },
           "auto_extension": {
             "description": "Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval.",
             "type": "boolean"

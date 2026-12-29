@@ -611,6 +611,13 @@ func schedule(j *fulfillmentJob, m contract.Media, now time.Time) {
 	}
 }
 func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (contract.MonitorResult, error) {
+	return s.addMonitorsAs(ctx, in, actor{})
+}
+
+func (s *Service) addMonitorsAs(ctx context.Context, in contract.MonitorInput, a actor) (contract.MonitorResult, error) {
+	if in.ApproveRequestID != "" && !a.admin {
+		return contract.MonitorResult{}, failure(403, "Administrator access required")
+	}
 	var result contract.MonitorResult
 	targets, err := s.monitorTargets(ctx, in)
 	if err != nil {
@@ -621,7 +628,29 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 	if getRoute(s.state, in.Kind).Enabled {
 		return result, failure(409, "Disable delegation for this media type first")
 	}
-	for _, r := range s.state.Requests {
+	next := s.state
+	approving := false
+	if in.ApproveRequestID != "" {
+		if in.Kind != "series" || in.FollowSeries || len(in.AdditionalSeasons) > 0 {
+			return result, failure(400, "Select only the requested season")
+		}
+		i := slices.IndexFunc(next.Requests, func(r contract.Request) bool { return r.ID == in.ApproveRequestID })
+		if i < 0 {
+			return result, failure(404, "Request not found")
+		}
+		r := next.Requests[i]
+		if !sameTitle(r.Media, targets[0].Media) || r.Season == nil || *r.Season != in.Season || (r.Status != "pending" && r.Status != "approved") || next.blocks(r.Media) {
+			return result, failure(409, "Review the current season request before monitoring")
+		}
+		if r.Status == "pending" {
+			next.Requests = slices.Clone(next.Requests)
+			if _, err := stageDecision(&next, i, "approved", a); err != nil {
+				return result, err
+			}
+			approving = true
+		}
+	}
+	for _, r := range next.Requests {
 		if sameTitle(r.Media, targets[0].Media) && (r.Status == "approved" || r.Status == "pending") {
 			if r.Season != nil && !in.FollowSeries && !packContainsSeason(targets[0].Media, *r.Season) {
 				continue
@@ -660,7 +689,6 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 			}
 		}
 	}
-	next := s.state
 	if in.FollowSeries {
 		if err := followSeason(&next, targets[0].Media, in); err != nil {
 			return result, err
@@ -706,6 +734,9 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 		result, err = appendSubscription(&next, targets, policyFor(in), len(targets))
 	}
 	if err != nil || result.Count == 0 && len(next.Following) == len(s.state.Following) {
+		if err == nil && approving {
+			return result, s.commit(next)
+		}
 		return result, err
 	}
 	// Direct creation just fetched this regional window. Schedule the usual
