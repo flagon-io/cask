@@ -124,6 +124,12 @@ type TransferLookup struct {
 	Hash           string `json:"hash"`
 }
 
+// TorrentPresence is internal. Only a complete response from the pinned client
+// can establish absence. An unavailable client must never authorize a retry.
+type TorrentPresence struct {
+	Absent bool `json:"absent"`
+}
+
 // TorrentVideo is internal client evidence. Only the sanitized name and size
 // can appear in an administrator review. Paths never come from the browser.
 type TorrentVideo struct {

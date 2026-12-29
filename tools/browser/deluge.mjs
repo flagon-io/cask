@@ -91,5 +91,15 @@ export async function deluge(){
     assert.equal(settings.stop_seed_ratio,ratioLimit);
     return settings.stop_seed_ratio;
   }
-  return {transfers,restart,label,populate,verifyRatioDefaults};
+  // Only the offline fixture simulates a user retiring a completed job.
+  async function retire(hash){
+    assert.ok((await transfers()).some(j=>j.hashString===hash&&j.status===6));
+    await rpc("core.remove_torrent",hash,false);
+    for(let i=0;i<30;i++){
+      if(!(await transfers()).some(j=>j.hashString===hash))return;
+      await sleep(200);
+    }
+    throw new Error("Fixture torrent was not retired");
+  }
+  return {transfers,restart,label,populate,verifyRatioDefaults,retire};
 }

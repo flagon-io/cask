@@ -39,6 +39,26 @@ func MagnetHash(raw string) string {
 	return h
 }
 
+func (s *delugeAdapter) TorrentAbsent(ctx context.Context, c Connection, hash string) bool {
+	if hash == "" || MagnetHash("magnet:?xt=urn:btih:"+hash) != hash {
+		return false
+	}
+	call, err := s.session(ctx, c)
+	if err != nil {
+		return false
+	}
+	var ids []string
+	if call("core.get_session_state", []any{}, &ids) != nil || ids == nil {
+		return false
+	}
+	for _, id := range ids {
+		if len(id) != 40 || MagnetHash("magnet:?xt=urn:btih:"+id) == "" || strings.EqualFold(id, hash) {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *delugeAdapter) SubmitMagnet(ctx context.Context, c Connection, hash string) contract.MovieResult {
 	return s.SubmitMagnetTo(ctx, c, hash, "")
 }

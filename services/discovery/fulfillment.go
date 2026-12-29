@@ -35,6 +35,7 @@ type pendingExtension struct {
 }
 
 type fulfillmentJob struct {
+	LostTorrent       *acquisition.TransferLookup `json:"lost_torrent,omitempty"`
 	VideoKey          string                      `json:"video_key,omitempty"`
 	KeepBackups       int                         `json:"keep_backups,omitempty"`
 	AutoExtension     bool                        `json:"auto_extension,omitempty"`
@@ -502,7 +503,7 @@ func (s *Service) claimFulfillment(now time.Time) (contract.Request, fulfillment
 				j.DispatchID = dispatchID
 				j.ReconcileAttempts = 0
 				// Pin the reviewed processing settings before checking disk space.
-				if p := s.state.Automation.Processing; p != nil && j.Rule != nil && !j.Independent {
+				if p := s.state.Automation.Processing; p != nil && j.Rule != nil && !j.Independent && j.ReacquireFolder == 0 {
 					j.Display.FilenameTemplate = p.FilenameTemplate
 					j.ImportMode, j.MaxOutputGiB, j.KeepSubtitles = p.Mode, p.MaxOutputGiB, p.KeepSubtitles
 				}

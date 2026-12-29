@@ -750,6 +750,14 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 }
 func (s *Service) registerNative(mux *http.ServeMux, token string) {
 	mux.Handle("GET /v1/movie/endpoints", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { respond(w, s.movieEndpoints(), nil) })))
+	mux.Handle("POST /v1/movie/torrent-presence", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in contract.TransferLookup
+		if err := decode(w, r, &in); err != nil {
+			respond(w, nil, err)
+			return
+		}
+		respond(w, contract.TorrentPresence{Absent: s.delugeAbsent(r.Context(), in)}, nil)
+	})))
 	mux.Handle("POST /v1/movie/completion", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var in contract.TransferLookup
 		if err := decode(w, r, &in); err != nil {
@@ -802,6 +810,23 @@ func limitManualPreview(opts *contract.MovieOptions, targets map[string]releaseT
 		counts[source]++
 		return counts[source] > 50
 	})
+}
+
+func (s *Service) delugeAbsent(ctx context.Context, in contract.TransferLookup) bool {
+	c, ok := s.connection(in.ClientID)
+	if !ok || c.Kind != "deluge" || !s.canSubmit(c) || c.Revision != in.ClientRevision || c.binding() != in.ClientBinding {
+		return false
+	}
+	driver, _, _ := s.registry.Get(c.Kind)
+	reader, ok := driver.(interface {
+		TorrentAbsent(context.Context, adapter.Connection, string) bool
+	})
+	if !ok {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
+	defer cancel()
+	return reader.TorrentAbsent(ctx, c.driverConnection(), in.Hash)
 }
 
 func (s *Service) transferFile(ctx context.Context, in contract.TransferLookup) contract.TransferFile {

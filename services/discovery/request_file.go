@@ -12,7 +12,7 @@ import (
 )
 
 func (j fulfillmentJob) requestFileRecorded() bool {
-	if j.Independent || j.Selection == nil || j.Published == nil || j.Published.MovieFolderInode == 0 ||
+	if j.Independent || (j.Selection == nil && (j.LostTorrent == nil || j.Display.Status != "blocked")) || j.Published == nil || j.Published.MovieFolderInode == 0 ||
 		j.Published.Download.Sample == "" || j.Published.Library.Sample == "" || !validImportMode(j.ImportMode) {
 		return false
 	}

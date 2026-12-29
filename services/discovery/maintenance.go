@@ -94,12 +94,14 @@ func (j fulfillmentJob) fileProblem() bool {
 // Scheduling only authorizes reusing confirmed, original-quality imports in
 // Cask-owned folders. The import worker repeats transfer, ownership, source
 // and destination checks before publishing without overwriting.
-func (s *Service) restoreSourceAvailable(j fulfillmentJob) bool {
+func (s *Service) restoreSourceHealth(j fulfillmentJob) string {
 	p := j.Published
-	return j.Display.Status == "imported" && j.ImportMode == "copy" && !j.Usenet && !j.Adopted &&
+	if j.Display.Status == "imported" && j.ImportMode == "copy" && !j.Usenet && !j.Adopted &&
 		!j.LinkedMovie && j.LinkedSeriesID == "" && p != nil && !p.Usenet && p.MovieFolderInode != 0 &&
-		p.Library.Sample != "" && p.Download.Sample != "" && s.roots.remote != "" &&
-		p.Download.DownloadHealth(s.roots.downloads) == "verified"
+		p.Library.Sample != "" && p.Download.Sample != "" && s.roots.remote != "" {
+		return p.Download.DownloadHealth(s.roots.downloads)
+	}
+	return "unavailable"
 }
 
 // Request status can change independently of the transfer's revision.
@@ -140,9 +142,10 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 	pending := make(map[string]fulfillmentJob)
 	restore := scheduled && settings.Schedule.RestoreTorrents
 	type restoreTarget struct {
-		requestID      string
-		requestMovie   bool
-		sourceVerified bool
+		requestID    string
+		requestMovie bool
+		sourceHealth string
+		absent       bool
 	}
 	targets := make(map[string]*restoreTarget)
 	if restore {
@@ -177,8 +180,29 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 			results[id] = "unavailable"
 		}
 		if target := targets[id]; target != nil && results[id] == "missing" {
-			target.sourceVerified = s.restoreSourceAvailable(j)
+			target.sourceHealth = s.restoreSourceHealth(j)
 		}
+	}
+	// Check each original torrent at most once per scan, even for a pack.
+	// Bound client checks separately so an outage cannot stall library reporting.
+	ids := slices.Sorted(maps.Keys(results))
+	if restore && settings.Schedule.DelugeReplacements > 0 {
+		lookup, cancel := context.WithTimeout(ctx, 30*time.Second)
+		checked := map[acquisition.TransferLookup]bool{}
+		for _, id := range ids {
+			target := targets[id]
+			if target == nil || target.sourceHealth != "missing" || lookup.Err() != nil {
+				continue
+			}
+			j := pending[id]
+			if lost, ok := j.originalTorrent(); ok && !s.sharedOffline(j) {
+				if _, seen := checked[lost]; !seen {
+					checked[lost] = s.delugeAbsent(lookup, lost)
+				}
+				target.absent = checked[lost]
+			}
+		}
+		cancel()
 	}
 	inspect := scheduled && settings.Schedule.Streams
 	var streams map[string]streamResult
@@ -204,7 +228,8 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 	if restore && next.Checks.Revision == settings.Revision {
 		approved = next.approvedRestores()
 	}
-	for id, health := range results {
+	for _, id := range ids {
+		health := results[id]
 		j := next.Jobs[id]
 		if j.Display.ID != pending[id].Display.ID || j.Display.Revision != pending[id].Display.Revision || !j.checkableFile() || j.Published != pending[id].Published {
 			report.Skipped++
@@ -270,8 +295,16 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 			j.Published = &updated
 			next.Jobs[id] = j
 		}
-		if target != nil && target.sourceVerified && approved != nil && (target.requestID == "" || approved[target.requestID]) &&
-			(j.canRestore() || target.requestMovie && j.requestFileRecorded()) {
+		if target == nil || approved == nil || target.requestID != "" && !approved[target.requestID] {
+			continue
+		}
+		if target.sourceHealth == "missing" && settings.Schedule.DelugeReplacements > 0 {
+			if target.absent && report.ReplacementSearches < settings.Schedule.DelugeReplacements && next.searchLostTorrent(id, j, now) {
+				report.ReplacementSearches++
+			} else {
+				report.ReplacementSkipped++
+			}
+		} else if target.sourceHealth == "verified" && (j.canRestore() || target.requestMovie && j.requestFileRecorded()) {
 			j.queueOriginalRestore()
 			next.Jobs[id] = j
 			report.RestoresQueued++
@@ -297,6 +330,9 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 // The zero value is a pre-schedule installation. Never opt an existing
 // installation into background filesystem reads during migration.
 func validSchedule(p contract.CheckSchedule) bool {
+	if p.DelugeReplacements < 0 || p.DelugeReplacements > 20 || p.DelugeReplacements != 0 && !p.RestoreTorrents {
+		return false
+	}
 	if p.Hour < 0 || p.Hour > 23 || p.Weekday < 0 || p.Weekday > 6 {
 		return false
 	}

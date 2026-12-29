@@ -2411,6 +2411,11 @@ export interface components {
              * @example https://example.com/api/v1/schemas/CheckSchedule.json
              */
             readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Maximum new searches per scheduled check when the library video, original download and original Deluge torrent are all missing. Requires restore_torrents. Zero disables new searches.
+             */
+            deluge_replacements?: number;
             /** @enum {string} */
             frequency: "manual" | "daily" | "weekly";
             /**
@@ -3142,6 +3147,16 @@ export interface components {
             changed: number;
             /** Format: int64 */
             missing: number;
+            /**
+             * Format: int64
+             * @description New Deluge replacement searches started for missing imports.
+             */
+            replacement_searches?: number;
+            /**
+             * Format: int64
+             * @description Missing downloads left for review or a later check.
+             */
+            replacement_skipped?: number;
             /**
              * Format: int64
              * @description Approved movie requests included in the check totals.

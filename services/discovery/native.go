@@ -229,7 +229,11 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 					out.Message = "The original folder changed or a video appeared before submission. Check the library."
 					break
 				}
-				if !j.Independent && j.ReacquireFolder != 0 {
+				if j.LostTorrent != nil && !s.delugeAbsent(ctx, *j.LostTorrent) {
+					out.Message = "Could not confirm the original torrent is absent. Review Deluge before retrying."
+					break
+				}
+				if (!j.Independent || j.LostTorrent != nil) && j.ReacquireFolder != 0 {
 					root := s.roots.downloads
 					if j.Published.Usenet {
 						root = s.usenetRoot()
@@ -281,7 +285,7 @@ func (s *Service) finishDispatchLocked(r contract.Request, j fulfillmentJob, out
 		if !j.conversion() {
 			j.ImportMode = "copy"
 		}
-		j.AutoCopy = j.Rule != nil
+		j.AutoCopy = j.Rule != nil && j.ReacquireFolder == 0
 		j.NextAttempt = time.Time{}
 		updateJob(&j, "waiting", "Waiting for the client to finish downloading")
 	}
