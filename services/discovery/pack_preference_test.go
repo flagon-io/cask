@@ -23,6 +23,8 @@ func TestSubscriptionPackPreference(t *testing.T) {
 		present, packs, singles int
 	}{
 		{"series", true, true, false, 1, 1, 0},
+		{"retry series", true, true, false, 1, 1, 0},
+		{"retry singles", false, false, false, 1, 1, 2},
 		{"reviewed subset", false, true, true, 1, 1, 0},
 		{"reviewed fallback", false, false, true, 1, 1, 2},
 		{"reviewed one missing", false, true, true, 2, 0, 1},
@@ -97,7 +99,7 @@ func TestSubscriptionPackPreference(t *testing.T) {
 						}
 						packs.Add(1)
 						if tc.match {
-							opts.Items = []acquisition.MovieCandidate{{ID: strings.Repeat("c", 64), Quality: "1080p", SizeBytes: 2000}}
+							opts.Items = []acquisition.MovieCandidate{{ID: strings.Repeat("c", 64), Title: "Show.S01.1080p", ReleaseKey: strings.Repeat("d", 64), Quality: "1080p", SizeBytes: 2000}}
 						}
 					} else {
 						singles.Add(1)
@@ -120,7 +122,7 @@ func TestSubscriptionPackPreference(t *testing.T) {
 				return s
 			}
 			s := open()
-			in := contract.MonitorInput{Kind: "series", TMDBID: 43, PreferPacks: !tc.reviewed, FollowSeries: tc.whole, Rule: *rule}
+			in := contract.MonitorInput{Kind: "series", TMDBID: 43, AutoReplace: strings.HasPrefix(tc.name, "retry "), PreferPacks: !tc.reviewed, FollowSeries: tc.whole, Rule: *rule}
 			if !tc.whole {
 				in.Season = 1
 				in.Episodes = []int{1, 2, 3}
@@ -233,6 +235,9 @@ func TestSubscriptionPackPreference(t *testing.T) {
 			}
 			for _, m := range s.state.Monitors {
 				j := s.state.Jobs[m.ID]
+				if j.AutoReplace != in.AutoReplace {
+					t.Fatal("lost replacement policy")
+				}
 				if j.PackTrial != "" || j.PackTrialSize != 0 {
 					t.Fatal("unfinished pack trial")
 				}
@@ -248,6 +253,40 @@ func TestSubscriptionPackPreference(t *testing.T) {
 					t.Fatal("missing fallback")
 				}
 			}
+			if tc.name == "retry series" {
+				var group string
+				for _, m := range s.state.Monitors {
+					j := s.state.Jobs[m.ID]
+					if j.PackGroup == "" {
+						continue
+					}
+					if saved, err := s.packDownloadFailed(ctx, m.ID, j); err != nil || !saved {
+						t.Fatal(err)
+					}
+					s = open()
+					if group == "" {
+						group = j.PackGroup
+						if len(s.state.PackSkips) != 0 || !s.state.Jobs[m.ID].PackClientFailed {
+							t.Fatal("retried without confirmation for all episodes")
+						}
+					}
+				}
+				if len(s.state.PackSkips) != 1 || !s.state.PackSkips[0].Details[0].Automatic {
+					t.Fatal("failed pack was not skipped")
+				}
+				for _, m := range s.state.Monitors {
+					j := s.state.Jobs[m.ID]
+					if m.Media.EpisodeNumber <= tc.present {
+						if j.PackGroup != "" || j.Display.Status != "available" {
+							t.Fatal("retried an existing episode")
+						}
+						continue
+					}
+					if j.PackRetries != 1 || j.PackGroup == "" || j.PackGroup == group || j.Display.Status != "monitoring" {
+						t.Fatal("lost retry", j.Display)
+					}
+				}
+			}
 		})
 	}
 }
@@ -259,8 +298,8 @@ func TestPackPreferenceBoundaries(t *testing.T) {
 	}
 	policy.Rule.CopyToLibrary = true
 	policy.AutoReplace = true
-	if policy.valid() {
-		t.Fatal("allowed automatic replacement")
+	if !policy.valid() {
+		t.Fatal("rejected automatic replacement")
 	}
 	policy.AutoReplace = false
 	rows := []monitorRecord{{Media: contract.Media{Kind: "series", TMDBID: 4, SeasonNumber: 1, EpisodeNumber: 1, ReleaseDate: "2020-01-01"}}, {Media: contract.Media{Kind: "series", TMDBID: 4, SeasonNumber: 1, EpisodeNumber: 2, ReleaseDate: "2099-01-01"}}}

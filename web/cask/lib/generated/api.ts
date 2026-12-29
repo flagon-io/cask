@@ -3945,7 +3945,7 @@ export interface components {
             allow_date_only?: boolean;
             /** @description Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval. */
             auto_extension?: boolean;
-            /** @description Try up to two alternatives on confirmed client failures per movie, episode or explicitly selected season pack. Requires imports. Incompatible with prefer_packs. */
+            /** @description Try up to two alternatives on confirmed client failures per movie, episode or season pack. Requires imports. Preferred packs retry only if the client reports failure for every attached episode. */
             auto_replace?: boolean;
             /** @description Use verified TVmaze broadcast timestamps for regular individual episodes and subscriptions. */
             automatic_air_time?: boolean;

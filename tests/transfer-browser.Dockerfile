@@ -197,6 +197,9 @@ RUN --network=none for n in 1 2 3; do ffmpeg -y -nostdin -loglevel error -i /tmp
     -c copy -metadata title="Episode $n" "/tmp/episode$n.webm" || exit 1; done
 RUN --network=none timeout 360s node transmission.mjs --deluge --series --upgrade-episode && touch /tmp/deluge-episode-upgrade.ok
 
+FROM deluge AS deluge-follow-retry
+RUN --network=none timeout 420s node transmission.mjs --deluge --series --follow-retry && touch /tmp/deluge-follow-retry.ok
+
 FROM deluge AS deluge-multi
 RUN --network=none for code in S03E01 S03E02 S04E01; do ffmpeg -nostdin -loglevel error -i /tmp/movie.webm -c copy -metadata title="$code" "/tmp/$code.webm" || exit 1; done
 RUN --network=none timeout 360s node transmission.mjs --deluge --series --multi && touch /tmp/deluge-multi.ok
@@ -237,6 +240,7 @@ FROM deluge-private AS private-season
 RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker --series --replace-pack && touch /tmp/private-season.ok
 
 FROM scratch AS deluge-checks
+COPY --from=deluge-follow-retry /tmp/deluge-follow-retry.ok /
 COPY --from=deluge-multi /tmp/deluge-multi.ok /
 COPY --from=deluge-extension /tmp/deluge-extension.ok /
 COPY --from=deluge-policy /tmp/deluge-policy.ok /

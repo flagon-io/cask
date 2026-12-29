@@ -5435,7 +5435,7 @@
             "type": "boolean"
           },
           "auto_replace": {
-            "description": "Try up to two alternatives on confirmed client failures per movie, episode or explicitly selected season pack. Requires imports. Incompatible with prefer_packs.",
+            "description": "Try up to two alternatives on confirmed client failures per movie, episode or season pack. Requires imports. Preferred packs retry only if the client reports failure for every attached episode.",
             "type": "boolean"
           },
           "automatic_air_time": {

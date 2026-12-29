@@ -138,7 +138,7 @@ type MonitorInput struct {
 	MovieWindow       *MovieWindow          `json:"movie_window,omitempty" doc:"Wait for the specified regional release. Omit to use the original date."`
 	PreferPacks       bool                  `json:"prefer_packs,omitempty" doc:"For subscriptions with imports, try a season pack first for newly monitored fully aired seasons with multiple missing episodes."`
 	Specials          bool                  `json:"specials,omitempty" doc:"Select individual TMDB specials explicitly with season zero. Never included in regular season subscriptions."`
-	AutoReplace       bool                  `json:"auto_replace,omitempty" doc:"Try up to two alternatives on confirmed client failures per movie, episode or explicitly selected season pack. Requires imports. Incompatible with prefer_packs."`
+	AutoReplace       bool                  `json:"auto_replace,omitempty" doc:"Try up to two alternatives on confirmed client failures per movie, episode or season pack. Requires imports. Preferred packs retry only if the client reports failure for every attached episode."`
 	FromSeason        int                   `json:"from_season,omitempty" minimum:"1" maximum:"999" doc:"Start a series subscription at this regular season, inclusive. Omit for all regular seasons."`
 	FollowSeries      bool                  `json:"follow_series,omitempty" doc:"Monitor regular seasons including future seasons. Omit season and episode selectors."`
 	Upgrade           bool                  `json:"upgrade,omitempty" doc:"Watch each new monitor’s own imports for a better resolution or score, including future episodes."`
