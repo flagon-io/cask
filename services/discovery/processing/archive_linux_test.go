@@ -30,7 +30,7 @@ func TestArchivedVideoPublication(t *testing.T) {
 			var source, output Receipt
 			m := Movie{Title: "Test", Year: "2025", TMDBID: 2, Shared: shared, VerifiedQuality: "720p", Receipt: &output, Source: &source}
 			publish := func() error {
-				a, err := Unpack(t.Context(), downloads, library, name, int64(len(rar)), 1, 0, func(member string) bool { return member == "Test.2025.mkv" })
+				a, err := Unpack(t.Context(), downloads, library, name, int64(len(rar)), nil, 1, 0, func(member string) bool { return member == "Test.2025.mkv" })
 				if err != nil {
 					t.Fatal(err)
 				}

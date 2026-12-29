@@ -1,3 +1,4 @@
+import {crc32} from "node:zlib";
 import {execFileSync} from "node:child_process";
 import assert from "node:assert/strict";
 import {mkdir,readFile,readdir,rename,stat,symlink,unlink,writeFile} from "node:fs/promises";
@@ -12,6 +13,37 @@ import {choose} from "./select.mjs";
 
 const title="Fixture.Automatic.Movie.2024.1080p.WEB";
 const archive=process.argv.includes("--archive");
+const volumes=process.argv.includes("--rar-parts");
+// Stored RAR4 blocks with a continuation across two torrent files.
+function rarMovie(){
+  const member=Buffer.from(title+".webm");
+  function block(type,flags,body=Buffer.alloc(0)){
+    const header=Buffer.alloc(7+body.length);
+    header[2]=type;
+    header.writeUInt16LE(flags,3);
+    header.writeUInt16LE(header.length,5);
+    body.copy(header,7);
+    header.writeUInt16LE(crc32(header.subarray(2))&0xffff);
+    return header;
+  }
+  const middle=Math.floor(video.length/2);
+  const files=[video.subarray(0,middle),video.subarray(middle)].map((bytes,i)=>{
+    const file=Buffer.alloc(25);
+    file.writeUInt32LE(bytes.length);
+    file.writeUInt32LE(video.length,4);
+    file[8]=3;
+    file.writeUInt32LE(crc32(i?video:bytes),9);
+    file[17]=20;
+    file[18]=0x30;
+    file.writeUInt16LE(member.length,19);
+    file.writeUInt32LE(0o100644,21);
+    return {name:"film.part0"+(i+1)+".rar",bytes:Buffer.concat([
+      Buffer.from("526172211a0700","hex"),block(0x73,0x11,Buffer.alloc(6)),
+      block(0x74,i?0x8001:0x8002,Buffer.concat([file,member])),bytes,block(0x7b,i?0:1),
+    ])};
+  });
+  return torrent(title,files);
+}
 function archived(name,files){
   // Package only generated fixture videos. Deluge still fetches every piece.
   const bytes=execFileSync("python3",["-c",`
@@ -23,7 +55,8 @@ with zipfile.ZipFile(sys.stdout.buffer,"w",zipfile.ZIP_DEFLATED) as out:
   return torrent(name+".zip",[{bytes}]);
 }
 async function checkArchive(file,release){
-  assert.deepEqual(await readFile(file),release.data);
+  const bytes=volumes?Buffer.concat([await readFile(file),await readFile(file.replace("part01.rar","part02.rar"))]):await readFile(file);
+  assert.deepEqual(bytes,release.data);
   assert.deepEqual((await readdir("/data/media")).filter(n=>n.endsWith(".partial")),[]);
 }
 const deriveHash=process.argv.includes("--derive-hash");
@@ -35,7 +68,7 @@ const movieFiles=extras?[
   {name:title+".Trailer.webm",bytes:await readFile("/tmp/episode2.webm")},
 ]:[{bytes:video}];
 if(chooseVideo)movieFiles.unshift({name:title+".Alternate.webm",bytes:await readFile("/tmp/episode3.webm")});
-const movie={magnet:process.argv.includes("--magnet"),query:"Fixture Automatic Movie 2024",title,tmdb:1003,...(archive?archived(title,[["episode1.webm","Sample/sample.webm"],["movie.webm",title+".webm"]]):torrent(extras?title:title+".webm",movieFiles))};
+const movie={magnet:process.argv.includes("--magnet"),query:"Fixture Automatic Movie 2024",title,tmdb:1003,...(volumes?rarMovie():archive?archived(title,[["episode1.webm","Sample/sample.webm"],["movie.webm",title+".webm"]]):torrent(extras?title:title+".webm",movieFiles))};
 const subscription=process.argv.includes("--subscription");
 const trackerGoals=process.argv.includes("--tracker-goals");
 const protectSeeding=trackerGoals||process.argv.includes("--protect-seeding");
@@ -500,9 +533,10 @@ async function checkPack(app,member,daemon){
       moviePeer.finish();
       await member.reload();
       await row(member).getByText("Imported",{exact:true}).waitFor({timeout:85000});
-      const original=await stat("/data/torrents/"+mapping.local+"/"+mapping.movies+"/"+title+".webm",{bigint:true});
+      const movies="/data/torrents/"+mapping.local+"/"+mapping.movies+"/";
+      const original=await stat(movies+title+(volumes?"/film.part01.rar":".webm"),{bigint:true});
       const copy=await stat(target,{bigint:true});
-      assert.ok(original.ino===copy.ino&&original.dev===copy.dev);
+      assert.equal(original.ino===copy.ino&&original.dev===copy.dev,!volumes);
       assert.ok(video.equals(await readFile(target)));
       for(const n of [1,2,3])await assert.rejects(stat(destination(n)),{code:"ENOENT"});
       peer.finish();
@@ -563,7 +597,9 @@ async function checkPack(app,member,daemon){
           await sleep(500);
         }
         const restored=await stat(target,{bigint:true});
-        assert.ok(restored.ino===original.ino&&restored.dev===original.dev);
+        assert.equal(restored.ino===original.ino&&restored.dev===original.dev,!volumes);
+        assert.ok(video.equals(await readFile(target)));
+        if(volumes)await checkArchive(movies+title+"/film.part01.rar",movie);
         await checkEpisode(2);
         assert.equal((await stat(destination(1),{bigint:true})).ctimeNs,sibling.ctimeNs);
         await button(owner,"File check schedule").click();
@@ -588,15 +624,25 @@ async function checkPack(app,member,daemon){
         const kept=await stat(destination(2),{bigint:true});
         await observe.retire(movie.hash);
         await observe.retire(pack.hash);
-        const movies="/data/torrents/"+mapping.local+"/"+mapping.movies+"/";
-        await rename(movies+title+".webm","/data/saved-movie.webm");
-        await rename(downloadRoot+"/"+packTitle+"/"+episodes[0].name,"/data/saved-episode.webm");
+        await rename(movies+title+(volumes?"":".webm"),"/data/saved-movie");
+        await rename(downloadRoot+"/"+packTitle+(archive?".zip":"/"+episodes[0].name),"/data/saved-episode");
         const newTitle=title+".REPACK";
         const newMovie={query:movie.query,title:newTitle,tmdb:movie.tmdb,...torrent(newTitle+".webm",[{bytes:episodes[2].bytes}])};
         const single={query:"Fixture Discovery Series S02E01",title:episodeTitle,tmdb:pack.tmdb,...torrent(episodeTitle+".webm",[{bytes:video}])};
         householdListings.splice(0,2,newMovie,single);
         await overdue(1);
-        const report=JSON.parse(await readFile("/config/discovery/state.json","utf8")).file_checks.report;
+        // The UI can be ready while the scheduled check is still asking
+        // Deluge to confirm the old jobs are absent. Wait for its commit.
+        let report;
+        for(let i=0;i<120;i++){
+          const checks=JSON.parse(await readFile("/config/discovery/state.json","utf8")).file_checks;
+          if(checks.next!=="2020-01-01T00:00:00Z"){
+            report=checks.report;
+            break;
+          }
+          await sleep(500);
+        }
+        assert.ok(report,"Scheduled file check did not finish");
         assert.equal(report.replacement_searches,2,JSON.stringify(report));
         await button(owner,"File check schedule").click();
         await schedule.getByText(/New Deluge searches started 2/).first().waitFor();
@@ -1397,7 +1443,7 @@ async function test(){
     console.log("PASS: Deluge obtained the magnet metadata from the local peer without fetching a torrent file");
   }
   checkRouting(jobs);
-  const source=downloadRoot+"/"+(extras?title+"/":"")+title+(archive?".zip":".webm");
+  const source=downloadRoot+"/"+(extras?title+"/":"")+title+(volumes?"/film.part01.rar":archive?".zip":".webm");
   if(extras){
     for(const file of movieFiles){
       assert.ok((await readFile(downloadRoot+"/"+title+"/"+file.name)).equals(file.bytes));

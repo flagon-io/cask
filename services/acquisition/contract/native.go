@@ -139,11 +139,12 @@ type TorrentVideo struct {
 }
 
 type TransferFile struct {
-	ArchiveLimitGiB int            `json:"archive_limit_gib,omitempty"`
-	Videos          []TorrentVideo `json:"videos,omitempty"`
-	Paused          bool           `json:"is_paused,omitempty"`
-	ActiveProgress  *float64       `json:"active_progress,omitempty"`
-	Usenet          bool           `json:"usenet,omitempty"`
+	ArchivePartSizes []int64        `json:"archive_part_sizes,omitempty"`
+	ArchiveLimitGiB  int            `json:"archive_limit_gib,omitempty"`
+	Videos           []TorrentVideo `json:"videos,omitempty"`
+	Paused           bool           `json:"is_paused,omitempty"`
+	ActiveProgress   *float64       `json:"active_progress,omitempty"`
+	Usenet           bool           `json:"usenet,omitempty"`
 	DownloadMapping
 	Status    string `json:"status"`
 	Directory string `json:"directory,omitempty"`

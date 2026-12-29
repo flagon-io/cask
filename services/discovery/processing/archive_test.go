@@ -12,6 +12,22 @@ import (
 
 // Build a small stored RAR4 volume from scratch, including header and data CRCs.
 func testRAR(name string, payload []byte) []byte {
+	return testRARPart(name, payload, 0, len(payload))
+}
+
+func testRARPart(name string, payload []byte, start, end int) []byte {
+	var flags, volume, next uint16
+	if start > 0 {
+		flags |= 1
+		volume = 1
+	}
+	crc := crc32.ChecksumIEEE(payload)
+	if end < len(payload) {
+		flags |= 2
+		volume = 1
+		next = 1
+		crc = crc32.ChecksumIEEE(payload[start:end])
+	}
 	var b bytes.Buffer
 	b.WriteString("Rar!\x1a\x07\x00")
 	le := binary.LittleEndian
@@ -24,19 +40,19 @@ func testRAR(name string, payload []byte) []byte {
 		b.Write(le.AppendUint16(nil, uint16(crc32.ChecksumIEEE(h))))
 		b.Write(h)
 	}
-	block(0x73, 0, make([]byte, 6))
+	block(0x73, volume, make([]byte, 6))
 	header := make([]byte, 25)
-	le.PutUint32(header, uint32(len(payload)))
+	le.PutUint32(header, uint32(end-start))
 	le.PutUint32(header[4:], uint32(len(payload)))
 	header[8] = 3
-	le.PutUint32(header[9:], crc32.ChecksumIEEE(payload))
+	le.PutUint32(header[9:], crc)
 	header[17] = 20
 	header[18] = 0x30
 	le.PutUint16(header[19:], uint16(len(name)))
 	le.PutUint32(header[21:], 0100644)
-	block(0x74, 0x8000, append(header, name...))
-	b.Write(payload)
-	block(0x7b, 0, nil)
+	block(0x74, 0x8000|flags, append(header, name...))
+	b.Write(payload[start:end])
+	block(0x7b, next, nil)
 	return b.Bytes()
 }
 
@@ -98,7 +114,7 @@ func TestArchiveQuarantine(t *testing.T) {
 			if err := os.WriteFile(file, tc.data, 0600); err != nil {
 				t.Fatal(err)
 			}
-			a, err := Unpack(t.Context(), d, l, name, int64(len(tc.data)), 1, 0, func(string) bool { return true })
+			a, err := Unpack(t.Context(), d, l, name, int64(len(tc.data)), nil, 1, 0, func(string) bool { return true })
 			if err != tc.want {
 				t.Fatalf("got %v want %v", err, tc.want)
 			}

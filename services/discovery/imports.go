@@ -341,7 +341,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	case "archive_disabled":
 		return fail("This Deluge download contains an archive. Unpacking is disabled. Set a video size limit on the client for future downloads.")
 	case "archive_ambiguous":
-		return fail("Expected one complete ZIP or RAR in the Deluge download. Check for missing files or split volumes.")
+		return fail("Expected one ZIP or one complete RAR set in the Deluge download. Check for missing volumes or multiple archives.")
 	case "ready", "archive":
 	default:
 		if r.Media.MovieEdition != "" {
@@ -518,7 +518,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	videoExt := strings.ToLower(filepath.Ext(relative))
 	if file.Status == "archive" {
-		a, err := processing.Unpack(ctx, downloads, s.roots.library, relative, file.Size, file.ArchiveLimitGiB, m.ReserveBytes, func(member string) bool { return archiveMatch(r, member) })
+		a, err := processing.Unpack(ctx, downloads, s.roots.library, relative, file.Size, file.ArchivePartSizes, file.ArchiveLimitGiB, m.ReserveBytes, func(member string) bool { return archiveMatch(r, member) })
 		switch err {
 		case nil:
 			defer a.Close()
