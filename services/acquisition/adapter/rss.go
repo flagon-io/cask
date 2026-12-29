@@ -116,7 +116,7 @@ func normalizeTorrentItem(c Connection, r *xmlRelease) bool {
 	if hash == "" {
 		// Never interpret an ordinary link or malformed magnet as a file.
 		u, err := url.Parse(downloadURL(c, r.Enclosure.URL))
-		if err != nil || !strings.HasSuffix(strings.ToLower(u.Path), ".torrent") || c.PrivateTrackerOrigin != "" || strings.TrimSpace(r.RSSMagnet) != "" || strings.HasPrefix(r.Link, "magnet:") {
+		if err != nil || !strings.HasSuffix(strings.ToLower(u.Path), ".torrent") || (c.PrivateTrackerOrigin != "" && !c.InspectPrivateEnclosures) || strings.TrimSpace(r.RSSMagnet) != "" || strings.HasPrefix(r.Link, "magnet:") {
 			return false
 		}
 	}

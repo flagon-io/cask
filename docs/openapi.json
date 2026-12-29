@@ -265,6 +265,10 @@
             "format": "uuid",
             "type": "string"
           },
+          "inspect_private_enclosures": {
+            "description": "Private Torrent RSS only. Allow matching searches and previews to inspect same-origin torrent enclosures without an advertised v1 hash. Trackers may count these requests.",
+            "type": "boolean"
+          },
           "interactive_reserve": {
             "description": "Queries per UTC hour reserved for manual searches, manual release checks and rule previews. Cannot exceed the hourly budget.",
             "format": "int64",
@@ -309,7 +313,7 @@
             "type": "integer"
           },
           "private_tracker_origin": {
-            "description": "Trusted HTTPS tracker origin for private Torznab files.",
+            "description": "Trusted HTTPS tracker origin for private Torznab or Torrent RSS files.",
             "maxLength": 300,
             "type": "string"
           },
@@ -451,6 +455,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "inspect_private_enclosures": {
+            "description": "Private Torrent RSS only. Allow matching searches and previews to inspect same-origin torrent enclosures without an advertised v1 hash. Trackers may count these requests.",
+            "type": "boolean"
+          },
           "interactive_reserve": {
             "description": "Queries per UTC hour reserved for manual searches, manual release checks and rule previews. Cannot exceed the hourly budget.",
             "format": "int64",
@@ -491,7 +499,7 @@
             "type": "integer"
           },
           "private_tracker_origin": {
-            "description": "Private Torznab only. Trust one HTTPS tracker origin without a path or credentials. Omit to preserve, send an empty string to disable.",
+            "description": "Private Torznab or Torrent RSS. Trust one HTTPS tracker origin without a path or credentials. Omit to preserve, send an empty string to disable.",
             "maxLength": 300,
             "type": "string"
           },

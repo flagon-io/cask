@@ -1987,6 +1987,8 @@ export interface components {
             hourly_queries?: number;
             /** Format: uuid */
             id: string;
+            /** @description Private Torrent RSS only. Allow matching searches and previews to inspect same-origin torrent enclosures without an advertised v1 hash. Trackers may count these requests. */
+            inspect_private_enclosures?: boolean;
             /**
              * Format: int64
              * @description Queries per UTC hour reserved for manual searches, manual release checks and rule previews. Cannot exceed the hourly budget.
@@ -2013,7 +2015,7 @@ export interface components {
              * @description Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules.
              */
             priority?: number;
-            /** @description Trusted HTTPS tracker origin for private Torznab files. */
+            /** @description Trusted HTTPS tracker origin for private Torznab or Torrent RSS files. */
             private_tracker_origin?: string;
             /** @description Disable ratio stops and removals when creating Deluge torrents. */
             protect_seeding?: boolean;
@@ -2077,6 +2079,8 @@ export interface components {
              * @description Search and feed page budget per UTC hour. Zero disables the limit.
              */
             hourly_queries?: number;
+            /** @description Private Torrent RSS only. Allow matching searches and previews to inspect same-origin torrent enclosures without an advertised v1 hash. Trackers may count these requests. */
+            inspect_private_enclosures?: boolean;
             /**
              * Format: int64
              * @description Queries per UTC hour reserved for manual searches, manual release checks and rule previews. Cannot exceed the hourly budget.
@@ -2098,7 +2102,7 @@ export interface components {
              * @description Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules.
              */
             priority?: number;
-            /** @description Private Torznab only. Trust one HTTPS tracker origin without a path or credentials. Omit to preserve, send an empty string to disable. */
+            /** @description Private Torznab or Torrent RSS. Trust one HTTPS tracker origin without a path or credentials. Omit to preserve, send an empty string to disable. */
             private_tracker_origin?: string;
             /** @description Deluge only. Disable ratio stops and removals on newly submitted torrents. Omit to retain the previous setting. */
             protect_seeding?: boolean;

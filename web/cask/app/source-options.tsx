@@ -52,12 +52,17 @@ export function SourceOptions({
 
   return (
     <div className="source-options span-two">
-      {rss && <small className="span-two">Only the feed is requested. Searches run locally against up to 5,000 entries. Use a v1 magnet or a same-origin torrent link with a hash and payload size.</small>}
+      {rss && <small className="span-two">Cask searches up to 5,000 feed entries locally. Public sources can use v1 magnets or same-origin torrent files. Searches may read matching .torrent files to verify missing hashes.</small>}
       {(rss || adapter.id==="torznab")&&<Label className="span-two">Private tracker origin (optional)
         <Input type="url" autoComplete="off" maxLength={300} placeholder="https://tracker.example" value={config.private_tracker_origin ?? ""}
           onChange={e=>update({...config,private_tracker_origin:e.target.value})}/>
         <small>Use only for a dedicated private source. Enter the HTTPS origin without a passkey or path. Requires a private torrent file. The client receives up to 16 announce URLs on this origin, including the primary. Leave blank for public sources.</small>
       </Label>}
+      {rss && config.private_tracker_origin && <div className="span-two client-grant">
+        <Label className="check-label"><input type="checkbox" checked={!!config.inspect_private_enclosures}
+          onChange={e=>update({...config,inspect_private_enclosures:e.target.checked})}/>Inspect private torrents without a listed hash</Label>
+        <small>Searches and previews may fetch up to eight matching .torrent files per search. Trackers may count each read as a download. Cask checks the private flag and trusted tracker before accepting a match.</small>
+      </div>}
       {!rss && <Label>
         Connection method
         <SelectField

@@ -14,6 +14,11 @@ import (
 )
 
 func TestRSSMetainfoSelection(t *testing.T) {
+	t.Run("public", func(t *testing.T) { checkRSSMetainfoSelection(t, false) })
+	t.Run("private", func(t *testing.T) { checkRSSMetainfoSelection(t, true) })
+}
+func checkRSSMetainfoSelection(t *testing.T, private bool) {
+	origin := "https://tracker.example"
 	const title = "The.Movie.2026.1080p.WEB"
 	var reads, version, count atomic.Int32
 	count.Store(1)
@@ -34,19 +39,41 @@ func TestRSSMetainfoSelection(t *testing.T) {
 		if version.Load() == 2 {
 			name = "Wrong.Movie.2026.1080p.WEB.mkv"
 		}
-		fmt.Fprintf(w, "d4:infod6:lengthi321e4:name%d:%s12:piece lengthi16384e6:pieces20:%020dee", len(name), name, version.Load())
+		announce, flag := "", ""
+		if private {
+			url := origin + "/announce?token=tracker-secret"
+			if version.Load() == 3 {
+				url = "https://other.example/announce"
+			}
+			announce = fmt.Sprintf("8:announce%d:%s", len(url), url)
+			if version.Load() != 4 {
+				flag = "7:privatei1e"
+			}
+		}
+		fmt.Fprintf(w, "d%s4:infod6:lengthi321e4:name%d:%s12:piece lengthi16384e6:pieces20:%020d%see", announce, len(name), name, version.Load(), flag)
 	}))
 	defer server.Close()
-	setup := func(limit int) *Service {
+	setup := func(limit int, inspect bool) *Service {
 		s, _ := Open("")
 		id, _ := ident.NewV7()
 		config := contract.AcquisitionConnectionConfig{Kind: "torrent_rss", Name: "Direct", Enabled: true, URL: server.URL + "/recent", Secret: "private-token", HourlyQueries: limit}
+		if private {
+			config.PrivateTrackerOrigin = &origin
+			config.InspectPrivateEnclosures = &inspect
+		}
 		if _, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: config}); err != nil {
 			t.Fatal(err)
 		}
 		return s
 	}
-	s := setup(0)
+	if private {
+		disabled := setup(0, false)
+		out, _, _ := disabled.searchReleases(t.Context(), contract.MovieSearch{RequestID: "test", Title: "The Movie", Year: "2026", Quality: "1080p"}, "")
+		if len(out.Items) != 0 || reads.Load() != 0 {
+			t.Fatal("private file fetched without permission")
+		}
+	}
+	s := setup(0, true)
 	page, err := s.feedPage(t.Context(), contract.FeedQuery{Kind: "movie", SourceBinding: s.movieEndpoints().Sources[0].Binding})
 	if err != nil || len(page.Items) != 1 || reads.Load() != 0 || page.Items[0].Mirror != "" {
 		t.Fatal("feed attempted metainfo resolution", err)
@@ -62,7 +89,7 @@ func TestRSSMetainfoSelection(t *testing.T) {
 		t.Fatal(out)
 	}
 	data, _ := json.Marshal([]any{page, out})
-	if strings.Contains(string(data), "signed") || strings.Contains(string(data), "private-token") {
+	if strings.Contains(string(data), "signed") || strings.Contains(string(data), "private-token") || strings.Contains(string(data), "tracker-secret") {
 		t.Fatal("exposed enclosure")
 	}
 	selected := out.Items[0].ID
@@ -76,6 +103,15 @@ func TestRSSMetainfoSelection(t *testing.T) {
 	if len(out.Items) != 0 {
 		t.Fatal("accepted different title")
 	}
+	if private {
+		for _, v := range []int32{3, 4} {
+			version.Store(v)
+			out, _, _ = s.searchReleases(t.Context(), q, "")
+			if len(out.Items) != 0 {
+				t.Fatal("accepted untrusted tracker or non-private torrent", v)
+			}
+		}
+	}
 	version.Store(0)
 	count.Store(10)
 	reads.Store(0)
@@ -83,7 +119,7 @@ func TestRSSMetainfoSelection(t *testing.T) {
 	if reads.Load() != 8 || !out.SearchLimited {
 		t.Fatal("unbounded reads", reads.Load())
 	}
-	s = setup(2)
+	s = setup(2, true)
 	reads.Store(0)
 	out, _, _ = s.searchReleases(t.Context(), q, "")
 	if reads.Load() != 1 || out.Unavailable != 1 || len(out.Items) != 0 {

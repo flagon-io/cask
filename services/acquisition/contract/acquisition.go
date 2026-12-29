@@ -17,6 +17,7 @@ const DefaultSearchPages = 10
 const MaxSearchPages = 100
 
 type AcquisitionConnectionConfig struct {
+	InspectPrivateEnclosures   *bool `json:"inspect_private_enclosures,omitempty" doc:"Private Torrent RSS only. Allow matching searches and previews to inspect same-origin torrent enclosures without an advertised v1 hash. Trackers may count these requests."`
 	ProtectSeeding             *bool `json:"protect_seeding,omitempty" doc:"Deluge only. Disable ratio stops and removals on newly submitted torrents. Omit to retain the previous setting."`
 	AdditionalMovieCategories  []int `json:"additional_movie_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra movie category IDs sent alongside movie_category. Requires a primary ID."`
 	AdditionalSeriesCategories []int `json:"additional_series_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra TV category IDs sent alongside series_category. Requires a primary ID."`
@@ -24,7 +25,7 @@ type AcquisitionConnectionConfig struct {
 	DownloadMapping
 	DownloadFolders
 	AllowSubmissions     bool    `json:"allow_submissions,omitempty" doc:"Allow this opt-in client to receive new downloads. Queue observation alone does not grant write access."`
-	PrivateTrackerOrigin *string `json:"private_tracker_origin,omitempty" maxLength:"300" doc:"Private Torznab only. Trust one HTTPS tracker origin without a path or credentials. Omit to preserve, send an empty string to disable."`
+	PrivateTrackerOrigin *string `json:"private_tracker_origin,omitempty" maxLength:"300" doc:"Private Torznab or Torrent RSS. Trust one HTTPS tracker origin without a path or credentials. Omit to preserve, send an empty string to disable."`
 	FlareSolverrURL      string  `json:"flaresolverr_url,omitempty" maxLength:"2048" doc:"Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key."`
 	InteractiveReserve   int     `json:"interactive_reserve,omitempty" minimum:"0" maximum:"10000" doc:"Queries per UTC hour reserved for manual searches, manual release checks and rule previews. Cannot exceed the hourly budget."`
 	HourlyQueries        int     `json:"hourly_queries,omitempty" minimum:"0" maximum:"10000" doc:"Search and feed page budget per UTC hour. Zero disables the limit."`
@@ -60,6 +61,7 @@ type SourceHealth struct {
 	Probe    *SourceCheck `json:"probe,omitempty"`
 }
 type AcquisitionConnection struct {
+	InspectPrivateEnclosures   bool          `json:"inspect_private_enclosures,omitempty" doc:"Private Torrent RSS only. Allow matching searches and previews to inspect same-origin torrent enclosures without an advertised v1 hash. Trackers may count these requests."`
 	ProtectSeeding             bool          `json:"protect_seeding,omitempty" doc:"Disable ratio stops and removals when creating Deluge torrents."`
 	AdditionalMovieCategories  []int         `json:"additional_movie_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra movie category IDs sent alongside movie_category. Requires a primary ID."`
 	AdditionalSeriesCategories []int         `json:"additional_series_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra TV category IDs sent alongside series_category. Requires a primary ID."`
@@ -70,7 +72,7 @@ type AcquisitionConnection struct {
 	DownloadMapping
 	DownloadFolders
 	AllowSubmissions     bool   `json:"allow_submissions,omitempty" doc:"Allow this opt-in client to receive new magnet downloads. Queue observation alone does not grant write access."`
-	PrivateTrackerOrigin string `json:"private_tracker_origin,omitempty" maxLength:"300" doc:"Trusted HTTPS tracker origin for private Torznab files."`
+	PrivateTrackerOrigin string `json:"private_tracker_origin,omitempty" maxLength:"300" doc:"Trusted HTTPS tracker origin for private Torznab or Torrent RSS files."`
 	FlareSolverrURL      string `json:"flaresolverr_url,omitempty" maxLength:"2048" doc:"Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key."`
 	InteractiveReserve   int    `json:"interactive_reserve,omitempty" minimum:"0" maximum:"10000" doc:"Queries per UTC hour reserved for manual searches, manual release checks and rule previews. Cannot exceed the hourly budget."`
 	HourlyQueries        int    `json:"hourly_queries,omitempty" minimum:"0" maximum:"10000" doc:"Search and feed page budget per UTC hour. Zero disables the limit."`

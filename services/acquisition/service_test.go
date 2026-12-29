@@ -282,6 +282,42 @@ func TestTransfers(t *testing.T) {
 	}
 }
 
+func TestPrivateInspectionScope(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := ident.NewV7()
+	allow := true
+	origin := "https://tracker.example"
+	in := contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Kind: "torrent_rss", Name: "Private", URL: "https://feed.example/rss", Enabled: true, InspectPrivateEnclosures: &allow}}
+	if _, err := s.Put(id, in); err == nil {
+		t.Fatal("enabled inspection without pinned tracker")
+	}
+	in.PrivateTrackerOrigin = &origin
+	c, err := s.Put(id, in)
+	if err != nil || !c.InspectPrivateEnclosures {
+		t.Fatal(c, err)
+	}
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Revision = c.Revision
+	in.InspectPrivateEnclosures = nil
+	in.Name = "Renamed"
+	c, err = s.Put(id, in)
+	if err != nil || !c.InspectPrivateEnclosures {
+		t.Fatal("lost opt-in after restart and rename", err)
+	}
+	origin = "https://another.example"
+	in.Revision = c.Revision
+	c, err = s.Put(id, in)
+	if err != nil || c.InspectPrivateEnclosures {
+		t.Fatal("inherited consent across trackers", err)
+	}
+}
 func TestTrackerSetting(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	s, err := Open(path)

@@ -42,7 +42,8 @@ const failedPack=series&&process.argv.includes("--replace-pack")?{
   ...torrent(firstTitle,episodes.map((ep,i)=>i?{...ep,name:ep.name+".bin"}:ep)),
 }:null;
 const privateMode=process.argv.includes("--private-tracker");
-const tracker=privateMode?await (await import("./tracker.mjs")).tracker(failedPack?[failedPack,pack]:[movie]):null;
+const trackerReleases=household?[movie,pack]:failedPack?[failedPack,pack]:[movie];
+const tracker=privateMode?await (await import("./tracker.mjs")).tracker(trackerReleases):null;
 const listen=split?"0.0.0.0":"127.0.0.1";
 const bad=process.argv.includes("--skip")?{query:movie.query,title:title+".First",tmdb:movie.tmdb,...torrent(title+".bin",[{bytes:video}])}:null;
 const autoExtension=process.argv.includes("--auto-extension");
@@ -350,7 +351,7 @@ async function checkPack(app,member,daemon){
   }
   await button(dialog,multi?"Preview S02-S04":"Preview season pack").click();
   await dialog.getByText(failedPack?firstTitle:packTitle,{exact:true}).waitFor();
-  assert.equal(pack.fetches,0);
+  assert.equal(pack.fetches,deriveHash?1:0);
   if(household){
     await member.reload();
     await season(member).getByText("pending",{exact:true}).waitFor();
@@ -382,6 +383,8 @@ async function checkPack(app,member,daemon){
       for(const n of [1,2,3])await checkEpisode(n);
       const jobs=await transfers();
       assert.equal(jobs.length,2);
+      moviePeer.close();
+      peer.close();
       for(const [release,folder] of [[movie,mapping.movies],[pack,mapping.tv]]){
         const job=jobs.find(j=>j.hashString===release.hash);
         assert.equal(job.status,6);
@@ -392,7 +395,7 @@ async function checkPack(app,member,daemon){
         }
         assert.equal(job.addedDate,before.find(j=>j.hashString===release.hash).addedDate);
         assert.equal(job.downloadDir.replace(/\/$/,""),mapping.remote+"/"+folder);
-        assert.equal(release.fetches,1);
+        assert.equal(release.fetches,deriveHash?(release===pack?4:3):1);
         assert.ok(await readBack(release)>0);
       }
     }finally{moviePeer.close();peer.close();}
@@ -1247,7 +1250,7 @@ async function test(){
 }
 try{
   await test();
-  if(tracker)tracker.verify(failedPack?[failedPack,pack]:[movie]);
+  if(tracker)tracker.verify(trackerReleases);
   if(proxy)assert.equal(acceptedAdds,failedPack?2:1);
   interruption?.verify();
 }catch(error){
