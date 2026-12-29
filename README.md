@@ -703,7 +703,9 @@ Health history resets when the connection changes. Cask stores timestamps, count
 
 Administrators can use **Settings → Sources & clients** to configure Torznab and Newznab indexers, qBittorrent, Transmission, SABnzbd, NZBGet and Deluge. Cask does not embed or install transfer clients; connect the separately managed clients you already use. Use only sources and media you are authorized to access.
 
-Open **Activity → Transfers** to see the current queue. For torrents, Cask shows upload speed, total uploaded bytes and share ratio when the client reports them. Select **Refresh** for a new reading. Seeding limits and removal stay under the client's control.
+Open **Activity → Transfers** to see the current queue. For torrents, Cask shows upload speed, total uploaded bytes and share ratio when the client reports them. Select **Refresh** for a new reading. Deluge also reports elapsed seeding time and whether it will pause or remove each torrent at a share ratio threshold. **Show ratio removals** filters the queue and history to that rule. Combine `ratio:remove` with a title or label to narrow the results. Other filters include `ratio:pause`, `ratio:continue` and `ratio:stop` (stop enabled, removal setting unknown).
+
+By default, new torrents inherit Deluge's seeding policy. In the Deluge connection editor, enable **Keep new torrents seeding past the ratio limit** to turn off ratio stops and removals on new magnets and torrent files submitted by Cask. Existing torrents and global defaults stay unchanged. This can increase disk and bandwidth use. Verify **No ratio stop** in Activity and check any external cleanup rules separately. A tracker can have additional requirements for seed time or availability.
 
 | Adapter | Endpoint example | Authentication |
 | --- | --- | --- |

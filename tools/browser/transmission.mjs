@@ -13,6 +13,8 @@ const title="Fixture.Automatic.Movie.2024.1080p.WEB";
 const deriveHash=process.argv.includes("--derive-hash");
 const movie={magnet:process.argv.includes("--magnet"),query:"Fixture Automatic Movie 2024",title,tmdb:1003,...torrent(title+".webm",[{bytes:video}])};
 const subscription=process.argv.includes("--subscription");
+const protectSeeding=process.argv.includes("--protect-seeding");
+const inheritRatio=process.argv.includes("--inherit-ratio");
 const household=process.argv.includes("--household");
 const series=process.argv.includes("--series");
 const upgradeEpisode=process.argv.includes("--upgrade-episode");
@@ -315,8 +317,11 @@ async function checkPack(app,member,daemon){
     await button(dialog,"Start monitoring").click();
     await waitForTorrent(rejected,120);
     peer=await seed(rejected);
-    for(let i=0;i<60&&(await transfers())[0]?.state!=="Error";i++)await sleep(500);
-    assert.equal((await transfers())[0]?.state,"Error");
+    // Offer every piece so any request can trigger the filesystem failure.
+    peer.finish();
+    const failedState=async()=>(await transfers()).find(j=>j.hashString===rejected.hash)?.state;
+    for(let i=0;i<90&&await failedState()!=="Error";i++)await sleep(1000);
+    assert.equal(await failedState(),"Error","Deluge did not report the failed write after "+rejected.bytesSent+" bytes");
     peer.close();
     console.log("PASS: Deluge reported a real write failure on the preferred season pack");
     await monitor(1).getByText(/Trying alternative 1 of 2/).waitFor({timeout:90000});
@@ -380,6 +385,11 @@ async function checkPack(app,member,daemon){
       for(const [release,folder] of [[movie,mapping.movies],[pack,mapping.tv]]){
         const job=jobs.find(j=>j.hashString===release.hash);
         assert.equal(job.status,6);
+        if(protectSeeding){
+          assert.equal(job.stopAtRatio,false);
+          assert.equal(job.removeAtRatio,false);
+          await observe.verifyRatioDefaults();
+        }
         assert.equal(job.addedDate,before.find(j=>j.hashString===release.hash).addedDate);
         assert.equal(job.downloadDir.replace(/\/$/,""),mapping.remote+"/"+folder);
         assert.equal(release.fetches,1);
@@ -1178,6 +1188,21 @@ async function test(){
     await pages.getByText("1 to 1 of 1 transfer",{exact:true}).waitFor();
     console.log("PASS: real Deluge activity reached the imported movie behind 101 other jobs");
   }
+  if(protectSeeding||inheritRatio){
+    const threshold=await observe.verifyRatioDefaults();
+    assert.equal(seeding.stopAtRatio,!protectSeeding);
+    assert.equal(seeding.removeAtRatio,!protectSeeding);
+    if(protectSeeding){
+      // The real peer received enough bytes to cross the daemon's removal threshold.
+      assert.ok(seeding.uploadRatio>threshold);
+      await sleep(6000);
+      assert.equal((await transfers()).find(j=>j.hashString===movie.hash)?.status,6);
+    }
+    assert.ok(seeding.seedSeconds>0);
+    await owner.getByText(/^Seeded [0-9]+h/).waitFor();
+    await owner.getByText(protectSeeding?"No ratio stop":"Remove at ratio 10",{exact:true}).waitFor();
+    console.log("PASS: Deluge confirmed the per-torrent ratio settings with daemon defaults intact");
+  }
   await owner.getByText("Ratio "+seeding.uploadRatio.toFixed(2),{exact:true}).waitFor();
   await owner.getByText("Uploaded "+(seeding.uploadedEver/1000).toFixed(1)+" KB",{exact:true}).waitFor();
   await owner.getByText(/^Up .*\/s$/).waitFor();
@@ -1210,6 +1235,11 @@ async function test(){
     await owner.getByText(transferID,{exact:true}).waitFor();
     await button(owner,"Clear").click();
     await owner.getByText("1 to 50 of 102 transfers").waitFor();
+    if(inheritRatio){
+      await button(owner,"Show ratio removals").click();
+      await owner.getByText("1 to 50 of 102 transfers").waitFor();
+      await owner.getByText("Remove at ratio 10",{exact:true}).first().waitFor();
+    }
     console.log("PASS: Requests opened exactly the confirmed Deluge job across reload and Clear restored the queue");
     console.log("PASS: mobile Activity filtered a real Deluge label, seeding status and opaque transfer ID");
   }

@@ -47,7 +47,7 @@ func (s *Service) queuePage(ctx context.Context, limit, offset int, query, obser
 	// An administrator following a direct link should never see an unrelated
 	// row merely because its title contains the reference.
 	exact := receiptKey.MatchString(query)
-	matches := func(id, title, label, source, status string) bool {
+	matches := func(id, title, label, source, status, ratioAction string) bool {
 		if exact {
 			return id == query
 		}
@@ -55,11 +55,17 @@ func (s *Service) queuePage(ctx context.Context, limit, offset int, query, obser
 			return true
 		}
 		text := strings.ToLower(strings.Join([]string{title, label, source, status, id}, " "))
-		return !slices.ContainsFunc(terms, func(term string) bool { return !strings.Contains(text, term) })
+		return !slices.ContainsFunc(terms, func(term string) bool {
+			switch term {
+			case "ratio:remove", "ratio:pause", "ratio:continue", "ratio:stop":
+				return term != "ratio:"+ratioAction
+			}
+			return !strings.Contains(text, term)
+		})
 	}
 	out.HistoryUnsaved = snapshot.HistoryUnsaved
 	for _, change := range snapshot.History {
-		if matches(change.ID, change.Title, change.Label, change.SourceName, change.Status) {
+		if matches(change.ID, change.Title, change.Label, change.SourceName, change.Status, change.RatioAction) {
 			out.History = append(out.History, change)
 			if len(out.History) == 50 {
 				break
@@ -67,7 +73,7 @@ func (s *Service) queuePage(ctx context.Context, limit, offset int, query, obser
 		}
 	}
 	for _, item := range snapshot.Items {
-		if !matches(item.ID, item.Title, item.Label, item.SourceName, item.Status) {
+		if !matches(item.ID, item.Title, item.Label, item.SourceName, item.Status, item.RatioAction) {
 			continue
 		}
 		if total >= offset && len(out.Items) < limit {

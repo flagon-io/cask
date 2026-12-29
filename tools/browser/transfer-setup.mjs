@@ -108,6 +108,9 @@ async function configure(page,client,mapping){
       }
     }else if(kind==="deluge"){
       await page.getByLabel("Password",{exact:true}).fill("deluge");
+      const protect=page.getByLabel("Keep new torrents seeding past the ratio limit");
+      assert.equal(await protect.isChecked(),false);
+      if(process.argv.includes("--protect-seeding"))await protect.check();
     }else{
       if(kind==="transmission")await choose(page.getByLabel("Authentication"),"username_password");
       await page.getByLabel("Username",{exact:true}).fill("fixture");

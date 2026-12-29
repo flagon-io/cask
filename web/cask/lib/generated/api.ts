@@ -2015,6 +2015,8 @@ export interface components {
             priority?: number;
             /** @description Trusted HTTPS tracker origin for private Torznab files. */
             private_tracker_origin?: string;
+            /** @description Disable ratio stops and removals when creating Deluge torrents. */
+            protect_seeding?: boolean;
             /**
              * Format: int64
              * @description Queries charged in the current UTC hour.
@@ -2098,6 +2100,8 @@ export interface components {
             priority?: number;
             /** @description Private Torznab only. Trust one HTTPS tracker origin without a path or credentials. Omit to preserve, send an empty string to disable. */
             private_tracker_origin?: string;
+            /** @description Deluge only. Disable ratio stops and removals on newly submitted torrents. Omit to retain the previous setting. */
+            protect_seeding?: boolean;
             /** @description Absolute Unix path reported by this client. Omit to use the deployment default. */
             remote_download_root?: string;
             /** @description Resume a missed release window over up to five scheduled checks. */
@@ -2206,6 +2210,16 @@ export interface components {
             /** @description Adapter-reported protocol identifier */
             protocol: string;
             /**
+             * @description Observed Deluge ratio rule. Stop indicates an unknown removal setting. Omitted if the stop setting is unknown.
+             * @enum {string}
+             */
+            ratio_action?: "continue" | "pause" | "remove" | "stop";
+            /**
+             * Format: int64
+             * @description Cumulative seeding time reported by the client.
+             */
+            seeding_seconds?: number;
+            /**
              * Format: double
              * @description Client-reported torrent share ratio. Unknown or infinite ratios are omitted.
              */
@@ -2215,6 +2229,11 @@ export interface components {
             source_name: string;
             /** @enum {string} */
             status: "queued" | "downloading" | "paused" | "checking" | "seeding" | "completed" | "failed" | "unknown";
+            /**
+             * Format: double
+             * @description Observed share ratio threshold when a ratio stop is enabled.
+             */
+            stop_ratio?: number;
             title: string;
             /**
              * Format: int64
@@ -5898,10 +5917,17 @@ export interface components {
             label?: string;
             /** Format: date-time */
             observed_at: string;
+            /**
+             * @description Deluge ratio rule at observation time.
+             * @enum {string}
+             */
+            ratio_action?: "continue" | "pause" | "remove" | "stop";
             /** Format: double */
             share_ratio?: number;
             source_name: string;
             status: string;
+            /** Format: double */
+            stop_ratio?: number;
             title: string;
         };
         UpgradeBatch: {
@@ -7117,7 +7143,7 @@ export interface operations {
                 /** @description Page size across clients. Omit for the original 100 items per client. */
                 limit?: number;
                 offset?: number;
-                /** @description Match terms in title, client, label, state or opaque transfer ID. Requires limit. */
+                /** @description Match title, client, label, state or opaque transfer ID. Filter Deluge rules with ratio:pause, ratio:remove, ratio:continue or ratio:stop (unknown removal setting). Requires limit. */
                 query?: string;
                 /** @description Reuse a previous snapshot for paging. Refresh on conflict. */
                 observed_at?: string;

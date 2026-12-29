@@ -33,6 +33,13 @@ function authenticationMode(adapter:Adapter,connection?:Connection) {
   return adapter.authentication[0];
 }
 const size = (bytes?: number) => bytes == null ? "—" : bytes >= 1e9 ? (bytes/1e9).toFixed(2)+" GB" : bytes >= 1e6 ? (bytes/1e6).toFixed(1)+" MB" : (bytes/1e3).toFixed(1)+" KB";
+function ratioRule({ratio_action,stop_ratio}: S["AcquisitionTransfer"] | S["TransferChange"]) {
+  if (!ratio_action) return null;
+  if (ratio_action==="continue") return "No ratio stop";
+  const action = ratio_action==="remove" ? "Remove" : ratio_action==="pause" ? "Pause" : "Stop";
+  return action+" at ratio "+(stop_ratio==null?"limit":String(stop_ratio));
+}
+
 const eta = (seconds?: number) => seconds == null ? "—" : seconds < 60 ? seconds+" s" : seconds < 3600 ? Math.ceil(seconds/60)+" min" : Math.ceil(seconds/3600)+" hr";
 function SourceStatus({sources}: {sources:S["AcquisitionSourceStatus"][]}) {
   if(!sources.length)return null;
@@ -44,7 +51,7 @@ function SourceStatus({sources}: {sources:S["AcquisitionSourceStatus"][]}) {
 }
 function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["AcquisitionCapabilities"];existing?:Connection;adapters:Adapter[];onSaved:(connection:Connection)=>void;onCancel:()=>void}) {
   const initialAdapter=adapters.find(a=>a.id===existing?.kind)??adapters[0];
-  const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username,allow_submissions:existing.allow_submissions,remote_download_root:existing.remote_download_root,download_subfolder:existing.download_subfolder,movie_folder:existing.movie_folder,series_folder:existing.series_folder,flaresolverr_url:existing.flaresolverr_url,priority:existing.priority,hourly_queries:existing.hourly_queries,interactive_reserve:existing.interactive_reserve,movie_category:existing.movie_category,series_category:existing.series_category,additional_movie_categories:existing.additional_movie_categories,additional_series_categories:existing.additional_series_categories,episode_query:existing.episode_query,resume_feed:existing.resume_feed,private_tracker_origin:existing.private_tracker_origin,search_pages:existing.search_pages,feed_pages:existing.feed_pages}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true});
+  const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username,allow_submissions:existing.allow_submissions,protect_seeding:existing.protect_seeding??false,remote_download_root:existing.remote_download_root,download_subfolder:existing.download_subfolder,movie_folder:existing.movie_folder,series_folder:existing.series_folder,flaresolverr_url:existing.flaresolverr_url,priority:existing.priority,hourly_queries:existing.hourly_queries,interactive_reserve:existing.interactive_reserve,movie_category:existing.movie_category,series_category:existing.series_category,additional_movie_categories:existing.additional_movie_categories,additional_series_categories:existing.additional_series_categories,episode_query:existing.episode_query,resume_feed:existing.resume_feed,private_tracker_origin:existing.private_tracker_origin,search_pages:existing.search_pages,feed_pages:existing.feed_pages}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true});
   const adapter=adapters.find(a=>a.id===body.kind)??initialAdapter;
   const [mode,setMode]=useState(()=>authenticationMode(initialAdapter,existing));
   const [busy,setBusy]=useState(false);
@@ -64,7 +71,7 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
     if(!next)return;
     const nextMode=authenticationMode(next);
     setMode(nextMode);
-    setBody({...body,kind,private_tracker_origin:existing?.private_tracker_origin?'':undefined,movie_folder:undefined,series_folder:undefined,remote_download_root:undefined,download_subfolder:undefined,allow_submissions:undefined,flaresolverr_url:undefined,priority:undefined,hourly_queries:undefined,interactive_reserve:undefined,movie_category:undefined,series_category:undefined,additional_movie_categories:undefined,additional_series_categories:undefined,episode_query:undefined,resume_feed:undefined,search_pages:undefined,feed_pages:undefined,secret:"",username:"",clear_secret:nextMode==="none"&&!!existing});
+    setBody({...body,kind,protect_seeding:false,private_tracker_origin:existing?.private_tracker_origin?'':undefined,movie_folder:undefined,series_folder:undefined,remote_download_root:undefined,download_subfolder:undefined,allow_submissions:undefined,flaresolverr_url:undefined,priority:undefined,hourly_queries:undefined,interactive_reserve:undefined,movie_category:undefined,series_category:undefined,additional_movie_categories:undefined,additional_series_categories:undefined,episode_query:undefined,resume_feed:undefined,search_pages:undefined,feed_pages:undefined,secret:"",username:"",clear_secret:nextMode==="none"&&!!existing});
   }
   const [detecting,setDetecting]=useState(false);
   const [detection,setDetection]=useState("");
@@ -145,6 +152,10 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
         caps={existing && !credentialsChanged && !body.secret ? caps : undefined}
         detect={existing ? undefined : detect} detecting={detecting} detection={detection}/>
       <Label className="check-label span-two"><input type="checkbox" checked={body.is_enabled} onChange={e=>setBody({...body,is_enabled:e.target.checked,allow_submissions:e.target.checked?body.allow_submissions:undefined})}/> {optIn?"Monitor the transfer queue":adapter.capabilities.includes("submit_magnet")?"Enable queue monitoring and download submissions":"Include in searches or transfer observation"}</Label>
+      {body.kind==="deluge"&&<div className="span-two client-grant">
+        <Label className="check-label"><input type="checkbox" checked={!!body.protect_seeding} onChange={e=>setBody({...body,protect_seeding:e.target.checked})}/>Keep new torrents seeding past the ratio limit</Label>
+        <small>Disable Deluge's ratio stop and removal rules for new Cask downloads. They can keep using disk space and upload bandwidth until you stop them. Existing torrents keep their settings.</small>
+      </div>}
       {optIn&&<div className="span-two client-grant">
         <Label className="check-label"><input type="checkbox" disabled={!body.is_enabled} checked={!!body.allow_submissions} onChange={e=>setBody({...body,allow_submissions:e.target.checked})}/>Allow new downloads</Label>
         <small>{body.allow_submissions?"Cask can send downloads when you select this client for a release or rule. Existing transfers stay untouched.":"Read-only. Turn this on to choose this client for movie and TV downloads."}</small>
@@ -161,6 +172,7 @@ function ConnectionCard({connection,adapter,onEdit,onRemove,onTest}: {onTest:()=
     catch{setError("Could not reach acquisition.");}finally{setBusy(false);}
   }
   return <article className="surface acquisition-card"><div className="heading-row"><h3>{connection.name}</h3><Badge className={`${connection.is_enabled?"good":""}`}>{connection.is_enabled?"Enabled":"Disabled"}</Badge></div><p className="muted">{adapter?.name??connection.kind} · {connection.has_secret?"Credential stored":"No credential"}</p><p className="connection-url">{connection.url}</p>
+    {connection.protect_seeding&&<p className="muted">New torrents ignore Deluge ratio limits</p>}
     {adapter?.capabilities.includes("submission_opt_in")&&connection.is_enabled&&<p className="muted">{connection.allow_submissions?"New downloads allowed":"Read-only queue"}</p>}
     {connection.remote_download_root&&<p className="muted">Custom import paths</p>}
     {(connection.movie_folder||connection.series_folder)&&<p className="muted">{[connection.movie_folder&&`Movies → ${connection.movie_folder}`,connection.series_folder&&`TV → ${connection.series_folder}`].filter(Boolean).join(" · ")}</p>}
@@ -428,6 +440,8 @@ function Transfers({transfer}:{transfer:string}) {
       <Input type="search" aria-label="Filter transfers" maxLength={200} value={term}
         placeholder="Title, client, label, status or ID" onChange={e=>setTerm(e.target.value)}/>
       <Button type="submit" disabled={busy}>Filter</Button>
+      <Button type="button" variant="secondary" disabled={busy}
+        onClick={()=>{setTerm("ratio:remove");start("ratio:remove");}}>Show ratio removals</Button>
       {(term||page.query)&&<Button type="button" variant="secondary" disabled={busy}
         onClick={()=>{setTerm("");start("");}}>Clear</Button>}
     </form>
@@ -442,6 +456,7 @@ function Transfers({transfer}:{transfer:string}) {
           <Badge className={h.status==="failed"?"warn":""}>{h.status}</Badge>{" "}
           <strong>{h.title}</strong>
           {h.share_ratio!=null&&<span> / Share ratio {h.share_ratio.toFixed(2)}</span>}
+          {h.ratio_action&&<span> / {ratioRule(h)}</span>}
           <br/><small className="muted"><time dateTime={h.observed_at}>{new Date(h.observed_at).toLocaleString()}</time> / {h.source_name} / {h.id.slice(0,12)}</small>
         </article>)}
       </details>}
@@ -469,6 +484,8 @@ function Transfers({transfer}:{transfer:string}) {
             <TableCell data-label="Status">
               <Badge className={r.status==="failed"?"warn":r.status==="completed"||r.status==="seeding"?"good":""}>{r.status}</Badge>
               {r.share_ratio!=null&&<><br/><small>Ratio {r.share_ratio.toFixed(2)}</small></>}
+              {r.seeding_seconds!=null && r.seeding_seconds>0 && <><br/><small>Seeded {Math.floor(r.seeding_seconds/3600)}h {Math.floor(r.seeding_seconds%3600/60)}m {r.seeding_seconds%60}s</small></>}
+              {r.ratio_action&&<><br/><small>{ratioRule(r)}</small></>}
             </TableCell>
             <TableCell data-label="Progress">{r.progress==null?"—":<>
               <Progress value={r.progress*100} aria-label={"Progress for "+r.title}/>

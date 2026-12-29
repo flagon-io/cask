@@ -28,6 +28,58 @@ func put(t *testing.T, s *Service, kind, endpoint, username, secret string) cont
 	}
 	return c
 }
+func TestSeedingProtection(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	open := func() *Service {
+		s, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	s := open()
+	c := put(t, s, "deluge", "http://fixture", "", "fixture")
+	if c.ProtectSeeding {
+		t.Fatal("unexpected override on new connection")
+	}
+	opt := true
+	in := contract.AcquisitionConnectionWrite{Revision: c.Revision, AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Name: c.Name, URL: c.URL, Kind: c.Kind, Enabled: true, ProtectSeeding: &opt}}
+	saved, err := s.Put(c.ID, in)
+	if err != nil || !saved.ProtectSeeding {
+		t.Fatal(saved, err)
+	}
+	s = open()
+	stored, ok := s.connection(c.ID)
+	if !ok || !stored.driverConnection().ProtectSeeding {
+		t.Fatal("protection lost after restart")
+	}
+	in.Revision = saved.Revision
+	in.ProtectSeeding = nil
+	in.Name = "Renamed"
+	saved, err = s.Put(c.ID, in)
+	if err != nil || !saved.ProtectSeeding {
+		t.Fatal("older client dropped preference", err)
+	}
+	in.Revision = saved.Revision
+	in.URL = "http://other"
+	in.Secret = "new"
+	if _, err = s.Put(c.ID, in); err == nil {
+		t.Fatal("inherited preference across hosts")
+	}
+	in.ProtectSeeding = &opt
+	in.Kind = "torznab"
+	if _, err = s.Put(c.ID, in); err == nil {
+		t.Fatal("accepted seeding setting on an indexer")
+	}
+	in.Kind = c.Kind
+	in.URL = c.URL
+	opt = false
+	saved, err = s.Put(c.ID, in)
+	if err != nil || saved.ProtectSeeding {
+		t.Fatal("could not restore daemon defaults", err)
+	}
+}
+
 func TestPersistenceAndCredentials(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "acquisition", "state.json")
 	s, err := Open(path)

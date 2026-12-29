@@ -38,7 +38,7 @@ type AcquisitionTransfersInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Limit         int    `query:"limit" minimum:"1" maximum:"100" doc:"Page size across clients. Omit for the original 100 items per client."`
 	Offset        int    `query:"offset" minimum:"0" maximum:"60000"`
-	Query         string `query:"query" maxLength:"200" doc:"Match terms in title, client, label, state or opaque transfer ID. Requires limit."`
+	Query         string `query:"query" maxLength:"200" doc:"Match title, client, label, state or opaque transfer ID. Filter Deluge rules with ratio:pause, ratio:remove, ratio:continue or ratio:stop (unknown removal setting). Requires limit."`
 	ObservedAt    string `query:"observed_at" maxLength:"64" doc:"Reuse a previous snapshot for paging. Refresh on conflict."`
 }
 type AcquisitionSearchInput struct {

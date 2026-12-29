@@ -198,7 +198,7 @@ RUN --network=none for n in 1 2 3; do ffmpeg -y -nostdin -loglevel error -i /tmp
 RUN --network=none timeout 360s node transmission.mjs --deluge --series --upgrade-episode && touch /tmp/deluge-episode-upgrade.ok
 
 FROM deluge AS deluge-household
-RUN --network=none timeout 420s node transmission.mjs --deluge --series --household && touch /tmp/deluge-household.ok
+RUN --network=none timeout 420s node transmission.mjs --deluge --series --household --protect-seeding && touch /tmp/deluge-household.ok
 
 FROM deluge AS deluge-follow-retry
 RUN --network=none timeout 420s node transmission.mjs --deluge --series --follow-retry && touch /tmp/deluge-follow-retry.ok
@@ -213,7 +213,7 @@ FROM deluge-seasons AS deluge-multi
 RUN --network=none timeout 360s node transmission.mjs --deluge --series --multi && touch /tmp/deluge-multi.ok
 
 FROM deluge AS deluge-movie
-RUN --network=none timeout 330s node transmission.mjs --deluge && touch /tmp/deluge-movie.ok
+RUN --network=none timeout 330s node transmission.mjs --deluge --inherit-ratio && touch /tmp/deluge-movie.ok
 
 FROM deluge AS deluge-replacement
 RUN --network=none timeout 360s node transmission.mjs --deluge --series --replace-pack && touch /tmp/deluge-replacement.ok
@@ -225,7 +225,7 @@ FROM deluge AS deluge-lost-pack
 RUN --network=none timeout 420s node transmission.mjs --deluge --series --replace-pack --lose-client-reply && touch /tmp/deluge-lost-pack.ok
 
 FROM deluge AS deluge-magnet
-RUN --network=none timeout 330s node transmission.mjs --deluge --magnet && touch /tmp/deluge-magnet.ok
+RUN --network=none timeout 330s node transmission.mjs --deluge --magnet --protect-seeding && touch /tmp/deluge-magnet.ok
 
 FROM deluge AS rss-movie
 RUN --network=none timeout 330s node transmission.mjs --deluge --magnet --rss && touch /tmp/rss-movie.ok
@@ -247,7 +247,7 @@ RUN --network=none timeout 330s node transmission.mjs --deluge --private-tracker
 FROM deluge-private AS private-season
 RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker --series --replace-pack && touch /tmp/private-season.ok
 
-FROM scratch AS deluge-checks
+FROM scratch AS deluge-library-checks
 COPY --from=deluge-subscription /tmp/deluge-subscription.ok /
 COPY --from=deluge-household /tmp/deluge-household.ok /
 COPY --from=deluge-follow-retry /tmp/deluge-follow-retry.ok /
@@ -257,6 +257,8 @@ COPY --from=deluge-policy /tmp/deluge-policy.ok /
 COPY --from=deluge-restore /tmp/deluge-restore.ok /
 COPY --from=deluge-episode-upgrade /tmp/deluge-episode-upgrade.ok /
 COPY --from=deluge-upgrade /tmp/deluge-upgrade.ok /
+
+FROM scratch AS deluge-source-checks
 COPY --from=rss-enclosure /tmp/rss-enclosure.ok /
 COPY --from=rss-movie /tmp/rss-movie.ok /
 COPY --from=rss-series /tmp/rss-series.ok /
@@ -267,6 +269,10 @@ COPY --from=deluge-lost-movie /tmp/deluge-lost-movie.ok /
 COPY --from=deluge-lost-pack /tmp/deluge-lost-pack.ok /
 COPY --from=deluge-movie /tmp/deluge-movie.ok /
 COPY --from=deluge-replacement /tmp/deluge-replacement.ok /
+
+FROM scratch AS deluge-checks
+COPY --from=deluge-library-checks / /
+COPY --from=deluge-source-checks / /
 
 FROM split-fixture AS season
 RUN --network=none timeout 300s node transmission.mjs --series && touch /tmp/season.ok

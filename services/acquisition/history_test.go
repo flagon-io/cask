@@ -88,6 +88,68 @@ func TestDelugeTransferHistory(t *testing.T) {
 	}
 }
 
+func TestRatioRules(t *testing.T) {
+	var stage atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var rpc struct{ Method string }
+		if err := json.NewDecoder(r.Body).Decode(&rpc); err != nil {
+			t.Error(err)
+			return
+		}
+		var result any = true
+		switch rpc.Method {
+		case "auth.login":
+			http.SetCookie(w, &http.Cookie{Name: "_session_id", Value: "fixture"})
+		case "web.connected":
+		case "core.get_torrents_status":
+			i := stage.Load()
+			row := map[string]any{"state": "Seeding", "name": "Film ratio:remove", "seeding_time": i * 3600, "stop_ratio": 2}
+			if i > 0 {
+				row["stop_at_ratio"] = i != 1
+			}
+			if i > 2 {
+				row["remove_at_ratio"] = i > 3
+			}
+			if i > 4 {
+				row["stop_ratio"] = 2.001
+			}
+			result = map[string]any{"hash": row}
+		default:
+			t.Error("unexpected client change", rpc.Method)
+		}
+		json.NewEncoder(w).Encode(map[string]any{"id": 1, "result": result})
+	}))
+	defer srv.Close()
+	path := filepath.Join(t.TempDir(), "state.json")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, s, "deluge", srv.URL, "", "fixture")
+	for i, want := range []string{"", "continue", "stop", "pause", "remove", "remove", "remove"} {
+		stage.Store(int32(i))
+		s, err = Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, err := s.queuePage(t.Context(), 50, 0, "", "")
+		if err != nil || len(page.Items) != 1 || len(page.History) != min(i+1, 6) {
+			t.Fatal(i, page, err)
+		}
+		item := page.Items[0]
+		if item.RatioAction != want || page.History[0].RatioAction != want || item.SeedingSeconds == nil || *item.SeedingSeconds != int64(i*3600) || (item.StopRatio == nil) != (i < 2) {
+			t.Fatal(i, item)
+		}
+		filtered, err := s.queuePage(t.Context(), 50, 0, "ratio:remove Film", "")
+		if err != nil || (len(filtered.Items) > 0) != (i >= 4) {
+			t.Fatal(i, filtered, err)
+		}
+		if i == 6 && (len(filtered.History) != 2 || *filtered.History[0].StopRatio != 2.001 || *filtered.History[1].StopRatio != 2) {
+			t.Fatal(filtered)
+		}
+	}
+}
+
 func TestHistoryWriteFailure(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "acquisition.json")
 	if err := os.Mkdir(path+".transfers", 0700); err != nil {

@@ -19,17 +19,21 @@ type delugeAdapter struct{ baseAdapter }
 const MaxDelugeTransfers = 5000
 
 type delugeRecord struct {
-	Label    string   `json:"label"`
-	Added    float64  `json:"time_added"`
-	Upload   *int64   `json:"upload_payload_rate"`
-	Uploaded *int64   `json:"total_uploaded"`
-	Ratio    *float64 `json:"ratio"`
-	Name     string   `json:"name"`
-	State    string   `json:"state"`
-	Progress *float64 `json:"progress"`
-	Size     *int64   `json:"total_size"`
-	Rate     *int64   `json:"download_payload_rate"`
-	ETA      *int64   `json:"eta"`
+	SeedingTime   *int64   `json:"seeding_time"`
+	StopAtRatio   *bool    `json:"stop_at_ratio"`
+	RemoveAtRatio *bool    `json:"remove_at_ratio"`
+	StopRatio     *float64 `json:"stop_ratio"`
+	Label         string   `json:"label"`
+	Added         float64  `json:"time_added"`
+	Upload        *int64   `json:"upload_payload_rate"`
+	Uploaded      *int64   `json:"total_uploaded"`
+	Ratio         *float64 `json:"ratio"`
+	Name          string   `json:"name"`
+	State         string   `json:"state"`
+	Progress      *float64 `json:"progress"`
+	Size          *int64   `json:"total_size"`
+	Rate          *int64   `json:"download_payload_rate"`
+	ETA           *int64   `json:"eta"`
 }
 
 func delugeState(raw string) string {
@@ -121,7 +125,7 @@ func (s *delugeAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, 
 		return nil, false, err
 	}
 	var records map[string]delugeRecord
-	if err := call("core.get_torrents_status", []any{map[string]any{}, []string{"name", "label", "time_added", "state", "progress", "total_size", "download_payload_rate", "eta", "upload_payload_rate", "total_uploaded", "ratio"}}, &records); err != nil {
+	if err := call("core.get_torrents_status", []any{map[string]any{}, []string{"name", "label", "time_added", "state", "progress", "total_size", "download_payload_rate", "eta", "upload_payload_rate", "total_uploaded", "ratio", "seeding_time", "stop_at_ratio", "remove_at_ratio", "stop_ratio"}}, &records); err != nil {
 		return nil, false, err
 	}
 	if records == nil {
@@ -155,6 +159,22 @@ func (s *delugeAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, 
 		}
 		item := observedTorrent(id, r.Name, delugeState(r.State), p, r.Size, r.Rate, r.ETA, r.Upload, r.Uploaded, r.Ratio)
 		item.Label = r.Label
+		item.SeedingSeconds = r.SeedingTime
+		if r.StopAtRatio != nil {
+			switch {
+			case !*r.StopAtRatio:
+				item.RatioAction = "continue"
+			case r.RemoveAtRatio == nil:
+				item.RatioAction = "stop"
+			case *r.RemoveAtRatio:
+				item.RatioAction = "remove"
+			default:
+				item.RatioAction = "pause"
+			}
+			if *r.StopAtRatio {
+				item.StopRatio = r.StopRatio
+			}
+		}
 		item.AddedUnix = int64(r.Added)
 		items = append(items, item)
 		if len(items) == MaxDelugeTransfers {

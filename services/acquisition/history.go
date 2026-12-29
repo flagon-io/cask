@@ -31,6 +31,12 @@ func (s *Service) loadTransferHistory() {
 	s.history = history
 }
 
+// Thresholds are settings. Preserve small changes even when the displayed
+// share ratio rounds to the same hundredth.
+func sameThreshold(a, b *float64) bool {
+	return a == b || a != nil && b != nil && *a == *b
+}
+
 func sameRatio(a, b *float64) bool {
 	if a == nil || b == nil {
 		return a == b
@@ -64,11 +70,11 @@ func (s *Service) recordTransfers(cs []savedConnection, out *contract.Acquisitio
 		}
 		h, ok := latest[item.ID]
 		active[item.ID] = true
-		if ok && h.Status == item.Status && sameRatio(h.ShareRatio, item.ShareRatio) && h.Title == item.Title && h.Label == item.Label {
+		if ok && h.Status == item.Status && sameRatio(h.ShareRatio, item.ShareRatio) && h.RatioAction == item.RatioAction && sameThreshold(h.StopRatio, item.StopRatio) && h.Title == item.Title && h.Label == item.Label {
 			continue
 		}
 		next = append(next, savedChange{Binding: bindings[item.ConnectionID], TransferChange: contract.TransferChange{
-			ID: item.ID, ConnectionID: item.ConnectionID, Title: item.Title, SourceName: item.SourceName, Label: item.Label, Status: item.Status, ShareRatio: item.ShareRatio, ObservedAt: out.ObservedAt,
+			ID: item.ID, ConnectionID: item.ConnectionID, Title: item.Title, SourceName: item.SourceName, Label: item.Label, Status: item.Status, ShareRatio: item.ShareRatio, RatioAction: item.RatioAction, StopRatio: item.StopRatio, ObservedAt: out.ObservedAt,
 		}})
 		delete(active, item.ID)
 	}

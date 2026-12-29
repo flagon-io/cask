@@ -16,6 +16,7 @@ import (
 
 // Connection is an internal credential-bearing snapshot, never a public DTO.
 type Connection struct {
+	ProtectSeeding            bool
 	PrivateTrackerOrigin      string
 	ID, URL, Username, Secret string
 	FlareSolverrURL           string
@@ -34,6 +35,9 @@ type Release struct {
 	Categories                             []int
 }
 type Transfer struct {
+	SeedingSeconds                                *int64
+	RatioAction                                   string
+	StopRatio                                     *float64
 	Label                                         string
 	AddedUnix                                     int64
 	UploadBytesPerSecond, UploadedBytes           *int64
