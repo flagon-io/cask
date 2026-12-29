@@ -201,7 +201,7 @@ FROM deluge AS deluge-archive
 RUN --network=none timeout 420s node transmission.mjs --deluge --archive && touch /tmp/deluge-archive.ok
 
 FROM deluge AS deluge-rar
-RUN --network=none timeout 420s node transmission.mjs --deluge --archive --rar-parts && touch /tmp/deluge-rar.ok
+RUN --network=none timeout 420s node transmission.mjs --deluge --series --household --protect-seeding --archive --rar-parts && touch /tmp/deluge-rar.ok
 
 FROM deluge AS deluge-archive-pack
 RUN --network=none timeout 420s node transmission.mjs --deluge --archive --series --series-rule && touch /tmp/deluge-archive-pack.ok

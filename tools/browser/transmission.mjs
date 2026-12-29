@@ -533,9 +533,10 @@ async function checkPack(app,member,daemon){
       moviePeer.finish();
       await member.reload();
       await row(member).getByText("Imported",{exact:true}).waitFor({timeout:85000});
-      const original=await stat("/data/torrents/"+mapping.local+"/"+mapping.movies+"/"+title+".webm",{bigint:true});
+      const movies="/data/torrents/"+mapping.local+"/"+mapping.movies+"/";
+      const original=await stat(movies+title+(volumes?"/film.part01.rar":".webm"),{bigint:true});
       const copy=await stat(target,{bigint:true});
-      assert.ok(original.ino===copy.ino&&original.dev===copy.dev);
+      assert.equal(original.ino===copy.ino&&original.dev===copy.dev,!volumes);
       assert.ok(video.equals(await readFile(target)));
       for(const n of [1,2,3])await assert.rejects(stat(destination(n)),{code:"ENOENT"});
       peer.finish();
@@ -596,7 +597,9 @@ async function checkPack(app,member,daemon){
           await sleep(500);
         }
         const restored=await stat(target,{bigint:true});
-        assert.ok(restored.ino===original.ino&&restored.dev===original.dev);
+        assert.equal(restored.ino===original.ino&&restored.dev===original.dev,!volumes);
+        assert.ok(video.equals(await readFile(target)));
+        if(volumes)await checkArchive(movies+title+"/film.part01.rar",movie);
         await checkEpisode(2);
         assert.equal((await stat(destination(1),{bigint:true})).ctimeNs,sibling.ctimeNs);
         await button(owner,"File check schedule").click();
@@ -621,15 +624,25 @@ async function checkPack(app,member,daemon){
         const kept=await stat(destination(2),{bigint:true});
         await observe.retire(movie.hash);
         await observe.retire(pack.hash);
-        const movies="/data/torrents/"+mapping.local+"/"+mapping.movies+"/";
-        await rename(movies+title+".webm","/data/saved-movie.webm");
-        await rename(downloadRoot+"/"+packTitle+"/"+episodes[0].name,"/data/saved-episode.webm");
+        await rename(movies+title+(volumes?"":".webm"),"/data/saved-movie");
+        await rename(downloadRoot+"/"+packTitle+(archive?".zip":"/"+episodes[0].name),"/data/saved-episode");
         const newTitle=title+".REPACK";
         const newMovie={query:movie.query,title:newTitle,tmdb:movie.tmdb,...torrent(newTitle+".webm",[{bytes:episodes[2].bytes}])};
         const single={query:"Fixture Discovery Series S02E01",title:episodeTitle,tmdb:pack.tmdb,...torrent(episodeTitle+".webm",[{bytes:video}])};
         householdListings.splice(0,2,newMovie,single);
         await overdue(1);
-        const report=JSON.parse(await readFile("/config/discovery/state.json","utf8")).file_checks.report;
+        // The UI can be ready while the scheduled check is still asking
+        // Deluge to confirm the old jobs are absent. Wait for its commit.
+        let report;
+        for(let i=0;i<120;i++){
+          const checks=JSON.parse(await readFile("/config/discovery/state.json","utf8")).file_checks;
+          if(checks.next!=="2020-01-01T00:00:00Z"){
+            report=checks.report;
+            break;
+          }
+          await sleep(500);
+        }
+        assert.ok(report,"Scheduled file check did not finish");
         assert.equal(report.replacement_searches,2,JSON.stringify(report));
         await button(owner,"File check schedule").click();
         await schedule.getByText(/New Deluge searches started 2/).first().waitFor();
