@@ -622,6 +622,9 @@ func (s *Service) addMonitors(ctx context.Context, in contract.MonitorInput) (co
 }
 
 func (s *Service) addMonitorsAs(ctx context.Context, in contract.MonitorInput, a actor) (contract.MonitorResult, error) {
+	if in.StartPaused && (in.FollowSeries || in.FollowSeason || in.SeasonPack || len(in.AdditionalSeasons) > 0 || in.ApproveRequestID != "" || !in.Rule.CopyToLibrary) {
+		return contract.MonitorResult{}, failure(400, "Start paused requires individual monitors with library imports.")
+	}
 	if in.ApproveRequestID != "" && !a.admin {
 		return contract.MonitorResult{}, failure(403, "Administrator access required")
 	}
@@ -749,6 +752,17 @@ func (s *Service) addMonitorsAs(ctx context.Context, in contract.MonitorInput, a
 			return result, s.commit(next)
 		}
 		return result, err
+	}
+	if in.StartPaused {
+		for _, m := range next.Monitors {
+			if _, exists := s.state.Jobs[m.ID]; exists {
+				continue
+			}
+			j := next.Jobs[m.ID]
+			updateJob(&j, "cancelled", "Paused before first search. Import an existing Deluge transfer from Activity or resume this monitor.")
+			next.Jobs[m.ID] = j
+		}
+		return result, s.commit(next)
 	}
 	// Direct creation just fetched this regional window. Schedule the usual
 	// daily recheck now so the first worker tick cannot invalidate Pause.

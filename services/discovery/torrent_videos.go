@@ -18,6 +18,11 @@ type videoCandidate struct {
 	file   acquisition.TransferFile
 }
 
+func torrentVideoKey(j fulfillmentJob, candidate acquisition.TransferFile, source processing.Receipt) string {
+	data, _ := json.Marshal([]any{j.Display.ID, j.Hash, j.Selection.ClientID, j.Selection.ClientRevision, j.ClientBinding, candidate, source})
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
 // No client paths, raw hashes or library paths are sent to the browser.
 // Remapping a client or replacing a file invalidates the choice.
 func (s *Service) videoCandidates(ctx context.Context, r contract.Request, j fulfillmentJob, file acquisition.TransferFile) []videoCandidate {
@@ -41,8 +46,7 @@ func (s *Service) videoCandidates(ctx context.Context, r contract.Request, j ful
 		if !ok {
 			continue
 		}
-		data, _ := json.Marshal([]any{j.Display.ID, j.Hash, j.Selection.ClientID, j.Selection.ClientRevision, j.ClientBinding, candidate, source})
-		key := fmt.Sprintf("%x", sha256.Sum256(data))
+		key := torrentVideoKey(j, candidate, source)
 		if seen[key] {
 			return nil
 		}
@@ -54,7 +58,7 @@ func (s *Service) videoCandidates(ctx context.Context, r contract.Request, j ful
 }
 
 func (j fulfillmentJob) allowsVideoReview() bool {
-	return j.Display.Native && j.Selection != nil && validImportMode(j.ImportMode) && !j.Usenet && validTorrentHash.MatchString(j.Hash) &&
+	return j.ManualSource == nil && j.Display.Native && j.Selection != nil && validImportMode(j.ImportMode) && !j.Usenet && validTorrentHash.MatchString(j.Hash) &&
 		!j.Restoring && j.ReacquireFolder == 0 && !j.RecoverBackup && j.StageID == "" && j.SwitchID == "" &&
 		(j.Rule == nil || j.Rule.ClientFor(false) == j.ClientBinding)
 }

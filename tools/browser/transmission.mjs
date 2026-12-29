@@ -140,7 +140,8 @@ const listings=fallback?[fallback]:null;
 const stalledListings=stall?[bad]:null;
 const libraryEpisode=process.argv.includes("--library-episode");
 const episodeListing=libraryEpisode?{title:episodeTitle,tmdb:2000,query:"Fixture Discovery Series S02E01",...torrent(episodeTitle+".webm",[{bytes:video}])}:null;
-const adoptionListings=libraryEpisode?[episodeListing]:process.argv.includes("--library-upgrade")?[movie]:null;
+const existingDeluge=process.argv.includes("--existing-deluge");
+const adoptionListings=existingDeluge?[]:libraryEpisode?[episodeListing]:process.argv.includes("--library-upgrade")?[movie]:null;
 const server=fallback?await indexer(listings,listen,8120,()=>{
   if(listings.length===1&&!process.argv.includes("--restore-fallback"))listings.push(movie);
 }):await indexer(adoptionListings??(box?[incomplete,pack]:stall?stalledListings:partial?[replacement]:subscription?[pack,nextPack]:household?householdListings:staging?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie]),listen);
@@ -1490,6 +1491,94 @@ const seasonDir="/data/media/tv/"+showName+"/Season 02";
 const episodeFile=seasonDir+"/"+showName+" - S02E01.webm";
 const siblingFile=seasonDir+"/"+showName+" - S02E02-E03.webm";
 
+const preMovieDir=mapping&&"/data/torrents/"+mapping.local+"/"+mapping.movies;
+const prePackDir=mapping&&"/data/torrents/"+mapping.local+"/"+mapping.tv;
+async function checkExistingDeluge(app,member){
+  const before=await transfers();
+  assert.equal(before.length,2);
+  await owner.bringToFront();
+  const dialog=owner.getByRole("dialog");
+  for(const tv of [false,true]){
+    await owner.goto("http://127.0.0.1:8080/");
+    await owner.reload();
+    if(tv)await button(owner,"Series").click();
+    await button(owner,tv?"Details for Fixture Discovery Series":"Details for Fixture Automatic Movie").first().click();
+    await button(owner,tv?"Monitor series":"Monitor movie").click();
+    if(tv){
+      await button(dialog,"Select episodes").click();
+      await choose(dialog.getByLabel("Season",{exact:true}),"2");
+      await button(dialog,"Select all").click();
+    }
+    await dialog.getByLabel("Hardlink completed videos into the library").check();
+    await dialog.getByLabel(/Start paused for an existing Deluge import/).check();
+    await button(dialog,"Start monitoring").click();
+    await owner.locator("article.monitor-row").filter({hasText:tv?"S02E01":"Fixture Automatic Movie"}).getByText("Paused",{exact:true}).waitFor();
+  }
+  app=await restart(app);
+  await owner.reload();
+  await button(owner,"Activity").click();
+  const {token}=await (await member.request.get("http://127.0.0.1:8080/api/auth/token")).json();
+  for(const release of [movie,pack]){
+    const count=release===movie?1:2;
+    const row=owner.locator("tbody tr").filter({hasText:release.title});
+    await button(row,"Import to Wanted").waitFor();
+    const review=owner.waitForResponse(r=>r.url().endsWith("/deluge-imports/review"));
+    await button(row,"Import to Wanted").click();
+    const result=await review;
+    assert.equal(result.status(),200);
+    const options=(await result.json()).options;
+    assert.equal(options.length,release===movie?1:3);
+    for(const secret of [release.hash,mapping.remote,"/data/"])assert.ok(!JSON.stringify(options).includes(secret));
+    assert.equal((await member.request.post(result.url(),{headers:{Authorization:"Bearer "+token},data:result.request().postDataJSON()})).status(),403);
+    for(const option of options){
+      if(option.title.includes("S02E03"))continue;
+      await dialog.getByRole("checkbox",{name:new RegExp(option.name)}).check();
+    }
+    const queue=button(dialog,"Queue imports ("+count+")");
+    assert.ok(await queue.isDisabled());
+    await dialog.getByLabel(/I verified these matches/).check();
+    const saved=owner.waitForResponse(r=>r.url().endsWith("/monitors/deluge-imports")&&r.request().method()==="PUT");
+    await queue.click();
+    const response=await saved;
+    assert.equal(response.status(),200);
+    assert.equal((await response.json()).count,count);
+    const data=response.request().postDataJSON();
+    assert.equal((await member.request.put(response.url(),{headers:{Authorization:"Bearer "+token},data})).status(),403);
+    await button(dialog,"Done").click();
+  }
+  await owner.goto("http://127.0.0.1:8080/#wanted");
+  await owner.reload();
+  const monitor=label=>owner.locator("article.monitor-row").filter({hasText:label});
+  for(const label of ["Fixture Automatic Movie","S02E01","S02E02"]){
+    await monitor(label).getByText("Imported",{exact:true}).first().waitFor({timeout:65000});
+  }
+  app=await restart(app);
+  await owner.reload();
+  await monitor("S02E03").getByText("Paused",{exact:true}).waitFor();
+  const files=[[libraryFile,preMovieDir+"/"+movie.title+".webm",video]];
+  for(const [i,ep] of episodes.entries()){
+    const dst=seasonDir+"/"+showName+" - S02E0"+(i+1)+".webm";
+    if(i===2){await assert.rejects(stat(dst),{code:"ENOENT"});continue;}
+    files.push([dst,prePackDir+"/"+pack.title+"/"+ep.name,ep.bytes]);
+  }
+  for(const [dst,src,bytes] of files){
+    assert.equal((await stat(dst,{bigint:true})).ino,(await stat(src,{bigint:true})).ino);
+    assert.ok((await readFile(src)).equals(bytes));
+  }
+  const after=await transfers();
+  assert.equal(after.length,2);
+  for(const release of [movie,pack]){
+    const prev=before.find(t=>t.hashString===release.hash);
+    const job=after.find(t=>t.hashString===release.hash);
+    assert.equal(job.addedDate,prev.addedDate);
+    assert.equal(job.downloadDir,prev.downloadDir);
+    assert.equal(job.status,6);
+    assert.equal(release.fetches,0);
+    assert.ok(await readBack(release)>0);
+  }
+  console.log("PASS: manually imported an existing Deluge movie and two pack episodes, left the third paused, restarted, verified hardlinks and read pieces from both original torrents");
+}
+
 async function checkLibraryEpisode(app,member){
   const original=await stat(episodeFile,{bigint:true});
   const sibling=await stat(siblingFile,{bigint:true});
@@ -1807,6 +1896,14 @@ async function test(){
   if(staging)managerFixture=await (await import("./stage-wanted.mjs")).managers(partial);
   run("node",["arr-fixture.mjs"],multi?{CASK_FIXTURE_MULTI:"1"}:{});
   const daemon=await setupDaemon();
+  if(existingDeluge){
+    await mkdir(preMovieDir,{recursive:true});
+    await mkdir(prePackDir+"/"+pack.title,{recursive:true});
+    await writeFile(preMovieDir+"/"+movie.title+".webm",video,{flag:"wx"});
+    for(const ep of episodes)await writeFile(prePackDir+"/"+pack.title+"/"+ep.name,ep.bytes,{flag:"wx"});
+    await observe.addExisting(movie,mapping.remote+"/"+mapping.movies);
+    await observe.addExisting(pack,mapping.remote+"/"+mapping.tv);
+  }
   if(libraryEpisode){
     await mkdir(seasonDir,{recursive:true});
     for(const path of [episodeFile,siblingFile])await writeFile(path,await readFile("/tmp/fallback.webm"),{flag:"wx"});
@@ -1868,6 +1965,7 @@ async function test(){
   }
   if(staging)return (await import("./stage-wanted.mjs")).stageWanted({app,owner,member,fixture:managerFixture,chooseFile:chooseEpisode?chooseTorrentVideo:null,gap:partial?replacement:null,movie,pack,transfers,waitForTorrent});
   if(process.argv.includes("--reporting"))return checkReporting(app,member);
+  if(existingDeluge)return checkExistingDeluge(app,member);
   if(libraryEpisode)return checkLibraryEpisode(app,member);
   if(libraryUpgrade)return checkLibraryUpgrade(app,member);
   if(fallback)return checkMovieUpgrade(app);

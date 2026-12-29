@@ -533,6 +533,7 @@ export function MonitorDialog({
       listed_pack: multi && listed || undefined,
       additional_seasons: multi ? extraPicks : undefined,
       prefer_packs: prefer && (whole || f.has("follow")),
+      start_paused: f.has("start_paused") || undefined,
       auto_replace: f.has("auto_replace"),
       upgrade: enabled,
       auto_extension: enabled && f.has("auto_extension"),
@@ -1227,6 +1228,12 @@ export function MonitorDialog({
                   Downloads stay in your client. Configure the completed
                   download path to enable imports.
                 </small>
+              )}
+              {canManageImports && !subscription && !selection && !approveRequestId && !multi && (
+                <Label className="monitor-check">
+                  <input name="start_paused" type="checkbox" />
+                  Start paused for an existing Deluge import from Activity
+                </Label>
               )}
               {copy && series && !existing && (
                 <Label className="monitor-check">
