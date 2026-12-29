@@ -1367,6 +1367,90 @@ const libraryName="Fixture Automatic Movie (2024) {tmdb-1003}";
 const libraryDir="/data/media/movies/"+libraryName;
 const libraryFile=libraryDir+"/"+libraryName+".webm";
 
+async function checkReporting(app,member){
+  const base="http://127.0.0.1:8080";
+  const posts=[];
+  const receiver=createServer(async (req,res)=>{
+    posts.push(JSON.parse((await buffer(req)).toString()));
+    res.writeHead(200,{"Content-Type":"application/json"});
+    res.end('{"id":"42"}');
+  });
+  await new Promise(resolve=>receiver.listen(8186,"127.0.0.1",resolve));
+  const call=async(page,path,method="GET",data,extra={})=>{
+    const {token}=await (await page.request.get(base+"/api/auth/token")).json();
+    return page.request.fetch(base+"/api/v1/"+path,{method,headers:{Authorization:"Bearer "+token,...extra},data});
+  };
+  try{
+    const saved=await call(owner,"notification-destinations/01944444-3333-7777-8888-555555555555","PUT",{
+      name:"Operator alerts",provider:"discord",is_enabled:true,events:["request.failed"],
+      webhook_url:"https://discord.com/api/webhooks/123456789012345678/fixture-secret-not-a-real-token"
+    },{"If-None-Match":"*"});
+    assert.equal(saved.status(),200);
+    await request(owner,member);
+    await member.bringToFront();
+    await member.getByText("My request alerts",{exact:true}).click();
+    await member.getByLabel("Failure or stall",{exact:true}).check();
+    await button(member,"Save alerts").click();
+    await member.getByText("Alert preferences saved.").waitFor();
+    const prefs=async page=>(await call(page,"browser-alerts")).json();
+    assert.deepEqual((await prefs(member)).events,["request.failed"]);
+    assert.deepEqual((await prefs(owner)).events,[]);
+    await member.context().grantPermissions(["notifications"],{origin:base});
+    // Chromium's push service has no network here. Exercise the installed
+    // worker with the same PushEvent shape used by the browser.
+    const sw=await member.evaluate(async()=>{
+      await navigator.serviceWorker.register("/alerts-sw.js");
+      return (await navigator.serviceWorker.ready).active.scriptURL;
+    });
+    const worker=member.context().serviceWorkers().find(w=>w.url()===sw);
+    assert.ok(worker);
+    await worker.evaluate(()=>self.dispatchEvent(new PushEvent("push",{data:JSON.stringify({id:"fixture",title:"Request needs attention"})})));
+    await member.waitForFunction(async()=> (await (await navigator.serviceWorker.ready).getNotifications()).some(n=>n.body==="Request needs attention"));
+    await owner.bringToFront();
+    await button(row(owner),"Approve").click();
+    await waitForTorrent(movie);
+    const path="/config/discovery/state.json";
+    for(let i=0;i<100;i++){
+      if((await readFile(path,"utf8")).includes('"transfer_watch":'))break;
+      await sleep(500);
+    }
+    const stopped=once(app,"exit",{signal:AbortSignal.timeout(15000)});
+    app.kill("SIGTERM");
+    assert.deepEqual(await stopped,[0,null]);
+    const raw=await readFile(path,"utf8");
+    const [job]=Object.values(JSON.parse(raw).fulfillment_jobs);
+    assert.equal(job.transfer_watch.progress,0);
+    const since='"since":"'+job.transfer_watch.since+'"';
+    assert.equal(raw.split(since).length,2);
+    await writeFile(path,raw.replace(since,'"since":"'+new Date(Date.now()-7300000).toISOString()+'"'));
+    await startCask();
+    await owner.reload();
+    await row(owner).getByText(/No progress for two hours/).first().waitFor({timeout:90000});
+    await row(owner).getByRole("link",{name:"View transfer"}).click();
+    await owner.locator("tr").filter({hasText:"Local Deluge"}).filter({hasText:movie.title}).first().waitFor();
+    await member.reload();
+    assert.equal((await call(member,"notifications")).status(),403);
+    assert.equal((await call(member,"acquisition/transfers")).status(),403);
+    assert.equal((await call(member,"acquisition/connections")).status(),403);
+    assert.equal(await row(member).getByRole("link",{name:"View transfer"}).count(),0);
+    assert.ok(!(await row(member).innerText()).includes("Local Deluge"));
+    assert.deepEqual((await prefs(member)).events,["request.failed"]);
+    await owner.goto(base+"/#health");
+    await owner.reload();
+    await owner.getByText(/acquisition \/ Online/).waitFor();
+    assert.equal(posts.length,1);
+    assert.ok(JSON.stringify(posts[0]).includes("Fixture Automatic Movie"));
+    await owner.goto(base+"/#notifications");
+    await owner.reload();
+    owner.once("dialog",d=>d.accept());
+    await button(owner,"Replay event").click();
+    for(let i=0;i<40&&posts.length<2;i++)await sleep(250);
+    assert.equal(posts.length,2);
+    assert.deepEqual(posts[0],posts[1]);
+    console.log("PASS: the owner traced a stalled request to Deluge, saw service history and replayed one alert. Chromium displayed a private push and the member could not access connection details.");
+  }finally{receiver.close();}
+}
+
 async function checkLibraryUpgrade(app,member){
   const original=await stat(libraryFile,{bigint:true});
   const verifyOriginal=async path=>{
@@ -1598,6 +1682,7 @@ async function test(){
     await owner.reload();
   }
   if(staging)return (await import("./stage-wanted.mjs")).stageWanted({app,owner,member,fixture:managerFixture,chooseFile:chooseEpisode?chooseTorrentVideo:null,gap:partial?replacement:null,movie,pack,transfers,waitForTorrent});
+  if(process.argv.includes("--reporting"))return checkReporting(app,member);
   if(libraryUpgrade)return checkLibraryUpgrade(app,member);
   if(fallback)return checkMovieUpgrade(app);
   if(bad)return checkSkips(app,member);

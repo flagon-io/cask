@@ -7,6 +7,7 @@ import { BlockAction } from "./blocklist";
 import { MovieDates } from "./movie-dates";
 import { RequestConversation } from "./request-conversation";
 import { RequestEpisodes } from "./request-episodes";
+import { BrowserAlerts } from "./browser-alerts";
 import { RequestUsage } from "./request-limits";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -471,6 +472,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
     <details className="account-id"><summary>Your account ID</summary><code>{subject}</code></details>
     {error && <p role="alert" className="notice error">{error}</p>}
     {loading && !list && <Rows label="Loading requests" posters/>}
+    <BrowserAlerts key={subject}/>
     {list && <section className="surface table-section"><div className="table-toolbar"><h2>{admin?"All requests":"Your requests"}</h2><Label className="status-filter">Status<SelectField value={status} onValueChange={next=>{setStatus(next as typeof status);setPage(undefined);setLinks({});}}><SelectItem value="">All</SelectItem><SelectItem value="replies">Needs reply</SelectItem><SelectItem value="issues">Open issues</SelectItem><SelectItem value="pending">Pending review</SelectItem><SelectItem value="approved">Approved</SelectItem><SelectItem value="declined">Declined</SelectItem><SelectItem value="cancelled">Cancelled</SelectItem></SelectField></Label></div>
       {list.items?.length?<div className="request-list">{(list.items ?? []).map(item=><article key={item.id} className="request-row">
         <div className="request-info"><Poster media={item.media}/><div><h3>{item.media.title}{item.season!==undefined&&" · "+seasonName(item.season)}</h3><small>{item.media.kind==="movie"?"Movie":"Series"} · {item.media.year ?? "Unknown year"} · {new Date(item.createdAt).toLocaleDateString()}</small>{admin&&<small className="requester">Requested by {item.requestedBy === subject ? "you" : item.requestedBy}</small>}<Availability media={item.media}/>{item.approvalMode==="automatic"&&<small className="requester">Automatically approved</small>}

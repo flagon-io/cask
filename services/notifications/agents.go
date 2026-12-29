@@ -72,7 +72,7 @@ func (d deliveryClient) dispatch(ctx context.Context, dest destination, e contra
 	case "webhook":
 		endpoint = dest.TargetURL
 		body = e.Data
-		if e.Type == "notification.test" {
+		if e.Type == "notification.test" || strings.HasPrefix(e.Type, "health.") {
 			body = map[string]string{"title": details}
 		}
 	case "slack":
@@ -109,6 +109,9 @@ func (d deliveryClient) dispatch(ctx context.Context, dest destination, e contra
 		req.Header.Set("Authorization", "Bearer "+key)
 		req.Header.Set("Ce-Specversion", "1.0")
 		req.Header.Set("Ce-Source", "/discovery")
+		if strings.HasPrefix(e.Type, "health.") {
+			req.Header.Set("Ce-Source", "/notifications")
+		}
 		req.Header.Set("Ce-Id", e.ID)
 		req.Header.Set("Ce-Type", e.Type)
 		req.Header.Set("Ce-Time", e.Time.UTC().Format(time.RFC3339Nano))

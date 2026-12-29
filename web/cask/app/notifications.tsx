@@ -32,9 +32,13 @@ const events = [
   ["request.imported", "Movie imported"],
   ["request.declined", "Declined"],
   ["request.cancelled", "Cancelled"],
+  ["request.failed", "Request failure or stall"],
+  ["monitor.failed", "Wanted failure or stall"],
+  ["health.failed", "Service unavailable"],
+  ["health.restored", "Service restored"],
 ] as const;
 const eventLabel=(event:string)=>event==="notification.test"?"Test message":events.find(([id])=>id===event)?.[1]??event;
-const empty:DestinationInput={name:"",is_enabled:true,provider:"discord",events:events.map(([id])=>id),revision:0};
+const empty:DestinationInput={name:"",is_enabled:true,provider:"discord",events:events.slice(0,5).map(([id])=>id),revision:0};
 
 export default function Notifications(){
   const [data,setData]=useState<Overview>();
@@ -104,6 +108,23 @@ export default function Notifications(){
       const {response,error}=await c.DELETE("/api/v1/notification-destinations/{id}",{params:{path:{id}}});
       if(response.ok){setRemove(undefined);setNotice("Destination removed.");reload();}
       else setError(error?.detail??"Could not remove destination.");
+    }catch{setError("Could not reach notifications.");}
+    finally{setBusy(false);}
+  }
+  const [replayIDs,setReplayIDs]=useState<Record<string,string>>({});
+  async function replay(delivery:Delivery){
+    if(!window.confirm("Send this event again to "+delivery.destination_name+"? The recipient may see a duplicate."))return;
+    const id=replayIDs[delivery.id]??uuidV7();
+    setReplayIDs(old=>({...old,[delivery.id]:id}));
+    setBusy(true);setNotice("");setError("");
+    try{
+      const c=await authenticatedApiClient();
+      const {response,error}=await c.PUT("/api/v1/notification-replays/{id}",{params:{path:{id}},body:{delivery_id:delivery.id,revision:delivery.revision}});
+      if(response.ok){
+        setNotice("Replay queued. The original delivery remains in history.");
+        setReplayIDs(old=>{const next={...old};delete next[delivery.id];return next;});
+        reload();
+      }else setError(error?.detail??"Could not replay delivery.");
     }catch{setError("Could not reach notifications.");}
     finally{setBusy(false);}
   }
@@ -195,7 +216,7 @@ export default function Notifications(){
             <SelectItem value="series">Series only</SelectItem>
           </SelectField>
         </Label>
-        <fieldset className="event-list"><legend>Request events</legend>{events.map(([id,label])=><Label key={id} className="check-label"><input type="checkbox" checked={editor.input.events.includes(id)} onChange={e=>change({
+        <fieldset className="event-list"><legend>Events</legend>{events.map(([id,label])=><Label key={id} className="check-label"><input type="checkbox" checked={editor.input.events.includes(id)} onChange={e=>change({
           events:e.target.checked?[...editor.input.events,id]:editor.input.events.filter(v=>v!==id),
           approval_filter:id==="request.approved" && !e.target.checked ? undefined : editor.input.approval_filter,
         })}/>{label}</Label>)}</fieldset>
@@ -221,7 +242,7 @@ export default function Notifications(){
     </section>}
     {data&&<section className="surface table-section">
       <div className="table-toolbar"><div className="section-title"><h2>Delivery history</h2><Button variant="secondary" onClick={reload}>Refresh</Button></div><Label className="status-filter">Status<SelectField value={filter} onValueChange={next=>setFilter(next as Delivery["status"]|"")}><SelectItem value="">All</SelectItem><SelectItem value="queued">Queued</SelectItem><SelectItem value="delivered">Delivered</SelectItem><SelectItem value="failed">Failed</SelectItem><SelectItem value="cancelled">Cancelled</SelectItem></SelectField></Label></div>
-      {deliveries.length?<div className="request-list">{deliveries.map(d=><article className="request-row" key={d.id}><div className="delivery-details"><h3>{d.title}</h3><small>{d.destination_name} · {eventLabel(d.event_type)} · {new Date(d.created_at).toLocaleString()}</small>{d.error&&<p className="notice error">{d.error}</p>}{d.status==="queued"&&d.next_attempt_at&&<small>Next attempt: {new Date(d.next_attempt_at).toLocaleString()}</small>}</div><div className="request-controls"><small>{d.attempts} {d.attempts===1?"attempt":"attempts"}</small><Badge className={`${d.status==="delivered"?"good":d.status==="failed"||d.status==="queued"?"warn":""}`}>{d.status}</Badge>{d.can_retry&&<Button variant="secondary" disabled={busy} onClick={()=>void retry(d)}>Retry delivery</Button>}</div></article>)}</div>:<div className="empty"><strong>No {filter||""} deliveries yet</strong><p className="muted">Send a test or submit a media request.</p></div>}
+      {deliveries.length?<div className="request-list">{deliveries.map(d=><article className="request-row" key={d.id}><div className="delivery-details"><h3>{d.title}</h3><small>{d.destination_name} · {eventLabel(d.event_type)} · {new Date(d.created_at).toLocaleString()}</small>{d.error&&<p className="notice error">{d.error}</p>}{d.status==="queued"&&d.next_attempt_at&&<small>Next attempt: {new Date(d.next_attempt_at).toLocaleString()}</small>}</div><div className="request-controls"><small>{d.attempts} {d.attempts===1?"attempt":"attempts"}</small><Badge className={`${d.status==="delivered"?"good":d.status==="failed"||d.status==="queued"?"warn":""}`}>{d.status}</Badge>{d.replay_of&&<small>Replay</small>}{d.can_replay&&<Button variant="secondary" disabled={busy} onClick={()=>void replay(d)}>Replay event</Button>}{d.can_retry&&<Button variant="secondary" disabled={busy} onClick={()=>void retry(d)}>Retry delivery</Button>}</div></article>)}</div>:<div className="empty"><strong>No {filter||""} deliveries yet</strong><p className="muted">Send a test or submit a media request.</p></div>}
     </section>}
     <p className="footnote">History shows the latest 250 deliveries; transient errors retry automatically. A timeout may result in a duplicate message.</p>
   </main>;

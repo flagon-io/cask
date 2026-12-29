@@ -11,6 +11,7 @@ import (
 	"github.com/flagon-io/cask/pkg/paging"
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
+	notifications "github.com/flagon-io/cask/services/notifications/contract"
 )
 
 func TestHistoryAfterRetryWithoutSkip(t *testing.T) {
@@ -48,6 +49,14 @@ func TestHistoryAfterRetryWithoutSkip(t *testing.T) {
 	change("waiting", "")
 	change("importing", "")
 	change("imported", "")
+	if len(s.state.Outbox) != 2 {
+		t.Fatal("expected one outage and one import failure")
+	}
+	for _, e := range s.state.Outbox {
+		if e.Type != "request.failed" || e.Subject != id || e.Member != notifications.MemberKey("member") || e.Data.Title != "Test" {
+			t.Fatal("incorrect private alert routing")
+		}
+	}
 	s, err = Open(path, DefaultTMDBURL)
 	if err != nil {
 		t.Fatal(err)

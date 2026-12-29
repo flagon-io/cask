@@ -216,6 +216,9 @@ RUN --network=none openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=
     -keyout /tmp/provider.key -out /tmp/provider.crt && \
     timeout 450s node transmission.mjs --deluge --series --household --auto-subtitles && touch /tmp/deluge-subtitles.ok
 
+FROM deluge AS deluge-reporting
+RUN --network=none timeout 300s node transmission.mjs --deluge --reporting && touch /tmp/deluge-reporting.ok
+
 FROM deluge AS deluge-staging
 COPY tools/browser/stage-wanted.mjs ./
 RUN --network=none timeout 420s node transmission.mjs --deluge --series --stage-wanted && touch /tmp/deluge-staging.ok
@@ -327,6 +330,7 @@ COPY --from=deluge-magnet /tmp/deluge-magnet.ok /
 COPY --from=deluge-movie /tmp/deluge-movie.ok /
 
 FROM scratch AS deluge-recovery-checks
+COPY --from=deluge-reporting /tmp/deluge-reporting.ok /
 COPY --from=deluge-stall /tmp/deluge-stall.ok /
 COPY --from=deluge-follow-retry /tmp/deluge-follow-retry.ok /
 COPY --from=deluge-household /tmp/deluge-household.ok /

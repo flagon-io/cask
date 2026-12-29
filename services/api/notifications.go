@@ -26,6 +26,18 @@ type NotificationTestInput struct {
 	NotificationIDInput
 	Body contract.TestInput
 }
+type ReplayNotificationInput struct {
+	NotificationIDInput
+	Body contract.ReplayInput
+}
+type BrowserPreferenceInput struct {
+	IdentityInput
+	Body contract.BrowserPreferences
+}
+type BrowserSubscriptionInput struct {
+	NotificationIDInput
+	Body contract.BrowserRegistration
+}
 type NotificationRetryInput struct {
 	NotificationIDInput
 	Body contract.RetryInput
@@ -43,10 +55,32 @@ func notificationCall[T any](ctx context.Context, cfg Config, verifier *auth.Ver
 	}
 	return requestService[T](ctx, client, cfg, target, method, input, nil, "Notifications")
 }
+func personalNotification[T any](ctx context.Context, cfg Config, verifier *auth.Verifier, client *http.Client, target *url.URL, method, authorization string, input any) (*connectionOutput[T], error) {
+	p, err := verifier.Verify(ctx, authorization)
+	if err != nil || p.Subject == "" {
+		return nil, huma.Error401Unauthorized("Valid bearer token required")
+	}
+	headers := http.Header{}
+	headers.Set("X-Cask-Subject", p.Subject)
+	return requestService[T](ctx, client, cfg, target, method, input, headers, "Notifications")
+}
 func registerNotifications(hapi huma.API, cfg Config, base *url.URL, verifier *auth.Verifier, client *http.Client) {
 	op := func(id, method, path, summary string) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{"Notifications"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 412, 422, 428, 503}, MaxBodyBytes: 8192}
 	}
+	browser := base.JoinPath("v1", "browser")
+	huma.Register(hapi, op("get-browser-alerts", "GET", "/api/v1/browser-alerts", "Get personal notification preferences and registered browser IDs"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.BrowserOverview], error) {
+		return personalNotification[contract.BrowserOverview](ctx, cfg, verifier, client, browser, "GET", i.Authorization, nil)
+	})
+	huma.Register(hapi, op("put-browser-alerts", "PUT", "/api/v1/browser-alerts", "Choose alerts for your own requests"), func(ctx context.Context, i *BrowserPreferenceInput) (*connectionOutput[contract.Ack], error) {
+		return personalNotification[contract.Ack](ctx, cfg, verifier, client, browser, "PUT", i.Authorization, i.Body)
+	})
+	huma.Register(hapi, op("register-browser", "PUT", "/api/v1/browser-alerts/{id}", "Subscribe a browser to your own request alerts"), func(ctx context.Context, i *BrowserSubscriptionInput) (*connectionOutput[contract.Ack], error) {
+		return personalNotification[contract.Ack](ctx, cfg, verifier, client, browser.JoinPath(i.ID), "PUT", i.Authorization, i.Body)
+	})
+	huma.Register(hapi, op("remove-browser", "DELETE", "/api/v1/browser-alerts/{id}", "Unsubscribe one of your browsers"), func(ctx context.Context, i *NotificationIDInput) (*connectionOutput[contract.Ack], error) {
+		return personalNotification[contract.Ack](ctx, cfg, verifier, client, browser.JoinPath(i.ID), "DELETE", i.Authorization, nil)
+	})
 	huma.Register(hapi, op("get-notifications", "GET", "/api/v1/notifications", "List notification destinations and delivery history"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.NotificationOverview], error) {
 		return notificationCall[contract.NotificationOverview](ctx, cfg, verifier, client, base.JoinPath("v1", "overview"), "GET", i.Authorization, nil)
 	})
@@ -73,6 +107,10 @@ func registerNotifications(hapi huma.API, cfg Config, base *url.URL, verifier *a
 		return &destinationOutput{CacheControl: "no-store", ETag: `"rev-` + strconv.Itoa(result.Body.Revision) + `"`, Body: result.Body}, nil
 	})
 	withStatus := func(o huma.Operation, status int) huma.Operation { o.DefaultStatus = status; return o }
+	huma.Register(hapi, withStatus(op("replay-notification", "PUT", "/api/v1/notification-replays/{id}", "Replay one delivered event to its unchanged destination using a new UUIDv7"), 202), func(ctx context.Context, i *ReplayNotificationInput) (*struct{}, error) {
+		_, err := notificationCall[contract.Ack](ctx, cfg, verifier, client, base.JoinPath("v1", "replays", i.ID), "PUT", i.Authorization, i.Body)
+		return nil, err
+	})
 	huma.Register(hapi, withStatus(op("remove-notification-destination", "DELETE", "/api/v1/notification-destinations/{id}", "Remove a destination and cancel its undelivered jobs"), 204), func(ctx context.Context, i *NotificationIDInput) (*struct{}, error) {
 		_, err := notificationCall[contract.Ack](ctx, cfg, verifier, client, base.JoinPath("v1", "destinations", i.ID), "DELETE", i.Authorization, nil)
 		return nil, err

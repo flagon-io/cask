@@ -244,6 +244,19 @@ func TestRequestFileRestore(t *testing.T) {
 			if !reviewFolder("").CanRestore || len(s.state.Outbox) != 1 || s.state.Jobs[id].Display.Status != "imported" {
 				t.Fatal("folder repair changed fulfillment")
 			}
+			// A restore may alert on a failed attempt, but it must never
+			// announce another successful acquisition of the same movie.
+			validRecoveryEvents := func() bool {
+				if len(s.state.Outbox) < 2 || s.state.Outbox[0].Type != "request.imported" {
+					return false
+				}
+				for _, event := range s.state.Outbox[1:] {
+					if event.Subject != id || event.Type != "request.failed" {
+						return false
+					}
+				}
+				return true
+			}
 			restore := func(want bool) {
 				t.Helper()
 				rev := s.state.Jobs[id].Display.Revision
@@ -282,7 +295,7 @@ func TestRequestFileRestore(t *testing.T) {
 			run("imported")
 			got, err := s.requestFile(id)
 			must(err)
-			if got.Library != "verified" || got.Download != "verified" || got.Processing != cfg || s.state.Jobs[id].Restoring || len(s.state.Outbox) != 1 {
+			if got.Library != "verified" || got.Download != "verified" || got.Processing != cfg || s.state.Jobs[id].Restoring || !validRecoveryEvents() {
 				t.Fatal(got, len(s.state.Outbox))
 			}
 			result, err := s.state.Jobs[id].Published.Library.InspectStreams(ctx, dst)
@@ -354,7 +367,7 @@ func TestRequestFileRestore(t *testing.T) {
 			run("imported")
 			got, err = s.requestFile(id)
 			must(err)
-			if submitted.Load() != 1 || got.Library != "verified" || got.Download != "verified" || got.Processing != cfg || len(s.state.Outbox) != 1 || s.state.Jobs[id].Published.Library.Path != original.Library.Path {
+			if submitted.Load() != 1 || got.Library != "verified" || got.Download != "verified" || got.Processing != cfg || !validRecoveryEvents() || s.state.Jobs[id].Published.Library.Path != original.Library.Path {
 				t.Fatal(got, submitted.Load(), len(s.state.Outbox))
 			}
 			result, err = s.state.Jobs[id].Published.Library.InspectStreams(ctx, dst)
@@ -419,7 +432,7 @@ func TestRequestFileRestore(t *testing.T) {
 			run("imported")
 			got, err = s.requestFile(id)
 			must(err)
-			if got.LibraryExtension != "mp4" || got.ExtensionChange != "" || got.Library != "verified" || got.Download != "verified" || submitted.Load() != 2 || len(s.state.Outbox) != 1 || s.state.Jobs[id].ExtensionApproved || s.state.Jobs[id].ExtensionSource != nil {
+			if got.LibraryExtension != "mp4" || got.ExtensionChange != "" || got.Library != "verified" || got.Download != "verified" || submitted.Load() != 2 || !validRecoveryEvents() || s.state.Jobs[id].ExtensionApproved || s.state.Jobs[id].ExtensionSource != nil {
 				t.Fatal(got)
 			}
 			must(os.Remove(newTarget))
