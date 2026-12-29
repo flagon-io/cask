@@ -315,11 +315,11 @@ async function checkPack(app,member,daemon){
     const retry=dialog.getByLabel(/Try up to two other packs or individual releases/);
     assert.equal(await retry.isChecked(),false);
     await retry.check();
-    // Only the first release's directory is unwritable in this disposable mount.
-    await mkdir(downloadRoot,{recursive:true});
-    await mkdir(downloadRoot+"/"+firstTitle,{mode:0o555});
     await button(dialog,"Start monitoring").click();
     await waitForTorrent(rejected,120);
+    // Permission failures can leave libtorrent retrying in upload-only mode.
+    // Force a path type conflict after the initial file check, before any peer sends data.
+    for(const ep of episodes)await mkdir(downloadRoot+"/"+firstTitle+"/"+ep.name,{recursive:true});
     peer=await seed(rejected);
     // Offer every piece so any request can trigger the filesystem failure.
     peer.finish();
