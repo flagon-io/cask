@@ -492,11 +492,19 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		if j.ExtensionApproved {
 			m.ApprovedSource = j.ExtensionSource
 		}
+		m.AutoExtension = j.AutoExtension && !j.ExtensionApproved && j.ImportMode == "copy" && !j.Restoring && j.ReacquireFolder == 0 && j.StageID == ""
 		m.ChangeReady = func(swap processing.ExtensionSwap) bool {
-			if ctx.Err() != nil || !j.ExtensionApproved || j.ExtensionSource == nil || source != *j.ExtensionSource {
+			if ctx.Err() != nil {
 				return false
 			}
 			pending := j
+			if m.AutoExtension && source.Sample != "" {
+				// Persist the same exact source and swap journal as a reviewed change.
+				pending.ExtensionApproved = true
+				pending.ExtensionSource = &source
+			} else if !j.ExtensionApproved || j.ExtensionSource == nil || source != *j.ExtensionSource {
+				return false
+			}
 			pending.ExtensionPending = &pendingExtension{Swap: swap, Folder: folderInode}
 			saved, err := s.saveImport(r.ID, &pending, "importing", "Changing the video extension and retaining the original")
 			if err != nil || !saved {

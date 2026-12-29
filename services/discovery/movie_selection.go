@@ -37,7 +37,7 @@ func (s *Service) selectionMovies(ctx context.Context, in contract.MovieMonitorS
 }
 
 func moviePolicy(in contract.MovieMonitorSelection) monitorPolicy {
-	return monitorPolicy{Rule: in.Rule, Upgrade: in.Upgrade, UpgradeScore: in.UpgradeScore, AutoReplace: in.AutoReplace}
+	return monitorPolicy{AutoExtension: in.AutoExtension, Rule: in.Rule, Upgrade: in.Upgrade, UpgradeScore: in.UpgradeScore, AutoReplace: in.AutoReplace}
 }
 func validMovieSelection(in contract.MovieMonitorSelection) bool {
 	return medianame.ValidEdition("movie", in.MovieEdition) && moviePolicy(in).valid() && validWindow("movie", in.MovieWindow) &&

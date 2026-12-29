@@ -183,6 +183,9 @@ RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -vf scale=1280:72
 FROM deluge-fallback AS deluge-upgrade
 RUN --network=none timeout 360s node transmission.mjs --deluge --upgrade && touch /tmp/deluge-upgrade.ok
 
+FROM deluge-fallback AS deluge-extension
+RUN --network=none ffmpeg -nostdin -v error -i /tmp/fallback.webm -c copy /tmp/fallback.mkv && timeout 360s node transmission.mjs --deluge --upgrade --auto-extension && touch /tmp/deluge-extension.ok
+
 FROM deluge-fallback AS deluge-policy
 RUN --network=none timeout 360s node transmission.mjs --deluge --upgrade --policy && touch /tmp/deluge-policy.ok
 
@@ -230,6 +233,7 @@ FROM deluge-private AS private-season
 RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker --series --replace-pack && touch /tmp/private-season.ok
 
 FROM scratch AS deluge-checks
+COPY --from=deluge-extension /tmp/deluge-extension.ok /
 COPY --from=deluge-policy /tmp/deluge-policy.ok /
 COPY --from=deluge-restore /tmp/deluge-restore.ok /
 COPY --from=deluge-episode-upgrade /tmp/deluge-episode-upgrade.ok /
