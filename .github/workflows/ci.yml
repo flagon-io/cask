@@ -102,6 +102,17 @@ jobs:
             compose: compose.yml:tests/compose.fixture.yml
           - deployment: split
             compose: compose.split.yml:tests/compose.fixture.yml
+          - deployment: browser
+            compose: compose.split.yml:tests/compose.fixture.yml
+          - deployment: setup-manual
+            install: manual
+            compose: compose.yml:tests/compose.fixture.yml
+          - deployment: setup-copies
+            install: copies
+            compose: compose.yml:tests/compose.fixture.yml
+          - deployment: setup-provisioned
+            install: provisioned
+            compose: compose.yml:tests/compose.fixture.yml
     env:
       COMPOSE_FILE: ${{ matrix.compose }}
       CASK_ALLOW_SIGNUP: 'true'
@@ -143,16 +154,16 @@ jobs:
           trial up -d --no-build --wait --wait-timeout 120
           trial exec -T trial node --input-type=module < tests/trial.mjs
       - name: Verify isolated browser workflows
-        if: matrix.deployment == 'split'
+        if: matrix.deployment == 'browser'
         run: docker build --target browser-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
       - name: Verify episode ordering and same-day broadcasts
-        if: matrix.deployment == 'split'
+        if: matrix.deployment == 'browser'
         run: docker build --target episode-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
       - name: Verify audio selection and safe upgrades
-        if: matrix.deployment == 'split'
+        if: matrix.deployment == 'browser'
         run: docker build --target import-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
       - name: Verify file recovery and replacement approvals
-        if: matrix.deployment == 'split'
+        if: matrix.deployment == 'browser'
         run: docker build --target recovery-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
       - name: Verify movie and season recovery across service outages
         if: matrix.deployment == 'split'
@@ -164,78 +175,79 @@ jobs:
         if: matrix.deployment == 'combined'
         run: docker build --target transfer-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
       - name: Generate short local playback fixtures
+        if: matrix.deployment != 'browser'
         run: |
           mkdir -p "$RUNNER_TEMP/playback"
           docker run --rm --user "$(id -u):$(id -g)" --entrypoint /bin/sh -v "$RUNNER_TEMP/playback:/media" -v "$PWD/tests/playback-fixture.sh:/fixture.sh:ro" cask:local /fixture.sh /media
           echo "CASK_LIBRARY_PATH=$RUNNER_TEMP/playback" >> "$GITHUB_ENV"
           echo "CASK_SMOKE_PLAYBACK=true" >> "$GITHUB_ENV"
       - run: docker compose up -d --no-build --wait --wait-timeout 120
+        if: matrix.deployment == 'combined' || matrix.deployment == 'split'
       - run: node tests/smoke.mjs
+        if: matrix.deployment == 'combined' || matrix.deployment == 'split'
       - name: Verify persistence across restart
+        if: matrix.deployment == 'combined' || matrix.deployment == 'split'
         run: |
           docker compose restart
           docker compose up -d --no-build --wait --wait-timeout 120
           CASK_SMOKE_RESTART=true node tests/smoke.mjs
       - name: Install browser test dependencies
-        if: matrix.deployment == 'combined'
+        if: matrix.deployment == 'combined' || matrix.install != ''
         run: |
           npm ci --prefix tools/browser
           npm run --prefix tools/browser install-chromium -- --with-deps
       - name: Exercise the browser UI
         if: matrix.deployment == 'combined'
         run: npm run --prefix tools/browser smoke
-      - name: Exercise clean installs with downloads only, separate copies and shared hardlinks
-        if: matrix.deployment == 'combined'
+      - name: Exercise clean installation
+        if: matrix.install != ''
+        env:
+          mode: ${{ matrix.install }}
         run: |
+          export CASK_CONFIG_PATH="./setup-$mode"
+          export CASK_SMOKE_SETUP_TOKEN_FILE="$CASK_CONFIG_PATH/setup-token"
+          export CASK_LIBRARY_PATH="$RUNNER_TEMP/setup-$mode/library"
+          mkdir -p "$CASK_LIBRARY_PATH"
+          if [ "$mode" = provisioned ]; then
+            export CASK_TMDB_READ_TOKEN=fixture-tmdb-token
+            export COMPOSE_FILE="compose.yml:compose.shared.yml:tests/compose.fixture.yml:tests/compose.pack-restart.yml"
+            export CASK_SMOKE_IMPORT=true CASK_SMOKE_SHARED=true
+            export CASK_SMOKE_NZB_CLIP="$RUNNER_TEMP/playback/TV/Playback Test (2025) {tmdb-82462}/Playback Test S01E02.webm"
+            export CASK_SMOKE_PACK_CLIP="$RUNNER_TEMP/playback/TV/Playback Test (2025) {tmdb-82462}/Playback Test S01E01.webm"
+            CASK_FIXTURE_PACK_BYTES_1=$(stat -c %s "$CASK_SMOKE_PACK_CLIP")
+            CASK_FIXTURE_PACK_BYTES_2=$(stat -c %s "$CASK_SMOKE_NZB_CLIP")
+            test "$CASK_FIXTURE_PACK_BYTES_1" -gt 0
+            test "$CASK_FIXTURE_PACK_BYTES_2" -gt 0
+            export CASK_FIXTURE_PACK_BYTES_1 CASK_FIXTURE_PACK_BYTES_2
+            export CASK_DATA_PATH="$RUNNER_TEMP/cask-data"
+            export CASK_DOWNLOAD_DIR="$CASK_DATA_PATH/torrents" CASK_LIBRARY_DIR="$CASK_DATA_PATH/media"
+            mkdir -p "$CASK_DOWNLOAD_DIR" "$CASK_LIBRARY_DIR"
+            printf fixture > "$CASK_DOWNLOAD_DIR/fixture.mkv"
+          else
+            unset CASK_TMDB_READ_TOKEN
+            if [ "$mode" = copies ]; then
+              export CASK_SMOKE_IMPORT=true CASK_DOWNLOAD_ROOT=/data/torrents
+              export CASK_SMOKE_HOUSEHOLD=true CASK_CATALOG_VIEWERS='*' CASK_PLAYBACK_VIEWERS='*'
+              export CASK_DOWNLOAD_PATH="$RUNNER_TEMP/setup-$mode/downloads"
+              export CASK_DOWNLOAD_DIR="$CASK_DOWNLOAD_PATH" CASK_LIBRARY_DIR="$CASK_LIBRARY_PATH"
+              mkdir -p "$CASK_DOWNLOAD_DIR/movies"
+              printf fixture > "$CASK_DOWNLOAD_DIR/fixture.mkv"
+              clip="$CASK_DOWNLOAD_DIR/movies/automatic.webm"
+              cp "$RUNNER_TEMP/playback/TV/Playback Test (2025) {tmdb-82462}/Playback Test S01E02.webm" "$clip"
+              CASK_FIXTURE_AUTO_BYTES=$(stat -c %s "$clip")
+              test "$CASK_FIXTURE_AUTO_BYTES" -gt 0
+              export CASK_FIXTURE_AUTO_BYTES
+            fi
+          fi
+          docker compose up -d --no-build --wait --wait-timeout 120
+          if [ "$mode" = provisioned ]; then
+            CASK_TEST_CONTAINER=$(docker compose ps -q cask)
+            CASK_TEST_CLIENT=$(docker compose ps -q arr-fixture)
+            test -n "$CASK_TEST_CONTAINER" && test -n "$CASK_TEST_CLIENT"
+            export CASK_TEST_CONTAINER CASK_TEST_CLIENT
+          fi
+          node tools/browser/first-run.mjs
           docker compose down -v --remove-orphans
-          for mode in manual copies provisioned; do
-            (
-              export CASK_CONFIG_PATH="./setup-$mode"
-              export CASK_SMOKE_SETUP_TOKEN_FILE="$CASK_CONFIG_PATH/setup-token"
-              export CASK_LIBRARY_PATH="$RUNNER_TEMP/setup-$mode/library"
-              mkdir -p "$CASK_LIBRARY_PATH"
-              if [ "$mode" = provisioned ]; then
-                export CASK_TMDB_READ_TOKEN=fixture-tmdb-token
-                export COMPOSE_FILE="compose.yml:compose.shared.yml:tests/compose.fixture.yml:tests/compose.pack-restart.yml"
-                export CASK_SMOKE_IMPORT=true CASK_SMOKE_SHARED=true
-                export CASK_SMOKE_NZB_CLIP="$RUNNER_TEMP/playback/TV/Playback Test (2025) {tmdb-82462}/Playback Test S01E02.webm"
-                export CASK_SMOKE_PACK_CLIP="$RUNNER_TEMP/playback/TV/Playback Test (2025) {tmdb-82462}/Playback Test S01E01.webm"
-                CASK_FIXTURE_PACK_BYTES_1=$(stat -c %s "$CASK_SMOKE_PACK_CLIP")
-                CASK_FIXTURE_PACK_BYTES_2=$(stat -c %s "$CASK_SMOKE_NZB_CLIP")
-                test "$CASK_FIXTURE_PACK_BYTES_1" -gt 0
-                test "$CASK_FIXTURE_PACK_BYTES_2" -gt 0
-                export CASK_FIXTURE_PACK_BYTES_1 CASK_FIXTURE_PACK_BYTES_2
-                export CASK_DATA_PATH="$RUNNER_TEMP/cask-data"
-                export CASK_DOWNLOAD_DIR="$CASK_DATA_PATH/torrents" CASK_LIBRARY_DIR="$CASK_DATA_PATH/media"
-                mkdir -p "$CASK_DOWNLOAD_DIR" "$CASK_LIBRARY_DIR"
-                printf fixture > "$CASK_DOWNLOAD_DIR/fixture.mkv"
-              else
-                unset CASK_TMDB_READ_TOKEN
-                if [ "$mode" = copies ]; then
-                  export CASK_SMOKE_IMPORT=true CASK_DOWNLOAD_ROOT=/data/torrents
-                  export CASK_SMOKE_HOUSEHOLD=true CASK_CATALOG_VIEWERS='*' CASK_PLAYBACK_VIEWERS='*'
-                  export CASK_DOWNLOAD_PATH="$RUNNER_TEMP/setup-$mode/downloads"
-                  export CASK_DOWNLOAD_DIR="$CASK_DOWNLOAD_PATH" CASK_LIBRARY_DIR="$CASK_LIBRARY_PATH"
-                  mkdir -p "$CASK_DOWNLOAD_DIR/movies"
-                  printf fixture > "$CASK_DOWNLOAD_DIR/fixture.mkv"
-                  clip="$CASK_DOWNLOAD_DIR/movies/automatic.webm"
-                  cp "$RUNNER_TEMP/playback/TV/Playback Test (2025) {tmdb-82462}/Playback Test S01E02.webm" "$clip"
-                  CASK_FIXTURE_AUTO_BYTES=$(stat -c %s "$clip")
-                  test "$CASK_FIXTURE_AUTO_BYTES" -gt 0
-                  export CASK_FIXTURE_AUTO_BYTES
-                fi
-              fi
-              docker compose up -d --no-build --wait --wait-timeout 120
-              if [ "$mode" = provisioned ]; then
-                CASK_TEST_CONTAINER=$(docker compose ps -q cask)
-                CASK_TEST_CLIENT=$(docker compose ps -q arr-fixture)
-                test -n "$CASK_TEST_CONTAINER" && test -n "$CASK_TEST_CLIENT"
-                export CASK_TEST_CONTAINER CASK_TEST_CLIENT
-              fi
-              node tools/browser/first-run.mjs
-              docker compose down -v --remove-orphans
-            )
-          done
       - name: Collect logs on failure
         if: failure()
         run: docker compose ps -a && docker compose logs --no-color
