@@ -10,7 +10,17 @@ import (
 )
 
 const TorrentRSS = "torrent_rss"
-const maxRSSItems = 5000
+const RSSFeedLimit = 5000
+
+// ValidRSSEnclosure rechecks the same-origin policy before a saved link can
+// participate in a search. Hashless links require the torrent file suffix.
+func ValidRSSEnclosure(c Connection, link string, hashless bool) bool {
+	if link == "" || downloadURL(c, link) != link {
+		return false
+	}
+	u, err := url.Parse(link)
+	return err == nil && (!hashless || strings.HasSuffix(strings.ToLower(u.Path), ".torrent"))
+}
 
 // RSS has no search API. Send only the optional feed credential, and
 // apply the search locally before slicing so unrelated entries cost no pages.
@@ -23,7 +33,7 @@ func (s *indexerAdapter) rssPage(ctx context.Context, c Connection, query string
 		return SearchPage{}, err
 	}
 	var rss xmlRSS
-	if parseXML(body, &rss) != nil || rss.Channel == nil || len(rss.Channel.Items) > maxRSSItems || rss.Channel.Response != nil {
+	if parseXML(body, &rss) != nil || rss.Channel == nil || len(rss.Channel.Items) > RSSFeedLimit || rss.Channel.Response != nil {
 		return SearchPage{}, errors.New("Expected a direct RSS feed with up to 5000 items")
 	}
 	entries := rss.Channel.Items
@@ -37,13 +47,19 @@ func (s *indexerAdapter) rssPage(ctx context.Context, c Connection, query string
 		return SearchPage{}, errors.New("No supported RSS items with a v1 magnet or a verified torrent link")
 	}
 	rss.Channel.Items = valid
-	page, err := s.releasePage(c, rss, maxRSSItems, 0)
+	page, err := s.releasePage(c, rss, RSSFeedLimit, 0)
 	if err != nil {
 		return SearchPage{}, err
 	}
+	return FilterRSS(page.Items, query, limit, offset), nil
+}
+
+// FilterRSS pages a complete normalized response, optionally extended with
+// previously observed entries by the acquisition service.
+func FilterRSS(items []Release, query string, limit, offset int) SearchPage {
 	search := medianame.Words(query)
-	matches := page.Items[:0]
-	for _, item := range page.Items {
+	matches := make([]Release, 0, min(limit, len(items)))
+	for _, item := range items {
 		if query != "" && (search == "" || !strings.Contains(" "+medianame.Words(item.Title)+" ", " "+search+" ")) {
 			continue
 		}
@@ -51,7 +67,7 @@ func (s *indexerAdapter) rssPage(ctx context.Context, c Connection, query string
 	}
 	start := min(offset, len(matches))
 	end := start + min(limit, len(matches)-start)
-	return SearchPage{Items: matches[start:end], NextOffset: end, More: end < len(matches)}, nil
+	return SearchPage{Items: matches[start:end], NextOffset: end, More: end < len(matches)}
 }
 
 // Prefer swarm identity. A public enclosure without a hash gets a feed

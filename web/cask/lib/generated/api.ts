@@ -2145,6 +2145,11 @@ export interface components {
             revision: number;
             /**
              * Format: int64
+             * @description Configured search history for a direct RSS source, in days.
+             */
+            rss_history_days?: number;
+            /**
+             * Format: int64
              * @description Maximum pages of 50 listings per native movie or TV query. Zero uses ten pages. Each page counts against the source budget.
              */
             search_pages?: number;
@@ -2232,6 +2237,11 @@ export interface components {
             rss_cookie?: string;
             /**
              * Format: int64
+             * @description Direct RSS only. Allow manual and scheduled searches to use past listings for this many days. Zero disables history. Changing the source clears saved listings.
+             */
+            rss_history_days?: number;
+            /**
+             * Format: int64
              * @description Maximum pages of 50 listings per native movie or TV query. Zero uses ten pages. Each page counts against the source budget.
              */
             search_pages?: number;
@@ -2284,6 +2294,11 @@ export interface components {
             protocol: string;
             /** Format: date-time */
             published_at?: string;
+            /**
+             * Format: date-time
+             * @description Last observed in a previous feed response. Seeder counts are from that observation.
+             */
+            rss_last_seen?: string;
             /** Format: int64 */
             seeders?: number;
             /** Format: int64 */
@@ -4332,6 +4347,11 @@ export interface components {
             quality?: "720p" | "1080p" | "2160p";
             /** @description Opaque content identity scoped to an automated monitor */
             release_key?: string;
+            /**
+             * Format: date-time
+             * @description Last observed in a previous feed response. Seeder counts are from that observation.
+             */
+            rss_last_seen?: string;
             /**
              * Format: int64
              * @description Sum of the matched format weights

@@ -1481,6 +1481,27 @@ async function test(){
   owner=await session(browser,true);
   traceAccess(owner);
   await configure(owner,client,mapping);
+  if(process.argv.includes("--rss-history")){
+    const search=async()=>{
+      await owner.goto("http://127.0.0.1:8080/#activity");
+      await owner.reload();
+      await owner.getByRole("tab",{name:"Release search",exact:true}).click();
+      await owner.getByPlaceholder("Search configured indexers").fill("Fixture");
+      await button(owner,"Search releases").click();
+      await owner.locator("tbody tr").filter({hasText:movie.title}).waitFor();
+      await owner.locator("tbody tr").filter({hasText:pack.title}).waitFor();
+    };
+    await search();
+    assert.equal(await owner.getByText(/RSS history\. Last seen/).count(),0);
+    for(const listing of householdListings)listing.rolledOff=true;
+    app=await restart(app);
+    await search();
+    assert.equal(await owner.getByText(/RSS history\. Last seen/).count(),2);
+    assert.equal(movie.fetches+pack.fetches,0);
+    await owner.goto("http://127.0.0.1:8080/#automation");
+    await owner.reload();
+    console.log("PASS: Cask found the movie and season in retained RSS history after restart with both entries off the live feed");
+  }
   const member=await session(browser,false);
   if(trackerGoals){
     await button(owner,"Activity").click();

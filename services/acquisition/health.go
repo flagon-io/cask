@@ -159,6 +159,11 @@ func (s *Service) queryIndexer(ctx context.Context, c savedConnection, driver ad
 	if err := s.reserveQuery(c, mode); err != nil {
 		return adapter.SearchPage{}, err
 	}
+	if c.RSSHistoryDays > 0 {
+		page, err := s.rssPage(ctx, c, req)
+		s.observeSource(ctx, c, sourceSearch, err)
+		return page, err
+	}
 	if paged, ok := driver.(adapter.PagedSearcher); ok {
 		page, err := paged.Page(ctx, c.driverConnection(), req.text, req.tv, req.category, req.limit, req.offset)
 		s.observeSource(ctx, c, sourceSearch, err)

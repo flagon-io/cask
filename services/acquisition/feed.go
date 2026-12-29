@@ -54,7 +54,16 @@ func (s *Service) feedPage(ctx context.Context, q contract.FeedQuery) (contract.
 	if err := s.reserveQuery(c, backgroundQuery); err != nil {
 		return empty, fail(429, err.Error())
 	}
-	items, more, err := reader.Recent(ctx, c.driverConnection(), category, limit, q.Offset)
+	var items []adapter.Release
+	var more bool
+	var err error
+	if c.RSSHistoryDays > 0 {
+		var p adapter.SearchPage
+		p, err = s.rssPage(ctx, c, indexerRequest{limit: limit, offset: q.Offset, category: category})
+		items, more = p.Items, p.More
+	} else {
+		items, more, err = reader.Recent(ctx, c.driverConnection(), category, limit, q.Offset)
+	}
 	if len(items) > limit {
 		err = fail(503, "Invalid feed size")
 	}

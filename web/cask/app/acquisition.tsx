@@ -53,7 +53,7 @@ function SourceStatus({sources}: {sources:S["AcquisitionSourceStatus"][]}) {
 }
 function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["AcquisitionCapabilities"];existing?:Connection;adapters:Adapter[];onSaved:(connection:Connection)=>void;onCancel:()=>void}) {
   const initialAdapter=adapters.find(a=>a.id===existing?.kind)??adapters[0];
-  const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username,allow_submissions:existing.allow_submissions,archive_limit_gib:existing.archive_limit_gib??0,protect_seeding:existing.protect_seeding??false,remote_download_root:existing.remote_download_root,download_subfolder:existing.download_subfolder,movie_folder:existing.movie_folder,series_folder:existing.series_folder,flaresolverr_url:existing.flaresolverr_url,priority:existing.priority,hourly_queries:existing.hourly_queries,interactive_reserve:existing.interactive_reserve,movie_category:existing.movie_category,series_category:existing.series_category,additional_movie_categories:existing.additional_movie_categories,additional_series_categories:existing.additional_series_categories,episode_query:existing.episode_query,resume_feed:existing.resume_feed,private_tracker_origin:existing.private_tracker_origin,inspect_private_enclosures:existing.inspect_private_enclosures??false,search_pages:existing.search_pages,feed_pages:existing.feed_pages}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true});
+  const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username,allow_submissions:existing.allow_submissions,archive_limit_gib:existing.archive_limit_gib??0,protect_seeding:existing.protect_seeding??false,remote_download_root:existing.remote_download_root,download_subfolder:existing.download_subfolder,movie_folder:existing.movie_folder,series_folder:existing.series_folder,flaresolverr_url:existing.flaresolverr_url,priority:existing.priority,hourly_queries:existing.hourly_queries,interactive_reserve:existing.interactive_reserve,movie_category:existing.movie_category,series_category:existing.series_category,additional_movie_categories:existing.additional_movie_categories,additional_series_categories:existing.additional_series_categories,episode_query:existing.episode_query,resume_feed:existing.resume_feed,private_tracker_origin:existing.private_tracker_origin,rss_history_days:existing.rss_history_days??0,inspect_private_enclosures:existing.inspect_private_enclosures??false,search_pages:existing.search_pages,feed_pages:existing.feed_pages}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true});
   const adapter=adapters.find(a=>a.id===body.kind)??initialAdapter;
   const [mode,setMode]=useState(()=>authenticationMode(initialAdapter,existing));
   const [busy,setBusy]=useState(false);
@@ -73,13 +73,14 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
     if(!next)return;
     const nextMode=authenticationMode(next);
     setMode(nextMode);
-    setBody({...body,kind,archive_limit_gib:undefined,protect_seeding:false,inspect_private_enclosures:false,private_tracker_origin:existing?.private_tracker_origin?'':undefined,movie_folder:undefined,series_folder:undefined,remote_download_root:undefined,download_subfolder:undefined,allow_submissions:undefined,flaresolverr_url:undefined,priority:undefined,hourly_queries:undefined,interactive_reserve:undefined,movie_category:undefined,series_category:undefined,additional_movie_categories:undefined,additional_series_categories:undefined,episode_query:undefined,resume_feed:undefined,search_pages:undefined,feed_pages:undefined,secret:"",username:"",clear_secret:nextMode==="none"&&!!existing});
+    setBody({...body,kind,archive_limit_gib:undefined,protect_seeding:false,rss_history_days:undefined,inspect_private_enclosures:false,private_tracker_origin:existing?.private_tracker_origin?'':undefined,movie_folder:undefined,series_folder:undefined,remote_download_root:undefined,download_subfolder:undefined,allow_submissions:undefined,flaresolverr_url:undefined,priority:undefined,hourly_queries:undefined,interactive_reserve:undefined,movie_category:undefined,series_category:undefined,additional_movie_categories:undefined,additional_series_categories:undefined,episode_query:undefined,resume_feed:undefined,search_pages:undefined,feed_pages:undefined,secret:"",username:"",clear_secret:nextMode==="none"&&!!existing});
   }
   const [detecting,setDetecting]=useState(false);
   const [detection,setDetection]=useState("");
   const [suggested,setSuggested]=useState<S["CategoryMapping"]>({});
   function updateSource(next:Config,modeChanged=false) {
     if(mode==="cookie" && next.url!==body.url)next.secret="";
+    if(next.url!==body.url)next.rss_history_days=undefined;
     if(next.url!==body.url || next.private_tracker_origin!==body.private_tracker_origin)next.inspect_private_enclosures=false;
     const changed=modeChanged || next.url!==body.url || next.secret!==body.secret || next.flaresolverr_url!==body.flaresolverr_url;
     const keep={...suggested};
@@ -124,7 +125,8 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
     } finally {setDetecting(false);}
   }
   const cookieTLS=mode!=="cookie"||/^https:\/\//i.test(body.url);
-  const valid = validCategoryLists(body) && !downloadPathProblem(body) && cookieTLS;
+  const days=body.rss_history_days ?? 0;
+  const valid = validCategoryLists(body) && !downloadPathProblem(body) && cookieTLS && Number.isInteger(days) && days>=0 && days<=30;
   async function save() {
     if(detecting || !valid)return;
     setBusy(true);setError("");
@@ -349,7 +351,7 @@ function ReleaseSearch({
                 <TableBody>
                   {result.items.map((r) => (
                     <TableRow key={r.id}>
-                      <TableCell>{r.title}</TableCell>
+                      <TableCell>{r.title}{r.rss_last_seen && <small className="block">RSS history. Last seen {new Date(r.rss_last_seen).toLocaleString()}</small>}</TableCell>
                       <TableCell data-label="Source">
                         {r.source_name}
                         <br />
