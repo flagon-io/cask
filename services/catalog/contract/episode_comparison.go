@@ -8,6 +8,7 @@ type EpisodeComparison struct {
 }
 
 type EpisodeObservation struct {
+	SonarrID    int    `json:"sonarr_id,omitempty"`
 	Season      int    `json:"season"`
 	Episode     int    `json:"episode"`
 	Monitored   *bool  `json:"monitored,omitempty" doc:"Sonarr episode flag. Absent for episodes not listed by Sonarr."`

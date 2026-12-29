@@ -16,6 +16,39 @@ export function StageWanted({groups, names}: {groups: Group[]; names: Map<string
     return g.status==="manager_only" && g.record_count===1 && r?.monitored && r.file_count===0 &&
       (r.tmdb_id || g.kind==="series" && r.tvdb_id);
   });
+  const choices=eligible.map(g=>{
+    const r=g.records![0];
+    return {
+      id:g.id,kind:g.kind,
+      label:r.title+(r.year?" ("+r.year+")":"")+" / "+names.get(r.source_id)+" / "+(r.tmdb_id?"TMDB "+r.tmdb_id:"TVDB "+r.tvdb_id),
+      item:{id:g.id,kind:g.kind,source_id:r.source_id,tmdb_id:r.tmdb_id,tvdb_id:r.tvdb_id},
+    };
+  });
+  return <StageBatch eligible={choices}/>;
+}
+
+type Choice = {id:string;kind:Group["kind"];label:string;item?:S["WantedIdentity"];episode?:S["WantedEpisode"]};
+type Season = Pick<S["SonarrSelection"],"series"|"season">;
+
+export function StageEpisodes({group,gaps}: {group:Group;gaps:S["EpisodeObservation"][]}) {
+  const show=group.records?.find(r=>r.monitored!==undefined);
+  if(!group.sonarr_id || !show?.tvdb_id || !show.monitored || (group.status!=="manager_only" && group.status!=="shared"))return null;
+  const eligible:Choice[]=gaps.flatMap(ep=>{
+    if(!ep.sonarr_id || !ep.air_date_utc || ep.library_file || (group.status==="shared" && ep.library_file!==false))return [];
+    return [{id:String(ep.sonarr_id),kind:"series" as const,
+      label:"S"+String(ep.season).padStart(2,"0")+"E"+String(ep.episode).padStart(2,"0")+" / "+ep.air_date_utc.slice(0,10),
+      episode:{sonarr_id:ep.sonarr_id,episode:ep.episode,air_date_utc:ep.air_date_utc}}];
+  });
+  if(!eligible.length)return null;
+  if(gaps.some(ep=>ep.season!==gaps[0].season))return <p>Choose one season to stage missing episodes in Wanted.</p>;
+  const season=gaps[0].season;
+  const series={id:group.sonarr_id,kind:group.kind,source_id:show.source_id,tmdb_id:show.tmdb_id,tvdb_id:show.tvdb_id};
+  return <StageBatch key={season} eligible={eligible} scope={{season,series}}/>;
+}
+
+function StageBatch({eligible,scope}:{eligible:Choice[];scope?:Season}) {
+  const limit=scope?250:20;
+  const take=Math.min(limit,eligible.length);
   const [picked, pick] = useState<string[]>([]);
   const [settings,setSettings] = useState<S["MovieAutomationSettings"]>();
   const [source,setSource] = useState("");
@@ -59,11 +92,10 @@ export function StageWanted({groups, names}: {groups: Group[]; names: Map<string
     try{
       const api=await authenticatedApiClient();
       const bindings={source_binding:source,client_binding:client,copy_to_library:copy};
-      const {data,error}=await api.POST("/api/v1/monitors/manager-selection",{body:{
-        items:selected.map(g=>{
-          const r=g.records![0];
-          return {id:g.id,kind:g.kind,source_id:r.source_id,tmdb_id:r.tmdb_id,tvdb_id:r.tvdb_id};
-        }),
+      const {data,error}=scope?await api.POST("/api/v1/monitors/sonarr-episodes",{body:{
+        selection:{...scope,episodes:selected.map(g=>g.episode!)},rule:{...series,...bindings},
+      }}):await api.POST("/api/v1/monitors/manager-selection",{body:{
+        items:selected.map(g=>g.item!),
         movie_rule:haveMovies?{...movies,...bindings}:undefined,
         series_rule:haveSeries?{...series,...bindings}:undefined,
         prefer_packs:haveSeries && copy && packs,
@@ -77,20 +109,21 @@ export function StageWanted({groups, names}: {groups: Group[]; names: Map<string
   return <details className="surface stage-wanted" onToggle={e=>{
     if(e.currentTarget.open&&!settings&&!busy)void load();
   }}>
-    <summary>Stage in Wanted ({eligible.length} eligible on this page)</summary>
+    <summary>{scope?"Stage episodes in Wanted":"Stage in Wanted"} ({eligible.length} {scope?"potential gaps":"eligible on this page"})</summary>
+    {scope?<p>Choose up to 250 dated, monitored episodes from this season. Cask rechecks all libraries before saving paused individual monitors. No season packs or future episodes are added.</p>:
     <p>Select up to 20 monitored titles with no reported files. Movies and series start paused.
       Series subscriptions cover all regular seasons, including episodes disabled in Sonarr.
-      Manager profiles, queues and files stay unchanged.</p>
+      Manager profiles, queues and files stay unchanged.</p>}
     <fieldset disabled={busy}>
-      <Button type="button" variant="secondary" onClick={()=>pick(eligible.slice(0,20).map(g=>g.id))}>
-        Select {Math.min(20,eligible.length)} titles
+      <Button type="button" variant="secondary" onClick={()=>pick(eligible.slice(0,take).map(g=>g.id))}>
+        Select {take} {scope?(take===1?"episode":"episodes"):"titles"}
       </Button>
       {eligible.map(g=>{
-        const r=g.records![0], checked=picked.includes(g.id);
+        const checked=picked.includes(g.id);
         return <label className="monitor-check" key={g.id}>
-          <input type="checkbox" checked={checked} disabled={!checked&&picked.length>=20}
+          <input type="checkbox" checked={checked} disabled={!checked&&picked.length>=limit}
             onChange={()=>pick(checked?picked.filter(id=>id!==g.id):[...picked,g.id])}/>
-          {r.title} {r.year?"("+r.year+")":""} / {names.get(r.source_id)} / {r.tmdb_id?"TMDB "+r.tmdb_id:"TVDB "+r.tvdb_id}
+          {g.label}
         </label>;
       })}
       {settings && <>
@@ -112,7 +145,7 @@ export function StageWanted({groups, names}: {groups: Group[]; names: Map<string
         {settings.can_import&&<label className="monitor-check">
           <input type="checkbox" checked={copy} onChange={e=>setCopy(e.target.checked)}/>Import completed videos after resuming
         </label>}
-        {haveSeries&&copy&&<label className="monitor-check">
+        {!scope&&haveSeries&&copy&&<label className="monitor-check">
           <input type="checkbox" checked={packs} onChange={e=>setPacks(e.target.checked)}/>Prefer season packs
         </label>}
         <p>Before resuming in Wanted, check existing transfers and retire the corresponding manager rules. Cask checks ownership again before download.</p>

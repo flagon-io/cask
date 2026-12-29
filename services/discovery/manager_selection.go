@@ -132,17 +132,9 @@ func (s *Service) stageWanted(ctx context.Context, in contract.ManagerSelection)
 		count++
 	}
 	if len(movies) > 0 {
-		added, err := appendTargets(&next, movies, monitorPolicy{Rule: *in.MovieRule}, false)
+		added, err := appendPaused(&next, movies, monitorPolicy{Rule: *in.MovieRule}, "Radarr")
 		if err != nil {
 			return none, err
-		}
-		for _, m := range next.Monitors {
-			if _, existing := s.state.Jobs[m.ID]; existing {
-				continue
-			}
-			j := next.Jobs[m.ID]
-			updateJob(&j, "cancelled", "Staged from Radarr. Review before resuming.")
-			next.Jobs[m.ID] = j
 		}
 		count += added.Count
 	}

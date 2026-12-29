@@ -74,6 +74,10 @@ type MonitorAddInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.MonitorInput
 }
+type SonarrMonitorInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.SonarrMonitorSelection
+}
 type ManagerSelectionInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.ManagerSelection
@@ -230,6 +234,9 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	})
 	huma.Register(hapi, op("check-monitor-files", "POST", "monitors/check-files", "Check monitored library videos for missing, changed or inaccessible files"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.FileReport], error) {
 		return discoveryCall[contract.FileReport](ctx, cfg, verifier, client, monitors.JoinPath("check-files"), "POST", i.Authorization, nil, true)
+	})
+	huma.Register(hapi, op("stage-sonarr-episodes", "POST", "monitors/sonarr-episodes", "Stage selected missing monitored episodes from one Sonarr season as paused monitors"), func(ctx context.Context, i *SonarrMonitorInput) (*connectionOutput[contract.MonitorResult], error) {
+		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath("sonarr-episodes"), "POST", i.Authorization, i.Body, true)
 	})
 	huma.Register(hapi, op("stage-manager-wanted", "POST", "monitors/manager-selection", "Stage missing Radarr movies and Sonarr series as paused monitors"), func(ctx context.Context, i *ManagerSelectionInput) (*connectionOutput[contract.MonitorResult], error) {
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath("manager-selection"), "POST", i.Authorization, i.Body, true)

@@ -15,6 +15,7 @@ const movie={magnet:process.argv.includes("--magnet"),query:"Fixture Automatic M
 const subscription=process.argv.includes("--subscription");
 const protectSeeding=process.argv.includes("--protect-seeding");
 const inheritRatio=process.argv.includes("--inherit-ratio");
+const partial=process.argv.includes("--sonarr-wanted");
 const staging=process.argv.includes("--stage-wanted");
 const household=process.argv.includes("--household");
 const series=process.argv.includes("--series");
@@ -34,7 +35,7 @@ const nextEpisodes=subscription?await Promise.all([1,2].map(async n=>({
 }))):[];
 const nextPack=subscription?{query:"Fixture Discovery Series S03",title:nextTitle,tmdb:2000,...torrent(nextTitle,nextEpisodes)}:null;
 const episodeTitle="Fixture.Discovery.Series.S02E01.1080p.WEB";
-const replacement=upgradeEpisode?{query:"Fixture Discovery Series S02E01",title:episodeTitle,tmdb:pack.tmdb,...torrent(episodeTitle+".webm",[{bytes:video}])}:null;
+const replacement=upgradeEpisode||partial?{query:"Fixture Discovery Series S02E01",title:episodeTitle,tmdb:pack.tmdb,...torrent(episodeTitle+".webm",[{bytes:video}])}:null;
 const firstTitle=packTitle+".First";
 const followRetry=process.argv.includes("--follow-retry");
 const rejected=followRetry?{query:pack.query,title:firstTitle,tmdb:pack.tmdb,seeders:100,...torrent(firstTitle,episodes)}:null;
@@ -58,7 +59,7 @@ const listings=fallback?[fallback]:null;
 // The upgrade only appears once Cask polls recent releases.
 const server=fallback?await indexer(listings,listen,8120,()=>{
   if(listings.length===1&&!process.argv.includes("--restore-fallback"))listings.push(movie);
-}):await indexer(subscription?[pack,nextPack]:household||staging?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie],listen);
+}):await indexer(partial?[replacement]:subscription?[pack,nextPack]:household||staging?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie],listen);
 const relisted=bad&&{...bad,title:title+".Relisted",seeders:100};
 const alternate=bad&&await indexer([relisted,movie],listen,8122);
 const interruption=await interruptSubmission();
@@ -1075,7 +1076,7 @@ async function checkMovieUpgrade(app){
 
 let managerFixture;
 async function test(){
-  if(staging)managerFixture=await (await import("./stage-wanted.mjs")).managers();
+  if(staging)managerFixture=await (await import("./stage-wanted.mjs")).managers(partial);
   run("node",["arr-fixture.mjs"],multi?{CASK_FIXTURE_MULTI:"1"}:{});
   const daemon=await setupDaemon();
   let app=await startCask();
@@ -1084,7 +1085,7 @@ async function test(){
   traceAccess(owner);
   await configure(owner,client,mapping);
   const member=await session(browser,false);
-  if(staging)return (await import("./stage-wanted.mjs")).stageWanted({app,owner,member,fixture:managerFixture,movie,pack,transfers,waitForTorrent});
+  if(staging)return (await import("./stage-wanted.mjs")).stageWanted({app,owner,member,fixture:managerFixture,gap:partial?replacement:null,movie,pack,transfers,waitForTorrent});
   if(fallback)return checkMovieUpgrade(app);
   if(bad)return checkSkips(app,member);
   if(series)return checkPack(app,member,daemon);

@@ -19,6 +19,14 @@ func TestStageWanted(t *testing.T) {
 	var verified atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/v1/comparison/sonarr-episodes":
+			var q catalog.SonarrCheck
+			if json.NewDecoder(r.Body).Decode(&q) != nil || q.ResolvedTMDBID != 43 || q.Series.TVDBID != 123 || r.Header.Get("Authorization") != "Bearer test" {
+				t.Error("invalid verification request")
+			}
+			json.NewEncoder(w).Encode(catalog.WantedVerified{Verified: verified.Load()})
+		case "/tv/43/season/1":
+			w.Write([]byte(`{"season_number":1,"episodes":[{"season_number":1,"episode_number":1,"name":"First","air_date":"2024-01-02"},{"season_number":1,"episode_number":2,"name":"Second","air_date":"2024-01-09"}]}`))
 		case "/v1/comparison/wanted":
 			if r.Header.Get("Authorization") != "Bearer test" || r.Method != "POST" {
 				t.Error("missing catalog authentication")
@@ -49,6 +57,41 @@ func TestStageWanted(t *testing.T) {
 		}
 		return s
 	}
+	t.Run("partial series", func(t *testing.T) {
+		s := open()
+		in := contract.SonarrMonitorSelection{Rule: *rule, Selection: catalog.SonarrSelection{
+			Series: catalog.WantedIdentity{Kind: "series", ID: "s:1", SourceID: "s", TVDBID: 123}, Season: 1,
+			Episodes: []catalog.WantedEpisode{{SonarrID: 10, Episode: 1, AirDateUTC: "2024-01-03T01:00:00Z"}, {SonarrID: 11, Episode: 2, AirDateUTC: "2024-01-09T01:00:00Z"}},
+		}}
+		reject := func() {
+			t.Helper()
+			if _, err := s.stageSonarrEpisodes(t.Context(), in); err == nil || len(s.state.Monitors)+len(s.state.Jobs) > 0 {
+				t.Fatal("partial batch accepted")
+			}
+		}
+		reject()
+		verified.Store(true)
+		defer verified.Store(false)
+		in.Selection.Episodes[1].AirDateUTC = "2024-01-22T01:00:00Z"
+		reject()
+		in.Selection.Episodes[1].AirDateUTC = "2024-01-09T01:00:00Z"
+		for _, count := range []int{2, 0} {
+			result, err := s.stageSonarrEpisodes(t.Context(), in)
+			if err != nil || result.Count != count {
+				t.Fatal(result, err)
+			}
+			s = open()
+			if len(s.state.Monitors) != 2 || len(s.state.Following) != 0 {
+				t.Fatal("episode scope changed")
+			}
+			for _, m := range s.state.Monitors {
+				if m.StagedFrom == nil || *m.StagedFrom != in.Selection.Series || s.state.Jobs[m.ID].Display.Status != "cancelled" {
+					t.Fatal("staged episode lost on reopen")
+				}
+			}
+		}
+	})
+	path = filepath.Join(t.TempDir(), "state.json")
 	s := open()
 	in := contract.ManagerSelection{MovieRule: rule, SeriesRule: rule, Items: []catalog.WantedIdentity{
 		{ID: "r:1", SourceID: "r", Kind: "movie", TMDBID: 42},

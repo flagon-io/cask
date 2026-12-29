@@ -201,6 +201,10 @@ FROM deluge AS deluge-staging
 COPY tools/browser/stage-wanted.mjs ./
 RUN --network=none timeout 420s node transmission.mjs --deluge --series --stage-wanted && touch /tmp/deluge-staging.ok
 
+FROM deluge AS deluge-sonarr
+COPY tools/browser/stage-wanted.mjs ./
+RUN --network=none timeout 420s node transmission.mjs --deluge --series --stage-wanted --sonarr-wanted && touch /tmp/deluge-sonarr.ok
+
 FROM deluge AS deluge-household
 RUN --network=none timeout 420s node transmission.mjs --deluge --series --household --protect-seeding && touch /tmp/deluge-household.ok
 
@@ -268,6 +272,7 @@ COPY --from=deluge-episode-upgrade /tmp/deluge-episode-upgrade.ok /
 COPY --from=deluge-upgrade /tmp/deluge-upgrade.ok /
 
 FROM scratch AS deluge-source-checks
+COPY --from=deluge-sonarr /tmp/deluge-sonarr.ok /
 COPY --from=rss-enclosure /tmp/rss-enclosure.ok /
 COPY --from=rss-movie /tmp/rss-movie.ok /
 COPY --from=rss-series /tmp/rss-series.ok /

@@ -6,6 +6,8 @@ import { SelectField, SelectItem } from "@/components/ui/select";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
 
+import { StageEpisodes } from "./stage-wanted";
+
 type Report = components["schemas"]["EpisodeComparison"];
 type Episode = components["schemas"]["EpisodeObservation"];
 
@@ -20,7 +22,7 @@ function different(ep: Episode) {
   return ep.library_file !== undefined && ep.sonarr_file !== ep.library_file;
 }
 
-function SeasonResults({ report }: { report: Report }) {
+function SeasonResults({ report,group }: { report: Report;group:components["schemas"]["ComparisonGroup"] }) {
   const [season, select] = useState("");
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(0);
@@ -51,6 +53,7 @@ function SeasonResults({ report }: { report: Report }) {
       </div>
       <p role="status">{rows.filter(ep => ep.sonarr_file).length} in Sonarr{verified && " / " + rows.filter(ep => ep.library_file).length + " in library / " + differences.length + " file differences"}</p>
       <p>Compared by season and episode number. Check alternate ordering and future air dates before acting.</p>
+      {report.series_monitored && filter!=="different" && <StageEpisodes group={group} gaps={gaps}/>}
       {!visible.length ? <p>No matching episodes.</p> :
         <table aria-label="Episode coverage">
           <thead><tr><th>Episode</th><th>Sonarr</th><th>Library</th></tr></thead>
@@ -121,7 +124,7 @@ export function EpisodeComparison({ group, names }: {
         </Button>
       </div>
       {error && <p role="alert">{error}</p>}
-      {report && <SeasonResults report={report}/>}
+      {report && <SeasonResults group={group} report={report}/>}
     </section>
   );
 }
