@@ -60,12 +60,18 @@ type packReview struct {
 // Call under the Discovery lock. Bind the review to every peer, including
 // successful ones, so a concurrent retry, extension or removal invalidates it.
 func (st state) reviewPack(id string) (packReview, error) {
+	return st.inspectPack(id, "import_failed")
+}
+
+func (st state) inspectPack(id, status string) (packReview, error) {
 	var p packReview
+	p.view.OnStall = status == "waiting"
+	p.view.Failed = []int{}
 	j, ok := st.Jobs[id]
 	if !ok {
 		return p, failure(404, "Pack monitor not found")
 	}
-	if !j.Independent || j.PackGroup == "" || j.Display.Status != "import_failed" || j.Selection == nil || j.Hash == "" || j.Rule == nil || !j.Rule.CopyToLibrary || j.Rule.ClientFor(j.Usenet) != j.ClientBinding || getRoute(st, "series").Enabled {
+	if !j.Independent || j.PackGroup == "" || j.Display.Status != status || j.Selection == nil || j.Hash == "" || j.Rule == nil || !j.Rule.CopyToLibrary || j.Rule.ClientFor(j.Usenet) != j.ClientBinding || getRoute(st, "series").Enabled {
 		return p, failure(409, "Choose a failed episode from a confirmed season pack")
 	}
 	idx := slices.IndexFunc(st.Monitors, func(m monitorRecord) bool { return m.ID == id })
@@ -85,7 +91,7 @@ func (st state) reviewPack(id string) (packReview, error) {
 	p.view.Revision = j.Display.Revision
 	p.view.Kept = []int{}
 	digest := sha256.New()
-	fmt.Fprintf(digest, "%s/%s", id, j.PackGroup)
+	fmt.Fprintf(digest, "%s/%s/%s", id, j.PackGroup, status)
 	for _, m := range st.Monitors {
 		peer := st.Jobs[m.ID]
 		sameSeason := sameTitle(media, m.Media) && overlapsSeasons(media, m.Media)
@@ -122,11 +128,15 @@ func (st state) reviewPack(id string) (packReview, error) {
 			p.view.Release = peer.ReleaseTitle
 		}
 		switch peer.Display.Status {
-		case "import_failed":
+		case status:
 			if peer.Published != nil {
 				return p, failure(409, "Review the existing import first")
 			}
 			p.rows = append(p.rows, m)
+			if p.view.OnStall {
+				p.view.Waiting = append(p.view.Waiting, fmt.Sprintf("S%02dE%02d", m.Media.SeasonNumber, m.Media.EpisodeNumber))
+				continue
+			}
 			p.view.Failed = append(p.view.Failed, m.Media.EpisodeNumber)
 			if media.PackSpan != nil {
 				p.view.FailedLabels = append(p.view.FailedLabels, fmt.Sprintf("S%02dE%02d", m.Media.SeasonNumber, m.Media.EpisodeNumber))
@@ -152,6 +162,7 @@ func (st state) reviewPack(id string) (packReview, error) {
 	} else if len(st.PackSkips) >= retiredSkipLimit {
 		return p, failure(409, "Review skipped packs in Blocklist before continuing")
 	}
+	slices.Sort(p.view.Waiting)
 	slices.Sort(p.view.FailedLabels)
 	slices.Sort(p.view.KeptLabels)
 	slices.Sort(p.view.Failed)
@@ -163,11 +174,18 @@ func (st state) reviewPack(id string) (packReview, error) {
 func (s *Service) packReplacement(id string) (contract.PackReplacementReview, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.state.Jobs[id].Display.Status == "waiting" {
+		p, err := s.state.reviewPackStall(id, false)
+		return p.view, err
+	}
 	p, err := s.state.reviewPack(id)
 	return p.view, err
 }
 
 func (s *Service) replacePack(ctx context.Context, id string, in contract.PackReplacementWrite) (contract.MonitorResult, error) {
+	if in.OnStall {
+		return s.armPackStall(id, in)
+	}
 	return s.startPackReplacement(ctx, id, in, nil)
 }
 
@@ -194,6 +212,7 @@ func (s *Service) packDownloadFailed(ctx context.Context, id string, j fulfillme
 func (s *Service) startPackReplacement(ctx context.Context, id string, in contract.PackReplacementWrite, pending *fulfillmentJob) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
 	automatic := pending != nil
+	stall := automatic && pending.Display.Status == "waiting"
 	check := func() (packReview, error) {
 		st := s.state
 		if automatic {
@@ -203,11 +222,21 @@ func (s *Service) startPackReplacement(ctx context.Context, id string, in contra
 			}
 			putJob(&st, id, *pending)
 		}
-		p, err := st.reviewPack(id)
+		var p packReview
+		var err error
+		if stall {
+			p, err = st.reviewPackStall(id, true)
+			// Only one episode initiates external checks for the whole torrent.
+			if err == nil && p.rows[0].ID != id {
+				return p, failure(409, "Waiting for the first pack episode to check the shared transfer.")
+			}
+		} else {
+			p, err = st.reviewPack(id)
+		}
 		if err != nil {
 			return p, err
 		}
-		if automatic {
+		if automatic && !stall {
 			if len(p.view.Kept) != 0 {
 				return p, failure(409, "Review partial pack downloads manually")
 			}
@@ -217,9 +246,9 @@ func (s *Service) startPackReplacement(ctx context.Context, id string, in contra
 					return p, failure(409, "Automatic replacement requires confirmed client failures on all episodes")
 				}
 			}
-			if in.Revision == 0 {
-				in = p.view.PackReplacementWrite
-			}
+		}
+		if automatic && in.Revision == 0 {
+			in = p.view.PackReplacementWrite
 		}
 		if p.view.PackReplacementWrite != in {
 			return p, failure(412, "The pack changed. Review the episodes again.")
@@ -238,7 +267,7 @@ func (s *Service) startPackReplacement(ctx context.Context, id string, in contra
 		return none, failure(409, "Check the indexer, client and library mounts")
 	}
 	missing := s.missingForPack(ctx, contract.Request{Media: media}, p.rows, len(p.rows), time.Now().UTC())
-	if len(missing) != len(p.rows) {
+	if missing == nil || !stall && len(missing) != len(p.rows) {
 		return none, failure(409, "Could not confirm that every failed episode has aired and is still missing. Check the library and retry.")
 	}
 	group, err := ident.NewV7()
@@ -256,6 +285,21 @@ func (s *Service) startPackReplacement(ctx context.Context, id string, in contra
 	next := s.state
 	next.Jobs = maps.Clone(next.Jobs)
 	next.PackSkips = slices.Clone(next.PackSkips)
+	// Only an explicit on_server answer can remove an episode from a
+	// stall retry. Keep its original transfer and never overwrite its file.
+	if stall {
+		for _, m := range p.rows {
+			if !missing[m.ID] {
+				j := next.Jobs[m.ID]
+				j.Watch = nil
+				updateJob(&j, "available", "Already in the library. Kept the original pack.")
+				next.Jobs[m.ID] = j
+			}
+		}
+		if len(missing) == 0 {
+			return none, s.commit(next)
+		}
+	}
 	i := next.packSkipIndex(media)
 	if i < 0 {
 		skipID, err := ident.NewV7()
@@ -272,6 +316,9 @@ func (s *Service) startPackReplacement(ctx context.Context, id string, in contra
 	h.Details = append(slices.Clone(h.Details), contract.SkippedRelease{Title: p.view.Release, Quality: p.job.Selection.Quality, Size: p.job.ExpectedBytes, When: now.Format(time.RFC3339Nano), Automatic: automatic})
 	retryAt := now.Add(time.Minute + time.Duration(rand.IntN(30))*time.Second)
 	for _, m := range p.rows {
+		if !missing[m.ID] {
+			continue
+		}
 		prior := next.Jobs[m.ID]
 		j, err := newJob(prior.Route)
 		if err != nil {
@@ -281,12 +328,16 @@ func (s *Service) startPackReplacement(ctx context.Context, id string, in contra
 		j.Display.Revision = prior.Display.Revision
 		schedule(&j, m.Media, now)
 		if automatic {
-			j.AutoReplace = true
+			j.AutoReplace = prior.AutoReplace
 			j.PackRetries = prior.PackRetries + 1
 			j.NextAttempt = retryAt
-			j.Display.Message = fmt.Sprintf("Pack download failed. Trying alternative %d of %d shortly.", j.PackRetries, automaticLimit)
+			if stall {
+				j.Display.Message = stallRetryMessage
+			} else {
+				j.Display.Message = fmt.Sprintf("Pack download failed. Trying alternative %d of %d shortly.", j.PackRetries, automaticLimit)
+			}
 		}
 		next.Jobs[m.ID] = j
 	}
-	return contract.MonitorResult{Count: len(p.rows)}, s.commit(next)
+	return contract.MonitorResult{Count: len(missing)}, s.commit(next)
 }

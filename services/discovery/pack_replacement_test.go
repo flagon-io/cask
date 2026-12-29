@@ -147,6 +147,16 @@ func TestAutomaticPackFailureRecovery(t *testing.T) {
 }
 
 func TestReplaceFailedPack(t *testing.T) {
+	testPackReplacement(t, "")
+}
+
+func TestPackStallRecovery(t *testing.T) {
+	for _, mode := range []string{"cancel", "partial", "all", "missing", "unknown"} {
+		t.Run(mode, func(t *testing.T) { testPackReplacement(t, mode) })
+	}
+}
+
+func testPackReplacement(t *testing.T, stall string) {
 	rule := testMovieRule()
 	rule.CopyToLibrary = true
 	client, _ := ident.NewV7()
@@ -177,12 +187,18 @@ func TestReplaceFailedPack(t *testing.T) {
 			var out catalog.AvailabilityResult
 			for _, m := range q.Items {
 				state := "no_match"
-				if existing.Load() && m.Episode == 2 {
+				if (existing.Load() || stall == "partial") && m.Episode == 2 || stall == "all" {
 					state = "on_server"
+				}
+				if stall == "unknown" {
+					state = "unknown"
 				}
 				out.Items = append(out.Items, catalog.AvailabilityMatch{MediaIdentity: m, State: state})
 			}
 			send(out)
+		case "/v1/movie/completion":
+			progress := 0.35
+			send(acquisition.TransferFile{Status: "waiting", ActiveProgress: &progress})
 		case "/v1/movie/preview", "/v1/movie/submit":
 			var in acquisition.MovieDispatch
 			if json.NewDecoder(r.Body).Decode(&in) != nil || !in.Search.SeasonPack || len(in.Search.SkippedPacks) != 1 || in.Search.SkippedPacks[0].Key != oldKey {
@@ -230,6 +246,13 @@ func TestReplaceFailedPack(t *testing.T) {
 		}
 		updateJob(&j, "import_failed", "No matching episode")
 		putJob(&s.state, id, j)
+	}
+	if stall != "" {
+		testPackStall(t, stall, s, open, ids, group, &hold, started, resume)
+		if submits.Load() != 0 || searches.Load() != 0 {
+			t.Fatal("stall check bypassed the search worker")
+		}
+		return
 	}
 	id := ids[1]
 	peer := s.state.Jobs[ids[0]]

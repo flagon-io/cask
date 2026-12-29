@@ -328,6 +328,14 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 				return s.saveImport(r.ID, &j, "monitoring", stallRetryMessage)
 			}
 			message = "No progress for two hours. Check the transfer in your client."
+			if j.ReplaceStall && j.packStallEligible() {
+				pending := j
+				updateJob(&pending, "waiting", message)
+				if _, err := s.startPackReplacement(ctx, r.ID, contract.PackReplacementWrite{}, &pending); err == nil {
+					return true, nil
+				}
+				message = "Pack recovery pending. Checking for a shared stall and verifying missing episodes."
+			}
 		}
 		j.NextAttempt = time.Now().Add(30*time.Second + time.Duration(rand.IntN(10))*time.Second)
 		return s.saveImport(r.ID, &j, "waiting", message)

@@ -2291,8 +2291,8 @@ export function Wanted({
                       )}
                     {m.replace_stall ? (
                       <>
-                        <small>Automatic skip enabled for this torrent after two hours without progress.</small>
-                        <Button variant="secondary" disabled={busy} onClick={() => void change(m, "review_stall")}>Cancel automatic skip</Button>
+                        <small>{m.season_pack ? "One pack replacement enabled after two hours without progress on all waiting episodes." : "Automatic skip enabled for this torrent after two hours without progress."}</small>
+                        <Button variant="secondary" disabled={busy} onClick={() => void change(m, "review_stall")}>{m.season_pack ? "Cancel pack recovery" : "Cancel automatic skip"}</Button>
                       </>
                     ) : m.can_arm_stall && (
                       <Button variant="secondary" disabled={busy} onClick={() => void change(m, "replace_stall")}>Set stall recovery</Button>

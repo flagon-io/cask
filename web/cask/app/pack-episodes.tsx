@@ -15,8 +15,8 @@ export function PackEpisodes({monitor, busy, refresh}: {
   refresh: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  if (monitor.can_replace_pack) return <>
-    <Button variant="secondary" disabled={busy} onClick={() => setOpen(true)}>Replace pack</Button>
+  if (monitor.can_replace_pack || monitor.can_arm_pack_stall) return <>
+    <Button variant="secondary" disabled={busy} onClick={() => setOpen(true)}>{monitor.can_arm_pack_stall ? "Set pack stall recovery" : "Replace pack"}</Button>
     {open && <ReplacePackDialog monitor={monitor} close={() => {
       setOpen(false);
       refresh();
@@ -43,6 +43,7 @@ function ReplacePackDialog({monitor, close}: {monitor: Schema["Monitor"]; close:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const id = monitor.id;
+  const stall = !!monitor.can_arm_pack_stall;
   useEffect(() => {
     const controller = new AbortController();
     const {signal} = controller;
@@ -53,14 +54,14 @@ function ReplacePackDialog({monitor, close}: {monitor: Schema["Monitor"]; close:
           params: {path: {id}}, signal, cache: "no-store",
         });
         if (signal.aborted) return;
-        if (data) setPlan(data);
+        if (data && !!data.on_stall === stall) setPlan(data);
         else setError(error?.detail ?? "Could not review the current pack.");
       } catch {
         if (!signal.aborted) setError("Could not reach monitoring.");
       }
     })();
     return () => controller.abort();
-  }, [id]);
+  }, [id, stall]);
 
   async function save() {
     if (busy || !plan) return;
@@ -69,7 +70,7 @@ function ReplacePackDialog({monitor, close}: {monitor: Schema["Monitor"]; close:
       const api = await authenticatedApiClient();
       const {data, error} = await api.PUT("/api/v1/monitors/{id}/pack/replacement", {
         params: {path: {id}, header: {"If-Match": '"rev-' + plan.revision + '"'}},
-        body: {review: plan.review},
+        body: {review: plan.review, on_stall: plan.on_stall},
       });
       if (data) close();
       else setError(error?.detail ?? "Review the pack again before continuing.");
@@ -80,17 +81,22 @@ function ReplacePackDialog({monitor, close}: {monitor: Schema["Monitor"]; close:
     }
   }
 
-  return <Review title="Replace season pack" busy={busy} close={close} error={error}
-    commit="Search for another pack" disabled={!plan || !!error} apply={() => void save()}>
+  return <Review title={stall ? "Set pack stall recovery" : "Replace season pack"} busy={busy} close={close} error={error}
+    commit={stall ? "Allow one pack replacement" : "Search for another pack"} disabled={!plan || !!error || stall !== !!plan.on_stall} apply={() => void save()}>
     <strong>{monitor.media.title} · Season {monitor.media.season_number}</strong>
     {!plan && !error && <p role="status">Checking pack episodes…</p>}
     {plan && <>
       {plan.release && <p className="block-note">{plan.release}</p>}
-      <p>Search together for {plan.failed_labels?.join(", ") || episodeList(plan.failed)}</p>
+      {stall ? <p>Watch together for a stall on {plan.waiting?.join(", ")}</p> : <p>Search together for {plan.failed_labels?.join(", ") || episodeList(plan.failed)}</p>}
       {plan.kept.length > 0 && <p>Keep existing files for {plan.kept_labels?.join(", ") || episodeList(plan.kept)}</p>}
+      {stall ? <>
+        <p>After two hours of unchanged active progress on every waiting episode, Cask will check the library again and search for another pack for the missing episodes. Pauses and outages restart the timer.</p>
+        <p>The original torrent stays in the client. Both packs can finish and use disk space. This approval covers one replacement and counts toward the two automatic retries.</p>
+      </> : <>
       <p className="muted">Cask will skip this pack for the same seasons and may download another full pack.
         Only the failed episodes will be imported. The original transfer stays in your client.</p>
       {monitor.auto_replace && <p className="muted">This manual search turns off automatic pack retries.</p>}
+      </>}
     </>}
   </Review>;
 }

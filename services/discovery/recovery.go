@@ -74,13 +74,13 @@ func (j *fulfillmentJob) replace(automatic bool) {
 	}
 }
 func (j fulfillmentJob) validRecovery() bool {
-	if j.ReplaceStall && !j.stallEligible() {
+	if j.ReplaceStall && !j.stallEligible() && !j.packStallEligible() {
 		return false
 	}
 	if j.AutoReplace && (!j.Independent || j.Rule == nil || !j.Rule.CopyToLibrary) {
 		return false
 	}
-	if j.PackRetries < 0 || j.PackRetries > automaticLimit || (j.PackRetries != 0 || j.PackClientFailed) && (!j.AutoReplace || j.PackGroup == "") || j.PackClientFailed && j.Display.Status != "import_failed" {
+	if j.PackRetries < 0 || j.PackRetries > automaticLimit || j.PackRetries != 0 && j.PackGroup == "" || j.PackClientFailed && (!j.AutoReplace || j.PackGroup == "" || j.Display.Status != "import_failed") {
 		return false
 	}
 	if j.ReleaseKey != "" && !validBinding.MatchString(j.ReleaseKey) {

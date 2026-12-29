@@ -253,10 +253,10 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	huma.Register(hapi, op("add-monitors", "POST", "monitors", "Monitor a movie, select episodes, or follow a season or entire series"), func(ctx context.Context, i *MonitorAddInput) (*connectionOutput[contract.MonitorResult], error) {
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors, "POST", i.Authorization, i.Body, true)
 	})
-	huma.Register(hapi, op("review-pack-replacement", "GET", "monitors/{id}/pack/replacement", "Review failed and preserved episodes before changing packs"), func(ctx context.Context, i *VersionsInput) (*connectionOutput[contract.PackReplacementReview], error) {
+	huma.Register(hapi, op("review-pack-replacement", "GET", "monitors/{id}/pack/replacement", "Review failed or active episodes and preserved files before changing packs"), func(ctx context.Context, i *VersionsInput) (*connectionOutput[contract.PackReplacementReview], error) {
 		return discoveryCall[contract.PackReplacementReview](ctx, cfg, verifier, client, monitors.JoinPath(i.ID, "pack", "replacement"), "GET", i.Authorization, nil, true)
 	})
-	huma.Register(hapi, op("replace-season-pack", "PUT", "monitors/{id}/pack/replacement", "Skip a confirmed pack and search for one alternative for its failed episodes"), func(ctx context.Context, i *ReplacePackInput) (*connectionOutput[contract.MonitorResult], error) {
+	huma.Register(hapi, op("replace-season-pack", "PUT", "monitors/{id}/pack/replacement", "Replace a failed pack or authorize a single replacement if the active torrent stalls"), func(ctx context.Context, i *ReplacePackInput) (*connectionOutput[contract.MonitorResult], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
 			return nil, err
 		}
