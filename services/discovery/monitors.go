@@ -176,6 +176,10 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		row.CanSplitPack = s.state.canSplitPack(j)
 		if j.PackGroup != "" {
 			row.AutoReplace = j.AutoReplace && j.PackRetries < automaticLimit
+			if j.packStallEligible() && !j.ReplaceStall && j.Watch != nil {
+				_, err := s.state.reviewPackStall(m.ID, false)
+				row.CanArmPackStall = err == nil
+			}
 		}
 		if j.PackGroup != "" && j.Display.Status == "import_failed" {
 			_, err := s.state.reviewPack(m.ID)
@@ -883,6 +887,9 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 	next := s.state
 	if j.SwitchID != "" || j.StageID != "" {
 		return none, failure(409, "A version change is in progress")
+	}
+	if in.Action == "review_stall" && j.PackGroup != "" && j.ReplaceStall {
+		return s.cancelPackStallLocked(j.PackGroup)
 	}
 	if in.Action == "replace_stall" || in.Action == "review_stall" {
 		enable := in.Action == "replace_stall"

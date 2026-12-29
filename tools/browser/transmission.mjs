@@ -473,9 +473,71 @@ async function checkPack(app,member,daemon){
     await dialog.getByLabel("Prefer season packs").check();
     const retry=dialog.getByLabel(/Try up to two other packs or individual releases/);
     assert.equal(await retry.isChecked(),false);
-    await retry.check();
+    const packStall=process.argv.includes("--pack-stall");
+    if(!packStall)await retry.check();
     await button(dialog,"Start monitoring").click();
     await waitForTorrent(rejected,120);
+    if(packStall){
+      await button(monitor(2),"Set pack stall recovery").click({timeout:85000});
+      const review=owner.getByRole("dialog",{name:"Set pack stall recovery"});
+      await review.getByText(/S02E01, S02E02, S02E03/).waitFor();
+      assert.ok(await review.evaluate(el=>el.scrollWidth<=el.clientWidth));
+      const [approval]=await Promise.all([
+        owner.waitForResponse(r=>r.request().method()==="PUT"&&r.url().endsWith("/pack/replacement")),
+        button(review,"Allow one pack replacement").click(),
+      ]);
+      assert.equal(approval.status(),200);
+      const data=approval.request().postDataJSON();
+      assert.equal(data.on_stall,true);
+      for(const page of [member,owner]){
+        const {token}=await (await page.request.get("http://127.0.0.1:8080/api/auth/token")).json();
+        const headers={Authorization:"Bearer "+token,"If-Match":approval.request().headers()["if-match"]};
+        const response=await page.request.put(approval.url(),{headers,data});
+        assert.ok(page===member?response.status()===403:[409,412].includes(response.status()));
+      }
+      for(const n of [1,2,3])await button(monitor(n),"Cancel pack recovery").waitFor();
+      const state="/config/discovery/state.json";
+      for(let i=0;i<100;i++){
+        if((await readFile(state,"utf8")).split('"transfer_watch":').length===4)break;
+        await sleep(500);
+      }
+      const stopped=once(app,"exit",{signal:AbortSignal.timeout(15000)});
+      app.kill("SIGTERM");
+      assert.deepEqual(await stopped,[0,null]);
+      let raw=await readFile(state,"utf8");
+      const waiting=Object.values(JSON.parse(raw).fulfillment_jobs).filter(j=>j.replace_stall);
+      assert.equal(waiting.length,3);
+      for(const j of waiting){
+        assert.equal(j.transfer_watch.progress,0);
+        assert.ok(!j.auto_replace);
+        // Advance only the beginning of the observation window. Live
+        // progress, the polling deadline and all file identities stay intact.
+        raw=raw.replace('"since":"'+j.transfer_watch.since+'"','"since":"'+new Date(Date.now()-7300000).toISOString()+'"');
+      }
+      await writeFile(state,raw);
+      // A library file appears after the approval but before the final poll.
+      await mkdir(destination(1).split("/Season 02/")[0]+"/Season 02",{recursive:true});
+      await writeFile(destination(1),episodes[0].bytes,{flag:"wx"});
+      const original=await stat(destination(1),{bigint:true});
+      await startCask();
+      await owner.reload();
+      await waitForTorrent(pack,360);
+      peer=await seed(pack);
+      peer.finish();
+      for(const n of [2,3])await checkEpisode(n);
+      peer.close();
+      const kept=await stat(destination(1),{bigint:true});
+      assert.equal(kept.ino,original.ino);
+      assert.equal(kept.ctimeNs,original.ctimeNs);
+      const jobs=await transfers();
+      assert.equal(jobs.length,2);
+      assert.equal(jobs.find(j=>j.hashString===rejected.hash).percentDone,0);
+      assert.equal(rejected.fetches,1);
+      assert.equal(pack.fetches,1);
+      assert.ok(await readBack(pack)>0);
+      console.log("PASS: one replacement after a shared Deluge stall kept the original torrent, preserved an arriving episode and imported only the two missing files");
+      return playSeason();
+    }
     // Permission failures can leave libtorrent retrying in upload-only mode.
     // Force a path type conflict after the initial file check, before any peer sends data.
     for(const ep of episodes)await mkdir(downloadRoot+"/"+firstTitle+"/"+ep.name,{recursive:true});

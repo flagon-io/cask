@@ -231,6 +231,9 @@ RUN --network=none timeout 420s node transmission.mjs --deluge --series --series
 FROM deluge AS deluge-household
 RUN --network=none timeout 420s node transmission.mjs --deluge --series --household --protect-seeding && touch /tmp/deluge-household.ok
 
+FROM deluge AS deluge-pack-stall
+RUN --network=none timeout 450s node transmission.mjs --deluge --series --follow-retry --pack-stall && touch /tmp/deluge-pack-stall.ok
+
 FROM deluge AS deluge-follow-retry
 RUN --network=none timeout 420s node transmission.mjs --deluge --series --follow-retry && touch /tmp/deluge-follow-retry.ok
 
@@ -291,6 +294,7 @@ FROM deluge-private AS private-season
 RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker --series --replace-pack && touch /tmp/private-season.ok
 
 FROM scratch AS deluge-library-checks
+COPY --from=deluge-pack-stall /tmp/deluge-pack-stall.ok /
 COPY --from=deluge-subtitles /tmp/deluge-subtitles.ok /
 COPY --from=deluge-archive /tmp/deluge-archive.ok /
 COPY --from=deluge-rar /tmp/deluge-rar.ok /
