@@ -1,0 +1,32 @@
+package contract
+
+import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+
+type LibraryMovie struct {
+	ItemID       string `json:"item_id" pattern:"^cask:library:[a-f0-9]{64}$"`
+	TMDBID       int    `json:"tmdb_id" minimum:"1" maximum:"2147483647"`
+	MovieEdition string `json:"movie_edition,omitempty" maxLength:"40"`
+}
+type LibraryUpgradeReview struct {
+	Targets []LibraryMovie `json:"targets" minItems:"1" maxItems:"12" nullable:"false"`
+}
+type LibraryUpgradeCandidate struct {
+	LibraryMovie
+	Title   string       `json:"title"`
+	Year    string       `json:"year"`
+	File    *FileVersion `json:"file,omitempty"`
+	Problem string       `json:"problem,omitempty"`
+}
+type LibraryUpgradeReport struct {
+	Items []LibraryUpgradeCandidate `json:"items" nullable:"false"`
+}
+type LibraryUpgradeChoice struct {
+	LibraryMovie
+	VersionID string `json:"version_id" pattern:"^[a-f0-9]{64}$"`
+	Target    string `json:"target" enum:"1080p,2160p"`
+}
+type LibraryUpgradeBatch struct {
+	Targets []LibraryUpgradeChoice `json:"targets" minItems:"1" maxItems:"12" nullable:"false"`
+	Rule    acquisition.MovieRule  `json:"rule" doc:"Shared source, client and filters. Each reviewed target and original resolution determine its quality and fallback."`
+	Confirm bool                   `json:"confirm" doc:"Explicitly allow automatic replacement of these reviewed files and retention of their originals."`
+}

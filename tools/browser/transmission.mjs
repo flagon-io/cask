@@ -1362,6 +1362,72 @@ async function checkPolicyDuringTransfer(app){
   return restarted;
 }
 
+const libraryUpgrade=process.argv.includes("--library-upgrade");
+const libraryName="Fixture Automatic Movie (2024) {tmdb-1003}";
+const libraryDir="/data/media/movies/"+libraryName;
+const libraryFile=libraryDir+"/"+libraryName+".webm";
+
+async function checkLibraryUpgrade(app,member){
+  const original=await stat(libraryFile,{bigint:true});
+  const verifyOriginal=async path=>{
+    assert.equal((await stat(path,{bigint:true})).ino,original.ino);
+    assert.deepEqual(await readFile(path),await readFile("/tmp/fallback.webm"));
+  };
+  await owner.bringToFront();
+  await owner.goto("http://127.0.0.1:8080/#library");
+  await owner.reload();
+  await button(owner,"Upgrade library movies").click();
+  const dialog=owner.getByRole("dialog",{name:"Upgrade library movies"});
+  await dialog.getByRole("checkbox",{name:/Fixture Automatic Movie/}).check();
+  await button(dialog,"Inspect selected (1)").click();
+  await dialog.getByText(/720p/).first().waitFor();
+  assert.equal((await transfers()).length,0);
+  await choose(dialog.getByRole("combobox",{name:"Upgrade target for Fixture Automatic Movie"}),"1080p");
+  await dialog.getByText("Release filters and profiles").click();
+  await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
+  const start=button(dialog,"Start upgrades (1)");
+  assert.ok(await start.isDisabled());
+  await dialog.getByLabel(/Allow Cask to download upgrades/).check();
+  const saved=owner.waitForResponse(r=>r.url().endsWith("/monitors/library-upgrades")&&r.request().method()==="PUT");
+  await start.click();
+  const result=await saved;
+  assert.equal(result.status(),200);
+  const data=result.request().postDataJSON();
+  const {token}=await (await member.request.get("http://127.0.0.1:8080/api/auth/token")).json();
+  assert.equal((await member.request.put(result.url(),{headers:{Authorization:"Bearer "+token},data})).status(),403);
+  await dialog.getByRole("link",{name:"Open Wanted"}).click();
+  await waitForTorrent(movie,120);
+  await verifyOriginal(libraryFile);
+  peer=await seed(movie);
+  peer.finish();
+  const monitor=owner.locator("article.monitor-row").filter({hasText:"Fixture Automatic Movie"});
+  await button(monitor,"Versions").waitFor({timeout:85000});
+  peer.close();
+  const download=downloadRoot+"/"+movie.title+".webm";
+  const source=await stat(download,{bigint:true});
+  assert.equal((await stat(libraryFile,{bigint:true})).ino,source.ino);
+  const backups=(await readdir(libraryDir)).filter(n=>n.endsWith(".previous"));
+  assert.equal(backups.length,1);
+  const backup=libraryDir+"/"+backups[0];
+  await verifyOriginal(backup);
+  app=await restart(app);
+  await owner.reload();
+  await button(monitor,"Versions").click();
+  const versions=owner.getByRole("dialog",{name:"Previous versions"});
+  await versions.getByRole("radio",{name:/720p/}).check();
+  await versions.getByRole("checkbox",{name:/Switch to this version/}).check();
+  await button(versions,"Switch version").click();
+  await button(monitor,"Resume").waitFor({timeout:35000});
+  await verifyOriginal(libraryFile);
+  assert.equal((await stat(backup,{bigint:true})).ino,source.ino);
+  const jobs=await transfers();
+  assert.equal(jobs.length,1);
+  assert.equal(jobs[0].status,6);
+  assert.equal(movie.fetches,1);
+  assert.ok(await readBack(movie)>0);
+  console.log("PASS: upgraded an existing 720p library movie with one Deluge transfer, restored the original after restart and verified continued seeding");
+}
+
 async function checkMovieUpgrade(app){
   await owner.bringToFront();
   await owner.goto("http://127.0.0.1:8080/");
@@ -1476,6 +1542,10 @@ async function test(){
   if(staging)managerFixture=await (await import("./stage-wanted.mjs")).managers(partial);
   run("node",["arr-fixture.mjs"],multi?{CASK_FIXTURE_MULTI:"1"}:{});
   const daemon=await setupDaemon();
+  if(libraryUpgrade){
+    await mkdir(libraryDir,{recursive:true});
+    await writeFile(libraryFile,await readFile("/tmp/fallback.webm"),{flag:"wx"});
+  }
   let app=await startCask();
   browser=await chromium.launch({executablePath:"/usr/bin/chromium"});
   owner=await session(browser,true);
@@ -1528,6 +1598,7 @@ async function test(){
     await owner.reload();
   }
   if(staging)return (await import("./stage-wanted.mjs")).stageWanted({app,owner,member,fixture:managerFixture,chooseFile:chooseEpisode?chooseTorrentVideo:null,gap:partial?replacement:null,movie,pack,transfers,waitForTorrent});
+  if(libraryUpgrade)return checkLibraryUpgrade(app,member);
   if(fallback)return checkMovieUpgrade(app);
   if(bad)return checkSkips(app,member);
   if(series)return checkPack(app,member,daemon);

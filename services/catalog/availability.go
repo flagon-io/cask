@@ -290,8 +290,12 @@ func upgradeAvailability(data snapshot, q contract.AvailabilityQuery) contract.A
 	attachSeriesLinks(data, out, true)
 	for i, v := range out.Items {
 		if v.Kind == "movie" {
-			if item := linkedMovie(data, v.TMDBID); item != nil {
-				out.Items[i].LinkedMovieKey = linkedMovieKey(item, v.MovieEdition)
+			if item := uniqueLocalMovie(data, v.TMDBID); item != nil {
+				out.Items[i].LocalMovieID = item.ID
+				out.Items[i].LocalMovieKey = linkedMovieKey(item, v.MovieEdition)
+				if item.MatchToken != "" && item.LocalTitle != "" {
+					out.Items[i].LinkedMovieKey = out.Items[i].LocalMovieKey
+				}
 			}
 		}
 		if v.State == "no_match" {
