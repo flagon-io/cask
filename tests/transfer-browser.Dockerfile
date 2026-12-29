@@ -197,6 +197,12 @@ RUN --network=none for n in 1 2 3; do ffmpeg -y -nostdin -loglevel error -i /tmp
     -c copy -metadata title="Episode $n" "/tmp/episode$n.webm" || exit 1; done
 RUN --network=none timeout 360s node transmission.mjs --deluge --series --upgrade-episode && touch /tmp/deluge-episode-upgrade.ok
 
+FROM deluge AS deluge-archive
+RUN --network=none timeout 420s node transmission.mjs --deluge --archive && touch /tmp/deluge-archive.ok
+
+FROM deluge AS deluge-archive-pack
+RUN --network=none timeout 420s node transmission.mjs --deluge --archive --series --series-rule && touch /tmp/deluge-archive-pack.ok
+
 FROM deluge AS deluge-staging
 COPY tools/browser/stage-wanted.mjs ./
 RUN --network=none timeout 420s node transmission.mjs --deluge --series --stage-wanted && touch /tmp/deluge-staging.ok
@@ -269,6 +275,8 @@ FROM deluge-private AS private-season
 RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker --series --replace-pack && touch /tmp/private-season.ok
 
 FROM scratch AS deluge-library-checks
+COPY --from=deluge-archive /tmp/deluge-archive.ok /
+COPY --from=deluge-archive-pack /tmp/deluge-archive-pack.ok /
 COPY --from=deluge-series-rule /tmp/deluge-series-rule.ok /
 COPY --from=deluge-episode-choice /tmp/deluge-episode-choice.ok /
 COPY --from=deluge-staging /tmp/deluge-staging.ok /

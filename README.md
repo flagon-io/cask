@@ -717,6 +717,14 @@ Administrators can use **Settings → Sources & clients** to configure Torznab a
 
 Open **Activity → Transfers** to see the current queue. For torrents, Cask shows upload speed, total uploaded bytes and share ratio when the client reports them. Select **Refresh** for a new reading. Deluge also reports elapsed seeding time and whether it will pause or remove each torrent at a share ratio threshold. **Show ratio removals** filters the queue and history to that rule. Combine `ratio:remove` with a title or label to narrow the results. Other filters include `ratio:pause`, `ratio:continue` and `ratio:stop` (stop enabled, removal setting unknown).
 
+### Import a movie or season from a Deluge archive
+
+In **Settings ? Sources & clients**, edit Deluge and set **Maximum unpacked video size (GiB)** before creating a download rule. Zero keeps unpacking off. A value from 1 to 128 enables unpacking and limits each video separately. Saving a client changes its revision, so review existing rules before changing this setting.
+
+When Deluge finishes a torrent with one ZIP or single-volume RAR and no matching loose video, Cask checks the filenames inside. A movie needs its title and year. Each requested episode needs the series name and episode label. Cask skips samples and extras, unpacks only a unique match into a temporary library file, and verifies resolution and audio before publishing. If the library copy goes missing, Cask can use the original archive for recovery while Deluge keeps seeding.
+
+Allow free library space for the unpacked video. A separate copy or conversion also needs space for its output. Passwords, split volumes, solid RAR entries and nested extraction are unsupported. Archives are limited to 4,096 entries. Review a failed import in Activity and keep the original download for troubleshooting.
+
 ### Deluge seeding goals
 
 In **Activity**, open **Transfers** and choose **Seeding goals**. Add the HTTPS tracker origin, such as `https://tracker.example.org:8443`. Leave out the announce path, query and passkey. Enter the minimum seeding hours, share ratio or both. Zero disables that minimum. For a torrent with several matching trackers, Cask uses the highest time and ratio requirements. These settings apply across Deluge connections.

@@ -116,6 +116,11 @@ async function configure(page,client,mapping){
       const protect=page.getByLabel("Keep new torrents seeding past the ratio limit");
       assert.equal(await protect.isChecked(),false);
       if(process.argv.includes("--protect-seeding"))await protect.check();
+      if(process.argv.includes("--archive")){
+        const limit=page.getByLabel("Maximum unpacked video size (GiB)");
+        assert.equal(await limit.inputValue(),"0");
+        await limit.fill("1");
+      }
     }else{
       if(kind==="transmission")await choose(page.getByLabel("Authentication"),"username_password");
       await page.getByLabel("Username",{exact:true}).fill("fixture");

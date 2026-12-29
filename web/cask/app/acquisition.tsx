@@ -52,7 +52,7 @@ function SourceStatus({sources}: {sources:S["AcquisitionSourceStatus"][]}) {
 }
 function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["AcquisitionCapabilities"];existing?:Connection;adapters:Adapter[];onSaved:(connection:Connection)=>void;onCancel:()=>void}) {
   const initialAdapter=adapters.find(a=>a.id===existing?.kind)??adapters[0];
-  const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username,allow_submissions:existing.allow_submissions,protect_seeding:existing.protect_seeding??false,remote_download_root:existing.remote_download_root,download_subfolder:existing.download_subfolder,movie_folder:existing.movie_folder,series_folder:existing.series_folder,flaresolverr_url:existing.flaresolverr_url,priority:existing.priority,hourly_queries:existing.hourly_queries,interactive_reserve:existing.interactive_reserve,movie_category:existing.movie_category,series_category:existing.series_category,additional_movie_categories:existing.additional_movie_categories,additional_series_categories:existing.additional_series_categories,episode_query:existing.episode_query,resume_feed:existing.resume_feed,private_tracker_origin:existing.private_tracker_origin,inspect_private_enclosures:existing.inspect_private_enclosures??false,search_pages:existing.search_pages,feed_pages:existing.feed_pages}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true});
+  const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username,allow_submissions:existing.allow_submissions,archive_limit_gib:existing.archive_limit_gib??0,protect_seeding:existing.protect_seeding??false,remote_download_root:existing.remote_download_root,download_subfolder:existing.download_subfolder,movie_folder:existing.movie_folder,series_folder:existing.series_folder,flaresolverr_url:existing.flaresolverr_url,priority:existing.priority,hourly_queries:existing.hourly_queries,interactive_reserve:existing.interactive_reserve,movie_category:existing.movie_category,series_category:existing.series_category,additional_movie_categories:existing.additional_movie_categories,additional_series_categories:existing.additional_series_categories,episode_query:existing.episode_query,resume_feed:existing.resume_feed,private_tracker_origin:existing.private_tracker_origin,inspect_private_enclosures:existing.inspect_private_enclosures??false,search_pages:existing.search_pages,feed_pages:existing.feed_pages}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true});
   const adapter=adapters.find(a=>a.id===body.kind)??initialAdapter;
   const [mode,setMode]=useState(()=>authenticationMode(initialAdapter,existing));
   const [busy,setBusy]=useState(false);
@@ -72,7 +72,7 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
     if(!next)return;
     const nextMode=authenticationMode(next);
     setMode(nextMode);
-    setBody({...body,kind,protect_seeding:false,inspect_private_enclosures:false,private_tracker_origin:existing?.private_tracker_origin?'':undefined,movie_folder:undefined,series_folder:undefined,remote_download_root:undefined,download_subfolder:undefined,allow_submissions:undefined,flaresolverr_url:undefined,priority:undefined,hourly_queries:undefined,interactive_reserve:undefined,movie_category:undefined,series_category:undefined,additional_movie_categories:undefined,additional_series_categories:undefined,episode_query:undefined,resume_feed:undefined,search_pages:undefined,feed_pages:undefined,secret:"",username:"",clear_secret:nextMode==="none"&&!!existing});
+    setBody({...body,kind,archive_limit_gib:undefined,protect_seeding:false,inspect_private_enclosures:false,private_tracker_origin:existing?.private_tracker_origin?'':undefined,movie_folder:undefined,series_folder:undefined,remote_download_root:undefined,download_subfolder:undefined,allow_submissions:undefined,flaresolverr_url:undefined,priority:undefined,hourly_queries:undefined,interactive_reserve:undefined,movie_category:undefined,series_category:undefined,additional_movie_categories:undefined,additional_series_categories:undefined,episode_query:undefined,resume_feed:undefined,search_pages:undefined,feed_pages:undefined,secret:"",username:"",clear_secret:nextMode==="none"&&!!existing});
   }
   const [detecting,setDetecting]=useState(false);
   const [detection,setDetection]=useState("");
@@ -157,6 +157,9 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
       {body.kind==="deluge"&&<div className="span-two client-grant">
         <Label className="check-label"><input type="checkbox" checked={!!body.protect_seeding} onChange={e=>setBody({...body,protect_seeding:e.target.checked})}/>Keep new torrents seeding past the ratio limit</Label>
         <small>Disable Deluge's ratio stop and removal rules for new Cask downloads. They can keep using disk space and upload bandwidth until you stop them. Existing torrents keep their settings.</small>
+        <Label htmlFor="archive-limit">Maximum unpacked video size (GiB)</Label>
+        <Input id="archive-limit" type="number" min={0} max={128} step={1} value={body.archive_limit_gib??0} onChange={e=>setBody({...body,archive_limit_gib:Number(e.target.value)})}/>
+        <small>Set 1 to 128 GiB to import videos from a single ZIP or RAR. Cask uses temporary library space and keeps the archive for seeding. Zero disables unpacking.</small>
       </div>}
       {optIn&&<div className="span-two client-grant">
         <Label className="check-label"><input type="checkbox" disabled={!body.is_enabled} checked={!!body.allow_submissions} onChange={e=>setBody({...body,allow_submissions:e.target.checked})}/>Allow new downloads</Label>
@@ -174,6 +177,7 @@ function ConnectionCard({connection,adapter,onEdit,onRemove,onTest}: {onTest:()=
     catch{setError("Could not reach acquisition.");}finally{setBusy(false);}
   }
   return <article className="surface acquisition-card"><div className="heading-row"><h3>{connection.name}</h3><Badge className={`${connection.is_enabled?"good":""}`}>{connection.is_enabled?"Enabled":"Disabled"}</Badge></div><p className="muted">{adapter?.name??connection.kind} · {connection.has_secret?"Credential stored":"No credential"}</p><p className="connection-url">{connection.url}</p>
+    {!!connection.archive_limit_gib&&<p className="muted">ZIP and RAR imports up to {connection.archive_limit_gib} GiB per video</p>}
     {connection.protect_seeding&&<p className="muted">New torrents ignore Deluge ratio limits</p>}
     {adapter?.capabilities.includes("submission_opt_in")&&connection.is_enabled&&<p className="muted">{connection.allow_submissions?"New downloads allowed":"Read-only queue"}</p>}
     {connection.remote_download_root&&<p className="muted">Custom import paths</p>}

@@ -20,6 +20,17 @@ func Episode(name string) (season, episode int, labelled, exact bool) {
 	return span.Season, span.First, labelled, exact
 }
 
+// EpisodePrefix returns the series label before an unambiguous episode code.
+func EpisodePrefix(name string) string {
+	if span, _, exact := single(name); exact {
+		return Words(span.Prefix)
+	}
+	if span, exact := Combined(name); exact {
+		return Words(span.Prefix)
+	}
+	return ""
+}
+
 // EpisodeWords keeps query spelling and raw transfer identities intact.
 // Normalize only unambiguous single-episode results and feed notices.
 func EpisodeWords(name string) string {

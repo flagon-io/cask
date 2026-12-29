@@ -42,6 +42,7 @@ type fulfillmentJob struct {
 	FirstFallback     time.Time                   `json:"first_fallback,omitzero"`
 	FeedMirrors       []feedMirror                `json:"feed_mirrors,omitempty"`
 	ExtensionPending  *pendingExtension           `json:"extension_pending,omitempty"`
+	ExtensionVideoExt string                      `json:"extension_video_ext,omitempty"`
 	ExtensionSource   *processing.Receipt         `json:"extension_source,omitempty"`
 	ExtensionApproved bool                        `json:"extension_approved,omitempty"`
 	LinkedMovie       bool                        `json:"linked_movie,omitempty"`
@@ -366,6 +367,7 @@ func updateJob(j *fulfillmentJob, status, message string) {
 	}
 	if status != "import_failed" && !j.ExtensionApproved {
 		j.ExtensionSource = nil
+		j.ExtensionVideoExt = ""
 	}
 	j.PackClientFailed = false
 	if status != "dispatching" && j.DispatchID != "" {

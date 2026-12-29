@@ -103,7 +103,7 @@ func OpenWithAdapters(path string, drivers ...adapter.Adapter) (*Service, error)
 }
 func (s *Service) Adapters() contract.AcquisitionAdapters { return s.registry.List() }
 func (c savedConnection) driverConnection() adapter.Connection {
-	return adapter.Connection{InspectPrivateEnclosures: c.InspectPrivateEnclosures, ProtectSeeding: c.ProtectSeeding, PrivateTrackerOrigin: c.PrivateTrackerOrigin, AllowSubmissions: c.AllowSubmissions, FlareSolverrURL: c.FlareSolverrURL, ID: c.ID, Revision: c.Revision, URL: c.URL, Username: c.Username, Secret: c.Secret}
+	return adapter.Connection{InspectPrivateEnclosures: c.InspectPrivateEnclosures, ArchiveLimitGiB: c.ArchiveLimitGiB, ProtectSeeding: c.ProtectSeeding, PrivateTrackerOrigin: c.PrivateTrackerOrigin, AllowSubmissions: c.AllowSubmissions, FlareSolverrURL: c.FlareSolverrURL, ID: c.ID, Revision: c.Revision, URL: c.URL, Username: c.Username, Secret: c.Secret}
 }
 func (s *Service) validate(c savedConnection) error {
 	driver, definition, ok := s.registry.Get(c.Kind)
@@ -125,6 +125,9 @@ func (s *Service) validate(c savedConnection) error {
 	}
 	if c.RemoteDownloadRoot != "" && !slices.Contains(definition.Capabilities, "download_mapping") {
 		return fail(400, "This connection does not support completed downloads")
+	}
+	if c.ArchiveLimitGiB < 0 || c.ArchiveLimitGiB > 128 || c.ArchiveLimitGiB != 0 && c.Kind != "deluge" {
+		return fail(400, "Set a ZIP or RAR video limit of 0 to 128 GiB for Deluge only")
 	}
 	if c.ProtectSeeding && c.Kind != "deluge" {
 		return fail(400, "Seeding protection requires Deluge")
@@ -292,6 +295,14 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 			AllowSubmissions: in.AllowSubmissions, FlareSolverrURL: in.FlareSolverrURL, MovieCategory: in.MovieCategory, SeriesCategory: in.SeriesCategory,
 		},
 		Secret: secret,
+	}
+	if in.ArchiveLimitGiB != nil {
+		c.ArchiveLimitGiB = *in.ArchiveLimitGiB
+	} else if old.ArchiveLimitGiB != 0 {
+		if old.Kind != c.Kind || old.URL != c.URL {
+			return contract.AcquisitionConnection{}, fail(400, "Confirm the archive limit when changing the client")
+		}
+		c.ArchiveLimitGiB = old.ArchiveLimitGiB
 	}
 	if in.ProtectSeeding != nil {
 		c.ProtectSeeding = *in.ProtectSeeding

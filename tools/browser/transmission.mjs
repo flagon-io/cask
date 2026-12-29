@@ -1,3 +1,4 @@
+import {execFileSync} from "node:child_process";
 import assert from "node:assert/strict";
 import {mkdir,readFile,readdir,rename,stat,symlink,unlink,writeFile} from "node:fs/promises";
 import {chromium} from "playwright";
@@ -10,6 +11,21 @@ import {indexer,readBack,seed,torrent} from "./torrent-peer.mjs";
 import {choose} from "./select.mjs";
 
 const title="Fixture.Automatic.Movie.2024.1080p.WEB";
+const archive=process.argv.includes("--archive");
+function archived(name,files){
+  // Package only generated fixture videos. Deluge still fetches every piece.
+  const bytes=execFileSync("python3",["-c",`
+import json,sys,zipfile
+with zipfile.ZipFile(sys.stdout.buffer,"w",zipfile.ZIP_DEFLATED) as out:
+    for source,member in json.loads(sys.argv[1]):
+        out.write("/tmp/"+source,member)
+`,JSON.stringify(files)],{maxBuffer:32<<20});
+  return torrent(name+".zip",[{bytes}]);
+}
+async function checkArchive(file,release){
+  assert.deepEqual(await readFile(file),release.data);
+  assert.deepEqual((await readdir("/data/media")).filter(n=>n.endsWith(".partial")),[]);
+}
 const deriveHash=process.argv.includes("--derive-hash");
 const chooseVideo=process.argv.includes("--choose-video");
 const extras=chooseVideo||process.argv.includes("--with-extras");
@@ -19,7 +35,7 @@ const movieFiles=extras?[
   {name:title+".Trailer.webm",bytes:await readFile("/tmp/episode2.webm")},
 ]:[{bytes:video}];
 if(chooseVideo)movieFiles.unshift({name:title+".Alternate.webm",bytes:await readFile("/tmp/episode3.webm")});
-const movie={magnet:process.argv.includes("--magnet"),query:"Fixture Automatic Movie 2024",title,tmdb:1003,...torrent(extras?title:title+".webm",movieFiles)};
+const movie={magnet:process.argv.includes("--magnet"),query:"Fixture Automatic Movie 2024",title,tmdb:1003,...(archive?archived(title,[["episode1.webm","Sample/sample.webm"],["movie.webm",title+".webm"]]):torrent(extras?title:title+".webm",movieFiles))};
 const subscription=process.argv.includes("--subscription");
 const trackerGoals=process.argv.includes("--tracker-goals");
 const protectSeeding=trackerGoals||process.argv.includes("--protect-seeding");
@@ -37,7 +53,7 @@ const episodes=series?await Promise.all([1,2,3].map(async n=>({
 if(multi)for(const code of ["S03E01","S03E02","S04E01"]){
   episodes.push({name:"Fixture.Discovery.Series."+code+".webm",bytes:await readFile("/tmp/"+code+".webm")});
 }
-const pack=series?{query:multi?"Fixture Discovery Series S02-S04":"Fixture Discovery Series S02",title:packTitle,tmdb:2000,...torrent(packTitle,episodes)}:null;
+const pack=series?{query:multi?"Fixture Discovery Series S02-S04":"Fixture Discovery Series S02",title:packTitle,tmdb:2000,...(archive?archived(packTitle,episodes.map((ep,i)=>["episode"+(i+1)+".webm","Season/"+ep.name])):torrent(packTitle,episodes))}:null;
 const nextTitle="Fixture.Discovery.Series.S03.COMPLETE.1080p.WEB";
 const nextEpisodes=subscription?await Promise.all([1,2].map(async n=>({
   name:"Fixture.Discovery.Series.S03E0"+n+".webm",bytes:await readFile("/tmp/S03E0"+n+".webm"),
@@ -243,9 +259,9 @@ async function checkPack(app,member,daemon){
   async function checkEpisode(n,folder=packTitle){
     await monitor(n).getByText("Imported",{exact:true}).waitFor({timeout:85000});
     const episode=episodes[n-1];
-    const source=await stat(downloadRoot+"/"+folder+"/"+episode.name,{bigint:true});
+    const source=await stat(downloadRoot+"/"+folder+(archive?".zip":"/"+episode.name),{bigint:true});
     const copy=await stat(destination(n),{bigint:true});
-    assert.ok(source.ino===copy.ino&&source.dev===copy.dev);
+    assert.equal(source.ino===copy.ino&&source.dev===copy.dev,!archive);
     assert.ok(episode.bytes.equals(await readFile(destination(n))));
   }
   const seriesRule=process.argv.includes("--series-rule");
@@ -373,6 +389,7 @@ async function checkPack(app,member,daemon){
     assert.equal(jobs.length,1);
     checkRouting(jobs);
     assert.ok(await readBack(pack)>0);
+    if(archive)await checkArchive(downloadRoot+"/"+packTitle+".zip",pack);
     await playSeason();
     console.log("PASS: one approval automatically followed season 2, imported one Deluge pack and played all three episodes after restart");
     return;
@@ -1380,7 +1397,7 @@ async function test(){
     console.log("PASS: Deluge obtained the magnet metadata from the local peer without fetching a torrent file");
   }
   checkRouting(jobs);
-  const source=downloadRoot+"/"+(extras?title+"/":"")+title+".webm";
+  const source=downloadRoot+"/"+(extras?title+"/":"")+title+(archive?".zip":".webm");
   if(extras){
     for(const file of movieFiles){
       assert.ok((await readFile(downloadRoot+"/"+title+"/"+file.name)).equals(file.bytes));
@@ -1389,7 +1406,7 @@ async function test(){
     console.log("PASS: Deluge kept the sample and trailer while Cask imported only the feature");
   }
   const a=await stat(source,{bigint:true}),b=await stat(target,{bigint:true});
-  assert.ok(a.ino===b.ino&&a.dev===b.dev);
+  assert.equal(a.ino===b.ino&&a.dev===b.dev,!archive);
   assert.ok(video.equals(await readFile(target)));
   if(checkLabel){
     await owner.bringToFront();
@@ -1407,10 +1424,14 @@ async function test(){
     await member.reload();
     await row(member).getByText("Imported",{exact:true}).waitFor({timeout:85000});
     const restored=await stat(target,{bigint:true});
-    assert.ok(restored.ino===a.ino&&restored.dev===a.dev);
+    assert.equal(restored.ino===a.ino&&restored.dev===a.dev,!archive);
+    if(archive){
+      await checkArchive(source,movie);
+      assert.ok(video.equals(await readFile(target)));
+    }
     assert.deepEqual((await transfers()).map(j=>j.hashString),[movie.hash]);
     assert.equal(movie.fetches,expectedFetches);
-    console.log("PASS: restored the movie hardlink from the same Deluge job after losing its title folder");
+    console.log("PASS: restored the movie from the same Deluge job after losing its title folder");
   }
   await playback(member);
   console.log("PASS: the member played and resumed the imported movie while "+client+" kept seeding");

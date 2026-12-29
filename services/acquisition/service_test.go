@@ -28,6 +28,51 @@ func put(t *testing.T, s *Service, kind, endpoint, username, secret string) cont
 	}
 	return c
 }
+func TestArchiveLimit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := put(t, s, "deluge", "http://fixture", "", "fixture")
+	if c.ArchiveLimitGiB != 0 {
+		t.Fatal("unpacking enabled by default")
+	}
+	limit := 129
+	in := contract.AcquisitionConnectionWrite{Revision: c.Revision, AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Name: c.Name, URL: c.URL, Kind: c.Kind, Enabled: true, ArchiveLimitGiB: &limit}}
+	if _, err = s.Put(c.ID, in); err == nil {
+		t.Fatal("unbounded")
+	}
+	limit = 8
+	saved, err := s.Put(c.ID, in)
+	if err != nil || saved.ArchiveLimitGiB != limit {
+		t.Fatal(saved, err)
+	}
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Revision = saved.Revision
+	in.ArchiveLimitGiB = nil
+	in.Name = "Renamed"
+	saved, err = s.Put(c.ID, in)
+	if err != nil || saved.ArchiveLimitGiB != limit {
+		t.Fatal("older client lost setting", err)
+	}
+	in.Revision = saved.Revision
+	in.ArchiveLimitGiB = &limit
+	in.Kind = "transmission"
+	if _, err = s.Put(c.ID, in); err == nil {
+		t.Fatal("accepted non-Deluge archive limit")
+	}
+	in.Kind = c.Kind
+	limit = 0
+	saved, err = s.Put(c.ID, in)
+	if err != nil || saved.ArchiveLimitGiB != 0 {
+		t.Fatal("failed to disable", err)
+	}
+}
+
 func TestSeedingProtection(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	open := func() *Service {

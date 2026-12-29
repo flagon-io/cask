@@ -20,6 +20,7 @@ import (
 
 // Source captures the pinned input identity. Restoring requires the original input and destination.
 type Movie struct {
+	Archive        *ArchiveVideo
 	ReviewedSource *Receipt
 	// A new transfer for a missing video requires separate authorization.
 	ReacquireFolder             uint64
@@ -98,13 +99,22 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	if m.LinkedSeries && (m.Episode == 0 || m.BeforePublish == nil) {
 		return ErrSource
 	}
+	videoPath := m.Path
+	if a := m.Archive; a != nil {
+		if m.StageID != "" || m.ReviewedSource != nil || m.VerifiedQuality == "" || !a.current() {
+			return ErrSource
+		}
+		downloads, m.Path, m.Size = library, a.staged.Path, a.staged.Size
+		videoPath = a.Member
+		m.ReviewedSource = &a.staged
+	}
 	if m.Size <= 0 || m.TMDBID <= 0 || len(m.Year) != 4 || strings.Trim(m.Year, "0123456789") != "" || !filepath.IsLocal(m.Path) {
 		return ErrSource
 	}
-	if m.MovieEdition != "" && m.StageID == "" && !medianame.EditionPath(filepath.ToSlash(m.Path), m.Title, m.Year, m.MovieEdition) {
+	if m.MovieEdition != "" && m.StageID == "" && !medianame.EditionPath(filepath.ToSlash(videoPath), m.Title, m.Year, m.MovieEdition) {
 		return ErrSource
 	}
-	ext := strings.ToLower(filepath.Ext(m.Path))
+	ext := strings.ToLower(filepath.Ext(videoPath))
 	format := map[string]string{".mkv": "matroska", ".mp4": "mov", ".m4v": "mov", ".webm": "matroska"}[ext]
 	if format == "" {
 		return ErrSource
@@ -150,11 +160,15 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			return ErrChanged
 		}
 	}
+	source := input
+	if m.Archive != nil {
+		source = m.Archive.source
+	}
 	if m.Source != nil {
-		if m.Restore != nil && m.ReacquireFolder == 0 && (!m.Source.Identifies(input) || input.Inode == 0) {
+		if m.Restore != nil && m.ReacquireFolder == 0 && (!m.Source.Identifies(source) || source.Inode == 0) {
 			return ErrSource
 		}
-		*m.Source = input
+		*m.Source = source
 	} else if m.Restore != nil {
 		return ErrSource
 	}
@@ -212,14 +226,14 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			return ErrAudioLanguage
 		}
 		if m.VerifiedQuality != "" {
-			if err != nil || m.Transcode && m.ReacquireFolder == 0 {
+			if err != nil || m.Transcode && m.ReacquireFolder == 0 && m.Archive == nil {
 				return ErrQuality
 			}
 			video, err := classifyVideo(probe.Streams)
 			if err != nil || video.Quality != m.VerifiedQuality {
 				return ErrQuality
 			}
-			if m.ReacquireFolder != 0 && !video.RecognizedAudio() {
+			if (m.ReacquireFolder != 0 || m.Archive != nil) && !video.RecognizedAudio() {
 				return ErrAudio
 			}
 			if m.Previous != nil {
@@ -245,7 +259,7 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 				return ErrChanged
 			}
 			if originalName != name+ext {
-				if m.ApprovedSource == nil || *m.ApprovedSource != input {
+				if m.ApprovedSource == nil || *m.ApprovedSource != source {
 					return ErrExtension
 				}
 			} else if m.ApprovedSource != nil {
@@ -300,7 +314,7 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			if _, e := root.Lstat(final); !os.IsNotExist(e) {
 				return ErrExists
 			}
-			if m.ApprovedSource != nil && *m.ApprovedSource != input || m.ApprovedSource == nil && (!m.AutoExtension || input.Sample == "") {
+			if m.ApprovedSource != nil && *m.ApprovedSource != source || m.ApprovedSource == nil && (!m.AutoExtension || input.Sample == "") {
 				return ErrExtension
 			}
 		}
@@ -344,7 +358,7 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	if m.ChangeReady != nil {
 		save := m.ChangeReady
 		m.ChangeReady = func(x ExtensionSwap) bool {
-			return save(x) && ctx.Err() == nil && sameFolder() && input.matches(src, m.Path)
+			return save(x) && ctx.Err() == nil && sameFolder() && m.Archive.current() && input.matches(src, m.Path)
 		}
 	}
 	if !m.LinkedMovie && m.MovieFolderInode != nil {
@@ -374,7 +388,7 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 				return false
 			}
 			// Recheck the download after the additional catalog round trip.
-			return input.matches(src, m.Path)
+			return m.Archive.current() && input.matches(src, m.Path)
 		}
 	}
 	guardPublication := func() error {
@@ -401,6 +415,9 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 				return ErrChanged
 			}
 		}
+		if !m.Archive.current() {
+			return ErrSource
+		}
 		if input.Sample != "" {
 			if after, err := sampleFile(file, input.Size); err != nil || after != input.Sample {
 				return ErrSource
@@ -415,6 +432,9 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		current, err := file.Stat()
 		if err != nil || current.Size() != m.Size || !current.ModTime().Equal(before.ModTime()) {
 			return ErrSource
+		}
+		if m.Archive != nil && m.Archive.file.Chmod(fileMode) != nil {
+			return ErrOutput
 		}
 		return m.publish(root, dir, final, input, func(name string) error { return hardlink(file, root, name) })
 	}
