@@ -11,6 +11,12 @@ func LibraryItemID(kind, root, label string) string {
 	return fmt.Sprintf("cask:library:%x", sha256.Sum256([]byte(kind+"/"+root+"/"+label)))
 }
 
+// PlaybackFileID identifies the same visible file generation in Library
+// and during upgrade review without disclosing its path.
+func PlaybackFileID(path string, size, modified int64) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s\x00%d:%d", path, size, modified))))
+}
+
 // MovieFileKey compares the same library-relative file across services
 // without sending its path. The path is always the visible destination.
 func MovieFileKey(path string, device, inode uint64, size, modified int64) string {
@@ -42,6 +48,7 @@ type AvailabilityQuery struct {
 	Items []MediaIdentity `json:"items"`
 }
 type AvailabilityMatch struct {
+	LocalSeriesID  string       `json:"local_series_id,omitempty"`
 	LocalMovieID   string       `json:"local_movie_id,omitempty"`
 	LocalMovieKey  string       `json:"local_movie_key,omitempty"`
 	LinkedMovieKey string       `json:"linked_movie_key,omitempty"`

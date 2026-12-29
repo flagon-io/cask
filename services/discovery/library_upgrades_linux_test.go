@@ -92,10 +92,10 @@ func TestLibraryMovieEnrollment(t *testing.T) {
 		return s
 	}
 	s := open()
-	if _, err := s.inspectLibraryMovies(ctx, []contract.LibraryMovie{picks[0], picks[0]}); err == nil {
+	if _, err := s.inspectLibraryVideos(ctx, []contract.LibraryMovie{picks[0], picks[0]}); err == nil {
 		t.Fatal("duplicate accepted")
 	}
-	review, err := s.inspectLibraryMovies(ctx, picks)
+	review, err := s.inspectLibraryVideos(ctx, picks)
 	if err != nil || len(review.report.Items) != 2 || len(s.state.Jobs) != 0 {
 		t.Fatal(err, review.report)
 	}
@@ -108,7 +108,7 @@ func TestLibraryMovieEnrollment(t *testing.T) {
 	}
 	reject := func() {
 		t.Helper()
-		if _, err := s.adoptLibraryMovies(ctx, in); err == nil || len(s.state.Jobs) != 0 || len(s.state.Monitors) != 0 {
+		if _, err := s.adoptLibraryVideos(ctx, in); err == nil || len(s.state.Jobs) != 0 || len(s.state.Monitors) != 0 {
 			t.Fatal("partial adoption", err)
 		}
 	}
@@ -129,11 +129,11 @@ func TestLibraryMovieEnrollment(t *testing.T) {
 	in.Targets[1].VersionID = in.Targets[0].VersionID
 	reject()
 	in.Targets[1].VersionID = review.report.Items[1].File.ID
-	if result, err := s.adoptLibraryMovies(ctx, in); err != nil || result.Count != 2 {
+	if result, err := s.adoptLibraryVideos(ctx, in); err != nil || result.Count != 2 {
 		t.Fatal(result, err)
 	}
 	s = open()
-	if _, err := s.adoptLibraryMovies(ctx, in); err == nil || len(s.state.Jobs) != 2 || len(s.state.Monitors) != 2 {
+	if _, err := s.adoptLibraryVideos(ctx, in); err == nil || len(s.state.Jobs) != 2 || len(s.state.Monitors) != 2 {
 		t.Fatal("replay", err)
 	}
 	for _, record := range s.state.Monitors {
@@ -142,5 +142,149 @@ func TestLibraryMovieEnrollment(t *testing.T) {
 		if !j.Adopted || !j.Upgrade || j.Display.Status != "monitoring" || j.Installed == nil || !j.Installed.File.Matches(library) || j.UpgradeScore != in.Targets[i].UpgradeScore || j.Rule.Quality != in.Targets[i].Target || j.Rule.Fallback != review.report.Items[i].File.Quality || j.Selection != nil {
 			t.Fatal("invalid monitor", record, j.Display)
 		}
+	}
+}
+
+func TestLibrarySeriesEnrollment(t *testing.T) {
+	for _, tool := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip(tool + " unavailable")
+		}
+	}
+	ctx := t.Context()
+	db, library, downloads := filepath.Join(t.TempDir(), "state.json"), t.TempDir(), t.TempDir()
+	folder := "Show (2024)"
+	id := catalog.LibraryItemID("series", "TV", folder)
+	var picks []contract.LibraryMovie
+	for i, code := range []string{"S01E03-E04", "S01E01"} {
+		relative := filepath.Join("TV", folder, "Season 01", "Show - "+code+".mkv")
+		file := filepath.Join(library, relative)
+		if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=1", "-frames:v", "1", "-c:v", "mpeg4", "-threads", "1", file)
+		if b, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("fixture: %s %v", b, err)
+		}
+		info, err := os.Stat(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		picks = append(picks, contract.LibraryMovie{ItemID: id, TMDBID: 22, TrackID: catalog.PlaybackFileID(relative, info.Size(), info.ModTime().UnixNano()), Season: 1, Episode: []int{3, 1}[i], EpisodeEnd: []int{4, 0}[i]})
+	}
+	rule := testMovieRule()
+	rule.CopyToLibrary = true
+	var changed, conflict, unlinked atomic.Bool
+	var seasons atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/tv/22":
+			w.Write([]byte(`{"id":22,"name":"Show","first_air_date":"2024-01-01","number_of_seasons":1}`))
+		case "/tv/22/season/1":
+			seasons.Add(1)
+			episodes := []map[string]any{}
+			for n := 1; n <= 4; n++ {
+				provider := 100 + n
+				if n == 4 && changed.Load() {
+					provider = 999
+				}
+				episodes = append(episodes, map[string]any{"season_number": 1, "episode_number": n, "id": provider, "name": "Show", "air_date": "2024-02-01"})
+			}
+			json.NewEncoder(w).Encode(map[string]any{"season_number": 1, "episodes": episodes})
+		case "/v1/movie/endpoints":
+			json.NewEncoder(w).Encode(acquisition.MovieEndpoints{Sources: []acquisition.MovieEndpoint{{Binding: rule.SourceBinding}}, Clients: []acquisition.MovieEndpoint{{Binding: rule.ClientBinding}}})
+		case "/v1/availability":
+			var q catalog.AvailabilityQuery
+			if r.URL.Query().Get("fresh") != "true" || r.URL.Query().Get("upgrade") != "true" || json.NewDecoder(r.Body).Decode(&q) != nil {
+				t.Error("expected fresh upgrade query")
+				return
+			}
+			var out catalog.AvailabilityResult
+			for _, v := range q.Items {
+				match := catalog.AvailabilityMatch{MediaIdentity: v, State: "upgrade_clear", LocalSeriesID: id, LinkedSeriesID: id}
+				if v.Episode == 4 {
+					if conflict.Load() {
+						match.State = "managed"
+					}
+					if unlinked.Load() {
+						match.LinkedSeriesID = ""
+					}
+				}
+				out.Items = append(out.Items, match)
+			}
+			json.NewEncoder(w).Encode(out)
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	open := func() *Service {
+		s, err := Open(db, srv.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.ConfigureImports("/downloads", downloads, library) != nil || s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil || s.SetEnvironmentToken("test") != nil {
+			t.Fatal("setup")
+		}
+		return s
+	}
+	s := open()
+	overlap := picks[1]
+	overlap.Episode = 4
+	if _, err := s.inspectLibraryVideos(ctx, []contract.LibraryMovie{picks[0], overlap}); err == nil {
+		t.Fatal("accepted overlap")
+	}
+	review, err := s.inspectLibraryVideos(ctx, picks)
+	if err != nil || len(review.report.Items) != 2 || seasons.Load() != 1 {
+		t.Fatal(err, seasons.Load())
+	}
+	in := contract.LibraryUpgradeBatch{Confirm: true, Rule: *rule}
+	for i, row := range review.report.Items {
+		if row.File == nil || row.Problem != "" || !row.File.LinkedSeries {
+			t.Fatal(row)
+		}
+		in.Targets = append(in.Targets, contract.LibraryUpgradeChoice{LibraryMovie: picks[i], VersionID: row.File.ID, Target: []string{"1080p", "2160p_via_1080p"}[i]})
+	}
+	reject := func() {
+		t.Helper()
+		if _, err := s.adoptLibraryVideos(ctx, in); err == nil || len(s.state.Jobs) != 0 || len(s.state.Monitors) != 0 {
+			t.Fatal("partial series enrollment", err)
+		}
+	}
+	for _, flag := range []*atomic.Bool{&conflict, &unlinked, &changed} {
+		flag.Store(true)
+		reject()
+		flag.Store(false)
+	}
+	in.Targets[0].TrackID, in.Targets[1].TrackID = picks[1].TrackID, picks[0].TrackID
+	reject()
+	in.Targets[0].TrackID, in.Targets[1].TrackID = picks[0].TrackID, picks[1].TrackID
+	if result, err := s.adoptLibraryVideos(ctx, in); err != nil || result.Count != 2 {
+		t.Fatal(result, err)
+	}
+	s = open()
+	if len(s.state.Monitors) != 2 {
+		t.Fatal("missing monitors")
+	}
+	for _, m := range s.state.Monitors {
+		j := s.state.Jobs[m.ID]
+		if j.LinkedSeriesID != id || !j.Adopted || !j.Upgrade || j.Display.Status != "monitoring" || j.Installed == nil || !j.Installed.File.Matches(library) {
+			t.Fatal(m, j.Display)
+		}
+		switch m.Media.EpisodeNumber {
+		case 1:
+			if m.Media.EpisodeEnd != 0 || j.Rule.Quality != "2160p" || j.Rule.Fallback != "1080p" {
+				t.Fatal("single video lost target")
+			}
+		case 3:
+			if m.Media.EpisodeEnd != 4 || j.Rule.Quality != "1080p" {
+				t.Fatal("combined video lost target")
+			}
+		default:
+			t.Fatal("enrolled unselected episode")
+		}
+	}
+	if _, err := s.adoptLibraryVideos(ctx, in); err == nil {
+		t.Fatal("replayed enrollment")
 	}
 }

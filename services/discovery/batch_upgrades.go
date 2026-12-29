@@ -47,10 +47,10 @@ func (s *Service) inspectBatch(ctx context.Context, targets []contract.MonitorTa
 			return report, nil, failure(412, "A monitor changed. Select the files again.")
 		}
 	}
-	return s.inspectUpgradeFiles(ctx, targets, jobs, media, false)
+	return s.inspectUpgradeFiles(ctx, targets, jobs, media, nil)
 }
 
-func (s *Service) inspectUpgradeFiles(ctx context.Context, targets []contract.MonitorTarget, jobs []fulfillmentJob, media []contract.Media, fromLibrary bool) (contract.UpgradeReport, []installedRelease, error) {
+func (s *Service) inspectUpgradeFiles(ctx context.Context, targets []contract.MonitorTarget, jobs []fulfillmentJob, media []contract.Media, picks []contract.LibraryMovie) (contract.UpgradeReport, []installedRelease, error) {
 	var report contract.UpgradeReport
 	var q catalog.AvailabilityQuery
 	var owner []int
@@ -105,11 +105,31 @@ func (s *Service) inspectUpgradeFiles(ctx context.Context, targets []contract.Mo
 					row.Problem = "The file changed during inspection."
 					continue
 				}
-				// Library selections are one movie per identity. Require Catalog and
-				// Discovery to have independently identified the very same file.
-				if fromLibrary && (matches.Items[i].LocalMovieID != row.ID || matches.Items[i].LocalMovieKey == "" || matches.Items[i].LocalMovieKey != movieFileKey(a.File)) {
-					row.Problem = "Cannot verify a unique local movie. Refresh Library and check its match."
-					continue
+				// The same series can have multiple picks. Verify every episode
+				// in a range against its own catalog result, including the last one.
+				if picks != nil {
+					pick := picks[i]
+					if pick.Episode > 0 && (seriesFolderID(a.File) != row.ID || catalog.PlaybackFileID(a.File.Path, a.File.Size, a.File.Modified) != pick.TrackID) {
+						row.Problem = "The episode file changed. Refresh Library and choose the video again."
+						continue
+					}
+					for k, match := range matches.Items {
+						if owner[k] != i {
+							continue
+						}
+						if pick.Episode > 0 {
+							if match.LocalSeriesID != row.ID {
+								row.Problem = "Cannot verify a unique series folder and episode. Check for duplicates in Library."
+								break
+							}
+						} else if match.LocalMovieID != row.ID || match.LocalMovieKey == "" || match.LocalMovieKey != movieFileKey(a.File) {
+							row.Problem = "Cannot verify a unique local movie. Refresh Library and check its match."
+							break
+						}
+					}
+					if row.Problem != "" {
+						continue
+					}
 				}
 				if f.LinkedSeries || f.LinkedMovie {
 					for k, match := range matches.Items {

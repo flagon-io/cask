@@ -4858,6 +4858,19 @@
       "LibraryMovie": {
         "additionalProperties": false,
         "properties": {
+          "episode": {
+            "format": "int64",
+            "maximum": 9999,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "episode_end": {
+            "description": "Inclusive last episode in a combined file of up to eight consecutive episodes.",
+            "format": "int64",
+            "maximum": 9999,
+            "minimum": 2,
+            "type": "integer"
+          },
           "item_id": {
             "pattern": "^cask:library:[a-f0-9]{64}$",
             "type": "string"
@@ -4866,11 +4879,22 @@
             "maxLength": 40,
             "type": "string"
           },
+          "season": {
+            "format": "int64",
+            "maximum": 999,
+            "minimum": 0,
+            "type": "integer"
+          },
           "tmdb_id": {
             "format": "int64",
             "maximum": 2147483647,
             "minimum": 1,
             "type": "integer"
+          },
+          "track_id": {
+            "description": "Required for episodes. Select an exact local video from the title's playback list.",
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
           }
         },
         "required": [
@@ -4995,6 +5019,19 @@
       "LibraryUpgradeCandidate": {
         "additionalProperties": false,
         "properties": {
+          "episode": {
+            "format": "int64",
+            "maximum": 9999,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "episode_end": {
+            "description": "Inclusive last episode in a combined file of up to eight consecutive episodes.",
+            "format": "int64",
+            "maximum": 9999,
+            "minimum": 2,
+            "type": "integer"
+          },
           "file": {
             "$ref": "#/components/schemas/FileVersion"
           },
@@ -5009,6 +5046,12 @@
           "problem": {
             "type": "string"
           },
+          "season": {
+            "format": "int64",
+            "maximum": 999,
+            "minimum": 0,
+            "type": "integer"
+          },
           "title": {
             "type": "string"
           },
@@ -5017,6 +5060,11 @@
             "maximum": 2147483647,
             "minimum": 1,
             "type": "integer"
+          },
+          "track_id": {
+            "description": "Required for episodes. Select an exact local video from the title's playback list.",
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
           },
           "year": {
             "type": "string"
@@ -5033,6 +5081,19 @@
       "LibraryUpgradeChoice": {
         "additionalProperties": false,
         "properties": {
+          "episode": {
+            "format": "int64",
+            "maximum": 9999,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "episode_end": {
+            "description": "Inclusive last episode in a combined file of up to eight consecutive episodes.",
+            "format": "int64",
+            "maximum": 9999,
+            "minimum": 2,
+            "type": "integer"
+          },
           "item_id": {
             "pattern": "^cask:library:[a-f0-9]{64}$",
             "type": "string"
@@ -5040,6 +5101,12 @@
           "movie_edition": {
             "maxLength": 40,
             "type": "string"
+          },
+          "season": {
+            "format": "int64",
+            "maximum": 999,
+            "minimum": 0,
+            "type": "integer"
           },
           "target": {
             "description": "The intermediate 1080p option requires a 720p file.",
@@ -5055,6 +5122,11 @@
             "maximum": 2147483647,
             "minimum": 1,
             "type": "integer"
+          },
+          "track_id": {
+            "description": "Required for episodes. Select an exact local video from the title's playback list.",
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
           },
           "upgrade_score": {
             "description": "After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone.",
@@ -24265,7 +24337,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Start monitoring reviewed library movies for higher resolutions",
+        "summary": "Start monitoring reviewed library movies and episodes for higher resolutions",
         "tags": [
           "Monitoring"
         ]
@@ -24408,7 +24480,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Check matched library movies for upgrade monitoring",
+        "summary": "Check matched library movies and episodes for upgrade monitoring",
         "tags": [
           "Monitoring"
         ]

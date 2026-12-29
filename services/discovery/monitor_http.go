@@ -145,7 +145,7 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 			response(w, nil, err)
 			return
 		}
-		review, err := s.inspectLibraryMovies(r.Context(), in.Targets)
+		review, err := s.inspectLibraryVideos(r.Context(), in.Targets)
 		response(w, review.report, err)
 	})
 	register("PUT /v1/monitors/library-upgrades", true, func(w http.ResponseWriter, r *http.Request, a actor) {
@@ -154,7 +154,7 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 			response(w, nil, err)
 			return
 		}
-		data, err := s.adoptLibraryMovies(r.Context(), in)
+		data, err := s.adoptLibraryVideos(r.Context(), in)
 		response(w, data, err)
 	})
 	register("POST /v1/monitors/upgrades/review", true, func(w http.ResponseWriter, r *http.Request, a actor) {

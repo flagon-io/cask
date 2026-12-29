@@ -2,7 +2,13 @@ package contract
 
 import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 
+// LibraryMovie retains the original movie request shape. A track and
+// episode number select a numbered series video in the same inventory.
 type LibraryMovie struct {
+	Season       int    `json:"season,omitempty" minimum:"0" maximum:"999"`
+	Episode      int    `json:"episode,omitempty" minimum:"1" maximum:"9999"`
+	EpisodeEnd   int    `json:"episode_end,omitempty" minimum:"2" maximum:"9999" doc:"Inclusive last episode in a combined file of up to eight consecutive episodes."`
+	TrackID      string `json:"track_id,omitempty" pattern:"^[a-f0-9]{64}$" doc:"Required for episodes. Select an exact local video from the title's playback list."`
 	ItemID       string `json:"item_id" pattern:"^cask:library:[a-f0-9]{64}$"`
 	TMDBID       int    `json:"tmdb_id" minimum:"1" maximum:"2147483647"`
 	MovieEdition string `json:"movie_edition,omitempty" maxLength:"40"`
