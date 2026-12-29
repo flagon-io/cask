@@ -1422,7 +1422,10 @@ async function checkReporting(app,member){
     assert.equal(job.transfer_watch.progress,0);
     const since='"since":"'+job.transfer_watch.since+'"';
     assert.equal(raw.split(since).length,2);
-    await writeFile(path,raw.replace(since,'"since":"'+new Date(Date.now()-7300000).toISOString()+'"'));
+    // Leave the previous sample just below the threshold. Only the next
+    // live Deluge observation can create the stall transition and alert.
+    const start=Date.parse(job.transfer_watch.checked)-7199999;
+    await writeFile(path,raw.replace(since,'"since":"'+new Date(start).toISOString()+'"'));
     await startCask();
     await owner.reload();
     await row(owner).getByText(/No progress for two hours/).first().waitFor({timeout:90000});
@@ -1438,6 +1441,7 @@ async function checkReporting(app,member){
     await owner.goto(base+"/#health");
     await owner.reload();
     await owner.getByText(/acquisition \/ Online/).waitFor();
+    for(let i=0;i<40&&!posts.length;i++)await sleep(250);
     assert.equal(posts.length,1);
     assert.ok(JSON.stringify(posts[0]).includes("Fixture Automatic Movie"));
     await owner.goto(base+"/#notifications");
