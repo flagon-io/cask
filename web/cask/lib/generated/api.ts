@@ -1402,6 +1402,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/playback/subtitle-automation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review library subtitle automation, daily usage and recent results */
+        get: operations["get-subtitle-automation"];
+        /** Configure recurring exact subtitle downloads for local movies and episodes */
+        put: operations["set-subtitle-automation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/playback/subtitle-inventory": {
         parameters: {
             query?: never;
@@ -3657,6 +3675,12 @@ export interface components {
             /** Format: date-time */
             next: string;
             retrying: boolean;
+        };
+        LibrarySubtitleRule: {
+            /** @enum {string} */
+            kind: "full" | "accessible" | "forced";
+            /** @enum {string} */
+            language: "en" | "es" | "fr" | "de" | "pt" | "pt-br" | "it" | "nl" | "sv" | "da" | "no" | "fi" | "pl" | "uk" | "ru" | "tr" | "ar" | "he" | "hi" | "ja" | "ko" | "zh" | "zh-hans" | "zh-hant";
         };
         ListPreview: {
             /**
@@ -5939,6 +5963,72 @@ export interface components {
             same_filesystem?: boolean;
             shared: boolean;
             writable: boolean;
+        };
+        SubtitleAutomation: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/SubtitleAutomation.json
+             */
+            readonly $schema?: string;
+            /** @description Provider downloads enabled on this server. */
+            available: boolean;
+            /**
+             * Format: int64
+             * @description Maximum automatic searches per UTC day, each allowing at most one download.
+             */
+            daily_limit: number;
+            /** @description Allow recurring exact-match searches and downloads for current and future local videos. */
+            enabled: boolean;
+            message: string;
+            /** Format: date-time */
+            next?: string;
+            recent: components["schemas"]["SubtitleAutomationResult"][];
+            /**
+             * Format: int64
+             * @description Revision from the most recent settings read.
+             */
+            revision: number;
+            rules: components["schemas"]["LibrarySubtitleRule"][];
+            /** @enum {string} */
+            scope: "movies" | "series" | "both";
+            /** Format: int64 */
+            used: number;
+        };
+        SubtitleAutomationConfig: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/SubtitleAutomationConfig.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Maximum automatic searches per UTC day, each allowing at most one download.
+             */
+            daily_limit: number;
+            /** @description Allow recurring exact-match searches and downloads for current and future local videos. */
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description Revision from the most recent settings read.
+             */
+            revision: number;
+            rules: components["schemas"]["LibrarySubtitleRule"][];
+            /** @enum {string} */
+            scope: "movies" | "series" | "both";
+        };
+        SubtitleAutomationResult: {
+            /** Format: date-time */
+            checked: string;
+            /** @enum {string} */
+            kind: "full" | "accessible" | "forced";
+            /** @enum {string} */
+            language: "en" | "es" | "fr" | "de" | "pt" | "pt-br" | "it" | "nl" | "sv" | "da" | "no" | "fi" | "pl" | "uk" | "ru" | "tr" | "ar" | "he" | "hi" | "ja" | "ko" | "zh" | "zh-hans" | "zh-hant";
+            message: string;
+            /** @enum {string} */
+            status: "searching" | "missing" | "unavailable" | "review" | "imported" | "covered";
+            title: string;
         };
         SubtitleCandidate: {
             accessible: boolean;
@@ -17155,6 +17245,196 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubtitleRemoval"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-subtitle-automation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitleAutomation"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "set-subtitle-automation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubtitleAutomationConfig"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitleAutomation"];
                 };
             };
             /** @description Bad Request */

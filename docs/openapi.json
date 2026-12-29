@@ -4467,6 +4467,53 @@
         ],
         "type": "object"
       },
+      "LibrarySubtitleRule": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "full",
+              "accessible",
+              "forced"
+            ],
+            "type": "string"
+          },
+          "language": {
+            "enum": [
+              "en",
+              "es",
+              "fr",
+              "de",
+              "pt",
+              "pt-br",
+              "it",
+              "nl",
+              "sv",
+              "da",
+              "no",
+              "fi",
+              "pl",
+              "uk",
+              "ru",
+              "tr",
+              "ar",
+              "he",
+              "hi",
+              "ja",
+              "ko",
+              "zh",
+              "zh-hans",
+              "zh-hant"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "language",
+          "kind"
+        ],
+        "type": "object"
+      },
       "ListPreview": {
         "additionalProperties": false,
         "properties": {
@@ -10317,6 +10364,217 @@
           "hardlink",
           "exchange",
           "cleanup"
+        ],
+        "type": "object"
+      },
+      "SubtitleAutomation": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/SubtitleAutomation.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "available": {
+            "description": "Provider downloads enabled on this server.",
+            "type": "boolean"
+          },
+          "daily_limit": {
+            "description": "Maximum automatic searches per UTC day, each allowing at most one download.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "enabled": {
+            "description": "Allow recurring exact-match searches and downloads for current and future local videos.",
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "next": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/SubtitleAutomationResult"
+            },
+            "maxItems": 30,
+            "type": "array"
+          },
+          "revision": {
+            "description": "Revision from the most recent settings read.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/LibrarySubtitleRule"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "scope": {
+            "enum": [
+              "movies",
+              "series",
+              "both"
+            ],
+            "type": "string"
+          },
+          "used": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available",
+          "used",
+          "message",
+          "recent",
+          "revision",
+          "enabled",
+          "scope",
+          "daily_limit",
+          "rules"
+        ],
+        "type": "object"
+      },
+      "SubtitleAutomationConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/SubtitleAutomationConfig.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "daily_limit": {
+            "description": "Maximum automatic searches per UTC day, each allowing at most one download.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "enabled": {
+            "description": "Allow recurring exact-match searches and downloads for current and future local videos.",
+            "type": "boolean"
+          },
+          "revision": {
+            "description": "Revision from the most recent settings read.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/LibrarySubtitleRule"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "scope": {
+            "enum": [
+              "movies",
+              "series",
+              "both"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "enabled",
+          "scope",
+          "daily_limit",
+          "rules"
+        ],
+        "type": "object"
+      },
+      "SubtitleAutomationResult": {
+        "additionalProperties": false,
+        "properties": {
+          "checked": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "full",
+              "accessible",
+              "forced"
+            ],
+            "type": "string"
+          },
+          "language": {
+            "enum": [
+              "en",
+              "es",
+              "fr",
+              "de",
+              "pt",
+              "pt-br",
+              "it",
+              "nl",
+              "sv",
+              "da",
+              "no",
+              "fi",
+              "pl",
+              "uk",
+              "ru",
+              "tr",
+              "ar",
+              "he",
+              "hi",
+              "ja",
+              "ko",
+              "zh",
+              "zh-hans",
+              "zh-hant"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "searching",
+              "missing",
+              "unavailable",
+              "review",
+              "imported",
+              "covered"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "checked",
+          "status",
+          "message",
+          "language",
+          "kind"
         ],
         "type": "object"
       },
@@ -26425,6 +26683,240 @@
           }
         ],
         "summary": "Read a local subtitle track as plain WebVTT cues",
+        "tags": [
+          "Playback"
+        ]
+      }
+    },
+    "/api/v1/playback/subtitle-automation": {
+      "get": {
+        "operationId": "get-subtitle-automation",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubtitleAutomation"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Review library subtitle automation, daily usage and recent results",
+        "tags": [
+          "Playback"
+        ]
+      },
+      "put": {
+        "operationId": "set-subtitle-automation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubtitleAutomationConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubtitleAutomation"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Configure recurring exact subtitle downloads for local movies and episodes",
         "tags": [
           "Playback"
         ]

@@ -8,6 +8,7 @@ import {once} from "node:events";
 
 export async function subtitleProvider(){
   const stats={searches:0,downloads:0,files:0};
+  const automatic=process.argv.includes("--auto-subtitles");
   const provider=secureServer({
     key:await readFile("/tmp/provider.key"),cert:await readFile("/tmp/provider.crt"),
   },async(req,res)=>{
@@ -23,12 +24,17 @@ export async function subtitleProvider(){
     assert.equal(req.headers["api-key"],"fixture-key");
     res.setHeader("content-type","application/json");
     if(url.pathname==="/api/v1/subtitles"){
-      assert.equal(url.searchParams.get("tmdb_id"),"1003");
+      const episode=Number(url.searchParams.get("episode_number"));
+      if(automatic && episode){
+        assert.equal(url.searchParams.get("parent_tmdb_id"),"2000");
+        assert.equal(url.searchParams.get("season_number"),"2");
+        assert.ok(episode>=1&&episode<=3);
+      }else assert.equal(url.searchParams.get("tmdb_id"),"1003");
       assert.equal(url.searchParams.get("languages"),"fr");
       stats.searches++;
       // No release at initial review, one exact match at the scheduled check.
-      res.end(JSON.stringify({data:stats.searches===1?[]:[{attributes:{
-        release:"Fixture Automatic Movie (2024) {tmdb-1003}",language:"fr",
+      res.end(JSON.stringify({data:!automatic&&stats.searches===1?[]:[{attributes:{
+        release:episode?"Fixture Discovery Series (2024) {tmdb-2000} - S02E0"+episode:"Fixture Automatic Movie (2024) {tmdb-1003}",language:"fr",
         url:"https://www.opensubtitles.com/fr/subtitles/51",files:[{file_id:51}],
       }}]}));
       return;
