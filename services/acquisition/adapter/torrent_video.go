@@ -8,25 +8,6 @@ import (
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
-// A torrent can include preview clips alongside the feature. Only discard
-// explicit ancillary labels. Never pick the largest file or the first match.
-func ancillaryVideo(name string) bool {
-	dir, base := path.Split(name)
-	for part := range strings.SplitSeq(dir, "/") {
-		switch medianame.Words(part) {
-		case "sample", "samples", "trailer", "trailers", "extras", "featurettes", "deleted scenes", "behind the scenes":
-			return true
-		}
-	}
-	stem := medianame.Words(strings.TrimSuffix(base, path.Ext(base)))
-	for _, label := range []string{"sample", "trailer", "featurette", "deleted scenes", "behind the scenes"} {
-		if stem == label || strings.HasSuffix(stem, " "+label) {
-			return true
-		}
-	}
-	return false
-}
-
 // The adapters supply their own evidence of completion and file priority.
 // Keep every unmarked, matching candidate in the uniqueness check, even
 // when that file was skipped or only partially downloaded.
@@ -42,7 +23,7 @@ func (v *torrentVideo) consider(name string, size int64, complete bool) bool {
 	}
 	switch strings.ToLower(path.Ext(name)) {
 	case ".mkv", ".mp4", ".m4v", ".webm":
-		if ancillaryVideo(name) {
+		if medianame.AncillaryVideo(name) {
 			v.extras = true
 			return true
 		}

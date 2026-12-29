@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"path"
 	"sort"
 	"strings"
 
@@ -253,11 +254,29 @@ func (s *delugeAdapter) CompletedEpisode(ctx context.Context, c Connection, hash
 		return contract.TransferFile{Status: "waiting"}
 	}
 	video := torrentVideo{target: target}
+	var archive contract.TransferFile
+	archives := 0
 	for _, file := range info.Files {
 		complete := file.Index >= 0 && file.Index < len(info.FileProgress) && info.FileProgress[file.Index] == 1
+		switch strings.ToLower(path.Ext(file.Path)) {
+		case ".rar", ".zip":
+			archives++
+			if complete && file.Size > 0 && len(file.Path) <= 4096 {
+				archive = contract.TransferFile{Status: "archive", Directory: info.Directory, Path: file.Path, Size: file.Size, ArchiveLimitGiB: c.ArchiveLimitGiB}
+			}
+		}
 		if !video.consider(file.Path, file.Size, complete) {
 			return contract.TransferFile{Status: "ambiguous"}
 		}
+	}
+	if video.selected.Path == "" && archives > 0 {
+		if c.ArchiveLimitGiB == 0 {
+			return contract.TransferFile{Status: "archive_disabled"}
+		}
+		if archives != 1 || archive.Path == "" {
+			return contract.TransferFile{Status: "archive_ambiguous"}
+		}
+		return archive
 	}
 	return video.result(info.Directory)
 }

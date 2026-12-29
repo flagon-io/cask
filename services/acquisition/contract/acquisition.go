@@ -18,6 +18,7 @@ const MaxSearchPages = 100
 
 type AcquisitionConnectionConfig struct {
 	InspectPrivateEnclosures   *bool `json:"inspect_private_enclosures,omitempty" doc:"Private Torrent RSS only. Allow matching searches and previews to inspect same-origin torrent enclosures without an advertised v1 hash. Trackers may count these requests."`
+	ArchiveLimitGiB            *int  `json:"archive_limit_gib,omitempty" minimum:"0" maximum:"128" doc:"Deluge only. Maximum GiB per video extracted from ZIP or RAR. Zero disables extraction. Omit to retain the previous setting."`
 	ProtectSeeding             *bool `json:"protect_seeding,omitempty" doc:"Deluge only. Disable ratio stops and removals on newly submitted torrents. Omit to retain the previous setting."`
 	AdditionalMovieCategories  []int `json:"additional_movie_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra movie category IDs sent alongside movie_category. Requires a primary ID."`
 	AdditionalSeriesCategories []int `json:"additional_series_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra TV category IDs sent alongside series_category. Requires a primary ID."`
@@ -62,6 +63,7 @@ type SourceHealth struct {
 }
 type AcquisitionConnection struct {
 	InspectPrivateEnclosures   bool          `json:"inspect_private_enclosures,omitempty" doc:"Private Torrent RSS only. Allow matching searches and previews to inspect same-origin torrent enclosures without an advertised v1 hash. Trackers may count these requests."`
+	ArchiveLimitGiB            int           `json:"archive_limit_gib,omitempty" doc:"Maximum extracted video size in GiB for Deluge. Disabled by default."`
 	ProtectSeeding             bool          `json:"protect_seeding,omitempty" doc:"Disable ratio stops and removals when creating Deluge torrents."`
 	AdditionalMovieCategories  []int         `json:"additional_movie_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra movie category IDs sent alongside movie_category. Requires a primary ID."`
 	AdditionalSeriesCategories []int         `json:"additional_series_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra TV category IDs sent alongside series_category. Requires a primary ID."`

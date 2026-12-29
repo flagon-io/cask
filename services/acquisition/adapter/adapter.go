@@ -18,6 +18,7 @@ import (
 type Connection struct {
 	ObserveTrackers           bool
 	InspectPrivateEnclosures  bool
+	ArchiveLimitGiB           int
 	ProtectSeeding            bool
 	PrivateTrackerOrigin      string
 	ID, URL, Username, Secret string

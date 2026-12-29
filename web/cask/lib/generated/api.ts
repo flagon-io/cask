@@ -2051,6 +2051,11 @@ export interface components {
             additional_series_categories?: number[] | null;
             /** @description Allow this opt-in client to receive new magnet downloads. Queue observation alone does not grant write access. */
             allow_submissions?: boolean;
+            /**
+             * Format: int64
+             * @description Maximum extracted video size in GiB for Deluge. Disabled by default.
+             */
+            archive_limit_gib?: number;
             /** @description Relative folder under Cask's read-only downloads mount. Requires a client download root. */
             download_subfolder?: string;
             /**
@@ -2146,6 +2151,11 @@ export interface components {
             additional_series_categories?: number[] | null;
             /** @description Allow this opt-in client to receive new downloads. Queue observation alone does not grant write access. */
             allow_submissions?: boolean;
+            /**
+             * Format: int64
+             * @description Deluge only. Maximum GiB per video extracted from ZIP or RAR. Zero disables extraction. Omit to retain the previous setting.
+             */
+            archive_limit_gib?: number;
             /** @description Explicitly remove a saved credential */
             clear_secret?: boolean;
             /** @description Relative folder under Cask's read-only downloads mount. Requires a client download root. */

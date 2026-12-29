@@ -298,7 +298,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 			return fail("Multiple videos in the completed torrent. Choose the file to import.")
 		}
 	}
-	if file.Status == "ready" && j.VideoKey != "" && reviewed == nil {
+	if (file.Status == "ready" || file.Status == "archive") && j.VideoKey != "" && reviewed == nil {
 		return fail("The reviewed torrent files changed. Check the original download before retrying.")
 	}
 	j.observeTransfer(file, time.Now().UTC())
@@ -338,7 +338,11 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 			return s.saveImport(r.ID, &j, "monitoring", "Client reported failure. Searching for a different release shortly.")
 		}
 		return fail(clientFailureMessage)
-	case "ready":
+	case "archive_disabled":
+		return fail("This Deluge download contains an archive. Unpacking is disabled. Set a video size limit on the client for future downloads.")
+	case "archive_ambiguous":
+		return fail("Expected one complete ZIP or RAR in the Deluge download. Check for missing files or split volumes.")
+	case "ready", "archive":
 	default:
 		if r.Media.MovieEdition != "" {
 			return fail("Expected one completed video labelled with the movie title, year and selected edition. Review the download.")
@@ -356,7 +360,11 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	if !valid {
 		return fail("The download is outside the configured download root. Check the path mapping.")
 	}
-	if reason := importConflict(r, relative); reason != "" {
+	if file.Status == "archive" {
+		if conflictingDownload(relative, r.Media) {
+			return fail("The archive identifies a different title. Check the original transfer.")
+		}
+	} else if reason := importConflict(r, relative); reason != "" {
 		return fail(reason)
 	}
 	// Transfers can outlive the availability check that authorized submission.
@@ -422,7 +430,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		}
 	}
 	message := "Copying video to the library"
-	if m.ReuseStreams {
+	if file.Status == "archive" {
+		message = "Unpacking and verifying the selected video"
+	} else if m.ReuseStreams {
 		message = "Preparing MKV and reusing H.264 and AAC tracks"
 	} else if m.Transcode {
 		message = "Converting movie to H.264 and AAC"
@@ -506,6 +516,35 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 			return ctx.Err() == nil
 		}
 	}
+	videoExt := strings.ToLower(filepath.Ext(relative))
+	if file.Status == "archive" {
+		a, err := processing.Unpack(ctx, downloads, s.roots.library, relative, file.Size, file.ArchiveLimitGiB, m.ReserveBytes, func(member string) bool { return archiveMatch(r, member) })
+		switch err {
+		case nil:
+			defer a.Close()
+		case processing.ErrArchiveMatch:
+			return fail("Expected one video labelled with the selected movie and year or the requested series and episode inside the archive.")
+		case processing.ErrArchiveLimit:
+			return fail("The unpacked video exceeds the Deluge client limit. The original archive is intact.")
+		case processing.ErrSpace:
+			if m.ReserveBytes != 0 {
+				return true, s.holdForSpace(r.ID, j, "waiting", capacityLow)
+			}
+			return fail("Not enough library space to unpack this video. Free space and retry the original transfer.")
+		case processing.ErrSource:
+			return fail("The archive is missing or changed. Check the downloads mount and retry.")
+		case processing.ErrOutput:
+			return fail("Cannot stage the video. Check library space and write access.")
+		default:
+			return fail("Cannot unpack this archive. Check for damage, encryption, unsafe entries or unsupported volumes.")
+		}
+		m.Archive = a
+		m.VerifiedQuality = j.Selection.Quality
+		videoExt = strings.ToLower(path.Ext(a.Member))
+		if j.ExtensionApproved && j.ExtensionVideoExt != videoExt {
+			return fail("The archived video extension changed. Review the original download.")
+		}
+	}
 	err := processing.Import(ctx, downloads, s.roots.library, m)
 	if mappingChanged && numberedDaily(r.Media) {
 		return fail("Cannot verify the numbered broadcast against its original TMDB episode. Nothing was published.")
@@ -528,10 +567,11 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 			j.Usenet = file.Usenet
 		}
 		j.ExtensionSource = &source
+		j.ExtensionVideoExt = videoExt
 		if j.ReacquireFolder != 0 {
 			return fail("Replacement uses a different extension. Review the change before publishing.")
 		}
-		return fail("Verified upgrade changes the extension from " + filepath.Ext(j.Installed.File.Path) + " to " + strings.ToLower(filepath.Ext(source.Path)) + ". Review the change before replacing the file.")
+		return fail("Verified upgrade changes the extension from " + filepath.Ext(j.Installed.File.Path) + " to " + videoExt + ". Review the change before replacing the file.")
 	case processing.ErrAudioLanguage:
 		return fail("Could not verify every required audio language (" + m.RequiredAudioLanguages + "). Nothing was published. Check the audio tags or choose another release. Commentary does not count.")
 	case processing.ErrAudio:
@@ -574,6 +614,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		}
 		if m.Transcode {
 			return s.saveImport(r.ID, &j, "imported", "Verified H.264 video and audio track layout. Saved MKV and preserved the download.")
+		}
+		if m.Archive != nil {
+			return s.saveImport(r.ID, &j, "imported", "Verified and unpacked the video. The original archive was preserved for seeding.")
 		}
 		if m.Shared && !m.Transcode {
 			return s.saveImport(r.ID, &j, "imported", "Hardlinked to the library. Both names share the same file.")
@@ -654,7 +697,10 @@ func (j fulfillmentJob) extensionChange() string {
 	if j.ReacquireFolder == 0 && (!j.Independent || !j.Upgrade || j.Installed == nil) || j.ExtensionSource == nil || j.ExtensionSource.Sample == "" || j.Display.Status != "import_failed" || j.ImportMode != "copy" || j.Selection == nil || j.Hash == "" {
 		return ""
 	}
-	ext := strings.ToLower(filepath.Ext(j.ExtensionSource.Path))
+	ext := j.ExtensionVideoExt
+	if ext == "" {
+		ext = strings.ToLower(filepath.Ext(j.ExtensionSource.Path))
+	}
 	if !processing.VideoExtension(ext) || j.ReacquireFolder == 0 && ext == filepath.Ext(j.Installed.File.Path) || j.ReacquireFolder != 0 && (j.Published == nil || ext == filepath.Ext(j.Published.Library.Path)) {
 		return ""
 	}
@@ -677,6 +723,25 @@ func importTransfer(r contract.Request, j fulfillmentJob) acquisition.TransferLo
 		lookup.ClientBinding = j.Rule.ClientFor(j.Usenet)
 	}
 	return lookup
+}
+
+func archiveMatch(r contract.Request, member string) bool {
+	if importConflict(r, member) != "" {
+		return false
+	}
+	base := path.Base(member)
+	stem := medianame.Words(strings.TrimSuffix(base, path.Ext(base)))
+	title := medianame.Words(indexerTitle(r.Media))
+	if r.Media.Kind == "movie" {
+		title = medianame.Words(r.Media.Title) + " " + r.Media.Year
+		return r.Media.Year != "" && strings.HasPrefix(stem+" ", title+" ")
+	}
+	if r.Media.AbsoluteStart > 0 || r.Media.Daily && !numberedDaily(r.Media) {
+		// importConflict already matched the full series and episode identity.
+		return true
+	}
+	prefix := medianame.EpisodePrefix(base)
+	return title != "" && (prefix == title || prefix == title+" "+r.Media.Year)
 }
 
 func importConflict(r contract.Request, relative string) string {
