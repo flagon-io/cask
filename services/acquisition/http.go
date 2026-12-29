@@ -157,6 +157,25 @@ func (s *Service) Handler(token string) http.Handler {
 		}
 		respond(w, out, err)
 	})
+	register("GET /v1/cross-seeds", func(w http.ResponseWriter, r *http.Request) { respond(w, s.crossOverview(), nil) })
+	register("POST /v1/cross-seeds/search", func(w http.ResponseWriter, r *http.Request) {
+		var in contract.CrossSeedSearch
+		if err := decode(w, r, &in); err != nil {
+			respond(w, nil, err)
+			return
+		}
+		out, _, err := s.findSeeds(r.Context(), in, "")
+		respond(w, out, err)
+	})
+	register("POST /v1/cross-seeds", func(w http.ResponseWriter, r *http.Request) {
+		var in contract.CrossSeedCreate
+		if err := decode(w, r, &in); err != nil {
+			respond(w, nil, err)
+			return
+		}
+		out, err := s.createSeed(r.Context(), in)
+		respond(w, out, err)
+	})
 	register("GET /v1/transfers", func(w http.ResponseWriter, r *http.Request) {
 		limit, err := queryInt(r, "limit", 0, 1, 100)
 		if err != nil {

@@ -155,6 +155,7 @@ type AcquisitionSearchResult struct {
 	ObservedAt string                    `json:"observed_at" format:"date-time"`
 }
 type AcquisitionTransfer struct {
+	CanCrossSeed           bool             `json:"can_cross_seed,omitempty"`
 	SeedingGoal            *SeedingProgress `json:"seeding_goal,omitempty"`
 	SeedingSeconds         *int64           `json:"seeding_seconds,omitempty" minimum:"0" doc:"Cumulative seeding time reported by the client."`
 	RatioAction            string           `json:"ratio_action,omitempty" enum:"continue,pause,remove,stop" doc:"Observed Deluge ratio rule. Stop indicates an unknown removal setting. Omitted if the stop setting is unknown."`
@@ -190,6 +191,7 @@ type TransferChange struct {
 	ObservedAt     string           `json:"observed_at" format:"date-time"`
 }
 type AcquisitionTransferOverview struct {
+	CrossSeeding   bool                      `json:"cross_seeding,omitempty"`
 	History        []TransferChange          `json:"history,omitempty" doc:"Up to 50 recent matching torrent state and ratio changes on paged reads. Includes jobs no longer present."`
 	HistoryUnsaved bool                      `json:"history_unsaved,omitempty"`
 	Total          *int                      `json:"total,omitempty" doc:"Matches across the observed snapshot when paging is requested."`

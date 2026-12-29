@@ -19,7 +19,7 @@ function word(n){
 }
 const str=s=>s.length+":"+s;
 
-export function torrent(name,files){
+export function torrent(name,files,port=8443){
   const data=Buffer.concat(files.map(f=>f.bytes));
   const pieces=[];
   for(let i=0;i<data.length;i+=pieceSize)pieces.push(digest(data.subarray(i,i+pieceSize)));
@@ -27,10 +27,10 @@ export function torrent(name,files){
     "5:filesl"+files.map(f=>"d6:lengthi"+f.bytes.length+"e4:pathl"+str(f.name)+"ee").join("")+"e";
   const info=Buffer.concat([
     Buffer.from("d"+layout+"4:name"+str(name)+"12:piece lengthi"+pieceSize+"e6:pieces"+pieces.length*20+":"),
-    ...pieces,Buffer.from(privateMode?"7:privatei1e6:source7:Fixturee":"e"),
+    ...pieces,Buffer.from(privateMode?"7:privatei1e6:source"+str(port===8443?"Fixture":"Second")+"e":"e"),
   ]);
   const hash=digest(info);
-  const announce="https://127.0.0.1:8443/announce?passkey=fixture";
+  const announce="https://127.0.0.1:"+port+"/announce?passkey=fixture";
   const tiers=privateMode&&process.argv.includes("--series") ? "13:announce-listll"+str(announce)+"el"+str("https://127.0.0.1:8443/announce/backup?passkey=fixture")+"ee" : "";
   return {data,info,metadataRequests:0,hash:hash.toString("hex"),count:pieces.length,fetches:0,bytesSent:0,
     metainfo:Buffer.concat([Buffer.from(privateMode?"d8:announce"+str(announce)+tiers+"4:info":"d4:info"),info,Buffer.from("e")])};

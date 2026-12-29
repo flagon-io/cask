@@ -31,6 +31,7 @@ async function startCask(expectedChildren=process.argv.includes("--deluge")?4:3)
   if(split)return null;
   const app=run("/opt/cask/entrypoint.sh",[],{
     ...(process.argv.includes("--reporting")?{CASK_DISCORD_FIXTURE_URL:"http://127.0.0.1:8186"}:{}),
+    ...(process.argv.includes("--cross-seed")?{CASK_CROSS_SEED_DIR:"/data/seeds",CASK_CROSS_SEED_ROOT:"/data/seeds"}:{}),
     CASK_SHARED_DATA_DIR:"/data",CASK_TMDB_READ_TOKEN:"fixture-tmdb-token",
     ...(process.argv.includes("--subtitles")||process.argv.includes("--auto-subtitles")?{
       CASK_DISCORD_FIXTURE_URL:"http://127.0.0.1:8186",
@@ -91,6 +92,7 @@ async function configure(page,client,mapping){
       ["transmission","Local Transmission",source+":8120/transmission/rpc"]
     ]:[]),
     process.argv.includes("--rss") ? ["torrent_rss","Local indexer",(cookie?source.replace("http:","https:"):source)+":8120/releases.rss"] : [torrent?"torznab":"newznab","Local indexer",source+":8120/api"],
+    ...(process.argv.includes("--cross-seed")?[["torznab","Second tracker",source+":8122/api"]]:[]),
     ...(process.argv.includes("--two-sources")?[["newznab","Second indexer",source+":8120/second/api"]]:[]),
     [client,client==="deluge"?"Local Deluge":torrent?"Local Transmission":"Local NZBGet",source+(client==="deluge"?(process.argv.includes("--lose-client-reply")?":9093":":8112"):torrent?":9091/transmission/rpc":":6789")],
   ]){
@@ -100,7 +102,7 @@ async function configure(page,client,mapping){
     await page.getByLabel("Name",{exact:true}).fill(name);
     await page.getByLabel("Endpoint URL").fill(url);
     if(indexer){
-      if(process.argv.includes("--private-tracker"))await page.getByLabel(/Private tracker origin/).fill("https://127.0.0.1:8443");
+      if(process.argv.includes("--private-tracker"))await page.getByLabel(/Private tracker origin/).fill(name==="Second tracker"?"https://127.0.0.1:8444":"https://127.0.0.1:8443");
       if(cookie){
         await choose(page.getByLabel("Authentication"),"cookie");
         const endpoint=page.getByLabel("Endpoint URL");

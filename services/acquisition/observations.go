@@ -111,6 +111,7 @@ func (s *Service) transfers(ctx context.Context, c savedConnection) ([]contract.
 			eta = nil
 		}
 		item := contract.AcquisitionTransfer{ID: id, ConnectionID: c.ID, SourceName: c.Name, Protocol: r.Protocol, Title: title, Status: state, Progress: progress, SizeBytes: nonnegative(r.SizeBytes), DownloadBytesPerSecond: nonnegative(r.DownloadBytesPerSecond), ETASeconds: eta}
+		item.CanCrossSeed = s.cross != nil && c.Kind == "deluge" && s.canSubmit(c) && state == "seeding"
 		if r.Protocol == "torrent" {
 			item.Label = adapter.CleanTitle(c.driverConnection(), r.Label)
 			if r.AddedUnix > 0 && r.AddedUnix <= 253402300799 {

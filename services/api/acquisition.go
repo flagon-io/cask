@@ -54,6 +54,14 @@ type AcquisitionSearchInput struct {
 	Limit         int    `query:"limit" minimum:"1" maximum:"50" default:"25" doc:"Maximum results per enabled source"`
 	Offset        int    `query:"offset" minimum:"0" maximum:"5000" default:"0" doc:"Offset per enabled source"`
 }
+type CrossSeedSearchInput struct {
+	Authorization string `header:"Authorization" hidden:"true" required:"false"`
+	Body          contract.CrossSeedSearch
+}
+type CrossSeedCreateInput struct {
+	Authorization string `header:"Authorization" hidden:"true" required:"false"`
+	Body          contract.CrossSeedCreate
+}
 type AcquisitionOutput struct {
 	CacheControl string `header:"Cache-Control"`
 	ETag         string `header:"ETag"`
@@ -95,6 +103,16 @@ func registerAcquisition(hapi huma.API, cfg Config, base *url.URL, verifier *aut
 	})
 	huma.Register(hapi, op("test-release-format", "POST", "/api/v1/acquisition/format-test", "Test release labels, resolution, codec and scoring without searching or downloading"), func(ctx context.Context, i *FormatTestInput) (*connectionOutput[contract.FormatResult], error) {
 		return acquisitionCall[contract.FormatResult](ctx, cfg, verifier, client, base.JoinPath("v1", "format-test"), "POST", i.Authorization, i.Body)
+	})
+	seeds := base.JoinPath("v1", "cross-seeds")
+	huma.Register(hapi, op("list-cross-seeds", "GET", "/api/v1/acquisition/cross-seeds", "List private sources and recent cross-seeding jobs"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.CrossSeedOverview], error) {
+		return acquisitionCall[contract.CrossSeedOverview](ctx, cfg, verifier, client, seeds, "GET", i.Authorization, nil)
+	})
+	huma.Register(hapi, op("search-cross-seeds", "POST", "/api/v1/acquisition/cross-seeds/search", "Inspect torrent metadata on another private tracker"), func(ctx context.Context, i *CrossSeedSearchInput) (*connectionOutput[contract.CrossSeedMatches], error) {
+		return acquisitionCall[contract.CrossSeedMatches](ctx, cfg, verifier, sourceReadClient(client), seeds.JoinPath("search"), "POST", i.Authorization, i.Body)
+	})
+	huma.Register(hapi, op("create-cross-seed", "POST", "/api/v1/acquisition/cross-seeds", "Verify a separate copy and seed a selected torrent with Deluge"), func(ctx context.Context, i *CrossSeedCreateInput) (*connectionOutput[contract.CrossSeedJob], error) {
+		return acquisitionCall[contract.CrossSeedJob](ctx, cfg, verifier, sourceReadClient(client), seeds, "POST", i.Authorization, i.Body)
 	})
 	goals := base.JoinPath("v1", "seeding-goals")
 	huma.Register(hapi, op("get-seeding-goals", "GET", "/api/v1/acquisition/seeding-goals", "Get Deluge tracker seeding goals"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.SeedingSettings], error) {

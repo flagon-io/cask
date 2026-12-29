@@ -64,12 +64,12 @@ func (s *delugeAdapter) SubmitMagnet(ctx context.Context, c Connection, hash str
 }
 
 func (s *delugeAdapter) SubmitMagnetTo(ctx context.Context, c Connection, hash, destination string) contract.MovieResult {
-	return s.addTorrent(ctx, c, hash, destination, nil)
+	return s.addTorrent(ctx, c, hash, destination, nil, false)
 }
 func (s *delugeAdapter) SubmitTorrent(ctx context.Context, c Connection, t Torrent, destination string) contract.MovieResult {
-	return s.addTorrent(ctx, c, t.hash, destination, t.data)
+	return s.addTorrent(ctx, c, t.hash, destination, t.data, false)
 }
-func (s *delugeAdapter) addTorrent(ctx context.Context, c Connection, hash, destination string, payload []byte) contract.MovieResult {
+func (s *delugeAdapter) addTorrent(ctx context.Context, c Connection, hash, destination string, payload []byte, verifiedSeed bool) contract.MovieResult {
 	blocked := contract.MovieResult{Status: "blocked", Message: "Could not verify Deluge transfers. Test the connection and try again."}
 	magnet := "magnet:?xt=urn:btih:" + hash
 	if !contract.ValidDownloadMapping(contract.DownloadMapping{RemoteDownloadRoot: destination}) || hash == "" || MagnetHash(magnet) != hash {
@@ -85,7 +85,12 @@ func (s *delugeAdapter) addTorrent(ctx context.Context, c Connection, hash, dest
 		options["stop_at_ratio"] = false
 		options["remove_at_ratio"] = false
 	}
-	if destination != "" {
+	if verifiedSeed {
+		options["download_location"] = destination
+		options["move_completed"] = false
+		options["seed_mode"] = true
+		options["add_paused"] = false
+	} else if destination != "" {
 		// Preserve the daemon's incomplete folder if it moves completed files.
 		var settings struct {
 			Move *bool `json:"move_completed"`
