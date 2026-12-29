@@ -35,6 +35,7 @@ type pendingExtension struct {
 }
 
 type fulfillmentJob struct {
+	KeepBackups       int                         `json:"keep_backups,omitempty"`
 	AutoExtension     bool                        `json:"auto_extension,omitempty"`
 	FirstFallback     time.Time                   `json:"first_fallback,omitzero"`
 	FeedMirrors       []feedMirror                `json:"feed_mirrors,omitempty"`

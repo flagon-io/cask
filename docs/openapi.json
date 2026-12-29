@@ -3259,8 +3259,19 @@
             },
             "type": "array"
           },
+          "can_rotate": {
+            "description": "This monitor can enable automatic removal of the oldest verified backup after a successful upgrade.",
+            "type": "boolean"
+          },
           "can_stage": {
             "type": "boolean"
+          },
+          "keep_backups": {
+            "description": "Number of previous upgrades to retain. Zero means manual cleanup.",
+            "format": "int64",
+            "maximum": 19,
+            "minimum": 0,
+            "type": "integer"
           },
           "missing": {
             "description": "The active video is missing. A verified backup can be promoted without replacing another file.",
@@ -5019,6 +5030,12 @@
           },
           "installed_score": {
             "format": "int64",
+            "type": "integer"
+          },
+          "keep_backups": {
+            "format": "int64",
+            "maximum": 19,
+            "minimum": 0,
             "type": "integer"
           },
           "media": {
@@ -10814,13 +10831,25 @@
               "trash",
               "restore",
               "purge",
-              "recover"
+              "recover",
+              "retention"
             ],
             "type": "string"
           },
           "confirm_removal": {
             "description": "Required only for permanent removal of a previously trashed backup.",
             "type": "boolean"
+          },
+          "confirm_rotation": {
+            "description": "Authorize permanent removal of the oldest eligible backup after future upgrades.",
+            "type": "boolean"
+          },
+          "keep_backups": {
+            "description": "Retention only. Use active as the version ID. Zero disables automatic removal. Enabling requires explicit confirmation and a limit at least as high as the current backup count.",
+            "format": "int64",
+            "maximum": 19,
+            "minimum": 0,
+            "type": "integer"
           },
           "max_source_percent": {
             "description": "Compatible copies only. Output byte limit as a percentage of the verified original. Zero disables this limit.",

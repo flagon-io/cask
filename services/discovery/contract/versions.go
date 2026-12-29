@@ -51,17 +51,21 @@ type ImportStreams struct {
 }
 
 type FileVersions struct {
-	Missing  bool          `json:"missing,omitempty" doc:"The active video is missing. A verified backup can be promoted without replacing another file."`
-	CanStage bool          `json:"can_stage,omitempty"`
-	Revision int           `json:"revision"`
-	Active   FileVersion   `json:"active"`
-	Backups  []FileVersion `json:"backups" nullable:"false"`
-	Adoption bool          `json:"adoption"`
+	KeepBackups int           `json:"keep_backups,omitempty" minimum:"0" maximum:"19" doc:"Number of previous upgrades to retain. Zero means manual cleanup."`
+	CanRotate   bool          `json:"can_rotate,omitempty" doc:"This monitor can enable automatic removal of the oldest verified backup after a successful upgrade."`
+	Missing     bool          `json:"missing,omitempty" doc:"The active video is missing. A verified backup can be promoted without replacing another file."`
+	CanStage    bool          `json:"can_stage,omitempty"`
+	Revision    int           `json:"revision"`
+	Active      FileVersion   `json:"active"`
+	Backups     []FileVersion `json:"backups" nullable:"false"`
+	Adoption    bool          `json:"adoption"`
 }
 type VersionAction struct {
+	KeepBackups      int    `json:"keep_backups,omitempty" minimum:"0" maximum:"19" doc:"Retention only. Use active as the version ID. Zero disables automatic removal. Enabling requires explicit confirmation and a limit at least as high as the current backup count."`
+	ConfirmRotation  bool   `json:"confirm_rotation,omitempty" doc:"Authorize permanent removal of the oldest eligible backup after future upgrades."`
 	ConfirmRemoval   bool   `json:"confirm_removal,omitempty" doc:"Required only for permanent removal of a previously trashed backup."`
 	MaxSourcePercent int    `json:"max_source_percent,omitempty" minimum:"0" maximum:"200" doc:"Compatible copies only. Output byte limit as a percentage of the verified original. Zero disables this limit."`
-	Action           string `json:"action" enum:"adopt,switch,stage,trash,restore,purge,recover"`
+	Action           string `json:"action" enum:"adopt,switch,stage,trash,restore,purge,recover,retention"`
 	VersionID        string `json:"version_id" minLength:"1" maxLength:"64"`
 	Target           string `json:"target,omitempty" enum:"1080p,2160p" doc:"Adoption only. Must exceed the verified resolution."`
 }

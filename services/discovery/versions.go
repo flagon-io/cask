@@ -69,6 +69,7 @@ func (s *Service) inspectVersions(ctx context.Context, id string) (contract.File
 	if (!adoption && !j.canSwitch()) || s.roots.library == "" || s.sharedOffline(j) {
 		return out, active, failure(409, "No eligible local video or storage is offline.")
 	}
+	out.KeepBackups = j.KeepBackups
 	out.Revision = j.Display.Revision
 	out.Backups = []contract.FileVersion{}
 	out.Adoption = adoption
@@ -137,6 +138,7 @@ func (s *Service) inspectVersions(ctx context.Context, id string) (contract.File
 	if out.Adoption && active.File.Health(s.roots.library) != "verified" {
 		return out, active, failure(412, "The video changed during inspection. Review it again.")
 	}
+	out.CanRotate = !out.Adoption && !out.Missing && j.canRotate() && len(j.Versions) < backupLimit && !slices.ContainsFunc(out.Backups, func(v contract.FileVersion) bool { return !v.Verified })
 	return out, active, nil
 }
 
@@ -151,6 +153,9 @@ func resetTransfer(j *fulfillmentJob) {
 
 func (s *Service) changeVersion(ctx context.Context, id string, in contract.VersionWrite) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
+	if in.KeepBackups < 0 || in.KeepBackups >= backupLimit || in.KeepBackups != 0 && in.Action != "retention" || in.ConfirmRotation != (in.KeepBackups > 0) {
+		return none, failure(400, "Choose a backup limit and explicitly confirm automatic permanent removal.")
+	}
 	if in.ConfirmRemoval != (in.Action == "purge") {
 		return none, failure(400, "Permanent removal requires a separate confirmation.")
 	}
@@ -169,6 +174,13 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 	}
 	next := s.state
 	switch {
+	case in.Action == "retention" && !info.Adoption && in.VersionID == "active" && in.Target == "":
+		if in.KeepBackups > 0 && (!info.CanRotate || in.KeepBackups < len(j.Versions)) {
+			return none, failure(409, "Keep at least the current backup count. Review Trash, compatible copies and changed files before enabling retention.")
+		}
+		j.KeepBackups = in.KeepBackups
+		j.Display.Revision++
+		j.Display.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
 	case info.Missing && in.Action == "recover" && in.Target == "":
 		if !slices.ContainsFunc(info.Backups, func(v contract.FileVersion) bool { return v.ID == in.VersionID && v.CanRecover }) {
 			return none, failure(409, "Choose a verified backup outside Trash.")
@@ -201,7 +213,7 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 		j.StagePercent = in.MaxSourcePercent
 		updateJob(&j, "cancelled", "Queued a compatible copy. Monitoring paused. The original stays active.")
 	case !info.Adoption && in.Target == "" && slices.Contains([]string{"trash", "restore", "purge"}, in.Action):
-		return s.retainVersion(ctx, id, j, in)
+		return s.retainVersion(ctx, id, j, in, false)
 	case in.Action == "switch" && !info.Adoption && in.Target == "":
 		if !slices.ContainsFunc(info.Backups, func(v contract.FileVersion) bool { return v.ID == in.VersionID && v.Verified && !v.Trashed }) {
 			return none, failure(409, "The backup is missing or has changed.")
@@ -323,7 +335,7 @@ func (j fulfillmentJob) validVersions() bool {
 			return false
 		}
 	}
-	if (j.Adopted || j.AutoExtension) && !j.Upgrade || len(j.Versions) > backupLimit || len(j.Versions) > 0 && !j.Upgrade {
+	if j.KeepBackups < 0 || j.KeepBackups >= backupLimit || j.KeepBackups > 0 && j.Adopted || (j.Adopted || j.AutoExtension || j.KeepBackups > 0) && !j.Upgrade || len(j.Versions) > backupLimit || len(j.Versions) > 0 && !j.Upgrade {
 		return false
 	}
 	if j.StageReceipt != nil && (j.StageID == "" || j.StageReceipt.VersionID() != j.StageID || j.Installed == nil || filepath.Dir(j.StageReceipt.Path) != filepath.Dir(j.Installed.File.Path)) {

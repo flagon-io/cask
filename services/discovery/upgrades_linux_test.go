@@ -27,15 +27,17 @@ func TestUpgradeLifecycle(t *testing.T) {
 			t.Skip(bin + " required for media verification")
 		}
 	}
-	t.Run("movie-copy", func(t *testing.T) { exerciseUpgrade(t, false, false, false) })
-	t.Run("episode-hardlink", func(t *testing.T) { exerciseUpgrade(t, true, false, false) })
-	t.Run("movie-extension", func(t *testing.T) { exerciseUpgrade(t, false, true, false) })
-	t.Run("episode-extension", func(t *testing.T) { exerciseUpgrade(t, true, true, false) })
-	t.Run("movie-auto-extension", func(t *testing.T) { exerciseUpgrade(t, false, true, true) })
-	t.Run("episode-auto-extension", func(t *testing.T) { exerciseUpgrade(t, true, true, true) })
+	t.Run("movie-copy", func(t *testing.T) { exerciseUpgrade(t, false, false, false, false) })
+	t.Run("episode-hardlink", func(t *testing.T) { exerciseUpgrade(t, true, false, false, false) })
+	t.Run("movie-extension", func(t *testing.T) { exerciseUpgrade(t, false, true, false, false) })
+	t.Run("episode-extension", func(t *testing.T) { exerciseUpgrade(t, true, true, false, false) })
+	t.Run("movie-auto-extension", func(t *testing.T) { exerciseUpgrade(t, false, true, true, false) })
+	t.Run("episode-auto-extension", func(t *testing.T) { exerciseUpgrade(t, true, true, true, false) })
+	t.Run("movie-retention", func(t *testing.T) { exerciseUpgrade(t, false, true, true, true) })
+	t.Run("episode-retention", func(t *testing.T) { exerciseUpgrade(t, true, true, true, true) })
 }
 
-func exerciseUpgrade(t *testing.T, series, change, automatic bool) {
+func exerciseUpgrade(t *testing.T, series, change, automatic, rotate bool) {
 	rule := testMovieRule()
 	rule.CopyToLibrary = true
 	rule.Fallback = "720p"
@@ -188,7 +190,47 @@ func exerciseUpgrade(t *testing.T, series, change, automatic bool) {
 		}
 	}
 	now := time.Now().UTC()
+	var oldest processing.Receipt
 	for i, c := range candidates {
+		if rotate && i == 3 {
+			v, err := s.versions(ctx, id)
+			if err != nil || !v.CanRotate || len(v.Backups) != 1 {
+				t.Fatal("retention unavailable", err, v)
+			}
+			action := contract.VersionWrite{Revision: v.Revision, VersionAction: contract.VersionAction{Action: "retention", VersionID: "active", KeepBackups: 1}}
+			if _, err := s.changeVersion(ctx, id, action); err == nil {
+				t.Fatal("missing deletion consent")
+			}
+			action.ConfirmRotation = true
+			conflict.Store(true)
+			if _, err := s.changeVersion(ctx, id, action); err == nil {
+				t.Fatal("accepted manager conflict")
+			}
+			conflict.Store(false)
+			if _, err := s.changeVersion(ctx, id, action); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.changeVersion(ctx, id, action); err == nil {
+				t.Fatal("stale retention revision")
+			}
+			s = open()
+			saved := s.state.Jobs[id]
+			oldest = saved.Versions[0].Release.File
+			if saved.KeepBackups != 1 || !oldest.Matches(library) {
+				t.Fatal("retention removed a file on enable")
+			}
+			protected := saved
+			protected.Adopted = true
+			if protected.canRotate() {
+				t.Fatal("adopted original eligible")
+			}
+			protected = saved
+			protected.Versions = append([]archivedRelease{}, saved.Versions...)
+			protected.Versions[0].Trashed = true
+			if protected.canRotate() {
+				t.Fatal("trash eligible")
+			}
+		}
 		phase.Store(int32(i))
 		now = now.Add(time.Hour)
 		if err := s.searchOne(ctx, now); err != nil {
@@ -335,6 +377,22 @@ func exerciseUpgrade(t *testing.T, series, change, automatic bool) {
 		if err != nil || !bytes.Equal(data, files[i]) {
 			t.Fatal("wrong edition", err)
 		}
+		if rotate && i >= 4 {
+			if len(job.Versions) != 1 || !job.Versions[0].Release.File.Matches(library) || oldest.Health(library) != "missing" {
+				t.Fatal("did not retain exactly one verified backup", job.Versions)
+			}
+			source := 0
+			if i == 6 {
+				source = 2
+			}
+			if data, err := os.ReadFile(filepath.Join(dir, name(source))); err != nil || !bytes.Equal(data, files[source]) {
+				t.Fatal("changed download", err)
+			}
+			oldest = job.Versions[0].Release.File
+		}
+	}
+	if rotate {
+		return
 	}
 	before := searches.Load()
 	if err := s.searchOne(ctx, now.Add(time.Hour)); err != nil || searches.Load() != before || submits.Load() != 4 || !strings.Contains(s.state.Jobs[id].Display.Message, "Target reached") {

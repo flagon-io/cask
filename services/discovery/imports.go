@@ -573,7 +573,11 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 				j.archive(backup)
 			}
 			status, summary := j.recordImport(receipt)
-			return s.saveImport(r.ID, &j, status, summary)
+			saved, err := s.saveImport(r.ID, &j, status, summary)
+			if saved && err == nil && backup.Inode != 0 {
+				s.rotateAfterUpgrade(ctx, r.ID, j)
+			}
+			return saved, err
 		}
 		if m.Transcode {
 			return s.saveImport(r.ID, &j, "imported", "Verified H.264 video and audio track layout. Saved MKV and preserved the download.")
