@@ -79,14 +79,19 @@ const household=process.argv.includes("--household");
 const series=process.argv.includes("--series");
 const upgradeEpisode=process.argv.includes("--upgrade-episode");
 const multi=process.argv.includes("--multi");
-const packTitle="Fixture.Discovery.Series."+(multi?"S02-S04":"S02")+".COMPLETE."+(upgradeEpisode?"720p":"1080p")+".WEB";
+const box=process.argv.includes("--box-set");
+const packTitle=box?"Fixture.Discovery.Series.Complete.Series.1080p.WEB":"Fixture.Discovery.Series."+(multi?"S02-S04":"S02")+".COMPLETE."+(upgradeEpisode?"720p":"1080p")+".WEB";
 const episodes=series?await Promise.all([1,2,3].map(async n=>({
   name:"Fixture.Discovery.Series.S02E0"+n+".webm",bytes:await readFile("/tmp/episode"+n+".webm"),
 }))):[];
 if(multi)for(const code of ["S03E01","S03E02","S04E01"]){
   episodes.push({name:"Fixture.Discovery.Series."+code+".webm",bytes:await readFile("/tmp/"+code+".webm")});
 }
-const pack=series?{query:multi?"Fixture Discovery Series S02-S04":"Fixture Discovery Series S02",title:packTitle,tmdb:2000,...(archive?archived(packTitle,episodes.map((ep,i)=>["episode"+(i+1)+".webm","Season/"+ep.name])):torrent(packTitle,episodes))}:null;
+const pack=series?{query:box?"Fixture Discovery Series":multi?"Fixture Discovery Series S02-S04":"Fixture Discovery Series S02",title:packTitle,tmdb:2000,...(archive?archived(packTitle,episodes.map((ep,i)=>["episode"+(i+1)+".webm","Season/"+ep.name])):torrent(packTitle,episodes))}:null;
+// A better seeded box is missing one deliberately unselected episode.
+const incompleteTitle="Fixture.Discovery.Series.Box.Set.1080p.WEB";
+const incomplete=box?{query:pack.query,title:incompleteTitle,tmdb:pack.tmdb,seeders:250,
+  ...torrent(incompleteTitle,episodes.filter(ep=>!ep.name.includes("S03E01")))}:null;
 const nextTitle="Fixture.Discovery.Series.S03.COMPLETE.1080p.WEB";
 const nextEpisodes=subscription?await Promise.all([1,2].map(async n=>({
   name:"Fixture.Discovery.Series.S03E0"+n+".webm",bytes:await readFile("/tmp/S03E0"+n+".webm"),
@@ -126,7 +131,7 @@ const listings=fallback?[fallback]:null;
 const stalledListings=stall?[bad]:null;
 const server=fallback?await indexer(listings,listen,8120,()=>{
   if(listings.length===1&&!process.argv.includes("--restore-fallback"))listings.push(movie);
-}):await indexer(stall?stalledListings:partial?[replacement]:subscription?[pack,nextPack]:household?householdListings:staging?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie],listen);
+}):await indexer(box?[incomplete,pack]:stall?stalledListings:partial?[replacement]:subscription?[pack,nextPack]:household?householdListings:staging?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie],listen);
 const relisted=bad&&{...bad,title:title+".Relisted",seeders:100};
 const alternate=bad&&!stall?await indexer([relisted,movie],listen,8122):null;
 const interruption=await interruptSubmission();
@@ -572,10 +577,22 @@ async function checkPack(app,member,daemon){
     await button(dialog,"Include season 3").click();
     await button(dialog,"Include season 4").click();
     await dialog.getByRole("checkbox",{name:/S04E01/}).check();
+    if(box){
+      await button(dialog,"Preview S02-S04").click();
+      await dialog.getByText("No matching release.",{exact:true}).waitFor();
+      assert.equal(incomplete.fetches+pack.fetches,0);
+      await dialog.getByLabel("Include box sets without season labels").check();
+    }
   }
   await button(dialog,multi?"Preview S02-S04":"Preview season pack").click();
   await dialog.getByText(failedPack?firstTitle:packTitle,{exact:true}).waitFor();
-  assert.equal(pack.fetches,deriveHash?1:0);
+  assert.equal(pack.fetches,box||deriveHash?1:0);
+  if(box){
+    await dialog.getByText("Verified every episode in the box set",{exact:true}).waitFor();
+    await dialog.getByText("Could not verify every episode in the torrent",{exact:true}).waitFor();
+    assert.equal(incomplete.fetches,1);
+    assert.deepEqual(await transfers(),[]);
+  }
   if(household){
     await member.reload();
     await season(member).getByText("pending",{exact:true}).waitFor();
@@ -896,9 +913,10 @@ async function checkPack(app,member,daemon){
     const jobs=await transfers();
     checkRouting(jobs);
     assert.deepEqual(jobs.map(j=>j.hashString),[pack.hash]);
-    assert.equal(pack.fetches,1);
+    assert.equal(pack.fetches,box?3:1);
     assert.ok(await readBack(pack)>0);
-    console.log("PASS: one Deluge S02-S04 pack supplied two late selections across seasons after restart and kept seeding");
+    if(box)console.log("PASS: verified the exact box set before preview and submission, rejected a missing unselected episode, imported across three seasons after restart and kept seeding");
+    else console.log("PASS: one Deluge S02-S04 pack supplied two late selections across seasons after restart and kept seeding");
     return playSeason();
   }
   if(replacement){

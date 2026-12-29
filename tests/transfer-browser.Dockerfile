@@ -249,6 +249,9 @@ RUN --network=none for code in S03E01 S03E02 S04E01; do ffmpeg -nostdin -logleve
 FROM deluge-seasons AS deluge-subscription
 RUN --network=none timeout 420s node transmission.mjs --deluge --series --subscription && touch /tmp/deluge-subscription.ok
 
+FROM deluge-seasons AS deluge-box
+RUN --network=none timeout 360s node transmission.mjs --deluge --series --multi --box-set && touch /tmp/deluge-box.ok
+
 FROM deluge-seasons AS deluge-multi
 RUN --network=none timeout 360s node transmission.mjs --deluge --series --multi && touch /tmp/deluge-multi.ok
 
@@ -317,6 +320,7 @@ COPY --from=deluge-adopt /tmp/deluge-adopt.ok /
 COPY --from=deluge-upgrade /tmp/deluge-upgrade.ok /
 
 FROM scratch AS deluge-source-checks
+COPY --from=deluge-box /tmp/deluge-box.ok /
 COPY --from=rss-history /tmp/rss-history.ok /
 COPY --from=private-rss /tmp/private-rss.ok /
 COPY --from=cookie-rss /tmp/cookie-rss.ok /

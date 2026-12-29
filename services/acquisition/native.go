@@ -79,6 +79,15 @@ func (c savedConnection) indexerQuery(q contract.MovieSearch) string {
 }
 
 func validTarget(q contract.MovieSearch) bool {
+	if len(q.BoxEpisodeCounts) > 0 {
+		n := q.PackLastSeason - q.PackFirstSeason + 1
+		if len(q.PackSeasons) > 0 {
+			n = len(q.PackSeasons)
+		}
+		if q.PackFirstSeason < 1 || q.Rule == nil || !q.Rule.CopyToLibrary || n != len(q.BoxEpisodeCounts) || n > 10 || slices.ContainsFunc(q.BoxEpisodeCounts, func(n int) bool { return n < 1 || n > 9999 }) {
+			return false
+		}
+	}
 	if list := q.PackSeasons; len(list) > 0 {
 		if !medianame.ValidSeasonList(list) || list[0] != q.PackFirstSeason || list[len(list)-1] != q.PackLastSeason || !slices.Contains(list, q.Season) {
 			return false
@@ -131,7 +140,8 @@ func words(s string) string { return medianame.Words(s) }
 
 type candidate struct {
 	contract.MovieCandidate
-	hash string
+	inspectBox bool
+	hash       string
 }
 
 var codecLabels = regexp.MustCompile(`\b(?:[hx] ?26[45]|avc|hevc|av1|vp9|xvid|divx|mpeg ?[24])\b`)
@@ -156,6 +166,30 @@ func matchesCodec(suffix, want string) bool {
 		}
 	}
 	return len(labels) > 0
+}
+
+// A release with no season numbers can only be a provisional match.
+// Require a provider ID even on relaxed profiles. The torrent itself must
+// prove exact coverage before this release can compete with labelled packs.
+func boxLabels(q contract.MovieSearch, normalized string) (string, bool) {
+	if len(q.BoxEpisodeCounts) == 0 {
+		return "", false
+	}
+	suffix, ok := strings.CutPrefix(normalized, words(q.Title)+" ")
+	if !ok {
+		return "", false
+	}
+	suffix = strings.TrimPrefix(suffix, q.Year+" ")
+	if packExtra.MatchString(suffix) || unsafeRelease.MatchString(suffix) || numericRange.MatchString(suffix) {
+		return "", false
+	}
+	for _, prefix := range []string{"complete ", "the complete ", "box set ", "boxset ", "series complete ", "full series ", "collection "} {
+		if strings.HasPrefix(suffix, prefix) {
+			return suffix, true
+		}
+	}
+	position := resolutions.FindStringIndex(suffix)
+	return suffix, position != nil && position[0] == 0
 }
 
 func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (candidate, string) {
@@ -186,7 +220,16 @@ func matchResolvedMovie(q contract.MovieSearch, c savedConnection, r adapter.Rel
 	}
 	normalized := normalize(title)
 	suffix, ok := strings.CutPrefix(normalized, words(releaseQuery(q))+" ")
-	if q.AbsoluteEnd > 0 {
+	labels, inspectBox := boxLabels(q, normalized)
+	if inspectBox {
+		if r.TMDBID == 0 {
+			return candidate{}, "missing_id"
+		}
+		if r.Protocol != "torrent" || r.TorrentURL == "" {
+			return candidate{}, "protocol"
+		}
+		suffix, ok = labels, true
+	} else if q.AbsoluteEnd > 0 {
 		series, first, last, labels, valid := medianame.AbsoluteBatch(title)
 		suffix, ok = labels, valid && series == words(q.Title) && first == batchFirst(q) && last == q.AbsoluteEnd
 	} else if q.Absolute > 0 {
@@ -302,11 +345,12 @@ func matchResolvedMovie(q contract.MovieSearch, c savedConnection, r adapter.Rel
 	if !scoreRelease(suffix, q.Rule, &hit) {
 		return candidate{}, "score"
 	}
-	return candidate{hit, hash}, ""
+	return candidate{MovieCandidate: hit, hash: hash, inspectBox: inspectBox}, ""
 }
 
 // Dispatch details live only for one search. Never serialize provider links.
 type releaseTarget struct {
+	verifiedBox                 *adapter.Torrent
 	order                       int
 	hash, url, name, torrentURL string
 	size                        int64
@@ -485,6 +529,31 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 						rejections[reason]++
 						continue
 					}
+					var verifiedBox *adapter.Torrent
+					if hit.inspectBox {
+						reader, ok := driver.(adapter.TorrentSource)
+						if !ok || reads >= 8 || resolutionErr != nil {
+							result.SearchLimited = true
+							rejections["box_set"]++
+							continue
+						}
+						if resolutionErr = s.reserveQuery(c, mode); resolutionErr != nil {
+							return false
+						}
+						reads++
+						file, err := reader.FetchTorrent(ctx, c.driverConnection(), item.TorrentURL, hit.hash, hit.SizeBytes)
+						s.observeSource(ctx, c, sourceDownload, err)
+						if err != nil && (ctx.Err() != nil || queryDeadline(err) != "") {
+							resolutionErr = err
+							return false
+						}
+						if err != nil || !file.CoversBox(q, hit.Title) {
+							rejections["box_set"]++
+							continue
+						}
+						hit.VerifiedBoxSet = true
+						verifiedBox = &file
+					}
 					// Only a release that already passes all ordinary checks can
 					// start a preference window. Never retain its submission target.
 					if wait > q.WaitedMinutes {
@@ -498,6 +567,9 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 					target := releaseTarget{order: order, size: hit.SizeBytes, hash: hit.hash, name: hit.Title, source: c, viaFile: item.TorrentURL != ""}
 					if hit.ID == selected {
 						target.torrentURL, target.url = item.TorrentURL, item.NZBURL
+						// Retain only the freshly verified selected upload for this
+						// dispatch. A preview never shares payloads with a later add.
+						target.verifiedBox = verifiedBox
 					}
 					hits[hit.ID] = target
 					result.Items = append(result.Items, hit.MovieCandidate)
@@ -735,10 +807,16 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 		if !canRead || !canUpload {
 			return blocked
 		}
-		file, err := reader.FetchTorrent(ctx, release.source.driverConnection(), release.torrentURL, hash, release.size)
-		s.observeSource(ctx, release.source, sourceDownload, err)
-		if err != nil {
-			return contract.MovieResult{Status: "blocked", Message: "Could not verify the v1 torrent. Check its hash, size and tracker settings."}
+		var file adapter.Torrent
+		if release.verifiedBox != nil {
+			file = *release.verifiedBox
+		} else {
+			var err error
+			file, err = reader.FetchTorrent(ctx, release.source.driverConnection(), release.torrentURL, hash, release.size)
+			s.observeSource(ctx, release.source, sourceDownload, err)
+			if err != nil {
+				return contract.MovieResult{Status: "blocked", Message: "Could not verify the v1 torrent. Check its hash, size and tracker settings."}
+			}
 		}
 		return s.submitTorrentOnce(in, c, hash, func() contract.MovieResult {
 			conn := c.driverConnection()

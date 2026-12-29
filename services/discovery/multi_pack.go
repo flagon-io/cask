@@ -16,7 +16,7 @@ var errPackUnaired = failure(409, "Every episode in every included season must h
 
 func validExtraSeasons(in contract.MonitorInput) bool {
 	if len(in.AdditionalSeasons) == 0 {
-		return !in.ListedPack
+		return !in.ListedPack && !in.InspectBoxSets
 	}
 	if !in.SeasonPack || !in.Rule.CopyToLibrary || in.AbsoluteStart != 0 || in.Season < 1 || len(in.AdditionalSeasons) > 9 {
 		return false
@@ -82,11 +82,21 @@ func validPackSpan(m contract.Media) bool {
 	} else if p.Last-p.First >= 10 {
 		return false
 	}
+	if len(p.BoxEpisodeCounts) > 0 {
+		expected := p.Last - p.First + 1
+		if len(p.Listed) > 0 {
+			expected = len(p.Listed)
+		}
+		if len(p.BoxEpisodeCounts) != expected || slices.ContainsFunc(p.BoxEpisodeCounts, func(n int) bool { return n < 1 || n > 9999 }) {
+			return false
+		}
+	}
 	return m.Kind == "series" && m.EpisodeEnd == 0 && m.AbsoluteStart == 0 && !m.Daily && m.AirTime == nil && m.TVMazeID == 0 && p.First > 0 && p.Last > p.First && p.Last <= 999 && packContainsSeason(m, m.SeasonNumber) && validBinding.MatchString(p.Snapshot)
 }
 
 type packCoordinates struct{ season, episode int }
 type seasonBundle struct {
+	counts   []int
 	rows     map[packCoordinates]contract.Episode
 	episodes []contract.Episode
 	snapshot string
@@ -114,6 +124,7 @@ func (s *Service) bundle(ctx context.Context, m contract.Media, current contract
 		if len(season.Episodes) == 0 {
 			return seasonBundle{}, failure(409, "Every season in the pack needs confirmed episodes.")
 		}
+		out.counts = append(out.counts, len(season.Episodes))
 		episodes := slices.Clone(season.Episodes)
 		slices.SortFunc(episodes, func(a, b contract.Episode) int { return a.Number - b.Number })
 		for i, ep := range episodes {
@@ -130,7 +141,7 @@ func (s *Service) bundle(ctx context.Context, m contract.Media, current contract
 		}
 	}
 	out.snapshot = fmt.Sprintf("%x", digest.Sum(nil))
-	if m.PackSpan.Snapshot != "" && m.PackSpan.Snapshot != out.snapshot {
+	if m.PackSpan.Snapshot != "" && m.PackSpan.Snapshot != out.snapshot || len(m.PackSpan.BoxEpisodeCounts) > 0 && !slices.Equal(m.PackSpan.BoxEpisodeCounts, out.counts) {
 		return seasonBundle{}, failure(409, "The multi-season episode list changed. Review the pack before downloading.")
 	}
 	return out, nil
@@ -149,6 +160,9 @@ func (s *Service) multiTargets(ctx context.Context, in contract.MonitorInput, me
 		return nil, err
 	}
 	media.PackSpan.Snapshot = data.snapshot
+	if in.InspectBoxSets {
+		media.PackSpan.BoxEpisodeCounts = data.counts
+	}
 	var records []monitorRecord
 	for _, pick := range append([]contract.PackSeason{{Season: in.Season, Episodes: in.Episodes}}, in.AdditionalSeasons...) {
 		for _, n := range pick.Episodes {

@@ -58,6 +58,33 @@ func TestMultiSeasonPack(t *testing.T) {
 	if !validExtraSeasons(sparse) || err != nil || len(picks) != 2 || picks[1].Media.SeasonNumber != 4 || !packContainsSeason(picks[0].Media, 3) || picks[0].Media.PackSpan.Last != 4 {
 		t.Fatal(picks, err)
 	}
+	t.Run("box episode inventory", func(t *testing.T) {
+		pick := sparse
+		pick.InspectBoxSets = true
+		records, err := s.multiTargets(ctx, pick, m, current)
+		if err != nil {
+			t.Fatal(err)
+		}
+		row := records[0].Media
+		q := searchWithRule(contract.Request{Media: row}, "1080p", &pick.Rule)
+		if !slices.Equal(q.BoxEpisodeCounts, []int{2, 1, 1}) || !validPackSpan(row) || sameBatch(row, picks[0].Media) {
+			t.Fatal("box coverage must include unselected episodes and intervening seasons")
+		}
+		row.PackSpan.BoxEpisodeCounts[1]++
+		if _, err := s.bundle(ctx, row, current, time.Now()); err == nil {
+			t.Fatal("changed episode counts")
+		}
+		pick.ListedPack = true
+		records, err = s.multiTargets(ctx, pick, m, current)
+		if err != nil || !slices.Equal(records[0].Media.PackSpan.BoxEpisodeCounts, []int{2, 1}) {
+			t.Fatal("listed box", err)
+		}
+		pick.AdditionalSeasons = nil
+		pick.ListedPack = false
+		if validExtraSeasons(pick) {
+			t.Fatal("single season box inspection")
+		}
+	})
 	t.Run("exact list", func(t *testing.T) {
 		list := sparse
 		list.ListedPack = true

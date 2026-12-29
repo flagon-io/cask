@@ -4383,6 +4383,8 @@ export interface components {
             from_season?: number;
             /** @description Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions. */
             future_route?: components["schemas"]["FutureRoute"];
+            /** @description Inspect torrent file lists for multi-season releases without season labels. Matching previews and searches may count against tracker download limits. */
+            inspect_box_sets?: boolean;
             /** @enum {string} */
             kind: "movie" | "series";
             /** @description Require an explicit release list such as S02+S04 containing exactly the selected seasons. */
@@ -4559,6 +4561,8 @@ export interface components {
             size_bytes: number;
             source: string;
             title: string;
+            /** @description The torrent file list covers every expected regular episode exactly once. */
+            verified_box_set?: boolean;
         };
         MovieClient: {
             id: string;
@@ -5030,6 +5034,8 @@ export interface components {
             season?: number;
         };
         PackSpan: {
+            /** @description When box set inspection is enabled, expected regular episode counts in included season order. */
+            box_episode_counts?: number[] | null;
             /** Format: int64 */
             first: number;
             /** Format: int64 */
@@ -5505,7 +5511,7 @@ export interface components {
             /** Format: int64 */
             count: number;
             /** @enum {string} */
-            reason: "protocol" | "identity" | "missing_id" | "runtime" | "runtime_size" | "delayed" | "unknown_age" | "size" | "seeders" | "title" | "format" | "resolution" | "codec" | "settings" | "score" | "language" | "audio" | "edition" | "excluded" | "format_required" | "format_blocked" | "previously_skipped";
+            reason: "protocol" | "identity" | "missing_id" | "runtime" | "runtime_size" | "delayed" | "unknown_age" | "size" | "seeders" | "title" | "format" | "resolution" | "codec" | "settings" | "score" | "language" | "audio" | "edition" | "excluded" | "format_required" | "format_blocked" | "previously_skipped" | "box_set";
         };
         ReplayInput: {
             /**

@@ -12,10 +12,11 @@ type MovieDate struct {
 	Date string `json:"date" format:"date"`
 }
 type PackSpan struct {
-	Listed   []int  `json:"listed,omitempty" maxItems:"10" doc:"Exact season list for an enumerated release. Absent for inclusive ranges."`
-	First    int    `json:"first" minimum:"1" maximum:"999"`
-	Last     int    `json:"last" minimum:"2" maximum:"999"`
-	Snapshot string `json:"snapshot" doc:"Fingerprint of the reviewed episode identities across all included seasons."`
+	BoxEpisodeCounts []int  `json:"box_episode_counts,omitempty" maxItems:"10" doc:"When box set inspection is enabled, expected regular episode counts in included season order."`
+	Listed           []int  `json:"listed,omitempty" maxItems:"10" doc:"Exact season list for an enumerated release. Absent for inclusive ranges."`
+	First            int    `json:"first" minimum:"1" maximum:"999"`
+	Last             int    `json:"last" minimum:"2" maximum:"999"`
+	Snapshot         string `json:"snapshot" doc:"Fingerprint of the reviewed episode identities across all included seasons."`
 }
 
 type Media struct {
