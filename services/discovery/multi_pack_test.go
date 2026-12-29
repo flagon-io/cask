@@ -122,8 +122,15 @@ func TestMultiSeasonPack(t *testing.T) {
 				t.Fatal(season, out, err)
 			}
 		}
-		input := contract.PackWrite{Revision: job.Display.Revision, PackSelection: contract.PackSelection{Season: 3, Episodes: []int{1}}}
-		if added, err := other.extendPack(ctx, id, input); err != nil || added.Count != 1 {
+		input := contract.PackWrite{Revision: job.Display.Revision, PackSelection: contract.PackSelection{Season: 2, Episodes: []int{2}}}
+		for _, bad := range []contract.PackSeason{{Season: 2, Episodes: []int{2}}, {Season: 3, Episodes: []int{1, 1}}, {Season: 4, Episodes: []int{1}}, {Season: 5, Episodes: []int{1}}, {Season: 3, Episodes: make([]int, 250)}} {
+			input.AdditionalSeasons = []contract.PackSeason{bad}
+			if _, err := other.extendPack(ctx, id, input); err == nil || len(other.state.Monitors) != 2 {
+				t.Fatal("partial pack extension", bad.Season)
+			}
+		}
+		input.AdditionalSeasons = []contract.PackSeason{{Season: 3, Episodes: []int{1}}}
+		if added, err := other.extendPack(ctx, id, input); err != nil || added.Count != 2 {
 			t.Fatal(added, err)
 		}
 		index := slices.IndexFunc(other.state.Monitors, func(row monitorRecord) bool { return row.Media.SeasonNumber == 3 })
@@ -135,7 +142,7 @@ func TestMultiSeasonPack(t *testing.T) {
 		if row.Media.SeasonNumber != 3 || row.Media.EpisodeNumber != 1 || attached.Hash != job.Hash || attached.PackGroup != job.PackGroup || attached.Display.Status != "waiting" {
 			t.Fatal(row, attached.Display)
 		}
-		if _, err := other.extendPack(ctx, id, input); err == nil || len(other.state.Monitors) != 3 {
+		if _, err := other.extendPack(ctx, id, input); err == nil || len(other.state.Monitors) != 4 {
 			t.Fatal("duplicate episode")
 		}
 	})

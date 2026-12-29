@@ -1371,6 +1371,8 @@ async function checkSeason(app,member){
     await add.getByRole("checkbox").check();
     if(listed)assert.equal(await button(add,"Season 3").count(),0);
     await button(add,listed?"Season 4":"Season 3").click();
+    await add.getByText("Season 2 / E03",{exact:true}).waitFor();
+    await button(add,"Clear all seasons").click();
     await add.getByRole("checkbox",{name:/Finale/}).waitFor();
     assert.equal(await add.getByRole("checkbox").count(),listed?1:2);
     assert.equal(await add.getByRole("checkbox",{checked:true}).count(),0);

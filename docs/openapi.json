@@ -7074,6 +7074,17 @@
             "readOnly": true,
             "type": "string"
           },
+          "additional_seasons": {
+            "description": "Further seasons from this transfer, in increasing order after season. Up to 250 episodes total. All selections are checked together.",
+            "items": {
+              "$ref": "#/components/schemas/PackSeason"
+            },
+            "maxItems": 9,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "episodes": {
             "items": {
               "format": "int64",

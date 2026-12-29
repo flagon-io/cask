@@ -14,11 +14,15 @@ const deriveHash=process.argv.includes("--derive-hash");
 const movie={magnet:process.argv.includes("--magnet"),query:"Fixture Automatic Movie 2024",title,tmdb:1003,...torrent(title+".webm",[{bytes:video}])};
 const series=process.argv.includes("--series");
 const upgradeEpisode=process.argv.includes("--upgrade-episode");
-const packTitle="Fixture.Discovery.Series.S02.COMPLETE."+(upgradeEpisode?"720p":"1080p")+".WEB";
+const multi=process.argv.includes("--multi");
+const packTitle="Fixture.Discovery.Series."+(multi?"S02-S04":"S02")+".COMPLETE."+(upgradeEpisode?"720p":"1080p")+".WEB";
 const episodes=series?await Promise.all([1,2,3].map(async n=>({
   name:"Fixture.Discovery.Series.S02E0"+n+".webm",bytes:await readFile("/tmp/episode"+n+".webm"),
 }))):[];
-const pack=series?{query:"Fixture Discovery Series S02",title:packTitle,tmdb:2000,...torrent(packTitle,episodes)}:null;
+if(multi)for(const code of ["S03E01","S03E02","S04E01"]){
+  episodes.push({name:"Fixture.Discovery.Series."+code+".webm",bytes:await readFile("/tmp/"+code+".webm")});
+}
+const pack=series?{query:multi?"Fixture Discovery Series S02-S04":"Fixture Discovery Series S02",title:packTitle,tmdb:2000,...torrent(packTitle,episodes)}:null;
 const episodeTitle="Fixture.Discovery.Series.S02E01.1080p.WEB";
 const replacement=upgradeEpisode?{query:"Fixture Discovery Series S02E01",title:episodeTitle,tmdb:pack.tmdb,...torrent(episodeTitle+".webm",[{bytes:video}])}:null;
 const firstTitle=packTitle+".First";
@@ -215,7 +219,12 @@ async function checkPack(app,member,daemon){
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
   if(process.argv.includes("--rss"))await dialog.getByLabel("Require an exact TMDB ID").uncheck();
   if(replacement)await choose(dialog.getByRole("combobox",{name:"Fallback",exact:true}),"720p");
-  await button(dialog,"Preview season pack").click();
+  if(multi){
+    await button(dialog,"Include season 3").click();
+    await button(dialog,"Include season 4").click();
+    await dialog.getByRole("checkbox",{name:/S04E01/}).check();
+  }
+  await button(dialog,multi?"Preview S02-S04":"Preview season pack").click();
   await dialog.getByText(failedPack?firstTitle:packTitle,{exact:true}).waitFor();
   assert.equal(pack.fetches,0);
   await button(dialog,"Start monitoring").click();
@@ -330,6 +339,47 @@ async function checkPack(app,member,daemon){
     await owner.getByText("Season 2 · Season pack").waitFor();
     await owner.getByText(firstTitle,{exact:true}).waitFor();
     console.log("PASS: one alternate pack recovered two failed episodes after restart, preserved episode one and both seeding jobs, and rejected unauthorized and stale replacements");
+    return playSeason();
+  }
+  if(multi){
+    await waitForTorrent(pack);
+    peer=await seed(pack);
+    peer.finish();
+    const target=code=>destination(1).replace("Season 02","Season "+code.slice(1,3)).replace("S02E01",code);
+    const extraRow=code=>owner.locator("article.monitor-row").filter({hasText:code});
+    const linked=async code=>{
+      await extraRow(code).getByText("Imported",{exact:true}).waitFor({timeout:85000});
+      const ep=episodes.find(e=>e.name.includes(code));
+      const src=await stat(downloadRoot+"/"+packTitle+"/"+ep.name,{bigint:true});
+      const dst=await stat(target(code),{bigint:true});
+      assert.ok(src.ino===dst.ino&&src.dev===dst.dev);
+      assert.ok(ep.bytes.equals(await readFile(target(code))));
+    };
+    for(const code of ["S02E01","S02E02","S04E01"])await linked(code);
+    for(const code of ["S02E03","S03E01","S03E02"])await assert.rejects(stat(target(code)),{code:"ENOENT"});
+    peer.close();
+    app=await restart(app);
+    await owner.reload();
+    await button(extraRow("S04E01"),"Add from pack").click();
+    const add=owner.getByRole("dialog",{name:"Add from season pack"});
+    await button(add,"Season 3").click();
+    await add.getByRole("checkbox",{name:/Finale/}).check();
+    await button(add,"Season 2").click();
+    await add.getByRole("checkbox",{name:/Unselected/}).check();
+    await add.getByText("Season 3 / E02",{exact:true}).waitFor();
+    await button(add,"Season 3").click();
+    await add.getByRole("checkbox",{name:/Finale/,checked:true}).waitFor();
+    assert.ok(await add.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await button(add,"Add 2 episodes").click();
+    await add.waitFor({state:"detached"});
+    for(const code of ["S02E03","S03E02"])await linked(code);
+    await assert.rejects(stat(target("S03E01")),{code:"ENOENT"});
+    const jobs=await transfers();
+    checkRouting(jobs);
+    assert.deepEqual(jobs.map(j=>j.hashString),[pack.hash]);
+    assert.equal(pack.fetches,1);
+    assert.ok(await readBack(pack)>0);
+    console.log("PASS: one Deluge S02-S04 pack supplied two late selections across seasons after restart and kept seeding");
     return playSeason();
   }
   if(replacement){
@@ -845,7 +895,7 @@ async function checkMovieUpgrade(app){
 }
 
 async function test(){
-  run("node",["arr-fixture.mjs"]);
+  run("node",["arr-fixture.mjs"],multi?{CASK_FIXTURE_MULTI:"1"}:{});
   const daemon=await setupDaemon();
   let app=await startCask();
   browser=await chromium.launch({executablePath:"/usr/bin/chromium"});

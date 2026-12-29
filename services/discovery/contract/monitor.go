@@ -363,8 +363,9 @@ type PackOptions struct {
 	Episodes []Episode `json:"episodes" nullable:"false"`
 }
 type PackSelection struct {
-	Season   int   `json:"season,omitempty" minimum:"1" maximum:"999" doc:"Season containing the selected episodes. Defaults to the original monitor's season."`
-	Episodes []int `json:"episodes" minItems:"1" maxItems:"250" uniqueItems:"true"`
+	AdditionalSeasons []PackSeason `json:"additional_seasons,omitempty" maxItems:"9" doc:"Further seasons from this transfer, in increasing order after season. Up to 250 episodes total. All selections are checked together."`
+	Season            int          `json:"season,omitempty" minimum:"1" maximum:"999" doc:"Season containing the selected episodes. Defaults to the original monitor's season."`
+	Episodes          []int        `json:"episodes" minItems:"1" maxItems:"250" uniqueItems:"true"`
 }
 type PackWrite struct {
 	PackSelection
