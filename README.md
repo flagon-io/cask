@@ -717,6 +717,19 @@ Administrators can use **Settings → Sources & clients** to configure Torznab a
 
 Open **Activity → Transfers** to see the current queue. For torrents, Cask shows upload speed, total uploaded bytes and share ratio when the client reports them. Select **Refresh** for a new reading. Deluge also reports elapsed seeding time and whether it will pause or remove each torrent at a share ratio threshold. **Show ratio removals** filters the queue and history to that rule. Combine `ratio:remove` with a title or label to narrow the results. Other filters include `ratio:pause`, `ratio:continue` and `ratio:stop` (stop enabled, removal setting unknown).
 
+### Deluge seeding goals
+
+In **Activity**, open **Transfers** and choose **Seeding goals**. Add the HTTPS tracker origin, such as `https://tracker.example.org:8443`. Leave out the announce path, query and passkey. Enter the minimum seeding hours, share ratio or both. Zero disables that minimum. For a torrent with several matching trackers, Cask uses the highest time and ratio requirements. These settings apply across Deluge connections.
+
+- **Seeding goal pending** means the torrent still needs time, uploads or completion. Filter with `goal:pending`.
+- **Seeding at risk** flags a paused or failed transfer or a ratio rule that could stop it early. Choose **Seeding risks** or use `goal:risk` to investigate.
+- **Seeding goal met** requires a completed transfer and both configured minimums. Use `goal:met` to see matches.
+- **Goal data unavailable** means Deluge did not report enough information to confirm progress. Use `goal:unknown` to review these torrents.
+
+Cask uses the client's cumulative seeding time and share ratio. It cannot verify tracker-side credit. Refresh the queue for a new observation. History retains changes in goal status, including after rules are edited. Tracker paths and passkeys stay out of the queue and its history.
+
+**Keep new matching private torrents seeding past Deluge limits** disables ratio stops and automatic removal when Cask adds a verified private torrent file from the selected origin. This can use disk space and upload bandwidth indefinitely. Reaching a goal never stops or removes a transfer. Changing the setting leaves existing torrents and daemon defaults alone. Magnets and torrents without a verified private origin use the connection setting.
+
 By default, new torrents inherit Deluge's seeding policy. In the Deluge connection editor, enable **Keep new torrents seeding past the ratio limit** to turn off ratio stops and removals on new magnets and torrent files submitted by Cask. Existing torrents and global defaults stay unchanged. This can increase disk and bandwidth use. Verify **No ratio stop** in Activity and check any external cleanup rules separately. A tracker can have additional requirements for seed time or availability.
 
 | Adapter | Endpoint example | Authentication |

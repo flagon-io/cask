@@ -207,6 +207,21 @@ func ValidTrackerOrigin(raw string) bool {
 	return true
 }
 
+func trackerOrigin(raw string) string {
+	if len(raw) > 4096 {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	origin := "https://" + strings.ToLower(u.Host)
+	if !trustedAnnounce(origin, raw) {
+		return ""
+	}
+	return origin
+}
+
 func trustedAnnounce(origin, announce string) bool {
 	if !ValidTrackerOrigin(origin) || len(announce) > 4096 || strings.ContainsAny(announce, "#\\") || strings.IndexFunc(announce, func(r rune) bool { return r <= 32 || r > 126 }) >= 0 {
 		return false

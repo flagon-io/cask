@@ -70,10 +70,11 @@ func (s *Service) recordTransfers(cs []savedConnection, out *contract.Acquisitio
 		}
 		h, ok := latest[item.ID]
 		active[item.ID] = true
-		if ok && h.Status == item.Status && sameRatio(h.ShareRatio, item.ShareRatio) && h.RatioAction == item.RatioAction && sameThreshold(h.StopRatio, item.StopRatio) && h.Title == item.Title && h.Label == item.Label {
+		if ok && sameGoal(h.SeedingGoal, item.SeedingGoal) && h.Status == item.Status && sameRatio(h.ShareRatio, item.ShareRatio) && h.RatioAction == item.RatioAction && sameThreshold(h.StopRatio, item.StopRatio) && h.Title == item.Title && h.Label == item.Label {
 			continue
 		}
 		next = append(next, savedChange{Binding: bindings[item.ConnectionID], TransferChange: contract.TransferChange{
+			SeedingGoal: item.SeedingGoal, SeedingSeconds: item.SeedingSeconds,
 			ID: item.ID, ConnectionID: item.ConnectionID, Title: item.Title, SourceName: item.SourceName, Label: item.Label, Status: item.Status, ShareRatio: item.ShareRatio, RatioAction: item.RatioAction, StopRatio: item.StopRatio, ObservedAt: out.ObservedAt,
 		}})
 		delete(active, item.ID)

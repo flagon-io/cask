@@ -138,6 +138,25 @@ func (s *Service) Handler(token string) http.Handler {
 		v, err := s.Search(r.Context(), r.URL.Query().Get("query"), r.URL.Query().Get("source_id"), category, limit, offset)
 		respond(w, v, err)
 	})
+	register("GET /v1/seeding-goals", func(w http.ResponseWriter, r *http.Request) {
+		out := s.seedingSettings()
+		if out.Goals == nil {
+			out.Goals = []contract.SeedingGoal{}
+		}
+		respond(w, out, nil)
+	})
+	register("PUT /v1/seeding-goals", func(w http.ResponseWriter, r *http.Request) {
+		var in contract.SeedingSettings
+		if err := decode(w, r, &in); err != nil {
+			respond(w, nil, err)
+			return
+		}
+		out, err := s.saveSeeding(in)
+		if out.Goals == nil {
+			out.Goals = []contract.SeedingGoal{}
+		}
+		respond(w, out, err)
+	})
 	register("GET /v1/transfers", func(w http.ResponseWriter, r *http.Request) {
 		limit, err := queryInt(r, "limit", 0, 1, 100)
 		if err != nil {

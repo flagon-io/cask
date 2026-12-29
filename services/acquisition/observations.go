@@ -72,7 +72,10 @@ func (s *Service) transfers(ctx context.Context, c savedConnection) ([]contract.
 	if !ok {
 		return nil, false, fail(400, "Adapter does not support transfer observation")
 	}
-	rows, truncated, err := driver.Observe(ctx, c.driverConnection())
+	conn := c.driverConnection()
+	goals := s.seedingSettings().Goals
+	conn.ObserveTrackers = c.Kind == "deluge" && len(goals) > 0
+	rows, truncated, err := driver.Observe(ctx, conn)
 	if err != nil {
 		return nil, false, err
 	}
@@ -128,6 +131,9 @@ func (s *Service) transfers(ctx context.Context, c savedConnection) ([]contract.
 			if ratio := r.ShareRatio; ratio != nil && *ratio >= 0 && !math.IsInf(*ratio, 0) {
 				value := *ratio
 				item.ShareRatio = &value
+			}
+			if conn.ObserveTrackers {
+				item.SeedingGoal = seedingProgress(item, r.TrackerOrigins, goals)
 			}
 		}
 		items = append(items, item)

@@ -13,6 +13,7 @@ import { Cards, Rows } from "./skeletons";
 
 import { useEffect, useState } from "react";
 import { authenticatedApiClient } from "@/lib/api-client";
+import { GoalStatus, SeedingGoals } from "./seeding-goals";
 import { SourceHealth } from "./source-health";
 import { ClientPaths, SourceOptions, downloadPathProblem, validCategoryLists } from "./source-options";
 import { uuidV7 } from "@/lib/uuid";
@@ -434,7 +435,10 @@ function Transfers({transfer}:{transfer:string}) {
       <div><h2>Transfer queue</h2>
         <small className="muted">{result?"Observed "+new Date(result.observed_at).toLocaleTimeString():"Read-only observation"}</small>
       </div>
-      <Button variant="secondary" disabled={busy} onClick={()=>start(term)}>{busy?"Refreshing…":"Refresh"}</Button>
+      <div className="actions">
+        <SeedingGoals refresh={()=>start(term)}/>
+        <Button variant="secondary" disabled={busy} onClick={()=>start(term)}>{busy?"Refreshing…":"Refresh"}</Button>
+      </div>
     </div>
     {error&&<p role="alert" className="notice error">{error}</p>}
     <form className="actions transfer-search" onSubmit={e=>{e.preventDefault();start(term);}}>
@@ -443,6 +447,8 @@ function Transfers({transfer}:{transfer:string}) {
       <Button type="submit" disabled={busy}>Filter</Button>
       <Button type="button" variant="secondary" disabled={busy}
         onClick={()=>{setTerm("ratio:remove");start("ratio:remove");}}>Show ratio removals</Button>
+      <Button type="button" variant="secondary" disabled={busy}
+        onClick={()=>{setTerm("goal:risk");start("goal:risk");}}>Seeding risks</Button>
       {(term||page.query)&&<Button type="button" variant="secondary" disabled={busy}
         onClick={()=>{setTerm("");start("");}}>Clear</Button>}
     </form>
@@ -458,6 +464,7 @@ function Transfers({transfer}:{transfer:string}) {
           <strong>{h.title}</strong>
           {h.share_ratio!=null&&<span> / Share ratio {h.share_ratio.toFixed(2)}</span>}
           {h.ratio_action&&<span> / {ratioRule(h)}</span>}
+          <GoalStatus item={h}/>
           <br/><small className="muted"><time dateTime={h.observed_at}>{new Date(h.observed_at).toLocaleString()}</time> / {h.source_name} / {h.id.slice(0,12)}</small>
         </article>)}
       </details>}
@@ -487,6 +494,7 @@ function Transfers({transfer}:{transfer:string}) {
               {r.share_ratio!=null&&<><br/><small>Ratio {r.share_ratio.toFixed(2)}</small></>}
               {r.seeding_seconds!=null && r.seeding_seconds>0 && <><br/><small>Seeded {Math.floor(r.seeding_seconds/3600)}h {Math.floor(r.seeding_seconds%3600/60)}m {r.seeding_seconds%60}s</small></>}
               {r.ratio_action&&<><br/><small>{ratioRule(r)}</small></>}
+              <GoalStatus item={r}/>
             </TableCell>
             <TableCell data-label="Progress">{r.progress==null?"—":<>
               <Progress value={r.progress*100} aria-label={"Progress for "+r.title}/>

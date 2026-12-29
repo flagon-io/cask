@@ -807,6 +807,9 @@
             ],
             "type": "string"
           },
+          "seeding_goal": {
+            "$ref": "#/components/schemas/SeedingProgress"
+          },
           "seeding_seconds": {
             "description": "Cumulative seeding time reported by the client.",
             "format": "int64",
@@ -9557,6 +9560,141 @@
         ],
         "type": "object"
       },
+      "SeedingGoal": {
+        "additionalProperties": false,
+        "properties": {
+          "hours": {
+            "description": "Minimum cumulative seeding hours. Zero omits the time requirement.",
+            "format": "int64",
+            "maximum": 8760,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "origin": {
+            "description": "Exact HTTPS tracker origin without a path or credentials.",
+            "maxLength": 300,
+            "minLength": 9,
+            "type": "string"
+          },
+          "protect": {
+            "description": "Disable ratio stops and removal on creation of matching private torrents in Deluge.",
+            "type": "boolean"
+          },
+          "ratio": {
+            "description": "Minimum share ratio. Zero omits the ratio requirement.",
+            "format": "double",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "origin",
+          "hours",
+          "ratio",
+          "protect"
+        ],
+        "type": "object"
+      },
+      "SeedingProgress": {
+        "additionalProperties": false,
+        "properties": {
+          "hours": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "matches": {
+            "description": "Count of matched origins. The highest configured minimum for each metric applies.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "ratio": {
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "met",
+              "risk",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "hours",
+          "ratio",
+          "matches"
+        ],
+        "type": "object"
+      },
+      "SeedingRules": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/SeedingRules.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "goals": {
+            "items": {
+              "$ref": "#/components/schemas/SeedingGoal"
+            },
+            "maxItems": 32,
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "goals"
+        ],
+        "type": "object"
+      },
+      "SeedingSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/SeedingSettings.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "goals": {
+            "items": {
+              "$ref": "#/components/schemas/SeedingGoal"
+            },
+            "maxItems": 32,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "revision": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "goals"
+        ],
+        "type": "object"
+      },
       "SeriesAutomation": {
         "additionalProperties": false,
         "properties": {
@@ -10984,6 +11122,14 @@
               "stop"
             ],
             "type": "string"
+          },
+          "seeding_goal": {
+            "$ref": "#/components/schemas/SeedingProgress"
+          },
+          "seeding_seconds": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           },
           "share_ratio": {
             "format": "double",
@@ -12899,6 +13045,289 @@
         ]
       }
     },
+    "/api/v1/acquisition/seeding-goals": {
+      "get": {
+        "operationId": "get-seeding-goals",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeedingSettings"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get Deluge tracker seeding goals",
+        "tags": [
+          "Acquisition"
+        ]
+      },
+      "put": {
+        "operationId": "put-seeding-goals",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeedingRules"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeedingSettings"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Set Deluge tracker seeding goals and new torrent protection",
+        "tags": [
+          "Acquisition"
+        ]
+      }
+    },
     "/api/v1/acquisition/transfers": {
       "get": {
         "operationId": "list-acquisition-transfers",
@@ -12928,12 +13357,12 @@
             }
           },
           {
-            "description": "Match title, client, label, state or opaque transfer ID. Filter Deluge rules with ratio:pause, ratio:remove, ratio:continue or ratio:stop (unknown removal setting). Requires limit.",
+            "description": "Match title, client, label, state or opaque transfer ID. Filter Deluge rules with ratio:pause, ratio:remove, ratio:continue or ratio:stop (unknown removal setting). Use goal:pending, goal:met, goal:risk or goal:unknown for seeding goals. Requires limit.",
             "explode": false,
             "in": "query",
             "name": "query",
             "schema": {
-              "description": "Match title, client, label, state or opaque transfer ID. Filter Deluge rules with ratio:pause, ratio:remove, ratio:continue or ratio:stop (unknown removal setting). Requires limit.",
+              "description": "Match title, client, label, state or opaque transfer ID. Filter Deluge rules with ratio:pause, ratio:remove, ratio:continue or ratio:stop (unknown removal setting). Use goal:pending, goal:met, goal:risk or goal:unknown for seeding goals. Requires limit.",
               "maxLength": 200,
               "type": "string"
             }

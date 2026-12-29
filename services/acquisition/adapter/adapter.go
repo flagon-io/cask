@@ -16,6 +16,7 @@ import (
 
 // Connection is an internal credential-bearing snapshot, never a public DTO.
 type Connection struct {
+	ObserveTrackers           bool
 	InspectPrivateEnclosures  bool
 	ProtectSeeding            bool
 	PrivateTrackerOrigin      string
@@ -36,6 +37,7 @@ type Release struct {
 	Categories                             []int
 }
 type Transfer struct {
+	TrackerOrigins                                []string `json:"-"`
 	SeedingSeconds                                *int64
 	RatioAction                                   string
 	StopRatio                                     *float64

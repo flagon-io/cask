@@ -732,7 +732,11 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 			return contract.MovieResult{Status: "blocked", Message: "Could not verify the v1 torrent. Check its hash, size and tracker settings."}
 		}
 		return s.submitTorrentOnce(in, c, hash, func() contract.MovieResult {
-			return client.SubmitTorrent(ctx, c.driverConnection(), file, destination)
+			conn := c.driverConnection()
+			if c.Kind == "deluge" && s.protectTracker(release.source.PrivateTrackerOrigin) {
+				conn.ProtectSeeding = true
+			}
+			return client.SubmitTorrent(ctx, conn, file, destination)
 		})
 	} else if folder == "" {
 		return s.submitTorrentOnce(in, c, hash, func() contract.MovieResult {

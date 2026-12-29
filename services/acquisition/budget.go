@@ -74,7 +74,8 @@ func (s *Service) reserveQuery(c savedConnection, mode queryMode) error {
 			return budgetHold{until: now.UTC().Truncate(time.Hour).Add(time.Hour), reason: "Remaining queries reserved for manual searches"}
 		}
 		current.QueriesUsed++
-		next := state{Connections: slices.Clone(s.state.Connections)}
+		next := s.state
+		next.Connections = slices.Clone(s.state.Connections)
 		next.Connections[i] = current
 		return s.persist(next)
 	}

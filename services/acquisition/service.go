@@ -39,7 +39,8 @@ type savedConnection struct {
 	Secret string `json:"secret,omitempty"`
 }
 type state struct {
-	Connections []savedConnection `json:"connections"`
+	Seeding     contract.SeedingSettings `json:"seeding,omitzero"`
+	Connections []savedConnection        `json:"connections"`
 }
 type Service struct {
 	healthMu    sync.Mutex
@@ -83,7 +84,7 @@ func OpenWithAdapters(path string, drivers ...adapter.Adapter) (*Service, error)
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
-	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || len(s.state.Connections) > maxConnections {
+	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || len(s.state.Connections) > maxConnections || !validSeeding(s.state.Seeding) {
 		return nil, errors.New("invalid acquisition configuration")
 	}
 	seen := map[string]bool{}
@@ -257,7 +258,8 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := state{Connections: append([]savedConnection{}, s.state.Connections...)}
+	next := s.state
+	next.Connections = slices.Clone(s.state.Connections)
 	pos := -1
 	var old savedConnection
 	for i, c := range next.Connections {
@@ -365,7 +367,8 @@ func (s *Service) Delete(id string, revision int) error {
 	defer s.writeMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := state{Connections: make([]savedConnection, 0, len(s.state.Connections))}
+	next := s.state
+	next.Connections = make([]savedConnection, 0, len(s.state.Connections))
 	for _, c := range s.state.Connections {
 		if c.ID == id {
 			if c.Revision != revision {

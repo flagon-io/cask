@@ -263,7 +263,7 @@ FROM deluge-private AS private-rss
 RUN --network=none timeout 420s node transmission.mjs --deluge --private-tracker --rss --derive-hash --series --household --protect-seeding && touch /tmp/private-rss.ok
 
 FROM deluge-private AS private-movie
-RUN --network=none timeout 330s node transmission.mjs --deluge --private-tracker && touch /tmp/private-movie.ok
+RUN --network=none timeout 330s node transmission.mjs --deluge --private-tracker --tracker-goals && touch /tmp/private-movie.ok
 
 FROM deluge-private AS private-season
 RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker --series --replace-pack && touch /tmp/private-season.ok
