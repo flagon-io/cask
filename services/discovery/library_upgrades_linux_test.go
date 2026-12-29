@@ -1,0 +1,142 @@
+package discovery
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sync/atomic"
+	"syscall"
+	"testing"
+
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	catalog "github.com/flagon-io/cask/services/catalog/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+func TestLibraryMovieEnrollment(t *testing.T) {
+	for _, command := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(command); err != nil {
+			t.Skip(command + " unavailable")
+		}
+	}
+	ctx := t.Context()
+	db, library, downloads := filepath.Join(t.TempDir(), "state.json"), t.TempDir(), t.TempDir()
+	folders := []string{"First (2023) {tmdb-1}", "Second (2023) {tmdb-2}"}
+	files := []string{"First (2023).mkv", "Second (2023).mkv"}
+	var picks []contract.LibraryMovie
+	for i, folder := range folders {
+		files[i] = filepath.Join("Movies", folder, files[i])
+		path := filepath.Join(library, files[i])
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size="+[]string{"1280x720", "1920x1080"}[i]+":rate=1", "-frames:v", "1", "-c:v", "mpeg4", "-threads", "1", path)
+		if b, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("fixture: %s %v", b, err)
+		}
+		picks = append(picks, contract.LibraryMovie{ItemID: catalog.LibraryItemID("movie", "Movies", folder), TMDBID: i + 1})
+	}
+	rule := testMovieRule()
+	rule.CopyToLibrary = true
+	var managed, changed atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/movie/1":
+			w.Write([]byte(`{"id":1,"title":"First","release_date":"2023-01-01"}`))
+		case "/movie/2":
+			w.Write([]byte(`{"id":2,"title":"Second","release_date":"2023-02-01"}`))
+		case "/v1/movie/endpoints":
+			json.NewEncoder(w).Encode(acquisition.MovieEndpoints{Sources: []acquisition.MovieEndpoint{{Binding: rule.SourceBinding}}, Clients: []acquisition.MovieEndpoint{{Binding: rule.ClientBinding}}})
+		case "/v1/availability":
+			var q catalog.AvailabilityQuery
+			if r.URL.Query().Get("fresh") != "true" || r.URL.Query().Get("upgrade") != "true" || json.NewDecoder(r.Body).Decode(&q) != nil || len(q.Items) != 2 {
+				t.Error("expected a fresh batch")
+				return
+			}
+			var out catalog.AvailabilityResult
+			for i, item := range q.Items {
+				fi, err := os.Stat(filepath.Join(library, files[i]))
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				st := fi.Sys().(*syscall.Stat_t)
+				key := catalog.MovieFileKey(files[i], uint64(st.Dev), st.Ino, fi.Size(), fi.ModTime().UnixNano())
+				match := catalog.AvailabilityMatch{MediaIdentity: item, State: "upgrade_clear", LocalMovieID: picks[i].ItemID, LocalMovieKey: key}
+				if i == 1 && managed.Load() {
+					match.State = "managed"
+				}
+				if i == 1 && changed.Load() {
+					match.LocalMovieKey = ""
+				}
+				out.Items = append(out.Items, match)
+			}
+			json.NewEncoder(w).Encode(out)
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	open := func() *Service {
+		s, err := Open(db, srv.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.ConfigureImports("/downloads", downloads, library) != nil || s.ConnectCatalog(srv.URL, "test") != nil || s.ConnectAcquisition(srv.URL) != nil || s.SetEnvironmentToken("test") != nil {
+			t.Fatal("setup")
+		}
+		return s
+	}
+	s := open()
+	if _, err := s.inspectLibraryMovies(ctx, []contract.LibraryMovie{picks[0], picks[0]}); err == nil {
+		t.Fatal("duplicate accepted")
+	}
+	review, err := s.inspectLibraryMovies(ctx, picks)
+	if err != nil || len(review.report.Items) != 2 || len(s.state.Jobs) != 0 {
+		t.Fatal(err, review.report)
+	}
+	in := contract.LibraryUpgradeBatch{Rule: *rule}
+	for i, v := range review.report.Items {
+		if v.File == nil || v.Problem != "" {
+			t.Fatal(v)
+		}
+		in.Targets = append(in.Targets, contract.LibraryUpgradeChoice{LibraryMovie: picks[i], VersionID: v.File.ID, Target: []string{"1080p", "2160p"}[i]})
+	}
+	reject := func() {
+		t.Helper()
+		if _, err := s.adoptLibraryMovies(ctx, in); err == nil || len(s.state.Jobs) != 0 || len(s.state.Monitors) != 0 {
+			t.Fatal("partial adoption", err)
+		}
+	}
+	reject()
+	in.Confirm = true
+	managed.Store(true)
+	reject()
+	managed.Store(false)
+	changed.Store(true)
+	reject()
+	changed.Store(false)
+	in.Targets[1].Target = "1080p"
+	reject()
+	in.Targets[1].Target = "2160p"
+	in.Targets[1].VersionID = in.Targets[0].VersionID
+	reject()
+	in.Targets[1].VersionID = review.report.Items[1].File.ID
+	if result, err := s.adoptLibraryMovies(ctx, in); err != nil || result.Count != 2 {
+		t.Fatal(result, err)
+	}
+	s = open()
+	if _, err := s.adoptLibraryMovies(ctx, in); err == nil || len(s.state.Jobs) != 2 || len(s.state.Monitors) != 2 {
+		t.Fatal("replay", err)
+	}
+	for _, record := range s.state.Monitors {
+		j := s.state.Jobs[record.ID]
+		i := record.Media.TMDBID - 1
+		if !j.Adopted || !j.Upgrade || j.Display.Status != "monitoring" || j.Installed == nil || !j.Installed.File.Matches(library) || j.Rule.Quality != in.Targets[i].Target || j.Rule.Fallback != review.report.Items[i].File.Quality || j.Selection != nil {
+			t.Fatal("invalid monitor", record, j.Display)
+		}
+	}
+}

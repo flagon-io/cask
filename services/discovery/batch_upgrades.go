@@ -42,12 +42,19 @@ func (s *Service) inspectBatch(ctx context.Context, targets []contract.MonitorTa
 		}
 	}
 	s.mu.Unlock()
-	var q catalog.AvailabilityQuery
-	var owner []int
 	for i, t := range targets {
 		if jobs[i].Display.Revision != t.Revision || !eligible[i] {
 			return report, nil, failure(412, "A monitor changed. Select the files again.")
 		}
+	}
+	return s.inspectUpgradeFiles(ctx, targets, jobs, media, false)
+}
+
+func (s *Service) inspectUpgradeFiles(ctx context.Context, targets []contract.MonitorTarget, jobs []fulfillmentJob, media []contract.Media, fromLibrary bool) (contract.UpgradeReport, []installedRelease, error) {
+	var report contract.UpgradeReport
+	var q catalog.AvailabilityQuery
+	var owner []int
+	for i := range targets {
 		v := mediaIdentity(media[i])
 		for ep := media[i].EpisodeNumber; ep <= max(media[i].EpisodeNumber, media[i].EpisodeEnd); ep++ {
 			v.Episode = ep
@@ -96,6 +103,12 @@ func (s *Service) inspectBatch(ctx context.Context, targets []contract.MonitorTa
 				}
 				if !f.Verified {
 					row.Problem = "The file changed during inspection."
+					continue
+				}
+				// Library selections are one movie per identity. Require Catalog and
+				// Discovery to have independently identified the very same file.
+				if fromLibrary && (matches.Items[i].LocalMovieID != row.ID || matches.Items[i].LocalMovieKey == "" || matches.Items[i].LocalMovieKey != movieFileKey(a.File)) {
+					row.Problem = "Cannot verify a unique local movie. Refresh Library and check its match."
 					continue
 				}
 				if f.LinkedSeries || f.LinkedMovie {

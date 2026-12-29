@@ -160,6 +160,7 @@ export function profileChanges(saved: Limits, draft: Limits) {
 export function QualityFields({
   value: v,
   change,
+  perFileResolution = false,
   portable = false,
   series = false,
   usenet = false,
@@ -168,6 +169,7 @@ export function QualityFields({
   future?: {choice?: Schema["FutureRoute"]; change: (v?: Schema["FutureRoute"]) => void; whole: boolean};
   value: Limits;
   change: (v: Limits) => void;
+  perFileResolution?: boolean;
   portable?: boolean;
   series?: boolean;
   usenet?: boolean;
@@ -475,7 +477,7 @@ export function QualityFields({
         </div>
       )}
       {notice && <p role="status">{notice}</p>}
-      <fieldset className="resolution">
+      {!perFileResolution && <fieldset className="resolution">
         <legend>Preferred resolution</legend>
         {resolutions.map((q) => (
           <Label key={q}>
@@ -494,9 +496,9 @@ export function QualityFields({
             {q}
           </Label>
         ))}
-      </fieldset>
+      </fieldset>}
       <div className="quality-grid">
-        <Label>
+        {!perFileResolution && <Label>
           Fallback
           <SelectField
             value={v.fallback ?? ""}
@@ -514,8 +516,8 @@ export function QualityFields({
                 <SelectItem key={q} value={q}>{q}</SelectItem>
               ))}
           </SelectField>
-        </Label>
-        {v.fallback && (
+        </Label>}
+        {!perFileResolution && v.fallback && (
           <Label>
             Last choice
             <SelectField

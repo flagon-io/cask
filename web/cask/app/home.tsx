@@ -49,6 +49,7 @@ import {
 } from "./library-navigation";
 import { LibraryScroll, refreshWindow, type LibraryWindow } from "./library-scroll";
 import { LibraryMatches } from "./library-matches";
+import { LibraryUpgrades } from "./library-upgrades";
 import { LocalCollections } from "./local-collections";
 import { SubtitleQueue } from "./subtitle-queue";
 import { LibraryDetails, Players } from "./library-details";
@@ -621,7 +622,7 @@ function Library({
                   )}
                 <section aria-label="Library titles" aria-busy={loading}>
                   <div className="library-tools">
-                    {admin && !forbidden && sources.some(s=>s.kind==="local") && <SubtitleQueue key={subject} subject={subject}/>}
+                    {admin && !forbidden && sources.some(s=>s.kind==="local") && <><SubtitleQueue key={subject} subject={subject}/><LibraryUpgrades /></>}
                     <div className="tabs" role="group" aria-label="Media type">
                       {(
                         [

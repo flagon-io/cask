@@ -56,13 +56,21 @@ func (m savedMatch) moviePair(cut string) [2]string {
 // Only a unique, manually matched movie can participate. Discovery verifies
 // both receipts before and after this request and owns the filesystem swap.
 func linkedMovie(data snapshot, id int) *contract.Item {
+	item := uniqueLocalMovie(data, id)
+	if item == nil || item.MatchToken == "" || item.LocalTitle == "" {
+		return nil
+	}
+	return item
+}
+
+func uniqueLocalMovie(data snapshot, id int) *contract.Item {
 	var found *contract.Item
 	for i := range data.items {
 		v := &data.items[i]
 		if v.Kind != "movie" || v.SourceID != localID || v.TMDBID != id {
 			continue
 		}
-		if found != nil || v.MatchToken == "" || v.LocalTitle == "" {
+		if found != nil {
 			return nil
 		}
 		found = v
