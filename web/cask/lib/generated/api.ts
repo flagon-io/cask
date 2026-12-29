@@ -2005,7 +2005,7 @@ export interface components {
             seasons: components["schemas"]["SeasonNumbering"][];
         };
         AcquisitionAdapter: {
-            /** @description Supported credential shapes: none, api_key, password, username_password */
+            /** @description Supported credential shapes: none, api_key, password, username_password, cookie */
             authentication: string[];
             capabilities: string[];
             endpoint_example: string;
@@ -2070,6 +2070,8 @@ export interface components {
             feed_pages?: number;
             /** @description Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key. */
             flaresolverr_url?: string;
+            /** @description Uses a stored cookie for the RSS feed and same-origin enclosures. */
+            has_rss_cookie?: boolean;
             has_secret: boolean;
             /** @description Last observed indexer results for this configuration. Tests, searches and feed checks are independent. */
             health?: components["schemas"]["SourceHealth"];
@@ -2208,6 +2210,8 @@ export interface components {
             remote_download_root?: string;
             /** @description Resume a missed release window over up to five scheduled checks. */
             resume_feed?: boolean;
+            /** @description Cookie header value for an HTTPS Torrent RSS feed and its same-origin torrent files. Mutually exclusive with secret. Omit both to retain the credential. */
+            rss_cookie?: string;
             /**
              * Format: int64
              * @description Maximum pages of 50 listings per native movie or TV query. Zero uses ten pages. Each page counts against the source budget.

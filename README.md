@@ -827,6 +827,10 @@ For both Newznab and Torznab, Cask adds the saved indexer API key when a release
 
 In **Settings ? Sources & clients**, add a search source, select **Torrent RSS** and enter the feed URL. Choose no authentication for a public feed or enter a separate API key for feeds that accept `apikey`. Keep secrets out of the endpoint URL. Test the connection, then preview a movie or season before enabling downloads in Deluge.
 
+For a provider that authenticates with cookies, choose **Session cookie** and enter the provider's cookie pairs in **Cookie value**. Separate multiple pairs with a semicolon. Use a dedicated provider credential and an HTTPS feed URL. Cask sends the cookie to that feed and same-origin torrent downloads. Redirects are refused. The private tracker origin still controls which announce URLs reach Deluge.
+
+The saved cookie is write-only in the API and stored in the acquisition state under `/config`. Protect that volume and its backups. Leave the field blank to retain a saved cookie. If the provider expires it, replace it in the editor and review rules bound to the previous connection revision. Choosing **None** removes it.
+
 Cask fetches up to 5,000 entries in one feed and matches titles locally. It sends no search terms to the provider. Manual searches and monitors can only find releases still in the feed. For older releases, use a searchable source. The default automation rule requires a TMDB ID. If your feed omits IDs, review the matching risk before clearing **Require an exact TMDB ID** on the relevant rule. Conflicting IDs remain ineligible.
 
 Eligible entries need a title, payload size (`size` or `torrent:contentLength`), positive seeder count (`torrent:seeds` or a seeders attribute) and a v1 magnet or same-origin v1 torrent download. A torrent file's enclosure length alone cannot establish the payload size. Private sources require a dedicated tracker origin and verified private torrent files. Magnet-only entries cannot carry private tracker credentials.

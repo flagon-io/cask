@@ -340,5 +340,8 @@ func checkTorrent(data []byte, hash string, size int64, c Connection, title stri
 		return Torrent{}, errUpstream
 	}
 	clean := append([]byte(prefix+"4:info"), d.info...)
+	if c.RSSCookie != "" && containsRSSCookie(c.RSSCookie, string(clean)) {
+		return Torrent{}, errUpstream
+	}
 	return Torrent{hash, append(clean, 'e')}, nil
 }

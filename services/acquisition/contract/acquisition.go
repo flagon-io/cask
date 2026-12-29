@@ -41,6 +41,7 @@ type AcquisitionConnectionConfig struct {
 	URL                  string  `json:"url" minLength:"1" maxLength:"2048"`
 	Enabled              bool    `json:"is_enabled"`
 	Username             string  `json:"username,omitempty" maxLength:"256"`
+	RSSCookie            string  `json:"rss_cookie,omitempty" maxLength:"4096" writeOnly:"true" doc:"Cookie header value for an HTTPS Torrent RSS feed and its same-origin torrent files. Mutually exclusive with secret. Omit both to retain the credential."`
 	Secret               string  `json:"secret,omitempty" maxLength:"4096" writeOnly:"true" doc:"API key or password; omit on edit to retain existing credentials"`
 	ClearSecret          bool    `json:"clear_secret,omitempty" doc:"Explicitly remove a saved credential"`
 }
@@ -90,6 +91,7 @@ type AcquisitionConnection struct {
 	URL                  string `json:"url"`
 	Enabled              bool   `json:"is_enabled"`
 	Username             string `json:"username,omitempty"`
+	HasRSSCookie         bool   `json:"has_rss_cookie,omitempty" doc:"Uses a stored cookie for the RSS feed and same-origin enclosures."`
 	HasSecret            bool   `json:"has_secret"`
 	Revision             int    `json:"revision"`
 }
@@ -206,7 +208,7 @@ type AcquisitionAdapter struct {
 	EndpointExample string   `json:"endpoint_example"`
 	EndpointHelp    string   `json:"endpoint_help"`
 	EndpointSchemes []string `json:"endpoint_schemes" nullable:"false"`
-	Authentication  []string `json:"authentication" nullable:"false" doc:"Supported credential shapes: none, api_key, password, username_password"`
+	Authentication  []string `json:"authentication" nullable:"false" doc:"Supported credential shapes: none, api_key, password, username_password, cookie"`
 }
 type AcquisitionAdapters struct {
 	Items []AcquisitionAdapter `json:"items" nullable:"false"`

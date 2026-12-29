@@ -16,6 +16,7 @@ import (
 
 // Connection is an internal credential-bearing snapshot, never a public DTO.
 type Connection struct {
+	RSSCookie                 string
 	ObserveTrackers           bool
 	InspectPrivateEnclosures  bool
 	ArchiveLimitGiB           int
@@ -166,7 +167,7 @@ func NewRegistry(drivers ...Adapter) (*Registry, error) {
 			return nil, fmt.Errorf("duplicate acquisition adapter %s", d.ID)
 		}
 		for _, mode := range d.Authentication {
-			if !slices.Contains([]string{"none", "api_key", "password", "username_password"}, mode) {
+			if !slices.Contains([]string{"none", "api_key", "password", "username_password", "cookie"}, mode) || mode == "cookie" && d.ID != TorrentRSS {
 				return nil, errors.New("invalid authentication mode")
 			}
 		}
@@ -249,7 +250,7 @@ func Builtins() []Adapter {
 		&transmissionAdapter{base("transmission", "Transmission", "torrent", "http://transmission:9091/transmission/rpc", "Full RPC endpoint.", "none", "username_password")},
 		&sabAdapter{base("sabnzbd", "SABnzbd", "usenet", "http://sabnzbd:8080", "Web UI base URL or full API endpoint.", "api_key")},
 		&nzbgetAdapter{base("nzbget", "NZBGet", "usenet", "http://nzbget:6789", "Web UI base URL or full JSON-RPC endpoint.", "username_password", "none")},
-		&indexerAdapter{base(TorrentRSS, "Torrent RSS", "torrent", "https://feeds.example/releases.rss", "Direct RSS feed. Cask filters titles locally. Use a feed with v1 magnets or same-origin torrent enclosures. Optional key is sent as apikey.", "api_key", "none"), "torrent"},
+		&indexerAdapter{base(TorrentRSS, "Torrent RSS", "torrent", "https://feeds.example/releases.rss", "Direct RSS feed. Cask filters titles locally. Use a feed with v1 magnets or same-origin torrent enclosures. API keys use the apikey parameter. Cookies require HTTPS.", "api_key", "cookie", "none"), "torrent"},
 		&delugeAdapter{base("deluge", "Deluge", "torrent", "http://deluge:8112", "Web UI base URL. Connect the Web UI to your existing daemon first.", "password")},
 	}
 }

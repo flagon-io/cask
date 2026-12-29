@@ -79,6 +79,9 @@ func CleanTitle(c Connection, v string) string {
 			v = strings.ReplaceAll(v, secret, "[redacted]")
 		}
 	}
+	if c.RSSCookie != "" && containsRSSCookie(c.RSSCookie, v) {
+		return "[redacted]"
+	}
 	v = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return -1

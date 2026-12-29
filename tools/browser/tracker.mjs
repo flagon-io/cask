@@ -21,6 +21,8 @@ export async function tracker(releases){
   }
   const server=createServer({key:await readFile("/tmp/tracker.key"),cert:await readFile("/tmp/tracker.crt")},(req,res)=>{
     const url=new URL(req.url,"https://127.0.0.1:8443");
+    assert.equal(req.headers.cookie,undefined);
+    assert.ok(!req.url.includes("fixture-session"));
     assert.equal(url.searchParams.get("passkey"),"fixture");
     assert.equal(url.searchParams.has("apikey"),false);
     // info_hash holds arbitrary binary bytes, without UTF-8 conversion.

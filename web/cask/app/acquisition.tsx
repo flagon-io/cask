@@ -26,8 +26,9 @@ type Probe = S["AcquisitionProbe"];
 type SearchResult = S["AcquisitionSearchResult"];
 type Overview = S["AcquisitionTransferOverview"];
 type Adapter = S["AcquisitionAdapter"];
-const authLabels: Record<string,string> = {none:"None",api_key:"API key",password:"Password",username_password:"Username and password"};
+const authLabels: Record<string,string> = {none:"None",cookie:"Session cookie",api_key:"API key",password:"Password",username_password:"Username and password"};
 function authenticationMode(adapter:Adapter,connection?:Connection) {
+  if(connection?.has_rss_cookie&&adapter.authentication.includes("cookie"))return "cookie";
   if(connection?.username&&adapter.authentication.includes("username_password"))return "username_password";
   if(connection?.has_secret)return adapter.authentication.find(mode=>mode==="api_key"||mode==="password")??adapter.authentication[0];
   if(connection&&adapter.authentication.includes("none"))return "none";
@@ -78,6 +79,7 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
   const [detection,setDetection]=useState("");
   const [suggested,setSuggested]=useState<S["CategoryMapping"]>({});
   function updateSource(next:Config,modeChanged=false) {
+    if(mode==="cookie" && next.url!==body.url)next.secret="";
     if(next.url!==body.url || next.private_tracker_origin!==body.private_tracker_origin)next.inspect_private_enclosures=false;
     const changed=modeChanged || next.url!==body.url || next.secret!==body.secret || next.flaresolverr_url!==body.flaresolverr_url;
     const keep={...suggested};
@@ -121,13 +123,14 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
       setError("Could not read categories. Check the source and try again.");
     } finally {setDetecting(false);}
   }
-  const valid = validCategoryLists(body) && !downloadPathProblem(body);
+  const cookieTLS=mode!=="cookie"||/^https:\/\//i.test(body.url);
+  const valid = validCategoryLists(body) && !downloadPathProblem(body) && cookieTLS;
   async function save() {
     if(detecting || !valid)return;
     setBusy(true);setError("");
     try {
       const c=await authenticatedApiClient();
-      const {data,error}=await c.PUT("/api/v1/acquisition/connections/{id}",{params:{path:{id},header:existing?{"If-Match":`"rev-${existing.revision}"`}:{"If-None-Match":"*"}},body:{...body,username:mode==="username_password"?body.username:undefined,secret:mode!=="none"?body.secret||undefined:undefined,clear_secret:mode==="none"&&!!existing||undefined}});
+      const {data,error}=await c.PUT("/api/v1/acquisition/connections/{id}",{params:{path:{id},header:existing?{"If-Match":`"rev-${existing.revision}"`}:{"If-None-Match":"*"}},body:{...body,username:mode==="username_password"?body.username:undefined,rss_cookie:mode==="cookie"?body.secret||undefined:undefined,secret:mode!=="cookie"&&mode!=="none"?body.secret||undefined:undefined,clear_secret:mode==="none"&&!!existing||undefined}});
       if(data)onSaved(data); else setError(error?.detail??"Could not save connection.");
     }catch{setError("Could not reach acquisition.");}finally{setBusy(false);}
   }
@@ -147,7 +150,9 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
       <Label className="span-two">Endpoint URL<Input type="url" value={body.url} required maxLength={2048} placeholder={adapter.endpoint_example} onChange={e=>updateSource({...body,allow_submissions:undefined,url:e.target.value})}/><small>{adapter.endpoint_help}</small></Label>
       {adapter.authentication.length>1&&<Label className="span-two">Authentication<SelectField value={mode} onValueChange={next=>changeMode(next)}>{adapter.authentication.map(m=><SelectItem key={m} value={m}>{authLabels[m]??m}</SelectItem>)}</SelectField></Label>}
       {mode==="username_password"&&<Label className="span-two">Username<Input value={body.username??""} required maxLength={256} autoComplete="off" onChange={e=>setBody({...body,allow_submissions:undefined,username:e.target.value})}/></Label>}
-      {mode!=="none"&&<Label className="span-two">{mode==="api_key"?"API key":"Password"}<Input type="password" autoComplete="new-password" value={body.secret??""} required={!retain} maxLength={4096} placeholder={retain?"Stored · leave blank to retain":""} onChange={e=>updateSource({...body,secret:e.target.value})}/></Label>}
+      {mode!=="none"&&<Label className="span-two">{mode==="api_key"?"API key":mode==="cookie"?"Cookie value":"Password"}<Input type="password" autoComplete="new-password" value={body.secret??""} required={!retain} maxLength={4096} placeholder={retain?"Stored · leave blank to retain":""} onChange={e=>updateSource({...body,secret:e.target.value})}/></Label>}
+      {mode==="cookie"&&<small className="span-two">Enter the cookie pairs supplied by your provider, such as <code>session=value</code>. Cask sends them only to this HTTPS feed and torrent links on the same origin. Replace them here if they expire.</small>}
+      {!cookieTLS&&<p className="error span-two">Session cookies require an HTTPS feed URL.</p>}
       {mode==="none"&&existing?.has_secret&&<p className="notice span-two">Saving will remove the stored credential.</p>}
       {adapter.capabilities.includes("download_mapping")&&<ClientPaths canRoute={adapter.capabilities.includes("download_folders")} config={body} update={setBody}/>}
       <SourceOptions adapter={adapter} config={body} update={updateSource} fill={fillCategories}
@@ -176,7 +181,7 @@ function ConnectionCard({connection,adapter,onEdit,onRemove,onTest}: {onTest:()=
     try {const c=await authenticatedApiClient();const {data,error}=await c.GET("/api/v1/acquisition/connections/{id}/probe",{params:{path:{id:connection.id}},cache:"no-store"});if(data){setProbe(data);onTest();}else setError(error?.detail??"Could not test connection.");}
     catch{setError("Could not reach acquisition.");}finally{setBusy(false);}
   }
-  return <article className="surface acquisition-card"><div className="heading-row"><h3>{connection.name}</h3><Badge className={`${connection.is_enabled?"good":""}`}>{connection.is_enabled?"Enabled":"Disabled"}</Badge></div><p className="muted">{adapter?.name??connection.kind} · {connection.has_secret?"Credential stored":"No credential"}</p><p className="connection-url">{connection.url}</p>
+  return <article className="surface acquisition-card"><div className="heading-row"><h3>{connection.name}</h3><Badge className={`${connection.is_enabled?"good":""}`}>{connection.is_enabled?"Enabled":"Disabled"}</Badge></div><p className="muted">{adapter?.name??connection.kind} · {connection.has_rss_cookie?"Session cookie stored":connection.has_secret?"Credential stored":"No credential"}</p><p className="connection-url">{connection.url}</p>
     {!!connection.archive_limit_gib&&<p className="muted">ZIP and RAR imports up to {connection.archive_limit_gib} GiB per video</p>}
     {connection.protect_seeding&&<p className="muted">New torrents ignore Deluge ratio limits</p>}
     {adapter?.capabilities.includes("submission_opt_in")&&connection.is_enabled&&<p className="muted">{connection.allow_submissions?"New downloads allowed":"Read-only queue"}</p>}
