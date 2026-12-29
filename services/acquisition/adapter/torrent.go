@@ -251,10 +251,46 @@ func privateAnnounces(origin, primary string, raw any) string {
 }
 
 func verifyTorrentForSource(data []byte, hash string, size int64, c Connection) (Torrent, error) {
+	if hash == "" {
+		return Torrent{}, errUpstream
+	}
+	return checkTorrent(data, hash, size, c, "")
+}
+
+// ResolveRSSHash reads metainfo only for a public RSS listing that already
+// matches the search. Dispatch must independently verify the pinned hash.
+func (s *indexerAdapter) ResolveRSSHash(ctx context.Context, c Connection, r Release) (string, error) {
+	if s.definition.ID != TorrentRSS || c.PrivateTrackerOrigin != "" || r.InfoHash != "" || r.Title == "" || r.SizeBytes == nil {
+		return "", errUpstream
+	}
+	data, err := s.fetchRelease(ctx, c, r.TorrentURL, "application/x-bittorrent, application/octet-stream")
+	if err != nil {
+		return "", err
+	}
+	file, err := checkTorrent(data, "", *r.SizeBytes, c, r.Title)
+	return file.hash, err
+}
+
+func checkTorrent(data []byte, hash string, size int64, c Connection, title string) (Torrent, error) {
 	d := bdecoder{rest: data}
 	root, _ := d.value(0).(map[string]any)
 	info, _ := root["info"].(map[string]any)
 	sum := sha1.Sum(d.info)
+	if title != "" {
+		name, _ := info["name"].(string)
+		if _, single := info["length"]; single {
+			for _, ext := range []string{".mkv", ".mp4", ".webm", ".avi", ".m4v", ".mov"} {
+				if strings.HasSuffix(strings.ToLower(name), ext) {
+					name = name[:len(name)-len(ext)]
+					break
+				}
+			}
+		}
+		if !strings.EqualFold(title, name) {
+			return Torrent{}, errUpstream
+		}
+		hash = hex.EncodeToString(sum[:])
+	}
 	if len(d.rest) != 0 || size <= 0 || hex.EncodeToString(sum[:]) != hash || !torrentPart(info["name"]) {
 		return Torrent{}, errUpstream
 	}

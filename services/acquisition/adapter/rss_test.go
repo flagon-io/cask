@@ -68,6 +68,9 @@ func TestDirectFeed(t *testing.T) {
 func TestRSSRejectsUnsupported(t *testing.T) {
 	s := directRSS(t)
 	for _, body := range []string{
+		`<rss><channel><item><title>Show</title><size>123</size><enclosure url="https://other.invalid/file.torrent"/></item></channel></rss>`,
+		`<rss><channel><item><title>Show</title><size>123</size><enclosure url="/details"/></item></channel></rss>`,
+		`<rss><channel><item><title>Show</title><size>123</size><infoHash>invalid</infoHash><enclosure url="/file.torrent"/></item></channel></rss>`,
 		`<rss><channel><item><title>Show</title><link>magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</link><size>123</size><contentLength>456</contentLength></item></channel></rss>`,
 		"<html/>", "<rss></rss>", "<rss><channel><response/></channel></rss>",
 		"<rss><channel>" + strings.Repeat("<item/>", 5001) + "</channel></rss>",
@@ -86,5 +89,29 @@ func TestRSSRejectsUnsupported(t *testing.T) {
 		if err == nil {
 			t.Fatal("accepted invalid feed")
 		}
+	}
+}
+
+func TestPublicEnclosureRequiresVerifiedNameAndSize(t *testing.T) {
+	for _, info := range []string{movieInfo, packInfo} {
+		data := []byte("d4:info" + info + "e")
+		file, err := checkTorrent(data, "", 7, Connection{}, "Demo")
+		if err != nil || file.hash != testInfoHash(info) {
+			t.Fatal("expected swarm identity")
+		}
+		if _, err := verifyTorrentForSource(data, "", 7, Connection{}); err == nil {
+			t.Fatal("unbound submission")
+		}
+		if _, err := checkTorrent(data, "", 6, Connection{}, "Demo"); err == nil {
+			t.Fatal("accepted size change")
+		}
+		if _, err := checkTorrent(data, "", 7, Connection{}, "Other"); err == nil {
+			t.Fatal("accepted title change")
+		}
+	}
+	row := xmlRelease{Title: "Demo", Size: "7"}
+	row.Enclosure.URL = "/file.torrent"
+	if normalizeTorrentItem(Connection{URL: "https://feed.invalid/", PrivateTrackerOrigin: "https://tracker.invalid"}, &row) {
+		t.Fatal("unbound private enclosure")
 	}
 }

@@ -780,7 +780,9 @@ In **Settings ? Sources & clients**, add a search source, select **Torrent RSS**
 
 Cask fetches up to 5,000 entries in one feed and matches titles locally. It sends no search terms to the provider. Manual searches and monitors can only find releases still in the feed. For older releases, use a searchable source. The default automation rule requires a TMDB ID. If your feed omits IDs, review the matching risk before clearing **Require an exact TMDB ID** on the relevant rule. Conflicting IDs remain ineligible.
 
-Eligible entries need a title, payload size (`size` or `torrent:contentLength`), positive seeder count (`torrent:seeds` or a seeders attribute) and a v1 magnet or same-origin torrent download with a v1 info hash (`torrent:infoHash`). A torrent file's enclosure length alone cannot establish the payload size. Private sources require a dedicated tracker origin and verified private torrent files. Magnet-only entries cannot carry private tracker credentials.
+Eligible entries need a title, payload size (`size` or `torrent:contentLength`), positive seeder count (`torrent:seeds` or a seeders attribute) and a v1 magnet or same-origin v1 torrent download. A torrent file's enclosure length alone cannot establish the payload size. Private sources require a dedicated tracker origin and verified private torrent files. Magnet-only entries cannot carry private tracker credentials.
+
+Public feeds can omit `torrent:infoHash` for same-origin `.torrent` enclosures. Feed polling and connection tests read only the RSS document. Movie and series searches, including previews, can fetch metainfo for up to eight matching enclosures per source per search, charging each read against the hourly query budget. The torrent name must match the listing title (ignoring case and a recognized single-file video extension), and its payload size must match. Cask pins the resulting v1 hash to the selection and checks it again before sending the file to Deluge. Private feeds still need an advertised v1 hash or matching v1 magnet alongside the file.
 
 ### Use Torznab torrent files
 

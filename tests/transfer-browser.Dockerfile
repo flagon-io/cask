@@ -212,6 +212,9 @@ RUN --network=none timeout 330s node transmission.mjs --deluge --magnet && touch
 FROM deluge AS rss-movie
 RUN --network=none timeout 330s node transmission.mjs --deluge --magnet --rss && touch /tmp/rss-movie.ok
 
+FROM deluge AS rss-enclosure
+RUN --network=none timeout 330s node transmission.mjs --deluge --rss --derive-hash && touch /tmp/rss-enclosure.ok
+
 FROM deluge AS rss-series
 RUN --network=none timeout 360s node transmission.mjs --deluge --series --replace-pack --rss && touch /tmp/rss-series.ok
 
@@ -231,6 +234,7 @@ COPY --from=deluge-policy /tmp/deluge-policy.ok /
 COPY --from=deluge-restore /tmp/deluge-restore.ok /
 COPY --from=deluge-episode-upgrade /tmp/deluge-episode-upgrade.ok /
 COPY --from=deluge-upgrade /tmp/deluge-upgrade.ok /
+COPY --from=rss-enclosure /tmp/rss-enclosure.ok /
 COPY --from=rss-movie /tmp/rss-movie.ok /
 COPY --from=rss-series /tmp/rss-series.ok /
 COPY --from=private-movie /tmp/private-movie.ok /

@@ -10,6 +10,7 @@ import {indexer,readBack,seed,torrent} from "./torrent-peer.mjs";
 import {choose} from "./select.mjs";
 
 const title="Fixture.Automatic.Movie.2024.1080p.WEB";
+const deriveHash=process.argv.includes("--derive-hash");
 const movie={magnet:process.argv.includes("--magnet"),query:"Fixture Automatic Movie 2024",title,tmdb:1003,...torrent(title+".webm",[{bytes:video}])};
 const series=process.argv.includes("--series");
 const upgradeEpisode=process.argv.includes("--upgrade-episode");
@@ -844,7 +845,8 @@ async function test(){
   const checkLabel=client==="deluge"&&!movie.magnet&&!privateMode&&!proxy;
   if(checkLabel)await observe.label(movie.hash);
   if(mapping)assert.equal(job.downloadDir.replace(/\/$/,""),"/data/torrents");
-  assert.equal(movie.fetches,movie.magnet?0:1);
+  const expectedFetches=deriveHash?3:movie.magnet?0:1;
+  assert.equal(movie.fetches,expectedFetches);
   console.log("PASS: "+client+" accepted the verified movie torrent after approval");
   peer=await seed(movie);
   await row(owner).getByText(/Download progress .* (4[5-9]|50)%/).waitFor({timeout:85000});
@@ -879,7 +881,7 @@ async function test(){
   assert.equal(done.leftUntilDone,0);
   assert.equal(done.downloadedEver,video.length);
   assert.equal(movie.bytesSent,video.length);
-  assert.equal(movie.fetches,movie.magnet?0:1);
+  assert.equal(movie.fetches,expectedFetches);
   if(movie.magnet){
     assert.equal(movie.metadataRequests,1);
     console.log("PASS: Deluge obtained the magnet metadata from the local peer without fetching a torrent file");
@@ -907,7 +909,7 @@ async function test(){
     const restored=await stat(target,{bigint:true});
     assert.ok(restored.ino===a.ino&&restored.dev===a.dev);
     assert.deepEqual((await transfers()).map(j=>j.hashString),[movie.hash]);
-    assert.equal(movie.fetches,1);
+    assert.equal(movie.fetches,expectedFetches);
     console.log("PASS: restored the movie hardlink from the same Deluge job after losing its title folder");
   }
   await playback(member);
