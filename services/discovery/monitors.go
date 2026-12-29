@@ -953,6 +953,7 @@ func applyMonitor(m monitorRecord, j *fulfillmentJob, action string, now time.Ti
 	case action == "restore" && j.canRestore():
 		if j.Selection == nil {
 			f := j.Published.Fallback
+			j.VideoKey = f.VideoKey
 			selection := f.Selection
 			j.Selection = &selection
 			j.SelectedScore = j.Installed.Score

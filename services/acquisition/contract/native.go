@@ -123,10 +123,20 @@ type TransferLookup struct {
 	ClientRevision int    `json:"client_revision"`
 	Hash           string `json:"hash"`
 }
+
+// TorrentVideo is internal client evidence. Only the sanitized name and size
+// can appear in an administrator review. Paths never come from the browser.
+type TorrentVideo struct {
+	Path string `json:"path"`
+	Name string `json:"name,omitempty"`
+	Size int64  `json:"size"`
+}
+
 type TransferFile struct {
-	Paused         bool     `json:"is_paused,omitempty"`
-	ActiveProgress *float64 `json:"active_progress,omitempty"`
-	Usenet         bool     `json:"usenet,omitempty"`
+	Videos         []TorrentVideo `json:"videos,omitempty"`
+	Paused         bool           `json:"is_paused,omitempty"`
+	ActiveProgress *float64       `json:"active_progress,omitempty"`
+	Usenet         bool           `json:"usenet,omitempty"`
 	DownloadMapping
 	Status    string `json:"status"`
 	Directory string `json:"directory,omitempty"`

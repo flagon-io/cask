@@ -35,6 +35,7 @@ type pendingExtension struct {
 }
 
 type fulfillmentJob struct {
+	VideoKey          string                      `json:"video_key,omitempty"`
 	KeepBackups       int                         `json:"keep_backups,omitempty"`
 	AutoExtension     bool                        `json:"auto_extension,omitempty"`
 	FirstFallback     time.Time                   `json:"first_fallback,omitzero"`
@@ -330,6 +331,15 @@ func (j *fulfillmentJob) discardPreview() {
 }
 
 func updateJob(j *fulfillmentJob, status, message string) {
+	if status != "import_failed" {
+		j.Display.CanChooseVideo = false
+	} else if j.VideoKey != "" && j.allowsVideoReview() {
+		// A chosen file can still fail later checks, such as audio or quality.
+		j.Display.CanChooseVideo = true
+	}
+	if j.Hash == "" || status == "dispatching" {
+		j.VideoKey = ""
+	}
 	if status != "needs_review" {
 		j.ReviewDispatch = ""
 	}
@@ -680,6 +690,9 @@ func validFulfillmentState(st state) bool {
 			return false
 		}
 		if j.DispatchID != "" && (!ident.ValidV7(j.DispatchID) || j.Selection == nil || j.Display.Status != "dispatching") {
+			return false
+		}
+		if j.VideoKey != "" && !validBinding.MatchString(j.VideoKey) {
 			return false
 		}
 		if j.ReviewDispatch != "" && !j.canFollowTorrent() {

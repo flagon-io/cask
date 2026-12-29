@@ -57,7 +57,7 @@ func (j *fulfillmentJob) recordImport(receipt processing.Receipt) (string, strin
 	}
 	if j.Published != nil && j.ImportMode == "copy" && j.Hash != "" && j.Published.Download.Sample != "" {
 		pub := *j.Published
-		pub.Fallback = &fallbackTransfer{Selection: *j.Selection, Hash: j.Hash, ClientBinding: j.Rule.ClientFor(pub.Usenet)}
+		pub.Fallback = &fallbackTransfer{VideoKey: j.VideoKey, Selection: *j.Selection, Hash: j.Hash, ClientBinding: j.Rule.ClientFor(pub.Usenet)}
 		j.Published = &pub
 	}
 	j.ReleaseKey = ""

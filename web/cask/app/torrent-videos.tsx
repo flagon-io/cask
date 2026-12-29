@@ -1,0 +1,77 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { authenticatedApiClient } from "@/lib/api-client";
+import type { components } from "@/lib/generated/api";
+import { Review } from "./monitor-maintenance";
+
+type S = components["schemas"];
+
+export function TorrentVideos({ job, title, refresh, disabled }: {
+  job: S["Fulfillment"];
+  title: string;
+  refresh: () => void;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [videos, setVideos] = useState<S["TorrentVideoOption"][]>([]);
+  const [key, choose] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const params = { path: { id: job.id }, header: { "If-Match": '"rev-' + job.revision + '"' } };
+  const endpoint = "/api/v1/fulfillments/{id}/videos";
+
+  async function inspect() {
+    setOpen(true);
+    setVideos([]);
+    choose("");
+    setBusy(true);
+    setError("");
+    try {
+      const client = await authenticatedApiClient();
+      const result = await client.GET(endpoint, { params, cache: "no-store" });
+      if (result.data?.videos) setVideos(result.data.videos);
+      else setError(result.error?.detail || "Could not verify the torrent files.");
+    } catch {
+      setError("Could not reach the download client. Close and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function apply() {
+    if (!key) return;
+    setBusy(true);
+    setError("");
+    try {
+      const client = await authenticatedApiClient();
+      const result = await client.PUT(endpoint, { params, body: { key } });
+      if (!result.data) {
+        setError(result.error?.detail || "Refresh and review the files again.");
+        return;
+      }
+      setOpen(false);
+      refresh();
+    } catch {
+      setError("Could not confirm the selection. Refresh to check the import.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <>
+    <Button variant="secondary" disabled={disabled} onClick={() => void inspect()}>Choose video</Button>
+    {open && <Review title="Choose a torrent video" busy={busy} error={error}
+      close={() => setOpen(false)} apply={apply} commit="Import selected video" disabled={disabled || !key}>
+      <p>Select the completed file for <strong>{title}</strong>. Cask will retry the original import with its existing settings. All files stay in the torrent.</p>
+      {busy && !videos.length && <p role="status">Checking files on the original client...</p>}
+      {videos.map((video, index) => <label className="monitor-check" key={video.key}>
+        <input type="radio" name="torrent-video" disabled={busy} checked={key === video.key}
+          onChange={() => choose(video.key)}/>
+        <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>
+          {index+1}. <bdi>{video.name}</bdi> ({video.size.toLocaleString()} bytes)
+        </span>
+      </label>)}
+    </Review>}
+  </>;
+}

@@ -17,6 +17,7 @@ import (
 // A fallback keeps its confirmed transfer separately while the job is free
 // to search for upgrades. Never infer a transfer for older publications.
 type fallbackTransfer struct {
+	VideoKey      string                     `json:"video_key,omitempty"`
 	Selection     acquisition.MovieSelection `json:"selection"`
 	Hash          string                     `json:"hash"`
 	ClientBinding string                     `json:"client_binding"`

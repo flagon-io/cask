@@ -1,6 +1,7 @@
 package adapter
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/flagon-io/cask/pkg/medianame"
@@ -44,5 +45,29 @@ func TestTorrentMainVideo(t *testing.T) {
 	var video torrentVideo
 	if !video.consider("Sample.mp4", 100, true) || video.consider("Film.mp4", 100, false) {
 		t.Fatal("partial movie accepted")
+	}
+}
+
+func TestTorrentReviewCandidates(t *testing.T) {
+	var v torrentVideo
+	for i, name := range []string{"sample.mp4", "Feature.mkv", "Trailers/preview.mkv", "Feature.Extended.mkv"} {
+		if !v.consider(name, int64(100+i), true) {
+			t.Fatal(name)
+		}
+	}
+	got := v.result("/data")
+	if got.Status != "ambiguous" || got.Path != "" || len(got.Videos) != 2 || got.Videos[0].Path != "Feature.mkv" || got.Videos[1].Size != 103 {
+		t.Fatal("unexpected review", got)
+	}
+	if v.consider("Feature.mkv", 101, true) || v.consider("skipped.mp4", 100, false) {
+		t.Fatal("accepted duplicate or skipped video")
+	}
+	for n := 2; n < 50; n++ {
+		if !v.consider(strconv.Itoa(n)+"-copy.mkv", 1, true) {
+			t.Fatal(n)
+		}
+	}
+	if v.consider("overflow.mkv", 1, true) {
+		t.Fatal("truncated review")
 	}
 }

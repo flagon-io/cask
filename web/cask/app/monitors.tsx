@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { authenticatedApiClient } from "@/lib/api-client";
+import { TorrentVideos } from "./torrent-videos";
 import { FollowTorrent } from "./follow-torrent";
 import type { components, operations } from "@/lib/generated/api";
 import {
@@ -2281,6 +2282,7 @@ export function Wanted({
                     <PackEpisodes monitor={m} busy={busy} refresh={refresh} />
                     {m.fulfillment.transfer_id&&<a className="link-button" href={"#activity/"+m.fulfillment.transfer_id}>View transfer</a>}
                     {m.fulfillment.can_follow_torrent && <FollowTorrent key={m.fulfillment.revision} job={m.fulfillment} title={m.media.kind === "series" ? m.media.title + " · S" + m.media.season_number + "E" + m.media.episode_number : m.media.title} refresh={refresh} disabled={busy} />}
+                    {m.fulfillment.can_choose_video && <TorrentVideos key={m.fulfillment.revision} job={m.fulfillment} title={m.media.kind === "series" ? m.media.title + " · S" + m.media.season_number + "E" + m.media.episode_number : m.media.title} refresh={refresh} disabled={busy} />}
                     {m.can_review_folder && <MonitorFolder monitor={m} busy={busy} refresh={refresh} />}
                     <MonitorVersions monitor={m} busy={busy} refresh={refresh} />
                     {m.can_reacquire && <Button variant="secondary" disabled={busy} onClick={() => void change(m, "reacquire")}>Find replacement</Button>}

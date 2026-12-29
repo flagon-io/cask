@@ -20,6 +20,7 @@ import (
 
 // Source captures the pinned input identity. Restoring requires the original input and destination.
 type Movie struct {
+	ReviewedSource *Receipt
 	// A new transfer for a missing video requires separate authorization.
 	ReacquireFolder             uint64
 	ApprovedSource              *Receipt
@@ -135,11 +136,14 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		return ErrSource
 	}
 	input := receipt(m.Path, stat)
-	if m.Source != nil || m.Receipt != nil || m.StageID != "" {
+	if m.ReviewedSource != nil || m.Source != nil || m.Receipt != nil || m.StageID != "" {
 		input.Sample, err = sampleFile(file, stat.Size())
 		if err != nil {
 			return ErrSource
 		}
+	}
+	if m.ReviewedSource != nil && *m.ReviewedSource != input {
+		return ErrSource
 	}
 	if m.StageID != "" {
 		if !ident.ValidV7(m.StageID) || m.StageSource == nil || !m.Transcode || ext != ".mkv" || m.Previous != nil || m.Restore != nil || downloads != library || !m.StageSource.Identifies(input) || m.StageSource.Health(library) != "verified" {
