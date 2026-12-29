@@ -113,34 +113,41 @@ func (s *Service) packLocked(id string, revision int) (monitorRecord, fulfillmen
 }
 
 func (s *Service) packOptions(ctx context.Context, id string, number int) (contract.PackOptions, error) {
+	out, _, err := s.packReview(ctx, id, number)
+	return out, err
+}
+
+// Reuse one verified snapshot of every included season for the entire write.
+func (s *Service) packReview(ctx context.Context, id string, number int) (contract.PackOptions, seasonBundle, error) {
+	var bundle seasonBundle
 	s.mu.Lock()
 	m, j, err := s.packLocked(id, 0)
 	s.mu.Unlock()
 	if err != nil {
-		return contract.PackOptions{}, err
+		return contract.PackOptions{}, seasonBundle{}, err
 	}
 	if number == 0 {
 		number = m.Media.SeasonNumber
 	}
 	if !packContainsSeason(m.Media, number) {
-		return contract.PackOptions{}, failure(409, "Choose a season from this pack.")
+		return contract.PackOptions{}, seasonBundle{}, failure(409, "Choose a season from this pack.")
 	}
 	season, err := s.season(ctx, m.Media.TMDBID, number)
 	if err != nil {
-		return contract.PackOptions{}, err
+		return contract.PackOptions{}, seasonBundle{}, err
 	}
 	if m.Media.PackSpan != nil {
-		if _, err := s.bundle(ctx, m.Media, season, time.Now()); err != nil {
-			return contract.PackOptions{}, err
+		if bundle, err = s.bundle(ctx, m.Media, season, time.Now()); err != nil {
+			return contract.PackOptions{}, seasonBundle{}, err
 		}
 	}
 	if err := s.verifyAbsoluteOrder(ctx, m.Media, season); err != nil {
-		return contract.PackOptions{}, err
+		return contract.PackOptions{}, seasonBundle{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, _, err = s.packLocked(id, j.Display.Revision); err != nil {
-		return contract.PackOptions{}, err
+		return contract.PackOptions{}, seasonBundle{}, err
 	}
 	out := contract.PackOptions{Season: number, Revision: j.Display.Revision, Episodes: []contract.Episode{}}
 	today := time.Now().UTC().Format(time.DateOnly)
@@ -157,7 +164,7 @@ func (s *Service) packOptions(ctx context.Context, id string, number int) (contr
 			out.Episodes = append(out.Episodes, ep)
 		}
 	}
-	return out, nil
+	return out, bundle, nil
 }
 
 func (s *Service) extendPack(ctx context.Context, id string, in contract.PackWrite) (contract.MonitorResult, error) {
@@ -165,7 +172,18 @@ func (s *Service) extendPack(ctx context.Context, id string, in contract.PackWri
 	if in.Revision < 1 || len(in.Episodes) == 0 || len(in.Episodes) > 250 {
 		return none, failure(400, "Select 1 to 250 episodes and a current pack revision.")
 	}
-	options, err := s.packOptions(ctx, id, in.Season)
+	count, previous := len(in.Episodes), in.Season
+	if len(in.AdditionalSeasons) > 9 {
+		return none, failure(400, "Choose at most ten seasons.")
+	}
+	for _, pick := range in.AdditionalSeasons {
+		count += len(pick.Episodes)
+		if previous < 1 || pick.Season <= previous || pick.Season > 999 || len(pick.Episodes) == 0 || count > 250 {
+			return none, failure(400, "Select up to 250 episodes in increasing season order.")
+		}
+		previous = pick.Season
+	}
+	options, bundle, err := s.packReview(ctx, id, in.Season)
 	if err != nil {
 		return none, err
 	}
@@ -203,6 +221,17 @@ func (s *Service) extendPack(ctx context.Context, id string, in contract.PackWri
 	}
 	if len(targets) != len(in.Episodes) {
 		return none, failure(409, "Choose distinct aired episodes that are not already monitored. Reopen the episode list.")
+	}
+	for _, pick := range in.AdditionalSeasons {
+		for _, number := range pick.Episodes {
+			ep, ok := bundle.rows[packCoordinates{pick.Season, number}]
+			if !ok {
+				return none, failure(409, "Choose aired episodes included in this pack.")
+			}
+			media := m.Media
+			media.SeasonNumber, media.EpisodeNumber, media.ReleaseDate = pick.Season, ep.Number, ep.AirDate
+			targets = append(targets, monitorRecord{Media: media, EpisodeName: ep.Name})
+		}
 	}
 	next := s.state
 	result, err := appendTargets(&next, targets, monitorPolicy{Rule: *peer.Rule}, true)

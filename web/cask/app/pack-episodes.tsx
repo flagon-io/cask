@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { authenticatedApiClient } from "@/lib/api-client";
@@ -101,7 +101,12 @@ function PackDialog({monitor, close}: {monitor: Schema["Monitor"]; close: () => 
   const [season, setSeason] = useState(original);
   const span = monitor.media.pack_span;
   const episodes = options?.episodes ?? [];
-  const [selected, select] = useState<number[]>([]);
+  const [picks, setPicks] = useState<Record<number, number[]>>({});
+  const selected = picks[season] ?? [];
+  const select = (numbers: number[]) => setPicks({...picks, [season]: numbers});
+  const groups = Object.entries(picks).filter(([,ns])=>ns.length).map(([s,ns])=>({season:Number(s), episodes:ns})).sort((a,b)=>a.season-b.season);
+  const count = groups.reduce((total,p)=>total+p.episodes.length,0);
+  const revision = useRef<number | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const id = monitor.id;
@@ -115,7 +120,14 @@ function PackDialog({monitor, close}: {monitor: Schema["Monitor"]; close: () => 
           params: {path: {id}, query: {season: season === original ? undefined : season}}, signal, cache: "no-store",
         });
         if (signal.aborted) return;
-        if (data && data.season === season) setOptions(data);
+        if (data && data.season === season) {
+          if (revision.current !== undefined && data.revision !== revision.current) {
+            setPicks({});
+            setError("Pack changed. Review your selections again.");
+          }
+          revision.current = data.revision;
+          setOptions(data);
+        }
         else setError(error?.detail ?? "Could not load episodes.");
       } catch {
         if (!signal.aborted) setError("Could not reach monitoring.");
@@ -125,14 +137,15 @@ function PackDialog({monitor, close}: {monitor: Schema["Monitor"]; close: () => 
   }, [id, original, season]);
 
   async function save() {
-    if (busy || !options || !selected.length) return;
+    if (busy || !options || !count) return;
+    const [first, ...additional] = groups;
     setBusy(true);
     setError("");
     try {
       const api = await authenticatedApiClient();
       const {data, error} = await api.PUT("/api/v1/monitors/{id}/pack", {
         params: {path: {id}, header: {"If-Match": '"rev-' + options.revision + '"'}},
-        body: {episodes: selected, season: season === original ? undefined : season},
+        body: {episodes: first.episodes, season: span ? first.season : undefined, additional_seasons: additional.length ? additional : undefined},
       });
       if (data) close();
       else setError(error?.detail ?? "Could not add episodes.");
@@ -148,15 +161,20 @@ function PackDialog({monitor, close}: {monitor: Schema["Monitor"]; close: () => 
     busy={busy}
     close={close}
     error={error}
-    commit={selected.length === 1 ? "Add 1 episode" : `Add ${selected.length} episodes`}
-    disabled={!selected.length}
+    commit={count === 1 ? "Add 1 episode" : `Add ${count} episodes`}
+    disabled={!options || !count || count > 250}
     apply={() => void save()}
   >
     <strong>{monitor.media.title} · Season {season}</strong>
     {span && <div className="actions">
       {(span.listed ?? Array.from({length:span.last-span.first+1}, (_,i) => span.first+i)).map(n =>
         <Button key={n} variant="secondary" disabled={busy || season === n}
-          onClick={() => {setSeason(n); setOptions(undefined); select([]); setError("");}}>Season {n}</Button>)}
+          onClick={() => {setSeason(n); setOptions(undefined); setError("");}}>Season {n}</Button>)}
+    </div>}
+    {span && count > 0 && <div>
+      <strong>Selected across seasons ({count}/250)</strong>
+      {groups.map(p=><p key={p.season}>Season {p.season} / {episodeList(p.episodes)}</p>)}
+      <Button variant="secondary" disabled={busy} onClick={()=>setPicks({})}>Clear all seasons</Button>
     </div>}
     <p className="muted">Cask checks the original transfer and skips episodes already in your library. No new download will start.</p>
     {!options && !error && <p role="status">Checking aired episodes…</p>}
@@ -164,15 +182,15 @@ function PackDialog({monitor, close}: {monitor: Schema["Monitor"]; close: () => 
       ? <p>All aired episodes in this season are already monitored.</p>
       : <>
         <div className="actions">
-          <Button variant="secondary" disabled={busy || episodes.length > 250}
+          <Button variant="secondary" disabled={busy || count - selected.length + episodes.length > 250}
             onClick={() => select(episodes.map(ep => ep.number))}>Select all</Button>
-          <Button variant="secondary" disabled={busy || !selected.length} onClick={() => select([])}>Clear</Button>
+          <Button variant="secondary" disabled={busy || !selected.length} onClick={() => select([])}>{span ? "Clear season" : "Clear"}</Button>
         </div>
         <div className="episode-list">
           {episodes.map(ep => (
             <Label key={ep.number}>
               <input type="checkbox" checked={selected.includes(ep.number)}
-                disabled={busy || (selected.length >= 250 && !selected.includes(ep.number))}
+                disabled={busy || (count >= 250 && !selected.includes(ep.number))}
                 onChange={e => select(e.target.checked ? [...selected, ep.number] : selected.filter(n => n !== ep.number))} />
               <span>E{String(ep.number).padStart(2, "0")}</span>
               <strong>{ep.name || "Untitled episode"}</strong>

@@ -4594,6 +4594,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/PackSelection.json
              */
             readonly $schema?: string;
+            /** @description Further seasons from this transfer, in increasing order after season. Up to 250 episodes total. All selections are checked together. */
+            additional_seasons?: components["schemas"]["PackSeason"][] | null;
             episodes: number[] | null;
             /**
              * Format: int64
