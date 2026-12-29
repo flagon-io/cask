@@ -297,9 +297,7 @@ COPY --from=deluge-archive /tmp/deluge-archive.ok /
 COPY --from=deluge-rar /tmp/deluge-rar.ok /
 COPY --from=deluge-archive-pack /tmp/deluge-archive-pack.ok /
 COPY --from=deluge-series-rule /tmp/deluge-series-rule.ok /
-COPY --from=deluge-episode-choice /tmp/deluge-episode-choice.ok /
 COPY --from=deluge-staging /tmp/deluge-staging.ok /
-COPY --from=private-rss /tmp/private-rss.ok /
 COPY --from=deluge-subscription /tmp/deluge-subscription.ok /
 COPY --from=deluge-household /tmp/deluge-household.ok /
 COPY --from=deluge-follow-retry /tmp/deluge-follow-retry.ok /
@@ -311,6 +309,8 @@ COPY --from=deluge-episode-upgrade /tmp/deluge-episode-upgrade.ok /
 COPY --from=deluge-upgrade /tmp/deluge-upgrade.ok /
 
 FROM scratch AS deluge-source-checks
+COPY --from=private-rss /tmp/private-rss.ok /
+COPY --from=deluge-episode-choice /tmp/deluge-episode-choice.ok /
 COPY --from=cookie-rss /tmp/cookie-rss.ok /
 COPY --from=deluge-choice /tmp/deluge-choice.ok /
 COPY --from=deluge-sonarr /tmp/deluge-sonarr.ok /
