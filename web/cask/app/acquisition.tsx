@@ -434,6 +434,17 @@ function Transfers({transfer}:{transfer:string}) {
     {!result&&!error&&<Rows label="Loading transfers"/>}
     {result&&<>
       <SourceStatus sources={result.sources??[]}/>
+      {result.history_unsaved&&<p role="alert" className="notice error">Transfer history could not be saved. Refresh to retry.</p>}
+      {!!result.history?.length&&<details className="surface" style={{padding:"1rem",overflowWrap:"anywhere"}}>
+        <summary style={{cursor:"pointer"}}>Torrent history ({result.history.length})</summary>
+        <p className="muted">Latest 50 matching changes observed during queue checks, including removed torrents. Filter by ID to follow one transfer.</p>
+        {result.history.map(h=><article key={h.id+h.observed_at} style={{paddingBlock:".5rem"}}>
+          <Badge className={h.status==="failed"?"warn":""}>{h.status}</Badge>{" "}
+          <strong>{h.title}</strong>
+          {h.share_ratio!=null&&<span> / Share ratio {h.share_ratio.toFixed(2)}</span>}
+          <br/><small className="muted"><time dateTime={h.observed_at}>{new Date(h.observed_at).toLocaleString()}</time> / {h.source_name} / {h.id.slice(0,12)}</small>
+        </article>)}
+      </details>}
       {result.sources?.some(s=>s.is_truncated)&&<p className="notice">Some client queues exceed the observation limit. Filters cover only the transfers shown to Cask.</p>}
       {total>0&&<nav aria-label="Transfer pages" className="pagination">
         <span role="status">{busy?"Loading transfers...":<>{page.offset+1} to {Math.min(page.offset+limit,total)} of {total} {total===1?"transfer":"transfers"}</>}</span>

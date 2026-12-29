@@ -53,6 +53,8 @@ type Service struct {
 	registry    *adapter.Registry
 	// Serialize queue refreshes so polling clients cannot multiply legacy login attempts.
 	queueMu         sync.Mutex
+	history         []savedChange
+	historyDirty    bool
 	queueCache      contract.AcquisitionTransferOverview
 	queueAt         time.Time
 	generation      uint64
@@ -92,6 +94,7 @@ func OpenWithAdapters(path string, drivers ...adapter.Adapter) (*Service, error)
 		seen[c.ID] = true
 	}
 	s.loadHealth()
+	s.loadTransferHistory()
 	if err := s.loadReceipts(); err != nil {
 		return nil, err
 	}
@@ -539,6 +542,7 @@ func (s *Service) queueSnapshot(ctx context.Context, observed string) (contract.
 		out.Items = append(out.Items, r.items...)
 		out.Sources = append(out.Sources, r.status)
 	}
+	s.recordTransfers(cs, &out)
 	s.queueCache = out
 	s.queueAt = time.Now()
 	s.queueGeneration = generation

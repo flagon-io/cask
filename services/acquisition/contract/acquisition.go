@@ -160,11 +160,23 @@ type AcquisitionTransfer struct {
 	ShareRatio             *float64 `json:"share_ratio,omitempty" minimum:"0" doc:"Client-reported torrent share ratio. Unknown or infinite ratios are omitted."`
 	ETASeconds             *int64   `json:"eta_seconds,omitempty"`
 }
+type TransferChange struct {
+	ID           string   `json:"id" doc:"Opaque transfer ID shared with the queue."`
+	ConnectionID string   `json:"connection_id" format:"uuid"`
+	SourceName   string   `json:"source_name"`
+	Title        string   `json:"title"`
+	Label        string   `json:"label,omitempty"`
+	Status       string   `json:"status"`
+	ShareRatio   *float64 `json:"share_ratio,omitempty" minimum:"0"`
+	ObservedAt   string   `json:"observed_at" format:"date-time"`
+}
 type AcquisitionTransferOverview struct {
-	Total      *int                      `json:"total,omitempty" doc:"Matches across the observed snapshot when paging is requested."`
-	Items      []AcquisitionTransfer     `json:"items"`
-	Sources    []AcquisitionSourceStatus `json:"sources"`
-	ObservedAt string                    `json:"observed_at" format:"date-time"`
+	History        []TransferChange          `json:"history,omitempty" doc:"Up to 50 recent matching torrent state and ratio changes on paged reads. Includes jobs no longer present."`
+	HistoryUnsaved bool                      `json:"history_unsaved,omitempty"`
+	Total          *int                      `json:"total,omitempty" doc:"Matches across the observed snapshot when paging is requested."`
+	Items          []AcquisitionTransfer     `json:"items"`
+	Sources        []AcquisitionSourceStatus `json:"sources"`
+	ObservedAt     string                    `json:"observed_at" format:"date-time"`
 }
 type AcquisitionAck struct {
 	Accepted bool `json:"accepted"`

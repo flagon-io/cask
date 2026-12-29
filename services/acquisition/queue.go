@@ -47,15 +47,28 @@ func (s *Service) queuePage(ctx context.Context, limit, offset int, query, obser
 	// An administrator following a direct link should never see an unrelated
 	// row merely because its title contains the reference.
 	exact := receiptKey.MatchString(query)
-	for _, item := range snapshot.Items {
-		if exact && item.ID != query {
-			continue
+	matches := func(id, title, label, source, status string) bool {
+		if exact {
+			return id == query
 		}
-		if !exact && len(terms) > 0 {
-			text := strings.ToLower(strings.Join([]string{item.Title, item.Label, item.SourceName, item.Status, item.ID}, " "))
-			if slices.ContainsFunc(terms, func(term string) bool { return !strings.Contains(text, term) }) {
-				continue
+		if len(terms) == 0 {
+			return true
+		}
+		text := strings.ToLower(strings.Join([]string{title, label, source, status, id}, " "))
+		return !slices.ContainsFunc(terms, func(term string) bool { return !strings.Contains(text, term) })
+	}
+	out.HistoryUnsaved = snapshot.HistoryUnsaved
+	for _, change := range snapshot.History {
+		if matches(change.ID, change.Title, change.Label, change.SourceName, change.Status) {
+			out.History = append(out.History, change)
+			if len(out.History) == 50 {
+				break
 			}
+		}
+	}
+	for _, item := range snapshot.Items {
+		if !matches(item.ID, item.Title, item.Label, item.SourceName, item.Status) {
+			continue
 		}
 		if total >= offset && len(out.Items) < limit {
 			out.Items = append(out.Items, item)

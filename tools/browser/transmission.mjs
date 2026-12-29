@@ -318,8 +318,8 @@ async function checkPack(app,member,daemon){
       assert.equal(await link(3).getAttribute("href"),replacementLink);
       await link(2).click();
       await owner.getByText("1 to 1 of 1 transfer",{exact:true}).waitFor();
-      await owner.getByText("ID "+replacementLink.split("/")[1].slice(0,12)).waitFor();
-      await owner.getByText("seeding",{exact:true}).waitFor();
+      const replacementRow=owner.locator("tbody tr").filter({hasText:"ID "+replacementLink.split("/")[1].slice(0,12)});
+      await replacementRow.getByText("seeding",{exact:true}).waitFor();
       console.log("PASS: both recovered episodes opened the shared replacement job while the first retained its original transfer");
     }
     await button(owner,"Blocklist").click();
@@ -957,6 +957,10 @@ async function test(){
     await apply("unmatched");
     await owner.getByText("No matching transfers.").waitFor();
     await apply("HOUSEHOLD seeding "+transferID.slice(3));
+    const history=owner.locator("details").filter({hasText:"Torrent history"});
+    await history.locator("summary").click();
+    await history.getByText(" / Share ratio "+seeding.uploadRatio.toFixed(2),{exact:true}).first().waitFor();
+    await history.locator("summary").click();
     await owner.getByText(transferID,{exact:true}).waitFor();
     await owner.getByText("Label household",{exact:true}).waitFor();
     assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
