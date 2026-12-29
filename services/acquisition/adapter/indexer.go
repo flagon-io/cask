@@ -404,7 +404,7 @@ func (s *indexerAdapter) releasePage(c Connection, rss xmlRSS, limit, offset int
 				}
 				magnet = ""
 			}
-			if (hash != "" || s.definition.ID==TorrentRSS) && !strings.HasPrefix(magnet, "magnet:") {
+			if (hash != "" || s.definition.ID == TorrentRSS) && !strings.HasPrefix(magnet, "magnet:") {
 				raw := r.Enclosure.URL
 				if raw == "" || strings.HasPrefix(raw, "magnet:") {
 					raw = r.Link
