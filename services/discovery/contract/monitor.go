@@ -200,6 +200,7 @@ type MonitorFolder struct {
 }
 
 type Monitor struct {
+	KeepBackups           int                    `json:"keep_backups,omitempty" minimum:"0" maximum:"19"`
 	CanSetExtensionPolicy bool                   `json:"can_set_extension_policy,omitempty"`
 	AutoExtension         bool                   `json:"auto_extension,omitempty" doc:"Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval."`
 	CanReviewFolder       bool                   `json:"can_review_folder,omitempty"`

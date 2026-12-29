@@ -3134,7 +3134,14 @@ export interface components {
             active: components["schemas"]["FileVersion"];
             adoption: boolean;
             backups: components["schemas"]["FileVersion"][];
+            /** @description This monitor can enable automatic removal of the oldest verified backup after a successful upgrade. */
+            can_rotate?: boolean;
             can_stage?: boolean;
+            /**
+             * Format: int64
+             * @description Number of previous upgrades to retain. Zero means manual cleanup.
+             */
+            keep_backups?: number;
             /** @description The active video is missing. A verified backup can be promoted without replacing another file. */
             missing?: boolean;
             /** Format: int64 */
@@ -3783,6 +3790,8 @@ export interface components {
             installed_quality?: string;
             /** Format: int64 */
             installed_score?: number;
+            /** Format: int64 */
+            keep_backups?: number;
             media: components["schemas"]["Media"];
             metadata_schedule?: components["schemas"]["MetadataSchedule"];
             /** @description Other episode monitors still rely on this sole record of the pack submission. */
@@ -5960,9 +5969,16 @@ export interface components {
              */
             readonly $schema?: string;
             /** @enum {string} */
-            action: "adopt" | "switch" | "stage" | "trash" | "restore" | "purge" | "recover";
+            action: "adopt" | "switch" | "stage" | "trash" | "restore" | "purge" | "recover" | "retention";
             /** @description Required only for permanent removal of a previously trashed backup. */
             confirm_removal?: boolean;
+            /** @description Authorize permanent removal of the oldest eligible backup after future upgrades. */
+            confirm_rotation?: boolean;
+            /**
+             * Format: int64
+             * @description Retention only. Use active as the version ID. Zero disables automatic removal. Enabling requires explicit confirmation and a limit at least as high as the current backup count.
+             */
+            keep_backups?: number;
             /**
              * Format: int64
              * @description Compatible copies only. Output byte limit as a percentage of the verified original. Zero disables this limit.

@@ -22,7 +22,7 @@ func (j fulfillmentJob) fallback(library string, target processing.Receipt) *pro
 
 // Caller holds s.mu after fresh manager, ownership and revision checks.
 // Trash is metadata only. Never schedule deletion or retry it on startup.
-func (s *Service) retainVersion(ctx context.Context, id string, j fulfillmentJob, in contract.VersionWrite) (contract.MonitorResult, error) {
+func (s *Service) retainVersion(ctx context.Context, id string, j fulfillmentJob, in contract.VersionWrite, automatic bool) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
 	idx := slices.IndexFunc(j.Versions, func(v archivedRelease) bool { return v.Release.File.VersionID() == in.VersionID })
 	if idx < 0 || !j.canSwitch() || ctx.Err() != nil {
@@ -44,7 +44,13 @@ func (s *Service) retainVersion(ctx context.Context, id string, j fulfillmentJob
 	case in.Action == "restore" && v.Trashed && file.Health(s.roots.library) == "verified":
 		v.Trashed = false
 		v.PurgeID = ""
-	case in.Action == "purge" && v.Trashed && in.ConfirmRemoval:
+	case in.Action == "purge" && v.Trashed && in.ConfirmRemoval || automatic && !v.Trashed:
+		if automatic {
+			if !j.canRotate() || j.KeepBackups < 1 || len(j.Versions) != j.KeepBackups+1 || idx != len(j.Versions)-1 {
+				return none, failure(409, "Backup policy changed.")
+			}
+			v.Trashed = true
+		}
 		fallback := j.fallback(s.roots.library, file)
 		retry := v.PurgeID != ""
 		if fallback == nil || file.Sample == "" || !retry && file.Health(s.roots.library) != "verified" {
@@ -71,4 +77,33 @@ func (s *Service) retainVersion(ctx context.Context, id string, j fulfillmentJob
 		return none, err
 	}
 	return contract.MonitorResult{Count: 1}, nil
+}
+
+// A monitor that adopted a local video may still hold the user's original.
+// Never rotate its backups or silently consume manually managed versions.
+func (j fulfillmentJob) canRotate() bool {
+	return j.canSwitch() && !j.Adopted && !j.Installed.CompatibleCopy && j.Installed.File.Sample != "" && len(j.Versions) > 0 && !slices.ContainsFunc(j.Versions, func(v archivedRelease) bool {
+		return v.Trashed || v.PurgeID != "" || v.Release.CompatibleCopy || v.Release.File.Sample == ""
+	})
+}
+
+// Only the worker that just committed a new upgrade may initiate rotation.
+// An interruption leaves an explicit purge record for manual review. Never
+// retry it on startup or remove a second file to catch up.
+func (s *Service) rotateAfterUpgrade(ctx context.Context, id string, j fulfillmentJob) {
+	if j.KeepBackups < 1 || len(j.Versions) != j.KeepBackups+1 || !j.canRotate() {
+		return
+	}
+	info, _, err := s.inspectVersions(ctx, id)
+	if err != nil || info.Revision != j.Display.Revision || info.Missing || len(info.Backups) != len(j.Versions) || slices.ContainsFunc(info.Backups, func(v contract.FileVersion) bool { return !v.Verified }) {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current, ok := s.state.Jobs[id]
+	if !ok || current.Display.ID != j.Display.ID || current.Display.Revision != j.Display.Revision || ctx.Err() != nil {
+		return
+	}
+	oldest := info.Backups[len(info.Backups)-1]
+	_, _ = s.retainVersion(ctx, id, current, contract.VersionWrite{VersionAction: contract.VersionAction{VersionID: oldest.ID}}, true)
 }

@@ -54,6 +54,7 @@ function VersionsDialog({
   const [choice, select] = useState("");
   const [action, setAction] = useState<"switch" | "trash" | "restore" | "purge" | "recover">("switch");
   const selected = info?.backups.find(v => v.id === choice);
+  const [keep, setKeep] = useState("0");
   const [percent, setPercent] = useState("0");
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -76,7 +77,7 @@ function VersionsDialog({
           data.adoption !== !!monitor.can_adopt
         )
           setError("Monitor changed. Reopen to review the current file.");
-        else setInfo(data);
+        else { setInfo(data); setKeep(String(data.keep_backups ?? 0)); }
       } catch {
         if (!abort.signal.aborted)
           setError("Could not reach the library. Try again.");
@@ -95,6 +96,8 @@ function VersionsDialog({
           target: choice as "1080p" | "2160p",
           version_id: info.active.id,
         }
+      : choice === "retention"
+        ? { action:"retention", version_id:"active", keep_backups:Number(keep), confirm_rotation:Number(keep)>0 }
       : choice === "stage"
         ? { action: "stage", version_id: info.active.id, max_source_percent: Number(percent) }
         : { action, version_id: choice, confirm_removal: action === "purge" || undefined };
@@ -125,9 +128,9 @@ function VersionsDialog({
   return (
     <Review
       title={monitor.can_adopt ? "Upgrade local file" : "Previous versions"}
-      commit={monitor.can_adopt ? "Start upgrades" : choice === "stage" ? "Prepare copy" :
+      commit={monitor.can_adopt ? "Start upgrades" : choice === "retention" ? "Save retention" : choice === "stage" ? "Prepare copy" :
         ({ recover: "Recover video", switch: "Switch version", trash: "Move to Trash", restore: "Restore backup", purge: "Delete permanently" })[action]}
-      disabled={!consent || !choice}
+      disabled={!consent || !choice || (choice === "retention" && Number(keep) === (info?.keep_backups ?? 0))}
       error={error}
       busy={busy}
       close={close}
@@ -181,6 +184,26 @@ function VersionsDialog({
             )
           ) : (
             <>
+              {(info.can_rotate || !!info.keep_backups) && (
+                <div className="version-list">
+                  <label>
+                    <input type="radio" name="version" disabled={busy} checked={choice === "retention"}
+                      onChange={() => { select("retention"); setConsent(false); }} />
+                    Backup retention
+                  </label>
+                  <small>{info.keep_backups ? "Keep " + info.keep_backups + (info.keep_backups === 1 ? " previous version" : " previous versions") : "Manual cleanup"}</small>
+                  {choice === "retention" && <>
+                    <SelectField aria-label="Previous versions to keep" value={keep} disabled={busy}
+                      onValueChange={value => { setKeep(value); setConsent(false); }}>
+                      <SelectItem value="0">Manual cleanup</SelectItem>
+                      {Array.from({length:19},(_,i)=>i+1).filter(n=>n===info.keep_backups || (info.can_rotate && n>=info.backups.length)).map(n=>(
+                        <SelectItem key={n} value={String(n)}>Keep {n}</SelectItem>
+                      ))}
+                    </SelectField>
+                    <small>After a successful upgrade exceeds this limit, Cask permanently removes the oldest backup. Existing backups count. Nothing is deleted when you save. Trash, compatible copies or changed files stop automatic cleanup.</small>
+                  </>}
+                </div>
+              )}
               {info.can_stage && (
                 <div className="version-list">
                   <label>
@@ -247,7 +270,7 @@ function VersionsDialog({
               </>}
             </>
           )}
-          {available && (
+          {(available || choice === "retention") && (
             <label className="monitor-check version-confirm">
               <input
                 type="checkbox"
@@ -257,6 +280,7 @@ function VersionsDialog({
               />
               {info.adoption
                 ? "Let Cask manage and replace this file. Keep the original as a backup."
+                : choice === "retention" ? Number(keep)>0 ? "Allow permanent deletion of the oldest backup after future upgrades." : "Disable automatic backup deletion."
                 : choice === "stage" ? "Prepare a separate copy and pause monitoring." : ({
                     recover: "Move this backup into the missing video’s place and pause monitoring.",
                     switch: "Switch to this version and pause monitoring.",

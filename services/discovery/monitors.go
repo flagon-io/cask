@@ -151,7 +151,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		j := s.state.Jobs[m.ID]
 		state := s.withFulfillmentLocked(contract.Request{ID: m.ID})
 		state.Fulfillment.TransferID = j.transferID()
-		row := contract.Monitor{CanSetExtensionPolicy: j.canSetExtensionPolicy(), AutoExtension: j.AutoExtension, CanRebind: j.canRebind(), AutoReplace: j.AutoReplace, Stalled: j.stalled(), CanReplace: j.canReplace(), BlockedReleases: len(j.Excluded), Upgrade: j.Upgrade, UpgradeScore: j.UpgradeScore, SeasonPack: j.PackGroup != "", ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Rule: j.Rule, Fulfillment: *state.Fulfillment}
+		row := contract.Monitor{KeepBackups: j.KeepBackups, CanSetExtensionPolicy: j.canSetExtensionPolicy(), AutoExtension: j.AutoExtension, CanRebind: j.canRebind(), AutoReplace: j.AutoReplace, Stalled: j.stalled(), CanReplace: j.canReplace(), BlockedReleases: len(j.Excluded), Upgrade: j.Upgrade, UpgradeScore: j.UpgradeScore, SeasonPack: j.PackGroup != "", ID: m.ID, Media: m.Media, EpisodeName: m.EpisodeName, Quality: j.Rule.Quality, Rule: j.Rule, Fulfillment: *state.Fulfillment}
 		if filter.status == "skipped" {
 			row.Skipped = j.skips()
 			row.CanAllow = j.canAllowRelease()

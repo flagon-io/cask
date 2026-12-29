@@ -812,6 +812,18 @@ async function checkMovieUpgrade(app){
   console.log("PASS: 1080p replaced the fallback without modifying either seeding file");
   await button(monitor,"Versions").click();
   const versions=owner.getByRole("dialog",{name:"Previous versions"});
+  if(autoExtension){
+    await versions.getByRole("radio",{name:"Backup retention"}).check();
+    await choose(versions.getByRole("combobox",{name:"Previous versions to keep"}),"1");
+    assert.ok(await button(versions,"Save retention").isDisabled());
+    await versions.getByRole("checkbox",{name:/Allow permanent deletion/}).check();
+    await button(versions,"Save retention").click();
+    await versions.waitFor({state:"hidden"});
+    await monitor.getByText("Backup limit 1").waitFor();
+    await linked(backup,fallback);
+    await button(monitor,"Versions").click();
+    await versions.getByText("Keep 1 previous version").waitFor();
+  }
   await versions.getByRole("radio",{name:/720p/}).check();
   await versions.getByRole("checkbox",{name:/Switch to this version/}).check();
   await button(versions,"Switch version").click();

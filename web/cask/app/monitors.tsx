@@ -2101,6 +2101,7 @@ export function Wanted({
                   {m.media.pack_span ? " · Pack "+(m.media.pack_span.listed?.map(n => "S"+two(n)).join("+") ?? "S"+two(m.media.pack_span.first)+"-S"+two(m.media.pack_span.last)) : m.season_pack && " · Season pack"}
                   {!!m.rule?.required_audio_languages && " · Required audio · "+m.rule.required_audio_languages}
                   {m.season_pack && m.auto_replace && " · Automatic pack retries enabled"}
+                  {!!m.keep_backups && <small>{(m.backup_count ?? 0)>m.keep_backups ? "Backup limit exceeded. Review Versions." : "Backup limit " + m.keep_backups}</small>}
                   {m.auto_extension && <small>Automatic extension changes enabled</small>}
                   {m.upgrade && m.fulfillment.status !== "imported" && (
                     <>
