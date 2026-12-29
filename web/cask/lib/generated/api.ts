@@ -908,7 +908,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Schedule read-only checks of monitored library videos in UTC */
+        /** Schedule library checks and optional restoration from original torrents in UTC */
         put: operations["schedule-file-checks"];
         post?: never;
         delete?: never;
@@ -2418,6 +2418,8 @@ export interface components {
              * @description UTC hour, 0 when manual
              */
             hour: number;
+            /** @description On scheduled checks, queue missing original-quality torrent imports for restoration from verified downloads. Includes approved movie requests. */
+            restore_torrents?: boolean;
             /** @description Inspect streams on verified imports during scheduled checks. */
             streams?: boolean;
             /**
@@ -3140,6 +3142,16 @@ export interface components {
             changed: number;
             /** Format: int64 */
             missing: number;
+            /**
+             * Format: int64
+             * @description Approved movie requests included in the check totals.
+             */
+            request_movies?: number;
+            /**
+             * Format: int64
+             * @description Missing videos queued for transfer verification and restoration. Completion is reported on the individual job.
+             */
+            restores_queued?: number;
             /**
              * Format: int64
              * @description Jobs changed during the check

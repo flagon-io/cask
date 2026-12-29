@@ -117,6 +117,75 @@ func TestRequestFileRestore(t *testing.T) {
 				t.Fatal(check)
 			}
 			must(os.Remove(target))
+			t.Run("scheduled recovery", func(t *testing.T) {
+				// Isolate these transitions from the manual recovery scenario.
+				probe := open()
+				probe.path = filepath.Join(t.TempDir(), "scheduled.json")
+				now := time.Now().UTC()
+				configure := func(enabled bool) {
+					t.Helper()
+					_, err := probe.setSchedule(contract.ScheduleWrite{Revision: probe.state.Checks.Revision, CheckSchedule: contract.CheckSchedule{Frequency: "daily", RestoreTorrents: enabled}}, now.Add(-48*time.Hour))
+					must(err)
+				}
+				scan := func(scheduled bool, movies, queued int) {
+					t.Helper()
+					now = now.Add(48 * time.Hour)
+					result, err := probe.scanFiles(ctx, now, scheduled)
+					must(err)
+					if result.RequestMovies != movies || result.RestoresQueued != queued {
+						t.Fatal(result)
+					}
+				}
+				configure(false)
+				scan(true, 0, 0)
+				configure(true)
+				scan(false, 0, 0)
+				must(os.Rename(input, input+".original"))
+				scan(true, 1, 0)
+				must(os.WriteFile(input, []byte("unexpected replacement"), 0600))
+				scan(true, 1, 0)
+				must(os.Remove(input))
+				must(os.Rename(input+".original", input))
+				folder := filepath.Dir(target)
+				must(os.Rename(folder, folder+".original"))
+				must(os.Mkdir(folder, 0755))
+				scan(true, 1, 0)
+				must(os.Remove(folder))
+				must(os.Rename(folder+".original", folder))
+				must(os.WriteFile(target, []byte("other library file"), 0600))
+				scan(true, 1, 0)
+				if b, err := os.ReadFile(target); err != nil || string(b) != "other library file" {
+					t.Fatal("overwrote another video")
+				}
+				must(os.Remove(target))
+				if mode != "copy" {
+					scan(true, 1, 0)
+					return
+				}
+				scan(true, 1, 1)
+				saved, err := Open(probe.path, DefaultTMDBURL)
+				must(err)
+				must(saved.ConfigureImports("/done", src, dst))
+				must(saved.ConnectCatalog(srv.URL, "internal"))
+				must(saved.ConnectAcquisition(srv.URL))
+				probe = saved
+				job := probe.state.Jobs[id]
+				if !job.Restoring || job.Display.Status != "waiting" || job.Hash != j.Hash || probe.state.Checks.History[0].Report.RestoresQueued != 1 {
+					t.Fatal("restore was not durable")
+				}
+				scan(true, 0, 0)
+				managed.Store(true)
+				defer managed.Store(false)
+				ok, err := probe.processImport(ctx, false)
+				must(err)
+				if !ok || probe.state.Jobs[id].Display.Status != "import_failed" || submitted.Load() != 0 {
+					t.Fatal("late manager conflict did not stop restoration")
+				}
+				scan(true, 0, 0)
+				if _, err := os.Stat(target); !os.IsNotExist(err) || !original.Download.Matches(src) {
+					t.Fatal("files changed on failure")
+				}
+			})
 			titleDir := filepath.Dir(target)
 			movies := filepath.Dir(titleDir)
 			must(os.Rename(titleDir, titleDir+".old"))

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { MonitorFolder, StreamSummary, FileSchedule, FollowRoute, FollowProfile, followScope, useMonitorBatch } from "./monitor-maintenance";
+import { MonitorFolder, RestoreSummary, StreamSummary, FileSchedule, FollowRoute, FollowProfile, followScope, useMonitorBatch } from "./monitor-maintenance";
 import { FulfillmentHistory } from "./fulfillment-history";
 import { Rows } from "./skeletons";
 import { useEffect, useRef, useState } from "react";
@@ -1792,6 +1792,7 @@ export function Wanted({
               {report.verified} verified · {report.missing} missing ·{" "}
               {report.changed} changed · {report.unavailable} inaccessible
             </span>
+            <RestoreSummary report={report} />
             <StreamSummary report={report} />
             {!!report.untracked && (
               <small>
@@ -1800,7 +1801,7 @@ export function Wanted({
             )}
             {!!report.skipped && (
               <small>
-                {report.skipped} monitors changed during this check.
+                {report.skipped} jobs skipped after changes during this check.
               </small>
             )}
           </div>

@@ -3,10 +3,11 @@ package contract
 import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 
 type CheckSchedule struct {
-	Streams   bool   `json:"streams,omitempty" doc:"Inspect streams on verified imports during scheduled checks."`
-	Frequency string `json:"frequency" enum:"manual,daily,weekly"`
-	Hour      int    `json:"hour" minimum:"0" maximum:"23" doc:"UTC hour, 0 when manual"`
-	Weekday   int    `json:"weekday" minimum:"0" maximum:"6" doc:"Sunday is 0. Use 0 unless weekly."`
+	RestoreTorrents bool   `json:"restore_torrents,omitempty" doc:"On scheduled checks, queue missing original-quality torrent imports for restoration from verified downloads. Includes approved movie requests."`
+	Streams         bool   `json:"streams,omitempty" doc:"Inspect streams on verified imports during scheduled checks."`
+	Frequency       string `json:"frequency" enum:"manual,daily,weekly"`
+	Hour            int    `json:"hour" minimum:"0" maximum:"23" doc:"UTC hour, 0 when manual"`
+	Weekday         int    `json:"weekday" minimum:"0" maximum:"6" doc:"Sunday is 0. Use 0 unless weekly."`
 }
 
 type ScheduleWrite struct {

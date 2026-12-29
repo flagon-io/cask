@@ -341,6 +341,8 @@ type FeedStatus struct {
 }
 
 type FileReport struct {
+	RestoresQueued   int `json:"restores_queued,omitempty" doc:"Missing videos queued for transfer verification and restoration. Completion is reported on the individual job."`
+	RequestMovies    int `json:"request_movies,omitempty" doc:"Approved movie requests included in the check totals."`
 	VideoConversions int `json:"video_conversions,omitempty" doc:"Files with known video codecs other than H.264."`
 	AudioConversions int `json:"audio_conversions,omitempty" doc:"Files with at least one non-AAC audio track."`
 	SubtitleLoss     int `json:"subtitle_loss,omitempty" doc:"Files with embedded subtitles excluded from MKV conversions."`
