@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -135,7 +136,7 @@ func TestNZBGetTransfer(t *testing.T) {
 			t.Fatal("download contents", err)
 		}
 		restart()
-		if recovered := client.CompletedFile(ctx, c, result.Hash); recovered != f || !duplicateBlocked() {
+		if recovered := client.CompletedFile(ctx, c, result.Hash); !reflect.DeepEqual(recovered, f) || !duplicateBlocked() {
 			t.Fatal("lost job identity or allowed duplicate after history restart", recovered.Status)
 		}
 		break
