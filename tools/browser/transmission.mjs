@@ -186,10 +186,13 @@ async function checkPack(app,member,daemon){
     assert.ok(source.ino===copy.ino&&source.dev===copy.dev);
     assert.ok(episode.bytes.equals(await readFile(destination(n))));
   }
+  let moviePeer;
   if(household){
     await request(owner,member);
     await button(row(owner),"Approve").click();
     await waitForTorrent(movie);
+    // Answer the tracker peer before the season review can outlast its handshake.
+    moviePeer=await seed(movie);
     for(const page of [member,owner])await page.goto("http://127.0.0.1:8080/");
   }
   await button(member,"Series").click();
@@ -358,7 +361,6 @@ async function checkPack(app,member,daemon){
     assert.equal((await transfers()).length,1);
     await button(dialog,"Approve and monitor").click();
     await waitForTorrent(pack,120);
-    const moviePeer=await seed(movie);
     peer=await seed(pack);
     try{
       const partial=jobs=>jobs.length===2&&jobs.every(j=>j.percentDone>0&&j.percentDone<1);

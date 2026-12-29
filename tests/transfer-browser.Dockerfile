@@ -250,7 +250,7 @@ RUN --network=none timeout 330s node transmission.mjs --deluge --private-tracker
 FROM deluge-private AS private-season
 RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker --series --replace-pack && touch /tmp/private-season.ok
 
-FROM scratch AS deluge-checks
+FROM scratch AS deluge-library-checks
 COPY --from=private-rss /tmp/private-rss.ok /
 COPY --from=deluge-subscription /tmp/deluge-subscription.ok /
 COPY --from=deluge-household /tmp/deluge-household.ok /
@@ -261,6 +261,8 @@ COPY --from=deluge-policy /tmp/deluge-policy.ok /
 COPY --from=deluge-restore /tmp/deluge-restore.ok /
 COPY --from=deluge-episode-upgrade /tmp/deluge-episode-upgrade.ok /
 COPY --from=deluge-upgrade /tmp/deluge-upgrade.ok /
+
+FROM scratch AS deluge-source-checks
 COPY --from=rss-enclosure /tmp/rss-enclosure.ok /
 COPY --from=rss-movie /tmp/rss-movie.ok /
 COPY --from=rss-series /tmp/rss-series.ok /
@@ -271,6 +273,10 @@ COPY --from=deluge-lost-movie /tmp/deluge-lost-movie.ok /
 COPY --from=deluge-lost-pack /tmp/deluge-lost-pack.ok /
 COPY --from=deluge-movie /tmp/deluge-movie.ok /
 COPY --from=deluge-replacement /tmp/deluge-replacement.ok /
+
+FROM scratch AS deluge-checks
+COPY --from=deluge-library-checks / /
+COPY --from=deluge-source-checks / /
 
 FROM split-fixture AS season
 RUN --network=none timeout 300s node transmission.mjs --series && touch /tmp/season.ok
