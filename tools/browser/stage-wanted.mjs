@@ -59,7 +59,7 @@ export async function managers(partial){
   return {server,reads,file,episodes:routes["/shows/api/v3/episode"]};
 }
 
-export async function stageWanted({app,owner,member,fixture,gap,movie,pack,transfers,waitForTorrent}){
+export async function stageWanted({app,owner,member,fixture,chooseFile,gap,movie,pack,transfers,waitForTorrent}){
   await owner.bringToFront();
   const base="http://127.0.0.1:8080";
   await button(owner,"Settings").click();
@@ -127,11 +127,15 @@ export async function stageWanted({app,owner,member,fixture,gap,movie,pack,trans
     await waitForTorrent(gap,240);
     const peer=await seed(gap);
     peer.finish();
-    try{await row.getByText("Imported",{exact:true}).waitFor({timeout:90000});}
+    try{
+      if(chooseFile)await chooseFile(member,gap,row);
+      await row.getByText("Imported",{exact:true}).waitFor({timeout:90000});
+    }
     finally{peer.close();}
     assert.equal((await transfers()).length,1);
     assert.ok(await readBack(gap)>0);
     assert.ok((await stat(fileFor(1))).nlink>=2);
+    assert.ok((await readFile(fileFor(1))).equals(await readFile("/tmp/movie.webm")));
     assert.deepEqual(await readFile(fileFor(2)),await readFile("/tmp/episode2.webm"));
     await assert.rejects(stat(fileFor(3)),{code:"ENOENT"});
     console.log("PASS: only the verified Sonarr gap survived restart paused and resumed to a seeding Deluge import");

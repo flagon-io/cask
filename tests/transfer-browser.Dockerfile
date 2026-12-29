@@ -201,6 +201,10 @@ FROM deluge AS deluge-staging
 COPY tools/browser/stage-wanted.mjs ./
 RUN --network=none timeout 420s node transmission.mjs --deluge --series --stage-wanted && touch /tmp/deluge-staging.ok
 
+FROM deluge AS deluge-episode-choice
+COPY tools/browser/stage-wanted.mjs ./
+RUN --network=none timeout 420s node transmission.mjs --deluge --series --stage-wanted --sonarr-wanted --choose-episode && touch /tmp/deluge-episode-choice.ok
+
 FROM deluge AS deluge-sonarr
 COPY tools/browser/stage-wanted.mjs ./
 RUN --network=none timeout 420s node transmission.mjs --deluge --series --stage-wanted --sonarr-wanted && touch /tmp/deluge-sonarr.ok
@@ -219,6 +223,9 @@ RUN --network=none timeout 420s node transmission.mjs --deluge --series --subscr
 
 FROM deluge-seasons AS deluge-multi
 RUN --network=none timeout 360s node transmission.mjs --deluge --series --multi && touch /tmp/deluge-multi.ok
+
+FROM deluge AS deluge-choice
+RUN --network=none timeout 360s node transmission.mjs --deluge --choose-video && touch /tmp/deluge-choice.ok
 
 FROM deluge AS deluge-movie
 RUN --network=none timeout 330s node transmission.mjs --deluge --inherit-ratio --with-extras && touch /tmp/deluge-movie.ok
@@ -259,6 +266,7 @@ FROM deluge-private AS private-season
 RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker --series --replace-pack && touch /tmp/private-season.ok
 
 FROM scratch AS deluge-library-checks
+COPY --from=deluge-episode-choice /tmp/deluge-episode-choice.ok /
 COPY --from=deluge-staging /tmp/deluge-staging.ok /
 COPY --from=private-rss /tmp/private-rss.ok /
 COPY --from=deluge-subscription /tmp/deluge-subscription.ok /
@@ -272,6 +280,7 @@ COPY --from=deluge-episode-upgrade /tmp/deluge-episode-upgrade.ok /
 COPY --from=deluge-upgrade /tmp/deluge-upgrade.ok /
 
 FROM scratch AS deluge-source-checks
+COPY --from=deluge-choice /tmp/deluge-choice.ok /
 COPY --from=deluge-sonarr /tmp/deluge-sonarr.ok /
 COPY --from=rss-enclosure /tmp/rss-enclosure.ok /
 COPY --from=rss-movie /tmp/rss-movie.ok /

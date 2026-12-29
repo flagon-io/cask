@@ -282,6 +282,25 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	if lookupErr != nil {
 		file.Status = "unavailable"
 	}
+	var reviewed *processing.Receipt
+	if file.Status == "ambiguous" && len(file.Videos) > 1 {
+		if j.VideoKey != "" {
+			for _, candidate := range s.videoCandidates(ctx, r, j, file) {
+				if candidate.option.Key == j.VideoKey {
+					file = candidate.file
+					reviewed = &candidate.source
+					break
+				}
+			}
+		}
+		if reviewed == nil && j.allowsVideoReview() {
+			j.Display.CanChooseVideo = true
+			return fail("Multiple videos in the completed torrent. Choose the file to import.")
+		}
+	}
+	if file.Status == "ready" && j.VideoKey != "" && reviewed == nil {
+		return fail("The reviewed torrent files changed. Check the original download before retrying.")
+	}
 	j.observeTransfer(file, time.Now().UTC())
 	if file.Status != "unavailable" {
 		j.PollErrors = 0
@@ -337,35 +356,8 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	if !valid {
 		return fail("The download is outside the configured download root. Check the path mapping.")
 	}
-	if r.Media.MovieEdition != "" && !medianame.EditionPath(filepath.ToSlash(relative), r.Media.Title, r.Media.Year, r.Media.MovieEdition) {
-		return fail("The video filename must identify the selected movie, year and edition. Review the download manually.")
-	}
-	if conflictingDownload(relative, r.Media) {
-		return fail("The download identifies a different title or media type. Check the original transfer before retrying.")
-	}
-	if r.Media.AbsoluteStart > 0 {
-		title, number, _, ok := medianame.Absolute(path.Base(relative))
-		if !ok || title != medianame.Words(indexerTitle(r.Media)) || number != absoluteNumber(r.Media) {
-			return fail("The video filename does not match the series and absolute episode number. Review the download manually.")
-		}
-	} else if r.Media.DailyTitle != "" {
-		if _, ok := medianame.DailyNamed(path.Base(relative), indexerTitle(r.Media), r.Media.Year, r.Media.ReleaseDate, r.Media.DailyTitle); !ok {
-			return fail("The video filename must include the series, air date and exact episode title. Review the download manually.")
-		}
-	} else if r.Media.Daily && !numberedDaily(r.Media) {
-		if _, ok := medianame.DailyRelease(path.Base(relative), indexerTitle(r.Media), r.Media.Year, r.Media.ReleaseDate, r.Media.DailyPart, r.Media.SeasonNumber, r.Media.EpisodeNumber, r.Media.EpisodeEnd); !ok {
-			return fail("The video filename does not match the series, air date or required part or episode range. Review the download manually.")
-		}
-	} else if r.Media.EpisodeEnd > 0 {
-		span, ok := medianame.Combined(path.Base(relative))
-		if !ok || span.Season != r.Media.SeasonNumber || span.First != r.Media.EpisodeNumber || span.Last != r.Media.EpisodeEnd {
-			return fail("The video does not cover the exact episode range. Review the download manually.")
-		}
-	} else if r.Media.Kind == "series" {
-		season, episode, _, exact := medianame.Episode(path.Base(relative))
-		if !exact || season != r.Media.SeasonNumber || episode != r.Media.EpisodeNumber {
-			return fail("The video filename does not identify the selected episode. Review the download manually.")
-		}
+	if reason := importConflict(r, relative); reason != "" {
+		return fail(reason)
 	}
 	// Transfers can outlive the availability check that authorized submission.
 	switch s.monitorAvailability(ctx, r.Media, j) {
@@ -384,7 +376,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	if !j.Independent {
 		template = j.Display.FilenameTemplate
 	}
-	m := processing.Movie{LinkedMovie: j.LinkedMovie, LinkedSeries: r.Media.UseLinkedSeries || j.LinkedSeriesID != "", MovieEdition: r.Media.MovieEdition, FilenameTemplate: template, ReserveBytes: uint64(s.reserve().GiB) << 30, EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.conversion(), ReuseStreams: j.ImportMode == "selective"}
+	m := processing.Movie{ReviewedSource: reviewed, LinkedMovie: j.LinkedMovie, LinkedSeries: r.Media.UseLinkedSeries || j.LinkedSeriesID != "", MovieEdition: r.Media.MovieEdition, FilenameTemplate: template, ReserveBytes: uint64(s.reserve().GiB) << 30, EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.conversion(), ReuseStreams: j.ImportMode == "selective"}
 	if j.Rule != nil {
 		m.RequiredAudioLanguages = j.Rule.RequiredAudioLanguages
 	}
@@ -684,4 +676,38 @@ func importTransfer(r contract.Request, j fulfillmentJob) acquisition.TransferLo
 		lookup.ClientBinding = j.Rule.ClientFor(j.Usenet)
 	}
 	return lookup
+}
+
+func importConflict(r contract.Request, relative string) string {
+	if r.Media.MovieEdition != "" && !medianame.EditionPath(filepath.ToSlash(relative), r.Media.Title, r.Media.Year, r.Media.MovieEdition) {
+		return "The video filename must identify the selected movie, year and edition. Review the download manually."
+	}
+	if conflictingDownload(relative, r.Media) {
+		return "The download identifies a different title or media type. Check the original transfer before retrying."
+	}
+	if r.Media.AbsoluteStart > 0 {
+		title, number, _, ok := medianame.Absolute(path.Base(relative))
+		if !ok || title != medianame.Words(indexerTitle(r.Media)) || number != absoluteNumber(r.Media) {
+			return "The video filename does not match the series and absolute episode number. Review the download manually."
+		}
+	} else if r.Media.DailyTitle != "" {
+		if _, ok := medianame.DailyNamed(path.Base(relative), indexerTitle(r.Media), r.Media.Year, r.Media.ReleaseDate, r.Media.DailyTitle); !ok {
+			return "The video filename must include the series, air date and exact episode title. Review the download manually."
+		}
+	} else if r.Media.Daily && !numberedDaily(r.Media) {
+		if _, ok := medianame.DailyRelease(path.Base(relative), indexerTitle(r.Media), r.Media.Year, r.Media.ReleaseDate, r.Media.DailyPart, r.Media.SeasonNumber, r.Media.EpisodeNumber, r.Media.EpisodeEnd); !ok {
+			return "The video filename does not match the series, air date or required part or episode range. Review the download manually."
+		}
+	} else if r.Media.EpisodeEnd > 0 {
+		span, ok := medianame.Combined(path.Base(relative))
+		if !ok || span.Season != r.Media.SeasonNumber || span.First != r.Media.EpisodeNumber || span.Last != r.Media.EpisodeEnd {
+			return "The video does not cover the exact episode range. Review the download manually."
+		}
+	} else if r.Media.Kind == "series" {
+		season, episode, _, exact := medianame.Episode(path.Base(relative))
+		if !exact || season != r.Media.SeasonNumber || episode != r.Media.EpisodeNumber {
+			return "The video filename does not identify the selected episode. Review the download manually."
+		}
+	}
+	return ""
 }

@@ -11,12 +11,14 @@ import {choose} from "./select.mjs";
 
 const title="Fixture.Automatic.Movie.2024.1080p.WEB";
 const deriveHash=process.argv.includes("--derive-hash");
-const extras=process.argv.includes("--with-extras");
+const chooseVideo=process.argv.includes("--choose-video");
+const extras=chooseVideo||process.argv.includes("--with-extras");
 const movieFiles=extras?[
   {name:"sample.webm",bytes:await readFile("/tmp/episode1.webm")},
   {name:title+".webm",bytes:video},
   {name:title+".Trailer.webm",bytes:await readFile("/tmp/episode2.webm")},
 ]:[{bytes:video}];
+if(chooseVideo)movieFiles.unshift({name:title+".Alternate.webm",bytes:await readFile("/tmp/episode3.webm")});
 const movie={magnet:process.argv.includes("--magnet"),query:"Fixture Automatic Movie 2024",title,tmdb:1003,...torrent(extras?title:title+".webm",movieFiles)};
 const subscription=process.argv.includes("--subscription");
 const protectSeeding=process.argv.includes("--protect-seeding");
@@ -41,7 +43,13 @@ const nextEpisodes=subscription?await Promise.all([1,2].map(async n=>({
 }))):[];
 const nextPack=subscription?{query:"Fixture Discovery Series S03",title:nextTitle,tmdb:2000,...torrent(nextTitle,nextEpisodes)}:null;
 const episodeTitle="Fixture.Discovery.Series.S02E01.1080p.WEB";
-const replacement=upgradeEpisode||partial?{query:"Fixture Discovery Series S02E01",title:episodeTitle,tmdb:pack.tmdb,...torrent(episodeTitle+".webm",[{bytes:video}])}:null;
+const chooseEpisode=process.argv.includes("--choose-episode");
+const episodePayload=chooseEpisode?torrent(episodeTitle,[
+  {name:episodeTitle+".Alternate.webm",bytes:episodes[2].bytes},
+  {name:episodeTitle+".webm",bytes:video},
+  episodes[1],
+]):null;
+const replacement=upgradeEpisode||partial?{query:"Fixture Discovery Series S02E01",title:episodeTitle,tmdb:pack.tmdb,...(episodePayload??torrent(episodeTitle+".webm",[{bytes:video}]))}:null;
 const firstTitle=packTitle+".First";
 const followRetry=process.argv.includes("--follow-retry");
 const rejected=followRetry?{query:pack.query,title:firstTitle,tmdb:pack.tmdb,seeders:100,...torrent(firstTitle,episodes)}:null;
@@ -97,6 +105,50 @@ const proxy=process.argv.includes("--lose-client-reply")&&createServer(async(req
   upstream.end(body);
 });
 if(proxy)await once(proxy.listen(9093,"127.0.0.1"),"listening");
+
+async function chooseTorrentVideo(member,release,container){
+  await owner.bringToFront();
+  await owner.reload();
+  const choose=button(container,"Choose video");
+  await choose.waitFor({timeout:85000});
+  const [response]=await Promise.all([
+    owner.waitForResponse(r=>r.url().endsWith("/videos")&&r.request().method()==="GET"),
+    choose.click(),
+  ]);
+  assert.equal(response.status(),200);
+  const review=await response.json();
+  assert.equal(review.videos.length,2);
+  assert.ok(!JSON.stringify(review).includes(release.hash));
+  for(const file of review.videos){
+    assert.deepEqual(Object.keys(file).sort(),["key","name","size"]);
+    assert.ok(!file.name.includes("/"));
+  }
+  const url=response.url();
+  const revision={"If-Match":response.request().headers()["if-match"]};
+  const access=async page=>{
+    const {token}=await (await page.request.get("http://127.0.0.1:8080/api/auth/token")).json();
+    return {...revision,Authorization:"Bearer "+token};
+  };
+  const headers=await access(member);
+  const selected=review.videos.find(v=>v.name===release.title+".webm");
+  assert.ok(selected);
+  assert.equal((await member.request.get(url,{headers})).status(),403);
+  assert.equal((await member.request.put(url,{headers,data:{key:selected.key}})).status(),403);
+  const admin=await access(owner);
+  assert.equal((await owner.request.put(url,{headers:admin,data:{key:"0".repeat(64)}})).status(),409);
+  const dialog=owner.getByRole("dialog",{name:"Choose a torrent video"});
+  const submit=button(dialog,"Import selected video");
+  assert.ok(await submit.isDisabled());
+  await dialog.getByRole("radio",{name:new RegExp(release.title+"[.]webm")}).check();
+  assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth));
+  const [saved]=await Promise.all([
+    owner.waitForResponse(r=>r.url()===url&&r.request().method()==="PUT"),
+    submit.click(),
+  ]);
+  assert.equal(saved.status(),200);
+  assert.equal((await owner.request.put(url,{headers:admin,data:{key:selected.key}})).status(),412);
+  console.log("PASS: only the administrator could select one of the two main videos and stale approval was rejected");
+}
 
 async function reviewTorrent(app,member){
   const review=button(row(owner),"Review torrent");
@@ -1091,7 +1143,7 @@ async function test(){
   traceAccess(owner);
   await configure(owner,client,mapping);
   const member=await session(browser,false);
-  if(staging)return (await import("./stage-wanted.mjs")).stageWanted({app,owner,member,fixture:managerFixture,gap:partial?replacement:null,movie,pack,transfers,waitForTorrent});
+  if(staging)return (await import("./stage-wanted.mjs")).stageWanted({app,owner,member,fixture:managerFixture,chooseFile:chooseEpisode?chooseTorrentVideo:null,gap:partial?replacement:null,movie,pack,transfers,waitForTorrent});
   if(fallback)return checkMovieUpgrade(app);
   if(bad)return checkSkips(app,member);
   if(series)return checkPack(app,member,daemon);
@@ -1130,6 +1182,7 @@ async function test(){
     console.log("PASS: Deluge restored the same partially downloaded magnet after a daemon restart");
   }
   peer.finish();
+  if(chooseVideo)await chooseTorrentVideo(member,movie,row(owner));
   await member.bringToFront();
   await member.reload();
   await row(member).getByText("Imported",{exact:true}).waitFor({timeout:85000});

@@ -49,10 +49,25 @@ func (v *torrentVideo) consider(name string, size int64, complete bool) bool {
 		if v.target.Required() && !v.target.Matches(path.Base(name)) {
 			return true
 		}
-		if !complete || size <= 0 || v.selected.Path != "" {
+		if !complete || size <= 0 || len(name) > 4096 {
 			return false
 		}
-		v.selected = contract.TransferFile{Status: "ready", Path: name, Size: size}
+		if v.selected.Path == "" {
+			v.selected = contract.TransferFile{Status: "ready", Path: name, Size: size}
+			return true
+		}
+		if len(v.selected.Videos) == 0 {
+			v.selected.Videos = []contract.TorrentVideo{{Path: v.selected.Path, Size: v.selected.Size}}
+		}
+		if len(v.selected.Videos) >= 50 {
+			return false
+		}
+		for _, file := range v.selected.Videos {
+			if file.Path == name {
+				return false
+			}
+		}
+		v.selected.Videos = append(v.selected.Videos, contract.TorrentVideo{Path: name, Size: size})
 	}
 	return true
 }
@@ -75,6 +90,9 @@ func (v torrentVideo) identified() bool {
 }
 
 func (v torrentVideo) result(directory string) contract.TransferFile {
+	if len(v.selected.Videos) > 1 {
+		return contract.TransferFile{Status: "ambiguous", Directory: directory, Videos: v.selected.Videos}
+	}
 	if v.selected.Path == "" || v.extras && !v.identified() {
 		return contract.TransferFile{Status: "ambiguous"}
 	}

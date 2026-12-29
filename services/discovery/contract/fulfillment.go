@@ -33,8 +33,28 @@ type FulfillmentAction struct {
 	Revision int `json:"revision"`
 }
 
+type TorrentVideoOption struct {
+	Key  string `json:"key" pattern:"^[a-f0-9]{64}$"`
+	Name string `json:"name"`
+	Size int64  `json:"size" minimum:"1"`
+}
+
+type TorrentVideoReview struct {
+	Videos []TorrentVideoOption `json:"videos" minItems:"1" maxItems:"50"`
+}
+
+type TorrentVideoChoice struct {
+	Key string `json:"key" pattern:"^[a-f0-9]{64}$"`
+}
+
+type TorrentVideoWrite struct {
+	Revision int `json:"revision"`
+	TorrentVideoChoice
+}
+
 // Fulfillment is independent of request approval and never asserts playback.
 type Fulfillment struct {
+	CanChooseVideo   bool     `json:"can_choose_video,omitempty" doc:"An administrator may review competing videos from the confirmed torrent."`
 	TransferID       string   `json:"transfer_id,omitempty" doc:"Administrator-only Activity reference for a confirmed torrent."`
 	CanCheckFile     bool     `json:"can_check_file,omitempty" doc:"File identity recorded for administrator review."`
 	CanFollowTorrent bool     `json:"can_follow_torrent,omitempty" doc:"An administrator may check for the exact unconfirmed torrent on the original client and approve tracking it without another submission."`
