@@ -101,7 +101,9 @@ function currentView(admin: boolean) {
     : "discover";
 }
 function WorkspaceSkeleton() {
-  const [view, setView] = useState<View>("discover");
+  // The server cannot see the URL fragment. Keep the first render neutral
+  // until the browser resolves the requested workspace.
+  const [view, setView] = useState<View>();
   const [compact, setCompact] = useState(false);
   useLayoutEffect(() => {
     setView(currentView(true));

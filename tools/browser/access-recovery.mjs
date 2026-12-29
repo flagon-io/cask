@@ -22,6 +22,10 @@ try {
   for (const page of [owner,member]) {
     await page.evaluate(()=>history.replaceState(null,"","#wanted"));
   }
+  // A returning session can see the server HTML before React reads #wanted.
+  const initial=await owner.request.get(owner.url());
+  assert.ok(initial.ok());
+  assert.doesNotMatch(await initial.text(),/<h1[^>]*>Discover<\/h1>/);
   const stopped=once(app,"exit",{signal:AbortSignal.timeout(15000)});
   app.kill("SIGTERM");
   assert.deepEqual(await stopped,[0,null]);
