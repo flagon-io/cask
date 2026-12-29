@@ -187,6 +187,7 @@ RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -vf scale=1280:72
 FROM deluge-fallback AS deluge-adopt
 RUN --network=none ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=3840x2160:rate=4 -f lavfi -i anullsrc=r=48000:cl=mono \
     -t 6 -threads 2 -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -b:v 5000k -c:a libopus /tmp/uhd.webm && \
+    ffmpeg -nostdin -loglevel error -i /tmp/uhd.webm -c copy -metadata title=Proper /tmp/proper.webm && \
     timeout 420s node transmission.mjs --deluge --library-upgrade && touch /tmp/deluge-adopt.ok
 
 FROM deluge-fallback AS deluge-upgrade

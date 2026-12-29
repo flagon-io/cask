@@ -119,6 +119,7 @@ func testAdoptSelectedVideos(t *testing.T, linked, loose bool) {
 	s := open()
 	rule := testMovieRule()
 	rule.CopyToLibrary = true
+	rule.ScoreBluray = 20
 	rec := []monitorRecord{{Media: contract.Media{Kind: "movie", Title: "Film", Year: "2023", TMDBID: 12}}, {Media: contract.Media{Kind: "series", Title: "Show", Year: "2024", TMDBID: 22, SeasonNumber: 1, EpisodeNumber: 3, EpisodeEnd: 4}}}
 	if _, err := appendMonitors(&s.state, rec, monitorPolicy{Rule: *rule}); err != nil {
 		t.Fatal(err)
@@ -185,6 +186,9 @@ func testAdoptSelectedVideos(t *testing.T, linked, loose bool) {
 	conflict.Store(true)
 	checkRejected()
 	conflict.Store(false)
+	batch.Targets[1].UpgradeScore = 21
+	checkRejected()
+	batch.Targets[1].UpgradeScore = 20
 	batch.Targets[1].Target = "2160p_via_1080p"
 	checkRejected()
 	batch.Targets[1].Target = "1080p"
@@ -225,7 +229,7 @@ func testAdoptSelectedVideos(t *testing.T, linked, loose bool) {
 		if s.state.Monitors[i].Media.FilenameTemplate != patterns[i] {
 			t.Fatal("lost detected template", i)
 		}
-		if !j.Adopted || !j.Upgrade || j.Display.Status != "monitoring" || j.Rule.Quality != v.Target || j.Rule.Fallback != report.Items[i].File.Quality || j.Rule.ClientBinding != rule.ClientBinding || j.Installed == nil || !j.Installed.File.Matches(library) {
+		if !j.Adopted || !j.Upgrade || j.Display.Status != "monitoring" || j.UpgradeScore != v.UpgradeScore || j.Rule.Quality != v.Target || j.Rule.Fallback != report.Items[i].File.Quality || j.Rule.ClientBinding != rule.ClientBinding || j.Installed == nil || !j.Installed.File.Matches(library) {
 			t.Fatal("incorrect state after restart", j.Display)
 		}
 	}

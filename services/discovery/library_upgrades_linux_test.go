@@ -41,6 +41,7 @@ func TestLibraryMovieEnrollment(t *testing.T) {
 	}
 	rule := testMovieRule()
 	rule.CopyToLibrary = true
+	rule.ScoreRepack = 20
 	var managed, changed atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -119,6 +120,9 @@ func TestLibraryMovieEnrollment(t *testing.T) {
 	changed.Store(true)
 	reject()
 	changed.Store(false)
+	in.Targets[1].UpgradeScore = 21
+	reject()
+	in.Targets[1].UpgradeScore = 20
 	in.Targets[1].Target = "1080p"
 	reject()
 	in.Targets[1].Target = "2160p"
@@ -135,7 +139,7 @@ func TestLibraryMovieEnrollment(t *testing.T) {
 	for _, record := range s.state.Monitors {
 		j := s.state.Jobs[record.ID]
 		i := record.Media.TMDBID - 1
-		if !j.Adopted || !j.Upgrade || j.Display.Status != "monitoring" || j.Installed == nil || !j.Installed.File.Matches(library) || j.Rule.Quality != in.Targets[i].Target || j.Rule.Fallback != review.report.Items[i].File.Quality || j.Selection != nil {
+		if !j.Adopted || !j.Upgrade || j.Display.Status != "monitoring" || j.Installed == nil || !j.Installed.File.Matches(library) || j.UpgradeScore != in.Targets[i].UpgradeScore || j.Rule.Quality != in.Targets[i].Target || j.Rule.Fallback != review.report.Items[i].File.Quality || j.Selection != nil {
 			t.Fatal("invalid monitor", record, j.Display)
 		}
 	}

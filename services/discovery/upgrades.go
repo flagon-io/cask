@@ -45,7 +45,18 @@ func (j fulfillmentJob) improves(quality string, score int) bool {
 		return false
 	}
 	now, previous := j.Rule.Rank(quality), j.Rule.Rank(j.Installed.Quality)
-	return now >= 0 && previous >= 0 && (now < previous || now == previous && j.UpgradeScore > 0 && score-j.Installed.Score >= max(1, j.Rule.UpgradeDelta))
+	if now < 0 || previous < 0 {
+		return false
+	}
+	if now != previous {
+		return now < previous
+	}
+	// Adopted releases have no reliable score. Start scoring at the
+	// selected resolution after importing a known release.
+	if j.Adopted && (now != 0 || !j.Installed.ImportedUpgrade || j.Installed.Score >= j.UpgradeScore) {
+		return false
+	}
+	return j.UpgradeScore > 0 && score-j.Installed.Score >= max(1, j.Rule.UpgradeDelta)
 }
 
 func (j *fulfillmentJob) recordImport(receipt processing.Receipt) (string, string) {

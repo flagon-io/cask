@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { UpgradeScore, validUpgradeScore } from "./quality-fields";
 import { EmbeddedTracks } from "./embedded-tracks";
 import { Button } from "@/components/ui/button";
 import { SelectField, SelectItem } from "@/components/ui/select";
@@ -54,6 +55,8 @@ function VersionsDialog({
   const [choice, select] = useState("");
   const [action, setAction] = useState<"switch" | "trash" | "restore" | "purge" | "recover">("switch");
   const selected = info?.backups.find(v => v.id === choice);
+  const [score, setScore] = useState("");
+  const validScore = validUpgradeScore(monitor.rule, Number(score));
   const [keep, setKeep] = useState("0");
   const [percent, setPercent] = useState("0");
   const [consent, setConsent] = useState(false);
@@ -87,12 +90,13 @@ function VersionsDialog({
     return () => abort.abort();
   }, [id, monitor]);
   async function save() {
-    if (!info || !choice || !consent) return;
+    if (!info || !choice || !consent || !validScore) return;
     setBusy(true);
     setError("");
     const body: Schema["VersionAction"] = info.adoption
       ? {
           action: "adopt",
+          upgrade_score: Number(score) || undefined,
           target: choice as Schema["VersionAction"]["target"],
           version_id: info.active.id,
         }
@@ -130,7 +134,7 @@ function VersionsDialog({
       title={monitor.can_adopt ? "Upgrade local file" : "Previous versions"}
       commit={monitor.can_adopt ? "Start upgrades" : choice === "retention" ? "Save retention" : choice === "stage" ? "Prepare copy" :
         ({ recover: "Recover video", switch: "Switch version", trash: "Move to Trash", restore: "Restore backup", purge: "Delete permanently" })[action]}
-      disabled={!consent || !choice || (choice === "retention" && Number(keep) === (info?.keep_backups ?? 0))}
+      disabled={!validScore || !consent || !choice || (choice === "retention" && Number(keep) === (info?.keep_backups ?? 0))}
       error={error}
       busy={busy}
       close={close}
@@ -181,6 +185,8 @@ function VersionsDialog({
                       <SelectItem value="2160p_via_1080p">2160p, accept 1080p while waiting</SelectItem>
                     )}
                 </SelectField>
+                <UpgradeScore limits={monitor.rule} value={score} disabled={busy}
+                  change={(value) => { setConsent(false); setScore(value); }} />
               </>
             ) : (
               <p>This file is already at the highest supported resolution.</p>
