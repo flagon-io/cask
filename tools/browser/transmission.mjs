@@ -317,8 +317,11 @@ async function checkPack(app,member,daemon){
     await button(dialog,"Start monitoring").click();
     await waitForTorrent(rejected,120);
     peer=await seed(rejected);
-    for(let i=0;i<60&&(await transfers())[0]?.state!=="Error";i++)await sleep(500);
-    assert.equal((await transfers())[0]?.state,"Error");
+    // Offer every piece so any request can trigger the filesystem failure.
+    peer.finish();
+    const failedState=async()=>(await transfers()).find(j=>j.hashString===rejected.hash)?.state;
+    for(let i=0;i<90&&await failedState()!=="Error";i++)await sleep(1000);
+    assert.equal(await failedState(),"Error","Deluge did not report the failed write after "+rejected.bytesSent+" bytes");
     peer.close();
     console.log("PASS: Deluge reported a real write failure on the preferred season pack");
     await monitor(1).getByText(/Trying alternative 1 of 2/).waitFor({timeout:90000});
