@@ -279,6 +279,30 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
 
 export function Requests({ admin,subject,onManagePermissions,onWanted,onSources }: { admin:boolean;subject:string;onManagePermissions:(id:string)=>void;onWanted:()=>void;onSources:()=>void }) {
  const [monitor,setMonitor]=useState<Request>();
+  async function review(item: Request) {
+    if (item.season !== undefined) {
+      setMonitor(item);
+      return;
+    }
+    setPending(item.id);
+    setError("");
+    try {
+      // Request history omits the season list. Load current numbering before choosing a starting point.
+      const c = await authenticatedApiClient();
+      const {data,error} = await c.GET("/api/v1/discovery/media/{kind}/{id}",{
+        params:{path:{kind:"series",id:item.media.tmdbId}},cache:"no-store",
+      });
+      if (!data || data.kind!=="series" || data.tmdbId!==item.media.tmdbId) {
+        setError(error?.detail ?? "Could not verify the requested series.");
+        return;
+      }
+      setMonitor({...item,media:data});
+    } catch {
+      setError("Could not load the current seasons. Try again.");
+    } finally {
+      setPending(undefined);
+    }
+  }
   const [list,setList]=useState<RequestList>();
   const [thread,setThread]=useState<Request>();
   const [page,setPage]=useState<string>();
@@ -490,8 +514,8 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
         {(item.status==="pending" || (admin && item.status==="approved")) && <div className="actions">
           {admin && item.status==="pending" && <>
             {item.media.request_blocked ? <small>Unblock this title to approve</small> : <>
-              {item.season!==undefined && item.media.kind==="series" && enabledRoutes && !enabledRoutes.includes("series") &&
-                <Button disabled={pending!==undefined} onClick={()=>setMonitor(item)}>Review and monitor</Button>}
+              {item.media.kind==="series" && enabledRoutes && !enabledRoutes.includes("series") &&
+                <Button disabled={pending!==undefined} onClick={()=>void review(item)}>Review and monitor</Button>}
               <Button disabled={pending!==undefined} onClick={()=>void decide(item,"approved")}>Approve</Button>
             </>}
             <Button variant="secondary" disabled={pending!==undefined} onClick={()=>void decide(item,"declined")}>Decline</Button>

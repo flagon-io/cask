@@ -3943,7 +3943,7 @@ export interface components {
             air_time?: components["schemas"]["AirTime"];
             /** @description When TVmaze omits the airtime, wait until the verified air date has ended in every time zone. */
             allow_date_only?: boolean;
-            /** @description Approve a matching pending season request atomically with monitoring. */
+            /** @description Approve a matching pending series or season request atomically with monitoring. */
             approve_request_id?: string;
             /** @description Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval. */
             auto_extension?: boolean;

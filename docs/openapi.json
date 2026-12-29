@@ -5431,7 +5431,7 @@
             "type": "boolean"
           },
           "approve_request_id": {
-            "description": "Approve a matching pending season request atomically with monitoring.",
+            "description": "Approve a matching pending series or season request atomically with monitoring.",
             "type": "string"
           },
           "auto_extension": {
