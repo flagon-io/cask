@@ -1330,6 +1330,7 @@ async function checkPolicyDuringTransfer(app){
     assert.equal(jobs.length,1);
     assert.equal(jobs[0].hashString,fallback.hash);
     assert.ok(jobs[0].percentDone>0 && jobs[0].percentDone<1);
+    return profiles;
   };
   await button(owner,"Discover").click();
   await button(owner,"Series").click();
@@ -1385,7 +1386,30 @@ async function checkPolicyDuringTransfer(app){
   await button(rule,"Confirm restore").click();
   await rule.getByText(/Profile restored/).waitFor();
   await inspect(5,25);
+  const sync=async(codec,first)=>{
+    const saved=await inspect(5,25);
+    const profile=saved.items.find(p=>p.name===name);
+    const pack={format:"cask.quality.v1",items:[{...profile,min_seeders:40,codec}]};
+    await writeFile("/config/discovery/quality-presets.json",JSON.stringify(pack));
+    await open("profiles");
+    await button(owner,"Review shared presets").click();
+    await owner.getByLabel("Sync Household HD",{exact:true}).check();
+    const pin=owner.getByLabel("Keep Min seeders",{exact:true});
+    assert.equal(await pin.isChecked(),!first);
+    if(first)await pin.check();
+    const [result]=await Promise.all([
+      owner.waitForResponse(r=>r.request().method()==="PUT"&&r.url().endsWith("/quality-profiles/presets")),
+      button(owner,"Sync selected (1)").click(),
+    ]);
+    assert.equal(result.status(),200);
+    const after=await inspect(5,25);
+    assert.equal(after.items.find(p=>p.name===name).codec,codec);
+    assert.deepEqual(after.overrides,[{name,keep:["min_seeders"]}]);
+  };
+  await sync("av1",true);
   const restarted=await restart(app);
+  await sync("h265",false);
+  console.log("PASS: two shared preset syncs retained local seeders across restart without retargeting active work");
   await open("wanted");
   await inspect(5,25);
   await rows.getByText("Paused",{exact:true}).nth(1).waitFor();

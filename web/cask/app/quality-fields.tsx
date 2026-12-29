@@ -151,34 +151,34 @@ export function validLimits(v: Limits) {
 }
 
 export function profileChanges(saved: Limits, draft: Limits) {
-  const changes: { field: string; before: string; after: string }[] = [];
-  function compare(field: string, render: (limits: Limits) => string) {
+  const changes: { key: keyof Limits; field: string; before: string; after: string }[] = [];
+  function compare(key: keyof Limits, field: string, render: (limits: Limits) => string) {
     const before = render(saved);
     const after = render(draft);
-    if (before !== after) changes.push({ field, before, after });
+    if (before !== after) changes.push({ key, field, before, after });
   }
-  compare("Resolution order", order);
-  compare("Required audio languages", v => v.required_audio_languages || "Any");
-  compare("Codec", (v) => v.codec ?? "Any");
-  compare("Min seeders", (v) => String(v.min_seeders));
-  compare("Min size", (v) => v.min_mib + " MiB");
-  compare("Max size", (v) => v.max_gib + " GiB");
-  compare("Require TMDB ID", (v) => v.require_tmdb ? "Yes" : "No");
-  compare("Minimum upgrade gain", (v) => v.upgrade_delta ? String(v.upgrade_delta) : "Default (1)");
+  compare("quality", "Resolution order", order);
+  compare("required_audio_languages", "Required audio languages", v => v.required_audio_languages || "Any");
+  compare("codec", "Codec", (v) => v.codec ?? "Any");
+  compare("min_seeders", "Min seeders", (v) => String(v.min_seeders));
+  compare("min_mib", "Min size", (v) => v.min_mib + " MiB");
+  compare("max_gib", "Max size", (v) => v.max_gib + " GiB");
+  compare("require_tmdb", "Require TMDB ID", (v) => v.require_tmdb ? "Yes" : "No");
+  compare("upgrade_delta", "Minimum upgrade gain", (v) => v.upgrade_delta ? String(v.upgrade_delta) : "Default (1)");
   for (const [key, title] of releaseLimits) {
-    compare(title, (v) => v[key] ? String(v[key]) : "Off");
+    compare(key, title, (v) => v[key] ? String(v[key]) : "Off");
   }
   for (const [key, title] of labels) {
     if ((saved[key] || "") !== (draft[key] || "")) {
-      changes.push({field: title, before: saved[key] || "—", after: draft[key] || "—"});
+      changes.push({key, field: title, before: saved[key] || "—", after: draft[key] || "—"});
     }
   }
   for (const key of weightKeys) {
-    compare(weights[key], (v) => String(v[key] ?? 0));
+    compare(key, weights[key], (v) => String(v[key] ?? 0));
   }
   const count = Math.max(saved.formats?.length ?? 0, draft.formats?.length ?? 0);
   for (let i = 0; i < count; i++) {
-    compare("Format " + (i + 1), (v) => {
+    compare("formats", "Format " + (i + 1), (v) => {
       const f = v.formats?.[i];
       if (!f) return "—";
       const action = f.mode === "score" ? f.points + " points" :
@@ -770,6 +770,26 @@ function ProfileTransfer({profiles, saved, lock}:{
   const [error, setError] = useState("");
 
   const input = useRef<HTMLInputElement>(null);
+  const [overrides, setOverrides] = useState(new Map<string, string[]>());
+
+  async function shared() {
+    lock(true);
+    setReview(undefined);
+    setError("");
+    try {
+      const api = await authenticatedApiClient();
+      const { data, error } = await api.GET("/api/v1/quality-profiles/presets", { cache: "no-store" });
+      if (!data?.digest) return setError(error?.detail ?? "Could not read shared presets.");
+      if (data.revision !== profiles.revision) return setError("Saved profiles changed. Reload before syncing.");
+      setOverrides(new Map(profiles.overrides?.map(p => [p.name, p.keep ?? []])));
+      setChecked([]);
+      setReview(data);
+    } catch {
+      setError("Could not reach shared presets.");
+    } finally {
+      lock(false);
+    }
+  }
 
   function download() {
     const pack: Schema["ProfilePack"] = {
@@ -809,7 +829,12 @@ function ProfileTransfer({profiles, saved, lock}:{
 
   const rows = review?.items.map(({profile,existing})=>{
     const previous = profiles.items.find(p=>p.name===existing);
-    return {profile,previous,diff:profileChanges(previous??defaultLimits(),profile)};
+    const diff = profileChanges(previous??defaultLimits(),profile);
+    const keep = previous && review.digest ? overrides.get(previous.name) ?? [] : [];
+    const fields = new Map<string,string>();
+    for (const change of diff) fields.set(change.key, change.key === "formats" ? "Custom formats" : change.field);
+    for (const key of keep) if (!fields.has(key)) fields.set(key, key.replaceAll("_"," "));
+    return {profile,previous,diff,keep,fields};
   }) ?? [];
   const selected = rows.filter(row=>checked.includes(row.profile.name));
   const total = profiles.items.length + selected.filter(row=>!row.previous).length;
@@ -825,9 +850,13 @@ function ProfileTransfer({profiles, saved, lock}:{
     lock(true);
     try {
       const api = await authenticatedApiClient();
-      const { data, error } = await api.PUT("/api/v1/quality-profiles", {
-        body:{items}, params:{header:{"If-Match":`"rev-${review.revision}"`}},
-      });
+      const params = {header:{"If-Match":`"rev-${review.revision}"`}};
+      const { data, error } = review.digest
+        ? await api.PUT("/api/v1/quality-profiles/presets", {
+            body: {digest: review.digest, choices: selected.map(({profile,keep}) => ({name:profile.name,keep}))},
+            params,
+          })
+        : await api.PUT("/api/v1/quality-profiles", {body:{items},params});
       if (!data) return setError(error?.detail ?? "Could not import profiles.");
       setReview(undefined);
 
@@ -845,6 +874,7 @@ function ProfileTransfer({profiles, saved, lock}:{
     <div className="profile-actions">
       <Button type="button" variant="secondary" onClick={()=>void inspect()}>Starter profiles</Button>
       <Button type="button" variant="secondary" onClick={()=>input.current?.click()}>Import JSON</Button>
+      <Button type="button" variant="secondary" onClick={()=>void shared()}>Review shared presets</Button>
       <input hidden ref={input} type="file" accept=".json,application/json" aria-label="Quality profile file"
         onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void inspect(file);}}/>
       <Button type="button" variant="secondary" disabled={!profiles.items.length} onClick={download}>Export JSON</Button>
@@ -853,26 +883,38 @@ function ProfileTransfer({profiles, saved, lock}:{
     {error&&<p role="alert" className="profile-error">{error}</p>}
     {review&&<>
       <p>New profiles are compared with the movie defaults. Existing profiles stay unchanged unless you select their replacements.</p>
-      {rows.map(({profile,previous,diff})=><div key={profile.name} className="profile-choice">
+      {review.digest && <p>Sync selected profiles from quality-presets.json. Check fields to keep their saved values on this and future syncs. Active rules and monitors stay unchanged.</p>}
+      {rows.map(({profile,previous,diff,fields,keep})=><div key={profile.name} className="profile-choice">
         <Label className="automation-check">
-          <input type="checkbox" checked={checked.includes(profile.name)} disabled={!!previous&&!diff.length}
+          <input type="checkbox" checked={checked.includes(profile.name)} disabled={!!previous&&!diff.length&&!review.digest}
             onChange={e=>setChecked(e.target.checked?[...checked,profile.name]:checked.filter(n=>n!==profile.name))}/>
-          {previous?(diff.length?"Replace ":"Unchanged ")+previous.name:"Add "+profile.name}
+          {previous?(review.digest?"Sync ":diff.length?"Replace ":"Unchanged ")+previous.name:"Add "+profile.name}
         </Label>
         <small>{order(profile)} · {profile.min_mib} MiB to {profile.max_gib} GiB · {profile.min_seeders} seeders</small>
+        {review.digest && previous && fields.size>0 && <fieldset disabled={!checked.includes(profile.name)}>
+          <legend>Keep local settings</legend>
+          {Array.from(fields, ([key,title])=>(
+            <Label key={key} className="automation-check">
+              <input type="checkbox" checked={keep.includes(key)}
+                onChange={e=>setOverrides(new Map(overrides).set(previous.name,
+                  e.target.checked ? [...keep,key] : keep.filter(k=>k!==key)))}/>
+              Keep {title}
+            </Label>
+          ))}
+        </fieldset>}
         {!!diff.length&&<details>
           <summary>{diff.length} {diff.length===1?"difference":"differences"}</summary>
           <dl className="profile-diff">{diff.map(change=><div key={change.field}>
             <dt>{change.field}</dt>
             <dd><span>{previous?"Saved":"Default"}</span>{change.before}</dd>
-            <dd><span>New</span>{change.after}</dd>
+            <dd><span>{keep.includes(change.key)?"Skipped":"New"}</span>{change.after}</dd>
           </div>)}</dl>
         </details>}
       </div>)}
       {total>16&&<p role="alert">Deselect {total-16} new profiles to fit the library.</p>}
       <div className="profile-actions">
         <Button type="button" variant="secondary" onClick={()=>{setReview(undefined);setError("");}}>Cancel import</Button>
-        <Button type="button" disabled={!selected.length||total>16} onClick={()=>void apply()}>Import selected ({selected.length})</Button>
+        <Button type="button" disabled={!selected.length||total>16} onClick={()=>void apply()}>{review.digest?"Sync":"Import"} selected ({selected.length})</Button>
       </div>
     </>}
   </div>;

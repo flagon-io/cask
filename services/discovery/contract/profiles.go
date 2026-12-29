@@ -26,9 +26,25 @@ type ProfileVersion struct {
 	Profile    ReleaseProfile `json:"profile"`
 }
 
+type PresetChoice struct {
+	Name string   `json:"name" minLength:"1" maxLength:"40"`
+	Keep []string `json:"keep,omitempty" maxItems:"40" doc:"Local fields to retain. Quality includes the entire resolution order and formats includes all custom formats."`
+}
+
+type PresetSync struct {
+	Digest  string         `json:"digest" pattern:"^[a-f0-9]{64}$"`
+	Choices []PresetChoice `json:"choices" minItems:"1" maxItems:"16" nullable:"false"`
+}
+
+type PresetUpdate struct {
+	Revision int `json:"revision"`
+	PresetSync
+}
+
 type QualityProfiles struct {
-	History  []ProfileVersion `json:"history,omitempty" maxItems:"20" doc:"Most recent replaced and deleted profiles, newest first."`
-	Revision int              `json:"revision" minimum:"0"`
+	Overrides []PresetChoice   `json:"overrides,omitempty" maxItems:"16" doc:"Local fields retained on shared preset sync, by saved profile."`
+	History   []ProfileVersion `json:"history,omitempty" maxItems:"20" doc:"Most recent replaced and deleted profiles, newest first."`
+	Revision  int              `json:"revision" minimum:"0"`
 	ProfileList
 }
 
@@ -43,6 +59,7 @@ type ReviewedProfile struct {
 	Existing string         `json:"existing,omitempty" doc:"Exact local name if a case-insensitive name matches."`
 }
 type ProfileReview struct {
+	Digest   string            `json:"digest,omitempty" doc:"Revision of the shared preset file, when reviewing a sync."`
 	Revision int               `json:"revision"`
 	Items    []ReviewedProfile `json:"items" nullable:"false"`
 }
