@@ -40,6 +40,46 @@ func (s *Service) Handler(token string) http.Handler {
 		respond(w, map[string]string{"status": "ok", "service": "notifications"}, nil)
 	})
 	register := func(pattern string, fn http.HandlerFunc) { mux.Handle(pattern, auth.RequireService(token, fn)) }
+	register("PUT /v1/replays/{id}", func(w http.ResponseWriter, r *http.Request) {
+		var in contract.ReplayInput
+		err := decode(w, r, &in, true)
+		if err == nil {
+			err = s.Replay(r.PathValue("id"), in)
+		}
+		respond(w, contract.Ack{Accepted: err == nil}, err)
+	})
+	personal := func(pattern string, fn func(http.ResponseWriter, string, *http.Request) (any, error)) {
+		register(pattern, func(w http.ResponseWriter, r *http.Request) {
+			key := contract.MemberKey(r.Header.Get("X-Cask-Subject"))
+			if key == "" {
+				respond(w, nil, failure(401, "Member identity required"))
+				return
+			}
+			data, err := fn(w, key, r)
+			respond(w, data, err)
+		})
+	}
+	personal("GET /v1/browser", func(w http.ResponseWriter, key string, r *http.Request) (any, error) { return s.browser(key) })
+	personal("PUT /v1/browser", func(w http.ResponseWriter, key string, r *http.Request) (any, error) {
+		var in contract.BrowserPreferences
+		err := decode(w, r, &in, true)
+		if err == nil {
+			err = s.preferences(key, in)
+		}
+		return contract.Ack{Accepted: err == nil}, err
+	})
+	personal("PUT /v1/browser/{id}", func(w http.ResponseWriter, key string, r *http.Request) (any, error) {
+		var in contract.BrowserRegistration
+		err := decode(w, r, &in, true)
+		if err == nil {
+			err = s.device(key, r.PathValue("id"), &in)
+		}
+		return contract.Ack{Accepted: err == nil}, err
+	})
+	personal("DELETE /v1/browser/{id}", func(w http.ResponseWriter, key string, r *http.Request) (any, error) {
+		err := s.device(key, r.PathValue("id"), nil)
+		return contract.Ack{Accepted: err == nil}, err
+	})
 	register("GET /v1/overview", func(w http.ResponseWriter, _ *http.Request) { respond(w, s.Overview(), nil) })
 	register("PUT /v1/destinations/{id}", func(w http.ResponseWriter, r *http.Request) {
 		var input contract.DestinationInput
@@ -91,7 +131,7 @@ func (s *Service) Handler(token string) http.Handler {
 			respond(w, nil, err)
 			return
 		}
-		err = s.Ingest(event)
+		err = s.ingest(event, r.Header.Get("X-Cask-Member"))
 		respond(w, contract.Ack{Accepted: err == nil}, err)
 	})
 	return mux

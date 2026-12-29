@@ -79,7 +79,7 @@ func appendRequestEvent(next *state, r contract.Request, typ, occurred string) e
 			title += " · Season " + strconv.Itoa(*r.Season)
 		}
 	}
-	event := notifications.Event{ID: id, Type: typ, Subject: r.ID, Time: at.UTC(), Data: notifications.MediaEvent{ID: r.ID, Title: title, Kind: r.Media.Kind, TMDBID: r.Media.TMDBID, Status: r.Status, ApprovalMode: r.ApprovalMode, Version: version}}
+	event := notifications.Event{Member: notifications.MemberKey(r.RequestedBy), ID: id, Type: typ, Subject: r.ID, Time: at.UTC(), Data: notifications.MediaEvent{ID: r.ID, Title: title, Kind: r.Media.Kind, TMDBID: r.Media.TMDBID, Status: r.Status, ApprovalMode: r.ApprovalMode, Version: version}}
 	next.Outbox = append(slices.Clone(next.Outbox), event)
 	return nil
 }
@@ -106,6 +106,9 @@ func (s *Service) relayOne(ctx context.Context) (bool, error) {
 	}
 	req.Header.Set("Authorization", "Bearer "+s.relay.token)
 	req.Header.Set("Content-Type", "application/json")
+	if e.Member != "" {
+		req.Header.Set("X-Cask-Member", e.Member)
+	}
 	req.Header.Set("Ce-Specversion", "1.0")
 	req.Header.Set("Ce-Source", "/discovery")
 	req.Header.Set("Ce-Id", e.ID)
@@ -167,4 +170,37 @@ func (s *Service) RunRelay(ctx context.Context) {
 		case <-timer.C:
 		}
 	}
+}
+
+// Only durable transitions create alerts. Never forward a client error,
+// release name, file path or upstream response to a provider.
+func (next *state) alertFailure(target string, m contract.Media, request bool, e contract.FulfillmentEvent) error {
+	if m.TMDBID < 1 || m.Title == "" {
+		return nil
+	}
+	if request {
+		for _, r := range next.Requests {
+			if r.ID == target && r.Status == "approved" && len(r.ID) == 32 {
+				return appendRequestEvent(next, r, "request.failed", e.At)
+			}
+		}
+		return nil
+	}
+	if !ident.ValidV7(target) {
+		return nil
+	}
+	if len(next.Outbox) >= maxOutbox {
+		return failure(503, "Request event backlog is full")
+	}
+	at, err := time.Parse(time.RFC3339Nano, e.At)
+	if err != nil {
+		return err
+	}
+	title := shorten(m.Title, 180)
+	if m.Kind == "series" {
+		title += " S" + strconv.Itoa(m.SeasonNumber) + "E" + strconv.Itoa(m.EpisodeNumber)
+	}
+	event := notifications.Event{ID: e.ID, Type: "monitor.failed", Subject: target, Time: at, Data: notifications.MediaEvent{ID: target, Title: title, Kind: m.Kind, TMDBID: m.TMDBID, Version: 1, Status: "failed"}}
+	next.Outbox = append(slices.Clone(next.Outbox), event)
+	return nil
 }

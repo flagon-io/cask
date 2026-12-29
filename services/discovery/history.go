@@ -125,6 +125,11 @@ func (next *state) recordHistory(prior state) error {
 		case "blocked", "needs_review", "automatic_retry", "stall_retry", "unavailable", "stalled", "retrying", "reconciling":
 			e.Failure = true
 		}
+		if e.Failure && status != "retrying" && status != "reconciling" {
+			if err := next.alertFailure(target, m, request, e); err != nil {
+				return err
+			}
+		}
 		seq++
 		added = append(added, historyRecord{Sequence: seq, Target: target, Event: e})
 		return nil

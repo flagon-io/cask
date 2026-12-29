@@ -71,7 +71,7 @@ async function snapshot(signal: AbortSignal) {
     jobs.failed ? [count(jobs.failed,"failed conversion")] : []) : missing("Conversions","requests"));
   rows.push(alerts ? report("Notifications","notifications",alerts.queued_count+" queued",
     alerts.failed_count ? [alerts.failed_count+(alerts.failed_count===1?" failed delivery":" failed deliveries")+" in retained history"] : []) : missing("Notifications","notifications"));
-  return {rows,automation,attention:!!wanted?.total,checked:new Date()};
+  return {rows,automation,health:alerts?.health??[],attention:!!wanted?.total,checked:new Date()};
 }
 
 export function SystemHealth({navigate}:{navigate:(view:View,attention?:boolean)=>void}) {
@@ -121,6 +121,20 @@ export function SystemHealth({navigate}:{navigate:(view:View,attention?:boolean)
           </div>
         </section>;
       })}
+      {result.health.length>0 && <section>
+        <h2>Service health history</h2>
+        <p className="muted">Recent checks from Notifications. A gap means no sample was recorded.</p>
+        <div className="surface">
+          {[...new Set(result.health.map(h=>h.service))].map(name=>{
+            const samples=result.health.filter(h=>h.service===name);
+            const last=samples[0];
+            return <details key={name} className="stage-wanted">
+              <summary>{name} / {last.healthy?"Online":"Unavailable"} / {samples.filter(h=>!h.healthy).length} failed of {samples.length} checks</summary>
+              {samples.map(h=><p key={h.at}>{new Date(h.at).toLocaleString()} / {h.healthy?"Online":"Unavailable"} / {h.milliseconds} ms</p>)}
+            </details>;
+          })}
+        </div>
+      </section>}
       {result.automation
         ? <StorageCheck readOnly configured={!!result.automation.can_import} shared={!!result.automation.hardlink_imports}/>
         : <p className="notice error">Storage settings unavailable. Refresh to try again.</p>}

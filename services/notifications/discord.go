@@ -134,13 +134,13 @@ func (d deliveryClient) send(ctx context.Context, webhook string, event contract
 }
 
 func message(event contract.Event) (string, string, int) {
-	title := map[string]string{"request.submitted": "Media requested", "request.approved": "Request approved", "request.declined": "Request declined", "request.cancelled": "Request cancelled", "request.imported": "Movie imported", "notification.test": "Cask notification test"}[event.Type]
+	title := map[string]string{"request.failed": "Request needs attention", "monitor.failed": "Monitor needs attention", "health.failed": "Service unavailable", "health.restored": "Service restored", "request.submitted": "Media requested", "request.approved": "Request approved", "request.declined": "Request declined", "request.cancelled": "Request cancelled", "request.imported": "Movie imported", "notification.test": "Cask notification test"}[event.Type]
 	details := event.Data.Title
 	if event.Type == "notification.test" {
 		details = "Your Cask notification destination is working."
 	}
 	color := 0x9ece90
-	if event.Type == "request.declined" || event.Type == "request.cancelled" {
+	if strings.HasSuffix(event.Type, ".failed") || event.Type == "request.declined" || event.Type == "request.cancelled" {
 		color = 0xd5a66d
 	}
 	if event.Type == "request.approved" && event.Data.ApprovalMode == "automatic" {

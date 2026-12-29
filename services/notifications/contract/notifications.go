@@ -17,6 +17,7 @@ type MediaEvent struct {
 
 // Event is the durable outbox representation; metadata travels as ce-* headers.
 type Event struct {
+	Member  string     `json:"member,omitempty"` // internal routing only, never sent to providers
 	ID      string     `json:"id"`
 	Type    string     `json:"type"`
 	Subject string     `json:"subject"`
@@ -37,7 +38,7 @@ type DestinationConfig struct {
 	Credential     string   `json:"credential,omitempty" maxLength:"256" writeOnly:"true" doc:"Gotify application token, webhook bearer token, SMTP password, Telegram bot token, ntfy.sh topic, Pushbullet access token or Pushover app token. Omit to retain."`
 	Recipient      string   `json:"recipient,omitempty" maxLength:"254" writeOnly:"true" doc:"Email address, Telegram chat ID or Pushover user key. Omit to retain."`
 	WebhookURL     string   `json:"webhook_url,omitempty" maxLength:"512" writeOnly:"true" doc:"Discord or Slack HTTPS webhook; required on creation, empty retains stored credential"`
-	Events         []string `json:"events" minItems:"1" maxItems:"5" doc:"Choose request.submitted, request.approved, request.declined, request.cancelled or request.imported (native movie imports)."`
+	Events         []string `json:"events" minItems:"1" maxItems:"9" doc:"Request decisions and imports, request.failed, monitor.failed, health.failed and health.restored."`
 }
 
 // DestinationInput is the internal mutation contract; the gateway translates HTTP preconditions.
@@ -61,6 +62,8 @@ type Destination struct {
 	CreatedAt      string   `json:"created_at" format:"date-time"`
 }
 type Delivery struct {
+	CanReplay       bool   `json:"can_replay,omitempty"`
+	ReplayOf        string `json:"replay_of,omitempty" format:"uuid"`
 	ID              string `json:"id" format:"uuid"`
 	DestinationID   string `json:"destination_id" format:"uuid"`
 	DestinationName string `json:"destination_name"`
@@ -81,6 +84,7 @@ type NotificationReceiver struct {
 	Provider string `json:"provider" enum:"webhook,gotify"`
 }
 type NotificationOverview struct {
+	Health       []ServiceCheck         `json:"health,omitempty"`
 	Receivers    []NotificationReceiver `json:"receivers,omitempty"`
 	Destinations []Destination          `json:"destinations"`
 	Deliveries   []Delivery             `json:"deliveries"`

@@ -31,7 +31,7 @@ const (
 	maxAttempts     = 7
 )
 
-var eventTypes = []string{"request.submitted", "request.approved", "request.declined", "request.cancelled", "request.imported"}
+var eventTypes = []string{"request.submitted", "request.approved", "request.declined", "request.cancelled", "request.imported", "request.failed", "monitor.failed", "health.failed", "health.restored"}
 
 type serviceError struct {
 	status  int
@@ -58,13 +58,16 @@ type job struct {
 	Next                time.Time      `json:"next"`
 }
 type state struct {
-	Destinations []destination     `json:"destinations"`
-	Jobs         []job             `json:"jobs"`
-	Receipts     map[string]string `json:"receipts"`
-	GlobalPause  time.Time         `json:"global_pause"`
+	Health       []contract.ServiceCheck `json:"health,omitempty"`
+	Browser      browserState            `json:"browser,omitempty"`
+	Destinations []destination           `json:"destinations"`
+	Jobs         []job                   `json:"jobs"`
+	Receipts     map[string]string       `json:"receipts"`
+	GlobalPause  time.Time               `json:"global_pause"`
 }
 
 func (v state) clone() state {
+	v.Browser = v.Browser.clone()
 	v.Destinations = slices.Clone(v.Destinations)
 	v.Jobs = slices.Clone(v.Jobs)
 	receipts := make(map[string]string, len(v.Receipts))
@@ -191,7 +194,7 @@ func pending(v state) int {
 func (s *Service) Overview() contract.NotificationOverview {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := contract.NotificationOverview{Receivers: s.client.receivers(), Destinations: []contract.Destination{}, Deliveries: []contract.Delivery{}}
+	out := contract.NotificationOverview{Health: slices.Clone(s.state.Health), Receivers: s.client.receivers(), Destinations: []contract.Destination{}, Deliveries: []contract.Delivery{}}
 	for _, d := range s.state.Destinations {
 		out.Destinations = append(out.Destinations, d.Destination)
 	}
@@ -206,6 +209,7 @@ func (s *Service) Overview() contract.NotificationOverview {
 			di := findDestination(s.state, j.DestinationID)
 			j.CanRetry = di >= 0 && s.state.Destinations[di].Enabled && s.state.Destinations[di].Revision == j.DestinationRevision
 		}
+		j.CanReplay = canReplay(s.state, j)
 		if len(out.Deliveries) < maxHistory {
 			out.Deliveries = append(out.Deliveries, j.Delivery)
 		}
@@ -223,7 +227,7 @@ func (d destination) accepts(e contract.Event) bool {
 	if !d.Enabled || e.Time.Before(d.ActiveSince) || !slices.Contains(d.Events, e.Type) {
 		return false
 	}
-	if d.MediaKind != "" && d.MediaKind != e.Data.Kind {
+	if d.MediaKind != "" && e.Data.Kind != "" && d.MediaKind != e.Data.Kind {
 		return false
 	}
 	return e.Type != "request.approved" || d.ApprovalFilter == "" || d.ApprovalFilter == e.Data.ApprovalMode
@@ -361,7 +365,10 @@ func newJob(d destination, event contract.Event, now time.Time) (job, error) {
 }
 func validEvent(e contract.Event) bool {
 	d := e.Data
-	if !ident.ValidV7(e.ID) || !slices.Contains(eventTypes, e.Type) || e.Time.IsZero() || e.Subject != d.ID || len(d.ID) != 32 || len(d.Title) == 0 || len(d.Title) > 1024 || (d.Kind != "movie" && d.Kind != "series") || d.TMDBID < 1 || d.TMDBID > 2147483647 || d.Version < 1 || d.Version > 3 {
+	if e.Type == "monitor.failed" {
+		return ident.ValidV7(e.ID) && ident.ValidV7(d.ID) && e.Subject == d.ID && !e.Time.IsZero() && len(d.Title) > 0 && len(d.Title) <= 1024 && (d.Kind == "movie" || d.Kind == "series") && d.TMDBID > 0 && d.TMDBID <= 2147483647 && d.Status == "failed" && d.Version == 1
+	}
+	if !ident.ValidV7(e.ID) || !slices.Contains(eventTypes, e.Type) || strings.HasPrefix(e.Type, "health.") || e.Time.IsZero() || e.Subject != d.ID || len(d.ID) != 32 || len(d.Title) == 0 || len(d.Title) > 1024 || (d.Kind != "movie" && d.Kind != "series") || d.TMDBID < 1 || d.TMDBID > 2147483647 || d.Version < 1 || d.Version > 3 {
 		return false
 	}
 	if _, err := hex.DecodeString(d.ID); err != nil {
@@ -370,10 +377,11 @@ func validEvent(e contract.Event) bool {
 	if e.Type == "request.imported" && (d.Kind != "movie" || d.Version > 2) {
 		return false
 	}
-	want := map[string]string{"request.submitted": "pending", "request.approved": "approved", "request.declined": "declined", "request.cancelled": "cancelled", "request.imported": "approved"}[e.Type]
+	want := map[string]string{"request.submitted": "pending", "request.approved": "approved", "request.declined": "declined", "request.cancelled": "cancelled", "request.failed": "approved", "request.imported": "approved"}[e.Type]
 	return d.Status == want && (d.ApprovalMode == "" || d.ApprovalMode == "manual" || d.ApprovalMode == "automatic")
 }
-func (s *Service) Ingest(e contract.Event) error {
+func (s *Service) Ingest(e contract.Event) error { return s.ingest(e, "") }
+func (s *Service) ingest(e contract.Event, member string) error {
 	if !validEvent(e) {
 		return failure(400, "Invalid request event")
 	}
@@ -390,6 +398,15 @@ func (s *Service) Ingest(e contract.Event) error {
 	if len(next.Receipts) >= maxReceipts {
 		return failure(503, "Notification receipt limit reached")
 	}
+	if err := s.enqueue(&next, e); err != nil {
+		return err
+	}
+	next.Browser.enqueue(member, e, s.now().UTC())
+	next.Receipts[e.ID] = hash
+	return s.commit(next)
+}
+
+func (s *Service) enqueue(next *state, e contract.Event) error {
 	var jobs []job
 	now := s.now().UTC()
 	for _, d := range next.Destinations {
@@ -401,12 +418,11 @@ func (s *Service) Ingest(e contract.Event) error {
 			jobs = append(jobs, j)
 		}
 	}
-	if pending(next)+len(jobs) > maxQueue {
+	if pending(*next)+len(jobs) > maxQueue {
 		return failure(503, "Notification queue is full")
 	}
 	next.Jobs = append(next.Jobs, jobs...)
-	next.Receipts[e.ID] = hash
-	return s.commit(next)
+	return nil
 }
 func (s *Service) Test(id, destinationID string) error {
 	if !ident.ValidV7(id) || !ident.ValidV7(destinationID) {
@@ -483,6 +499,7 @@ func retryDelay(attempt int) time.Duration {
 // wait on a provider. A successful HTTP message can be duplicated if the remote
 // accepts it before our durable acknowledgement; the event ID remains stable.
 func (s *Service) Run(ctx context.Context) {
+	go s.runBrowsers(ctx)
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	for {

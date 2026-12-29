@@ -122,15 +122,20 @@ func TestChooseTorrentVideo(t *testing.T) {
 	run("import_failed")
 	choose(review(), true)
 	run("import_failed")
-	if !s.state.Jobs[id].Display.CanChooseVideo || len(s.state.Outbox) != 0 || !strings.Contains(s.state.Jobs[id].Display.Message, "manager") {
+	if !s.state.Jobs[id].Display.CanChooseVideo || len(s.state.Outbox) != 3 || !strings.Contains(s.state.Jobs[id].Display.Message, "manager") {
 		t.Fatal("missed ownership conflict")
+	}
+	for _, event := range s.state.Outbox {
+		if event.Type != "request.failed" || event.Subject != id {
+			t.Fatal("unexpected event before a successful import")
+		}
 	}
 	available.Store(true)
 	if _, err := s.queueImport(id, contract.ImportAction{Revision: s.state.Jobs[id].Display.Revision, ImportConfig: contract.ImportConfig{Mode: "copy"}}); err != nil {
 		t.Fatal(err)
 	}
 	run("imported")
-	if len(s.state.Outbox) != 1 {
+	if len(s.state.Outbox) != 4 || s.state.Outbox[3].Type != "request.imported" {
 		t.Fatal("missing import event")
 	}
 	for path, want := range map[string]string{

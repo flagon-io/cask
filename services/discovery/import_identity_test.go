@@ -155,8 +155,8 @@ func TestImportConflictAndReviewedRetry(t *testing.T) {
 			if got := s.state.Jobs[id]; got.Display.Status != "import_failed" || got.Hash != j.Hash || got.Selection == nil {
 				t.Fatal("lost job", got.Display)
 			}
-			if len(s.state.Outbox) != 0 || notifications.Load() != 0 {
-				t.Fatal("failed import emitted a notification")
+			if len(s.state.Outbox) != 1 || s.state.Outbox[0].Type != "request.failed" || s.state.Outbox[0].Subject != id || notifications.Load() != 0 {
+				t.Fatal("expected only a failure event and no publication notification")
 			}
 			if ok, _ := s.importOne(t.Context()); ok || polls.Load() != 1 {
 				t.Fatal("blind retry")
@@ -183,18 +183,18 @@ func TestImportConflictAndReviewedRetry(t *testing.T) {
 			if got := s.state.Jobs[id]; got.Display.Status != "imported" || polls.Load() != 2 || notifications.Load() != 1 {
 				t.Fatal("retry", got.Display)
 			}
-			if len(s.state.Outbox) != 1 || s.state.Requests[0].Status != "approved" {
+			if len(s.state.Outbox) != 2 || s.state.Requests[0].Status != "approved" {
 				t.Fatal("import event or approval record lost")
 			}
-			e := s.state.Outbox[0]
+			e := s.state.Outbox[1]
 			if e.Type != "request.imported" || e.Subject != id || e.Data.Status != "approved" || e.Data.Version != 2 || e.Data.ApprovalMode != "manual" {
 				t.Fatal("incorrect import event")
 			}
 			replay := s.state.Jobs[id]
-			if ok, err := s.saveImport(id, &replay, "imported", "duplicate"); ok || err != nil || len(s.state.Outbox) != 1 {
+			if ok, err := s.saveImport(id, &replay, "imported", "duplicate"); ok || err != nil || len(s.state.Outbox) != 2 {
 				t.Fatal("replayed import event", err)
 			}
-			if _, err := s.decide(actor{"owner", true}, id, "cancelled"); err != nil || len(s.state.Outbox) != 2 || s.state.Outbox[1].Data.Version != 3 {
+			if _, err := s.decide(actor{"owner", true}, id, "cancelled"); err != nil || len(s.state.Outbox) != 3 || s.state.Outbox[2].Data.Version != 3 {
 				t.Fatal("post-import cancellation lost its sequence", err)
 			}
 			for _, file := range []string{src, target} {
