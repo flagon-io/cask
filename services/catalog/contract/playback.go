@@ -94,6 +94,36 @@ type SubtitleSearch struct {
 	Results          []SubtitleCandidate `json:"results" nullable:"false"`
 }
 
+type LibrarySubtitleRule struct {
+	Language string `json:"language" enum:"en,es,fr,de,pt,pt-br,it,nl,sv,da,no,fi,pl,uk,ru,tr,ar,he,hi,ja,ko,zh,zh-hans,zh-hant"`
+	Kind     string `json:"kind" enum:"full,accessible,forced"`
+}
+
+type SubtitleAutomationConfig struct {
+	Revision   int                   `json:"revision" minimum:"0" doc:"Revision from the most recent settings read."`
+	Enabled    bool                  `json:"enabled" doc:"Allow recurring exact-match searches and downloads for current and future local videos."`
+	Scope      string                `json:"scope" enum:"movies,series,both"`
+	DailyLimit int                   `json:"daily_limit" minimum:"1" maximum:"100" doc:"Maximum automatic searches per UTC day, each allowing at most one download."`
+	Rules      []LibrarySubtitleRule `json:"rules" minItems:"1" maxItems:"5" uniqueItems:"true" nullable:"false"`
+}
+
+type SubtitleAutomationResult struct {
+	LibrarySubtitleRule
+	Title   string `json:"title"`
+	Checked string `json:"checked" format:"date-time"`
+	Status  string `json:"status" enum:"searching,missing,unavailable,review,imported,covered"`
+	Message string `json:"message"`
+}
+
+type SubtitleAutomation struct {
+	SubtitleAutomationConfig
+	Available bool                       `json:"available" doc:"Provider downloads enabled on this server."`
+	Used      int                        `json:"used" minimum:"0"`
+	Next      string                     `json:"next,omitempty" format:"date-time"`
+	Message   string                     `json:"message"`
+	Recent    []SubtitleAutomationResult `json:"recent" maxItems:"30" nullable:"false"`
+}
+
 type SubtitlePlan struct {
 	Video       string `json:"video" pattern:"^[a-f0-9]{64}$"`
 	Language    string `json:"language" enum:"en,es,fr,de,pt,pt-br,it,nl,sv,da,no,fi,pl,uk,ru,tr,ar,he,hi,ja,ko,zh,zh-hans,zh-hant"`

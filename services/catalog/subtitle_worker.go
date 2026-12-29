@@ -103,7 +103,7 @@ func (s *Service) runSubtitleJob(ctx context.Context, transport http.RoundTrippe
 	}
 	j, err := readSubtitleJob(db.QueryRowContext(ctx, subtitleJobQuery+" WHERE status='pending' AND due<=? ORDER BY due,rowid LIMIT 1", now.Unix()))
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+		return s.runSubtitleAutomation(ctx, db, transport, now.UTC())
 	}
 	if err != nil {
 		return err
@@ -148,16 +148,9 @@ func (s *Service) runSubtitleJob(ctx context.Context, transport http.RoundTrippe
 		}
 		return change("pending", "Search unavailable. Will retry without requesting a download.", time.Hour<<min(j.Checks, 4))
 	}
-	var chosen *contract.SubtitleCandidate
-	for i := range results.Results {
-		c := &results.Results[i]
-		if c.MatchScore != 100 {
-			continue
-		}
-		if chosen != nil || c.FileID <= 0 || c.Selection == "" {
-			return change("review", "Multiple or multipart exact results. Choose a release manually.", 0)
-		}
-		chosen = c
+	chosen, ambiguous := exactSubtitle(results)
+	if ambiguous {
+		return change("review", "Multiple or multipart exact results. Choose a release manually.", 0)
 	}
 	if chosen == nil {
 		return change("pending", "No exact release match yet.", 24*time.Hour)
@@ -177,21 +170,40 @@ func (s *Service) runSubtitleJob(ctx context.Context, transport http.RoundTrippe
 	if n, _ := result.RowsAffected(); n != 1 {
 		return nil
 	}
+	return s.importReservedSubtitle(ctx, transport, key, j.SubtitlePlan, *chosen, j.ID, "")
+}
+
+func exactSubtitle(results contract.SubtitleSearch) (*contract.SubtitleCandidate, bool) {
+	var chosen *contract.SubtitleCandidate
+	for i := range results.Results {
+		c := &results.Results[i]
+		if c.MatchScore != 100 {
+			continue
+		}
+		if chosen != nil || c.FileID <= 0 || c.Selection == "" {
+			return nil, true
+		}
+		chosen = c
+	}
+	return chosen, false
+}
+
+func (s *Service) importReservedSubtitle(ctx context.Context, transport http.RoundTripper, key string, plan contract.SubtitlePlan, chosen contract.SubtitleCandidate, jobID, automaticScope string) error {
 	text, err := fetchSubtitle(ctx, transport, key, chosen.FileID)
 	if err != nil {
 		return nil
 	}
-	_, covered, err := s.checkSubtitle(ctx, j.SubtitlePlan)
+	_, covered, err := s.checkSubtitle(ctx, plan)
 	if err != nil || covered {
 		return nil
 	}
-	upload := contract.SubtitleUpload{Language: j.Language, Text: text}
+	upload := contract.SubtitleUpload{Language: plan.Language, Text: text}
 	if chosen.Forced {
 		upload.Variant = "forced"
 	} else if chosen.Accessible {
 		upload.Variant = "sdh"
 	}
-	_, err = s.saveSubtitleJob(ctx, j.Video, upload, chosen.Selection, j.ID)
+	_, err = s.saveSubtitleJob(ctx, plan.Video, upload, chosen.Selection, jobID, automaticScope)
 	if err == errCaptionStore {
 		return err
 	}

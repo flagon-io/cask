@@ -70,12 +70,16 @@ func subtitleJobs(ctx context.Context, db *sql.DB) (contract.SubtitleJobs, error
 
 var errPlan = errors.New("Check the current subtitle match, existing schedules and available slots before scheduling")
 
+func validSubtitleRule(language, kind string) bool {
+	return slices.Contains(strings.Split("en,es,fr,de,pt,pt-br,it,nl,sv,da,no,fi,pl,uk,ru,tr,ar,he,hi,ja,ko,zh,zh-hans,zh-hant", ","), language) &&
+		slices.Contains([]string{"full", "forced", "accessible"}, kind)
+}
+
 func (s *Service) scheduleSubtitle(ctx context.Context, db *sql.DB, d snapshot, id string, in contract.SubtitlePlan, now time.Time) (contract.SubtitleJob, error) {
 	var none contract.SubtitleJob
 	v := d.files[in.Video]
 	if !ident.ValidV7(id) || !downloadsEnabled() || v == nil || !searchable(v) ||
-		!slices.Contains(strings.Split("en,es,fr,de,pt,pt-br,it,nl,sv,da,no,fi,pl,uk,ru,tr,ar,he,hi,ja,ko,zh,zh-hans,zh-hant", ","), in.Language) ||
-		!slices.Contains([]string{"full", "forced", "accessible"}, in.Kind) || in.ScheduleKey != subtitleScope(v, in.Language, in.Kind) {
+		!validSubtitleRule(in.Language, in.Kind) || in.ScheduleKey != subtitleScope(v, in.Language, in.Kind) {
 		return none, errPlan
 	}
 	f, err := v.open(s.library)

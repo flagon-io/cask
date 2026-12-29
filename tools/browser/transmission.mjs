@@ -539,6 +539,7 @@ async function checkPack(app,member,daemon){
       assert.equal(original.ino===copy.ino&&original.dev===copy.dev,!volumes);
       assert.ok(video.equals(await readFile(target)));
       for(const n of [1,2,3])await assert.rejects(stat(destination(n)),{code:"ENOENT"});
+      if(autoSubtitles)await autoSubtitles.enable(owner,member);
       peer.finish();
       for(const n of [1,2,3])await checkEpisode(n);
       const jobs=await transfers();
@@ -558,7 +559,11 @@ async function checkPack(app,member,daemon){
         assert.equal(release.fetches,deriveHash?(release===pack?4:3):1);
         assert.ok(await readBack(release)>0);
       }
-      if(!privateMode){
+      if(autoSubtitles){
+        app=await restart(app);
+        await autoSubtitles.verify(owner,member);
+        await member.reload();
+      }else if(!privateMode){
         // Exercise a missed scheduled check at startup on the disposable volume.
         const schedule=owner.getByRole("dialog",{name:"File check schedule"});
         const option=schedule.getByLabel("Restore missing videos from original torrents");
@@ -1351,6 +1356,7 @@ async function checkMovieUpgrade(app){
   console.log("PASS: rollback survived restart and Deluge served verified pieces from both versions");
 }
 
+const autoSubtitles=process.argv.includes("--auto-subtitles")?await (await import("./auto-subtitles.mjs")).automaticSubtitles():null;
 let managerFixture;
 async function test(){
   if(staging)managerFixture=await (await import("./stage-wanted.mjs")).managers(partial);
@@ -1607,6 +1613,7 @@ try{
   peer?.close();
   managerFixture?.server.close();
   tracker?.close();
+  autoSubtitles?.close();
   server.close();
   alternate?.close();
   interruption?.close();

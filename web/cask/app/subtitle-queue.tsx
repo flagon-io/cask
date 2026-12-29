@@ -9,6 +9,7 @@ import type { components } from "@/lib/generated/api";
 import { matches } from "./subtitle-coverage";
 import { SubtitlePanel } from "./subtitle-manager";
 import { SharedSubtitleProfiles } from "./shared-subtitle-profiles";
+import { SubtitleAutomation } from "./subtitle-automation";
 import { ScheduleSubtitle, SubtitleSchedules } from "./subtitle-jobs";
 import { Profiles, ruleName, type Rule } from "./subtitle-profiles";
 import { episodeCode } from "./episode-code";
@@ -594,6 +595,7 @@ function Queue({ subject, close }: { subject: string; close: () => void }) {
             move(0);
           }}
         />
+        <SubtitleAutomation rules={rules} />
         {total !== undefined && (
           <>
             {notice && <p role="status">{notice}</p>}

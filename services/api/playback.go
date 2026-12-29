@@ -45,6 +45,11 @@ type SubtitleJobInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            string `path:"id" format:"uuid" doc:"Client-generated UUIDv7. Reuse when retrying the same plan."`
 }
+type subtitleAutomationWrite struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.SubtitleAutomationConfig
+}
+
 type subtitleJobWrite struct {
 	SubtitleJobInput
 	Body contract.SubtitlePlan
@@ -173,6 +178,21 @@ func registerPlayback(api huma.API, cfg Config, base *url.URL, verifier *auth.Ve
 		}
 		return h, nil
 	}
+	automation := target.JoinPath("subtitle-automation")
+	huma.Register(api, op("get-subtitle-automation", "GET", "subtitle-automation", "Review library subtitle automation, daily usage and recent results"), func(ctx context.Context, i *subtitleJobList) (*connectionOutput[contract.SubtitleAutomation], error) {
+		h, err := subtitleAdmin(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[contract.SubtitleAutomation](ctx, client, cfg, automation, "GET", nil, h, "Catalog")
+	})
+	huma.Register(api, op("set-subtitle-automation", "PUT", "subtitle-automation", "Configure recurring exact subtitle downloads for local movies and episodes"), func(ctx context.Context, i *subtitleAutomationWrite) (*connectionOutput[contract.SubtitleAutomation], error) {
+		h, err := subtitleAdmin(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[contract.SubtitleAutomation](ctx, client, cfg, automation, "PUT", i.Body, h, "Catalog")
+	})
 	jobs := target.JoinPath("subtitle-jobs")
 	huma.Register(api, op("list-subtitle-jobs", "GET", "subtitle-jobs", "Review scheduled subtitle checks and recent results"), func(ctx context.Context, i *subtitleJobList) (*connectionOutput[contract.SubtitleJobs], error) {
 		h, err := subtitleAdmin(ctx, i.Authorization)

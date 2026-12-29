@@ -206,6 +206,13 @@ RUN --network=none timeout 420s node transmission.mjs --deluge --series --househ
 FROM deluge AS deluge-archive-pack
 RUN --network=none timeout 420s node transmission.mjs --deluge --archive --series --series-rule && touch /tmp/deluge-archive-pack.ok
 
+FROM deluge AS deluge-subtitles
+COPY tools/browser/subtitle-provider.mjs tools/browser/auto-subtitles.mjs ./
+RUN --network=none openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=fixture' \
+    -addext 'subjectAltName=DNS:api.opensubtitles.com,DNS:www.opensubtitles.com' \
+    -keyout /tmp/provider.key -out /tmp/provider.crt && \
+    timeout 450s node transmission.mjs --deluge --series --household --auto-subtitles && touch /tmp/deluge-subtitles.ok
+
 FROM deluge AS deluge-staging
 COPY tools/browser/stage-wanted.mjs ./
 RUN --network=none timeout 420s node transmission.mjs --deluge --series --stage-wanted && touch /tmp/deluge-staging.ok
@@ -281,6 +288,7 @@ FROM deluge-private AS private-season
 RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker --series --replace-pack && touch /tmp/private-season.ok
 
 FROM scratch AS deluge-library-checks
+COPY --from=deluge-subtitles /tmp/deluge-subtitles.ok /
 COPY --from=deluge-archive /tmp/deluge-archive.ok /
 COPY --from=deluge-rar /tmp/deluge-rar.ok /
 COPY --from=deluge-archive-pack /tmp/deluge-archive-pack.ok /

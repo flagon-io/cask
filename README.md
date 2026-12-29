@@ -9,6 +9,8 @@ Cask is a self-hosted media manager. Browse movies and series, review household 
 
 *The Discover page with fictional titles and sample artwork.*
 
+See [which Deluge workflows pass in isolation](docs/replacement.md#deluge-replacement-progress) and what still blocks retiring your existing managers.
+
 ## Quick start
 
 Use the included [published-image Compose file](compose.image.yml):
@@ -127,6 +129,12 @@ For a single-file release, choose **Review download**, check the exact video and
 **Schedule a missing track.** After searching, choose **Schedule exact match** and confirm **Allow one download** for that video, language and track type. Catalog checks in the background for up to seven days. It checks about once a day when no release matches and backs off after search failures. Only one exact normalized filename match on the returned page with one downloadable file qualifies. Renamed movies and episodes can miss matches. Check timing and translation after import.
 
 Use **Library → Subtitle queue → Scheduled checks** to review results or cancel future checks. Cancellation cannot recall a download already requested. An uncertain download stops for review, even after restart. Check tracks and provider quota before authorizing another attempt. Disabling downloads pauses checks without extending the seven-day window. Catalog keeps up to 100 pending checks and 256 total records. Completed records stay at least through their original search window.
+
+**Automatic library subtitles.** With provider downloads enabled, open **Library → Subtitle queue**. Select a profile or choose up to five language and track requirements. Under **Automatic library subtitles**, select movies, episodes or both and set a daily limit from 1 to 100 searches. Review the scope and select **Allow automatic downloads**. The rule starts off. It stores a copy of your choices and applies to current and future TMDB-matched local movies and single episodes, including Deluge imports.
+
+Cask checks embedded, sidecar and imported tracks before searching. Every automatic search counts toward the daily limit, including failures. Each can use one provider download for a unique exact release match. The counter resets at midnight UTC and survives restarts and rule changes. Individual schedules and manual searches have separate permissions and can also consume provider quota.
+
+Catalog checks up to twelve requirements every 30 seconds when no individual job is due. It sends at most one automatic search per tick. A completed pass waits 15 minutes unless the file count changes. Unmatched requirements become eligible again after 24 hours plus up to five minutes. An uncertain download stays reserved to prevent a second automatic charge. Check recent results under **Refresh library checks**. **Stop library rule** leaves imported tracks and individual schedules intact. Already requested downloads can finish.
 
 **Check subtitles.** On a local title with multiple episodes or versions, administrators can select **Check subtitles** and choose a language and track type. Each page checks up to 24 files. Full dialogue includes SDH and closed captions. Forced tracks count only when requested. Choose **Manage** on a missing file to import captions without changing the playback selection. Refresh to retry unavailable files. Coverage uses track labels and cannot verify timing or translation quality.
 

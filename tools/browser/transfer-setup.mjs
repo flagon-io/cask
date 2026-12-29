@@ -31,7 +31,7 @@ async function startCask(expectedChildren=process.argv.includes("--deluge")?4:3)
   if(split)return null;
   const app=run("/opt/cask/entrypoint.sh",[],{
     CASK_SHARED_DATA_DIR:"/data",CASK_TMDB_READ_TOKEN:"fixture-tmdb-token",
-    ...(process.argv.includes("--subtitles")?{
+    ...(process.argv.includes("--subtitles")||process.argv.includes("--auto-subtitles")?{
       CASK_DISCORD_FIXTURE_URL:"http://127.0.0.1:8186",
       HTTPS_PROXY:"http://127.0.0.1:8184",SSL_CERT_FILE:"/tmp/provider.crt",
       CASK_OPENSUBTITLES_API_KEY:"fixture-key",CASK_OPENSUBTITLES_TOKEN:"fixture-token",

@@ -59,10 +59,10 @@ func (s *Service) importSubtitle(ctx context.Context, video string, in contract.
 	return s.saveSubtitle(ctx, video, in, "")
 }
 func (s *Service) saveSubtitle(ctx context.Context, video string, in contract.SubtitleUpload, selection string) (contract.PlaybackSubtitle, error) {
-	return s.saveSubtitleJob(ctx, video, in, selection, "")
+	return s.saveSubtitleJob(ctx, video, in, selection, "", "")
 }
 
-func (s *Service) saveSubtitleJob(ctx context.Context, video string, in contract.SubtitleUpload, selection, jobID string) (contract.PlaybackSubtitle, error) {
+func (s *Service) saveSubtitleJob(ctx context.Context, video string, in contract.SubtitleUpload, selection, jobID, automaticScope string) (contract.PlaybackSubtitle, error) {
 	var none contract.PlaybackSubtitle
 	if !subtitleLanguage.MatchString(in.Language) || !slices.Contains([]string{"", "sdh", "cc", "forced"}, in.Variant) {
 		return none, errInvalidCues
@@ -128,6 +128,15 @@ func (s *Service) saveSubtitleJob(ctx context.Context, video string, in contract
 	if jobID != "" {
 		result, err := tx.ExecContext(ctx, `UPDATE subtitle_jobs SET status='imported',message='Imported an exact release match.'
  WHERE id=? AND video=? AND selection=? AND status='review'`, jobID, video, selection)
+		if err != nil {
+			return none, errCaptionStore
+		}
+		if n, _ := result.RowsAffected(); n != 1 {
+			return none, errCaptionStore
+		}
+	}
+	if automaticScope != "" {
+		result, err := tx.ExecContext(ctx, `UPDATE subtitle_auto_checks SET status='imported',message='Imported an exact release match.' WHERE scope=? AND video=? AND selection=? AND status='review'`, automaticScope, video, selection)
 		if err != nil {
 			return none, errCaptionStore
 		}
