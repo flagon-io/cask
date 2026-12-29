@@ -39,6 +39,7 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
+	SeriesAutomation contract.SeriesAutomation             `json:"series_automation,omitempty"`
 	History          []historyRecord                       `json:"fulfillment_history,omitempty"`
 	PackSkips        []packSkips                           `json:"pack_skips,omitempty"`
 	RetiredSkips     []retiredSkips                        `json:"retired_skips,omitempty"`
@@ -438,7 +439,7 @@ func (s *Service) requestWindow(a actor, offset, limit int, filter requestFilter
 	s.state.episodeProgress(out.Items)
 	return out
 }
-func stageDecision(next *state, i int, decision string, a actor) (contract.Request, error) {
+func stageDecision(next *state, i int, decision string, a actor, explicitMonitor bool) (contract.Request, error) {
 	r := next.Requests[i]
 	updated := time.Now().UTC().Format(time.RFC3339Nano)
 	recordDecision(next, r, decision, a, updated)
@@ -447,8 +448,10 @@ func stageDecision(next *state, i int, decision string, a actor) (contract.Reque
 		r.ApprovalMode = "manual"
 	}
 	r.UpdatedAt = updated
-	if err := attachJob(next, &r); err != nil {
-		return contract.Request{}, err
+	if !explicitMonitor {
+		if err := attachJob(next, &r); err != nil {
+			return contract.Request{}, err
+		}
 	}
 	stored := r
 	stored.Fulfillment = nil
@@ -501,7 +504,12 @@ func (s *Service) decide(a actor, id, decision string) (contract.Request, error)
 				putJob(&next, r.ID, j)
 			}
 		}
-		r, err := stageDecision(&next, i, decision, a)
+		if decision == "cancelled" && r.Status == "approved" && r.Media.Kind == "series" {
+			if err := cancelSeriesApproval(&next, r.ID); err != nil {
+				return contract.Request{}, err
+			}
+		}
+		r, err := stageDecision(&next, i, decision, a, false)
 		if err != nil {
 			return contract.Request{}, err
 		}
@@ -592,6 +600,21 @@ func (s *Service) Handler(token string) http.Handler {
 	s.registerSubtitleProfiles(register)
 	register("POST /v1/storage/check", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		response(w, s.checkStorage(), nil)
+	})
+	register("GET /v1/series-automation", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		s.mu.Lock()
+		settings := s.state.SeriesAutomation
+		s.mu.Unlock()
+		response(w, settings, nil)
+	})
+	register("PUT /v1/series-automation", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.SeriesAutomation
+		if err := decodeLimit(w, r, &in, 65536); err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.setSeriesAutomation(r.Context(), in)
+		response(w, v, err)
 	})
 	register("GET /v1/movie-automation", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		response(w, s.movieSettings(r.Context()), nil)

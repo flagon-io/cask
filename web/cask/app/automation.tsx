@@ -7,6 +7,7 @@ import { Rows } from "./skeletons";
 
 import { useEffect, useState } from "react";
 import { StorageCheck } from "./storage-check";
+import { SeriesRuleEditor } from "./series-rule";
 import { MovieRuleEditor } from "./movie-rule";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
@@ -75,12 +76,13 @@ function RouteEditor({ route, connections, onSaved, automatic }: { automatic: bo
       <Label className="automation-check"><input type="checkbox" checked={search} onChange={e => setSearch(e.target.checked)} disabled={busy}/> Search immediately after adding</Label>
       {error && <p role="alert" className="notice error">{error}</p>}
       {notice && <p role="status" className="notice">{notice}</p>}
-      <div className="actions"><Button disabled={(automatic && route.kind==="movie") || busy || loading || !selectedProfile || !selectedRoot}>{busy ? "Saving…" : route.is_enabled ? "Save route" : "Enable route"}</Button>{source && <Button type="button" variant="secondary" disabled={loading || busy} onClick={() => setRefresh(v=>v+1)}>Refresh options</Button>}{route.is_enabled && <Button type="button" variant="secondary" disabled={busy} onClick={() => { if (window.confirm("Disable this route? New approvals will stay unqueued, and outstanding jobs will not adopt another route automatically.")) void save(false); }}>Disable route</Button>}</div>
+      <div className="actions"><Button disabled={automatic || busy || loading || !selectedProfile || !selectedRoot}>{busy ? "Saving…" : route.is_enabled ? "Save route" : "Enable route"}</Button>{source && <Button type="button" variant="secondary" disabled={loading || busy} onClick={() => setRefresh(v=>v+1)}>Refresh options</Button>}{route.is_enabled && <Button type="button" variant="secondary" disabled={busy} onClick={() => { if (window.confirm("Disable this route? New approvals will stay unqueued, and outstanding jobs will not adopt another route automatically.")) void save(false); }}>Disable route</Button>}</div>
     </form>
   </section>;
 }
 
 export default function Automation({ onConnections, onRequests, onSources }: { onSources: () => void; onConnections: () => void; onRequests: () => void }) {
+  const [series,setSeries]=useState<components["schemas"]["SeriesAutomation"]>();
   const [settings,setSettings] = useState<components["schemas"]["MovieAutomationSettings"]>();
   const [routes, setRoutes] = useState<Route[]>();
   const [connections,setConnections] = useState<Connection[]>([]);
@@ -92,9 +94,9 @@ export default function Automation({ onConnections, onRequests, onSources }: { o
     void (async () => {
       try {
         const c = await authenticatedApiClient();
-        const [a,b,rule] = await Promise.all([c.GET("/api/v1/fulfillment-routes", { cache: "no-store",signal:controller.signal }), c.GET("/api/v1/catalog/connections", { cache:"no-store",signal:controller.signal }), c.GET("/api/v1/movie-automation", {cache:"no-store",signal:controller.signal})]);
+        const [seriesRule,a,b,rule] = await Promise.all([c.GET("/api/v1/series-automation",{cache:"no-store",signal:controller.signal}),c.GET("/api/v1/fulfillment-routes", { cache: "no-store",signal:controller.signal }), c.GET("/api/v1/catalog/connections", { cache:"no-store",signal:controller.signal }), c.GET("/api/v1/movie-automation", {cache:"no-store",signal:controller.signal})]);
         if (controller.signal.aborted) return;
-        if (a.data && b.data && rule.data) {setSettings(rule.data);setRoutes(a.data.routes ?? []); setConnections(b.data.connections ?? []);}
+        if (a.data && b.data && rule.data) {setSeries(seriesRule.data);setSettings(rule.data);setRoutes(a.data.routes ?? []); setConnections(b.data.connections ?? []);}
         else setError(a.error?.detail ?? b.error?.detail ?? rule.error?.detail ?? "Could not load automation settings.");
       } catch { if(!controller.signal.aborted) setError("Could not reach automation settings."); }
     })();
@@ -111,12 +113,14 @@ export default function Automation({ onConnections, onRequests, onSources }: { o
     {error && <div className="surface access" role="alert"><p>{error}</p><Button onClick={reload}>Try again</Button></div>}
     {!routes && !error && <Rows label="Loading settings"/>}
     {settings && <StorageCheck configured={!!settings.can_import} shared={!!settings.hardlink_imports}/>}
+    {settings && (series ? <SeriesRuleEditor settings={settings} saved={series} delegated={!!routes?.some(r=>r.kind==="series"&&r.is_enabled)} onChange={setSeries} reload={reload}/> :
+      <div className="rule-setup" role="alert">Could not load series automation.<Button variant="secondary" onClick={reload}>Try again</Button></div>)}
     {settings && <MovieRuleEditor settings={settings} delegated={!!routes?.some(r=>r.kind==="movie"&&r.is_enabled)} configure={onSources} reload={reload} onChange={setSettings}/>}
     {managers && managers.length>0 && <>
       <div className="heading-row"><div><h2>Manager delegation</h2>
         <p className="muted">{settings?.rule ? "Disable automatic downloads to delegate movies." : "Optionally send new approvals to an existing manager."}</p>
       </div><Button variant="secondary" onClick={onConnections}>Manage connections</Button></div>
-      <div className="automation-grid">{managers.map(r=><RouteEditor key={r.kind} route={r} connections={connections} automatic={!!settings?.rule} onSaved={onSaved}/>)}</div>
+      <div className="automation-grid">{managers.map(r=><RouteEditor key={r.kind} route={r} connections={connections} automatic={r.kind==="movie"?!!settings?.rule:!!series?.is_enabled} onSaved={onSaved}/>)}</div>
     </>}
   </main>;
 }

@@ -45,7 +45,7 @@ func (f seasonFollow) validScope() bool {
 		return false
 	}
 	if !f.All {
-		return f.Series.SeasonNumber >= 1 && f.Series.SeasonNumber <= 999 && len(f.Known) > 0 && len(f.Known) <= 2000 && len(f.Pending) == 0 && len(f.Seen) == 0
+		return (f.Series.SeasonNumber >= 1 || f.RequestID != "" && f.Series.SeasonNumber == 0 && !f.PreferPacks) && f.Series.SeasonNumber <= 999 && (len(f.Known) > 0 || f.RequestID != "") && len(f.Known) <= 2000 && len(f.Pending) == 0 && len(f.Seen) == 0
 	}
 	if f.Series.SeasonNumber != 0 || len(f.Known) != 0 || f.count() > maxRequests {
 		return false
@@ -80,7 +80,12 @@ func (s *Service) refreshSeries(ctx context.Context, now time.Time, f seasonFoll
 		media, err := s.provider.detail(ctx, s.token(), "series", f.Series.TMDBID)
 		if err != nil {
 			f.Problem = "Could not refresh the season list. Retrying in an hour."
+		} else if f.RequestID != "" && f.Series.TVDBID > 0 && media.TVDBID != f.Series.TVDBID {
+			f.Problem = "The series provider IDs changed. Check the request and series match."
 		} else {
+			if f.RequestID != "" {
+				f.Series.TVDBID = media.TVDBID
+			}
 			if !f.Series.UseLinkedSeries && movieYear.MatchString(media.Year) {
 				f.Series.Year = media.Year
 			}

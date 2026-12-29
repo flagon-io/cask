@@ -2,7 +2,7 @@
 
 A replacement test starts on a clean Cask volume with no other media manager running. Existing libraries, external playback servers and migrations are optional. Operators choose a metadata provider, sources, storage and a transfer client. Cask owns requests, decisions, scheduling, selection, import and history. A working connector earns no credit for implementing the connected application's job.
 
-**Keep your existing managers for now.** The current standalone path covers a subset of movie acquisition. Administrators can monitor selected episodes directly or from an approved series request. An administrator can follow new episodes in a selected season or all current and future regular seasons. Do not retire a manager on the strength of an inventory match.
+**Keep your existing managers for now.** Cask can automatically acquire approved movies and [follow approved series or seasons](../README.md#automatically-download-approved-series). Administrators can also choose specific episodes at approval. Do not retire a manager on the strength of an inventory match.
 
 ## Replacement decision
 
@@ -14,6 +14,8 @@ A replacement test starts on a clean Cask volume with no other media manager run
 | Replace the whole stack | Keep the existing stack. The policy change scenario passes with isolated Deluge. Processing and retention pass on a small disposable filesystem. Verify your own storage separately. Music, books and comics have independent local inventories but no acquisition workflows. |
 
 The [wanted list workflow](coexistence.md#stage-a-wanted-list-in-cask) stages monitored zero-file movies and series in a paused state. The [isolated handoff test](../tools/browser/stage-wanted.mjs) checks read-only manager traffic, administrator access, duplicate suppression and restart before removing the disposable connections and resuming into Deluge. For partially filled shows, [stage individual Sonarr gaps](coexistence.md#stage-individual-sonarr-gaps) one season at a time. The isolated test includes a Sonarr file, a library-only file, an unmonitored episode and one missing episode. Only the missing episode reaches Deluge. Undated episodes, alternate numbering, ongoing subscriptions and manager profiles still need separate review.
+
+The [automatic series scenario](../tools/browser/transmission.mjs) runs with `--deluge --series --series-rule`. A member requests season two, an administrator approves it, and Cask follows the season without another setup step. The test checks a single Deluge transfer, hardlinks, continued seeding and member playback of three episodes after restarting Cask. [Service tests](../services/discovery/series_automation_test.go) cover specials, whole-series automatic approval, cancellation and manual selection. These use fixture metadata and a local indexer. Sustained operation against live sources remains unverified.
 
 ## Capability audit
 

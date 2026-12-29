@@ -816,6 +816,15 @@ Private mode requires a same-origin torrent download from the indexer and a tota
 
 Cask sends the selected client the verified info dictionary and up to 16 distinct HTTPS announce URLs on the configured origin, including the primary. These URLs may contain passkeys. Use a trusted client and connection. Deluge handles announces and peer discovery. Cask preserves tracker tiers on the same origin and drops other origins, web seeds and comments. If the list omits the primary URL, Cask adds it as the first tier. Review existing automation rules after changing the source. The Deluge checks use generated media and a local HTTPS tracker. Live trackers remain unverified.
 
+### Automatically download approved series
+
+In **Automation**, open **Configure series downloads**. Choose a source, a compatible client such as Deluge and quality limits. Enable **Import completed episodes to the library** for playback in Cask. Optionally prefer season packs or retry confirmed download failures. Review the client and quality, then confirm the rule. Leave Sonarr delegation disabled.
+
+- **Approve** now starts monitoring the requested scope. A season includes new episodes in that season. Specials use individual searches. An entire series includes current and future regular seasons.
+- Automatic approvals use the same rule. Check household permissions before enabling it. To choose specific episodes or different settings on a pending request, use **Review and monitor** instead.
+- Check **Wanted** for subscriptions marked **Created by series approval**. Pack searches need a fully aired regular season and multiple missing episodes. Size limits apply to the entire pack.
+- Changing or disabling the rule affects future approvals. Existing subscriptions keep their settings. Cancelling an approved request stops its subscription and pauses outstanding searches created for it. Confirmed downloads can finish and import. Independently added monitors stay in place.
+
 ### Automatically download approved movies
 
 Automatic downloads are off by default. Start with a trusted Torznab source and Deluge, or a write-enabled qBittorrent or Transmission connection in **Settings → Sources & clients**. Use only authorized sources and downloads. Leave Radarr movie delegation disabled. A Sonarr series route can stay enabled.

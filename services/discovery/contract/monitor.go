@@ -267,6 +267,7 @@ type Monitor struct {
 	Fulfillment           Fulfillment            `json:"fulfillment"`
 }
 type SeasonFollow struct {
+	FromApproval      bool                           `json:"from_approval,omitempty" doc:"Created automatically when a series or season request was approved."`
 	AutoExtension     bool                           `json:"auto_extension,omitempty" doc:"Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval."`
 	AlternateClient   *acquisition.ProtocolClient    `json:"alternate_client,omitempty" doc:"Client for indexers using the other protocol. Required only when mixing torrents and Usenet."`
 	AdditionalSources []acquisition.SourcePreference `json:"additional_sources,omitempty" maxItems:"11" doc:"Additional pinned indexers in tie-break order."`

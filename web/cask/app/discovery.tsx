@@ -315,6 +315,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
   const [pending,setPending]=useState<string>();
   const [enabledRoutes,setEnabledRoutes]=useState<Kind[]>();
   const [searchConflict, setSearchConflict] = useState<string>();
+  const [seriesRule,setSeriesRule]=useState<number>();
   const [movieRule,setMovieRule]=useState<number>();
   const [routeAttempt, reloadRoutes] = useState(0);
   const [routesFailed, setRoutesFailed] = useState(false);
@@ -326,6 +327,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
   useEffect(()=>{
     setEnabledRoutes(undefined);
     setMovieRule(undefined);
+    setSeriesRule(undefined);
     setRoutesFailed(false);
     if(!admin)return;
     const controller=new AbortController();
@@ -337,6 +339,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
         if (!controller.signal.aborted) {
           setEnabledRoutes((data.routes??[]).filter(route=>route.is_enabled).map(route=>route.kind));
           setMovieRule(data.movie_rule_revision);
+          setSeriesRule(data.series_rule_revision);
         }
       } catch {
         if (!controller.signal.aborted) setRoutesFailed(true);
@@ -518,6 +521,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
             {item.media.request_blocked ? <small>Unblock this title to approve</small> : <>
               {item.media.kind==="series" && enabledRoutes && !enabledRoutes.includes("series") &&
                 <Button disabled={pending!==undefined} onClick={()=>void review(item)}>Review and monitor</Button>}
+              {item.media.kind==="series"&&!!seriesRule&&<small>Approve starts automatic episode monitoring. Review and monitor lets you choose different settings.</small>}
               <Button disabled={pending!==undefined} onClick={()=>void decide(item,"approved")}>Approve</Button>
             </>}
             <Button variant="secondary" disabled={pending!==undefined} onClick={()=>void decide(item,"declined")}>Decline</Button>

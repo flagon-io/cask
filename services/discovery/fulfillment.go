@@ -112,7 +112,11 @@ func (s *Service) routes() contract.FulfillmentRoutes {
 	if s.state.Automation.Rule != nil {
 		rev = s.state.Automation.Revision
 	}
-	return contract.FulfillmentRoutes{MovieRuleRevision: rev, Routes: []contract.FulfillmentRoute{getRoute(s.state, "movie"), getRoute(s.state, "series")}}
+	seriesRev := 0
+	if s.state.SeriesAutomation.Enabled {
+		seriesRev = s.state.SeriesAutomation.Revision
+	}
+	return contract.FulfillmentRoutes{SeriesRuleRevision: seriesRev, MovieRuleRevision: rev, Routes: []contract.FulfillmentRoute{getRoute(s.state, "movie"), getRoute(s.state, "series")}}
 }
 func (s *Service) route(kind string) contract.FulfillmentRoute {
 	s.mu.Lock()
@@ -190,6 +194,9 @@ func (s *Service) setRoute(ctx context.Context, kind string, in contract.Fulfill
 	if in.Enabled && kind == "movie" && len(s.state.MovieFollowing) > 0 {
 		return contract.FulfillmentRoute{}, failure(409, "Stop following movie lists and collections before enabling delegation")
 	}
+	if in.Enabled && kind == "series" && s.state.SeriesAutomation.Enabled {
+		return contract.FulfillmentRoute{}, failure(409, "Disable automatic series downloads before enabling series delegation")
+	}
 	if in.Enabled && kind == "series" && len(s.state.Following) > 0 {
 		return contract.FulfillmentRoute{}, failure(409, "Stop following seasons before enabling series delegation")
 	}
@@ -253,6 +260,9 @@ func newJob(route contract.FulfillmentRoute) (fulfillmentJob, error) {
 }
 func attachJob(st *state, r *contract.Request) error {
 	// Manager delegation adds a whole title. A season requires native monitoring.
+	if r.Status == "approved" && r.Media.Kind == "series" && st.SeriesAutomation.Enabled {
+		return attachSeriesApproval(st, *r)
+	}
 	if r.Status != "approved" || r.Season != nil {
 		return nil
 	}
@@ -629,6 +639,9 @@ func validFulfillmentState(st state) bool {
 		return false
 	}
 	if !validWindow("movie", st.Automation.MovieWindow) || st.Automation.MovieWindow != nil && st.Automation.Rule == nil || !validProcessing(st.Automation.Rule, st.Automation.Processing) || st.Automation.Revision < 0 || st.Automation.Rule != nil && (st.Automation.Revision == 0 || !validRule(st.Automation.Rule) || getRoute(st, "movie").Enabled) {
+		return false
+	}
+	if !validSeriesAutomation(st.SeriesAutomation.SeriesAutomationConfig) || st.SeriesAutomation.Revision < 0 || st.SeriesAutomation.Enabled && (st.SeriesAutomation.Revision == 0 || getRoute(st, "series").Enabled) {
 		return false
 	}
 	if !validFollows(st) || !validMovieFollows(st) || len(st.Routes) > 2 || len(st.Monitors) > maxRequests || len(st.Jobs) > 2*maxRequests {

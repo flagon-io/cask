@@ -2,6 +2,18 @@ package contract
 
 import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 
+type SeriesAutomationConfig struct {
+	Enabled     bool                   `json:"is_enabled"`
+	Rule        *acquisition.MovieRule `json:"rule,omitempty"`
+	PreferPacks bool                   `json:"prefer_packs,omitempty" doc:"Try a single complete season download for missing episodes in fully aired regular seasons."`
+	AutoReplace bool                   `json:"auto_replace,omitempty" doc:"Try up to two alternate releases after confirmed download failures."`
+}
+
+type SeriesAutomation struct {
+	SeriesAutomationConfig
+	Revision int `json:"revision" minimum:"0"`
+}
+
 type MovieAutomation struct {
 	MovieWindow *MovieWindow           `json:"movie_window,omitempty" doc:"Wait for a confirmed regional release before automatic searches and submission."`
 	Processing  *ImportConfig          `json:"processing,omitempty" doc:"Processing and filename settings for approved movies. Omit for original quality with the default name."`

@@ -48,6 +48,7 @@ func (p monitorPolicy) valid() bool {
 // Remember the announced numbers separately from active jobs. Removing a
 // monitor is deliberate and a later metadata refresh must not recreate it.
 type seasonFollow struct {
+	RequestID         string                  `json:"request_id,omitempty"`
 	StagedFrom        *catalog.WantedIdentity `json:"staged_from,omitempty"`
 	AbsolutePositions []int                   `json:"absolute_positions,omitempty"`
 	RouteTag          string                  `json:"route_tag,omitempty"`
@@ -76,6 +77,11 @@ func validFollows(st state) bool {
 	seasons := map[[2]int]bool{}
 	for _, f := range st.Following {
 		m := f.Series
+		if f.RequestID != "" && !slices.ContainsFunc(st.Requests, func(r contract.Request) bool {
+			return r.ID == f.RequestID && r.Status == "approved" && sameTitle(r.Media, m) && (r.Season == nil && f.All || r.Season != nil && !f.All && *r.Season == m.SeasonNumber)
+		}) {
+			return false
+		}
 		k := [2]int{m.TMDBID, m.SeasonNumber}
 		if !validBroadcast(m) || m.TVMazeID > 0 && f.PreferPacks || m.AbsolutePosition != 0 || !validFollowPositions(f) {
 			return false
@@ -86,7 +92,7 @@ func validFollows(st state) bool {
 		if m.UseLinkedSeries && (!movieYear.MatchString(m.Year) || strings.Contains(m.FilenameTemplate, "{id}")) {
 			return false
 		}
-		if f.RouteTag != "" && !tagName.MatchString(f.RouteTag) || !processing.ValidTemplate(m.FilenameTemplate, true) || m.AbsoluteStart != 0 && (m.AbsoluteStart < 1 || m.AbsoluteStart > 9999 || f.All || m.Daily || f.PreferPacks) || m.Daily && f.PreferPacks || !validSearchTitle(m.Kind, m.SearchTitle) || !validAirTime(m.Kind, m.AirTime) || m.AirTime != nil && f.PreferPacks || !ident.ValidV7(f.ID) || ids[f.ID] || seasons[k] || f.Revision < 1 || f.Next.IsZero() || !f.monitorPolicy.valid() || m.Kind != "series" || m.TMDBID < 1 || m.TMDBID > 2147483647 || !f.validScope() || m.EpisodeNumber != 0 || !(f.All && m.Year == "") && !movieYear.MatchString(m.Year) || m.Title == "" {
+		if f.RouteTag != "" && !tagName.MatchString(f.RouteTag) || !processing.ValidTemplate(m.FilenameTemplate, true) || m.AbsoluteStart != 0 && (m.AbsoluteStart < 1 || m.AbsoluteStart > 9999 || f.All || m.Daily || f.PreferPacks) || m.Daily && f.PreferPacks || !validSearchTitle(m.Kind, m.SearchTitle) || !validAirTime(m.Kind, m.AirTime) || m.AirTime != nil && f.PreferPacks || !ident.ValidV7(f.ID) || ids[f.ID] || seasons[k] || f.Revision < 1 || f.Next.IsZero() || !f.monitorPolicy.valid() || m.Kind != "series" || m.TMDBID < 1 || m.TMDBID > 2147483647 || !f.validScope() || m.EpisodeNumber != 0 || !((f.All || f.RequestID != "") && m.Year == "") && !movieYear.MatchString(m.Year) || m.Title == "" {
 			return false
 		}
 		ids[f.ID], seasons[k] = true, true
@@ -214,7 +220,24 @@ func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
 	if f.All {
 		return s.refreshSeries(ctx, now, f)
 	}
-	season, err := s.season(ctx, f.Series.TMDBID, f.Series.SeasonNumber)
+	var season contract.Season
+	var err error
+	if f.RequestID != "" && len(f.Known) == 0 {
+		var media contract.Media
+		media, err = s.provider.detail(ctx, s.token(), "series", f.Series.TMDBID)
+		if err == nil {
+			n := f.Series.SeasonNumber
+			if !movieYear.MatchString(media.Year) || f.Series.TVDBID > 0 && media.TVDBID != f.Series.TVDBID || n == 0 && !media.HasSpecials || n > 0 && !slices.Contains(media.SeasonNumbers, n) {
+				err = failure(409, "Season or series identity changed")
+			} else {
+				f.Series.Year = media.Year
+				f.Series.TVDBID = media.TVDBID
+			}
+		}
+	}
+	if err == nil {
+		season, err = s.season(ctx, f.Series.TMDBID, f.Series.SeasonNumber)
+	}
 	var broadcasts mazeShow
 	if err == nil && f.Series.TVMazeID > 0 {
 		broadcasts, err = s.mazeSchedule(ctx, f.Series)
