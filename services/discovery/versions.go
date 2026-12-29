@@ -89,6 +89,7 @@ func (s *Service) inspectVersions(ctx context.Context, id string) (contract.File
 	} else {
 		active = *j.Installed
 		out.Active = versionInfo(s.roots.library, "active", active)
+		out.Active.ProtectedOriginal = j.protectedOriginal(active)
 		if !out.Active.Verified && len(j.Versions) > 0 && active.File.Health(s.roots.library) == "missing" {
 			out.Missing = true
 			out.CanStage = false
@@ -98,6 +99,7 @@ func (s *Service) inspectVersions(ctx context.Context, id string) (contract.File
 		for _, backup := range j.Versions {
 			v := versionInfo(s.roots.library, backup.Release.File.VersionID(), backup.Release)
 			v.Trashed, v.Purging = backup.Trashed, backup.PurgeID != ""
+			v.ProtectedOriginal = j.protectedOriginal(backup.Release)
 			if out.Missing && !v.Trashed {
 				op := processing.Recovery{Missing: active.File, Backup: backup.Release.File, Extension: backup.Release.Extension}
 				dest, ok := op.Destination()
@@ -340,7 +342,7 @@ func (j fulfillmentJob) validVersions() bool {
 			return false
 		}
 	}
-	if j.KeepBackups < 0 || j.KeepBackups >= backupLimit || j.KeepBackups > 0 && j.Adopted || (j.Adopted || j.AutoExtension || j.KeepBackups > 0) && !j.Upgrade || len(j.Versions) > backupLimit || len(j.Versions) > 0 && !j.Upgrade {
+	if j.KeepBackups < 0 || j.KeepBackups >= backupLimit || (j.Adopted || j.AutoExtension || j.KeepBackups > 0) && !j.Upgrade || len(j.Versions) > backupLimit || len(j.Versions) > 0 && !j.Upgrade {
 		return false
 	}
 	if j.StageReceipt != nil && (j.StageID == "" || j.StageReceipt.VersionID() != j.StageID || j.Installed == nil || filepath.Dir(j.StageReceipt.Path) != filepath.Dir(j.Installed.File.Path)) {
@@ -421,11 +423,21 @@ func (st *state) pinUpgradeTemplate(id, pattern string) {
 }
 
 func (st *state) adoptVersion(id string, j *fulfillmentJob, active installedRelease, target string) error {
+	intermediate := target == "2160p_via_1080p"
+	if intermediate {
+		if active.Quality != "720p" {
+			return failure(409, "The intermediate 1080p upgrade requires an existing 720p video.")
+		}
+		target = "2160p"
+	}
 	if !(active.Quality == "720p" && (target == "1080p" || target == "2160p") || active.Quality == "1080p" && target == "2160p") {
 		return failure(409, "Choose a higher resolution than the current file.")
 	}
 	rule := *j.Rule
 	rule.Quality, rule.Fallback, rule.LastChoice = target, active.Quality, ""
+	if intermediate {
+		rule.Fallback, rule.LastChoice = "1080p", "720p"
+	}
 	if !validUpgrade(&rule, 0) {
 		return failure(409, "Cannot use this upgrade rule.")
 	}
@@ -445,7 +457,11 @@ func (st *state) adoptVersion(id string, j *fulfillmentJob, active installedRele
 	j.Rule = &rule
 	j.Installed = &active
 	j.Published = &publication{Library: active.File}
-	updateJob(j, "monitoring", "Watching for a verified "+target+" upgrade")
+	message := "Watching for a verified " + target + " upgrade"
+	if intermediate {
+		message += " with 1080p accepted along the way"
+	}
+	updateJob(j, "monitoring", message)
 	return nil
 }
 

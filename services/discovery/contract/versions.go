@@ -11,27 +11,28 @@ type EmbeddedTrack struct {
 }
 
 type FileVersion struct {
-	CanRecover       bool            `json:"can_recover,omitempty" doc:"This verified backup can become the active video at a vacant path."`
-	Trashed          bool            `json:"trashed,omitempty" doc:"Set aside without removing the file. Restore before switching."`
-	Purging          bool            `json:"purging,omitempty" doc:"Removal interrupted. Review and confirm again to finish."`
-	CanPurge         bool            `json:"can_purge,omitempty" doc:"A separate verified backup is available."`
-	LooseMovie       bool            `json:"loose_movie,omitempty" doc:"The reviewed movie is directly under the movies root and will remain there."`
-	LinkedMovie      bool            `json:"linked_movie,omitempty" doc:"The reviewed movie match must stay linked through each exchange."`
-	LinkedSeries     bool            `json:"linked_series,omitempty" doc:"This file is in a manually linked series folder. Continued upgrades require that match."`
-	Filename         string          `json:"filename,omitempty" doc:"Verified library basename shown during local ownership review."`
-	DetectedTemplate string          `json:"detected_template,omitempty" doc:"Filename template that the monitor will retain after adoption."`
-	CompatibleCopy   bool            `json:"compatible_copy,omitempty"`
-	VideoCodec       string          `json:"video_codec,omitempty"`
-	Tracks           []EmbeddedTrack `json:"tracks,omitempty" doc:"Embedded audio and subtitle streams from the local file inspection"`
-	ID               string          `json:"id" doc:"Opaque version identifier bound to this monitor"`
-	Quality          string          `json:"quality"`
-	Bytes            int64           `json:"bytes"`
-	Score            int             `json:"score"`
-	Width            int             `json:"width,omitempty"`
-	Height           int             `json:"height,omitempty"`
-	Format           string          `json:"format"`
-	Archived         string          `json:"archived,omitempty" format:"date-time"`
-	Verified         bool            `json:"verified" doc:"Recorded file identity still matches"`
+	ProtectedOriginal bool            `json:"protected_original,omitempty" doc:"Adopted or legacy version excluded from automatic backup removal."`
+	CanRecover        bool            `json:"can_recover,omitempty" doc:"This verified backup can become the active video at a vacant path."`
+	Trashed           bool            `json:"trashed,omitempty" doc:"Set aside without removing the file. Restore before switching."`
+	Purging           bool            `json:"purging,omitempty" doc:"Removal interrupted. Review and confirm again to finish."`
+	CanPurge          bool            `json:"can_purge,omitempty" doc:"A separate verified backup is available."`
+	LooseMovie        bool            `json:"loose_movie,omitempty" doc:"The reviewed movie is directly under the movies root and will remain there."`
+	LinkedMovie       bool            `json:"linked_movie,omitempty" doc:"The reviewed movie match must stay linked through each exchange."`
+	LinkedSeries      bool            `json:"linked_series,omitempty" doc:"This file is in a manually linked series folder. Continued upgrades require that match."`
+	Filename          string          `json:"filename,omitempty" doc:"Verified library basename shown during local ownership review."`
+	DetectedTemplate  string          `json:"detected_template,omitempty" doc:"Filename template that the monitor will retain after adoption."`
+	CompatibleCopy    bool            `json:"compatible_copy,omitempty"`
+	VideoCodec        string          `json:"video_codec,omitempty"`
+	Tracks            []EmbeddedTrack `json:"tracks,omitempty" doc:"Embedded audio and subtitle streams from the local file inspection"`
+	ID                string          `json:"id" doc:"Opaque version identifier bound to this monitor"`
+	Quality           string          `json:"quality"`
+	Bytes             int64           `json:"bytes"`
+	Score             int             `json:"score"`
+	Width             int             `json:"width,omitempty"`
+	Height            int             `json:"height,omitempty"`
+	Format            string          `json:"format"`
+	Archived          string          `json:"archived,omitempty" format:"date-time"`
+	Verified          bool            `json:"verified" doc:"Recorded file identity still matches"`
 }
 
 // CodecReview describes selective MKV output without starting a conversion.
@@ -52,7 +53,7 @@ type ImportStreams struct {
 
 type FileVersions struct {
 	KeepBackups int           `json:"keep_backups,omitempty" minimum:"0" maximum:"19" doc:"Number of previous upgrades to retain. Zero means manual cleanup."`
-	CanRotate   bool          `json:"can_rotate,omitempty" doc:"This monitor can enable automatic removal of the oldest verified backup after a successful upgrade."`
+	CanRotate   bool          `json:"can_rotate,omitempty" doc:"This monitor can enable automatic removal of the oldest eligible verified backup after a successful upgrade."`
 	Missing     bool          `json:"missing,omitempty" doc:"The active video is missing. A verified backup can be promoted without replacing another file."`
 	CanStage    bool          `json:"can_stage,omitempty"`
 	Revision    int           `json:"revision"`
@@ -67,7 +68,7 @@ type VersionAction struct {
 	MaxSourcePercent int    `json:"max_source_percent,omitempty" minimum:"0" maximum:"200" doc:"Compatible copies only. Output byte limit as a percentage of the verified original. Zero disables this limit."`
 	Action           string `json:"action" enum:"adopt,switch,stage,trash,restore,purge,recover,retention"`
 	VersionID        string `json:"version_id" minLength:"1" maxLength:"64"`
-	Target           string `json:"target,omitempty" enum:"1080p,2160p" doc:"Adoption only. Must exceed the verified resolution."`
+	Target           string `json:"target,omitempty" enum:"1080p,2160p,2160p_via_1080p" doc:"Adoption only. The intermediate 1080p option requires an existing 720p video."`
 }
 type VersionWrite struct {
 	VersionAction
@@ -88,7 +89,7 @@ type UpgradeReport struct {
 type UpgradeChoice struct {
 	MonitorTarget
 	VersionID string `json:"version_id" pattern:"^[a-f0-9]{64}$" doc:"Verified file ID from the upgrade review."`
-	Target    string `json:"target" enum:"1080p,2160p" doc:"Strictly higher resolution than the inspected video."`
+	Target    string `json:"target" enum:"1080p,2160p,2160p_via_1080p" doc:"Strictly higher resolution. The intermediate 1080p option requires a 720p file."`
 }
 type UpgradeBatch struct {
 	Targets []UpgradeChoice `json:"targets" minItems:"1" maxItems:"12" nullable:"false" doc:"Only reviewed files explicitly approved for automatic replacement. One stale selection rejects the batch."`

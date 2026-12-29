@@ -138,9 +138,10 @@ const householdListings=household?[movie,pack]:null;
 const listings=fallback?[fallback]:null;
 // The upgrade only appears once Cask polls recent releases.
 const stalledListings=stall?[bad]:null;
+const adoptionListings=process.argv.includes("--library-upgrade")?[movie]:null;
 const server=fallback?await indexer(listings,listen,8120,()=>{
   if(listings.length===1&&!process.argv.includes("--restore-fallback"))listings.push(movie);
-}):await indexer(box?[incomplete,pack]:stall?stalledListings:partial?[replacement]:subscription?[pack,nextPack]:household?householdListings:staging?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie],listen);
+}):await indexer(adoptionListings??(box?[incomplete,pack]:stall?stalledListings:partial?[replacement]:subscription?[pack,nextPack]:household?householdListings:staging?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie]),listen);
 const relisted=bad&&{...bad,title:title+".Relisted",seeders:100};
 const alternate=cross?await indexer([otherRelease(true),second],listen,8122):bad&&!stall?await indexer([relisted,movie],listen,8122):null;
 const interruption=await interruptSubmission();
@@ -1497,7 +1498,7 @@ async function checkLibraryUpgrade(app,member){
   await button(dialog,"Inspect selected (1)").click();
   await dialog.getByText(/720p/).first().waitFor();
   assert.equal((await transfers()).length,0);
-  await choose(dialog.getByRole("combobox",{name:"Upgrade target for Fixture Automatic Movie"}),"1080p");
+  await choose(dialog.getByRole("combobox",{name:"Upgrade target for Fixture Automatic Movie"}),"2160p_via_1080p");
   await dialog.getByText("Release filters and profiles").click();
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
   const start=button(dialog,"Start upgrades (1)");
@@ -1529,18 +1530,50 @@ async function checkLibraryUpgrade(app,member){
   await owner.reload();
   await button(monitor,"Versions").click();
   const versions=owner.getByRole("dialog",{name:"Previous versions"});
-  await versions.getByRole("radio",{name:/720p/}).check();
+  await versions.getByRole("radio",{name:/Protected from automatic cleanup.*720p/}).waitFor();
+  await versions.getByRole("radio",{name:"Backup retention"}).check();
+  await choose(versions.getByLabel("Previous versions to keep"),"1");
+  assert.ok(await button(versions,"Save retention").isDisabled());
+  await versions.getByLabel(/Allow permanent deletion of the oldest eligible backup/).check();
+  await button(versions,"Save retention").click();
+  await monitor.getByText("Backup limit 1",{exact:true}).waitFor();
+  await verifyOriginal(backup);
+  app=await restart(app);
+  await owner.reload();
+  await monitor.getByText("Backup limit 1",{exact:true}).waitFor();
+  const uhdTitle=title.replace("1080p","2160p");
+  const uhd={title:uhdTitle,tmdb:movie.tmdb,query:movie.query,...torrent(uhdTitle+".webm",[{bytes:await readFile("/tmp/uhd.webm")}])};
+  assert.ok(uhd.data.length>1024*1024);
+  adoptionListings.push(uhd);
+  await button(monitor,"Search now").click();
+  await waitForTorrent(uhd,120);
+  peer=await seed(uhd);
+  peer.finish();
+  await monitor.getByText(/Target reached/).waitFor({timeout:85000});
+  peer.close();
+  const final=await stat(downloadRoot+"/"+uhdTitle+".webm",{bigint:true});
+  assert.equal((await stat(libraryFile,{bigint:true})).ino,final.ino);
+  assert.deepEqual((await readdir(libraryDir)).filter(n=>n.endsWith(".previous")),backups);
+  await verifyOriginal(backup);
+  assert.equal((await stat(download,{bigint:true})).ino,source.ino);
+  assert.ok(video.equals(await readFile(download)));
+  app=await restart(app);
+  await owner.reload();
+  await button(monitor,"Versions").click();
+  await versions.getByRole("radio",{name:/Protected from automatic cleanup.*720p/}).check();
   await versions.getByRole("checkbox",{name:/Switch to this version/}).check();
   await button(versions,"Switch version").click();
   await button(monitor,"Resume").waitFor({timeout:35000});
   await verifyOriginal(libraryFile);
-  assert.equal((await stat(backup,{bigint:true})).ino,source.ino);
+  assert.equal((await stat(backup,{bigint:true})).ino,final.ino);
   const jobs=await transfers();
-  assert.equal(jobs.length,1);
-  assert.equal(jobs[0].status,6);
-  assert.equal(movie.fetches,1);
-  assert.ok(await readBack(movie)>0);
-  console.log("PASS: upgraded an existing 720p library movie with one Deluge transfer, restored the original after restart and verified continued seeding");
+  assert.equal(jobs.length,2);
+  assert.ok(jobs.every(j=>j.status===6));
+  for(const release of [movie,uhd]){
+    assert.equal(release.fetches,1);
+    assert.ok(await readBack(release)>0);
+  }
+  console.log("PASS: adopted 720p, upgraded via 1080p to 2160p, removed only the intermediate backup, rolled back after restart and kept both torrents seeding");
 }
 
 async function checkMovieUpgrade(app){

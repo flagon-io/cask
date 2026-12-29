@@ -3623,6 +3623,8 @@ export interface components {
             linked_series?: boolean;
             /** @description The reviewed movie is directly under the movies root and will remain there. */
             loose_movie?: boolean;
+            /** @description Adopted or legacy version excluded from automatic backup removal. */
+            protected_original?: boolean;
             /** @description Removal interrupted. Review and confirm again to finish. */
             purging?: boolean;
             quality: string;
@@ -3648,7 +3650,7 @@ export interface components {
             active: components["schemas"]["FileVersion"];
             adoption: boolean;
             backups: components["schemas"]["FileVersion"][];
-            /** @description This monitor can enable automatic removal of the oldest verified backup after a successful upgrade. */
+            /** @description This monitor can enable automatic removal of the oldest eligible verified backup after a successful upgrade. */
             can_rotate?: boolean;
             can_stage?: boolean;
             /**
@@ -4055,8 +4057,11 @@ export interface components {
         LibraryUpgradeChoice: {
             item_id: string;
             movie_edition?: string;
-            /** @enum {string} */
-            target: "1080p" | "2160p";
+            /**
+             * @description The intermediate 1080p option requires a 720p file.
+             * @enum {string}
+             */
+            target: "1080p" | "2160p" | "2160p_via_1080p";
             /** Format: int64 */
             tmdb_id: number;
             version_id: string;
@@ -6888,10 +6893,10 @@ export interface components {
              */
             tag_revision?: number;
             /**
-             * @description Strictly higher resolution than the inspected video.
+             * @description Strictly higher resolution. The intermediate 1080p option requires a 720p file.
              * @enum {string}
              */
-            target: "1080p" | "2160p";
+            target: "1080p" | "2160p" | "2160p_via_1080p";
             /** @description Verified file ID from the upgrade review. */
             version_id: string;
         };
@@ -6938,10 +6943,10 @@ export interface components {
              */
             max_source_percent?: number;
             /**
-             * @description Adoption only. Must exceed the verified resolution.
+             * @description Adoption only. The intermediate 1080p option requires an existing 720p video.
              * @enum {string}
              */
-            target?: "1080p" | "2160p";
+            target?: "1080p" | "2160p" | "2160p_via_1080p";
             version_id: string;
         };
         WantedEpisode: {

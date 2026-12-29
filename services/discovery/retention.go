@@ -46,7 +46,7 @@ func (s *Service) retainVersion(ctx context.Context, id string, j fulfillmentJob
 		v.PurgeID = ""
 	case in.Action == "purge" && v.Trashed && in.ConfirmRemoval || automatic && !v.Trashed:
 		if automatic {
-			if !j.canRotate() || j.KeepBackups < 1 || len(j.Versions) != j.KeepBackups+1 || idx != len(j.Versions)-1 {
+			if !j.canRotate() || j.KeepBackups < 1 || len(j.Versions) != j.KeepBackups+1 || idx != j.rotationIndex() {
 				return none, failure(409, "Backup policy changed.")
 			}
 			v.Trashed = true
@@ -79,10 +79,23 @@ func (s *Service) retainVersion(ctx context.Context, id string, j fulfillmentJob
 	return contract.MonitorResult{Count: 1}, nil
 }
 
-// A monitor that adopted a local video may still hold the user's original.
-// Never rotate its backups or silently consume manually managed versions.
+// Preserve the adopted original even after a swap, recovery or restart.
+// Protect all unclassified versions from installations predating this marker.
+func (j fulfillmentJob) protectedOriginal(v installedRelease) bool {
+	return j.Adopted && !v.ImportedUpgrade
+}
+
+func (j fulfillmentJob) rotationIndex() int {
+	for i := len(j.Versions) - 1; i >= 0; i-- {
+		if !j.protectedOriginal(j.Versions[i].Release) {
+			return i
+		}
+	}
+	return -1
+}
+
 func (j fulfillmentJob) canRotate() bool {
-	return j.canSwitch() && !j.Adopted && !j.Installed.CompatibleCopy && j.Installed.File.Sample != "" && len(j.Versions) > 0 && !slices.ContainsFunc(j.Versions, func(v archivedRelease) bool {
+	return j.canSwitch() && (!j.protectedOriginal(*j.Installed) || j.rotationIndex() >= 0) && !j.Installed.CompatibleCopy && j.Installed.File.Sample != "" && len(j.Versions) > 0 && !slices.ContainsFunc(j.Versions, func(v archivedRelease) bool {
 		return v.Trashed || v.PurgeID != "" || v.Release.CompatibleCopy || v.Release.File.Sample == ""
 	})
 }
@@ -91,7 +104,8 @@ func (j fulfillmentJob) canRotate() bool {
 // An interruption leaves an explicit purge record for manual review. Never
 // retry it on startup or remove a second file to catch up.
 func (s *Service) rotateAfterUpgrade(ctx context.Context, id string, j fulfillmentJob) {
-	if j.KeepBackups < 1 || len(j.Versions) != j.KeepBackups+1 || !j.canRotate() {
+	idx := j.rotationIndex()
+	if j.KeepBackups < 1 || len(j.Versions) != j.KeepBackups+1 || idx < 0 || !j.canRotate() {
 		return
 	}
 	info, _, err := s.inspectVersions(ctx, id)
@@ -104,6 +118,9 @@ func (s *Service) rotateAfterUpgrade(ctx context.Context, id string, j fulfillme
 	if !ok || current.Display.ID != j.Display.ID || current.Display.Revision != j.Display.Revision || ctx.Err() != nil {
 		return
 	}
-	oldest := info.Backups[len(info.Backups)-1]
+	oldest := info.Backups[idx]
+	if oldest.ProtectedOriginal || oldest.ID != j.Versions[idx].Release.File.VersionID() {
+		return
+	}
 	_, _ = s.retainVersion(ctx, id, current, contract.VersionWrite{VersionAction: contract.VersionAction{VersionID: oldest.ID}}, true)
 }

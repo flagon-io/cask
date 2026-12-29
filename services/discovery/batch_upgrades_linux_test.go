@@ -185,6 +185,8 @@ func testAdoptSelectedVideos(t *testing.T, linked, loose bool) {
 	conflict.Store(true)
 	checkRejected()
 	conflict.Store(false)
+	batch.Targets[1].Target = "2160p_via_1080p"
+	checkRejected()
 	batch.Targets[1].Target = "1080p"
 	checkRejected()
 	batch.Targets[1].Target = "2160p"
