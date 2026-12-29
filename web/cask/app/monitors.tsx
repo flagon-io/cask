@@ -258,6 +258,7 @@ export function MonitorDialog({
   const [more, setMore] = useState<{season:number; rows:Schema["Episode"][]; selected:number[]}[]>([]);
   const [pendingSeason, setPendingSeason] = useState(0);
   const loadingSeason = pendingSeason > 0;
+  const [inspectBoxes, setInspectBoxes] = useState(false);
   const [listed, setListed] = useState(false);
   const [partial, setPartial] = useState(false);
   const [batchFrom, setBatchFrom] = useState("");
@@ -288,7 +289,7 @@ export function MonitorDialog({
     (listed ? multi && extra.every(p => p.selected.length > 0) :
       multi ? !!extra.at(-1)?.selected.length : (episodes?.length ?? 0) > 1));
   useEffect(() => {
-    if (!usePack || absolute) { setMore([]); setPendingSeason(0); setListed(false); setSeasonInput(""); }
+    if (!usePack || absolute) { setMore([]); setPendingSeason(0); setListed(false); setInspectBoxes(false); setSeasonInput(""); }
   }, [usePack,absolute,season]);
   useEffect(() => {
     if (!loadingSeason || !usePack || absolute) return;
@@ -536,6 +537,7 @@ export function MonitorDialog({
       combined: useCombined,
       follow_season: series && !usePack && !useCombined && f.has("follow"),
       season_pack: usePack,
+      inspect_box_sets: multi && inspectBoxes || undefined,
       listed_pack: multi && listed || undefined,
       additional_seasons: multi ? extraPicks : undefined,
       prefer_packs: prefer && (whole || f.has("follow")),
@@ -912,6 +914,12 @@ export function MonitorDialog({
                       {multi && <Button type="button" variant="secondary" disabled={loadingSeason}
                         onClick={() => setMore(old => old.slice(0,-1))}>Remove season {lastSeason}</Button>}
                     </div>
+                    {multi && <Label className="monitor-check">
+                      <input type="checkbox" checked={inspectBoxes}
+                        onChange={e => setInspectBoxes(e.target.checked)} />
+                      Include box sets without season labels
+                    </Label>}
+                    {multi && inspectBoxes && <small>Previews and automatic searches may fetch torrent files and count against tracker limits. Requires a matching TMDB ID and one video for every episode in {packLabel}, including episodes you skip.</small>}
                     {multi && <small>Download {packLabel} together. {!listed && 'Select an episode in the last season or remove it. Leave intervening seasons empty to skip importing them. '} {selectedTotal} of 250 selected.</small>}
                     {!multi && episodes?.length === 1 && <small>Include another season or turn off pack search for a single episode.</small>}
                   </>}
@@ -1342,7 +1350,7 @@ export function MonitorDialog({
                     edition, daily, dailyMapping, group, previewPositions, baseNumber, absolutePackStart, absoluteEnd, template, copy, useLinked,
                     season,
                     sample?.number,
-                    usePack, listed, extraPicks,
+                    usePack, listed, inspectBoxes, extraPicks,
                     useCombined,
                     (useCombined || usePack) && chosen,
                     enabled,
@@ -2114,6 +2122,7 @@ export function Wanted({
                   {m.media.air_time && " · " + m.media.air_time.local_time + " " + m.media.air_time.time_zone}
                   {m.media.pack_span ? " · Pack "+(m.media.pack_span.listed?.map(n => "S"+two(n)).join("+") ?? "S"+two(m.media.pack_span.first)+"-S"+two(m.media.pack_span.last)) : m.season_pack && " · Season pack"}
                   {!!m.rule?.required_audio_languages && " · Required audio · "+m.rule.required_audio_languages}
+                  {!!m.media.pack_span?.box_episode_counts?.length && " / Box set inspection enabled"}
                   {m.season_pack && m.auto_replace && " · Automatic pack retries enabled"}
                   {!!m.keep_backups && <small>{(m.backup_count ?? 0)>m.keep_backups ? "Backup limit exceeded. Review Versions." : "Backup limit " + m.keep_backups}</small>}
                   {m.auto_extension && <small>Automatic extension changes enabled</small>}

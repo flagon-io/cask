@@ -51,6 +51,7 @@ export function ReleasePreview({
           </h3>
           <strong>{best.title}</strong>
           <small>{best.source}</small>
+          {best.verified_box_set && <small>Verified every episode in the box set</small>}
           <Points item={best} />
           {best.quality && (
             <small>
@@ -76,6 +77,7 @@ export function ReleasePreview({
           {preview.alternatives.map((r, i) => (
             <div key={r.id + i}>
               <strong>{r.title}</strong>
+              {r.verified_box_set && <small>Verified every episode in the box set</small>}
               <small>{r.source}{r.rss_last_seen && <> / RSS history. Last seen {new Date(r.rss_last_seen).toLocaleString()}</>}</small>
               <Points item={r} />
               <small>

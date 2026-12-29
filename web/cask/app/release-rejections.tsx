@@ -8,6 +8,7 @@ export const reasons: Record<Schema["ReleaseRejection"]["reason"], string> = {
   format_required: "Required custom format missing",
   format_blocked: "Blocked custom format",
   excluded:"Excluded release label",
+  box_set:"Could not verify every episode in the torrent",
   previously_skipped:"Previously skipped release",
   score: "Below minimum score",
   protocol: "No supported download link",

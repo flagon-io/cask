@@ -50,6 +50,7 @@ func searchWithRule(r contract.Request, quality string, rule *acquisition.MovieR
 	if span := r.Media.PackSpan; span != nil {
 		q.PackFirstSeason, q.PackLastSeason = span.First, span.Last
 		q.PackSeasons = span.Listed
+		q.BoxEpisodeCounts = span.BoxEpisodeCounts
 	}
 	if r.Media.AbsoluteStart > 0 {
 		q.AbsolutePackStart = r.Media.AbsolutePackStart

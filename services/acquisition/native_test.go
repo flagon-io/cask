@@ -331,6 +331,49 @@ func TestEpisodeMatching(t *testing.T) {
 	}
 }
 
+func TestUnlabelledBoxEligibility(t *testing.T) {
+	rule := &contract.MovieRule{CopyToLibrary: true, QualityLimits: contract.QualityLimits{Quality: "1080p", MinSeeders: 1, MinMiB: 1, MaxGiB: 50}}
+	q := contract.MovieSearch{Title: "A Show", Year: "2025", Season: 2, Episode: 1, TMDBID: 4, Quality: "1080p", SeasonPack: true, PackFirstSeason: 2, PackLastSeason: 4, Rule: rule}
+	size, seeds := int64(2<<30), 12
+	r := adapter.Release{SizeBytes: &size, Seeders: &seeds, Protocol: "torrent", InfoHash: strings.Repeat("a", 40), TorrentURL: "/file", TMDBID: 4, Title: "A.Show.Complete.Series.1080p.WEB"}
+	if _, reason := matchMovie(q, savedConnection{}, r); reason == "" {
+		t.Fatal("no inspection authorization")
+	}
+	q.BoxEpisodeCounts = []int{2, 1}
+	if validTarget(q) {
+		t.Fatal("missing season counts")
+	}
+	q.BoxEpisodeCounts = []int{2, 1, 1}
+	for _, title := range []string{"A.Show.Complete.Series.1080p.WEB", "A.Show.2025.Box.Set.1080p", "A.Show.1080p.WEB"} {
+		r.Title = title
+		hit, reason := matchMovie(q, savedConnection{}, r)
+		if reason != "" || !hit.inspectBox || hit.VerifiedBoxSet {
+			t.Fatal(title, reason)
+		}
+	}
+	for _, title := range []string{"A.Show.S02.Complete.1080p", "A.Show.Complete.S05.1080p", "A.Show.2020.Box.Set.1080p", "A.Show.S02E02.1080p", "A.Show.Complete.Series.Part.1.1080p", "A.Show.720p"} {
+		r.Title = title
+		if _, reason := matchMovie(q, savedConnection{}, r); reason == "" {
+			t.Fatal(title)
+		}
+	}
+	r.Title = "A.Show.S02-S04.Complete.1080p"
+	if hit, reason := matchMovie(q, savedConnection{}, r); reason != "" || hit.inspectBox {
+		t.Fatal("labelled packs must not incur more tracker reads", reason)
+	}
+	r.Title = "A.Show.Complete.1080p"
+	r.TMDBID = 0
+	if _, reason := matchMovie(q, savedConnection{}, r); reason != "missing_id" {
+		t.Fatal("no provider identity", reason)
+	}
+	r.TMDBID = 4
+	r.TorrentURL = ""
+	r.Magnet = "magnet:?xt=urn:btih:" + r.InfoHash
+	if _, reason := matchMovie(q, savedConnection{}, r); reason != "protocol" {
+		t.Fatal("magnet with no file manifest", reason)
+	}
+}
+
 func TestSeasonPackScope(t *testing.T) {
 	q := contract.MovieSearch{Title: "A Show", Year: "2025", Season: 2, Episode: 3, TMDBID: 4, Quality: "1080p", SeasonPack: true}
 	if releaseQuery(q) != "A Show S02" {

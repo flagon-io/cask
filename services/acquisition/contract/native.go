@@ -24,6 +24,7 @@ type MovieSearch struct {
 	AirDate           string     `json:"air_date,omitempty"`
 	RuntimeMinutes    int        `json:"runtime_minutes,omitempty"`
 	EpisodeEnd        int        `json:"episode_end,omitempty"`
+	BoxEpisodeCounts  []int      `json:"box_episode_counts,omitempty"`
 	PackSeasons       []int      `json:"pack_seasons,omitempty"`
 	PackFirstSeason   int        `json:"pack_first_season,omitempty"`
 	PackLastSeason    int        `json:"pack_last_season,omitempty"`
@@ -58,18 +59,19 @@ type ScoreContribution struct {
 }
 
 type MovieCandidate struct {
-	RSSLastSeen string              `json:"rss_last_seen,omitempty" format:"date-time" doc:"Last observed in a previous feed response. Seeder counts are from that observation."`
-	Priority    int                 `json:"priority,omitempty" minimum:"0" maximum:"50" doc:"Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules."`
-	ReleaseKey  string              `json:"release_key,omitempty" doc:"Opaque content identity scoped to an automated monitor"`
-	Protocol    string              `json:"protocol,omitempty"`
-	Score       int                 `json:"score,omitempty" doc:"Sum of the matched format weights"`
-	Breakdown   []ScoreContribution `json:"breakdown,omitempty"`
-	Quality     string              `json:"quality,omitempty" enum:"720p,1080p,2160p"`
-	ID          string              `json:"id"`
-	Source      string              `json:"source"`
-	Title       string              `json:"title"`
-	SizeBytes   int64               `json:"size_bytes"`
-	Seeders     int                 `json:"seeders"`
+	VerifiedBoxSet bool                `json:"verified_box_set,omitempty" doc:"The torrent file list covers every expected regular episode exactly once."`
+	RSSLastSeen    string              `json:"rss_last_seen,omitempty" format:"date-time" doc:"Last observed in a previous feed response. Seeder counts are from that observation."`
+	Priority       int                 `json:"priority,omitempty" minimum:"0" maximum:"50" doc:"Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules."`
+	ReleaseKey     string              `json:"release_key,omitempty" doc:"Opaque content identity scoped to an automated monitor"`
+	Protocol       string              `json:"protocol,omitempty"`
+	Score          int                 `json:"score,omitempty" doc:"Sum of the matched format weights"`
+	Breakdown      []ScoreContribution `json:"breakdown,omitempty"`
+	Quality        string              `json:"quality,omitempty" enum:"720p,1080p,2160p"`
+	ID             string              `json:"id"`
+	Source         string              `json:"source"`
+	Title          string              `json:"title"`
+	SizeBytes      int64               `json:"size_bytes"`
+	Seeders        int                 `json:"seeders"`
 }
 type MovieClient struct {
 	Protocol string `json:"protocol,omitempty"`
@@ -81,7 +83,7 @@ type MovieClient struct {
 // ReleaseRejection counts the first failed check per release. Raw rejected
 // titles, URLs and provider details stay inside acquisition.
 type ReleaseRejection struct {
-	Reason string `json:"reason" enum:"protocol,identity,missing_id,runtime,runtime_size,delayed,unknown_age,size,seeders,title,format,resolution,codec,settings,score,language,audio,edition,excluded,format_required,format_blocked,previously_skipped"`
+	Reason string `json:"reason" enum:"protocol,identity,missing_id,runtime,runtime_size,delayed,unknown_age,size,seeders,title,format,resolution,codec,settings,score,language,audio,edition,excluded,format_required,format_blocked,previously_skipped,box_set"`
 	Count  int    `json:"count" minimum:"1"`
 }
 

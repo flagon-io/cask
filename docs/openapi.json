@@ -6051,6 +6051,10 @@
             "$ref": "#/components/schemas/FutureRoute",
             "description": "Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions."
           },
+          "inspect_box_sets": {
+            "description": "Inspect torrent file lists for multi-season releases without season labels. Matching previews and searches may count against tracker download limits.",
+            "type": "boolean"
+          },
           "kind": {
             "enum": [
               "movie",
@@ -6476,6 +6480,10 @@
           },
           "title": {
             "type": "string"
+          },
+          "verified_box_set": {
+            "description": "The torrent file list covers every expected regular episode exactly once.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -7708,6 +7716,18 @@
       "PackSpan": {
         "additionalProperties": false,
         "properties": {
+          "box_episode_counts": {
+            "description": "When box set inspection is enabled, expected regular episode counts in included season order.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 10,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "first": {
             "format": "int64",
             "maximum": 999,
@@ -8849,7 +8869,8 @@
               "excluded",
               "format_required",
               "format_blocked",
-              "previously_skipped"
+              "previously_skipped",
+              "box_set"
             ],
             "type": "string"
           }

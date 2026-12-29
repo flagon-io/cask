@@ -1406,7 +1406,7 @@ func packIncludes(m contract.Media, episode int) bool {
 
 func sameBatch(a, b contract.Media) bool {
 	if a.PackSpan != nil || b.PackSpan != nil {
-		return a.PackSpan != nil && b.PackSpan != nil && samePackScope(a, b) && a.PackSpan.Snapshot == b.PackSpan.Snapshot
+		return a.PackSpan != nil && b.PackSpan != nil && samePackScope(a, b) && a.PackSpan.Snapshot == b.PackSpan.Snapshot && slices.Equal(a.PackSpan.BoxEpisodeCounts, b.PackSpan.BoxEpisodeCounts)
 	}
 	return slices.Equal(a.BatchEpisodes, b.BatchEpisodes) && a.AbsoluteGroup == b.AbsoluteGroup && a.AbsoluteStart == b.AbsoluteStart && a.AbsolutePackStart == b.AbsolutePackStart && a.AbsolutePackEnd == b.AbsolutePackEnd
 }
