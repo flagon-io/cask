@@ -246,6 +246,28 @@ async function checkPack(app,member,daemon){
     assert.ok(source.ino===copy.ino&&source.dev===copy.dev);
     assert.ok(episode.bytes.equals(await readFile(destination(n))));
   }
+  const seriesRule=process.argv.includes("--series-rule");
+  if(seriesRule){
+    const panel=owner.locator(".series-rule");
+    await button(panel,"Configure series downloads").click();
+    await panel.getByLabel("Min MiB",{exact:true}).fill("1");
+    await panel.getByLabel("Import completed episodes to the library").check();
+    await panel.getByLabel("Prefer season packs").check();
+    await button(panel,"Enable series downloads").click();
+    const saved=owner.waitForResponse(r=>r.url().endsWith("/series-automation")&&r.request().method()==="PUT");
+    await button(panel,"Confirm series rule").click();
+    const response=await saved;
+    assert.equal(response.status(),200);
+    await panel.getByText("Automatic series downloads enabled for new approvals.").waitFor();
+    for(const page of [member,owner]){
+      const {token}=await (await page.request.get("http://127.0.0.1:8080/api/auth/token")).json();
+      const headers={Authorization:"Bearer "+token,"If-Match":'"rev-0"'};
+      if(page===member)assert.equal((await page.request.get(response.url(),{headers})).status(),403);
+      assert.equal((await page.request.put(response.url(),{headers,data:{is_enabled:false}})).status(),page===member?403:412);
+    }
+    await owner.reload();
+    await panel.getByText(/prefer season packs/).waitFor();
+  }
   let moviePeer;
   if(household){
     await request(owner,member);
@@ -330,6 +352,29 @@ async function checkPack(app,member,daemon){
   await season(member).getByText("pending",{exact:true}).waitFor();
   await owner.bringToFront();
   await button(owner,"View requests").click();
+  if(seriesRule){
+    await season(owner).getByText(/Approve starts automatic episode/).waitFor();
+    await button(season(owner),"Approve").click();
+    await waitForTorrent(pack,240);
+    await restart(app);
+    await owner.goto("http://127.0.0.1:8080/#wanted");
+    await owner.reload();
+    await owner.locator("summary").filter({hasText:"Following 1 season"}).click();
+    await owner.locator(".follow-row").filter({hasText:"Created by series approval"}).waitFor();
+    peer=await seed(pack);
+    peer.finish();
+    try{
+      for(const n of [1,2,3])await checkEpisode(n);
+    }finally{peer.close();}
+    assert.equal(pack.fetches,1);
+    const jobs=await transfers();
+    assert.equal(jobs.length,1);
+    checkRouting(jobs);
+    assert.ok(await readBack(pack)>0);
+    await playSeason();
+    console.log("PASS: one approval automatically followed season 2, imported one Deluge pack and played all three episodes after restart");
+    return;
+  }
   if(household){
     assert.equal(await button(season(member),"Review and monitor").count(),0);
     await button(season(owner),"Review and monitor").click();

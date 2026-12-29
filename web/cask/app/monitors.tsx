@@ -1905,6 +1905,7 @@ export function Wanted({
               <div className="monitor-info">
                 <strong>
                   {f.title} ·{" "}
+                  {f.from_approval && "Created by series approval / "}
                   {followScope(f)} ·{" "}
                   {f.future_route && "Fixed quality · "}{f.quality}
                 </strong>

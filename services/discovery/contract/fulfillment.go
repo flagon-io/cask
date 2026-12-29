@@ -12,8 +12,9 @@ type FulfillmentRoute struct {
 	Revision int    `json:"revision" minimum:"0"`
 }
 type FulfillmentRoutes struct {
-	MovieRuleRevision int                `json:"movie_rule_revision,omitempty"`
-	Routes            []FulfillmentRoute `json:"routes"`
+	SeriesRuleRevision int                `json:"series_rule_revision,omitempty"`
+	MovieRuleRevision  int                `json:"movie_rule_revision,omitempty"`
+	Routes             []FulfillmentRoute `json:"routes"`
 }
 type FulfillmentRouteWrite struct {
 	FulfillmentRouteConfig

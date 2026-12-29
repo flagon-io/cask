@@ -358,6 +358,11 @@ tr:hover td { background:#202229; }
 .release-list input { width:16px; height:16px; margin:0; flex:none; accent-color:var(--accent); }
 .release-list small { display:block; color:var(--muted); margin-top:3px; }
 
+.series-rule { overflow:hidden; margin-bottom:20px; overflow-wrap:anywhere; }
+.series-rule :is(header,footer) { gap:12px; }
+.series-rule .rule-columns,.series-rule footer { border-top:1px solid var(--border); }
+.series-rule header .muted { font-size:.92rem;margin-top:4px; }
+.series-rule .quality-fields { margin-bottom:18px; }
 .movie-rule { overflow:hidden; margin:0 0 28px; }
 .movie-rule header,.movie-rule footer,.rule-setup { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; padding:20px 24px; }
 .movie-rule header,.movie-rule .rule-setup { border-bottom:1px solid var(--border); }

@@ -112,6 +112,9 @@ func (s *Service) changeFutureRouteLocked(id string, in contract.MonitorWrite) (
 }
 
 func (st *state) appendFollowEpisodes(f seasonFollow, targets []monitorRecord, total int) string {
+	for i := range targets {
+		targets[i].RequestID = f.RequestID
+	}
 	policy, status := st.futurePolicy(f.RouteTag, f.monitorPolicy, nil)
 	if status != nil {
 		if status.Problem != "" {

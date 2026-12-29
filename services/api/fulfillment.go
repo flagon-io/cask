@@ -33,6 +33,11 @@ type StartSearchInput struct {
 	FulfillmentRequestInput
 	Body contract.StartSearch
 }
+type SeriesAutomationInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	IfMatch       string `header:"If-Match" required:"false"`
+	Body          contract.SeriesAutomationConfig
+}
 type AutomationWriteInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	IfMatch       string `header:"If-Match" required:"false"`
@@ -177,6 +182,20 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 	})
 	huma.Register(hapi, op("check-storage", "POST", "/api/v1/storage/check", "Check import roots, free space, hardlinks and atomic swaps with temporary files"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.StorageCheck], error) {
 		return discoveryCall[contract.StorageCheck](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "storage", "check"), "POST", i.Authorization, nil, true)
+	})
+	seriesAutomation := discoveryBase.JoinPath("v1", "series-automation")
+	huma.Register(hapi, op("get-series-automation", "GET", "/api/v1/series-automation", "Get the subscription rule for approved series and season requests"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.SeriesAutomation], error) {
+		return discoveryCall[contract.SeriesAutomation](ctx, cfg, verifier, client, seriesAutomation, "GET", i.Authorization, nil, true)
+	})
+	huma.Register(hapi, op("save-series-automation", "PUT", "/api/v1/series-automation", "Set the subscription rule for future series and season approvals"), func(ctx context.Context, i *SeriesAutomationInput) (*connectionOutput[contract.SeriesAutomation], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		revision, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.SeriesAutomation](ctx, cfg, verifier, client, seriesAutomation, "PUT", i.Authorization, contract.SeriesAutomation{SeriesAutomationConfig: i.Body, Revision: revision}, true)
 	})
 	automation := discoveryBase.JoinPath("v1", "movie-automation")
 	huma.Register(hapi, op("get-movie-automation", "GET", "/api/v1/movie-automation", "Get automatic movie download settings and eligible connections"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.MovieAutomationSettings], error) {

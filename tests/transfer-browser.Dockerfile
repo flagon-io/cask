@@ -209,6 +209,9 @@ FROM deluge AS deluge-sonarr
 COPY tools/browser/stage-wanted.mjs ./
 RUN --network=none timeout 420s node transmission.mjs --deluge --series --stage-wanted --sonarr-wanted && touch /tmp/deluge-sonarr.ok
 
+FROM deluge AS deluge-series-rule
+RUN --network=none timeout 420s node transmission.mjs --deluge --series --series-rule && touch /tmp/deluge-series-rule.ok
+
 FROM deluge AS deluge-household
 RUN --network=none timeout 420s node transmission.mjs --deluge --series --household --protect-seeding && touch /tmp/deluge-household.ok
 
@@ -266,6 +269,7 @@ FROM deluge-private AS private-season
 RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker --series --replace-pack && touch /tmp/private-season.ok
 
 FROM scratch AS deluge-library-checks
+COPY --from=deluge-series-rule /tmp/deluge-series-rule.ok /
 COPY --from=deluge-episode-choice /tmp/deluge-episode-choice.ok /
 COPY --from=deluge-staging /tmp/deluge-staging.ok /
 COPY --from=private-rss /tmp/private-rss.ok /
