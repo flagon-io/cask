@@ -102,7 +102,7 @@ func OpenWithAdapters(path string, drivers ...adapter.Adapter) (*Service, error)
 }
 func (s *Service) Adapters() contract.AcquisitionAdapters { return s.registry.List() }
 func (c savedConnection) driverConnection() adapter.Connection {
-	return adapter.Connection{ProtectSeeding: c.ProtectSeeding, PrivateTrackerOrigin: c.PrivateTrackerOrigin, AllowSubmissions: c.AllowSubmissions, FlareSolverrURL: c.FlareSolverrURL, ID: c.ID, Revision: c.Revision, URL: c.URL, Username: c.Username, Secret: c.Secret}
+	return adapter.Connection{InspectPrivateEnclosures: c.InspectPrivateEnclosures, ProtectSeeding: c.ProtectSeeding, PrivateTrackerOrigin: c.PrivateTrackerOrigin, AllowSubmissions: c.AllowSubmissions, FlareSolverrURL: c.FlareSolverrURL, ID: c.ID, Revision: c.Revision, URL: c.URL, Username: c.Username, Secret: c.Secret}
 }
 func (s *Service) validate(c savedConnection) error {
 	driver, definition, ok := s.registry.Get(c.Kind)
@@ -130,6 +130,9 @@ func (s *Service) validate(c savedConnection) error {
 	}
 	if c.AllowSubmissions && !slices.Contains(definition.Capabilities, adapter.SubmissionOptIn) {
 		return fail(400, "This adapter does not support a separate submission grant")
+	}
+	if c.InspectPrivateEnclosures && (c.Kind != adapter.TorrentRSS || c.PrivateTrackerOrigin == "") {
+		return fail(400, "Private enclosure inspection requires a Torrent RSS source with a trusted tracker origin")
 	}
 	if c.PrivateTrackerOrigin != "" && ((c.Kind != "torznab" && c.Kind != adapter.TorrentRSS) || !adapter.ValidTrackerOrigin(c.PrivateTrackerOrigin)) {
 		return fail(400, "Private trackers require a Torznab or torrent RSS source and an HTTPS origin without a path, query or credentials")
@@ -308,6 +311,11 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 			return contract.AcquisitionConnection{}, fail(400, "Confirm the private tracker setting when changing the source")
 		}
 		c.PrivateTrackerOrigin = old.PrivateTrackerOrigin
+	}
+	if in.InspectPrivateEnclosures != nil {
+		c.InspectPrivateEnclosures = *in.InspectPrivateEnclosures
+	} else if c.Kind == old.Kind && c.URL == old.URL && c.PrivateTrackerOrigin == old.PrivateTrackerOrigin {
+		c.InspectPrivateEnclosures = old.InspectPrivateEnclosures
 	}
 	c.SearchPages = in.SearchPages
 	c.FeedPages = in.FeedPages

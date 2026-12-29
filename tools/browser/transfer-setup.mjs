@@ -99,6 +99,11 @@ async function configure(page,client,mapping){
     await page.getByLabel("Endpoint URL").fill(url);
     if(indexer){
       if(process.argv.includes("--private-tracker"))await page.getByLabel(/Private tracker origin/).fill("https://127.0.0.1:8443");
+      if(process.argv.includes("--private-tracker")&&kind==="torrent_rss"&&process.argv.includes("--derive-hash")){
+        const optIn=page.getByLabel("Inspect private torrents without a listed hash");
+        assert.equal(await optIn.isChecked(),false);
+        await optIn.check();
+      }
       await page.getByLabel("API key",{exact:true}).fill("fixture-key");
       if(process.argv.includes("--named")||process.argv.includes("--listed")){
         const depth=page.getByLabel("Search page limit");

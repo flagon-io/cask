@@ -241,6 +241,9 @@ COPY tools/browser/tracker.mjs ./
 RUN --network=none openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=fixture -addext subjectAltName=IP:127.0.0.1 -keyout /tmp/tracker.key -out /tmp/tracker.crt
 ENV SSL_CERT_FILE=/tmp/tracker.crt
 
+FROM deluge-private AS private-rss
+RUN --network=none timeout 420s node transmission.mjs --deluge --private-tracker --rss --derive-hash --series --household --protect-seeding && touch /tmp/private-rss.ok
+
 FROM deluge-private AS private-movie
 RUN --network=none timeout 330s node transmission.mjs --deluge --private-tracker && touch /tmp/private-movie.ok
 
@@ -248,6 +251,7 @@ FROM deluge-private AS private-season
 RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker --series --replace-pack && touch /tmp/private-season.ok
 
 FROM scratch AS deluge-library-checks
+COPY --from=private-rss /tmp/private-rss.ok /
 COPY --from=deluge-subscription /tmp/deluge-subscription.ok /
 COPY --from=deluge-household /tmp/deluge-household.ok /
 COPY --from=deluge-follow-retry /tmp/deluge-follow-retry.ok /
