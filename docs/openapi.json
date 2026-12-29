@@ -313,6 +313,10 @@
             "maxLength": 300,
             "type": "string"
           },
+          "protect_seeding": {
+            "description": "Disable ratio stops and removals when creating Deluge torrents.",
+            "type": "boolean"
+          },
           "queries_used": {
             "description": "Queries charged in the current UTC hour.",
             "format": "int64",
@@ -490,6 +494,10 @@
             "description": "Private Torznab only. Trust one HTTPS tracker origin without a path or credentials. Omit to preserve, send an empty string to disable.",
             "maxLength": 300,
             "type": "string"
+          },
+          "protect_seeding": {
+            "description": "Deluge only. Disable ratio stops and removals on newly submitted torrents. Omit to retain the previous setting.",
+            "type": "boolean"
           },
           "remote_download_root": {
             "description": "Absolute Unix path reported by this client. Omit to use the deployment default.",
@@ -781,6 +789,22 @@
             "pattern": "^[a-z][a-z0-9_-]{0,63}$",
             "type": "string"
           },
+          "ratio_action": {
+            "description": "Observed Deluge ratio rule. Stop indicates an unknown removal setting. Omitted if the stop setting is unknown.",
+            "enum": [
+              "continue",
+              "pause",
+              "remove",
+              "stop"
+            ],
+            "type": "string"
+          },
+          "seeding_seconds": {
+            "description": "Cumulative seeding time reported by the client.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "share_ratio": {
             "description": "Client-reported torrent share ratio. Unknown or infinite ratios are omitted.",
             "format": "double",
@@ -806,6 +830,12 @@
               "unknown"
             ],
             "type": "string"
+          },
+          "stop_ratio": {
+            "description": "Observed share ratio threshold when a ratio stop is enabled.",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
           },
           "title": {
             "type": "string"
@@ -10651,6 +10681,16 @@
             "format": "date-time",
             "type": "string"
           },
+          "ratio_action": {
+            "description": "Deluge ratio rule at observation time.",
+            "enum": [
+              "continue",
+              "pause",
+              "remove",
+              "stop"
+            ],
+            "type": "string"
+          },
           "share_ratio": {
             "format": "double",
             "minimum": 0,
@@ -10661,6 +10701,11 @@
           },
           "status": {
             "type": "string"
+          },
+          "stop_ratio": {
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
           },
           "title": {
             "type": "string"
@@ -12523,12 +12568,12 @@
             }
           },
           {
-            "description": "Match terms in title, client, label, state or opaque transfer ID. Requires limit.",
+            "description": "Match title, client, label, state or opaque transfer ID. Filter Deluge rules with ratio:pause, ratio:remove, ratio:continue or ratio:stop (unknown removal setting). Requires limit.",
             "explode": false,
             "in": "query",
             "name": "query",
             "schema": {
-              "description": "Match terms in title, client, label, state or opaque transfer ID. Requires limit.",
+              "description": "Match title, client, label, state or opaque transfer ID. Filter Deluge rules with ratio:pause, ratio:remove, ratio:continue or ratio:stop (unknown removal setting). Requires limit.",
               "maxLength": 200,
               "type": "string"
             }

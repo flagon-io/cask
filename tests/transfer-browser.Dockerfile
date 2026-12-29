@@ -198,7 +198,7 @@ RUN --network=none for n in 1 2 3; do ffmpeg -y -nostdin -loglevel error -i /tmp
 RUN --network=none timeout 360s node transmission.mjs --deluge --series --upgrade-episode && touch /tmp/deluge-episode-upgrade.ok
 
 FROM deluge AS deluge-household
-RUN --network=none timeout 420s node transmission.mjs --deluge --series --household && touch /tmp/deluge-household.ok
+RUN --network=none timeout 420s node transmission.mjs --deluge --series --household --protect-seeding && touch /tmp/deluge-household.ok
 
 FROM deluge AS deluge-follow-retry
 RUN --network=none timeout 420s node transmission.mjs --deluge --series --follow-retry && touch /tmp/deluge-follow-retry.ok
@@ -213,7 +213,7 @@ FROM deluge-seasons AS deluge-multi
 RUN --network=none timeout 360s node transmission.mjs --deluge --series --multi && touch /tmp/deluge-multi.ok
 
 FROM deluge AS deluge-movie
-RUN --network=none timeout 330s node transmission.mjs --deluge && touch /tmp/deluge-movie.ok
+RUN --network=none timeout 330s node transmission.mjs --deluge --inherit-ratio && touch /tmp/deluge-movie.ok
 
 FROM deluge AS deluge-replacement
 RUN --network=none timeout 360s node transmission.mjs --deluge --series --replace-pack && touch /tmp/deluge-replacement.ok
@@ -225,7 +225,7 @@ FROM deluge AS deluge-lost-pack
 RUN --network=none timeout 420s node transmission.mjs --deluge --series --replace-pack --lose-client-reply && touch /tmp/deluge-lost-pack.ok
 
 FROM deluge AS deluge-magnet
-RUN --network=none timeout 330s node transmission.mjs --deluge --magnet && touch /tmp/deluge-magnet.ok
+RUN --network=none timeout 330s node transmission.mjs --deluge --magnet --protect-seeding && touch /tmp/deluge-magnet.ok
 
 FROM deluge AS rss-movie
 RUN --network=none timeout 330s node transmission.mjs --deluge --magnet --rss && touch /tmp/rss-movie.ok

@@ -44,7 +44,8 @@ export async function deluge(){
     return rpc("web.connected");
   });
   await connect();
-  await rpc("core.set_config",{download_location:"/data/torrents",random_port:false,
+  const ratioLimit=process.argv.includes("--protect-seeding")?1/1024:process.argv.includes("--inherit-ratio")?10:0;
+  await rpc("core.set_config",{...(ratioLimit?{stop_seed_at_ratio:true,stop_seed_ratio:ratioLimit,remove_seed_at_ratio:true}:{}),download_location:"/data/torrents",random_port:false,
     move_completed:!process.argv.includes("--series"),move_completed_path:"/data/torrents/default",
     ...(process.argv.includes("--private-tracker")?{enc_out_policy:2}:{}),
     listen_ports:[51413,51413],dht:false,utpex:false,lsd:false,upnp:false,natpmp:false});
@@ -58,12 +59,13 @@ export async function deluge(){
     await connect();
   }
   async function transfers(){
-    const rows=await rpc("core.get_torrents_status",{},["state","progress","time_added","total_done","total_wanted","total_uploaded","ratio","save_path"]);
+    const rows=await rpc("core.get_torrents_status",{},["state","progress","time_added","total_done","total_wanted","total_uploaded","ratio","save_path","stop_at_ratio","remove_at_ratio","stop_ratio","seeding_time"]);
     return Object.entries(rows).map(([hashString,t])=>({
       hashString,percentDone:t.progress/100,addedDate:t.time_added,downloadDir:t.save_path,
       status:t.state==="Downloading"?4:t.state==="Seeding"?6:0,
       state:t.state,downloadedEver:t.total_done,leftUntilDone:t.total_wanted-t.total_done,
       uploadedEver:t.total_uploaded,uploadRatio:t.ratio,
+      stopAtRatio:t.stop_at_ratio,removeAtRatio:t.remove_at_ratio,stopRatio:t.stop_ratio,seedSeconds:t.seeding_time,
     }));
   }
   // Only the isolated fixture assigns a label. Cask must just observe it.
@@ -82,5 +84,12 @@ export async function deluge(){
       assert.equal(result,hash);
     }
   }
-  return {transfers,restart,label,populate};
+  async function verifyRatioDefaults(){
+    const settings=await rpc("core.get_config_values",["stop_seed_at_ratio","remove_seed_at_ratio","stop_seed_ratio"]);
+    assert.equal(settings.stop_seed_at_ratio,true);
+    assert.equal(settings.remove_seed_at_ratio,true);
+    assert.equal(settings.stop_seed_ratio,ratioLimit);
+    return settings.stop_seed_ratio;
+  }
+  return {transfers,restart,label,populate,verifyRatioDefaults};
 }

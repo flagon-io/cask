@@ -17,6 +17,7 @@ const DefaultSearchPages = 10
 const MaxSearchPages = 100
 
 type AcquisitionConnectionConfig struct {
+	ProtectSeeding             *bool `json:"protect_seeding,omitempty" doc:"Deluge only. Disable ratio stops and removals on newly submitted torrents. Omit to retain the previous setting."`
 	AdditionalMovieCategories  []int `json:"additional_movie_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra movie category IDs sent alongside movie_category. Requires a primary ID."`
 	AdditionalSeriesCategories []int `json:"additional_series_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra TV category IDs sent alongside series_category. Requires a primary ID."`
 	Priority                   int   `json:"priority,omitempty" minimum:"0" maximum:"50" doc:"Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules."`
@@ -59,6 +60,7 @@ type SourceHealth struct {
 	Probe    *SourceCheck `json:"probe,omitempty"`
 }
 type AcquisitionConnection struct {
+	ProtectSeeding             bool          `json:"protect_seeding,omitempty" doc:"Disable ratio stops and removals when creating Deluge torrents."`
 	AdditionalMovieCategories  []int         `json:"additional_movie_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra movie category IDs sent alongside movie_category. Requires a primary ID."`
 	AdditionalSeriesCategories []int         `json:"additional_series_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra TV category IDs sent alongside series_category. Requires a primary ID."`
 	Priority                   int           `json:"priority,omitempty" minimum:"0" maximum:"50" doc:"Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules."`
@@ -144,6 +146,9 @@ type AcquisitionSearchResult struct {
 	ObservedAt string                    `json:"observed_at" format:"date-time"`
 }
 type AcquisitionTransfer struct {
+	SeedingSeconds         *int64   `json:"seeding_seconds,omitempty" minimum:"0" doc:"Cumulative seeding time reported by the client."`
+	RatioAction            string   `json:"ratio_action,omitempty" enum:"continue,pause,remove,stop" doc:"Observed Deluge ratio rule. Stop indicates an unknown removal setting. Omitted if the stop setting is unknown."`
+	StopRatio              *float64 `json:"stop_ratio,omitempty" minimum:"0" doc:"Observed share ratio threshold when a ratio stop is enabled."`
 	Label                  string   `json:"label,omitempty" doc:"Client-reported transfer label when available."`
 	AddedAt                string   `json:"added_at,omitempty" format:"date-time" doc:"Time the client added the transfer, when known."`
 	ID                     string   `json:"id"`
@@ -161,6 +166,8 @@ type AcquisitionTransfer struct {
 	ETASeconds             *int64   `json:"eta_seconds,omitempty"`
 }
 type TransferChange struct {
+	RatioAction  string   `json:"ratio_action,omitempty" enum:"continue,pause,remove,stop" doc:"Deluge ratio rule at observation time."`
+	StopRatio    *float64 `json:"stop_ratio,omitempty" minimum:"0"`
 	ID           string   `json:"id" doc:"Opaque transfer ID shared with the queue."`
 	ConnectionID string   `json:"connection_id" format:"uuid"`
 	SourceName   string   `json:"source_name"`

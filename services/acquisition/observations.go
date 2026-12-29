@@ -115,6 +115,16 @@ func (s *Service) transfers(ctx context.Context, c savedConnection) ([]contract.
 			}
 			item.UploadBytesPerSecond = nonnegative(r.UploadBytesPerSecond)
 			item.UploadedBytes = nonnegative(r.UploadedBytes)
+			item.SeedingSeconds = nonnegative(r.SeedingSeconds)
+			switch r.RatioAction {
+			case "continue":
+				item.RatioAction = r.RatioAction
+			case "stop", "pause", "remove":
+				item.RatioAction = r.RatioAction
+				if v := r.StopRatio; v != nil && *v >= 0 && !math.IsInf(*v, 0) {
+					item.StopRatio = v
+				}
+			}
 			if ratio := r.ShareRatio; ratio != nil && *ratio >= 0 && !math.IsInf(*ratio, 0) {
 				value := *ratio
 				item.ShareRatio = &value

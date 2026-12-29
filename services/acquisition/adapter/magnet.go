@@ -60,6 +60,11 @@ func (s *delugeAdapter) addTorrent(ctx context.Context, c Connection, hash, dest
 		return blocked
 	}
 	options := map[string]any{}
+	// Override only on creation. Never change daemon defaults or a queued torrent.
+	if c.ProtectSeeding {
+		options["stop_at_ratio"] = false
+		options["remove_at_ratio"] = false
+	}
 	if destination != "" {
 		// Preserve the daemon's incomplete folder if it moves completed files.
 		var settings struct {
