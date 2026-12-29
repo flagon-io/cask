@@ -62,6 +62,12 @@ The administrator report checks the Sonarr series ID and provider IDs, reads its
 
 No manager writes, searches, file changes or ownership transfers occur. Confirm alternate release orders and actual playback separately. A matching number does not establish that two files contain the same video.
 
+### Stage individual Sonarr gaps
+
+For a partially filled show, select a season under **Check episodes** and expand **Stage episodes in Wanted**. Choose up to 250 dated episodes. Both the show and each selected episode must be monitored in Sonarr. The list omits files reported by Sonarr or the displayed library. Before saving, Cask scans all connected libraries and rechecks the series, episode IDs, numbering, flags and air dates. An unavailable source, ambiguous coverage, a new file or a changed selection stops the entire batch. TMDB dates must agree within one calendar day of Sonarr's UTC date. Check alternate episode orders manually.
+
+Choose the source, client, quality limits and whether to import completed files. Staging creates paused individual monitors. It leaves other episodes and existing monitors alone. It creates no subscription or season pack. Keep the monitors paused until the ownership handoff and review each **Resume** in Wanted.
+
 ## Stage a wanted list in Cask
 
 Connect a media server or index at least one local file so the comparison includes a library. On an installation configured for native downloads, open **Compare libraries** and expand **Stage in Wanted**. Cask offers individual monitored Radarr movies and Sonarr series with zero reported files and no matching library entry. Comparisons with unavailable sources, conflicting IDs, duplicates or unknown file counts are excluded. Use **Check episodes** for a partially filled series.

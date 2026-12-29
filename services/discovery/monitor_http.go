@@ -170,6 +170,15 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 		data, err := s.checkFiles(r.Context())
 		response(w, data, err)
 	})
+	register("POST /v1/monitors/sonarr-episodes", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.SonarrMonitorSelection
+		if err := decodeLimit(w, r, &in, 65536); err != nil {
+			response(w, nil, err)
+			return
+		}
+		result, err := s.stageSonarrEpisodes(r.Context(), in)
+		response(w, result, err)
+	})
 	register("POST /v1/monitors/manager-selection", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.ManagerSelection
 		if err := decode(w, r, &in); err != nil {

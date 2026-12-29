@@ -69,7 +69,7 @@ func episodeRows(raw []sonarrEpisode, series int, files map[[2]int]bool) ([]cont
 			return nil, false
 		}
 		seen[key], ids[ep.ID] = true, true
-		row := contract.EpisodeObservation{Season: key[0], Episode: key[1], SonarrFile: *ep.HasFile, Monitored: ep.Monitored}
+		row := contract.EpisodeObservation{SonarrID: ep.ID, Season: key[0], Episode: key[1], SonarrFile: *ep.HasFile, Monitored: ep.Monitored}
 		if ep.AirDateUTC != "" {
 			at, err := time.Parse(time.RFC3339, ep.AirDateUTC)
 			if err != nil {
@@ -146,30 +146,12 @@ func (s *Service) serveEpisodeComparison(w http.ResponseWriter, r *http.Request)
 		w.WriteHeader(409)
 		return
 	}
-	key := strconv.Itoa(show.ExternalID)
-	var detail struct {
-		ID, TVDBID, TMDBID int
-		Monitored          *bool
-		Statistics         struct{ TotalEpisodeCount *int }
-	}
-	if status, err := s.arrJSON(ctx, src, http.MethodGet, "series/"+key, nil, nil, &detail); err != nil || status != http.StatusOK || detail.Monitored == nil {
-		w.WriteHeader(503)
+	raw, monitored, status := s.sonarrEpisodes(ctx, src, show)
+	if status != 200 {
+		w.WriteHeader(status)
 		return
 	}
-	if detail.ID != show.ExternalID || detail.TVDBID != tvdb || detail.TMDBID != show.TMDBID {
-		w.WriteHeader(409)
-		return
-	}
-	var raw []sonarrEpisode
-	if status, err := s.arrJSON(ctx, src, http.MethodGet, "episode", url.Values{"seriesId": {key}}, nil, &raw); err != nil || status != http.StatusOK || raw == nil || len(raw) > maxComparedEpisodes {
-		w.WriteHeader(503)
-		return
-	}
-	if count := detail.Statistics.TotalEpisodeCount; count != nil && *count != len(raw) {
-		w.WriteHeader(409)
-		return
-	}
-	out := contract.EpisodeComparison{InventoryAt: data.at.UTC().Format(time.RFC3339), SeriesMonitored: *detail.Monitored, LibraryStatus: "unmatched"}
+	out := contract.EpisodeComparison{InventoryAt: data.at.UTC().Format(time.RFC3339), SeriesMonitored: monitored, LibraryStatus: "unmatched"}
 	var files map[[2]int]bool
 	if library != "" {
 		out.LibraryStatus = "unavailable"
@@ -208,4 +190,27 @@ func (s *Service) serveEpisodeComparison(w http.ResponseWriter, r *http.Request)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
+}
+
+func (s *Service) sonarrEpisodes(ctx context.Context, src SourceConfig, show contract.Item) ([]sonarrEpisode, bool, int) {
+	key := strconv.Itoa(show.ExternalID)
+	var detail struct {
+		ID, TVDBID, TMDBID int
+		Monitored          *bool
+		Statistics         struct{ TotalEpisodeCount *int }
+	}
+	if status, err := s.arrJSON(ctx, src, http.MethodGet, "series/"+key, nil, nil, &detail); err != nil || status != http.StatusOK || detail.Monitored == nil {
+		return nil, false, 503
+	}
+	if detail.ID != show.ExternalID || detail.TVDBID != show.TVDBID || detail.TMDBID != show.TMDBID {
+		return nil, false, 409
+	}
+	var raw []sonarrEpisode
+	if status, err := s.arrJSON(ctx, src, http.MethodGet, "episode", url.Values{"seriesId": {key}}, nil, &raw); err != nil || status != http.StatusOK || raw == nil || len(raw) > maxComparedEpisodes {
+		return nil, false, 503
+	}
+	if count := detail.Statistics.TotalEpisodeCount; count != nil && *count != len(raw) {
+		return nil, false, 409
+	}
+	return raw, *detail.Monitored, 200
 }

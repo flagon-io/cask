@@ -967,6 +967,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/monitors/sonarr-episodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stage selected missing monitored episodes from one Sonarr season as paused monitors */
+        post: operations["stage-sonarr-episodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/monitors/upgrades": {
         parameters: {
             query?: never;
@@ -2930,6 +2947,8 @@ export interface components {
             /** Format: int64 */
             season: number;
             sonarr_file: boolean;
+            /** Format: int64 */
+            sonarr_id?: number;
         };
         EpisodePositions: {
             /**
@@ -5634,6 +5653,22 @@ export interface components {
             /** Format: date-time */
             when?: string;
         };
+        SonarrMonitorSelection: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/SonarrMonitorSelection.json
+             */
+            readonly $schema?: string;
+            rule: components["schemas"]["MovieRule"];
+            selection: components["schemas"]["SonarrSelection"];
+        };
+        SonarrSelection: {
+            episodes: components["schemas"]["WantedEpisode"][] | null;
+            /** Format: int64 */
+            season: number;
+            series: components["schemas"]["WantedIdentity"];
+        };
         Source: {
             has_player?: boolean;
             id: string;
@@ -6054,6 +6089,14 @@ export interface components {
              */
             target?: "1080p" | "2160p";
             version_id: string;
+        };
+        WantedEpisode: {
+            /** Format: date-time */
+            air_date_utc: string;
+            /** Format: int64 */
+            episode: number;
+            /** Format: int64 */
+            sonarr_id: number;
         };
         WantedIdentity: {
             id: string;
@@ -12961,6 +13004,121 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MoviePreview"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "stage-sonarr-episodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SonarrMonitorSelection"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorResult"];
                 };
             };
             /** @description Bad Request */

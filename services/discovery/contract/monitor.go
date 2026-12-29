@@ -92,6 +92,11 @@ type MovieFollow struct {
 	Problem       string             `json:"problem,omitempty"`
 }
 
+type SonarrMonitorSelection struct {
+	Selection catalog.SonarrSelection `json:"selection"`
+	Rule      acquisition.MovieRule   `json:"rule"`
+}
+
 type ManagerSelection struct {
 	PreferPacks bool                     `json:"prefer_packs,omitempty" doc:"Prefer complete season packs on the paused series subscriptions. Requires library imports."`
 	Items       []catalog.WantedIdentity `json:"items" minItems:"1" maxItems:"20"`
