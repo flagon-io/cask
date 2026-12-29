@@ -742,6 +742,10 @@ Cask fetches a plain NZB from a same-origin link or enclosure after rechecking t
 
 Keep each job in a separate completed folder. The client can report the final video or the job directory. Cask searches up to four subfolder levels and 1,024 entries across that job, skipping `Sample` and `Samples` folders and videos named or ending in the word `sample`. It requires one video for a regular release, one matching file for an explicit movie edition or one exact episode match for a pack. Multiple matches, incomplete scans and symlinks encountered during the search stop the import for review. Cask leaves unpacking to the client and preserves all jobs and downloads.
 
+### Torrent releases with extras
+
+With Deluge, qBittorrent and Transmission, Cask can import a feature or episode bundled with previews. It skips videos in dedicated folders such as `Samples`, `Trailers` and `Extras`, plus explicit filename endings such as `.sample.mkv` or `-trailer.mp4`. All files stay in the transfer for seeding. When previews are present the remaining video must identify the movie by title and year or identify the selected episode. Exactly one complete video must match the requested scope. If two possible features remain, review the download in **Wanted**.
+
 ### Enable Transmission downloads
 
 1. In **Settings → Sources & clients**, enter the full Transmission RPC URL. Set **Username and password** if required by the daemon. Save and test the connection. Existing connections remain read-only.

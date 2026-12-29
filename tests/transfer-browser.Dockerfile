@@ -221,7 +221,7 @@ FROM deluge-seasons AS deluge-multi
 RUN --network=none timeout 360s node transmission.mjs --deluge --series --multi && touch /tmp/deluge-multi.ok
 
 FROM deluge AS deluge-movie
-RUN --network=none timeout 330s node transmission.mjs --deluge --inherit-ratio && touch /tmp/deluge-movie.ok
+RUN --network=none timeout 330s node transmission.mjs --deluge --inherit-ratio --with-extras && touch /tmp/deluge-movie.ok
 
 FROM deluge AS deluge-replacement
 RUN --network=none timeout 360s node transmission.mjs --deluge --series --replace-pack && touch /tmp/deluge-replacement.ok
