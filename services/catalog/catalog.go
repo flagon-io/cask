@@ -31,6 +31,7 @@ type snapshot struct {
 	at            time.Time
 }
 type Service struct {
+	restricted         *restrictedCatalog
 	collectionMu       sync.Mutex
 	matches            map[string]savedMatch
 	matchMu            sync.Mutex
@@ -239,6 +240,7 @@ func (s *Service) Handler(token string) http.Handler {
 	mux.Handle("POST /v1/comparison/sonarr-episodes", auth.RequireService(token, http.HandlerFunc(s.verifySonarrEpisodes)))
 	mux.Handle("POST /v1/comparison/wanted", auth.RequireService(token, http.HandlerFunc(s.verifyWanted)))
 	mux.Handle("GET /v1/comparison/episodes", auth.RequireService(token, http.HandlerFunc(s.serveEpisodeComparison)))
+	s.registerRestricted(mux, token)
 	s.registerMatches(mux, token)
 	s.registerPlayback(mux, token)
 	s.registerConnections(mux, token)

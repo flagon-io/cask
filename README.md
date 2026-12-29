@@ -79,6 +79,18 @@ Library opens in poster view. Switch to the list for source and file details. Mo
 
 Cask reads artwork from Plex, Jellyfin and Emby through the catalog service. A local movie or series folder can also contain a `poster.jpg`, `poster.jpeg`, `poster.png` or `poster.webp` file up to 5 MiB. For series, put the image in the show folder above the season folders. When artwork is unavailable, Cask can use a matched TMDB ID and your configured TMDB credential. Titles without artwork remain browsable.
 
+### Keep a restricted catalog separate
+
+This feature is disabled by default. It supports a separate local video inventory and a private watchlist for **one named administrator**. It never sends titles to metadata providers, download clients or shared notifications.
+
+1. In **Requests ? Your account ID**, copy the account ID of the administrator who should have access.
+2. Mount a dedicated read-only folder such as `/private` outside the shared library. Keep these files out of shared mounts, downloads and connected media servers. Do not expose the same files through a second mount or a hardlink. Cask cannot detect every filesystem alias or restrict media already visible through other services.
+3. Set `CASK_RESTRICTED_DIR=/private` and `CASK_RESTRICTED_ADMIN` to that single account ID on Cask, or on Catalog in split mode. Restart and open the lock icon in **Library**. A regular member, a different administrator and a wildcard grant cannot open the catalog.
+4. Label a file like `Studio/Title {stashdb-01912345-0000-7000-8000-000000000001}.mkv`. Use `tpdb` for a separate provider namespace. These UUIDs are local labels. MP4, MKV, WebM, AVI, MOV and M4V files are recognized. Duplicate identities and empty files need review.
+5. Choose **Follow** or **Track a private title**. Each scan checks up to 500 watches against current files. Missing watches clear when a matching file arrives. Scanning reads filenames and file sizes only. The dialog closes when the tab is hidden.
+
+Remove both settings and restart to disable access. Watches persist in a separate owner-readable JSON file beside Catalog's source configuration. That file contains private titles and provider IDs in plain text. Protect configuration backups. Each account and root path has a separate watchlist. This feature does not provide playback, remote metadata lookup or acquisition.
+
 ### Check music, books, audiobooks and comics
 
 With local storage configured, an administrator can open **Library → Other libraries** and choose **Scan folder**. Each tab reads one directory under the existing media root. Folder names are case insensitive. Scans leave media unchanged and never submit downloads. Only administrators can browse this inventory.
