@@ -51,7 +51,7 @@
         "additionalProperties": false,
         "properties": {
           "authentication": {
-            "description": "Supported credential shapes: none, api_key, password, username_password",
+            "description": "Supported credential shapes: none, api_key, password, username_password, cookie",
             "items": {
               "type": "string"
             },
@@ -251,6 +251,10 @@
             "description": "Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key.",
             "maxLength": 2048,
             "type": "string"
+          },
+          "has_rss_cookie": {
+            "description": "Uses a stored cookie for the RSS feed and same-origin enclosures.",
+            "type": "boolean"
           },
           "has_secret": {
             "type": "boolean"
@@ -527,6 +531,12 @@
           "resume_feed": {
             "description": "Resume a missed release window over up to five scheduled checks.",
             "type": "boolean"
+          },
+          "rss_cookie": {
+            "description": "Cookie header value for an HTTPS Torrent RSS feed and its same-origin torrent files. Mutually exclusive with secret. Omit both to retain the credential.",
+            "maxLength": 4096,
+            "type": "string",
+            "writeOnly": true
           },
           "search_pages": {
             "description": "Maximum pages of 50 listings per native movie or TV query. Zero uses ten pages. Each page counts against the source budget.",

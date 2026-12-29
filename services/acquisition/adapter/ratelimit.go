@@ -25,7 +25,13 @@ func retryTime(now time.Time, header string) time.Time {
 	return now.Add(min(24*time.Hour, max(time.Second, delay)))
 }
 
-func (s *indexerAdapter) readIndexer(req *http.Request) ([]byte, error) {
+func (s *indexerAdapter) readIndexer(c Connection, req *http.Request) ([]byte, error) {
+	if c.RSSCookie != "" {
+		if s.definition.ID != TorrentRSS || !allowRSSCookie(c, req) {
+			return nil, errCredentials
+		}
+		req.Header.Set("Cookie", c.RSSCookie)
+	}
 	b, res, err := s.read(req)
 	if res != nil && res.StatusCode == http.StatusTooManyRequests {
 		return nil, &RateLimit{Until: retryTime(time.Now(), res.Header.Get("Retry-After"))}

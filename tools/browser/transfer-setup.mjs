@@ -83,12 +83,13 @@ async function configure(page,client,mapping){
   await button(page,"Settings").click();
   await page.getByRole("button",{name:/^Sources & clients External/}).click();
   const torrent=client==="transmission"||client==="deluge";
+  const cookie=process.argv.includes("--rss-cookie");
   for(const [kind,name,url] of [
     ...(process.argv.includes("--mixed-sources")?[
       ["torznab","Local Torznab",source+":8120/torznab"],
       ["transmission","Local Transmission",source+":8120/transmission/rpc"]
     ]:[]),
-    process.argv.includes("--rss") ? ["torrent_rss","Local indexer",source+":8120/releases.rss"] : [torrent?"torznab":"newznab","Local indexer",source+":8120/api"],
+    process.argv.includes("--rss") ? ["torrent_rss","Local indexer",(cookie?source.replace("http:","https:"):source)+":8120/releases.rss"] : [torrent?"torznab":"newznab","Local indexer",source+":8120/api"],
     ...(process.argv.includes("--two-sources")?[["newznab","Second indexer",source+":8120/second/api"]]:[]),
     [client,client==="deluge"?"Local Deluge":torrent?"Local Transmission":"Local NZBGet",source+(client==="deluge"?(process.argv.includes("--lose-client-reply")?":9093":":8112"):torrent?":9091/transmission/rpc":":6789")],
   ]){
@@ -99,12 +100,19 @@ async function configure(page,client,mapping){
     await page.getByLabel("Endpoint URL").fill(url);
     if(indexer){
       if(process.argv.includes("--private-tracker"))await page.getByLabel(/Private tracker origin/).fill("https://127.0.0.1:8443");
+      if(cookie){
+        await choose(page.getByLabel("Authentication"),"cookie");
+        const endpoint=page.getByLabel("Endpoint URL");
+        await endpoint.fill(url.replace("https:","http:"));
+        assert.ok(await button(page,"Save connection").isDisabled());
+        await endpoint.fill(url);
+        await page.getByLabel("Cookie value",{exact:true}).fill("uid=27; session=fixture-session");
+      }else await page.getByLabel("API key",{exact:true}).fill("fixture-key");
       if(process.argv.includes("--private-tracker")&&kind==="torrent_rss"&&process.argv.includes("--derive-hash")){
         const optIn=page.getByLabel("Inspect private torrents without a listed hash");
         assert.equal(await optIn.isChecked(),false);
         await optIn.check();
       }
-      await page.getByLabel("API key",{exact:true}).fill("fixture-key");
       if(process.argv.includes("--named")||process.argv.includes("--listed")){
         const depth=page.getByLabel("Search page limit");
         assert.equal(await depth.inputValue(),"");
@@ -156,6 +164,14 @@ async function configure(page,client,mapping){
     }
     await button(page,"Save connection").click();
     await page.getByRole("heading",{name,exact:true}).waitFor();
+    if(indexer&&cookie){
+      const card=page.locator(".acquisition-card").filter({hasText:name});
+      await card.getByText(/Session cookie stored/).waitFor();
+      await button(card,"Edit").click();
+      assert.equal(await page.getByLabel("Cookie value",{exact:true}).inputValue(),"");
+      await button(page,"Save connection").click();
+      await page.getByRole("dialog",{name:"Edit connection"}).waitFor({state:"hidden"});
+    }
   }
   await page.goto(base+"/#automation");
   await page.reload();

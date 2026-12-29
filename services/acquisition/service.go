@@ -36,7 +36,8 @@ type savedConnection struct {
 	BudgetHour int64  `json:"budget_hour,omitempty"`
 	Instance   string `json:"instance,omitempty"`
 	contract.AcquisitionConnection
-	Secret string `json:"secret,omitempty"`
+	Secret    string `json:"secret,omitempty"`
+	RSSCookie string `json:"rss_cookie,omitempty"`
 }
 type state struct {
 	Seeding     contract.SeedingSettings `json:"seeding,omitzero"`
@@ -89,7 +90,7 @@ func OpenWithAdapters(path string, drivers ...adapter.Adapter) (*Service, error)
 	}
 	seen := map[string]bool{}
 	for _, c := range s.state.Connections {
-		if !ident.ValidV7(c.ID) || c.Revision < 1 || seen[c.ID] || s.validate(c) != nil || c.HasSecret != (c.Secret != "") {
+		if !ident.ValidV7(c.ID) || c.Revision < 1 || seen[c.ID] || s.validate(c) != nil || c.HasSecret != (c.Secret != "" || c.RSSCookie != "") {
 			return nil, errors.New("invalid acquisition connection")
 		}
 		seen[c.ID] = true
@@ -103,7 +104,7 @@ func OpenWithAdapters(path string, drivers ...adapter.Adapter) (*Service, error)
 }
 func (s *Service) Adapters() contract.AcquisitionAdapters { return s.registry.List() }
 func (c savedConnection) driverConnection() adapter.Connection {
-	return adapter.Connection{InspectPrivateEnclosures: c.InspectPrivateEnclosures, ArchiveLimitGiB: c.ArchiveLimitGiB, ProtectSeeding: c.ProtectSeeding, PrivateTrackerOrigin: c.PrivateTrackerOrigin, AllowSubmissions: c.AllowSubmissions, FlareSolverrURL: c.FlareSolverrURL, ID: c.ID, Revision: c.Revision, URL: c.URL, Username: c.Username, Secret: c.Secret}
+	return adapter.Connection{RSSCookie: c.RSSCookie, InspectPrivateEnclosures: c.InspectPrivateEnclosures, ArchiveLimitGiB: c.ArchiveLimitGiB, ProtectSeeding: c.ProtectSeeding, PrivateTrackerOrigin: c.PrivateTrackerOrigin, AllowSubmissions: c.AllowSubmissions, FlareSolverrURL: c.FlareSolverrURL, ID: c.ID, Revision: c.Revision, URL: c.URL, Username: c.Username, Secret: c.Secret}
 }
 func (s *Service) validate(c savedConnection) error {
 	driver, definition, ok := s.registry.Get(c.Kind)
@@ -175,9 +176,17 @@ func (s *Service) validate(c savedConnection) error {
 	if len(c.Secret) > 4096 || len(c.Username) > 256 || strings.ContainsAny(c.Secret, "\x00\r\n") || strings.ContainsAny(c.Username, "\x00\r\n") {
 		return fail(400, "Invalid credentials")
 	}
+	if c.HasRSSCookie != (c.RSSCookie != "") {
+		return fail(400, "Invalid RSS credential")
+	}
 	auth := definition.Authentication
 	valid := false
 	switch {
+	case c.RSSCookie != "":
+		valid = c.Secret == "" && c.Username == "" && c.Kind == adapter.TorrentRSS && slices.Contains(auth, "cookie") && u.Scheme == "https" && adapter.ValidRSSCookie(c.RSSCookie)
+		if !valid {
+			return fail(400, "Use an HTTPS Torrent RSS endpoint and supply only cookie name=value pairs separated by a semicolon.")
+		}
 	case c.Username == "" && c.Secret == "":
 		valid = slices.Contains(auth, "none")
 	case c.Username == "" && c.Secret != "":
@@ -256,7 +265,7 @@ func (s *Service) connection(id string) (savedConnection, bool) {
 func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contract.AcquisitionConnection, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	if !ident.ValidV7(id) || in.Revision < 0 || in.ClearSecret && in.Secret != "" {
+	if !ident.ValidV7(id) || in.Revision < 0 || in.ClearSecret && (in.Secret != "" || in.RSSCookie != "") || in.Secret != "" && in.RSSCookie != "" {
 		return contract.AcquisitionConnection{}, fail(400, "Invalid connection update")
 	}
 	s.mu.Lock()
@@ -276,25 +285,25 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 		return contract.AcquisitionConnection{}, fail(412, "Connection changed; reload before saving")
 	}
 	in.FlareSolverrURL = strings.TrimSpace(in.FlareSolverrURL)
-	secret := in.Secret
-	if secret == "" && !in.ClearSecret && pos >= 0 {
+	secret, cookie := in.Secret, in.RSSCookie
+	if secret == "" && cookie == "" && !in.ClearSecret && pos >= 0 {
 		if old.HasSecret && in.FlareSolverrURL != old.FlareSolverrURL {
 			return contract.AcquisitionConnection{}, fail(400, "Re-enter or clear the source API key when changing FlareSolverr")
 		}
 		if strings.TrimSpace(in.URL) != old.URL || in.Kind != old.Kind || in.Username != old.Username {
 			return contract.AcquisitionConnection{}, fail(400, "Supply new credentials or explicitly clear credentials when changing the endpoint, type or username")
 		}
-		secret = old.Secret
+		secret, cookie = old.Secret, old.RSSCookie
 	}
 	c := savedConnection{
 		AcquisitionConnection: contract.AcquisitionConnection{
 			ID: id, Name: strings.TrimSpace(in.Name), Kind: in.Kind, URL: strings.TrimSpace(in.URL),
-			Enabled: in.Enabled, Username: in.Username, HasSecret: secret != "", Revision: old.Revision + 1,
+			Enabled: in.Enabled, Username: in.Username, HasSecret: secret != "" || cookie != "", HasRSSCookie: cookie != "", Revision: old.Revision + 1,
 			DownloadMapping:  in.DownloadMapping,
 			DownloadFolders:  in.DownloadFolders,
 			AllowSubmissions: in.AllowSubmissions, FlareSolverrURL: in.FlareSolverrURL, MovieCategory: in.MovieCategory, SeriesCategory: in.SeriesCategory,
 		},
-		Secret: secret,
+		Secret: secret, RSSCookie: cookie,
 	}
 	if in.ArchiveLimitGiB != nil {
 		c.ArchiveLimitGiB = *in.ArchiveLimitGiB

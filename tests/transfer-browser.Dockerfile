@@ -268,6 +268,9 @@ COPY tools/browser/tracker.mjs ./
 RUN --network=none openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=fixture -addext subjectAltName=IP:127.0.0.1 -keyout /tmp/tracker.key -out /tmp/tracker.crt
 ENV SSL_CERT_FILE=/tmp/tracker.crt
 
+FROM deluge-private AS cookie-rss
+RUN --network=none timeout 420s node transmission.mjs --deluge --private-tracker --rss --rss-cookie --derive-hash --series --household --protect-seeding && touch /tmp/cookie-rss.ok
+
 FROM deluge-private AS private-rss
 RUN --network=none timeout 420s node transmission.mjs --deluge --private-tracker --rss --derive-hash --series --household --protect-seeding && touch /tmp/private-rss.ok
 
@@ -296,6 +299,7 @@ COPY --from=deluge-episode-upgrade /tmp/deluge-episode-upgrade.ok /
 COPY --from=deluge-upgrade /tmp/deluge-upgrade.ok /
 
 FROM scratch AS deluge-source-checks
+COPY --from=cookie-rss /tmp/cookie-rss.ok /
 COPY --from=deluge-choice /tmp/deluge-choice.ok /
 COPY --from=deluge-sonarr /tmp/deluge-sonarr.ok /
 COPY --from=rss-enclosure /tmp/rss-enclosure.ok /

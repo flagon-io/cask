@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {once} from "node:events";
 import {createServer} from "node:http";
+import {createServer as createTLS} from "node:https";
+import {readFile} from "node:fs/promises";
 import {connect} from "node:net";
 
 const privateMode=process.argv.includes("--private-tracker");
@@ -35,12 +37,15 @@ export function torrent(name,files){
 }
 
 export async function indexer(releases,host="127.0.0.1",port=8120,onRecent){
-  const server=createServer((req,res)=>{
+  const cookie=process.argv.includes("--rss-cookie");
+  const server=cookie?createTLS({key:await readFile("/tmp/tracker.key"),cert:await readFile("/tmp/tracker.crt")}):createServer();
+  server.on("request",(req,res)=>{
     const url=new URL(req.url,"http://localhost");
     const q=url.searchParams;
     if(process.argv.includes("--rss")){
       if(req.method!=="GET")return res.writeHead(405).end();
-      if(req.url==="/releases.rss?apikey=fixture-key"){
+      if(cookie&&(req.headers.cookie!=="uid=27; session=fixture-session"||url.search))return res.writeHead(403).end();
+      if(req.url===(cookie?"/releases.rss":"/releases.rss?apikey=fixture-key")){
         const entries=releases.map(r=>'<item><title>'+r.title+'</title>'+
           (r.magnet?'<torrent:magnetURI>magnet:?xt=urn:btih:'+r.hash+'</torrent:magnetURI>':
             (process.argv.includes("--derive-hash")?"":'<torrent:infoHash>'+r.hash+'</torrent:infoHash>')+'<enclosure url="/files/'+r.hash+'.torrent" length="'+r.metainfo.length+'"/>')+
