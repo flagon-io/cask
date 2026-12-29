@@ -3448,7 +3448,7 @@ export interface components {
             request: boolean;
             season_pack: boolean;
             /** @enum {string} */
-            status: "monitoring" | "queued" | "waiting" | "submitted" | "importing" | "imported" | "available" | "delegated" | "already_managed" | "blocked" | "needs_review" | "cancelled" | "retrying" | "reconciling" | "import_failed" | "client_failed" | "automatic_retry" | "skipped" | "unavailable" | "stalled" | "removed";
+            status: "monitoring" | "queued" | "waiting" | "submitted" | "importing" | "imported" | "available" | "delegated" | "already_managed" | "blocked" | "needs_review" | "cancelled" | "retrying" | "reconciling" | "import_failed" | "client_failed" | "automatic_retry" | "stall_retry" | "skipped" | "unavailable" | "stalled" | "removed";
         };
         FulfillmentMilestone: {
             /** Format: date-time */
@@ -3456,7 +3456,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            status: "monitoring" | "queued" | "waiting" | "submitted" | "importing" | "imported" | "available" | "delegated" | "already_managed" | "blocked" | "needs_review" | "cancelled" | "retrying" | "reconciling" | "import_failed" | "client_failed" | "automatic_retry" | "skipped" | "unavailable" | "stalled" | "removed";
+            status: "monitoring" | "queued" | "waiting" | "submitted" | "importing" | "imported" | "available" | "delegated" | "already_managed" | "blocked" | "needs_review" | "cancelled" | "retrying" | "reconciling" | "import_failed" | "client_failed" | "automatic_retry" | "stall_retry" | "skipped" | "unavailable" | "stalled" | "removed";
         };
         FulfillmentPage: {
             /**
@@ -3950,6 +3950,7 @@ export interface components {
             blocked_releases?: number;
             can_adopt?: boolean;
             can_allow?: boolean;
+            can_arm_stall?: boolean;
             can_inspect?: boolean;
             /** @description A checked missing video can be searched for again with explicit approval. */
             can_reacquire?: boolean;
@@ -3997,6 +3998,8 @@ export interface components {
             quality: string;
             /** @description This search or transfer is for a missing file. */
             reacquiring?: boolean;
+            /** @description Search once for another release if this torrent shows no active progress for two hours after approval. */
+            replace_stall?: boolean;
             review?: components["schemas"]["CodecReview"];
             /** @description Current search settings for this individual monitor */
             rule?: components["schemas"]["MovieRule"];
@@ -4029,10 +4032,10 @@ export interface components {
              */
             readonly $schema?: string;
             /**
-             * @description Auto_extension permits future verified upgrades to change the extension for one idle monitor. Review_extension restores manual review. Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Use route_future with future_route to route new subscription additions, or clear_route to resume the original settings. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Reacquire authorizes a new search and download for a checked missing video. Reacquire_episode detaches one checked missing episode from its confirmed pack and authorizes an individual search and download. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
+             * @description Replace_stall permits one automatic skip on this individual torrent after two hours of unchanged active progress. Review_stall cancels the permission. Auto_extension permits future verified upgrades to change the extension for one idle monitor. Review_extension restores manual review. Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Use route_future with future_route to route new subscription additions, or clear_route to resume the original settings. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Reacquire authorizes a new search and download for a checked missing video. Reacquire_episode detaches one checked missing episode from its confirmed pack and authorizes an individual search and download. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
              * @enum {string}
              */
-            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "pause_follow" | "resume_follow" | "check_follow" | "route_future" | "clear_route" | "check_source" | "split_pack" | "replace" | "search" | "check_release" | "poll" | "restore" | "reacquire" | "reacquire_episode" | "space" | "allow_release" | "change_extension" | "auto_extension" | "review_extension";
+            action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "pause_follow" | "resume_follow" | "check_follow" | "route_future" | "clear_route" | "check_source" | "split_pack" | "replace" | "search" | "check_release" | "poll" | "restore" | "reacquire" | "reacquire_episode" | "space" | "allow_release" | "change_extension" | "auto_extension" | "review_extension" | "replace_stall" | "review_stall";
             /** @description Optional automatic quality route for new subscription additions only. Changing the mapping affects later additions. */
             future_route?: components["schemas"]["FutureRoute"];
             /**

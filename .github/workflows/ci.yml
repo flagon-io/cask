@@ -88,7 +88,9 @@ jobs:
           persist-credentials: false
       - run: docker build -t cask:local .
       # Limit concurrent Chromium and Deluge processes on each runner.
-      - name: Verify Deluge library imports, upgrades and recovery
+      - name: Verify Deluge recovery and migration
+        run: docker build --target deluge-recovery-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+      - name: Verify Deluge library imports and upgrades
         run: docker build --target deluge-library-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
       - name: Verify Deluge sources, playback and seeding
         run: docker build --target deluge-source-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .

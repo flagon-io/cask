@@ -9,6 +9,7 @@ import (
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
+const stallRetryMessage = "No download progress for two hours. Original torrent kept. Searching for a different release shortly."
 const automaticLimit = 2
 const exclusionLimit = 20
 
@@ -38,6 +39,18 @@ func (j fulfillmentJob) stalled() bool {
 func (j fulfillmentJob) eligibleRelease() bool {
 	return !j.Restoring && j.Independent && j.PackGroup == "" && j.Rule != nil && j.Rule.CopyToLibrary && j.Selection != nil && j.Hash != "" && validBinding.MatchString(j.ReleaseKey) && !slices.Contains(j.Excluded, j.ReleaseKey) && len(j.Excluded) < exclusionLimit
 }
+
+// Permission covers one confirmed torrent, never the next release. A stalled
+// transfer may still finish in the client, so share the existing retry budget.
+func (j fulfillmentJob) stallEligible() bool {
+	return j.Display.Status == "waiting" && !j.Usenet && j.ReacquireFolder == 0 &&
+		j.eligibleRelease() && len(j.Excluded)+j.AllowedCount < automaticLimit
+}
+
+func (j fulfillmentJob) canArmStall() bool {
+	return j.stallEligible() && j.Watch != nil && !j.SpaceHold && j.PollErrors == 0
+}
+
 func (j fulfillmentJob) canReplace() bool {
 	return (j.Display.Status == "import_failed" || j.stalled()) && j.eligibleRelease()
 }
@@ -61,6 +74,9 @@ func (j *fulfillmentJob) replace(automatic bool) {
 	}
 }
 func (j fulfillmentJob) validRecovery() bool {
+	if j.ReplaceStall && !j.stallEligible() {
+		return false
+	}
 	if j.AutoReplace && (!j.Independent || j.Rule == nil || !j.Rule.CopyToLibrary) {
 		return false
 	}

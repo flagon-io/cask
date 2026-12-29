@@ -36,7 +36,7 @@ func validHistory(rows []historyRecord) bool {
 
 func historyStatus(status string) bool {
 	switch status {
-	case "monitoring", "queued", "waiting", "submitted", "importing", "imported", "available", "delegated", "already_managed", "blocked", "needs_review", "cancelled", "retrying", "reconciling", "import_failed", "client_failed", "automatic_retry", "skipped", "unavailable", "stalled", "removed":
+	case "monitoring", "queued", "waiting", "submitted", "importing", "imported", "available", "delegated", "already_managed", "blocked", "needs_review", "cancelled", "retrying", "reconciling", "import_failed", "client_failed", "automatic_retry", "stall_retry", "skipped", "unavailable", "stalled", "removed":
 		return true
 	}
 	return false
@@ -56,6 +56,9 @@ func historyChange(old, j *fulfillmentJob) string {
 	}
 	if old.Hash != "" && j.Display.Status == "monitoring" {
 		if j.PackRetries > old.PackRetries || len(j.Skipped) > len(old.Skipped) && j.Skipped[len(j.Skipped)-1].Automatic {
+			if old.ReplaceStall && j.Display.Message == stallRetryMessage {
+				return "stall_retry"
+			}
 			return "automatic_retry"
 		}
 		if len(j.Excluded) > len(old.Excluded) || old.PackGroup != "" && j.PackGroup != "" && old.PackGroup != j.PackGroup {
@@ -105,7 +108,7 @@ func (next *state) recordHistory(prior state) error {
 			return failure(503, "Could not record fulfillment history")
 		}
 		source := j
-		if status == "automatic_retry" || status == "skipped" || status == "removed" {
+		if status == "automatic_retry" || status == "stall_retry" || status == "skipped" || status == "removed" {
 			source = old
 		}
 		e := contract.FulfillmentEvent{
@@ -119,7 +122,7 @@ func (next *state) recordHistory(prior state) error {
 			// messages can originate outside Discovery and are never copied.
 			e.Detail = shorten(j.Display.Message, 240)
 			e.Failure = true
-		case "blocked", "needs_review", "automatic_retry", "unavailable", "stalled", "retrying", "reconciling":
+		case "blocked", "needs_review", "automatic_retry", "stall_retry", "unavailable", "stalled", "retrying", "reconciling":
 			e.Failure = true
 		}
 		seq++

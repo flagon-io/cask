@@ -4,7 +4,7 @@ package contract
 type FulfillmentMilestone struct {
 	ID     string `json:"id" format:"uuid"`
 	At     string `json:"at" format:"date-time"`
-	Status string `json:"status" enum:"monitoring,queued,waiting,submitted,importing,imported,available,delegated,already_managed,blocked,needs_review,cancelled,retrying,reconciling,import_failed,client_failed,automatic_retry,skipped,unavailable,stalled,removed"`
+	Status string `json:"status" enum:"monitoring,queued,waiting,submitted,importing,imported,available,delegated,already_managed,blocked,needs_review,cancelled,retrying,reconciling,import_failed,client_failed,automatic_retry,stall_retry,skipped,unavailable,stalled,removed"`
 }
 
 type FulfillmentEvent struct {
