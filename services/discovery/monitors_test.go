@@ -117,6 +117,58 @@ func TestDirectMonitoring(t *testing.T) {
 		t.Fatal("requested specials pack")
 	}
 	batch := contract.MonitorInput{FollowSeason: true, Kind: "series", TMDBID: 43, Season: 1, Episodes: []int{1, 2, 3}, Rule: *rule}
+	t.Run("approve and monitor a requested season", func(t *testing.T) {
+		old := path
+		path = filepath.Join(t.TempDir(), "state.json")
+		defer func() { path = old }()
+		service := open()
+		id, _ := ident.NewV7()
+		season := 1
+		now := time.Now().UTC().Format(time.RFC3339Nano)
+		req := contract.Request{ID: id, Media: contract.Media{Kind: "series", TMDBID: 43, Title: "A Show"}, Season: &season, Status: "pending", RequestedBy: "member", CreatedAt: now, UpdatedAt: now}
+		service.state.Requests = []contract.Request{req}
+		in := batch
+		in.ApproveRequestID = id
+		admin := actor{admin: true, subject: "admin"}
+		reject := func(a actor) {
+			t.Helper()
+			if _, err := service.addMonitorsAs(ctx, in, a); err == nil {
+				t.Fatal("unexpected approval")
+			}
+			st := service.state
+			if st.Requests[0].Status != "pending" || len(st.Outbox)+len(st.RequestHistory)+len(st.Jobs)+len(st.Monitors) != 0 {
+				t.Fatal("partial decision")
+			}
+		}
+		reject(actor{subject: "member"})
+		season = 2
+		reject(admin)
+		season = 1
+		service.state.Requests[0].Media.TMDBID = 44
+		reject(admin)
+		service.state.Requests[0] = req
+		// Fail after staging the approval, before committing the monitor selection.
+		other := req
+		other.ID, _ = ident.NewV7()
+		service.state.Requests = append(service.state.Requests, other)
+		reject(admin)
+		service.state.Requests = service.state.Requests[:1]
+		for _, want := range []int{3, 0} {
+			got, err := service.addMonitorsAs(ctx, in, admin)
+			if err != nil || got.Count != want {
+				t.Fatal(got, err)
+			}
+			service = open()
+			st := service.state
+			if st.Requests[0].Status != "approved" || st.Requests[0].ApprovalMode != "manual" || len(st.Outbox) != 1 || len(st.Jobs) != 3 || len(st.Monitors) != 3 {
+				t.Fatal("approval and jobs did not persist together")
+			}
+			history := st.RequestHistory[id]
+			if len(history) != 2 || history[1].Action != "approved" || history[1].Role != "admin" {
+				t.Fatal(history)
+			}
+		}
+	})
 	preview := batch
 	preview.FollowSeason = false
 	if _, err := s.previewMonitor(ctx, preview); err == nil {

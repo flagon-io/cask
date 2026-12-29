@@ -436,7 +436,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
         <Button variant="secondary" onClick={() => reloadRoutes(v => v + 1)}>Retry actions</Button>
       </p>
     )}
-    {monitor&&<MonitorDialog media={monitor.media} requestedSeason={monitor.season} onSaved={onWanted} onSources={onSources} onClose={()=>setMonitor(undefined)}/>}
+    {monitor&&<MonitorDialog media={monitor.media} requestedSeason={monitor.season} approveRequestId={monitor.status==="pending"?monitor.id:undefined} onSaved={onWanted} onSources={onSources} onClose={()=>setMonitor(undefined)}/>}
     {thread&&<RequestConversation item={thread} close={()=>{setThread(undefined);setRevision(v=>v+1);}}/>}
     {picker&&<ReleasePicker item={picker} close={refresh=>{setPicker(undefined);if(refresh)setRevision(v=>v+1);}}/>}
     {!!list?.quotas?.length && <RequestUsage quotas={list.quotas}/>}
@@ -487,7 +487,17 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
           <Button className={movieRule?"secondary":undefined} disabled={pending!==undefined} onClick={()=>setPicker(item)}>Find releases</Button>
         </>}
         {admin&&item.season===undefined&&item.status==="approved"&&(!item.fulfillment?.is_native||(item.fulfillment.status==="blocked"&&enabledRoutes?.includes("movie")))&&((!item.fulfillment&&enabledRoutes?.includes(item.media.kind))||(item.fulfillment&&["blocked","needs_review"].includes(item.fulfillment.status)))&&<Button variant="secondary" disabled={pending!==undefined} onClick={()=>void queue(item)}>{item.fulfillment?.status==="needs_review"?"Check manager":item.fulfillment&&!item.fulfillment.is_native?"Retry delegation":"Queue delegation"}</Button>}
-        {(item.status==="pending" || (admin && item.status==="approved")) && <div className="actions">{admin&&item.status==="pending"&&<>{item.media.request_blocked?<small>Unblock this title to approve</small>:<Button disabled={pending!==undefined} onClick={()=>void decide(item,"approved")}>Approve</Button>}<Button variant="secondary" disabled={pending!==undefined} onClick={()=>void decide(item,"declined")}>Decline</Button></>}<Button variant="secondary" disabled={pending!==undefined||item.fulfillment?.status==="dispatching"||item.fulfillment?.status==="importing"} onClick={()=>void decide(item,"cancelled")}>Cancel request</Button></div>}</div>
+        {(item.status==="pending" || (admin && item.status==="approved")) && <div className="actions">
+          {admin && item.status==="pending" && <>
+            {item.media.request_blocked ? <small>Unblock this title to approve</small> : <>
+              {item.season!==undefined && item.media.kind==="series" && enabledRoutes && !enabledRoutes.includes("series") &&
+                <Button disabled={pending!==undefined} onClick={()=>setMonitor(item)}>Review and monitor</Button>}
+              <Button disabled={pending!==undefined} onClick={()=>void decide(item,"approved")}>Approve</Button>
+            </>}
+            <Button variant="secondary" disabled={pending!==undefined} onClick={()=>void decide(item,"declined")}>Decline</Button>
+          </>}
+          <Button variant="secondary" disabled={pending!==undefined||item.fulfillment?.status==="dispatching"||item.fulfillment?.status==="importing"} onClick={()=>void decide(item,"cancelled")}>Cancel request</Button>
+        </div>}</div>
       </article>)}</div>:<div className="empty"><strong>{status==="replies"?"No replies pending":status==="issues"?"No open issues":status?"No matching requests":"No requests yet"}</strong><p className="muted">{status?"Choose All to see every request.":"Find something to watch in Discover."}</p></div>}
       <div className="pagination"><span className="muted">{list.total} {list.total === 1 ? "request" : "requests"}</span><div><Button variant="secondary" disabled={loading||!links.prev} onClick={()=>{setPage(links.prev);window.scrollTo(0,0);}}>Previous</Button><Button variant="secondary" disabled={loading||!links.next} onClick={()=>{setPage(links.next);window.scrollTo(0,0);}}>Next</Button></div></div>
     </section>}

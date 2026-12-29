@@ -116,6 +116,7 @@ type DailyMapping struct {
 }
 
 type MonitorInput struct {
+	ApproveRequestID  string                `json:"approve_request_id,omitempty" doc:"Approve a matching pending season request atomically with monitoring."`
 	AutoExtension     bool                  `json:"auto_extension,omitempty" doc:"Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval."`
 	UseLinkedSeries   bool                  `json:"use_linked_series,omitempty" doc:"Use the manually linked title-and-year series folder for episode imports. Requires a verified link and filenames without TMDB tags."`
 	DailyMapping      *DailyMapping         `json:"daily_mapping,omitempty" doc:"Explicit episode-to-part mapping for selected episodes on one ambiguous date."`

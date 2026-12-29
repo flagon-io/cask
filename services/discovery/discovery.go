@@ -438,6 +438,27 @@ func (s *Service) requestWindow(a actor, offset, limit int, filter requestFilter
 	s.state.episodeProgress(out.Items)
 	return out
 }
+func stageDecision(next *state, i int, decision string, a actor) (contract.Request, error) {
+	r := next.Requests[i]
+	updated := time.Now().UTC().Format(time.RFC3339Nano)
+	recordDecision(next, r, decision, a, updated)
+	r.Status = decision
+	if decision == "approved" {
+		r.ApprovalMode = "manual"
+	}
+	r.UpdatedAt = updated
+	if err := attachJob(next, &r); err != nil {
+		return contract.Request{}, err
+	}
+	stored := r
+	stored.Fulfillment = nil
+	next.Requests[i] = stored
+	if err := appendEvent(next, r); err != nil {
+		return contract.Request{}, err
+	}
+	return r, nil
+}
+
 func (s *Service) decide(a actor, id, decision string) (contract.Request, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -480,20 +501,8 @@ func (s *Service) decide(a actor, id, decision string) (contract.Request, error)
 				putJob(&next, r.ID, j)
 			}
 		}
-		updated := time.Now().UTC().Format(time.RFC3339Nano)
-		recordDecision(&next, r, decision, a, updated)
-		r.Status = decision
-		if decision == "approved" {
-			r.ApprovalMode = "manual"
-		}
-		r.UpdatedAt = updated
-		if err := attachJob(&next, &r); err != nil {
-			return contract.Request{}, err
-		}
-		stored := r
-		stored.Fulfillment = nil
-		next.Requests[i] = stored
-		if err := appendEvent(&next, r); err != nil {
+		r, err := stageDecision(&next, i, decision, a)
+		if err != nil {
 			return contract.Request{}, err
 		}
 		if err := s.commit(next); err != nil {

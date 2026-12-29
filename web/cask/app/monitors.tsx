@@ -89,6 +89,7 @@ export type MovieSelection = {
 export function MonitorDialog({
   selection,
   requestedSeason,
+  approveRequestId,
   media,
   existing,
   onClose,
@@ -98,6 +99,7 @@ export function MonitorDialog({
   media: Media;
   selection?: MovieSelection;
   requestedSeason?: number;
+  approveRequestId?: string;
   existing?: Monitor;
   onClose: () => void;
   onSaved: () => void;
@@ -553,6 +555,7 @@ export function MonitorDialog({
   async function save(form: HTMLFormElement) {
     if (!mappingReady || continuing && !startAt) return;
     const body = monitorInput(form);
+    if (approveRequestId) body.approve_request_id = approveRequestId;
     setBusy(true);
     setError("");
     try {
@@ -620,6 +623,7 @@ export function MonitorDialog({
             </>}
           </small>
           <h2 id="monitor-title">{selection?.name ?? media.title}</h2>
+          {approveRequestId && <small>This request stays pending until you approve and monitor it.</small>}
         </div>
         <Button
           className="icon-button"
@@ -854,7 +858,7 @@ export function MonitorDialog({
                     />
                     Search for a season pack
                   </Label>
-                  {usePack && !absolute && <>
+                  {usePack && !absolute && !approveRequestId && <>
                     <Label className="monitor-check">
                       <input type="checkbox" checked={listed} disabled={loadingSeason || multi}
                         onChange={e => setListed(e.target.checked)} />
@@ -1423,7 +1427,7 @@ export function MonitorDialog({
                     ? "Saving…"
                     : existing
                       ? "Save monitor"
-                      : "Start monitoring"}
+                      : approveRequestId ? "Approve and monitor" : "Start monitoring"}
                 </Button>
               </div>
           )}
