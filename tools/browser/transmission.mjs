@@ -21,7 +21,8 @@ const movieFiles=extras?[
 if(chooseVideo)movieFiles.unshift({name:title+".Alternate.webm",bytes:await readFile("/tmp/episode3.webm")});
 const movie={magnet:process.argv.includes("--magnet"),query:"Fixture Automatic Movie 2024",title,tmdb:1003,...torrent(extras?title:title+".webm",movieFiles)};
 const subscription=process.argv.includes("--subscription");
-const protectSeeding=process.argv.includes("--protect-seeding");
+const trackerGoals=process.argv.includes("--tracker-goals");
+const protectSeeding=trackerGoals||process.argv.includes("--protect-seeding");
 const inheritRatio=process.argv.includes("--inherit-ratio");
 const partial=process.argv.includes("--sonarr-wanted");
 const staging=process.argv.includes("--stage-wanted");
@@ -1298,6 +1299,30 @@ async function test(){
   traceAccess(owner);
   await configure(owner,client,mapping);
   const member=await session(browser,false);
+  if(trackerGoals){
+    await button(owner,"Activity").click();
+    await button(owner,"Seeding goals").click();
+    const editor=owner.getByRole("dialog",{name:"Deluge seeding goals"});
+    await button(editor,"Add tracker").click();
+    await editor.getByLabel("Tracker origin").fill("https://127.0.0.1:8443");
+    await editor.getByLabel("Seed hours").fill("24");
+    await editor.getByLabel("Share ratio").fill("0.001");
+    const protect=editor.getByLabel(/Keep new matching private torrents/);
+    assert.equal(await protect.isChecked(),false);
+    await protect.check();
+    const saved=owner.waitForResponse(r=>r.url().endsWith("/seeding-goals")&&r.request().method()==="PUT");
+    await button(editor,"Save goals").click();
+    const result=await saved;
+    assert.equal(result.status(),200);
+    for(const page of [owner,member]){
+      const {token}=await (await page.request.get("http://127.0.0.1:8080/api/auth/token")).json();
+      const headers={Authorization:"Bearer "+token,"If-Match":'"rev-0"'};
+      if(page===member)assert.equal((await page.request.get(result.url(),{headers})).status(),403);
+      assert.equal((await page.request.put(result.url(),{headers,data:{goals:[]}})).status(),page===member?403:412);
+    }
+    await owner.goto("http://127.0.0.1:8080/#automation");
+    await owner.reload();
+  }
   if(staging)return (await import("./stage-wanted.mjs")).stageWanted({app,owner,member,fixture:managerFixture,chooseFile:chooseEpisode?chooseTorrentVideo:null,gap:partial?replacement:null,movie,pack,transfers,waitForTorrent});
   if(fallback)return checkMovieUpgrade(app);
   if(bad)return checkSkips(app,member);
@@ -1473,6 +1498,29 @@ async function test(){
     }
     console.log("PASS: Requests opened exactly the confirmed Deluge job across reload and Clear restored the queue");
     console.log("PASS: mobile Activity filtered a real Deluge label, seeding status and opaque transfer ID");
+  }
+  if(trackerGoals){
+    const table=owner.locator("table");
+    await table.getByText("Seeding goal pending",{exact:true}).waitFor();
+    await button(owner,"Seeding goals").click();
+    const editor=owner.getByRole("dialog",{name:"Deluge seeding goals"});
+    const hours=editor.getByLabel("Seed hours");
+    await hours.waitFor();
+    assert.equal(await hours.inputValue(),"24");
+    await hours.fill("0");
+    await editor.getByLabel(/Keep new matching private torrents/).uncheck();
+    await button(editor,"Save goals").click();
+    await table.getByText("Seeding goal met",{exact:true}).waitFor();
+    const field=owner.getByLabel("Filter transfers");
+    await field.fill("goal:pending");
+    await button(owner,"Filter").click();
+    await owner.getByText("No matching transfers.").waitFor();
+    const history=owner.locator("details").filter({hasText:"Torrent history"});
+    await history.locator("summary").click();
+    await history.getByText("Seeding goal pending",{exact:true}).first().waitFor();
+    assert.equal((await transfers())[0].stopAtRatio,false);
+    assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    console.log("PASS: tracker goal protected a new private torrent, survived restart, refreshed progress and retained history without changing the existing job");
   }
   console.log("PASS: "+client+" served a verified piece after import and mobile Activity showed its upload and share ratio");
 }

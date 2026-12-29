@@ -125,6 +125,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/acquisition/seeding-goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Deluge tracker seeding goals */
+        get: operations["get-seeding-goals"];
+        /** Set Deluge tracker seeding goals and new torrent protection */
+        put: operations["put-seeding-goals"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/acquisition/transfers": {
         parameters: {
             query?: never;
@@ -2288,6 +2306,7 @@ export interface components {
              * @enum {string}
              */
             ratio_action?: "continue" | "pause" | "remove" | "stop";
+            seeding_goal?: components["schemas"]["SeedingProgress"];
             /**
              * Format: int64
              * @description Cumulative seeding time reported by the client.
@@ -5641,6 +5660,55 @@ export interface components {
             /** Format: int64 */
             season: number;
         };
+        SeedingGoal: {
+            /**
+             * Format: int64
+             * @description Minimum cumulative seeding hours. Zero omits the time requirement.
+             */
+            hours: number;
+            /** @description Exact HTTPS tracker origin without a path or credentials. */
+            origin: string;
+            /** @description Disable ratio stops and removal on creation of matching private torrents in Deluge. */
+            protect: boolean;
+            /**
+             * Format: double
+             * @description Minimum share ratio. Zero omits the ratio requirement.
+             */
+            ratio: number;
+        };
+        SeedingProgress: {
+            /** Format: int64 */
+            hours: number;
+            /**
+             * Format: int64
+             * @description Count of matched origins. The highest configured minimum for each metric applies.
+             */
+            matches: number;
+            /** Format: double */
+            ratio: number;
+            /** @enum {string} */
+            status: "pending" | "met" | "risk" | "unknown";
+        };
+        SeedingRules: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/SeedingRules.json
+             */
+            readonly $schema?: string;
+            goals: components["schemas"]["SeedingGoal"][] | null;
+        };
+        SeedingSettings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/SeedingSettings.json
+             */
+            readonly $schema?: string;
+            goals: components["schemas"]["SeedingGoal"][] | null;
+            /** Format: int64 */
+            revision: number;
+        };
         SeriesAutomation: {
             /**
              * Format: uri
@@ -6114,6 +6182,9 @@ export interface components {
              * @enum {string}
              */
             ratio_action?: "continue" | "pause" | "remove" | "stop";
+            seeding_goal?: components["schemas"]["SeedingProgress"];
+            /** Format: int64 */
+            seeding_seconds?: number;
             /** Format: double */
             share_ratio?: number;
             source_name: string;
@@ -7347,13 +7418,241 @@ export interface operations {
             };
         };
     };
+    "get-seeding-goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeedingSettings"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "put-seeding-goals": {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeedingRules"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeedingSettings"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "list-acquisition-transfers": {
         parameters: {
             query?: {
                 /** @description Page size across clients. Omit for the original 100 items per client. */
                 limit?: number;
                 offset?: number;
-                /** @description Match title, client, label, state or opaque transfer ID. Filter Deluge rules with ratio:pause, ratio:remove, ratio:continue or ratio:stop (unknown removal setting). Requires limit. */
+                /** @description Match title, client, label, state or opaque transfer ID. Filter Deluge rules with ratio:pause, ratio:remove, ratio:continue or ratio:stop (unknown removal setting). Use goal:pending, goal:met, goal:risk or goal:unknown for seeding goals. Requires limit. */
                 query?: string;
                 /** @description Reuse a previous snapshot for paging. Refresh on conflict. */
                 observed_at?: string;

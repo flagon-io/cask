@@ -34,11 +34,16 @@ type FormatTestInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.FormatSample
 }
+type SeedingRulesInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	IfMatch       string `header:"If-Match" required:"false"`
+	Body          contract.SeedingRules
+}
 type AcquisitionTransfersInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Limit         int    `query:"limit" minimum:"1" maximum:"100" doc:"Page size across clients. Omit for the original 100 items per client."`
 	Offset        int    `query:"offset" minimum:"0" maximum:"60000"`
-	Query         string `query:"query" maxLength:"200" doc:"Match title, client, label, state or opaque transfer ID. Filter Deluge rules with ratio:pause, ratio:remove, ratio:continue or ratio:stop (unknown removal setting). Requires limit."`
+	Query         string `query:"query" maxLength:"200" doc:"Match title, client, label, state or opaque transfer ID. Filter Deluge rules with ratio:pause, ratio:remove, ratio:continue or ratio:stop (unknown removal setting). Use goal:pending, goal:met, goal:risk or goal:unknown for seeding goals. Requires limit."`
 	ObservedAt    string `query:"observed_at" maxLength:"64" doc:"Reuse a previous snapshot for paging. Refresh on conflict."`
 }
 type AcquisitionSearchInput struct {
@@ -90,6 +95,20 @@ func registerAcquisition(hapi huma.API, cfg Config, base *url.URL, verifier *aut
 	})
 	huma.Register(hapi, op("test-release-format", "POST", "/api/v1/acquisition/format-test", "Test release labels, resolution, codec and scoring without searching or downloading"), func(ctx context.Context, i *FormatTestInput) (*connectionOutput[contract.FormatResult], error) {
 		return acquisitionCall[contract.FormatResult](ctx, cfg, verifier, client, base.JoinPath("v1", "format-test"), "POST", i.Authorization, i.Body)
+	})
+	goals := base.JoinPath("v1", "seeding-goals")
+	huma.Register(hapi, op("get-seeding-goals", "GET", "/api/v1/acquisition/seeding-goals", "Get Deluge tracker seeding goals"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.SeedingSettings], error) {
+		return acquisitionCall[contract.SeedingSettings](ctx, cfg, verifier, client, goals, "GET", i.Authorization, nil)
+	})
+	huma.Register(hapi, op("put-seeding-goals", "PUT", "/api/v1/acquisition/seeding-goals", "Set Deluge tracker seeding goals and new torrent protection"), func(ctx context.Context, i *SeedingRulesInput) (*connectionOutput[contract.SeedingSettings], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		rev, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return acquisitionCall[contract.SeedingSettings](ctx, cfg, verifier, client, goals, "PUT", i.Authorization, contract.SeedingSettings{Revision: rev, SeedingRules: i.Body})
 	})
 	huma.Register(hapi, op("list-acquisition-adapters", "GET", "/api/v1/acquisition/adapters", "Discover installed acquisition adapters, protocols and authentication"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.AcquisitionAdapters], error) {
 		return acquisitionCall[contract.AcquisitionAdapters](ctx, cfg, verifier, client, base.JoinPath("v1", "adapters"), "GET", i.Authorization, nil)

@@ -148,36 +148,39 @@ type AcquisitionSearchResult struct {
 	ObservedAt string                    `json:"observed_at" format:"date-time"`
 }
 type AcquisitionTransfer struct {
-	SeedingSeconds         *int64   `json:"seeding_seconds,omitempty" minimum:"0" doc:"Cumulative seeding time reported by the client."`
-	RatioAction            string   `json:"ratio_action,omitempty" enum:"continue,pause,remove,stop" doc:"Observed Deluge ratio rule. Stop indicates an unknown removal setting. Omitted if the stop setting is unknown."`
-	StopRatio              *float64 `json:"stop_ratio,omitempty" minimum:"0" doc:"Observed share ratio threshold when a ratio stop is enabled."`
-	Label                  string   `json:"label,omitempty" doc:"Client-reported transfer label when available."`
-	AddedAt                string   `json:"added_at,omitempty" format:"date-time" doc:"Time the client added the transfer, when known."`
-	ID                     string   `json:"id"`
-	ConnectionID           string   `json:"connection_id" format:"uuid"`
-	SourceName             string   `json:"source_name"`
-	Protocol               string   `json:"protocol" pattern:"^[a-z][a-z0-9_-]{0,63}$" doc:"Adapter-reported protocol identifier"`
-	Title                  string   `json:"title"`
-	Status                 string   `json:"status" enum:"queued,downloading,paused,checking,seeding,completed,failed,unknown"`
-	Progress               *float64 `json:"progress,omitempty" minimum:"0" maximum:"1"`
-	SizeBytes              *int64   `json:"size_bytes,omitempty"`
-	DownloadBytesPerSecond *int64   `json:"download_bytes_per_second,omitempty"`
-	UploadBytesPerSecond   *int64   `json:"upload_bytes_per_second,omitempty" minimum:"0" doc:"Current torrent upload speed in bytes per second when reported."`
-	UploadedBytes          *int64   `json:"uploaded_bytes,omitempty" minimum:"0" doc:"Total bytes uploaded for the torrent according to the client."`
-	ShareRatio             *float64 `json:"share_ratio,omitempty" minimum:"0" doc:"Client-reported torrent share ratio. Unknown or infinite ratios are omitted."`
-	ETASeconds             *int64   `json:"eta_seconds,omitempty"`
+	SeedingGoal            *SeedingProgress `json:"seeding_goal,omitempty"`
+	SeedingSeconds         *int64           `json:"seeding_seconds,omitempty" minimum:"0" doc:"Cumulative seeding time reported by the client."`
+	RatioAction            string           `json:"ratio_action,omitempty" enum:"continue,pause,remove,stop" doc:"Observed Deluge ratio rule. Stop indicates an unknown removal setting. Omitted if the stop setting is unknown."`
+	StopRatio              *float64         `json:"stop_ratio,omitempty" minimum:"0" doc:"Observed share ratio threshold when a ratio stop is enabled."`
+	Label                  string           `json:"label,omitempty" doc:"Client-reported transfer label when available."`
+	AddedAt                string           `json:"added_at,omitempty" format:"date-time" doc:"Time the client added the transfer, when known."`
+	ID                     string           `json:"id"`
+	ConnectionID           string           `json:"connection_id" format:"uuid"`
+	SourceName             string           `json:"source_name"`
+	Protocol               string           `json:"protocol" pattern:"^[a-z][a-z0-9_-]{0,63}$" doc:"Adapter-reported protocol identifier"`
+	Title                  string           `json:"title"`
+	Status                 string           `json:"status" enum:"queued,downloading,paused,checking,seeding,completed,failed,unknown"`
+	Progress               *float64         `json:"progress,omitempty" minimum:"0" maximum:"1"`
+	SizeBytes              *int64           `json:"size_bytes,omitempty"`
+	DownloadBytesPerSecond *int64           `json:"download_bytes_per_second,omitempty"`
+	UploadBytesPerSecond   *int64           `json:"upload_bytes_per_second,omitempty" minimum:"0" doc:"Current torrent upload speed in bytes per second when reported."`
+	UploadedBytes          *int64           `json:"uploaded_bytes,omitempty" minimum:"0" doc:"Total bytes uploaded for the torrent according to the client."`
+	ShareRatio             *float64         `json:"share_ratio,omitempty" minimum:"0" doc:"Client-reported torrent share ratio. Unknown or infinite ratios are omitted."`
+	ETASeconds             *int64           `json:"eta_seconds,omitempty"`
 }
 type TransferChange struct {
-	RatioAction  string   `json:"ratio_action,omitempty" enum:"continue,pause,remove,stop" doc:"Deluge ratio rule at observation time."`
-	StopRatio    *float64 `json:"stop_ratio,omitempty" minimum:"0"`
-	ID           string   `json:"id" doc:"Opaque transfer ID shared with the queue."`
-	ConnectionID string   `json:"connection_id" format:"uuid"`
-	SourceName   string   `json:"source_name"`
-	Title        string   `json:"title"`
-	Label        string   `json:"label,omitempty"`
-	Status       string   `json:"status"`
-	ShareRatio   *float64 `json:"share_ratio,omitempty" minimum:"0"`
-	ObservedAt   string   `json:"observed_at" format:"date-time"`
+	SeedingGoal    *SeedingProgress `json:"seeding_goal,omitempty"`
+	SeedingSeconds *int64           `json:"seeding_seconds,omitempty" minimum:"0"`
+	RatioAction    string           `json:"ratio_action,omitempty" enum:"continue,pause,remove,stop" doc:"Deluge ratio rule at observation time."`
+	StopRatio      *float64         `json:"stop_ratio,omitempty" minimum:"0"`
+	ID             string           `json:"id" doc:"Opaque transfer ID shared with the queue."`
+	ConnectionID   string           `json:"connection_id" format:"uuid"`
+	SourceName     string           `json:"source_name"`
+	Title          string           `json:"title"`
+	Label          string           `json:"label,omitempty"`
+	Status         string           `json:"status"`
+	ShareRatio     *float64         `json:"share_ratio,omitempty" minimum:"0"`
+	ObservedAt     string           `json:"observed_at" format:"date-time"`
 }
 type AcquisitionTransferOverview struct {
 	History        []TransferChange          `json:"history,omitempty" doc:"Up to 50 recent matching torrent state and ratio changes on paged reads. Includes jobs no longer present."`

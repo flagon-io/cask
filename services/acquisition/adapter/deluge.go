@@ -18,6 +18,9 @@ type delugeAdapter struct{ baseAdapter }
 const MaxDelugeTransfers = 5000
 
 type delugeRecord struct {
+	Trackers []struct {
+		URL string `json:"url"`
+	} `json:"trackers"`
 	SeedingTime   *int64   `json:"seeding_time"`
 	StopAtRatio   *bool    `json:"stop_at_ratio"`
 	RemoveAtRatio *bool    `json:"remove_at_ratio"`
@@ -124,7 +127,11 @@ func (s *delugeAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, 
 		return nil, false, err
 	}
 	var records map[string]delugeRecord
-	if err := call("core.get_torrents_status", []any{map[string]any{}, []string{"name", "label", "time_added", "state", "progress", "total_size", "download_payload_rate", "eta", "upload_payload_rate", "total_uploaded", "ratio", "seeding_time", "stop_at_ratio", "remove_at_ratio", "stop_ratio"}}, &records); err != nil {
+	fields := []string{"name", "label", "time_added", "state", "progress", "total_size", "download_payload_rate", "eta", "upload_payload_rate", "total_uploaded", "ratio", "seeding_time", "stop_at_ratio", "remove_at_ratio", "stop_ratio"}
+	if c.ObserveTrackers {
+		fields = append(fields, "trackers")
+	}
+	if err := call("core.get_torrents_status", []any{map[string]any{}, fields}, &records); err != nil {
 		return nil, false, err
 	}
 	if records == nil {
@@ -158,6 +165,14 @@ func (s *delugeAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, 
 		}
 		item := observedTorrent(id, r.Name, delugeState(r.State), p, r.Size, r.Rate, r.ETA, r.Upload, r.Uploaded, r.Ratio)
 		item.Label = r.Label
+		if c.ObserveTrackers {
+			for _, tracker := range r.Trackers {
+				// Discard credentials and passkeys at the adapter boundary.
+				if origin := trackerOrigin(tracker.URL); origin != "" {
+					item.TrackerOrigins = append(item.TrackerOrigins, origin)
+				}
+			}
+		}
 		item.SeedingSeconds = r.SeedingTime
 		if r.StopAtRatio != nil {
 			switch {

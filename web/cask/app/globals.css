@@ -897,3 +897,7 @@ body:has(dialog[open]) {overflow:hidden}
 .episode-coverage-tools { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:10px 0 }
 .episode-coverage-tools small { flex-basis:100%; color:var(--muted) }
 .episode-list .episode-availability { display:block; text-align:right }
+
+.seed-rule { display:grid; gap:1rem; min-width:0; padding-block:1rem; border-block-start:1px solid var(--border); }
+.seed-rule label { min-width:0; }
+.seed-status { display:grid; justify-items:start; gap:.25rem; margin-block:.5rem; max-width:15rem; white-space:normal; }
