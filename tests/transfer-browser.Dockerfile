@@ -200,6 +200,9 @@ RUN --network=none timeout 360s node transmission.mjs --deluge --series --upgrad
 FROM deluge AS deluge-archive
 RUN --network=none timeout 420s node transmission.mjs --deluge --archive && touch /tmp/deluge-archive.ok
 
+FROM deluge AS deluge-rar
+RUN --network=none timeout 420s node transmission.mjs --deluge --archive --rar-parts && touch /tmp/deluge-rar.ok
+
 FROM deluge AS deluge-archive-pack
 RUN --network=none timeout 420s node transmission.mjs --deluge --archive --series --series-rule && touch /tmp/deluge-archive-pack.ok
 
@@ -276,6 +279,7 @@ RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker
 
 FROM scratch AS deluge-library-checks
 COPY --from=deluge-archive /tmp/deluge-archive.ok /
+COPY --from=deluge-rar /tmp/deluge-rar.ok /
 COPY --from=deluge-archive-pack /tmp/deluge-archive-pack.ok /
 COPY --from=deluge-series-rule /tmp/deluge-series-rule.ok /
 COPY --from=deluge-episode-choice /tmp/deluge-episode-choice.ok /

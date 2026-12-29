@@ -51,6 +51,9 @@ func (a *ArchiveVideo) current() bool {
 	if a == nil {
 		return true
 	}
+	if a.source.VolumeCount > 0 {
+		return a.source.DownloadHealth(a.downloads) == "verified"
+	}
 	got, ok := DownloadReceipt(a.downloads, a.source.Path, a.source.Size)
 	return ok && got == a.source
 }
@@ -65,7 +68,7 @@ type unpacker struct {
 
 // Unpack reads a single completed download. Only the selected member is
 // inflated. Its original archive receipt remains the durable restore source.
-func Unpack(ctx context.Context, downloads, library, relative string, size int64, limitGiB int, reserve uint64, matches func(string) bool) (*ArchiveVideo, error) {
+func Unpack(ctx context.Context, downloads, library, relative string, size int64, partSizes []int64, limitGiB int, reserve uint64, matches func(string) bool) (*ArchiveVideo, error) {
 	if limitGiB < 1 || limitGiB > 128 || matches == nil {
 		return nil, ErrArchiveLimit
 	}
@@ -94,13 +97,17 @@ func Unpack(ctx context.Context, downloads, library, relative string, size int64
 	defer cancel()
 	a := &ArchiveVideo{source: source, downloads: downloads, root: root}
 	u := unpacker{a, ctx, matches, int64(limitGiB) << 30, reserve}
-	switch strings.ToLower(path.Ext(relative)) {
-	case ".zip":
-		err = u.zip(f)
-	case ".rar":
-		err = u.rar(f)
-	default:
-		err = ErrArchive
+	if len(partSizes) > 0 {
+		err = u.volumes(src, partSizes)
+	} else {
+		switch strings.ToLower(path.Ext(relative)) {
+		case ".zip":
+			err = u.zip(f)
+		case ".rar":
+			err = u.rar(f)
+		default:
+			err = ErrArchive
+		}
 	}
 	if err == nil && a.file == nil {
 		err = ErrArchiveMatch
@@ -264,6 +271,9 @@ func (u *unpacker) rar(f *os.File) error {
 	if err != nil {
 		return ErrArchive
 	}
+	return u.readRAR(r)
+}
+func (u *unpacker) readRAR(r *rardecode.Reader) error {
 	for i := 0; ; i++ {
 		h, err := r.Next()
 		if err == io.EOF {

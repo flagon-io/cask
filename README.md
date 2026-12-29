@@ -721,9 +721,9 @@ Open **Activity → Transfers** to see the current queue. For torrents, Cask sho
 
 In **Settings ? Sources & clients**, edit Deluge and set **Maximum unpacked video size (GiB)** before creating a download rule. Zero keeps unpacking off. A value from 1 to 128 enables unpacking and limits each video separately. Saving a client changes its revision, so review existing rules before changing this setting.
 
-When Deluge finishes a torrent with one ZIP or single-volume RAR and no matching loose video, Cask checks the filenames inside. A movie needs its title and year. Each requested episode needs the series name and episode label. Cask skips samples and extras, unpacks only a unique match into a temporary library file, and verifies resolution and audio before publishing. If the library copy goes missing, Cask can use the original archive for recovery while Deluge keeps seeding.
+When Deluge finishes a torrent with one ZIP or one RAR set and no matching loose video, Cask checks the filenames inside. A movie needs its title and year. Each requested episode needs the series name and episode label. Cask skips samples and extras, unpacks only a unique match into a temporary library file, and verifies resolution and audio before publishing. If the library copy goes missing, Cask can use the original archive for recovery while Deluge keeps seeding.
 
-Allow free library space for the unpacked video. A separate copy or conversion also needs space for its output. Passwords, split volumes, solid RAR entries and nested extraction are unsupported. Archives are limited to 4,096 entries. Review a failed import in Activity and keep the original download for troubleshooting.
+Allow free library space for the unpacked video. A separate copy or conversion also needs space for its output. Cask accepts single-volume RARs and consecutive sets of up to 256 parts in the same folder, including `.rar` with `.r00`, `.r01` and numbered `.part01.rar` sets. Deluge must report every part complete. Keep the whole set for recovery. If any volume changes or goes missing while others remain, Cask stops automatic recovery for review. Passwords, solid RAR entries and nested extraction are unsupported. Archives are limited to 4,096 entries. Review a failed import in Activity and keep the original download for troubleshooting.
 
 ### Deluge seeding goals
 

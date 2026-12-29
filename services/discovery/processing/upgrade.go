@@ -14,12 +14,14 @@ import (
 // Receipt identifies the exact library file published by one monitor.
 // It never comes from an API request or from a download client.
 type Receipt struct {
-	Path     string `json:"path"`
-	Device   uint64 `json:"device"`
-	Inode    uint64 `json:"inode"`
-	Size     int64  `json:"size"`
-	Modified int64  `json:"modified_ns"`
-	Sample   string `json:"sample_sha256,omitempty"`
+	VolumeCount  int    `json:"volume_count,omitempty"`
+	VolumeDigest string `json:"volume_digest,omitempty"`
+	Path         string `json:"path"`
+	Device       uint64 `json:"device"`
+	Inode        uint64 `json:"inode"`
+	Size         int64  `json:"size"`
+	Modified     int64  `json:"modified_ns"`
+	Sample       string `json:"sample_sha256,omitempty"`
 }
 
 // LooseMovie reports the original layout from a verified receipt.
@@ -199,6 +201,9 @@ func (p Receipt) DownloadHealth(root string) string {
 }
 
 func (p Receipt) health(library string, download bool) string {
+	if p.VolumeCount != 0 || p.VolumeDigest != "" {
+		return p.volumeHealth(library, download)
+	}
 	if p.Inode == 0 || !filepath.IsLocal(p.Path) || filepath.Clean(p.Path) != p.Path {
 		return "unavailable"
 	}

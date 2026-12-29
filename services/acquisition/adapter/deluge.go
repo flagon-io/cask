@@ -256,13 +256,17 @@ func (s *delugeAdapter) CompletedEpisode(ctx context.Context, c Connection, hash
 	video := torrentVideo{target: target}
 	var archive contract.TransferFile
 	archives := 0
+	parts := make(map[string]int64)
 	for _, file := range info.Files {
 		complete := file.Index >= 0 && file.Index < len(info.FileProgress) && info.FileProgress[file.Index] == 1
-		switch strings.ToLower(path.Ext(file.Path)) {
-		case ".rar", ".zip":
+		first, rar := medianame.RARFirst(file.Path)
+		if rar || strings.EqualFold(path.Ext(file.Path), ".zip") {
 			archives++
-			if complete && file.Size > 0 && len(file.Path) <= 4096 {
-				archive = contract.TransferFile{Status: "archive", Directory: info.Directory, Path: file.Path, Size: file.Size, ArchiveLimitGiB: c.ArchiveLimitGiB}
+			if complete && file.Size > 0 && len(file.Path) <= 4096 && archives <= medianame.MaxRARVolumes {
+				parts[file.Path] = file.Size
+				if first || !rar {
+					archive = contract.TransferFile{Status: "archive", Directory: info.Directory, Path: file.Path, Size: file.Size, ArchiveLimitGiB: c.ArchiveLimitGiB}
+				}
 			}
 		}
 		if !video.consider(file.Path, file.Size, complete) {
@@ -273,8 +277,15 @@ func (s *delugeAdapter) CompletedEpisode(ctx context.Context, c Connection, hash
 		if c.ArchiveLimitGiB == 0 {
 			return contract.TransferFile{Status: "archive_disabled"}
 		}
-		if archives != 1 || archive.Path == "" {
+		if archives != len(parts) || archive.Path == "" {
 			return contract.TransferFile{Status: "archive_ambiguous"}
+		}
+		for i := 1; i < archives; i++ {
+			size := parts[medianame.RARVolume(archive.Path, i)]
+			if size == 0 {
+				return contract.TransferFile{Status: "archive_ambiguous"}
+			}
+			archive.ArchivePartSizes = append(archive.ArchivePartSizes, size)
 		}
 		return archive
 	}
