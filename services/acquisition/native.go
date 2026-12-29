@@ -159,13 +159,18 @@ func matchesCodec(suffix, want string) bool {
 }
 
 func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (candidate, string) {
+	return matchResolvedMovie(q, c, r, nil)
+}
+
+func matchResolvedMovie(q contract.MovieSearch, c savedConnection, r adapter.Release, resolve func(adapter.Release) string) (candidate, string) {
 	hash := adapter.MagnetHash(r.Magnet)
+	pending := resolve != nil && c.Kind == adapter.TorrentRSS && r.Protocol == "torrent" && r.TorrentURL != "" && r.InfoHash == ""
 	if r.Protocol == "torrent" && r.TorrentURL != "" {
 		hash = r.InfoHash
 	}
 	if r.Protocol == "usenet" && r.NZBURL != "" {
 		hash = adapter.OpaqueID(c.binding(), r.NZBURL)
-	} else if r.Protocol != "torrent" || hash == "" {
+	} else if r.Protocol != "torrent" || hash == "" && !pending {
 		return candidate{}, "protocol"
 	}
 	if reason := rejectMetadata(q, r); reason != "" {
@@ -251,6 +256,12 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 	quality, reason := checkSuffix(suffix, q.Quality, q.Rule)
 	if reason != "" {
 		return candidate{}, reason
+	}
+	if pending {
+		hash = resolve(r)
+		if hash == "" {
+			return candidate{}, "protocol"
+		}
 	}
 	// A refreshed seeder count doesn't change the selection. Any change of
 	// endpoint, identity, info hash, release name or size invalidates it.
@@ -420,6 +431,30 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 			result := contract.MovieOptions{}
 			hits := map[string]releaseTarget{}
 			rejections := map[string]int{}
+			var resolutionErr error
+			reads := 0
+			resolve := func(item adapter.Release) string {
+				reader, ok := driver.(interface {
+					ResolveRSSHash(context.Context, adapter.Connection, adapter.Release) (string, error)
+				})
+				if !ok || resolutionErr != nil {
+					return ""
+				}
+				if reads >= 8 {
+					result.SearchLimited = true
+					return ""
+				}
+				if resolutionErr = s.reserveQuery(c, mode); resolutionErr != nil {
+					return ""
+				}
+				reads++
+				hash, err := reader.ResolveRSSHash(ctx, c.driverConnection(), item)
+				s.observeSource(ctx, c, sourceDownload, err)
+				if err != nil && (ctx.Err() != nil || queryDeadline(err) != "") {
+					resolutionErr = err
+				}
+				return hash
+			}
 			consider := func(items []adapter.Release, seen map[string]bool) (advanced bool) {
 				result.PagesRead++
 				for _, item := range items {
@@ -429,7 +464,7 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 					}
 					seen[identity] = true
 					advanced = true
-					hit, reason := matchMovie(q, c, item)
+					hit, reason := matchResolvedMovie(q, c, item, resolve)
 					if reason == "" {
 						var retry time.Time
 						reason, retry = releaseAge(ageRule, item, time.Now())
@@ -481,6 +516,9 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 						return err
 					}
 					advanced := consider(page.Items, seen)
+					if resolutionErr != nil {
+						return resolutionErr
+					}
 					if !page.More {
 						return nil
 					}

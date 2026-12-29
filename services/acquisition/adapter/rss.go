@@ -54,8 +54,8 @@ func (s *indexerAdapter) rssPage(ctx context.Context, c Connection, query string
 	return SearchPage{Items: matches[start:end], NextOffset: end, More: end < len(matches)}, nil
 }
 
-// Use the swarm identity, never a mutable title or a provider URL, for
-// checkpointing. Ignore web-page links when no torrent is advertised.
+// Prefer swarm identity. A public enclosure without a hash gets a feed
+// checkpoint only. It cannot be selected until its metainfo is verified.
 func normalizeTorrentItem(c Connection, r *xmlRelease) bool {
 	r.Title = strings.TrimSpace(r.Title)
 	if r.Title == "" {
@@ -114,7 +114,11 @@ func normalizeTorrentItem(c Connection, r *xmlRelease) bool {
 		}
 	}
 	if hash == "" {
-		return false
+		// Never interpret an ordinary link or malformed magnet as a file.
+		u, err := url.Parse(downloadURL(c, r.Enclosure.URL))
+		if err != nil || !strings.HasSuffix(strings.ToLower(u.Path), ".torrent") || c.PrivateTrackerOrigin != "" || strings.TrimSpace(r.RSSMagnet) != "" || strings.HasPrefix(r.Link, "magnet:") {
+			return false
+		}
 	}
 	if size := strings.TrimSpace(r.RSSLength); size != "" {
 		if !acceptSize(size) {
@@ -131,6 +135,15 @@ func normalizeTorrentItem(c Connection, r *xmlRelease) bool {
 		}
 		// The length of a torrent enclosure can be the metainfo size.
 		r.Enclosure.Length = ""
+	}
+	if hash == "" {
+		identity := strings.TrimSpace(r.GUID)
+		if identity == "" {
+			identity = r.Enclosure.URL
+		}
+		r.GUID = OpaqueID("rss/enclosure", identity+"\x00"+r.Title+"\x00"+r.Size)
+		r.Attrs = append(r.Attrs, xmlAttr{Name: "seeders", Value: r.RSSSeeds})
+		return true
 	}
 	if magnet != "" {
 		r.Attrs = append(r.Attrs, xmlAttr{Name: "magneturl", Value: "magnet:?xt=urn:btih:" + hash})
