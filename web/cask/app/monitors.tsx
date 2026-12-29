@@ -1253,7 +1253,7 @@ export function MonitorDialog({
                     <p className="muted">
                       For a newly monitored, fully aired season with at least two missing episodes,
                       try one pack first. Size limits apply to the entire pack. If none matches,
-                      search episode by episode. Automatic upgrades and retries with other releases are off.
+                      search episode by episode. Automatic upgrades are off. If you enable retries, a pack is replaced only when the client reports failure for every attached episode.
                     </p>
                   )}
                 </>
@@ -1270,10 +1270,10 @@ export function MonitorDialog({
                   Try up to two other packs if the client reports failure for every selected episode
                 </Label>
               )}
-              {canUpgrade && (
-                <Label className="monitor-check">
+              {canManageImports && (
+                <Label className="monitor-check" key={prefer ? "preferred-recovery" : "individual-recovery"}>
                   <input name="auto_replace" type="checkbox" />
-                  Try up to two other releases if the client reports failure
+                  {prefer ? "Try up to two other packs or individual releases on confirmed download failure" : "Try up to two other releases if the client reports failure"}
                 </Label>
               )}
               {canUpgrade && (

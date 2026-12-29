@@ -26,6 +26,8 @@ const pack=series?{query:multi?"Fixture Discovery Series S02-S04":"Fixture Disco
 const episodeTitle="Fixture.Discovery.Series.S02E01.1080p.WEB";
 const replacement=upgradeEpisode?{query:"Fixture Discovery Series S02E01",title:episodeTitle,tmdb:pack.tmdb,...torrent(episodeTitle+".webm",[{bytes:video}])}:null;
 const firstTitle=packTitle+".First";
+const followRetry=process.argv.includes("--follow-retry");
+const rejected=followRetry?{query:pack.query,title:firstTitle,tmdb:pack.tmdb,seeders:100,...torrent(firstTitle,episodes)}:null;
 const failedPack=series&&process.argv.includes("--replace-pack")?{
   query:pack.query,title:firstTitle,tmdb:2000,seeders:100,
   ...torrent(firstTitle,episodes.map((ep,i)=>i?{...ep,name:ep.name+".bin"}:ep)),
@@ -45,7 +47,7 @@ const listings=fallback?[fallback]:null;
 // The upgrade only appears once Cask polls recent releases.
 const server=fallback?await indexer(listings,listen,8120,()=>{
   if(listings.length===1&&!process.argv.includes("--restore-fallback"))listings.push(movie);
-}):await indexer(replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie],listen);
+}):await indexer(rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie],listen);
 const relisted=bad&&{...bad,title:title+".Relisted",seeders:100};
 const alternate=bad&&await indexer([relisted,movie],listen,8122);
 const interruption=await interruptSubmission();
@@ -213,12 +215,50 @@ async function checkPack(app,member,daemon){
     assert.equal(pack.fetches,0);
     console.log("PASS: selected only aired gaps in the empty Cask library without submitting a torrent");
   }else await button(dialog,"Select all").click();
-  if(!failedPack)await dialog.getByRole("checkbox",{name:/Unselected/}).uncheck();
-  await dialog.getByLabel("Search for a season pack").check();
+  if(followRetry){
+    await dialog.getByLabel(/Follow new episodes announced/).check();
+  }else{
+    if(!failedPack)await dialog.getByRole("checkbox",{name:/Unselected/}).uncheck();
+    await dialog.getByLabel("Search for a season pack").check();
+  }
   await dialog.getByLabel("Hardlink completed videos into the library").check();
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
   if(process.argv.includes("--rss"))await dialog.getByLabel("Require an exact TMDB ID").uncheck();
   if(replacement)await choose(dialog.getByRole("combobox",{name:"Fallback",exact:true}),"720p");
+  if(followRetry){
+    await dialog.getByLabel("Prefer season packs").check();
+    const retry=dialog.getByLabel(/Try up to two other packs or individual releases/);
+    assert.equal(await retry.isChecked(),false);
+    await retry.check();
+    // Only the first release's directory is unwritable in this disposable mount.
+    await mkdir(downloadRoot,{recursive:true});
+    await mkdir(downloadRoot+"/"+firstTitle,{mode:0o555});
+    await button(dialog,"Start monitoring").click();
+    await waitForTorrent(rejected,120);
+    peer=await seed(rejected);
+    for(let i=0;i<60&&(await transfers())[0]?.state!=="Error";i++)await sleep(500);
+    assert.equal((await transfers())[0]?.state,"Error");
+    peer.close();
+    console.log("PASS: Deluge reported a real write failure on the preferred season pack");
+    await monitor(1).getByText(/Trying alternative 1 of 2/).waitFor({timeout:90000});
+    app=await restart(app);
+    await owner.reload();
+    await waitForTorrent(pack,270);
+    peer=await seed(pack);
+    peer.finish();
+    for(const n of [1,2,3])await checkEpisode(n);
+    peer.close();
+    const jobs=await transfers();
+    checkRouting(jobs);
+    assert.equal(jobs.length,2);
+    assert.equal(jobs.find(j=>j.hashString===rejected.hash)?.state,"Error");
+    assert.equal(jobs.find(j=>j.hashString===pack.hash)?.status,6);
+    assert.equal(rejected.fetches,1);
+    assert.equal(pack.fetches,1);
+    assert.ok(await readBack(pack)>0);
+    console.log("PASS: subscription resumed after restart and one automatic replacement supplied all three episodes");
+    return playSeason();
+  }
   if(multi){
     await button(dialog,"Include season 3").click();
     await button(dialog,"Include season 4").click();
