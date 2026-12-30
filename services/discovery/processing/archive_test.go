@@ -67,7 +67,7 @@ func TestArchiveQuarantine(t *testing.T) {
 			if name == "link" {
 				h.SetMode(os.ModeSymlink | 0777)
 			}
-			if name == "locked" {
+			if name == "locked.mkv" {
 				h.Flags = 1
 			}
 			w, err := zw.CreateHeader(h)
@@ -103,7 +103,7 @@ func TestArchiveQuarantine(t *testing.T) {
 		{"absolute", ".zip", zipped("/escape", video), ErrArchive},
 		{"backslash", ".zip", zipped(video, "dir\\bad"), ErrArchive},
 		{"symlink", ".zip", zipped(video, "link"), ErrArchive},
-		{"encrypted", ".zip", zipped(video, "locked"), ErrArchive},
+		{"encrypted", ".zip", zipped("locked.mkv"), ErrArchivePassword},
 		{"nested", ".zip", zipped(video, "other.rar"), ErrArchive},
 		{"limit", ".zip", large, ErrArchiveLimit},
 	} {

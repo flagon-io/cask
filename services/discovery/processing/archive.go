@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path"
 	"strings"
 	"syscall"
@@ -21,7 +22,7 @@ import (
 )
 
 var (
-	ErrArchivePassword = errors.New("missing or incorrect RAR password")
+	ErrArchivePassword = errors.New("missing or incorrect archive password")
 	ErrArchive         = errors.New("invalid or unsupported archive")
 	ErrArchiveMatch    = errors.New("expected one matching archived video")
 	ErrArchiveLimit    = errors.New("archived video exceeds limit")
@@ -76,7 +77,7 @@ func Unpack(ctx context.Context, downloads, library, relative string, size int64
 	return UnpackWithPassword(ctx, downloads, library, relative, size, partSizes, limitGiB, reserve, "", matches)
 }
 
-// UnpackWithPassword uses a single transfer-specific password for RAR files.
+// UnpackWithPassword uses one transfer-specific password for RAR and ZIP files.
 // Keep it out of the staged video, source receipt, diagnostics and callbacks.
 func UnpackWithPassword(ctx context.Context, downloads, library, relative string, size int64, partSizes []int64, limitGiB int, reserve uint64, password string, matches func(string) bool) (*ArchiveVideo, error) {
 	if limitGiB < 1 || limitGiB > 128 || matches == nil {
@@ -112,7 +113,7 @@ func UnpackWithPassword(ctx context.Context, downloads, library, relative string
 	} else {
 		switch strings.ToLower(path.Ext(relative)) {
 		case ".zip":
-			err = u.zip(f)
+			err = u.zip(f, password)
 		case ".rar":
 			err = u.rar(f, password)
 		default:
@@ -232,7 +233,7 @@ func (z *zipIndex) ReadAt(p []byte, off int64) (int, error) {
 	return n, err
 }
 
-func (u *unpacker) zip(f *os.File) error {
+func (u *unpacker) zip(f *os.File, password string) error {
 	index := &zipIndex{f, 2 << 20}
 	zr, err := zip.NewReader(index, u.source.Size)
 	if err != nil || len(zr.File) > archiveEntries {
@@ -241,7 +242,7 @@ func (u *unpacker) zip(f *os.File) error {
 	index.budget = -1
 	var video *zip.File
 	for _, entry := range zr.File {
-		if entry.Flags&1 != 0 || entry.UncompressedSize64 > 1<<62 {
+		if entry.Flags&0x2040 != 0 || entry.UncompressedSize64 > 1<<62 {
 			return ErrArchive
 		}
 		selected, err := u.selectVideo(entry.Name, entry.Mode(), int64(entry.UncompressedSize64))
@@ -255,12 +256,59 @@ func (u *unpacker) zip(f *os.File) error {
 	if video == nil {
 		return ErrArchiveMatch
 	}
+	if video.Flags&1 != 0 {
+		if password == "" {
+			return ErrArchivePassword
+		}
+		return u.encryptedZIP(f, video, password)
+	}
 	r, err := video.Open()
 	if err != nil {
 		return ErrArchive
 	}
 	defer r.Close()
 	return u.extract(r, int64(video.UncompressedSize64))
+}
+
+// Keep the same pinned archive descriptor and bounded staging path as plain
+// ZIPs. Only the selected member is streamed. The password travels on stdin,
+// never through arguments, environment, filenames or captured diagnostics.
+func (u *unpacker) encryptedZIP(f *os.File, video *zip.File, password string) error {
+	if strings.HasPrefix(video.Name, "@") || strings.HasPrefix(video.Name, "-") ||
+		len(password) > 128 || strings.ContainsAny(password, "\r\n\x00") {
+		return ErrArchive
+	}
+	ctx, cancel := context.WithCancel(u.ctx)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "7zz", "x", "-tzip", "-so", "-spd", "-ssc", "-r-", "-mmt=1", "--", "/proc/self/fd/3", video.Name)
+	cmd.ExtraFiles = []*os.File{f}
+	cmd.Stdin = strings.NewReader(password + "\n")
+	cmd.Env = []string{"LANG=C.UTF-8"}
+	pipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return ErrArchive
+	}
+	defer pipe.Close()
+	if cmd.Start() != nil {
+		return ErrArchive
+	}
+	staged := u.extract(pipe, int64(video.UncompressedSize64))
+	if staged != nil {
+		cancel()
+	}
+	// Integrity errors can be reported only after the last byte is read.
+	// Wait for the decoder before allowing a verified video to be published.
+	result := cmd.Wait()
+	if staged != nil && staged != ErrArchive {
+		return staged
+	}
+	if u.ctx.Err() != nil {
+		return ErrSource
+	}
+	if result != nil {
+		return ErrArchivePassword
+	}
+	return staged
 }
 
 type archiveReader struct {
