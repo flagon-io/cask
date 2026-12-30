@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, X } from "lucide-react";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
+import { SourceRows } from "./source-rows";
 import { Poster } from "./explore";
 import type { RequestMode } from "./permissions";
 import { RequestSubtitles, type Rule } from "./subtitle-profiles";
@@ -123,6 +124,7 @@ export function CollectionPicker({
   ) ?? [];
   const selected = new Set(chosen);
   const shown = visible.filter(v=>!status(v)).map(v=>v.media.tmdbId);
+  const shownIDs = new Set(shown);
   const clear = shown.some(id=>selected.has(id));
   const movies = available.map(v => v.media).filter(m => selected.has(m.tmdbId));
   const count = list?.items.length ?? 0;
@@ -171,7 +173,7 @@ export function CollectionPicker({
                 onClick={() =>
                   choose(
                     clear
-                      ? chosen.filter(id=>!shown.includes(id))
+                      ? chosen.filter(id=>!shownIDs.has(id))
                       : [...chosen, ...visible.filter(v=>!status(v) && released(v)).map(v=>v.media.tmdbId)],
                   )
                 }
@@ -192,7 +194,7 @@ export function CollectionPicker({
         {!list && !error && <Rows label="Loading movies" posters/>}
         {list && !count && <p>No movies listed yet.</p>}
         {query && !visible.length && <p>No matching titles.</p>}
-        {visible.map((v) => {
+        <SourceRows key={id + ":" + query} items={visible}>{v => {
           const { media } = v;
           const label = status(v);
           const checked = selected.has(media.tmdbId);
@@ -231,7 +233,7 @@ export function CollectionPicker({
               ) : null}
             </Label>
           );
-        })}
+        }}</SourceRows>
       </div>
       <footer>
         {error && (

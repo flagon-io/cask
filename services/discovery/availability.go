@@ -1,11 +1,8 @@
 package discovery
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"net/url"
 	"time"
@@ -64,25 +61,10 @@ func (s *Service) enrichMedia(ctx context.Context, items []contract.Media, inclu
 	if s.catalog == nil {
 		return
 	}
-	body, err := json.Marshal(q)
-	if err != nil {
-		return
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.catalog.target.String(), bytes.NewReader(body))
-	if err != nil {
-		return
-	}
-	req.Header.Set("Authorization", "Bearer "+s.catalog.token)
-	req.Header.Set("Content-Type", "application/json")
-	res, err := s.catalog.client.Do(req)
-	if err != nil {
-		return
-	}
-	defer res.Body.Close()
+	// Large collection batches may include player links on every match. Use
+	// the bounded catalog client so the whole response fits before applying it.
 	var out catalog.AvailabilityResult
-	const max = 64 << 10
-	data, err := io.ReadAll(io.LimitReader(res.Body, max+1))
-	if res.StatusCode != 200 || err != nil || len(data) > max || json.Unmarshal(data, &out) != nil || len(out.Items) != len(items) {
+	if s.catalog.callDelegation(ctx, s.catalog.client, s.catalog.target, http.MethodPost, q, &out) != nil || len(out.Items) != len(items) {
 		return
 	}
 	for i, v := range out.Items {

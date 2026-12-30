@@ -15,6 +15,7 @@ import (
 	"github.com/flagon-io/cask/pkg/paging"
 	"github.com/flagon-io/cask/pkg/requestid"
 	"github.com/flagon-io/cask/services/catalog/contract"
+	discovery "github.com/flagon-io/cask/services/discovery/contract"
 )
 
 type ConnectionListInput struct {
@@ -134,8 +135,14 @@ func requestService[T any](ctx context.Context, client *http.Client, cfg Config,
 		return nil, huma.Error503ServiceUnavailable(service + " unavailable")
 	}
 	defer res.Body.Close()
-	const limit = 2 << 20
-	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	limit := 2 << 20
+	if res.StatusCode == http.StatusOK {
+		switch any((*T)(nil)).(type) {
+		case *discovery.Collection, *discovery.CollectionResult, *discovery.ListPreview:
+			limit = discovery.MaxMovieSourceBytes
+		}
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, int64(limit)+1))
 	if err != nil || len(data) > limit {
 		return nil, huma.Error503ServiceUnavailable("Invalid " + service + " response")
 	}

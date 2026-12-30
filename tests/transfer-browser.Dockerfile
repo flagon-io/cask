@@ -222,6 +222,9 @@ RUN --network=none openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=
     ffmpeg -nostdin -loglevel error -i /tmp/uhd.webm -c copy -metadata title=Proper /tmp/proper.webm && \
     timeout 420s node transmission.mjs --deluge --library-upgrade --irc && touch /tmp/deluge-adopt.ok
 
+FROM deluge AS deluge-large-list
+RUN --network=none timeout 270s node transmission.mjs --deluge --large-list && touch /tmp/deluge-large-list.ok
+
 FROM deluge AS deluge-household-quality
 RUN --network=none ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=3840x2160:rate=4 -f lavfi -i anullsrc=r=48000:cl=mono \
     -t 12 -threads 2 -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -b:v 3500k -g 12 -c:a libopus /tmp/uhd.webm && \
@@ -426,6 +429,7 @@ COPY --from=deluge-import-checks / /
 COPY --from=deluge-upgrade-checks / /
 
 FROM scratch AS deluge-source-checks
+COPY --from=deluge-large-list /tmp/deluge-large-list.ok /
 COPY --from=deluge-box /tmp/deluge-box.ok /
 COPY --from=rss-history /tmp/rss-history.ok /
 COPY --from=private-rss /tmp/private-rss.ok /

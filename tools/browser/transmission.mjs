@@ -2520,10 +2520,87 @@ async function checkMovieUpgrade(app,member){
 }
 
 const autoSubtitles=process.argv.includes("--auto-subtitles")?await (await import("./auto-subtitles.mjs")).automaticSubtitles():null;
+async function checkLargeMovieList(app,member){
+  await owner.bringToFront();
+  await owner.goto("http://127.0.0.1:8080/");
+  await button(owner,"Import TMDB list").click();
+  const list=owner.getByRole("dialog",{name:"Import TMDB list"});
+  await list.getByLabel("TMDB list ID").fill("45");
+  await button(list,"Preview").click();
+  await button(list,"Set up movie monitoring").click();
+  await button(list,"Show more titles (50 of 1998)").waitFor();
+  await button(list,"Follow future movies").click();
+  const review=owner.locator("dialog").filter({has:owner.locator(".movie-selection")});
+  assert.ok(await review.getByLabel("Monitor future movies daily").isChecked());
+  await review.getByLabel("Min MiB",{exact:true}).fill("1");
+  await review.locator('input[name="copy"]').check();
+  await button(review,"Start monitoring").click();
+  const follow=owner.locator(".movie-following .follow-row").filter({hasText:"Movie nights"});
+  const rows=owner.locator("article.monitor-row");
+  await follow.waitFor();
+  app=await restart(app);
+  await owner.reload();
+  await follow.waitFor();
+  assert.equal(await rows.count(),0);
+  assert.deepEqual(await transfers(),[]);
+  await writeFile("/tmp/new-list-movie","fixture",{flag:"wx"});
+  await button(follow,"Check now").click();
+  await follow.getByText(/1 added/).waitFor({timeout:35000});
+  await waitForTorrent(movie);
+  peer=await seed(movie);
+  peer.finish();
+  await rows.filter({hasText:"Fixture Automatic Movie"}).getByText("Imported",{exact:true}).waitFor({timeout:85000});
+  assert.equal(await rows.count(),1);
+  const jobs=await transfers();
+  assert.equal(jobs.length,1);
+  assert.equal(jobs[0].hashString,movie.hash);
+  assert.equal(jobs[0].status,6);
+  checkRouting(jobs);
+  const original=await stat(downloadRoot+"/"+title+".webm",{bigint:true});
+  const imported=await stat(libraryFile,{bigint:true});
+  assert.equal(original.ino,imported.ino);
+  assert.equal(original.dev,imported.dev);
+  assert.ok(video.equals(await readFile(libraryFile)));
+  await restart(app);
+  await owner.reload();
+  await follow.waitFor();
+  await button(follow,"Check now").click();
+  await follow.getByText(/0 added/).waitFor({timeout:35000});
+  assert.equal(await rows.count(),1);
+  assert.equal((await transfers()).length,1);
+  assert.equal(movie.fetches,1);
+  console.log("PASS: only the new movie on page 100 entered Deluge, seeded and hardlinked once across restarts and repeat refresh");
+  await member.bringToFront();
+  await member.reload();
+  await button(member,"Details for Fixture Second Movie").click();
+  await button(member,"Fixture retrospective").click();
+  const picker=member.getByRole("dialog",{name:"Fixture retrospective"});
+  await picker.getByText(/1101 films.*0 selected/).waitFor();
+  const films=picker.locator(".films");
+  assert.equal(await films.locator(".film-option").count(),50);
+  await films.evaluate(node=>{node.scrollTop=node.scrollHeight;});
+  await films.getByText("Retrospective film 51",{exact:true}).waitFor();
+  await picker.getByLabel("Filter collection titles").fill("Retrospective film 1101");
+  await button(picker,"Select shown releases").click();
+  await picker.getByLabel("Filter collection titles").clear();
+  await button(picker,"Request 1 movie").waitFor();
+  await button(picker,"Clear selection").click();
+  await button(picker,"Select released").click();
+  const response=member.waitForResponse(r=>r.url().endsWith("/requests/collections/78"));
+  await button(picker,"Request 1101 movies").click();
+  const saved=await response;
+  assert.equal(saved.status(),200);
+  const receipt=await saved.json();
+  assert.equal(receipt.created.length,1101);
+  assert.ok(receipt.created.every(r=>r.status==="pending"));
+  assert.equal((await transfers()).length,1);
+  console.log("PASS: a member scrolled, filtered and requested a 1101-film collection across three catalog batches");
+}
+
 let managerFixture;
 async function test(){
   if(staging)managerFixture=await (await import("./stage-wanted.mjs")).managers(partial,!!thirdGap);
-  run("node",["arr-fixture.mjs"],libraryEpisode?{CASK_FIXTURE_LIBRARY_BATCH:"1"}:lateBatch?{CASK_FIXTURE_ORDER:"irregular",CASK_FIXTURE_REORDER:"1",CASK_FIXTURE_LATE_BATCH:"1"}:multi?{CASK_FIXTURE_MULTI:"1"}:{});
+  run("node",["arr-fixture.mjs"],process.argv.includes("--large-list")?{CASK_FIXTURE_LARGE_LIST:"1"}:libraryEpisode?{CASK_FIXTURE_LIBRARY_BATCH:"1"}:lateBatch?{CASK_FIXTURE_ORDER:"irregular",CASK_FIXTURE_REORDER:"1",CASK_FIXTURE_LATE_BATCH:"1"}:multi?{CASK_FIXTURE_MULTI:"1"}:{});
   const daemon=await setupDaemon();
   if(existingDeluge){
     await mkdir(preMovieDir,{recursive:true});
@@ -2594,6 +2671,7 @@ async function test(){
     await owner.goto("http://127.0.0.1:8080/#automation");
     await owner.reload();
   }
+  if(process.argv.includes("--large-list"))return checkLargeMovieList(app,member);
   if(staging)return (await import("./stage-wanted.mjs")).stageWanted({app,owner,member,fixture:managerFixture,chooseFile:chooseEpisode?chooseTorrentVideo:null,gap:partial?replacement:null,thirdGap,futureGap,movie,pack,transfers,waitForTorrent});
   if(process.argv.includes("--reporting"))return checkReporting(app,member);
   if(process.argv.includes("--request-import"))return checkRequestedDelugeImports(app,member);

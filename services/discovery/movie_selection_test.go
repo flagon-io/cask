@@ -156,7 +156,7 @@ func TestMovieSelectionLateCatalogFailure(t *testing.T) {
 	var batches atomic.Int32
 	in := contract.MovieMonitorSelection{Source: "list", SourceID: 9, Follow: true, Rule: *rule}
 	var movies []map[string]any
-	for id := 1; id <= 501; id++ {
+	for id := 1; id <= 1501; id++ {
 		movies = append(movies, map[string]any{"id": id, "title": "Movie", "release_date": "2099-01-01"})
 		in.MovieIDs = append(in.MovieIDs, id)
 	}
@@ -176,7 +176,7 @@ func TestMovieSelectionLateCatalogFailure(t *testing.T) {
 			var result catalog.AvailabilityResult
 			for _, m := range q.Items {
 				state := "no_match"
-				if m.TMDBID == 501 {
+				if m.TMDBID == 1501 {
 					state = status.Load().(string)
 					switch state {
 					case "offline":
@@ -214,12 +214,12 @@ func TestMovieSelectionLateCatalogFailure(t *testing.T) {
 		batches.Store(0)
 		status.Store(phase)
 		got, err := s.monitorMovies(t.Context(), in)
-		if batches.Load() != 2 {
+		if batches.Load() != 4 {
 			t.Fatalf("%s: %d batches: %v", phase, batches.Load(), err)
 		}
 		st := open().state
 		if phase == "no_match" {
-			if err != nil || got.Count != 501 || len(st.MovieFollowing) != 1 || len(st.MovieFollowing[0].Known) != 501 || len(st.Monitors) != 501 || len(st.Jobs) != 501 {
+			if err != nil || got.Count != 1501 || len(st.MovieFollowing) != 1 || len(st.MovieFollowing[0].Known) != 1501 || len(st.Monitors) != 1501 || len(st.Jobs) != 1501 {
 				t.Fatalf("recovery: %v, %d", err, got.Count)
 			}
 		} else if err == nil || len(st.MovieFollowing)+len(st.Monitors)+len(st.Jobs) != 0 || len(s.state.Monitors) != 0 {

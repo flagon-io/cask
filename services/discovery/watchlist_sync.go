@@ -119,11 +119,15 @@ func (s *Service) syncWatchlist(ctx context.Context, now time.Time) error {
 		return err
 	}
 	if err != nil {
-		return retry("Could not read the list. Check that it is public and has at most 1,000 entries.")
+		return retry("Could not read the list. Check that it is public and has at most 5,000 entries across 250 pages.")
 	}
 	var add []contract.Media
+	known := make(map[contract.WatchlistKey]bool, len(prior.Following.Baseline))
+	for _, k := range prior.Following.Baseline {
+		known[k] = true
+	}
 	for _, m := range source.Items {
-		if !slices.Contains(prior.Following.Baseline, keyOf(m)) && !slices.ContainsFunc(current.Items, func(saved contract.Media) bool { return keyOf(saved) == keyOf(m) }) {
+		if !known[keyOf(m)] && !slices.ContainsFunc(current.Items, func(saved contract.Media) bool { return keyOf(saved) == keyOf(m) }) {
 			add = append(add, m)
 		}
 	}

@@ -189,10 +189,14 @@ type WatchProviders struct {
 }
 
 // Collection lists individual films in original release order.
+// Large public list and collection responses have a separate transport
+// budget. A collection write must be able to return its entire receipt.
+const MaxMovieSourceBytes = 16 << 20
+
 type Collection struct {
 	ID    int               `json:"id"`
 	Name  string            `json:"name"`
-	Items []CollectionMovie `json:"items" nullable:"false" maxItems:"500"`
+	Items []CollectionMovie `json:"items" nullable:"false" maxItems:"5000"`
 }
 type CollectionMovie struct {
 	Media     Media `json:"media"`
@@ -201,7 +205,7 @@ type CollectionMovie struct {
 type CollectionSelection struct {
 	RequestQuality       string                `json:"request_quality,omitempty" enum:"standard,4k" doc:"Standard permits 720p and 1080p. 4K requires 2160p. Omitted legacy requests keep the original automation rule."`
 	SubtitleRequirements []SubtitleRequirement `json:"subtitle_requirements,omitempty" nullable:"false" maxItems:"5" uniqueItems:"true" doc:"Optional subtitle requirements for each newly requested movie."`
-	MovieIDs             []int                 `json:"movie_ids" minItems:"1" maxItems:"500" uniqueItems:"true"`
+	MovieIDs             []int                 `json:"movie_ids" minItems:"1" maxItems:"5000" uniqueItems:"true"`
 }
 type CollectionResult struct {
 	Created []Request `json:"created" nullable:"false"`

@@ -46,6 +46,11 @@ func appendEvent(next *state, r contract.Request) error {
 // A fulfillment event carries the current decision and its version. It has
 // its own event ID and occurrence time, without changing request history.
 func appendRequestEvent(next *state, r contract.Request, typ, occurred string) error {
+	next.Outbox = slices.Clip(next.Outbox)
+	return stageEvent(next, r, typ, occurred)
+}
+
+func stageEvent(next *state, r contract.Request, typ, occurred string) error {
 	if len(next.Outbox) >= maxOutbox {
 		return failure(503, "Request event backlog is full")
 	}
@@ -80,7 +85,7 @@ func appendRequestEvent(next *state, r contract.Request, typ, occurred string) e
 		}
 	}
 	event := notifications.Event{Member: notifications.MemberKey(r.RequestedBy), ID: id, Type: typ, Subject: r.ID, Time: at.UTC(), Data: notifications.MediaEvent{ID: r.ID, Title: title, Kind: r.Media.Kind, TMDBID: r.Media.TMDBID, Status: r.Status, ApprovalMode: r.ApprovalMode, Version: version}}
-	next.Outbox = append(slices.Clone(next.Outbox), event)
+	next.Outbox = append(next.Outbox, event)
 	return nil
 }
 func (s *Service) notificationBacklog() int {

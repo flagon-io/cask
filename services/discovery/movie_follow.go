@@ -15,6 +15,9 @@ import (
 
 const maxMovieFollows = 50
 
+// Keep room for retired titles even if the initial source fills Wanted.
+const maxMovieHistory = 4 * maxListSize
+
 // Known is cumulative. A list owner removing and re-adding a title must not
 // undo an administrator's choice to exclude it or remove its monitor.
 type movieFollow struct {
@@ -53,7 +56,7 @@ func validMovieFollows(st state) bool {
 	ids := map[string]bool{}
 	for i, f := range st.MovieFollowing {
 		in := f.Selection
-		if in.FutureRoute != nil || f.RouteTag != "" && !tagName.MatchString(f.RouteTag) || !ident.ValidV7(f.ID) || ids[f.ID] || f.Revision < 1 || f.Checked.IsZero() || f.Next.IsZero() || f.Known == nil || len(f.Known) > maxRequests {
+		if in.FutureRoute != nil || f.RouteTag != "" && !tagName.MatchString(f.RouteTag) || !ident.ValidV7(f.ID) || ids[f.ID] || f.Revision < 1 || f.Checked.IsZero() || f.Next.IsZero() || f.Known == nil || len(f.Known) > maxMovieHistory {
 			return false
 		}
 		if (in.Source != "collection" && in.Source != "list") || in.SourceID < 1 || in.SourceID > 2147483647 || slices.ContainsFunc(st.MovieFollowing[:i], func(old movieFollow) bool { return sameSubscription(old.Selection, in) }) || !in.Follow || len(in.MovieIDs) != 0 || !validMovieSelection(in) {
@@ -141,11 +144,15 @@ func (s *Service) syncMovieFollow(ctx context.Context, now time.Time) error {
 	source, err := s.selectionMovies(ctx, in)
 	var candidates []movieCandidate
 	waiting := 0
-	problem := "Could not refresh the TMDB source. Check its visibility and size limit (1,000 list entries or 500 collection movies)."
+	problem := "Could not refresh the TMDB source. Check its visibility and size limit (5,000 entries)."
 	if err == nil {
+		known := make(map[int]bool, len(prior.Known))
+		for _, id := range prior.Known {
+			known[id] = true
+		}
 		wanted := map[int]bool{}
 		for _, m := range source.films {
-			if m.Kind != "movie" || slices.Contains(prior.Known, m.TMDBID) {
+			if m.Kind != "movie" || known[m.TMDBID] {
 				continue
 			}
 			if !movieYear.MatchString(m.Year) {
@@ -186,7 +193,7 @@ func (s *Service) syncMovieFollow(ctx context.Context, now time.Time) error {
 			}
 		}
 	}
-	if err == nil && len(f.Known)+len(candidates) > maxRequests {
+	if err == nil && len(f.Known)+len(candidates) > maxMovieHistory {
 		problem = "Subscription history is full. Stop following and review the source again."
 		err = failure(409, problem)
 	}

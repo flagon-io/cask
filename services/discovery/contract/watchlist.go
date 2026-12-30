@@ -19,7 +19,7 @@ type ListSource struct {
 type ListPreview struct {
 	ListID int     `json:"list_id"`
 	Name   string  `json:"name"`
-	Items  []Media `json:"items" nullable:"false" maxItems:"1000"`
+	Items  []Media `json:"items" nullable:"false" maxItems:"5000"`
 }
 
 type WatchlistKey struct {
@@ -45,5 +45,5 @@ type FollowedList struct {
 	Checked  string         `json:"checked" format:"date-time"`
 	Next     string         `json:"next" format:"date-time"`
 	Problem  string         `json:"problem,omitempty"`
-	Baseline []WatchlistKey `json:"baseline" nullable:"false" maxItems:"1000"`
+	Baseline []WatchlistKey `json:"baseline" nullable:"false" maxItems:"5000"`
 }

@@ -254,6 +254,11 @@ func equalTarget(a, b *catalog.DelegationTarget) bool {
 }
 func putJob(st *state, key string, j fulfillmentJob) {
 	st.Jobs = maps.Clone(st.Jobs)
+	storeJob(st, key, j)
+}
+
+// storeJob writes to a job map already owned by the current transaction.
+func storeJob(st *state, key string, j fulfillmentJob) {
 	if st.Jobs == nil {
 		st.Jobs = map[string]fulfillmentJob{}
 	}
@@ -267,6 +272,11 @@ func newJob(route contract.FulfillmentRoute) (fulfillmentJob, error) {
 	return fulfillmentJob{Route: route, Display: contract.Fulfillment{ID: id, Status: "queued", Revision: 1, Message: "Waiting for manager delegation", UpdatedAt: time.Now().UTC().Format(time.RFC3339Nano)}}, nil
 }
 func attachJob(st *state, r *contract.Request) error {
+	st.Jobs = maps.Clone(st.Jobs)
+	return stageJob(st, r)
+}
+
+func stageJob(st *state, r *contract.Request) error {
 	if r.Status == "approved" && r.RequestQuality != "" && getRoute(*st, r.Media.Kind).Enabled {
 		return failure(409, "Quality-specific requests require native downloads.")
 	}
@@ -281,7 +291,7 @@ func attachJob(st *state, r *contract.Request) error {
 		return nil
 	}
 	if r.Media.Kind == "movie" && st.Automation.Rule != nil {
-		return attachSearch(st, r)
+		return stageSearch(st, r)
 	}
 	route := getRoute(*st, r.Media.Kind)
 	if !route.Enabled || route.Target == nil {
@@ -291,7 +301,7 @@ func attachJob(st *state, r *contract.Request) error {
 	if err != nil {
 		return err
 	}
-	putJob(st, r.ID, j)
+	storeJob(st, r.ID, j)
 	r.Fulfillment = &j.Display
 	return nil
 }

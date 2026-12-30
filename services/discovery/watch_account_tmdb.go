@@ -114,7 +114,7 @@ func (t tmdb) accountTitles(ctx context.Context, account watchAccount) ([]contra
 			}
 			if page == 1 {
 				pages, total = *raw.Pages, *raw.Total
-				if total > maxListSize || pages > 50 {
+				if total > maxAccountListSize || pages > 50 {
 					return nil, failure(409, "The watchlist exceeds 1,000 titles or 50 pages per media type.")
 				}
 			}

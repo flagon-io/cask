@@ -70,6 +70,10 @@ func newTMDB(raw string) (tmdb, error) {
 }
 
 func (t tmdb) get(ctx context.Context, token string, target *url.URL, out any) error {
+	return t.getLimited(ctx, token, target, out, 2<<20)
+}
+
+func (t tmdb) getLimited(ctx context.Context, token string, target *url.URL, out any, max int) error {
 	if token == "" {
 		return failure(503, "TMDB is not configured")
 	}
@@ -95,8 +99,7 @@ func (t tmdb) get(ctx context.Context, token string, target *url.URL, out any) e
 	default:
 		return failure(503, "Metadata provider unavailable")
 	}
-	const max = 2 << 20
-	b, err := io.ReadAll(io.LimitReader(res.Body, max+1))
+	b, err := io.ReadAll(io.LimitReader(res.Body, int64(max)+1))
 	if err != nil || len(b) > max || json.Unmarshal(b, out) != nil {
 		return failure(503, "Invalid metadata provider response")
 	}

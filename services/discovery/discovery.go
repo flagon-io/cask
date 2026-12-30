@@ -316,13 +316,14 @@ func (s *Service) createTitle(ctx context.Context, a actor, kind string, id int,
 		return nil, failure(409, "This movie is already monitored")
 	}
 	next := s.state
+	batch := beginRequests(&next, a, policy)
 	var created []contract.Request
 	for i := range max(1, len(seasons)) {
 		var season *int
 		if len(seasons) > 0 {
 			season = &seasons[i]
 		}
-		item, err := stageRequest(&next, a, media, policy, season, subtitles, quality)
+		item, err := batch.add(media, season, subtitles, quality)
 		if err != nil {
 			return nil, err
 		}
@@ -334,7 +335,25 @@ func (s *Service) createTitle(ctx context.Context, a actor, kind string, id int,
 	return created, nil
 }
 
-func stageRequest(next *state, a actor, media contract.Media, policy string, season *int, subtitles []contract.SubtitleRequirement, quality string) (contract.Request, error) {
+// The first append detaches both slices. Clone the job map and calculate
+// rolling limits once per transaction, including every item in a collection.
+type requestBatch struct {
+	next   *state
+	member actor
+	policy string
+	usage  []contract.QuotaUsage
+}
+
+func beginRequests(next *state, a actor, policy string) requestBatch {
+	next.Requests = slices.Clip(next.Requests)
+	next.Outbox = slices.Clip(next.Outbox)
+	if policy == autoApprove {
+		next.Jobs = maps.Clone(next.Jobs)
+	}
+	return requestBatch{next: next, member: a, policy: policy, usage: memberUsage(next, a, time.Now().UTC())}
+}
+func (b requestBatch) add(media contract.Media, season *int, subtitles []contract.SubtitleRequirement, quality string) (contract.Request, error) {
+	next := b.next
 	if next.blocks(media) {
 		return contract.Request{}, failure(409, "This title is blocked for requests")
 	}
@@ -350,29 +369,33 @@ func stageRequest(next *state, a actor, media contract.Media, policy string, sea
 		return contract.Request{}, failure(503, "Could not create request")
 	}
 	at := time.Now().UTC()
-	for _, q := range memberUsage(next, a, at) {
-		if q.Kind == media.Kind && q.Used >= q.Limit {
+	for i, q := range b.usage {
+		if q.Kind != media.Kind {
+			continue
+		}
+		if q.Used >= q.Limit {
 			return contract.Request{}, failure(409, "Your "+q.Kind+" limit is reached. Check Requests for the next available slot.")
 		}
+		b.usage[i].Used++
 	}
 	now := at.Format(time.RFC3339Nano)
 	// Keep the canonical title and image, not the full provider synopsis.
 	media.Overview = ""
-	item := contract.Request{RequestQuality: quality, Season: season, ID: hex.EncodeToString(raw[:]), Media: media, RequestedBy: a.subject, Status: "pending", CreatedAt: now, UpdatedAt: now}
+	item := contract.Request{RequestQuality: quality, Season: season, ID: hex.EncodeToString(raw[:]), Media: media, RequestedBy: b.member.subject, Status: "pending", CreatedAt: now, UpdatedAt: now}
 	item.SubtitleRequirements = slices.Clone(subtitles)
-	if policy == autoApprove {
+	if b.policy == autoApprove {
 		item.Status = "approved"
 		item.ApprovalMode = "automatic"
 	}
 
-	if err := attachJob(next, &item); err != nil {
+	if err := stageJob(next, &item); err != nil {
 		return contract.Request{}, err
 	}
 	stored := item
 	stored.SubtitleRequirements = slices.Clone(item.SubtitleRequirements)
 	stored.Fulfillment = nil
-	next.Requests = append(append([]contract.Request{}, next.Requests...), stored)
-	if err := appendEvent(next, item); err != nil {
+	next.Requests = append(next.Requests, stored)
+	if err := stageEvent(next, item, "request."+item.Status, item.UpdatedAt); err != nil {
 		return contract.Request{}, err
 	}
 	return item, nil
@@ -539,7 +562,9 @@ func response(w http.ResponseWriter, value any, err error) {
 }
 func decode(w http.ResponseWriter, r *http.Request, out any) error {
 	switch out.(type) {
-	case *contract.MovieMonitorSelection, *contract.MonitorInput, *contract.MonitorRuleWrite, *contract.MovieAutomationWrite, *contract.MoviePreviewInput:
+	case *contract.MovieMonitorSelection, *contract.CollectionSelection:
+		return decodeLimit(w, r, out, 128<<10)
+	case *contract.MonitorInput, *contract.MonitorRuleWrite, *contract.MovieAutomationWrite, *contract.MoviePreviewInput:
 		return decodeLimit(w, r, out, 65536)
 	}
 	return decodeLimit(w, r, out, 8192)

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { SourceRows } from "./source-rows";
 import { ListPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -11,7 +12,6 @@ import { AccountControls, type useWatchAccount } from "./account-watchlist";
 import type { WatchlistState } from "./watchlist";
 
 type Preview = components["schemas"]["ListPreview"];
-const pageSize = 50;
 const key = (m: Preview["items"][number]) => m.kind + m.tmdbId;
 
 export function WatchlistImport({watch,onMonitorMovies,onOpen,account}:{
@@ -39,20 +39,8 @@ export function WatchlistImport({watch,onMonitorMovies,onOpen,account}:{
   const query = filter.trim().toLowerCase();
   const rows = monitoring ? movies : preview?.items ?? [];
   const visible = rows.filter(m=>!query || (m.title+" "+(m.year ?? "")).toLowerCase().includes(query));
-  // Render progressively, but filter and select across the entire provider list.
-  const [limit,setLimit] = useState(pageSize);
-  const more = useRef<HTMLButtonElement>(null);
-  const hasMore = limit < visible.length;
-  useEffect(() => {
-    const node = more.current;
-    if (!node || !hasMore || !window.IntersectionObserver) return;
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) setLimit(limit + pageSize);
-    }, {rootMargin:"240px"});
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [limit,hasMore,query,monitoring,preview,open]);
   const keys = visible.filter(m=>monitoring || !watch.has(m)).map(key);
+  const filtered = new Set(keys);
   const missing = keys.filter(k=>!chosen.has(k));
   const clear = keys.some(k=>chosen.has(k));
   const valid = /^[1-9]\d{0,9}$/.test(id) && Number(id)<=2147483647;
@@ -61,7 +49,7 @@ export function WatchlistImport({watch,onMonitorMovies,onOpen,account}:{
     if (!valid || busy) return;
     setError("");
     setPending("preview");
-    setFilter(""); setLimit(pageSize);
+    setFilter("");
     setMonitoring(false);
     setPreview(undefined);
     try {
@@ -153,7 +141,7 @@ export function WatchlistImport({watch,onMonitorMovies,onOpen,account}:{
             onClick={()=>{
               setError("");
               setMonitoring(!monitoring);
-              setFilter(""); setLimit(pageSize);
+              setFilter("");
               setSelected(monitoring || movies.length>100 ? [] : movies.map(key));
             }}>
             {monitoring ? "Back to watchlist" : "Set up movie monitoring"}
@@ -161,18 +149,18 @@ export function WatchlistImport({watch,onMonitorMovies,onOpen,account}:{
           {monitoring && <small>Only movies with a premiere year are shown. Monitoring leaves your watchlist unchanged.</small>}
           {rows.length>20 && <Input type="search" value={filter} disabled={busy}
             aria-label="Filter list titles" placeholder="Filter by title or year"
-            onChange={e=>{setFilter(e.target.value); setLimit(pageSize);}}/>}
+            onChange={e=>{setFilter(e.target.value);}}/>}
           <div className="list-count">
             <small aria-live="polite">{titles.length} selected{query && " · "+visible.length+" shown"}{!monitoring && " · "+remaining+" spaces"}</small>
             {keys.length>0 && <Button type="button" variant="secondary"
               disabled={busy || watch.busy || (!clear && titles.length+missing.length>remaining)}
-              onClick={()=>setSelected(clear ? selected.filter(k=>!keys.includes(k)) : [...selected,...missing])}>
+              onClick={()=>setSelected(clear ? selected.filter(k=>!filtered.has(k)) : [...selected,...missing])}>
               {query ? clear ? "Clear shown" : "Select shown" : clear ? "Clear all" : "Select all"}
             </Button>}
           </div>
           <div className="list-choices" key={String(monitoring)+query}>
             {!visible.length && <small>No matching titles.</small>}
-            {visible.slice(0,limit).map(m=>{
+            <SourceRows items={visible}>{m=>{
               const saved = !monitoring && watch.has(m);
               const checked = chosen.has(key(m));
               return <div key={key(m)}><label>
@@ -182,10 +170,7 @@ export function WatchlistImport({watch,onMonitorMovies,onOpen,account}:{
               </label>
               {!monitoring&&<Button type="button" size="sm" variant="ghost" disabled={busy} aria-label={"Details for "+m.title}
                 onClick={()=>{setOpen(false);onOpen(m)}}>View details</Button>}</div>;
-            })}
-            {hasMore && <Button ref={more} type="button" variant="secondary" onClick={()=>setLimit(limit+pageSize)}>
-              Show more titles ({limit} of {visible.length})
-            </Button>}
+            }}</SourceRows>
           </div>
           {monitoring && onMonitorMovies ? <Button type="button" disabled={busy} onClick={()=>{
             setOpen(false);

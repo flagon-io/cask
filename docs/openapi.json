@@ -1658,7 +1658,7 @@
             "items": {
               "$ref": "#/components/schemas/CollectionMovie"
             },
-            "maxItems": 500,
+            "maxItems": 5000,
             "type": "array"
           },
           "name": {
@@ -1886,7 +1886,7 @@
               "format": "int64",
               "type": "integer"
             },
-            "maxItems": 500,
+            "maxItems": 5000,
             "minItems": 1,
             "type": [
               "array",
@@ -4494,7 +4494,7 @@
             "items": {
               "$ref": "#/components/schemas/WatchlistKey"
             },
-            "maxItems": 1000,
+            "maxItems": 5000,
             "type": "array"
           },
           "checked": {
@@ -5903,7 +5903,7 @@
             "items": {
               "$ref": "#/components/schemas/Media"
             },
-            "maxItems": 1000,
+            "maxItems": 5000,
             "type": "array"
           },
           "list_id": {
@@ -7937,7 +7937,7 @@
               "format": "int64",
               "type": "integer"
             },
-            "maxItems": 1000,
+            "maxItems": 5000,
             "type": "array",
             "uniqueItems": true
           },
