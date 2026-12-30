@@ -1,4 +1,5 @@
 "use client";
+import { ImportUpgradeFields, useImportUpgrades } from "./import-upgrades";
 import { IndexerPreferences, validSources, type Preferences } from "./indexer-preferences";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
@@ -1279,7 +1280,12 @@ function BatchUpgrades({
       choices.push({ id, revision, version_id: file.id, replacement_stem: file.replacement_stem, target, upgrade_score: Number(scores[id] ?? "") });
     }
   }
-  const validScores = choices.every((c) => validUpgradeScore(rows.find((row) => row.id === c.id)?.rule, c.upgrade_score ?? 0));
+  const oneTime = rows.filter(row => row.import_only);
+  const needsRule = choices.some(c => oneTime.some(row => row.id === c.id));
+  const imports = useImportUpgrades(needsRule, oneTime.every(row => row.media.kind === "series"));
+  const limits = (row?: Schema["Monitor"]) => row?.import_only ? imports.limits : row?.rule;
+  const validScores = imports.ready && choices.every(c =>
+    validUpgradeScore(limits(rows.find(row => row.id === c.id)), c.upgrade_score ?? 0));
   const ready = report?.items.filter((v) => v.file && !v.problem) ?? [];
   function select(id: string, value: string) {
     setConsent(false);
@@ -1303,7 +1309,7 @@ function BatchUpgrades({
     try {
       const c = await authenticatedApiClient();
       const { data, error } = await c.PUT("/api/v1/monitors/upgrades", {
-        body: { targets: choices },
+        body: { targets: choices, import_rule: imports.rule },
       });
       if (!data) {
         setProblem(
@@ -1341,8 +1347,8 @@ function BatchUpgrades({
       {report && (
         <>
           <p>
-            Choose a higher resolution for each file. Cask keeps the source,
-            client and release filters. Extension changes need separate approval.
+            Choose a higher resolution for each file. Cask keeps existing search rules.
+            One-time imports need a source and download client. Extension changes need separate approval.
             Upgrades must include audio if the original has it. Languages may change.
           </p>
           {rows.some((row) => row.season_pack) && (
@@ -1379,7 +1385,7 @@ function BatchUpgrades({
             {report.items.map(({ id, file, problem }, i) => (
               <li key={id}>
                 <div>
-                  <strong>{describe(rows[i])}</strong>
+                  <strong>{describe(rows[i])}{rows[i].import_only && " (one-time import)"}</strong>
                   {file && <small>{versionDetails(file)}</small>}
                   {file && !problem && <UpgradeFilename file={file} />}
                   {file && <EmbeddedTracks file={file} />}
@@ -1403,12 +1409,13 @@ function BatchUpgrades({
                   </SelectField>
                 )}
                 {file && !problem && targets[id] && (
-                  <UpgradeScore limits={rows[i].rule} value={scores[id] ?? ""} disabled={busy}
+                  <UpgradeScore limits={limits(rows[i])} value={scores[id] ?? ""} disabled={busy}
                     change={(value) => { setConsent(false); setScores({ ...scores, [id]: value }); }} />
                 )}
               </li>
             ))}
           </ul>
+          {needsRule && <ImportUpgradeFields state={imports} busy={busy} changed={() => setConsent(false)} />}
           {!!ready.length && (
             <label className="monitor-check version-confirm">
               <input

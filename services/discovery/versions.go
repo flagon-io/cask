@@ -167,6 +167,14 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 	if in.MaxSourcePercent < 0 || in.MaxSourcePercent > 200 || (in.Action != "stage" && in.MaxSourcePercent != 0) {
 		return none, failure(400, "Only compatible copies accept a size limit of up to 200% of the original.")
 	}
+	if in.ImportRule != nil {
+		if in.Action != "adopt" {
+			return none, failure(400, "A download rule is only allowed when starting upgrades.")
+		}
+		if err := s.checkImportUpgrade(ctx, in.ImportRule); err != nil {
+			return none, err
+		}
+	}
 	info, active, err := s.inspectVersions(ctx, id)
 	if err != nil {
 		return none, err
@@ -207,6 +215,12 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 		j.LinkedMovie = info.Active.LinkedMovie
 		if info.Active.LinkedSeries {
 			j.LinkedSeriesID = seriesFolderID(active.File)
+		}
+		if j.importOnly() != (in.ImportRule != nil) {
+			return none, failure(409, "Review the download settings for this import.")
+		}
+		if err := next.bindImportUpgrade(id, &j, in.ImportRule, active); err != nil {
+			return none, err
 		}
 		if err := next.adoptVersion(id, &j, active, in.Target, in.UpgradeScore); err != nil {
 			return none, err
@@ -433,6 +447,9 @@ func (st *state) pinUpgradeTemplate(id, pattern string) {
 }
 
 func (st *state) adoptVersion(id string, j *fulfillmentJob, active installedRelease, target string, score int) error {
+	if j.importOnly() {
+		return failure(409, "Choose an indexer and download client for this one-time import.")
+	}
 	intermediate := target == "2160p_via_1080p"
 	if intermediate {
 		if active.Quality != "720p" {
@@ -454,6 +471,16 @@ func (st *state) adoptVersion(id string, j *fulfillmentJob, active installedRele
 	if !st.canAdopt(*j) {
 		return failure(412, "The shared transfer changed. Review the episode again.")
 	}
+	// Preserve recovery from an imported video while searching. Only the
+	// verified original connection can restore that transfer.
+	pub := publication{Library: active.File}
+	if p := j.Published; p != nil && j.Display.Status == "imported" && p.Library == active.File && p.Download.Sample != "" &&
+		j.ImportMode == "copy" && j.Selection != nil && validSelection(*j.Selection) && j.Selection.Quality == active.Quality &&
+		j.Hash != "" && j.ClientBinding != "" && j.ClientBinding == rule.ClientFor(p.Usenet) {
+		pub = *p
+		pub.Health = "verified"
+		pub.Fallback = &fallbackTransfer{VideoKey: j.VideoKey, Selection: *j.Selection, Hash: j.Hash, ClientBinding: j.ClientBinding}
+	}
 	if j.PackGroup != "" {
 		index := slices.IndexFunc(st.Monitors, func(m monitorRecord) bool { return m.ID == id })
 		if index < 0 {
@@ -466,7 +493,7 @@ func (st *state) adoptVersion(id string, j *fulfillmentJob, active installedRele
 	j.Adopted, j.Upgrade, j.UpgradeScore = true, true, score
 	j.Rule = &rule
 	j.Installed = &active
-	j.Published = &publication{Library: active.File}
+	j.Published = &pub
 	message := "Watching for a verified " + target + " upgrade"
 	if intermediate {
 		message += " with 1080p accepted along the way"
