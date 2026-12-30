@@ -328,7 +328,7 @@ RUN --network=none timeout 330s node transmission.mjs --deluge --private-tracker
 FROM deluge-private AS private-season
 RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker --series --replace-pack && touch /tmp/private-season.ok
 
-FROM scratch AS deluge-library-checks
+FROM scratch AS deluge-season-checks
 COPY --from=deluge-pack-stall /tmp/deluge-pack-stall.ok /
 COPY --from=deluge-subtitles /tmp/deluge-subtitles.ok /
 COPY --from=deluge-archive /tmp/deluge-archive.ok /
@@ -337,6 +337,8 @@ COPY --from=deluge-archive-pack /tmp/deluge-archive-pack.ok /
 COPY --from=deluge-series-rule /tmp/deluge-series-rule.ok /
 COPY --from=deluge-subscription /tmp/deluge-subscription.ok /
 COPY --from=deluge-multi /tmp/deluge-multi.ok /
+
+FROM scratch AS deluge-library-checks
 COPY --from=deluge-extension /tmp/deluge-extension.ok /
 COPY --from=deluge-pack-upgrade /tmp/deluge-pack-upgrade.ok /
 COPY --from=deluge-episode-upgrade /tmp/deluge-episode-upgrade.ok /
@@ -377,6 +379,7 @@ COPY --from=deluge-sonarr /tmp/deluge-sonarr.ok /
 
 FROM scratch AS deluge-checks
 COPY --from=deluge-recovery-checks / /
+COPY --from=deluge-season-checks / /
 COPY --from=deluge-library-checks / /
 COPY --from=deluge-source-checks / /
 

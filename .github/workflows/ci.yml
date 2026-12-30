@@ -90,6 +90,8 @@ jobs:
       # Limit concurrent Chromium and Deluge processes on each runner.
       - name: Verify Deluge recovery and migration
         run: docker build --target deluge-recovery-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+      - name: Verify Deluge seasons, archives and subtitles
+        run: docker build --target deluge-season-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
       - name: Verify Deluge library imports and upgrades
         run: docker build --target deluge-library-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
       - name: Verify Deluge sources, playback and seeding
