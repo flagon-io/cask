@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -16,7 +17,7 @@ import (
 
 func TestStageWanted(t *testing.T) {
 	rule := testMovieRule()
-	var verified, seasonsChecked atomic.Bool
+	var verified, seasonsChecked, published, scopeChecked atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/comparison/sonarr-episodes":
@@ -24,12 +25,27 @@ func TestStageWanted(t *testing.T) {
 			if json.NewDecoder(r.Body).Decode(&q) != nil || q.ResolvedTMDBID != 43 || q.Series.TVDBID != 123 || r.Header.Get("Authorization") != "Bearer test" {
 				t.Error("invalid verification request")
 			}
-			json.NewEncoder(w).Encode(catalog.SonarrVerified{Verified: verified.Load(), EpisodeSeasonsChecked: seasonsChecked.Load()})
+			out := catalog.SonarrVerified{Verified: verified.Load(), EpisodeSeasonsChecked: seasonsChecked.Load()}
+			if scopeChecked.Load() {
+				out.SubscriptionVerified = true
+				out.Known = map[int][]int{0: {1}, 1: {1, 3}}
+			}
+			json.NewEncoder(w).Encode(out)
+		case "/tv/43/season/3":
+			w.Write([]byte(`{"season_number":3,"episodes":[{"season_number":3,"episode_number":1,"name":"Third","air_date":"2026-02-02"}]}`))
 		case "/tv/43/season/0":
+			if published.Load() {
+				w.Write([]byte(`{"season_number":0,"episodes":[{"season_number":0,"episode_number":1,"name":"Special","air_date":"2023-12-24"},{"season_number":0,"episode_number":2,"name":"Encore","air_date":"2025-12-24"}]}`))
+				return
+			}
 			w.Write([]byte(`{"season_number":0,"episodes":[{"season_number":0,"episode_number":1,"name":"Special","air_date":"2023-12-24"}]}`))
 		case "/tv/43/season/2":
 			w.Write([]byte(`{"season_number":2,"episodes":[{"season_number":2,"episode_number":1,"name":"Return","air_date":"2025-01-02"}]}`))
 		case "/tv/43/season/1":
+			if published.Load() {
+				w.Write([]byte(`{"season_number":1,"episodes":[{"season_number":1,"episode_number":3,"name":"Sonarr only","air_date":"2024-02-01"},{"season_number":1,"episode_number":4,"name":"Next","air_date":"2024-02-08"}]}`))
+				return
+			}
 			w.Write([]byte(`{"season_number":1,"episodes":[{"season_number":1,"episode_number":1,"name":"First","air_date":"2024-01-02"},{"season_number":1,"episode_number":2,"name":"Second","air_date":"2024-01-09"}]}`))
 		case "/v1/comparison/wanted":
 			if r.Header.Get("Authorization") != "Bearer test" || r.Method != "POST" {
@@ -46,6 +62,10 @@ func TestStageWanted(t *testing.T) {
 			}
 			w.Write([]byte(`{"tv_results":[{"id":43}]}`))
 		case "/tv/43":
+			if published.Load() {
+				w.Write([]byte(`{"id":43,"name":"Series","first_air_date":"2024-01-01","external_ids":{"tvdb_id":123},"seasons":[{"season_number":0},{"season_number":1},{"season_number":2},{"season_number":3}]}`))
+				return
+			}
 			w.Write([]byte(`{"id":43,"name":"Series","first_air_date":"2024-01-01","external_ids":{"tvdb_id":123},"seasons":[{"season_number":0},{"season_number":1},{"season_number":2}]}`))
 		default:
 			t.Error("unexpected upstream call", r.URL.Path)
@@ -61,6 +81,66 @@ func TestStageWanted(t *testing.T) {
 		}
 		return s
 	}
+	t.Run("subscription without backlog", func(t *testing.T) {
+		verified.Store(true)
+		defer verified.Store(false)
+		defer scopeChecked.Store(false)
+		defer published.Store(false)
+		for _, allowNew := range []bool{false, true} {
+			published.Store(false)
+			scopeChecked.Store(false)
+			path = filepath.Join(t.TempDir(), "state.json")
+			s := open()
+			choice := contract.SonarrMonitorSelection{Rule: *rule, Selection: catalog.SonarrSelection{
+				Series:       catalog.WantedIdentity{Kind: "series", ID: "s:1", SourceID: "s", TVDBID: 123},
+				Episodes:     []catalog.WantedEpisode{},
+				Subscription: &catalog.SonarrSubscription{Through: 2, NewSeasons: allowNew, Seasons: []int{0, 1}, Snapshot: strings.Repeat("a", 64)},
+			}}
+			if _, err := s.stageSonarrEpisodes(t.Context(), choice); err == nil || len(s.state.Following) > 0 {
+				t.Fatal("old Catalog verified subscription")
+			}
+			scopeChecked.Store(true)
+			for _, added := range []bool{true, false} {
+				got, err := s.stageSonarrEpisodes(t.Context(), choice)
+				if err != nil || got.Count != 0 || got.SubscriptionAdded != added {
+					t.Fatal(got, err)
+				}
+				s = open()
+			}
+			if len(s.state.Following) != 1 || len(s.state.Monitors) > 0 || !s.state.Following[0].Paused || s.state.Following[0].count() != 4 {
+				t.Fatal("bad baseline")
+			}
+			f := s.state.Following[0]
+			now := time.Now().UTC().Add(time.Hour * 12)
+			published.Store(true)
+			if err := s.refreshSeason(t.Context(), now); err != nil || len(s.state.Monitors) != 0 {
+				t.Fatal("paused subscription ran")
+			}
+			if _, err := s.changeFollowLocked(f.ID, f.Revision, "resume_follow", now); err != nil {
+				t.Fatal(err)
+			}
+			want := map[[2]int]bool{{0, 2}: true, {1, 4}: true}
+			if allowNew {
+				want[[2]int{3, 1}] = true
+			}
+			for range len(want) {
+				if err := s.refreshSeason(t.Context(), now); err != nil {
+					t.Fatal(err)
+				}
+				s = open()
+			}
+			if len(s.state.Monitors) != len(want) {
+				t.Fatal("wrong number of monitors", len(s.state.Monitors), s.state.Following[0].Problem)
+			}
+			for _, m := range s.state.Monitors {
+				k := [2]int{m.Media.SeasonNumber, m.Media.EpisodeNumber}
+				if !want[k] {
+					t.Fatal("unexpected discovery", k)
+				}
+				delete(want, k)
+			}
+		}
+	})
 	t.Run("multiple seasons and specials", func(t *testing.T) {
 		path = filepath.Join(t.TempDir(), "state.json")
 		s := open()

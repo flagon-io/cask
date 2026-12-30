@@ -170,7 +170,7 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	op := func(id, method, path, summary string) huma.Operation {
 		limit := int64(8192)
 		switch id {
-		case "add-monitors", "monitor-selected-movies", "edit-monitor-rule", "preview-monitor":
+		case "stage-sonarr-episodes", "add-monitors", "monitor-selected-movies", "edit-monitor-rule", "preview-monitor":
 			limit = 65536
 		}
 		return huma.Operation{OperationID: id, Method: method, Path: "/api/v1/" + path, Summary: summary, Tags: []string{"Monitoring"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 412, 422, 428, 503}, MaxBodyBytes: limit}
@@ -284,7 +284,7 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	huma.Register(hapi, op("check-monitor-files", "POST", "monitors/check-files", "Check monitored library videos for missing, changed or inaccessible files"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.FileReport], error) {
 		return discoveryCall[contract.FileReport](ctx, cfg, verifier, client, monitors.JoinPath("check-files"), "POST", i.Authorization, nil, true)
 	})
-	huma.Register(hapi, op("stage-sonarr-episodes", "POST", "monitors/sonarr-episodes", "Stage selected missing monitored episodes across seasons of one Sonarr series as paused monitors"), func(ctx context.Context, i *SonarrMonitorInput) (*connectionOutput[contract.MonitorResult], error) {
+	huma.Register(hapi, op("stage-sonarr-episodes", "POST", "monitors/sonarr-episodes", "Stage selected Sonarr gaps and an optional subscription for new episodes, all paused"), func(ctx context.Context, i *SonarrMonitorInput) (*connectionOutput[contract.MonitorResult], error) {
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath("sonarr-episodes"), "POST", i.Authorization, i.Body, true)
 	})
 	huma.Register(hapi, op("stage-manager-wanted", "POST", "monitors/manager-selection", "Stage missing Radarr movies and Sonarr series as paused monitors"), func(ctx context.Context, i *ManagerSelectionInput) (*connectionOutput[contract.MonitorResult], error) {

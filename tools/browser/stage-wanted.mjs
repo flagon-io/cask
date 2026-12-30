@@ -27,6 +27,10 @@ export async function managers(partial,acrossSeasons){
   if(partial){
     const show=routes["/shows/api/v3/series"][0];
     show.statistics={episodeFileCount:1,totalEpisodeCount:acrossSeasons?5:4};
+    if(acrossSeasons){
+      show.monitorNewItems="none";
+      show.seasons=[1,2,3].map(seasonNumber=>({seasonNumber,monitored:seasonNumber===2}));
+    }
     routes["/shows/api/v3/series/1"]=show;
     routes["/shows/api/v3/episode"]=[0,1,2,3].map(n=>({
       id:10+n,seriesId:1,seasonNumber:n?2:1,episodeNumber:n||1,
@@ -60,10 +64,10 @@ export async function managers(partial,acrossSeasons){
   await writeFile("/data/media/Movies/Existing (2020) {tmdb-102}.mkv","fixture",{flag:"wx"});
   await mkdir("/config/integrations",{recursive:true});
   await writeFile(file,JSON.stringify({sources}),{mode:0o600,flag:"wx"});
-  return {server,reads,file,episodes:routes["/shows/api/v3/episode"]};
+  return {server,reads,file,show:routes["/shows/api/v3/series/1"],episodes:routes["/shows/api/v3/episode"]};
 }
 
-export async function stageWanted({app,owner,member,fixture,chooseFile,gap,thirdGap,movie,pack,transfers,waitForTorrent}){
+export async function stageWanted({app,owner,member,fixture,chooseFile,gap,thirdGap,futureGap,movie,pack,transfers,waitForTorrent}){
   await owner.bringToFront();
   const base="http://127.0.0.1:8080";
   await button(owner,"Settings").click();
@@ -79,6 +83,11 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
   const panel=owner.locator(gap?".episode-comparison .stage-wanted":".stage-wanted");
   await panel.locator("summary").first().click();
   if(thirdGap){
+    await panel.getByText(/Season 2\. New seasons stay off/).waitFor();
+    const follow=panel.getByLabel("Follow newly announced episodes");
+    assert.equal(await follow.isChecked(),false);
+    await follow.check();
+    await button(panel,"Stage subscription paused").waitFor();
     await button(panel,"Select Season 3").click();
     await button(panel,"Select Season 2").click();
     await button(panel,"Clear Season 2").click();
@@ -98,19 +107,19 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
   assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   const path=gap?"/api/v1/monitors/sonarr-episodes":"/api/v1/monitors/manager-selection";
   if(thirdGap){
-    fixture.episodes[4].monitored=false;
+    fixture.show.seasons[2].monitored=true;
     const [stale]=await Promise.all([
       owner.waitForResponse(r=>r.url().endsWith(path)),
-      button(panel,"Stage 2 paused").click(),
+      button(panel,"Stage 2 and subscription paused").click(),
     ]);
     assert.equal(stale.status(),409);
     await panel.getByRole("alert").filter({hasText:"Refresh episodes"}).waitFor();
     assert.deepEqual(await transfers(),[]);
-    fixture.episodes[4].monitored=true;
+    fixture.show.seasons[2].monitored=false;
   }
   const [response]=await Promise.all([
     owner.waitForResponse(r=>r.url().endsWith(path)),
-    button(panel,gap&&!thirdGap?"Stage 1 paused":"Stage 2 paused").click(),
+    button(panel,thirdGap?"Stage 2 and subscription paused":gap?"Stage 1 paused":"Stage 2 paused").click(),
   ]);
   assert.equal(response.status(),200,JSON.stringify(await response.json()));
   await panel.getByText(gap&&!thirdGap?/^1 staged in Wanted/:/^2 staged in Wanted/).waitFor();
@@ -122,6 +131,8 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
   assert.equal((await post(member,body)).status(),403);
   if(gap){
     if(thirdGap){
+      assert.equal((await response.json()).subscription_added,true);
+      assert.deepEqual(body.selection.subscription.seasons,[2]);
       assert.deepEqual(body.selection.episodes.map(ep=>[ep.season,ep.episode]),[[2,1],[3,1]]);
       fixture.episodes[4].hasFile=true;
       assert.equal((await post(owner,body)).status(),409);
@@ -138,6 +149,40 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
   }else assert.equal((await post(owner,{...body,items:body.items.map(i=>({...i,tmdb_id:1001}))})).status(),409);
   assert.equal((await (await post(owner,body)).json()).count,0);
   assert.equal(fixture.reads.size,gap?4:2);
+  if(chooseFile){
+    const episodes=Array.from({length:250},(_,i)=>({
+      season:3,episode:i+3,sonarr_id:100+i,air_date_utc:new Date(Date.UTC(2030,0,i+3)).toISOString().replace(".000Z","Z"),
+    }));
+    for(const ep of episodes)fixture.episodes.push({
+      id:ep.sonarr_id,seriesId:1,seasonNumber:3,episodeNumber:ep.episode,airDateUtc:ep.air_date_utc,hasFile:false,monitored:true,
+    });
+    fixture.show.statistics.totalEpisodeCount=fixture.episodes.length;
+    await writeFile("/tmp/sonarr-batch","ready");
+    const large={...body,selection:{...body.selection,season:3,episodes}};
+    assert.ok(JSON.stringify(large).length>8192);
+    const accepted=await post(owner,large);
+    assert.equal(accepted.status(),200,JSON.stringify(await accepted.json()));
+    assert.equal((await accepted.json()).count,250);
+    assert.equal((await post(owner,{...large,selection:{...large.selection,episodes:[...episodes,episodes[0]]}})).status(),422);
+    console.log("PASS: the public API staged 250 dated gaps in one request and rejected 251");
+    // No currently monitored gaps. Higher-numbered seasons are opted in.
+    fixture.show.monitorNewItems="all";
+    fixture.show.seasons=[1,2,3].map(seasonNumber=>({seasonNumber,monitored:false}));
+    for(const ep of fixture.episodes)ep.monitored=ep.hasFile;
+    await button(owner,"Refresh episodes").click();
+    await panel.locator("summary").filter({hasText:"0 potential gaps"}).click();
+    await panel.getByLabel("Follow newly announced episodes").check();
+    await panel.getByText(/New seasons after 3/).waitFor();
+    const [only]=await Promise.all([
+      owner.waitForResponse(r=>r.url().endsWith(path)),
+      button(panel,"Stage subscription paused").click(),
+    ]);
+    assert.equal(only.status(),200,JSON.stringify(await only.json()));
+    const saved=await only.json();
+    assert.equal(saved.count,0);
+    assert.equal(saved.subscription_added,true);
+    console.log("PASS: without any gaps, staged a paused subscription for new seasons alone");
+  }
   app=await restart(app);
   await owner.goto(base+"/#wanted");
   await owner.reload();
@@ -154,10 +199,23 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
       choose(owner.getByRole("combobox",{name:"Monitor status"}),"manager_paused"),
     ]);
     const result=await filtered.json();
-    assert.equal(result.total,gaps.length);
+    assert.equal(result.total,chooseFile?251:gaps.length);
+    if(chooseFile){
+      assert.equal(result.following.length,1);
+      assert.equal(result.following[0].paused,true);
+      assert.equal(result.following[0].sonarr.new_seasons,true);
+      assert.deepEqual(result.following[0].sonarr.seasons,[]);
+    }
     assert.ok(result.items.every(m=>m.from_manager));
-    assert.equal(await rows.getByText("Staged from Sonarr",{exact:true}).count(),gaps.length);
-    assert.equal(await rows.count(),gaps.length);
+    assert.equal(await rows.getByText("Staged from Sonarr",{exact:true}).count(),result.items.length);
+    assert.equal(await rows.count(),result.items.length);
+    if(thirdGap){
+      assert.equal(result.following.length,1);
+      assert.ok(result.following[0].paused);
+      assert.deepEqual(result.following[0].sonarr.seasons,[2]);
+      assert.equal(futureGap.fetches,0);
+      await writeFile("/tmp/sonarr-next","ready");
+    }
     assert.deepEqual(await transfers(),[]);
     await writeFile(fixture.file,JSON.stringify({sources:[]}));
     await restart(app);
@@ -181,6 +239,21 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
       const path=fileFor(1).replace("Season 02","Season 03").replace("S02E01","S03E01");
       assert.ok((await stat(path)).nlink>=2);
       assert.deepEqual(await readFile(path),await readFile("/tmp/episode3.webm"));
+      const follow=owner.locator(".follow-row").filter({hasText:"New episodes only / Season 2"});
+      assert.equal(futureGap.fetches,0);
+      await button(follow,"Resume discovery").click();
+      await waitForTorrent(futureGap,240);
+      const peer=await seed(futureGap);
+      peer.finish();
+      try{
+        await rows.filter({hasText:"S02E04"}).getByText("Imported",{exact:true}).waitFor({timeout:90000});
+      }finally{peer.close();}
+      assert.deepEqual(await readFile(fileFor(4)),await readFile("/tmp/episode1.webm"));
+      assert.equal(futureGap.fetches,1);
+      assert.ok(await readBack(futureGap)>0);
+      assert.equal((await transfers()).length,3);
+      assert.equal(await rows.count(),3);
+      console.log("PASS: paused Sonarr subscription survived restart, skipped existing and disabled episodes, then discovered and seeded a new episode");
       console.log("PASS: staged S02E01 and S03E01 together, rejected stale season three, resumed separately into seeding hardlinks");
     }
     assert.ok((await stat(fileFor(1))).nlink>=2);

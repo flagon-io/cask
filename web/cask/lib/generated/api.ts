@@ -1289,7 +1289,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Stage selected missing monitored episodes across seasons of one Sonarr series as paused monitors */
+        /** Stage selected Sonarr gaps and an optional subscription for new episodes, all paused */
         post: operations["stage-sonarr-episodes"];
         delete?: never;
         options?: never;
@@ -3706,6 +3706,8 @@ export interface components {
             /** @enum {string} */
             library_status: "verified" | "unavailable" | "ambiguous" | "unmatched";
             series_monitored: boolean;
+            /** @description Available when Sonarr reports a complete monitoring policy. */
+            subscription?: components["schemas"]["SonarrSubscription"];
         };
         EpisodeObservation: {
             /** Format: date-time */
@@ -5054,6 +5056,7 @@ export interface components {
             readonly $schema?: string;
             /** Format: int64 */
             count: number;
+            subscription_added?: boolean;
         };
         MonitorRuleInput: {
             /**
@@ -6716,6 +6719,7 @@ export interface components {
             search_title?: string;
             /** Format: int64 */
             season: number;
+            sonarr?: components["schemas"]["SonarrSubscription"];
             source_binding?: string;
             start_at?: components["schemas"]["SeriesStart"];
             title: string;
@@ -6939,10 +6943,26 @@ export interface components {
             selection: components["schemas"]["SonarrSelection"];
         };
         SonarrSelection: {
+            /** @description Choose at least one gap unless staging a subscription. */
             episodes: components["schemas"]["WantedEpisode"][] | null;
             /** Format: int64 */
             season: number;
             series: components["schemas"]["WantedIdentity"];
+            /** @description Stage the reviewed subscription paused alongside the selected gaps. Omit to stage gaps only. */
+            subscription?: components["schemas"]["SonarrSubscription"];
+        };
+        SonarrSubscription: {
+            /** @description Monitor subsequently announced regular seasons above through. */
+            new_seasons: boolean;
+            /** @description Monitored seasons at review. Zero denotes specials. */
+            seasons: number[];
+            /** @description Binds the policy and episode inventory to the reviewed Sonarr series. */
+            snapshot: string;
+            /**
+             * Format: int64
+             * @description Highest season number present in Sonarr at review.
+             */
+            through: number;
         };
         Source: {
             has_player?: boolean;

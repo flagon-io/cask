@@ -75,7 +75,7 @@ func attachSeriesApproval(st *state, r contract.Request) error {
 		if !f.All && r.Season != nil && f.Series.SeasonNumber != m.SeasonNumber {
 			continue
 		}
-		if !f.Paused && f.All == (r.Season == nil) && f.StartAt == nil && f.FromSeason <= 1 {
+		if f.Sonarr == nil && !f.Paused && f.All == (r.Season == nil) && f.StartAt == nil && f.FromSeason <= 1 {
 			// An independent subscription already covers this scope. Do not claim it.
 			return nil
 		}

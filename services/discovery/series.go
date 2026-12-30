@@ -33,6 +33,9 @@ func (f seasonFollow) regularSeasons(numbers []int) []int {
 }
 
 func (f seasonFollow) includesSeason(n int) bool {
+	if f.Sonarr != nil {
+		return sonarrIncludes(f.Sonarr, n)
+	}
 	return n >= max(1, f.FromSeason) && (f.StartAt == nil || n >= f.StartAt.Season)
 }
 
@@ -41,6 +44,9 @@ func (f seasonFollow) includes(season, episode int) bool {
 }
 
 func (f seasonFollow) validScope() bool {
+	if f.Sonarr != nil && (!validSonarrScope(f.Sonarr) || !f.All || f.StagedFrom == nil || f.StagedFrom.TVDBID <= 0 || f.StagedFrom.TVDBID != f.Series.TVDBID || f.RequestID != "" || f.StartAt != nil || f.FromSeason != 0 || f.PreferPacks) {
+		return false
+	}
 	if !validStart(f.All, f.StartAt, f.FromSeason) {
 		return false
 	}
@@ -50,7 +56,7 @@ func (f seasonFollow) validScope() bool {
 	if f.Series.SeasonNumber != 0 || len(f.Known) != 0 || f.count() > maxRequests {
 		return false
 	}
-	last := max(1, f.FromSeason) - 1
+	last := -1
 	for _, n := range f.Pending {
 		if n <= last || n > 999 || !f.includesSeason(n) {
 			return false
@@ -72,7 +78,7 @@ func (f seasonFollow) validScope() bool {
 	return true
 }
 
-// Consume one regular season per tick. Both the cursor and episode tombstones
+// Consume one selected season per tick. Both the cursor and episode tombstones
 // survive restarts. A failed season must not starve the rest of the series.
 func (s *Service) refreshSeries(ctx context.Context, now time.Time, f seasonFollow) error {
 	if len(f.Pending) == 0 {
@@ -80,7 +86,7 @@ func (s *Service) refreshSeries(ctx context.Context, now time.Time, f seasonFoll
 		media, err := s.provider.detail(ctx, s.token(), "series", f.Series.TMDBID)
 		if err != nil {
 			f.Problem = "Could not refresh the season list. Retrying in an hour."
-		} else if f.RequestID != "" && f.Series.TVDBID > 0 && media.TVDBID != f.Series.TVDBID {
+		} else if (f.RequestID != "" || f.Sonarr != nil) && f.Series.TVDBID > 0 && media.TVDBID != f.Series.TVDBID {
 			f.Problem = "The series provider IDs changed. Check the request and series match."
 		} else {
 			if f.RequestID != "" {
@@ -91,6 +97,9 @@ func (s *Service) refreshSeries(ctx context.Context, now time.Time, f seasonFoll
 			}
 			if f.Series.Year != "" {
 				f.Pending = f.regularSeasons(media.SeasonNumbers)
+				if media.HasSpecials && f.includesSeason(0) {
+					f.Pending = append([]int{0}, f.Pending...)
+				}
 			} else {
 				f.Problem = "Waiting for a confirmed premiere year."
 			}
@@ -99,7 +108,7 @@ func (s *Service) refreshSeries(ctx context.Context, now time.Time, f seasonFoll
 	var broadcasts mazeShow
 	var season contract.Season
 	var err error
-	var n int
+	n := -1
 	if len(f.Pending) > 0 {
 		n = f.Pending[0]
 		f.Pending = f.Pending[1:]
@@ -121,7 +130,7 @@ func (s *Service) refreshSeries(ctx context.Context, now time.Time, f seasonFoll
 	next.Following = slices.Clone(next.Following)
 	if err != nil {
 		f.Problem = "Some episodes could not be checked. Retrying in an hour."
-	} else if n > 0 {
+	} else if n >= 0 {
 		next.applyEpisodeCalendar(f.Series.TMDBID, season, now, nil)
 		known := slices.Clone(f.Seen[n])
 		var targets []monitorRecord

@@ -48,13 +48,14 @@ func (p monitorPolicy) valid() bool {
 // Remember the announced numbers separately from active jobs. Removing a
 // monitor is deliberate and a later metadata refresh must not recreate it.
 type seasonFollow struct {
-	RequestID         string                  `json:"request_id,omitempty"`
-	StagedFrom        *catalog.WantedIdentity `json:"staged_from,omitempty"`
-	AbsolutePositions []int                   `json:"absolute_positions,omitempty"`
-	RouteTag          string                  `json:"route_tag,omitempty"`
-	Paused            bool                    `json:"paused,omitempty"`
-	FromSeason        int                     `json:"from_season,omitempty"`
-	StartAt           *contract.SeriesStart   `json:"start_at,omitempty"`
+	Sonarr            *catalog.SonarrSubscription `json:"sonarr,omitempty"`
+	RequestID         string                      `json:"request_id,omitempty"`
+	StagedFrom        *catalog.WantedIdentity     `json:"staged_from,omitempty"`
+	AbsolutePositions []int                       `json:"absolute_positions,omitempty"`
+	RouteTag          string                      `json:"route_tag,omitempty"`
+	Paused            bool                        `json:"paused,omitempty"`
+	FromSeason        int                         `json:"from_season,omitempty"`
+	StartAt           *contract.SeriesStart       `json:"start_at,omitempty"`
 	// Progress protects background writes without invalidating a viewer's stop action.
 	Progress uint64         `json:"progress,omitempty"`
 	All      bool           `json:"all,omitempty"`
@@ -121,7 +122,7 @@ func followSeason(st *state, m contract.Media, in contract.MonitorInput) error {
 			return failure(409, "Stop the existing subscription in Wanted before changing its scope. Active monitors will stay in place.")
 		}
 		if sameTitle(f.Series, m) && f.Series.SeasonNumber == m.SeasonNumber {
-			if f.Series.TVMazeID != m.TVMazeID || !slices.Equal(f.AbsolutePositions, in.AbsolutePositions) || f.RouteTag != tag || !reflect.DeepEqual(f.StartAt, in.StartAt) || max(1, f.FromSeason) != max(1, in.FromSeason) || f.Series.UseLinkedSeries != m.UseLinkedSeries || f.Series.FilenameTemplate != m.FilenameTemplate || f.Series.AbsoluteGroup != m.AbsoluteGroup || f.Series.AbsoluteStart != m.AbsoluteStart || f.Series.Daily != m.Daily || f.Series.SearchTitle != m.SearchTitle || !reflect.DeepEqual(f.Series.AirTime, m.AirTime) || !reflect.DeepEqual(f.monitorPolicy, policyFor(in)) {
+			if f.Sonarr != nil || f.Series.TVMazeID != m.TVMazeID || !slices.Equal(f.AbsolutePositions, in.AbsolutePositions) || f.RouteTag != tag || !reflect.DeepEqual(f.StartAt, in.StartAt) || max(1, f.FromSeason) != max(1, in.FromSeason) || f.Series.UseLinkedSeries != m.UseLinkedSeries || f.Series.FilenameTemplate != m.FilenameTemplate || f.Series.AbsoluteGroup != m.AbsoluteGroup || f.Series.AbsoluteStart != m.AbsoluteStart || f.Series.Daily != m.Daily || f.Series.SearchTitle != m.SearchTitle || !reflect.DeepEqual(f.Series.AirTime, m.AirTime) || !reflect.DeepEqual(f.monitorPolicy, policyFor(in)) {
 				return failure(409, "Already following with different settings. Stop following in Wanted before changing the rule.")
 			}
 			return nil

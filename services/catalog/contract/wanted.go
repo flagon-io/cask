@@ -24,9 +24,10 @@ func (ep WantedEpisode) SeasonNumber(fallback int) int {
 }
 
 type SonarrSelection struct {
-	Series   WantedIdentity  `json:"series"`
-	Season   int             `json:"season" minimum:"0" maximum:"999"`
-	Episodes []WantedEpisode `json:"episodes" minItems:"1" maxItems:"250"`
+	Subscription *SonarrSubscription `json:"subscription,omitempty" doc:"Stage the reviewed subscription paused alongside the selected gaps. Omit to stage gaps only."`
+	Series       WantedIdentity      `json:"series"`
+	Season       int                 `json:"season" minimum:"0" maximum:"999"`
+	Episodes     []WantedEpisode     `json:"episodes" maxItems:"250" doc:"Choose at least one gap unless staging a subscription."`
 }
 
 type SonarrCheck struct {
@@ -36,8 +37,10 @@ type SonarrCheck struct {
 
 // Older catalogs only check the selection's default season.
 type SonarrVerified struct {
-	Verified              bool `json:"verified"`
-	EpisodeSeasonsChecked bool `json:"episode_seasons_checked"`
+	Known                 map[int][]int `json:"known,omitempty"`
+	SubscriptionVerified  bool          `json:"subscription_verified,omitempty"`
+	Verified              bool          `json:"verified"`
+	EpisodeSeasonsChecked bool          `json:"episode_seasons_checked"`
 }
 
 type WantedCheck struct {
