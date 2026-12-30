@@ -4031,6 +4031,8 @@ export interface components {
             replacement_stem?: string;
             /** Format: int64 */
             score: number;
+            /** @description Recognized filename source for review, or ambiguous if the labels conflict. This is not a stream measurement. */
+            source_label?: string;
             /** @description Embedded audio and subtitle streams from the local file inspection */
             tracks?: components["schemas"]["EmbeddedTrack"][] | null;
             /** @description Set aside without removing the file. Restore before switching. */
@@ -4452,7 +4454,7 @@ export interface components {
             readonly $schema?: string;
             /** @description Explicitly allow automatic replacement of these reviewed files and retention of their originals. */
             confirm: boolean;
-            /** @description Shared source, client and filters. Each reviewed target and original resolution determine its quality and fallback. */
+            /** @description Shared source, client and filters. Apply the shared source order or select higher resolutions individually. */
             rule: components["schemas"]["MovieRule"];
             targets: components["schemas"]["LibraryUpgradeChoice"][];
         };
@@ -4485,6 +4487,11 @@ export interface components {
              * @description Inclusive last episode in a combined file of up to eight consecutive episodes.
              */
             episode_end?: number;
+            /**
+             * @description Required with source_order. Administrator-confirmed origin of the current video, checked against any recognized filename label.
+             * @enum {string}
+             */
+            installed_source?: "HDTV" | "WEBDL" | "WEBRip" | "Bluray" | "Remux";
             item_id: string;
             movie_edition?: string;
             /** @description For adoption, confirm the exact reviewed filename without the extension or old release tags. Omit for an unchanged stem. */
@@ -4492,10 +4499,10 @@ export interface components {
             /** Format: int64 */
             season?: number;
             /**
-             * @description The intermediate 1080p option requires a 720p file.
+             * @description Use source_order with a preferred source order and a confirmed current source. The intermediate 1080p option requires a 720p file.
              * @enum {string}
              */
-            target: "1080p" | "2160p" | "2160p_via_1080p";
+            target: "1080p" | "2160p" | "2160p_via_1080p" | "source_order";
             /** Format: int64 */
             tmdb_id: number;
             /** @description Required for episodes. Select an exact local video from the title's playback list. */
@@ -7545,6 +7552,11 @@ export interface components {
         UpgradeChoice: {
             /** Format: uuid */
             id: string;
+            /**
+             * @description Confirm the original source when adopting with a source order.
+             * @enum {string}
+             */
+            installed_source?: "HDTV" | "WEBDL" | "WEBRip" | "Bluray" | "Remux";
             /** @description For adoption, confirm the exact reviewed filename without the extension or old release tags. Omit for an unchanged stem. */
             replacement_stem?: string;
             /** Format: int64 */
@@ -7555,10 +7567,10 @@ export interface components {
              */
             tag_revision?: number;
             /**
-             * @description Strictly higher resolution. The intermediate 1080p option requires a 720p file.
+             * @description Choose a higher resolution or a preferred group using a confirmed installed source.
              * @enum {string}
              */
-            target: "1080p" | "2160p" | "2160p_via_1080p";
+            target: "1080p" | "2160p" | "2160p_via_1080p" | "source_order";
             /**
              * Format: int64
              * @description After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone.
@@ -7599,8 +7611,13 @@ export interface components {
             confirm_removal?: boolean;
             /** @description Authorize permanent removal of the oldest eligible backup after future upgrades. */
             confirm_rotation?: boolean;
-            /** @description Required only to start automatic upgrades on a one-time Deluge import. Resolution is set by the reviewed target. */
+            /** @description Required only to start automatic upgrades on a one-time Deluge import. Use the reviewed resolution target or source order. */
             import_rule?: components["schemas"]["MovieRule"];
+            /**
+             * @description Confirm the original source when adopting with a source order.
+             * @enum {string}
+             */
+            installed_source?: "HDTV" | "WEBDL" | "WEBRip" | "Bluray" | "Remux";
             /**
              * Format: int64
              * @description Retention only. Use active as the version ID. Zero disables automatic removal. Enabling requires explicit confirmation and a limit at least as high as the current backup count.
@@ -7614,10 +7631,10 @@ export interface components {
             /** @description For adoption, confirm the exact reviewed filename without the extension or old release tags. Omit for an unchanged stem. */
             replacement_stem?: string;
             /**
-             * @description Adoption only. The intermediate 1080p option requires an existing 720p video.
+             * @description Choose a higher resolution or a preferred group using a confirmed installed source.
              * @enum {string}
              */
-            target?: "1080p" | "2160p" | "2160p_via_1080p";
+            target?: "1080p" | "2160p" | "2160p_via_1080p" | "source_order";
             /**
              * Format: int64
              * @description After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone.

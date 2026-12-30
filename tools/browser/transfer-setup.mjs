@@ -83,15 +83,15 @@ export async function mixedSources(panel){
   await choose(alternate,{label:"Local NZBGet"});
 }
 
-export async function chooseUpgradeOrder(panel){
-  if(!process.argv.includes("--source-upgrade")){
+export async function chooseUpgradeOrder(panel,installed){
+  if(!installed&&!process.argv.includes("--source-upgrade")){
     await choose(panel.getByRole("combobox",{name:"Fallback",exact:true}),"720p");
     return;
   }
   const order=panel.locator(".source-order");
   await order.locator("summary").click();
   const add=order.getByRole("combobox",{name:"Add release quality"});
-  for(const format of ["Remux-1080p","WEBDL-1080p","WEBRip-1080p","HDTV-1080p"])await choose(add,format);
+  for(const format of ["Remux-1080p","WEBDL-1080p","WEBRip-1080p",installed??"HDTV-1080p"])await choose(add,format);
   await button(order,"Tie with group 2").click();
   await choose(order.getByRole("combobox",{name:"Upgrade cutoff"}),"WEBDL-1080p,WEBRip-1080p");
   await order.locator("summary").click();

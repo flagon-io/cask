@@ -207,6 +207,7 @@ export function QualityFields({
   value: v,
   change,
   perFileResolution = false,
+  allowSourceOrder = !perFileResolution,
   portable = false,
   series = false,
   usenet = false,
@@ -216,6 +217,7 @@ export function QualityFields({
   value: Limits;
   change: (v: Limits) => void;
   perFileResolution?: boolean;
+  allowSourceOrder?: boolean;
   portable?: boolean;
   series?: boolean;
   usenet?: boolean;
@@ -337,7 +339,7 @@ export function QualityFields({
             }}
           >
             <SelectItem value="">Custom</SelectItem>
-            {profiles?.items.filter(p => !perFileResolution || !p.quality_tiers?.length).map((p) => (
+            {profiles?.items.filter(p => allowSourceOrder || !p.quality_tiers?.length).map((p) => (
               <SelectItem key={p.name} value={p.name}>
                 {p.name}
                 {p.name === selected && modified ? " (edited)" : ""}
@@ -532,8 +534,8 @@ export function QualityFields({
           <SelectItem value="series">Sonarr</SelectItem>
         </SelectField>
       </Label>}
-      {!perFileResolution && <ManagerQuality key={managerSeries ? "series" : "movie"} series={managerSeries} edit={edit}/>}
-      {!perFileResolution && <SourceOrder value={v} edit={edit}/>}
+      {allowSourceOrder && <ManagerQuality key={managerSeries ? "series" : "movie"} series={managerSeries} edit={edit}/>}
+      {allowSourceOrder && <SourceOrder value={v} edit={edit}/>}
       {!!v.quality_tiers?.length && <div>
         <p><strong>Allowed releases, best first</strong></p>
         <p>{order(v)}</p>

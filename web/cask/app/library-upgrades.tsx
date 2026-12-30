@@ -16,6 +16,7 @@ import { EmbeddedTracks } from "./embedded-tracks";
 import { UpgradeFilename, versionDetails } from "./monitor-maintenance";
 import { editionLabels } from "./movie-editions";
 import { defaultLimits, QualityFields, validLimits, UpgradeScore, validUpgradeScore } from "./quality-fields";
+import { InstalledSource, sourceOptions, type Origin } from "./installed-source";
 import "./library-matches.css";
 
 type S = components["schemas"];
@@ -174,6 +175,8 @@ function UpgradePanel({ close }: { close: () => void }) {
   const [settings, setSettings] = useState<S["MovieAutomationSettings"]>();
   const [source, setSource] = useState("");
   const [client, setClient] = useState("");
+  const [bySource, setBySource] = useState(false);
+  const [installed, setInstalled] = useState<Record<string, Origin | undefined>>({});
   const [limits, setLimits] = useState(() => defaultLimits());
   const [score, setScore] = useState("");
   const [confirmed, setConfirmed] = useState(false);
@@ -274,6 +277,7 @@ function UpgradePanel({ close }: { close: () => void }) {
       setBetween(false);
       setSettings(setup);
       setTargets({});
+      setInstalled({});
       setConfirmed(false);
       setReview(data.items);
     } catch {
@@ -290,10 +294,14 @@ function UpgradePanel({ close }: { close: () => void }) {
   const clients = (settings?.endpoints.clients ?? []).filter(
     (c) => current && c.protocol === current.protocol,
   );
+  const tiers = limits.quality_tiers ?? [];
   const choices: S["LibraryUpgradeChoice"][] = [];
   for (const row of review ?? []) {
     const { item_id, tmdb_id, movie_edition, file, problem } = row;
-    const target = targets[videoKey(row)];
+    const origin = installed[videoKey(row)];
+    const target = bySource
+      ? file && sourceOptions(file, limits).some(o => o.origin === origin) ? "source_order" : undefined
+      : targets[videoKey(row)];
     if (target && file && !problem)
       choices.push({
         item_id,
@@ -301,6 +309,7 @@ function UpgradePanel({ close }: { close: () => void }) {
         movie_edition,
         season: row.season, episode: row.episode, episode_end: row.episode_end, track_id: row.track_id,
         target,
+        installed_source: bySource ? origin : undefined,
         upgrade_score: Number(score) || undefined,
         version_id: file.id,
         replacement_stem: file.replacement_stem,
@@ -496,12 +505,21 @@ function UpgradePanel({ close }: { close: () => void }) {
           </>
         ) : (
           <>
-            <p>
-              Choose a higher resolution for each video you want Cask to manage.
-              Skipped files stay unchanged.
-            </p>
+            <label className="monitor-check">
+              <input type="checkbox" checked={bySource} disabled={busy} onChange={e => {
+                setBySource(e.target.checked);
+                setTargets({});
+                setInstalled({});
+                setConfirmed(false);
+                setLimits({...limits, quality_tiers: undefined, quality_cutoff: undefined});
+              }} />
+              Use source groups for upgrades
+            </label>
+            {bySource ? <>
+              <p>Set the source order under Release filters and profiles. Confirm the current source of each file you want to upgrade. Cask verifies resolution from the video. Source labels come from filenames or your review.</p>
+            </> : <p>Choose a higher resolution for each video you want Cask to manage. Skipped files stay unchanged.</p>}
             {remaining > 0 && <p>{remaining} more selected for later review.</p>}
-            {review.length > 1 && <div className="match-tabs">
+            {!bySource && review.length > 1 && <div className="match-tabs">
               <SelectField aria-label="Set targets for this batch" value="" disabled={busy}
                 onValueChange={value => {
                   if (!value) return;
@@ -538,7 +556,14 @@ function UpgradePanel({ close }: { close: () => void }) {
                 {row.problem ? (
                   <span>{row.problem}</span>
                 ) : (
-                  row.file && (
+                  row.file && (bySource ? (
+                    <InstalledSource file={row.file} limits={limits} busy={busy}
+                      name={row.title + episodeLabel(row)} value={installed[videoKey(row)]}
+                      change={v => {
+                        setInstalled({...installed, [videoKey(row)]: v});
+                        setConfirmed(false);
+                      }} />
+                  ) : row.file.quality === "2160p" ? <small>Already at 2160p. Use source groups to upgrade at this resolution.</small> : (
                     <SelectField
                       aria-label={"Upgrade target for " + row.title + episodeLabel(row)}
                       disabled={busy}
@@ -561,11 +586,11 @@ function UpgradePanel({ close }: { close: () => void }) {
                       <SelectItem value="2160p_via_1080p">2160p, accept 1080p while waiting</SelectItem>
                     )}
                     </SelectField>
-                  )
+                  ))
                 )}
               </div>
             ))}
-            {choices.length > 0 && (
+            {(bySource || choices.length > 0) && (
               <fieldset
                 disabled={busy}
                 className="match-origin"
@@ -614,15 +639,17 @@ function UpgradePanel({ close }: { close: () => void }) {
                     Settings.
                   </p>
                 )}
-                <details>
+                <details key={String(bySource)} open={bySource || undefined}>
                   <summary>Release filters and profiles</summary>
                   <QualityFields
                     value={limits}
                     change={(v) => {
                       setConfirmed(false);
+                      if (bySource && (v.quality_cutoff !== limits.quality_cutoff || v.quality_tiers?.join("|") !== tiers.join("|"))) setInstalled({});
                       setLimits(v);
                     }}
-                    perFileResolution
+                    perFileResolution allowSourceOrder={bySource}
+                    series={series}
                     usenet={current?.protocol === "usenet"}
                   />
                 </details>

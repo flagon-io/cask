@@ -1,4 +1,5 @@
 "use client";
+import { InstalledSource, sourceOptions } from "./installed-source";
 import { ImportUpgradeFields, useImportUpgrades } from "./import-upgrades";
 import { useEffect, useState } from "react";
 import { UpgradeScore, validUpgradeScore } from "./quality-fields";
@@ -57,10 +58,14 @@ function VersionsDialog({
   const [action, setAction] = useState<"switch" | "trash" | "restore" | "purge" | "recover">("switch");
   const selected = info?.backups.find(v => v.id === choice);
   const [score, setScore] = useState("");
-  const oneTime = !!monitor.import_only && !!info?.adoption && info.active.quality !== "2160p";
+  const oneTime = !!monitor.import_only && !!info?.adoption;
   const imports = useImportUpgrades(oneTime, monitor.media.kind === "series");
   const limits = oneTime ? imports.limits : monitor.rule;
-  const validScore = imports.ready && validUpgradeScore(limits, Number(score));
+  const ordered = !!info?.adoption && !!limits?.quality_tiers?.length;
+  const origin = ordered && info && limits ? sourceOptions(info.active, limits).find(v => v.origin === choice)?.origin : undefined;
+  const validScore = imports.ready && validUpgradeScore(limits, Number(score)) &&
+    (!info?.adoption || (ordered ? !!origin :
+      info.active.quality !== "2160p" && ["1080p", "2160p", "2160p_via_1080p"].includes(choice)));
   const [keep, setKeep] = useState("0");
   const [percent, setPercent] = useState("0");
   const [consent, setConsent] = useState(false);
@@ -102,7 +107,8 @@ function VersionsDialog({
           action: "adopt",
           import_rule: imports.rule,
           upgrade_score: Number(score) || undefined,
-          target: choice as Schema["VersionAction"]["target"],
+          target: ordered ? "source_order" : choice as Schema["VersionAction"]["target"],
+          installed_source: origin,
           version_id: info.active.id,
           replacement_stem: info.active.replacement_stem,
         }
@@ -133,7 +139,7 @@ function VersionsDialog({
   const available =
     info &&
     (info.adoption
-      ? info.active.quality !== "2160p"
+      ? oneTime || ordered || info.active.quality !== "2160p"
       : info.can_stage || info.backups.some((v) => v.verified || v.can_purge));
   return (
     <Review
@@ -171,7 +177,9 @@ function VersionsDialog({
                   has audio, the replacement must have a recognized audio track other than commentary.
                   Languages may change.
                 </p>
-                <SelectField
+                {ordered && limits ? <InstalledSource file={info.active} limits={limits} name={monitor.media.title}
+                  value={choice} busy={busy} change={v => { select(v ?? ""); setConsent(false); }} />
+                  : info.active.quality === "2160p" ? <p>Choose a preferred source order to upgrade a 2160p video.</p> : <SelectField
                   aria-label="Upgrade to"
                   value={choice}
                   disabled={busy}
@@ -188,8 +196,11 @@ function VersionsDialog({
                     {info.active.quality === "720p" && (
                       <SelectItem value="2160p_via_1080p">2160p, accept 1080p while waiting</SelectItem>
                     )}
-                </SelectField>
-                {oneTime && <ImportUpgradeFields state={imports} busy={busy} changed={() => setConsent(false)} />}
+                </SelectField>}
+                {oneTime && <ImportUpgradeFields state={imports} busy={busy} changed={orderChanged => {
+                  setConsent(false);
+                  if (orderChanged) select("");
+                }} />}
                 <UpgradeScore limits={limits} value={score} disabled={busy}
                   change={(value) => { setConsent(false); setScore(value); }} />
               </>

@@ -44,7 +44,7 @@ export function useImportUpgrades(enabled: boolean, series: boolean) {
 export function ImportUpgradeFields({ state, busy, changed }: {
   state: ReturnType<typeof useImportUpgrades>;
   busy: boolean;
-  changed: () => void;
+  changed: (orderChanged?: boolean) => void;
 }) {
   const { sources, clients, source, client, limits, loaded, failed } = state;
   if (failed || (loaded && !sources.length)) return <p role="alert">
@@ -68,8 +68,12 @@ export function ImportUpgradeFields({ state, busy, changed }: {
     {source && !clients.length && <p role="alert">No writable client for this source. Check Settings.</p>}
     <details>
       <summary>Release filters and profiles</summary>
-      <QualityFields value={limits} perFileResolution series={state.series} usenet={state.usenet}
-        change={v => { changed(); state.setLimits(v); }} />
+      <QualityFields value={limits} perFileResolution allowSourceOrder series={state.series} usenet={state.usenet}
+        change={v => {
+          changed(v.quality_cutoff !== limits.quality_cutoff ||
+            v.quality_tiers?.join("|") !== limits.quality_tiers?.join("|"));
+          state.setLimits(v);
+        }} />
     </details>
     {!validLimits(limits) && <p role="alert">Check your release filters.</p>}
   </fieldset>;

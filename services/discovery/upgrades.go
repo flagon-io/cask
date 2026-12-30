@@ -73,7 +73,7 @@ func (j fulfillmentJob) improvesRelease(quality string, tier, score int) bool {
 	}
 	// Adopted releases have no reliable score. Start scoring at the
 	// selected resolution after importing a known release.
-	if j.Adopted && (now != 0 || !j.Installed.ImportedUpgrade || j.Installed.Score >= j.UpgradeScore) {
+	if j.Adopted && (now >= max(1, j.Rule.QualityCutoff) || !j.Installed.ImportedUpgrade || j.Installed.Score >= j.UpgradeScore) {
 		return false
 	}
 	return j.UpgradeScore > 0 && score-j.Installed.Score >= max(1, j.Rule.UpgradeDelta)
