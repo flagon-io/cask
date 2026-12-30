@@ -333,12 +333,20 @@ type MonitorResult struct {
 	Count int `json:"count"`
 }
 
+type AnnouncementRule struct {
+	IncludeAny string `json:"include_any,omitempty" maxLength:"240" doc:"Match any comma-separated phrase. Leave blank for all remaining notices."`
+	Input      string `json:"input,omitempty" enum:"feed,irc" doc:"Omit for both the indexer feed and the selected IRC channel."`
+	Action     string `json:"action" enum:"search,notify,both,ignore"`
+}
+
 type AnnouncementPolicy struct {
-	Paused       bool   `json:"paused,omitempty" doc:"Stop polling this source and media kind. Ordinary title searches continue."`
-	RequireTMDB  bool   `json:"require_tmdb,omitempty" doc:"Only announcements with the matching TMDB identity can advance a search."`
-	IncludeAny   string `json:"include_any,omitempty" maxLength:"240" doc:"Comma-separated phrases. Require any one, ignoring case and punctuation."`
-	ExcludeAny   string `json:"exclude_any,omitempty" maxLength:"240" doc:"Ignore titles containing any of these comma-separated phrases."`
-	DelayMinutes int    `json:"delay_minutes,omitempty" minimum:"0" maximum:"1440" doc:"Wait after an announcement before checking a title. Never postpones a scheduled search."`
+	IRCChannel   string             `json:"irc_channel,omitempty" maxLength:"48" doc:"Configured channel alias. Leave blank to use only the indexer feed."`
+	Rules        []AnnouncementRule `json:"rules,omitempty" maxItems:"8" doc:"First matching rule wins after common filters. No rules defaults to search. With rules, unmatched notices are ignored."`
+	Paused       bool               `json:"paused,omitempty" doc:"Stop polling this source and media kind. Ordinary title searches continue."`
+	RequireTMDB  bool               `json:"require_tmdb,omitempty" doc:"Only announcements with the matching TMDB identity can advance a search."`
+	IncludeAny   string             `json:"include_any,omitempty" maxLength:"240" doc:"Comma-separated phrases. Require any one, ignoring case and punctuation."`
+	ExcludeAny   string             `json:"exclude_any,omitempty" maxLength:"240" doc:"Ignore titles containing any of these comma-separated phrases."`
+	DelayMinutes int                `json:"delay_minutes,omitempty" minimum:"0" maximum:"1440" doc:"Wait after an announcement before checking a title. Never postpones a scheduled search."`
 }
 
 type AnnouncementWrite struct {
@@ -349,21 +357,33 @@ type AnnouncementWrite struct {
 }
 
 // FeedStatus is only returned to administrators. No feed URL or raw ID is public.
+type AnnouncementChannel struct {
+	ID     string `json:"id"`
+	Status string `json:"status" enum:"connecting,connected,retrying,unavailable"`
+}
+
 type FeedStatus struct {
-	SourceBinding string             `json:"source_binding,omitempty" doc:"Opaque source revision for editing this subscription."`
-	Policy        AnnouncementPolicy `json:"policy"`
-	Revision      int                `json:"revision"`
-	Filtered      int                `json:"filtered" doc:"New announcements excluded by this subscription at the last check."`
-	ResumePage    int                `json:"resume_page,omitempty" minimum:"0" maximum:"100" doc:"Next page of an unfinished feed backfill, counting from one."`
-	Pages         int                `json:"pages,omitempty" minimum:"0" maximum:"20" doc:"Pages read during the last successful check."`
-	PageLimit     int                `json:"page_limit,omitempty" minimum:"0" maximum:"20" doc:"Configured maximum pages per check."`
-	Source        string             `json:"source"`
-	Kind          string             `json:"kind" enum:"movie,series"`
-	CheckedAt     string             `json:"checked_at" format:"date-time"`
-	NextCheck     string             `json:"next_check" format:"date-time"`
-	NewReleases   int                `json:"new_releases"`
-	Searches      int                `json:"searches"`
-	Problem       string             `json:"problem,omitempty"`
+	Channels      []AnnouncementChannel `json:"channels,omitempty" doc:"Configured IRC aliases and live connection state. No server details or credentials."`
+	Alerts        int                   `json:"alerts,omitempty" doc:"Monitor match alerts queued at the last feed check."`
+	IRCCheckedAt  string                `json:"irc_checked_at,omitempty" format:"date-time"`
+	IRCSearches   int                   `json:"irc_searches,omitempty"`
+	IRCAlerts     int                   `json:"irc_alerts,omitempty"`
+	IRCReleases   int                   `json:"irc_releases,omitempty"`
+	IRCFiltered   int                   `json:"irc_filtered,omitempty"`
+	SourceBinding string                `json:"source_binding,omitempty" doc:"Opaque source revision for editing this subscription."`
+	Policy        AnnouncementPolicy    `json:"policy"`
+	Revision      int                   `json:"revision"`
+	Filtered      int                   `json:"filtered" doc:"New announcements excluded by this subscription at the last check."`
+	ResumePage    int                   `json:"resume_page,omitempty" minimum:"0" maximum:"100" doc:"Next page of an unfinished feed backfill, counting from one."`
+	Pages         int                   `json:"pages,omitempty" minimum:"0" maximum:"20" doc:"Pages read during the last successful check."`
+	PageLimit     int                   `json:"page_limit,omitempty" minimum:"0" maximum:"20" doc:"Configured maximum pages per check."`
+	Source        string                `json:"source"`
+	Kind          string                `json:"kind" enum:"movie,series"`
+	CheckedAt     string                `json:"checked_at" format:"date-time"`
+	NextCheck     string                `json:"next_check" format:"date-time"`
+	NewReleases   int                   `json:"new_releases"`
+	Searches      int                   `json:"searches"`
+	Problem       string                `json:"problem,omitempty"`
 }
 
 type FileReport struct {

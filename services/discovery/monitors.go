@@ -110,6 +110,10 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	for key, scope := range s.state.activeFeeds(time.Now()) {
 		if f, ok := s.state.Feeds[key]; ok {
 			f.Status.SourceBinding = scope.source
+			for id, status := range s.ircChannels {
+				f.Status.Channels = append(f.Status.Channels, contract.AnnouncementChannel{ID: id, Status: status})
+			}
+			slices.SortFunc(f.Status.Channels, func(a, b contract.AnnouncementChannel) int { return strings.Compare(a.ID, b.ID) })
 			out.Feeds = append(out.Feeds, f.Status)
 		}
 	}

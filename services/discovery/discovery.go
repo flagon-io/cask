@@ -70,6 +70,7 @@ type state struct {
 }
 
 type Service struct {
+	ircChannels        map[string]string
 	watchApprovals     map[string]*watchApproval
 	staging            string
 	stopEncoder        context.CancelFunc

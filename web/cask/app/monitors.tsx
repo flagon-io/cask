@@ -1875,6 +1875,11 @@ export function Wanted({
                 </small>}
                 {!!feed.policy?.delay_minutes && <small>Search delay {feed.policy.delay_minutes} min</small>}
                 {(feed.policy?.include_any || feed.policy?.exclude_any || feed.policy?.require_tmdb) && <small>Announcement filters enabled</small>}
+                {!!feed.policy?.rules?.length && <small>{feed.policy.rules.length} announcement rules</small>}
+                {!!feed.alerts && <small>{feed.alerts} match alerts queued</small>}
+                {feed.policy?.irc_channel && <small>IRC {feed.policy.irc_channel} / {feed.policy.paused ? "paused" :
+                  feed.channels?.find(c => c.id === feed.policy.irc_channel)?.status ?? "unavailable"}</small>}
+                {feed.irc_checked_at && <small>Last IRC batch {new Date(feed.irc_checked_at).toLocaleString()} / {feed.irc_releases} new / {feed.irc_filtered ?? 0} filtered / {feed.irc_searches ?? 0} searches / {feed.irc_alerts ?? 0} alerts</small>}
                 {!!feed.filtered && <small>{feed.filtered} filtered on last check</small>}
                 {!!feed.resume_page && <small>Backfill in progress · Resuming at page {feed.resume_page} on the next check</small>}
                 {!!feed.pages && <small>Last successful check · {feed.pages} of {feed.page_limit} pages read</small>}

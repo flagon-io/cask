@@ -81,7 +81,7 @@ jobs:
   deluge:
     name: Deluge movie and season
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -92,8 +92,10 @@ jobs:
         run: docker build --target deluge-recovery-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
       - name: Verify Deluge seasons, archives and subtitles
         run: docker build --target deluge-season-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
-      - name: Verify Deluge library imports and upgrades
-        run: docker build --target deluge-library-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+      - name: Verify Deluge library imports
+        run: docker build --target deluge-import-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+      - name: Verify Deluge upgrades and release announcements
+        run: docker build --target deluge-upgrade-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
       - name: Verify Deluge sources, playback and seeding
         run: docker build --target deluge-source-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
 
