@@ -59,7 +59,13 @@ func (s *Service) runSubtitleAutomation(ctx context.Context, db *sql.DB, transpo
 		if skip {
 			continue
 		}
-		current, covered, checkErr := s.checkSubtitle(ctx, p)
+		update := subtitleUpdate{sync: a.AutoSync}
+		if a.Upgrade {
+			if err := s.findSubtitleUpgrade(ctx, db, v, p, &update); err != nil {
+				return err
+			}
+		}
+		current, covered, checkErr := s.checkSubtitleExcept(ctx, p, update.track)
 		if covered {
 			continue
 		}
@@ -73,7 +79,7 @@ func (s *Service) runSubtitleAutomation(ctx context.Context, db *sql.DB, transpo
 		if checkErr != nil {
 			return recordSubtitleCheck(ctx, db, p, title, now, "unavailable", "Could not verify the video or its existing subtitles. No search sent.")
 		}
-		return s.automaticSubtitleSearch(ctx, db, transport, a, current, p, title, now)
+		return s.automaticSubtitleSearch(ctx, db, transport, a, current, p, title, now, update)
 	}
 	if a.cursor+12 >= end {
 		return advance(0, 15*time.Minute, "Library pass complete. New files will be picked up automatically.")
@@ -91,7 +97,7 @@ func recordSubtitleCheck(ctx context.Context, db interface {
 	return err
 }
 
-func (s *Service) automaticSubtitleSearch(ctx context.Context, db *sql.DB, transport http.RoundTripper, a subtitleSettings, v *localVideo, p contract.SubtitlePlan, title string, now time.Time) error {
+func (s *Service) automaticSubtitleSearch(ctx context.Context, db *sql.DB, transport http.RoundTripper, a subtitleSettings, v *localVideo, p contract.SubtitlePlan, title string, now time.Time, update subtitleUpdate) error {
 	// Charge before the GET, including timeouts. Day rollover, edits and
 	// restarts cannot grant another allowance for the same UTC day.
 	day := now.Format(time.DateOnly)
@@ -127,9 +133,23 @@ func (s *Service) automaticSubtitleSearch(ctx context.Context, db *sql.DB, trans
 		return finish("review", "Multiple or multipart exact results. Choose a release manually.")
 	}
 	if chosen == nil {
+		if update.track != "" {
+			return finish("covered", "Kept the current track. No exact match yet.")
+		}
 		return finish("missing", "No exact release match. Will check again after 24 hours.")
 	}
-	_, covered, err := s.checkSubtitle(ctx, p)
+	if update.track != "" {
+		variant := ""
+		if chosen.Forced {
+			variant = "forced"
+		} else if chosen.Accessible {
+			variant = "sdh"
+		}
+		if chosen.FileID == update.file || variant != update.variant {
+			return finish("covered", "Kept the provider track. No different exact release of the same type.")
+		}
+	}
+	_, covered, err := s.checkSubtitleExcept(ctx, p, update.track)
 	if err != nil {
 		return finish("unavailable", "The file or its existing tracks could not be verified.")
 	}
@@ -141,7 +161,12 @@ func (s *Service) automaticSubtitleSearch(ctx context.Context, db *sql.DB, trans
 	}
 	// A settings change or new one-file schedule during the GET wins. Keep
 	// an uncertain charge visible indefinitely, including across rule edits.
-	result, err = db.ExecContext(ctx, `UPDATE OR IGNORE subtitle_auto_checks SET status='review',message='Download requested. Check tracks and quota before retrying manually.',selection=?,provider_file=?
+	reserve, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer reserve.Rollback()
+	result, err = reserve.ExecContext(ctx, `UPDATE OR IGNORE subtitle_auto_checks SET status='review',message='Download requested. Check tracks and quota before retrying manually.',selection=?,provider_file=?
  WHERE scope=? AND status='searching' AND provider_file=0
  AND EXISTS(SELECT 1 FROM subtitle_automation WHERE singleton=1 AND revision=?)
  AND NOT EXISTS(SELECT 1 FROM subtitle_jobs WHERE scope=? AND (status IN ('pending','review') OR (status='cancelled' AND expires>?)))`, chosen.Selection, chosen.FileID, p.ScheduleKey, a.Revision, p.ScheduleKey, now.Unix())
@@ -149,7 +174,25 @@ func (s *Service) automaticSubtitleSearch(ctx context.Context, db *sql.DB, trans
 		return err
 	}
 	if n, _ := result.RowsAffected(); n != 1 {
+		reserve.Rollback()
 		return finish("review", "Settings changed, a separate schedule exists or this download was already requested.")
 	}
-	return s.importReservedSubtitle(ctx, transport, key, p, *chosen, "", p.ScheduleKey)
+	// A rename changes the public playback ID. Keep the charge pinned to
+	// the underlying video even if the provider never returns a response.
+	if anchor := subtitleAnchor(v); anchor != "" {
+		res, err := reserve.ExecContext(ctx, "INSERT OR IGNORE INTO subtitle_auto_files(anchor,provider_file) VALUES(?,?)", anchor, chosen.FileID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			if _, err := reserve.ExecContext(ctx, "UPDATE subtitle_auto_checks SET message='Already requested for this video. Review the previous download before retrying manually.' WHERE scope=?", p.ScheduleKey); err != nil {
+				return err
+			}
+			return reserve.Commit()
+		}
+	}
+	if err := reserve.Commit(); err != nil {
+		return err
+	}
+	return s.importReservedSubtitle(ctx, transport, key, p, *chosen, "", p.ScheduleKey, update)
 }

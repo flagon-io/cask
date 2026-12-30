@@ -766,7 +766,12 @@ async function checkPack(app,member,daemon){
       }
       if(autoSubtitles){
         app=await restart(app);
-        await autoSubtitles.verify(owner,member);
+        await autoSubtitles.verify(owner,member,async()=>{
+          for(const path of [target,destination(1),destination(2),destination(3)]){
+            await rename(path,path.replace(/\.webm$/,".1080p.webm"));
+          }
+          app=await restart(app);
+        });
         await member.reload();
       }else if(!privateMode){
         // Exercise a missed scheduled check at startup on the disposable volume.

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,6 +32,10 @@ func coversSubtitle(t contract.PlaybackSubtitle, plan contract.SubtitlePlan) boo
 }
 
 func (s *Service) checkSubtitle(ctx context.Context, plan contract.SubtitlePlan) (*localVideo, bool, error) {
+	return s.checkSubtitleExcept(ctx, plan, "")
+}
+
+func (s *Service) checkSubtitleExcept(ctx context.Context, plan contract.SubtitlePlan, replace string) (*localVideo, bool, error) {
 	d, err := s.inventory(ctx)
 	if err != nil {
 		return nil, false, err
@@ -52,6 +57,13 @@ func (s *Service) checkSubtitle(ctx context.Context, plan contract.SubtitlePlan)
 	imported, err := s.importedTracks(ctx, v.track.ID)
 	if err != nil {
 		return nil, false, err
+	}
+	if replace != "" {
+		i := slices.IndexFunc(imported, func(t contract.PlaybackSubtitle) bool { return t.ID == replace && coversSubtitle(t, plan) })
+		if i < 0 {
+			return nil, false, errSelection
+		}
+		imported = slices.Delete(imported, i, i+1)
 	}
 	for _, tracks := range [][]contract.PlaybackSubtitle{format.Subtitles, sidecars, imported} {
 		for _, track := range tracks {
@@ -170,7 +182,7 @@ func (s *Service) runSubtitleJob(ctx context.Context, transport http.RoundTrippe
 	if n, _ := result.RowsAffected(); n != 1 {
 		return nil
 	}
-	return s.importReservedSubtitle(ctx, transport, key, j.SubtitlePlan, *chosen, j.ID, "")
+	return s.importReservedSubtitle(ctx, transport, key, j.SubtitlePlan, *chosen, j.ID, "", subtitleUpdate{})
 }
 
 func exactSubtitle(results contract.SubtitleSearch) (*contract.SubtitleCandidate, bool) {
@@ -188,12 +200,12 @@ func exactSubtitle(results contract.SubtitleSearch) (*contract.SubtitleCandidate
 	return chosen, false
 }
 
-func (s *Service) importReservedSubtitle(ctx context.Context, transport http.RoundTripper, key string, plan contract.SubtitlePlan, chosen contract.SubtitleCandidate, jobID, automaticScope string) error {
+func (s *Service) importReservedSubtitle(ctx context.Context, transport http.RoundTripper, key string, plan contract.SubtitlePlan, chosen contract.SubtitleCandidate, jobID, automaticScope string, update subtitleUpdate) error {
 	text, err := fetchSubtitle(ctx, transport, key, chosen.FileID)
 	if err != nil {
 		return nil
 	}
-	_, covered, err := s.checkSubtitle(ctx, plan)
+	v, covered, err := s.checkSubtitleExcept(ctx, plan, update.track)
 	if err != nil || covered {
 		return nil
 	}
@@ -203,7 +215,23 @@ func (s *Service) importReservedSubtitle(ctx context.Context, transport http.Rou
 	} else if chosen.Accessible {
 		upload.Variant = "sdh"
 	}
-	_, err = s.saveSubtitleJob(ctx, plan.Video, upload, chosen.Selection, jobID, automaticScope)
+	origin := subtitleOrigin{video: v, candidate: chosen, message: "Imported an exact release match."}
+	if update.track != "" {
+		if upload.Variant != update.variant || chosen.FileID == update.file {
+			return nil
+		}
+		upload.ReplaceID = update.track
+		origin.message = "Upgraded a provider track to an exact release match."
+	}
+	if update.sync && upload.Variant != "forced" {
+		var note string
+		upload.Text, note = s.alignSubtitle(ctx, v, text)
+		origin.message += " " + note
+	}
+	if _, covered, err := s.checkSubtitleExcept(ctx, plan, update.track); err != nil || covered {
+		return nil
+	}
+	_, err = s.saveSubtitleJob(ctx, plan.Video, upload, chosen.Selection, jobID, automaticScope, origin)
 	if err == errCaptionStore {
 		return err
 	}

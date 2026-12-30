@@ -100,6 +100,8 @@ type LibrarySubtitleRule struct {
 }
 
 type SubtitleAutomationConfig struct {
+	Upgrade    bool                  `json:"upgrade,omitempty" doc:"Replace a non-exact provider download only with a unique exact release match of the same language and variant."`
+	AutoSync   bool                  `json:"auto_sync,omitempty" doc:"Estimate a constant timing correction from local audio on new library rule downloads. Keep original timing when uncertain."`
 	Revision   int                   `json:"revision" minimum:"0" doc:"Revision from the most recent settings read."`
 	Enabled    bool                  `json:"enabled" doc:"Allow recurring exact-match searches and downloads for current and future local videos."`
 	Scope      string                `json:"scope" enum:"movies,series,both"`

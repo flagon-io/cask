@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"slices"
 	"sort"
@@ -87,6 +88,9 @@ func (s *Service) refresh(cfg Config, generation, publications uint64) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	fresh := s.scanFiles(ctx, cfg, make(map[string]*localVideo))
+	if err := s.matchRenamedSubtitles(ctx, fresh); err != nil && ctx.Err() == nil {
+		slog.Warn("Could not reconcile renamed subtitle tracks. Will retry on the next library scan.")
+	}
 	fresh.subtitleIndex = sync.OnceValue(func() []contract.SubtitleVideo { return indexSubtitles(fresh.items, fresh.files) })
 	s.attachPlayers(ctx, cfg, fresh.items)
 	fresh.indexes = &browseIndexes{}

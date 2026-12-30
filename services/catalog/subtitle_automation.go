@@ -80,7 +80,7 @@ func setSubtitleSettings(ctx context.Context, db *sql.DB, in contract.SubtitleAu
 	if err != nil {
 		return err
 	}
-	if current.Scope == in.Scope && current.Enabled == in.Enabled && current.DailyLimit == in.DailyLimit && slices.Equal(current.Rules, in.Rules) && (current.Revision == in.Revision || current.Revision == in.Revision+1) {
+	if current.Upgrade == in.Upgrade && current.AutoSync == in.AutoSync && current.Scope == in.Scope && current.Enabled == in.Enabled && current.DailyLimit == in.DailyLimit && slices.Equal(current.Rules, in.Rules) && (current.Revision == in.Revision || current.Revision == in.Revision+1) {
 		return nil
 	}
 	if current.Revision != in.Revision {

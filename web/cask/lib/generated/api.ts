@@ -6866,6 +6866,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/SubtitleAutomation.json
              */
             readonly $schema?: string;
+            /** @description Estimate a constant timing correction from local audio on new library rule downloads. Keep original timing when uncertain. */
+            auto_sync?: boolean;
             /** @description Provider downloads enabled on this server. */
             available: boolean;
             /**
@@ -6887,6 +6889,8 @@ export interface components {
             rules: components["schemas"]["LibrarySubtitleRule"][];
             /** @enum {string} */
             scope: "movies" | "series" | "both";
+            /** @description Replace a non-exact provider download only with a unique exact release match of the same language and variant. */
+            upgrade?: boolean;
             /** Format: int64 */
             used: number;
         };
@@ -6897,6 +6901,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/SubtitleAutomationConfig.json
              */
             readonly $schema?: string;
+            /** @description Estimate a constant timing correction from local audio on new library rule downloads. Keep original timing when uncertain. */
+            auto_sync?: boolean;
             /**
              * Format: int64
              * @description Maximum automatic searches per UTC day, each allowing at most one download.
@@ -6912,6 +6918,8 @@ export interface components {
             rules: components["schemas"]["LibrarySubtitleRule"][];
             /** @enum {string} */
             scope: "movies" | "series" | "both";
+            /** @description Replace a non-exact provider download only with a unique exact release match of the same language and variant. */
+            upgrade?: boolean;
         };
         SubtitleAutomationResult: {
             /** Format: date-time */

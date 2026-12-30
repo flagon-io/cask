@@ -59,10 +59,10 @@ func (s *Service) importSubtitle(ctx context.Context, video string, in contract.
 	return s.saveSubtitle(ctx, video, in, "")
 }
 func (s *Service) saveSubtitle(ctx context.Context, video string, in contract.SubtitleUpload, selection string) (contract.PlaybackSubtitle, error) {
-	return s.saveSubtitleJob(ctx, video, in, selection, "", "")
+	return s.saveSubtitleJob(ctx, video, in, selection, "", "", subtitleOrigin{})
 }
 
-func (s *Service) saveSubtitleJob(ctx context.Context, video string, in contract.SubtitleUpload, selection, jobID, automaticScope string) (contract.PlaybackSubtitle, error) {
+func (s *Service) saveSubtitleJob(ctx context.Context, video string, in contract.SubtitleUpload, selection, jobID, automaticScope string, origin subtitleOrigin) (contract.PlaybackSubtitle, error) {
 	var none contract.PlaybackSubtitle
 	if !subtitleLanguage.MatchString(in.Language) || !slices.Contains([]string{"", "sdh", "cc", "forced"}, in.Variant) {
 		return none, errInvalidCues
@@ -77,6 +77,14 @@ func (s *Service) saveSubtitleJob(ctx context.Context, video string, in contract
 	if err != nil {
 		return none, errCaptionStore
 	}
+	anchor := subtitleAnchor(origin.video)
+	var sample string
+	if anchor != "" {
+		sample = s.subtitleSample(origin.video)
+		if sample == "" {
+			return none, errStaleSubtitle
+		}
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return none, errCaptionStore
@@ -89,19 +97,33 @@ func (s *Service) saveSubtitleJob(ctx context.Context, video string, in contract
 		return none, errCaptionStore
 	}
 	switch {
-	case existing == id:
+	case existing != "" && in.ReplaceID == "":
+		var previous string
+		if err := tx.QueryRowContext(ctx, "SELECT vtt FROM imported_subtitles WHERE video=? AND id=?", video, existing).Scan(&previous); err != nil {
+			return none, errCaptionStore
+		}
+		if previous != body {
+			return none, errCaptionConflict
+		}
+		track.ID = existing
+		return track, nil
+	case existing == id && automaticScope == "":
 		return track, nil
 	case in.ReplaceID != "":
 		if existing != in.ReplaceID {
 			return none, errStaleSubtitle
+		}
+		if automaticScope != "" {
+			var eligible bool
+			if tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM subtitle_origin WHERE video=? AND track=? AND score<100 AND provider_file!=?)", video, existing, origin.candidate.FileID).Scan(&eligible) != nil || !eligible || origin.candidate.MatchScore != 100 {
+				return none, errStaleSubtitle
+			}
 		}
 		// Remove only the reviewed row in this transaction. A failed insert also
 		// rolls back the receipt cleanup performed by the delete trigger.
 		if _, err := tx.ExecContext(ctx, `DELETE FROM imported_subtitles WHERE video=? AND id=?`, video, existing); err != nil {
 			return none, errCaptionStore
 		}
-	case existing != "":
-		return none, errCaptionConflict
 	case total >= 16:
 		return none, errCaptionLimit
 	}
@@ -120,6 +142,21 @@ func (s *Service) saveSubtitleJob(ctx context.Context, video string, in contract
 	if _, err := tx.ExecContext(ctx, `INSERT INTO imported_subtitles(video,id,language,variant,vtt) VALUES(?,?,?,?,?)`, video, id, in.Language, in.Variant, body); err != nil {
 		return none, errCaptionStore
 	}
+	if anchor != "" {
+		result, err := tx.ExecContext(ctx, `INSERT INTO subtitle_identity(video,anchor,sample) VALUES(?,?,?)
+ ON CONFLICT(video) DO UPDATE SET sample=excluded.sample WHERE anchor=excluded.anchor AND sample=excluded.sample`, video, anchor, sample)
+		if err != nil {
+			return none, errCaptionStore
+		}
+		if n, _ := result.RowsAffected(); n != 1 {
+			return none, errStaleSubtitle
+		}
+	}
+	if c := origin.candidate; c.FileID > 0 {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO subtitle_origin(video,track,provider_file,score) VALUES(?,?,?,?)", video, id, c.FileID, c.MatchScore); err != nil {
+			return none, errCaptionStore
+		}
+	}
 	if selection != "" {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO subtitle_downloads(video,selection,track) VALUES(?,?,?)`, video, selection, id); err != nil {
 			return none, errCaptionStore
@@ -136,7 +173,7 @@ func (s *Service) saveSubtitleJob(ctx context.Context, video string, in contract
 		}
 	}
 	if automaticScope != "" {
-		result, err := tx.ExecContext(ctx, `UPDATE subtitle_auto_checks SET status='imported',message='Imported an exact release match.' WHERE scope=? AND video=? AND selection=? AND status='review'`, automaticScope, video, selection)
+		result, err := tx.ExecContext(ctx, `UPDATE subtitle_auto_checks SET status='imported',message=? WHERE scope=? AND video=? AND selection=? AND status='review'`, origin.message, automaticScope, video, selection)
 		if err != nil {
 			return none, errCaptionStore
 		}
@@ -247,9 +284,9 @@ func (s *Service) registerSubtitleChanges(register func(string, func(http.Respon
 			if dec.Decode(&in) != nil || dec.Decode(new(any)) != io.EOF {
 				err = errInvalidCues
 			} else if in.MissingKind == "" {
-				out, err = s.importSubtitle(r.Context(), video, in)
+				out, err = s.saveSubtitleJob(r.Context(), video, in, "", "", "", subtitleOrigin{video: v})
 			} else if err = s.checkEpisodeUpload(r.Context(), v, f, in); err == nil {
-				out, err = s.importSubtitle(r.Context(), video, in)
+				out, err = s.saveSubtitleJob(r.Context(), video, in, "", "", "", subtitleOrigin{video: v})
 			}
 		}
 		if err == nil {
