@@ -10,9 +10,17 @@ type WantedIdentity struct {
 }
 
 type WantedEpisode struct {
+	Season     *int   `json:"season,omitempty" minimum:"0" maximum:"999" doc:"Season for this episode, including zero for specials. Defaults to the selection season."`
 	SonarrID   int    `json:"sonarr_id" minimum:"1"`
 	Episode    int    `json:"episode" minimum:"1" maximum:"9999"`
 	AirDateUTC string `json:"air_date_utc" format:"date-time"`
+}
+
+func (ep WantedEpisode) SeasonNumber(fallback int) int {
+	if ep.Season != nil {
+		return *ep.Season
+	}
+	return fallback
 }
 
 type SonarrSelection struct {
@@ -24,6 +32,12 @@ type SonarrSelection struct {
 type SonarrCheck struct {
 	SonarrSelection
 	ResolvedTMDBID int `json:"resolved_tmdb_id"`
+}
+
+// Older catalogs only check the selection's default season.
+type SonarrVerified struct {
+	Verified              bool `json:"verified"`
+	EpisodeSeasonsChecked bool `json:"episode_seasons_checked"`
 }
 
 type WantedCheck struct {

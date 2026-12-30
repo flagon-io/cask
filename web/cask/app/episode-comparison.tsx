@@ -53,7 +53,7 @@ function SeasonResults({ report,group }: { report: Report;group:components["sche
       </div>
       <p role="status">{rows.filter(ep => ep.sonarr_file).length} in Sonarr{verified && " / " + rows.filter(ep => ep.library_file).length + " in library / " + differences.length + " file differences"}</p>
       <p>Compared by season and episode number. Check alternate ordering and future air dates before acting.</p>
-      {report.series_monitored && filter!=="different" && <StageEpisodes group={group} gaps={gaps}/>}
+      {report.series_monitored && filter!=="different" && <StageEpisodes key={season} group={group} gaps={gaps}/>}
       {!visible.length ? <p>No matching episodes.</p> :
         <table aria-label="Episode coverage">
           <thead><tr><th>Episode</th><th>Sonarr</th><th>Library</th></tr></thead>

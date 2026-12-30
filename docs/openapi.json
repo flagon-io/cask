@@ -6595,6 +6595,10 @@
             ],
             "type": "string"
           },
+          "from_manager": {
+            "description": "Originally staged from Radarr or Sonarr. Does not indicate current ownership.",
+            "type": "boolean"
+          },
           "fulfillment": {
             "$ref": "#/components/schemas/Fulfillment"
           },
@@ -11470,6 +11474,10 @@
             "description": "Created automatically when a series or season request was approved.",
             "type": "boolean"
           },
+          "from_manager": {
+            "description": "Originally staged from Sonarr.",
+            "type": "boolean"
+          },
           "from_season": {
             "description": "Start a series subscription at this regular season, inclusive. Omit for all regular seasons.",
             "format": "int64",
@@ -13974,6 +13982,13 @@
             "format": "int64",
             "maximum": 9999,
             "minimum": 1,
+            "type": "integer"
+          },
+          "season": {
+            "description": "Season for this episode, including zero for specials. Defaults to the selection season.",
+            "format": "int64",
+            "maximum": 999,
+            "minimum": 0,
             "type": "integer"
           },
           "sonarr_id": {
@@ -24989,6 +25004,7 @@
                 "client_unavailable",
                 "space_hold",
                 "paused",
+                "manager_paused",
                 "missing",
                 "changed",
                 "inaccessible",
@@ -27449,7 +27465,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Stage selected missing monitored episodes from one Sonarr season as paused monitors",
+        "summary": "Stage selected missing monitored episodes across seasons of one Sonarr series as paused monitors",
         "tags": [
           "Monitoring"
         ]
