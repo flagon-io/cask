@@ -36,21 +36,34 @@ func (st state) untrackedEpisode(r contract.Request, m contract.Media) bool {
 		}
 	}
 	return !slices.ContainsFunc(st.Monitors, func(old monitorRecord) bool {
-		return sameTitle(m, old.Media) && old.Media.SeasonNumber == m.SeasonNumber && covers(old.Media, m.EpisodeNumber)
+		return sameTitle(m, old.Media) && old.Media.SeasonNumber == m.SeasonNumber &&
+			(covers(old.Media, m.EpisodeNumber) || covers(m, old.Media.EpisodeNumber))
 	})
+}
+
+// Preserve the same strict single and combined labels used at publication.
+func delugeSpan(name string) (medianame.Span, bool) {
+	if season, n, _, exact := medianame.Episode(name); exact {
+		return medianame.Span{Season: season, First: n, Last: n}, true
+	}
+	return medianame.Combined(name)
 }
 
 // Only look up seasons identified by the selected transfer. Rebuild on confirmation
 // so a changed air date or episode identity invalidates the administrator's review.
 type delugeSeasons map[[2]int]contract.Season
 
-func (s *Service) delugeEpisode(ctx context.Context, seasons delugeSeasons, st state, r contract.Request, relative, folder string, now time.Time) (contract.Request, contract.Episode, error) {
-	var none contract.Episode
-	season, episode, _, exact := medianame.Episode(path.Base(relative))
-	if !exact || season > 999 || episode < 1 || episode > 9999 || !seasonRequested(r, season) {
+func (s *Service) delugeEpisode(ctx context.Context, seasons delugeSeasons, st state, r contract.Request, relative, folder string, now time.Time) (contract.Request, []contract.Episode, error) {
+	var none []contract.Episode
+	span, exact := delugeSpan(path.Base(relative))
+	season := span.Season
+	if !exact || season > 999 || span.Last > 9999 || !seasonRequested(r, season) {
 		return r, none, nil
 	}
-	r.Media.SeasonNumber, r.Media.EpisodeNumber = season, episode
+	r.Media.SeasonNumber, r.Media.EpisodeNumber = season, span.First
+	if span.Last > span.First {
+		r.Media.EpisodeEnd = span.Last
+	}
 	if !delugeFileMatch(r, relative, folder) || !st.untrackedEpisode(r, r.Media) {
 		return r, none, nil
 	}
@@ -67,16 +80,25 @@ func (s *Service) delugeEpisode(ctx context.Context, seasons delugeSeasons, st s
 		}
 		seasons[key] = list
 	}
+	// Bind the review to the whole lineup in episode order, even if the
+	// provider returned it in a different order. A gap invalidates the file.
+	episodes := make([]contract.Episode, span.Last-span.First+1)
+	r.Media.ReleaseDate = ""
 	for _, ep := range list.Episodes {
-		if ep.Number == episode {
-			r.Media.ReleaseDate = ep.AirDate
-			if released(r.Media, now) && validMonitor(monitorRecord{Media: r.Media}) {
-				return r, ep, nil
-			}
-			break
+		if ep.Number < span.First || ep.Number > span.Last {
+			continue
 		}
+		i := ep.Number - span.First
+		if episodes[i].Number != 0 || ep.AirDate == "" {
+			return r, none, nil
+		}
+		episodes[i] = ep
+		r.Media.ReleaseDate = max(r.Media.ReleaseDate, ep.AirDate)
 	}
-	return r, none, nil
+	if slices.ContainsFunc(episodes, func(ep contract.Episode) bool { return ep.Number == 0 }) || !released(r.Media, now) || !validMonitor(monitorRecord{Media: r.Media}) {
+		return r, none, nil
+	}
+	return r, episodes, nil
 }
 
 // A review token groups alternative copies of one episode. Only a confirmed
@@ -101,6 +123,10 @@ func (st *state) trackDelugeEpisode(match delugeMatch, j *fulfillmentJob) (strin
 		QualityLimits: acquisition.QualityLimits{Quality: j.Selection.Quality, MinSeeders: 1, MinMiB: 1, MaxGiB: 512},
 	}
 	j.Independent = true
-	st.Monitors = append(st.Monitors, monitorRecord{ID: id, Media: match.media, EpisodeName: match.episode.Name})
+	name := match.episodes[0].Name
+	if len(match.episodes) > 1 {
+		name = fmt.Sprintf("%d episodes in one file", len(match.episodes))
+	}
+	st.Monitors = append(st.Monitors, monitorRecord{ID: id, Media: match.media, EpisodeName: name})
 	return id, nil
 }

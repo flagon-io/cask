@@ -85,6 +85,8 @@ const packTitle=lateBatch?"Fixture.Discovery.Series.-.013-016.Batch.720p.WEB":bo
 const episodes=series?await Promise.all([1,2,3].map(async n=>({
   name:lateBatch?"Fixture.Discovery.Series.-.0"+[14,15,13,16][n]+".webm":(process.argv.includes("--scan-deluge")?"":"Fixture.Discovery.Series.")+"S02E0"+n+".webm",bytes:await readFile("/tmp/episode"+n+".webm"),
 }))):[];
+const combinedRequest=process.argv.includes("--combined-request");
+if(combinedRequest)episodes.push({name:"Fixture.Discovery.Series.S02E01-E02.webm",bytes:await readFile("/tmp/fallback.webm")});
 if(lateBatch)episodes.push({name:"Fixture.Discovery.Series.-.014.webm",bytes:await readFile("/tmp/fallback.webm")});
 if(multi)for(const code of ["S03E01","S03E02","S04E01"]){
   episodes.push({name:"Fixture.Discovery.Series."+code+".webm",bytes:await readFile("/tmp/"+code+".webm")});
@@ -1695,17 +1697,34 @@ async function checkRequestedDelugeImports(app,member){
   ]);
   assert.equal(response.status(),200);
   const page=await response.json();
-  assert.equal(page.options.length,4);
+  assert.equal(page.options.length,combinedRequest?5:4);
   assert.ok(page.options.every(v=>v.approved_request));
   assert.equal(new Set(page.options.filter(v=>v.requested_episode).map(v=>v.id)).size,3);
   for(const secret of [movie.hash,mapping.remote,"/data/"])assert.ok(!JSON.stringify(page).includes(secret));
   const dialog=owner.getByRole("dialog",{name:"Import from Deluge"});
   await dialog.getByRole("checkbox",{name:/approved movie request/}).check();
-  for(const code of ["S02E01","S02E02"])await dialog.getByRole("checkbox",{name:new RegExp(code+".*requested episode")}).check();
+  if(combinedRequest){
+    const combined=dialog.getByRole("checkbox",{name:/S02E01-E02.*requested episode/});
+    const singles=dialog.getByRole("checkbox",{name:/S02E0[12] .*requested episode/});
+    assert.equal(await singles.count(),2);
+    await button(dialog,"Select unique matches").click();
+    assert.equal(await combined.isChecked(),false);
+    for(const single of await singles.all())assert.equal(await single.isChecked(),false);
+    await dialog.getByRole("checkbox",{name:/S02E03.*requested episode/}).uncheck();
+    await combined.check();
+    for(const single of await singles.all())assert.equal(await single.isDisabled(),true);
+    const choices=page.options.filter(o=>/S02E01-E02|S02E02/.test(o.title)).map(({id,key,revision,client_id,transfer_id})=>({id,key,revision,client_id,transfer_id}));
+    assert.equal(choices.length,2);
+    const {token}=await (await owner.request.get("http://127.0.0.1:8080/api/auth/token")).json();
+    const conflict=await owner.request.put(response.url(),{headers:{Authorization:"Bearer "+token},data:{choices,confirm:true}});
+    assert.equal(conflict.status(),412);
+  }else{
+    for(const code of ["S02E01","S02E02"])await dialog.getByRole("checkbox",{name:new RegExp(code+".*requested episode")}).check();
+  }
   await dialog.getByLabel(/I verified these matches/).check();
   const [saved]=await Promise.all([
     owner.waitForResponse(r=>r.url().endsWith(endpoint)&&r.request().method()==="PUT"),
-    button(dialog,"Queue imports (3)").click(),
+    button(dialog,combinedRequest?"Queue imports (2)":"Queue imports (3)").click(),
   ]);
   assert.equal(saved.status(),200);
   const {token}=await (await member.request.get("http://127.0.0.1:8080/api/auth/token")).json();
@@ -1719,8 +1738,8 @@ async function checkRequestedDelugeImports(app,member){
   await row(member).getByText("Imported",{exact:true}).waitFor();
   await season(member).getByText("2 of 2 tracked episodes available").waitFor();
   for(const [i,ep] of episodes.entries()){
-    const dst=seasonDir+"/"+showName+" - S02E0"+(i+1)+".webm";
-    if(i===2){await assert.rejects(stat(dst),{code:"ENOENT"});continue;}
+    const dst=seasonDir+"/"+showName+" - "+(i===3?"S02E01-E02":"S02E0"+(i+1))+".webm";
+    if(i===2||combinedRequest&&i<2){await assert.rejects(stat(dst),{code:"ENOENT"});continue;}
     assert.equal((await stat(dst,{bigint:true})).ino,(await stat(prePackDir+"/"+pack.title+"/"+ep.name,{bigint:true})).ino);
   }
   await owner.reload();
@@ -1747,7 +1766,7 @@ async function checkRequestedDelugeImports(app,member){
   await button(season(member),"Playback").click();
   await button(member,"Watch in Cask").click();
   const player=member.getByRole("dialog",{name:/Playing Fixture Discovery Series/});
-  for(const code of ["S02E01","S02E02"]){
+  for(const code of combinedRequest?["S02E01-E02"]:["S02E01","S02E02"]){
     if(code==="S02E02")await button(player,"Next "+code).click();
     await player.getByText(code,{exact:true}).waitFor();
     await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);

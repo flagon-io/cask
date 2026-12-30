@@ -26,7 +26,7 @@ type delugeMatch struct {
 	file         acquisition.TransferFile
 	requestStamp string
 	requestID    string
-	episode      contract.Episode
+	episodes     []contract.Episode
 }
 
 // Only unassigned approvals may use a manually selected completed file.
@@ -84,7 +84,7 @@ func delugeEpisodeFolder(file string) string {
 	if medianame.EpisodePrefix(base) != "" {
 		return ""
 	}
-	season, _, _, exact := medianame.Episode(base)
+	span, exact := delugeSpan(base)
 	if !exact {
 		return ""
 	}
@@ -93,7 +93,7 @@ func delugeEpisodeFolder(file string) string {
 		return ""
 	}
 	n, err := strconv.Atoi(parts[2])
-	if err != nil || n != season {
+	if err != nil || n != span.Season {
 		return ""
 	}
 	return parts[1]
@@ -166,14 +166,14 @@ func (s *Service) matchDelugeFiles(ctx context.Context, in contract.DelugeTransf
 				return nil, failure(503, "Transfer inspection timed out.")
 			}
 			request := candidate.approval
-			var ep contract.Episode
+			var episodes []contract.Episode
 			if request && r.Media.Kind == "series" {
 				var err error
-				r, ep, err = s.delugeEpisode(ctx, seasons, st, r, relative, folder, now)
+				r, episodes, err = s.delugeEpisode(ctx, seasons, st, r, relative, folder, now)
 				if err != nil {
 					return nil, err
 				}
-				if ep.Number == 0 {
+				if len(episodes) == 0 {
 					continue
 				}
 			}
@@ -196,8 +196,8 @@ func (s *Service) matchDelugeFiles(ctx context.Context, in contract.DelugeTransf
 				// Bind review to the existing approval. A durable job ID is
 				// assigned only after the administrator confirms the choice.
 				j.Display.ID = r.ID + "/" + r.UpdatedAt
-				if ep.Number > 0 {
-					j.Display.ID += fmt.Sprintf("/%d/%d/%d/%s/%s", r.Media.SeasonNumber, ep.Number, ep.ProviderID, ep.AirDate, ep.Name)
+				for _, ep := range episodes {
+					j.Display.ID += fmt.Sprintf("/%d/%d/%d/%s/%q", r.Media.SeasonNumber, ep.Number, ep.ProviderID, ep.AirDate, ep.Name)
 				}
 				j.Display.Revision = 1
 			} else if j.Rule.Rank(local.Quality) < 0 {
@@ -223,11 +223,16 @@ func (s *Service) matchDelugeFiles(ctx context.Context, in contract.DelugeTransf
 				}
 			}
 			option := contract.DelugeImportOption{DelugeTarget: contract.DelugeTarget{ID: r.ID, Revision: j.Display.Revision}, ApprovedRequest: request, Key: key, Title: title, Name: v.Name, Quality: local.Quality, Size: v.Size}
-			if ep.Number > 0 {
+			if len(episodes) > 0 {
 				option.ID = delugeEpisodeToken(r.ID, m)
+				for _, ep := range episodes[1:] {
+					other := m
+					other.EpisodeNumber = ep.Number
+					option.AdditionalEpisodes = append(option.AdditionalEpisodes, delugeEpisodeToken(r.ID, other))
+				}
 				option.RequestedEpisode = true
 			}
-			out = append(out, delugeMatch{option: option, episode: ep, requestID: r.ID, job: j, media: m, file: single, requestStamp: r.UpdatedAt})
+			out = append(out, delugeMatch{option: option, episodes: episodes, requestID: r.ID, job: j, media: m, file: single, requestStamp: r.UpdatedAt})
 			if len(out) > 50 {
 				return nil, failure(409, "Too many matching files. Check overlapping monitors and requests.")
 			}
@@ -311,7 +316,7 @@ func (s *Service) commitDeluge(ctx context.Context, matches []delugeMatch, choic
 				if r.ID != match.requestID || r.UpdatedAt != match.requestStamp || r.Media.Title != match.media.Title || r.Media.Year != match.media.Year || !sameTitle(r.Media, match.media) {
 					return false
 				}
-				if match.episode.Number > 0 {
+				if len(match.episodes) > 0 {
 					return next.untrackedEpisode(r, match.media) && released(match.media, time.Now().UTC())
 				}
 				return next.acceptsDelugeRequest(r, time.Now().UTC())
@@ -324,7 +329,7 @@ func (s *Service) commitDeluge(ctx context.Context, matches []delugeMatch, choic
 			}
 			j.Display, j.Route = fresh.Display, fresh.Route
 			j.Display.Native = true
-			if match.episode.Number > 0 {
+			if len(match.episodes) > 0 {
 				id, err = next.trackDelugeEpisode(match, &j)
 				if err != nil {
 					return none, err

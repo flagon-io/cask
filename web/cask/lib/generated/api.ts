@@ -3461,6 +3461,8 @@ export interface components {
             tag_revision?: number;
         };
         DelugeImportOption: {
+            /** @description Other episode review IDs covered by this file. Do not also select separate copies of these episodes. */
+            additional_episodes?: string[] | null;
             /** @description Fulfills an approved request without starting another download. */
             approved_request?: boolean;
             /** @description Wanted monitor UUID, movie request ID or opaque requested episode token. */
@@ -3469,7 +3471,7 @@ export interface components {
             name: string;
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
-            /** @description Creates a monitor for one reviewed episode within an approved request. */
+            /** @description Creates one monitor for a reviewed video within an approved request. */
             requested_episode?: boolean;
             /** Format: int64 */
             revision: number;
@@ -7401,6 +7403,8 @@ export interface components {
             transfer_id: string;
         };
         WantedDelugeOption: {
+            /** @description Other episode review IDs covered by this file. Do not also select separate copies of these episodes. */
+            additional_episodes?: string[] | null;
             /** @description Fulfills an approved request without starting another download. */
             approved_request?: boolean;
             client: string;
@@ -7412,7 +7416,7 @@ export interface components {
             name: string;
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
-            /** @description Creates a monitor for one reviewed episode within an approved request. */
+            /** @description Creates one monitor for a reviewed video within an approved request. */
             requested_episode?: boolean;
             /** Format: int64 */
             revision: number;

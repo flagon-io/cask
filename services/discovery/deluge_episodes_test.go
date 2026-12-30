@@ -22,7 +22,11 @@ func TestDelugeRequestedEpisodes(t *testing.T) {
 	}
 	match := func(filename string, want int) contract.Media {
 		t.Helper()
-		candidate, ep, err := s.delugeEpisode(t.Context(), seasons, st, r, filename, delugeEpisodeFolder(filename), now)
+		candidate, episodes, err := s.delugeEpisode(t.Context(), seasons, st, r, filename, delugeEpisodeFolder(filename), now)
+		var ep contract.Episode
+		if len(episodes) > 0 {
+			ep = episodes[0]
+		}
 		if err != nil || ep.Number != want {
 			t.Fatalf("%s: got %d, want %d, err %v", filename, ep.Number, want, err)
 		}
@@ -32,6 +36,33 @@ func TestDelugeRequestedEpisodes(t *testing.T) {
 	for _, name := range []string{"The.Show.S01E01.mkv", "The.Show.S02E02.mkv", "The.Show.S02E03.mkv", "The.Show.S02E04.mkv", "The.Show.S02E01E02.mkv", "Other.S02E01.mkv", "The.Show.S01/S02E01.mkv"} {
 		match(name, 0)
 	}
+	// A file cannot count as fully aired if either end or its middle is
+	// missing, unaired or not yet dated.
+	day := seasons[[2]int{201, 2}].Episodes
+	const combined = "The.Show.S02.COMPLETE/S02E01-E03.mkv"
+	match(combined, 0)
+	day[2].AirDate = "2020-11-13"
+	match(combined, 0)
+	day[1].AirDate = "2020-11-20"
+	day[0], day[1] = day[1], day[0]
+	m := match(combined, 1)
+	if m.EpisodeEnd != 3 || m.ReleaseDate != "2020-11-20" {
+		t.Fatal("expected the last air date across the whole range", m)
+	}
+	match("The.Show.S02E01E02.webm", 1)
+	match("The.Show.S02E01E03.webm", 0)
+	match("The.Show.S02E01-E04.webm", 0)
+	match("The.Show.S01/S02E01-E03.webm", 0)
+	day[0].Number = 3
+	match(combined, 0)
+	day[0].Number = 2
+	// The transaction must be independent of which file was selected first.
+	middle := match("The.Show.S02E02.webm", 2)
+	st.Monitors = []monitorRecord{{Media: middle}}
+	match(combined, 0)
+	st.Monitors = []monitorRecord{{Media: m}}
+	match("The.Show.S02E02.webm", 0)
+	match("The.Show.S02E02-E03.webm", 0)
 	st.Monitors = []monitorRecord{{Media: first}}
 	match("The.Show.S02E01.mkv", 0)
 	if !st.allowsMonitoredImport(first) {
