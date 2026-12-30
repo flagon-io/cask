@@ -24,8 +24,14 @@ export async function checkShelves(desktop, base) {
       const providers = page.locator(".stream-rail button");
       await providers.last().waitFor();
       const prime = page.getByRole("button",{name:"Amazon Prime Video",exact:true});
-      assert.ok(await prime.locator(".stream-label").evaluate(el => el.scrollWidth <= el.clientWidth),
-        "Service name truncated at "+width+"px");
+      await page.evaluate(()=>document.fonts.ready);
+      assert.equal(await prime.getAttribute("title"), "Amazon Prime Video");
+      const fit = await prime.locator(".stream-label").evaluate(el => {
+        const css = getComputedStyle(el);
+        return el.scrollWidth > el.clientWidth && css.overflow === "hidden" &&
+          css.textOverflow === "ellipsis" && css.whiteSpace === "nowrap";
+      });
+      assert.ok(fit, "Long service label should truncate within its button at "+width+"px");
       await providers.first().hover();
       const inset = await providers.first().evaluate(async el => {
         const logo = el.querySelector(".stream-logo");
