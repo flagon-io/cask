@@ -43,6 +43,10 @@ type Media struct {
 	TVMazeEpisodeID   int                  `json:"tvmaze_episode_id,omitempty" doc:"Verified TVmaze episode identity."`
 	BroadcastAt       string               `json:"broadcast_at,omitempty" doc:"Confirmed UTC episode broadcast timestamp from TVmaze. Empty when no precise time was confirmed."`
 	AirTime           *AirTime             `json:"air_time,omitempty" doc:"Local broadcast schedule for a direct episode monitor."`
+	RequestQuota      *QuotaUsage          `json:"request_quota,omitempty" doc:"Only the viewing member's current request limit for this kind."`
+	MonitoredMovie    bool                 `json:"monitored_movie,omitempty" doc:"Cask already monitors this movie, preventing another request."`
+	SearchWindow      *MovieWindow         `json:"search_window,omitempty" doc:"Regional release required for automatic searches after approval."`
+	SearchDate        string               `json:"search_date,omitempty" doc:"Announced date for the automatic movie search window, if known."`
 	RequestBlocked    bool                 `json:"request_blocked,omitempty"`
 	MovieWindow       *MovieWindow         `json:"movie_window,omitempty" doc:"Regional release selected for a direct movie monitor."`
 	DateRegion        string               `json:"date_region,omitempty"`
@@ -130,11 +134,12 @@ type Request struct {
 	Fulfillment          *Fulfillment          `json:"fulfillment,omitempty"`
 }
 type QuotaUsage struct {
-	Kind     string `json:"kind" enum:"movie,series"`
-	Days     int    `json:"days"`
-	Limit    int    `json:"limit"`
-	Used     int    `json:"used"`
-	NextSlot string `json:"next_slot,omitempty" format:"date-time"`
+	Openings []string `json:"openings,omitempty" maxItems:"20" doc:"UTC times at which additional slots open beyond the current remaining allowance, in order. Assumes no further requests."`
+	Kind     string   `json:"kind" enum:"movie,series"`
+	Days     int      `json:"days"`
+	Limit    int      `json:"limit"`
+	Used     int      `json:"used"`
+	NextSlot string   `json:"next_slot,omitempty" format:"date-time"`
 }
 type RequestList struct {
 	Quotas []QuotaUsage `json:"quotas,omitempty" doc:"Only the current member's active limits, before list filters."`

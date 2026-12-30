@@ -17,7 +17,7 @@ const actions = { submitted: "Submitted", approved: "Approved", declined: "Decli
 const roles = { admin: "Administrator", requester: "Requester", automatic: "Automatic approval" };
 const path = "/api/v1/requests/{id}/conversation";
 
-export function RequestConversation({ item, close }: { item: Schema["Request"]; close: () => void }) {
+export function RequestConversation({ item, close, onTitle }: { item: Schema["Request"]; close: () => void; onTitle?:()=>void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [thread, setThread] = useState<Schema["RequestConversation"]>();
   const [text, edit] = useState("");
@@ -76,6 +76,7 @@ export function RequestConversation({ item, close }: { item: Schema["Request"]; 
     <div className="dialog-top"><h2>Request discussion</h2><Button variant="secondary" onClick={close} disabled={busy}>Done</Button></div>
     <div className="panel-body">
       <h3>{item.media.title}{item.season !== undefined && (item.season === 0 ? " · Specials" : " · Season " + item.season)}</h3>
+      {onTitle&&<Button variant="secondary" disabled={busy} onClick={onTitle}>View title details</Button>}
       <small>Visible only to the requester and administrators.</small>
       {thread && <>
         {thread.open_issue && <p className="notice">Open issue · {labels[thread.open_issue]}</p>}

@@ -55,6 +55,17 @@ func TestRegionalWindowSchedule(t *testing.T) {
 	if err != nil || len(m.MovieDates) != 1 || m.MovieDates[0].Date != "2005-02-01" || m.MovieDates[0].Type != "theatrical" {
 		t.Fatal(m, err)
 	}
+	// Browsing in Canada must not change the configured US search date.
+	window := &contract.MovieWindow{Type: "theatrical", Region: "US"}
+	m, err = s.provider.detailWithWindow(ctx, "test", "movie", 42, "CA", window)
+	if err != nil || m.DateRegion != "CA" || len(m.MovieDates) != 1 || m.MovieDates[0].Type != "digital" || m.SearchWindow == nil || *m.SearchWindow != *window || m.SearchDate != "2005-02-01" {
+		t.Fatal(m, err)
+	}
+	window.Type = "digital"
+	m, err = s.provider.detailWithWindow(ctx, "test", "movie", 42, "CA", window)
+	if err != nil || m.SearchDate != "" || m.SearchWindow == nil {
+		t.Fatal("a missing US digital date must not fall back to the Canadian release", m, err)
+	}
 	in := contract.MonitorInput{Kind: "movie", TMDBID: 42, Rule: *rule, MovieWindow: &contract.MovieWindow{Type: "digital", Region: "US"}}
 	if _, err = s.previewMonitor(ctx, in); err == nil {
 		t.Fatal("previewed before digital release")

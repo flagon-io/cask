@@ -272,6 +272,20 @@ createServer(async (req,res) => {
     if(req.method!=="GET"||url.searchParams.get("mode")!=="queue"||url.searchParams.get("apikey")!=="fixture-sab-key"){res.writeHead(403);return res.end();}
     res.setHeader("Content-Type","application/json");return res.end(JSON.stringify({queue:{paused:false,slots:[{nzo_id:"fixture-id",filename:"Fixture Usenet",status:"Downloading",percentage:"25",mb:"100",timeleft:"0:01:20"}]}}));
   }
+  if(url.pathname.startsWith("/tmdb/4/")){
+    const path=url.pathname.slice(7);
+    const respond=data=>{res.writeHead(200,{"Content-Type":"application/json"});res.end(JSON.stringify(data));};
+    if(req.method==="POST"&&req.headers.authorization==="Bearer fixture-tmdb-token"){
+      if(path==="/auth/request_token")return respond({success:true,request_token:"temporary-fixture"});
+      if(path==="/auth/access_token")return respond({success:true,access_token:"fixture-watch-access",account_id:"fixture-watch-owner"});
+    }
+    if(req.method==="GET"&&req.headers.authorization==="Bearer fixture-watch-access"&&url.searchParams.get("page")==="1"){
+      const pages={page:1,total_pages:1,total_results:1};
+      if(path==="/account/fixture-watch-owner/movie/watchlist")return respond({...pages,total_results:2,results:[{id:1003,title:"Fixture Automatic Movie",release_date:"2024-01-01"},{id:1001,title:"Fixture Second Movie",release_date:"2026-01-01"}]});
+      if(path==="/account/fixture-watch-owner/tv/watchlist")return respond({...pages,results:[{id:2000,name:"Fixture Discovery Series",first_air_date:"2024-01-01"}]});
+    }
+    res.writeHead(403);return res.end();
+  }
   if (req.method !== "GET" && !(req.method==="POST" && ["/radarr/api/v3/movie","/sonarr/api/v3/series"].includes(url.pathname))) { res.writeHead(405); return res.end(); }
   if (url.pathname.startsWith("/plex/") || url.pathname.startsWith("/emby/") || url.pathname.startsWith("/jellyfin/")) {
     let body;

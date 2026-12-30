@@ -34,6 +34,14 @@ type WatchProvidersInput struct {
 	Kind          string `query:"kind" enum:"movie,series" default:"movie"`
 	Region        string `query:"region" pattern:"^[A-Z]{2}$" default:"US"`
 }
+type AccountWatchlistInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Offset        int    `query:"offset" minimum:"0" maximum:"2000" default:"0"`
+}
+type AccountWatchlistWrite struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.AccountWatchlistChange
+}
 type WatchlistInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.WatchlistChange
@@ -183,6 +191,19 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 		return discoveryCall[contract.WatchProviders](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, false)
 	})
 	watchlist := base.JoinPath("v1", "watchlist")
+	account := watchlist.JoinPath("account")
+	const accountPath = "/api/v1/discovery/watchlist/account"
+	huma.Register(hapi, op("start-watchlist-approval", "POST", accountPath+"/approval", "Start a private TMDB watchlist connection", "Discovery"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.WatchlistApproval], error) {
+		return discoveryCall[contract.WatchlistApproval](ctx, cfg, verifier, client, account.JoinPath("approval"), "POST", i.Authorization, nil, false)
+	})
+	huma.Register(hapi, op("get-account-watchlist", "GET", accountPath, "Browse your private TMDB watchlist", "Discovery"), func(ctx context.Context, i *AccountWatchlistInput) (*connectionOutput[contract.AccountWatchlist], error) {
+		target := *account
+		target.RawQuery = "offset=" + strconv.Itoa(i.Offset)
+		return discoveryCall[contract.AccountWatchlist](ctx, cfg, verifier, client, &target, "GET", i.Authorization, nil, false)
+	})
+	huma.Register(hapi, op("change-account-watchlist", "PUT", accountPath, "Connect, refresh or disconnect your private TMDB watchlist", "Discovery"), func(ctx context.Context, i *AccountWatchlistWrite) (*connectionOutput[contract.AccountWatchlist], error) {
+		return discoveryCall[contract.AccountWatchlist](ctx, cfg, verifier, client, account, "PUT", i.Authorization, i.Body, false)
+	})
 	huma.Register(hapi, op("get-watchlist", "GET", "/api/v1/discovery/watchlist", "Get your private watchlist", "Discovery"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.Watchlist], error) {
 		return discoveryCall[contract.Watchlist](ctx, cfg, verifier, client, watchlist, "GET", i.Authorization, nil, false)
 	})

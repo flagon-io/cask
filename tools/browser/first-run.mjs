@@ -305,6 +305,16 @@ try{
   await page.keyboard.press("Escape");
   await previewList.waitFor({state:"detached"});
   console.log("PASS: 100-title preview keeps actions visible and supports bulk selection at 320px");
+  await importList.click();
+  await previewList.getByLabel("TMDB list ID").fill("42");
+  await previewList.getByRole("button",{name:"Preview",exact:true}).click();
+  await previewList.getByRole("button",{name:"Details for Archive Feature"}).click();
+  await previewList.waitFor({state:"detached"});
+  await page.getByRole("dialog").getByRole("heading",{name:"Archive Feature",exact:true}).waitFor();
+  await page.getByRole("dialog").getByRole("button",{name:"Request movie",exact:true}).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({state:"detached"});
+  console.log("PASS: public list preview opens movie requests without importing a bookmark");
   for(const alreadySaved of [false,true]){
     await importList.click();
     await previewList.getByLabel("TMDB list ID").fill("42");

@@ -63,8 +63,11 @@ func memberUsage(st *state, a actor, now time.Time) []contract.QuotaUsage {
 			}
 		}
 		usage := contract.QuotaUsage{Kind: kind, Limit: limit, Used: len(times), Days: q.Days}
+		slices.SortFunc(times, time.Time.Compare)
+		for i := max(0, len(times)-limit); i < len(times) && len(usage.Openings) < 20; i++ {
+			usage.Openings = append(usage.Openings, times[i].Add(window).UTC().Format(time.RFC3339Nano))
+		}
 		if usage.Used >= limit {
-			slices.SortFunc(times, time.Time.Compare)
 			usage.NextSlot = times[len(times)-limit].Add(window).UTC().Format(time.RFC3339Nano)
 		}
 		result = append(result, usage)

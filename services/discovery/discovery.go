@@ -39,6 +39,7 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
+	Accounts         map[string]watchAccount               `json:"watch_accounts,omitempty"`
 	SeriesAutomation contract.SeriesAutomation             `json:"series_automation,omitempty"`
 	History          []historyRecord                       `json:"fulfillment_history,omitempty"`
 	PackSkips        []packSkips                           `json:"pack_skips,omitempty"`
@@ -69,6 +70,7 @@ type state struct {
 }
 
 type Service struct {
+	watchApprovals     map[string]*watchApproval
 	staging            string
 	stopEncoder        context.CancelFunc
 	testingEncoder     bool
@@ -106,7 +108,7 @@ func Open(path, providerURL string) (*Service, error) {
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
-	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validBlocks(s.state.Blocklist) || !validWatchlists(s.state.Watchlists) || !validSavedState(s.state.Saved) || !validEncoder(s.state.Encoder) || s.state.Conversions.Revision < 0 || s.state.Reserve.Revision < 0 || s.state.Reserve.GiB < 0 || s.state.Reserve.GiB > 1048576 || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validSubtitleProfiles(s.state.SubtitleProfiles) || !validProfiles(s.state.Profiles) || !s.state.Rotation.valid() || !validFeedState(s.state.Feeds) || !validFulfillmentState(s.state) {
+	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validBlocks(s.state.Blocklist) || !validWatchlists(s.state.Watchlists) || !s.validWatchAccounts() || !validSavedState(s.state.Saved) || !validEncoder(s.state.Encoder) || s.state.Conversions.Revision < 0 || s.state.Reserve.Revision < 0 || s.state.Reserve.GiB < 0 || s.state.Reserve.GiB > 1048576 || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validSubtitleProfiles(s.state.SubtitleProfiles) || !validProfiles(s.state.Profiles) || !s.state.Rotation.valid() || !validFeedState(s.state.Feeds) || !validFulfillmentState(s.state) {
 		return nil, errors.New("invalid discovery state")
 	}
 	s.turns = s.state.Rotation
@@ -585,6 +587,7 @@ func (s *Service) Handler(token string) http.Handler {
 		})))
 	}
 	s.registerHome(register)
+	s.registerWatchAccounts(register)
 	s.registerMonitors(token, register)
 	s.registerReserve(register)
 	register("PUT /v1/library/matches", true, func(w http.ResponseWriter, r *http.Request, a actor) {
@@ -765,13 +768,25 @@ func (s *Service) Handler(token string) http.Handler {
 			response(w, nil, failure(400, "Invalid title"))
 			return
 		}
-		media, err := s.provider.detailRegion(r.Context(), s.token(), r.PathValue("kind"), id, r.URL.Query().Get("region"))
+		var window *contract.MovieWindow
+		s.mu.Lock()
+		if r.PathValue("kind") == "movie" && s.state.Automation.Rule != nil {
+			window = s.state.Automation.MovieWindow
+		}
+		s.mu.Unlock()
+		media, err := s.provider.detailWithWindow(r.Context(), s.token(), r.PathValue("kind"), id, r.URL.Query().Get("region"), window)
 		if err != nil {
 			response(w, nil, err)
 			return
 		}
 		s.mu.Lock()
 		media.RequestBlocked = s.state.blocks(media)
+		media.MonitoredMovie = media.Kind == "movie" && monitorsTitle(s.state, media)
+		for _, q := range memberUsage(&s.state, a, time.Now().UTC()) {
+			if q.Kind == media.Kind {
+				media.RequestQuota = &q
+			}
+		}
 		for _, item := range s.state.Requests {
 			if item.Media.Kind == media.Kind && item.Media.TMDBID == media.TMDBID && (item.Status == "pending" || item.Status == "approved") {
 				if item.Season != nil {
