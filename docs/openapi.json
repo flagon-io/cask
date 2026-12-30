@@ -5806,6 +5806,13 @@
               "null"
             ]
           },
+          "batch_first_episode": {
+            "description": "First season episode for a mapped batch with continuing episode numbers. Omitted for seasons starting at one.",
+            "format": "int64",
+            "maximum": 9999,
+            "minimum": 2,
+            "type": "integer"
+          },
           "broadcast_at": {
             "description": "Confirmed UTC episode broadcast timestamp from TVmaze. Empty when no precise time was confirmed.",
             "type": "string"

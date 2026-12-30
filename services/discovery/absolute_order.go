@@ -244,7 +244,7 @@ func (s *Service) verifiedPositions(ctx context.Context, m contract.Media, seaso
 	if consecutive(positions) {
 		start -= first - 1
 	}
-	if start != m.AbsoluteStart || first > 1 && len(m.BatchEpisodes) > 0 {
+	if start != m.AbsoluteStart || len(m.BatchEpisodes) > 0 && first != max(1, m.BatchFirstEpisode) {
 		return nil, orderConflict()
 	}
 	for _, ep := range season.Episodes {
@@ -288,7 +288,7 @@ func batchEpisodes(m contract.Media, positions []int) []int {
 		}
 		seen[n] = true
 		if n >= first && n <= m.AbsolutePackEnd {
-			slots[n-first] = i + 1
+			slots[n-first] = i + max(1, m.BatchFirstEpisode)
 		}
 	}
 	m.BatchEpisodes = slots
@@ -304,22 +304,26 @@ func validBatchSlots(m contract.Media) bool {
 	if !validBatch(m) || m.AbsoluteGroup == "" || len(slots) != m.AbsolutePackEnd-first+1 || slots[0] < 1 || slots[len(slots)-1] < 1 {
 		return false
 	}
+	base := max(1, m.BatchFirstEpisode)
+	if m.BatchFirstEpisode != 0 && (m.BatchFirstEpisode < 2 || m.BatchFirstEpisode > 9999) {
+		return false
+	}
 	seen := map[int]bool{}
 	for i, n := range slots {
-		if (n == 1) != (first+i == m.AbsoluteStart) {
+		if (n == base) != (first+i == m.AbsoluteStart) {
 			return false
 		}
 		if n == 0 {
 			continue
 		}
-		if n < 1 || n > 2000 || seen[n] {
+		if n < base || n-base >= 2000 || n > 9999 || seen[n] {
 			return false
 		}
 		seen[n] = true
 	}
 	// A partial release range may contain nonadjacent season episodes.
 	if m.AbsolutePackStart == 0 {
-		for n := 1; n <= len(seen); n++ {
+		for n := base; n < base+len(seen); n++ {
 			if !seen[n] {
 				return false
 			}

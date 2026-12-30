@@ -284,8 +284,12 @@ func TestSubscriptionPolicyLimits(t *testing.T) {
 	in.SeasonPack = true
 	in.Season = 1
 	in.Episodes = []int{1, 2}
+	in.Rule.CopyToLibrary = false
 	reject()
 	in.AutoReplace = false
+	reject()
+	in.Rule.CopyToLibrary = true
+	in.UpgradeScore = 10
 	reject()
 }
 

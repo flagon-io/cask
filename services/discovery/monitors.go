@@ -403,8 +403,8 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if in.FollowSeries && (in.Kind != "series" || in.FollowSeason || in.SeasonPack || in.Season != 0 || len(in.Episodes) != 0) {
 		return nil, failure(400, "Select an entire series without individual episode options")
 	}
-	if in.Upgrade && (in.SeasonPack || !validUpgrade(&in.Rule, in.UpgradeScore)) || !in.Upgrade && (in.UpgradeScore != 0 || in.AutoExtension) {
-		return nil, failure(400, "Enable imports and choose a fallback or an attainable score target for upgrades without a season pack")
+	if in.Upgrade && !validUpgrade(&in.Rule, in.UpgradeScore) || !in.Upgrade && (in.UpgradeScore != 0 || in.AutoExtension) {
+		return nil, failure(400, "Enable imports and choose a fallback or an attainable score target for upgrades")
 	}
 	if in.SeasonPack && (in.Kind != "series" || in.FollowSeason || len(in.Episodes) < 1) {
 		return nil, failure(400, "Choose episodes from one fully aired season without following new episodes")
@@ -491,6 +491,9 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 		media.AbsolutePackStart = in.AbsolutePackStart
 		media.AbsolutePackEnd = in.AbsolutePackEnd
 		if len(in.AbsolutePositions) > 0 {
+			if first := firstSeasonEpisode(season); first > 1 {
+				media.BatchFirstEpisode = first
+			}
 			media.BatchEpisodes = batchEpisodes(media, in.AbsolutePositions)
 			if len(media.BatchEpisodes) == 0 || !in.Rule.CopyToLibrary {
 				return nil, failure(409, "Enable imports and choose a TMDB range of up to 250 releases with regular episodes at both ends.")
@@ -1042,7 +1045,11 @@ func applyMonitor(m monitorRecord, j *fulfillmentJob, action string, now time.Ti
 }
 
 func (j fulfillmentJob) canRebind() bool {
-	return j.ReacquireFolder == 0 && j.Independent && j.Rule != nil && !j.Upgrade && j.Hash == "" && j.PackTrial == "" && j.PackGroup == "" && j.SwitchID == "" &&
+	return !j.Upgrade && j.idleMonitor()
+}
+
+func (j fulfillmentJob) idleMonitor() bool {
+	return j.ReacquireFolder == 0 && j.Independent && j.Rule != nil && j.Hash == "" && j.PackTrial == "" && j.PackGroup == "" && j.SwitchID == "" &&
 		slices.Contains([]string{"monitoring", "cancelled", "blocked"}, j.Display.Status)
 }
 
@@ -1427,7 +1434,7 @@ func sameBatch(a, b contract.Media) bool {
 	if a.PackSpan != nil || b.PackSpan != nil {
 		return a.PackSpan != nil && b.PackSpan != nil && samePackScope(a, b) && a.PackSpan.Snapshot == b.PackSpan.Snapshot && slices.Equal(a.PackSpan.BoxEpisodeCounts, b.PackSpan.BoxEpisodeCounts)
 	}
-	return slices.Equal(a.BatchEpisodes, b.BatchEpisodes) && a.AbsoluteGroup == b.AbsoluteGroup && a.AbsoluteStart == b.AbsoluteStart && a.AbsolutePackStart == b.AbsolutePackStart && a.AbsolutePackEnd == b.AbsolutePackEnd
+	return a.BatchFirstEpisode == b.BatchFirstEpisode && slices.Equal(a.BatchEpisodes, b.BatchEpisodes) && a.AbsoluteGroup == b.AbsoluteGroup && a.AbsoluteStart == b.AbsoluteStart && a.AbsolutePackStart == b.AbsolutePackStart && a.AbsolutePackEnd == b.AbsolutePackEnd
 }
 
 func packsOverlap(a, b contract.Media) bool {
@@ -1467,7 +1474,7 @@ func validAbsolute(m contract.Media) bool {
 		if !validBatchSlots(m) || m.AbsolutePosition != packFirst(m)+slices.Index(m.BatchEpisodes, m.EpisodeNumber) {
 			return false
 		}
-	} else if m.AbsolutePosition != 0 && m.AbsolutePackEnd != 0 {
+	} else if m.BatchFirstEpisode != 0 || m.AbsolutePosition != 0 && m.AbsolutePackEnd != 0 {
 		return false
 	}
 	if m.AbsolutePosition != 0 && (m.AbsoluteGroup == "" || m.AbsolutePosition < 1 || m.AbsolutePosition > 9999 || m.AbsoluteStart > 9999 || m.EpisodeNumber > 9999 || m.EpisodeNumber == 1 && m.AbsolutePosition != m.AbsoluteStart) {

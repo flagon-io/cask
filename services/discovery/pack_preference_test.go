@@ -28,6 +28,9 @@ func TestSubscriptionPackPreference(t *testing.T) {
 		{"retry series", true, true, false, 1, 1, 0},
 		{"retry singles", false, false, false, 1, 1, 2},
 		{"reviewed subset", false, true, true, 1, 1, 0},
+		{"upgrade subset", false, true, true, 1, 1, 0},
+		{"upgrade subset fallback", false, false, true, 1, 1, 2},
+		{"retry subset", false, true, true, 1, 1, 0},
 		{"reviewed fallback", false, false, true, 1, 1, 2},
 		{"reviewed one missing", false, true, true, 2, 0, 1},
 		{"reviewed both available", false, true, true, 3, 0, 0},
@@ -125,7 +128,7 @@ func TestSubscriptionPackPreference(t *testing.T) {
 			}
 			s := open()
 			in := contract.MonitorInput{Kind: "series", TMDBID: 43, AutoReplace: strings.HasPrefix(tc.name, "retry "), PreferPacks: !tc.reviewed, FollowSeries: tc.whole, Rule: *rule}
-			if strings.HasPrefix(tc.name, "upgrade ") || tc.name == "retry series" {
+			if strings.HasPrefix(tc.name, "upgrade ") || strings.HasPrefix(tc.name, "retry ") && tc.match {
 				in.Upgrade = true
 				in.Rule.Fallback = "720p"
 				rule.Fallback = "720p"
@@ -172,6 +175,17 @@ func TestSubscriptionPackPreference(t *testing.T) {
 					t.Fatal("accepted stale review")
 				}
 				batch.Targets[1].Revision--
+				if in.Upgrade {
+					id := batch.Targets[1].ID
+					peer := s.state.Jobs[id]
+					peer.AutoExtension = false
+					s.state.Jobs[id] = peer
+					if _, err := s.batchMonitors(ctx, batch); err == nil || s.state.Jobs[batch.Targets[0].ID].PackTrial != "" {
+						t.Fatal("grouped incompatible upgrade policies")
+					}
+					peer.AutoExtension = true
+					s.state.Jobs[id] = peer
+				}
 				result, err := s.batchMonitors(ctx, batch)
 				if err != nil || result.Count != 2 {
 					t.Fatal(result, err)
@@ -264,7 +278,7 @@ func TestSubscriptionPackPreference(t *testing.T) {
 					t.Fatal("missing fallback")
 				}
 			}
-			if tc.name == "retry series" {
+			if tc.name == "retry series" || tc.name == "retry subset" {
 				var group string
 				for _, m := range s.state.Monitors {
 					j := s.state.Jobs[m.ID]
@@ -347,16 +361,16 @@ func TestReviewedPackEligibility(t *testing.T) {
 		t.Fatal("eligible episode rejected")
 	}
 	for name, change := range map[string]func(*fulfillmentJob, *contract.Media){
-		"special":          func(_ *fulfillmentJob, m *contract.Media) { m.SeasonNumber = 0 },
-		"combined":         func(_ *fulfillmentJob, m *contract.Media) { m.EpisodeEnd = 3 },
-		"upcoming":         func(_ *fulfillmentJob, m *contract.Media) { m.ReleaseDate = "2099-01-01" },
-		"skip history":     func(j *fulfillmentJob, _ *contract.Media) { j.AllowedCount = 1 },
-		"excluded":         func(j *fulfillmentJob, _ *contract.Media) { j.Excluded = []string{"bad"} },
-		"auto replacement": func(j *fulfillmentJob, _ *contract.Media) { j.AutoReplace = true },
-		"upgrade":          func(j *fulfillmentJob, _ *contract.Media) { j.Upgrade = true },
-		"transfer":         func(j *fulfillmentJob, _ *contract.Media) { j.Hash = "active" },
-		"paused":           func(j *fulfillmentJob, _ *contract.Media) { j.Display.Status = "cancelled" },
-		"no import":        func(j *fulfillmentJob, _ *contract.Media) { j.Rule = testMovieRule(); j.Rule.CopyToLibrary = false },
+		"special":           func(_ *fulfillmentJob, m *contract.Media) { m.SeasonNumber = 0 },
+		"combined":          func(_ *fulfillmentJob, m *contract.Media) { m.EpisodeEnd = 3 },
+		"upcoming":          func(_ *fulfillmentJob, m *contract.Media) { m.ReleaseDate = "2099-01-01" },
+		"skip history":      func(j *fulfillmentJob, _ *contract.Media) { j.AllowedCount = 1 },
+		"excluded":          func(j *fulfillmentJob, _ *contract.Media) { j.Excluded = []string{"bad"} },
+		"published":         func(j *fulfillmentJob, _ *contract.Media) { j.Published = &publication{} },
+		"installed upgrade": func(j *fulfillmentJob, _ *contract.Media) { j.Upgrade = true; j.Installed = &installedRelease{} },
+		"transfer":          func(j *fulfillmentJob, _ *contract.Media) { j.Hash = "active" },
+		"paused":            func(j *fulfillmentJob, _ *contract.Media) { j.Display.Status = "cancelled" },
+		"no import":         func(j *fulfillmentJob, _ *contract.Media) { j.Rule = testMovieRule(); j.Rule.CopyToLibrary = false },
 	} {
 		t.Run(name, func(t *testing.T) {
 			job, media := j, m

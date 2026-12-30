@@ -19,7 +19,8 @@ func TestPackUpgradeWaitsForPeers(t *testing.T) {
 	first.Display.Status = "imported"
 	second := fulfillmentJob{Independent: true, Upgrade: true, UpgradeScore: 20, Rule: rule, PackGroup: "pack"}
 	second.Display.Status = "monitoring"
-	s := &Service{state: state{Jobs: map[string]fulfillmentJob{"first": first, "second": second}}}
+	media := contract.Media{Kind: "series", SeasonNumber: 2, EpisodeNumber: 3, PackSpan: &contract.PackSpan{First: 2, Last: 4, Snapshot: strings.Repeat("b", 64)}}
+	s := &Service{state: state{Monitors: []monitorRecord{{ID: "first", Media: media}, {ID: "second", Media: media}}, Jobs: map[string]fulfillmentJob{"first": first, "second": second}}}
 	if err := s.startPackUpgradesLocked(); err != nil || s.state.Jobs["first"].Hash != first.Hash || s.state.Jobs["first"].Installed != nil {
 		t.Fatal("lost evidence before peer could attach", err)
 	}
@@ -38,7 +39,10 @@ func TestPackUpgradeWaitsForPeers(t *testing.T) {
 	if peer := s.state.Jobs["second"]; peer.Hash != first.Hash || peer.Display.Status != "waiting" || peer.PackGroup == "" {
 		t.Fatal("changed waiting peer")
 	}
-	r := contract.Request{Media: contract.Media{Kind: "series", SeasonNumber: 2, EpisodeNumber: 3}}
+	r := contract.Request{Media: s.state.Monitors[0].Media}
+	if r.Media.PackSpan != nil || s.state.Monitors[1].Media.PackSpan == nil || searchWithRule(r, "1080p", rule).PackFirstSeason != 0 {
+		t.Fatal("incorrect multi-season handoff")
+	}
 	updated.Selection = first.Selection
 	if lookup := importTransfer(r, updated); lookup.Season != 0 || lookup.Episode != 0 {
 		t.Fatal("new episode download inherited pack lookup")

@@ -270,7 +270,6 @@ export function MonitorDialog({
     episodes.every((ep) => ep.air_date && ep.air_date <= today());
   const episodeBase = episodes?.length ? Math.min(...episodes.map(ep=>ep.number)) : 1;
   const canPack =
-    !(absolute && positions && episodeBase > 1) &&
     !daily && !timed && !automaticTime && season > 0 &&
     !!series &&
     !existing &&
@@ -318,15 +317,15 @@ export function MonitorDialog({
   },[loadingSeason,pendingSeason,usePack,absolute,media.tmdbId]);
   const range = absolute && usePack && (partial || !fullSeason);
   const mapped = absolute && usePack ? positions : undefined;
-  const from = range ? Number(batchFrom) : 1;
-  const to = range ? Number(batchTo) : (episodes?.length ?? 0);
+  const from = range ? Number(batchFrom) : episodeBase;
+  const to = range ? Number(batchTo) : episodeBase + (episodes?.length ?? 0) - 1;
   const firstRelease = mapped ? (range ? from : Math.min(...mapped)) : baseNumber + from - 1;
-  const absolutePackStart = range ? firstRelease : 0;
+  const absolutePackStart = range || (absolute && usePack && !mapped && episodeBase > 1) ? firstRelease : 0;
   const absoluteEnd = absolute && usePack
     ? mapped ? (range ? to : Math.max(...mapped)) : baseNumber + to - 1
     : 0;
   const inBatch = (episode: number) => {
-    const n = mapped ? mapped[episode - 1] : episode;
+    const n = mapped ? mapped[episode - episodeBase] : episode;
     return mapped ? n >= firstRelease && n <= absoluteEnd : n >= from && n <= to;
   };
   const packSize = mapped ? mapped.filter(n => n >= firstRelease && n <= absoluteEnd).length : to - from + 1;
@@ -338,7 +337,7 @@ export function MonitorDialog({
     episodes?.filter(ep => inBatch(ep.number) &&
       ep.air_date && ep.air_date <= today()).length === packSize;
   function setBatchBounds(numbers?: number[]) {
-    const values = numbers ? chosen.map(n => numbers[n - 1]) : chosen;
+    const values = numbers ? chosen.map(n => numbers[n - episodeBase]) : chosen;
     setBatchFrom(values.length ? String(Math.min(...values)) : "");
     setBatchTo(values.length ? String(Math.max(...values)) : "");
   }
@@ -350,7 +349,7 @@ export function MonitorDialog({
   const subscription = whole || (series && season > 0 && following && !usePack && !useCombined);
   const canManageImports = !existing && settings?.can_import && copy && !usePack;
   const prefer = !absolute && !daily && !timed && !automaticTime && !!canManageImports && !!subscription && preferPacks;
-  const canUpgrade = canManageImports;
+  const canUpgrade = !existing && settings?.can_import && copy;
   const target = Number(score);
   const enabled = !!canUpgrade && upgrade;
   const validTarget =
@@ -1277,7 +1276,7 @@ export function MonitorDialog({
               {usePack && copy && settings?.can_import && (
                 <Label className="monitor-check" key="pack-recovery">
                   <input name="auto_replace" type="checkbox" />
-                  Try up to two other packs if the client reports failure for every selected episode
+                  {enabled ? "Try up to two other packs or individual upgrades on confirmed download failure" : "Try up to two other packs if the client reports failure for every selected episode"}
                 </Label>
               )}
               {canManageImports && (
@@ -1294,7 +1293,7 @@ export function MonitorDialog({
                       checked={upgrade}
                       onChange={(e) => setUpgrade(e.target.checked)}
                     />
-                    {subscription
+                    {subscription || usePack
                       ? "Automatically upgrade each episode’s imports"
                       : "Automatically upgrade this monitor’s imports"}
                   </Label>
@@ -1304,6 +1303,7 @@ export function MonitorDialog({
                         <input type="checkbox" name="auto_extension" />
                         Allow verified upgrades to change the file extension
                       </Label>
+                      {usePack && <small>After the pack imports, Wanted searches for better releases of each selected episode separately. Select all the episodes you want now. Add from pack ends when individual upgrades start.</small>}
                       <small>Applies to these monitors and future additions. Each upgrade keeps a backup. Missing-file replacements still need approval for an extension change.</small>
                       <div className="quality-grid">
                         <Label>

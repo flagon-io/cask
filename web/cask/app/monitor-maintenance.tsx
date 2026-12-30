@@ -844,6 +844,10 @@ export function useMonitorBatch(
       (anchor.media.tmdbId === m.media.tmdbId &&
         anchor.media.season_number === m.media.season_number &&
         anchor.media.search_title === m.media.search_title &&
+        !!anchor.upgrade === !!m.upgrade &&
+        (anchor.upgrade_score ?? 0) === (m.upgrade_score ?? 0) &&
+        !!anchor.auto_extension === !!m.auto_extension &&
+        !!anchor.auto_replace === !!m.auto_replace &&
         JSON.stringify(anchor.rule) === JSON.stringify(m.rule)));
   const allowed = (m: Monitor) =>
     action === "add_tag" ? true :
@@ -971,8 +975,10 @@ export function useMonitorBatch(
         {action === "try_pack" && (
           <small>
             {anchor
-              ? "Select at least two episodes from this season with the same indexer title, quality, indexer and client."
-              : "Start with an aired episode with library imports enabled. Upgrades, automatic replacements and skipped releases are excluded."}
+              ? "Choose at least two episodes with matching quality, search title, connections, upgrades and retries." +
+                (anchor.upgrade ? " Upgrades continue per episode after import." : "") +
+                (anchor.auto_replace ? " If every selected transfer fails, Cask can try up to two more packs." : "")
+              : "Start with an aired episode with library imports enabled. Episodes with existing imports or skipped releases are excluded."}
           </small>
         )}
         {action === "connections" && !page.length && (
