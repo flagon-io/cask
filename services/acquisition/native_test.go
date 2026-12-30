@@ -361,6 +361,23 @@ func TestUnlabelledBoxEligibility(t *testing.T) {
 	if hit, reason := matchMovie(q, savedConnection{}, r); reason != "" || hit.inspectBox {
 		t.Fatal("labelled packs must not incur more tracker reads", reason)
 	}
+	t.Run("explicit title matching verifies labelled torrents too", func(t *testing.T) {
+		named := q
+		named.BoxTitleKeys = make([]string, 3)
+		if validTarget(named) {
+			t.Fatal("accepted incomplete title list")
+		}
+		named.BoxTitleKeys = make([]string, 4)
+		if hit, reason := matchMovie(named, savedConnection{}, r); reason != "" || !hit.inspectBox || hit.VerifiedBoxSet {
+			t.Fatal("skipped inspection", reason)
+		}
+		magnet := r
+		magnet.TorrentURL = ""
+		magnet.Magnet = "magnet:?xt=urn:btih:" + r.InfoHash
+		if _, reason := matchMovie(named, savedConnection{}, magnet); reason != "protocol" {
+			t.Fatal("accepted magnet without file proof", reason)
+		}
+	})
 	r.Title = "A.Show.Complete.1080p"
 	r.TMDBID = 0
 	if _, reason := matchMovie(q, savedConnection{}, r); reason != "missing_id" {

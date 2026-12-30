@@ -97,6 +97,13 @@ if(lateBatch)episodes.push({name:"Fixture.Discovery.Series.-.014.webm",bytes:awa
 if(multi)for(const code of ["S03E01","S03E02","S04E01"]){
   episodes.push({name:"Fixture.Discovery.Series."+code+".webm",bytes:await readFile("/tmp/"+code+".webm")});
 }
+if(box){
+  const names={S02E01:"Season 02/Return",S02E03:"S02/Unselected",S03E02:"Season 03/Finale",S04E01:"Season 4/Return"};
+  for(const ep of episodes){
+    ep.code=ep.name.match(/S\d\dE\d\d/)[0];
+    if(names[ep.code])ep.name=names[ep.code]+".webm";
+  }
+}
 const pack=series?{query:lateBatch?"Fixture Discovery Series 13-16":box?"Fixture Discovery Series":multi?"Fixture Discovery Series S02-S04":"Fixture Discovery Series S02",title:packTitle,tmdb:2000,...(solidSeason?torrent(packTitle+packExtension,[{bytes:await readFile("/tmp/season.rar")}]):archive?archived(packTitle,episodes.map((ep,i)=>["episode"+(i+1)+".webm","Season/"+ep.name])):torrent(packTitle,episodes))}:null;
 if(solidSeason){
   assert.ok(series&&process.argv.includes("--series-rule"));
@@ -730,15 +737,20 @@ async function checkPack(app,member,daemon){
       await dialog.getByText("No matching release.",{exact:true}).waitFor();
       assert.equal(incomplete.fetches+pack.fetches,0);
       await dialog.getByLabel("Include box sets without season labels").check();
+      await button(dialog,"Preview S02-S04").click();
+      await dialog.getByText("Could not verify every episode in the torrent",{exact:true}).waitFor();
+      assert.equal(pack.fetches,1);
+      assert.deepEqual(await transfers(),[]);
+      await dialog.getByLabel("Match episode titles in season folders").check();
     }
   }
   await button(dialog,multi?"Preview S02-S04":"Preview season pack").click();
   await dialog.getByText(failedPack?firstTitle:packTitle,{exact:true}).waitFor();
-  assert.equal(pack.fetches,box||deriveHash?1:0);
+  assert.equal(pack.fetches,box?2:deriveHash?1:0);
   if(box){
     await dialog.getByText("Verified every episode in the box set",{exact:true}).waitFor();
     await dialog.getByText("Could not verify every episode in the torrent",{exact:true}).waitFor();
-    assert.equal(incomplete.fetches,1);
+    assert.equal(incomplete.fetches,2);
     assert.deepEqual(await transfers(),[]);
   }
   if(household){
@@ -1038,7 +1050,7 @@ async function checkPack(app,member,daemon){
     const extraRow=code=>owner.locator("article.monitor-row").filter({hasText:code});
     const linked=async code=>{
       await extraRow(code).getByText("Imported",{exact:true}).waitFor({timeout:85000});
-      const ep=episodes.find(e=>e.name.includes(code));
+      const ep=episodes.find(e=>box?e.code===code:e.name.includes(code));
       const src=await stat(downloadRoot+"/"+packTitle+"/"+ep.name,{bigint:true});
       const dst=await stat(target(code),{bigint:true});
       assert.ok(src.ino===dst.ino&&src.dev===dst.dev);
@@ -1066,9 +1078,9 @@ async function checkPack(app,member,daemon){
     const jobs=await transfers();
     checkRouting(jobs);
     assert.deepEqual(jobs.map(j=>j.hashString),[pack.hash]);
-    assert.equal(pack.fetches,box?3:1);
+    assert.equal(pack.fetches,box?4:1);
     assert.ok(await readBack(pack)>0);
-    if(box)console.log("PASS: verified the exact box set before preview and submission, rejected a missing unselected episode, imported across three seasons after restart and kept seeding");
+    if(box)console.log("PASS: verified mixed numbered and title-only episodes, separated identical titles across seasons, rejected incomplete sets, added late episodes after restart and kept seeding");
     else console.log("PASS: one Deluge S02-S04 pack supplied two late selections across seasons after restart and kept seeding");
     return playSeason();
   }
@@ -2560,7 +2572,11 @@ async function test(){
   await row(owner).getByText(/Download progress .* (4[5-9]|50)%/).waitFor({timeout:85000});
   console.log("PASS: Cask restarted with an incomplete movie and retained progress");
   if(movie.magnet){
+    // BEP 9 can repeat the same metadata block request on reconnect.
+    // Require the peer to supply it before restart and count payload bytes below.
+    assert.ok(movie.metadataRequests>0);
     const before=await waitForTorrent(movie);
+    assert.equal(before.addedDate,job.addedDate);
     assert.ok(before.percentDone>0&&before.percentDone<1);
     peer.close();
     await observe.restart();
@@ -2586,7 +2602,7 @@ async function test(){
   assert.equal(movie.bytesSent,movie.data.length);
   assert.equal(movie.fetches,expectedFetches);
   if(movie.magnet){
-    assert.equal(movie.metadataRequests,1);
+    assert.equal(done.addedDate,job.addedDate);
     console.log("PASS: Deluge obtained the magnet metadata from the local peer without fetching a torrent file");
   }
   checkRouting(jobs);

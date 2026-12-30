@@ -2,15 +2,11 @@ package adapter
 
 import (
 	"path"
-	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/flagon-io/cask/pkg/medianame"
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
-
-var boxDirectory = regexp.MustCompile(`^(?:season ?|s)([0-9]{1,3})$`)
 
 // CoversBox reads only metainfo that passed the v1 hash, size, path and
 // tracker checks. Even unselected episodes must be present exactly once.
@@ -29,6 +25,7 @@ func (t Torrent) CoversBox(q contract.MovieSearch, listing string) bool {
 	}
 	counts := map[int]int{}
 	total := 0
+	titles := map[string][2]int{}
 	for i, n := range q.BoxEpisodeCounts {
 		season := q.PackFirstSeason + i
 		if len(q.PackSeasons) > 0 {
@@ -41,9 +38,24 @@ func (t Torrent) CoversBox(q contract.MovieSearch, listing string) bool {
 			return false
 		}
 		counts[season] = n
+		if len(q.BoxTitleKeys) > 0 {
+			if total+n > len(q.BoxTitleKeys) {
+				return false
+			}
+			for j, key := range q.BoxTitleKeys[total : total+n] {
+				if key == "" {
+					continue
+				}
+				if _, duplicate := titles[key]; duplicate {
+					titles[key] = [2]int{}
+					continue
+				}
+				titles[key] = [2]int{season, j + 1}
+			}
+		}
 		total += n
 	}
-	if total > len(files) {
+	if total > len(files) || len(q.BoxTitleKeys) > 0 && len(q.BoxTitleKeys) != total {
 		return false
 	}
 	title := medianame.Words(q.Title)
@@ -59,17 +71,21 @@ func (t Torrent) CoversBox(q contract.MovieSearch, listing string) bool {
 		default:
 			return false
 		}
-		season, ep, _, exact := medianame.Episode(base)
+		season, ep, labelled, exact := medianame.Episode(base)
+		if !labelled && len(parts) == 2 && len(titles) > 0 {
+			coord := titles[medianame.BoxFileKey(parts[0].(string)+"/"+base)]
+			season, ep = coord[0], coord[1]
+			exact = season > 0 && ep > 0
+		}
 		key := [2]int{season, ep}
-		if !exact || ep > counts[season] || seen[key] || f["length"].(int64) <= 0 {
+		if !exact || ep < 1 || ep > counts[season] || seen[key] || f["length"].(int64) <= 0 {
 			return false
 		}
 		if prefix := medianame.EpisodePrefix(base); prefix != "" && prefix != title && prefix != title+" "+q.Year {
 			return false
 		}
 		for _, p := range parts[:len(parts)-1] {
-			if m := boxDirectory.FindStringSubmatch(medianame.Words(p.(string))); m != nil {
-				folder, _ := strconv.Atoi(m[1])
+			if folder, ok := medianame.BoxSeason(p.(string)); ok {
 				if folder != season {
 					return false
 				}

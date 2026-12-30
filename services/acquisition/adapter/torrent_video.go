@@ -27,7 +27,7 @@ func (v *torrentVideo) consider(name string, size int64, complete bool) bool {
 			v.extras = true
 			return true
 		}
-		if v.target.Required() && !v.target.Matches(path.Base(name)) {
+		if v.target.Required() && !v.target.Matches(path.Base(name)) && (v.target.BoxTitleKey == "" || medianame.BoxFileKey(name) != v.target.BoxTitleKey) {
 			return true
 		}
 		if !complete || size <= 0 || len(name) > 4096 {

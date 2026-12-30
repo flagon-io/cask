@@ -30,8 +30,11 @@ func decode(w http.ResponseWriter, r *http.Request, out any) error {
 	switch out.(type) {
 	case *contract.DelugeScan:
 		limit = 2 << 20
-	case *contract.FormatSample, *contract.MovieDispatch:
+	case *contract.FormatSample:
 		limit = 65536
+	case *contract.MovieDispatch:
+		// A verified box can add 500 episode fingerprints to a full rule.
+		limit = 65536 + 500*67
 	}
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	d.DisallowUnknownFields()

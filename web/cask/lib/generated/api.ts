@@ -5007,6 +5007,8 @@ export interface components {
             kind: "movie" | "series";
             /** @description Require an explicit release list such as S02+S04 containing exactly the selected seasons. */
             listed_pack?: boolean;
+            /** @description Allow exact TMDB episode titles in explicit season folders in fully verified multi-season torrents. */
+            match_box_titles?: boolean;
             /**
              * @description Require one explicit movie edition in both the release and the imported filename.
              * @enum {string}
@@ -5689,8 +5691,12 @@ export interface components {
             last: number;
             /** @description Exact season list for an enumerated release. Absent for inclusive ranges. */
             listed?: number[] | null;
+            /** @description Verify exact episode names as well as provider IDs before using the pack. */
+            match_titles?: boolean;
             /** @description Fingerprint of the reviewed episode identities across all included seasons. */
             snapshot: string;
+            /** @description Season-specific fingerprint of the selected episode title. Empty for numbered-only matches. */
+            title_key?: string;
         };
         PersonDetails: {
             /**

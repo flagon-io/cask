@@ -7095,6 +7095,10 @@
             "description": "Require an explicit release list such as S02+S04 containing exactly the selected seasons.",
             "type": "boolean"
           },
+          "match_box_titles": {
+            "description": "Allow exact TMDB episode titles in explicit season folders in fully verified multi-season torrents.",
+            "type": "boolean"
+          },
           "movie_edition": {
             "description": "Require one explicit movie edition in both the release and the imported filename.",
             "enum": [
@@ -8830,8 +8834,16 @@
               "null"
             ]
           },
+          "match_titles": {
+            "description": "Verify exact episode names as well as provider IDs before using the pack.",
+            "type": "boolean"
+          },
           "snapshot": {
             "description": "Fingerprint of the reviewed episode identities across all included seasons.",
+            "type": "string"
+          },
+          "title_key": {
+            "description": "Season-specific fingerprint of the selected episode title. Empty for numbered-only matches.",
             "type": "string"
           }
         },

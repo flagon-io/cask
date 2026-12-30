@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/flagon-io/cask/pkg/medianame"
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
@@ -58,6 +59,57 @@ func TestMultiSeasonPack(t *testing.T) {
 	if !validExtraSeasons(sparse) || err != nil || len(picks) != 2 || picks[1].Media.SeasonNumber != 4 || !packContainsSeason(picks[0].Media, 3) || picks[0].Media.PackSpan.Last != 4 {
 		t.Fatal(picks, err)
 	}
+	t.Run("title review pins skipped episodes", func(t *testing.T) {
+		pick := sparse
+		pick.MatchBoxTitles = true
+		if validExtraSeasons(pick) {
+			t.Fatal("enabled without inspection")
+		}
+		pick.InspectBoxSets = true
+		season := current
+		season.Episodes = slices.Clone(current.Episodes)
+		season.Episodes[0].Name = "Tomorrow"
+		season.Episodes[1].Name = "The Return"
+		rows, err := s.multiTargets(ctx, pick, m, season)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first := rows[0].Media
+		if !validPackSpan(first) || !sameBatch(first, rows[1].Media) || first.PackSpan == rows[1].Media.PackSpan || first.PackSpan.TitleKey != medianame.BoxTitleKey(2, "The Return") {
+			t.Fatal(first.PackSpan)
+		}
+		b, err := s.bundle(ctx, first, season, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := contract.Request{Media: first}
+		q := searchWithRule(r, "1080p", &pick.Rule)
+		q.SeasonPack = true
+		if err := s.attachBoxTitles(ctx, &q, first, b.episodes); err != nil || len(q.BoxTitleKeys) != 4 || q.BoxTitleKeys[0] != first.PackSpan.TitleKey || q.BoxTitleKeys[1] != medianame.BoxTitleKey(2, "Tomorrow") {
+			t.Fatal("stale or misordered title keys", err)
+		}
+		j := fulfillmentJob{PackGroup: "pack", Selection: &acquisition.MovieSelection{}}
+		if importTransfer(r, j).BoxTitleKey != first.PackSpan.TitleKey {
+			t.Fatal("lost import key")
+		}
+		const path = "Show/Season 02/The.Return.mkv"
+		if j.videoConflict(r, path, path) != "" || j.videoConflict(r, path, "Show/Season 03/The.Return.mkv") == "" || j.videoConflict(r, path, "Show {tmdb-99}/Season 02/The.Return.mkv") == "" {
+			t.Fatal("wrong episode or media identity")
+		}
+		j.PackGroup = ""
+		if j.videoConflict(r, path, path) == "" {
+			t.Fatal("matched unrelated transfer")
+		}
+		season.Episodes[0].Name = "Changed"
+		if _, err := s.bundle(ctx, first, season, time.Now()); err == nil {
+			t.Fatal("unselected title drift")
+		}
+		season.Episodes[0].Name = "The.Return"
+		rows, err = s.multiTargets(ctx, pick, m, season)
+		if err != nil || rows[0].Media.PackSpan.TitleKey != "" {
+			t.Fatal("ambiguous title", err)
+		}
+	})
 	t.Run("box episode inventory", func(t *testing.T) {
 		pick := sparse
 		pick.InspectBoxSets = true
