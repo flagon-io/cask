@@ -24,6 +24,7 @@ type MovieSearch struct {
 	AirDate           string     `json:"air_date,omitempty"`
 	RuntimeMinutes    int        `json:"runtime_minutes,omitempty"`
 	EpisodeEnd        int        `json:"episode_end,omitempty"`
+	BoxTitleKeys      []string   `json:"box_title_keys,omitempty"`
 	BoxEpisodeCounts  []int      `json:"box_episode_counts,omitempty"`
 	PackSeasons       []int      `json:"pack_seasons,omitempty"`
 	PackFirstSeason   int        `json:"pack_first_season,omitempty"`
@@ -128,6 +129,7 @@ type DelugeSnapshot struct {
 // TransferLookup and TransferFile are private service messages. Never expose
 // hashes or download paths in browser responses or job status.
 type TransferLookup struct {
+	BoxTitleKey    string `json:"box_title_key,omitempty"`
 	MovieTitle     string `json:"movie_title,omitempty"`
 	MovieYear      string `json:"movie_year,omitempty"`
 	MovieEdition   string `json:"movie_edition,omitempty"`

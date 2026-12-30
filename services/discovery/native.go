@@ -225,6 +225,10 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 						return err
 					}
 				}
+				if err := s.attachBoxTitles(ctx, &in.Search, r.Media, episodes); err != nil {
+					out.Message = "Review the episode titles in this pack before submitting."
+					break
+				}
 				s.attachRuntime(ctx, &in.Search, r.Media, episodes)
 				if j.ReacquireFolder != 0 && j.Published.Library.VacantFolder(s.roots.library) != j.ReacquireFolder {
 					out.Message = "The original folder changed or a video appeared before submission. Check the library."

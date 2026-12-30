@@ -15,6 +15,9 @@ import (
 var errPackUnaired = failure(409, "Every episode in every included season must have aired.")
 
 func validExtraSeasons(in contract.MonitorInput) bool {
+	if in.MatchBoxTitles && !in.InspectBoxSets {
+		return false
+	}
 	if len(in.AdditionalSeasons) == 0 {
 		return !in.ListedPack && !in.InspectBoxSets
 	}
@@ -82,6 +85,9 @@ func validPackSpan(m contract.Media) bool {
 	} else if p.Last-p.First >= 10 {
 		return false
 	}
+	if p.MatchTitles && len(p.BoxEpisodeCounts) < 2 || p.TitleKey != "" && (!p.MatchTitles || !validBinding.MatchString(p.TitleKey)) {
+		return false
+	}
 	if len(p.BoxEpisodeCounts) > 0 {
 		expected := p.Last - p.First + 1
 		if len(p.Listed) > 0 {
@@ -96,10 +102,11 @@ func validPackSpan(m contract.Media) bool {
 
 type packCoordinates struct{ season, episode int }
 type seasonBundle struct {
-	counts   []int
-	rows     map[packCoordinates]contract.Episode
-	episodes []contract.Episode
-	snapshot string
+	counts    []int
+	rows      map[packCoordinates]contract.Episode
+	episodes  []contract.Episode
+	snapshot  string
+	titleKeys map[packCoordinates]string
 }
 
 // Check unselected episodes too. Bind the review to the provider identities
@@ -127,6 +134,9 @@ func (s *Service) bundle(ctx context.Context, m contract.Media, current contract
 		out.counts = append(out.counts, len(season.Episodes))
 		episodes := slices.Clone(season.Episodes)
 		slices.SortFunc(episodes, func(a, b contract.Episode) int { return a.Number - b.Number })
+		if m.PackSpan.MatchTitles && len(out.episodes)+len(episodes) > 500 {
+			return seasonBundle{}, failure(409, "Episode title matching supports up to 500 episodes across all included seasons.")
+		}
 		for i, ep := range episodes {
 			if ep.Number != i+1 || ep.ProviderID < 1 || seen[ep.ProviderID] {
 				return seasonBundle{}, failure(409, "Cannot verify every episode identity in this pack.")
@@ -136,8 +146,30 @@ func (s *Service) bundle(ctx context.Context, m contract.Media, current contract
 			}
 			seen[ep.ProviderID] = true
 			fmt.Fprintf(digest, "%d/%d/%d;", n, ep.Number, ep.ProviderID)
+			if m.PackSpan.MatchTitles {
+				fmt.Fprintf(digest, "title=%q;", medianame.Words(ep.Name))
+			}
 			out.rows[packCoordinates{n, ep.Number}] = ep
 			out.episodes = append(out.episodes, ep)
+		}
+	}
+	if m.PackSpan.MatchTitles {
+		out.titleKeys = make(map[packCoordinates]string)
+		seenTitles := map[string]packCoordinates{}
+		for coord, ep := range out.rows {
+			key := medianame.BoxTitleKey(coord.season, ep.Name)
+			if key == "" {
+				continue
+			}
+			if prior, dup := seenTitles[key]; dup {
+				delete(out.titleKeys, prior)
+				continue
+			}
+			seenTitles[key] = coord
+			out.titleKeys[coord] = key
+		}
+		if m.PackSpan.Snapshot != "" && out.titleKeys[packCoordinates{m.SeasonNumber, m.EpisodeNumber}] != m.PackSpan.TitleKey {
+			return seasonBundle{}, failure(409, "The episode title changed. Review the pack before downloading.")
 		}
 	}
 	out.snapshot = fmt.Sprintf("%x", digest.Sum(nil))
@@ -148,7 +180,7 @@ func (s *Service) bundle(ctx context.Context, m contract.Media, current contract
 }
 
 func (s *Service) multiTargets(ctx context.Context, in contract.MonitorInput, media contract.Media, current contract.Season) ([]monitorRecord, error) {
-	media.PackSpan = &contract.PackSpan{First: in.Season, Last: in.AdditionalSeasons[len(in.AdditionalSeasons)-1].Season}
+	media.PackSpan = &contract.PackSpan{MatchTitles: in.MatchBoxTitles, First: in.Season, Last: in.AdditionalSeasons[len(in.AdditionalSeasons)-1].Season}
 	if in.ListedPack {
 		media.PackSpan.Listed = []int{in.Season}
 		for _, pick := range in.AdditionalSeasons {
@@ -174,10 +206,21 @@ func (s *Service) multiTargets(ctx context.Context, in contract.MonitorInput, me
 			delete(data.rows, key)
 			m := media
 			m.SeasonNumber, m.EpisodeNumber, m.ReleaseDate = pick.Season, n, ep.AirDate
+			data.bindTitle(&m)
 			records = append(records, monitorRecord{Media: m, EpisodeName: ep.Name})
 		}
 	}
 	return records, nil
+}
+
+// Each monitor has its own coordinate. Never overwrite a sibling's key
+// when adding an episode to an already imported pack.
+func (b seasonBundle) bindTitle(m *contract.Media) {
+	if m.PackSpan != nil && m.PackSpan.MatchTitles {
+		p := *m.PackSpan
+		p.TitleKey = b.titleKeys[packCoordinates{m.SeasonNumber, m.EpisodeNumber}]
+		m.PackSpan = &p
+	}
 }
 
 func (s *Service) verifyPackSchedule(ctx context.Context, r contract.Request, j fulfillmentJob, season *contract.Season, now time.Time) (bool, error) {

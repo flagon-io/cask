@@ -79,6 +79,18 @@ func (c savedConnection) indexerQuery(q contract.MovieSearch) string {
 }
 
 func validTarget(q contract.MovieSearch) bool {
+	if len(q.BoxTitleKeys) > 0 {
+		if len(q.BoxEpisodeCounts) < 2 || len(q.BoxTitleKeys) > 500 {
+			return false
+		}
+		total := 0
+		for _, n := range q.BoxEpisodeCounts {
+			total += n
+		}
+		if total != len(q.BoxTitleKeys) {
+			return false
+		}
+	}
 	if len(q.BoxEpisodeCounts) > 0 {
 		n := q.PackLastSeason - q.PackFirstSeason + 1
 		if len(q.PackSeasons) > 0 {
@@ -221,13 +233,17 @@ func matchResolvedMovie(q contract.MovieSearch, c savedConnection, r adapter.Rel
 	normalized := normalize(title)
 	suffix, ok := strings.CutPrefix(normalized, words(releaseQuery(q))+" ")
 	labels, inspectBox := boxLabels(q, normalized)
-	if inspectBox {
+	// Title matching affects file selection even in explicitly numbered packs.
+	verifyBox := inspectBox || len(q.BoxTitleKeys) > 0
+	if verifyBox {
 		if r.TMDBID == 0 {
 			return candidate{}, "missing_id"
 		}
 		if r.Protocol != "torrent" || r.TorrentURL == "" {
 			return candidate{}, "protocol"
 		}
+	}
+	if inspectBox {
 		suffix, ok = labels, true
 	} else if q.AbsoluteEnd > 0 {
 		series, first, last, labels, valid := medianame.AbsoluteBatch(title)
@@ -345,7 +361,7 @@ func matchResolvedMovie(q contract.MovieSearch, c savedConnection, r adapter.Rel
 	if !scoreRelease(suffix, q.Rule, &hit) {
 		return candidate{}, "score"
 	}
-	return candidate{MovieCandidate: hit, hash: hash, inspectBox: inspectBox}, ""
+	return candidate{MovieCandidate: hit, hash: hash, inspectBox: verifyBox}, ""
 }
 
 // Dispatch details live only for one search. Never serialize provider links.
@@ -954,7 +970,7 @@ func (s *Service) transferFile(ctx context.Context, in contract.TransferLookup) 
 	defer cancel()
 	var file contract.TransferFile
 	if pack, ok := driver.(adapter.PackReader); ok && (in.Season > 0 && in.Episode > 0 || in.MovieEdition != "" || in.MovieTitle != "") {
-		file = pack.CompletedEpisode(ctx, c.driverConnection(), in.Hash, medianame.VideoTarget{MovieEdition: in.MovieEdition, MovieTitle: in.MovieTitle, MovieYear: in.MovieYear, Season: in.Season, Episode: in.Episode, Absolute: in.Absolute})
+		file = pack.CompletedEpisode(ctx, c.driverConnection(), in.Hash, medianame.VideoTarget{BoxTitleKey: in.BoxTitleKey, MovieEdition: in.MovieEdition, MovieTitle: in.MovieTitle, MovieYear: in.MovieYear, Season: in.Season, Episode: in.Episode, Absolute: in.Absolute})
 	} else {
 		file = reader.CompletedFile(ctx, c.driverConnection(), in.Hash)
 	}

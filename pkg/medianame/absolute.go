@@ -48,6 +48,7 @@ func AbsoluteBatch(name string) (string, int, int, string, bool) {
 // VideoTarget selects one video from a multi-file transfer. Discovery
 // independently verifies the final file before publishing it.
 type VideoTarget struct {
+	BoxTitleKey                         string
 	Season, Episode, Absolute           int
 	MovieEdition, MovieTitle, MovieYear string
 }

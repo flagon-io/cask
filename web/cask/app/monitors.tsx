@@ -262,6 +262,7 @@ export function MonitorDialog({
   const [pendingSeason, setPendingSeason] = useState(0);
   const loadingSeason = pendingSeason > 0;
   const [inspectBoxes, setInspectBoxes] = useState(false);
+  const [matchBoxTitles, setMatchBoxTitles] = useState(false);
   const [listed, setListed] = useState(false);
   const [partial, setPartial] = useState(false);
   const [batchFrom, setBatchFrom] = useState("");
@@ -291,7 +292,7 @@ export function MonitorDialog({
     (listed ? multi && extra.every(p => p.selected.length > 0) :
       multi ? !!extra.at(-1)?.selected.length : (episodes?.length ?? 0) > 1));
   useEffect(() => {
-    if (!usePack || absolute) { setMore([]); setPendingSeason(0); setListed(false); setInspectBoxes(false); setSeasonInput(""); }
+    if (!usePack || absolute) { setMore([]); setPendingSeason(0); setListed(false); setInspectBoxes(false); setMatchBoxTitles(false); setSeasonInput(""); }
   }, [usePack,absolute,season]);
   useEffect(() => {
     if (!loadingSeason || !usePack || absolute) return;
@@ -533,6 +534,7 @@ export function MonitorDialog({
       follow_season: series && !usePack && !useCombined && f.has("follow"),
       season_pack: usePack,
       inspect_box_sets: multi && inspectBoxes || undefined,
+      match_box_titles: multi && inspectBoxes && matchBoxTitles || undefined,
       listed_pack: multi && listed || undefined,
       additional_seasons: multi ? extraPicks : undefined,
       prefer_packs: prefer && (whole || f.has("follow")),
@@ -912,10 +914,17 @@ export function MonitorDialog({
                     </div>
                     {multi && <Label className="monitor-check">
                       <input type="checkbox" checked={inspectBoxes}
-                        onChange={e => setInspectBoxes(e.target.checked)} />
+                        onChange={e => {setInspectBoxes(e.target.checked); if (!e.target.checked) setMatchBoxTitles(false);}} />
                       Include box sets without season labels
                     </Label>}
                     {multi && inspectBoxes && <small>Previews and automatic searches may fetch torrent files and count against tracker limits. Requires a matching TMDB ID and one video for every episode in {packLabel}, including episodes you skip.</small>}
+                    {multi && inspectBoxes && <>
+                      <Label className="monitor-check">
+                        <input type="checkbox" checked={matchBoxTitles} onChange={e => setMatchBoxTitles(e.target.checked)} />
+                        Match episode titles in season folders
+                      </Label>
+                      <small>For files like Season 02/Departure.mkv, require a unique TMDB title in that season. This checks every file in every candidate torrent, including numbered packs. Up to 500 episodes. Magnets and Usenet are excluded.</small>
+                    </>}
                     {multi && <small>Download {packLabel} together. {!listed && 'Select an episode in the last season or remove it. Leave intervening seasons empty to skip importing them. '} {selectedTotal} of 250 selected.</small>}
                     {!multi && episodes?.length === 1 && <small>Include another season or turn off pack search for a single episode.</small>}
                   </>}
@@ -1360,7 +1369,7 @@ export function MonitorDialog({
                     edition, daily, dailyMapping, group, previewPositions, baseNumber, absolutePackStart, absoluteEnd, template, copy, useLinked,
                     season,
                     sample?.number,
-                    usePack, listed, inspectBoxes, extraPicks,
+                    usePack, listed, inspectBoxes, matchBoxTitles, extraPicks,
                     useCombined,
                     (useCombined || usePack) && chosen,
                     enabled,
