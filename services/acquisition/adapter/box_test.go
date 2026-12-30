@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/flagon-io/cask/pkg/medianame"
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
@@ -52,6 +53,29 @@ func TestBoxCoverage(t *testing.T) {
 			t.Errorf("accepted %v", bad)
 		}
 	}
+	t.Run("exact episode titles", func(t *testing.T) {
+		titled := q
+		titled.BoxTitleKeys = []string{medianame.BoxTitleKey(1, "The Return"), medianame.BoxTitleKey(1, "A Goodbye"), medianame.BoxTitleKey(2, "The Return")}
+		a, b, c := "Season 01/The.Return.mkv", "S01/A Goodbye.mp4", "Season 2/the return.webm"
+		if manifest(a, b, c).CoversBox(q, name) || !manifest(a, b, c).CoversBox(titled, name) || !manifest(a, second, c).CoversBox(titled, name) {
+			t.Fatal("title opt-in, mixed labels or season boundary")
+		}
+		for _, bad := range []string{"The Return.webm", "Season 01/The Return.webm", "Season 2/The Return Again.webm", "Season 2/Return.webm", "Season 2/Extras/The Return.webm", "Season 2/S01E01 The Return.webm", "Season 2/The Return - 1080p.webm"} {
+			if manifest(a, b, bad).CoversBox(titled, name) {
+				t.Error("incorrect episode match", bad)
+			}
+		}
+		if manifest(a, b, c, last).CoversBox(titled, name) {
+			t.Fatal("duplicate numbered and titled episode")
+		}
+		titled.BoxTitleKeys[1] = titled.BoxTitleKeys[0]
+		if manifest(a, second, c).CoversBox(titled, name) {
+			t.Fatal("matched non-unique provider title")
+		}
+		if !manifest(first, second, c).CoversBox(titled, name) {
+			t.Fatal("numbered files should still match")
+		}
+	})
 	q.PackLastSeason = 4
 	q.PackSeasons = []int{1, 4}
 	if complete.CoversBox(q, name) || !manifest(first, second, "S04E01.mkv").CoversBox(q, name) {

@@ -137,6 +137,7 @@ type MonitorInput struct {
 	AutoExtension     bool                  `json:"auto_extension,omitempty" doc:"Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval."`
 	UseLinkedSeries   bool                  `json:"use_linked_series,omitempty" doc:"Use the manually linked title-and-year series folder for episode imports. Requires a verified link and filenames without TMDB tags."`
 	DailyMapping      *DailyMapping         `json:"daily_mapping,omitempty" doc:"Explicit episode-to-part mapping for selected episodes on one ambiguous date."`
+	MatchBoxTitles    bool                  `json:"match_box_titles,omitempty" doc:"Allow exact TMDB episode titles in explicit season folders in fully verified multi-season torrents."`
 	InspectBoxSets    bool                  `json:"inspect_box_sets,omitempty" doc:"Inspect torrent file lists for multi-season releases without season labels. Matching previews and searches may count against tracker download limits."`
 	ListedPack        bool                  `json:"listed_pack,omitempty" doc:"Require an explicit release list such as S02+S04 containing exactly the selected seasons."`
 	AdditionalSeasons []PackSeason          `json:"additional_seasons,omitempty" maxItems:"9" doc:"Later seasons in ascending order. Unless listed_pack is set, the download includes every season through the last selection. Up to ten seasons and 250 selected episodes total."`

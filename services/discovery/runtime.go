@@ -4,9 +4,44 @@ import (
 	"context"
 	"time"
 
+	"github.com/flagon-io/cask/pkg/medianame"
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
+
+// The full ordered manifest is transient. The monitor keeps only its own
+// title key and the fingerprint of the provider identities across the pack.
+func (s *Service) attachBoxTitles(ctx context.Context, q *acquisition.MovieSearch, m contract.Media, episodes []contract.Episode) error {
+	p := m.PackSpan
+	if !q.SeasonPack || p == nil || !p.MatchTitles {
+		return nil
+	}
+	if episodes == nil {
+		bundle, err := s.bundle(ctx, m, contract.Season{}, time.Now())
+		if err != nil {
+			return err
+		}
+		episodes = bundle.episodes
+	}
+	var keys []string
+	for i, count := range p.BoxEpisodeCounts {
+		season := p.First + i
+		if len(p.Listed) > 0 {
+			season = p.Listed[i]
+		}
+		for n := 1; n <= count; n++ {
+			if len(keys) >= len(episodes) || episodes[len(keys)].Number != n {
+				return failure(409, "Review the episode list before searching this pack.")
+			}
+			keys = append(keys, medianame.BoxTitleKey(season, episodes[len(keys)].Name))
+		}
+	}
+	if len(keys) == 0 || len(keys) != len(episodes) || len(keys) > 500 {
+		return failure(409, "Could not verify the titles in this pack.")
+	}
+	q.BoxTitleKeys = keys
+	return nil
+}
 
 func (s *Service) attachRuntime(ctx context.Context, q *acquisition.MovieSearch, m contract.Media, episodes []contract.Episode) {
 	if q.Rule == nil || !q.Rule.UsesRuntime() {

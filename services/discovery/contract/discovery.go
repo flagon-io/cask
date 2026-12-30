@@ -12,6 +12,8 @@ type MovieDate struct {
 	Date string `json:"date" format:"date"`
 }
 type PackSpan struct {
+	MatchTitles      bool   `json:"match_titles,omitempty" doc:"Verify exact episode names as well as provider IDs before using the pack."`
+	TitleKey         string `json:"title_key,omitempty" doc:"Season-specific fingerprint of the selected episode title. Empty for numbered-only matches."`
 	BoxEpisodeCounts []int  `json:"box_episode_counts,omitempty" maxItems:"10" doc:"When box set inspection is enabled, expected regular episode counts in included season order."`
 	Listed           []int  `json:"listed,omitempty" maxItems:"10" doc:"Exact season list for an enumerated release. Absent for inclusive ranges."`
 	First            int    `json:"first" minimum:"1" maximum:"999"`

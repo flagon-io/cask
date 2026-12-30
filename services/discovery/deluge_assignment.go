@@ -113,6 +113,9 @@ func (j fulfillmentJob) assignedVideo() (string, *processing.Receipt) {
 func (j fulfillmentJob) videoConflict(r contract.Request, file, relative string) string {
 	stamp, src := j.assignedVideo()
 	if stamp == "" {
+		if p := r.Media.PackSpan; j.fromSeasonPack() && p != nil && p.MatchTitles && p.TitleKey != "" && medianame.BoxFileKey(file) == p.TitleKey && medianame.BoxFileKey(relative) == p.TitleKey && !conflictingDownload(relative, r.Media) {
+			return ""
+		}
 		return importConflict(r, relative)
 	}
 	if src == nil || src.Sample == "" || src.Path != relative || !assignableFile(r.Media, file, relative) {

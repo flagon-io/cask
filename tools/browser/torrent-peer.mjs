@@ -24,7 +24,7 @@ export function torrent(name,files,port=8443){
   const pieces=[];
   for(let i=0;i<data.length;i+=pieceSize)pieces.push(digest(data.subarray(i,i+pieceSize)));
   const layout=files.length===1?"6:lengthi"+data.length+"e":
-    "5:filesl"+files.map(f=>"d6:lengthi"+f.bytes.length+"e4:pathl"+str(f.name)+"ee").join("")+"e";
+    "5:filesl"+files.map(f=>"d6:lengthi"+f.bytes.length+"e4:pathl"+f.name.split("/").map(str).join("")+"ee").join("")+"e";
   const info=Buffer.concat([
     Buffer.from("d"+layout+"4:name"+str(name)+"12:piece lengthi"+pieceSize+"e6:pieces"+pieces.length*20+":"),
     ...pieces,Buffer.from(privateMode?"7:privatei1e6:source"+str(port===8443?"Fixture":"Second")+"e":"e"),

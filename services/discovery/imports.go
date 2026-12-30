@@ -504,6 +504,12 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	// manager and library conflicts immediately before publication.
 	var blocked, mappingChanged, linkChanged bool
 	m.BeforePublish = func() bool {
+		if lookup.BoxTitleKey != "" && medianame.BoxFileKey(relative) == lookup.BoxTitleKey {
+			if _, err := s.bundle(ctx, r.Media, contract.Season{}, time.Now()); err != nil {
+				mappingChanged = true
+				return false
+			}
+		}
 		if assignment != "" && (!s.verifyAssignment(ctx, r.Media, assignment) || ctx.Err() != nil) {
 			mappingChanged = true
 			return false
@@ -605,6 +611,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	if mappingChanged && numberedDaily(r.Media) {
 		return fail("Cannot verify the numbered broadcast against its original TMDB episode. Nothing was published.")
+	}
+	if mappingChanged && lookup.BoxTitleKey != "" {
+		return fail("Could not verify the original episode title and season. Nothing was published. Review the pack before retrying.")
 	}
 	if mappingChanged && r.Media.DailyMapping == nil {
 		return fail("Cannot verify the original broadcast date and episode labels. Nothing was published. Review the current schedule before retrying.")
@@ -783,6 +792,9 @@ func importTransfer(r contract.Request, j fulfillmentJob) acquisition.TransferLo
 	if j.fromSeasonPack() {
 		lookup.Season = r.Media.SeasonNumber
 		lookup.Episode = r.Media.EpisodeNumber
+		if p := r.Media.PackSpan; p != nil && p.MatchTitles {
+			lookup.BoxTitleKey = p.TitleKey
+		}
 		if r.Media.AbsoluteStart > 0 {
 			lookup.Absolute = absoluteNumber(r.Media)
 		}

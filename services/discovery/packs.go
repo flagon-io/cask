@@ -219,6 +219,7 @@ func (s *Service) extendPack(ctx context.Context, id string, in contract.PackWri
 					media.AbsolutePosition = packFirst(media) + slices.Index(media.BatchEpisodes, ep.Number)
 				}
 			}
+			bundle.bindTitle(&media)
 			targets = append(targets, monitorRecord{Media: media, EpisodeName: ep.Name})
 		}
 	}
@@ -233,6 +234,7 @@ func (s *Service) extendPack(ctx context.Context, id string, in contract.PackWri
 			}
 			media := m.Media
 			media.SeasonNumber, media.EpisodeNumber, media.ReleaseDate = pick.Season, ep.Number, ep.AirDate
+			bundle.bindTitle(&media)
 			targets = append(targets, monitorRecord{Media: media, EpisodeName: ep.Name})
 		}
 	}
