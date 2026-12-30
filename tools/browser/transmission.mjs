@@ -2603,7 +2603,11 @@ async function test(){
   await row(owner).getByText(/Download progress .* (4[5-9]|50)%/).waitFor({timeout:85000});
   console.log("PASS: Cask restarted with an incomplete movie and retained progress");
   if(movie.magnet){
+    // BEP 9 can repeat the same metadata block request on reconnect.
+    // Require the peer to supply it before restart and count payload bytes below.
+    assert.ok(movie.metadataRequests>0);
     const before=await waitForTorrent(movie);
+    assert.equal(before.addedDate,job.addedDate);
     assert.ok(before.percentDone>0&&before.percentDone<1);
     peer.close();
     await observe.restart();
@@ -2629,7 +2633,7 @@ async function test(){
   assert.equal(movie.bytesSent,movie.data.length);
   assert.equal(movie.fetches,expectedFetches);
   if(movie.magnet){
-    assert.equal(movie.metadataRequests,1);
+    assert.equal(done.addedDate,job.addedDate);
     console.log("PASS: Deluge obtained the magnet metadata from the local peer without fetching a torrent file");
   }
   checkRouting(jobs);
