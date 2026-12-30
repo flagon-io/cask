@@ -6498,6 +6498,10 @@
             "format": "uuid",
             "type": "string"
           },
+          "import_only": {
+            "description": "This monitor uses an existing transfer only. To start upgrade searches select a source and writable client.",
+            "type": "boolean"
+          },
           "installed_quality": {
             "type": "string"
           },
@@ -13370,6 +13374,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "import_rule": {
+            "$ref": "#/components/schemas/MovieRule",
+            "description": "Required if the selection includes one-time Deluge imports. Only those entries get this source, client and release policy."
+          },
           "targets": {
             "description": "Only reviewed files explicitly approved for automatic replacement. One stale selection rejects the batch.",
             "items": {
@@ -13553,6 +13561,10 @@
           "confirm_rotation": {
             "description": "Authorize permanent removal of the oldest eligible backup after future upgrades.",
             "type": "boolean"
+          },
+          "import_rule": {
+            "$ref": "#/components/schemas/MovieRule",
+            "description": "Required only to start automatic upgrades on a one-time Deluge import. Resolution is set by the reviewed target."
           },
           "keep_backups": {
             "description": "Retention only. Use active as the version ID. Zero disables automatic removal. Enabling requires explicit confirmation and a limit at least as high as the current backup count.",

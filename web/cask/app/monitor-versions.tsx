@@ -1,4 +1,5 @@
 "use client";
+import { ImportUpgradeFields, useImportUpgrades } from "./import-upgrades";
 import { useEffect, useState } from "react";
 import { UpgradeScore, validUpgradeScore } from "./quality-fields";
 import { EmbeddedTracks } from "./embedded-tracks";
@@ -56,7 +57,10 @@ function VersionsDialog({
   const [action, setAction] = useState<"switch" | "trash" | "restore" | "purge" | "recover">("switch");
   const selected = info?.backups.find(v => v.id === choice);
   const [score, setScore] = useState("");
-  const validScore = validUpgradeScore(monitor.rule, Number(score));
+  const oneTime = !!monitor.import_only && !!info?.adoption && info.active.quality !== "2160p";
+  const imports = useImportUpgrades(oneTime, monitor.media.kind === "series");
+  const limits = oneTime ? imports.limits : monitor.rule;
+  const validScore = imports.ready && validUpgradeScore(limits, Number(score));
   const [keep, setKeep] = useState("0");
   const [percent, setPercent] = useState("0");
   const [consent, setConsent] = useState(false);
@@ -96,6 +100,7 @@ function VersionsDialog({
     const body: Schema["VersionAction"] = info.adoption
       ? {
           action: "adopt",
+          import_rule: imports.rule,
           upgrade_score: Number(score) || undefined,
           target: choice as Schema["VersionAction"]["target"],
           version_id: info.active.id,
@@ -162,9 +167,7 @@ function VersionsDialog({
             available ? (
               <>
                 <p>
-                  Cask will search for the selected resolution using this
-                  monitor’s source, client and quality limits. It will verify
-                  the resolution and ask before changing the extension. If this file
+                  Cask will verify the selected resolution and ask before changing the extension. If this file
                   has audio, the replacement must have a recognized audio track other than commentary.
                   Languages may change.
                 </p>
@@ -186,7 +189,8 @@ function VersionsDialog({
                       <SelectItem value="2160p_via_1080p">2160p, accept 1080p while waiting</SelectItem>
                     )}
                 </SelectField>
-                <UpgradeScore limits={monitor.rule} value={score} disabled={busy}
+                {oneTime && <ImportUpgradeFields state={imports} busy={busy} changed={() => setConsent(false)} />}
+                <UpgradeScore limits={limits} value={score} disabled={busy}
                   change={(value) => { setConsent(false); setScore(value); }} />
               </>
             ) : (

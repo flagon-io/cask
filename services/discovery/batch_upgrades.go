@@ -165,6 +165,11 @@ func (s *Service) adoptBatch(ctx context.Context, in contract.UpgradeBatch) (con
 	for i, t := range in.Targets {
 		targets[i] = t.MonitorTarget
 	}
+	if in.ImportRule != nil {
+		if err := s.checkImportUpgrade(ctx, in.ImportRule); err != nil {
+			return none, err
+		}
+	}
 	report, active, err := s.inspectBatch(ctx, targets)
 	if err != nil {
 		return none, err
@@ -183,6 +188,7 @@ func (s *Service) adoptBatch(ctx context.Context, in contract.UpgradeBatch) (con
 	next := s.state
 	next.Jobs = maps.Clone(next.Jobs)
 	next.Monitors = slices.Clone(next.Monitors)
+	bound := false
 	for i, t := range in.Targets {
 		j := next.Jobs[t.ID]
 		if j.Display.Revision != t.Revision {
@@ -192,6 +198,12 @@ func (s *Service) adoptBatch(ctx context.Context, in contract.UpgradeBatch) (con
 		if report.Items[i].File.LinkedSeries {
 			j.LinkedSeriesID = seriesFolderID(active[i].File)
 		}
+		if j.importOnly() {
+			bound = true
+		}
+		if err := next.bindImportUpgrade(t.ID, &j, in.ImportRule, active[i]); err != nil {
+			return none, err
+		}
 		if err := next.adoptVersion(t.ID, &j, active[i], t.Target, t.UpgradeScore); err != nil {
 			return none, err
 		}
@@ -199,6 +211,9 @@ func (s *Service) adoptBatch(ctx context.Context, in contract.UpgradeBatch) (con
 			next.pinUpgradeTemplate(t.ID, pattern)
 		}
 		next.Jobs[t.ID] = j
+	}
+	if !bound && in.ImportRule != nil {
+		return none, failure(409, "This selection already has download rules. Review the files again.")
 	}
 	if ctx.Err() != nil {
 		return none, ctx.Err()

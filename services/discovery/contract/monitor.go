@@ -219,6 +219,7 @@ type MonitorFolder struct {
 }
 
 type Monitor struct {
+	ImportOnly            bool                   `json:"import_only,omitempty" doc:"This monitor uses an existing transfer only. To start upgrade searches select a source and writable client."`
 	KeepBackups           int                    `json:"keep_backups,omitempty" minimum:"0" maximum:"19"`
 	CanSetExtensionPolicy bool                   `json:"can_set_extension_policy,omitempty"`
 	AutoExtension         bool                   `json:"auto_extension,omitempty" doc:"Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval."`

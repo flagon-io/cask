@@ -4776,6 +4776,8 @@ export interface components {
             fulfillment: components["schemas"]["Fulfillment"];
             /** Format: uuid */
             id: string;
+            /** @description This monitor uses an existing transfer only. To start upgrade searches select a source and writable client. */
+            import_only?: boolean;
             installed_quality?: string;
             /** Format: int64 */
             installed_score?: number;
@@ -7331,6 +7333,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/UpgradeBatch.json
              */
             readonly $schema?: string;
+            /** @description Required if the selection includes one-time Deluge imports. Only those entries get this source, client and release policy. */
+            import_rule?: components["schemas"]["MovieRule"];
             /** @description Only reviewed files explicitly approved for automatic replacement. One stale selection rejects the batch. */
             targets: components["schemas"]["UpgradeChoice"][];
         };
@@ -7405,6 +7409,8 @@ export interface components {
             confirm_removal?: boolean;
             /** @description Authorize permanent removal of the oldest eligible backup after future upgrades. */
             confirm_rotation?: boolean;
+            /** @description Required only to start automatic upgrades on a one-time Deluge import. Resolution is set by the reviewed target. */
+            import_rule?: components["schemas"]["MovieRule"];
             /**
              * Format: int64
              * @description Retention only. Use active as the version ID. Zero disables automatic removal. Enabling requires explicit confirmation and a limit at least as high as the current backup count.

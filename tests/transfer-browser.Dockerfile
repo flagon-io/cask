@@ -184,6 +184,11 @@ COPY tools/browser/deluge.mjs ./
 
 FROM deluge AS deluge-fallback
 RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -vf scale=1280:720 -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -threads 2 -b:v 1400k -c:a copy /tmp/fallback.webm
+FROM deluge-fallback AS deluge-import-upgrades
+RUN --network=none for n in 1 2 3; do ffmpeg -nostdin -loglevel error -y -i /tmp/fallback.webm \
+    -c copy -metadata title="Episode $n" "/tmp/episode$n.webm" || exit 1; done && \
+    timeout 420s node transmission.mjs --deluge --series --existing-deluge --upgrade-import && touch /tmp/deluge-import-upgrades.ok
+
 FROM deluge-fallback AS deluge-combined-request
 RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --request-import --combined-request && touch /tmp/deluge-combined-request.ok
 
@@ -373,6 +378,7 @@ COPY --from=deluge-pack-upgrade /tmp/deluge-pack-upgrade.ok /
 COPY --from=deluge-episode-upgrade /tmp/deluge-episode-upgrade.ok /
 COPY --from=deluge-scan /tmp/deluge-scan.ok /
 COPY --from=deluge-existing /tmp/deluge-existing.ok /
+COPY --from=deluge-import-upgrades /tmp/deluge-import-upgrades.ok /
 COPY --from=deluge-direct /tmp/deluge-direct.ok /
 COPY --from=deluge-direct-assignments /tmp/deluge-direct-assignments.ok /
 COPY --from=deluge-assignments /tmp/deluge-assignments.ok /

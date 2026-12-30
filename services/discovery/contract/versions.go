@@ -1,5 +1,7 @@
 package contract
 
+import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+
 type EmbeddedTrack struct {
 	Commentary bool   `json:"commentary,omitempty" doc:"Audio marked as commentary by a disposition flag or recognized track label."`
 	Kind       string `json:"kind" enum:"audio,subtitle"`
@@ -63,15 +65,16 @@ type FileVersions struct {
 	Adoption    bool          `json:"adoption"`
 }
 type VersionAction struct {
-	ReplacementStem  string `json:"replacement_stem,omitempty" maxLength:"220" doc:"For adoption, confirm the exact reviewed filename without the extension or old release tags. Omit for an unchanged stem."`
-	UpgradeScore     int    `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone."`
-	KeepBackups      int    `json:"keep_backups,omitempty" minimum:"0" maximum:"19" doc:"Retention only. Use active as the version ID. Zero disables automatic removal. Enabling requires explicit confirmation and a limit at least as high as the current backup count."`
-	ConfirmRotation  bool   `json:"confirm_rotation,omitempty" doc:"Authorize permanent removal of the oldest eligible backup after future upgrades."`
-	ConfirmRemoval   bool   `json:"confirm_removal,omitempty" doc:"Required only for permanent removal of a previously trashed backup."`
-	MaxSourcePercent int    `json:"max_source_percent,omitempty" minimum:"0" maximum:"200" doc:"Compatible copies only. Output byte limit as a percentage of the verified original. Zero disables this limit."`
-	Action           string `json:"action" enum:"adopt,switch,stage,trash,restore,purge,recover,retention"`
-	VersionID        string `json:"version_id" minLength:"1" maxLength:"64"`
-	Target           string `json:"target,omitempty" enum:"1080p,2160p,2160p_via_1080p" doc:"Adoption only. The intermediate 1080p option requires an existing 720p video."`
+	ImportRule       *acquisition.MovieRule `json:"import_rule,omitempty" doc:"Required only to start automatic upgrades on a one-time Deluge import. Resolution is set by the reviewed target."`
+	ReplacementStem  string                 `json:"replacement_stem,omitempty" maxLength:"220" doc:"For adoption, confirm the exact reviewed filename without the extension or old release tags. Omit for an unchanged stem."`
+	UpgradeScore     int                    `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone."`
+	KeepBackups      int                    `json:"keep_backups,omitempty" minimum:"0" maximum:"19" doc:"Retention only. Use active as the version ID. Zero disables automatic removal. Enabling requires explicit confirmation and a limit at least as high as the current backup count."`
+	ConfirmRotation  bool                   `json:"confirm_rotation,omitempty" doc:"Authorize permanent removal of the oldest eligible backup after future upgrades."`
+	ConfirmRemoval   bool                   `json:"confirm_removal,omitempty" doc:"Required only for permanent removal of a previously trashed backup."`
+	MaxSourcePercent int                    `json:"max_source_percent,omitempty" minimum:"0" maximum:"200" doc:"Compatible copies only. Output byte limit as a percentage of the verified original. Zero disables this limit."`
+	Action           string                 `json:"action" enum:"adopt,switch,stage,trash,restore,purge,recover,retention"`
+	VersionID        string                 `json:"version_id" minLength:"1" maxLength:"64"`
+	Target           string                 `json:"target,omitempty" enum:"1080p,2160p,2160p_via_1080p" doc:"Adoption only. The intermediate 1080p option requires an existing 720p video."`
 }
 type VersionWrite struct {
 	VersionAction
@@ -97,5 +100,6 @@ type UpgradeChoice struct {
 	Target    string `json:"target" enum:"1080p,2160p,2160p_via_1080p" doc:"Strictly higher resolution. The intermediate 1080p option requires a 720p file."`
 }
 type UpgradeBatch struct {
-	Targets []UpgradeChoice `json:"targets" minItems:"1" maxItems:"12" nullable:"false" doc:"Only reviewed files explicitly approved for automatic replacement. One stale selection rejects the batch."`
+	ImportRule *acquisition.MovieRule `json:"import_rule,omitempty" doc:"Required if the selection includes one-time Deluge imports. Only those entries get this source, client and release policy."`
+	Targets    []UpgradeChoice        `json:"targets" minItems:"1" maxItems:"12" nullable:"false" doc:"Only reviewed files explicitly approved for automatic replacement. One stale selection rejects the batch."`
 }
