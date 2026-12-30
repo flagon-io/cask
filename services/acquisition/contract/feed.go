@@ -25,9 +25,10 @@ type FeedNotice struct {
 }
 
 type FeedPage struct {
-	Resume    bool         `json:"resume,omitempty"`
-	PageLimit int          `json:"page_limit,omitempty"`
-	Source    string       `json:"source"`
-	Items     []FeedNotice `json:"items"`
-	More      bool         `json:"more"`
+	BudgetResetsAt string       `json:"budget_resets_at,omitempty"`
+	Resume         bool         `json:"resume,omitempty"`
+	PageLimit      int          `json:"page_limit,omitempty"`
+	Source         string       `json:"source"`
+	Items          []FeedNotice `json:"items"`
+	More           bool         `json:"more"`
 }

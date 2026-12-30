@@ -62,6 +62,7 @@ type Service struct {
 	historyDirty    bool
 	queueCache      contract.AcquisitionTransferOverview
 	queueAt         time.Time
+	budgetClock     func() time.Time
 	generation      uint64
 	queueGeneration uint64
 }
@@ -163,7 +164,13 @@ func (s *Service) validate(c savedConnection) error {
 	if c.SearchPages < 0 || c.SearchPages > contract.MaxSearchPages || c.SearchPages != 0 && !slices.Contains(definition.Capabilities, adapter.SearchCapability) {
 		return fail(400, "Choose a search source and a limit between 1 and 100 pages or clear it for the default.")
 	}
-	if c.FeedPages != 0 || c.ResumeFeed {
+	if c.FeedUsed < 0 || c.PackUsed < 0 || c.TitleUsed < 0 || c.FeedUsed > c.QueriesUsed-c.InteractiveUsed || c.PackUsed > c.QueriesUsed-c.InteractiveUsed-c.FeedUsed || c.TitleUsed > c.QueriesUsed-c.InteractiveUsed-c.FeedUsed-c.PackUsed {
+		return fail(400, "Invalid source usage counters")
+	}
+	if c.FeedHourlyLimit < 0 || c.FeedHourlyLimit > c.HourlyQueries-c.InteractiveReserve {
+		return fail(400, "The feed limit cannot exceed the hourly queries available after the manual reserve.")
+	}
+	if c.FeedPages != 0 || c.ResumeFeed || c.FeedHourlyLimit != 0 {
 		if _, ok := driver.(adapter.FeedReader); !ok || c.FeedPages < 0 || c.FeedPages > contract.MaxFeedPages {
 			return fail(400, "Choose a feed source and a limit between 1 and 20 pages")
 		}
@@ -357,6 +364,8 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 	c.Priority = in.Priority
 	c.HourlyQueries = in.HourlyQueries
 	c.InteractiveReserve = in.InteractiveReserve
+	c.FeedHourlyLimit = in.FeedHourlyLimit
+	c.FeedUsed, c.PackUsed, c.TitleUsed = old.FeedUsed, old.PackUsed, old.TitleUsed
 	c.InteractiveUsed = old.InteractiveUsed
 	c.QueriesUsed, c.BudgetHour = old.QueriesUsed, old.BudgetHour
 	c.Instance = old.Instance
@@ -384,7 +393,7 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 		comparison := c
 		comparison.Revision = old.Revision
 		if reflect.DeepEqual(comparison, old) {
-			return old.usageAt(time.Now()).publicConnection(), nil
+			return old.usageAt(s.budgetNow()).publicConnection(), nil
 		}
 		next.Connections[pos] = c
 	}
@@ -394,7 +403,7 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 	if old.RSSHistoryDays > 0 {
 		s.clearRSSLocked(id)
 	}
-	return c.usageAt(time.Now()).publicConnection(), nil
+	return c.usageAt(s.budgetNow()).publicConnection(), nil
 }
 func (s *Service) Delete(id string, revision int) error {
 	s.writeMu.Lock()

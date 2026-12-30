@@ -168,6 +168,7 @@ try{
     await page.getByText(/Check up to 600 recent releases/).waitFor();
     await page.getByLabel("Hourly query limit").fill("500");
     await page.getByLabel("Reserve for manual searches").fill("20");
+    await page.getByLabel("Hourly feed limit").fill("60");
     await page.getByText(/automatic searches can use up to 480/).waitFor();
     await page.getByLabel("TV category").fill("5000");
     await page.getByRole("button",{name:"Detect categories",exact:true}).click();
@@ -208,6 +209,7 @@ try{
     console.log("PASS: optional feed backfill persists across source edits");
     assert.equal(await page.getByLabel("Hourly query limit").inputValue(),"500");
     assert.equal(await page.getByLabel("Reserve for manual searches").inputValue(),"20");
+    assert.equal(await page.getByLabel("Hourly feed limit").inputValue(),"60");
     assert.equal(await page.getByLabel("TV category").inputValue(),"5000");
     assert.equal(await page.getByLabel("TV ID 2",{exact:true}).inputValue(),"5070");
     await page.getByRole("button",{name:"Remove TV ID 2",exact:true}).click();

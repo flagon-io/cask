@@ -261,10 +261,23 @@
             ],
             "type": "string"
           },
+          "feed_hourly_limit": {
+            "description": "Cap scheduled feed pages within the automatic query budget. Zero shares the whole automatic budget.",
+            "format": "int64",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
+          },
           "feed_pages": {
             "description": "Maximum pages of 50 recent releases read per check. Zero uses four pages.",
             "format": "int64",
             "maximum": 20,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "feed_used": {
+            "description": "Scheduled feed pages charged this UTC hour.",
+            "format": "int64",
             "minimum": 0,
             "type": "integer"
           },
@@ -335,6 +348,12 @@
           "name": {
             "type": "string"
           },
+          "pack_used": {
+            "description": "Automatic season pack queries charged this UTC hour.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "priority": {
             "description": "Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules.",
             "format": "int64",
@@ -394,6 +413,12 @@
             "description": "Optional relative directory for new TV episodes under the configured client root.",
             "maxLength": 512,
             "type": "string"
+          },
+          "title_used": {
+            "description": "Automatic movie and episode queries charged this UTC hour.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           },
           "url": {
             "type": "string"
@@ -479,6 +504,13 @@
               "tvsearch"
             ],
             "type": "string"
+          },
+          "feed_hourly_limit": {
+            "description": "Cap scheduled feed pages within the automatic query budget. Zero shares the whole automatic budget.",
+            "format": "int64",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
           },
           "feed_pages": {
             "description": "Maximum pages of 50 recent releases read per check. Zero uses four pages.",

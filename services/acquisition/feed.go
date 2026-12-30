@@ -3,6 +3,7 @@ package acquisition
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/flagon-io/cask/pkg/auth"
 	"github.com/flagon-io/cask/services/acquisition/adapter"
@@ -36,6 +37,10 @@ func (s *Service) feedPage(ctx context.Context, q contract.FeedQuery) (contract.
 	if pages == 0 {
 		pages = contract.FeedPageLimit
 	}
+	if c.FeedHourlyLimit > 0 {
+		// Even a small hourly allowance must permit a complete feed window.
+		pages = min(pages, c.FeedHourlyLimit)
+	}
 	maxPages := pages
 	if c.ResumeFeed {
 		maxPages *= contract.MaxFeedWindows
@@ -51,7 +56,10 @@ func (s *Service) feedPage(ctx context.Context, q contract.FeedQuery) (contract.
 	category := c.categories(q.Kind == "series")
 	ctx, cancel := context.WithTimeout(ctx, c.readTimeout())
 	defer cancel()
-	if err := s.reserveQuery(c, backgroundQuery); err != nil {
+	if err := s.reserveQuery(c, feedQuery); err != nil {
+		if hold, ok := err.(budgetHold); ok {
+			return contract.FeedPage{Source: c.Name, BudgetResetsAt: hold.until.Format(time.RFC3339)}, nil
+		}
 		return empty, fail(429, err.Error())
 	}
 	var items []adapter.Release

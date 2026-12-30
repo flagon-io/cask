@@ -2369,9 +2369,19 @@ export interface components {
             episode_query?: "1x02" | "01x02" | "tvsearch";
             /**
              * Format: int64
+             * @description Cap scheduled feed pages within the automatic query budget. Zero shares the whole automatic budget.
+             */
+            feed_hourly_limit?: number;
+            /**
+             * Format: int64
              * @description Maximum pages of 50 recent releases read per check. Zero uses four pages.
              */
             feed_pages?: number;
+            /**
+             * Format: int64
+             * @description Scheduled feed pages charged this UTC hour.
+             */
+            feed_used?: number;
             /** @description Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key. */
             flaresolverr_url?: string;
             /** @description Uses a stored cookie for the RSS feed and same-origin enclosures. */
@@ -2411,6 +2421,11 @@ export interface components {
             name: string;
             /**
              * Format: int64
+             * @description Automatic season pack queries charged this UTC hour.
+             */
+            pack_used?: number;
+            /**
+             * Format: int64
              * @description Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules.
              */
             priority?: number;
@@ -2446,6 +2461,11 @@ export interface components {
             series_category?: number;
             /** @description Optional relative directory for new TV episodes under the configured client root. */
             series_folder?: string;
+            /**
+             * Format: int64
+             * @description Automatic movie and episode queries charged this UTC hour.
+             */
+            title_used?: number;
             url: string;
             username?: string;
         };
@@ -2476,6 +2496,11 @@ export interface components {
              * @enum {string}
              */
             episode_query?: "1x02" | "01x02" | "tvsearch";
+            /**
+             * Format: int64
+             * @description Cap scheduled feed pages within the automatic query budget. Zero shares the whole automatic budget.
+             */
+            feed_hourly_limit?: number;
             /**
              * Format: int64
              * @description Maximum pages of 50 recent releases read per check. Zero uses four pages.

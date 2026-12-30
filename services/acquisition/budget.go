@@ -8,11 +8,19 @@ import (
 	"github.com/flagon-io/cask/services/acquisition/adapter"
 )
 
+func (s *Service) budgetNow() time.Time {
+	if s.budgetClock != nil {
+		return s.budgetClock()
+	}
+	return time.Now()
+}
+
 func (c savedConnection) usageAt(now time.Time) savedConnection {
 	if c.BudgetHour != now.Truncate(time.Hour).Unix() {
 		c.BudgetHour = now.Truncate(time.Hour).Unix()
 		c.QueriesUsed = 0
 		c.InteractiveUsed = 0
+		c.FeedUsed, c.PackUsed, c.TitleUsed = 0, 0, 0
 	}
 	return c
 }
@@ -40,6 +48,8 @@ type queryMode int
 
 const (
 	backgroundQuery queryMode = iota
+	packQuery
+	feedQuery
 	manualQuery
 )
 
@@ -61,7 +71,7 @@ func (s *Service) reserveQuery(c savedConnection, mode queryMode) error {
 		if current.HourlyQueries == 0 {
 			return nil
 		}
-		now := time.Now()
+		now := s.budgetNow()
 		current = current.usageAt(now)
 		if current.QueriesUsed >= current.HourlyQueries {
 			return budgetHold{until: now.UTC().Truncate(time.Hour).Add(time.Hour), reason: "Hourly query limit reached"}
@@ -72,6 +82,17 @@ func (s *Service) reserveQuery(c savedConnection, mode queryMode) error {
 			current.InteractiveUsed++
 		} else if current.QueriesUsed-current.InteractiveUsed >= current.HourlyQueries-current.InteractiveReserve {
 			return budgetHold{until: now.UTC().Truncate(time.Hour).Add(time.Hour), reason: "Remaining queries reserved for manual searches"}
+		}
+		switch mode {
+		case feedQuery:
+			if current.FeedHourlyLimit > 0 && current.FeedUsed >= current.FeedHourlyLimit {
+				return budgetHold{until: now.UTC().Truncate(time.Hour).Add(time.Hour), reason: "Hourly feed limit reached"}
+			}
+			current.FeedUsed++
+		case packQuery:
+			current.PackUsed++
+		case backgroundQuery:
+			current.TitleUsed++
 		}
 		current.QueriesUsed++
 		next := s.state
