@@ -114,18 +114,18 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
     {count ? (
       <p role="status">Queued {count} for import. {chosen.some(v=>v.approved_request) && <a href="#requests" onClick={close}>Open Requests</a>}{" "}{transfer && chosen.some(v=>!v.approved_request) && <a href="#wanted" onClick={close}>Open Wanted</a>}</p>
     ) : <>
-      {!transfer && <p>Scanning approved movies without a download job and eligible Wanted monitors, including paused ones. Requests can match any enabled Deluge queue. Monitors use their configured client.</p>}
+      {!transfer && <p>Scanning approved movies, seasons and series without a download job and eligible Wanted monitors, including paused ones. Requests can match any enabled Deluge queue. Monitors use their configured client.</p>}
       {page && <>
         <p role="status">{page.complete} completed transfers observed. {options?.length} possible matches so far.</p>
         {page.skipped > 0 && <p>{page.skipped} similar titles on this page had no verifiable match.</p>}
         {page.unavailable > 0 && <p role="alert">Could not reach {page.unavailable} Deluge clients. Check connections.</p>}
         {page.truncated && <p role="alert">A client exceeded the queue limit. Some transfers could not be checked.</p>}
       </>}
-      {options?.length === 0 && !page?.next && <p>No matching monitors or approved movie requests. Approve a movie without starting a download, or select a movie or episode in Wanted
+      {options?.length === 0 && !page?.next && <p>No matching monitors or approved requests. Approve a movie, season or series without starting a download, or select a movie or episode in Wanted
         with library imports enabled and this Deluge client. Check the title, year or episode number,
         resolution, download mapping and release date. Files already in the library are ineligible.</p>}
       {!!options?.length && <>
-        <p>Choose up to 12 videos, one per monitor or approved request. Cask will verify library ownership, then
+        <p>Choose up to 12 videos, one per movie or episode. Selected episodes from approved requests will appear in Wanted. Cask will verify library ownership, then
           hardlink or copy the selected files. Deluge keeps the original files and seeding settings.</p>
         {!transfer && <div className="actions">
           <Button variant="secondary" size="sm" disabled={busy || reading}
@@ -147,7 +147,7 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
                 setConfirmed(false);
                 setChosen(checked ? chosen.filter((v) => v !== option) : [...chosen, option]);
               }}/>
-            <span><strong>{option.title}</strong>{option.approved_request && <> (approved movie request)</>}<br/>{option.name}<br/>
+            <span><strong>{option.title}</strong>{option.requested_episode ? " (requested episode)" : option.approved_request && " (approved movie request)"}<br/>{option.name}<br/>
               {"transfer_title" in option && <small>{option.client} / {option.transfer_title}<br/></small>}
               <small>{option.quality} / {videoSize(option.size)}</small></span>
           </label>;

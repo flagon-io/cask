@@ -162,7 +162,7 @@ type AcquisitionSearchResult struct {
 	ObservedAt string                    `json:"observed_at" format:"date-time"`
 }
 type AcquisitionTransfer struct {
-	CanImportDeluge        bool             `json:"can_import_deluge,omitempty" doc:"Deluge reports this transfer complete. An administrator can check for matching Wanted monitors and approved movie requests."`
+	CanImportDeluge        bool             `json:"can_import_deluge,omitempty" doc:"Deluge reports this transfer complete. An administrator can check for matching Wanted monitors and approved requests."`
 	CanCrossSeed           bool             `json:"can_cross_seed,omitempty"`
 	SeedingGoal            *SeedingProgress `json:"seeding_goal,omitempty"`
 	SeedingSeconds         *int64           `json:"seeding_seconds,omitempty" minimum:"0" doc:"Cumulative seeding time reported by the client."`

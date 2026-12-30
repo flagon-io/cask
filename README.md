@@ -800,7 +800,11 @@ An administrator can fulfill an approved movie request from a finished Deluge to
 2. Approve the movie in **Requests** with automatic downloads and delegation off. Choose **Find in Deluge**. Look for **approved movie request** beside a match and verify the file, year and quality.
 3. Confirm the selection and choose **Queue imports**. Follow progress in **Requests**. The member can play the imported movie if they have playback access.
 
-Requests must have a known year and be released, unblocked and free of existing jobs, monitors and manager conflicts. Requests can match any enabled Deluge connection. A paused job still owns its request.
+Movies must have a known year and be released, unblocked and free of existing jobs, monitors and manager conflicts. Requests can match any enabled Deluge connection. A paused job still owns its request.
+
+For an approved season or series, choose **Find in Deluge** in **Requests** and select the **requested episode** entries you want. A season request covers only that season. A whole series excludes specials. Cask checks each numbered video against the season listing and skips unknown dates and unaired episodes. A transfer can cover up to 12 matching seasons and 50 candidate videos.
+
+Each selected episode gets a Wanted entry for import and recovery from the original download. Unselected files stay in Deluge for a later review. Members see progress for the tracked episodes in Requests. This does not subscribe to future releases or start indexer searches. Existing episode monitors keep their own quality and client settings. A paused follow still owns its scope.
 
 For monitored movies and episodes, use **Wanted > Find in Deluge** to review completed downloads across multiple torrents. First create individual monitors with library imports enabled on the corresponding Deluge client. Choose **Start paused** to avoid starting a new download during review.
 

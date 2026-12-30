@@ -25,6 +25,8 @@ type delugeMatch struct {
 	media        contract.Media
 	file         acquisition.TransferFile
 	requestStamp string
+	requestID    string
+	episode      contract.Episode
 }
 
 // Only unassigned approvals may use a manually selected completed file.
@@ -40,7 +42,19 @@ func (st state) acceptsDeluge(r contract.Request, j fulfillmentJob, binding stri
 		j.Rule != nil && j.Rule.CopyToLibrary && j.Rule.ClientFor(false) == binding && j.Selection == nil &&
 		j.Hash == "" && j.Installed == nil && j.Published == nil && j.PackGroup == "" && j.PackTrial == "" &&
 		j.ReacquireFolder == 0 && !j.Restoring && !j.Display.ReleaseHold && released(r.Media, now) &&
-		!getRoute(st, r.Media.Kind).Enabled && !st.blocks(r.Media) && movieStatus(st, r.Media) == ""
+		!getRoute(st, r.Media.Kind).Enabled && !st.blocks(r.Media) && st.allowsMonitoredImport(r.Media)
+}
+
+func (st state) allowsMonitoredImport(m contract.Media) bool {
+	if m.Kind == "movie" {
+		return movieStatus(st, m) == ""
+	}
+	for _, r := range st.Requests {
+		if sameTitle(r.Media, m) && seasonRequested(r, m.SeasonNumber) && (r.Status == "pending" || r.Status == "approved") && !st.seriesApproval(r) {
+			return false
+		}
+	}
+	return true
 }
 
 // Only a fresh lookup of an opaque Activity row can supply client details.
@@ -127,10 +141,11 @@ func (s *Service) matchDelugeFiles(ctx context.Context, in contract.DelugeTransf
 		candidates = append(candidates, candidate{request: r, title: medianame.Words(indexerTitle(m.Media)) + " "})
 	}
 	for _, r := range st.Requests {
-		if st.acceptsDelugeRequest(r, now) {
+		if st.acceptsDelugeRequest(r, now) || st.seriesApproval(r) {
 			candidates = append(candidates, candidate{request: r, approval: true, title: medianame.Words(r.Media.Title) + " "})
 		}
 	}
+	seasons := delugeSeasons{}
 	var out []delugeMatch
 	for _, v := range videos {
 		single := file
@@ -151,6 +166,17 @@ func (s *Service) matchDelugeFiles(ctx context.Context, in contract.DelugeTransf
 				return nil, failure(503, "Transfer inspection timed out.")
 			}
 			request := candidate.approval
+			var ep contract.Episode
+			if request && r.Media.Kind == "series" {
+				var err error
+				r, ep, err = s.delugeEpisode(ctx, seasons, st, r, relative, folder, now)
+				if err != nil {
+					return nil, err
+				}
+				if ep.Number == 0 {
+					continue
+				}
+			}
 			if !delugeFileMatch(r, relative, folder) || !request && !st.acceptsDeluge(r, st.Jobs[r.ID], lookup.ClientBinding, now) {
 				continue
 			}
@@ -170,6 +196,9 @@ func (s *Service) matchDelugeFiles(ctx context.Context, in contract.DelugeTransf
 				// Bind review to the existing approval. A durable job ID is
 				// assigned only after the administrator confirms the choice.
 				j.Display.ID = r.ID + "/" + r.UpdatedAt
+				if ep.Number > 0 {
+					j.Display.ID += fmt.Sprintf("/%d/%d/%d/%s/%s", r.Media.SeasonNumber, ep.Number, ep.ProviderID, ep.AirDate, ep.Name)
+				}
 				j.Display.Revision = 1
 			} else if j.Rule.Rank(local.Quality) < 0 {
 				continue
@@ -194,7 +223,11 @@ func (s *Service) matchDelugeFiles(ctx context.Context, in contract.DelugeTransf
 				}
 			}
 			option := contract.DelugeImportOption{DelugeTarget: contract.DelugeTarget{ID: r.ID, Revision: j.Display.Revision}, ApprovedRequest: request, Key: key, Title: title, Name: v.Name, Quality: local.Quality, Size: v.Size}
-			out = append(out, delugeMatch{option: option, job: j, media: m, file: single, requestStamp: r.UpdatedAt})
+			if ep.Number > 0 {
+				option.ID = delugeEpisodeToken(r.ID, m)
+				option.RequestedEpisode = true
+			}
+			out = append(out, delugeMatch{option: option, episode: ep, requestID: r.ID, job: j, media: m, file: single, requestStamp: r.UpdatedAt})
 			if len(out) > 50 {
 				return nil, failure(409, "Too many matching files. Check overlapping monitors and requests.")
 			}
@@ -269,21 +302,34 @@ func (s *Service) commitDeluge(ctx context.Context, matches []delugeMatch, choic
 	if next.Jobs == nil {
 		next.Jobs = map[string]fulfillmentJob{}
 	}
+	next.Monitors = slices.Clone(next.Monitors)
 	for id, match := range selected {
 		old := next.Jobs[id]
 		j := match.job
 		if match.option.ApprovedRequest {
 			if !slices.ContainsFunc(next.Requests, func(r contract.Request) bool {
-				return r.ID == id && r.UpdatedAt == match.requestStamp && r.Media.Title == match.media.Title && r.Media.Year == match.media.Year && sameTitle(r.Media, match.media) && next.acceptsDelugeRequest(r, time.Now().UTC())
+				if r.ID != match.requestID || r.UpdatedAt != match.requestStamp || r.Media.Title != match.media.Title || r.Media.Year != match.media.Year || !sameTitle(r.Media, match.media) {
+					return false
+				}
+				if match.episode.Number > 0 {
+					return next.untrackedEpisode(r, match.media) && released(match.media, time.Now().UTC())
+				}
+				return next.acceptsDelugeRequest(r, time.Now().UTC())
 			}) || !j.ManualSource.Matches(s.roots.downloads) {
 				return none, failure(412, "The approved request or download changed. Review the transfer again.")
 			}
-			fresh, err := newJob(contract.FulfillmentRoute{Kind: "movie"})
+			fresh, err := newJob(contract.FulfillmentRoute{Kind: match.media.Kind, Revision: 1})
 			if err != nil {
 				return none, err
 			}
 			j.Display, j.Route = fresh.Display, fresh.Route
 			j.Display.Native = true
+			if match.episode.Number > 0 {
+				id, err = next.trackDelugeEpisode(match, &j)
+				if err != nil {
+					return none, err
+				}
+			}
 			if j.VideoKey != "" {
 				j.VideoKey = torrentVideoKey(j, match.file, *j.ManualSource)
 			}
@@ -295,6 +341,9 @@ func (s *Service) commitDeluge(ctx context.Context, matches []delugeMatch, choic
 	}
 	if ctx.Err() != nil {
 		return none, ctx.Err()
+	}
+	if len(next.Monitors) != len(s.state.Monitors) {
+		slices.SortStableFunc(next.Monitors, func(a, b monitorRecord) int { return strings.Compare(a.Media.ReleaseDate, b.Media.ReleaseDate) })
 	}
 	if err := s.commit(next); err != nil {
 		return none, err

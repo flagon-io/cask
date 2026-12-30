@@ -1628,10 +1628,23 @@ const siblingFile=seasonDir+"/"+showName+" - S02E02-E03.webm";
 
 const preMovieDir=mapping&&"/data/torrents/"+mapping.local+"/"+mapping.movies;
 const prePackDir=mapping&&"/data/torrents/"+mapping.local+"/"+mapping.tv;
-async function checkRequestedDelugeMovie(app,member){
+async function checkRequestedDelugeImports(app,member){
   await request(owner,member);
   await button(row(owner),"Approve").click();
   await row(owner).getByText("approved",{exact:true}).waitFor();
+  const season=p=>p.locator(".request-row").filter({hasText:/Fixture Discovery Series .* Season 2/});
+  await member.goto("http://127.0.0.1:8080/");
+  await member.reload();
+  await button(member,"Series").click();
+  await button(member,"Details for Fixture Discovery Series").click();
+  await choose(member.getByLabel("Request scope"),"2");
+  await button(member,"Request season 2").click();
+  await button(member,"View requests").click();
+  await season(member).getByText("pending",{exact:true}).waitFor();
+  await owner.bringToFront();
+  await owner.reload();
+  await button(season(owner),"Approve").click();
+  await season(owner).getByText("approved",{exact:true}).waitFor();
   assert.equal(await button(member,"Find in Deluge").count(),0);
   const endpoint="/api/v1/monitors/deluge-imports/scan";
   const [response]=await Promise.all([
@@ -1640,15 +1653,17 @@ async function checkRequestedDelugeMovie(app,member){
   ]);
   assert.equal(response.status(),200);
   const page=await response.json();
-  assert.equal(page.options.length,1);
-  assert.ok(page.options[0].approved_request);
+  assert.equal(page.options.length,4);
+  assert.ok(page.options.every(v=>v.approved_request));
+  assert.equal(new Set(page.options.filter(v=>v.requested_episode).map(v=>v.id)).size,3);
   for(const secret of [movie.hash,mapping.remote,"/data/"])assert.ok(!JSON.stringify(page).includes(secret));
   const dialog=owner.getByRole("dialog",{name:"Import from Deluge"});
   await dialog.getByRole("checkbox",{name:/approved movie request/}).check();
+  for(const code of ["S02E01","S02E02"])await dialog.getByRole("checkbox",{name:new RegExp(code+".*requested episode")}).check();
   await dialog.getByLabel(/I verified these matches/).check();
   const [saved]=await Promise.all([
     owner.waitForResponse(r=>r.url().endsWith(endpoint)&&r.request().method()==="PUT"),
-    button(dialog,"Queue imports (1)").click(),
+    button(dialog,"Queue imports (3)").click(),
   ]);
   assert.equal(saved.status(),200);
   const {token}=await (await member.request.get("http://127.0.0.1:8080/api/auth/token")).json();
@@ -1656,9 +1671,39 @@ async function checkRequestedDelugeMovie(app,member){
   assert.equal((await member.request.put(response.url(),{headers:{Authorization:"Bearer "+token},data})).status(),403);
   await button(dialog,"Done").click();
   await row(owner).getByText("Imported",{exact:true}).waitFor({timeout:85000});
+  await season(owner).getByText("2 of 2 tracked episodes available").waitFor({timeout:85000});
   await restart(app);
   await member.reload();
   await row(member).getByText("Imported",{exact:true}).waitFor();
+  await season(member).getByText("2 of 2 tracked episodes available").waitFor();
+  for(const [i,ep] of episodes.entries()){
+    const dst=seasonDir+"/"+showName+" - S02E0"+(i+1)+".webm";
+    if(i===2){await assert.rejects(stat(dst),{code:"ENOENT"});continue;}
+    assert.equal((await stat(dst,{bigint:true})).ino,(await stat(prePackDir+"/"+pack.title+"/"+ep.name,{bigint:true})).ino);
+  }
+  await owner.reload();
+  const [remaining]=await Promise.all([
+    owner.waitForResponse(r=>r.url().endsWith(endpoint)&&r.request().method()==="POST"),
+    button(owner,"Find in Deluge").click(),
+  ]);
+  const available=(await remaining.json()).options;
+  assert.equal(available.length,1);
+  assert.match(available[0].title,/S02E03/);
+  assert.equal(pack.fetches,0);
+  assert.ok(await readBack(pack)>0);
+  await member.bringToFront();
+  await button(season(member),"Playback").click();
+  await button(member,"Watch in Cask").click();
+  const player=member.getByRole("dialog",{name:/Playing Fixture Discovery Series/});
+  for(const code of ["S02E01","S02E02"]){
+    if(code==="S02E02")await button(player,"Next "+code).click();
+    await player.getByText(code,{exact:true}).waitFor();
+    await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
+  }
+  assert.equal(await button(player,"Next S02E03").count(),0);
+  await button(member,"Close player").click();
+  await member.reload();
+  console.log("PASS: member played the two reviewed episodes after restart and only the remaining episode was offered for import");
   const before=await stat(preMovieDir+"/"+movie.title+".webm",{bigint:true});
   const savedFile=await stat(libraryFile,{bigint:true});
   assert.equal(savedFile.ino,before.ino);
@@ -2195,7 +2240,7 @@ async function test(){
   }
   if(staging)return (await import("./stage-wanted.mjs")).stageWanted({app,owner,member,fixture:managerFixture,chooseFile:chooseEpisode?chooseTorrentVideo:null,gap:partial?replacement:null,movie,pack,transfers,waitForTorrent});
   if(process.argv.includes("--reporting"))return checkReporting(app,member);
-  if(process.argv.includes("--request-import"))return checkRequestedDelugeMovie(app,member);
+  if(process.argv.includes("--request-import"))return checkRequestedDelugeImports(app,member);
   if(existingDeluge)return checkExistingDeluge(app,member);
   if(libraryEpisode)return checkLibraryEpisode(app,member);
   if(libraryUpgrade)return checkLibraryUpgrade(app,member);
