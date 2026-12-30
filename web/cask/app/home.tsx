@@ -516,7 +516,6 @@ function Library({
                 aria-label="Library view"
               >
                 {admin && !forbidden && <RestrictedLibrary key={subject}/>}
-                {admin && !forbidden && sources.some((s)=>s.kind==="local") && <LocalCollections />}
                 {admin && sources.some((s)=>s.kind==="local") && (
                   <Button variant="ghost" aria-label="Match local titles" title="Match local titles" onClick={()=>setMatching(true)}>
                     <ScanSearch size={17}/>
@@ -551,6 +550,7 @@ function Library({
                 </Button>
               </div>
             </div>
+            {admin && !forbidden && sources.some(s => s.kind === "local") && <LocalCollections key={subject} />}
             {forbidden ? (
               <section className="surface access">
                 <h2>Catalog access required</h2>

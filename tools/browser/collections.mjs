@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
 import {mkdir,writeFile} from "node:fs/promises";
 import {chromium} from "playwright";
 import {button,session,startCask,shutdown,run} from "./transfer-setup.mjs";
@@ -40,8 +41,11 @@ try{
   await admin.bringToFront();
   await admin.setViewportSize({width:360,height:740});
   await button(admin,"Library").click();
-  await button(admin,"Other libraries").click();
-  const panel=admin.getByRole("dialog",{name:"Other libraries"});
+  const shortcuts=admin.getByRole("group",{name:"Local collections"});
+  await shortcuts.waitFor();
+  assert.equal(await shortcuts.getByRole("button").count(),5);
+  await button(shortcuts,"Music").click();
+  const panel=admin.getByRole("dialog",{name:"Local collections"});
   const item=panel.getByRole("listitem");
   for(const [label,id,state] of [["Music","mbid:","Missing (1)"],["Books","isbn:9780306406157","Complete"],["Audiobooks","isbn:9780306406157","Missing (1)"],["Comics","comicvine:1200","Complete"]]){
     await button(panel,label).click();
@@ -92,6 +96,38 @@ try{
   assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await button(panel,"Unfollow").click();
   await panel.getByText("Issue schedules (0)").waitFor();
+  // Use locally generated silence and a chapter index. No external recordings.
+  const music=root+"music/Someone/Unknown";
+  const audio=root+"audiobooks/Someone/Story";
+  await mkdir(music,{recursive:true});
+  await mkdir(audio,{recursive:true});
+  const silence=(path,...args)=>execFileSync("ffmpeg",["-nostdin","-v","error","-f","lavfi","-i","anullsrc=r=16000:cl=mono:d=2",...args,path]);
+  for(const n of [1,3])silence(music+"/untitled-"+n+".flac","-metadata","album=Open Sky","-metadata","album_artist=North","-metadata","track="+n+"/3");
+  await writeFile("/tmp/times",";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1000\ntitle=The shore\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=1000\nEND=2000\ntitle=The pier\n");
+  silence(audio+"/story.m4b","-i","/tmp/times","-map_chapters","1","-c:a","aac","-f","mp4");
+  await button(panel,"Music").click();
+  await button(panel,"Scan folder").click();
+  const tagged=item.filter({hasText:"Open Sky"});
+  await tagged.getByText("Missing (1)",{exact:true}).waitFor();
+  await tagged.getByText("2",{exact:true}).waitFor();
+  await panel.getByRole("searchbox").fill("North");
+  await panel.getByText("1-1 of 1",{exact:true}).waitFor();
+  assert.ok((await tagged.innerText()).includes("FLAC"));
+  await button(panel,"Audiobooks").click();
+  await button(panel,"Scan folder").click();
+  await panel.getByText("2 embedded chapters").click();
+  await panel.getByText("The pier",{exact:true}).waitFor();
+  assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await button(panel,"Books").click();
+  for(let i=0;i<131;i++)await add("books/New","Edition "+i+".epub");
+  await button(panel,"Scan folder").click();
+  await button(panel,"Read remaining tags").click();
+  await panel.getByText(/files left to inspect/).waitFor({state:"hidden"});
+  await panel.getByText("1-50 of 132",{exact:true}).waitFor();
+  console.log("PASS: embedded music tags, track gap, creator search, timed audiobook chapters and continued metadata scans");
+  await button(panel,"Close libraries").click();
+  await button(shortcuts,"Audiobooks").click();
+  await panel.getByText("2 embedded chapters").waitFor();
   await button(panel,"Close libraries").click();
   await admin.locator(".library-grid .library-tile").first().waitFor();
   assert.equal(await admin.locator(".library-grid .library-tile").count(),1);

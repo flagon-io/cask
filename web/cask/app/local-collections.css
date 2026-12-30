@@ -1,3 +1,6 @@
+.collection-shortcuts {display:flex;flex-wrap:wrap;gap:4px 8px;margin:0 0 18px}
+.collection-shortcuts button {display:inline-flex;align-items:center;gap:7px;padding:6px 10px;min-height:36px;font-size:13px}
+.collection-shortcuts svg {color:var(--muted)}
 .collection-browser {
   margin: auto;
   padding: clamp(14px, 3vw, 24px);
@@ -27,6 +30,10 @@
 .collection-search input[type=search] {flex:1 1 190px;min-width:0}
 .collection-search label {display:flex;align-items:center;gap:6px}
 .collection-browser li {border-top:1px solid var(--border);padding:14px 0}
+.collection-browser li > div {min-width:0}
+.collection-browser li details {margin-top:6px;font-size:.8rem}
+.collection-browser li ol {padding-left:20px;margin:5px 0}
+.collection-browser li ol li {display:list-item;border:0;padding:2px 0}
 .collection-browser [data-state] {text-align:right;max-width:42%;color:var(--warn);font-size:.82rem}
 .collection-browser [data-state=complete] {color:var(--text)}
 .collection-browser [role=alert] {color:var(--warn)}

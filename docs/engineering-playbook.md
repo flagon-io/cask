@@ -28,6 +28,8 @@ Follow the [pagination guide](https://www.syntaqx.com/docs/requests/pagination).
 
 ## Deliberate constraints and follow-up
 
+- Catalog adds `collection_metadata` to its existing SQLite store on first use. A successful inventory updates the shelf, its tag cache and scan history together. Older snapshots without metadata still load. Upgrade Catalog before the gateway and web app, then rescan the relevant shelves. Downgrading leaves the cache unused and media unchanged.
+
 - For source-based upgrades of local files, update Discovery, then the gateway and web app. The optional `installed_source` on a review with `target` set to `source_order` resolves against the measured resolution and the saved quality order. Discovery persists the existing release tier on the installed version and backups. Resolution-only reviews and saved versions need no migration.
 
 - The existing public gateway and clients use `/api/v1`, camelCase legacy fields, and some legacy opaque identifiers. Keep existing consumers and files functional. Migrate to header-selected API versions and a consistent snake_case surface through explicit compatibility adapters, not a flag-day change. New notification resources use snake_case and UUIDv7; the legacy discovery settings response adds its backlog field in the existing style.

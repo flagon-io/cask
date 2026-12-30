@@ -59,9 +59,12 @@ func validISBN(s string) bool {
 
 type collectionGroup struct {
 	contract.CollectionEntry
-	totals    []int
-	numbers   map[[2]int]bool
-	ambiguous bool
+	totals      []int
+	numbers     map[[2]int]bool
+	ambiguous   bool
+	tagTotals   map[int]int
+	tagDiscs    int
+	highestDisc int
 }
 
 func newCollectionGroup(kind, folder string) *collectionGroup {
@@ -114,7 +117,7 @@ func newCollectionGroup(kind, folder string) *collectionGroup {
 	}
 	return g
 }
-func (g *collectionGroup) add(kind, stem, format string, disc int, empty bool) {
+func (g *collectionGroup) add(kind, stem, format string, disc int, explicitDisc, empty bool, t collectionTags) {
 	g.Files++
 	if !slices.Contains(g.Formats, format) {
 		g.Formats = append(g.Formats, format)
@@ -123,6 +126,9 @@ func (g *collectionGroup) add(kind, stem, format string, disc int, empty bool) {
 		g.State = "conflict"
 		return
 	}
+	if kind == "music" || kind == "audiobooks" || format == "epub" {
+		g.mergeTags(t)
+	}
 	if kind == "books" || kind == "magazines" {
 		return
 	}
@@ -130,11 +136,42 @@ func (g *collectionGroup) add(kind, stem, format string, disc int, empty bool) {
 	if kind == "comics" && strings.Contains(stem, "#") {
 		match = issueNumber.FindStringSubmatch(stem)
 	}
-	if match == nil {
+	n := 0
+	if match != nil {
+		n, _ = strconv.Atoi(match[1])
+	}
+	if t.Disc > 0 {
+		if explicitDisc && disc != t.Disc {
+			g.State = "conflict"
+		}
+		disc = t.Disc
+	}
+	g.highestDisc = max(g.highestDisc, disc)
+	if t.Discs > 0 {
+		if t.Discs > 100 || g.tagDiscs != 0 && t.Discs != g.tagDiscs || len(g.totals) > 0 && len(g.totals) != t.Discs {
+			g.State = "conflict"
+		}
+		g.tagDiscs = t.Discs
+	}
+	if t.Track > 0 {
+		if match != nil && n != t.Track {
+			g.State = "conflict"
+		}
+		n = t.Track
+	}
+	if t.Tracks > 0 {
+		if g.tagTotals == nil {
+			g.tagTotals = map[int]int{}
+		}
+		if prior := g.tagTotals[disc]; prior != 0 && prior != t.Tracks {
+			g.State = "conflict"
+		}
+		g.tagTotals[disc] = t.Tracks
+	}
+	if match == nil && n == 0 {
 		g.ambiguous = true
 		return
 	}
-	n, _ := strconv.Atoi(match[1])
 	key := [2]int{disc, n}
 	if disc < 1 || n < 1 || g.numbers[key] || len(g.totals) > 0 && (disc > len(g.totals) || n > g.totals[disc-1]) {
 		g.State = "conflict"
@@ -144,6 +181,50 @@ func (g *collectionGroup) add(kind, stem, format string, disc int, empty bool) {
 }
 func (g *collectionGroup) finish(kind string) contract.CollectionEntry {
 	slices.Sort(g.Formats)
+	if g.Metadata != nil && g.Files > 1 {
+		g.Metadata.ChapterTitles = nil
+	}
+	if g.tagDiscs > 0 && g.highestDisc > g.tagDiscs {
+		g.State = "conflict"
+	}
+	// Chapter markers in one container describe its contents, not file positions.
+	if kind == "audiobooks" && g.Files == 1 && g.Metadata != nil && g.Metadata.Chapters > 0 {
+		if g.State == "" {
+			g.State = "complete"
+			if g.Expected == 0 {
+				g.State = "unverified"
+			} else if g.Expected != g.Metadata.Chapters {
+				g.State = "conflict"
+			}
+		}
+		return g.CollectionEntry
+	}
+	if len(g.totals) == 0 && len(g.tagTotals) > 0 {
+		count := max(g.highestDisc, g.tagDiscs)
+		if count > 100 || count < 1 {
+			g.State = "conflict"
+		} else if len(g.tagTotals) == count {
+			for d := 1; d <= count; d++ {
+				total := g.tagTotals[d]
+				if total == 0 || total > 10000-g.Expected {
+					g.State = "conflict"
+					break
+				}
+				g.totals = append(g.totals, total)
+				g.Expected += total
+			}
+		}
+	}
+	for d, n := range g.tagTotals {
+		if len(g.totals) > 0 && (d < 1 || d > len(g.totals) || g.totals[d-1] != n) {
+			g.State = "conflict"
+		}
+	}
+	for pos := range g.numbers {
+		if n := g.tagTotals[pos[0]]; n > 0 && pos[1] > n {
+			g.State = "conflict"
+		}
+	}
 	if g.State != "" {
 		return g.CollectionEntry
 	}
@@ -176,9 +257,13 @@ func (g *collectionGroup) finish(kind string) contract.CollectionEntry {
 
 var errCollection = errors.New("collection unavailable or scan limit exceeded")
 
-// Scan only the requested root. Never open media, follow links or accept
-// user-supplied paths. Keep an incomplete scan out of the saved snapshot.
+// The filename-only scanner uses the same grouping rules as a tag scan.
 func scanCollection(ctx context.Context, library, kind string) ([]contract.CollectionEntry, error) {
+	return scanWithTags(ctx, library, kind, nil)
+}
+
+// Only visit the requested shelf. Never take a path from an API caller.
+func scanWithTags(ctx context.Context, library, kind string, cache *tagCache) ([]contract.CollectionEntry, error) {
 	formats, ok := collectionFormats[kind]
 	if !ok || library == "" {
 		return nil, errCollection
@@ -258,8 +343,10 @@ func scanCollection(ctx context.Context, library, kind string) ([]contract.Colle
 				}
 				stem := strings.TrimSuffix(name, ext)
 				base, disc := folder, 1
+				explicitDisc := false
 				if kind == "music" || kind == "audiobooks" {
 					if m := discFolder.FindStringSubmatch(filepath.Base(folder)); m != nil {
+						explicitDisc = true
 						disc, _ = strconv.Atoi(m[1])
 						base = filepath.Dir(folder)
 					}
@@ -293,7 +380,11 @@ func scanCollection(ctx context.Context, library, kind string) ([]contract.Colle
 					// Keep one entry for all copies of a numbered issue.
 					groups[base].State = "conflict"
 				}
-				groups[base].add(kind, stem, format, disc, info.Size() == 0)
+				tags, err := cache.read(ctx, dir, folder, name, kind, format, info)
+				if err != nil {
+					return err
+				}
+				groups[base].add(kind, stem, format, disc, explicitDisc, info.Size() == 0, tags)
 			}
 		}
 	}
