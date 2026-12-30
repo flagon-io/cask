@@ -141,7 +141,7 @@ export function ActivitySkeleton({added=false}:{added?:boolean}) {
     <div className="shelf-head"><Block width={150} height={18}/></div>
     <div className="activity-track">
       {Array.from({length:added?10:5},(_,i)=>added?
-        <div className="added-tile" key={i}><Skeleton className="art-frame"/><Block width="80%" height={18}/></div>:
+        <div className="added-tile" key={i}><Skeleton className="art-frame"/><Block width="80%" height={18}/><Block width="60%" height={28}/></div>:
         <Skeleton className="recent-card" key={i}/>)}
     </div>
   </div>;
