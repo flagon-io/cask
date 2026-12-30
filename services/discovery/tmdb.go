@@ -289,6 +289,9 @@ func (t tmdb) detail(ctx context.Context, token, kind string, id int) (contract.
 	return t.detailRegion(ctx, token, kind, id, "")
 }
 func (t tmdb) detailRegion(ctx context.Context, token, kind string, id int, region string) (contract.Media, error) {
+	return t.detailWithWindow(ctx, token, kind, id, region, nil)
+}
+func (t tmdb) detailWithWindow(ctx context.Context, token, kind string, id int, region string, window *contract.MovieWindow) (contract.Media, error) {
 	if region != "" && (kind != "movie" || !watchRegionPattern.MatchString(region)) {
 		return contract.Media{}, failure(400, "Choose a two-letter movie region")
 	}
@@ -297,7 +300,7 @@ func (t tmdb) detailRegion(ctx context.Context, token, kind string, id int, regi
 	}
 	var raw tmdbMedia
 	target := t.base.JoinPath(providerKind(kind), strconv.Itoa(id))
-	if region != "" {
+	if region != "" || window != nil {
 		target.RawQuery = "append_to_response=release_dates"
 	}
 	if kind == "series" {
@@ -312,6 +315,14 @@ func (t tmdb) detailRegion(ctx context.Context, token, kind string, id int, regi
 		if region != "" {
 			media.DateRegion = region
 			media.MovieDates = raw.Regional.windows(region)
+		}
+		if window != nil {
+			media.SearchWindow = window
+			for _, d := range raw.Regional.windows(window.Region) {
+				if d.Type == window.Type {
+					media.SearchDate = d.Date
+				}
+			}
 		}
 		if kind == "series" {
 			for _, season := range raw.Seasons {

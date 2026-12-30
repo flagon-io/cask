@@ -66,7 +66,7 @@ function summary(r:Entry) {
   return {label,percent,caption:percent===undefined?undefined:percent+"% downloaded"};
 }
 
-export function HomeActivity({viewer:{subject,admin,catalog,name},onLibrary,onRequests,notice}:ActivityProps & {onRequests:()=>void;notice:string}) {
+export function HomeActivity({viewer:{subject,admin,catalog,name},onLibrary,onRequests,notice,onTitle,onFind}:ActivityProps & {onRequests:()=>void;notice:string;onTitle?:(media:Entry["media"])=>void;onFind?:(item:Item)=>void}) {
   const [loadingLibrary,loadLibrary]=useState(catalog);
   const [loadingRequests,loadRequests]=useState(true);
   const [items,setItems]=useState<Item[]>([]);
@@ -125,10 +125,13 @@ export function HomeActivity({viewer:{subject,admin,catalog,name},onLibrary,onRe
   },[ids,admin]);
   return <>
     {loadingLibrary?<ActivitySkeleton added/>:items.length>0&&<Row title="Recently Added" all={()=>onLibrary()}>
-      {items.map(item=><button className="added-tile" key={item.id} onClick={()=>onLibrary(item)} aria-label={"Open in library: "+item.title}>
+      {items.map(item=><div className="added-tile" key={item.id}><button className="added-main" onClick={()=>onLibrary(item)} aria-label={"Open in library: "+item.title}>
         <span className="art-frame"><LibraryArt item={item}/><span className="added-kind">{item.kind}</span></span>
         <strong>{item.title}</strong>
-      </button>)}
+      </button>
+        {onTitle&&item.tmdbId?<button className="added-details" aria-label={"Title details for "+item.title} onClick={()=>onTitle({title:item.title,tmdbId:item.tmdbId!,kind:item.kind})}>View details</button>:
+          onFind&&<button className="added-details" onClick={()=>onFind(item)}>Find in Discover</button>}
+      </div>)}
     </Row>}
     {loadingRequests?<ActivitySkeleton/>:requests.length>0&&<Row title="Recent Requests" all={onRequests}>
       {requests.map(r=>{
@@ -150,6 +153,6 @@ export function HomeActivity({viewer:{subject,admin,catalog,name},onLibrary,onRe
         </button>;
       })}
     </Row>}
-    {thread&&<RequestConversation item={thread} close={()=>{setThread(undefined);reload(n=>n+1);}}/>}
+    {thread&&<RequestConversation item={thread} onTitle={onTitle?()=>{setThread(undefined);onTitle(thread.media)}:undefined} close={()=>{setThread(undefined);reload(n=>n+1);}}/>}
   </>;
 }

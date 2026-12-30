@@ -283,6 +283,9 @@
 .activity-track>button,.activity-track>.added-tile,.activity-track>.recent-card {scroll-snap-align:start;flex:none;display:flex;text-align:left;white-space:normal;height:auto;min-width:0;padding:0;background:none;border:0;color:var(--text);outline-offset:2px}
 .activity-track .added-tile {flex-direction:column;align-items:stretch;justify-content:flex-start;width:clamp(120px,13vw,174px);gap:9px}
 .activity-track>.recent-card.bone {opacity:.55}
+.added-tile .added-main,.added-tile .added-details {display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:9px;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
+.added-tile .added-details {color:var(--muted);font-size:.8rem;min-height:28px}
+.added-tile .added-details:hover {color:var(--accent)}
 .added-tile strong {line-height:18px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:.85rem}
 .added-tile:hover .art-frame {box-shadow:0 0 0 2px var(--accent)}
 .added-kind {position:absolute;left:8px;top:8px;text-transform:uppercase;font-size:10px;letter-spacing:.05em;padding:4px 7px;border-radius:5px;background:#10121dcc;color:#fff}
@@ -333,6 +336,10 @@
   flex:0 1 auto;min-height:64px;max-height:40dvh;overflow-y:auto;
   scrollbar-width:thin;border-block:1px solid var(--border)
 }
+.list-choices>div {display:flex;gap:6px;align-items:center;border-top:1px solid var(--border)}
+.list-choices>div:first-child {border-top:0}
+.list-choices>div label {flex:1;min-width:0;overflow-wrap:anywhere}
+.list-choices>div button {flex:none;font-size:.75rem}
 .list-import .list-choices label:first-child {border-top:0}
 .list-choices label span {min-width:0}
 @media(max-height:530px) {

@@ -816,6 +816,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/discovery/watchlist/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Browse your private TMDB watchlist */
+        get: operations["get-account-watchlist"];
+        /** Connect, refresh or disconnect your private TMDB watchlist */
+        put: operations["change-account-watchlist"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/watchlist/account/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a private TMDB watchlist connection */
+        post: operations["start-watchlist-approval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/discovery/watchlist/follow": {
         parameters: {
             query?: never;
@@ -2298,6 +2333,38 @@ export interface components {
             irregular?: components["schemas"]["EpisodePositions"][] | null;
             /** @description Seasons with consecutive TMDB absolute positions. Checked against episode identities before use. */
             seasons: components["schemas"]["SeasonNumbering"][];
+        };
+        AccountWatchlist: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/AccountWatchlist.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            checked?: string;
+            items: components["schemas"]["Media"][];
+            /** Format: uuid */
+            link_id?: string;
+            /** Format: date-time */
+            next?: string;
+            /** Format: int64 */
+            offset: number;
+            problem?: string;
+            /** Format: int64 */
+            total: number;
+        };
+        AccountWatchlistChange: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/AccountWatchlistChange.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            action: "connect" | "refresh" | "disconnect";
+            /** Format: uuid */
+            link_id: string;
         };
         Ack: {
             /**
@@ -4516,6 +4583,8 @@ export interface components {
             has_specials?: boolean;
             /** @enum {string} */
             kind: "movie" | "series";
+            /** @description Cask already monitors this movie, preventing another request. */
+            monitored_movie?: boolean;
             movie_dates?: components["schemas"]["MovieDate"][] | null;
             /**
              * @description Require one explicit movie edition in both the release and the imported filename.
@@ -4539,12 +4608,18 @@ export interface components {
              */
             requestStatus?: "pending" | "approved";
             request_blocked?: boolean;
+            /** @description Only the viewing member's current request limit for this kind. */
+            request_quota?: components["schemas"]["QuotaUsage"];
             /** @description Seasons with pending or approved requests. Zero denotes specials. */
             requested_seasons?: number[] | null;
             /** Format: int64 */
             runtimeMinutes?: number;
+            /** @description Announced date for the automatic movie search window, if known. */
+            search_date?: string;
             /** @description Optional series name used by the indexer. Matches must include the same TMDB ID. */
             search_title?: string;
+            /** @description Regional release required for automatic searches after approval. */
+            search_window?: components["schemas"]["MovieWindow"];
             /** Format: int64 */
             seasonCount?: number;
             /** Format: int64 */
@@ -5925,6 +6000,8 @@ export interface components {
             limit: number;
             /** Format: date-time */
             next_slot?: string;
+            /** @description UTC times at which additional slots open beyond the current remaining allowance, in order. Assumes no further requests. */
+            openings?: string[] | null;
             /** Format: int64 */
             used: number;
         };
@@ -7419,6 +7496,19 @@ export interface components {
             items: components["schemas"]["Media"][];
             /** Format: int64 */
             revision: number;
+        };
+        WatchlistApproval: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/WatchlistApproval.json
+             */
+            readonly $schema?: string;
+            approval_url: string;
+            /** Format: date-time */
+            expires: string;
+            /** Format: uuid */
+            link_id: string;
         };
         WatchlistChange: {
             /**
@@ -13539,6 +13629,291 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Watchlist"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-account-watchlist": {
+        parameters: {
+            query?: {
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountWatchlist"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "change-account-watchlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountWatchlistChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountWatchlist"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "start-watchlist-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistApproval"];
                 };
             };
             /** @description Bad Request */

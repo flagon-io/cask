@@ -6,6 +6,7 @@ import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useWatchAccount, MoreAccountTitles } from "./account-watchlist";
 import { WatchlistImport } from "./watchlist-import";
 import { SavedSearches, useSavedSearches, type Saved } from "./saved-searches";
 import { Streaming } from "./streaming";
@@ -439,6 +440,8 @@ export function Explore({
   onRequests,
   ...actions
 }: Actions & ActivityProps & { onMonitorMovies?:(selection:import("./monitors").MovieSelection)=>void; region:string; setRegion:(v:string)=>void; watch:WatchlistState; notice: string; onRequests: () => void }) {
+  const account=useWatchAccount();
+  const [accountExpanded,expandAccount]=useState(false);
   const saved = useSavedSearches();
   const [kind, setKind] = useState<Kind>("movie");
   const [scope, setScope] = useState<Kind | "all">("all");
@@ -715,7 +718,7 @@ export function Explore({
           ) : (
             <kbd>/</kbd>
           )}
-          <WatchlistImport onMonitorMovies={onMonitorMovies} watch={watch}/>
+          <WatchlistImport account={account} onOpen={actions.onOpen} onMonitorMovies={onMonitorMovies} watch={watch}/>
           <SavedSearches store={saved} apply={restore} pending={draft.trim() !== query}
             label={item => {
               const options: Record<number,string> = {...genres.common,...genres.movie,...genres.series};
@@ -891,7 +894,10 @@ export function Explore({
       {actions.policy === "disabled" && (
         <p className="notice">Requests are disabled for your account.</p>
       )}
-      {home && <HomeActivity viewer={viewer} onLibrary={onLibrary} onRequests={onRequests} notice={notice}/>}
+      {home && <HomeActivity onTitle={actions.onOpen} onFind={item=>{
+        reset();setScope(item.kind);setRelease("all");setDraft(item.title.slice(0,200));search(item.title.slice(0,200));
+        root.current?.scrollIntoView();
+      }} viewer={viewer} onLibrary={onLibrary} onRequests={onRequests} notice={notice}/>}
       {error ? (
         <section className="surface access" role="alert">
           <p>{error}</p>
@@ -902,6 +908,14 @@ export function Explore({
       ) : (
         <>
           {home && <PersonalTitles watch={watch} {...actions}/>}
+          {home && account.page?.link_id && <>
+            {account.page.problem && <p role="status" className="notice">{account.page.problem} Open Import TMDB list to manage the connection.</p>}
+            {account.page.items.length>0?<Shelf {...actions} heading="Your TMDB Watchlist" mixed items={account.page.items}
+              expand={accountExpanded?undefined:()=>expandAccount(true)}
+              controls={accountExpanded&&<Button className="browse-all" onClick={()=>expandAccount(false)}>Collapse</Button>}/>:
+              <p className="muted">Your private TMDB watchlist has no titles to show.</p>}
+            {accountExpanded&&account.page.items.length<account.page.total&&<MoreAccountTitles account={account}/>}
+          </>}
           {home && <Spotlight items={items} onOpen={actions.onOpen} />}
           {home && <Trending {...actions}/>}
           {home && saved.list?.items.filter(v => v.pinned).map(item =>

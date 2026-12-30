@@ -17,7 +17,7 @@ export async function checkShelves(desktop, base) {
     await page.route("**/api/v1/discovery/watch-providers**", route =>
       route.fulfill({json:{items:services}}));
     await page.goto(base);
-    const tiles = page.locator("button.added-tile");
+    const tiles = page.locator(".added-tile:has(.added-main)");
     await tiles.nth(items.length-1).waitFor();
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({width, height:850});
@@ -64,14 +64,17 @@ export async function checkShelves(desktop, base) {
         assert.ok(gaps.every(gap => gap >= 3.5), "Clipped poster at "+width+"px: "+gaps);
       }
       // Tab can land on a sliver of the next poster without scrolling it.
-      await tiles.first().focus();
+      const actions = tiles.locator("button");
+      const count = items.length * 2;
+      assert.equal(await actions.count(), count);
+      await actions.first().focus();
       for (const key of ["Tab", "Shift+Tab"]) {
-        for (let step = 1; step < items.length; step++) {
+        for (let step = 1; step < count; step++) {
           await page.keyboard.press(key);
-          const index = key === "Tab" ? step : items.length - 1 - step;
-          const visible = await tiles.nth(index).evaluate(el => {
-            const rect = el.getBoundingClientRect();
-            const rail = el.parentElement.getBoundingClientRect();
+          const index = key === "Tab" ? step : count - 1 - step;
+          const visible = await actions.nth(index).evaluate(el => {
+            const rect = el.closest(".added-tile").getBoundingClientRect();
+            const rail = el.closest(".activity-track").getBoundingClientRect();
             return el === document.activeElement && rect.left >= rail.left + 3.5 &&
               rect.right <= rail.right - 3.5;
           });

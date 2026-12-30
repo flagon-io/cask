@@ -1634,14 +1634,51 @@ const siblingFile=seasonDir+"/"+showName+" - S02E02-E03.webm";
 const preMovieDir=mapping&&"/data/torrents/"+mapping.local+"/"+mapping.movies;
 const prePackDir=mapping&&"/data/torrents/"+mapping.local+"/"+mapping.tv;
 async function checkRequestedDelugeImports(app,member){
-  await request(owner,member);
+  const settings=member.getByRole("dialog",{name:"Import TMDB list"});
+  const privateList=member.getByRole("region",{name:"Your TMDB Watchlist"});
+  await button(member,"Import TMDB list").click();
+  await button(settings,"Connect TMDB watchlist").click();
+  const approve=settings.getByRole("link",{name:"Approve on TMDB"});
+  assert.equal(await approve.getAttribute("href"),"https://www.themoviedb.org/auth/access?request_token=temporary-fixture");
+  const endpointAccount="/api/v1/discovery/watchlist/account";
+  const [linked]=await Promise.all([
+    member.waitForResponse(r=>r.url().endsWith(endpointAccount)&&r.request().method()==="PUT"),
+    button(settings,"Finish connection").click(),
+  ]);
+  assert.equal(linked.status(),200);
+  assert.doesNotMatch(await linked.text(),/fixture-watch-|temporary-fixture/);
+  await button(settings,"Sync now").waitFor();
+  await member.keyboard.press("Escape");
+  await owner.reload();
+  const adminToken=(await (await owner.request.get("http://127.0.0.1:8080/api/auth/token")).json()).token;
+  const own=await owner.request.get(linked.url(),{headers:{Authorization:"Bearer "+adminToken}});
+  assert.equal((await own.json()).total,0);
+  const policy=await owner.request.put("http://127.0.0.1:8080/api/v1/requests/policy",{
+    headers:{Authorization:"Bearer "+adminToken},
+    data:{memberDefault:"approval_required",adminAutoApprove:false,grants:[],quota:{days:7,movies:1,series:2}},
+  });
+  assert.equal(policy.status(),200);
+  await button(privateList,"Details for Fixture Automatic Movie").click();
+  await button(member.getByRole("dialog"),"Request movie").click();
+  await button(member,"View requests").click();
+  await row(member).getByText("pending",{exact:true}).waitFor();
+  assert.equal(await button(row(member),"Approve").count(),0);
+  await owner.bringToFront();
+  await button(owner,"View requests").click();
   await button(row(owner),"Approve").click();
   await row(owner).getByText("approved",{exact:true}).waitFor();
   const season=p=>p.locator(".request-row").filter({hasText:/Fixture Discovery Series .* Season 2/});
   await member.goto("http://127.0.0.1:8080/");
   await member.reload();
-  await button(member,"Series").click();
-  await button(member,"Details for Fixture Discovery Series").click();
+  await button(privateList,"Details for Fixture Second Movie").click();
+  const limit=member.getByText(/Your movie request limit applies/);
+  await limit.waitFor();
+  const next=Date.parse(await limit.locator("time").getAttribute("datetime"));
+  assert.ok(Math.abs(next-Date.now()-7*86400000)<120000);
+  assert.ok(await button(member.getByRole("dialog"),"Request movie").isDisabled());
+  await button(member,"Close details").click();
+  console.log("PASS: a member sees the next rolling movie slot and can still request a season");
+  await button(privateList,"Details for Fixture Discovery Series").click();
   await choose(member.getByLabel("Request scope"),"2");
   await button(member,"Request season 2").click();
   await button(member,"View requests").click();
@@ -1697,6 +1734,16 @@ async function checkRequestedDelugeImports(app,member){
   assert.equal(pack.fetches,0);
   assert.ok(await readBack(pack)>0);
   await member.bringToFront();
+  await member.goto("http://127.0.0.1:8080/");
+  await member.reload();
+  await privateList.waitFor();
+  await button(member,"Import TMDB list").click();
+  await button(settings,"Disconnect TMDB").click();
+  await button(settings,"Connect TMDB watchlist").waitFor();
+  await member.keyboard.press("Escape");
+  await privateList.waitFor({state:"detached"});
+  await button(member,"View requests").click();
+  console.log("PASS: private movie and series shelf survived restart, excluded the owner and disconnected without deleting requests");
   await button(season(member),"Playback").click();
   await button(member,"Watch in Cask").click();
   const player=member.getByRole("dialog",{name:/Playing Fixture Discovery Series/});

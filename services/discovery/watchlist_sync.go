@@ -153,6 +153,9 @@ func (s *Service) RunWatchlists(ctx context.Context) {
 			if err := s.syncWatchlist(ctx, now.UTC()); err != nil && ctx.Err() == nil {
 				slog.Warn("watchlist sync could not be persisted")
 			}
+			if err := s.syncAccountWatchlist(ctx, now.UTC()); err != nil && ctx.Err() == nil {
+				slog.Warn("account watchlist sync could not be persisted")
+			}
 		}
 	}
 }

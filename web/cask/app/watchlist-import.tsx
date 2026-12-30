@@ -7,13 +7,16 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { Input } from "@/components/ui/input";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
+import { AccountControls, type useWatchAccount } from "./account-watchlist";
 import type { WatchlistState } from "./watchlist";
 
 type Preview = components["schemas"]["ListPreview"];
 const pageSize = 50;
 const key = (m: Preview["items"][number]) => m.kind + m.tmdbId;
 
-export function WatchlistImport({watch,onMonitorMovies}:{
+export function WatchlistImport({watch,onMonitorMovies,onOpen,account}:{
+  account:ReturnType<typeof useWatchAccount>;
+  onOpen:(media:Preview["items"][number])=>void;
   watch:WatchlistState;
   onMonitorMovies?:(selection:import("./monitors").MovieSelection)=>void;
 }) {
@@ -124,6 +127,7 @@ export function WatchlistImport({watch,onMonitorMovies}:{
     <DialogContent className="saved-searches list-import" showCloseButton={!busy}>
       <DialogTitle>Import TMDB list</DialogTitle>
       <DialogDescription>Use the number after /list/ in a public TMDB URL. Saved titles stay private and never trigger downloads.</DialogDescription>
+      {!preview&&<AccountControls account={account} disabled={busy}/>}
       {following && <div className="list-follow" role="status">
         <strong>Following {following.name || "list"} (#{following.list_id})</strong>
         <small>Last checked {new Date(following.checked).toLocaleString()}</small>
@@ -171,11 +175,13 @@ export function WatchlistImport({watch,onMonitorMovies}:{
             {visible.slice(0,limit).map(m=>{
               const saved = !monitoring && watch.has(m);
               const checked = chosen.has(key(m));
-              return <label key={key(m)}>
+              return <div key={key(m)}><label>
                 <input type="checkbox" checked={saved || checked} disabled={saved || busy || (!checked && titles.length>=remaining)}
                   onChange={()=>setSelected(checked ? selected.filter(k=>k!==key(m)) : [...selected,key(m)])}/>
                 <span>{m.title} {m.year && "("+m.year+")"}<br/><small>{m.kind==="movie"?"Movie":"Series"}{saved && " · Already saved"}</small></span>
-              </label>;
+              </label>
+              {!monitoring&&<Button type="button" size="sm" variant="ghost" disabled={busy} aria-label={"Details for "+m.title}
+                onClick={()=>{setOpen(false);onOpen(m)}}>View details</Button>}</div>;
             })}
             {hasMore && <Button ref={more} type="button" variant="secondary" onClick={()=>setLimit(limit+pageSize)}>
               Show more titles ({limit} of {visible.length})

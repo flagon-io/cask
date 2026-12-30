@@ -4,7 +4,7 @@ import { Panel } from "@/components/ui/panel";
 import { HomeActivity, type ActivityProps } from "./home-activity";
 import { useWatchlist, SaveTitle, WatchlistError } from "./watchlist";
 import { BlockAction } from "./blocklist";
-import { MovieDates } from "./movie-dates";
+import { MovieDates, windowLabels } from "./movie-dates";
 import { FindInDeluge } from "./deluge-import";
 import { RequestConversation } from "./request-conversation";
 import { RequestEpisodes } from "./request-episodes";
@@ -178,6 +178,20 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
   const covered=detail?.requested_seasons??[];
   const overlaps=batch?batch.some(n=>covered.includes(n)):season===undefined?covered.length>0:covered.includes(season);
   const selectable=seasons.filter(n=>!covered.includes(n));
+  const quota=detail?.request_quota;
+  const needed=batch?.length??1;
+  const remaining=quota?Math.max(0,quota.limit-quota.used):0;
+  const tooMany=!!quota&&needed>quota.limit;
+  const opens=quota&&needed>remaining&&!tooMany?quota.openings?.[needed-remaining-1]:undefined;
+  const [asOf,setAsOf]=useState(()=>Date.now());
+  useEffect(()=>{
+    if(!opens||Date.parse(opens)<=asOf)return;
+    const timer=setTimeout(()=>setAsOf(Date.now()),Math.min(2147483647,Math.max(0,Date.parse(opens)-Date.now()+25)));
+    return ()=>clearTimeout(timer);
+  },[opens,asOf]);
+  const limited=tooMany||!!opens&&Date.parse(opens)>asOf&&Date.parse(opens)>Date.now();
+  const held=detail?.monitored_movie||limited;
+  const today=new Date().toISOString().slice(0,10);
   return <main className="library discovery-page">
     {(configured===false||(!configured&&settingsError))&&<h1>Discover</h1>}
     {settingsError && <p className="notice error" role="alert">{settingsError}</p>}
@@ -254,14 +268,21 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
               batch?"Each season uses one request slot. All selections must fit your quota.":season===undefined?"Choose the whole series or specific seasons.":"Each season counts as one series request. An admin sets up monitoring."}</small>
           </div>}
         {detail?.request_blocked&&<p className="notice">Requests are blocked for this title.</p>}
-        {!detail?.request_blocked&&!activeRequest&&!movieAvailable&&<p className="muted">{policy==="auto_approve"?"Your requests are automatically approved.":policy==="approval_required"?"An administrator will review your request.":"Requests are not enabled for this account."}</p>}
+        {!detail?.request_blocked&&!activeRequest&&!movieAvailable&&detail?.monitored_movie&&<p role="status">Cask already monitors this movie. A second request is unnecessary.</p>}
+        {!detail?.request_blocked&&!activeRequest&&!movieAvailable&&!detail?.monitored_movie&&policy!=="disabled"&&limited&&
+          <p role="status" className="notice">{tooMany?"Choose at most "+quota?.limit+" seasons per request window.":<>Your {detail?.kind} request limit applies. {needed>1?"These seasons fit":"A slot opens"} on <time dateTime={opens}>{opens&&new Date(opens).toLocaleString()}</time> if your other requests stay unchanged.</>}</p>}
+        {!movieAvailable&&detail?.availability==="unknown"&&<small>Could not check the library. Availability is unconfirmed.</small>}
+        {!movieAvailable&&detail?.availability==="managed"&&<small>A connected manager tracks this title. No playable copy was confirmed.</small>}
+        {!movieAvailable&&detail?.search_window&&(!detail.search_date||detail.search_date>today)&&<p className="muted">Automatic searches wait for the {windowLabels[detail.search_window.type].toLowerCase()} release in {detail.search_window.region}. {detail.search_date?<><time dateTime={detail.search_date}>{detail.search_date}</time> is the earliest search date after approval.</>:"No date has been announced."}</p>}
+        {!movieAvailable&&!detail?.search_window&&detail?.release_date&&detail.release_date>today&&<p className="muted">Upcoming {detail.kind==="series"?"premiere":"release"} on <time dateTime={detail.release_date}>{detail.release_date}</time>. {detail.kind==="series"?"Episodes become eligible as they air.":"Automatic searches wait for release."}</p>}
+        {!detail?.request_blocked&&!activeRequest&&!movieAvailable&&!held&&<p className="muted">{policy==="auto_approve"?"Your requests are automatically approved.":policy==="approval_required"?"An administrator will review your request.":"Requests are not enabled for this account."}</p>}
         {detail?.kind==="movie"&&<MovieDates media={detail}/>}
         <WatchlistError watch={watch}/>
         <SaveTitle watch={watch} media={selected}/>
-        {policy&&policy!=="disabled"&&!detail?.request_blocked&&!activeRequest&&!movieAvailable&&
+        {policy&&policy!=="disabled"&&!detail?.request_blocked&&!activeRequest&&!movieAvailable&&!held&&
           <RequestSubtitles key={mediaKey(selected)} subject={viewer.subject} rules={subtitles} change={setSubtitles} busy={pending!==undefined}/>}
         <div className="title-actions">
-          {!detail?.request_blocked&&!movieAvailable&&<Button disabled={detailLoading||pending!==undefined||!policy||policy==="disabled"||!!activeRequest||overlaps||batch?.length===0} onClick={()=>void request(detail??selected)}>
+          {!detail?.request_blocked&&!movieAvailable&&<Button disabled={detailLoading||pending!==undefined||!policy||policy==="disabled"||!!activeRequest||held||overlaps||batch?.length===0} onClick={()=>void request(detail??selected)}>
             {pending!==undefined?"Requesting…":activeRequest==="approved"?"Approved":activeRequest==="pending"?"Requested":selected.kind==="movie"?"Request movie":batch?"Request "+batch.length+(batch.length===1?" season":" seasons"):season===undefined?"Request series":"Request "+seasonName(season).toLowerCase()}
           </Button>}
         {admin&&<Button variant="secondary" disabled={detailLoading||pending!==undefined} onClick={()=>{setMonitor(detail??selected);setSelected(undefined)}}>{selected.kind==="movie"?"Monitor movie":"Monitor series"}</Button>}</div>
