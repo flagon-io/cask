@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -35,6 +36,14 @@ func announcementPhrases(raw string) ([]string, bool) {
 }
 
 func validAnnouncements(p contract.AnnouncementPolicy) bool {
+	if len(p.Rules) > 8 || p.IRCChannel != "" && !validSourceID.MatchString(p.IRCChannel) {
+		return false
+	}
+	for i, r := range p.Rules {
+		if _, ok := announcementPhrases(r.IncludeAny); !ok || !slices.Contains([]string{"search", "notify", "both", "ignore"}, r.Action) || !slices.Contains([]string{"", "feed", "irc"}, r.Input) || r.IncludeAny == "" && r.Input == "" && i < len(p.Rules)-1 {
+			return false
+		}
+	}
 	include, ok := announcementPhrases(p.IncludeAny)
 	exclude, valid := announcementPhrases(p.ExcludeAny)
 	return ok && valid && p.DelayMinutes >= 0 && p.DelayMinutes <= 1440 && !slices.ContainsFunc(include, func(phrase string) bool { return slices.Contains(exclude, phrase) })
@@ -76,13 +85,26 @@ func (s *Service) saveAnnouncements(in contract.AnnouncementWrite) (contract.Fee
 	if _, active := s.state.activeFeeds(now)[key]; !active || !ok {
 		return none, failure(409, "Release feed is no longer active. Refresh Wanted.")
 	}
-	if cursor.Status.Policy != in.Policy {
+	if len(in.Policy.Rules) == 0 {
+		in.Policy.Rules = nil
+	}
+	if !reflect.DeepEqual(cursor.Status.Policy, in.Policy) {
+		if in.Policy.IRCChannel != "" && in.Policy.IRCChannel != cursor.Status.Policy.IRCChannel {
+			if _, enabled := s.ircChannels[in.Policy.IRCChannel]; !enabled {
+				return none, failure(409, "This IRC channel is unavailable. Refresh Wanted.")
+			}
+		}
+
 		if cursor.Status.Revision != in.Revision {
 			return none, failure(412, "Subscription changed. Refresh Wanted and review it again.")
 		}
 		if cursor.Status.Policy.Paused && !in.Policy.Paused {
 			cursor.Next = now
 			cursor.Status.NextCheck = now.Format(time.RFC3339)
+		}
+		if cursor.Status.Policy.IRCChannel != in.Policy.IRCChannel {
+			cursor.Status.IRCCheckedAt = ""
+			cursor.Status.IRCReleases, cursor.Status.IRCSearches, cursor.Status.IRCFiltered, cursor.Status.IRCAlerts = 0, 0, 0, 0
 		}
 		cursor.Status.Policy = in.Policy
 		cursor.Status.Revision++

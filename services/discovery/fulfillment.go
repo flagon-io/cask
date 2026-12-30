@@ -43,6 +43,7 @@ type fulfillmentJob struct {
 	AfterImport       *contract.ApprovalUpgrades  `json:"after_import,omitempty"`
 	AutoExtension     bool                        `json:"auto_extension,omitempty"`
 	FirstFallback     time.Time                   `json:"first_fallback,omitzero"`
+	FeedAlerts        []feedMirror                `json:"feed_alerts,omitempty"`
 	FeedMirrors       []feedMirror                `json:"feed_mirrors,omitempty"`
 	ExtensionPending  *pendingExtension           `json:"extension_pending,omitempty"`
 	ExtensionVideoExt string                      `json:"extension_video_ext,omitempty"`
@@ -740,7 +741,7 @@ func validFulfillmentState(st state) bool {
 		if j.ReviewDispatch != "" && !j.canFollowTorrent() {
 			return false
 		}
-		if !validMirrors(j.FeedMirrors) || requests[id] != j.Route.Kind || !validKind(j.Route.Kind) || !ident.ValidV7(j.Display.ID) || j.Display.Revision < 1 || j.Display.Attempts < 0 || j.ReconcileAttempts < 0 {
+		if !validMirrors(j.FeedAlerts) || !validMirrors(j.FeedMirrors) || requests[id] != j.Route.Kind || !validKind(j.Route.Kind) || !ident.ValidV7(j.Display.ID) || j.Display.Revision < 1 || j.Display.Attempts < 0 || j.ReconcileAttempts < 0 {
 			return false
 		}
 		if j.Rule != nil {

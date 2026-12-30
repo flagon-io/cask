@@ -20,6 +20,7 @@ import (
 // existing search. Persist the IDs and affected jobs together, before any
 // search runs, so replay cannot schedule another check after a restart.
 type feedCursor struct {
+	IRCSeen []string `json:"irc_seen,omitempty"`
 	// Keep Seen at the last completed checkpoint until the gap is closed.
 	// Pending holds opaque IDs already processed in the current backfill.
 	Pending  []string            `json:"pending,omitempty"`
@@ -340,9 +341,13 @@ func (f feedTitles) wakesAt(j *fulfillmentJob, m contract.Media, order int, now,
 		wait = j.Rule.AdditionalSources[order-1].WaitMinutes
 		delay = j.Rule.AdditionalSources[order-1].DelayMinutes
 	}
+	return f.recordMatches(&j.FeedMirrors, m.TMDBID, prefixes, delay, wait, now, at)
+}
+
+func (f feedTitles) recordMatches(history *[]feedMirror, id int, prefixes []string, delay, wait int, now, at time.Time) bool {
 	var recent []feedMirror
 	seen := map[string]bool{}
-	for _, e := range j.FeedMirrors {
+	for _, e := range *history {
 		if age := now.Sub(e.At); age >= 0 && age < 35*time.Minute {
 			recent = append(recent, e)
 			if e.Delay == delay && e.Wait == wait && !e.Wake.After(at) {
@@ -353,7 +358,7 @@ func (f feedTitles) wakesAt(j *fulfillmentJob, m contract.Media, order int, now,
 	wake := false
 	initial := len(recent)
 	for _, prefix := range prefixes {
-		for key := range f.matches(m.TMDBID, prefix) {
+		for key := range f.matches(id, prefix) {
 			if key == "" {
 				wake = true
 				continue
@@ -363,14 +368,14 @@ func (f feedTitles) wakesAt(j *fulfillmentJob, m contract.Media, order int, now,
 				seen[key] = true
 				recent = append(recent, feedMirror{Key: key, Delay: delay, Wait: wait, At: now, Wake: at})
 				if len(recent)-initial == maxFeedMirrors {
-					j.FeedMirrors = slices.Clone(recent[initial:])
+					*history = slices.Clone(recent[initial:])
 					return true
 				}
 			}
 		}
 	}
 	if wake {
-		j.FeedMirrors = slices.Clone(recent[max(0, len(recent)-maxFeedMirrors):])
+		*history = slices.Clone(recent[max(0, len(recent)-maxFeedMirrors):])
 	}
 	return wake
 }
@@ -390,9 +395,7 @@ func (s *Service) refreshFeed(ctx context.Context, now time.Time) error {
 func (s *Service) refreshFeedScope(ctx context.Context, now time.Time, scope feedScope, prior feedCursor) error {
 	batch, err := s.readFeed(ctx, scope, prior)
 	policy := prior.Status.Policy
-	notices := filterAnnouncements(batch.items, policy)
-	titles := indexFeed(notices, scope.kind)
-	wakeAt := now.Add(time.Duration(policy.DelayMinutes) * time.Minute)
+	routed := routeNotices(batch.items, policy, scope.kind, "feed")
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -449,30 +452,21 @@ func (s *Service) refreshFeedScope(ctx context.Context, now time.Time, scope fee
 		delay, current.Quiet = feedInterval(prior.Quiet, len(batch.items), batch.gap || batch.resumePage > 0)
 		current.Status.Source = batch.source
 		current.Status.NewReleases = len(batch.items)
-		current.Status.Filtered = len(batch.items) - len(notices)
+		current.Status.Filtered = routed.filtered
 		if batch.gap {
 			current.Status.Problem = "Feed window exceeded. Scheduled searches cover older titles."
 		}
-		if len(notices) > 0 {
-			next.Jobs = maps.Clone(s.state.Jobs)
-			for r := range s.state.work() {
-				j := s.state.Jobs[r.ID]
-				if !feedCandidate(r, j, now) || r.Media.Kind != scope.kind || !j.NextAttempt.After(wakeAt) || j.SearchFailures > 0 {
-					continue
-				}
-				if order := j.Rule.SourceOrder(scope.source); order >= 0 && titles.wakesAt(&j, r.Media, order, now, wakeAt) {
-					j.NextAttempt = wakeAt
-					message := "New release detected. Checking matches."
-					if policy.DelayMinutes > 0 {
-						message = "New release detected. Checking matches at " + wakeAt.Format(time.RFC3339)
-					}
-					updateJob(&j, "monitoring", message)
-					next.Jobs[r.ID] = j
-					current.Status.Searches++
-				}
-			}
+		var applyErr error
+		current.Status.Searches, current.Status.Alerts, applyErr = next.applyNotices(scope, policy, routed, now)
+		if applyErr != nil {
+			return applyErr
 		}
 	}
+	// IRC can deliver while the feed HTTP request is in flight.
+	latest := s.state.Feeds[key]
+	current.IRCSeen = latest.IRCSeen
+	current.Status.IRCCheckedAt = latest.Status.IRCCheckedAt
+	current.Status.IRCReleases, current.Status.IRCSearches, current.Status.IRCFiltered, current.Status.IRCAlerts = latest.Status.IRCReleases, latest.Status.IRCSearches, latest.Status.IRCFiltered, latest.Status.IRCAlerts
 	current.Next = now.Add(delay + time.Duration(rand.IntN(60))*time.Second)
 	current.Status.NextCheck = current.Next.Format(time.RFC3339)
 	next.Feeds[key] = current
@@ -482,6 +476,9 @@ func (s *Service) refreshFeedScope(ctx context.Context, now time.Time, scope fee
 // One reader per discovery deployment, separate from the submission worker.
 // A slow indexer cannot delay title searches or hold the service mutex.
 func (s *Service) RunReleaseFeeds(ctx context.Context) {
+	if s.path != "" {
+		go s.runIRC(ctx)
+	}
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
 	for {
@@ -501,7 +498,7 @@ func validFeedState(feeds map[string]feedCursor) bool {
 		return false
 	}
 	for key, f := range feeds {
-		if !validAnnouncements(f.Status.Policy) || f.Status.Revision < 0 || f.Status.Filtered < 0 || f.Status.Filtered > f.Status.NewReleases {
+		if len(f.IRCSeen) > maxFeedKeys || slices.ContainsFunc(f.IRCSeen, func(k string) bool { return !validBinding.MatchString(k) }) || !validAnnouncements(f.Status.Policy) || f.Status.Revision < 0 || f.Status.Filtered < 0 || f.Status.Filtered > f.Status.NewReleases {
 			return false
 		}
 		if f.Status.Pages < 0 || f.Status.Pages > f.Status.PageLimit || f.Status.PageLimit > acquisition.MaxFeedPages {

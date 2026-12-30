@@ -2808,6 +2808,11 @@ export interface components {
             /** Format: int64 */
             position: number;
         };
+        AnnouncementChannel: {
+            id: string;
+            /** @enum {string} */
+            status: "connecting" | "connected" | "retrying" | "unavailable";
+        };
         AnnouncementPolicy: {
             /**
              * Format: int64
@@ -2818,10 +2823,25 @@ export interface components {
             exclude_any?: string;
             /** @description Comma-separated phrases. Require any one, ignoring case and punctuation. */
             include_any?: string;
+            /** @description Configured channel alias. Leave blank to use only the indexer feed. */
+            irc_channel?: string;
             /** @description Stop polling this source and media kind. Ordinary title searches continue. */
             paused?: boolean;
             /** @description Only announcements with the matching TMDB identity can advance a search. */
             require_tmdb?: boolean;
+            /** @description First matching rule wins after common filters. No rules defaults to search. With rules, unmatched notices are ignored. */
+            rules?: components["schemas"]["AnnouncementRule"][] | null;
+        };
+        AnnouncementRule: {
+            /** @enum {string} */
+            action: "search" | "notify" | "both" | "ignore";
+            /** @description Match any comma-separated phrase. Leave blank for all remaining notices. */
+            include_any?: string;
+            /**
+             * @description Omit for both the indexer feed and the selected IRC channel.
+             * @enum {string}
+             */
+            input?: "feed" | "irc";
         };
         AnnouncementWrite: {
             /**
@@ -3599,7 +3619,7 @@ export interface components {
             approval_filter?: "manual" | "automatic";
             /** @description Gotify application token, webhook bearer token, SMTP password, Telegram bot token, ntfy.sh topic, Pushbullet access token or Pushover app token. Omit to retain. */
             credential?: string;
-            /** @description Request decisions and imports, request.failed, monitor.failed, health.failed and health.restored. */
+            /** @description Request decisions and imports, release.matched, request.failed, monitor.failed, health.failed and health.restored. */
             events: string[] | null;
             is_enabled: boolean;
             /**
@@ -3789,6 +3809,13 @@ export interface components {
              * @example https://example.com/api/v1/schemas/FeedStatus.json
              */
             readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Monitor match alerts queued at the last feed check.
+             */
+            alerts?: number;
+            /** @description Configured IRC aliases and live connection state. No server details or credentials. */
+            channels?: components["schemas"]["AnnouncementChannel"][] | null;
             /** Format: date-time */
             checked_at: string;
             /**
@@ -3796,6 +3823,16 @@ export interface components {
              * @description New announcements excluded by this subscription at the last check.
              */
             filtered: number;
+            /** Format: int64 */
+            irc_alerts?: number;
+            /** Format: date-time */
+            irc_checked_at?: string;
+            /** Format: int64 */
+            irc_filtered?: number;
+            /** Format: int64 */
+            irc_releases?: number;
+            /** Format: int64 */
+            irc_searches?: number;
             /** @enum {string} */
             kind: "movie" | "series";
             /** Format: int64 */
