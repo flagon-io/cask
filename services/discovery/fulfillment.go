@@ -267,6 +267,9 @@ func newJob(route contract.FulfillmentRoute) (fulfillmentJob, error) {
 	return fulfillmentJob{Route: route, Display: contract.Fulfillment{ID: id, Status: "queued", Revision: 1, Message: "Waiting for manager delegation", UpdatedAt: time.Now().UTC().Format(time.RFC3339Nano)}}, nil
 }
 func attachJob(st *state, r *contract.Request) error {
+	if r.Status == "approved" && r.RequestQuality != "" && getRoute(*st, r.Media.Kind).Enabled {
+		return failure(409, "Quality-specific requests require native downloads.")
+	}
 	// Manager delegation adds a whole title. A season requires native monitoring.
 	if r.Status == "approved" && r.Media.Kind == "series" && st.SeriesAutomation.Enabled {
 		return attachSeriesApproval(st, *r)
@@ -458,6 +461,9 @@ func (s *Service) queueFulfillment(id string, revision int) (contract.Request, e
 			j.NextAttempt = time.Time{}
 			updateJob(&j, "reconciling", "Checking the previous manager operation without adding")
 		} else {
+			if r.RequestQuality != "" {
+				return contract.Request{}, failure(409, "Quality-specific requests require native downloads.")
+			}
 			if !route.Enabled || route.Target == nil {
 				return contract.Request{}, failure(409, "Configure an enabled fulfillment route for this media type first")
 			}
@@ -509,7 +515,7 @@ func (s *Service) claimFulfillment(now time.Time) (contract.Request, fulfillment
 				updateJob(&j, "dispatching", "Checking for a saved submission receipt")
 			case j.Display.Status == "dispatching":
 				updateJob(&j, "needs_review", "Submission interrupted. Check the download client before taking further action.")
-			case j.Rule != nil && ((!j.Independent && (j.Route.Revision != s.state.Automation.Revision || !sameRule(j.Rule, s.state.Automation.Rule))) || j.Rule.CopyToLibrary && s.roots.remote == ""):
+			case j.Rule != nil && ((!j.Independent && (j.Route.Revision != s.state.Automation.Revision || !sameRule(j.Rule, requestRule(s.state.Automation.Rule, r.RequestQuality)))) || j.Rule.CopyToLibrary && s.roots.remote == ""):
 				updateJob(&j, "blocked", "Automation settings changed. Review the request.")
 			case getRoute(s.state, r.Media.Kind).Enabled:
 				updateJob(&j, "blocked", "Delegation is now enabled.")
@@ -672,6 +678,7 @@ func validFulfillmentState(st state) bool {
 		}
 	}
 	requests := make(map[string]string, len(st.Requests))
+	qualities := map[string]string{}
 	for _, r := range st.Requests {
 		if !validSubtitleRequirements(r.SubtitleRequirements) {
 			return false
@@ -681,6 +688,10 @@ func validFulfillmentState(st state) bool {
 				return false
 			}
 		}
+		if r.RequestQuality != "" && r.RequestQuality != "standard" && r.RequestQuality != "4k" {
+			return false
+		}
+		qualities[r.ID] = r.RequestQuality
 		requests[r.ID] = r.Media.Kind
 	}
 	monitored := map[string]bool{}
@@ -749,7 +760,7 @@ func validFulfillmentState(st state) bool {
 			if !validRule(j.Rule) || !j.Display.Native || (!j.Independent && j.Route.Kind != "movie") || j.Route.Target != nil || j.Route.Revision < 1 || j.Searches < 0 || j.SearchFailures < 0 || j.SearchFailures > 5 {
 				return false
 			}
-			if !j.Independent && pendingJob(j) && (j.Route.Revision != st.Automation.Revision || !sameRule(j.Rule, st.Automation.Rule)) {
+			if !j.Independent && pendingJob(j) && (j.Route.Revision != st.Automation.Revision || !sameRule(j.Rule, requestRule(st.Automation.Rule, qualities[id]))) {
 				return false
 			}
 			if j.Selection == nil {
@@ -760,6 +771,9 @@ func validFulfillmentState(st state) bool {
 			}
 		}
 		if j.Selection != nil {
+			if !matchesRequestQuality(qualities[id], j.Selection.Quality) {
+				return false
+			}
 			if slices.Contains([]string{"waiting", "importing", "imported", "import_failed"}, j.Display.Status) && (j.Hash == "" || !validImportMode(j.ImportMode)) {
 				return false
 			}

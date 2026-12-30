@@ -57,6 +57,13 @@ func attachSeriesApproval(st *state, r contract.Request) error {
 	if getRoute(*st, "series").Enabled || cfg.Rule == nil {
 		return failure(409, "Review series automation before approval")
 	}
+	cfg.Rule = requestRule(cfg.Rule, r.RequestQuality)
+	if cfg.Rule == nil {
+		return qualityConflict()
+	}
+	if cfg.Upgrade && !validUpgrade(cfg.Rule, cfg.UpgradeScore) {
+		cfg.Upgrade, cfg.AutoExtension, cfg.UpgradeScore = false, false, 0
+	}
 	m := r.Media
 	m.SeasonNumbers = nil
 	m.Genres = nil
@@ -76,6 +83,9 @@ func attachSeriesApproval(st *state, r contract.Request) error {
 			continue
 		}
 		if f.Sonarr == nil && !f.Paused && f.All == (r.Season == nil) && f.StartAt == nil && f.FromSeason <= 1 {
+			if !sameRule(requestRule(&f.Rule, r.RequestQuality), &f.Rule) {
+				return qualityConflict()
+			}
 			// An independent subscription already covers this scope. Do not claim it.
 			return nil
 		}

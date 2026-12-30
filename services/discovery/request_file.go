@@ -145,6 +145,9 @@ func (s *Service) recoverRequest(ctx context.Context, id string, revision int, s
 		return none, failure(409, "Review the active manager or monitor before restoring this movie.")
 	}
 	if selection != nil {
+		if !matchesRequestQuality(current.RequestQuality, selection.Quality) {
+			return none, qualityConflict()
+		}
 		replacement, err := newJob(contract.FulfillmentRoute{Kind: "movie"})
 		if err != nil {
 			return none, err

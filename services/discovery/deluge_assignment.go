@@ -279,6 +279,9 @@ func (s *Service) assignDeluge(ctx context.Context, st delugeScope, in contract.
 		var options []contract.DelugeAssignmentTarget
 		for _, target := range targets {
 			opt, r := target.option, target.request
+			if !matchesRequestQuality(r.RequestQuality, local.Quality) {
+				continue
+			}
 			j := st.Jobs[r.ID]
 			if !opt.ApprovedRequest && st.direct == nil && j.Rule.Rank(local.Quality) < 0 {
 				continue

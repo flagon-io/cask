@@ -179,6 +179,9 @@ func (s *Service) matchDelugeFiles(ctx context.Context, st delugeScope, in contr
 					break
 				}
 			}
+			if !matchesRequestQuality(r.RequestQuality, local.Quality) {
+				continue
+			}
 			j := st.Jobs[r.ID]
 			if request {
 				// Bind review to the current approval or one-time title. A durable job ID is

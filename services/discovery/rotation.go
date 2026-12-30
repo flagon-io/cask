@@ -99,6 +99,9 @@ func (s *Service) nextImportFor(now time.Time, conversion bool) (contract.Reques
 	}
 	if q.request.ID != "" {
 		*cursor = q.selected
+		if q.job.Independent {
+			q.request.RequestQuality = s.state.monitorRequestQuality(q.request.ID)
+		}
 	}
 	return q.request, q.job, q.request.ID != ""
 }

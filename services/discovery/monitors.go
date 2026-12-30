@@ -672,6 +672,9 @@ func (s *Service) addMonitorsAs(ctx context.Context, in contract.MonitorInput, a
 			return result, failure(404, "Request not found")
 		}
 		r := next.Requests[i]
+		if !sameRule(&in.Rule, requestRule(&in.Rule, r.RequestQuality)) {
+			return result, qualityConflict()
+		}
 		matchesScope := r.Season == nil && in.FollowSeries || r.Season != nil && !in.FollowSeries && *r.Season == in.Season
 		if !matchesScope || !sameTitle(r.Media, targets[0].Media) || (r.Status != "pending" && r.Status != "approved") || next.blocks(r.Media) {
 			return result, failure(409, "Review the current request before monitoring")
@@ -688,6 +691,9 @@ func (s *Service) addMonitorsAs(ctx context.Context, in contract.MonitorInput, a
 		if sameTitle(r.Media, targets[0].Media) && (r.Status == "approved" || r.Status == "pending") {
 			if r.Season != nil && !in.FollowSeries && !packContainsSeason(targets[0].Media, *r.Season) {
 				continue
+			}
+			if r.RequestQuality != "" && !sameRule(&in.Rule, requestRule(&in.Rule, r.RequestQuality)) {
+				return result, qualityConflict()
 			}
 			if r.Status == "pending" || s.state.Jobs[r.ID].Display.ID != "" {
 				return result, failure(409, "Review the active request or fulfillment job first")

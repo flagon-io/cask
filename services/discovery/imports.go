@@ -282,6 +282,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	if s.roots.remote == "" || j.Selection == nil || s.catalog == nil || s.acquisition == nil {
 		return fail("Check the download and library configuration.")
 	}
+	if !matchesRequestQuality(r.RequestQuality, j.Selection.Quality) {
+		return fail("The selected video does not match the requested quality.")
+	}
 	j.SpaceHold = false
 	lookup := importTransfer(r, j)
 	var file acquisition.TransferFile
@@ -424,7 +427,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	m.Receipt = &receipt
 	m.Source = &source
-	if j.ManualSource != nil || assignment != "" {
+	if j.ManualSource != nil || assignment != "" || r.RequestQuality != "" {
 		m.VerifiedQuality = j.Selection.Quality
 	}
 	if assignment != "" {

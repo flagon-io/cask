@@ -74,7 +74,7 @@ func (s *Service) collection(ctx context.Context, id int) (contract.Collection, 
 // commit together. Retrying a selection skips titles already handled.
 func (s *Service) requestCollection(ctx context.Context, a actor, id int, in contract.CollectionSelection) (contract.CollectionResult, error) {
 	out := contract.CollectionResult{Created: []contract.Request{}, Skipped: []int{}}
-	if s.policy(a) == requestsDisabled {
+	if !s.canRequestQuality(a, in.RequestQuality) {
 		return out, failure(403, "Requests are disabled for this account")
 	}
 	if !validSubtitleRequirements(in.SubtitleRequirements) {
@@ -105,7 +105,7 @@ func (s *Service) requestCollection(ctx context.Context, a actor, id int, in con
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	policy := s.policyLocked(a)
+	policy, quality := s.qualityPolicyLocked(a, in.RequestQuality)
 	if policy == requestsDisabled {
 		return out, failure(403, "Requests are disabled for this account")
 	}
@@ -115,7 +115,7 @@ func (s *Service) requestCollection(ctx context.Context, a actor, id int, in con
 			out.Skipped = append(out.Skipped, m.TMDBID)
 			continue
 		}
-		item, err := stageRequest(&next, a, m, policy, nil, in.SubtitleRequirements)
+		item, err := stageRequest(&next, a, m, policy, nil, in.SubtitleRequirements, quality)
 		if err != nil {
 			return contract.CollectionResult{}, err
 		}

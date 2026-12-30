@@ -3080,6 +3080,11 @@ export interface components {
              */
             readonly $schema?: string;
             movie_ids: number[] | null;
+            /**
+             * @description Standard permits 720p and 1080p. 4K requires 2160p. Omitted legacy requests keep the original automation rule.
+             * @enum {string}
+             */
+            request_quality?: "standard" | "4k";
             /** @description Optional subtitle requirements for each newly requested movie. */
             subtitle_requirements?: components["schemas"]["SubtitleRequirement"][];
         };
@@ -6355,6 +6360,11 @@ export interface components {
             needs_reply?: boolean;
             /** @enum {string} */
             open_issue?: "playback" | "audio" | "subtitles" | "file" | "other";
+            /**
+             * @description Standard permits 720p and 1080p. 4K requires 2160p. Omitted legacy requests keep the original automation rule.
+             * @enum {string}
+             */
+            request_quality?: "standard" | "4k";
             requestedBy: string;
             /**
              * Format: int64
@@ -6467,6 +6477,11 @@ export interface components {
             revision: number;
         };
         RequestGrant: {
+            /**
+             * @description Override the 4K permission for this member. Omit to inherit.
+             * @enum {string}
+             */
+            four_k_policy?: "approval_required" | "auto_approve" | "disabled";
             /** @enum {string} */
             policy: "approval_required" | "auto_approve" | "disabled";
             /** @description Override both default limits. Omit to inherit. */
@@ -6482,6 +6497,11 @@ export interface components {
             readonly $schema?: string;
             /** @enum {string} */
             kind: "movie" | "series";
+            /**
+             * @description Standard permits 720p and 1080p. 4K requires 2160p. Omitted legacy requests keep the original automation rule.
+             * @enum {string}
+             */
+            request_quality?: "standard" | "4k";
             /**
              * Format: int64
              * @description One listed season. Zero selects specials. Omit for a whole title.
@@ -6517,6 +6537,11 @@ export interface components {
              */
             readonly $schema?: string;
             adminAutoApprove: boolean;
+            /**
+             * @description Enable separate standard and 4K requests by setting the member 4K policy. Omit for legacy automation.
+             * @enum {string}
+             */
+            four_k_policy?: "approval_required" | "auto_approve" | "disabled";
             grants: components["schemas"]["RequestGrant"][] | null;
             /** @enum {string} */
             memberDefault: "approval_required" | "auto_approve" | "disabled";
@@ -6733,6 +6758,11 @@ export interface components {
              * @example https://example.com/api/v1/schemas/SeasonBatchInput.json
              */
             readonly $schema?: string;
+            /**
+             * @description Standard permits 720p and 1080p. 4K requires 2160p. Omitted legacy requests keep the original automation rule.
+             * @enum {string}
+             */
+            request_quality?: "standard" | "4k";
             /** @description Listed season numbers, including zero only for specials. */
             seasons: number[];
             /** @description Optional subtitle requirements for every selected season. */
@@ -6968,6 +6998,11 @@ export interface components {
              */
             readonly $schema?: string;
             configured: boolean;
+            /**
+             * @description Current viewer's 4K permission when separate request qualities are enabled.
+             * @enum {string}
+             */
+            four_k_policy?: "approval_required" | "auto_approve" | "disabled";
             managed_by_environment?: boolean;
             /**
              * Format: int64

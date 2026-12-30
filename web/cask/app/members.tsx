@@ -204,11 +204,12 @@ function Manage({
   const [mode, setMode] = useState<RequestMode | "default">(
     expected?.policy ?? "default",
   );
+  const [fourK,setFourK] = useState<RequestMode | "default">(expected?.four_k_policy ?? "default");
   const [quota, setQuota] = useState(expected?.quota);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const member = role(person, access) === "Member";
-  const active = mode !== "default" && mode !== "disabled";
+  const active = mode !== "default" && (mode !== "disabled" || !!policy.four_k_policy && (fourK === "default" ? policy.four_k_policy : fourK) !== "disabled");
   const limits = active && quota ? quota : policy.quota;
   async function save() {
     setBusy(true);
@@ -225,6 +226,7 @@ function Manage({
               : {
                   subject: person.id,
                   policy: mode,
+                  four_k_policy: fourK === "default" ? undefined : fourK,
                   quota: active ? quota : undefined,
                 },
         },
@@ -275,7 +277,7 @@ function Manage({
         </fieldset>}
         {member ? (
           <fieldset disabled={busy}>
-            <strong>Requests</strong>
+            <strong>{policy.four_k_policy ? "Standard requests" : "Requests"}</strong>
             <SelectField
               aria-label="Request approval"
               value={mode}
@@ -291,6 +293,15 @@ function Manage({
                 </SelectItem>
               ))}
             </SelectField>
+            {policy.four_k_policy && <>
+              <strong>4K requests</strong>
+              <SelectField aria-label="4K request approval" value={mode==="default" ? "default" : fourK}
+                onValueChange={v => {if(mode==="default")setMode(policy.memberDefault);setFourK(v as typeof fourK);}}>
+                <SelectItem value="default">Household / {choices.find(c=>c.value===policy.four_k_policy)?.label}</SelectItem>
+                {choices.map(c => <SelectItem value={c.value} key={c.value}>{c.label}</SelectItem>)}
+              </SelectField>
+              <small>Choosing a 4K override also saves the current standard setting. Use default under Standard to clear both.</small>
+            </>}
             {active && (
               <LimitFields
                 account={person.name}

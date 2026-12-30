@@ -37,6 +37,7 @@ export function CollectionPicker({
   subject,
   id,
   name,
+  requestQuality,
   policy,
   back,
   close,
@@ -47,6 +48,7 @@ export function CollectionPicker({
   id: number;
   name: string;
   policy?: RequestMode;
+  requestQuality?: "standard"|"4k";
   back: () => void;
   close: () => void;
   onRequested: (data: Result) => void;
@@ -104,7 +106,7 @@ export function CollectionPicker({
       const c = await authenticatedApiClient();
       const { data, error } = await c.POST(
         "/api/v1/requests/collections/{id}",
-        { params: { path: { id } }, body: { movie_ids: chosen, subtitle_requirements: subtitles.length ? subtitles : undefined } },
+        { params: { path: { id } }, body: { request_quality:requestQuality, movie_ids: chosen, subtitle_requirements: subtitles.length ? subtitles : undefined } },
       );
       if (data) onRequested(data);
       else setError(error?.detail ?? "Could not request these movies.");
@@ -260,6 +262,7 @@ export function CollectionPicker({
               </Button>
             )}
             {onMonitorMovies && movies.some(m => !m.year) && <small>Monitoring requires a year for every movie.</small>}
+            {requestQuality && <small>Requests use {requestQuality==="4k"?"4K (2160p)":"standard (720p or 1080p)"} quality.</small>}
             {onMonitorMovies && subtitles.length > 0 && <small>Subtitle preferences apply to requests only.</small>}
             {enabled && available.length > 0 && (
               <Button

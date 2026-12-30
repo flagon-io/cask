@@ -222,6 +222,11 @@ RUN --network=none openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=
     ffmpeg -nostdin -loglevel error -i /tmp/uhd.webm -c copy -metadata title=Proper /tmp/proper.webm && \
     timeout 420s node transmission.mjs --deluge --library-upgrade --irc && touch /tmp/deluge-adopt.ok
 
+FROM deluge AS deluge-household-quality
+RUN --network=none ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=3840x2160:rate=4 -f lavfi -i anullsrc=r=48000:cl=mono \
+    -t 12 -threads 2 -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -b:v 3500k -g 12 -c:a libopus /tmp/uhd.webm && \
+    timeout 420s node transmission.mjs --deluge --household-quality && touch /tmp/deluge-household-quality.ok
+
 FROM deluge AS deluge-movie-source-upgrade
 RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -c copy -metadata title=HDTV /tmp/fallback.webm && \
     timeout 360s node transmission.mjs --deluge --upgrade --movie-rule-upgrade --source-upgrade && touch /tmp/deluge-movie-source-upgrade.ok
@@ -406,6 +411,7 @@ COPY --from=deluge-assignments /tmp/deluge-assignments.ok /
 COPY --from=deluge-library-episode /tmp/deluge-library-episode.ok /
 
 FROM scratch AS deluge-upgrade-checks
+COPY --from=deluge-household-quality /tmp/deluge-household-quality.ok /
 COPY --from=deluge-movie-source-upgrade /tmp/deluge-movie-source-upgrade.ok /
 COPY --from=deluge-movie-rule-upgrade /tmp/deluge-movie-rule-upgrade.ok /
 COPY --from=deluge-extension /tmp/deluge-extension.ok /

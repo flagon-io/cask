@@ -15,7 +15,8 @@ const irc=process.argv.includes("--irc")?await (await import("./irc-fixture.mjs"
 const sourceUpgrade=process.argv.includes("--source-upgrade");
 const upgradeImport=process.argv.includes("--upgrade-import");
 const originalVideo=upgradeImport?await readFile("/tmp/fallback.webm"):video;
-const title=upgradeImport?"Fixture.Automatic.Movie.2024.720p.WEB":"Fixture.Automatic.Movie.2024.1080p.WEB";
+const qualityRequest=process.argv.includes("--household-quality");
+const title=qualityRequest?"Fixture.Automatic.Movie.2024.2160p.WEB":upgradeImport?"Fixture.Automatic.Movie.2024.720p.WEB":"Fixture.Automatic.Movie.2024.1080p.WEB";
 const solidSeason=process.argv.includes("--solid-season");
 const archive=solidSeason||process.argv.includes("--archive");
 const packExtension=solidSeason?".rar":".zip";
@@ -178,9 +179,11 @@ const episodeListing=libraryEpisode||upgradeImport?{title:episodeTitle,tmdb:2000
 const existingDeluge=process.argv.includes("--existing-deluge");
 const packUpgrades=process.argv.includes("--auto-pack-upgrade");
 const adoptionListings=packUpgrades?[pack]:upgradeImport?[episodeListing]:existingDeluge?[]:libraryEpisode?[episodeListing]:process.argv.includes("--library-upgrade")?[movie]:null;
+const standardTitle=title.replace("2160p","1080p");
+const popularHD=qualityRequest?{query:movie.query,tmdb:movie.tmdb,title:standardTitle,seeders:999,...torrent(standardTitle+".webm",[{bytes:await readFile("/tmp/movie.webm")}])}:null;
 const server=fallback?await indexer(listings,listen,8120,()=>{
   if(listings.length===1&&!process.argv.includes("--restore-fallback"))listings.push(movie);
-}):await indexer(adoptionListings??(box?[incomplete,pack]:stall?stalledListings:partial?[replacement,thirdGap,futureGap].filter(Boolean):subscription?[pack,nextPack]:household?householdListings:staging?stagedListings:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie]),listen);
+}):await indexer(adoptionListings??(popularHD?[popularHD,movie]:box?[incomplete,pack]:stall?stalledListings:partial?[replacement,thirdGap,futureGap].filter(Boolean):subscription?[pack,nextPack]:household?householdListings:staging?stagedListings:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie]),listen);
 const relisted=bad&&{...bad,title:title+".Relisted",seeders:100};
 const alternate=cross?await indexer([otherRelease(true),second],listen,8122):bad&&!stall?await indexer([relisted,movie],listen,8122):null;
 const interruption=await interruptSubmission();
@@ -2647,6 +2650,11 @@ async function test(){
   assert.equal(jobs.length,1);
   const [done]=jobs;
   assert.equal(done.hashString,movie.hash);
+  if(popularHD){
+    assert.equal(popularHD.fetches,0);
+    await row(member).getByText("4K (2160p)",{exact:true}).waitFor();
+    console.log("PASS: household 4K denial, individual grant, approval, restart and 2160p delivery over preferred 1080p");
+  }
   assert.equal(done.status,6);
   assert.equal(done.leftUntilDone,0);
   assert.equal(done.downloadedEver,movie.data.length);

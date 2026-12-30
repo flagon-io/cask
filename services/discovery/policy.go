@@ -19,12 +19,12 @@ func defaultPolicy() contract.RequestPolicy {
 }
 func validRequestPolicy(p contract.RequestPolicy) bool {
 	valid := func(v string) bool { return v == approvalRequired || v == autoApprove || v == requestsDisabled }
-	if !validQuota(p.Quota) || !valid(p.MemberDefault) || len(p.Grants) > 100 {
+	if p.FourKPolicy != "" && !valid(p.FourKPolicy) || !validQuota(p.Quota) || !valid(p.MemberDefault) || len(p.Grants) > 100 {
 		return false
 	}
 	seen := map[string]bool{}
 	for _, g := range p.Grants {
-		if !validQuota(g.Quota) || g.Subject == "" || g.Subject == "*" || len(g.Subject) > 256 || strings.ContainsAny(g.Subject, " \t\r\n\x00") || seen[g.Subject] || !valid(g.Policy) {
+		if g.FourKPolicy != "" && (p.FourKPolicy == "" || !valid(g.FourKPolicy)) || !validQuota(g.Quota) || g.Subject == "" || g.Subject == "*" || len(g.Subject) > 256 || strings.ContainsAny(g.Subject, " \t\r\n\x00") || seen[g.Subject] || !valid(g.Policy) {
 			return false
 		}
 		seen[g.Subject] = true

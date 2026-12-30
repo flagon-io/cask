@@ -120,6 +120,9 @@ func (s *Service) previewMovie(ctx context.Context, id, quality string) (acquisi
 	if err != nil {
 		return opts, err
 	}
+	if !matchesRequestQuality(r.RequestQuality, quality) {
+		return opts, qualityConflict()
+	}
 	in := acquisition.MovieDispatch{Search: movieSearch(r, quality)}
 	s.applySkips(&in.Search, r.Media)
 	if s.catalog == nil || s.acquisition == nil || s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("preview"), "POST", in, &opts) != nil {
@@ -148,6 +151,9 @@ func (s *Service) queueMovie(id string, selection acquisition.MovieSelection, re
 	r, err := s.movieLocked(id)
 	if err != nil {
 		return contract.Request{}, err
+	}
+	if !matchesRequestQuality(r.RequestQuality, selection.Quality) {
+		return contract.Request{}, qualityConflict()
 	}
 	j, err := newJob(contract.FulfillmentRoute{Kind: "movie"})
 	if err != nil {

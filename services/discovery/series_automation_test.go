@@ -56,9 +56,66 @@ func TestSeriesApprovalRule(t *testing.T) {
 		assertStatus(t, err, 412)
 		return open(), open
 	}
+	t.Run("separate quality policies cover season batches and specials", func(t *testing.T) {
+		s, open := setup(t)
+		auto := s.state.SeriesAutomation
+		scoped := *auto.Rule
+		scoped.Fallback = "2160p"
+		auto.Rule = &scoped
+		if _, err := s.setSeriesAutomation(ctx, auto); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.setRequestPolicy(contract.RequestPolicy{MemberDefault: autoApprove, FourKPolicy: autoApprove}); err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			quality string
+			season  int
+			want    string
+		}{{"4k", 0, "2160p"}, {"", 2, "1080p"}} {
+			in := contract.SeasonBatchInput{RequestQuality: tc.quality, TMDBID: 43, Seasons: []int{tc.season}}
+			res, err := s.requestSeasons(ctx, member, in)
+			if err != nil || len(res.Created) != 1 || res.Created[0].RequestQuality == "" {
+				t.Fatal(res, err)
+			}
+			_, err = s.requestSeasons(ctx, member, in)
+			assertStatus(t, err, 409)
+			s = open()
+			var found bool
+			for _, f := range s.state.Following {
+				if f.RequestID == res.Created[0].ID {
+					found = f.Rule.Quality == tc.want && f.Rule.Fallback == ""
+				}
+			}
+			if !found {
+				t.Fatal("missing quality scope on subscription")
+			}
+		}
+		if len(s.state.Following) != 2 {
+			t.Fatal("duplicate subscriptions")
+		}
+		for range 2 {
+			if err := s.refreshSeason(ctx, time.Now().Add(time.Minute)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		s = open()
+		if len(s.state.Monitors) != 4 {
+			t.Fatal(s.state.Following)
+		}
+		for _, m := range s.state.Monitors {
+			want := "standard"
+			if m.Media.SeasonNumber == 0 {
+				want = "4k"
+			}
+			if q := s.state.monitorRequestQuality(m.ID); q != want || !matchesRequestQuality(q, s.state.Jobs[m.ID].Rule.Quality) {
+				t.Fatal(m.ID, q, want)
+			}
+		}
+	})
 	t.Run("season and specials stay separate across changes and cancellation", func(t *testing.T) {
 		s, open := setup(t)
-		rs, err := s.createTitle(ctx, member, "series", 43, []int{0, 2}, nil)
+		rs, err := s.createTitle(ctx, member, "series", 43, []int{0, 2}, nil, "")
 		if err != nil || len(rs) != 2 || len(s.state.Following) != 0 {
 			t.Fatal(rs, err)
 		}
@@ -111,7 +168,7 @@ func TestSeriesApprovalRule(t *testing.T) {
 		if _, err := s.setRequestPolicy(contract.RequestPolicy{MemberDefault: autoApprove}); err != nil {
 			t.Fatal(err)
 		}
-		rs, err := s.createTitle(ctx, member, "series", 43, nil, nil)
+		rs, err := s.createTitle(ctx, member, "series", 43, nil, nil, "")
 		if err != nil || len(rs) != 1 || rs[0].Status != "approved" {
 			t.Fatal(rs, err)
 		}
@@ -136,7 +193,7 @@ func TestSeriesApprovalRule(t *testing.T) {
 	})
 	t.Run("explicit approval overrides default", func(t *testing.T) {
 		s, open := setup(t)
-		rs, err := s.createTitle(ctx, member, "series", 43, []int{1}, nil)
+		rs, err := s.createTitle(ctx, member, "series", 43, []int{1}, nil, "")
 		if err != nil {
 			t.Fatal(err)
 		}

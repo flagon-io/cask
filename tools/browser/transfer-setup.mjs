@@ -17,7 +17,8 @@ if(split)assert.equal(process.env.CASK_TEST_NETWORK,"internal-bridge");
 else assert.ok(Object.values(networkInterfaces()).flat().every(a=>a.internal));
 const base=split?"http://api:8080":"http://127.0.0.1:8080";
 const source=split?"http://fixture":"http://127.0.0.1";
-const video=await readFile("/tmp/movie.webm");
+const qualityRequest=process.argv.includes("--household-quality");
+const video=await readFile(qualityRequest?"/tmp/uhd.webm":"/tmp/movie.webm");
 assert.ok(video.length>1024*1024);
 for(const dir of ["/data/media","/data/torrents","/data/usenet/complete"])await mkdir(dir,{recursive:true});
 
@@ -226,6 +227,7 @@ async function configure(page,client,mapping){
   if(process.argv.includes("--mixed-sources"))await mixedSources(rule);
   if(process.argv.includes("--regional"))await choose(rule.getByLabel("First search",{exact:true}),"digital");
   await rule.getByLabel("Import completed movies to the library").check();
+  if(qualityRequest)await choose(rule.getByRole("combobox",{name:"Fallback",exact:true}),"2160p");
   if(process.argv.includes("--movie-rule-upgrade")){
     await chooseUpgradeOrder(rule);
     await rule.getByLabel("Automatically upgrade approved downloads").check();
@@ -250,7 +252,26 @@ async function configure(page,client,mapping){
 }
 
 async function request(owner,member){
+  if(qualityRequest){
+    await owner.goto(base+"/#permissions");
+    await owner.reload();
+    await owner.getByLabel("Separate standard and 4K requests").check();
+    await choose(owner.getByRole("combobox",{name:"Default 4K permissions"}),"disabled");
+    await button(owner,"Save permissions").click();
+    await owner.getByText("Request permissions saved.").waitFor();
+    const {token}=await (await member.request.get(base+"/api/auth/token")).json();
+    const denied=await member.request.post(base+"/api/v1/requests",{headers:{Authorization:"Bearer "+token},data:{kind:"movie",tmdbId:1003,request_quality:"4k"}});
+    assert.equal(denied.status(),403);
+    await owner.goto(base+"/#members");
+    await owner.reload();
+    await button(owner,"Manage Fixture member").click();
+    await choose(owner.getByRole("combobox",{name:"4K request approval"}),"approval_required");
+    await button(owner,"Save changes").click();
+    await owner.getByText("Request settings saved for Fixture member.").waitFor();
+    await member.reload();
+  }
   await button(row(member),"Request").click();
+  if(qualityRequest)await choose(member.getByRole("dialog").getByRole("combobox",{name:"Request quality"}),"4k");
   if(process.argv.includes("--subtitles")){
     const dialog=member.getByRole("dialog");
     await dialog.getByText("Request subtitles (optional)").click();
@@ -260,10 +281,14 @@ async function request(owner,member){
   await button(member.getByRole("dialog"),"Request movie").click();
   await button(member,"View requests").click();
   await row(member).getByText("pending",{exact:true}).waitFor();
+  if(qualityRequest)await row(member).getByText("4K (2160p)",{exact:true}).waitFor();
   assert.equal(await button(row(member),"Approve").count(),0);
 
   await owner.bringToFront();
-  await button(owner,"View requests").click();
+  if(qualityRequest){
+    await owner.goto(base+"/#requests");
+    await owner.reload();
+  }else await button(owner,"View requests").click();
 }
 // The host orchestrates only its disposable project, with no Docker socket
 // inside the browser container.
@@ -371,10 +396,10 @@ async function reopen(member){
 async function playback(member){
   await button(row(member),"Playback").click();
   await button(member,"Watch in Cask").click();
-  await member.waitForFunction(()=>{
+  await member.waitForFunction(height=>{
     const v=document.querySelector("video");
-    return v?.videoHeight===1080&&v.currentTime>0;
-  });
+    return v?.videoHeight===height&&v.currentTime>0;
+  },qualityRequest?2160:1080);
   await member.locator("video").evaluate(v=>{v.currentTime=5;});
   await member.waitForFunction(()=>document.querySelector("video")?.currentTime>5);
   await button(member,"Close player").click();
