@@ -27,7 +27,7 @@ func titlePrefix(title string, wanted map[string]bool) bool {
 func (s *Service) scanDeluge(ctx context.Context, in contract.DelugeScan) (contract.DelugePage, error) {
 	var out contract.DelugePage
 	confirming := len(in.Selected) > 0
-	if len(in.Selected) > 12 || confirming && (len(in.Titles) > 0 || in.After != "") || in.After != "" && !receiptKey.MatchString(in.After) {
+	if len(in.Selected) > 12 || confirming && (len(in.Titles) > 0 || len(in.RequestTitles) > 0 || in.After != "") || in.After != "" && !receiptKey.MatchString(in.After) {
 		return out, fail(400, "Invalid Deluge selection.")
 	}
 	selected := map[contract.ExistingTransfer]bool{}
@@ -37,7 +37,7 @@ func (s *Service) scanDeluge(ctx context.Context, in contract.DelugeScan) (contr
 		clients[ref.ClientID] = true
 	}
 	connections, _ := s.selectConnections(func(c savedConnection) bool {
-		return c.Kind == "deluge" && (clients[c.ID] || len(in.Titles[c.binding()]) > 0)
+		return c.Kind == "deluge" && (clients[c.ID] || len(in.RequestTitles) > 0 || len(in.Titles[c.binding()]) > 0)
 	})
 	type hit struct {
 		ref         contract.ExistingTransfer
@@ -61,7 +61,7 @@ func (s *Service) scanDeluge(ctx context.Context, in contract.DelugeScan) (contr
 		}
 		out.Truncated = out.Truncated || truncated
 		wanted := map[string]bool{}
-		for _, title := range in.Titles[c.binding()] {
+		for _, title := range slices.Concat(in.RequestTitles, in.Titles[c.binding()]) {
 			if title != "" {
 				wanted[title] = true
 			}

@@ -112,20 +112,20 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
     commit={count ? "Done" : "Queue imports (" + chosen.length + ")"}>
     {transfer && <strong>{transfer.title}</strong>}
     {count ? (
-      <p role="status">Queued {count} for import. {transfer && <a href="#wanted" onClick={close}>Open Wanted</a>}</p>
+      <p role="status">Queued {count} for import. {chosen.some(v=>v.approved_request) && <a href="#requests" onClick={close}>Open Requests</a>}{" "}{transfer && chosen.some(v=>!v.approved_request) && <a href="#wanted" onClick={close}>Open Wanted</a>}</p>
     ) : <>
-      {!transfer && <p>Scanning all eligible Wanted monitors, including paused ones. Only completed transfers on each monitor's Deluge client qualify.</p>}
+      {!transfer && <p>Scanning approved movies without a download job and eligible Wanted monitors, including paused ones. Requests can match any enabled Deluge queue. Monitors use their configured client.</p>}
       {page && <>
         <p role="status">{page.complete} completed transfers observed. {options?.length} possible matches so far.</p>
         {page.skipped > 0 && <p>{page.skipped} similar titles on this page had no verifiable match.</p>}
         {page.unavailable > 0 && <p role="alert">Could not reach {page.unavailable} Deluge clients. Check connections.</p>}
         {page.truncated && <p role="alert">A client exceeded the queue limit. Some transfers could not be checked.</p>}
       </>}
-      {options?.length === 0 && !page?.next && <p>No matching monitors. Select a movie or episode in Wanted
+      {options?.length === 0 && !page?.next && <p>No matching monitors or approved movie requests. Approve a movie without starting a download, or select a movie or episode in Wanted
         with library imports enabled and this Deluge client. Check the title, year or episode number,
         resolution, download mapping and release date. Files already in the library are ineligible.</p>}
       {!!options?.length && <>
-        <p>Choose up to 12 videos, one per monitor. Cask will verify library ownership, then
+        <p>Choose up to 12 videos, one per monitor or approved request. Cask will verify library ownership, then
           hardlink or copy the selected files. Deluge keeps the original files and seeding settings.</p>
         {!transfer && <div className="actions">
           <Button variant="secondary" size="sm" disabled={busy || reading}
@@ -147,7 +147,7 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
                 setConfirmed(false);
                 setChosen(checked ? chosen.filter((v) => v !== option) : [...chosen, option]);
               }}/>
-            <span><strong>{option.title}</strong><br/>{option.name}<br/>
+            <span><strong>{option.title}</strong>{option.approved_request && <> (approved movie request)</>}<br/>{option.name}<br/>
               {"transfer_title" in option && <small>{option.client} / {option.transfer_title}<br/></small>}
               <small>{option.quality} / {videoSize(option.size)}</small></span>
           </label>;
@@ -159,7 +159,7 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
           Existing upgrade rules may continue searching after import.
         </label>
       </>}
-      {reading && <p role="status">Matching completed files to Wanted...</p>}
+      {reading && <p role="status">Matching completed files to requests and Wanted...</p>}
       {page?.next && !reading && <Button variant="secondary" disabled={busy}
         onClick={() => { setConfirmed(false); setError(""); setReading(true); setAfter(page.next); setAttempt(n => n + 1); }}>
         Check more transfers

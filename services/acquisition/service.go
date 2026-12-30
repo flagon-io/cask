@@ -134,6 +134,9 @@ func (s *Service) validate(c savedConnection) error {
 	if c.ArchiveLimitGiB < 0 || c.ArchiveLimitGiB > 128 || c.ArchiveLimitGiB != 0 && c.Kind != "deluge" {
 		return fail(400, "Set a ZIP or RAR video limit of 0 to 128 GiB for Deluge only")
 	}
+	if c.ReadOnlyDeluge && c.Kind != "deluge" {
+		return fail(400, "Read-only Deluge mode requires a Deluge connection.")
+	}
 	if c.ProtectSeeding && c.Kind != "deluge" {
 		return fail(400, "Seeding protection requires Deluge")
 	}
@@ -325,6 +328,10 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 			return contract.AcquisitionConnection{}, fail(400, "Confirm the archive limit when changing the client")
 		}
 		c.ArchiveLimitGiB = old.ArchiveLimitGiB
+	}
+	c.ReadOnlyDeluge = old.ReadOnlyDeluge
+	if in.ReadOnlyDeluge != nil {
+		c.ReadOnlyDeluge = *in.ReadOnlyDeluge
 	}
 	if in.ProtectSeeding != nil {
 		c.ProtectSeeding = *in.ProtectSeeding

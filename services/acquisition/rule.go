@@ -14,7 +14,7 @@ func (c savedConnection) binding() string {
 }
 
 func (s *Service) canSubmit(c savedConnection) bool {
-	return c.Enabled && (s.registry.Supports(c.Kind, "submit_magnet") || s.registry.Supports(c.Kind, "submit_nzb")) && (!s.registry.Supports(c.Kind, adapter.SubmissionOptIn) || c.AllowSubmissions)
+	return c.Enabled && !c.ReadOnlyDeluge && (s.registry.Supports(c.Kind, "submit_magnet") || s.registry.Supports(c.Kind, "submit_nzb")) && (!s.registry.Supports(c.Kind, adapter.SubmissionOptIn) || c.AllowSubmissions)
 }
 
 func (s *Service) movieEndpoints() contract.MovieEndpoints {

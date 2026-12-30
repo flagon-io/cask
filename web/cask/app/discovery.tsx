@@ -5,6 +5,7 @@ import { HomeActivity, type ActivityProps } from "./home-activity";
 import { useWatchlist, SaveTitle, WatchlistError } from "./watchlist";
 import { BlockAction } from "./blocklist";
 import { MovieDates } from "./movie-dates";
+import { FindInDeluge } from "./deluge-import";
 import { RequestConversation } from "./request-conversation";
 import { RequestEpisodes } from "./request-episodes";
 import { BrowserAlerts } from "./browser-alerts";
@@ -458,7 +459,10 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
     finally {setPending(undefined);}
   }
   return <main className="library">
-    <div className="heading-row"><div><h1>Requests</h1><p className="muted">{admin?"Review and track media requests.":"Track your media requests."}</p></div><div className="actions heading-actions">{admin && <ConversionQueue refresh={refreshRequests} />}<Button variant="secondary" disabled={loading} onClick={refreshRequests}>Refresh</Button></div></div>
+    <div className="heading-row"><div><h1>Requests</h1><p className="muted">{admin?"Review and track media requests.":"Track your media requests."}</p></div><div className="actions heading-actions">{admin && <>
+      <FindInDeluge disabled={loading || !!pending} refresh={refreshRequests} />
+      <ConversionQueue refresh={refreshRequests} />
+    </>}<Button variant="secondary" disabled={loading} onClick={refreshRequests}>Refresh</Button></div></div>
     {admin && routesFailed && (
       <p role="alert" className="notice error">
         Could not load download actions.{" "}

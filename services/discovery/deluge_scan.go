@@ -12,7 +12,7 @@ import (
 	"github.com/flagon-io/cask/services/discovery/processing"
 )
 
-func (s *Service) scanTitles() map[string][]string {
+func (s *Service) scanTitles() acquisition.DelugeScan {
 	s.mu.Lock()
 	st := s.state
 	s.mu.Unlock()
@@ -39,7 +39,13 @@ func (s *Service) scanTitles() map[string][]string {
 			}
 		}
 	}
-	return titles
+	scan := acquisition.DelugeScan{Titles: titles}
+	for _, r := range st.Requests {
+		if st.acceptsDelugeRequest(r, now) {
+			scan.RequestTitles = append(scan.RequestTitles, medianame.Words(r.Media.Title))
+		}
+	}
+	return scan
 }
 
 func (s *Service) delugePage(ctx context.Context, in acquisition.DelugeScan) (acquisition.DelugePage, error) {
@@ -60,11 +66,12 @@ func (s *Service) reviewWantedDeluge(ctx context.Context, in contract.WantedDelu
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	titles := s.scanTitles()
-	if len(titles) == 0 {
+	scan := s.scanTitles()
+	if len(scan.Titles) == 0 && len(scan.RequestTitles) == 0 {
 		return out, nil
 	}
-	page, err := s.delugePage(ctx, acquisition.DelugeScan{Titles: titles, After: in.After})
+	scan.After = in.After
+	page, err := s.delugePage(ctx, scan)
 	if err != nil {
 		return out, err
 	}

@@ -87,6 +87,43 @@ func TestExistingDelugeImport(t *testing.T) {
 	}
 	s := open()
 	rec := monitorRecord{Media: contract.Media{Kind: "movie", TMDBID: 12, Title: "Film", Year: "2023", ReleaseDate: "2023-01-01"}}
+	t.Run("movie approval must still be unassigned and current", func(t *testing.T) {
+		s := open()
+		r := contract.Request{ID: strings.Repeat("a", 32), Media: rec.Media, Status: "pending", UpdatedAt: "2026-01-01T00:00:00Z"}
+		s.state.Requests = []contract.Request{r}
+		if res, err := s.reviewDeluge(ctx, pick); err != nil || len(res.Options) != 0 {
+			t.Fatal("pending request offered", res, err)
+		}
+		s.state.Requests[0].Status = "approved"
+		matches, err := s.delugeMatches(ctx, pick)
+		if err != nil || len(matches) != 1 || !matches[0].option.ApprovedRequest {
+			t.Fatal("approved request missing", err)
+		}
+		option := matches[0].option
+		choices := []contract.DelugeImportChoice{{DelugeTarget: option.DelugeTarget, Key: option.Key}}
+		reject := func() {
+			t.Helper()
+			if _, err := s.commitDeluge(ctx, matches, choices); err == nil || s.state.Jobs[r.ID].Selection != nil {
+				t.Fatal("stale request claimed")
+			}
+		}
+		s.state.Requests[0].Status = "declined"
+		reject()
+		s.state.Requests[0].Status = "approved"
+		s.state.Requests[0].UpdatedAt = "2026-01-02T00:00:00Z"
+		reject()
+		if _, err := s.queueDeluge(ctx, contract.DelugeImportBatch{ExistingTransfer: pick, Choices: choices, Confirm: true}); err == nil {
+			t.Fatal("review reused after reapproval")
+		}
+		s.state.Requests[0].UpdatedAt = r.UpdatedAt
+		s.state.Jobs = map[string]fulfillmentJob{r.ID: {}}
+		reject()
+		delete(s.state.Jobs, r.ID)
+		if _, err := appendMonitors(&s.state, []monitorRecord{rec}, monitorPolicy{Rule: *rule}); err != nil {
+			t.Fatal(err)
+		}
+		reject()
+	})
 	if _, err := appendMonitors(&s.state, []monitorRecord{rec}, monitorPolicy{Rule: *rule}); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +136,7 @@ func TestExistingDelugeImport(t *testing.T) {
 	if v.Quality != "1080p" || v.ID != id || v.Name != name {
 		t.Fatal(v)
 	}
-	in := contract.DelugeImportBatch{ExistingTransfer: pick, Choices: []contract.DelugeImportChoice{{MonitorTarget: v.MonitorTarget, Key: v.Key}}}
+	in := contract.DelugeImportBatch{ExistingTransfer: pick, Choices: []contract.DelugeImportChoice{{DelugeTarget: v.DelugeTarget, Key: v.Key}}}
 	reject := func() {
 		t.Helper()
 		if _, err := s.queueDeluge(ctx, in); err == nil || s.state.Jobs[id].Selection != nil {

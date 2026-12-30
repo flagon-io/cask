@@ -1100,7 +1100,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Match completed Deluge videos to existing Wanted monitors */
+        /** Match completed Deluge videos to Wanted monitors and approved movies */
         post: operations["review-deluge-import"];
         delete?: never;
         options?: never;
@@ -1118,7 +1118,7 @@ export interface paths {
         get?: never;
         /** Queue reviewed videos from multiple completed Deluge transfers */
         put: operations["queue-wanted-from-deluge"];
-        /** Scan completed Deluge transfers for matches across Wanted */
+        /** Scan completed Deluge transfers for Wanted monitors and approved movies */
         post: operations["find-wanted-in-deluge"];
         delete?: never;
         options?: never;
@@ -2438,6 +2438,8 @@ export interface components {
              * @description Queries charged in the current UTC hour.
              */
             queries_used?: number;
+            /** @description Deluge queue observation and reviewed imports only. */
+            read_only_deluge?: boolean;
             /** @description Absolute Unix path reported by this client. Omit to use the deployment default. */
             remote_download_root?: string;
             /** @description Resume a missed release window over up to five scheduled checks. */
@@ -2540,6 +2542,8 @@ export interface components {
             private_tracker_origin?: string;
             /** @description Deluge only. Disable ratio stops and removals on newly submitted torrents. Omit to retain the previous setting. */
             protect_seeding?: boolean;
+            /** @description Allow queue observation and reviewed imports only. Blocks new downloads and cross-seeding. Omit to retain the current setting. */
+            read_only_deluge?: boolean;
             /** @description Absolute Unix path reported by this client. Omit to use the deployment default. */
             remote_download_root?: string;
             /** @description Resume a missed release window over up to five scheduled checks. */
@@ -2647,7 +2651,7 @@ export interface components {
              */
             added_at?: string;
             can_cross_seed?: boolean;
-            /** @description Deluge reports this transfer complete. An administrator can check for matching Wanted monitors. */
+            /** @description Deluge reports this transfer complete. An administrator can check for matching Wanted monitors and approved movie requests. */
             can_import_deluge?: boolean;
             /** Format: uuid */
             connection_id: string;
@@ -3381,19 +3385,18 @@ export interface components {
             transfer_id: string;
         };
         DelugeImportChoice: {
-            /** Format: uuid */
+            /** @description Wanted monitor UUID or approved movie request ID. */
             id: string;
             key: string;
             /** Format: int64 */
             revision: number;
-            /**
-             * Format: int64
-             * @description Reviewed tag revision for add_tag, remove_tag and route_tags. Defaults to zero for a never-tagged monitor.
-             */
+            /** Format: int64 */
             tag_revision?: number;
         };
         DelugeImportOption: {
-            /** Format: uuid */
+            /** @description Fulfills an approved movie request without a separate monitor or download. */
+            approved_request?: boolean;
+            /** @description Wanted monitor UUID or approved movie request ID. */
             id: string;
             key: string;
             name: string;
@@ -3403,10 +3406,7 @@ export interface components {
             revision: number;
             /** Format: int64 */
             size: number;
-            /**
-             * Format: int64
-             * @description Reviewed tag revision for add_tag, remove_tag and route_tags. Defaults to zero for a never-tagged monitor.
-             */
+            /** Format: int64 */
             tag_revision?: number;
             title: string;
         };
@@ -7304,23 +7304,22 @@ export interface components {
         WantedDelugeChoice: {
             /** Format: uuid */
             client_id: string;
-            /** Format: uuid */
+            /** @description Wanted monitor UUID or approved movie request ID. */
             id: string;
             key: string;
             /** Format: int64 */
             revision: number;
-            /**
-             * Format: int64
-             * @description Reviewed tag revision for add_tag, remove_tag and route_tags. Defaults to zero for a never-tagged monitor.
-             */
+            /** Format: int64 */
             tag_revision?: number;
             transfer_id: string;
         };
         WantedDelugeOption: {
+            /** @description Fulfills an approved movie request without a separate monitor or download. */
+            approved_request?: boolean;
             client: string;
             /** Format: uuid */
             client_id: string;
-            /** Format: uuid */
+            /** @description Wanted monitor UUID or approved movie request ID. */
             id: string;
             key: string;
             name: string;
@@ -7330,10 +7329,7 @@ export interface components {
             revision: number;
             /** Format: int64 */
             size: number;
-            /**
-             * Format: int64
-             * @description Reviewed tag revision for add_tag, remove_tag and route_tags. Defaults to zero for a never-tagged monitor.
-             */
+            /** Format: int64 */
             tag_revision?: number;
             title: string;
             transfer_id: string;
