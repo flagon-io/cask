@@ -31,7 +31,7 @@ export function subtitleLabel(s: Subtitle) {
   }
   const variant = s.variant === "forced" ? "Forced" : s.variant?.toUpperCase();
   const source = s.imported ? "Cask" : s.embedded ? "Embedded" : s.format.toUpperCase();
-  return [label, variant, source].filter(Boolean).join(" · ");
+  return [label, variant, source, s.release_tagged && "Release tag"].filter(Boolean).join(" · ");
 }
 
 function preference(s: Subtitle) {
@@ -97,6 +97,7 @@ export function CaptionControls({
       const exact = tracks.find((s) => s.id === read(key + ":last"));
       const match =
         exact ??
+        tracks.find((s) => !s.release_tagged && s.language !== "und" && preference(s) === pref) ??
         tracks.find((s) => s.language !== "und" && preference(s) === pref);
       apply(match?.id ?? "");
     }
@@ -176,6 +177,9 @@ export function CaptionControls({
           </SelectItem>
         ))}
       </SelectField>
+      {tracks.some(t => t.id === selected && t.release_tagged) && (
+        <small>Matched by release tag. Check timing for this version.</small>
+      )}
       {selected &&
         (error ? (
           <small role="alert">

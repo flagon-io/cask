@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"unicode/utf8"
 
+	"github.com/flagon-io/cask/pkg/medianame"
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
 
@@ -20,8 +21,8 @@ const maxSubtitle = 512 << 10
 
 var subtitleSuffix = regexp.MustCompile(`^(?:\.([a-z]{2,3}(?:-[a-z]{2})?))?(?:\.(forced|sdh|cc))?\.(srt|vtt)$`)
 
-// A subtitle must be a sibling of the pinned video with exactly the same
-// basename. Never interpret a path supplied by a playback client.
+// Exact sibling names take precedence over a unique release-tagged name.
+// Resolve again for every read. Never interpret a client-supplied path.
 func (v *localVideo) subtitles(library, selected string) ([]contract.PlaybackSubtitle, string) {
 	root, err := os.OpenRoot(library)
 	if err != nil {
@@ -50,46 +51,60 @@ func (v *localVideo) subtitles(library, selected string) ([]contract.PlaybackSub
 	slices.Sort(names)
 	// An empty list is a complete scan. Nil signals that coverage is unknown.
 	tracks := []contract.PlaybackSubtitle{}
-	for _, name := range names {
-		suffix, ok := strings.CutPrefix(name, prefix)
-		if !ok || len(suffix) > 24 {
+	exact := map[[2]string]bool{}
+	for _, stem := range []string{prefix, v.taggedSubtitleStem(names, prefix)} {
+		if stem == "" {
 			continue
 		}
-		parts := subtitleSuffix.FindStringSubmatch(strings.ToLower(suffix))
-		if parts == nil {
-			continue
-		}
-		info, err := dir.Lstat(name)
-		if err != nil || !info.Mode().IsRegular() || info.Size() < 1 || info.Size() > maxSubtitle {
-			continue
-		}
-		lang, variant := parts[1], parts[2]
-		if variant == "" && (lang == "sdh" || lang == "cc") {
-			lang, variant = "", lang
-		}
-		if lang == "" {
-			lang = "und"
-		}
-		id := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%d:%d", v.track.ID, name, info.Size(), info.ModTime().UnixNano()))))
-		tracks = append(tracks, contract.PlaybackSubtitle{ID: id, Language: lang, Variant: variant, Format: parts[3]})
-		if id == selected {
-			file, err := dir.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-			if err != nil {
-				return nil, ""
+		tagged := stem != prefix
+		for _, name := range names {
+			suffix, ok := strings.CutPrefix(name, stem)
+			if !ok || len(suffix) > 24 {
+				continue
 			}
-			defer file.Close()
-			st, err := file.Stat()
-			if err != nil || !os.SameFile(st, info) || !st.Mode().IsRegular() || !st.ModTime().Equal(info.ModTime()) {
-				return nil, ""
+			parts := subtitleSuffix.FindStringSubmatch(strings.ToLower(suffix))
+			if parts == nil {
+				continue
 			}
-			data, err := io.ReadAll(io.LimitReader(file, maxSubtitle+1))
-			if err != nil || int64(len(data)) != info.Size() {
-				return nil, ""
+			info, err := dir.Lstat(name)
+			if err != nil || !info.Mode().IsRegular() || info.Size() < 1 || info.Size() > maxSubtitle {
+				continue
 			}
-			return nil, subtitleVTT(string(data))
-		}
-		if len(tracks) == 16 {
-			break
+			lang, variant := parts[1], parts[2]
+			if variant == "" && (lang == "sdh" || lang == "cc") {
+				lang, variant = "", lang
+			}
+			if lang == "" {
+				lang = "und"
+			}
+			key := [2]string{medianame.NormalizeLanguage(lang), variant}
+			if tagged && exact[key] {
+				continue
+			}
+			if !tagged {
+				exact[key] = true
+			}
+			id := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%d:%d", v.track.ID, name, info.Size(), info.ModTime().UnixNano()))))
+			tracks = append(tracks, contract.PlaybackSubtitle{ID: id, ReleaseTagged: tagged, Language: lang, Variant: variant, Format: parts[3]})
+			if id == selected {
+				file, err := dir.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+				if err != nil {
+					return nil, ""
+				}
+				defer file.Close()
+				st, err := file.Stat()
+				if err != nil || !os.SameFile(st, info) || !st.Mode().IsRegular() || !st.ModTime().Equal(info.ModTime()) {
+					return nil, ""
+				}
+				data, err := io.ReadAll(io.LimitReader(file, maxSubtitle+1))
+				if err != nil || int64(len(data)) != info.Size() {
+					return nil, ""
+				}
+				return nil, subtitleVTT(string(data))
+			}
+			if len(tracks) == 16 {
+				return tracks, ""
+			}
 		}
 	}
 	return tracks, ""

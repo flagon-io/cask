@@ -362,7 +362,7 @@ func Inspect(ctx context.Context, library string, m Movie) (LocalFile, error) {
 			base := strings.TrimSuffix(name, ext)
 			pattern, ok := m.inferTemplate(base)
 			if !ok && !loose && m.FilenameTemplate == "" {
-				out.ReplacementStem, taggedQuality = releaseStem(base)
+				out.ReplacementStem, taggedQuality = medianame.ReleaseStem(base)
 				pattern, ok = m.inferTemplate(out.ReplacementStem)
 			}
 			if !ok {
