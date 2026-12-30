@@ -312,7 +312,7 @@ func matchResolvedMovie(q contract.MovieSearch, c savedConnection, r adapter.Rel
 	if q.MovieEdition != "" && !medianame.MatchesEdition(suffix, q.MovieEdition) {
 		return candidate{}, "edition"
 	}
-	quality, reason := checkSuffix(suffix, q.Quality, q.Rule)
+	quality, tier, reason := checkSuffix(suffix, q.Quality, q.Rule)
 	if reason != "" {
 		return candidate{}, reason
 	}
@@ -329,7 +329,7 @@ func matchResolvedMovie(q contract.MovieSearch, c savedConnection, r adapter.Rel
 	if r.Seeders != nil {
 		seeders = *r.Seeders
 	}
-	hit := contract.MovieCandidate{RSSLastSeen: r.RSSLastSeen, Priority: c.rank(), Protocol: r.Protocol, Quality: quality, ID: id, Title: title, Source: c.Name, SizeBytes: *r.SizeBytes, Seeders: seeders}
+	hit := contract.MovieCandidate{RSSLastSeen: r.RSSLastSeen, Priority: c.rank(), Protocol: r.Protocol, Quality: quality, QualityTier: tier, ID: id, Title: title, Source: c.Name, SizeBytes: *r.SizeBytes, Seeders: seeders}
 	// The dispatch ID pins the exact listing. A failed torrent must also
 	// stay excluded when relisted with a different GUID, size or name.
 	if q.Rule != nil && q.RequestID != "preview" || len(q.SkipKeys) > 0 || len(q.SkippedPacks) > 0 {
@@ -673,7 +673,10 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 	})
 	sort.Slice(out.Items, func(i, j int) bool {
 		a, b := out.Items[i], out.Items[j]
-		if q.Rule != nil && a.Quality != b.Quality {
+		if a.QualityTier != b.QualityTier {
+			return a.QualityTier < b.QualityTier
+		}
+		if a.QualityTier == 0 && q.Rule != nil && a.Quality != b.Quality {
 			return q.Rule.Rank(a.Quality) < q.Rule.Rank(b.Quality)
 		}
 		if a.Score != b.Score {
@@ -982,23 +985,30 @@ func (s *Service) transferFile(ctx context.Context, in contract.TransferLookup) 
 }
 
 // The offline sample and live candidate path share all suffix gates.
-func checkSuffix(suffix, preferred string, rule *contract.MovieRule) (string, string) {
+func checkSuffix(suffix, preferred string, rule *contract.MovieRule) (string, int, string) {
 	if unsafeRelease.MatchString(suffix) {
-		return "", "format"
+		return "", 0, "format"
 	}
 	qualities := resolutions.FindAllString(suffix, 2)
 	if len(qualities) != 1 {
-		return "", "resolution"
+		return "", 0, "resolution"
 	}
 	quality := qualities[0]
 	if rule == nil && quality != preferred || rule != nil && rule.Rank(quality) < 0 {
-		return "", "resolution"
+		return "", 0, "resolution"
+	}
+	tier := 0
+	if rule != nil && len(rule.QualityTiers) > 0 {
+		tier = sourceTier(suffix, quality, rule.QualityTiers)
+		if tier == 0 {
+			return "", 0, "quality_source"
+		}
 	}
 	if rule != nil && !matchesCodec(suffix, rule.Codec) {
-		return "", "codec"
+		return "", 0, "codec"
 	}
 	if reason := rejectLabels(suffix, rule); reason != "" {
-		return "", reason
+		return "", 0, reason
 	}
-	return quality, ""
+	return quality, tier, ""
 }

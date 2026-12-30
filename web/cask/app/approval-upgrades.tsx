@@ -12,7 +12,7 @@ export function useApprovalUpgrades(saved: Options, rule: S["MovieRule"], conver
   const [enabled, setEnabled] = useState(!!saved.upgrade);
   const [points, setPoints] = useState(saved.upgrade_score?.toString() ?? "");
   const [extension, setExtension] = useState(!!saved.auto_extension);
-  const available = rule.copy_to_library && !converting;
+  const available = rule.copy_to_library && !converting && !rule.quality_tiers?.length;
   const upgrade = available && enabled;
   const score = upgrade ? Number(points) : 0;
   const needTarget = upgrade && !rule.fallback && !score;

@@ -300,6 +300,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/comparison/quality-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview supported Radarr or Sonarr quality orders */
+        get: operations["manager-quality-orders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/connections": {
         parameters: {
             query?: never;
@@ -4074,7 +4091,7 @@ export interface components {
             matches?: components["schemas"]["FormatMatch"][] | null;
             normalized: string;
             /** @enum {string} */
-            rejection?: "format" | "resolution" | "codec" | "excluded" | "language" | "audio" | "edition" | "format_required" | "format_blocked" | "score";
+            rejection?: "format" | "resolution" | "quality_source" | "codec" | "excluded" | "language" | "audio" | "edition" | "format_required" | "format_blocked" | "score";
             /** Format: int64 */
             score: number;
         };
@@ -4557,6 +4574,32 @@ export interface components {
             runtime_minutes?: number;
             /** Format: int64 */
             season_count?: number;
+        };
+        ManagerQualityOrder: {
+            name: string;
+            /** @description Supported enabled groups in descending preference. Commas separate tied formats. */
+            quality_tiers: string[];
+            resolutions: string[];
+            source_name: string;
+            /**
+             * Format: int64
+             * @description Enabled qualities omitted because Cask cannot match them.
+             */
+            unsupported: number;
+        };
+        ManagerQualityOrders: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ManagerQualityOrders.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["ManagerQualityOrder"][];
+            /**
+             * Format: int64
+             * @description Managers whose profiles could not be read safely.
+             */
+            unavailable: number;
         };
         ManagerSelection: {
             /**
@@ -5197,6 +5240,11 @@ export interface components {
             protocol?: string;
             /** @enum {string} */
             quality?: "720p" | "1080p" | "2160p";
+            /**
+             * Format: int64
+             * @description Position in the source and resolution order, starting at one.
+             */
+            quality_tier?: number;
             /** @description Opaque content identity scoped to an automated monitor */
             release_key?: string;
             /**
@@ -5458,6 +5506,8 @@ export interface components {
             prefer_labels?: string;
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
+            /** @description Best first. Comma-separated source-resolution keys within a tier are equally preferred. */
+            quality_tiers?: string[] | null;
             require_tmdb: boolean;
             /** @description Require every comma-separated language tag on recognized audio streams before library import. Up to eight tags. */
             required_audio_languages?: string;
@@ -5990,6 +6040,8 @@ export interface components {
             prefer_labels?: string;
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
+            /** @description Best first. Comma-separated source-resolution keys within a tier are equally preferred. */
+            quality_tiers?: string[] | null;
             require_tmdb: boolean;
             /** @description Require every comma-separated language tag on recognized audio streams before library import. Up to eight tags. */
             required_audio_languages?: string;
@@ -6155,6 +6207,8 @@ export interface components {
             prefer_labels?: string;
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
+            /** @description Best first. Comma-separated source-resolution keys within a tier are equally preferred. */
+            quality_tiers?: string[] | null;
             require_tmdb: boolean;
             /** @description Require every comma-separated language tag on recognized audio streams before library import. Up to eight tags. */
             required_audio_languages?: string;
@@ -6235,7 +6289,7 @@ export interface components {
             /** Format: int64 */
             count: number;
             /** @enum {string} */
-            reason: "protocol" | "identity" | "missing_id" | "runtime" | "runtime_size" | "delayed" | "unknown_age" | "size" | "seeders" | "title" | "format" | "resolution" | "codec" | "settings" | "score" | "language" | "audio" | "edition" | "excluded" | "format_required" | "format_blocked" | "previously_skipped" | "box_set";
+            reason: "protocol" | "identity" | "missing_id" | "runtime" | "runtime_size" | "delayed" | "unknown_age" | "size" | "seeders" | "title" | "format" | "resolution" | "quality_source" | "codec" | "settings" | "score" | "language" | "audio" | "edition" | "excluded" | "format_required" | "format_blocked" | "previously_skipped" | "box_set";
         };
         ReplayInput: {
             /**
@@ -10194,6 +10248,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EpisodeComparison"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "manager-quality-orders": {
+        parameters: {
+            query: {
+                kind: "movie" | "series";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagerQualityOrders"];
                 };
             };
             /** @description Unauthorized */

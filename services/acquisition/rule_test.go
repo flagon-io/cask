@@ -290,6 +290,14 @@ func TestFormatRanking(t *testing.T) {
 			t.Fatal(opts.Items)
 		}
 	}
+	rule.QualityTiers = []string{"WEBDL-1080p,WEBRip-720p", "Bluray-1080p"}
+	opts, _, _ = s.movieOptions(t.Context(), q)
+	// The two WEB releases tie on quality, so their scores decide. The
+	// higher-scoring BluRay ranks behind both. Bare WEB is ambiguous.
+	if len(opts.Items) != 3 || opts.Items[0].Score != 10 || opts.Items[1].Score != 5 || opts.Items[2].Score != 25 || opts.Items[2].QualityTier != 2 || len(opts.Skipped) != 1 || opts.Skipped[0].Reason != "quality_source" || opts.Skipped[0].Count != 2 {
+		t.Fatal(opts)
+	}
+	rule.QualityTiers = nil
 	rule.ScoreMinimum = 26
 	opts, _, _ = s.movieOptions(t.Context(), q)
 	if len(opts.Items) != 1 || opts.Items[0].Score != 120 || opts.Items[0].Quality != "720p" {

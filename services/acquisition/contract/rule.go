@@ -136,6 +136,7 @@ type FormatRule struct {
 
 // QualityLimits is a snapshot. A profile never grants a source, client or import permission.
 type QualityLimits struct {
+	QualityTiers           []string     `json:"quality_tiers,omitempty" maxItems:"14" doc:"Best first. Comma-separated source-resolution keys within a tier are equally preferred."`
 	MinPerMinute           int          `json:"min_mib_per_minute,omitempty" minimum:"0" maximum:"1024" doc:"Minimum MiB per minute of TMDB runtime, zero disables."`
 	MaxPerMinute           int          `json:"max_mib_per_minute,omitempty" minimum:"0" maximum:"1024" doc:"Maximum MiB per minute of TMDB runtime, zero disables."`
 	TorrentDelay           int          `json:"torrent_delay_minutes,omitempty" minimum:"0" maximum:"10080" doc:"Minimum torrent age in minutes."`
@@ -188,6 +189,12 @@ func (l QualityLimits) Rank(quality string) int {
 func (l QualityLimits) UsesRuntime() bool { return l.MinPerMinute > 0 || l.MaxPerMinute > 0 }
 
 func (l QualityLimits) Valid() bool {
+	if len(l.QualityTiers) > 0 {
+		order, ok := medianame.QualityOrder(l.QualityTiers)
+		if !ok || order != [3]string{l.Quality, l.Fallback, l.LastChoice} {
+			return false
+		}
+	}
 	if !medianame.ValidAudioLanguages(l.RequiredAudioLanguages) {
 		return false
 	}

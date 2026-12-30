@@ -4595,6 +4595,7 @@
             "enum": [
               "format",
               "resolution",
+              "quality_source",
               "codec",
               "excluded",
               "language",
@@ -6029,6 +6030,73 @@
             "type": "integer"
           }
         },
+        "type": "object"
+      },
+      "ManagerQualityOrder": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "quality_tiers": {
+            "description": "Supported enabled groups in descending preference. Commas separate tied formats.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "resolutions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "source_name": {
+            "type": "string"
+          },
+          "unsupported": {
+            "description": "Enabled qualities omitted because Cask cannot match them.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source_name",
+          "name",
+          "quality_tiers",
+          "resolutions",
+          "unsupported"
+        ],
+        "type": "object"
+      },
+      "ManagerQualityOrders": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/ManagerQualityOrders.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ManagerQualityOrder"
+            },
+            "type": "array"
+          },
+          "unavailable": {
+            "description": "Managers whose profiles could not be read safely.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "unavailable"
+        ],
         "type": "object"
       },
       "ManagerSelection": {
@@ -7546,6 +7614,13 @@
             ],
             "type": "string"
           },
+          "quality_tier": {
+            "description": "Position in the source and resolution order, starting at one.",
+            "format": "int64",
+            "maximum": 14,
+            "minimum": 1,
+            "type": "integer"
+          },
           "release_key": {
             "description": "Opaque content identity scoped to an automated monitor",
             "type": "string"
@@ -8190,6 +8265,17 @@
               "2160p"
             ],
             "type": "string"
+          },
+          "quality_tiers": {
+            "description": "Best first. Comma-separated source-resolution keys within a tier are equally preferred.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 14,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "require_tmdb": {
             "type": "boolean"
@@ -9670,6 +9756,17 @@
             ],
             "type": "string"
           },
+          "quality_tiers": {
+            "description": "Best first. Comma-separated source-resolution keys within a tier are equally preferred.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 14,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "require_tmdb": {
             "type": "boolean"
           },
@@ -10041,6 +10138,17 @@
             ],
             "type": "string"
           },
+          "quality_tiers": {
+            "description": "Best first. Comma-separated source-resolution keys within a tier are equally preferred.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 14,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "require_tmdb": {
             "type": "boolean"
           },
@@ -10186,6 +10294,7 @@
               "title",
               "format",
               "resolution",
+              "quality_source",
               "codec",
               "settings",
               "score",
@@ -17825,6 +17934,114 @@
           }
         ],
         "summary": "Compare one Sonarr series with a matching library by episode number",
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/api/v1/catalog/comparison/quality-profiles": {
+      "get": {
+        "operationId": "manager-quality-orders",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "movie",
+                "series"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagerQualityOrders"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Preview supported Radarr or Sonarr quality orders",
         "tags": [
           "Catalog"
         ]

@@ -40,6 +40,10 @@ type LocalCollectionInput struct {
 	Query         string `query:"q" maxLength:"100"`
 	Issues        bool   `query:"issues"`
 }
+type ManagerQualityInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Kind          string `query:"kind" required:"true" enum:"movie,series"`
+}
 type EpisodeComparisonInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	SeriesID      string `query:"series_id" required:"true" minLength:"1" maxLength:"128"`
@@ -248,6 +252,19 @@ func registerConnections(hapi huma.API, cfg Config, catalog *url.URL, verifier *
 		target.RawQuery = url.Values{"kind": {i.Kind}}.Encode()
 		return requestService[contract.PublicationSettings](ctx, client, cfg, target, "PUT", i.Body, http.Header{"X-Cask-Admin": {"true"}, "X-Cask-Viewer": {p.Subject}}, "Catalog")
 	})
+	huma.Register(hapi, huma.Operation{OperationID: "manager-quality-orders", Method: "GET", Path: "/api/v1/catalog/comparison/quality-profiles", Summary: "Preview supported Radarr or Sonarr quality orders", Tags: []string{"Catalog"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{401, 403, 409, 422, 503}},
+		func(ctx context.Context, i *ManagerQualityInput) (*connectionOutput[contract.ManagerQualityOrders], error) {
+			p, err := verifier.Verify(ctx, i.Authorization)
+			if err != nil {
+				return nil, huma.Error401Unauthorized("Valid bearer token required")
+			}
+			if !cfg.isAdmin(p) {
+				return nil, huma.Error403Forbidden("Cask administrator access required")
+			}
+			target := catalog.JoinPath("v1", "comparison", "quality-profiles")
+			target.RawQuery = url.Values{"kind": {i.Kind}}.Encode()
+			return requestService[contract.ManagerQualityOrders](ctx, client, cfg, target, "GET", nil, http.Header{"X-Cask-Admin": {"true"}, "X-Cask-Viewer": {p.Subject}}, "Catalog")
+		})
 	huma.Register(hapi, huma.Operation{OperationID: "compare-episodes", Method: "GET", Path: "/api/v1/catalog/comparison/episodes", Summary: "Compare one Sonarr series with a matching library by episode number", Tags: []string{"Catalog"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{401, 403, 409, 422, 503}},
 		func(ctx context.Context, i *EpisodeComparisonInput) (*connectionOutput[contract.EpisodeComparison], error) {
 			p, err := verifier.Verify(ctx, i.Authorization)

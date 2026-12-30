@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
@@ -16,6 +17,9 @@ import (
 )
 
 func qualityOrder(r *acquisition.MovieRule) string {
+	if len(r.QualityTiers) > 0 {
+		return strings.Join(r.QualityTiers, " \u2192 ")
+	}
 	label := r.Quality
 	if r.Fallback != "" {
 		label += " → " + r.Fallback
@@ -186,6 +190,13 @@ func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acqui
 	}
 	if len(rule.AdditionalSources) > 0 && opts.Sources != 1+len(rule.AdditionalSources) {
 		return preview, selection, failure(409, "An indexer changed or is missing. Review the saved sources.")
+	}
+	if len(rule.QualityTiers) > 0 {
+		for _, hit := range opts.Items {
+			if hit.QualityTier < 1 || hit.QualityTier > len(rule.QualityTiers) || hit.Quality == "" || !strings.Contains(rule.QualityTiers[hit.QualityTier-1]+",", "-"+hit.Quality+",") {
+				return preview, selection, failure(409, "Cannot verify quality order. Update Acquisition.")
+			}
+		}
 	}
 	if !opts.WaitSupported && slices.ContainsFunc(rule.AdditionalSources, func(p acquisition.SourcePreference) bool { return p.WaitMinutes > 0 }) {
 		return preview, selection, failure(409, "Update Acquisition before enabling fallback waits.")

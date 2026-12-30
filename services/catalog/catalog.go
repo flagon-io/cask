@@ -243,6 +243,7 @@ func (s *Service) Handler(token string) http.Handler {
 	mux.Handle("PUT /v1/collections/watches", auth.RequireService(token, http.HandlerFunc(s.serveWatches)))
 	mux.Handle("POST /v1/comparison/sonarr-episodes", auth.RequireService(token, http.HandlerFunc(s.verifySonarrEpisodes)))
 	mux.Handle("POST /v1/comparison/wanted", auth.RequireService(token, http.HandlerFunc(s.verifyWanted)))
+	mux.Handle("GET /v1/comparison/quality-profiles", auth.RequireService(token, http.HandlerFunc(s.serveManagerQuality)))
 	mux.Handle("GET /v1/comparison/episodes", auth.RequireService(token, http.HandlerFunc(s.serveEpisodeComparison)))
 	s.registerRestricted(mux, token)
 	s.registerMatches(mux, token)
