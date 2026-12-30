@@ -430,6 +430,15 @@ createServer(async (req,res) => {
         episodes.push({show_id:2000,id:9100,air_date:"2023-01-01",order:13,season_number:0,episode_number:11});
       }
       body={id:path.split("/").pop(),type:2,episode_count:episodes.length,group_count:1,groups:[{episodes}]};
+      if(process.env.CASK_FIXTURE_LATE_BATCH && path.endsWith("234567")){
+        const alternate=episodes.map(ep=>({...ep,order:ep.order===12?14:ep.order===14?12:ep.order}));
+        body.groups=[
+          {id:"000000000000000000000002",order:1,name:"Home video",episodes},
+          {id:"000000000000000000000001",order:0,name:"Original broadcast",episodes:alternate},
+        ];
+        body.group_count=2;
+        body.episode_count=episodes.length*2;
+      }
     }
     else if (path === "/tv/2000") {
       body={...series,seasons:[{season_number:0,episode_count:1},{season_number:1,episode_count:2},{season_number:2,episode_count:3},{season_number:3,episode_count:2}]};

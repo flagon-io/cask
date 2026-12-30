@@ -17,7 +17,7 @@ type CollectionInput struct {
 }
 type SeriesSearchInput struct {
 	CollectionInput
-	GroupID string `query:"group_id" pattern:"^[a-fA-F0-9]{24}$" doc:"Review one absolute episode group listed for this series."`
+	GroupID string `query:"group_id" pattern:"^[a-fA-F0-9]{24}(:[a-fA-F0-9]{24})?$" doc:"Preview a listed TMDB order or one of its sequences using the returned group_id."`
 }
 type RequestCollectionInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`

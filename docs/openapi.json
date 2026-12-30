@@ -6712,8 +6712,8 @@
             "type": "string"
           },
           "absolute_group": {
-            "description": "Optional TMDB absolute order group. The selected offset must match the group.",
-            "maxLength": 24,
+            "description": "Reviewed TMDB order ID, optionally followed by a colon and sequence ID. The saved numbering must match.",
+            "maxLength": 49,
             "type": "string"
           },
           "absolute_pack_end": {
@@ -11146,8 +11146,8 @@
         "additionalProperties": false,
         "properties": {
           "absolute_group": {
-            "description": "Optional TMDB absolute order group. The selected offset must match the group.",
-            "maxLength": 24,
+            "description": "Reviewed TMDB order ID, optionally followed by a colon and sequence ID. The saved numbering must match.",
+            "maxLength": 49,
             "type": "string"
           },
           "absolute_start": {
@@ -11569,6 +11569,16 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "absolute_blocks": {
+            "description": "Independently numbered sequences within this order. Preview one using its complete group_id before saving.",
+            "items": {
+              "$ref": "#/components/schemas/AbsoluteGroupOption"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "absolute_groups": {
             "description": "TMDB absolute orders available for explicit review. Choose a group_id to preview its numbering.",
@@ -21491,13 +21501,13 @@
             }
           },
           {
-            "description": "Review one absolute episode group listed for this series.",
+            "description": "Preview a listed TMDB order or one of its sequences using the returned group_id.",
             "explode": false,
             "in": "query",
             "name": "group_id",
             "schema": {
-              "description": "Review one absolute episode group listed for this series.",
-              "pattern": "^[a-fA-F0-9]{24}$",
+              "description": "Preview a listed TMDB order or one of its sequences using the returned group_id.",
+              "pattern": "^[a-fA-F0-9]{24}(:[a-fA-F0-9]{24})?$",
               "type": "string"
             }
           }

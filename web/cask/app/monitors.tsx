@@ -470,7 +470,10 @@ export function MonitorDialog({
   }, [media.tmdbId, ready, series, reviewGroup]);
   const order = !reviewGroup || suggestions?.absolute_order?.group_id === reviewGroup
     ? suggestions?.absolute_order : undefined;
-  const selectedGroup = choices.find(option => option.group_id === group);
+  const sequences = suggestions?.absolute_blocks ?? [];
+  const selectedGroup = [...choices, ...sequences].find(option => option.group_id === group);
+  const parentOrder = reviewGroup.split(":")[0];
+  const sequenceChoice = reviewGroup.includes(":") ? reviewGroup : "";
   const irregularOrder = order?.irregular?.find(n => n.season === season &&
     (existing || (n.positions.length === episodes?.length && (n.first_episode ?? 1) === episodeBase)));
   const irregular = irregularOrder?.positions;
@@ -989,15 +992,25 @@ export function MonitorDialog({
                     Match absolute episode numbers
                   </Label>
                   {absolute && <>
-                    {!existing && !group && (choices.length > 1 || reviewGroup) && <>
-                      <SelectField aria-label="TMDB absolute order" value={reviewGroup}
+                    {!existing && !group && (choices.length > 1 || reviewGroup || sequences.length > 0) && <>
+                      {choices.length > 1 && <SelectField aria-label="TMDB absolute order" value={parentOrder}
                         onValueChange={value => { setSuggestions(undefined); setReviewGroup(value); }}>
                         <SelectItem value="">Choose an order to preview</SelectItem>
                         {choices.map(option => <SelectItem key={option.group_id} value={option.group_id}>
                           {option.name} · {option.group_id.slice(-6)}
                         </SelectItem>)}
-                      </SelectField>
-                      {reviewGroup && (suggestions === undefined
+                      </SelectField>}
+                      {sequences.length > 0 && <>
+                        <small>TMDB lists multiple sequences in this order. Choose the one that matches your release.</small>
+                        <SelectField aria-label="TMDB numbering sequence" value={sequenceChoice}
+                          onValueChange={value => { setSuggestions(undefined); setReviewGroup(value || parentOrder); }}>
+                          <SelectItem value="">Choose a sequence to preview</SelectItem>
+                          {sequences.map(option => <SelectItem key={option.group_id} value={option.group_id}>
+                            {option.name} ({option.group_id.slice(-6)})
+                          </SelectItem>)}
+                        </SelectField>
+                      </>}
+                      {reviewGroup && (!sequences.length || sequenceChoice) && (suggestions === undefined
                         ? <small role="status">Checking episode numbers…</small>
                         : !irregular && !mapping && <small role="status">This order could not be verified for season {season}. Choose another order or enter numbers manually.</small>)}
                     </>}

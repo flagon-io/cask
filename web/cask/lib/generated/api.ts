@@ -4870,7 +4870,7 @@ export interface components {
              * @example https://example.com/api/v1/schemas/MonitorInput.json
              */
             readonly $schema?: string;
-            /** @description Optional TMDB absolute order group. The selected offset must match the group. */
+            /** @description Reviewed TMDB order ID, optionally followed by a colon and sequence ID. The saved numbering must match. */
             absolute_group?: string;
             /**
              * Format: int64
@@ -6575,7 +6575,7 @@ export interface components {
             created: components["schemas"]["Request"][];
         };
         SeasonFollow: {
-            /** @description Optional TMDB absolute order group. The selected offset must match the group. */
+            /** @description Reviewed TMDB order ID, optionally followed by a colon and sequence ID. The saved numbering must match. */
             absolute_group?: string;
             /**
              * Format: int64
@@ -6754,6 +6754,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/SeriesSearchOptions.json
              */
             readonly $schema?: string;
+            /** @description Independently numbered sequences within this order. Preview one using its complete group_id before saving. */
+            absolute_blocks?: components["schemas"]["AbsoluteGroupOption"][] | null;
             /** @description TMDB absolute orders available for explicit review. Choose a group_id to preview its numbering. */
             absolute_groups?: components["schemas"]["AbsoluteGroupOption"][] | null;
             absolute_order?: components["schemas"]["AbsoluteOrder"];
@@ -12916,7 +12918,7 @@ export interface operations {
     "get-series-search-options": {
         parameters: {
             query?: {
-                /** @description Review one absolute episode group listed for this series. */
+                /** @description Preview a listed TMDB order or one of its sequences using the returned group_id. */
                 group_id?: string;
             };
             header?: never;

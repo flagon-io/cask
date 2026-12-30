@@ -361,7 +361,7 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 	if len(in.AbsolutePositions) > 0 && (in.AbsoluteGroup == "" || len(in.AbsolutePositions) > 2000) {
 		return nil, failure(400, "Choose a reviewed TMDB episode map.")
 	}
-	if in.AbsoluteGroup != "" && (!groupKey.MatchString(in.AbsoluteGroup) || in.AbsoluteStart == 0) {
+	if in.AbsoluteGroup != "" && (!orderKey.MatchString(in.AbsoluteGroup) || in.AbsoluteStart == 0) {
 		return nil, failure(400, "Choose a valid TMDB absolute order and first number")
 	}
 	if in.AbsoluteStart != 0 && (in.AbsoluteStart < 1 || in.AbsoluteStart > 9999 || in.Kind != "series" || in.Season < 1 || in.Daily || in.Combined || in.Specials || in.FollowSeries || in.PreferPacks) {
@@ -1480,7 +1480,7 @@ func validAbsolute(m contract.Media) bool {
 	if m.AbsolutePosition != 0 && (m.AbsoluteGroup == "" || m.AbsolutePosition < 1 || m.AbsolutePosition > 9999 || m.AbsoluteStart > 9999 || m.EpisodeNumber > 9999 || m.EpisodeNumber == 1 && m.AbsolutePosition != m.AbsoluteStart) {
 		return false
 	}
-	if m.AbsoluteGroup != "" && (m.AbsoluteEpisodeID <= 0 || m.AbsoluteStart == 0 || !groupKey.MatchString(m.AbsoluteGroup)) || m.AbsoluteGroup == "" && m.AbsoluteEpisodeID != 0 {
+	if m.AbsoluteGroup != "" && (m.AbsoluteEpisodeID <= 0 || m.AbsoluteStart == 0 || !orderKey.MatchString(m.AbsoluteGroup)) || m.AbsoluteGroup == "" && m.AbsoluteEpisodeID != 0 {
 		return false
 	}
 	if (m.AbsolutePackStart != 0 || m.AbsolutePackEnd != 0) && (!validBatch(m) || !packIncludes(m, m.EpisodeNumber)) {

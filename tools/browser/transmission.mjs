@@ -571,7 +571,17 @@ async function checkPack(app,member,daemon){
     await dialog.getByLabel("Match absolute episode numbers").check();
     await dialog.getByRole("combobox",{name:"TMDB absolute order"}).click();
     await dialog.getByRole("option",{name:/Include specials/}).click();
+    const sequence=dialog.getByRole("combobox",{name:"TMDB numbering sequence"});
+    await sequence.waitFor();
+    assert.equal(await button(dialog,"Use TMDB episode numbers").count(),0);
+    await sequence.click();
+    await dialog.getByRole("option",{name:/Original broadcast/}).click();
+    await dialog.getByText(/E1089 . 13,/).waitFor();
+    await sequence.click();
+    await dialog.getByRole("option",{name:/Home video/}).click();
+    await dialog.getByText(/E1089 . 15,/).waitFor();
     await button(dialog,"Use TMDB episode numbers").click();
+    await dialog.getByText(/TMDB absolute order selected.*Home video/).waitFor();
     await dialog.getByLabel("Search for a season pack").check();
     await dialog.getByText(/Cask checks the air date of each special/).waitFor();
   }else if(followRetry||packUpgrades){

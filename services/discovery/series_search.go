@@ -15,7 +15,7 @@ func (s *Service) seriesSearchOptions(ctx context.Context, id int, group string)
 	if id < 1 || id > 2147483647 {
 		return out, failure(400, "Invalid series")
 	}
-	if group != "" && !groupKey.MatchString(group) {
+	if group != "" && !orderKey.MatchString(group) {
 		return out, failure(400, "Invalid episode group")
 	}
 	var raw struct {
@@ -91,8 +91,11 @@ func (s *Service) seriesSearchOptions(ctx context.Context, id int, group string)
 		group = out.AbsoluteGroups[0].GroupID
 	}
 	if group != "" {
-		if order, err := s.absoluteOrder(ctx, id, group); err == nil {
-			out.AbsoluteOrder = order.suggestion(counts)
+		if order, err := s.reviewAbsoluteOrder(ctx, id, group); err == nil {
+			out.AbsoluteBlocks = order.blocks
+			if order.bySeason != nil {
+				out.AbsoluteOrder = order.suggestion(counts)
+			}
 		}
 	}
 	first := 1
