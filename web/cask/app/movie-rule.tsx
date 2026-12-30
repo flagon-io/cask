@@ -1,4 +1,6 @@
 "use client";
+
+import { useApprovalUpgrades } from "./approval-upgrades";
 import { IndexerPreferences, validSources } from "./indexer-preferences";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -120,8 +122,9 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
   const source = sources.find(s => s.binding === rule.source_binding);
   const client = clients.find(c => c.binding === rule.client_binding);
   const missing = !sources.length || !clients.length;
-  const valid = validFilename(template,false) && !invalidCap && source && client && source.protocol===client.protocol && validSources(sources,source,rule.additional_sources??[],clients,rule.alternate_client) && validLimits(rule) && (!rule.required_audio_languages || rule.copy_to_library) && (!rule.copy_to_library || settings.can_import);
-  const dirty = template !== (settings.processing?.filename_template ?? "") || movieWindow?.type!==settings.movie_window?.type || movieWindow?.region!==settings.movie_window?.region || !!processing?.keep_subtitles !== !!settings.processing?.keep_subtitles || processing?.mode !== settings.processing?.mode ||
+  const upgrades = useApprovalUpgrades(settings, rule, converting, () => change({}));
+  const valid = upgrades.valid && validFilename(template,false) && !invalidCap && source && client && source.protocol===client.protocol && validSources(sources,source,rule.additional_sources??[],clients,rule.alternate_client) && validLimits(rule) && (!rule.required_audio_languages || rule.copy_to_library) && (!rule.copy_to_library || settings.can_import);
+  const dirty = upgrades.dirty || template !== (settings.processing?.filename_template ?? "") || movieWindow?.type!==settings.movie_window?.type || movieWindow?.region!==settings.movie_window?.region || !!processing?.keep_subtitles !== !!settings.processing?.keep_subtitles || processing?.mode !== settings.processing?.mode ||
     processing?.max_output_gib !== settings.processing?.max_output_gib || !settings.rule || (Object.keys(rule) as (keyof Rule)[]).some(k => settings.rule?.[k] !== rule[k]);
   function change(update: Partial<Rule>) {
     setConfirm(undefined); setNotice(""); setError(""); setRule(old => ({ ...old, ...update }));
@@ -133,10 +136,10 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
       const c = await authenticatedApiClient();
       const { data, error } = await c.PUT("/api/v1/movie-automation", {
         params: { header: { "If-Match": `"rev-${settings.revision}"` } },
-        body: enable ? { is_enabled: true, rule, processing, movie_window:movieWindow, keep_waiting_imports:keepWaiting || undefined } : { is_enabled: false },
+        body: enable ? { is_enabled: true, ...upgrades.body, rule, processing, movie_window:movieWindow, keep_waiting_imports:keepWaiting || undefined } : { is_enabled: false },
       });
       if (!data) return setError(error?.detail ?? "Could not save movie automation.");
-      onChange({ ...settings, revision: data.revision, rule: data.rule, movie_window:data.movie_window, processing: data.processing });
+      onChange({ ...settings, upgrade: data.upgrade, upgrade_score: data.upgrade_score, auto_extension: data.auto_extension, revision: data.revision, rule: data.rule, movie_window:data.movie_window, processing: data.processing });
       setNotice(enable ? "Automatic downloads enabled for new movie approvals." : "Automatic downloads disabled.");
     } catch { setError("Could not save the rule. Refresh to check its status."); }
     finally { setBusy(false); setConfirm(undefined); }
@@ -174,6 +177,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
           {!!rule.required_audio_languages && !rule.copy_to_library && <small role="alert">Enable library imports to verify audio languages.</small>}
           {(settings.can_import || rule.copy_to_library) && <Label className="automation-check"><input type="checkbox" checked={rule.copy_to_library} onChange={e=>change({copy_to_library:e.target.checked})}/>Import completed movies to the library</Label>}
           {rule.copy_to_library && <>
+            {upgrades.fields}
             <FilenameField series={false} value={filename} change={value=>{setFilename(value);setConfirm(undefined);}}/>
             <Label>Automatic import format
               <SelectField aria-label="Automatic import format" value={mode} disabled={busy}
@@ -201,7 +205,7 @@ export function MovieRuleEditor({ settings, delegated, configure, reload, onChan
     {notice && <div role="status" className="notice">{notice}</div>}
     {!delegated && (settings.rule || !missing) && <footer>
       {confirm ? <>
-        <p>{confirm === "enable" && template && <>Filenames will use <code>{template}</code>. </>}{confirm === "enable" ? `Send future approved ${order(rule)} movies to ${client?.name}, including automatic approvals?` : "Disable automatic downloads?"} {confirm==="enable" && movieWindow && ` Wait for the ${movieWindow.region} ${windowLabels[movieWindow.type]} release. `}{confirm === "enable" && converting && `Queue ${mode === "selective" ? "selective" : "full"} conversion to MKV${cap ? " up to " + cap + " GiB" : " without a size limit"} for each movie. ${keep ? "Keep embedded subtitles." : "Drop embedded subtitles."} `}{settings.rule && (confirm==="enable" && keepWaiting ? "Pending searches will stop. Waiting imports will keep their original settings." : "Pending searches and waiting automatic imports will stop. Active transfers and conversions continue.")}</p>
+        <p>{confirm === "enable" && template && <>Filenames will use <code>{template}</code>. </>}{confirm === "enable" ? `Send future approved ${order(rule)} movies to ${client?.name}, including automatic approvals?` : "Disable automatic downloads?"} {confirm==="enable" && movieWindow && ` Wait for the ${movieWindow.region} ${windowLabels[movieWindow.type]} release. `}{confirm === "enable" && converting && `Queue ${mode === "selective" ? "selective" : "full"} conversion to MKV${cap ? " up to " + cap + " GiB" : " without a size limit"} for each movie. ${keep ? "Keep embedded subtitles." : "Drop embedded subtitles."} `}{confirm==="enable" && upgrades.summary} {settings.rule && (confirm==="enable" && keepWaiting ? "Pending searches will stop. Waiting imports will keep their original settings." : "Pending searches and waiting automatic imports will stop. Active transfers and conversions continue.")}</p>
         {confirm==="enable" && settings.rule?.copy_to_library && rule.copy_to_library &&
           <Label className="automation-check">
             <input type="checkbox" checked={keepWaiting} disabled={busy} onChange={e=>setKeepWaiting(e.target.checked)}/>

@@ -1,5 +1,7 @@
 "use client";
 
+import { useApprovalUpgrades } from "./approval-upgrades";
+
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -34,7 +36,8 @@ export function SeriesRuleEditor({ settings, saved, delegated, onChange, reload 
   const [confirm,setConfirm] = useState(false);
   const source=sources.find(s=>s.binding===rule.source_binding);
   const client=clients.find(c=>c.binding===rule.client_binding);
-  const valid=!delegated && settings.endpoints_available && source && client && source.protocol===client.protocol &&
+  const upgrades = useApprovalUpgrades(saved, rule, false, () => change({}));
+  const valid=upgrades.valid && !delegated && settings.endpoints_available && source && client && source.protocol===client.protocol &&
     validSources(sources,source,rule.additional_sources??[],clients,rule.alternate_client) && validLimits(rule) &&
     (!rule.required_audio_languages || rule.copy_to_library) && (!rule.copy_to_library || settings.can_import);
 
@@ -50,7 +53,7 @@ export function SeriesRuleEditor({ settings, saved, delegated, onChange, reload 
       const api=await authenticatedApiClient();
       const {data,error}=await api.PUT("/api/v1/series-automation",{
         params:{header:{"If-Match":'"rev-'+saved.revision+'"'}},
-        body:enable?{is_enabled:true,rule,prefer_packs:rule.copy_to_library && packs,auto_replace:rule.copy_to_library && retry}:{is_enabled:false},
+        body:enable?{is_enabled:true,...upgrades.body,rule,prefer_packs:rule.copy_to_library && packs,auto_replace:rule.copy_to_library && retry}:{is_enabled:false},
       });
       if(!data){setError(error?.detail??"Could not save series settings.");return;}
       onChange(data);
@@ -64,7 +67,7 @@ export function SeriesRuleEditor({ settings, saved, delegated, onChange, reload 
     <header className="rule-setup">
       <div><h2>Series downloads</h2>
         <p className="muted">{delegated?"Disable Sonarr delegation to automate series in Cask.":saved.rule?
-          "New approvals use "+saved.rule.quality+" and "+(saved.prefer_packs?"prefer season packs.":"search for individual episodes."):
+          "New approvals use "+saved.rule.quality+" and "+(saved.prefer_packs?"prefer season packs.":"search for individual episodes.")+(saved.upgrade?" Automatic upgrades enabled.":""):
           "Automatically monitor a requested season, specials or an entire series on approval."}</p>
       </div>
       <div className="actions">
@@ -100,6 +103,7 @@ export function SeriesRuleEditor({ settings, saved, delegated, onChange, reload 
             </Label>}
             {rule.required_audio_languages&&!rule.copy_to_library&&<small>Enable imports to verify audio languages.</small>}
             {rule.copy_to_library&&<>
+              {upgrades.fields}
               <Label className="automation-check"><input type="checkbox" checked={packs} onChange={e=>{setPacks(e.target.checked);change({});}}/>Prefer season packs</Label>
               <small>For fully aired regular seasons, try one pack for multiple gaps. Size limits apply to the whole pack.</small>
               <Label className="automation-check"><input type="checkbox" checked={retry} onChange={e=>{setRetry(e.target.checked);change({});}}/>Try up to two other releases after a confirmed download failure</Label>
@@ -115,7 +119,7 @@ export function SeriesRuleEditor({ settings, saved, delegated, onChange, reload 
         </aside>
       </div>
       <footer className="rule-setup">
-        {confirm?<><p>Start {rule.quality} downloads through {client?.name} on future approvals{rule.copy_to_library?" and import completed episodes":""}?</p>
+        {confirm?<><p>Start {rule.quality} downloads through {client?.name} on future approvals{rule.copy_to_library?" and import completed episodes":""}?{upgrades.summary}</p>
           <div className="actions"><Button disabled={busy} onClick={()=>void save(true)}>Confirm series rule</Button>
           <Button variant="secondary" disabled={busy} onClick={()=>setConfirm(false)}>Cancel</Button></div></>:
           <div className="actions">

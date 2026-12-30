@@ -69,6 +69,9 @@ func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomation
 	if !validWindow("movie", in.MovieWindow) || in.MovieWindow != nil && !in.Enabled {
 		return empty, failure(400, "Enable a rule and select a valid regional release")
 	}
+	if !validMovieUpgrades(in.ApprovalUpgrades, in.Rule, in.Processing) {
+		return empty, failure(400, "Upgrades require original library imports and a fallback or valid score target.")
+	}
 	if !validProcessing(in.Rule, in.Processing) {
 		return empty, failure(400, "Enable imports and check the filename template, conversion mode and output limit.")
 	}
@@ -102,7 +105,7 @@ func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomation
 	if in.Enabled && getRoute(s.state, "movie").Enabled {
 		return empty, failure(409, "Disable movie delegation before enabling automatic downloads")
 	}
-	if reflect.DeepEqual(current.MovieWindow, in.MovieWindow) && sameRule(current.Rule, in.Rule) && reflect.DeepEqual(current.Processing, in.Processing) {
+	if current.ApprovalUpgrades == in.ApprovalUpgrades && reflect.DeepEqual(current.MovieWindow, in.MovieWindow) && sameRule(current.Rule, in.Rule) && reflect.DeepEqual(current.Processing, in.Processing) {
 		return current, nil
 	}
 	next := s.state
@@ -131,7 +134,7 @@ func (s *Service) setAutomation(ctx context.Context, in contract.MovieAutomation
 			next.Jobs[id] = j
 		}
 	}
-	next.Automation = contract.MovieAutomation{MovieWindow: in.MovieWindow, Processing: in.Processing, Rule: in.Rule, Revision: current.Revision + 1}
+	next.Automation = contract.MovieAutomation{ApprovalUpgrades: in.ApprovalUpgrades, MovieWindow: in.MovieWindow, Processing: in.Processing, Rule: in.Rule, Revision: current.Revision + 1}
 	if err := s.commit(next); err != nil {
 		return empty, err
 	}
@@ -281,6 +284,10 @@ func attachSearch(st *state, r *contract.Request) error {
 		return err
 	}
 	j.Rule = st.Automation.Rule
+	if st.Automation.Upgrade {
+		pinned := st.Automation.ApprovalUpgrades
+		j.AfterImport = &pinned
+	}
 	j.Display.Revision = st.Jobs[r.ID].Display.Revision + 1
 	j.Display.Native = true
 	j.Display.Status = "monitoring"
@@ -473,7 +480,7 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 		j.NextAttempt = nextReleaseSearch(now, j, preview.RetryAt)
 	default:
 		j.SearchFailures = 0
-		if j.Upgrade {
+		if j.Upgrade || j.AfterImport != nil {
 			j.SelectedScore = preview.Best.Score
 		}
 		j.FeedMirrors = nil

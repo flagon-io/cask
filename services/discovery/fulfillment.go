@@ -39,6 +39,7 @@ type fulfillmentJob struct {
 	ManualSource      *processing.Receipt         `json:"manual_source,omitempty"`
 	VideoKey          string                      `json:"video_key,omitempty"`
 	KeepBackups       int                         `json:"keep_backups,omitempty"`
+	AfterImport       *contract.ApprovalUpgrades  `json:"after_import,omitempty"`
 	AutoExtension     bool                        `json:"auto_extension,omitempty"`
 	FirstFallback     time.Time                   `json:"first_fallback,omitzero"`
 	FeedMirrors       []feedMirror                `json:"feed_mirrors,omitempty"`
@@ -652,7 +653,7 @@ func validFulfillmentState(st state) bool {
 	if !st.validRetiredSkips() || !st.validPackSkips() {
 		return false
 	}
-	if !validWindow("movie", st.Automation.MovieWindow) || st.Automation.MovieWindow != nil && st.Automation.Rule == nil || !validProcessing(st.Automation.Rule, st.Automation.Processing) || st.Automation.Revision < 0 || st.Automation.Rule != nil && (st.Automation.Revision == 0 || !validRule(st.Automation.Rule) || getRoute(st, "movie").Enabled) {
+	if !validMovieUpgrades(st.Automation.ApprovalUpgrades, st.Automation.Rule, st.Automation.Processing) || !validWindow("movie", st.Automation.MovieWindow) || st.Automation.MovieWindow != nil && st.Automation.Rule == nil || !validProcessing(st.Automation.Rule, st.Automation.Processing) || st.Automation.Revision < 0 || st.Automation.Rule != nil && (st.Automation.Revision == 0 || !validRule(st.Automation.Rule) || getRoute(st, "movie").Enabled) {
 		return false
 	}
 	if !validSeriesAutomation(st.SeriesAutomation.SeriesAutomationConfig) || st.SeriesAutomation.Revision < 0 || st.SeriesAutomation.Enabled && (st.SeriesAutomation.Revision == 0 || getRoute(st, "series").Enabled) {
@@ -704,6 +705,9 @@ func validFulfillmentState(st state) bool {
 			return false
 		}
 		if j.PackOwner != "" && (j.PackGroup == "" || !ident.ValidV7(j.PackOwner)) {
+			return false
+		}
+		if j.AfterImport != nil && (j.Independent || !j.AfterImport.Upgrade || !validUpgrade(j.Rule, j.AfterImport.UpgradeScore)) {
 			return false
 		}
 		if j.Upgrade {

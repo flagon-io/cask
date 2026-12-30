@@ -31,6 +31,9 @@ func (s *Service) startPackUpgradesLocked() error {
 		j.PackGroup, j.PackOwner, j.ReleaseKey = "", "", ""
 		j.PackRetries, j.PackClientFailed = 0, false
 		status, message := j.recordImport(j.Published.Library)
+		if status == "monitoring" && next.approvalCancelled(id) {
+			status, message = "cancelled", stoppedUpgrades
+		}
 		updateJob(&j, status, message)
 		next.Jobs[id] = j
 	}

@@ -225,12 +225,19 @@ func (s *Service) saveImport(id string, j *fulfillmentJob, status, message strin
 			}
 		}
 	}
+	if status == "monitoring" && j.Upgrade && s.state.approvalCancelled(id) {
+		status, message = "cancelled", stoppedUpgrades
+	}
 	updateJob(j, status, message)
 	next := s.state
 	putJob(&next, id, *j)
 	if status == "imported" && !j.Independent && !previous.Restoring && previous.ReacquireFolder == 0 {
 		for _, request := range next.Requests {
 			if request.ID == id && request.Status == "approved" && request.Media.Kind == "movie" {
+				if j.wantsMovieUpgrades() {
+					enrollMovieUpgrade(&next, request, j)
+					next.Jobs[id] = *j
+				}
 				if err := appendRequestEvent(&next, request, "request.imported", j.Display.UpdatedAt); err != nil {
 					return false, err
 				}
@@ -435,7 +442,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		source = j.Published.Download
 		m.Restore = &j.Published.Library
 	}
-	if j.Upgrade {
+	if j.Upgrade || j.wantsMovieUpgrades() {
 		// The first import becomes the baseline for every later comparison.
 		m.VerifiedQuality = j.Selection.Quality
 		if j.ReacquireFolder == 0 && j.Installed != nil {

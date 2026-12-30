@@ -12,9 +12,9 @@ import (
 
 func validSeriesAutomation(in contract.SeriesAutomationConfig) bool {
 	if !in.Enabled {
-		return in.Rule == nil && !in.PreferPacks && !in.AutoReplace
+		return in.Rule == nil && !in.PreferPacks && !in.AutoReplace && in.ApprovalUpgrades == (contract.ApprovalUpgrades{})
 	}
-	return in.Rule != nil && (monitorPolicy{Rule: *in.Rule, PreferPacks: in.PreferPacks, AutoReplace: in.AutoReplace}).valid()
+	return in.Rule != nil && (monitorPolicy{Rule: *in.Rule, Upgrade: in.Upgrade, UpgradeScore: in.UpgradeScore, AutoExtension: in.AutoExtension, PreferPacks: in.PreferPacks, AutoReplace: in.AutoReplace}).valid()
 }
 
 // This is a default for new subscriptions. Editing it must never rewrite
@@ -22,7 +22,7 @@ func validSeriesAutomation(in contract.SeriesAutomationConfig) bool {
 func (s *Service) setSeriesAutomation(ctx context.Context, in contract.SeriesAutomation) (contract.SeriesAutomation, error) {
 	var empty contract.SeriesAutomation
 	if !validSeriesAutomation(in.SeriesAutomationConfig) {
-		return empty, failure(400, "Choose valid series quality settings. Packs and failed download retries require imports.")
+		return empty, failure(400, "Choose valid series quality settings. Packs, retries and upgrades require imports. Choose a fallback or target score for upgrades.")
 	}
 	if in.Enabled {
 		if err := s.checkMonitorRule(ctx, *in.Rule); err != nil {
@@ -81,7 +81,7 @@ func attachSeriesApproval(st *state, r contract.Request) error {
 		}
 		return failure(409, "Review the existing subscription in Wanted before approving this request")
 	}
-	in := contract.MonitorInput{Kind: "series", FollowSeries: r.Season == nil, FollowSeason: r.Season != nil, Rule: *cfg.Rule, PreferPacks: cfg.PreferPacks && (r.Season == nil || *r.Season > 0), AutoReplace: cfg.AutoReplace}
+	in := contract.MonitorInput{Kind: "series", FollowSeries: r.Season == nil, FollowSeason: r.Season != nil, Rule: *cfg.Rule, Upgrade: cfg.Upgrade, UpgradeScore: cfg.UpgradeScore, AutoExtension: cfg.AutoExtension, PreferPacks: cfg.PreferPacks && (r.Season == nil || *r.Season > 0), AutoReplace: cfg.AutoReplace}
 	if err := followSeason(st, m, in); err != nil {
 		return err
 	}
@@ -93,7 +93,7 @@ func attachSeriesApproval(st *state, r contract.Request) error {
 
 // Only the monitors created by this approval are paused. Existing independent
 // monitors, completed files and confirmed transfers keep their ownership.
-func cancelSeriesApproval(st *state, id string) error {
+func cancelApprovalMonitors(st *state, id string) error {
 	st.Following = slices.DeleteFunc(slices.Clone(st.Following), func(f seasonFollow) bool { return f.RequestID == id })
 	st.Jobs = maps.Clone(st.Jobs)
 	for _, m := range st.Monitors {
@@ -103,11 +103,11 @@ func cancelSeriesApproval(st *state, id string) error {
 		j := st.Jobs[m.ID]
 		switch j.Display.Status {
 		case "dispatching":
-			return failure(409, "Wait for the current episode submission before cancelling")
+			return failure(409, "Wait for the current submission before cancelling")
 		case "monitoring", "queued":
 			j.AutoReplace = false
 			j.PackTrial, j.PackTrialSize = "", 0
-			updateJob(&j, "cancelled", "Series request cancelled. Resume in Wanted to monitor independently.")
+			updateJob(&j, "cancelled", "Request cancelled. Resume in Wanted to monitor independently.")
 			st.Jobs[m.ID] = j
 		case "waiting":
 			if j.AutoReplace || j.ReplaceStall {
