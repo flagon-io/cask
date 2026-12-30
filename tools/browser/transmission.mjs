@@ -14,7 +14,9 @@ import {choose} from "./select.mjs";
 const upgradeImport=process.argv.includes("--upgrade-import");
 const originalVideo=upgradeImport?await readFile("/tmp/fallback.webm"):video;
 const title=upgradeImport?"Fixture.Automatic.Movie.2024.720p.WEB":"Fixture.Automatic.Movie.2024.1080p.WEB";
-const archive=process.argv.includes("--archive");
+const solidSeason=process.argv.includes("--solid-season");
+const archive=solidSeason||process.argv.includes("--archive");
+const packExtension=solidSeason?".rar":".zip";
 const volumes=process.argv.includes("--rar-parts");
 // Stored RAR4 blocks with a continuation across two torrent files.
 function rarMovie(){
@@ -94,7 +96,13 @@ if(lateBatch)episodes.push({name:"Fixture.Discovery.Series.-.014.webm",bytes:awa
 if(multi)for(const code of ["S03E01","S03E02","S04E01"]){
   episodes.push({name:"Fixture.Discovery.Series."+code+".webm",bytes:await readFile("/tmp/"+code+".webm")});
 }
-const pack=series?{query:lateBatch?"Fixture Discovery Series 13-16":box?"Fixture Discovery Series":multi?"Fixture Discovery Series S02-S04":"Fixture Discovery Series S02",title:packTitle,tmdb:2000,...(archive?archived(packTitle,episodes.map((ep,i)=>["episode"+(i+1)+".webm","Season/"+ep.name])):torrent(packTitle,episodes))}:null;
+const pack=series?{query:lateBatch?"Fixture Discovery Series 13-16":box?"Fixture Discovery Series":multi?"Fixture Discovery Series S02-S04":"Fixture Discovery Series S02",title:packTitle,tmdb:2000,...(solidSeason?torrent(packTitle+packExtension,[{bytes:await readFile("/tmp/season.rar")}]):archive?archived(packTitle,episodes.map((ep,i)=>["episode"+(i+1)+".webm","Season/"+ep.name])):torrent(packTitle,episodes))}:null;
+if(solidSeason){
+  assert.ok(series&&process.argv.includes("--series-rule"));
+  const folder="/config/discovery/archive-passwords";
+  await mkdir(folder,{recursive:true,mode:0o700});
+  await writeFile(folder+"/"+pack.hash,"fixture\n",{mode:0o600,flag:"wx"});
+}
 // A better seeded box is missing one deliberately unselected episode.
 const incompleteTitle="Fixture.Discovery.Series.Box.Set.1080p.WEB";
 const incomplete=box?{query:pack.query,title:incompleteTitle,tmdb:pack.tmdb,seeders:250,
@@ -321,7 +329,7 @@ async function checkPack(app,member,daemon){
   async function checkEpisode(n,folder=packTitle){
     await monitor(n).getByText("Imported",{exact:true}).waitFor({timeout:85000});
     const episode=episodes[n-1];
-    const source=await stat(downloadRoot+"/"+folder+(archive?".zip":"/"+episode.name),{bigint:true});
+    const source=await stat(downloadRoot+"/"+folder+(archive?packExtension:"/"+episode.name),{bigint:true});
     const copy=await stat(destination(n),{bigint:true});
     assert.equal(source.ino===copy.ino&&source.dev===copy.dev,!archive);
     assert.ok(episode.bytes.equals(await readFile(destination(n))));
@@ -535,7 +543,7 @@ async function checkPack(app,member,daemon){
     assert.equal(jobs.length,1);
     checkRouting(jobs);
     assert.ok(await readBack(pack)>0);
-    if(archive)await checkArchive(downloadRoot+"/"+packTitle+".zip",pack);
+    if(archive)await checkArchive(downloadRoot+"/"+packTitle+packExtension,pack);
     await playSeason();
     console.log("PASS: one approval automatically followed season 2, imported one Deluge pack and played all three episodes after restart");
     return;

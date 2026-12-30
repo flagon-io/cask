@@ -7,7 +7,9 @@ import (
 	"strings"
 )
 
-const MaxRARVolumes = 256
+// The classic sequence ends at .z99 after the initial .rar. This is also
+// the synthetic namespace the decoder sees for numbered sets.
+const MaxRARVolumes = 1 + 9*100
 
 var numberedRAR = regexp.MustCompile(`(?i)\.part([0-9]+)\.rar$`)
 var classicRAR = regexp.MustCompile(`(?i)\.[r-z][0-9]{2}$`)

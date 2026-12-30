@@ -2,6 +2,7 @@ package processing
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -20,9 +21,11 @@ import (
 )
 
 var (
-	ErrArchive      = errors.New("invalid or unsupported archive")
-	ErrArchiveMatch = errors.New("expected one matching archived video")
-	ErrArchiveLimit = errors.New("archived video exceeds limit")
+	ErrArchivePassword = errors.New("missing or incorrect RAR password")
+	ErrArchive         = errors.New("invalid or unsupported archive")
+	ErrArchiveMatch    = errors.New("expected one matching archived video")
+	ErrArchiveLimit    = errors.New("archived video exceeds limit")
+	ErrSolidLimit      = errors.New("solid RAR exceeds decode limit")
 )
 
 // ArchiveVideo owns a single private staging file. Member names are metadata
@@ -67,8 +70,15 @@ type unpacker struct {
 }
 
 // Unpack reads a single completed download. Only the selected member is
-// inflated. Its original archive receipt remains the durable restore source.
+// staged. Solid RAR members share a dictionary and must be decoded in order.
+// The original archive receipt remains the durable restore source.
 func Unpack(ctx context.Context, downloads, library, relative string, size int64, partSizes []int64, limitGiB int, reserve uint64, matches func(string) bool) (*ArchiveVideo, error) {
+	return UnpackWithPassword(ctx, downloads, library, relative, size, partSizes, limitGiB, reserve, "", matches)
+}
+
+// UnpackWithPassword uses a single transfer-specific password for RAR files.
+// Keep it out of the staged video, source receipt, diagnostics and callbacks.
+func UnpackWithPassword(ctx context.Context, downloads, library, relative string, size int64, partSizes []int64, limitGiB int, reserve uint64, password string, matches func(string) bool) (*ArchiveVideo, error) {
 	if limitGiB < 1 || limitGiB > 128 || matches == nil {
 		return nil, ErrArchiveLimit
 	}
@@ -98,13 +108,13 @@ func Unpack(ctx context.Context, downloads, library, relative string, size int64
 	a := &ArchiveVideo{source: source, downloads: downloads, root: root}
 	u := unpacker{a, ctx, matches, int64(limitGiB) << 30, reserve}
 	if len(partSizes) > 0 {
-		err = u.volumes(src, partSizes)
+		err = u.volumes(src, partSizes, solidRAR(f), password)
 	} else {
 		switch strings.ToLower(path.Ext(relative)) {
 		case ".zip":
 			err = u.zip(f)
 		case ".rar":
-			err = u.rar(f)
+			err = u.rar(f, password)
 		default:
 			err = ErrArchive
 		}
@@ -265,26 +275,100 @@ func (r archiveReader) Read(p []byte) (int, error) {
 	return r.r.Read(p)
 }
 
-func (u *unpacker) rar(f *os.File) error {
-	// Never let the decoder look up adjacent volumes on the host.
-	r, err := rardecode.NewReader(archiveReader{u.ctx, f}, rardecode.MaxDictionarySize(64<<20))
-	if err != nil {
-		return ErrArchive
+func rarOptions(password string) []rardecode.Option {
+	opts := []rardecode.Option{rardecode.MaxDictionarySize(64 << 20)}
+	if password != "" {
+		opts = append(opts, rardecode.Password(password))
 	}
-	return u.readRAR(r)
+	return opts
 }
-func (u *unpacker) readRAR(r *rardecode.Reader) error {
+
+func rarError(err error) error {
+	if errors.Is(err, rardecode.ErrArchiveEncrypted) || errors.Is(err, rardecode.ErrArchivedFileEncrypted) || errors.Is(err, rardecode.ErrBadPassword) {
+		return ErrArchivePassword
+	}
+	return ErrArchive
+}
+
+func (u *unpacker) rar(f *os.File, password string) error {
+	// Never let the decoder look up adjacent volumes on the host.
+	r, err := rardecode.NewReader(archiveReader{u.ctx, f}, rarOptions(password)...)
+	if err != nil {
+		return rarError(err)
+	}
+	return u.readRAR(r, solidRAR(f), password != "")
+}
+
+// The first member does not carry the solid bit. Reader.Next implicitly
+// decompresses it when the archive is solid, bypassing the per-entry checksum
+// reader. Read the main header before deciding whether skipping is cheap.
+// Unknown layouts take the bounded streaming path. rardecode still validates
+// the headers and checksums and handles all actual decoding.
+func solidRAR(f io.ReaderAt) bool {
+	var header [96]byte
+	n, _ := f.ReadAt(header[:], 0)
+	b := header[:n]
+	if bytes.HasPrefix(b, []byte("Rar!\x1a\x07\x00")) && n >= 12 && b[9] == 0x73 {
+		return binary.LittleEndian.Uint16(b[10:])&8 != 0
+	}
+	if !bytes.HasPrefix(b, []byte("Rar!\x1a\x07\x01\x00")) || n <= 12 {
+		return true
+	}
+	r := bytes.NewReader(b[12:])                     // signature and header CRC
+	if _, err := binary.ReadUvarint(r); err != nil { // header length
+		return true
+	}
+	if kind, err := binary.ReadUvarint(r); err != nil || kind != 1 {
+		return true
+	}
+	flags, err := binary.ReadUvarint(r)
+	if err != nil {
+		return true
+	}
+	for _, field := range []uint64{1, 2} { // optional extra and data lengths
+		if flags&field != 0 {
+			if _, err := binary.ReadUvarint(r); err != nil {
+				return true
+			}
+		}
+	}
+	arc, err := binary.ReadUvarint(r)
+	return err != nil || arc&4 != 0
+}
+
+func (u *unpacker) readRAR(r *rardecode.Reader, solid, hasPassword bool) error {
+	remaining := int64(128) << 30
 	for i := 0; ; i++ {
 		h, err := r.Next()
 		if err == io.EOF {
 			return nil
 		}
-		if err != nil || i >= archiveEntries || h.Encrypted || h.HeaderEncrypted || h.Solid || h.LinkType != 0 || h.UnKnownSize {
+		if err != nil {
+			return rarError(err)
+		}
+		if (h.Encrypted || h.HeaderEncrypted) && !hasPassword {
+			return ErrArchivePassword
+		}
+		if i >= archiveEntries || h.LinkType != 0 || h.UnKnownSize || h.UnPackedSize < 0 || h.Solid && !solid {
 			return ErrArchive
 		}
 		selected, err := u.selectVideo(h.Name, h.Mode(), h.UnPackedSize)
 		if err != nil {
 			return err
+		}
+		if solid {
+			if h.UnPackedSize > remaining {
+				return ErrSolidLimit
+			}
+			remaining -= h.UnPackedSize
+			if !selected {
+				// Keep the dictionary and verify even skipped members. Never
+				// materialize a preceding episode, sample or unrelated file.
+				n, err := io.Copy(io.Discard, io.LimitReader(archiveReader{u.ctx, r}, h.UnPackedSize+1))
+				if err != nil || n != h.UnPackedSize {
+					return ErrArchive
+				}
+			}
 		}
 		if selected {
 			if err := u.extract(r, h.UnPackedSize); err != nil {
