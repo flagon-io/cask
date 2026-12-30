@@ -4918,6 +4918,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/MovieAutomation.json
              */
             readonly $schema?: string;
+            /** @description Allow verified upgrades to change the file extension and retain the original as a backup. */
+            auto_extension?: boolean;
             /** @description Wait for a confirmed regional release before automatic searches and submission. */
             movie_window?: components["schemas"]["MovieWindow"];
             /** @description Processing and filename settings for approved movies. Omit for original quality with the default name. */
@@ -4925,6 +4927,13 @@ export interface components {
             /** Format: int64 */
             revision: number;
             rule?: components["schemas"]["MovieRule"];
+            /** @description Track verified original imports in Wanted until the preferred quality and score are reached. */
+            upgrade?: boolean;
+            /**
+             * Format: int64
+             * @description Zero targets resolution alone.
+             */
+            upgrade_score?: number;
         };
         MovieAutomationConfig: {
             /**
@@ -4933,6 +4942,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/MovieAutomationConfig.json
              */
             readonly $schema?: string;
+            /** @description Allow verified upgrades to change the file extension and retain the original as a backup. */
+            auto_extension?: boolean;
             is_enabled: boolean;
             /** @description For this rule edit only, finish already submitted automatic imports with their original settings. Both rules must enable library imports. */
             keep_waiting_imports?: boolean;
@@ -4941,6 +4952,13 @@ export interface components {
             /** @description Processing and filename settings for approved movies. Omit for original quality with the default name. */
             processing?: components["schemas"]["ImportConfig"];
             rule?: components["schemas"]["MovieRule"];
+            /** @description Track verified original imports in Wanted until the preferred quality and score are reached. */
+            upgrade?: boolean;
+            /**
+             * Format: int64
+             * @description Zero targets resolution alone.
+             */
+            upgrade_score?: number;
         };
         MovieAutomationSettings: {
             /**
@@ -4949,6 +4967,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/MovieAutomationSettings.json
              */
             readonly $schema?: string;
+            /** @description Allow verified upgrades to change the file extension and retain the original as a backup. */
+            auto_extension?: boolean;
             can_import: boolean;
             endpoints: components["schemas"]["MovieEndpoints"];
             endpoints_available: boolean;
@@ -4960,6 +4980,13 @@ export interface components {
             /** Format: int64 */
             revision: number;
             rule?: components["schemas"]["MovieRule"];
+            /** @description Track verified original imports in Wanted until the preferred quality and score are reached. */
+            upgrade?: boolean;
+            /**
+             * Format: int64
+             * @description Zero targets resolution alone.
+             */
+            upgrade_score?: number;
         };
         MovieCandidate: {
             breakdown?: components["schemas"]["ScoreContribution"][] | null;
@@ -6564,6 +6591,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/SeriesAutomation.json
              */
             readonly $schema?: string;
+            /** @description Allow verified upgrades to change the file extension and retain the original as a backup. */
+            auto_extension?: boolean;
             /** @description Try up to two alternate releases after confirmed download failures. */
             auto_replace?: boolean;
             is_enabled: boolean;
@@ -6572,6 +6601,13 @@ export interface components {
             /** Format: int64 */
             revision: number;
             rule?: components["schemas"]["MovieRule"];
+            /** @description Track verified original imports in Wanted until the preferred quality and score are reached. */
+            upgrade?: boolean;
+            /**
+             * Format: int64
+             * @description Zero targets resolution alone.
+             */
+            upgrade_score?: number;
         };
         SeriesAutomationConfig: {
             /**
@@ -6580,12 +6616,21 @@ export interface components {
              * @example https://example.com/api/v1/schemas/SeriesAutomationConfig.json
              */
             readonly $schema?: string;
+            /** @description Allow verified upgrades to change the file extension and retain the original as a backup. */
+            auto_extension?: boolean;
             /** @description Try up to two alternate releases after confirmed download failures. */
             auto_replace?: boolean;
             is_enabled: boolean;
             /** @description Try a single complete season download for missing episodes in fully aired regular seasons. */
             prefer_packs?: boolean;
             rule?: components["schemas"]["MovieRule"];
+            /** @description Track verified original imports in Wanted until the preferred quality and score are reached. */
+            upgrade?: boolean;
+            /**
+             * Format: int64
+             * @description Zero targets resolution alone.
+             */
+            upgrade_score?: number;
         };
         SeriesSearchOptions: {
             /**

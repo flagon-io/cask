@@ -2,7 +2,14 @@ package contract
 
 import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 
+type ApprovalUpgrades struct {
+	Upgrade       bool `json:"upgrade,omitempty" doc:"Track verified original imports in Wanted until the preferred quality and score are reached."`
+	UpgradeScore  int  `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"Zero targets resolution alone."`
+	AutoExtension bool `json:"auto_extension,omitempty" doc:"Allow verified upgrades to change the file extension and retain the original as a backup."`
+}
+
 type SeriesAutomationConfig struct {
+	ApprovalUpgrades
 	Enabled     bool                   `json:"is_enabled"`
 	Rule        *acquisition.MovieRule `json:"rule,omitempty"`
 	PreferPacks bool                   `json:"prefer_packs,omitempty" doc:"Try a single complete season download for missing episodes in fully aired regular seasons."`
@@ -15,6 +22,7 @@ type SeriesAutomation struct {
 }
 
 type MovieAutomation struct {
+	ApprovalUpgrades
 	MovieWindow *MovieWindow           `json:"movie_window,omitempty" doc:"Wait for a confirmed regional release before automatic searches and submission."`
 	Processing  *ImportConfig          `json:"processing,omitempty" doc:"Processing and filename settings for approved movies. Omit for original quality with the default name."`
 	Revision    int                    `json:"revision" minimum:"0"`
@@ -28,6 +36,7 @@ type MovieAutomationSettings struct {
 	EndpointsAvailable bool                       `json:"endpoints_available"`
 }
 type MovieAutomationConfig struct {
+	ApprovalUpgrades
 	KeepWaitingImports bool                   `json:"keep_waiting_imports,omitempty" doc:"For this rule edit only, finish already submitted automatic imports with their original settings. Both rules must enable library imports."`
 	MovieWindow        *MovieWindow           `json:"movie_window,omitempty" doc:"Wait for a confirmed regional release before automatic searches and submission."`
 	Processing         *ImportConfig          `json:"processing,omitempty" doc:"Processing and filename settings for approved movies. Omit for original quality with the default name."`

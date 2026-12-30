@@ -199,6 +199,9 @@ RUN --network=none ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=3840x2160:
     ffmpeg -nostdin -loglevel error -i /tmp/uhd.webm -c copy -metadata title=Proper /tmp/proper.webm && \
     timeout 420s node transmission.mjs --deluge --library-upgrade && touch /tmp/deluge-adopt.ok
 
+FROM deluge-fallback AS deluge-movie-rule-upgrade
+RUN --network=none timeout 360s node transmission.mjs --deluge --upgrade --movie-rule-upgrade && touch /tmp/deluge-movie-rule-upgrade.ok
+
 FROM deluge-fallback AS deluge-upgrade
 RUN --network=none timeout 360s node transmission.mjs --deluge --upgrade && touch /tmp/deluge-upgrade.ok
 
@@ -214,6 +217,9 @@ RUN --network=none timeout 360s node transmission.mjs --deluge --upgrade --resto
 FROM deluge-fallback AS deluge-episode-fixture
 RUN --network=none for n in 1 2 3; do ffmpeg -y -nostdin -loglevel error -i /tmp/fallback.webm \
     -c copy -metadata title="Episode $n" "/tmp/episode$n.webm" || exit 1; done
+FROM deluge-episode-fixture AS deluge-series-rule-upgrade
+RUN --network=none timeout 420s node transmission.mjs --deluge --series --upgrade-episode --auto-pack-upgrade --series-rule && touch /tmp/deluge-series-rule-upgrade.ok
+
 FROM deluge-episode-fixture AS deluge-pack-upgrade
 RUN --network=none timeout 360s node transmission.mjs --deluge --series --upgrade-episode --auto-pack-upgrade && touch /tmp/deluge-pack-upgrade.ok
 
@@ -329,6 +335,7 @@ FROM deluge-private AS private-season
 RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker --series --replace-pack && touch /tmp/private-season.ok
 
 FROM scratch AS deluge-season-checks
+COPY --from=deluge-series-rule-upgrade /tmp/deluge-series-rule-upgrade.ok /
 COPY --from=deluge-pack-stall /tmp/deluge-pack-stall.ok /
 COPY --from=deluge-subtitles /tmp/deluge-subtitles.ok /
 COPY --from=deluge-archive /tmp/deluge-archive.ok /
@@ -339,6 +346,7 @@ COPY --from=deluge-subscription /tmp/deluge-subscription.ok /
 COPY --from=deluge-multi /tmp/deluge-multi.ok /
 
 FROM scratch AS deluge-library-checks
+COPY --from=deluge-movie-rule-upgrade /tmp/deluge-movie-rule-upgrade.ok /
 COPY --from=deluge-extension /tmp/deluge-extension.ok /
 COPY --from=deluge-pack-upgrade /tmp/deluge-pack-upgrade.ok /
 COPY --from=deluge-episode-upgrade /tmp/deluge-episode-upgrade.ok /

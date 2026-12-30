@@ -968,6 +968,10 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 	if err := applyMonitor(m, &j, in.Action, time.Now().UTC()); err != nil {
 		return none, err
 	}
+	if in.Action == "resume" && next.approvalCancelled(id) {
+		next.Monitors = slices.Clone(next.Monitors)
+		next.Monitors[i].RequestID = ""
+	}
 	putJob(&next, id, j)
 	return contract.MonitorResult{Count: 1}, s.commit(next)
 }

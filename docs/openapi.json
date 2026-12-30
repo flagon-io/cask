@@ -6925,6 +6925,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "auto_extension": {
+            "description": "Allow verified upgrades to change the file extension and retain the original as a backup.",
+            "type": "boolean"
+          },
           "movie_window": {
             "$ref": "#/components/schemas/MovieWindow",
             "description": "Wait for a confirmed regional release before automatic searches and submission."
@@ -6940,6 +6944,17 @@
           },
           "rule": {
             "$ref": "#/components/schemas/MovieRule"
+          },
+          "upgrade": {
+            "description": "Track verified original imports in Wanted until the preferred quality and score are reached.",
+            "type": "boolean"
+          },
+          "upgrade_score": {
+            "description": "Zero targets resolution alone.",
+            "format": "int64",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -6959,6 +6974,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "auto_extension": {
+            "description": "Allow verified upgrades to change the file extension and retain the original as a backup.",
+            "type": "boolean"
+          },
           "is_enabled": {
             "type": "boolean"
           },
@@ -6976,6 +6995,17 @@
           },
           "rule": {
             "$ref": "#/components/schemas/MovieRule"
+          },
+          "upgrade": {
+            "description": "Track verified original imports in Wanted until the preferred quality and score are reached.",
+            "type": "boolean"
+          },
+          "upgrade_score": {
+            "description": "Zero targets resolution alone.",
+            "format": "int64",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -6994,6 +7024,10 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "auto_extension": {
+            "description": "Allow verified upgrades to change the file extension and retain the original as a backup.",
+            "type": "boolean"
           },
           "can_import": {
             "type": "boolean"
@@ -7022,6 +7056,17 @@
           },
           "rule": {
             "$ref": "#/components/schemas/MovieRule"
+          },
+          "upgrade": {
+            "description": "Track verified original imports in Wanted until the preferred quality and score are reached.",
+            "type": "boolean"
+          },
+          "upgrade_score": {
+            "description": "Zero targets resolution alone.",
+            "format": "int64",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -11242,6 +11287,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "auto_extension": {
+            "description": "Allow verified upgrades to change the file extension and retain the original as a backup.",
+            "type": "boolean"
+          },
           "auto_replace": {
             "description": "Try up to two alternate releases after confirmed download failures.",
             "type": "boolean"
@@ -11260,6 +11309,17 @@
           },
           "rule": {
             "$ref": "#/components/schemas/MovieRule"
+          },
+          "upgrade": {
+            "description": "Track verified original imports in Wanted until the preferred quality and score are reached.",
+            "type": "boolean"
+          },
+          "upgrade_score": {
+            "description": "Zero targets resolution alone.",
+            "format": "int64",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -11280,6 +11340,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "auto_extension": {
+            "description": "Allow verified upgrades to change the file extension and retain the original as a backup.",
+            "type": "boolean"
+          },
           "auto_replace": {
             "description": "Try up to two alternate releases after confirmed download failures.",
             "type": "boolean"
@@ -11293,6 +11357,17 @@
           },
           "rule": {
             "$ref": "#/components/schemas/MovieRule"
+          },
+          "upgrade": {
+            "description": "Track verified original imports in Wanted until the preferred quality and score are reached.",
+            "type": "boolean"
+          },
+          "upgrade_score": {
+            "description": "Zero targets resolution alone.",
+            "format": "int64",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [

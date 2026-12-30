@@ -504,8 +504,8 @@ func (s *Service) decide(a actor, id, decision string) (contract.Request, error)
 				putJob(&next, r.ID, j)
 			}
 		}
-		if decision == "cancelled" && r.Status == "approved" && r.Media.Kind == "series" {
-			if err := cancelSeriesApproval(&next, r.ID); err != nil {
+		if decision == "cancelled" && r.Status == "approved" {
+			if err := cancelApprovalMonitors(&next, r.ID); err != nil {
 				return contract.Request{}, err
 			}
 		}

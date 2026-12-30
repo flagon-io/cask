@@ -203,6 +203,10 @@ async function configure(page,client,mapping){
   if(process.argv.includes("--mixed-sources"))await mixedSources(rule);
   if(process.argv.includes("--regional"))await choose(rule.getByLabel("First search",{exact:true}),"digital");
   await rule.getByLabel("Import completed movies to the library").check();
+  if(process.argv.includes("--movie-rule-upgrade")){
+    await choose(rule.getByRole("combobox",{name:"Fallback",exact:true}),"720p");
+    await rule.getByLabel("Automatically upgrade approved downloads").check();
+  }
   if(process.argv.includes("--restore-conversion")){
     await choose(rule.getByLabel("Automatic import format",{exact:true}),"selective");
     await rule.getByLabel("Keep embedded subtitles").check();
