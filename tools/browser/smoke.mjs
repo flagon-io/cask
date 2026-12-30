@@ -385,6 +385,13 @@ try {
   await memberRow.getByText("Approval required").waitFor();
   await page.reload();
   await memberRow.getByText("Approval required").waitFor();
+  for (const action of ["Suspend access","Restore access"]){
+    await memberRow.click();
+    await page.getByRole("button",{name:action,exact:true}).click();
+    await page.getByRole("button",{name:"Confirm access change",exact:true}).click();
+    await memberRow.locator(".member-role").filter({hasText:action==="Suspend access"?"Suspended":"Member"}).first().waitFor();
+  }
+  await memberRow.getByText("Approval required").waitFor();
   await page.getByRole("button",{name:"Invite member",exact:true}).click();
   const localInvites = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(process.env.CASK_BASE_URL ?? base).hostname);
   if (localInvites) {

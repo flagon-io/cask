@@ -42,6 +42,8 @@ services:
       CASK_MODE: web
       CASK_API_URL: http://api:8080
       CASK_BASE_URL: "${CASK_BASE_URL:-http://localhost:8080}"
+      CASK_JELLYFIN_SIGN_IN_URL: "${CASK_JELLYFIN_SIGN_IN_URL:-}"
+      CASK_EMBY_SIGN_IN_URL: "${CASK_EMBY_SIGN_IN_URL:-}"
       CASK_ALLOW_SIGNUP: "${CASK_ALLOW_SIGNUP:-false}"
       PUID: "${PUID:-1000}"
       PGID: "${PGID:-1000}"

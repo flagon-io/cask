@@ -1,3 +1,4 @@
+import { mediaAuth, signInServers } from "./media-auth";
 import { Household } from "./household";
 import { plexAuth } from "./plex";
 import { betterAuth } from "better-auth";
@@ -55,6 +56,7 @@ async function initializeAuth() {
       audience: "cask-api",
       expirationTime: "5m",
       definePayload: ({ user }) => {
+        household.requireActive(user.id);
         const row = database
           .prepare('SELECT "caskRole" FROM "user" WHERE "id" = ?')
           .get(user.id);
@@ -98,6 +100,10 @@ async function initializeAuth() {
       }),
     },
     databaseHooks: {
+      session: { create: { before: async session => {
+        household.requireActive(session.userId);
+        return { data: session };
+      } } },
       user: {
         create: {
           // This second check is made at creation time, not just at HTTP entry.
@@ -134,6 +140,7 @@ async function initializeAuth() {
     },
     plugins: [
       tokens,
+      mediaAuth(baseURL),
       plexAuth({
         household,
         baseURL,
@@ -156,6 +163,13 @@ async function initializeAuth() {
   database.exec(
     "CREATE UNIQUE INDEX IF NOT EXISTS cask_plex_user ON account(userId) WHERE providerId='plex'",
   );
+  database.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS cask_media_identity ON account(providerId, accountId) WHERE providerId IN ('jellyfin','emby');
+    CREATE UNIQUE INDEX IF NOT EXISTS cask_media_link ON account(providerId, userId) WHERE providerId IN ('jellyfin','emby');
+    CREATE TRIGGER IF NOT EXISTS cask_active_session BEFORE INSERT ON "session"
+      WHEN EXISTS(SELECT 1 FROM cask_access WHERE subject=NEW.userId AND suspended=1)
+      BEGIN SELECT RAISE(ABORT,'Account unavailable'); END;
+  `);
   // Existing databases are intentionally not silently promoted. Operators can
   // explicitly delegate administration to their existing subject ID.
   if (setupRequired()) {
@@ -172,6 +186,7 @@ async function initializeAuth() {
     auth,
     setupStatus: () => ({
       setupRequired: setupRequired(),
+      signInServers: signInServers(baseURL),
       registrationAllowed,
     }),
   };

@@ -28,6 +28,7 @@ const request = z.discriminatedUnion("action", [
     query: z.string().trim().max(160).optional(),
     cursor: z.string().min(1).max(256).optional(),
   }).strict(),
+  z.object({ action: z.literal("memberAccess"), subject:z.string().min(1).max(256), suspended:z.boolean(), revision:z.number().int().nonnegative() }).strict(),
   z.object({ action: z.literal("requesterNames"), ids: z.array(z.string().min(1).max(256)).min(1).max(25) }).strict(),
   z.object({ action: z.literal("household") }).strict(),
   z
@@ -381,6 +382,7 @@ export function plexAuth(cfg: Config) {
             return jwt;
           }
           if (
+            input.action === "memberAccess" ||
             input.action === "requesterNames" ||
             input.action === "members" ||
             input.action === "household" ||
@@ -389,10 +391,14 @@ export function plexAuth(cfg: Config) {
           ) {
             if (!current) deny("Sign in to continue.");
             await adminToken();
+            if (input.action === "memberAccess") {
+              cfg.household.setSuspended(current.user.id, input);
+              return ctx.json({ suspended: input.suspended });
+            }
             if (input.action === "requesterNames")
               return ctx.json(cfg.household.requesterNames(input.ids));
             if (input.action === "members")
-              return ctx.json(cfg.household.directory(input.query ?? "", input.cursor ?? ""));
+              return ctx.json(cfg.household.directory(input.query ?? "", input.cursor ?? "", current.user.id));
             if (input.action === "issue")
               return ctx.json(
                 cfg.household.invite(current.user.id, input.label),
@@ -520,10 +526,13 @@ export function plexAuth(cfg: Config) {
             if (!token) return ctx.json({ pending: true });
             if (a.purpose === "people") {
               await adminToken();
-              const people = await sharedPeople(token, clientID);
+              const [people, profile] = await Promise.all([sharedPeople(token, clientID),
+                plex("user", token).then(data => identity.safeParse(data)).catch(() => undefined)]);
+              const review = current && profile?.success ? cfg.household.review(current.user.id,profile.data.uuid,people) : undefined;
               active();
               a.people = new Map(people.map((person) => [random(), person]));
               return ctx.json({
+                review,
                 people: [...a.people].map(([choice, p]) => ({
                   choice,
                   name: p.name,
@@ -573,6 +582,7 @@ export function plexAuth(cfg: Config) {
             const { uuid, username, title, email } = profile.data;
             if (a.purpose === "link") {
               await linkPlex(uuid);
+              cfg.household.recordPlex(uuid, profile.data.id);
               return ctx.json({ linked: true });
             }
             const account = { providerId: "plex", accountId: uuid };
@@ -610,6 +620,7 @@ export function plexAuth(cfg: Config) {
                     ))
               ).user;
             }
+            cfg.household.recordPlex(uuid, profile.data.id);
             const session = await adapter.createSession(user.id);
             await setSessionCookie(ctx, { session, user });
             return ctx.json({ signed_in: true });

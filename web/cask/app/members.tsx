@@ -38,6 +38,10 @@ type Person = {
   role: "owner" | "member";
   joined: string;
   plex: boolean;
+  jellyfin: boolean;
+  emby: boolean;
+  suspended: boolean;
+  revision: number;
   credential: boolean;
 };
 type Invitation = {
@@ -47,6 +51,7 @@ type Invitation = {
   kind: "plex" | "link";
 };
 type Directory = {
+  can_suspend: boolean;
   members: Person[];
   total: number;
   address: string;
@@ -85,7 +90,7 @@ function role(p: Person, a?: Access) {
 }
 function signIn(p: Person) {
   return (
-    [p.plex && "Plex", p.credential && "Password"]
+    [p.plex && "Plex", p.jellyfin && "Jellyfin", p.emby && "Emby", p.credential && "Password"]
       .filter(Boolean)
       .join(" · ") || "Unknown"
   );
@@ -178,6 +183,7 @@ function Panel({
   );
 }
 function Manage({
+  canSuspend,
   person,
   access,
   policy,
@@ -185,6 +191,7 @@ function Manage({
   close,
   saved,
 }: {
+  canSuspend: boolean;
   person: Person;
   access?: Access;
   policy: Policy;
@@ -192,6 +199,7 @@ function Manage({
   close: () => void;
   saved: (policy: Policy) => void;
 }) {
+  const [confirm,setConfirm] = useState(false);
   const expected = policy.grants?.find((g) => g.subject === person.id);
   const [mode, setMode] = useState<RequestMode | "default">(
     expected?.policy ?? "default",
@@ -239,6 +247,7 @@ function Manage({
             ["Role", role(person, access)],
             ["Joined", date(person.joined)],
             ["Sign-in", signIn(person)],
+            ["Account",person.suspended ? "Suspended" : "Active"],
             ["Library", !member || access?.catalog ? "Allowed" : "Restricted"],
             [
               "Direct play",
@@ -251,6 +260,19 @@ function Manage({
             </div>
           ))}
         </dl>
+        {canSuspend && !self && person.role === "member" && <fieldset disabled={busy}>
+          {confirm && <p>{person.suspended ? "Allow sign-in again with the existing permissions?" : "End all Cask sessions and block every sign-in method? Existing API tokens can last five more minutes. Files, requests and upstream accounts stay unchanged."}</p>}
+          <Button type="button" variant="secondary" onClick={async () => {
+            if (!confirm) {setConfirm(true);return;}
+            setBusy(true);setError("");
+            try {
+              await plexRequest({action:"memberAccess",subject:person.id,suspended:!person.suspended,revision:person.revision},AbortSignal.timeout(12000));
+              close();
+            } catch {setError("Access could not be changed. Refresh Members and try again.");}
+            finally {setBusy(false);}
+          }}>{confirm ? "Confirm access change" : person.suspended ? "Restore access" : "Suspend access"}</Button>
+          {confirm && <Button type="button" variant="ghost" onClick={() => setConfirm(false)}>Cancel change</Button>}
+        </fieldset>}
         {member ? (
           <fieldset disabled={busy}>
             <strong>Requests</strong>
@@ -549,7 +571,7 @@ export default function Members({
                   <Identity person={p} self={p.id === subject} />
                   <span className="member-role">
                     {role(p, a) !== "Member" && <ShieldCheck size={14} />}
-                    {role(p, a)}
+                    {p.suspended ? "Suspended" : role(p, a)}
                   </span>
                   <span>{approval(roster.policy, p, a)}</span>
                   <span>{signIn(p)}</span>
@@ -603,6 +625,7 @@ export default function Members({
       {selected && (
         <Manage
           {...selected}
+          canSuspend={!!roster?.can_suspend}
           self={selected.person.id === subject}
           close={() => {
             select(undefined);

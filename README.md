@@ -660,7 +660,23 @@ Keep `CASK_ALLOW_SIGNUP=false` and set `CASK_BASE_URL` to a trusted HTTPS addres
 - **Choose from Plex** asks Plex for a fresh authorization to list shared accounts. Select **Invite** beside the person. Send them the ordinary Cask address. They choose **Sign in with Plex** with that account. An invitation checks the numeric Plex ID returned by Plex, never a matching name or email. Managed profiles without independent sign-in are unsupported.
 - **Create invite link** makes a private single-use link. The label helps you identify the invitation. Anyone holding the link can accept it, so share it privately and copy it before leaving. The recipient can sign in with Plex or choose **Use email and password**. Cask does not send messages on your behalf.
 
-Both invitations expire after seven days. **Revoke** cancels an unused invitation. An accepted invitation creates a member under your default request policy. In **Members**, search by name or email and select a person to see sign-in methods, library and playback access, and join date. Customize request approvals and rolling limits there or choose **Use default** to restore the household policy. **Request defaults** opens the shared policy editor. Review unclaimed invites in **Invitations**. Local playback permissions remain separate. Removing a Plex share does not delete an existing Cask account. Jellyfin and Emby remain optional playback connections.
+Both invitations expire after seven days. **Revoke** cancels an unused invitation. An accepted invitation creates a member under your default request policy. In **Members**, search by name or email and select a person to see sign-in methods, library and playback access, and join date. Customize request approvals and rolling limits there or choose **Use default** to restore the household policy. **Request defaults** opens the shared policy editor. Review unclaimed invites in **Invitations**. Local playback permissions remain separate. Removing a Plex share does not delete an existing Cask account.
+
+### Review household access
+
+The owner can use **Invite member > Choose from Plex** with their linked Plex account to compare current shares with linked Cask members. Review anyone marked **No longer listed**. A member linked before this feature may need to sign in with Plex once before Cask can compare their ID. An unavailable share list never changes access.
+
+Open a member in **Members**, select **Suspend access** and confirm. Cask ends their sessions and blocks new sign-ins through every method. An issued API token can last up to five minutes. Requests, policies, files and upstream accounts stay intact. **Restore access** permits a fresh sign-in. The owner cannot be suspended.
+
+### Sign in with Jellyfin or Emby
+
+Set `CASK_JELLYFIN_SIGN_IN_URL` or `CASK_EMBY_SIGN_IN_URL` to a trusted HTTPS server root, including any reverse proxy prefix. Use the web service in split installations. Cask must also use HTTPS or a loopback address. These settings are independent of library connections and disabled by default.
+
+1. Accept an invitation or sign in with an existing Cask account. Open **Account > Sign-in methods** and choose **Link Jellyfin** or **Link Emby**.
+2. Enter your own server username and password. Cask verifies them with the configured server and requests logout of the temporary session. Cask stores the link using the server address, server ID and user ID. It does not save the provider password or access token.
+3. At the next sign-in, choose the linked server. Passwordless and disabled server users cannot sign in this way. A renamed user can sign in with the same server ID and user ID. Keep a separate sign-in method for outages or a changed server address.
+
+Losing access to a media server blocks that sign-in method on the next attempt. Suspend the member to close existing sessions and disable other sign-in methods.
 
 ## Observe your existing stack
 
