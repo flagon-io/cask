@@ -15,13 +15,13 @@ import (
 type monitorFilter struct{ kind, status, query, tag string }
 
 func (f monitorFilter) valid() bool {
-	return (f.tag == "" || f.tag == "-" || tagName.MatchString(f.tag)) && (f.kind == "" || validKind(f.kind)) && slices.Contains([]string{"", "skipped", "searching", "upcoming", "active", "import_failed", "stalled", "client_unavailable", "space_hold", "submitted", "available", "attention", "paused", "missing", "changed", "inaccessible", "stream_issues", "video_conversion", "audio_conversion", "embedded_subtitles"}, f.status) &&
+	return (f.tag == "" || f.tag == "-" || tagName.MatchString(f.tag)) && (f.kind == "" || validKind(f.kind)) && slices.Contains([]string{"", "skipped", "searching", "upcoming", "active", "import_failed", "stalled", "client_unavailable", "space_hold", "submitted", "available", "attention", "paused", "manager_paused", "missing", "changed", "inaccessible", "stream_issues", "video_conversion", "audio_conversion", "embedded_subtitles"}, f.status) &&
 		utf8.ValidString(f.query) && utf8.RuneCountInString(f.query) <= 120 && !strings.ContainsAny(f.query, "\x00\r\n")
 }
 
 func (f monitorFilter) matchesStatus(status string, j fulfillmentJob) bool {
 	switch f.status {
-	case "paused":
+	case "paused", "manager_paused":
 		return j.Display.Status == "cancelled"
 	case "skipped":
 		return len(j.Excluded) > 0

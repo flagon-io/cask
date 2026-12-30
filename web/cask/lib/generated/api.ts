@@ -1289,7 +1289,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Stage selected missing monitored episodes from one Sonarr season as paused monitors */
+        /** Stage selected missing monitored episodes across seasons of one Sonarr series as paused monitors */
         post: operations["stage-sonarr-episodes"];
         delete?: never;
         options?: never;
@@ -4810,6 +4810,8 @@ export interface components {
              * @enum {string}
              */
             file_state?: "verified" | "changed" | "missing" | "unavailable";
+            /** @description Originally staged from Radarr or Sonarr. Does not indicate current ownership. */
+            from_manager?: boolean;
             fulfillment: components["schemas"]["Fulfillment"];
             /** Format: uuid */
             id: string;
@@ -6686,6 +6688,8 @@ export interface components {
             follow_series?: boolean;
             /** @description Created automatically when a series or season request was approved. */
             from_approval?: boolean;
+            /** @description Originally staged from Sonarr. */
+            from_manager?: boolean;
             /**
              * Format: int64
              * @description Start a series subscription at this regular season, inclusive. Omit for all regular seasons.
@@ -7562,6 +7566,11 @@ export interface components {
             air_date_utc: string;
             /** Format: int64 */
             episode: number;
+            /**
+             * Format: int64
+             * @description Season for this episode, including zero for specials. Defaults to the selection season.
+             */
+            season?: number;
             /** Format: int64 */
             sonarr_id: number;
         };
@@ -15430,7 +15439,7 @@ export interface operations {
                 /** @description Opaque cursor from Link. Omit offset. */
                 cursor?: string;
                 kind?: "movie" | "series";
-                status?: "skipped" | "searching" | "upcoming" | "active" | "submitted" | "available" | "attention" | "import_failed" | "stalled" | "client_unavailable" | "space_hold" | "paused" | "missing" | "changed" | "inaccessible" | "stream_issues" | "video_conversion" | "audio_conversion" | "embedded_subtitles";
+                status?: "skipped" | "searching" | "upcoming" | "active" | "submitted" | "available" | "attention" | "import_failed" | "stalled" | "client_unavailable" | "space_hold" | "paused" | "manager_paused" | "missing" | "changed" | "inaccessible" | "stream_issues" | "video_conversion" | "audio_conversion" | "embedded_subtitles";
                 /** @description Match title, episode name, year, quality or episode code across all monitors before pagination */
                 query?: string;
                 offset?: number;

@@ -64,9 +64,11 @@ No manager writes, searches, file changes or ownership transfers occur. Confirm 
 
 ### Stage individual Sonarr gaps
 
-For a partially filled show, select a season under **Check episodes** and expand **Stage episodes in Wanted**. Choose up to 250 dated episodes. Both the show and each selected episode must be monitored in Sonarr. The list omits files reported by Sonarr or the displayed library. Before saving, Cask scans all connected libraries and rechecks the series, episode IDs, numbering, flags and air dates. An unavailable source, ambiguous coverage, a new file or a changed selection stops the entire batch. TMDB dates must agree within one calendar day of Sonarr's UTC date. Check alternate episode orders manually.
+For a partially filled show, open **Check episodes**, leave **All seasons** selected and expand **Stage episodes in Wanted**. Select whole seasons of missing episodes or individual gaps, including specials. Choose up to 250 dated episodes per batch. For a large backlog, expand each season to review its count. To work on just one season, set the season filter before selecting episodes.
 
-Choose the source, client, quality limits and whether to import completed files. Staging creates paused individual monitors. It leaves other episodes and existing monitors alone. It creates no subscription or season pack. Keep the monitors paused until the ownership handoff and review each **Resume** in Wanted.
+Both the show and each selected episode must be monitored in Sonarr. The list omits files reported by Sonarr or the displayed library. Before saving, Cask scans all connected libraries and rechecks the series, episode IDs, numbering, flags and air dates. An unavailable source, ambiguous coverage, a new file or a changed selection stops the entire batch. TMDB dates must agree within one calendar day of Sonarr's UTC date. Check alternate episode orders manually.
+
+Choose the source, client, quality limits and whether to import completed files. In a split installation, update Catalog and Discovery together before staging multiple seasons. Staging creates paused individual monitors. It leaves other episodes and existing monitors alone. It creates no subscription or season pack. Keep the monitors paused until the ownership handoff. In Wanted, filter by **Paused from Radarr or Sonarr** to find the staged monitors. Review each **Resume** individually or select up to 100 monitors under **Bulk actions** and choose **Resume monitoring**.
 
 ## Stage a wanted list in Cask
 

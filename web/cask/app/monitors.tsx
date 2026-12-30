@@ -1552,6 +1552,7 @@ const statuses: Record<NonNullable<WantedQuery["status"]>, string> = {
   client_unavailable: "Transfer check failed",
   space_hold: "Low space",
   paused: "Paused",
+  manager_paused: "Paused from Radarr or Sonarr",
   missing: "File missing",
   changed: "File changed",
   inaccessible: "Inaccessible",
@@ -1950,6 +1951,7 @@ export function Wanted({
               <div className="monitor-info">
                 <strong>
                   {f.title} ·{" "}
+                  {f.from_manager && "Staged from Sonarr / "}
                   {f.from_approval && "Created by series approval / "}
                   {followScope(f)} ·{" "}
                   {f.future_route && "Fixed quality · "}{f.quality}
@@ -2110,6 +2112,7 @@ export function Wanted({
               {bulk.active ? bulk.checkbox(m) : <Poster media={m.media} />}
               <div className="monitor-info">
                 <h3>{m.media.title}</h3>
+                {m.from_manager && <small>Staged from {m.media.kind==="movie"?"Radarr":"Sonarr"}</small>}
                 {m.media.search_title && <small className="indexer-alias">Indexer title · {m.media.search_title}</small>}
                 {!!m.tags?.length && (
                   <div className="monitor-tags">

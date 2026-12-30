@@ -50,7 +50,7 @@ type MonitorListInput struct {
 	Tag           string `query:"tag" maxLength:"32" doc:"Match this exact tag before pagination. Use - for untagged monitors."`
 	Cursor        string `query:"cursor" maxLength:"8192" doc:"Opaque cursor from Link. Omit offset."`
 	Kind          string `query:"kind" enum:"movie,series"`
-	Status        string `query:"status" enum:"skipped,searching,upcoming,active,submitted,available,attention,import_failed,stalled,client_unavailable,space_hold,paused,missing,changed,inaccessible,stream_issues,video_conversion,audio_conversion,embedded_subtitles"`
+	Status        string `query:"status" enum:"skipped,searching,upcoming,active,submitted,available,attention,import_failed,stalled,client_unavailable,space_hold,paused,manager_paused,missing,changed,inaccessible,stream_issues,video_conversion,audio_conversion,embedded_subtitles"`
 	Query         string `query:"query" maxLength:"120" doc:"Match title, episode name, year, quality or episode code across all monitors before pagination"`
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Offset        int    `query:"offset" minimum:"0" maximum:"5000" default:"0"`
@@ -284,7 +284,7 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	huma.Register(hapi, op("check-monitor-files", "POST", "monitors/check-files", "Check monitored library videos for missing, changed or inaccessible files"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.FileReport], error) {
 		return discoveryCall[contract.FileReport](ctx, cfg, verifier, client, monitors.JoinPath("check-files"), "POST", i.Authorization, nil, true)
 	})
-	huma.Register(hapi, op("stage-sonarr-episodes", "POST", "monitors/sonarr-episodes", "Stage selected missing monitored episodes from one Sonarr season as paused monitors"), func(ctx context.Context, i *SonarrMonitorInput) (*connectionOutput[contract.MonitorResult], error) {
+	huma.Register(hapi, op("stage-sonarr-episodes", "POST", "monitors/sonarr-episodes", "Stage selected missing monitored episodes across seasons of one Sonarr series as paused monitors"), func(ctx context.Context, i *SonarrMonitorInput) (*connectionOutput[contract.MonitorResult], error) {
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath("sonarr-episodes"), "POST", i.Authorization, i.Body, true)
 	})
 	huma.Register(hapi, op("stage-manager-wanted", "POST", "monitors/manager-selection", "Stage missing Radarr movies and Sonarr series as paused monitors"), func(ctx context.Context, i *ManagerSelectionInput) (*connectionOutput[contract.MonitorResult], error) {

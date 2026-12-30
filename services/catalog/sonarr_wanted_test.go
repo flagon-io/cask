@@ -28,6 +28,11 @@ func TestSonarrCandidateChecksEveryLibrary(t *testing.T) {
 	remote.IndexedEpisodes[[2]int{2, 3}] = true
 	check(false)
 	delete(remote.IndexedEpisodes, [2]int{2, 3})
+	q.Episodes = append(q.Episodes, contract.WantedEpisode{Season: new(3), Episode: 1})
+	check(true)
+	remote.IndexedEpisodes[[2]int{3, 1}] = true
+	check(false)
+	delete(remote.IndexedEpisodes, [2]int{3, 1})
 	remote.TVDBID = 12
 	check(false)
 	remote.TVDBID = 0
@@ -53,6 +58,11 @@ func TestSonarrGapRequiresEntireReviewedSelection(t *testing.T) {
 	if !selectedGaps(rows, q) {
 		t.Fatal("valid specials rejected")
 	}
+	rows = append(rows, contract.EpisodeObservation{Season: 2, Episode: 1, SonarrID: 9, AirDateUTC: date, Monitored: &monitored})
+	q.Episodes = append(q.Episodes, contract.WantedEpisode{Season: new(2), Episode: 1, SonarrID: 9, AirDateUTC: date})
+	if !selectedGaps(rows, q) {
+		t.Fatal("same episode number across seasons rejected")
+	}
 	for _, change := range []func(*contract.EpisodeObservation){
 		func(r *contract.EpisodeObservation) { r.SonarrID++ },
 		func(r *contract.EpisodeObservation) { r.Season++ },
@@ -60,8 +70,8 @@ func TestSonarrGapRequiresEntireReviewedSelection(t *testing.T) {
 		func(r *contract.EpisodeObservation) { r.SonarrFile = true },
 		func(r *contract.EpisodeObservation) { r.Monitored = new(bool) },
 	} {
-		changed := []contract.EpisodeObservation{rows[0], rows[1]}
-		change(&changed[1])
+		changed := append([]contract.EpisodeObservation(nil), rows...)
+		change(&changed[2])
 		if selectedGaps(changed, q) {
 			t.Fatal("partially changed batch accepted")
 		}

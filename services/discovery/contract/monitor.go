@@ -220,6 +220,7 @@ type MonitorFolder struct {
 }
 
 type Monitor struct {
+	FromManager           bool                   `json:"from_manager,omitempty" doc:"Originally staged from Radarr or Sonarr. Does not indicate current ownership."`
 	ImportOnly            bool                   `json:"import_only,omitempty" doc:"This monitor uses an existing transfer only. To start upgrade searches select a source and writable client."`
 	KeepBackups           int                    `json:"keep_backups,omitempty" minimum:"0" maximum:"19"`
 	CanSetExtensionPolicy bool                   `json:"can_set_extension_policy,omitempty"`
@@ -275,6 +276,7 @@ type Monitor struct {
 	Fulfillment           Fulfillment            `json:"fulfillment"`
 }
 type SeasonFollow struct {
+	FromManager       bool                           `json:"from_manager,omitempty" doc:"Originally staged from Sonarr."`
 	FromApproval      bool                           `json:"from_approval,omitempty" doc:"Created automatically when a series or season request was approved."`
 	AutoExtension     bool                           `json:"auto_extension,omitempty" doc:"Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval."`
 	AlternateClient   *acquisition.ProtocolClient    `json:"alternate_client,omitempty" doc:"Client for indexers using the other protocol. Required only when mixing torrents and Usenet."`

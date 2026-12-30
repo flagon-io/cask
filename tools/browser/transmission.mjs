@@ -128,6 +128,9 @@ const episodePayload=chooseEpisode?torrent(episodeTitle,[
   episodes[1],
 ]):null;
 const replacement=upgradeEpisode||partial?{query:lateBatch?"Fixture Discovery Series 15":"Fixture Discovery Series S02E01",title:episodeTitle,tmdb:pack.tmdb,...(episodePayload??torrent(episodeTitle+".webm",[{bytes:video}]))}:null;
+const thirdTitle="Fixture.Discovery.Series.S03E01.1080p.WEB";
+const thirdGap=partial&&!chooseEpisode?{query:"Fixture Discovery Series S03E01",title:thirdTitle,tmdb:pack.tmdb,
+  ...torrent(thirdTitle+".webm",[{bytes:episodes[2].bytes}])}:null;
 const firstTitle=packTitle+".First";
 const followRetry=process.argv.includes("--follow-retry");
 const rejected=followRetry?{query:pack.query,title:firstTitle,tmdb:pack.tmdb,seeders:100,...torrent(firstTitle,episodes)}:null;
@@ -168,7 +171,7 @@ const packUpgrades=process.argv.includes("--auto-pack-upgrade");
 const adoptionListings=packUpgrades?[pack]:upgradeImport?[episodeListing]:existingDeluge?[]:libraryEpisode?[episodeListing]:process.argv.includes("--library-upgrade")?[movie]:null;
 const server=fallback?await indexer(listings,listen,8120,()=>{
   if(listings.length===1&&!process.argv.includes("--restore-fallback"))listings.push(movie);
-}):await indexer(adoptionListings??(box?[incomplete,pack]:stall?stalledListings:partial?[replacement]:subscription?[pack,nextPack]:household?householdListings:staging?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie]),listen);
+}):await indexer(adoptionListings??(box?[incomplete,pack]:stall?stalledListings:partial?[replacement,thirdGap].filter(Boolean):subscription?[pack,nextPack]:household?householdListings:staging?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie]),listen);
 const relisted=bad&&{...bad,title:title+".Relisted",seeders:100};
 const alternate=cross?await indexer([otherRelease(true),second],listen,8122):bad&&!stall?await indexer([relisted,movie],listen,8122):null;
 const interruption=await interruptSubmission();
@@ -2499,7 +2502,7 @@ async function checkMovieUpgrade(app,member){
 const autoSubtitles=process.argv.includes("--auto-subtitles")?await (await import("./auto-subtitles.mjs")).automaticSubtitles():null;
 let managerFixture;
 async function test(){
-  if(staging)managerFixture=await (await import("./stage-wanted.mjs")).managers(partial);
+  if(staging)managerFixture=await (await import("./stage-wanted.mjs")).managers(partial,!!thirdGap);
   run("node",["arr-fixture.mjs"],libraryEpisode?{CASK_FIXTURE_LIBRARY_BATCH:"1"}:lateBatch?{CASK_FIXTURE_ORDER:"irregular",CASK_FIXTURE_REORDER:"1",CASK_FIXTURE_LATE_BATCH:"1"}:multi?{CASK_FIXTURE_MULTI:"1"}:{});
   const daemon=await setupDaemon();
   if(existingDeluge){
@@ -2571,7 +2574,7 @@ async function test(){
     await owner.goto("http://127.0.0.1:8080/#automation");
     await owner.reload();
   }
-  if(staging)return (await import("./stage-wanted.mjs")).stageWanted({app,owner,member,fixture:managerFixture,chooseFile:chooseEpisode?chooseTorrentVideo:null,gap:partial?replacement:null,movie,pack,transfers,waitForTorrent});
+  if(staging)return (await import("./stage-wanted.mjs")).stageWanted({app,owner,member,fixture:managerFixture,chooseFile:chooseEpisode?chooseTorrentVideo:null,gap:partial?replacement:null,thirdGap,movie,pack,transfers,waitForTorrent});
   if(process.argv.includes("--reporting"))return checkReporting(app,member);
   if(process.argv.includes("--request-import"))return checkRequestedDelugeImports(app,member);
   if(existingDeluge)return checkExistingDeluge(app,member);

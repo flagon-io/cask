@@ -49,7 +49,7 @@ func sonarrCandidate(data snapshot, q contract.SonarrCheck) (contract.Item, bool
 			return show, false
 		}
 		for _, ep := range q.Episodes {
-			if v.IndexedEpisodes[[2]int{q.Season, ep.Episode}] {
+			if v.IndexedEpisodes[[2]int{ep.SeasonNumber(q.Season), ep.Episode}] {
 				return show, false
 			}
 		}
@@ -58,17 +58,21 @@ func sonarrCandidate(data snapshot, q contract.SonarrCheck) (contract.Item, bool
 }
 
 func selectedGaps(rows []contract.EpisodeObservation, q contract.SonarrSelection) bool {
-	remaining := map[int]contract.WantedEpisode{}
+	remaining := map[[2]int]contract.WantedEpisode{}
+	ids := map[int]bool{}
 	for _, ep := range q.Episodes {
-		if ep.AirDateUTC == "" || ep.SonarrID <= 0 || remaining[ep.Episode].SonarrID != 0 {
+		key := [2]int{ep.SeasonNumber(q.Season), ep.Episode}
+		if ep.AirDateUTC == "" || ep.SonarrID <= 0 || ids[ep.SonarrID] || remaining[key].SonarrID != 0 {
 			return false
 		}
-		remaining[ep.Episode] = ep
+		ids[ep.SonarrID] = true
+		remaining[key] = ep
 	}
 	for _, row := range rows {
-		pick, ok := remaining[row.Episode]
-		if ok && row.Season == q.Season && row.SonarrID == pick.SonarrID && row.AirDateUTC == pick.AirDateUTC && row.Monitored != nil && *row.Monitored && !row.SonarrFile {
-			delete(remaining, row.Episode)
+		key := [2]int{row.Season, row.Episode}
+		pick, ok := remaining[key]
+		if ok && row.SonarrID == pick.SonarrID && row.AirDateUTC == pick.AirDateUTC && row.Monitored != nil && *row.Monitored && !row.SonarrFile {
+			delete(remaining, key)
 		}
 	}
 	return len(q.Episodes) > 0 && len(remaining) == 0
@@ -87,7 +91,7 @@ func (s *Service) verifySonarrEpisodes(w http.ResponseWriter, r *http.Request) {
 	cfg, generation, publications := s.config, s.generation, s.publications
 	s.mu.Unlock()
 	data := s.scan(ctx, cfg)
-	s.probeEpisodes(ctx, cfg, data, contract.AvailabilityQuery{Items: []contract.MediaIdentity{{Kind: "series", TMDBID: q.ResolvedTMDBID, TVDBID: q.Series.TVDBID, Season: q.Season, Episode: q.Episodes[0].Episode}}})
+	s.probeEpisodes(ctx, cfg, data, contract.AvailabilityQuery{Items: []contract.MediaIdentity{{Kind: "series", TMDBID: q.ResolvedTMDBID, TVDBID: q.Series.TVDBID, Season: q.Episodes[0].SeasonNumber(q.Season), Episode: q.Episodes[0].Episode}}})
 	verified := false
 	if show, ok := sonarrCandidate(data, q); ok {
 		for _, src := range cfg.Sources {
@@ -112,5 +116,5 @@ func (s *Service) verifySonarrEpisodes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(contract.WantedVerified{Verified: verified})
+	json.NewEncoder(w).Encode(contract.SonarrVerified{Verified: verified, EpisodeSeasonsChecked: true})
 }

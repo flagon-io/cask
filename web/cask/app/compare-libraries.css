@@ -56,6 +56,8 @@
 
 .stage-wanted {padding:1rem; margin:1rem 0; overflow-wrap:anywhere}
 .stage-wanted summary {cursor:pointer;font-weight:600}
+.stage-season {border-top:1px solid var(--border);padding-top:.75rem}
+.stage-season[open] > * + * {margin-top:.6rem}
 .stage-wanted fieldset {border:0;min-width:0;padding:0}
 .stage-wanted fieldset > * {margin-block:.7rem}
 .stage-wanted .monitor-check {display:flex;align-items:center;gap:.6rem}
