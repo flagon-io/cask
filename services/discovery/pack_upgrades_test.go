@@ -14,8 +14,9 @@ func TestPackUpgradeWaitsForPeers(t *testing.T) {
 	rule.CopyToLibrary = true
 	rule.Fallback = "720p"
 	rule.ScoreWeb = 25
+	rule.QualityTiers = []string{"WEBDL-1080p", "HDTV-720p"}
 	source := processing.Receipt{Path: "show/S02E03.mkv", Inode: 12, Sample: strings.Repeat("c", 64)}
-	first := fulfillmentJob{Independent: true, Upgrade: true, UpgradeScore: 20, Rule: rule, PackGroup: "pack", PackOwner: "first", SelectedScore: 10, Hash: strings.Repeat("a", 40), ClientBinding: rule.ClientBinding, ImportMode: "copy", Selection: &acquisition.MovieSelection{Quality: "720p"}, Published: &publication{SeasonPack: true, Library: source, Download: source}}
+	first := fulfillmentJob{Independent: true, Upgrade: true, UpgradeScore: 20, Rule: rule, PackGroup: "pack", PackOwner: "first", SelectedScore: 10, SelectedTier: 2, Hash: strings.Repeat("a", 40), ClientBinding: rule.ClientBinding, ImportMode: "copy", Selection: &acquisition.MovieSelection{Quality: "720p"}, Published: &publication{SeasonPack: true, Library: source, Download: source}}
 	first.Display.Status = "imported"
 	second := fulfillmentJob{Independent: true, Upgrade: true, UpgradeScore: 20, Rule: rule, PackGroup: "pack"}
 	second.Display.Status = "monitoring"
@@ -25,7 +26,7 @@ func TestPackUpgradeWaitsForPeers(t *testing.T) {
 		t.Fatal("lost evidence before peer could attach", err)
 	}
 	usePack(&second, first)
-	if second.SelectedScore != 10 {
+	if second.SelectedTier != 2 || second.SelectedScore != 10 {
 		t.Fatal("lost pack score")
 	}
 	s.state.Jobs["second"] = second
@@ -33,7 +34,7 @@ func TestPackUpgradeWaitsForPeers(t *testing.T) {
 		t.Fatal(err)
 	}
 	updated := s.state.Jobs["first"]
-	if updated.PackGroup != "" || updated.PackOwner != "" || updated.Hash != "" || updated.Selection != nil || updated.Display.Status != "monitoring" || updated.Installed == nil || updated.Installed.Score != 10 || updated.Published.Fallback == nil || updated.Published.Fallback.Hash != first.Hash {
+	if updated.PackGroup != "" || updated.PackOwner != "" || updated.Hash != "" || updated.Selection != nil || updated.Display.Status != "monitoring" || updated.Installed == nil || updated.Installed.Tier != 2 || updated.Installed.Score != 10 || updated.Published.Fallback == nil || updated.Published.Fallback.Hash != first.Hash {
 		t.Fatal("not ready for individual upgrades", updated.Display)
 	}
 	if peer := s.state.Jobs["second"]; peer.Hash != first.Hash || peer.Display.Status != "waiting" || peer.PackGroup == "" {

@@ -373,7 +373,11 @@ Pausing a subscription stops both inputs for that subscription. Cask remembers t
 
 ### Quality profiles
 
-Administrators can [copy a quality order from Radarr or Sonarr](docs/coexistence.md#copy-a-quality-order-from-radarr-or-sonarr) into a search rule and save it for reuse. Preview the enabled sources and resolutions before applying them. Scores, language filters and size limits remain local. Use a resolution-only profile for automatic upgrades.
+Administrators can [copy a quality order from Radarr or Sonarr](docs/coexistence.md#copy-a-quality-order-from-radarr-or-sonarr) into a search rule and save it for reuse. Preview the enabled sources and resolutions before applying them. Scores, language filters and size limits remain local. Cask also supports standalone source groups without a manager.
+
+**Choose sources by resolution** in the quality editor to build an order from scratch. Add the best release first. Use **Move up** to reorder groups and **Tie with group** to treat formats equally. For example, add Remux-1080p, WEBDL-1080p, WEBRip-1080p and HDTV-1080p. Tie WEBRip with WEB-DL. Set **Upgrade cutoff** to the WEB group. A new search still prefers Remux, but an HDTV import only needs WEB or better to finish. Enable automatic upgrades separately for new monitors or approval rules.
+
+A group takes precedence over resolution and score. Placing 720p WEB above 1080p HDTV explicitly permits a switch to the smaller resolution. Cask infers the source from the release name and verifies the actual video resolution on import. **Use resolutions only** removes source restrictions and retains each resolution in first-seen order.
 
 In **Settings → Automation** or the monitor dialog, set a preferred resolution and up to two different fallbacks. Choose **Save profile** to reuse these settings for movies and episodes. For example, choose 2160p first and 1080p as the fallback. Cask selects an eligible 1080p release immediately if no 2160p release qualifies. Leave both fallbacks empty for an exact match. Existing rules retain their original resolution.
 
@@ -446,8 +450,8 @@ For household requests, open **Movie downloads** or **Series downloads** in Auto
 This setting includes automatic approvals. Editing a rule leaves existing Wanted monitors alone. Cancelling the request pauses linked searches and lets confirmed upgrade transfers finish. It leaves the files in Deluge. Resume a paused search in Wanted to manage it independently.
 
 - Choose a preferred resolution and a fallback. For example, use 1080p with 720p as a fallback. Cask can import 720p immediately and keep searching for 1080p.
-- Leave **Target score** empty to stop at the preferred resolution. To improve releases at the same resolution, assign format weights and set a positive target. A WEB weight of 40, Atmos weight of 10 and a target of 50 allow 1080p WEB to upgrade to 1080p WEB Atmos. Resolution order comes first. Equal scores at the same resolution never cause another transfer.
-- After the first import, **Wanted** shows the installed quality and score. Cask checks roughly every 30 minutes until it reaches the target or you pause it. Upgrade rules are fixed per monitor. Removing one stops tracking and keeps its files.
+- Leave **Target score** empty to stop at the preferred resolution or the selected group cutoff. To improve releases at the same resolution, assign format weights and set a positive target. A WEB weight of 40, Atmos weight of 10 and a target of 50 allow 1080p WEB to upgrade to 1080p WEB Atmos. The quality order comes first. Inside a tied group or a resolution-only match, the score must improve by at least the configured minimum gain.
+- After the first import, **Wanted** shows the installed quality, group and score while monitoring. **Versions** keeps the group for each backup, including after rollback. Cask checks roughly every 30 minutes until it reaches the target or you pause it. Upgrade rules are fixed per monitor. Removing one stops tracking and keeps its files.
 
 For monitors with automatic upgrades enabled, Cask uses FFprobe to verify the selected resolution before the first import and every replacement. It checks the installed file against its recorded resolution before swapping. If the original has audio, a silent or commentary-only replacement fails. A failed check leaves the original and download in place. Inspect the failure in **Wanted** before retrying or skipping the release.
 

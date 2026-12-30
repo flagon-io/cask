@@ -193,7 +193,7 @@ func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acqui
 	}
 	if len(rule.QualityTiers) > 0 {
 		for _, hit := range opts.Items {
-			if hit.QualityTier < 1 || hit.QualityTier > len(rule.QualityTiers) || hit.Quality == "" || !strings.Contains(rule.QualityTiers[hit.QualityTier-1]+",", "-"+hit.Quality+",") {
+			if rule.ReleaseRank(hit.Quality, hit.QualityTier) < 0 {
 				return preview, selection, failure(409, "Cannot verify quality order. Update Acquisition.")
 			}
 		}
@@ -488,7 +488,7 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 		j.SearchFailures = 0
 		updateJob(&j, "monitoring", searchSummary(preview))
 		j.NextAttempt = nextReleaseSearch(now, j, preview.RetryAt)
-	case !j.improves(selection.Quality, preview.Best.Score):
+	case !j.improvesRelease(selection.Quality, preview.Best.QualityTier, preview.Best.Score):
 		j.SearchFailures = 0
 		updateJob(&j, "monitoring", "No better release yet")
 		j.NextAttempt = nextReleaseSearch(now, j, preview.RetryAt)
@@ -496,6 +496,7 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 		j.SearchFailures = 0
 		if j.Upgrade || j.AfterImport != nil {
 			j.SelectedScore = preview.Best.Score
+			j.SelectedTier = preview.Best.QualityTier
 		}
 		j.FeedMirrors = nil
 		j.ExpectedBytes = preview.Best.SizeBytes

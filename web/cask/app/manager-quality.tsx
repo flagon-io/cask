@@ -58,14 +58,15 @@ export function ManagerQuality({ series, edit }: {
           </SelectField>
         </Label>
       </div>
-      <p>Best first. Formats on the same line tie. Your Cask scores, language and size limits stay in effect. Custom formats, upgrade settings and cutoffs stay in {manager}.</p>
+      <p>Best first. Formats on the same line tie. Your Cask scores, language and size limits stay in effect. Automatic upgrades still require a separate opt-in.</p>
       <ol className="quality-order">
-        {profile.quality_tiers.map(tier => <li key={tier}>{tier.split(",").join(" / ")}</li>)}
+        {profile.quality_tiers.map(tier => <li key={tier}>{tier.split(",").join(" / ")}{profile.quality_tiers.indexOf(tier) + 1 === profile.quality_cutoff && " (upgrade cutoff)"}</li>)}
       </ol>
+      {!profile.quality_cutoff && !!profile.quality_tiers.length && <p>No matching cutoff. The first group is the default target. You can change it before saving.</p>}
       {!!profile.unsupported && <p role="alert">This order omits {profile.unsupported} unsupported {profile.unsupported === 1 ? "quality" : "qualities"} enabled in {manager}.</p>}
       {profile.quality_tiers.length ? <Button type="button" onClick={() => {
         const [quality, fallback, last_choice] = profile.resolutions as Limits["quality"][];
-        edit({ quality, fallback, last_choice, quality_tiers: profile.quality_tiers });
+        edit({ quality, fallback, last_choice, quality_tiers: profile.quality_tiers, quality_cutoff: profile.quality_cutoff });
         setOrders(undefined);
       }}>Use quality order</Button> : <p role="alert">No enabled qualities can be matched by Cask.</p>}
     </>}

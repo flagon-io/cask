@@ -84,6 +84,7 @@ type fulfillmentJob struct {
 	Watch             *transferWatch              `json:"transfer_watch,omitempty"`
 	Upgrade           bool                        `json:"upgrade,omitempty"`
 	UpgradeScore      int                         `json:"upgrade_score,omitempty"`
+	SelectedTier      int                         `json:"selected_tier,omitempty"`
 	SelectedScore     int                         `json:"selected_score,omitempty"`
 	Installed         *installedRelease           `json:"installed,omitempty"`
 	PackTrialSize     int                         `json:"pack_trial_size,omitempty"`
@@ -341,7 +342,7 @@ func (j *fulfillmentJob) discardPreview() {
 	}
 	j.Selection = nil
 	j.ReleaseTitle, j.ReleaseKey, j.PackOwner = "", "", ""
-	j.ExpectedBytes, j.SelectedScore, j.Usenet = 0, 0, false
+	j.ExpectedBytes, j.SelectedScore, j.SelectedTier, j.Usenet = 0, 0, 0, false
 	if j.Display.Attempts > 0 {
 		j.Display.Attempts--
 	}
@@ -714,7 +715,7 @@ func validFulfillmentState(st state) bool {
 			return false
 		}
 		if j.Upgrade {
-			if !j.Independent || j.PackGroup != "" && j.Installed != nil || !validUpgrade(j.Rule, j.UpgradeScore) || j.Installed != nil && j.Rule.Rank(j.Installed.Quality) < 0 {
+			if !j.Independent || j.PackGroup != "" && j.Installed != nil || !validUpgrade(j.Rule, j.UpgradeScore) || j.Installed != nil && j.Rule.ReleaseRank(j.Installed.Quality, j.Installed.Tier) < 0 {
 				return false
 			}
 		} else if j.Installed != nil || j.UpgradeScore != 0 {
@@ -760,6 +761,9 @@ func validFulfillmentState(st state) bool {
 		}
 		if j.Selection != nil {
 			if slices.Contains([]string{"waiting", "importing", "imported", "import_failed"}, j.Display.Status) && (j.Hash == "" || !validImportMode(j.ImportMode)) {
+				return false
+			}
+			if (j.Upgrade || j.AfterImport != nil) && j.Rule.ReleaseRank(j.Selection.Quality, j.SelectedTier) < 0 {
 				return false
 			}
 			if j.Rule != nil && j.Rule.Rank(j.Selection.Quality) < 0 {

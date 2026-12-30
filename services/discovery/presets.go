@@ -70,7 +70,7 @@ func retainFields(dst *acquisition.QualityLimits, local acquisition.QualityLimit
 	fields := map[string]int{}
 	for i := range value.NumField() {
 		key, _, _ := strings.Cut(value.Type().Field(i).Tag.Get("json"), ",")
-		if key != "" && key != "-" && key != "fallback" && key != "last_choice" && key != "quality_tiers" {
+		if key != "" && key != "-" && key != "fallback" && key != "last_choice" && key != "quality_tiers" && key != "quality_cutoff" {
 			fields[key] = i
 		}
 	}
@@ -84,6 +84,7 @@ func retainFields(dst *acquisition.QualityLimits, local acquisition.QualityLimit
 		if key == "quality" {
 			dst.Fallback, dst.LastChoice = local.Fallback, local.LastChoice
 			dst.QualityTiers = local.QualityTiers
+			dst.QualityCutoff = local.QualityCutoff
 		}
 	}
 	return true

@@ -222,6 +222,13 @@ RUN --network=none openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=
     ffmpeg -nostdin -loglevel error -i /tmp/uhd.webm -c copy -metadata title=Proper /tmp/proper.webm && \
     timeout 420s node transmission.mjs --deluge --library-upgrade --irc && touch /tmp/deluge-adopt.ok
 
+FROM deluge AS deluge-movie-source-upgrade
+RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -c copy -metadata title=HDTV /tmp/fallback.webm && \
+    timeout 360s node transmission.mjs --deluge --upgrade --movie-rule-upgrade --source-upgrade && touch /tmp/deluge-movie-source-upgrade.ok
+
+FROM deluge AS deluge-series-source-upgrade
+RUN --network=none timeout 420s node transmission.mjs --deluge --series --upgrade-episode --auto-pack-upgrade --series-rule --source-upgrade && touch /tmp/deluge-series-source-upgrade.ok
+
 FROM deluge-fallback AS deluge-movie-rule-upgrade
 RUN --network=none timeout 360s node transmission.mjs --deluge --upgrade --movie-rule-upgrade && touch /tmp/deluge-movie-rule-upgrade.ok
 
@@ -376,6 +383,7 @@ FROM deluge-private AS private-season
 RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker --series --replace-pack && touch /tmp/private-season.ok
 
 FROM scratch AS deluge-season-checks
+COPY --from=deluge-series-source-upgrade /tmp/deluge-series-source-upgrade.ok /
 COPY --from=deluge-ordered-batch /tmp/deluge-ordered-batch.ok /
 COPY --from=deluge-series-rule-upgrade /tmp/deluge-series-rule-upgrade.ok /
 COPY --from=deluge-pack-stall /tmp/deluge-pack-stall.ok /
@@ -398,6 +406,7 @@ COPY --from=deluge-assignments /tmp/deluge-assignments.ok /
 COPY --from=deluge-library-episode /tmp/deluge-library-episode.ok /
 
 FROM scratch AS deluge-upgrade-checks
+COPY --from=deluge-movie-source-upgrade /tmp/deluge-movie-source-upgrade.ok /
 COPY --from=deluge-movie-rule-upgrade /tmp/deluge-movie-rule-upgrade.ok /
 COPY --from=deluge-extension /tmp/deluge-extension.ok /
 COPY --from=deluge-pack-upgrade /tmp/deluge-pack-upgrade.ok /

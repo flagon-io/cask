@@ -44,7 +44,7 @@ func (j fulfillmentJob) canStage() bool {
 }
 
 func versionInfo(library, id string, v installedRelease) contract.FileVersion {
-	return contract.FileVersion{CompatibleCopy: v.CompatibleCopy, ID: id, Quality: v.Quality, Bytes: v.File.Size, Score: v.Score, Format: strings.TrimPrefix(filepath.Ext(v.File.Path), "."), Verified: v.File.Health(library) == "verified"}
+	return contract.FileVersion{QualityTier: v.Tier, CompatibleCopy: v.CompatibleCopy, ID: id, Quality: v.Quality, Bytes: v.File.Size, Score: v.Score, Format: strings.TrimPrefix(filepath.Ext(v.File.Path), "."), Verified: v.File.Health(library) == "verified"}
 }
 
 // Snapshot before file and catalog I/O. Confirmation repeats the inspection
@@ -148,6 +148,7 @@ func resetTransfer(j *fulfillmentJob) {
 	j.Selection = nil
 	j.Hash, j.ClientBinding, j.ImportMode, j.ReleaseKey = "", "", "", ""
 	j.Watch = nil
+	j.SelectedTier = 0
 	j.SelectedScore, j.Searches, j.SearchFailures, j.PollErrors = 0, 0, 0, 0
 	j.AutoCopy = false
 	j.NextAttempt = time.Time{}
@@ -385,6 +386,9 @@ func (j fulfillmentJob) validVersions() bool {
 	ids := map[string]bool{}
 	for _, v := range j.Versions {
 		id := v.Release.File.VersionID()
+		if j.Rule != nil && len(j.Rule.QualityTiers) > 0 && j.Rule.ReleaseRank(v.Release.Quality, v.Release.Tier) < 0 {
+			return false
+		}
 		if v.Release.Extension != "" && !processing.VideoExtension(v.Release.Extension) || id == "" || ids[id] || v.Archived.IsZero() || !validQuality(v.Release.Quality) {
 			return false
 		}
@@ -461,6 +465,9 @@ func (st *state) adoptVersion(id string, j *fulfillmentJob, active installedRele
 		return failure(409, "Choose a higher resolution than the current file.")
 	}
 	rule := *j.Rule
+	if len(rule.QualityTiers) > 0 {
+		return failure(409, "A local file has no verified source group. Choose a resolution-only profile for adoption.")
+	}
 	rule.Quality, rule.Fallback, rule.LastChoice = target, active.Quality, ""
 	if intermediate {
 		rule.Fallback, rule.LastChoice = "1080p", "720p"
@@ -596,7 +603,7 @@ func (s *Service) stageVersion(ctx context.Context, r contract.Request, j fulfil
 		return true, s.commit(next)
 	}
 	record := func(saved processing.Receipt) (bool, error) {
-		alternate := installedRelease{File: saved, Quality: j.Installed.Quality, CompatibleCopy: true}
+		alternate := installedRelease{File: saved, Tier: j.Installed.Tier, Quality: j.Installed.Quality, CompatibleCopy: true}
 		j.Versions = append([]archivedRelease{{Release: alternate, Archived: time.Now().UTC()}}, j.Versions...)
 		return finish("imported", "Compatible copy ready in Versions. Original still active. Monitoring paused.")
 	}

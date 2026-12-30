@@ -33,6 +33,7 @@ import {
   order,
   snapshot,
 } from "./quality-fields";
+import { hasLowerQuality, upgradeTarget, groupName } from "./source-order";
 import { FeedSubscription } from "./feed-subscription";
 import { PackEpisodes } from "./pack-episodes";
 import { ImportStreams, MonitorVersions } from "./monitor-versions";
@@ -350,13 +351,13 @@ export function MonitorDialog({
   const subscription = whole || (series && season > 0 && following && !usePack && !useCombined);
   const canManageImports = !existing && settings?.can_import && copy && !usePack;
   const prefer = !absolute && !daily && !timed && !automaticTime && !!canManageImports && !!subscription && preferPacks;
-  const canUpgrade = !existing && settings?.can_import && copy && !limits.quality_tiers?.length;
+  const canUpgrade = !existing && settings?.can_import && copy;
   const target = Number(score);
   const enabled = !!canUpgrade && upgrade;
   const validTarget =
     !enabled ||
     (target === 0
-      ? !!limits.fallback
+      ? hasLowerQuality(limits)
       : validUpgradeScore(limits, target));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -1329,7 +1330,7 @@ export function MonitorDialog({
                       <small>Applies to these monitors and future additions. Each upgrade keeps a backup. Missing-file replacements still need approval for an extension change.</small>
                       <div className="quality-grid">
                         <Label>
-                          Stop at <strong>{limits.quality}</strong>
+                          Stop at <strong>{upgradeTarget(limits)}</strong>
                         </Label>
                         <Label>
                           Target score
@@ -1339,14 +1340,14 @@ export function MonitorDialog({
                             max={10000}
                             value={score}
                             onChange={(e) => setScore(e.target.value)}
-                            placeholder="Resolution only"
+                            placeholder="Quality only"
                           />
                         </Label>
                       </div>
                       {!validTarget && (
                         <small role="alert">
                           {target === 0
-                            ? "Choose a fallback resolution or set a target score."
+                            ? "Add a lower quality below the cutoff or set a target score."
                             : "Choose a target above the minimum and within your release weights."}
                         </small>
                       )}
@@ -1970,8 +1971,8 @@ export function Wanted({
                       f.auto_extension && "Automatic extension changes enabled",
                       f.upgrade && f.future_route && "Auto-upgrade using routed quality",
                       f.upgrade && !f.future_route && (f.upgrade_score
-                        ? "Auto-upgrade to " + f.quality + " · " + f.upgrade_score + " pts"
-                        : "Auto-upgrade to " + f.quality),
+                        ? "Auto-upgrade to " + (f.upgrade_group ? groupName(f.upgrade_group) : f.quality) + " · " + f.upgrade_score + " pts"
+                        : "Auto-upgrade to " + (f.upgrade_group ? groupName(f.upgrade_group) : f.quality)),
                       f.prefer_packs && "Prefer season packs",
                       f.auto_replace && "Retry failed downloads",
                     ].filter(Boolean).join(" · ")}
@@ -2164,11 +2165,11 @@ export function Wanted({
                       ·{" "}
                       {m.installed_quality && (
                         <>
-                          {m.installed_quality} installed (
+                          {m.installed_quality} installed {m.installed_tier && m.rule?.quality_tiers && <>in group {m.installed_tier} ({groupName(m.rule.quality_tiers[m.installed_tier - 1])}) </>}(
                           {m.installed_score ?? 0} pts) ·{" "}
                         </>
                       )}
-                      Target {m.quality}
+                      Target {m.rule ? upgradeTarget(m.rule) : m.quality}
                       {!!m.upgrade_score && " + " + m.upgrade_score + " pts"}
                     </>
                   )}

@@ -13,11 +13,16 @@ import (
 )
 
 type managerQuality struct {
-	Name  string
-	Items []struct {
+	Cutoff int
+	Name   string
+	Items  []struct {
+		ID      int
 		Allowed bool
-		Quality *struct{ Name string }
-		Items   []struct{ Quality *struct{ Name string } }
+		Quality *struct {
+			Name string
+			ID   int
+		}
+		Items []struct{ Quality *struct{ Name string } }
 	}
 }
 
@@ -55,6 +60,16 @@ func (p managerQuality) order(source string) (contract.ManagerQualityOrder, bool
 		}
 		if len(group) > 0 {
 			out.QualityTiers = append(out.QualityTiers, strings.Join(group, ","))
+			id := item.ID
+			if item.Quality != nil {
+				id = item.Quality.ID
+			}
+			if p.Cutoff > 0 && id == p.Cutoff {
+				if out.QualityCutoff != 0 {
+					return out, false
+				}
+				out.QualityCutoff = len(out.QualityTiers)
+			}
 		}
 	}
 	if len(out.QualityTiers) == 0 {

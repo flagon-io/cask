@@ -4375,6 +4375,11 @@
           "quality": {
             "type": "string"
           },
+          "quality_tier": {
+            "description": "One-based quality group under this monitor's fixed rule.",
+            "format": "int64",
+            "type": "integer"
+          },
           "replacement_stem": {
             "description": "Reviewed basename without the extension for upgrades that remove old release tags.",
             "type": "string"
@@ -6038,6 +6043,11 @@
           "name": {
             "type": "string"
           },
+          "quality_cutoff": {
+            "description": "Position of the manager cutoff when it maps to a supported enabled group.",
+            "format": "int64",
+            "type": "integer"
+          },
           "quality_tiers": {
             "description": "Supported enabled groups in descending preference. Commas separate tied formats.",
             "items": {
@@ -6689,6 +6699,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "installed_tier": {
+            "description": "One-based quality group under this monitor's fixed rule.",
+            "format": "int64",
+            "type": "integer"
+          },
           "keep_backups": {
             "format": "int64",
             "maximum": 19,
@@ -7231,11 +7246,11 @@
             "type": "integer"
           },
           "upgrade": {
-            "description": "Watch each new monitor’s own imports for a better resolution or score, including future episodes.",
+            "description": "Watch each new monitor’s own imports for a better quality group, resolution or score, including future episodes.",
             "type": "boolean"
           },
           "upgrade_score": {
-            "description": "Stop at the preferred resolution and this minimum score. Zero targets resolution alone.",
+            "description": "Stop at the quality cutoff and this minimum score. Zero targets quality alone.",
             "format": "int64",
             "maximum": 10000,
             "minimum": 0,
@@ -7454,7 +7469,7 @@
             "type": "boolean"
           },
           "upgrade_score": {
-            "description": "Zero targets resolution alone.",
+            "description": "Zero targets the quality cutoff alone.",
             "format": "int64",
             "maximum": 10000,
             "minimum": 0,
@@ -7505,7 +7520,7 @@
             "type": "boolean"
           },
           "upgrade_score": {
-            "description": "Zero targets resolution alone.",
+            "description": "Zero targets the quality cutoff alone.",
             "format": "int64",
             "maximum": 10000,
             "minimum": 0,
@@ -7566,7 +7581,7 @@
             "type": "boolean"
           },
           "upgrade_score": {
-            "description": "Zero targets resolution alone.",
+            "description": "Zero targets the quality cutoff alone.",
             "format": "int64",
             "maximum": 10000,
             "minimum": 0,
@@ -8265,6 +8280,13 @@
               "2160p"
             ],
             "type": "string"
+          },
+          "quality_cutoff": {
+            "description": "Stop upgrading at this source tier or better, subject to the score target. Defaults to the first tier.",
+            "format": "int64",
+            "maximum": 14,
+            "minimum": 1,
+            "type": "integer"
           },
           "quality_tiers": {
             "description": "Best first. Comma-separated source-resolution keys within a tier are equally preferred.",
@@ -9756,6 +9778,13 @@
             ],
             "type": "string"
           },
+          "quality_cutoff": {
+            "description": "Stop upgrading at this source tier or better, subject to the score target. Defaults to the first tier.",
+            "format": "int64",
+            "maximum": 14,
+            "minimum": 1,
+            "type": "integer"
+          },
           "quality_tiers": {
             "description": "Best first. Comma-separated source-resolution keys within a tier are equally preferred.",
             "items": {
@@ -10137,6 +10166,13 @@
               "2160p"
             ],
             "type": "string"
+          },
+          "quality_cutoff": {
+            "description": "Stop upgrading at this source tier or better, subject to the score target. Defaults to the first tier.",
+            "format": "int64",
+            "maximum": 14,
+            "minimum": 1,
+            "type": "integer"
           },
           "quality_tiers": {
             "description": "Best first. Comma-separated source-resolution keys within a tier are equally preferred.",
@@ -11668,6 +11704,10 @@
           "upgrade": {
             "type": "boolean"
           },
+          "upgrade_group": {
+            "description": "Source and resolution group targeted by automatic upgrades.",
+            "type": "string"
+          },
           "upgrade_score": {
             "format": "int64",
             "type": "integer"
@@ -11890,7 +11930,7 @@
             "type": "boolean"
           },
           "upgrade_score": {
-            "description": "Zero targets resolution alone.",
+            "description": "Zero targets the quality cutoff alone.",
             "format": "int64",
             "maximum": 10000,
             "minimum": 0,
@@ -11938,7 +11978,7 @@
             "type": "boolean"
           },
           "upgrade_score": {
-            "description": "Zero targets resolution alone.",
+            "description": "Zero targets the quality cutoff alone.",
             "format": "int64",
             "maximum": 10000,
             "minimum": 0,

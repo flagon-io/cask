@@ -16,16 +16,18 @@ type installedRelease struct {
 	CompatibleCopy  bool               `json:"compatible_copy,omitempty"`
 	File            processing.Receipt `json:"file"`
 	Quality         string             `json:"quality"`
+	Tier            int                `json:"quality_tier,omitempty"`
 	Score           int                `json:"score"`
 }
 
 func validUpgrade(rule *acquisition.MovieRule, score int) bool {
-	// Existing install receipts record resolution and score only. Don't
-	// replace files when source tiers could reverse the upgrade decision.
-	if rule == nil || !rule.CopyToLibrary || score < 0 || len(rule.QualityTiers) > 0 {
+	if rule == nil || !rule.CopyToLibrary || score < 0 {
 		return false
 	}
 	if score == 0 {
+		if len(rule.QualityTiers) > 0 {
+			return len(rule.QualityTiers) > max(1, rule.QualityCutoff)
+		}
 		return rule.Fallback != ""
 	}
 	l := rule.QualityLimits
@@ -39,14 +41,30 @@ func validUpgrade(rule *acquisition.MovieRule, score int) bool {
 	return score <= 10000 && score > l.ScoreMinimum && score <= maxScore
 }
 
+func upgradeGroup(rule *acquisition.MovieRule) string {
+	if len(rule.QualityTiers) == 0 {
+		return ""
+	}
+	return rule.QualityTiers[max(1, rule.QualityCutoff)-1]
+}
+
+func (j fulfillmentJob) targetReached(score int) bool {
+	rank := j.Rule.ReleaseRank(j.Selection.Quality, j.SelectedTier)
+	return rank >= 0 && rank < max(1, j.Rule.QualityCutoff) && (score == 0 || j.SelectedScore >= score)
+}
+
 func (j fulfillmentJob) improves(quality string, score int) bool {
+	return j.improvesRelease(quality, j.SelectedTier, score)
+}
+
+func (j fulfillmentJob) improvesRelease(quality string, tier, score int) bool {
 	if j.Installed == nil || j.ReacquireFolder != 0 {
 		return true
 	}
 	if !j.Upgrade || j.Rule == nil {
 		return false
 	}
-	now, previous := j.Rule.Rank(quality), j.Rule.Rank(j.Installed.Quality)
+	now, previous := j.Rule.ReleaseRank(quality, tier), j.Rule.ReleaseRank(j.Installed.Quality, j.Installed.Tier)
 	if now < 0 || previous < 0 {
 		return false
 	}
@@ -63,9 +81,9 @@ func (j fulfillmentJob) improves(quality string, score int) bool {
 
 func (j *fulfillmentJob) recordImport(receipt processing.Receipt) (string, string) {
 	quality, score := j.Selection.Quality, j.SelectedScore
-	j.Installed = &installedRelease{ImportedUpgrade: j.Adopted && j.Installed != nil, File: receipt, Quality: quality, Score: score}
+	j.Installed = &installedRelease{ImportedUpgrade: j.Adopted && j.Installed != nil, File: receipt, Quality: quality, Tier: j.SelectedTier, Score: score}
 	message := fmt.Sprintf("Imported %s · %d points", quality, score)
-	if quality == j.Rule.Quality && (j.UpgradeScore == 0 || score >= j.UpgradeScore) {
+	if j.targetReached(j.UpgradeScore) {
 		return "imported", message + " · Target reached"
 	}
 	if receipt.Inode == 0 {
@@ -78,6 +96,7 @@ func (j *fulfillmentJob) recordImport(receipt processing.Receipt) (string, strin
 	}
 	j.ReleaseKey = ""
 	j.Selection = nil
+	j.SelectedTier = 0
 	j.Hash, j.ClientBinding, j.ImportMode = "", "", ""
 	j.PollErrors, j.SearchFailures, j.Searches = 0, 0, 0
 	j.AutoCopy = false

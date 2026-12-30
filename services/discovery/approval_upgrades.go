@@ -24,7 +24,7 @@ func (j fulfillmentJob) wantsMovieUpgrades() bool {
 func enrollMovieUpgrade(st *state, r contract.Request, j *fulfillmentJob) {
 	u := *j.AfterImport
 	j.AfterImport = nil
-	if j.Selection.Quality == j.Rule.Quality && (u.UpgradeScore == 0 || j.SelectedScore >= u.UpgradeScore) {
+	if j.targetReached(u.UpgradeScore) {
 		j.Display.Message += " Target reached."
 		return
 	}
@@ -46,6 +46,7 @@ func enrollMovieUpgrade(st *state, r contract.Request, j *fulfillmentJob) {
 	id := st.Monitors[i].ID
 	watch := st.Jobs[id]
 	watch.Selection, watch.SelectedScore, watch.Published = j.Selection, j.SelectedScore, j.Published
+	watch.SelectedTier = j.SelectedTier
 	watch.Hash, watch.ImportMode, watch.VideoKey = j.Hash, j.ImportMode, j.VideoKey
 	status, message := watch.recordImport(j.Published.Library)
 	updateJob(&watch, status, message)

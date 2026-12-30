@@ -1209,7 +1209,7 @@ export function UpgradeFilename({ file }: { file: Schema["FileVersion"] }) {
 
 export function versionDetails(v: Schema["FileVersion"]) {
   return [
-    v.quality,
+    v.quality + (v.quality_tier ? " (group " + v.quality_tier + ")" : ""),
     [v.format.toUpperCase(), v.video_codec?.toUpperCase()]
       .filter(Boolean)
       .join(" · "),

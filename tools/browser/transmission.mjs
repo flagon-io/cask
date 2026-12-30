@@ -3,7 +3,7 @@ import {execFileSync} from "node:child_process";
 import assert from "node:assert/strict";
 import {mkdir,readFile,readdir,rename,stat,symlink,unlink,writeFile} from "node:fs/promises";
 import {chromium} from "playwright";
-import {split,video,run,startCask,button,row,session,configure,request,restart,reopen,playback,shutdown,interruptSubmission} from "./transfer-setup.mjs";
+import {chooseUpgradeOrder,split,video,run,startCask,button,row,session,configure,request,restart,reopen,playback,shutdown,interruptSubmission} from "./transfer-setup.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
 import {once} from "node:events";
 import {createServer,request as forward} from "node:http";
@@ -12,6 +12,7 @@ import {indexer,readBack,seed,torrent} from "./torrent-peer.mjs";
 import {choose} from "./select.mjs";
 
 const irc=process.argv.includes("--irc")?await (await import("./irc-fixture.mjs")).ircFixture():null;
+const sourceUpgrade=process.argv.includes("--source-upgrade");
 const upgradeImport=process.argv.includes("--upgrade-import");
 const originalVideo=upgradeImport?await readFile("/tmp/fallback.webm"):video;
 const title=upgradeImport?"Fixture.Automatic.Movie.2024.720p.WEB":"Fixture.Automatic.Movie.2024.1080p.WEB";
@@ -86,7 +87,7 @@ const upgradeEpisode=process.argv.includes("--upgrade-episode");
 const multi=process.argv.includes("--multi");
 const box=process.argv.includes("--box-set");
 const lateBatch=process.argv.includes("--ordered-batch");
-const packTitle=lateBatch?"Fixture.Discovery.Series.-.013-016.Batch.720p.WEB":box?"Fixture.Discovery.Series.Complete.Series.1080p.WEB":"Fixture.Discovery.Series."+(multi?"S02-S04":"S02")+".COMPLETE."+(upgradeEpisode?"720p":"1080p")+".WEB";
+const packTitle=sourceUpgrade?"Fixture.Discovery.Series.S02.COMPLETE.1080p.HDTV":lateBatch?"Fixture.Discovery.Series.-.013-016.Batch.720p.WEB":box?"Fixture.Discovery.Series.Complete.Series.1080p.WEB":"Fixture.Discovery.Series."+(multi?"S02-S04":"S02")+".COMPLETE."+(upgradeEpisode?"720p":"1080p")+".WEB";
 const assignFiles=process.argv.includes("--assign-files");
 const episodes=series?await Promise.all([1,2,3].map(async n=>({
   name:assignFiles?["","blue.webm","amber.webm","green.webm"][n]:lateBatch?"Fixture.Discovery.Series.-.0"+[14,15,13,16][n]+".webm":(process.argv.includes("--scan-deluge")?"":"Fixture.Discovery.Series.")+"S02E0"+n+".webm",bytes:await readFile("/tmp/episode"+n+".webm"),
@@ -163,7 +164,7 @@ const stall=process.argv.includes("--stall");
 const bad=stall?{query:movie.query,title:title+".First",tmdb:movie.tmdb,...torrent(title+".First.webm",[{bytes:video}])}:process.argv.includes("--skip")?{query:movie.query,title:title+".First",tmdb:movie.tmdb,...torrent(title+".bin",[{bytes:video}])}:null;
 const autoExtension=process.argv.includes("--auto-extension");
 const fallbackExt=autoExtension?".mkv":".webm";
-const fallbackTitle=title.replace("1080p","720p");
+const fallbackTitle=sourceUpgrade?title.replace("WEB","HDTV"):title.replace("1080p","720p");
 const fallback=process.argv.includes("--upgrade")?{
   query:movie.query,title:fallbackTitle,tmdb:movie.tmdb,
   ...torrent(fallbackTitle+fallbackExt,[{bytes:await readFile("/tmp/fallback"+fallbackExt)}]),
@@ -375,7 +376,7 @@ async function checkPack(app,member,daemon){
       assert.ok(episodes[3].bytes.equals(await readFile(downloadRoot+"/"+packTitle+"/"+episodes[3].name)));
       console.log("PASS: 15, 13 and 16 became S02E1089 through S02E1091 and special 14 stayed in Deluge");
     }
-    console.log("PASS: a 720p pack became three independent upgrade monitors");
+    console.log("PASS: the pack became three independent upgrade monitors");
     app=await restart(app);
     await owner.reload();
     await button(monitor(2),"Search now").waitFor();
@@ -399,6 +400,11 @@ async function checkPack(app,member,daemon){
     assert.equal(watching.length,3);
     for(const j of watching){
       assert.equal(j.display.status,"monitoring");
+      if(sourceUpgrade){
+        assert.equal(j.installed.quality,"1080p");
+        assert.equal(j.installed.quality_tier,3);
+        assert.equal(j.rule.quality_cutoff,2);
+      }
       assert.ok(Date.parse(j.next_attempt)>Date.now());
       const next='"next_attempt":"'+j.next_attempt+'"';
       assert.ok(raw.includes(next));
@@ -436,7 +442,7 @@ async function checkPack(app,member,daemon){
     await panel.getByLabel("Import completed episodes to the library").check();
     await panel.getByLabel("Prefer season packs").check();
     if(packUpgrades){
-      await choose(panel.getByRole("combobox",{name:"Fallback",exact:true}),"720p");
+      await chooseUpgradeOrder(panel);
       await panel.getByLabel("Automatically upgrade approved downloads").check();
     }
     await button(panel,"Enable series downloads").click();
@@ -2429,12 +2435,13 @@ async function checkMovieUpgrade(app,member){
   for(let i=0;i<170&&!await stat(baseline).catch(()=>null);i++)await sleep(500);
   await linked(baseline,fallback);
   peer.close();
-  console.log("PASS: Deluge imported the only available 720p fallback by hardlink");
+  console.log("PASS: Deluge imported "+fallbackTitle+" by hardlink");
   if(approval){
     await member.reload();
     await row(member).getByText("Imported",{exact:true}).waitFor({timeout:45000});
     await owner.reload();
     await monitor.waitFor();
+    if(sourceUpgrade)await monitor.getByText(/installed in group 3/).first().waitFor();
     console.log("PASS: approval fulfilled the movie request and handed the verified fallback to Wanted");
   }
   if(process.argv.includes("--restore-fallback")){
@@ -2487,7 +2494,8 @@ async function checkMovieUpgrade(app,member){
     await button(monitor,"Versions").click();
     await versions.getByText("Keep 1 previous version").waitFor();
   }
-  await versions.getByRole("radio",{name:/720p/}).check();
+  if(sourceUpgrade)await versions.getByText(/Current.*1080p .*group 2/).waitFor();
+  await versions.getByRole("radio",{name:sourceUpgrade?/1080p .*group 3/:/720p/}).check();
   await versions.getByRole("checkbox",{name:/Switch to this version/}).check();
   await button(versions,"Switch version").click();
   await button(monitor,"Resume").waitFor({timeout:35000});
@@ -2496,6 +2504,7 @@ async function checkMovieUpgrade(app,member){
   await button(monitor,"Resume").waitFor();
   await linked(baseline,fallback);
   await linked(backup,movie);
+  if(sourceUpgrade)await monitor.getByText(/installed in group 3/).first().waitFor();
   if(autoExtension)await assert.rejects(stat(active),{code:"ENOENT"});
   const jobs=await transfers();
   assert.equal(jobs.length,2);
