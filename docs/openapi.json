@@ -4126,6 +4126,10 @@
           "quality": {
             "type": "string"
           },
+          "replacement_stem": {
+            "description": "Reviewed basename without the extension for upgrades that remove old release tags.",
+            "type": "string"
+          },
           "score": {
             "format": "int64",
             "type": "integer"
@@ -5517,6 +5521,11 @@
           },
           "movie_edition": {
             "maxLength": 40,
+            "type": "string"
+          },
+          "replacement_stem": {
+            "description": "For adoption, confirm the exact reviewed filename without the extension or old release tags. Omit for an unchanged stem.",
+            "maxLength": 220,
             "type": "string"
           },
           "season": {
@@ -13264,6 +13273,11 @@
             "format": "uuid",
             "type": "string"
           },
+          "replacement_stem": {
+            "description": "For adoption, confirm the exact reviewed filename without the extension or old release tags. Omit for an unchanged stem.",
+            "maxLength": 220,
+            "type": "string"
+          },
           "revision": {
             "format": "int64",
             "minimum": 1,
@@ -13402,6 +13416,11 @@
             "maximum": 200,
             "minimum": 0,
             "type": "integer"
+          },
+          "replacement_stem": {
+            "description": "For adoption, confirm the exact reviewed filename without the extension or old release tags. Omit for an unchanged stem.",
+            "maxLength": 220,
+            "type": "string"
           },
           "target": {
             "description": "Adoption only. The intermediate 1080p option requires an existing 720p video.",

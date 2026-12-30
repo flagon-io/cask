@@ -25,7 +25,7 @@ func TestLibraryMovieEnrollment(t *testing.T) {
 	ctx := t.Context()
 	db, library, downloads := filepath.Join(t.TempDir(), "state.json"), t.TempDir(), t.TempDir()
 	folders := []string{"First (2023) {tmdb-1}", "Second (2023) {tmdb-2}"}
-	files := []string{"First (2023).mkv", "Second (2023).mkv"}
+	files := []string{"First (2023).mkv", "Second (2023) [Bluray-1080p][x264]-Group.mkv"}
 	var picks []contract.LibraryMovie
 	for i, folder := range folders {
 		files[i] = filepath.Join("Movies", folder, files[i])
@@ -114,6 +114,13 @@ func TestLibraryMovieEnrollment(t *testing.T) {
 	}
 	reject()
 	in.Confirm = true
+	if review.report.Items[0].File.ReplacementStem != "" || review.report.Items[1].File.ReplacementStem != "Second (2023)" {
+		t.Fatal("review must identify the one changing basename")
+	}
+	reject()
+	in.Targets[1].ReplacementStem = "Another (2023)"
+	reject()
+	in.Targets[1].ReplacementStem = review.report.Items[1].File.ReplacementStem
 	managed.Store(true)
 	reject()
 	managed.Store(false)

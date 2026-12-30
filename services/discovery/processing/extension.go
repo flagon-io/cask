@@ -17,7 +17,7 @@ func VideoExtension(ext string) bool {
 	return false
 }
 
-// ExtensionSwap records the intended final names and identities before either
+// ExtensionSwap journals an extension change or removal of reviewed release tags before either
 // move. Before publication the incoming file occupies the hidden backup name.
 type ExtensionSwap struct {
 	Current  Receipt `json:"current"`
@@ -31,7 +31,7 @@ func (x ExtensionSwap) Valid() bool {
 	saved := x.Backup
 	saved.Path = a.Path
 	return filepath.IsLocal(a.Path) && filepath.Clean(a.Path) == a.Path && !strings.HasPrefix(filepath.Base(a.Path), ".") &&
-		VideoExtension(old) && VideoExtension(next) && old != next && strings.TrimSuffix(a.Path, old)+next == b.Path &&
+		VideoExtension(old) && VideoExtension(next) && (old != next && strings.TrimSuffix(a.Path, old)+next == b.Path || x.normalizesRelease()) &&
 		filepath.Dir(a.Path) == filepath.Dir(x.Backup.Path) && x.Backup.VersionID() != "" && saved == a &&
 		a.Device == b.Device && a.Inode != 0 && b.Inode != 0 && a.Inode != b.Inode
 }

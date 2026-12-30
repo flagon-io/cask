@@ -261,6 +261,7 @@ function UpgradePanel({ close }: { close: () => void }) {
         target,
         upgrade_score: Number(score) || undefined,
         version_id: file.id,
+        replacement_stem: file.replacement_stem,
       });
   }
   const ready =

@@ -201,6 +201,9 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 	case info.Missing && in.Action != "restore":
 		return none, failure(409, "The video is missing. Review recovery options in Versions.")
 	case in.Action == "adopt" && info.Adoption && in.VersionID == info.Active.ID:
+		if info.Active.ReplacementStem != in.ReplacementStem {
+			return none, failure(412, "Review and confirm the replacement filename.")
+		}
 		j.LinkedMovie = info.Active.LinkedMovie
 		if info.Active.LinkedSeries {
 			j.LinkedSeriesID = seriesFolderID(active.File)
@@ -396,6 +399,9 @@ func (s *Service) inspectLocal(ctx context.Context, id string, m contract.Media,
 		target.LinkedMovie = true
 		local, err = processing.Inspect(ctx, s.roots.library, target)
 	}
+	if err == processing.ErrBaseline {
+		return contract.FileVersion{}, active, "The resolution in the filename differs from the video stream. Check the file before approving an upgrade."
+	}
 	if err == processing.ErrQuality {
 		return contract.FileVersion{}, active, "Cannot verify a single 720p, 1080p or 2160p video stream."
 	}
@@ -409,6 +415,7 @@ func (s *Service) inspectLocal(ctx context.Context, id string, m contract.Media,
 	file.LooseMovie = target.LinkedMovie && local.File.LooseMovie()
 	file.LinkedSeries = local.LinkedSeries
 	file.Filename, file.DetectedTemplate = filepath.Base(local.File.Path), local.DetectedTemplate
+	file.ReplacementStem = local.ReplacementStem
 	file.Width, file.Height = local.Width, local.Height
 	file.VideoCodec, file.Tracks = local.VideoCodec, local.Tracks
 
