@@ -782,6 +782,16 @@ Administrators can use **Settings → Sources & clients** to configure Torznab a
 
 Open **Activity → Transfers** to see the current queue. For torrents, Cask shows upload speed, total uploaded bytes and share ratio when the client reports them. Select **Refresh** for a new reading. Deluge also reports elapsed seeding time and whether it will pause or remove each torrent at a share ratio threshold. **Show ratio removals** filters the queue and history to that rule. Combine `ratio:remove` with a title or label to narrow the results. Other filters include `ratio:pause`, `ratio:continue` and `ratio:stop` (stop enabled, removal setting unknown).
 
+### Find Wanted movies and episodes in Deluge
+
+Use **Wanted > Find in Deluge** to review completed downloads across multiple torrents. First create individual monitors with library imports enabled on the corresponding Deluge client. Choose **Start paused** to avoid starting a new download during review.
+
+Cask checks active and paused monitors across all Wanted pages, regardless of the current filters. It looks for completed, seeding or paused torrents whose names begin with the monitored title. Each page inspects up to six potential transfers. **Check more transfers** keeps earlier matches. Each client reports up to 5,000 transfers. The review warns about unavailable clients and truncated queues. Use **Activity > Transfers > Import to Wanted** for a differently named torrent.
+
+Check the client, torrent, file, measured resolution and size. **Select unique matches** selects the first 12 monitors with only one candidate in the loaded results. For multiple copies, select a specific file. An episode such as `The.Show.S02.COMPLETE/S02E03.mkv` can use the title from its immediate season folder inside the torrent. A conflicting title or season cannot supply a match.
+
+Confirm and queue up to 12 videos from any combination of transfers. Cask verifies every selected file and monitor before saving the batch together. If a selection changed, review again. After queueing, each import runs independently with its own status and retry in Wanted. Deluge keeps the originals.
+
 ### Import a torrent already in Deluge
 
 An administrator can bring a completed movie or selected episodes into the library while Deluge keeps seeding. Configure the Deluge download mapping and library imports first.

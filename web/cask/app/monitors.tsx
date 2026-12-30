@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { MonitorFolder, RestoreSummary, StreamSummary, FileSchedule, FollowRoute, FollowProfile, followScope, useMonitorBatch } from "./monitor-maintenance";
+import { FindInDeluge } from "./deluge-import";
 import { FulfillmentHistory } from "./fulfillment-history";
 import { Rows } from "./skeletons";
 import { useEffect, useRef, useState } from "react";
@@ -1772,6 +1773,7 @@ export function Wanted({
             <FileCheck2 size={16} />
             Check files
           </Button>
+          {!!count && <FindInDeluge disabled={busy || bulk.active} refresh={refresh} />}
           <FileSchedule checks={checks} busy={busy} refresh={refresh} />
           <FulfillmentHistory />
           <Button

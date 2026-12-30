@@ -849,6 +849,15 @@ func (s *Service) registerNative(mux *http.ServeMux, token string) {
 		}
 		respond(w, contract.TorrentPresence{Absent: s.delugeAbsent(r.Context(), in)}, nil)
 	})))
+	mux.Handle("POST /v1/movie/deluge-scan", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in contract.DelugeScan
+		if err := decode(w, r, &in); err != nil {
+			respond(w, nil, err)
+			return
+		}
+		data, err := s.scanDeluge(r.Context(), in)
+		respond(w, data, err)
+	})))
 	mux.Handle("POST /v1/movie/existing-deluge", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var in contract.ExistingTransfer
 		if err := decode(w, r, &in); err != nil {

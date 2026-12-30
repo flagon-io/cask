@@ -82,7 +82,7 @@ const multi=process.argv.includes("--multi");
 const box=process.argv.includes("--box-set");
 const packTitle=box?"Fixture.Discovery.Series.Complete.Series.1080p.WEB":"Fixture.Discovery.Series."+(multi?"S02-S04":"S02")+".COMPLETE."+(upgradeEpisode?"720p":"1080p")+".WEB";
 const episodes=series?await Promise.all([1,2,3].map(async n=>({
-  name:"Fixture.Discovery.Series.S02E0"+n+".webm",bytes:await readFile("/tmp/episode"+n+".webm"),
+  name:(process.argv.includes("--scan-deluge")?"":"Fixture.Discovery.Series.")+"S02E0"+n+".webm",bytes:await readFile("/tmp/episode"+n+".webm"),
 }))):[];
 if(multi)for(const code of ["S03E01","S03E02","S04E01"]){
   episodes.push({name:"Fixture.Discovery.Series."+code+".webm",bytes:await readFile("/tmp/"+code+".webm")});
@@ -1540,35 +1540,71 @@ async function checkExistingDeluge(app,member){
   }
   app=await restart(app);
   await owner.reload();
-  await button(owner,"Activity").click();
   const {token}=await (await member.request.get("http://127.0.0.1:8080/api/auth/token")).json();
-  for(const release of [movie,pack]){
-    const count=release===movie?1:2;
-    const row=owner.locator("tbody tr").filter({hasText:release.title});
-    await button(row,"Import to Wanted").waitFor();
-    const review=owner.waitForResponse(r=>r.url().endsWith("/deluge-imports/review"));
-    await button(row,"Import to Wanted").click();
-    const result=await review;
-    assert.equal(result.status(),200);
-    const options=(await result.json()).options;
-    assert.equal(options.length,release===movie?1:3);
-    for(const secret of [release.hash,mapping.remote,"/data/"])assert.ok(!JSON.stringify(options).includes(secret));
-    assert.equal((await member.request.post(result.url(),{headers:{Authorization:"Bearer "+token},data:result.request().postDataJSON()})).status(),403);
-    for(const option of options){
-      if(option.title.includes("S02E03"))continue;
-      await dialog.getByRole("checkbox",{name:new RegExp(option.name)}).check();
-    }
-    const queue=button(dialog,"Queue imports ("+count+")");
+  if(process.argv.includes("--scan-deluge")){
+    const endpoint="/api/v1/monitors/deluge-imports/scan";
+    const [review]=await Promise.all([
+      owner.waitForResponse(r=>r.url().endsWith(endpoint)&&r.request().method()==="POST",{timeout:35000}),
+      button(owner,"Find in Deluge").click(),
+    ]);
+    assert.equal(review.status(),200);
+    const page=await review.json();
+    assert.equal(page.complete,2);
+    assert.equal(page.options.length,4);
+    for(const secret of [movie.hash,pack.hash,mapping.remote,"/data/"])assert.ok(!JSON.stringify(page).includes(secret));
+    const headers={Authorization:"Bearer "+token};
+    assert.equal((await member.request.post(review.url(),{headers,data:{}})).status(),403);
+    await button(dialog,"Select unique matches").click();
+    await button(dialog,"Queue imports (4)").waitFor();
+    await dialog.getByRole("checkbox",{name:/S02E03/}).uncheck();
+    const queue=button(dialog,"Queue imports (3)");
     assert.ok(await queue.isDisabled());
     await dialog.getByLabel(/I verified these matches/).check();
-    const saved=owner.waitForResponse(r=>r.url().endsWith("/monitors/deluge-imports")&&r.request().method()==="PUT");
-    await queue.click();
-    const response=await saved;
-    assert.equal(response.status(),200);
-    assert.equal((await response.json()).count,count);
-    const data=response.request().postDataJSON();
-    assert.equal((await member.request.put(response.url(),{headers:{Authorization:"Bearer "+token},data})).status(),403);
+    const ownerToken=(await (await owner.request.get("http://127.0.0.1:8080/api/auth/token")).json()).token;
+    const choices=page.options.filter(v=>!v.title.includes("S02E03")).map(({id,key,revision,client_id,transfer_id})=>({id,key,revision,client_id,transfer_id}));
+    const data={choices,confirm:true};
+    assert.equal((await member.request.put(review.url(),{headers,data})).status(),403);
+    const admin={Authorization:"Bearer "+ownerToken};
+    choices[2].revision++;
+    assert.equal((await owner.request.put(review.url(),{headers:admin,data})).status(),412);
+    const [saved]=await Promise.all([
+      owner.waitForResponse(r=>r.url().endsWith(endpoint)&&r.request().method()==="PUT",{timeout:45000}),
+      queue.click(),
+    ]);
+    assert.equal(saved.status(),200);
+    assert.equal((await saved.json()).count,3);
     await button(dialog,"Done").click();
+    console.log("PASS: Wanted matched both Deluge transfers and rejected a stale batch before importing the reviewed selection");
+  }else{
+    await button(owner,"Activity").click();
+    for(const release of [movie,pack]){
+      const count=release===movie?1:2;
+      const row=owner.locator("tbody tr").filter({hasText:release.title});
+      await button(row,"Import to Wanted").waitFor();
+      const review=owner.waitForResponse(r=>r.url().endsWith("/deluge-imports/review"));
+      await button(row,"Import to Wanted").click();
+      const result=await review;
+      assert.equal(result.status(),200);
+      const options=(await result.json()).options;
+      assert.equal(options.length,release===movie?1:3);
+      for(const secret of [release.hash,mapping.remote,"/data/"])assert.ok(!JSON.stringify(options).includes(secret));
+      assert.equal((await member.request.post(result.url(),{headers:{Authorization:"Bearer "+token},data:result.request().postDataJSON()})).status(),403);
+      for(const option of options){
+        if(option.title.includes("S02E03"))continue;
+        await dialog.getByRole("checkbox",{name:new RegExp(option.name)}).check();
+      }
+      const queue=button(dialog,"Queue imports ("+count+")");
+      assert.ok(await queue.isDisabled());
+      await dialog.getByLabel(/I verified these matches/).check();
+      const saved=owner.waitForResponse(r=>r.url().endsWith("/monitors/deluge-imports")&&r.request().method()==="PUT");
+      await queue.click();
+      const response=await saved;
+      assert.equal(response.status(),200);
+      assert.equal((await response.json()).count,count);
+      const data=response.request().postDataJSON();
+      assert.equal((await member.request.put(response.url(),{headers:{Authorization:"Bearer "+token},data})).status(),403);
+      await button(dialog,"Done").click();
+    }
   }
   await owner.goto("http://127.0.0.1:8080/#wanted");
   await owner.reload();
