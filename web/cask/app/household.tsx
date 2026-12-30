@@ -46,6 +46,7 @@ export function Household({
     members: [],
     pending: [],
   });
+  const [review,setReview] = useState<{id:string;name:string;sharing:string;suspended:boolean}[]>();
   const [people, setPeople] = useState<Contact[]>();
   const [query, filter] = useState("");
   const [error, setError] = useState("");
@@ -124,7 +125,8 @@ export function Household({
             <PlexButton
               purpose="people"
               disabled={busy}
-              onPeople={(items) => {
+              onPeople={(items,access) => {
+                setReview(access);
                 setPeople(items);
                 filter("");
                 setError("");
@@ -180,6 +182,11 @@ export function Household({
                   Done
                 </Button>
               </div>
+              {!!review?.length && <section>
+                <h4>Review Plex sharing</h4>
+                <p>Compare linked accounts with this share list. Check any missing shares before suspending access in Members. No permissions change automatically.</p>
+                {review.map(m => <p key={m.id}><strong>{m.name}</strong> / {m.sharing === "shared" ? "Shared" : m.sharing === "missing" ? "No longer listed" : "Unknown until next Plex sign-in"}{m.suspended && " / Suspended"}</p>)}
+              </section>}
               {!!people.length && (
                 <Input
                   type="search"

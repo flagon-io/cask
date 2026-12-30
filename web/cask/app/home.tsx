@@ -17,6 +17,7 @@ import {
 import { ExploreSkeleton, Rows, SignInSkeleton } from "./skeletons";
 import { ContinueWatching } from "./continue-watching";
 import { PlaybackAccess } from "./playback";
+import { MediaSignIn } from "./media-sign-in";
 import { PlexButton } from "./plex-button";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -957,6 +958,7 @@ export default function Home({ returning }: { returning: boolean }) {
   const [pending, setPending] = useState(false);
   const [setup, setSetup] = useState<{
     setupRequired: boolean;
+    signInServers?: string[];
     registrationAllowed: boolean;
   }>();
   const [setupError, setSetupError] = useState(false);
@@ -1093,6 +1095,7 @@ export default function Home({ returning }: { returning: boolean }) {
               </Button>
             </>
           ) : (
+            <>
             <form onSubmit={submit}>
               <h1>
                 {initialSetup
@@ -1244,6 +1247,8 @@ export default function Home({ returning }: { returning: boolean }) {
                 </Button>
               )}
             </form>
+            {!choosing && !signUp && !!setup?.signInServers?.length && <MediaSignIn servers={setup.signInServers}/>}
+            </>
           )}
         </Card>
         <footer className="login-meta">

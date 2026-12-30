@@ -18,8 +18,13 @@ export type PlexPerson = { id: string; name: string };
 // numeric Plex ID. An email or display name never authorizes a sign-in.
 export async function sharedPeople(token: string, clientID: string) {
   const people = new Map<string, PlexPerson>();
+  let root = false;
   await readPlexXML("users", token, clientID, (parser) => {
     parser.on("opentag", ({ name, attributes: a }) => {
+      if (!root) {
+        if (name !== "MediaContainer") throw Error();
+        root = true;
+      }
       if (
         name !== "User" ||
         !/^[1-9]\d{0,15}$/.test(a.id) ||
@@ -28,7 +33,8 @@ export async function sharedPeople(token: string, clientID: string) {
       )
         return;
       const display = (a.username || a.title || "").trim();
-      if (display && people.size < 1000)
+      if (people.size >= 1000) throw Error();
+      if (display)
         people.set(a.id, { id: a.id, name: display.slice(0, 128) });
     });
   });
@@ -50,7 +56,53 @@ export class Household {
   ) {
     db.exec(`CREATE TABLE IF NOT EXISTS cask_invite(
    id TEXT PRIMARY KEY, kind TEXT NOT NULL, label TEXT NOT NULL,
-   fingerprint TEXT UNIQUE NOT NULL, created_by TEXT NOT NULL, expires INTEGER NOT NULL)`);
+   fingerprint TEXT UNIQUE NOT NULL, created_by TEXT NOT NULL, expires INTEGER NOT NULL);
+   CREATE TABLE IF NOT EXISTS cask_access(subject TEXT PRIMARY KEY,revision INTEGER NOT NULL,suspended INTEGER NOT NULL);
+   CREATE TABLE IF NOT EXISTS cask_plex_share(uuid TEXT PRIMARY KEY,person TEXT NOT NULL)`);
+  }
+  requireActive(subject: string) {
+    if (this.db.prepare("SELECT 1 FROM cask_access WHERE subject=? AND suspended=1").get(subject))
+      throw new APIError("FORBIDDEN", { message: "This Cask account is suspended. Contact the owner." });
+  }
+  owner(subject: string) {
+    return !!this.db.prepare("SELECT 1 FROM user WHERE id=? AND caskRole='owner'").get(subject);
+  }
+  recordPlex(uuid: string, id?: number) {
+    if (!id || !Number.isSafeInteger(id)) return;
+    this.db.prepare("INSERT INTO cask_plex_share(uuid,person) VALUES(?,?) ON CONFLICT(uuid) DO UPDATE SET person=excluded.person")
+      .run(uuid, fingerprint("plex", String(id)));
+  }
+  review(subject: string, uuid: string, people: PlexPerson[]) {
+    if (!this.owner(subject) || !this.db.prepare("SELECT 1 FROM account WHERE userId=? AND providerId='plex' AND accountId=?").get(subject,uuid)) return;
+    const shared = new Set(people.map(p => fingerprint("plex",p.id)));
+    return this.db.prepare(`SELECT u.id,u.name,p.person,coalesce(c.suspended,0) AS suspended
+      FROM user u JOIN account a ON a.userId=u.id AND a.providerId='plex'
+      LEFT JOIN cask_plex_share p ON p.uuid=a.accountId LEFT JOIN cask_access c ON c.subject=u.id
+      WHERE u.caskRole='member' ORDER BY u.name LIMIT 1000`).all().map(r => ({
+        id:r.id, name:r.name, suspended:!!r.suspended,
+        sharing: !r.person ? "unknown" : shared.has(String(r.person)) ? "shared" : "missing",
+      }));
+  }
+  setSuspended(owner: string, input: {subject:string; suspended:boolean; revision:number}) {
+    if (!this.owner(owner) || owner === input.subject)
+      throw new APIError("FORBIDDEN", { message: "Only the owner can manage member access." });
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const row = this.db.prepare(`SELECT coalesce(c.revision,0) AS revision,coalesce(c.suspended,0) AS suspended
+        FROM user u LEFT JOIN cask_access c ON c.subject=u.id WHERE u.id=? AND u.caskRole='member'`).get(input.subject);
+      if (!row || (row.revision !== input.revision && !!row.suspended !== input.suspended))
+        throw new APIError("CONFLICT", { message: "Member access changed. Refresh Members before trying again." });
+      if (!!row.suspended !== input.suspended) {
+        this.db.prepare(`INSERT INTO cask_access(subject,revision,suspended) VALUES(?,1,?)
+          ON CONFLICT(subject) DO UPDATE SET revision=revision+1,suspended=excluded.suspended`)
+          .run(input.subject,Number(input.suspended));
+        this.db.prepare('DELETE FROM "session" WHERE userId=?').run(input.subject);
+      }
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
   }
   private pending() {
     this.db.prepare("DELETE FROM cask_invite WHERE expires<=?").run(Date.now());
@@ -65,15 +117,18 @@ export class Household {
     return this.db.prepare(`SELECT id,name FROM "user" WHERE id IN (${params})`).all(...ids);
   }
 
-  directory(query: string, cursor: string) {
+  directory(query: string, cursor: string, viewer: string) {
     const rows = this.db
       .prepare(
         `
       SELECT u.id,u.name,u.email,u.createdAt AS joined,
+        coalesce(c.suspended,0) AS suspended,coalesce(c.revision,0) AS revision,
+        EXISTS(SELECT 1 FROM account a WHERE a.userId=u.id AND a.providerId='jellyfin') AS jellyfin,
+        EXISTS(SELECT 1 FROM account a WHERE a.userId=u.id AND a.providerId='emby') AS emby,
         CASE WHEN u.caskRole='owner' THEN 'owner' ELSE 'member' END AS role,
         EXISTS(SELECT 1 FROM account a WHERE a.userId=u.id AND a.providerId='plex') AS plex,
         EXISTS(SELECT 1 FROM account a WHERE a.userId=u.id AND a.providerId='credential') AS credential
-      FROM "user" u
+      FROM "user" u LEFT JOIN cask_access c ON c.subject=u.id
       WHERE (instr(lower(u.name),lower(?))>0 OR instr(lower(u.email),lower(?))>0)
         AND (?='' OR (u.createdAt,u.id)<(SELECT createdAt,id FROM "user" WHERE id=?))
       ORDER BY u.createdAt DESC,u.id DESC LIMIT 26
@@ -83,6 +138,7 @@ export class Household {
     return {
       address: this.base,
       pending: this.pending(),
+      can_suspend: this.owner(viewer),
       total: this.db.prepare('SELECT count(*) AS n FROM "user"').get()?.n ?? 0,
       next: rows.length > 25 ? rows[24].id : undefined,
       members: rows
@@ -90,6 +146,9 @@ export class Household {
         .map((row) => ({
           ...row,
           plex: !!row.plex,
+          jellyfin: !!row.jellyfin,
+          emby: !!row.emby,
+          suspended: !!row.suspended,
           credential: !!row.credential,
         })),
     };

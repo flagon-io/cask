@@ -27,6 +27,8 @@ async function run(mode) {
         CASK_CONFIG_DIR: dir,
         BETTER_AUTH_SECRET: randomBytes(48).toString("hex"),
         CASK_ALLOW_SIGNUP: "false",
+        CASK_JELLYFIN_SIGN_IN_URL: "https://jellyfin.invalid/server/",
+        CASK_EMBY_SIGN_IN_URL: "https://emby.invalid/server",
         CASK_API_URL: "http://gateway.invalid",
       },
       stdio: "inherit",
@@ -48,6 +50,8 @@ async function run(mode) {
     const data = await r.json();
     assert(
       !JSON.stringify(data).includes("fixture-plex-session") &&
+        !JSON.stringify(data).includes("fixture-media-token") &&
+        !JSON.stringify(data).includes("fixture-password") &&
         !JSON.stringify(data).includes("fixture-plex-server"),
     );
     assert.equal(
@@ -112,6 +116,7 @@ async function run(mode) {
         "sign-up/email",
       );
       if (mode === "servers") {
+        await call({provider:"emby",action:"link",username:"offline",password:"fixture-password"},503,{},"media-server");
         const first = await approve("servers");
         assert.deepEqual(first.sign_in, {
           status:"available", name:"Plex User", email:"fixture-plex@example.test",
@@ -258,6 +263,18 @@ async function run(mode) {
     await call({ action: "household" }, 403);
     jar.clear();
     assert.equal((await approve("login")).signed_in, true);
+    const server = (provider, action, status=200, username="sam", extra={})=>call({provider,action,username,password:"fixture-password"},status,extra,"media-server");
+    await server("jellyfin","link",403,"sam",{Origin:"https://other.invalid"});
+    if(local)await server("jellyfin","link",403,"disabled");
+    else await server("emby","link",403,"passwordless");
+    for(const provider of ["jellyfin","emby"]){
+      assert.deepEqual(await server(provider,"link"),{linked:true});
+      jar.clear();
+      assert.deepEqual(await server(provider,"login"),{signed_in:true});
+      await call({action:"members"},403);
+    }
+    const memberCookies = new Map(jar);
+    await call({action:"memberAccess",subject:"a",suspended:true,revision:0},403);
     restoreAdmin();
     const members = await call({ action: "household" });
     assert.equal(members.members.length, 1);
@@ -271,8 +288,36 @@ async function run(mode) {
     assert.deepEqual(await call({action:"requesterNames",ids:[sam.id,"unknown"]}),[{id:sam.id,name:sam.name}]);
     assert.equal(sam.role,"member");
     assert.ok(sam.plex && sam.credential && Date.parse(sam.joined));
-    assert.deepEqual(Object.keys(sam).sort(),["credential","email","id","joined","name","plex","role"]);
+    assert.deepEqual(Object.keys(sam).sort(),["credential","email","emby","id","jellyfin","joined","name","plex","revision","role","suspended"]);
     assert.equal((await call({action:"members",query:"%"})).members.length,0);
+    assert.ok(sam.jellyfin && sam.emby && !sam.suspended && directory.can_suspend);
+    await server("jellyfin","link",403);
+    await rm(join(dir,"guest"));
+    assert.equal((await approve("people")).review[0].sharing,"shared");
+    await writeFile(join(dir,"unshared"),"");
+    const missing=await approve("people");
+    assert.deepEqual(missing.review,[{id:sam.id,name:sam.name,suspended:false,sharing:"missing"}]);
+    await rm(join(dir,"unshared"));
+    await writeFile(join(dir,"guest"),"");
+    const suspend={action:"memberAccess",subject:sam.id,suspended:true,revision:0};
+    await call({...suspend,subject:directory.members.find(m=>m.role==="owner").id},403);
+    await call(suspend);
+    await call(suspend);
+    await call({...suspend,suspended:false},409);
+    jar.clear();
+    const oldCookie=Array.from(memberCookies,([k,v])=>k+"="+v).join("; ");
+    assert.equal((await fetch(base+"/api/auth/token",{headers:{Cookie:oldCookie}})).status,401);
+    await server("emby","login",403);
+    await call({email:"sam42@example.test",password},403,{},"sign-in/email");
+    await approve("login",{},403);
+    restoreAdmin();
+    await call({...suspend,suspended:false,revision:1});
+    jar.clear();
+    if(local)await server("jellyfin","login",403,"changed");
+    else await server("emby","login",403,"unlinked");
+    await server("emby","login");
+    restoreAdmin();
+    console.log("PASS: private linked server identities, changed server, missing share review, owner-only suspension, session revocation and recovery");
     const issue = async () => call({ action: "issue", label: "New member" });
     const revoked = await issue();
     await call({ action: "revoke", id: revoked.issued });
@@ -306,6 +351,7 @@ async function run(mode) {
     const expired = await issue();
     const db = new DatabaseSync(join(dir, "auth.sqlite"));
     try {
+      assert.equal(db.prepare("SELECT count(*) AS n FROM account WHERE providerId IN ('jellyfin','emby') AND (accessToken IS NOT NULL OR password IS NOT NULL)").get().n,0);
       // A timestamp tie across pages must neither drop nor duplicate a member.
       const add = db.prepare(`INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt,caskRole)
         VALUES(?,?,?,0,'2025-07-01T12:00:00.000Z','2025-07-01T12:00:00.000Z','member')`);

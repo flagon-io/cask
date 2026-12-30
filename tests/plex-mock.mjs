@@ -6,6 +6,21 @@ let next = 0;
 globalThis.fetch = async (input, init) => {
   const url = new URL(input.url ?? input);
   const headers = new Headers(init?.headers ?? input.headers);
+  if (url.hostname === "jellyfin.invalid" || url.hostname === "emby.invalid") {
+    const emby = url.hostname === "emby.invalid";
+    const auth = headers.get(emby ? "X-Emby-Authorization" : "Authorization");
+    if (init?.method !== "POST" || init.redirect !== "error" || !auth?.startsWith(emby ? "Emby " : "MediaBrowser ") || url.search)
+      return new Response(null,{status:400});
+    if (url.pathname === "/server/Sessions/Logout" && auth.includes('Token="fixture-media-token"'))
+      return new Response(null,{status:204});
+    if (url.pathname !== "/server/Users/AuthenticateByName") return new Response(null,{status:404});
+    const data=JSON.parse(init.body);
+    if(data.Pw!=="fixture-password")return new Response("private",{status:401});
+    if(data.Username==="offline")return new Response("private",{status:503});
+    return Response.json({ServerId:data.Username==="changed"?"other":"fixture",
+      User:{Id:data.Username==="unlinked"?"other":"same-id",HasPassword:data.Username!=="passwordless",
+        Policy:{IsDisabled:data.Username==="disabled"}},AccessToken:"fixture-media-token"});
+  }
   if (url.hostname === "plex.tv" || url.hostname === "clients.plex.tv") {
     if (
       headers.get("X-Plex-Product") !== "Cask" ||
@@ -30,6 +45,8 @@ globalThis.fetch = async (input, init) => {
     }
     if (headers.get("X-Plex-Token") !== "fixture-plex-session")
       return new Response(null, { status: 401 });
+    if (url.pathname === "/api/users" && existsSync(process.env.CASK_CONFIG_DIR+"/unshared"))
+      return new Response("<MediaContainer/>");
     if (url.pathname === "/api/users")
       return new Response(
         '<MediaContainer><User id="42" username="Sam &amp; Co"/><User id="44" restricted="1" title="Managed"/><User title="No ID"/></MediaContainer>',

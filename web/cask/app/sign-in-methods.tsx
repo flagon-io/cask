@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Check, KeyRound } from "lucide-react";
+import { MediaSignIn } from "./media-sign-in";
 import { PlexButton } from "./plex-button";
 import { Lines } from "./skeletons";
 
@@ -122,6 +123,7 @@ export function SignInMethods({ plexOnly = false }: { plexOnly?: boolean }) {
               <PlexButton purpose="link" />
             </>
           )}
+          <MediaSignIn methods={methods}/>
           {methods.includes("credential") ? (
             <div className="method-row">
               <Check size={16} />

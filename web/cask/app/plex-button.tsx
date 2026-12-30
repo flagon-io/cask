@@ -11,7 +11,7 @@ type ServerSignIn =
 type Props = {
   purpose: "login" | "link" | "servers" | "people";
   invitation?: string;
-  onPeople?: (people: { choice: string; name: string }[]) => void;
+  onPeople?: (people: { choice: string; name: string }[], review?: {id:string;name:string;sharing:string;suspended:boolean}[]) => void;
   setup?: boolean;
   onManual?: () => void;
   onLinkNeeded?: (needed: boolean) => void;
@@ -153,7 +153,7 @@ export function PlexButton({
         setLink("");
         if (result.people) {
           finish();
-          onPeople?.(result.people);
+          onPeople?.(result.people,result.review);
           return;
         }
         if (result.servers) {
