@@ -5,12 +5,17 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
 var groupKey = regexp.MustCompile(`^[a-fA-F0-9]{24}$`)
+
+// Preserve existing group IDs. A reviewed sequence within a group is
+// pinned by its own provider ID, never by its name or current position.
+var orderKey = regexp.MustCompile("^[a-fA-F0-9]{24}(:[a-fA-F0-9]{24})?$")
 
 type groupListing struct {
 	ID      int `json:"id"`
@@ -46,7 +51,8 @@ func (g groupListing) absoluteGroups(id int) []contract.AbsoluteGroupOption {
 }
 
 func containsGroup(options []contract.AbsoluteGroupOption, key string) bool {
-	return slices.ContainsFunc(options, func(option contract.AbsoluteGroupOption) bool { return option.GroupID == key })
+	parent, _, _ := strings.Cut(key, ":")
+	return orderKey.MatchString(key) && slices.ContainsFunc(options, func(option contract.AbsoluteGroupOption) bool { return option.GroupID == parent })
 }
 
 type absoluteEpisode struct {
@@ -58,7 +64,15 @@ type absoluteEpisode struct {
 	Number  int    `json:"episode_number"`
 	Order   *int   `json:"order"`
 }
+type absoluteBlock struct {
+	ID       string            `json:"id"`
+	Name     string            `json:"name"`
+	Order    *int              `json:"order"`
+	Episodes []absoluteEpisode `json:"episodes"`
+}
+
 type absoluteMapping struct {
+	blocks   []contract.AbsoluteGroupOption
 	group    string
 	bySeason map[int]map[int]absoluteEpisode
 }
@@ -70,56 +84,115 @@ func orderConflict() error {
 // Accept only one continuous absolute sequence. The API's zero-based
 // order includes specials and is independent of the JSON array order.
 func (s *Service) absoluteOrder(ctx context.Context, id int, key string) (absoluteMapping, error) {
+	order, err := s.reviewAbsoluteOrder(ctx, id, key)
+	if err == nil && order.bySeason == nil {
+		return absoluteMapping{}, orderConflict()
+	}
+	return order, err
+}
+
+func (s *Service) reviewAbsoluteOrder(ctx context.Context, id int, key string) (absoluteMapping, error) {
 	var empty absoluteMapping
-	if !groupKey.MatchString(key) {
+	if !orderKey.MatchString(key) {
 		return empty, orderConflict()
 	}
 	var raw struct {
-		ID         string `json:"id"`
-		Type       int    `json:"type"`
-		Count      int    `json:"episode_count"`
-		GroupCount int    `json:"group_count"`
-		Groups     []struct {
-			Order    *int              `json:"order"`
-			Episodes []absoluteEpisode `json:"episodes"`
-		} `json:"groups"`
+		ID         string          `json:"id"`
+		Type       int             `json:"type"`
+		Count      int             `json:"episode_count"`
+		GroupCount int             `json:"group_count"`
+		Groups     []absoluteBlock `json:"groups"`
 	}
-	if err := s.provider.get(ctx, s.token(), s.provider.base.JoinPath("tv", "episode_group", key), &raw); err != nil {
+	parent, selected, _ := strings.Cut(key, ":")
+	if err := s.provider.get(ctx, s.token(), s.provider.base.JoinPath("tv", "episode_group", parent), &raw); err != nil {
 		return empty, err
 	}
-	if raw.ID != key || raw.Type != 2 || raw.GroupCount != len(raw.Groups) || raw.Count < 1 || raw.Count > 9999 || len(raw.Groups) < 1 || len(raw.Groups) > 2 {
+	if raw.ID != parent || raw.Type != 2 || raw.GroupCount != len(raw.Groups) || raw.Count < 1 || raw.Count > 9999 || len(raw.Groups) < 1 || len(raw.Groups) > 100 {
 		return empty, orderConflict()
 	}
-	// A separate season-zero block has its own numbering. Never prepend
-	// its length to release numbers or concatenate competing regular orders.
-	regular := raw.Groups[0].Episodes
-	ids := map[int]bool{}
-	if len(raw.Groups) == 2 {
-		a, b := raw.Groups[0], raw.Groups[1]
-		if a.Order == nil || b.Order == nil {
+	if len(raw.Groups) == 1 {
+		if selected != "" || len(raw.Groups[0].Episodes) != raw.Count {
 			return empty, orderConflict()
 		}
-		if *a.Order == 1 {
-			a, b = b, a
-		}
-		if *a.Order != 0 || *b.Order != 1 || len(a.Episodes) == 0 || len(b.Episodes) == 0 || len(a.Episodes)+len(b.Episodes) != raw.Count {
+		return mapSequence(id, key, raw.Groups[0].Episodes)
+	}
+	return reviewBlocks(id, key, raw.Groups, raw.Count)
+}
+
+// Blocks have independent zero-based numbering. Never concatenate them.
+// A separate specials section followed by a regular run is the legacy
+// unambiguous case. Other regular runs require an explicit stable ID.
+func reviewBlocks(id int, key string, blocks []absoluteBlock, count int) (absoluteMapping, error) {
+	var empty absoluteMapping
+	parent, selected, _ := strings.Cut(key, ":")
+	ordered := make([]absoluteBlock, len(blocks))
+	for _, b := range blocks {
+		if b.Order == nil || *b.Order < 0 || *b.Order >= len(blocks) || ordered[*b.Order].Order != nil || len(b.Episodes) == 0 {
 			return empty, orderConflict()
 		}
-		numbers, orders := map[int]bool{}, map[int]bool{}
-		for _, ep := range a.Episodes {
-			if ep.Show != id || ep.ID < 1 || ids[ep.ID] || ep.Season == nil || *ep.Season != 0 || ep.Number < 1 || ep.Number > 9999 || numbers[ep.Number] || ep.Order == nil || *ep.Order < 0 || *ep.Order >= len(a.Episodes) || orders[*ep.Order] {
+		ordered[*b.Order] = b
+		count -= len(b.Episodes)
+	}
+	if count != 0 {
+		return empty, orderConflict()
+	}
+
+	out := absoluteMapping{group: key}
+	byID := map[int][2]int{}
+	byNumber := map[[2]int]int{}
+	seen := map[string]bool{}
+	for i, b := range ordered {
+		mapping, err := mapSequence(id, key, b.Episodes)
+		if err != nil {
+			return empty, err
+		}
+		// A repeated episode may change position but not identity.
+		for _, ep := range b.Episodes {
+			coord := [2]int{*ep.Season, ep.Number}
+			if prev, ok := byID[ep.ID]; ok && prev != coord || byNumber[coord] != 0 && byNumber[coord] != ep.ID {
 				return empty, orderConflict()
 			}
-			ids[ep.ID], numbers[ep.Number], orders[*ep.Order] = true, true, true
+			byID[ep.ID], byNumber[coord] = coord, ep.ID
 		}
-		regular = b.Episodes
-	} else if len(regular) != raw.Count {
+		specialsOnly := len(mapping.bySeason) == 1 && mapping.bySeason[0] != nil
+		// Older two-section responses may omit block IDs.
+		if len(blocks) == 2 && i == 0 && specialsOnly && selected == "" {
+			continue
+		}
+		if len(blocks) == 2 && i == 1 && len(out.blocks) == 0 && selected == "" {
+			if mapping.bySeason[0] != nil {
+				return empty, orderConflict()
+			}
+			return mapping, nil
+		}
+		if !groupKey.MatchString(b.ID) || seen[b.ID] {
+			return empty, orderConflict()
+		}
+		seen[b.ID] = true
+		if specialsOnly {
+			continue
+		}
+		name := strings.TrimSpace(b.Name)
+		if name == "" || !validSearchTitle("series", name) {
+			name = "Sequence " + strconv.Itoa(i+1)
+		}
+		out.blocks = append(out.blocks, contract.AbsoluteGroupOption{GroupID: parent + ":" + b.ID, Name: name})
+		if b.ID == selected {
+			out.bySeason = mapping.bySeason
+		}
+	}
+	if len(out.blocks) < 2 || selected != "" && out.bySeason == nil {
 		return empty, orderConflict()
 	}
+	return out, nil
+}
+
+func mapSequence(id int, key string, regular []absoluteEpisode) (absoluteMapping, error) {
+	var empty absoluteMapping
 	out := absoluteMapping{group: key, bySeason: map[int]map[int]absoluteEpisode{}}
-	used := map[int]bool{}
+	used, ids := map[int]bool{}, map[int]bool{}
 	for _, ep := range regular {
-		if ep.Show != id || ep.ID < 1 || ids[ep.ID] || ep.Season == nil || *ep.Season < 0 || *ep.Season > 999 || ep.Number < 1 || ep.Number > 9999 || ep.Order == nil || *ep.Order < 0 || *ep.Order >= len(regular) || len(raw.Groups) == 2 && *ep.Season == 0 || used[*ep.Order] {
+		if ep.Show != id || ep.ID < 1 || ids[ep.ID] || ep.Season == nil || *ep.Season < 0 || *ep.Season > 999 || ep.Number < 1 || ep.Number > 9999 || ep.Order == nil || *ep.Order < 0 || *ep.Order >= len(regular) || used[*ep.Order] {
 			return empty, orderConflict()
 		}
 		used[*ep.Order], ids[ep.ID] = true, true

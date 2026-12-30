@@ -86,7 +86,7 @@ func validFollows(st state) bool {
 		if !validBroadcast(m) || m.TVMazeID > 0 && f.PreferPacks || m.AbsolutePosition != 0 || !validFollowPositions(f) {
 			return false
 		}
-		if m.AbsoluteEpisodeID != 0 || m.AbsoluteGroup != "" && (!groupKey.MatchString(m.AbsoluteGroup) || m.AbsoluteStart == 0) {
+		if m.AbsoluteEpisodeID != 0 || m.AbsoluteGroup != "" && (!orderKey.MatchString(m.AbsoluteGroup) || m.AbsoluteStart == 0) {
 			return false
 		}
 		if m.UseLinkedSeries && (!movieYear.MatchString(m.Year) || strings.Contains(m.FilenameTemplate, "{id}")) {
