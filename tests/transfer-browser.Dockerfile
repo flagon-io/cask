@@ -261,6 +261,21 @@ RUN --network=none timeout 420s node transmission.mjs --deluge --series --househ
 FROM deluge AS deluge-archive-pack
 RUN --network=none timeout 420s node transmission.mjs --deluge --archive --series --series-rule && touch /tmp/deluge-archive-pack.ok
 
+# Optional test target only. The application and the standard CI suite use
+# the Go decoder and do not install or redistribute the RAR encoder.
+FROM deluge AS solid-encoder
+USER root
+RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources && \
+    apt-get update && apt-get install -y --no-install-recommends rar
+USER node
+RUN --network=none cd /tmp && for n in 1 2 3; do cp "episode$n.webm" "Fixture.Discovery.Series.S02E0$n.webm" || exit 1; done && \
+    rar a -hpfixture -s -md4m -m3 -ma5 season.rar Fixture*.webm && \
+    rar lt -pfixture season.rar | grep -q 'Flags: solid'
+
+FROM deluge AS deluge-solid-season
+COPY --from=solid-encoder /tmp/season.rar /tmp/
+RUN --network=none timeout 420s node transmission.mjs --deluge --archive --solid-season --series --series-rule && touch /tmp/deluge-solid-season.ok
+
 FROM deluge AS deluge-subtitles
 COPY tools/browser/subtitle-provider.mjs tools/browser/auto-subtitles.mjs ./
 RUN --network=none openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=fixture' \

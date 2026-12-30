@@ -100,7 +100,7 @@ func (v *volumeFS) Open(name string) (fs.File, error) {
 	return volumeFile{f, v.ctx}, nil
 }
 
-func (u *unpacker) volumes(root *os.Root, sizes []int64) error {
+func (u *unpacker) volumes(root *os.Root, sizes []int64, solid bool, password string) error {
 	if len(sizes) >= medianame.MaxRARVolumes {
 		return ErrArchive
 	}
@@ -121,12 +121,13 @@ func (u *unpacker) volumes(root *os.Root, sizes []int64) error {
 	for i, part := range parts {
 		v.files[medianame.RARVolume("cask.rar", i)] = part
 	}
-	r, err := rardecode.OpenReader("cask.rar", rardecode.FileSystem(v), rardecode.MaxDictionarySize(64<<20))
+	opts := append(rarOptions(password), rardecode.FileSystem(v))
+	r, err := rardecode.OpenReader("cask.rar", opts...)
 	if err != nil {
-		return ErrArchive
+		return rarError(err)
 	}
 	defer r.Close()
-	if err := u.readRAR(&r.Reader); err != nil {
+	if err := u.readRAR(&r.Reader, solid, password != ""); err != nil {
 		return err
 	}
 	if len(v.opened) != len(parts) {

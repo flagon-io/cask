@@ -60,3 +60,52 @@ func TestDelugeArchive(t *testing.T) {
 		})
 	}
 }
+
+func TestDelugeLargeRARSet(t *testing.T) {
+	registry, _ := NewRegistry(Builtins()...)
+	d, _, _ := registry.Get("deluge")
+	for _, count := range []int{901, 902} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var req struct{ Method string }
+				if json.NewDecoder(r.Body).Decode(&req) != nil {
+					t.Error("rpc")
+					return
+				}
+				switch req.Method {
+				case "auth.login":
+					w.Header().Set("Set-Cookie", "_session_id=fixture")
+				case "web.connected":
+				case "core.get_torrent_status":
+					files := make([]map[string]any, count)
+					progress := make([]float64, count)
+					for i := range count {
+						files[count-i-1] = map[string]any{"index": i, "size": 100 + i, "path": fmt.Sprintf("film.part%03d.rar", i+1)}
+						progress[i] = 1
+					}
+					json.NewEncoder(w).Encode(map[string]any{"id": 1, "result": map[string]any{"state": "Seeding", "is_finished": true, "progress": 100, "save_path": "/data", "files": files, "file_progress": progress}})
+					return
+				default:
+					t.Error(req.Method)
+				}
+				fmt.Fprint(w, `{"id":1,"result":true}`)
+			}))
+			defer srv.Close()
+			got := d.(CompletedFileReader).CompletedFile(t.Context(), Connection{URL: srv.URL, Secret: "fixture", ArchiveLimitGiB: 8}, qbTestHash)
+			if count == 902 {
+				if got.Status != "archive_ambiguous" {
+					t.Fatal("unbounded volume set", got.Status)
+				}
+				return
+			}
+			if got.Status != "archive" || got.Path != "film.part001.rar" || got.Size != 100 || len(got.ArchivePartSizes) != count-1 {
+				t.Fatal("incomplete set", got.Status)
+			}
+			for i, size := range got.ArchivePartSizes {
+				if size != int64(101+i) {
+					t.Fatal("wrong order", i)
+				}
+			}
+		})
+	}
+}

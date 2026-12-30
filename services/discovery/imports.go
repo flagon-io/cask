@@ -560,12 +560,24 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	videoExt := strings.ToLower(filepath.Ext(relative))
 	if file.Status == "archive" {
-		a, err := processing.Unpack(ctx, downloads, s.roots.library, relative, file.Size, file.ArchivePartSizes, file.ArchiveLimitGiB, m.ReserveBytes, func(member string) bool { return archiveMatch(r, member) })
+		var password string
+		if !j.Usenet && videoExt == ".rar" {
+			var valid bool
+			password, valid = s.archivePassword(j.Hash)
+			if !valid {
+				return fail("Check the local RAR password file for this torrent and retry.")
+			}
+		}
+		a, err := processing.UnpackWithPassword(ctx, downloads, s.roots.library, relative, file.Size, file.ArchivePartSizes, file.ArchiveLimitGiB, m.ReserveBytes, password, func(member string) bool { return archiveMatch(r, member) })
 		switch err {
 		case nil:
 			defer a.Close()
 		case processing.ErrArchiveMatch:
 			return fail("Expected one video labelled with the selected movie and year or the requested series and episode inside the archive.")
+		case processing.ErrArchivePassword:
+			return fail("This RAR needs a valid password. Check discovery/archive-passwords for this torrent and retry.")
+		case processing.ErrSolidLimit:
+			return fail("This solid RAR set exceeds the 128 GiB decoding limit. The original archive is intact.")
 		case processing.ErrArchiveLimit:
 			return fail("The unpacked video exceeds the Deluge client limit. The original archive is intact.")
 		case processing.ErrSpace:
