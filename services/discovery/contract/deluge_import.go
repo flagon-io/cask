@@ -4,8 +4,21 @@ import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 
 type DelugeTransfer = acquisition.ExistingTransfer
 
+// DelugeTitle is an explicit administrator selection. Discovery resolves all
+// metadata and episode numbers again before registering any new monitors.
+type DelugeTitle struct {
+	Kind         string `json:"kind" enum:"movie,series"`
+	TMDBID       int    `json:"tmdb_id" minimum:"1" maximum:"2147483647"`
+	MovieEdition string `json:"movie_edition,omitempty" maxLength:"40"`
+}
+
+type DelugeReview struct {
+	acquisition.ExistingTransfer
+	Title *DelugeTitle `json:"title,omitempty" doc:"Match only this title for a one-time import without an existing monitor or request."`
+}
+
 type DelugeTarget struct {
-	ID          string `json:"id" pattern:"^([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$" doc:"Wanted monitor UUID, movie request ID or opaque requested episode token."`
+	ID          string `json:"id" pattern:"^([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$" doc:"Wanted monitor UUID, movie request ID or opaque review token for a new monitor."`
 	Revision    int    `json:"revision" minimum:"1"`
 	TagRevision int    `json:"tag_revision,omitempty" minimum:"0"`
 }
@@ -54,6 +67,7 @@ type DelugeImportChoice struct {
 
 type DelugeImportBatch struct {
 	acquisition.ExistingTransfer
+	Title   *DelugeTitle         `json:"title,omitempty" doc:"Repeat the exact title from the one-time review. Only selected videos become Wanted monitors."`
 	Choices []DelugeImportChoice `json:"choices" minItems:"1" maxItems:"12" nullable:"false"`
 	Confirm bool                 `json:"confirm" doc:"Explicit approval to import the selected completed files into the library. Deluge stays read-only."`
 }

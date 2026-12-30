@@ -76,8 +76,9 @@ func (s *Service) reviewWantedDeluge(ctx context.Context, in contract.WantedDelu
 		return out, err
 	}
 	out.Next, out.Complete, out.Skipped, out.Truncated, out.Unavailable = page.Next, page.Complete, page.Skipped, page.Truncated, page.Unavailable
+	scope := s.delugeSnapshot()
 	for _, row := range page.Sources {
-		matches, err := s.matchDelugeFiles(ctx, row.ExistingTransfer, row.Snapshot)
+		matches, err := s.matchDelugeFiles(ctx, scope, row.ExistingTransfer, row.Snapshot)
 		if ctx.Err() != nil {
 			return out, failure(503, "Inspection timed out. Review individual transfers in Activity.")
 		}
@@ -113,8 +114,9 @@ func (s *Service) queueWantedDeluge(ctx context.Context, in contract.WantedDelug
 		return none, err
 	}
 	byTransfer := map[contract.DelugeTransfer][]delugeMatch{}
+	scope := s.delugeSnapshot()
 	for _, row := range page.Sources {
-		matches, err := s.matchDelugeFiles(ctx, row.ExistingTransfer, row.Snapshot)
+		matches, err := s.matchDelugeFiles(ctx, scope, row.ExistingTransfer, row.Snapshot)
 		if err != nil {
 			return none, err
 		}

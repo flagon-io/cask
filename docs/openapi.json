@@ -3069,7 +3069,7 @@
             "type": "string"
           },
           "id": {
-            "description": "Wanted monitor UUID, movie request ID or opaque requested episode token.",
+            "description": "Wanted monitor UUID, movie request ID or opaque review token for a new monitor.",
             "pattern": "^([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
             "type": "string"
           },
@@ -3123,6 +3123,10 @@
             "description": "Explicit approval to import the selected completed files into the library. Deluge stays read-only.",
             "type": "boolean"
           },
+          "title": {
+            "$ref": "#/components/schemas/DelugeTitle",
+            "description": "Repeat the exact title from the one-time review. Only selected videos become Wanted monitors."
+          },
           "transfer_id": {
             "pattern": "^[a-f0-9]{64}$",
             "type": "string"
@@ -3145,7 +3149,7 @@
             "type": "string"
           },
           "id": {
-            "description": "Wanted monitor UUID, movie request ID or opaque requested episode token.",
+            "description": "Wanted monitor UUID, movie request ID or opaque review token for a new monitor.",
             "pattern": "^([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
             "type": "string"
           },
@@ -3190,7 +3194,7 @@
             "type": "boolean"
           },
           "id": {
-            "description": "Wanted monitor UUID, movie request ID or opaque requested episode token.",
+            "description": "Wanted monitor UUID, movie request ID or opaque review token for a new monitor.",
             "pattern": "^([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
             "type": "string"
           },
@@ -3273,6 +3277,64 @@
         },
         "required": [
           "options"
+        ],
+        "type": "object"
+      },
+      "DelugeReview": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/DelugeReview.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "client_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": {
+            "$ref": "#/components/schemas/DelugeTitle",
+            "description": "Match only this title for a one-time import without an existing monitor or request."
+          },
+          "transfer_id": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_id",
+          "transfer_id"
+        ],
+        "type": "object"
+      },
+      "DelugeTitle": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "movie",
+              "series"
+            ],
+            "type": "string"
+          },
+          "movie_edition": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "tmdb_id": {
+            "format": "int64",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "tmdb_id"
         ],
         "type": "object"
       },
@@ -3864,33 +3926,6 @@
             "type": "string"
           }
         },
-        "type": "object"
-      },
-      "ExistingTransfer": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "https://example.com/api/v1/schemas/ExistingTransfer.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "client_id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "transfer_id": {
-            "pattern": "^[a-f0-9]{64}$",
-            "type": "string"
-          }
-        },
-        "required": [
-          "client_id",
-          "transfer_id"
-        ],
         "type": "object"
       },
       "FeedStatus": {
@@ -13609,7 +13644,7 @@
             "type": "string"
           },
           "id": {
-            "description": "Wanted monitor UUID, movie request ID or opaque requested episode token.",
+            "description": "Wanted monitor UUID, movie request ID or opaque review token for a new monitor.",
             "pattern": "^([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
             "type": "string"
           },
@@ -13667,7 +13702,7 @@
             "type": "string"
           },
           "id": {
-            "description": "Wanted monitor UUID, movie request ID or opaque requested episode token.",
+            "description": "Wanted monitor UUID, movie request ID or opaque review token for a new monitor.",
             "pattern": "^([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
             "type": "string"
           },
@@ -25715,7 +25750,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ExistingTransfer"
+                "$ref": "#/components/schemas/DelugeReview"
               }
             }
           },
@@ -25845,7 +25880,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Match completed Deluge videos to Wanted monitors and approved requests",
+        "summary": "Match completed Deluge videos to a title, Wanted monitors or approved requests",
         "tags": [
           "Monitoring"
         ]

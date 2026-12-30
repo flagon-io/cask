@@ -78,7 +78,7 @@ func TestDelugeAssignmentRechecksApprovedEpisode(t *testing.T) {
 	}
 	season := 2
 	s.state.Requests = []contract.Request{{ID: strings.Repeat("a", 32), Status: "approved", Season: &season, Media: contract.Media{Kind: "series", TMDBID: 42, Title: "The Show", Year: "2019"}}}
-	review, err := s.reviewDeluge(ctx, pick)
+	review, err := s.reviewDeluge(ctx, contract.DelugeReview{ExistingTransfer: pick})
 	if err != nil || len(review.Options) != 0 || len(review.Assignments) != 1 {
 		t.Fatal(review, err)
 	}

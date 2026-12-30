@@ -91,7 +91,7 @@ func TestAssignmentRequestScope(t *testing.T) {
 	targets := func() []assignmentTarget {
 		t.Helper()
 		file := "Show.S02/2020.01.01.mkv"
-		got, err := s.assignmentTargets(t.Context(), st, delugeSeasons{{12, 2}: list}, "binding", file, file, now)
+		got, err := s.assignmentTargets(t.Context(), delugeScope{state: st}, delugeSeasons{{12, 2}: list}, "binding", file, file, now)
 		if err != nil {
 			t.Fatal(err)
 		}

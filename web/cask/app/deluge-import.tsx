@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { SelectField, SelectItem } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { searchMedia } from "./media-search";
+import { editions } from "./movie-editions";
 import { Button } from "@/components/ui/button";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
@@ -31,7 +34,76 @@ export function DelugeImport({ transfer }: { transfer: Transfer }) {
   </>;
 }
 
+type DirectTitle = { label: string; title: S["DelugeTitle"] };
+
+function TitlePicker({ select }: { select: (target: DirectTitle) => void }) {
+  const [kind, setKind] = useState<"movie" | "series">("movie");
+  const [query, setQuery] = useState("");
+  const [edition, setEdition] = useState("");
+  const [hits, setHits] = useState<S["Media"][]>();
+  const [error, setError] = useState("");
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(0);
+
+  useEffect(() => {
+    if (!query.trim()) return;
+    const controller = new AbortController();
+    const signal = controller.signal;
+    const timer = setTimeout(async () => {
+      try {
+        const result = await searchMedia(kind, query.trim(), signal, page);
+        if (signal.aborted) return;
+        setHits(result.items ?? []);
+        setPages(Math.min(500, result.totalPages));
+      } catch (e) {
+        if (!signal.aborted) setError(e instanceof Error ? e.message : "Search failed.");
+      }
+    }, 350);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [kind, query, page]);
+
+  function reset(next = 1) {
+    setHits(undefined);
+    setError("");
+    setPages(0);
+    setPage(next);
+  }
+
+  return <div className="grid gap-2">
+    <p>Choose a title for this transfer. Only files you confirm will be added to Wanted. No indexer or download rule is needed.</p>
+    <div className="actions">
+      {(["movie", "series"] as const).map(v => <Button key={v} size="sm" type="button"
+        variant={kind === v ? "default" : "secondary"} aria-pressed={kind === v}
+        onClick={() => { if (kind !== v) { reset(); setKind(v); setQuery(""); setEdition(""); } }}>
+        {v === "movie" ? "Movie" : "Series"}
+      </Button>)}
+    </div>
+    {kind === "movie" && <SelectField aria-label="Movie edition" value={edition} onValueChange={setEdition}>
+      <SelectItem value="">No specific edition</SelectItem>
+      {Object.entries(editions).map(([key, label]) => <SelectItem value={key} key={key}>{label}</SelectItem>)}
+    </SelectField>}
+    <Input aria-label="Find a title" placeholder="Title or #TMDB ID" maxLength={200}
+      value={query} onChange={e => { reset(); setQuery(e.target.value); }} />
+    {error && <p role="alert">{error}</p>}
+    {query.trim() && !error && !hits && <p role="status">Searching...</p>}
+    {hits?.length === 0 && <p>No results. Try a title or #TMDB ID.</p>}
+    {hits?.map(m => {
+      const label = m.title + (m.year ? " (" + m.year + ")" : "") + " / TMDB " + m.tmdbId;
+      return <Button key={m.tmdbId} type="button" variant="secondary" disabled={!m.year}
+        className="h-auto whitespace-normal text-left justify-start" onClick={() => select({
+          label, title: { kind, tmdb_id: m.tmdbId, movie_edition: edition || undefined },
+        })}>{label}</Button>;
+    })}
+    {pages > 1 && <div className="actions">
+      <Button variant="secondary" disabled={page <= 1} onClick={() => reset(page - 1)}>Previous</Button>
+      <Button variant="secondary" disabled={page >= pages} onClick={() => reset(page + 1)}>Next</Button>
+    </div>}
+  </div>;
+}
+
 function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close: () => void; refresh?: () => void }) {
+  const [direct, setDirect] = useState<DirectTitle>();
+  const [finding, setFinding] = useState(false);
   const [page, setPage] = useState<S["WantedDelugePage"]>();
   const [after, setAfter] = useState<string>();
   const [reading, setReading] = useState(true);
@@ -65,7 +137,7 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
           return;
         }
         const { data, error } = await api.POST("/api/v1/monitors/deluge-imports/review", {
-          body: { client_id, transfer_id }, signal,
+          body: { client_id, transfer_id, title: direct?.title }, signal,
         });
         if (signal.aborted) return;
         if (data) {
@@ -80,11 +152,23 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
       }
     })();
     return () => controller.abort();
-  }, [client_id, transfer_id, after, attempt]);
+  }, [client_id, transfer_id, after, attempt, direct]);
+
+  function changeTitle(target?: DirectTitle) {
+    setChosen([]);
+    setGroups([]);
+    setOptions(undefined);
+    setError("");
+    setEditing("");
+    setConfirmed(false);
+    setFinding(false);
+    setDirect(target);
+    setReading(true);
+  }
 
   async function queue() {
     if (count) return close();
-    if (!chosen.length || !confirmed || busy || reading) return;
+    if (!chosen.length || !confirmed || busy || reading || finding) return;
     setBusy(true);
     setError("");
     try {
@@ -92,7 +176,7 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
       const { data, error } = client_id && transfer_id
         ? await api.PUT("/api/v1/monitors/deluge-imports", {
             body: {
-              client_id, transfer_id, confirm: true,
+              client_id, transfer_id, title: direct?.title, confirm: true,
               choices: chosen.map(({ id, key, revision, assignment }) => ({ id, key, revision, assignment })),
             },
           })
@@ -118,13 +202,24 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
     }
   }
 
-  return <Review title="Import from Deluge" close={close} busy={busy} error={error}
-    disabled={!count && (!chosen.length || !confirmed || reading)} apply={queue}
+  return <Review title="Import from Deluge" close={close} busy={busy} error={finding ? "" : error}
+    disabled={!count && (finding || !chosen.length || !confirmed || reading)} apply={queue}
     commit={count ? "Done" : "Queue imports (" + chosen.length + ")"}>
     {transfer && <strong>{transfer.title}</strong>}
     {count ? (
       <p role="status">Queued {count} for import. {chosen.some(v=>v.approved_request) && <a href="#requests" onClick={close}>Open Requests</a>}{" "}{transfer && chosen.some(v=>!v.approved_request) && <a href="#wanted" onClick={close}>Open Wanted</a>}</p>
     ) : <>
+      {transfer && !reading && <>
+        {direct && <strong>{direct.label} {direct.title.movie_edition && editions[direct.title.movie_edition as keyof typeof editions]}</strong>}
+        <div className="actions">
+          <Button variant="secondary" disabled={busy} onClick={() => {
+            setConfirmed(false); setFinding(!finding);
+          }}>{finding ? "Back to matches" : direct ? "Change title" : "Import a new title"}</Button>
+          {direct && <Button variant="ghost" disabled={busy} onClick={() => changeTitle()}>Check existing requests and Wanted</Button>}
+        </div>
+        {finding && <TitlePicker select={changeTitle} />}
+      </>}
+      {!finding && <>
       {!transfer && <p>Scanning approved movies, seasons and series without a download job and eligible Wanted monitors, including paused ones. Requests can match any enabled Deluge queue. Monitors use their configured client. For missing episode numbers or movie editions, open Activity &gt; Transfers and choose Import to Wanted.</p>}
       {page && <>
         <p role="status">{page.complete} completed transfers observed. {options?.length} possible matches so far.</p>
@@ -132,11 +227,11 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
         {page.unavailable > 0 && <p role="alert">Could not reach {page.unavailable} Deluge clients. Check connections.</p>}
         {page.truncated && <p role="alert">A client exceeded the queue limit. Some transfers could not be checked.</p>}
       </>}
-      {options?.length === 0 && !groups.length && !page?.next && <p>No matching monitors or approved requests. Approve a movie, season or series without starting a download, or select a movie or episode in Wanted
+      {options?.length === 0 && !groups.length && !page?.next && (direct ? <p>No eligible files. Check the title, release year, episode labels and air dates. For tracked or requested titles, check existing matches.</p> : <p>No matching monitors or approved requests. {transfer && "Choose Import a new title to add files directly. "}You can also approve a request or select a movie or episode in Wanted
         with library imports enabled and this Deluge client. Check the title, year or episode number,
-        resolution, download mapping and release date. Files already in the library are ineligible.</p>}
+        resolution, download mapping and release date. Files already in the library are ineligible.</p>)}
       {options && (options.length > 0 || groups.length > 0) && <>
-        <p>Choose up to 12 videos, one per movie or episode. A combined video covers every episode in its range. Selected episodes from approved requests will appear in Wanted. Cask will verify library ownership, then
+        <p>Choose up to 12 videos, one per movie or episode. A combined video covers every episode in its range. {direct ? "Each confirmed file creates a one-time Wanted entry." : "Selected episodes from approved requests will appear in Wanted."} Cask will verify library ownership, then
           hardlink or copy the selected files. Deluge keeps the original files and seeding settings.</p>
         {!transfer && <div className="actions">
           <Button variant="secondary" size="sm" disabled={busy || reading}
@@ -175,7 +270,7 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
             return <div className="grid min-w-0 gap-2" key={file.key}>
               <span className="break-all">{file.name}</span>
               <small>{group.quality} / {videoSize(file.size)}</small>
-              {picked && <strong>{picked.title} ({picked.approved_request ? "approved request" : "Wanted"})</strong>}
+              {picked && <strong>{picked.title} ({direct ? "new" : picked.approved_request ? "approved request" : "Wanted"})</strong>}
               <div className="actions">
                 <Button type="button" size="sm" variant="secondary"
                   aria-label={(open ? "Close assignment for " : "Assign ") + file.name}
@@ -201,7 +296,7 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
                   }}>
                   <SelectItem value="">Choose the verified match</SelectItem>
                   {candidates.slice(0, 100).map(t => <SelectItem key={t.assignment} value={t.assignment}>
-                    {t.title} ({t.approved_request ? "approved request" : "Wanted"})
+                    {t.title} ({direct ? "new" : t.approved_request ? "approved request" : "Wanted"})
                   </SelectItem>)}
                 </SelectField> : <small>No unused matches. Check your selections and filter.</small>}
                 {candidates.length > 100 && <small>Showing the first 100 matches. Filter to narrow the list.</small>}
@@ -213,14 +308,15 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
           <input type="checkbox" checked={confirmed} disabled={!chosen.length || busy}
             onChange={(e) => setConfirmed(e.target.checked)} />
           I verified these matches. Import these files without an indexer search.
-          Existing upgrade rules may continue searching after import.
+          {!direct && "Existing upgrade rules may continue searching after import."}
         </label>
       </>}
-      {reading && <p role="status">Matching completed files to requests and Wanted...</p>}
+      {reading && <p role="status">Checking completed videos...</p>}
       {page?.next && !reading && <Button variant="secondary" disabled={busy}
         onClick={() => { setConfirmed(false); setError(""); setReading(true); setAfter(page.next); setAttempt(n => n + 1); }}>
         Check more transfers
       </Button>}
+      </>}
     </>}
   </Review>;
 }

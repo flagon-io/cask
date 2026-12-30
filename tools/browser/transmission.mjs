@@ -1801,11 +1801,12 @@ async function checkRequestedDelugeImports(app,member){
 }
 
 async function checkExistingDeluge(app,member){
+  const direct=process.argv.includes("--direct-import");
   const before=await transfers();
   assert.equal(before.length,2);
   await owner.bringToFront();
   const dialog=owner.getByRole("dialog");
-  for(const tv of [false,true]){
+  if(!direct)for(const tv of [false,true]){
     await owner.goto("http://127.0.0.1:8080/");
     await owner.reload();
     if(tv)await button(owner,"Series").click();
@@ -1867,8 +1868,20 @@ async function checkExistingDeluge(app,member){
       await button(row,"Import to Wanted").waitFor();
       const review=owner.waitForResponse(r=>r.url().endsWith("/deluge-imports/review"));
       await button(row,"Import to Wanted").click();
-      const result=await review;
+      let result=await review;
       assert.equal(result.status(),200);
+      if(direct){
+        assert.equal((await result.json()).options.length,0);
+        await button(dialog,"Import a new title").click();
+        if(release===pack)await button(dialog,"Series").click();
+        else if(assignFiles)await choose(dialog.getByLabel("Movie edition",{exact:true}),"extended");
+        await dialog.getByLabel("Find a title").fill(release===movie?"Fixture Automatic Movie":"#2000");
+        const again=owner.waitForResponse(r=>r.url().endsWith("/deluge-imports/review"));
+        await dialog.getByRole("button",{name:release===movie?/Fixture Automatic Movie.*TMDB 1003/:/Fixture Discovery Series.*TMDB 2000/}).click();
+        result=await again;
+        assert.equal(result.status(),200);
+        assert.equal(result.request().postDataJSON().title.tmdb_id,release===movie?1003:2000);
+      }
       const body=await result.json(),options=body.options;
       assert.equal(options.length,assignFiles?0:release===movie?1:3);
       for(const secret of [release.hash,mapping.remote,"/data/"])assert.ok(!JSON.stringify(body).includes(secret));
@@ -1898,6 +1911,11 @@ async function checkExistingDeluge(app,member){
       assert.equal((await response.json()).count,count);
       const data=response.request().postDataJSON();
       assert.equal((await member.request.put(response.url(),{headers:{Authorization:"Bearer "+token},data})).status(),403);
+      if(direct){
+        const admin=(await (await owner.request.get("http://127.0.0.1:8080/api/auth/token")).json()).token;
+        const replay=await owner.request.put(response.url(),{headers:{Authorization:"Bearer "+admin},data});
+        assert.ok([409,412].includes(replay.status()));
+      }
       await button(dialog,"Done").click();
     }
   }
@@ -1909,7 +1927,11 @@ async function checkExistingDeluge(app,member){
   }
   app=await restart(app);
   await owner.reload();
-  await monitor("S02E03").getByText("Paused",{exact:true}).waitFor();
+  if(direct){
+    await monitor("S02E02").getByText("Imported",{exact:true}).first().waitFor();
+    assert.equal(await monitor("S02E03").count(),0);
+    assert.equal(await owner.locator("article.monitor-row").count(),3);
+  }else await monitor("S02E03").getByText("Paused",{exact:true}).waitFor();
   const files=[[assignFiles?libraryDir+"/"+libraryName+" {edition-Extended}.webm":libraryFile,preMovieDir+"/"+movie.title+".webm",video]];
   for(const [i,ep] of episodes.entries()){
     const dst=seasonDir+"/"+showName+" - S02E0"+(i+1)+".webm";
@@ -1945,7 +1967,28 @@ async function checkExistingDeluge(app,member){
     assert.equal(release.fetches,0);
     assert.ok(await readBack(release)>0);
   }
-  console.log("PASS: manually imported an existing Deluge movie and two pack episodes, left the third paused, restarted, verified hardlinks and read pieces from both original torrents");
+  if(direct){
+    await member.bringToFront();
+    for(const title of ["Fixture Automatic Movie","Fixture Discovery Series"]){
+      await member.goto("http://127.0.0.1:8080/#library");
+      await member.reload();
+      await button(member,title).first().click();
+      await button(member,"Watch in Cask").click();
+      await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
+      if(title==="Fixture Discovery Series"){
+        const player=member.getByRole("dialog",{name:/Playing Fixture Discovery Series/});
+        await button(player,"Next S02E02").click();
+        await player.getByText("S02E02",{exact:true}).waitFor();
+        await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
+        assert.equal(await button(player,"Next S02E03").count(),0);
+      }
+      await button(member,"Close player").click();
+    }
+    console.log("PASS: a member played all three newly imported files directly from Library after restart");
+  }
+  console.log(direct
+    ?"PASS: imported a new movie and two episodes without requests, monitors or indexers, rejected replays, skipped the third file and verified seeding after restart"
+    :"PASS: manually imported an existing Deluge movie and two pack episodes, left the third paused, restarted, verified hardlinks and read pieces from both original torrents");
 }
 
 async function checkLibraryEpisode(app,member){

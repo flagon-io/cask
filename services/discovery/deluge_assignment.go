@@ -153,7 +153,7 @@ type assignmentTarget struct {
 	identity string
 }
 
-func (s *Service) assignmentTargets(ctx context.Context, st state, cache delugeSeasons, binding, file, relative string, now time.Time) ([]assignmentTarget, error) {
+func (s *Service) assignmentTargets(ctx context.Context, st delugeScope, cache delugeSeasons, binding, file, relative string, now time.Time) ([]assignmentTarget, error) {
 	var targets []assignmentTarget
 	add := func(r contract.Request, approval bool, ep contract.Episode) {
 		m := r.Media
@@ -172,7 +172,7 @@ func (s *Service) assignmentTargets(ctx context.Context, st state, cache delugeS
 		}
 		identity := assignmentIdentity(m, ep)
 		token := assignmentDigest(id, rev, r.UpdatedAt, identity)
-		targets = append(targets, assignmentTarget{option: contract.DelugeAssignmentTarget{DelugeTarget: contract.DelugeTarget{ID: id, Revision: rev}, Assignment: token, Title: title, ApprovedRequest: approval}, request: r, episode: ep, identity: identity})
+		targets = append(targets, assignmentTarget{option: contract.DelugeAssignmentTarget{DelugeTarget: contract.DelugeTarget{ID: id, Revision: rev}, Assignment: token, Title: title, ApprovedRequest: approval && st.direct == nil}, request: r, episode: ep, identity: identity})
 	}
 	check := func(r contract.Request, approval bool) error {
 		m := r.Media
@@ -183,7 +183,7 @@ func (s *Service) assignmentTargets(ctx context.Context, st state, cache delugeS
 			return nil
 		}
 		n, ok := assignmentSeason(medianame.Words(path.Base(path.Dir(file))), m)
-		if !ok || approval && !seasonRequested(r, n) || !approval && n != m.SeasonNumber {
+		if !ok || approval && st.direct == nil && !seasonRequested(r, n) || !approval && n != m.SeasonNumber {
 			return nil
 		}
 		key := [2]int{m.TMDBID, n}
@@ -207,7 +207,10 @@ func (s *Service) assignmentTargets(ctx context.Context, st state, cache delugeS
 			if !released(m, now) || !assignableFile(m, file, relative) {
 				continue
 			}
-			if approval && (!st.untrackedEpisode(r, m) || !validMonitor(monitorRecord{Media: m})) {
+			if st.direct != nil && !st.canAddDelugeVideo(m, now) {
+				continue
+			}
+			if approval && st.direct == nil && (!st.untrackedEpisode(r, m) || !validMonitor(monitorRecord{Media: m})) {
 				continue
 			}
 			row := r
@@ -216,19 +219,9 @@ func (s *Service) assignmentTargets(ctx context.Context, st state, cache delugeS
 		}
 		return nil
 	}
-	for _, mon := range st.Monitors {
-		r := contract.Request{ID: mon.ID, Media: mon.Media, Status: "approved"}
-		if st.acceptsDeluge(r, st.Jobs[mon.ID], binding, now) {
-			if err := check(r, false); err != nil {
-				return nil, err
-			}
-		}
-	}
-	for _, r := range st.Requests {
-		if st.acceptsDelugeRequest(r, now) || st.seriesApproval(r) {
-			if err := check(r, true); err != nil {
-				return nil, err
-			}
+	for _, c := range st.candidates(binding, now) {
+		if err := check(c.request, c.newJob); err != nil {
+			return nil, err
 		}
 	}
 	return targets, nil
@@ -237,10 +230,7 @@ func (s *Service) assignmentTargets(ctx context.Context, st state, cache delugeS
 // Manual choices are available only in a single Activity transfer review.
 // A scan can never auto-select a missing label. Group files with the same
 // eligible targets so a whole season needs one list of episode identities.
-func (s *Service) assignDeluge(ctx context.Context, in contract.DelugeTransfer, row acquisition.DelugeSnapshot, review *contract.DelugeImportReview, choices []contract.DelugeImportChoice) ([]delugeMatch, error) {
-	s.mu.Lock()
-	st := s.state
-	s.mu.Unlock()
+func (s *Service) assignDeluge(ctx context.Context, st delugeScope, in contract.DelugeTransfer, row acquisition.DelugeSnapshot, review *contract.DelugeImportReview, choices []contract.DelugeImportChoice) ([]delugeMatch, error) {
 	file, lookup := row.File, row.Lookup
 	videos := file.Videos
 	if file.Status == "ready" {
@@ -287,7 +277,7 @@ func (s *Service) assignDeluge(ctx context.Context, in contract.DelugeTransfer, 
 		for _, target := range targets {
 			opt, r := target.option, target.request
 			j := st.Jobs[r.ID]
-			if !opt.ApprovedRequest && j.Rule.Rank(local.Quality) < 0 {
+			if !opt.ApprovedRequest && st.direct == nil && j.Rule.Rank(local.Quality) < 0 {
 				continue
 			}
 			if review != nil {
@@ -300,14 +290,14 @@ func (s *Service) assignDeluge(ctx context.Context, in contract.DelugeTransfer, 
 				continue
 			}
 			var episodes []contract.Episode
-			if opt.ApprovedRequest {
+			if opt.ApprovedRequest || st.direct != nil {
 				j.Display.ID, j.Display.Revision = r.ID+"/"+r.UpdatedAt, 1
 				if r.Media.Kind == "series" {
 					episodes = []contract.Episode{target.episode}
 				}
 			}
 			j.ManualIdentity = target.identity
-			match := prepareDeluge(in, row, single, v, local, r, j, opt.ApprovedRequest, episodes)
+			match := prepareDeluge(in, row, single, v, local, r, j, opt.ApprovedRequest, st.direct != nil, episodes)
 			match.option.Key = fileKey
 			match.assignment = opt.Assignment
 			matches = append(matches, match)
