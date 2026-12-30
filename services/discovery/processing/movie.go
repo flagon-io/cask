@@ -315,7 +315,7 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		if originalName != final {
 			oldExt := filepath.Ext(originalName)
 			if originalName != name+oldExt {
-				stem, quality := releaseStem(strings.TrimSuffix(originalName, oldExt))
+				stem, quality := medianame.ReleaseStem(strings.TrimSuffix(originalName, oldExt))
 				if !m.NormalizeRelease || stem != name || quality != m.PreviousQuality || m.Previous.Sample == "" || input.Sample == "" {
 					return ErrChanged
 				}

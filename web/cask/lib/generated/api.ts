@@ -5774,6 +5774,8 @@ export interface components {
             /** @description A shared, Cask-managed track stored outside the media directory */
             imported?: boolean;
             language: string;
+            /** @description External track matched by a unique technical release suffix. Timing may differ from this video. */
+            release_tagged?: boolean;
             variant?: string;
         };
         PlaybackTrack: {

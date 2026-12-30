@@ -2166,7 +2166,33 @@ async function checkLibraryEpisode(app,member){
   console.log("PASS: upgraded an existing episode directly from Library, skipped a combined sibling and rolled back after restart with Deluge seeding");
 }
 
+const taggedSidecar=taggedMovie.replace(/\.webm$/,".fr.srt");
+const originalCaption="1\n00:00:01,000 --> 00:00:04,000\n<i>Bonjour Cask</i>\n";
+async function checkUpgradeCaption(member,tagged){
+  const base="http://127.0.0.1:8080";
+  const {token}=await (await member.request.get(base+"/api/auth/token")).json();
+  const headers={Authorization:"Bearer "+token};
+  const playback=base+"/api/v1/playback";
+  const list=await member.request.get(playback+"/titles/movie-1003",{headers});
+  assert.equal(list.status(),200);
+  const {tracks}=await list.json();
+  assert.equal(tracks.length,1);
+  const file=playback+"/files/"+tracks[0].id;
+  const format=await member.request.get(file+"/format",{headers});
+  assert.equal(format.status(),200);
+  const subs=(await format.json()).subtitles.filter(s=>s.language==="fr");
+  assert.equal(subs.length,1);
+  assert.equal(!!subs[0].release_tagged,tagged);
+  const url=file+"/subtitles/"+subs[0].id;
+  const result=await member.request.get(url,{headers});
+  assert.equal(result.status(),200);
+  assert.match(await result.text(),/Bonjour Cask/);
+  assert.equal(await readFile(taggedSidecar,"utf8"),originalCaption);
+  return url;
+}
+
 async function checkLibraryUpgrade(app,member){
+  const originalTrack=await checkUpgradeCaption(member,false);
   const original=await stat(taggedMovie,{bigint:true});
   const verifyOriginal=async path=>{
     assert.equal((await stat(path,{bigint:true})).ino,original.ino);
@@ -2223,6 +2249,8 @@ async function checkLibraryUpgrade(app,member){
   await verifyOriginal(backup);
   app=await restart(app);
   await owner.reload();
+  assert.notEqual(await checkUpgradeCaption(member,true),originalTrack);
+  console.log("PASS: the original external SRT still serves timed cues to a member after the upgrade changed the video name and Cask restarted");
   await button(monitor,"Versions").click();
   const versions=owner.getByRole("dialog",{name:"Previous versions"});
   await versions.getByRole("radio",{name:/Protected from automatic cleanup.*720p/}).waitFor();
@@ -2325,12 +2353,14 @@ async function checkLibraryUpgrade(app,member){
   assert.ok(video.equals(await readFile(download)));
   app=await restart(app);
   await owner.reload();
+  await checkUpgradeCaption(member,true);
   await button(monitor,"Versions").click();
   await versions.getByRole("radio",{name:/Protected from automatic cleanup.*720p/}).check();
   await versions.getByRole("checkbox",{name:/Switch to this version/}).check();
   await button(versions,"Switch version").click();
   await button(monitor,"Resume").waitFor({timeout:35000});
   await verifyOriginal(libraryFile);
+  assert.equal(await readFile(taggedSidecar,"utf8"),originalCaption);
   assert.equal((await stat(backup,{bigint:true})).ino,final.ino);
   const jobs=await transfers();
   assert.equal(jobs.length,3);
@@ -2488,6 +2518,7 @@ async function test(){
   if(libraryUpgrade){
     await mkdir(libraryDir,{recursive:true});
     await writeFile(taggedMovie,await readFile("/tmp/fallback.webm"),{flag:"wx"});
+    await writeFile(taggedSidecar,originalCaption,{flag:"wx"});
   }
   let app=await startCask();
   browser=await chromium.launch({executablePath:"/usr/bin/chromium"});

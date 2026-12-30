@@ -28,12 +28,13 @@ type SubtitleRemoval struct {
 }
 
 type PlaybackSubtitle struct {
-	Imported bool   `json:"imported,omitempty" doc:"A shared, Cask-managed track stored outside the media directory"`
-	Embedded bool   `json:"embedded,omitempty" doc:"Text stream extracted on demand from this video"`
-	ID       string `json:"id"`
-	Language string `json:"language"`
-	Variant  string `json:"variant,omitempty"`
-	Format   string `json:"format"`
+	ReleaseTagged bool   `json:"release_tagged,omitempty" doc:"External track matched by a unique technical release suffix. Timing may differ from this video."`
+	Imported      bool   `json:"imported,omitempty" doc:"A shared, Cask-managed track stored outside the media directory"`
+	Embedded      bool   `json:"embedded,omitempty" doc:"Text stream extracted on demand from this video"`
+	ID            string `json:"id"`
+	Language      string `json:"language"`
+	Variant       string `json:"variant,omitempty"`
+	Format        string `json:"format"`
 }
 type SubtitleFile struct {
 	VTT string `json:"vtt"`
