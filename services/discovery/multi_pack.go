@@ -217,7 +217,7 @@ func (s *Service) addMultiLocked(in contract.MonitorInput, targets []monitorReco
 		if j.PackGroup == "" && j.PackTrial == "" && !selected {
 			continue
 		}
-		if j.PackGroup == "" || !sameBatch(media, old.Media) || existing != "" && existing != j.PackGroup || !sameRule(j.Rule, &in.Rule) || old.Media.SearchTitle != media.SearchTitle || old.Media.UseLinkedSeries != media.UseLinkedSeries || old.Media.FilenameTemplate != media.FilenameTemplate || j.AutoReplace != in.AutoReplace {
+		if j.PackGroup == "" || !sameBatch(media, old.Media) || existing != "" && existing != j.PackGroup || !sameRule(j.Rule, &in.Rule) || old.Media.SearchTitle != media.SearchTitle || old.Media.UseLinkedSeries != media.UseLinkedSeries || old.Media.FilenameTemplate != media.FilenameTemplate || j.AutoReplace != in.AutoReplace || j.Upgrade != in.Upgrade || j.UpgradeScore != in.UpgradeScore || j.AutoExtension != in.AutoExtension {
 			return none, failure(409, "A pack or selected episode is already monitored. Review Wanted first.")
 		}
 		existing = j.PackGroup

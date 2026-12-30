@@ -80,14 +80,16 @@ const series=process.argv.includes("--series");
 const upgradeEpisode=process.argv.includes("--upgrade-episode");
 const multi=process.argv.includes("--multi");
 const box=process.argv.includes("--box-set");
-const packTitle=box?"Fixture.Discovery.Series.Complete.Series.1080p.WEB":"Fixture.Discovery.Series."+(multi?"S02-S04":"S02")+".COMPLETE."+(upgradeEpisode?"720p":"1080p")+".WEB";
+const lateBatch=process.argv.includes("--ordered-batch");
+const packTitle=lateBatch?"Fixture.Discovery.Series.-.013-016.Batch.720p.WEB":box?"Fixture.Discovery.Series.Complete.Series.1080p.WEB":"Fixture.Discovery.Series."+(multi?"S02-S04":"S02")+".COMPLETE."+(upgradeEpisode?"720p":"1080p")+".WEB";
 const episodes=series?await Promise.all([1,2,3].map(async n=>({
-  name:(process.argv.includes("--scan-deluge")?"":"Fixture.Discovery.Series.")+"S02E0"+n+".webm",bytes:await readFile("/tmp/episode"+n+".webm"),
+  name:lateBatch?"Fixture.Discovery.Series.-.0"+[14,15,13,16][n]+".webm":(process.argv.includes("--scan-deluge")?"":"Fixture.Discovery.Series.")+"S02E0"+n+".webm",bytes:await readFile("/tmp/episode"+n+".webm"),
 }))):[];
+if(lateBatch)episodes.push({name:"Fixture.Discovery.Series.-.014.webm",bytes:await readFile("/tmp/fallback.webm")});
 if(multi)for(const code of ["S03E01","S03E02","S04E01"]){
   episodes.push({name:"Fixture.Discovery.Series."+code+".webm",bytes:await readFile("/tmp/"+code+".webm")});
 }
-const pack=series?{query:box?"Fixture Discovery Series":multi?"Fixture Discovery Series S02-S04":"Fixture Discovery Series S02",title:packTitle,tmdb:2000,...(archive?archived(packTitle,episodes.map((ep,i)=>["episode"+(i+1)+".webm","Season/"+ep.name])):torrent(packTitle,episodes))}:null;
+const pack=series?{query:lateBatch?"Fixture Discovery Series 13-16":box?"Fixture Discovery Series":multi?"Fixture Discovery Series S02-S04":"Fixture Discovery Series S02",title:packTitle,tmdb:2000,...(archive?archived(packTitle,episodes.map((ep,i)=>["episode"+(i+1)+".webm","Season/"+ep.name])):torrent(packTitle,episodes))}:null;
 // A better seeded box is missing one deliberately unselected episode.
 const incompleteTitle="Fixture.Discovery.Series.Box.Set.1080p.WEB";
 const incomplete=box?{query:pack.query,title:incompleteTitle,tmdb:pack.tmdb,seeders:250,
@@ -97,14 +99,14 @@ const nextEpisodes=subscription?await Promise.all([1,2].map(async n=>({
   name:"Fixture.Discovery.Series.S03E0"+n+".webm",bytes:await readFile("/tmp/S03E0"+n+".webm"),
 }))):[];
 const nextPack=subscription?{query:"Fixture Discovery Series S03",title:nextTitle,tmdb:2000,...torrent(nextTitle,nextEpisodes)}:null;
-const episodeTitle="Fixture.Discovery.Series.S02E01.1080p.WEB";
+const episodeTitle=lateBatch?"Fixture.Discovery.Series.-.015.1080p.WEB":"Fixture.Discovery.Series.S02E01.1080p.WEB";
 const chooseEpisode=process.argv.includes("--choose-episode");
 const episodePayload=chooseEpisode?torrent(episodeTitle,[
   {name:episodeTitle+".Alternate.webm",bytes:episodes[2].bytes},
   {name:episodeTitle+".webm",bytes:video},
   episodes[1],
 ]):null;
-const replacement=upgradeEpisode||partial?{query:"Fixture Discovery Series S02E01",title:episodeTitle,tmdb:pack.tmdb,...(episodePayload??torrent(episodeTitle+".webm",[{bytes:video}]))}:null;
+const replacement=upgradeEpisode||partial?{query:lateBatch?"Fixture Discovery Series 15":"Fixture Discovery Series S02E01",title:episodeTitle,tmdb:pack.tmdb,...(episodePayload??torrent(episodeTitle+".webm",[{bytes:video}]))}:null;
 const firstTitle=packTitle+".First";
 const followRetry=process.argv.includes("--follow-retry");
 const rejected=followRetry?{query:pack.query,title:firstTitle,tmdb:pack.tmdb,seeders:100,...torrent(firstTitle,episodes)}:null;
@@ -308,8 +310,9 @@ async function restartDaemon(daemon){
 }
 async function checkPack(app,member,daemon){
   const season=p=>p.locator(".request-row").filter({hasText:/Fixture Discovery Series .* Season 2/});
-  const monitor=n=>owner.locator("article.monitor-row").filter({hasText:"S02E0"+n});
-  const destination=n=>"/data/media/tv/Fixture Discovery Series (2024) {tmdb-2000}/Season 02/Fixture Discovery Series (2024) {tmdb-2000} - S02E0"+n+".webm";
+  const code=n=>"S02E"+(lateBatch?1088+n:"0"+n);
+  const monitor=n=>owner.locator("article.monitor-row").filter({hasText:code(n)});
+  const destination=n=>"/data/media/tv/Fixture Discovery Series (2024) {tmdb-2000}/Season 02/Fixture Discovery Series (2024) {tmdb-2000} - "+code(n)+".webm";
   async function checkEpisode(n,folder=packTitle){
     await monitor(n).getByText("Imported",{exact:true}).waitFor({timeout:85000});
     const episode=episodes[n-1];
@@ -334,7 +337,13 @@ async function checkPack(app,member,daemon){
     }
     peer.close();
     assert.equal((await transfers()).length,1);
-    console.log("PASS: a preferred 720p pack became three independent upgrade monitors");
+    if(lateBatch){
+      const names=await readdir(destination(1).split("/").slice(0,-1).join("/"));
+      assert.equal(names.filter(n=>n.endsWith(".webm")).length,3);
+      assert.ok(episodes[3].bytes.equals(await readFile(downloadRoot+"/"+packTitle+"/"+episodes[3].name)));
+      console.log("PASS: 15, 13 and 16 became S02E1089 through S02E1091 and special 14 stayed in Deluge");
+    }
+    console.log("PASS: a 720p pack became three independent upgrade monitors");
     app=await restart(app);
     await owner.reload();
     await button(monitor(2),"Search now").waitFor();
@@ -556,7 +565,14 @@ async function checkPack(app,member,daemon){
     assert.equal(pack.fetches,0);
     console.log("PASS: selected only aired gaps in the empty Cask library without submitting a torrent");
   }else await button(dialog,"Select all").click();
-  if(followRetry||packUpgrades){
+  if(lateBatch){
+    await dialog.getByLabel("Match absolute episode numbers").check();
+    await dialog.getByRole("combobox",{name:"TMDB absolute order"}).click();
+    await dialog.getByRole("option",{name:/Include specials/}).click();
+    await button(dialog,"Use TMDB episode numbers").click();
+    await dialog.getByLabel("Search for a season pack").check();
+    await dialog.getByText(/Cask checks the air date of each special/).waitFor();
+  }else if(followRetry||packUpgrades){
     await dialog.getByLabel(/Follow new episodes announced/).check();
   }else{
     if(!failedPack&&!household)await dialog.getByRole("checkbox",{name:/Unselected/}).uncheck();
@@ -567,7 +583,7 @@ async function checkPack(app,member,daemon){
   if(process.argv.includes("--rss"))await dialog.getByLabel("Require an exact TMDB ID").uncheck();
   if(replacement)await choose(dialog.getByRole("combobox",{name:"Fallback",exact:true}),"720p");
   if(packUpgrades){
-    await dialog.getByLabel("Prefer season packs").check();
+    if(!lateBatch)await dialog.getByLabel("Prefer season packs").check();
     await dialog.getByLabel(/Automatically upgrade each episode/).check();
     const [created]=await Promise.all([
       owner.waitForResponse(r=>r.url().endsWith("/monitors")&&r.request().method()==="POST"),
@@ -575,7 +591,11 @@ async function checkPack(app,member,daemon){
     ]);
     assert.equal(created.status(),200);
     const body=created.request().postDataJSON();
-    assert.ok(body.prefer_packs&&body.upgrade&&body.follow_season);
+    if(lateBatch){
+      assert.ok(body.season_pack&&body.upgrade&&!body.follow_season);
+      assert.deepEqual(body.absolute_positions,[15,13,16]);
+      assert.equal(body.absolute_pack_end,16);
+    }else assert.ok(body.prefer_packs&&body.upgrade&&body.follow_season);
     return checkPackUpgrades();
   }
   if(followRetry){
@@ -2061,7 +2081,7 @@ const autoSubtitles=process.argv.includes("--auto-subtitles")?await (await impor
 let managerFixture;
 async function test(){
   if(staging)managerFixture=await (await import("./stage-wanted.mjs")).managers(partial);
-  run("node",["arr-fixture.mjs"],multi?{CASK_FIXTURE_MULTI:"1"}:{});
+  run("node",["arr-fixture.mjs"],lateBatch?{CASK_FIXTURE_ORDER:"irregular",CASK_FIXTURE_REORDER:"1",CASK_FIXTURE_LATE_BATCH:"1"}:multi?{CASK_FIXTURE_MULTI:"1"}:{});
   const daemon=await setupDaemon();
   if(existingDeluge){
     await mkdir(preMovieDir,{recursive:true});

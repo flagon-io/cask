@@ -119,7 +119,7 @@ func (s *Service) trySeasonPack(ctx context.Context, r contract.Request, j fulfi
 			continue
 		}
 		revisions[m.ID] = peer.Display.Revision
-		if peer.PackTrialSize != j.PackTrialSize || !sameTitle(m.Media, r.Media) || m.Media.SearchTitle != r.Media.SearchTitle || m.Media.SeasonNumber != r.Media.SeasonNumber || !sameRule(peer.Rule, j.Rule) {
+		if peer.PackTrialSize != j.PackTrialSize || !sameTitle(m.Media, r.Media) || m.Media.SearchTitle != r.Media.SearchTitle || m.Media.SeasonNumber != r.Media.SeasonNumber || !samePackPolicy(peer, j) {
 			continue
 		}
 		switch peer.Display.Status {
@@ -222,8 +222,12 @@ func (s *Service) trySeasonPack(ctx context.Context, r contract.Request, j fulfi
 
 func (j fulfillmentJob) canTryPack(m contract.Media, today string) bool {
 	return m.Kind == "series" && m.AbsoluteStart == 0 && !m.Daily && m.TVMazeID == 0 && m.AirTime == nil && m.SeasonNumber > 0 && m.EpisodeNumber > 0 && m.EpisodeEnd == 0 &&
-		m.ReleaseDate != "" && m.ReleaseDate <= today && j.canRebind() && j.Display.Status == "monitoring" &&
-		j.Rule.CopyToLibrary && !j.AutoReplace && j.Selection == nil && len(j.Excluded) == 0 && j.AllowedCount == 0
+		m.ReleaseDate != "" && m.ReleaseDate <= today && j.idleMonitor() && j.Display.Status == "monitoring" &&
+		j.Rule.CopyToLibrary && j.Installed == nil && j.Published == nil && j.Selection == nil && len(j.Excluded) == 0 && j.AllowedCount == 0
+}
+
+func samePackPolicy(a, b fulfillmentJob) bool {
+	return sameRule(a.Rule, b.Rule) && a.Upgrade == b.Upgrade && a.UpgradeScore == b.UpgradeScore && a.AutoExtension == b.AutoExtension && a.AutoReplace == b.AutoReplace
 }
 
 // Unlike subscription trials, only the reviewed subset is enrolled. Persist
@@ -241,7 +245,7 @@ func (s *Service) groupEpisodes(ctx context.Context, ids map[string]int) (contra
 	defer s.mu.Unlock()
 	today := time.Now().UTC().Format(time.DateOnly)
 	var first contract.Media
-	var rule *acquisition.MovieRule
+	var policy fulfillmentJob
 	count := 0
 	for _, m := range s.state.Monitors {
 		rev, ok := ids[m.ID]
@@ -255,17 +259,17 @@ func (s *Service) groupEpisodes(ctx context.Context, ids map[string]int) (contra
 		if !j.canTryPack(m.Media, today) {
 			return none, failure(409, "Select active individual episode searches with library imports enabled")
 		}
-		if rule == nil {
-			first, rule = m.Media, j.Rule
-		} else if !sameTitle(first, m.Media) || first.SearchTitle != m.Media.SearchTitle || first.SeasonNumber != m.Media.SeasonNumber || !sameRule(rule, j.Rule) {
-			return none, failure(409, "Select one season with matching quality and connection settings")
+		if policy.Rule == nil {
+			first, policy = m.Media, j
+		} else if !sameTitle(first, m.Media) || first.SearchTitle != m.Media.SearchTitle || first.SeasonNumber != m.Media.SeasonNumber || !samePackPolicy(policy, j) {
+			return none, failure(409, "Select one season with matching quality, upgrade, retry and connection settings")
 		}
 		count++
 	}
 	if count != len(ids) {
 		return none, failure(404, "A selected monitor no longer exists")
 	}
-	if !settings.CanImport || !compatibleEndpoints(settings.Endpoints, rule) {
+	if !settings.CanImport || !compatibleEndpoints(settings.Endpoints, policy.Rule) {
 		return none, failure(409, "Review your import folders, indexer and download client")
 	}
 	for _, m := range s.state.Monitors {

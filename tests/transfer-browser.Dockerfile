@@ -217,6 +217,9 @@ RUN --network=none timeout 360s node transmission.mjs --deluge --upgrade --resto
 FROM deluge-fallback AS deluge-episode-fixture
 RUN --network=none for n in 1 2 3; do ffmpeg -y -nostdin -loglevel error -i /tmp/fallback.webm \
     -c copy -metadata title="Episode $n" "/tmp/episode$n.webm" || exit 1; done
+FROM deluge-episode-fixture AS deluge-ordered-batch
+RUN --network=none timeout 420s node transmission.mjs --deluge --series --upgrade-episode --auto-pack-upgrade --ordered-batch && touch /tmp/deluge-ordered-batch.ok
+
 FROM deluge-episode-fixture AS deluge-series-rule-upgrade
 RUN --network=none timeout 420s node transmission.mjs --deluge --series --upgrade-episode --auto-pack-upgrade --series-rule && touch /tmp/deluge-series-rule-upgrade.ok
 
@@ -335,6 +338,7 @@ FROM deluge-private AS private-season
 RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker --series --replace-pack && touch /tmp/private-season.ok
 
 FROM scratch AS deluge-season-checks
+COPY --from=deluge-ordered-batch /tmp/deluge-ordered-batch.ok /
 COPY --from=deluge-series-rule-upgrade /tmp/deluge-series-rule-upgrade.ok /
 COPY --from=deluge-pack-stall /tmp/deluge-pack-stall.ok /
 COPY --from=deluge-subtitles /tmp/deluge-subtitles.ok /

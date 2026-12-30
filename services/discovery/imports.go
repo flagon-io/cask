@@ -754,7 +754,7 @@ func importTransfer(r contract.Request, j fulfillmentJob) acquisition.TransferLo
 	if j.fromSeasonPack() {
 		lookup.Season = r.Media.SeasonNumber
 		lookup.Episode = r.Media.EpisodeNumber
-		if r.Media.AbsolutePackEnd > 0 {
+		if r.Media.AbsoluteStart > 0 {
 			lookup.Absolute = absoluteNumber(r.Media)
 		}
 	}

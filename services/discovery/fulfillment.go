@@ -698,7 +698,7 @@ func validFulfillmentState(st state) bool {
 		if j.PackTrialSize != 0 && (j.PackTrial == "" || j.PackTrialSize < 2 || j.PackTrialSize > 100) {
 			return false
 		}
-		if j.PackTrial != "" && (!ident.ValidV7(j.PackTrial) || !j.Independent || j.PackGroup != "" || j.Route.Kind != "series" || j.Rule == nil || !j.Rule.CopyToLibrary || j.Selection != nil || (j.Upgrade || j.AutoReplace) && j.PackTrialSize != 0) {
+		if j.PackTrial != "" && (!ident.ValidV7(j.PackTrial) || !j.Independent || j.PackGroup != "" || j.Route.Kind != "series" || j.Rule == nil || !j.Rule.CopyToLibrary || j.Selection != nil || j.Installed != nil || j.Published != nil) {
 			return false
 		}
 		if j.PackGroup != "" && (!ident.ValidV7(j.PackGroup) || !j.Independent || j.Route.Kind != "series") {

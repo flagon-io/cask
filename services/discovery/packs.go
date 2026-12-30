@@ -310,15 +310,20 @@ func (st state) canLeavePack(j fulfillmentJob) bool {
 	return true
 }
 
+func clearPackScope(m *contract.Media) {
+	m.PackSpan = nil
+	m.AbsolutePackStart, m.AbsolutePackEnd = 0, 0
+	m.BatchEpisodes = nil
+	m.BatchFirstEpisode = 0
+}
+
 // Keep the episode's mapped position and identity. Only the shared search
 // coordinates and transfer state belong to the pack. The caller commits the
 // changed monitor and job together, without editing any peer.
 func (st *state) detachEpisode(index int, j *fulfillmentJob) contract.Media {
 	st.Monitors = slices.Clone(st.Monitors)
 	m := &st.Monitors[index].Media
-	m.PackSpan = nil
-	m.AbsolutePackStart, m.AbsolutePackEnd = 0, 0
-	m.BatchEpisodes = nil
+	clearPackScope(m)
 	resetTransfer(j)
 	j.PackGroup, j.PackOwner, j.ReleaseTitle = "", "", ""
 	j.AutoReplace, j.PackRetries, j.PackClientFailed = false, 0, false

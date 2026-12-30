@@ -4474,6 +4474,11 @@ export interface components {
             backdropUrl?: string;
             /** @description Season episode at each absolute release position in a reviewed batch. Zero marks a skipped special. */
             batch_episodes?: number[] | null;
+            /**
+             * Format: int64
+             * @description First season episode for a mapped batch with continuing episode numbers. Omitted for seasons starting at one.
+             */
+            batch_first_episode?: number;
             /** @description Confirmed UTC episode broadcast timestamp from TVmaze. Empty when no precise time was confirmed. */
             broadcast_at?: string;
             /** Format: int64 */

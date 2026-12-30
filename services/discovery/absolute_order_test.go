@@ -425,6 +425,33 @@ func TestReorderedBatch(t *testing.T) {
 	}
 }
 
+func TestContinuingReorderedBatch(t *testing.T) {
+	positions := []int{15, 13, 16}
+	m := contract.Media{Kind: "series", SeasonNumber: 2, EpisodeNumber: 1090, AbsoluteGroup: testGroupKey, AbsoluteEpisodeID: 9013, AbsolutePosition: 13, AbsoluteStart: 15, AbsolutePackEnd: 16, BatchFirstEpisode: 1089}
+	season := contract.Season{Number: 2, Episodes: []contract.Episode{{Number: 1089}, {Number: 1090}, {Number: 1091}}}
+	m.BatchEpisodes = batchEpisodes(m, positions)
+	if !slices.Equal(m.BatchEpisodes, []int{1090, 0, 1089, 1091}) || !validAbsolute(m) || !matchesAbsoluteSeason(m, season) {
+		t.Fatal(m)
+	}
+	for _, bad := range []int{0, 1, 1088, 1090, 9999} {
+		wrong := m
+		wrong.BatchFirstEpisode = bad
+		if validAbsolute(wrong) || sameBatch(m, wrong) {
+			t.Fatal("accepted changed origin", bad)
+		}
+	}
+	m.AbsolutePackStart = 15
+	m.BatchEpisodes = batchEpisodes(m, positions)
+	m.EpisodeNumber, m.AbsoluteEpisodeID, m.AbsolutePosition = 1091, 9014, 16
+	if !slices.Equal(m.BatchEpisodes, []int{1089, 1091}) || !validAbsolute(m) || packIncludes(m, 1090) || !matchesAbsoluteSeason(m, season) {
+		t.Fatal("partial batch", m)
+	}
+	clearPackScope(&m)
+	if !validAbsolute(m) || absoluteNumber(m) != 16 || m.BatchFirstEpisode != 0 || m.AbsoluteEpisodeID != 9014 {
+		t.Fatal("lost individual mapping")
+	}
+}
+
 func TestSeparateSpecialsBlock(t *testing.T) {
 	for _, mode := range []string{"valid", "foreign", "duplicate", "mixed", "second regular", "ambiguous", "bad order"} {
 		t.Run(mode, func(t *testing.T) {

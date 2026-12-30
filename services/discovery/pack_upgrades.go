@@ -1,6 +1,9 @@
 package discovery
 
-import "maps"
+import (
+	"maps"
+	"slices"
+)
 
 // Keep a confirmed pack available to the rest of its monitors, even when
 // the first import finishes before the worker has checked the last episode.
@@ -9,7 +12,9 @@ func (s *Service) startPackUpgradesLocked() error {
 	next := s.state
 	changed := false
 	var ready map[string]bool
-	for id, j := range s.state.Jobs {
+	for index, m := range s.state.Monitors {
+		id := m.ID
+		j := s.state.Jobs[id]
 		if !j.Upgrade || j.PackGroup == "" || j.Display.Status != "imported" || j.Published == nil || !j.Published.SeasonPack || j.Installed != nil || j.Restoring {
 			continue
 		}
@@ -24,10 +29,13 @@ func (s *Service) startPackUpgradesLocked() error {
 		}
 		if !changed {
 			next.Jobs = maps.Clone(next.Jobs)
+			next.Monitors = slices.Clone(next.Monitors)
 			changed = true
 		}
-		// Only ordinary subscription episodes can opt into pack-first
-		// upgrades. Future releases and exclusions belong to this episode.
+		// Keep the episode's absolute position for recovery. Future searches
+		// use the individual episode, never the old batch or box set.
+		clearPackScope(&next.Monitors[index].Media)
+		next.restoreSkips(next.Monitors[index].Media, &j)
 		j.PackGroup, j.PackOwner, j.ReleaseKey = "", "", ""
 		j.PackRetries, j.PackClientFailed = 0, false
 		status, message := j.recordImport(j.Published.Library)
