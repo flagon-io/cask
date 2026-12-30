@@ -22,6 +22,7 @@ export const reasons: Record<Schema["ReleaseRejection"]["reason"], string> = {
   seeders: "Too few or unknown seeders",
   title: "Title, year or episode mismatch",
   format: "Sample, wrong scope or unsupported format",
+  quality_source: "Missing, conflicting or excluded release source for this resolution",
   resolution: "Missing, conflicting or excluded resolution",
   codec: "Missing or incompatible codec label",
   settings: "Invalid search settings",

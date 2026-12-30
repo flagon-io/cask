@@ -14,7 +14,18 @@ const fileFor=n=>dir+"/"+series+" - S02E0"+n+".webm";
 export async function managers(partial,acrossSeasons){
   assert.equal(split,false);
   const file="/config/integrations/sources.json";
+  const orders=[{id:1,name:"Preferred WEB",items:[
+    {quality:{name:"DVD"},allowed:true},
+    {quality:{name:"HDTV-1080p"},allowed:true},
+    {id:1000,name:"WEB",allowed:true,items:[
+      {quality:{name:"WEBRip-1080p"},allowed:false},
+      {quality:{name:"WEBDL-1080p"},allowed:false},
+    ]},
+    {quality:{name:"Bluray-1080p"},allowed:false},
+  ]}];
   const routes={
+    "/movies/api/v3/qualityprofile":orders,
+    "/shows/api/v3/qualityprofile":orders,
     "/movies/api/v3/movie":[
       {id:1,title:"Fixture Automatic Movie",tmdbId:1003,monitored:true,hasFile:false},
       {id:2,title:"Has file",tmdbId:1001,monitored:true,hasFile:true},
@@ -99,6 +110,12 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
   for(const kind of gap?["Series"]:["Movie","Series"]){
     const controls=panel.locator("details").filter({hasText:kind+" quality"}).first();
     await controls.locator("summary").first().click();
+    if(!gap){
+      await button(controls,"Read "+(kind==="Movie"?"Radarr":"Sonarr")+" quality orders").click();
+      await controls.getByRole("alert").filter({hasText:"omits 1 unsupported"}).waitFor();
+      await button(controls,"Use quality order").click();
+      await controls.getByText(/Only listed sources/).waitFor();
+    }
     await controls.getByLabel("Min MiB",{exact:true}).fill("1");
     await controls.locator("summary").first().click();
   }
@@ -129,6 +146,14 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
     return page.request.post(base+path,{headers:{Authorization:"Bearer "+token},data});
   };
   assert.equal((await post(member,body)).status(),403);
+  if(!gap){
+    for(const rule of [body.movie_rule,body.series_rule]){
+      assert.deepEqual(rule.quality_tiers,["WEBRip-1080p,WEBDL-1080p","HDTV-1080p"]);
+    }
+    const {token}=await (await member.request.get(base+"/api/auth/token")).json();
+    const read=await member.request.get(base+"/api/v1/catalog/comparison/quality-profiles?kind=movie",{headers:{Authorization:"Bearer "+token}});
+    assert.equal(read.status(),403);
+  }
   if(gap){
     if(thirdGap){
       assert.equal((await response.json()).subscription_added,true);
@@ -148,7 +173,7 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
     }
   }else assert.equal((await post(owner,{...body,items:body.items.map(i=>({...i,tmdb_id:1001}))})).status(),409);
   assert.equal((await (await post(owner,body)).json()).count,0);
-  assert.equal(fixture.reads.size,gap?4:2);
+  assert.equal(fixture.reads.size,4);
   if(chooseFile){
     const episodes=Array.from({length:250},(_,i)=>({
       season:3,episode:i+3,sonarr_id:100+i,air_date_utc:new Date(Date.UTC(2030,0,i+3)).toISOString().replace(".000Z","Z"),

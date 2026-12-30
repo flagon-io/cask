@@ -20,7 +20,9 @@ type installedRelease struct {
 }
 
 func validUpgrade(rule *acquisition.MovieRule, score int) bool {
-	if rule == nil || !rule.CopyToLibrary || score < 0 {
+	// Existing install receipts record resolution and score only. Don't
+	// replace files when source tiers could reverse the upgrade decision.
+	if rule == nil || !rule.CopyToLibrary || score < 0 || len(rule.QualityTiers) > 0 {
 		return false
 	}
 	if score == 0 {

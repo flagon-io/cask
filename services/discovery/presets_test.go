@@ -7,8 +7,25 @@ import (
 	"reflect"
 	"testing"
 
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
+
+func TestRetainQualityOrder(t *testing.T) {
+	local := acquisition.QualityLimits{Quality: "1080p", Fallback: "720p", QualityTiers: []string{"WEBDL-1080p", "HDTV-720p"}}
+	dst := acquisition.QualityLimits{Quality: "2160p"}
+	if retainFields(&dst, local, []string{"quality_tiers"}) || !retainFields(&dst, local, []string{"quality"}) || !reflect.DeepEqual(local, dst) {
+		t.Fatal(dst)
+	}
+	rule := &acquisition.MovieRule{QualityLimits: dst, CopyToLibrary: true}
+	if validUpgrade(rule, 0) {
+		t.Fatal("cannot infer release source from installed resolution")
+	}
+	rule.QualityTiers = nil
+	if !validUpgrade(rule, 0) {
+		t.Fatal("resolution upgrades should remain available")
+	}
+}
 
 func TestSharedPresets(t *testing.T) {
 	dir := t.TempDir()

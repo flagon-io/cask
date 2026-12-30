@@ -113,6 +113,11 @@ if(solidSeason){
 }
 // A better seeded box is missing one deliberately unselected episode.
 const incompleteTitle="Fixture.Discovery.Series.Box.Set.1080p.WEB";
+// Both rivals have more seeders than WEB. HDTV ranks lower and BluRay is disabled.
+const stagedListings=staging&&!partial?[movie,pack].flatMap(item=>[item,...["BluRay","HDTV"].map((source,i)=>{
+  const name=item.title.replace(/WEB$/,source);
+  return {...item,title:name,seeders:500-i,...(item===movie?torrent(name+".webm",[{bytes:video}]):torrent(name,episodes))};
+})]):[];
 const incomplete=box?{query:pack.query,title:incompleteTitle,tmdb:pack.tmdb,seeders:250,
   ...torrent(incompleteTitle,episodes.filter(ep=>!ep.name.includes("S03E01")))}:null;
 const nextTitle="Fixture.Discovery.Series.S03.COMPLETE.1080p.WEB";
@@ -174,7 +179,7 @@ const packUpgrades=process.argv.includes("--auto-pack-upgrade");
 const adoptionListings=packUpgrades?[pack]:upgradeImport?[episodeListing]:existingDeluge?[]:libraryEpisode?[episodeListing]:process.argv.includes("--library-upgrade")?[movie]:null;
 const server=fallback?await indexer(listings,listen,8120,()=>{
   if(listings.length===1&&!process.argv.includes("--restore-fallback"))listings.push(movie);
-}):await indexer(adoptionListings??(box?[incomplete,pack]:stall?stalledListings:partial?[replacement,thirdGap,futureGap].filter(Boolean):subscription?[pack,nextPack]:household?householdListings:staging?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie]),listen);
+}):await indexer(adoptionListings??(box?[incomplete,pack]:stall?stalledListings:partial?[replacement,thirdGap,futureGap].filter(Boolean):subscription?[pack,nextPack]:household?householdListings:staging?stagedListings:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie]),listen);
 const relisted=bad&&{...bad,title:title+".Relisted",seeders:100};
 const alternate=cross?await indexer([otherRelease(true),second],listen,8122):bad&&!stall?await indexer([relisted,movie],listen,8122):null;
 const interruption=await interruptSubmission();

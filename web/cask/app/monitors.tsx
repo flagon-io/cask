@@ -350,7 +350,7 @@ export function MonitorDialog({
   const subscription = whole || (series && season > 0 && following && !usePack && !useCombined);
   const canManageImports = !existing && settings?.can_import && copy && !usePack;
   const prefer = !absolute && !daily && !timed && !automaticTime && !!canManageImports && !!subscription && preferPacks;
-  const canUpgrade = !existing && settings?.can_import && copy;
+  const canUpgrade = !existing && settings?.can_import && copy && !limits.quality_tiers?.length;
   const target = Number(score);
   const enabled = !!canUpgrade && upgrade;
   const validTarget =

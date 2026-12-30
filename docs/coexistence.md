@@ -78,13 +78,24 @@ Stage the subscription by itself for an up-to-date library, or include selected 
 
 Both the subscription and selected gaps start paused. After retiring the corresponding manager rule, choose **Resume discovery** on the subscription in **Wanted**. Resume any selected gaps separately. Cask uses the chosen Cask quality settings and checks TMDB for additions, including episodes announced while paused. Later changes in Sonarr do not sync.
 
+## Copy a quality order from Radarr or Sonarr
+
+Open **Movie quality** or **Series quality** when staging titles. Choose **Read Radarr quality orders** or **Read Sonarr quality orders**, select a profile and check the list. Cask reads only the selected kind of manager. It uses the configured connections even in read-only mode. No delegation is required.
+
+- **Use quality order** copies the displayed groups into the draft. This is a snapshot. Subsequent manager edits and disconnections do not affect saved rules.
+- A group can include several sources and resolutions. Cask filters out ineligible releases first, then chooses the first group with a match. Within a group, local scores and the usual tie breakers apply. A bare WEB label qualifies only when WEB-DL and WEBRip share a group at that resolution.
+- The preview counts omitted enabled qualities. Cask recognizes HDTV, WEB-DL, WEBRip and Blu-ray at 720p, 1080p and 2160p, plus Remux at 1080p and 2160p. Missing or conflicting source labels fail the search rule. Review local scores, custom formats, language and size limits before staging.
+- Manager cutoffs and upgrade settings stay with the manager. Automatic upgrades require **Use resolutions only**, which keeps the first occurrence of each resolution and removes the source restrictions. Existing library and manual transfer assignments do not apply this search filter.
+
+Update Catalog, Discovery, Acquisition and the web application together in a split installation.
+
 ## Stage a wanted list in Cask
 
 Connect a media server or index at least one local file so the comparison includes a library. On an installation configured for native downloads, open **Compare libraries** and expand **Stage in Wanted**. Cask offers individual monitored Radarr movies and Sonarr series with zero reported files and no matching library entry. Comparisons with unavailable sources, conflicting IDs, duplicates or unknown file counts are excluded. Use **Check episodes** for a partially filled series.
 
 1. Select up to 20 eligible titles on the current page. Choose the search source, client and separate movie and series quality settings. Library imports and preferred season packs are optional.
 2. Select **Stage**. Cask checks the current catalog snapshot and looks up the selected titles in TMDB. For a TVDB-only series, the lookup must resolve uniquely and the series details must confirm the TVDB ID. A failed check leaves the batch unchanged. Existing Cask monitors and subscriptions keep their settings.
-3. Review the paused entries in **Wanted**. Staging creates no transfers and makes no changes to the managers. A series subscription covers all regular seasons, including episodes previously disabled in Sonarr. It does not copy manager profiles, exclusions or queues.
+3. Review the paused entries in **Wanted**. Staging creates no transfers and makes no changes to the managers. A series subscription covers all regular seasons, including episodes previously disabled in Sonarr. Only an explicitly selected [quality order](#copy-a-quality-order-from-radarr-or-sonarr) carries over. Manager exclusions and queues stay separate.
 4. Check for in-flight transfers, unmatched local files and ownership conflicts before resuming. Keep the new entries paused during a side-by-side trial. After an explicit handoff, use **Resume** for movies and **Resume discovery** for series. Existing availability and manager checks still apply before download.
 
 ## Adoption workflow

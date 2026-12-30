@@ -158,7 +158,7 @@ func testFormat(in contract.FormatSample) (contract.FormatResult, error) {
 			result.Matched = append(result.Matched, f.Name)
 		}
 	}
-	_, result.Rejection = checkSuffix(suffix, "", rule)
+	_, _, result.Rejection = checkSuffix(suffix, "", rule)
 	hit := contract.MovieCandidate{Breakdown: []contract.ScoreContribution{}}
 	if !scoreRelease(suffix, rule, &hit) && result.Rejection == "" {
 		result.Rejection = "score"

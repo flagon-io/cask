@@ -1,4 +1,5 @@
 "use client";
+import { ManagerQuality } from "./manager-quality";
 import { FormatTest } from "./format-test";
 import { CustomFormats, validFormats } from "./custom-formats";
 import { SelectField, SelectItem } from "@/components/ui/select";
@@ -104,6 +105,7 @@ export function snapshot(v: Limits): Limits {
     formats: v.formats?.length ? v.formats : undefined,
     required_audio_languages: v.required_audio_languages || undefined,
     upgrade_delta: v.upgrade_delta || undefined,
+    quality_tiers: v.quality_tiers?.length ? v.quality_tiers : undefined,
     quality: v.quality,
     fallback: v.fallback,
     last_choice: v.last_choice,
@@ -116,6 +118,7 @@ export function snapshot(v: Limits): Limits {
 }
 
 export function order(v: Limits) {
+  if (v.quality_tiers?.length) return v.quality_tiers.map(t => t.split(",").join(" / ")).join(" \u2192 ");
   return [v.quality, v.fallback, v.last_choice].filter(Boolean).join(" → ");
 }
 function validAudioLanguages(value?: string) {
@@ -215,6 +218,8 @@ export function QualityFields({
   series?: boolean;
   usenet?: boolean;
 }) {
+  const [readSeries, setReadSeries] = useState(series);
+  const managerSeries = portable ? readSeries : series;
   const [profiles, setProfiles] = useState<Profiles>();
   const [selected, select] = useState("");
   const [action, setAction] = useState<"save" | "delete" | "update" | "restore">();
@@ -330,7 +335,7 @@ export function QualityFields({
             }}
           >
             <SelectItem value="">Custom</SelectItem>
-            {profiles?.items.map((p) => (
+            {profiles?.items.filter(p => !perFileResolution || !p.quality_tiers?.length).map((p) => (
               <SelectItem key={p.name} value={p.name}>
                 {p.name}
                 {p.name === selected && modified ? " (edited)" : ""}
@@ -518,7 +523,21 @@ export function QualityFields({
         </div>
       )}
       {notice && <p role="status">{notice}</p>}
-      {!perFileResolution && <fieldset className="resolution">
+      {portable && <Label>
+        Read quality orders from
+        <SelectField value={managerSeries ? "series" : "movie"} onValueChange={next => setReadSeries(next === "series")}>
+          <SelectItem value="movie">Radarr</SelectItem>
+          <SelectItem value="series">Sonarr</SelectItem>
+        </SelectField>
+      </Label>}
+      {!perFileResolution && <ManagerQuality key={managerSeries ? "series" : "movie"} series={managerSeries} edit={edit}/>}
+      {!!v.quality_tiers?.length && <div>
+        <p><strong>Allowed releases, best first</strong></p>
+        <p>{order(v)}</p>
+        <p>Only listed sources and resolutions qualify. A plain WEB label requires WEB-DL and WEBRip in the same group. Automatic upgrades require a resolution-only order.</p>
+        <Button type="button" variant="secondary" onClick={() => edit({ quality_tiers: undefined })}>Use resolutions only</Button>
+      </div>}
+      {!perFileResolution && !v.quality_tiers?.length && <fieldset className="resolution">
         <legend>Preferred resolution</legend>
         {resolutions.map((q) => (
           <Label key={q}>
@@ -539,7 +558,7 @@ export function QualityFields({
         ))}
       </fieldset>}
       <div className="quality-grid">
-        {!perFileResolution && <Label>
+        {!perFileResolution && !v.quality_tiers?.length && <Label>
           Fallback
           <SelectField
             value={v.fallback ?? ""}
@@ -558,7 +577,7 @@ export function QualityFields({
               ))}
           </SelectField>
         </Label>}
-        {!perFileResolution && v.fallback && (
+        {!perFileResolution && !v.quality_tiers?.length && v.fallback && (
           <Label>
             Last choice
             <SelectField
@@ -594,9 +613,9 @@ export function QualityFields({
           </SelectField>
         </Label>
       </div>
-      {(v.fallback || v.codec) && (
+      {((!v.quality_tiers?.length && v.fallback) || v.codec) && (
         <p>
-          {v.fallback && "The first eligible resolution wins immediately. "}
+          {!v.quality_tiers?.length && v.fallback && "The first eligible resolution wins immediately. "}
           {v.codec && "Releases need a clear codec label."}
         </p>
       )}
