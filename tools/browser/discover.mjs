@@ -38,6 +38,26 @@ try {
     await route.continue();
   });
   await popular("movies").waitFor();
+  const longService="International Adventure and Documentary Channel";
+  const services=page.getByRole("region",{name:"Streaming catalogs"});
+  await button(services,longService).waitFor();
+  for(const width of [1440,768,320,390]){
+    await page.setViewportSize({width,height:800});
+    await page.evaluate(()=>document.fonts.ready);
+    const tiles=await services.locator(".stream-rail button").evaluateAll(nodes=>nodes.map(el=>{
+      const label=el.querySelector(".stream-label"), logo=el.querySelector(".stream-logo");
+      const box=label.getBoundingClientRect(), art=logo.getBoundingClientRect();
+      return {name:el.getAttribute("aria-label"),title:el.title,width:el.offsetWidth,clipped:label.scrollWidth>label.clientWidth,
+        overflow:getComputedStyle(label).textOverflow,lines:box.height/parseFloat(getComputedStyle(label).lineHeight),
+        aligned:art.bottom<=box.top&&Math.abs(art.x+art.width/2-box.x-box.width/2)<1};
+    }));
+    assert.equal(new Set(tiles.map(t=>t.width)).size,1);
+    assert.ok(tiles.every(t=>t.aligned&&t.lines===1&&t.name===t.title&&t.overflow==="ellipsis"));
+    assert.equal(tiles.find(t=>t.name===longService).clipped,true);
+    for(const name of ["All services","Netflix"])assert.equal(tiles.find(t=>t.name===name).clipped,false);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  console.log("PASS: uniform service buttons, single-line ellipsis and full accessible provider names at 320, 390, 768 and 1440px");
   await bottom();
   await card("Film 21").waitFor();
   assert.equal(await card("Film 20").count(),0);
