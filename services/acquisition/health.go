@@ -46,7 +46,7 @@ func (s *Service) withHealth(c savedConnection) savedConnection {
 	if h, ok := s.health[c.binding()]; ok {
 		c.Health = &h
 	}
-	return c.usageAt(time.Now())
+	return c.usageAt(s.budgetNow())
 }
 
 // Record completed reads separately so a successful capabilities probe

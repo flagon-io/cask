@@ -48,6 +48,7 @@ func TestFeedReplayAndRecovery(t *testing.T) {
 	now := time.Now().UTC()
 	var calls atomic.Int32
 	var previews atomic.Int32
+	var budgetEnd atomic.Int64
 	client, _ := ident.NewV7()
 	src := testMovieRule().SourceBinding
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -68,13 +69,15 @@ func TestFeedReplayAndRecovery(t *testing.T) {
 		n := calls.Add(1)
 		page := acquisition.FeedPage{Source: "Movies", Items: []acquisition.FeedNotice{{Key: strings.Repeat("a", 64), Title: "Test.2026.1080p", TMDBID: 123}}}
 		switch n {
-		case 3, 5:
+		case 3, 5, 7, 9:
 			page.Items = []acquisition.FeedNotice{{Key: strings.Repeat("b", 64), Title: "Test 2026 1080p", TMDBID: 124}}
 			page.More = true
 		case 4:
 			w.WriteHeader(503)
 			return
-		case 6:
+		case 8:
+			page = acquisition.FeedPage{Source: "Movies", BudgetResetsAt: time.Unix(budgetEnd.Load(), 0).UTC().Format(time.RFC3339)}
+		case 6, 10:
 			if query.Offset != 50 {
 				t.Error("did not backfill")
 			}
@@ -136,6 +139,25 @@ func TestFeedReplayAndRecovery(t *testing.T) {
 	if len(recovered.Seen) != 3 || recovered.Status.Searches != 1 || recovered.Failures != 0 || recovered.Status.Problem != "" || calls.Load() != 6 {
 		t.Fatal("failed to recover", recovered)
 	}
+	// Force another full window. A limit reached on its second page must
+	// preserve the previous checkpoint across restart without waking jobs.
+	recovered.Seen = first.Seen
+	s.state.Feeds[key] = recovered
+	reset := recovered.Next.Truncate(time.Hour).Add(time.Hour)
+	budgetEnd.Store(reset.Unix())
+	held := refresh(recovered.Next)
+	if held.Next.Before(reset) || held.Next.After(reset.Add(time.Minute)) || held.Failures != 0 || !strings.Contains(held.Status.Problem, "budget") || len(held.Seen) != 1 || held.Seen[0] != first.Seen[0] || held.Status.Searches != 0 || calls.Load() != 8 {
+		t.Fatal("lost checkpoint or treated budget hold as failure", held)
+	}
+	refresh(reset.Add(-time.Second))
+	if calls.Load() != 8 {
+		t.Fatal("feed retried before its budget reset")
+	}
+	resumed := refresh(held.Next)
+	if len(resumed.Seen) != 3 || resumed.Status.Problem != "" || calls.Load() != 10 {
+		t.Fatal("feed did not resume", resumed)
+	}
+
 }
 
 func TestFeedPauseWhileReading(t *testing.T) {

@@ -466,6 +466,8 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 			mode := backgroundQuery
 			if q.Rule == nil || q.RequestID == "preview" {
 				mode = manualQuery
+			} else if q.SeasonPack || q.PackFirstSeason > 0 || q.AbsoluteEnd > 0 {
+				mode = packQuery
 			}
 			req := indexerRequest{text: c.indexerQuery(q), category: category, limit: 50}
 			if q.PackFirstSeason == 0 && q.Absolute == 0 && q.AirDate == "" && q.Episode > 0 && c.EpisodeQuery == "tvsearch" {

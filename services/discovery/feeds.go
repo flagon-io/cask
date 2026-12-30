@@ -79,6 +79,7 @@ func (s *Service) dueFeed(now time.Time) (feedScope, feedCursor) {
 }
 
 type feedBatch struct {
+	budgetReset  time.Time
 	pages, limit int
 	resumePage   int
 	pending      []string
@@ -110,6 +111,14 @@ func (s *Service) readFeed(ctx context.Context, scope feedScope, cursor feedCurs
 		var page acquisition.FeedPage
 		if err := s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("feed"), "POST", q, &page); err != nil {
 			return feedBatch{}, err
+		}
+		if page.BudgetResetsAt != "" {
+			at, err := time.Parse(time.RFC3339, page.BudgetResetsAt)
+			if err != nil || at.IsZero() || len(page.Items) > 0 || page.More || page.Source == "" || len(page.Source) > 100 {
+				return feedBatch{}, failure(503, "Invalid feed budget response")
+			}
+			// An incomplete window may not wake jobs or advance a checkpoint.
+			return feedBatch{budgetReset: at, source: page.Source}, nil
 		}
 		if page.Items == nil || len(page.Items) > acquisition.FeedPageSize || page.Source == "" || len(page.Source) > 100 {
 			return feedBatch{}, failure(503, "Invalid feed page")
@@ -419,6 +428,13 @@ func (s *Service) refreshFeedScope(ctx context.Context, now time.Time, scope fee
 	current := feedCursor{Status: contract.FeedStatus{Policy: policy, Revision: prior.Status.Revision, Source: prior.Status.Source, Kind: scope.kind, CheckedAt: now.Format(time.RFC3339)}}
 	delay := 15 * time.Minute
 	switch {
+	case !batch.budgetReset.IsZero():
+		current.Seen, current.Pending = prior.Seen, prior.Pending
+		current.Status.Pages, current.Status.PageLimit, current.Status.ResumePage = prior.Status.Pages, prior.Status.PageLimit, prior.Status.ResumePage
+		current.Quiet = prior.Quiet
+		current.Status.Source = batch.source
+		current.Status.Problem = "Hourly feed budget reached. Waiting for the next UTC hour."
+		delay = max(time.Second, min(time.Hour, batch.budgetReset.Sub(now)))
 	case err != nil:
 		current.Status.Pages, current.Status.PageLimit = prior.Status.Pages, prior.Status.PageLimit
 		current.Seen = prior.Seen

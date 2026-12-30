@@ -83,10 +83,29 @@ func TestThrottledBacklogThroughput(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	var targets []contract.MonitorTarget
 	for id, j := range s.state.Jobs {
 		j.Searches = 2
-		j.NextAttempt = now.Add(-time.Hour)
+		j.NextAttempt = now.Add(6 * time.Hour)
 		s.state.Jobs[id] = j
+		targets = append(targets, contract.MonitorTarget{ID: id, Revision: j.Display.Revision})
+	}
+	// Use the same batch action as Wanted. Check both a full page and
+	// a partial page, then reopen the store before the worker starts.
+	for _, page := range [][]contract.MonitorTarget{targets[:100], targets[100:]} {
+		in := contract.MonitorBatch{Action: "search", Targets: page}
+		if got, err := s.batchMonitors(t.Context(), in); err != nil || got.Count != len(page) {
+			t.Fatal(got, err)
+		}
+		if _, err := s.batchMonitors(t.Context(), in); err == nil {
+			t.Fatal("accepted a stale batch")
+		}
+	}
+	s = open()
+	for _, j := range s.state.Jobs {
+		if !j.NextAttempt.IsZero() || j.Display.Status != "monitoring" {
+			t.Fatal("batch lost before worker started")
+		}
 	}
 	for turn := range 30 {
 		if err := s.searchOne(t.Context(), now.Add(time.Duration(turn)*3*time.Second)); err != nil {

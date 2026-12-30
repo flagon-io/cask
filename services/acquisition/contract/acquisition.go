@@ -30,6 +30,7 @@ type AcquisitionConnectionConfig struct {
 	PrivateTrackerOrigin *string `json:"private_tracker_origin,omitempty" maxLength:"300" doc:"Private Torznab or Torrent RSS. Trust one HTTPS tracker origin without a path or credentials. Omit to preserve, send an empty string to disable."`
 	FlareSolverrURL      string  `json:"flaresolverr_url,omitempty" maxLength:"2048" doc:"Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key."`
 	InteractiveReserve   int     `json:"interactive_reserve,omitempty" minimum:"0" maximum:"10000" doc:"Queries per UTC hour reserved for manual searches, manual release checks and rule previews. Cannot exceed the hourly budget."`
+	FeedHourlyLimit      int     `json:"feed_hourly_limit,omitempty" minimum:"0" maximum:"10000" doc:"Cap scheduled feed pages within the automatic query budget. Zero shares the whole automatic budget."`
 	HourlyQueries        int     `json:"hourly_queries,omitempty" minimum:"0" maximum:"10000" doc:"Search and feed page budget per UTC hour. Zero disables the limit."`
 	MovieCategory        int     `json:"movie_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native movie searches. Zero leaves the search unfiltered."`
 	ResumeFeed           bool    `json:"resume_feed,omitempty" doc:"Resume a missed release window over up to five scheduled checks."`
@@ -71,6 +72,9 @@ type AcquisitionConnection struct {
 	AdditionalMovieCategories  []int         `json:"additional_movie_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra movie category IDs sent alongside movie_category. Requires a primary ID."`
 	AdditionalSeriesCategories []int         `json:"additional_series_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra TV category IDs sent alongside series_category. Requires a primary ID."`
 	Priority                   int           `json:"priority,omitempty" minimum:"0" maximum:"50" doc:"Lower values rank first in manual source results. Zero uses 25. Does not reassign automatic rules."`
+	FeedUsed                   int           `json:"feed_used,omitempty" minimum:"0" doc:"Scheduled feed pages charged this UTC hour."`
+	PackUsed                   int           `json:"pack_used,omitempty" minimum:"0" doc:"Automatic season pack queries charged this UTC hour."`
+	TitleUsed                  int           `json:"title_used,omitempty" minimum:"0" doc:"Automatic movie and episode queries charged this UTC hour."`
 	InteractiveUsed            int           `json:"interactive_used,omitempty" minimum:"0" doc:"Manual queries charged against this hour’s total."`
 	QueriesUsed                int           `json:"queries_used,omitempty" doc:"Queries charged in the current UTC hour."`
 	Health                     *SourceHealth `json:"health,omitempty" doc:"Last observed indexer results for this configuration. Tests, searches and feed checks are independent."`
@@ -80,6 +84,7 @@ type AcquisitionConnection struct {
 	PrivateTrackerOrigin string `json:"private_tracker_origin,omitempty" maxLength:"300" doc:"Trusted HTTPS tracker origin for private Torznab or Torrent RSS files."`
 	FlareSolverrURL      string `json:"flaresolverr_url,omitempty" maxLength:"2048" doc:"Optional trusted FlareSolverr endpoint for this XML source. Receives search URLs including any source API key."`
 	InteractiveReserve   int    `json:"interactive_reserve,omitempty" minimum:"0" maximum:"10000" doc:"Queries per UTC hour reserved for manual searches, manual release checks and rule previews. Cannot exceed the hourly budget."`
+	FeedHourlyLimit      int    `json:"feed_hourly_limit,omitempty" minimum:"0" maximum:"10000" doc:"Cap scheduled feed pages within the automatic query budget. Zero shares the whole automatic budget."`
 	HourlyQueries        int    `json:"hourly_queries,omitempty" minimum:"0" maximum:"10000" doc:"Search and feed page budget per UTC hour. Zero disables the limit."`
 	MovieCategory        int    `json:"movie_category,omitempty" minimum:"0" maximum:"9999999" doc:"Category ID sent on native movie searches. Zero leaves the search unfiltered."`
 	ResumeFeed           bool   `json:"resume_feed,omitempty" doc:"Resume a missed release window over up to five scheduled checks."`
