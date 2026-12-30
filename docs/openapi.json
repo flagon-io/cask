@@ -4396,6 +4396,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "source_label": {
+            "description": "Recognized filename source for review, or ambiguous if the labels conflict. This is not a stream measurement.",
+            "type": "string"
+          },
           "tracks": {
             "description": "Embedded audio and subtitle streams from the local file inspection",
             "items": {
@@ -5682,7 +5686,7 @@
           },
           "rule": {
             "$ref": "#/components/schemas/MovieRule",
-            "description": "Shared source, client and filters. Each reviewed target and original resolution determine its quality and fallback."
+            "description": "Shared source, client and filters. Apply the shared source order or select higher resolutions individually."
           },
           "targets": {
             "items": {
@@ -5778,6 +5782,17 @@
             "minimum": 2,
             "type": "integer"
           },
+          "installed_source": {
+            "description": "Required with source_order. Administrator-confirmed origin of the current video, checked against any recognized filename label.",
+            "enum": [
+              "HDTV",
+              "WEBDL",
+              "WEBRip",
+              "Bluray",
+              "Remux"
+            ],
+            "type": "string"
+          },
           "item_id": {
             "pattern": "^cask:library:[a-f0-9]{64}$",
             "type": "string"
@@ -5798,11 +5813,12 @@
             "type": "integer"
           },
           "target": {
-            "description": "The intermediate 1080p option requires a 720p file.",
+            "description": "Use source_order with a preferred source order and a confirmed current source. The intermediate 1080p option requires a 720p file.",
             "enum": [
               "1080p",
               "2160p",
-              "2160p_via_1080p"
+              "2160p_via_1080p",
+              "source_order"
             ],
             "type": "string"
           },
@@ -13820,6 +13836,17 @@
             "format": "uuid",
             "type": "string"
           },
+          "installed_source": {
+            "description": "Confirm the original source when adopting with a source order.",
+            "enum": [
+              "HDTV",
+              "WEBDL",
+              "WEBRip",
+              "Bluray",
+              "Remux"
+            ],
+            "type": "string"
+          },
           "replacement_stem": {
             "description": "For adoption, confirm the exact reviewed filename without the extension or old release tags. Omit for an unchanged stem.",
             "maxLength": 220,
@@ -13837,11 +13864,12 @@
             "type": "integer"
           },
           "target": {
-            "description": "Strictly higher resolution. The intermediate 1080p option requires a 720p file.",
+            "description": "Choose a higher resolution or a preferred group using a confirmed installed source.",
             "enum": [
               "1080p",
               "2160p",
-              "2160p_via_1080p"
+              "2160p_via_1080p",
+              "source_order"
             ],
             "type": "string"
           },
@@ -13952,7 +13980,18 @@
           },
           "import_rule": {
             "$ref": "#/components/schemas/MovieRule",
-            "description": "Required only to start automatic upgrades on a one-time Deluge import. Resolution is set by the reviewed target."
+            "description": "Required only to start automatic upgrades on a one-time Deluge import. Use the reviewed resolution target or source order."
+          },
+          "installed_source": {
+            "description": "Confirm the original source when adopting with a source order.",
+            "enum": [
+              "HDTV",
+              "WEBDL",
+              "WEBRip",
+              "Bluray",
+              "Remux"
+            ],
+            "type": "string"
           },
           "keep_backups": {
             "description": "Retention only. Use active as the version ID. Zero disables automatic removal. Enabling requires explicit confirmation and a limit at least as high as the current backup count.",
@@ -13974,11 +14013,12 @@
             "type": "string"
           },
           "target": {
-            "description": "Adoption only. The intermediate 1080p option requires an existing 720p video.",
+            "description": "Choose a higher resolution or a preferred group using a confirmed installed source.",
             "enum": [
               "1080p",
               "2160p",
-              "2160p_via_1080p"
+              "2160p_via_1080p",
+              "source_order"
             ],
             "type": "string"
           },

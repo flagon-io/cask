@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/flagon-io/cask/pkg/ident"
+	"github.com/flagon-io/cask/pkg/medianame"
 	catalog "github.com/flagon-io/cask/services/catalog/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 	"github.com/flagon-io/cask/services/discovery/processing"
@@ -156,6 +157,9 @@ func resetTransfer(j *fulfillmentJob) {
 
 func (s *Service) changeVersion(ctx context.Context, id string, in contract.VersionWrite) (contract.MonitorResult, error) {
 	var none contract.MonitorResult
+	if in.Action != "adopt" && in.InstalledSource != "" {
+		return none, failure(400, "Only confirm a source when adopting an existing file.")
+	}
 	if in.Action != "adopt" && in.UpgradeScore != 0 {
 		return none, failure(400, "A score target is only available when starting upgrades.")
 	}
@@ -223,6 +227,11 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 		if err := next.bindImportUpgrade(id, &j, in.ImportRule, active); err != nil {
 			return none, err
 		}
+		tier, err := adoptionTier(info.Active, in.Target, in.InstalledSource, *j.Rule)
+		if err != nil {
+			return none, err
+		}
+		active.Tier = tier
 		if err := next.adoptVersion(id, &j, active, in.Target, in.UpgradeScore); err != nil {
 			return none, err
 		}
@@ -434,6 +443,10 @@ func (s *Service) inspectLocal(ctx context.Context, id string, m contract.Media,
 	file.LinkedSeries = local.LinkedSeries
 	file.Filename, file.DetectedTemplate = filepath.Base(local.File.Path), local.DetectedTemplate
 	file.ReplacementStem = local.ReplacementStem
+	if j.Published != nil {
+		file.QualityTier = j.SelectedTier
+	}
+	file.SourceLabel = medianame.ReleaseSource(strings.TrimSuffix(file.Filename, filepath.Ext(file.Filename)))
 	file.Width, file.Height = local.Width, local.Height
 	file.VideoCodec, file.Tracks = local.VideoCodec, local.Tracks
 
@@ -454,23 +467,32 @@ func (st *state) adoptVersion(id string, j *fulfillmentJob, active installedRele
 	if j.importOnly() {
 		return failure(409, "Choose an indexer and download client for this one-time import.")
 	}
-	intermediate := target == "2160p_via_1080p"
-	if intermediate {
-		if active.Quality != "720p" {
-			return failure(409, "The intermediate 1080p upgrade requires an existing 720p video.")
-		}
-		target = "2160p"
-	}
-	if !(active.Quality == "720p" && (target == "1080p" || target == "2160p") || active.Quality == "1080p" && target == "2160p") {
-		return failure(409, "Choose a higher resolution than the current file.")
-	}
 	rule := *j.Rule
-	if len(rule.QualityTiers) > 0 {
-		return failure(409, "A local file has no verified source group. Choose a resolution-only profile for adoption.")
-	}
-	rule.Quality, rule.Fallback, rule.LastChoice = target, active.Quality, ""
-	if intermediate {
-		rule.Fallback, rule.LastChoice = "1080p", "720p"
+	intermediate := target == "2160p_via_1080p"
+	if target == "source_order" {
+		if j.SelectedTier != 0 && j.SelectedTier != active.Tier {
+			return failure(409, "The selected source does not match the recorded import group.")
+		}
+		if active.Tier <= max(1, rule.QualityCutoff) || rule.ReleaseRank(active.Quality, active.Tier) < 0 {
+			return failure(409, "Choose a current source below the upgrade cutoff.")
+		}
+	} else {
+		if len(rule.QualityTiers) > 0 || active.Tier != 0 {
+			return failure(409, "Confirm the installed source in Library or use a resolution-only profile.")
+		}
+		if intermediate {
+			if active.Quality != "720p" {
+				return failure(409, "The intermediate 1080p upgrade requires an existing 720p video.")
+			}
+			target = "2160p"
+		}
+		if !(active.Quality == "720p" && (target == "1080p" || target == "2160p") || active.Quality == "1080p" && target == "2160p") {
+			return failure(409, "Choose a higher resolution than the current file.")
+		}
+		rule.Quality, rule.Fallback, rule.LastChoice = target, active.Quality, ""
+		if intermediate {
+			rule.Fallback, rule.LastChoice = "1080p", "720p"
+		}
 	}
 	if !validUpgrade(&rule, score) {
 		return failure(409, "Choose a score above the release minimum and within the configured points, or leave it blank.")
@@ -502,6 +524,9 @@ func (st *state) adoptVersion(id string, j *fulfillmentJob, active installedRele
 	j.Installed = &active
 	j.Published = &pub
 	message := "Watching for a verified " + target + " upgrade"
+	if target == "source_order" {
+		message = "Watching for upgrades to " + upgradeGroup(&rule)
+	}
 	if intermediate {
 		message += " with 1080p accepted along the way"
 	}

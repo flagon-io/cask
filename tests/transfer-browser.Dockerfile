@@ -189,6 +189,11 @@ RUN --network=none for n in 1 2 3; do ffmpeg -nostdin -loglevel error -y -i /tmp
     -c copy -metadata title="Episode $n" "/tmp/episode$n.webm" || exit 1; done && \
     timeout 420s node transmission.mjs --deluge --series --existing-deluge --upgrade-import && touch /tmp/deluge-import-upgrades.ok
 
+FROM deluge-fallback AS deluge-import-source-upgrades
+RUN --network=none for n in 1 2 3; do ffmpeg -nostdin -loglevel error -y -i /tmp/fallback.webm \
+    -c copy -metadata title="Episode $n" "/tmp/episode$n.webm" || exit 1; done && \
+    timeout 420s node transmission.mjs --deluge --series --existing-deluge --upgrade-import --review-import-source && touch /tmp/deluge-import-source-upgrades.ok
+
 FROM deluge-fallback AS deluge-combined-request
 RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --request-import --combined-request && touch /tmp/deluge-combined-request.ok
 
@@ -229,6 +234,10 @@ FROM deluge AS deluge-household-quality
 RUN --network=none ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=3840x2160:rate=4 -f lavfi -i anullsrc=r=48000:cl=mono \
     -t 12 -threads 2 -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -b:v 3500k -g 12 -c:a libopus /tmp/uhd.webm && \
     timeout 420s node transmission.mjs --deluge --household-quality && touch /tmp/deluge-household-quality.ok
+
+FROM deluge AS deluge-library-source-upgrade
+RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -c copy -metadata title=HDTV /tmp/fallback.webm && \
+    timeout 330s node transmission.mjs --deluge --library-upgrade --source-upgrade && touch /tmp/deluge-library-source-upgrade.ok
 
 FROM deluge AS deluge-movie-source-upgrade
 RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -c copy -metadata title=HDTV /tmp/fallback.webm && \
@@ -414,6 +423,7 @@ COPY --from=deluge-assignments /tmp/deluge-assignments.ok /
 COPY --from=deluge-library-episode /tmp/deluge-library-episode.ok /
 
 FROM scratch AS deluge-upgrade-checks
+COPY --from=deluge-library-source-upgrade /tmp/deluge-library-source-upgrade.ok /
 COPY --from=deluge-household-quality /tmp/deluge-household-quality.ok /
 COPY --from=deluge-movie-source-upgrade /tmp/deluge-movie-source-upgrade.ok /
 COPY --from=deluge-movie-rule-upgrade /tmp/deluge-movie-rule-upgrade.ok /
@@ -421,6 +431,7 @@ COPY --from=deluge-extension /tmp/deluge-extension.ok /
 COPY --from=deluge-pack-upgrade /tmp/deluge-pack-upgrade.ok /
 COPY --from=deluge-episode-upgrade /tmp/deluge-episode-upgrade.ok /
 COPY --from=deluge-import-upgrades /tmp/deluge-import-upgrades.ok /
+COPY --from=deluge-import-source-upgrades /tmp/deluge-import-source-upgrades.ok /
 COPY --from=deluge-adopt /tmp/deluge-adopt.ok /
 COPY --from=deluge-upgrade /tmp/deluge-upgrade.ok /
 

@@ -144,7 +144,7 @@ func (s *Service) inspectUpgradeFiles(ctx context.Context, targets []contract.Mo
 				}
 				active[i] = a
 				row.File = &f
-				if f.Quality == "2160p" {
+				if f.Quality == "2160p" && picks == nil && !jobs[i].importOnly() && len(jobs[i].Rule.QualityTiers) == 0 {
 					row.Problem = "Already at the highest supported resolution."
 				}
 			}
@@ -204,6 +204,11 @@ func (s *Service) adoptBatch(ctx context.Context, in contract.UpgradeBatch) (con
 		if err := next.bindImportUpgrade(t.ID, &j, in.ImportRule, active[i]); err != nil {
 			return none, err
 		}
+		tier, err := adoptionTier(*report.Items[i].File, t.Target, t.InstalledSource, *j.Rule)
+		if err != nil {
+			return none, err
+		}
+		active[i].Tier = tier
 		if err := next.adoptVersion(t.ID, &j, active[i], t.Target, t.UpgradeScore); err != nil {
 			return none, err
 		}

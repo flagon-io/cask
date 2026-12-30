@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -195,6 +196,33 @@ func (s *Service) inspectLibraryVideos(ctx context.Context, picks []contract.Lib
 	return out, nil
 }
 
+// Resolve the reviewed source against the rules submitted with this batch.
+// A caller supplies neither a tier number nor the stream resolution.
+func adoptionTier(file contract.FileVersion, target, origin string, rule acquisition.MovieRule) (int, error) {
+	if target != "source_order" {
+		if origin != "" || len(rule.QualityTiers) > 0 {
+			return 0, failure(409, "Choose source order for every selected video or use resolution targets.")
+		}
+		return 0, nil
+	}
+	if file.SourceLabel == "ambiguous" || file.SourceLabel != "" && origin != file.SourceLabel {
+		return 0, failure(409, "The selected source conflicts with the reviewed filename.")
+	}
+	key, res := medianame.QualityKey(origin + "-" + file.Quality)
+	if key == "" || res != file.Quality {
+		return 0, failure(409, "Confirm the current video source.")
+	}
+	for i, tier := range rule.QualityTiers {
+		if slices.Contains(strings.Split(tier, ","), key) {
+			if i < max(1, rule.QualityCutoff) {
+				return 0, failure(409, "The current video already meets the source cutoff.")
+			}
+			return i + 1, nil
+		}
+	}
+	return 0, failure(409, "Include the installed source and resolution in the quality order.")
+}
+
 // A new monitor and its verified baseline must become visible together.
 // Otherwise the worker could search for a video the library already has.
 func (s *Service) adoptLibraryVideos(ctx context.Context, in contract.LibraryUpgradeBatch) (contract.MonitorResult, error) {
@@ -226,6 +254,11 @@ func (s *Service) adoptLibraryVideos(ctx context.Context, in contract.LibraryUpg
 		if v.File == nil || v.File.ID != in.Targets[i].VersionID || v.File.ReplacementStem != in.Targets[i].ReplacementStem || !review.active[i].File.Matches(s.roots.library) {
 			return none, failure(412, "A video changed. Review the selected files again.")
 		}
+		tier, err := adoptionTier(*v.File, in.Targets[i].Target, in.Targets[i].InstalledSource, in.Rule)
+		if err != nil {
+			return none, err
+		}
+		review.active[i].Tier = tier
 	}
 	result, err := appendMonitors(&next, review.records, monitorPolicy{Rule: in.Rule})
 	if err != nil {

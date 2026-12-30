@@ -121,6 +121,39 @@ func TestLibraryMovieEnrollment(t *testing.T) {
 	in.Targets[1].ReplacementStem = "Another (2023)"
 	reject()
 	in.Targets[1].ReplacementStem = review.report.Items[1].File.ReplacementStem
+	if review.report.Items[1].File.SourceLabel != "Bluray" || review.report.Items[0].File.SourceLabel != "" {
+		t.Fatal("wrong release suffix")
+	}
+	// Never accept a conflicting origin or silently guess the unlabelled file.
+	plain := in
+	in.Targets = append([]contract.LibraryUpgradeChoice{}, in.Targets...)
+	in.Rule.QualityTiers = []string{"Remux-1080p", "Bluray-1080p", "HDTV-1080p", "HDTV-720p"}
+	in.Rule.Quality, in.Rule.Fallback, in.Rule.LastChoice = "1080p", "720p", ""
+	for i := range in.Targets {
+		in.Targets[i].Target = "source_order"
+	}
+	in.Targets[1].InstalledSource = "Bluray"
+	reject()
+	in.Targets[0].InstalledSource = "HDTV"
+	in.Targets[1].InstalledSource = "HDTV"
+	reject()
+	in.Targets[1].InstalledSource = "Bluray"
+	in.Rule.QualityCutoff = 2
+	reject()
+	in.Rule.QualityCutoff = 1
+	if result, err := s.adoptLibraryVideos(ctx, in); err != nil || result.Count != 2 {
+		t.Fatal("source enrollment", result, err)
+	}
+	s = open()
+	for _, record := range s.state.Monitors {
+		j := s.state.Jobs[record.ID]
+		if j.Installed.Tier != []int{4, 2}[record.Media.TMDBID-1] || !j.improvesRelease("1080p", 1, 0) || j.improvesRelease(j.Installed.Quality, j.Installed.Tier, 500) {
+			t.Fatal("wrong installed source")
+		}
+	}
+	db = filepath.Join(t.TempDir(), "resolution.json")
+	s = open()
+	in = plain
 	managed.Store(true)
 	reject()
 	managed.Store(false)
@@ -293,5 +326,22 @@ func TestLibrarySeriesEnrollment(t *testing.T) {
 	}
 	if _, err := s.adoptLibraryVideos(ctx, in); err == nil {
 		t.Fatal("replayed enrollment")
+	}
+	db = filepath.Join(t.TempDir(), "sources.json")
+	s = open()
+	in.Rule.Quality, in.Rule.Fallback, in.Rule.LastChoice = "720p", "", ""
+	in.Rule.QualityTiers = []string{"WEBDL-720p,WEBRip-720p", "HDTV-720p"}
+	for i := range in.Targets {
+		in.Targets[i].Target = "source_order"
+		in.Targets[i].InstalledSource = "HDTV"
+	}
+	if result, err := s.adoptLibraryVideos(ctx, in); err != nil || result.Count != 2 {
+		t.Fatal("episode source enrollment", result, err)
+	}
+	s = open()
+	for _, j := range s.state.Jobs {
+		if j.Installed.Tier != 2 || !j.improvesRelease("720p", 1, 0) || j.improvesRelease("720p", 2, 100) {
+			t.Fatal("episode group changed")
+		}
 	}
 }

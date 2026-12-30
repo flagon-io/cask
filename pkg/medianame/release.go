@@ -20,8 +20,34 @@ var reservedGroup = regexp.MustCompile(`(?i)^(?:e[0-9]|s[0-9]|part|disc|disk|cd|
 // ReleaseStem removes one recognized technical suffix from a basename.
 // Callers still verify the entire remaining name, including any edition.
 func ReleaseStem(stem string) (string, string) {
+	base, quality, _ := releaseParts(stem)
+	return base, quality
+}
+
+var sourceToken = regexp.MustCompile(`(?i)\b` + sourceLabel + `\b`)
+
+// ReleaseSource considers only a recognized suffix. A title, edition or
+// uploader group named after a format is not evidence about the source.
+func ReleaseSource(stem string) string {
+	_, _, suffix := releaseParts(stem)
+	source := ""
+	for _, label := range sourceToken.FindAllString(strings.ReplaceAll(suffix, "_", " "), -1) {
+		name := strings.NewReplacer(" ", "", ".", "", "-", "").Replace(strings.ToLower(label))
+		next := map[string]string{"webdl": "WEBDL", "webrip": "WEBRip", "hdtv": "HDTV", "bluray": "Bluray", "remux": "Remux"}[name]
+		if source == "Remux" && next == "Bluray" {
+			continue
+		}
+		if source != "" && next != source && !(source == "Bluray" && next == "Remux") {
+			return "ambiguous"
+		}
+		source = next
+	}
+	return source
+}
+
+func releaseParts(stem string) (string, string, string) {
 	if len(stem) > 240 || filepath.Base(stem) != stem {
-		return "", ""
+		return "", "", ""
 	}
 	edition := ""
 	if id := LibraryEdition(stem + ".mkv"); id != "" {
@@ -33,7 +59,11 @@ func ReleaseStem(stem string) (string, string) {
 		if loc == nil || loc[0] < 1 || loc[4] >= 0 && reservedGroup.MatchString(stem[loc[4]:loc[5]]) {
 			continue
 		}
-		return stem[:loc[0]] + edition, strings.ToLower(stem[loc[2]:loc[3]])
+		end := loc[1]
+		if loc[4] >= 0 {
+			end = loc[4] - 1
+		}
+		return stem[:loc[0]] + edition, strings.ToLower(stem[loc[2]:loc[3]]), stem[loc[0]:end]
 	}
-	return "", ""
+	return "", "", ""
 }

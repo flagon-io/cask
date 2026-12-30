@@ -1593,7 +1593,7 @@ const libraryUpgrade=process.argv.includes("--library-upgrade");
 const libraryName="Fixture Automatic Movie (2024) {tmdb-1003}";
 const libraryDir="/data/media/movies/"+libraryName;
 const libraryFile=libraryDir+"/"+libraryName+".webm";
-const taggedMovie=libraryDir+"/"+libraryName+" [WEBDL-720p][VP9]-Archive.webm";
+const taggedMovie=libraryDir+"/"+libraryName+(sourceUpgrade?" [HDTV-1080p]":" [WEBDL-720p]")+"[VP9]-Archive.webm";
 
 async function checkReporting(app,member){
   const base="http://127.0.0.1:8080";
@@ -2064,6 +2064,17 @@ async function upgradeImportedVideos(app,member,monitor,files){
     await choose(dialog.getByRole("combobox",{name:"Upgrade client"}),{label:"Local Deluge"});
     await dialog.getByText("Release filters and profiles").click();
     await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
+    const bySource=process.argv.includes("--review-import-source");
+    if(bySource){
+      await consent.check();
+      await chooseUpgradeOrder(dialog,"WEBDL-720p");
+      assert.ok(!await consent.isChecked());
+      if(bulk)await button(dialog,"Start upgrades (0)").waitFor();
+      else assert.ok(await start.isDisabled());
+      const current=dialog.getByRole("combobox",{name:/Current source for/});
+      assert.equal(await current.count(),bulk?2:1);
+      for(const option of await current.all())await choose(option,"WEBDL");
+    }
     await consent.check();
     const saved=owner.waitForResponse(r=>r.request().method()==="PUT"&&r.url().endsWith(path));
     await start.click();
@@ -2071,6 +2082,10 @@ async function upgradeImportedVideos(app,member,monitor,files){
     assert.equal(res.status(),200);
     const data=res.request().postDataJSON();
     assert.notEqual(data.import_rule.source_binding,data.import_rule.client_binding);
+    if(bySource)for(const item of bulk?data.targets:[data]){
+      assert.equal(item.target,"source_order");
+      assert.equal(item.installed_source,"WEBDL");
+    }
     const headers={Authorization:"Bearer "+await token(member)};
     if(!bulk)headers["If-Match"]=res.request().headers()["if-match"];
     assert.equal((await member.request.put(res.url(),{headers,data})).status(),403);
@@ -2225,12 +2240,19 @@ async function checkLibraryUpgrade(app,member){
   const dialog=owner.getByRole("dialog",{name:"Upgrade library videos"});
   await button(dialog,"Select movie page (1)").click();
   await button(dialog,"Inspect selected (1)").click();
-  await dialog.getByText(/720p/).first().waitFor();
+  await dialog.getByText(sourceUpgrade?/1080p/:/720p/).first().waitFor();
   assert.equal((await transfers()).length,0);
   await dialog.getByText(taggedMovie.split("/").pop(),{exact:true}).waitFor();
   await dialog.getByText(libraryName,{exact:true}).waitFor();
-  await choose(dialog.getByRole("combobox",{name:"Upgrade target for Fixture Automatic Movie"}),"2160p_via_1080p");
-  await dialog.getByText("Release filters and profiles").click();
+  if(sourceUpgrade){
+    await dialog.getByLabel("Use source groups for upgrades").check();
+    await dialog.getByText("Filename source: HDTV").waitFor();
+    await chooseUpgradeOrder(dialog);
+    await choose(dialog.getByRole("combobox",{name:"Current source for Fixture Automatic Movie"}),"HDTV");
+  }else{
+    await choose(dialog.getByRole("combobox",{name:"Upgrade target for Fixture Automatic Movie"}),"2160p_via_1080p");
+    await dialog.getByText("Release filters and profiles").click();
+  }
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
   await dialog.locator("summary").filter({hasText:"Release scoring"}).click();
   await dialog.getByLabel("Proper / repack",{exact:true}).fill("20");
@@ -2239,7 +2261,7 @@ async function checkLibraryUpgrade(app,member){
   const start=button(dialog,"Start upgrades (1)");
   await dialog.getByLabel(/Allow Cask to download upgrades/).check();
   assert.ok(await start.isDisabled());
-  await cutoff.fill("20");
+  await cutoff.fill(sourceUpgrade?"":"20");
   assert.ok(await start.isDisabled());
   await dialog.getByLabel(/Allow Cask to download upgrades/).check();
   const saved=owner.waitForResponse(r=>r.url().endsWith("/monitors/library-upgrades")&&r.request().method()==="PUT");
@@ -2273,6 +2295,24 @@ async function checkLibraryUpgrade(app,member){
   console.log("PASS: the original external SRT still serves timed cues to a member after the upgrade changed the video name and Cask restarted");
   await button(monitor,"Versions").click();
   const versions=owner.getByRole("dialog",{name:"Previous versions"});
+  if(sourceUpgrade){
+    assert.equal(data.targets[0].installed_source,"HDTV");
+    await versions.getByText(/Current.*1080p .*group 2/).waitFor();
+    await versions.getByRole("radio",{name:/Protected from automatic cleanup.*1080p .*group 3/}).check();
+    await versions.getByRole("checkbox",{name:/Switch to this version/}).check();
+    await button(versions,"Switch version").click();
+    await button(monitor,"Resume").waitFor({timeout:35000});
+    await restart(app);
+    await owner.reload();
+    await monitor.getByText(/installed in group 3/).first().waitFor();
+    await verifyOriginal(libraryFile);
+    assert.equal((await stat(backup,{bigint:true})).ino,source.ino);
+    assert.equal((await transfers())[0].status,6);
+    assert.equal(movie.fetches,1);
+    assert.ok(await readBack(movie)>0);
+    console.log("PASS: reviewed HDTV-1080p upgraded to preferred WEB at 1080p, preserved captions and original, rolled back across restart while Deluge kept seeding");
+    return;
+  }
   await versions.getByRole("radio",{name:/Protected from automatic cleanup.*720p/}).waitFor();
   await versions.getByRole("radio",{name:"Backup retention"}).check();
   await choose(versions.getByLabel("Previous versions to keep"),"1");

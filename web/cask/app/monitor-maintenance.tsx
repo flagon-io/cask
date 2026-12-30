@@ -1,6 +1,7 @@
 "use client";
 
 import { sonarrScope } from "./sonarr-scope";
+import { InstalledSource, sourceOptions } from "./installed-source";
 import { ImportUpgradeFields, useImportUpgrades } from "./import-upgrades";
 import { IndexerPreferences, validSources, type Preferences } from "./indexer-preferences";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -1276,20 +1277,28 @@ function BatchUpgrades({
     })();
     return () => c.abort();
   }, [rows]);
+  const oneTime = rows.filter(row => row.import_only);
+  const imports = useImportUpgrades(oneTime.length > 0, oneTime.every(row => row.media.kind === "series"));
+  const limits = (row?: Schema["Monitor"]) => row?.import_only ? imports.limits : row?.rule;
   const choices: Schema["UpgradeChoice"][] = [];
   for (const { id, revision, file, problem } of report?.items ?? []) {
+    if (!file || problem) continue;
+    const rule = limits(rows.find(row => row.id === id));
     const target = targets[id];
-    if (file && !problem && (target === "1080p" || target === "2160p" || target === "2160p_via_1080p")) {
-      choices.push({ id, revision, version_id: file.id, replacement_stem: file.replacement_stem, target, upgrade_score: Number(scores[id] ?? "") });
+    const base = { id, revision, version_id: file.id, replacement_stem: file.replacement_stem, upgrade_score: Number(scores[id] ?? "") };
+    if (rule?.quality_tiers?.length) {
+      const origin = sourceOptions(file, rule).find(o => o.origin === target)?.origin;
+      if (origin) choices.push({ ...base, target: "source_order", installed_source: origin });
+    } else if (file.quality !== "2160p" && (target === "1080p" || target === "2160p" || target === "2160p_via_1080p")) {
+      choices.push({ ...base, target });
     }
   }
-  const oneTime = rows.filter(row => row.import_only);
   const needsRule = choices.some(c => oneTime.some(row => row.id === c.id));
-  const imports = useImportUpgrades(needsRule, oneTime.every(row => row.media.kind === "series"));
-  const limits = (row?: Schema["Monitor"]) => row?.import_only ? imports.limits : row?.rule;
-  const validScores = imports.ready && choices.every(c =>
+  const validScores = (!needsRule || imports.ready) && choices.every(c =>
     validUpgradeScore(limits(rows.find(row => row.id === c.id)), c.upgrade_score ?? 0));
   const ready = report?.items.filter((v) => v.file && !v.problem) ?? [];
+  const resolutions = ready.filter(v => v.file?.quality !== "2160p" &&
+    !limits(rows.find(row => row.id === v.id))?.quality_tiers?.length);
   function select(id: string, value: string) {
     setConsent(false);
     setTargets({ ...targets, [id]: value });
@@ -1297,6 +1306,10 @@ function BatchUpgrades({
   function setAll(value: string) {
     const next: Record<string, string> = {};
     for (const v of ready) {
+      if (!resolutions.includes(v)) {
+        if (value && targets[v.id]) next[v.id] = targets[v.id];
+        continue;
+      }
       if (
         value === "2160p" ||
         (value === "1080p" && v.file?.quality === "720p")
@@ -1312,7 +1325,7 @@ function BatchUpgrades({
     try {
       const c = await authenticatedApiClient();
       const { data, error } = await c.PUT("/api/v1/monitors/upgrades", {
-        body: { targets: choices, import_rule: imports.rule },
+        body: { targets: choices, import_rule: needsRule ? imports.rule : undefined },
       });
       if (!data) {
         setProblem(
@@ -1350,7 +1363,7 @@ function BatchUpgrades({
       {report && (
         <>
           <p>
-            Choose a higher resolution for each file. Cask keeps existing search rules.
+            Choose a higher resolution or confirm the current source for files with a preferred source order. Cask keeps existing search rules.
             One-time imports need a source and download client. Extension changes need separate approval.
             Upgrades must include audio if the original has it. Languages may change.
           </p>
@@ -1359,7 +1372,7 @@ function BatchUpgrades({
           )}
           {ready.length > 1 && (
             <div className="upgrade-actions">
-              {ready.some((v) => v.file?.quality === "720p") && (
+              {resolutions.some((v) => v.file?.quality === "720p") && (
                 <Button
                   variant="secondary"
                   disabled={busy}
@@ -1368,13 +1381,13 @@ function BatchUpgrades({
                   720p to 1080p
                 </Button>
               )}
-              <Button
+              {resolutions.length > 0 && <Button
                 variant="secondary"
                 disabled={busy}
                 onClick={() => setAll("2160p")}
               >
                 All to 2160p
-              </Button>
+              </Button>}
               <Button
                 variant="secondary"
                 disabled={busy || !choices.length}
@@ -1394,7 +1407,10 @@ function BatchUpgrades({
                   {file && <EmbeddedTracks file={file} />}
                   {problem && <small>Skipped · {problem}</small>}
                 </div>
-                {file && !problem && (
+                {file && !problem && (limits(rows[i])?.quality_tiers?.length ? (
+                  <InstalledSource name={describe(rows[i])} file={file} limits={limits(rows[i])!}
+                    busy={busy} value={targets[id]} change={v => select(id, v ?? "")} />
+                ) : file.quality === "2160p" ? <small>Choose a source order to upgrade a 2160p video.</small> :
                   <SelectField
                     aria-label={"Upgrade " + describe(rows[i]) + " to"}
                     value={targets[id] || ""}
@@ -1411,14 +1427,21 @@ function BatchUpgrades({
                     )}
                   </SelectField>
                 )}
-                {file && !problem && targets[id] && (
+                {choices.some(c => c.id === id) && (
                   <UpgradeScore limits={limits(rows[i])} value={scores[id] ?? ""} disabled={busy}
                     change={(value) => { setConsent(false); setScores({ ...scores, [id]: value }); }} />
                 )}
               </li>
             ))}
           </ul>
-          {needsRule && <ImportUpgradeFields state={imports} busy={busy} changed={() => setConsent(false)} />}
+          {oneTime.length > 0 && <ImportUpgradeFields state={imports} busy={busy} changed={orderChanged => {
+            setConsent(false);
+            if (orderChanged) setTargets(previous => {
+              const next = { ...previous };
+              for (const row of oneTime) delete next[row.id];
+              return next;
+            });
+          }} />}
           {!!ready.length && (
             <label className="monitor-check version-confirm">
               <input

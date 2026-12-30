@@ -36,11 +36,22 @@ Select aired episodes with a known date and unambiguous numbering. Combined file
 
 **Automatic upgrades after a season pack.** You can use this with a subscription, a single season pack, a multi-season release or an absolute-number batch. For one-time packs, select all episodes you want before starting. Once individual searches take over, **Add from pack** is no longer available on those monitors. Cask verifies the resolution of each imported file and waits for all selected monitors to attach to the same transfer. Each episode below your target then searches independently. For example, a 720p season can pick up one 1080p release while the remaining episodes stay at 720p. The shared torrent stays in place. If a fallback file disappears, use **Check files** and **Restore file** to recover it from the original pack while it is still available.
 
-**Upgrade a one-time Deluge import.** In **Wanted**, choose **Upgrade file** or **Bulk actions > Upgrade files**. Choose a higher resolution, then select an indexer and compatible writable client under **Search settings for one-time imports**. Review release filters before confirming. In a mixed batch, these settings apply only to the one-time imports. Other monitors keep their own source, client and release settings.
+### Upgrade by source
+
+For example, you can replace a 1080p HDTV recording with a 1080p WEB release while keeping the recording as a protected backup.
+
+1. In **Library > Upgrade videos**, inspect the video and check **Use source groups for upgrades**. For a one-time import in **Wanted**, open **Upgrade file** or **Bulk actions > Upgrade files** and choose an indexer and client. Monitors with an existing search rule keep its order.
+2. Under **Release filters and profiles**, choose a profile or open **Choose sources by resolution**. Put WEBDL-1080p and WEBRip-1080p together in group 1, then HDTV-1080p in group 2. Set the cutoff to group 1. Review the whole order. Putting a lower resolution first permits a reduction in resolution.
+3. Confirm **HDTV** as the current source only if you know it came from HDTV. Cask measures the resolution and checks recognized filename labels and any recorded import group. It cannot measure the source. Conflicting labels block the choice. Leave uncertain files on **Skip**.
+4. Confirm replacement. Cask only starts searches for files below the cutoff. A higher group can replace the original, even at the same resolution. Score-based replacements within a group become possible after Cask imports a release with a known score.
+
+### One-time imports and packs
+
+**Upgrade a one-time Deluge import.** In **Wanted**, choose **Upgrade file** or **Bulk actions > Upgrade files**. Choose a higher resolution or use the source order above. Select an indexer and compatible writable client under **Search settings for one-time imports**. Review release filters before confirming. In a mixed batch, these settings apply only to the one-time imports. Other monitors keep their own source, client and release settings.
 
 A read-only Deluge queue cannot receive new downloads. You can choose a different writable client for upgrades without granting the original queue write access. For recovery while searching, **Restore file** requires the same verified original client connection and download. If you change clients, keep the original torrent available for manual recovery. After a successful upgrade, the previous version is protected in **Versions**.
 
-**Upgrade episodes from a pack manually.** After import, choose **Upgrade file** for an episode in Wanted or review several local upgrades together. Cask waits until all monitors in the pack have attached to the same transfer. Review the file and higher resolution before granting permission to replace it. Each approved episode starts its own search. The client keeps the original pack for seeding, and other episodes keep their existing monitors.
+**Upgrade episodes from a pack manually.** After import, choose **Upgrade file** for an episode in Wanted or review several local upgrades together. Cask waits until all monitors in the pack have attached to the same transfer. Review the file and upgrade target before granting permission to replace it. Each approved episode starts its own search. The client keeps the original pack for seeding, and other episodes keep their existing monitors.
 
 ## Keep filenames and linked folders
 
@@ -60,7 +71,7 @@ Select a higher target resolution and explicitly grant Cask control of that file
 
 ## Upgrade several files and manage backups
 
-**Keep searching for a better release.** With positive points configured under **Release scoring**, you can set a **Target score** when starting upgrades. In Library the score applies to all selected movies. In Wanted each file can have its own target. Leave it blank to stop at the selected resolution. For example, with 20 points for **Proper / repack** and a target of 20, Cask can import a regular 2160p release first and then upgrade to a 2160p repack. The score comes from release labels. It does not measure the picture or sound. Cask requires the configured minimum gain for a same-resolution upgrade and never replaces your original or an intermediate resolution for points alone. A target that no release can satisfy keeps the monitor searching.
+**Keep searching for a better release.** With positive points configured under **Release scoring**, you can set a **Target score** when starting upgrades. In Library the score applies to all selected movies. In Wanted each file can have its own target. Leave it blank to stop at the selected resolution or group cutoff. For example, with 20 points for **Proper / repack** and a target of 20, Cask can import a regular 2160p release first and then upgrade to a 2160p repack. The score comes from release labels. It does not measure the picture or sound. Cask requires the configured minimum gain for a same-resolution upgrade and never replaces your original or an intermediate resolution for points alone. A target that no release can satisfy keeps the monitor searching.
 
 Before you grant control, expand the track counts to see embedded audio and subtitles, reported languages, codecs, channels and default, forced and commentary markers. Cask blocks a replacement with no recognized audio track other than commentary if the original contained audio. This checks stream metadata only. It cannot confirm the actual dialogue, preserve every language, or guarantee subtitle coverage.
 
