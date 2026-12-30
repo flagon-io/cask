@@ -214,10 +214,13 @@ FROM deluge-fallback AS deluge-library-episode
 RUN --network=none timeout 300s node transmission.mjs --deluge --library-episode && touch /tmp/deluge-library-episode.ok
 
 FROM deluge-fallback AS deluge-adopt
-RUN --network=none ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=3840x2160:rate=4 -f lavfi -i anullsrc=r=48000:cl=mono \
+COPY tools/browser/irc-fixture.mjs ./
+RUN --network=none openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=fixture' \
+    -addext 'subjectAltName=IP:127.0.0.1' -keyout /tmp/irc.key -out /tmp/irc.crt && \
+    ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=3840x2160:rate=4 -f lavfi -i anullsrc=r=48000:cl=mono \
     -t 6 -threads 2 -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -b:v 5000k -c:a libopus /tmp/uhd.webm && \
     ffmpeg -nostdin -loglevel error -i /tmp/uhd.webm -c copy -metadata title=Proper /tmp/proper.webm && \
-    timeout 420s node transmission.mjs --deluge --library-upgrade && touch /tmp/deluge-adopt.ok
+    timeout 420s node transmission.mjs --deluge --library-upgrade --irc && touch /tmp/deluge-adopt.ok
 
 FROM deluge-fallback AS deluge-movie-rule-upgrade
 RUN --network=none timeout 360s node transmission.mjs --deluge --upgrade --movie-rule-upgrade && touch /tmp/deluge-movie-rule-upgrade.ok

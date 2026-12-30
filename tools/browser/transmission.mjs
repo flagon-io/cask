@@ -11,6 +11,7 @@ import {buffer} from "node:stream/consumers";
 import {indexer,readBack,seed,torrent} from "./torrent-peer.mjs";
 import {choose} from "./select.mjs";
 
+const irc=process.argv.includes("--irc")?await (await import("./irc-fixture.mjs")).ircFixture():null;
 const upgradeImport=process.argv.includes("--upgrade-import");
 const originalVideo=upgradeImport?await readFile("/tmp/fallback.webm"):video;
 const title=upgradeImport?"Fixture.Automatic.Movie.2024.720p.WEB":"Fixture.Automatic.Movie.2024.1080p.WEB";
@@ -2217,6 +2218,16 @@ async function checkLibraryUpgrade(app,member){
   await feeds.locator("summary").click();
   await button(feeds,"Edit subscription").click();
   const subscription=owner.getByRole("dialog",{name:"Release announcements"});
+  if(irc){
+    await irc.subscribe(owner);
+    await choose(subscription.getByLabel("IRC announcements"),"movies");
+    for(const [i,phrase,action] of [[1,"1080p","notify"],[2,"2160p","both"]]){
+      await button(subscription,"Add announcement rule").click();
+      await choose(subscription.getByLabel("Input for rule "+i),"irc");
+      await subscription.getByLabel("Phrases for rule "+i).fill(phrase);
+      await choose(subscription.getByLabel("Action for rule "+i),action);
+    }
+  }
   await subscription.getByLabel("Pause polling this feed").check();
   await subscription.getByLabel("Require a matching TMDB ID").check();
   await subscription.getByLabel("Require any phrase").fill("2160p, WEB-DL");
@@ -2237,6 +2248,10 @@ async function checkLibraryUpgrade(app,member){
   await button(feeds,"Edit subscription").click();
   assert.equal(await subscription.getByLabel("Require any phrase").inputValue(),"2160p, WEB-DL");
   assert.equal(await subscription.getByLabel("Search delay in minutes").inputValue(),"10");
+  if(irc){
+    assert.equal(await subscription.getByLabel("Phrases for rule 2").inputValue(),"2160p");
+    await subscription.getByLabel("Search delay in minutes").fill("0");
+  }
   await subscription.getByLabel("Pause polling this feed").uncheck();
   await button(subscription,"Save subscription").click();
   await subscription.waitFor({state:"hidden"});
@@ -2246,7 +2261,21 @@ async function checkLibraryUpgrade(app,member){
   const uhd={title:uhdTitle,tmdb:movie.tmdb,query:movie.query,...torrent(uhdTitle+".webm",[{bytes:await readFile("/tmp/uhd.webm")}])};
   assert.ok(uhd.data.length>1024*1024);
   adoptionListings.push(uhd);
-  await button(monitor,"Search now").click();
+  if(irc){
+    await feeds.getByText("IRC movies / connected",{exact:true}).waitFor();
+    irc.send(uhdTitle,"Other");
+    irc.send(uhdTitle,"Announce",1001);
+    irc.send(uhdTitle+".CAM");
+    irc.send(title+".WEB-DL");
+    irc.send(title+".WEB-DL");
+    await irc.check(1);
+    await sleep(1500);
+    assert.equal(uhd.fetches,0);
+    await button(monitor,"Search now").waitFor();
+    irc.send(uhdTitle);
+    await irc.check(2);
+    console.log("PASS: TLS IRC subscription survived restart, filtered wrong bot and ID, ignored duplicates, alerted without searching, then advanced a real upgrade");
+  }else await button(monitor,"Search now").click();
   await waitForTorrent(uhd,120);
   peer=await seed(uhd);
   peer.finish();
@@ -2724,6 +2753,7 @@ try{
   alternate?.close();
   interruption?.close();
   if(proxy)proxy.close();
+  irc?.close();
   shutdown();
   await browser?.close();
 }

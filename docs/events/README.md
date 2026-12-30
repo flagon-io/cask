@@ -20,8 +20,10 @@ An approved request that enters a failure, outage, stall or review state produce
 
 `monitor.failed` uses the same envelope with a monitor UUIDv7 as the subject and data ID, `failed` as the status and version 1. The remaining fields are title, kind and TMDB ID. Monitor events go to administrator destinations only. Health transitions originate in Notifications. The webhook source is `/notifications`, the subject is a service label, the type is `health.failed` or `health.restored` and the body contains the service label in `title`.
 
+`release.matched` uses the discovery envelope with the monitored job UUIDv7 as subject and data ID, `matched` as the status and version 1. Discovery saves the event with the announcement checkpoint and any change to the search deadline. The payload contains the monitored title, kind and TMDB ID. It omits raw messages, tracker identifiers and credentials. Only administrator destinations subscribed to **Release announcement match** receive these alerts.
+
 Manual replay creates a separate delivery with the original event identity. The replay command has its own idempotency key. The recipient may deduplicate the event even when a user deliberately replays it.
 
-For a rolling split-service update, upgrade notifications before discovery. An older notifications service rejects the new event type and the discovery outbox retains it for retry. Existing destinations keep their subscriptions until an administrator selects **Movie imported**.
+For a rolling split-service update, upgrade notifications before discovery. An older notifications service rejects the new event type and the discovery outbox retains it for retry. Existing destinations keep their subscriptions until an administrator selects new event types.
 
 The consumer deduplicates by event ID with a payload hash, atomically creating eligible per-destination deliveries. Idempotent replay acknowledges existing work; a duplicate ID with conflicting data is rejected. Outbox records are removed only after the consumer acknowledges persistence. The worker orders queued events by request and destination, allowing other requests/destinations to progress when a delivery is backing off.

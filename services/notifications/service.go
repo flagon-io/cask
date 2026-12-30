@@ -31,7 +31,7 @@ const (
 	maxAttempts     = 7
 )
 
-var eventTypes = []string{"request.submitted", "request.approved", "request.declined", "request.cancelled", "request.imported", "request.failed", "monitor.failed", "health.failed", "health.restored"}
+var eventTypes = []string{"request.submitted", "request.approved", "request.declined", "request.cancelled", "request.imported", "request.failed", "monitor.failed", "release.matched", "health.failed", "health.restored"}
 
 type serviceError struct {
 	status  int
@@ -365,8 +365,12 @@ func newJob(d destination, event contract.Event, now time.Time) (job, error) {
 }
 func validEvent(e contract.Event) bool {
 	d := e.Data
-	if e.Type == "monitor.failed" {
-		return ident.ValidV7(e.ID) && ident.ValidV7(d.ID) && e.Subject == d.ID && !e.Time.IsZero() && len(d.Title) > 0 && len(d.Title) <= 1024 && (d.Kind == "movie" || d.Kind == "series") && d.TMDBID > 0 && d.TMDBID <= 2147483647 && d.Status == "failed" && d.Version == 1
+	if e.Type == "monitor.failed" || e.Type == "release.matched" {
+		status := "failed"
+		if e.Type == "release.matched" {
+			status = "matched"
+		}
+		return ident.ValidV7(e.ID) && ident.ValidV7(d.ID) && e.Subject == d.ID && !e.Time.IsZero() && len(d.Title) > 0 && len(d.Title) <= 1024 && (d.Kind == "movie" || d.Kind == "series") && d.TMDBID > 0 && d.TMDBID <= 2147483647 && d.Status == status && d.Version == 1
 	}
 	if !ident.ValidV7(e.ID) || !slices.Contains(eventTypes, e.Type) || strings.HasPrefix(e.Type, "health.") || e.Time.IsZero() || e.Subject != d.ID || len(d.ID) != 32 || len(d.Title) == 0 || len(d.Title) > 1024 || (d.Kind != "movie" && d.Kind != "series") || d.TMDBID < 1 || d.TMDBID > 2147483647 || d.Version < 1 || d.Version > 3 {
 		return false

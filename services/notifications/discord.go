@@ -134,7 +134,7 @@ func (d deliveryClient) send(ctx context.Context, webhook string, event contract
 }
 
 func message(event contract.Event) (string, string, int) {
-	title := map[string]string{"request.failed": "Request needs attention", "monitor.failed": "Monitor needs attention", "health.failed": "Service unavailable", "health.restored": "Service restored", "request.submitted": "Media requested", "request.approved": "Request approved", "request.declined": "Request declined", "request.cancelled": "Request cancelled", "request.imported": "Movie imported", "notification.test": "Cask notification test"}[event.Type]
+	title := map[string]string{"request.failed": "Request needs attention", "monitor.failed": "Monitor needs attention", "release.matched": "Release announcement matched", "health.failed": "Service unavailable", "health.restored": "Service restored", "request.submitted": "Media requested", "request.approved": "Request approved", "request.declined": "Request declined", "request.cancelled": "Request cancelled", "request.imported": "Movie imported", "notification.test": "Cask notification test"}[event.Type]
 	details := event.Data.Title
 	if event.Type == "notification.test" {
 		details = "Your Cask notification destination is working."

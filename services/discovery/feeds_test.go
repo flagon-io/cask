@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -709,7 +710,7 @@ func TestAnnouncementSubscription(t *testing.T) {
 	save := func(rev int) {
 		t.Helper()
 		result, err := s.saveAnnouncements(in)
-		if err != nil || result.Policy != in.Policy || result.Revision != rev || result.SourceBinding != in.SourceBinding {
+		if err != nil || !reflect.DeepEqual(result.Policy, in.Policy) || result.Revision != rev || result.SourceBinding != in.SourceBinding {
 			t.Fatal(result, err)
 		}
 	}

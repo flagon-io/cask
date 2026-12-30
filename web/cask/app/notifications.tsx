@@ -34,6 +34,7 @@ const events = [
   ["request.cancelled", "Cancelled"],
   ["request.failed", "Request failure or stall"],
   ["monitor.failed", "Wanted failure or stall"],
+  ["release.matched", "Release announcement match"],
   ["health.failed", "Service unavailable"],
   ["health.restored", "Service restored"],
 ] as const;
