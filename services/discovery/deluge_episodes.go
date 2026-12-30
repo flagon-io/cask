@@ -30,6 +30,10 @@ func (st state) untrackedEpisode(r contract.Request, m contract.Media) bool {
 	if !st.seriesApproval(r) || !sameTitle(r.Media, m) || !seasonRequested(r, m.SeasonNumber) || st.blocks(m) || !st.allowsMonitoredImport(m) {
 		return false
 	}
+	return st.freeDelugeEpisode(m)
+}
+
+func (st state) freeDelugeEpisode(m contract.Media) bool {
 	for _, f := range st.Following {
 		if sameTitle(f.Series, m) && (f.All || f.Series.SeasonNumber == m.SeasonNumber) {
 			return false
@@ -53,18 +57,18 @@ func delugeSpan(name string) (medianame.Span, bool) {
 // so a changed air date or episode identity invalidates the administrator's review.
 type delugeSeasons map[[2]int]contract.Season
 
-func (s *Service) delugeEpisode(ctx context.Context, seasons delugeSeasons, st state, r contract.Request, relative, folder string, now time.Time) (contract.Request, []contract.Episode, error) {
+func (s *Service) delugeEpisode(ctx context.Context, seasons delugeSeasons, st delugeScope, r contract.Request, relative, folder string, now time.Time) (contract.Request, []contract.Episode, error) {
 	var none []contract.Episode
 	span, exact := delugeSpan(path.Base(relative))
 	season := span.Season
-	if !exact || season > 999 || span.Last > 9999 || !seasonRequested(r, season) {
+	if !exact || season > 999 || span.Last > 9999 || st.direct == nil && !seasonRequested(r, season) {
 		return r, none, nil
 	}
 	r.Media.SeasonNumber, r.Media.EpisodeNumber = season, span.First
 	if span.Last > span.First {
 		r.Media.EpisodeEnd = span.Last
 	}
-	if !delugeFileMatch(r, relative, folder) || !st.untrackedEpisode(r, r.Media) {
+	if !delugeFileMatch(r, relative, folder) || st.direct == nil && !st.untrackedEpisode(r, r.Media) {
 		return r, none, nil
 	}
 	key := [2]int{r.Media.TMDBID, season}
@@ -95,7 +99,7 @@ func (s *Service) delugeEpisode(ctx context.Context, seasons delugeSeasons, st s
 		episodes[i] = ep
 		r.Media.ReleaseDate = max(r.Media.ReleaseDate, ep.AirDate)
 	}
-	if slices.ContainsFunc(episodes, func(ep contract.Episode) bool { return ep.Number == 0 }) || !released(r.Media, now) || !validMonitor(monitorRecord{Media: r.Media}) {
+	if slices.ContainsFunc(episodes, func(ep contract.Episode) bool { return ep.Number == 0 }) || st.direct != nil && !st.canAddDelugeVideo(r.Media, now) || !released(r.Media, now) || !validMonitor(monitorRecord{Media: r.Media}) {
 		return r, none, nil
 	}
 	return r, episodes, nil
@@ -108,7 +112,7 @@ func delugeEpisodeToken(id string, m contract.Media) string {
 	return fmt.Sprintf("%x", key[:16])
 }
 
-func (st *state) trackDelugeEpisode(match delugeMatch, j *fulfillmentJob) (string, error) {
+func (st *state) trackDelugeVideo(match delugeMatch, j *fulfillmentJob) (string, error) {
 	if len(st.Monitors) >= maxRequests {
 		return "", failure(409, "The monitor list is full.")
 	}
@@ -123,8 +127,10 @@ func (st *state) trackDelugeEpisode(match delugeMatch, j *fulfillmentJob) (strin
 		QualityLimits: acquisition.QualityLimits{Quality: j.Selection.Quality, MinSeeders: 1, MinMiB: 1, MaxGiB: 512},
 	}
 	j.Independent = true
-	name := match.episodes[0].Name
-	if len(match.episodes) > 1 {
+	var name string
+	if len(match.episodes) == 1 {
+		name = match.episodes[0].Name
+	} else if len(match.episodes) > 1 {
 		name = fmt.Sprintf("%d episodes in one file", len(match.episodes))
 	}
 	st.Monitors = append(st.Monitors, monitorRecord{ID: id, Media: match.media, EpisodeName: name})

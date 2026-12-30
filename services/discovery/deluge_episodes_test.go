@@ -22,7 +22,7 @@ func TestDelugeRequestedEpisodes(t *testing.T) {
 	}
 	match := func(filename string, want int) contract.Media {
 		t.Helper()
-		candidate, episodes, err := s.delugeEpisode(t.Context(), seasons, st, r, filename, delugeEpisodeFolder(filename), now)
+		candidate, episodes, err := s.delugeEpisode(t.Context(), seasons, delugeScope{state: st}, r, filename, delugeEpisodeFolder(filename), now)
 		var ep contract.Episode
 		if len(episodes) > 0 {
 			ep = episodes[0]

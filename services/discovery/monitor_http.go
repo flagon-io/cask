@@ -49,7 +49,7 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 		response(w, out, err)
 	})
 	register("POST /v1/monitors/deluge-imports/review", true, func(w http.ResponseWriter, r *http.Request, a actor) {
-		var in contract.DelugeTransfer
+		var in contract.DelugeReview
 		if err := decode(w, r, &in); err != nil {
 			response(w, nil, err)
 			return

@@ -1135,7 +1135,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Match completed Deluge videos to Wanted monitors and approved requests */
+        /** Match completed Deluge videos to a title, Wanted monitors or approved requests */
         post: operations["review-deluge-import"];
         delete?: never;
         options?: never;
@@ -3453,7 +3453,7 @@ export interface components {
             approved_request?: boolean;
             /** @description Review token for the exact approved request or monitor and episode identity. */
             assignment: string;
-            /** @description Wanted monitor UUID, movie request ID or opaque requested episode token. */
+            /** @description Wanted monitor UUID, movie request ID or opaque review token for a new monitor. */
             id: string;
             /** Format: int64 */
             revision: number;
@@ -3473,12 +3473,14 @@ export interface components {
             client_id: string;
             /** @description Explicit approval to import the selected completed files into the library. Deluge stays read-only. */
             confirm: boolean;
+            /** @description Repeat the exact title from the one-time review. Only selected videos become Wanted monitors. */
+            title?: components["schemas"]["DelugeTitle"];
             transfer_id: string;
         };
         DelugeImportChoice: {
             /** @description Only for an explicit assignment from the selected transfer review. Use the file key and chosen target together. */
             assignment?: string;
-            /** @description Wanted monitor UUID, movie request ID or opaque requested episode token. */
+            /** @description Wanted monitor UUID, movie request ID or opaque review token for a new monitor. */
             id: string;
             key: string;
             /** Format: int64 */
@@ -3491,7 +3493,7 @@ export interface components {
             additional_episodes?: string[] | null;
             /** @description Fulfills an approved request without starting another download. */
             approved_request?: boolean;
-            /** @description Wanted monitor UUID, movie request ID or opaque requested episode token. */
+            /** @description Wanted monitor UUID, movie request ID or opaque review token for a new monitor. */
             id: string;
             key: string;
             name: string;
@@ -3517,6 +3519,26 @@ export interface components {
             /** @description Videos without usable labels. An administrator must explicitly pair each chosen file with a target in its group. */
             assignments?: components["schemas"]["DelugeAssignmentGroup"][] | null;
             options: components["schemas"]["DelugeImportOption"][];
+        };
+        DelugeReview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/DelugeReview.json
+             */
+            readonly $schema?: string;
+            /** Format: uuid */
+            client_id: string;
+            /** @description Match only this title for a one-time import without an existing monitor or request. */
+            title?: components["schemas"]["DelugeTitle"];
+            transfer_id: string;
+        };
+        DelugeTitle: {
+            /** @enum {string} */
+            kind: "movie" | "series";
+            movie_edition?: string;
+            /** Format: int64 */
+            tmdb_id: number;
         };
         Destination: {
             /**
@@ -3759,17 +3781,6 @@ export interface components {
              * @example https://example.com/errors/example
              */
             type: string;
-        };
-        ExistingTransfer: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/api/v1/schemas/ExistingTransfer.json
-             */
-            readonly $schema?: string;
-            /** Format: uuid */
-            client_id: string;
-            transfer_id: string;
         };
         FeedStatus: {
             /**
@@ -7433,7 +7444,7 @@ export interface components {
             assignment?: string;
             /** Format: uuid */
             client_id: string;
-            /** @description Wanted monitor UUID, movie request ID or opaque requested episode token. */
+            /** @description Wanted monitor UUID, movie request ID or opaque review token for a new monitor. */
             id: string;
             key: string;
             /** Format: int64 */
@@ -7450,7 +7461,7 @@ export interface components {
             client: string;
             /** Format: uuid */
             client_id: string;
-            /** @description Wanted monitor UUID, movie request ID or opaque requested episode token. */
+            /** @description Wanted monitor UUID, movie request ID or opaque review token for a new monitor. */
             id: string;
             key: string;
             name: string;
@@ -16063,7 +16074,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ExistingTransfer"];
+                "application/json": components["schemas"]["DelugeReview"];
             };
         };
         responses: {

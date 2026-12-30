@@ -91,11 +91,11 @@ func TestExistingDelugeImport(t *testing.T) {
 		s := open()
 		r := contract.Request{ID: strings.Repeat("a", 32), Media: rec.Media, Status: "pending", UpdatedAt: "2026-01-01T00:00:00Z"}
 		s.state.Requests = []contract.Request{r}
-		if res, err := s.reviewDeluge(ctx, pick); err != nil || len(res.Options) != 0 {
+		if res, err := s.reviewDeluge(ctx, contract.DelugeReview{ExistingTransfer: pick}); err != nil || len(res.Options) != 0 {
 			t.Fatal("pending request offered", res, err)
 		}
 		s.state.Requests[0].Status = "approved"
-		matches, err := s.reviewTransfer(ctx, pick, nil, nil)
+		matches, err := s.reviewTransfer(ctx, pick, nil, nil, nil)
 		if err != nil || len(matches) != 1 || !matches[0].option.ApprovedRequest {
 			t.Fatal("approved request missing", err)
 		}
@@ -128,7 +128,7 @@ func TestExistingDelugeImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := s.state.Monitors[0].ID
-	review, err := s.reviewDeluge(ctx, pick)
+	review, err := s.reviewDeluge(ctx, contract.DelugeReview{ExistingTransfer: pick})
 	if err != nil || len(review.Options) != 1 {
 		t.Fatal(review, err)
 	}

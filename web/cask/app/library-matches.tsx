@@ -1,4 +1,5 @@
 "use client";
+import { searchMedia } from "./media-search";
 import { editionLabels } from "./movie-editions";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -36,35 +37,6 @@ const normalize = (s: string) =>
 const guess = (item: Item) =>
   item.title.replace(/[._]+/g, " ").trim().slice(0, 200);
 
-async function search(
-  item: Item,
-  query: string,
-  signal: AbortSignal,
-  page = 1,
-) {
-  const api = await authenticatedApiClient();
-  if (/^#\d+$/.test(query)) {
-    const { data, error } = await api.GET(
-      "/api/v1/discovery/media/{kind}/{id}",
-      {
-        params: { path: { kind: item.kind, id: Number(query.slice(1)) } },
-        signal,
-        cache: "no-store",
-      },
-    );
-    if (!data) throw Error(error?.detail || "Could not find that ID.");
-    return { items: [data], totalPages: 1 };
-  }
-  const { data, error } = await api.GET("/api/v1/discovery/search", {
-    params: { query: { kind: item.kind, query, page, release: "all" } },
-    signal,
-    cache: "no-store",
-  });
-  if (!data)
-    throw Error(error?.detail || "Check the TMDB connection and try again.");
-  return data;
-}
-
 function Finder({
   item,
   choose,
@@ -85,7 +57,7 @@ function Finder({
     const id = setTimeout(async () => {
       if (!q.trim()) return;
       try {
-        const found = await search(item, q.trim(), c.signal, page);
+        const found = await searchMedia(item.kind, q.trim(), c.signal, page);
         if (!c.signal.aborted) {
           setHits(found.items ?? []);
           setPages(Math.min(500, found.totalPages));
@@ -306,7 +278,7 @@ export function LibraryMatches({
       while (!c.signal.aborted && pending.length) {
         const item = pending.shift()!;
         try {
-          const result = await search(item, guess(item), c.signal);
+          const result = await searchMedia(item.kind, guess(item), c.signal);
           const exact = (result.items ?? []).filter(
             (m) =>
               normalize(m.title) === normalize(item.title) &&
