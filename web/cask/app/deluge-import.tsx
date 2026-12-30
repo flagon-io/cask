@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
@@ -36,7 +37,10 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
   const [reading, setReading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const [options, setOptions] = useState<Option[]>();
-  const [chosen, setChosen] = useState<Option[]>([]);
+  const [chosen, setChosen] = useState<(Option & { assignment?: string })[]>([]);
+  const [groups, setGroups] = useState<S["DelugeAssignmentGroup"][]>([]);
+  const [editing, setEditing] = useState("");
+  const [filter, setFilter] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -64,7 +68,10 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
           body: { client_id, transfer_id }, signal,
         });
         if (signal.aborted) return;
-        if (data) setOptions(data.options);
+        if (data) {
+          setOptions(data.options);
+          setGroups(data.assignments ?? []);
+        }
         else setError(error?.detail ?? "Check the completed files and download mapping.");
       } catch {
         if (!signal.aborted) setError("Could not inspect Deluge.");
@@ -86,7 +93,7 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
         ? await api.PUT("/api/v1/monitors/deluge-imports", {
             body: {
               client_id, transfer_id, confirm: true,
-              choices: chosen.map(({ id, key, revision }) => ({ id, key, revision })),
+              choices: chosen.map(({ id, key, revision, assignment }) => ({ id, key, revision, assignment })),
             },
           })
         : await api.PUT("/api/v1/monitors/deluge-imports/scan", {
@@ -118,17 +125,17 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
     {count ? (
       <p role="status">Queued {count} for import. {chosen.some(v=>v.approved_request) && <a href="#requests" onClick={close}>Open Requests</a>}{" "}{transfer && chosen.some(v=>!v.approved_request) && <a href="#wanted" onClick={close}>Open Wanted</a>}</p>
     ) : <>
-      {!transfer && <p>Scanning approved movies, seasons and series without a download job and eligible Wanted monitors, including paused ones. Requests can match any enabled Deluge queue. Monitors use their configured client.</p>}
+      {!transfer && <p>Scanning approved movies, seasons and series without a download job and eligible Wanted monitors, including paused ones. Requests can match any enabled Deluge queue. Monitors use their configured client. For missing episode numbers or movie editions, open Activity &gt; Transfers and choose Import to Wanted.</p>}
       {page && <>
         <p role="status">{page.complete} completed transfers observed. {options?.length} possible matches so far.</p>
         {page.skipped > 0 && <p>{page.skipped} similar titles on this page had no verifiable match.</p>}
         {page.unavailable > 0 && <p role="alert">Could not reach {page.unavailable} Deluge clients. Check connections.</p>}
         {page.truncated && <p role="alert">A client exceeded the queue limit. Some transfers could not be checked.</p>}
       </>}
-      {options?.length === 0 && !page?.next && <p>No matching monitors or approved requests. Approve a movie, season or series without starting a download, or select a movie or episode in Wanted
+      {options?.length === 0 && !groups.length && !page?.next && <p>No matching monitors or approved requests. Approve a movie, season or series without starting a download, or select a movie or episode in Wanted
         with library imports enabled and this Deluge client. Check the title, year or episode number,
         resolution, download mapping and release date. Files already in the library are ineligible.</p>}
-      {!!options?.length && <>
+      {options && (options.length > 0 || groups.length > 0) && <>
         <p>Choose up to 12 videos, one per movie or episode. A combined video covers every episode in its range. Selected episodes from approved requests will appear in Wanted. Cask will verify library ownership, then
           hardlink or copy the selected files. Deluge keeps the original files and seeding settings.</p>
         {!transfer && <div className="actions">
@@ -156,6 +163,52 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
               <small>{option.quality} / {videoSize(option.size)}</small></span>
           </label>;
         })}
+        {groups.length > 0 && <>
+          <strong>Assign videos without labels</strong>
+          <p>Check each file against the release listing. Only assign a video if you can verify its episode or movie edition. Unassigned videos stay in Deluge.</p>
+          {groups.map(group => group.files.map(file => {
+            const picked = chosen.find(v => v.assignment && v.key === file.key);
+            const open = editing === file.key;
+            const candidates = open ? group.targets.filter(t =>
+              t.title.toLowerCase().includes(filter.trim().toLowerCase()) &&
+              !chosen.some(v => v !== picked && coveredIDs(v).includes(t.id))) : [];
+            return <div className="grid min-w-0 gap-2" key={file.key}>
+              <span className="break-all">{file.name}</span>
+              <small>{group.quality} / {videoSize(file.size)}</small>
+              {picked && <strong>{picked.title} ({picked.approved_request ? "approved request" : "Wanted"})</strong>}
+              <div className="actions">
+                <Button type="button" size="sm" variant="secondary"
+                  aria-label={(open ? "Close assignment for " : "Assign ") + file.name}
+                  disabled={busy || (!picked && chosen.length >= 12)}
+                  onClick={() => { setEditing(open ? "" : file.key); setFilter(""); setConfirmed(false); }}>
+                  {open ? "Close" : picked ? "Change assignment" : "Assign video"}
+                </Button>
+                {picked && <Button type="button" size="sm" variant="ghost" disabled={busy}
+                  onClick={() => {setChosen(chosen.filter(v => v !== picked)); setConfirmed(false); setEditing("");}}>
+                  Clear assignment
+                </Button>}
+              </div>
+              {open && <>
+                {group.targets.length > 30 && <input aria-label="Filter assignments" placeholder="Search by episode number or title"
+                  value={filter} onChange={e => setFilter(e.target.value)} />}
+                {candidates.length ? <SelectField aria-label={"Target for " + file.name} value={picked?.assignment ?? ""}
+                  disabled={busy} onValueChange={value => {
+                    const target = candidates.find(t => t.assignment === value);
+                    if (!target) return;
+                    setChosen([...chosen.filter(v => v !== picked), {...file, ...target, quality:group.quality}]);
+                    setConfirmed(false);
+                    setEditing("");
+                  }}>
+                  <SelectItem value="">Choose the verified match</SelectItem>
+                  {candidates.slice(0, 100).map(t => <SelectItem key={t.assignment} value={t.assignment}>
+                    {t.title} ({t.approved_request ? "approved request" : "Wanted"})
+                  </SelectItem>)}
+                </SelectField> : <small>No unused matches. Check your selections and filter.</small>}
+                {candidates.length > 100 && <small>Showing the first 100 matches. Filter to narrow the list.</small>}
+              </>}
+            </div>;
+          }))}
+        </>}
         <label className="monitor-check version-confirm">
           <input type="checkbox" checked={confirmed} disabled={!chosen.length || busy}
             onChange={(e) => setConfirmed(e.target.checked)} />

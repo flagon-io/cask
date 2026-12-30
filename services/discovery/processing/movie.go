@@ -33,6 +33,7 @@ type Movie struct {
 	MovieFolderInode            *uint64
 	PrepareExchange             func(current, next Receipt) bool
 	MovieEdition                string
+	AssignedEdition             bool
 	FilenameTemplate            string
 	StageReady                  func(Receipt) error
 	StageID                     string
@@ -113,7 +114,11 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		return ErrSource
 	}
 	if m.MovieEdition != "" && m.StageID == "" && !medianame.EditionPath(filepath.ToSlash(videoPath), m.Title, m.Year, m.MovieEdition) {
-		return ErrSource
+		// Only an explicitly assigned, fingerprinted Deluge source can lack
+		// a cut label. The publication guard checks the same assignment again.
+		if !m.AssignedEdition || !medianame.UnlabelledEdition(filepath.ToSlash(videoPath), m.Title, m.Year) || m.Archive != nil || m.ReviewedSource == nil || m.ReviewedSource.Sample == "" || m.ReviewedSource.Path != videoPath || m.BeforePublish == nil || m.VerifiedQuality == "" || m.Previous != nil || m.ReacquireFolder != 0 {
+			return ErrSource
+		}
 	}
 	ext := strings.ToLower(filepath.Ext(videoPath))
 	format := map[string]string{".mkv": "matroska", ".mp4": "mov", ".m4v": "mov", ".webm": "matroska"}[ext]

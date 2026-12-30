@@ -22,11 +22,32 @@ type DelugeImportOption struct {
 	Size               int64    `json:"size"`
 }
 
+type DelugeAssignmentFile struct {
+	Key  string `json:"key" pattern:"^[a-f0-9]{64}$"`
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+}
+
+type DelugeAssignmentTarget struct {
+	DelugeTarget
+	Assignment      string `json:"assignment" pattern:"^[a-f0-9]{64}$" doc:"Review token for the exact approved request or monitor and episode identity."`
+	Title           string `json:"title"`
+	ApprovedRequest bool   `json:"approved_request,omitempty"`
+}
+
+type DelugeAssignmentGroup struct {
+	Quality string                   `json:"quality" enum:"720p,1080p,2160p"`
+	Files   []DelugeAssignmentFile   `json:"files" nullable:"false"`
+	Targets []DelugeAssignmentTarget `json:"targets" nullable:"false"`
+}
+
 type DelugeImportReview struct {
-	Options []DelugeImportOption `json:"options" nullable:"false"`
+	Assignments []DelugeAssignmentGroup `json:"assignments,omitempty" doc:"Videos without usable labels. An administrator must explicitly pair each chosen file with a target in its group."`
+	Options     []DelugeImportOption    `json:"options" nullable:"false"`
 }
 
 type DelugeImportChoice struct {
+	Assignment string `json:"assignment,omitempty" pattern:"^[a-f0-9]{64}$" doc:"Only for an explicit assignment from the selected transfer review. Use the file key and chosen target together."`
 	DelugeTarget
 	Key string `json:"key" pattern:"^[a-f0-9]{64}$"`
 }

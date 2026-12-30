@@ -193,6 +193,9 @@ RUN --network=none timeout 300s node transmission.mjs --deluge --series --existi
 FROM deluge AS deluge-scan
 RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --scan-deluge && touch /tmp/deluge-scan.ok
 
+FROM deluge AS deluge-assignments
+RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --assign-files && touch /tmp/deluge-assignments.ok
+
 FROM deluge AS deluge-existing
 RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge && touch /tmp/deluge-existing.ok
 
@@ -364,6 +367,7 @@ COPY --from=deluge-pack-upgrade /tmp/deluge-pack-upgrade.ok /
 COPY --from=deluge-episode-upgrade /tmp/deluge-episode-upgrade.ok /
 COPY --from=deluge-scan /tmp/deluge-scan.ok /
 COPY --from=deluge-existing /tmp/deluge-existing.ok /
+COPY --from=deluge-assignments /tmp/deluge-assignments.ok /
 COPY --from=deluge-library-episode /tmp/deluge-library-episode.ok /
 COPY --from=deluge-adopt /tmp/deluge-adopt.ok /
 COPY --from=deluge-upgrade /tmp/deluge-upgrade.ok /

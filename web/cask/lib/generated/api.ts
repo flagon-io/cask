@@ -3437,6 +3437,30 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        DelugeAssignmentFile: {
+            key: string;
+            name: string;
+            /** Format: int64 */
+            size: number;
+        };
+        DelugeAssignmentGroup: {
+            files: components["schemas"]["DelugeAssignmentFile"][];
+            /** @enum {string} */
+            quality: "720p" | "1080p" | "2160p";
+            targets: components["schemas"]["DelugeAssignmentTarget"][];
+        };
+        DelugeAssignmentTarget: {
+            approved_request?: boolean;
+            /** @description Review token for the exact approved request or monitor and episode identity. */
+            assignment: string;
+            /** @description Wanted monitor UUID, movie request ID or opaque requested episode token. */
+            id: string;
+            /** Format: int64 */
+            revision: number;
+            /** Format: int64 */
+            tag_revision?: number;
+            title: string;
+        };
         DelugeImportBatch: {
             /**
              * Format: uri
@@ -3452,6 +3476,8 @@ export interface components {
             transfer_id: string;
         };
         DelugeImportChoice: {
+            /** @description Only for an explicit assignment from the selected transfer review. Use the file key and chosen target together. */
+            assignment?: string;
             /** @description Wanted monitor UUID, movie request ID or opaque requested episode token. */
             id: string;
             key: string;
@@ -3488,6 +3514,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/DelugeImportReview.json
              */
             readonly $schema?: string;
+            /** @description Videos without usable labels. An administrator must explicitly pair each chosen file with a target in its group. */
+            assignments?: components["schemas"]["DelugeAssignmentGroup"][] | null;
             options: components["schemas"]["DelugeImportOption"][];
         };
         Destination: {
@@ -7401,6 +7429,8 @@ export interface components {
             confirm: boolean;
         };
         WantedDelugeChoice: {
+            /** @description Only for an explicit assignment from the selected transfer review. Use the file key and chosen target together. */
+            assignment?: string;
             /** Format: uuid */
             client_id: string;
             /** @description Wanted monitor UUID, movie request ID or opaque requested episode token. */

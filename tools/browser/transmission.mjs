@@ -82,8 +82,9 @@ const multi=process.argv.includes("--multi");
 const box=process.argv.includes("--box-set");
 const lateBatch=process.argv.includes("--ordered-batch");
 const packTitle=lateBatch?"Fixture.Discovery.Series.-.013-016.Batch.720p.WEB":box?"Fixture.Discovery.Series.Complete.Series.1080p.WEB":"Fixture.Discovery.Series."+(multi?"S02-S04":"S02")+".COMPLETE."+(upgradeEpisode?"720p":"1080p")+".WEB";
+const assignFiles=process.argv.includes("--assign-files");
 const episodes=series?await Promise.all([1,2,3].map(async n=>({
-  name:lateBatch?"Fixture.Discovery.Series.-.0"+[14,15,13,16][n]+".webm":(process.argv.includes("--scan-deluge")?"":"Fixture.Discovery.Series.")+"S02E0"+n+".webm",bytes:await readFile("/tmp/episode"+n+".webm"),
+  name:assignFiles?["","blue.webm","amber.webm","green.webm"][n]:lateBatch?"Fixture.Discovery.Series.-.0"+[14,15,13,16][n]+".webm":(process.argv.includes("--scan-deluge")?"":"Fixture.Discovery.Series.")+"S02E0"+n+".webm",bytes:await readFile("/tmp/episode"+n+".webm"),
 }))):[];
 const combinedRequest=process.argv.includes("--combined-request");
 if(combinedRequest)episodes.push({name:"Fixture.Discovery.Series.S02E01-E02.webm",bytes:await readFile("/tmp/fallback.webm")});
@@ -1810,6 +1811,7 @@ async function checkExistingDeluge(app,member){
     if(tv)await button(owner,"Series").click();
     await button(owner,tv?"Details for Fixture Discovery Series":"Details for Fixture Automatic Movie").first().click();
     await button(owner,tv?"Monitor series":"Monitor movie").click();
+    if(!tv&&assignFiles)await choose(dialog.getByLabel("Movie edition",{exact:true}),"extended");
     if(tv){
       await button(dialog,"Select episodes").click();
       await choose(dialog.getByLabel("Season",{exact:true}),"2");
@@ -1867,9 +1869,20 @@ async function checkExistingDeluge(app,member){
       await button(row,"Import to Wanted").click();
       const result=await review;
       assert.equal(result.status(),200);
-      const options=(await result.json()).options;
-      assert.equal(options.length,release===movie?1:3);
-      for(const secret of [release.hash,mapping.remote,"/data/"])assert.ok(!JSON.stringify(options).includes(secret));
+      const body=await result.json(),options=body.options;
+      assert.equal(options.length,assignFiles?0:release===movie?1:3);
+      for(const secret of [release.hash,mapping.remote,"/data/"])assert.ok(!JSON.stringify(body).includes(secret));
+      if(assignFiles){
+        const group=body.assignments[0];
+        assert.equal(group.files.length,release===movie?1:3);
+        await button(dialog,"Queue imports (0)").waitFor();
+        for(const [file,code] of release===movie?[[movie.title+".webm","Extended"]]:[["amber.webm","S02E02"],["blue.webm","S02E01"]]){
+          await button(dialog,"Assign "+file).click();
+          await dialog.getByRole("combobox",{name:"Target for "+file}).click();
+          if(code==="S02E01")assert.equal(await dialog.getByRole("option",{name:/S02E02/}).count(),0);
+          await dialog.getByRole("option",{name:new RegExp(code)}).click();
+        }
+      }
       assert.equal((await member.request.post(result.url(),{headers:{Authorization:"Bearer "+token},data:result.request().postDataJSON()})).status(),403);
       for(const option of options){
         if(option.title.includes("S02E03"))continue;
@@ -1897,11 +1910,25 @@ async function checkExistingDeluge(app,member){
   app=await restart(app);
   await owner.reload();
   await monitor("S02E03").getByText("Paused",{exact:true}).waitFor();
-  const files=[[libraryFile,preMovieDir+"/"+movie.title+".webm",video]];
+  const files=[[assignFiles?libraryDir+"/"+libraryName+" {edition-Extended}.webm":libraryFile,preMovieDir+"/"+movie.title+".webm",video]];
   for(const [i,ep] of episodes.entries()){
     const dst=seasonDir+"/"+showName+" - S02E0"+(i+1)+".webm";
     if(i===2){await assert.rejects(stat(dst),{code:"ENOENT"});continue;}
     files.push([dst,prePackDir+"/"+pack.title+"/"+ep.name,ep.bytes]);
+  }
+  if(assignFiles){
+    // Remove only the disposable library links. Recovery must reuse the
+    // reviewed identities even after the in-memory review has gone away.
+    await unlink(files[0][0]);
+    await unlink(files[1][0]);
+    await button(owner,"Check files").click();
+    for(const label of ["Fixture Automatic Movie","S02E01"]){
+      const row=monitor(label);
+      await button(row,"Restore file").click();
+      await button(row,"Confirm restore").click();
+      await row.getByText("Imported",{exact:true}).first().waitFor({timeout:65000});
+    }
+    console.log("PASS: restored the assigned edition and episode from Deluge after restart");
   }
   for(const [dst,src,bytes] of files){
     assert.equal((await stat(dst,{bigint:true})).ino,(await stat(src,{bigint:true})).ino);
