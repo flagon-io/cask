@@ -21,10 +21,10 @@ func TestManagerQualityOrders(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/series/api/v3/qualityprofile":
-			w.Write([]byte(`[{"name":"HD","private":"private","items":[
+			w.Write([]byte(`[{"name":"HD","cutoff":1001,"private":"private","items":[
  {"allowed":true,"quality":{"name":"DVD"}},
  {"allowed":true,"quality":{"name":"HDTV-720p"}},
- {"allowed":true,"items":[{"quality":{"name":"WEBRip-1080p"}},{"quality":{"name":"WEBDL-1080p"}}]},
+ {"allowed":true,"id":1001,"items":[{"quality":{"name":"WEBRip-1080p"}},{"quality":{"name":"WEBDL-1080p"}}]},
  {"allowed":false,"items":[{"quality":{"name":"Bluray-1080p"},"allowed":true}]},
  {"allowed":true,"quality":{"name":"Bluray-1080p Remux"}}]}]`))
 		case "/broken/api/v3/qualityprofile":
@@ -64,7 +64,7 @@ func TestManagerQualityOrders(t *testing.T) {
 			t.Fatal(out)
 		}
 		got := out.Items[0]
-		if got.Unsupported != 1 || !slices.Equal(got.Resolutions, []string{"1080p", "720p"}) || !slices.Equal(got.QualityTiers, []string{"Remux-1080p", "WEBRip-1080p,WEBDL-1080p", "HDTV-720p"}) {
+		if got.QualityCutoff != 2 || got.Unsupported != 1 || !slices.Equal(got.Resolutions, []string{"1080p", "720p"}) || !slices.Equal(got.QualityTiers, []string{"Remux-1080p", "WEBRip-1080p,WEBDL-1080p", "HDTV-720p"}) {
 			t.Fatal(got)
 		}
 	}

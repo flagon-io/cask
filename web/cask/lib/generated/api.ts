@@ -4017,6 +4017,11 @@ export interface components {
             /** @description Removal interrupted. Review and confirm again to finish. */
             purging?: boolean;
             quality: string;
+            /**
+             * Format: int64
+             * @description One-based quality group under this monitor's fixed rule.
+             */
+            quality_tier?: number;
             /** @description Reviewed basename without the extension for upgrades that remove old release tags. */
             replacement_stem?: string;
             /** Format: int64 */
@@ -4577,6 +4582,11 @@ export interface components {
         };
         ManagerQualityOrder: {
             name: string;
+            /**
+             * Format: int64
+             * @description Position of the manager cutoff when it maps to a supported enabled group.
+             */
+            quality_cutoff?: number;
             /** @description Supported enabled groups in descending preference. Commas separate tied formats. */
             quality_tiers: string[];
             resolutions: string[];
@@ -4865,6 +4875,11 @@ export interface components {
             installed_quality?: string;
             /** Format: int64 */
             installed_score?: number;
+            /**
+             * Format: int64
+             * @description One-based quality group under this monitor's fixed rule.
+             */
+            installed_tier?: number;
             /** Format: int64 */
             keep_backups?: number;
             media: components["schemas"]["Media"];
@@ -5080,11 +5095,11 @@ export interface components {
             start_paused?: boolean;
             /** Format: int64 */
             tmdb_id: number;
-            /** @description Watch each new monitor’s own imports for a better resolution or score, including future episodes. */
+            /** @description Watch each new monitor’s own imports for a better quality group, resolution or score, including future episodes. */
             upgrade?: boolean;
             /**
              * Format: int64
-             * @description Stop at the preferred resolution and this minimum score. Zero targets resolution alone.
+             * @description Stop at the quality cutoff and this minimum score. Zero targets quality alone.
              */
             upgrade_score?: number;
             /** @description Use the manually linked title-and-year series folder for episode imports. Requires a verified link and filenames without TMDB tags. */
@@ -5172,7 +5187,7 @@ export interface components {
             upgrade?: boolean;
             /**
              * Format: int64
-             * @description Zero targets resolution alone.
+             * @description Zero targets the quality cutoff alone.
              */
             upgrade_score?: number;
         };
@@ -5197,7 +5212,7 @@ export interface components {
             upgrade?: boolean;
             /**
              * Format: int64
-             * @description Zero targets resolution alone.
+             * @description Zero targets the quality cutoff alone.
              */
             upgrade_score?: number;
         };
@@ -5225,7 +5240,7 @@ export interface components {
             upgrade?: boolean;
             /**
              * Format: int64
-             * @description Zero targets resolution alone.
+             * @description Zero targets the quality cutoff alone.
              */
             upgrade_score?: number;
         };
@@ -5506,6 +5521,11 @@ export interface components {
             prefer_labels?: string;
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
+            /**
+             * Format: int64
+             * @description Stop upgrading at this source tier or better, subject to the score target. Defaults to the first tier.
+             */
+            quality_cutoff?: number;
             /** @description Best first. Comma-separated source-resolution keys within a tier are equally preferred. */
             quality_tiers?: string[] | null;
             require_tmdb: boolean;
@@ -6040,6 +6060,11 @@ export interface components {
             prefer_labels?: string;
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
+            /**
+             * Format: int64
+             * @description Stop upgrading at this source tier or better, subject to the score target. Defaults to the first tier.
+             */
+            quality_cutoff?: number;
             /** @description Best first. Comma-separated source-resolution keys within a tier are equally preferred. */
             quality_tiers?: string[] | null;
             require_tmdb: boolean;
@@ -6207,6 +6232,11 @@ export interface components {
             prefer_labels?: string;
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
+            /**
+             * Format: int64
+             * @description Stop upgrading at this source tier or better, subject to the score target. Defaults to the first tier.
+             */
+            quality_cutoff?: number;
             /** @description Best first. Comma-separated source-resolution keys within a tier are equally preferred. */
             quality_tiers?: string[] | null;
             require_tmdb: boolean;
@@ -6780,6 +6810,8 @@ export interface components {
             /** Format: int64 */
             tvmaze_id?: number;
             upgrade?: boolean;
+            /** @description Source and resolution group targeted by automatic upgrades. */
+            upgrade_group?: string;
             /** Format: int64 */
             upgrade_score?: number;
             /** @description Use the manually linked title-and-year series folder for episode imports. Requires a verified link and filenames without TMDB tags. */
@@ -6868,7 +6900,7 @@ export interface components {
             upgrade?: boolean;
             /**
              * Format: int64
-             * @description Zero targets resolution alone.
+             * @description Zero targets the quality cutoff alone.
              */
             upgrade_score?: number;
         };
@@ -6891,7 +6923,7 @@ export interface components {
             upgrade?: boolean;
             /**
              * Format: int64
-             * @description Zero targets resolution alone.
+             * @description Zero targets the quality cutoff alone.
              */
             upgrade_score?: number;
         };

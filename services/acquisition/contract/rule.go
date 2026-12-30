@@ -136,6 +136,7 @@ type FormatRule struct {
 
 // QualityLimits is a snapshot. A profile never grants a source, client or import permission.
 type QualityLimits struct {
+	QualityCutoff          int          `json:"quality_cutoff,omitempty" minimum:"1" maximum:"14" doc:"Stop upgrading at this source tier or better, subject to the score target. Defaults to the first tier."`
 	QualityTiers           []string     `json:"quality_tiers,omitempty" maxItems:"14" doc:"Best first. Comma-separated source-resolution keys within a tier are equally preferred."`
 	MinPerMinute           int          `json:"min_mib_per_minute,omitempty" minimum:"0" maximum:"1024" doc:"Minimum MiB per minute of TMDB runtime, zero disables."`
 	MaxPerMinute           int          `json:"max_mib_per_minute,omitempty" minimum:"0" maximum:"1024" doc:"Maximum MiB per minute of TMDB runtime, zero disables."`
@@ -188,7 +189,22 @@ func (l QualityLimits) Rank(quality string) int {
 
 func (l QualityLimits) UsesRuntime() bool { return l.MinPerMinute > 0 || l.MaxPerMinute > 0 }
 
+// ReleaseRank is zero-based for both resolution and source orders. A source
+// order always requires evidence from the release search, even at one resolution.
+func (l QualityLimits) ReleaseRank(quality string, tier int) int {
+	if len(l.QualityTiers) == 0 && tier == 0 {
+		return l.Rank(quality)
+	}
+	if tier < 1 || tier > len(l.QualityTiers) || quality == "" || !strings.Contains(l.QualityTiers[tier-1]+",", "-"+quality+",") {
+		return -1
+	}
+	return tier - 1
+}
+
 func (l QualityLimits) Valid() bool {
+	if l.QualityCutoff < 0 || l.QualityCutoff > len(l.QualityTiers) {
+		return false
+	}
 	if len(l.QualityTiers) > 0 {
 		order, ok := medianame.QualityOrder(l.QualityTiers)
 		if !ok || order != [3]string{l.Quality, l.Fallback, l.LastChoice} {

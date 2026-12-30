@@ -12,16 +12,17 @@ import (
 )
 
 func TestRetainQualityOrder(t *testing.T) {
-	local := acquisition.QualityLimits{Quality: "1080p", Fallback: "720p", QualityTiers: []string{"WEBDL-1080p", "HDTV-720p"}}
+	local := acquisition.QualityLimits{Quality: "1080p", Fallback: "720p", QualityCutoff: 2, QualityTiers: []string{"WEBDL-1080p", "HDTV-1080p", "HDTV-720p"}}
 	dst := acquisition.QualityLimits{Quality: "2160p"}
 	if retainFields(&dst, local, []string{"quality_tiers"}) || !retainFields(&dst, local, []string{"quality"}) || !reflect.DeepEqual(local, dst) {
 		t.Fatal(dst)
 	}
 	rule := &acquisition.MovieRule{QualityLimits: dst, CopyToLibrary: true}
-	if validUpgrade(rule, 0) {
-		t.Fatal("cannot infer release source from installed resolution")
+	if !validUpgrade(rule, 0) {
+		t.Fatal("expected a source upgrade from HDTV-720p")
 	}
 	rule.QualityTiers = nil
+	rule.QualityCutoff = 0
 	if !validUpgrade(rule, 0) {
 		t.Fatal("resolution upgrades should remain available")
 	}

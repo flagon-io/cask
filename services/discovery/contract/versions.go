@@ -13,6 +13,7 @@ type EmbeddedTrack struct {
 }
 
 type FileVersion struct {
+	QualityTier       int             `json:"quality_tier,omitempty" doc:"One-based quality group under this monitor's fixed rule."`
 	ReplacementStem   string          `json:"replacement_stem,omitempty" doc:"Reviewed basename without the extension for upgrades that remove old release tags."`
 	ProtectedOriginal bool            `json:"protected_original,omitempty" doc:"Adopted or legacy version excluded from automatic backup removal."`
 	CanRecover        bool            `json:"can_recover,omitempty" doc:"This verified backup can become the active video at a vacant path."`

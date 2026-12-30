@@ -83,6 +83,7 @@ func usePack(j *fulfillmentJob, peer fulfillmentJob) {
 	j.Selection = peer.Selection
 	if j.Upgrade {
 		j.SelectedScore = peer.SelectedScore
+		j.SelectedTier = peer.SelectedTier
 	}
 	j.Hash = peer.Hash
 	j.ClientBinding = peer.ClientBinding

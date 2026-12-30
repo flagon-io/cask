@@ -199,6 +199,7 @@ func (s *Service) trySeasonPack(ctx context.Context, r contract.Request, j fulfi
 					peer.Selection = &selection
 					if peer.Upgrade {
 						peer.SelectedScore = preview.Best.Score
+						peer.SelectedTier = preview.Best.QualityTier
 					}
 					peer.ExpectedBytes = preview.Best.SizeBytes
 					peer.Usenet = preview.Best.Protocol == "usenet"

@@ -4,7 +4,7 @@ import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 
 type ApprovalUpgrades struct {
 	Upgrade       bool `json:"upgrade,omitempty" doc:"Track verified original imports in Wanted until the preferred quality and score are reached."`
-	UpgradeScore  int  `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"Zero targets resolution alone."`
+	UpgradeScore  int  `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"Zero targets the quality cutoff alone."`
 	AutoExtension bool `json:"auto_extension,omitempty" doc:"Allow verified upgrades to change the file extension and retain the original as a backup."`
 }
 

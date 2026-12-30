@@ -65,7 +65,7 @@ func (j *fulfillmentJob) replace(automatic bool) {
 	j.ReleaseKey, j.Hash, j.ClientBinding, j.ImportMode = "", "", "", ""
 	j.Selection, j.Watch = nil, nil
 	j.AutoCopy = false
-	j.PollErrors, j.SearchFailures, j.SelectedScore = 0, 0, 0
+	j.PollErrors, j.SearchFailures, j.SelectedScore, j.SelectedTier = 0, 0, 0, 0
 	j.NextAttempt = time.Time{}
 	if automatic {
 		j.NextAttempt = time.Now().UTC().Add(time.Minute + time.Duration(rand.IntN(30))*time.Second)

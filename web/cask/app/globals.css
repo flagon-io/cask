@@ -489,6 +489,8 @@ button.account-avatar {padding:0}
 .quality-fields :is(input,.cask-select) {min-width:0;max-width:100%}
 .quality-fields .resolution legend {margin-bottom:7px;font-size:.87rem;color:#d6d7dd}
 .quality-fields p,.quality-fields .profile-error {font-size:.85rem;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
+.source-order summary {cursor:pointer;font-size:.9rem}
+.source-order .profile-actions,.source-order .profile-bar {margin:10px 0;align-items:center}
 .quality-fields .quality-order {list-style:decimal;padding-left:1.5rem;font-size:.875rem;line-height:1.6;overflow-wrap:anywhere}
 .quality-fields .profile-error {color:#f7acac}
 .quality-grid,.profile-bar,.profile-actions {display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;min-width:0}

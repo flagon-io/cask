@@ -14,7 +14,7 @@ const fileFor=n=>dir+"/"+series+" - S02E0"+n+".webm";
 export async function managers(partial,acrossSeasons){
   assert.equal(split,false);
   const file="/config/integrations/sources.json";
-  const orders=[{id:1,name:"Preferred WEB",items:[
+  const orders=[{id:1,name:"Preferred WEB",cutoff:1000,items:[
     {quality:{name:"DVD"},allowed:true},
     {quality:{name:"HDTV-1080p"},allowed:true},
     {id:1000,name:"WEB",allowed:true,items:[
@@ -148,6 +148,7 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
   assert.equal((await post(member,body)).status(),403);
   if(!gap){
     for(const rule of [body.movie_rule,body.series_rule]){
+      assert.equal(rule.quality_cutoff,1);
       assert.deepEqual(rule.quality_tiers,["WEBRip-1080p,WEBDL-1080p","HDTV-1080p"]);
     }
     const {token}=await (await member.request.get(base+"/api/auth/token")).json();

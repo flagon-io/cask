@@ -40,7 +40,7 @@ func (st state) acceptsDelugeRequest(r contract.Request, now time.Time) bool {
 
 func (st state) acceptsDeluge(r contract.Request, j fulfillmentJob, binding string, now time.Time) bool {
 	return j.Independent && j.Display.Native && (j.Display.Status == "monitoring" || j.Display.Status == "cancelled") &&
-		j.Rule != nil && j.Rule.CopyToLibrary && j.Rule.ClientFor(false) == binding && j.Selection == nil &&
+		j.Rule != nil && j.Rule.CopyToLibrary && (!j.Upgrade || len(j.Rule.QualityTiers) == 0) && j.Rule.ClientFor(false) == binding && j.Selection == nil &&
 		j.Hash == "" && j.Installed == nil && j.Published == nil && j.PackGroup == "" && j.PackTrial == "" &&
 		j.ReacquireFolder == 0 && !j.Restoring && !j.Display.ReleaseHold && released(r.Media, now) &&
 		!getRoute(st, r.Media.Kind).Enabled && !st.blocks(r.Media) && st.allowsMonitoredImport(r.Media)

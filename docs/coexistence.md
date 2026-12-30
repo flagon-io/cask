@@ -85,7 +85,8 @@ Open **Movie quality** or **Series quality** when staging titles. Choose **Read 
 - **Use quality order** copies the displayed groups into the draft. This is a snapshot. Subsequent manager edits and disconnections do not affect saved rules.
 - A group can include several sources and resolutions. Cask filters out ineligible releases first, then chooses the first group with a match. Within a group, local scores and the usual tie breakers apply. A bare WEB label qualifies only when WEB-DL and WEBRip share a group at that resolution.
 - The preview counts omitted enabled qualities. Cask recognizes HDTV, WEB-DL, WEBRip and Blu-ray at 720p, 1080p and 2160p, plus Remux at 1080p and 2160p. Missing or conflicting source labels fail the search rule. Review local scores, custom formats, language and size limits before staging.
-- Manager cutoffs and upgrade settings stay with the manager. Automatic upgrades require **Use resolutions only**, which keeps the first occurrence of each resolution and removes the source restrictions. Existing library and manual transfer assignments do not apply this search filter.
+- Cask copies the cutoff if it maps to an enabled quality or group in the preview. Otherwise the first group becomes the default target. Review **Edit sources and upgrade cutoff** and save the order. Staging alone leaves upgrades off. Enable upgrades on a new Wanted monitor or an approval rule to follow the [quality cutoff](../README.md#quality-profiles). Manager upgrade permissions and custom format scores stay separate.
+- A source-based upgrade needs the original search result. Cask does not infer a group from a library file or a manually assigned Deluge transfer. Use resolution-only profiles for those workflows.
 
 Update Catalog, Discovery, Acquisition and the web application together in a split installation.
 

@@ -1,4 +1,5 @@
 "use client";
+import { SourceOrder, groupName, upgradeTarget } from "./source-order";
 import { ManagerQuality } from "./manager-quality";
 import { FormatTest } from "./format-test";
 import { CustomFormats, validFormats } from "./custom-formats";
@@ -73,12 +74,12 @@ export function UpgradeScore({ limits, value, change, disabled }: {
       <Label>
         Target score
         <Input type="number" min={0} max={max} step={1} value={value}
-          placeholder="Resolution only" disabled={disabled} aria-invalid={!valid}
+          placeholder="Quality only" disabled={disabled} aria-invalid={!valid}
           onChange={(e) => change(e.target.value)} />
       </Label>
       {max >= min ? (
         <small role={valid ? undefined : "alert"}>
-          Leave blank to stop at the selected resolution. Enter {min} to {max} points
+          Leave blank to stop at the quality target. Enter {min} to {max} points
           to keep searching there for better releases. Minimum gain per upgrade is {limits?.upgrade_delta || 1} points.
         </small>
       ) : <small role="alert">Clear this target or add points under Release scoring.</small>}
@@ -105,6 +106,7 @@ export function snapshot(v: Limits): Limits {
     formats: v.formats?.length ? v.formats : undefined,
     required_audio_languages: v.required_audio_languages || undefined,
     upgrade_delta: v.upgrade_delta || undefined,
+    quality_cutoff: v.quality_cutoff,
     quality_tiers: v.quality_tiers?.length ? v.quality_tiers : undefined,
     quality: v.quality,
     fallback: v.fallback,
@@ -118,7 +120,7 @@ export function snapshot(v: Limits): Limits {
 }
 
 export function order(v: Limits) {
-  if (v.quality_tiers?.length) return v.quality_tiers.map(t => t.split(",").join(" / ")).join(" \u2192 ");
+  if (v.quality_tiers?.length) return v.quality_tiers.map(groupName).join(" \u2192 ") + " (cutoff " + upgradeTarget(v) + ")";
   return [v.quality, v.fallback, v.last_choice].filter(Boolean).join(" → ");
 }
 function validAudioLanguages(value?: string) {
@@ -531,11 +533,12 @@ export function QualityFields({
         </SelectField>
       </Label>}
       {!perFileResolution && <ManagerQuality key={managerSeries ? "series" : "movie"} series={managerSeries} edit={edit}/>}
+      {!perFileResolution && <SourceOrder value={v} edit={edit}/>}
       {!!v.quality_tiers?.length && <div>
         <p><strong>Allowed releases, best first</strong></p>
         <p>{order(v)}</p>
-        <p>Only listed sources and resolutions qualify. A plain WEB label requires WEB-DL and WEBRip in the same group. Automatic upgrades require a resolution-only order.</p>
-        <Button type="button" variant="secondary" onClick={() => edit({ quality_tiers: undefined })}>Use resolutions only</Button>
+        <p>Only listed sources and resolutions qualify. A plain WEB label requires WEB-DL and WEBRip in the same group.</p>
+        <Button type="button" variant="secondary" onClick={() => edit({ quality_tiers: undefined, quality_cutoff: undefined })}>Use resolutions only</Button>
       </div>}
       {!perFileResolution && !v.quality_tiers?.length && <fieldset className="resolution">
         <legend>Preferred resolution</legend>
@@ -685,7 +688,7 @@ export function QualityFields({
           <small>{weightKeys.some((k) => v[k]) ? "Custom" : "Off"}</small>
         </summary>
         <p>
-          Within each resolution, higher scores win. Each label counts once. A
+          Within each quality group or resolution, higher scores win. Each label counts once. A
           negative weight lowers the score. Set a minimum to reject lower
           totals.
         </p>
@@ -693,7 +696,7 @@ export function QualityFields({
           <Input type="number" min={0} max={1000} step={1} placeholder="1" value={v.upgrade_delta??""}
             onChange={e=>edit({upgrade_delta:e.target.value===""?undefined:e.target.valueAsNumber})}/>
         </Label>
-        <p>Minimum extra points to replace an import at the same resolution. Zero uses one point. Applies only to monitors with a score target.</p>
+        <p>Minimum extra points to replace an import in the same group or resolution. Zero uses one point. Applies only to monitors with a score target.</p>
         <div className="score-grid">
           {weightKeys.map((key) => (
             <Label key={key}>

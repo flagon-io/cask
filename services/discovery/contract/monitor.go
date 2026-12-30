@@ -161,8 +161,8 @@ type MonitorInput struct {
 	AutoReplace       bool                  `json:"auto_replace,omitempty" doc:"Try up to two alternatives on confirmed client failures per movie, episode or season pack. Requires imports. Preferred packs retry only if the client reports failure for every attached episode."`
 	FromSeason        int                   `json:"from_season,omitempty" minimum:"1" maximum:"999" doc:"Start a series subscription at this regular season, inclusive. Omit for all regular seasons."`
 	FollowSeries      bool                  `json:"follow_series,omitempty" doc:"Monitor regular seasons including future seasons. Omit season and episode selectors."`
-	Upgrade           bool                  `json:"upgrade,omitempty" doc:"Watch each new monitor’s own imports for a better resolution or score, including future episodes."`
-	UpgradeScore      int                   `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"Stop at the preferred resolution and this minimum score. Zero targets resolution alone."`
+	Upgrade           bool                  `json:"upgrade,omitempty" doc:"Watch each new monitor’s own imports for a better quality group, resolution or score, including future episodes."`
+	UpgradeScore      int                   `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"Stop at the quality cutoff and this minimum score. Zero targets quality alone."`
 	Combined          bool                  `json:"combined,omitempty" doc:"Monitor one file covering exactly two to eight consecutive aired regular episodes. With daily matching, they must share a date and the file must identify the exact range."`
 	SeasonPack        bool                  `json:"season_pack,omitempty" doc:"Download fully aired seasons or an explicit absolute range. Selecting fewer episodes than the download contains requires imports."`
 	FollowSeason      bool                  `json:"follow_season,omitempty" doc:"Follow new episodes in this season. Requires selecting all announced episodes."`
@@ -264,6 +264,7 @@ type Monitor struct {
 	Stalled               bool                   `json:"stalled,omitempty"`
 	Upgrade               bool                   `json:"upgrade,omitempty"`
 	UpgradeScore          int                    `json:"upgrade_score,omitempty"`
+	InstalledTier         int                    `json:"installed_tier,omitempty" doc:"One-based quality group under this monitor's fixed rule."`
 	InstalledQuality      string                 `json:"installed_quality,omitempty"`
 	InstalledScore        int                    `json:"installed_score,omitempty"`
 	SeasonPack            bool                   `json:"season_pack,omitempty"`
@@ -276,6 +277,7 @@ type Monitor struct {
 	Fulfillment           Fulfillment            `json:"fulfillment"`
 }
 type SeasonFollow struct {
+	UpgradeGroup      string                         `json:"upgrade_group,omitempty" doc:"Source and resolution group targeted by automatic upgrades."`
 	Sonarr            *catalog.SonarrSubscription    `json:"sonarr,omitempty"`
 	FromManager       bool                           `json:"from_manager,omitempty" doc:"Originally staged from Sonarr."`
 	FromApproval      bool                           `json:"from_approval,omitempty" doc:"Created automatically when a series or season request was approved."`

@@ -128,7 +128,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	}
 	for _, f := range s.state.Following {
 		_, route := s.state.futurePolicy(f.RouteTag, f.monitorPolicy, tags)
-		out.Following = append(out.Following, contract.SeasonFollow{Sonarr: f.Sonarr, FromManager: f.StagedFrom != nil, FromApproval: f.RequestID != "", AutoExtension: f.AutoExtension, UseLinkedSeries: f.Series.UseLinkedSeries, FutureRoute: route, StartAt: f.StartAt, Paused: f.Paused, FromSeason: f.FromSeason, FilenameTemplate: f.Series.FilenameTemplate, IndividualPositions: len(f.AbsolutePositions) > 0, AbsoluteGroup: f.Series.AbsoluteGroup, AbsoluteStart: f.Series.AbsoluteStart, Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, TVMazeID: f.Series.TVMazeID, AllowDateOnly: f.Series.AllowDateOnly, AlternateClient: f.Rule.AlternateClient, AdditionalSources: f.Rule.AdditionalSources, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
+		out.Following = append(out.Following, contract.SeasonFollow{UpgradeGroup: upgradeGroup(&f.Rule), Sonarr: f.Sonarr, FromManager: f.StagedFrom != nil, FromApproval: f.RequestID != "", AutoExtension: f.AutoExtension, UseLinkedSeries: f.Series.UseLinkedSeries, FutureRoute: route, StartAt: f.StartAt, Paused: f.Paused, FromSeason: f.FromSeason, FilenameTemplate: f.Series.FilenameTemplate, IndividualPositions: len(f.AbsolutePositions) > 0, AbsoluteGroup: f.Series.AbsoluteGroup, AbsoluteStart: f.Series.AbsoluteStart, Daily: f.Series.Daily, SearchTitle: f.Series.SearchTitle, AirTime: f.Series.AirTime, TVMazeID: f.Series.TVMazeID, AllowDateOnly: f.Series.AllowDateOnly, AlternateClient: f.Rule.AlternateClient, AdditionalSources: f.Rule.AdditionalSources, SourceBinding: f.Rule.SourceBinding, ClientBinding: f.Rule.ClientBinding, PreferPacks: f.PreferPacks, FollowSeries: f.All, Upgrade: f.Upgrade, UpgradeScore: f.UpgradeScore, AutoReplace: f.AutoReplace, Remaining: len(f.Pending), KnownCount: f.count(), ID: f.ID, Revision: f.Revision, Title: f.Series.Title, Season: f.Series.SeasonNumber, Quality: f.Rule.Quality, NextCheck: f.Next.UTC().Format(time.RFC3339), Problem: f.Problem})
 	}
 	var indices []int
 	for idx, m := range s.state.Monitors {
@@ -219,6 +219,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		}
 		if j.Installed != nil && j.ReacquireFolder == 0 {
 			row.InstalledQuality = j.Installed.Quality
+			row.InstalledTier = j.Installed.Tier
 			row.InstalledScore = j.Installed.Score
 		}
 		out.Items = append(out.Items, row)
@@ -1025,6 +1026,7 @@ func applyMonitor(m monitorRecord, j *fulfillmentJob, action string, now time.Ti
 			selection := f.Selection
 			j.Selection = &selection
 			j.SelectedScore = j.Installed.Score
+			j.SelectedTier = j.Installed.Tier
 			j.Hash, j.ClientBinding, j.ImportMode, j.Usenet = f.Hash, f.ClientBinding, "copy", j.Published.Usenet
 		}
 
