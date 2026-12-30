@@ -4,6 +4,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_edge:
+        description: Publish the tested edge image and Unraid archive from main
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -267,7 +273,7 @@ jobs:
   publish:
     name: Publish tested edge image and archive
     needs: [go, web, image, deluge]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_edge
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
