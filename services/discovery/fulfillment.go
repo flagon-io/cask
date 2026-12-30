@@ -36,6 +36,7 @@ type pendingExtension struct {
 
 type fulfillmentJob struct {
 	LostTorrent       *acquisition.TransferLookup `json:"lost_torrent,omitempty"`
+	ManualIdentity    string                      `json:"manual_identity,omitempty"`
 	ManualSource      *processing.Receipt         `json:"manual_source,omitempty"`
 	VideoKey          string                      `json:"video_key,omitempty"`
 	KeepBackups       int                         `json:"keep_backups,omitempty"`
@@ -357,6 +358,7 @@ func updateJob(j *fulfillmentJob, status, message string) {
 	}
 	if status == "imported" || j.Hash == "" {
 		j.ManualSource = nil
+		j.ManualIdentity = ""
 	}
 	if j.Hash == "" || status == "dispatching" {
 		j.VideoKey = ""
@@ -721,6 +723,12 @@ func validFulfillmentState(st state) bool {
 			return false
 		}
 		if j.DispatchID != "" && (!ident.ValidV7(j.DispatchID) || j.Selection == nil || j.Display.Status != "dispatching") {
+			return false
+		}
+		if p := j.Published; p != nil && p.ManualIdentity != "" && (p.Usenet || p.Download.Sample == "" || !validBinding.MatchString(p.ManualIdentity)) {
+			return false
+		}
+		if j.ManualIdentity != "" && (j.ManualSource == nil || !validBinding.MatchString(j.ManualIdentity)) {
 			return false
 		}
 		if j.ManualSource != nil && (j.Independent && (j.Rule == nil || !j.Rule.CopyToLibrary) || !j.Independent && (j.Rule != nil || requests[id] != "movie" || !validBinding.MatchString(j.ClientBinding)) || j.Usenet || j.Selection == nil || !validTorrentHash.MatchString(j.Hash) || j.ManualSource.Sample == "" || j.ImportMode != "copy" || j.PackGroup != "") {

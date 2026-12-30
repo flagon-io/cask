@@ -385,11 +385,15 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	if !valid {
 		return fail("The download is outside the configured download root. Check the path mapping.")
 	}
+	assignment, assignedSource := j.assignedVideo()
+	if assignment != "" && (file.Status != "ready" || assignedSource == nil || file.Usenet) {
+		return fail("The assigned Deluge video changed. Review the transfer.")
+	}
 	if file.Status == "archive" {
 		if conflictingDownload(relative, r.Media) {
 			return fail("The archive identifies a different title. Check the original transfer.")
 		}
-	} else if reason := importConflict(r, relative); reason != "" {
+	} else if reason := j.videoConflict(r, file.Path, relative); reason != "" {
 		return fail(reason)
 	}
 	// Transfers can outlive the availability check that authorized submission.
@@ -420,8 +424,12 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	m.Receipt = &receipt
 	m.Source = &source
-	if j.ManualSource != nil {
+	if j.ManualSource != nil || assignment != "" {
 		m.VerifiedQuality = j.Selection.Quality
+	}
+	if assignment != "" {
+		m.AssignedEdition = r.Media.MovieEdition != ""
+		m.ReviewedSource = assignedSource
 	}
 	if j.ReacquireFolder != 0 {
 		if j.Published == nil || j.Selection == nil {
@@ -496,6 +504,10 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	// manager and library conflicts immediately before publication.
 	var blocked, mappingChanged, linkChanged bool
 	m.BeforePublish = func() bool {
+		if assignment != "" && (!s.verifyAssignment(ctx, r.Media, assignment) || ctx.Err() != nil) {
+			mappingChanged = true
+			return false
+		}
 		if r.Media.Daily {
 			season, err := s.season(ctx, r.Media.TMDBID, r.Media.SeasonNumber)
 			snapshot := r.Media
@@ -576,6 +588,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		}
 	}
 	err := processing.Import(ctx, downloads, s.roots.library, m)
+	if mappingChanged && assignment != "" {
+		return fail("The assigned episode changed or could not be verified. Check the season before retrying.")
+	}
 	if mappingChanged && numberedDaily(r.Media) {
 		return fail("Cannot verify the numbered broadcast against its original TMDB episode. Nothing was published.")
 	}
@@ -619,7 +634,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		return fail("The library could not swap files atomically. Original retained.")
 	case nil:
 		s.catalog.invalidateInventory(ctx)
-		j.Published = &publication{SeasonPack: j.fromSeasonPack(), Library: receipt, Download: source, MovieFolderInode: folderInode, Usenet: file.Usenet}
+		j.Published = &publication{ManualIdentity: assignment, SeasonPack: j.fromSeasonPack(), Library: receipt, Download: source, MovieFolderInode: folderInode, Usenet: file.Usenet}
 		j.Restoring = false
 		if j.ReacquireFolder != 0 {
 			j.ReacquireFolder = 0
@@ -750,7 +765,7 @@ func importTransfer(r contract.Request, j fulfillmentJob) acquisition.TransferLo
 	lookup := acquisition.TransferLookup{ClientBinding: j.ClientBinding, Hash: j.Hash, ClientID: j.Selection.ClientID, ClientRevision: j.Selection.ClientRevision}
 	// Manual reviews bind to the original list of files. Do not narrow
 	// it to one edition before verifying the operator's video key.
-	if r.Media.Kind == "movie" && j.ManualSource == nil {
+	if assigned, _ := j.assignedVideo(); r.Media.Kind == "movie" && j.ManualSource == nil && assigned == "" {
 		lookup.MovieEdition, lookup.MovieTitle, lookup.MovieYear = r.Media.MovieEdition, r.Media.Title, r.Media.Year
 	}
 	if j.fromSeasonPack() {

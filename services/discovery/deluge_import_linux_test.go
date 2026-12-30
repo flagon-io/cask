@@ -95,7 +95,7 @@ func TestExistingDelugeImport(t *testing.T) {
 			t.Fatal("pending request offered", res, err)
 		}
 		s.state.Requests[0].Status = "approved"
-		matches, err := s.delugeMatches(ctx, pick)
+		matches, err := s.reviewTransfer(ctx, pick, nil, nil)
 		if err != nil || len(matches) != 1 || !matches[0].option.ApprovedRequest {
 			t.Fatal("approved request missing", err)
 		}

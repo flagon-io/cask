@@ -32,6 +32,26 @@ func ValidEdition(kind, id string) bool {
 
 var editionExtra = regexp.MustCompile(`\b(samples?|trailers?|extras?|featurettes?|deleted scenes|behind the scenes|bonus|cd ?[0-9]+|part ?[0-9]+|s[0-9]+e[0-9]+)\b`)
 
+var otherCut = regexp.MustCompile(`\b(?:cut|edition|uncut|alternate|imax)\b`)
+
+// UnlabelledEdition excludes conflicting cuts and extras even if the
+// relevant label appears on a parent folder instead of the filename.
+func UnlabelledEdition(relative, title, year string) bool {
+	prefix := Words(title) + " " + year + " "
+	for component := range strings.SplitSeq(relative, "/") {
+		suffix := strings.TrimPrefix(Words(component)+" ", prefix)
+		if editionExtra.MatchString(suffix) || otherCut.MatchString(suffix) {
+			return false
+		}
+		for _, e := range editions {
+			if e.pattern.MatchString(suffix) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // Match only normalized words after the title and year. Mixed cut labels
 // are insufficient evidence for selecting a particular movie version.
 func MatchesEdition(suffix, id string) bool {

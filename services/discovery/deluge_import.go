@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-
 	"time"
 
 	"github.com/flagon-io/cask/pkg/ident"
@@ -20,6 +19,7 @@ import (
 )
 
 type delugeMatch struct {
+	assignment   string
 	option       contract.DelugeImportOption
 	job          fulfillmentJob
 	media        contract.Media
@@ -59,7 +59,7 @@ func (st state) allowsMonitoredImport(m contract.Media) bool {
 
 // Only a fresh lookup of an opaque Activity row can supply client details.
 // Match exact filenames before probing any video in the download mount.
-func (s *Service) delugeMatches(ctx context.Context, in contract.DelugeTransfer) ([]delugeMatch, error) {
+func (s *Service) reviewTransfer(ctx context.Context, in contract.DelugeTransfer, review *contract.DelugeImportReview, choices []contract.DelugeImportChoice) ([]delugeMatch, error) {
 	if !ident.ValidV7(in.ClientID) || !validBinding.MatchString(in.TransferID) {
 		return nil, failure(400, "Select a Deluge transfer in Activity.")
 	}
@@ -72,7 +72,12 @@ func (s *Service) delugeMatches(ctx context.Context, in contract.DelugeTransfer)
 	if err := s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("existing-deluge"), "POST", in, &row); err != nil {
 		return nil, failure(409, "Cannot verify the completed transfer. Refresh Activity and check Deluge.")
 	}
-	return s.matchDelugeFiles(ctx, in, row)
+	matches, err := s.matchDelugeFiles(ctx, in, row)
+	if err != nil || review == nil && !slices.ContainsFunc(choices, func(c contract.DelugeImportChoice) bool { return c.Assignment != "" }) {
+		return matches, err
+	}
+	manual, err := s.assignDeluge(ctx, in, row, review, choices)
+	return append(matches, manual...), err
 }
 
 var delugeSeasonFolder = regexp.MustCompile(`^(.*) (?:s|season )([0-9]{1,3})(?: |$)`)
@@ -203,36 +208,7 @@ func (s *Service) matchDelugeFiles(ctx context.Context, in contract.DelugeTransf
 			} else if j.Rule.Rank(local.Quality) < 0 {
 				continue
 			}
-			j.Selection = &acquisition.MovieSelection{ClientID: in.ClientID, ClientRevision: lookup.ClientRevision, ReleaseID: in.TransferID, Quality: local.Quality}
-			j.Hash, j.ClientBinding = lookup.Hash, lookup.ClientBinding
-			j.ReleaseTitle, j.ExpectedBytes, j.Usenet = v.Name, v.Size, false
-			j.ImportMode, j.AutoCopy, j.NextAttempt = "copy", true, time.Time{}
-			j.ReleaseKey, j.SelectedScore, j.PollErrors = "", 0, 0
-			source := local.File
-			j.ManualSource = &source
-			key := torrentVideoKey(j, single, source)
-			if file.Status == "ambiguous" {
-				j.VideoKey = key
-			}
-			m := r.Media
-			title := fmt.Sprintf("%s (%s)", m.Title, m.Year)
-			if m.Kind == "series" {
-				title += fmt.Sprintf(" S%02dE%02d", m.SeasonNumber, m.EpisodeNumber)
-				if m.EpisodeEnd > 0 {
-					title += fmt.Sprintf("-E%02d", m.EpisodeEnd)
-				}
-			}
-			option := contract.DelugeImportOption{DelugeTarget: contract.DelugeTarget{ID: r.ID, Revision: j.Display.Revision}, ApprovedRequest: request, Key: key, Title: title, Name: v.Name, Quality: local.Quality, Size: v.Size}
-			if len(episodes) > 0 {
-				option.ID = delugeEpisodeToken(r.ID, m)
-				for _, ep := range episodes[1:] {
-					other := m
-					other.EpisodeNumber = ep.Number
-					option.AdditionalEpisodes = append(option.AdditionalEpisodes, delugeEpisodeToken(r.ID, other))
-				}
-				option.RequestedEpisode = true
-			}
-			out = append(out, delugeMatch{option: option, episodes: episodes, requestID: r.ID, job: j, media: m, file: single, requestStamp: r.UpdatedAt})
+			out = append(out, prepareDeluge(in, row, single, v, local, r, j, request, episodes))
 			if len(out) > 50 {
 				return nil, failure(409, "Too many matching files. Check overlapping monitors and requests.")
 			}
@@ -244,9 +220,43 @@ func (s *Service) matchDelugeFiles(ctx context.Context, in contract.DelugeTransf
 	return out, nil
 }
 
+func prepareDeluge(in contract.DelugeTransfer, row acquisition.DelugeSnapshot, single acquisition.TransferFile, v acquisition.TorrentVideo, local processing.LocalFile, r contract.Request, j fulfillmentJob, request bool, episodes []contract.Episode) delugeMatch {
+	lookup := row.Lookup
+	j.Selection = &acquisition.MovieSelection{ClientID: in.ClientID, ClientRevision: lookup.ClientRevision, ReleaseID: in.TransferID, Quality: local.Quality}
+	j.Hash, j.ClientBinding = lookup.Hash, lookup.ClientBinding
+	j.ReleaseTitle, j.ExpectedBytes, j.Usenet = v.Name, v.Size, false
+	j.ImportMode, j.AutoCopy, j.NextAttempt = "copy", true, time.Time{}
+	j.ReleaseKey, j.SelectedScore, j.PollErrors = "", 0, 0
+	source := local.File
+	j.ManualSource = &source
+	key := torrentVideoKey(j, single, source)
+	if row.File.Status == "ambiguous" {
+		j.VideoKey = key
+	}
+	m := r.Media
+	title := fmt.Sprintf("%s (%s)", m.Title, m.Year)
+	if m.Kind == "series" {
+		title += fmt.Sprintf(" S%02dE%02d", m.SeasonNumber, m.EpisodeNumber)
+		if m.EpisodeEnd > 0 {
+			title += fmt.Sprintf("-E%02d", m.EpisodeEnd)
+		}
+	}
+	option := contract.DelugeImportOption{DelugeTarget: contract.DelugeTarget{ID: r.ID, Revision: j.Display.Revision}, ApprovedRequest: request, Key: key, Title: title, Name: v.Name, Quality: local.Quality, Size: v.Size}
+	if len(episodes) > 0 {
+		option.ID = delugeEpisodeToken(r.ID, m)
+		for _, ep := range episodes[1:] {
+			other := m
+			other.EpisodeNumber = ep.Number
+			option.AdditionalEpisodes = append(option.AdditionalEpisodes, delugeEpisodeToken(r.ID, other))
+		}
+		option.RequestedEpisode = true
+	}
+	return delugeMatch{option: option, episodes: episodes, requestID: r.ID, job: j, media: m, file: single, requestStamp: r.UpdatedAt}
+}
+
 func (s *Service) reviewDeluge(ctx context.Context, in contract.DelugeTransfer) (contract.DelugeImportReview, error) {
 	out := contract.DelugeImportReview{Options: []contract.DelugeImportOption{}}
-	matches, err := s.delugeMatches(ctx, in)
+	matches, err := s.reviewTransfer(ctx, in, &out, nil)
 	if err != nil {
 		return out, err
 	}
@@ -265,7 +275,7 @@ func (s *Service) queueDeluge(ctx context.Context, in contract.DelugeImportBatch
 	}
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
-	matches, err := s.delugeMatches(ctx, in.ExistingTransfer)
+	matches, err := s.reviewTransfer(ctx, in.ExistingTransfer, nil, in.Choices)
 	if err != nil {
 		return none, err
 	}
@@ -276,23 +286,25 @@ func (s *Service) commitDeluge(ctx context.Context, matches []delugeMatch, choic
 	var none contract.MonitorResult
 	selected := map[string]delugeMatch{}
 	sources := map[string]bool{}
+	inodes := map[[2]uint64]bool{}
 	for _, choice := range choices {
 		if _, ok := selected[choice.ID]; ok {
 			return none, failure(400, "Select one file per monitor or request.")
 		}
 		for _, match := range matches {
 			v := match.option
-			if v.ID != choice.ID || v.Revision != choice.Revision || v.Key != choice.Key {
+			if v.ID != choice.ID || v.Revision != choice.Revision || v.Key != choice.Key || match.assignment != choice.Assignment {
 				continue
 			}
-			source := match.job.ManualSource.Path
-			if sources[source] {
+			source := match.job.ManualSource
+			inode := [2]uint64{source.Device, source.Inode}
+			if sources[source.Path] || source.Inode != 0 && inodes[inode] {
 				return none, failure(400, "Select each video only once.")
 			}
 			if s.monitorAvailability(ctx, match.media, match.job) != "no_match" {
 				return none, failure(409, "A library or manager conflicts with this selection. Check ownership before importing.")
 			}
-			sources[source] = true
+			sources[source.Path], inodes[inode] = true, true
 			selected[v.ID] = match
 			break
 		}
@@ -311,6 +323,9 @@ func (s *Service) commitDeluge(ctx context.Context, matches []delugeMatch, choic
 	for id, match := range selected {
 		old := next.Jobs[id]
 		j := match.job
+		if match.assignment != "" && next.sourceAssigned(*j.ManualSource) {
+			return none, failure(412, "This video is already assigned to another import. Refresh the transfer.")
+		}
 		if match.option.ApprovedRequest {
 			if !slices.ContainsFunc(next.Requests, func(r contract.Request) bool {
 				if r.ID != match.requestID || r.UpdatedAt != match.requestStamp || r.Media.Title != match.media.Title || r.Media.Year != match.media.Year || !sameTitle(r.Media, match.media) {

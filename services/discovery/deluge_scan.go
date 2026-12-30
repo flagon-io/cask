@@ -101,7 +101,7 @@ func (s *Service) queueWantedDeluge(ctx context.Context, in contract.WantedDelug
 	defer cancel()
 	scan := acquisition.DelugeScan{}
 	for _, choice := range in.Choices {
-		if !ident.ValidV7(choice.ClientID) || !validBinding.MatchString(choice.TransferID) {
+		if choice.Assignment != "" || !ident.ValidV7(choice.ClientID) || !validBinding.MatchString(choice.TransferID) {
 			return none, failure(400, "Invalid Deluge transfer.")
 		}
 		if !slices.Contains(scan.Selected, choice.ExistingTransfer) {

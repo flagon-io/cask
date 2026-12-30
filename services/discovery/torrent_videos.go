@@ -39,7 +39,7 @@ func (s *Service) videoCandidates(ctx context.Context, r contract.Request, j ful
 		candidate.Videos = nil
 		candidate.Status, candidate.Path, candidate.Size = "ready", v.Path, v.Size
 		relative, ok := relativeDownload(s.roots.remote, candidate)
-		if !ok || v.Name == "" || importConflict(r, relative) != "" {
+		if !ok || v.Name == "" || j.videoConflict(r, v.Path, relative) != "" {
 			continue
 		}
 		source, ok := processing.DownloadReceipt(s.roots.downloads, relative, v.Size)
