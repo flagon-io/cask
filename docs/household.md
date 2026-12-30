@@ -1,0 +1,54 @@
+# Household access and requests
+
+[Quick start](../README.md#quick-start) · [Discover media](discovery.md) · [Notifications](notifications.md)
+
+- [Plex sign-in and server setup](#plex-sign-in-and-server-setup)
+- [Invite your household](#invite-your-household)
+- [Review household access](#review-household-access)
+- [Sign in with Jellyfin or Emby](#sign-in-with-jellyfin-or-emby)
+- [Request permissions](#request-permissions)
+
+## Plex sign-in and server setup
+
+No Plex developer registration, OAuth client secret or pasted token is needed for the hosted flow. Use the same browser origin as `CASK_BASE_URL`.
+
+- **New installation** — enter the setup code, select **Sign in with Plex** and approve in Plex. Cask creates the single owner automatically. No password, email form or Plex server connection is required. The setup code prevents a visitor claiming an unconfigured server. To start locally instead, choose **Use email and password**.
+- **Existing account** — sign in with your password, select your avatar and choose **Link Plex account**. If a Plex server is already connected, the same action appears in **Settings → Media connections → Plex sign-in**. Approve the personal account you want to use. Your role, requests and playback history stay with your existing Cask account.
+- **Library works but sign-in fails** — a server token gives Cask access to media. It cannot identify the person signing in. If Cask says the Plex account is unlinked, sign in with your password. Account settings will open so you can link Plex. If sign-in is already enabled, check which account is active in Plex Web before approving again. Cask never links accounts by matching email addresses.
+- **Optional password** — within 15 minutes of signing in with Plex, select your avatar → **Add a password**. Sign in with Plex again if needed. Your Plex email becomes your local login and Plex remains available.
+- **Playback server** — as an administrator, open **Settings → Media connections → Plex**. Approve discovery and choose an owned server. To enable personal sign-in during the same approval, check **Also enable Plex sign-in** before choosing the address. Review the Plex name and Cask email first. Leave the box unchecked for library access alone. Manual server tokens never enable sign-in. If the current Plex resource list has no usable addresses, Cask checks the original XML feed with the same ownership and security rules. Cask lists secure addresses first. If Plex advertises a private IPv4 address and permits HTTP, you can explicitly confirm that address on a trusted home network. Cask checks the server identity before sending the credential. HTTP is unencrypted. For custom addresses, use **Add connection** and supply a server token manually.
+
+Plex authorizations expire after five minutes and are tied to the browser and session that started them. Keep the original tab open. Restarting Cask cancels pending attempts. Login tokens are discarded after identity verification. Protect `/config` and use HTTPS on untrusted networks. The TMDB read token is still needed for discovery.
+
+## Invite your household
+
+Keep `CASK_ALLOW_SIGNUP=false` and set `CASK_BASE_URL` to a trusted HTTPS address your guests can reach. In Unraid, this setting is **Public base URL**. In Compose, add it to `.env` and run `docker compose up -d`. Open **Settings → Members → Invite member** as an administrator. If you see **Invites only work on this device**, expand the notice before sharing. A guest opening a `localhost` link on their phone would connect to their own phone.
+
+- **Choose from Plex** asks Plex for a fresh authorization to list shared accounts. Select **Invite** beside the person. Send them the ordinary Cask address. They choose **Sign in with Plex** with that account. An invitation checks the numeric Plex ID returned by Plex, never a matching name or email. Managed profiles without independent sign-in are unsupported.
+- **Create invite link** makes a private single-use link. The label helps you identify the invitation. Anyone holding the link can accept it, so share it privately and copy it before leaving. The recipient can sign in with Plex or choose **Use email and password**. Cask does not send messages on your behalf.
+
+Both invitations expire after seven days. **Revoke** cancels an unused invitation. An accepted invitation creates a member under your default request policy. In **Members**, search by name or email and select a person to see sign-in methods, library and playback access, and join date. Customize request approvals and rolling limits there or choose **Use default** to restore the household policy. **Request defaults** opens the shared policy editor. Review unclaimed invites in **Invitations**. Local playback permissions remain separate. Removing a Plex share does not delete an existing Cask account.
+
+## Review household access
+
+The owner can use **Invite member > Choose from Plex** with their linked Plex account to compare current shares with linked Cask members. Review anyone marked **No longer listed**. A member linked before this feature may need to sign in with Plex once before Cask can compare their ID. An unavailable share list never changes access.
+
+Open a member in **Members**, select **Suspend access** and confirm. Cask ends their sessions and blocks new sign-ins through every method. An issued API token can last up to five minutes. Requests, policies, files and upstream accounts stay intact. **Restore access** permits a fresh sign-in. The owner cannot be suspended.
+
+## Sign in with Jellyfin or Emby
+
+Set `CASK_JELLYFIN_SIGN_IN_URL` or `CASK_EMBY_SIGN_IN_URL` to a trusted HTTPS server root, including any reverse proxy prefix. Use the web service in split installations. Cask must also use HTTPS or a loopback address. These settings are independent of library connections and disabled by default.
+
+1. Accept an invitation or sign in with an existing Cask account. Open **Account > Sign-in methods** and choose **Link Jellyfin** or **Link Emby**.
+2. Enter your own server username and password. Cask verifies them with the configured server and requests logout of the temporary session. Cask stores the link using the server address, server ID and user ID. It does not save the provider password or access token.
+3. At the next sign-in, choose the linked server. Passwordless and disabled server users cannot sign in this way. A renamed user can sign in with the same server ID and user ID. Keep a separate sign-in method for outages or a changed server address.
+
+Losing access to a media server blocks that sign-in method on the next attempt. Suspend the member to close existing sessions and disable other sign-in methods.
+
+## Request permissions
+
+Open **Permissions** as an administrator. New members require approval by default. Set the member default to **Approval required**, **Automatic approval**, or **Requests disabled**. Administrators may enable automatic approval for their own requests independently.
+
+In **Settings → Permissions**, enable **Set limits per member** to cap movies and series over a rolling window of 1–365 days. Zero is unlimited. An account override inherits both limits unless you enable **Customize request limits**. Administrators are exempt. Pending and approved titles count from the time of the original request. Cancellation or decline frees a slot. Collections skip existing titles and require enough room for all remaining movies. Members can check usage and the next available slot in **Requests**.
+
+Use exact Better Auth account IDs to add member-specific overrides, either from the member's Requests page or directly from the administrator review queue. Overrides do not grant administrator or catalog access. Changes are enforced by Go on every request and affect new submissions, not existing request decisions. Review the queue by status; automatic approvals are explicitly labeled.
