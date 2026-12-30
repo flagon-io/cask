@@ -28,6 +28,11 @@ export async function automaticSubtitles(){
       await queue.getByText("Off",{exact:true}).waitFor();
       await choose(queue.getByLabel("Language 1",{exact:true}),"fr");
       await queue.getByLabel("Daily search limit").fill("4");
+      for(const name of ["Upgrade provider tracks to exact release matches","Sync new dialogue tracks to local audio"]){
+        const input=queue.getByLabel(name);
+        assert.equal(await input.isChecked(),false);
+        await input.check();
+      }
       await button(queue,"Review library rule").click();
       await queue.getByText(/French .*Full dialogue/).first().waitFor();
       await button(queue,"Allow automatic downloads").click();
@@ -39,7 +44,7 @@ export async function automaticSubtitles(){
       assert.equal((await page.request.put(url,{headers:await auth(page),data})).status(),409);
       await page.close();
     },
-    async verify(owner,member){
+    async verify(owner,member,renameAndRestart){
       let report;
       for(let i=0;i<80;i++){
         report=await (await owner.request.get(url,{headers:await auth(owner)})).json();
@@ -47,20 +52,37 @@ export async function automaticSubtitles(){
         await sleep(2000);
       }
       assert.equal(report.recent?.filter(r=>r.status==="imported").length,4,JSON.stringify(report));
+      assert.equal(report.auto_sync,true);
+      assert.equal(report.upgrade,true);
+      assert.ok(report.recent.every(r=>r.message.includes("Kept provider timing")));
       assert.deepEqual(stats,{searches:4,downloads:4,files:4});
-      const headers=await auth(member);
-      for(const [key,n] of [["movie-1003",1],["series-2000",3]]){
-        const {tracks}=await (await member.request.get(playback+"/titles/"+key,{headers})).json();
-        assert.equal(tracks.length,n);
-        for(const track of tracks){
-          const file=playback+"/files/"+track.id;
-          const {subtitles}=await (await member.request.get(file+"/format",{headers})).json();
-          const sub=subtitles.find(t=>t.language==="fr"&&t.imported);
-          assert.ok(sub);
-          const vtt=await (await member.request.get(file+"/subtitles/"+sub.id,{headers})).text();
-          assert.match(vtt,/Bonjour Cask/);
+      const videos=new Set(),captions=new Set();
+      for(const renamed of [false,true]){
+        if(renamed)await renameAndRestart();
+        const headers=await auth(member);
+        for(const [key,n] of [["movie-1003",1],["series-2000",3]]){
+          const {tracks}=await (await member.request.get(playback+"/titles/"+key,{headers})).json();
+          assert.equal(tracks.length,n);
+          for(const track of tracks){
+            const file=playback+"/files/"+track.id;
+            const {subtitles}=await (await member.request.get(file+"/format",{headers})).json();
+            const sub=subtitles.find(t=>t.language==="fr"&&t.imported);
+            assert.ok(sub);
+            if(renamed){
+              assert.ok(!videos.has(track.id));
+              assert.ok(captions.has(sub.id));
+            }else{
+              videos.add(track.id);
+              captions.add(sub.id);
+            }
+            const vtt=await (await member.request.get(file+"/subtitles/"+sub.id,{headers})).text();
+            assert.match(vtt,/Bonjour Cask/);
+          }
         }
       }
+      assert.equal(videos.size,4);
+      assert.deepEqual(stats,{searches:4,downloads:4,files:4});
+      console.log('PASS: movie and three episodes retained French captions after renaming and restart without a second provider charge');
       const {page,queue}=await editor(owner);
       await queue.getByText(/Daily search limit reached/).waitFor();
       await button(queue,"Stop library rule").click();

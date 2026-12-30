@@ -12001,6 +12001,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "auto_sync": {
+            "description": "Estimate a constant timing correction from local audio on new library rule downloads. Keep original timing when uncertain.",
+            "type": "boolean"
+          },
           "available": {
             "description": "Provider downloads enabled on this server.",
             "type": "boolean"
@@ -12053,6 +12057,10 @@
             ],
             "type": "string"
           },
+          "upgrade": {
+            "description": "Replace a non-exact provider download only with a unique exact release match of the same language and variant.",
+            "type": "boolean"
+          },
           "used": {
             "format": "int64",
             "minimum": 0,
@@ -12083,6 +12091,10 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "auto_sync": {
+            "description": "Estimate a constant timing correction from local audio on new library rule downloads. Keep original timing when uncertain.",
+            "type": "boolean"
           },
           "daily_limit": {
             "description": "Maximum automatic searches per UTC day, each allowing at most one download.",
@@ -12117,6 +12129,10 @@
               "both"
             ],
             "type": "string"
+          },
+          "upgrade": {
+            "description": "Replace a non-exact provider download only with a unique exact release match of the same language and variant.",
+            "type": "boolean"
           }
         },
         "required": [

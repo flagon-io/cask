@@ -70,7 +70,7 @@ func (s *Service) progressStore() (*sql.DB, error) {
  BEGIN DELETE FROM subtitle_downloads WHERE video=OLD.video AND track=OLD.id; END;`)
 	}
 	if err == nil && version <= 1 {
-		_, err = db.Exec(subtitleJobSchema + subtitleAutomationSchema)
+		_, err = db.Exec(subtitleJobSchema + subtitleAutomationSchema + subtitleIdentitySchema)
 	}
 	if err == nil && version <= 1 {
 		_, err = db.Exec(collectionSchema + ";" + publicationSchema)

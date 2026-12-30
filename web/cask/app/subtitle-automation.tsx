@@ -17,6 +17,8 @@ export function SubtitleAutomation({rules}:{rules:Rule[]}) {
   const [settings, setSettings] = useState<Settings>();
   const [scope, setScope] = useState<Config["scope"]>("both");
   const [limit, setLimit] = useState("5");
+  const [upgrade,setUpgrade] = useState(false);
+  const [autoSync,setAutoSync] = useState(false);
   const [review, setReview] = useState<Config>();
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
@@ -34,6 +36,8 @@ export function SubtitleAutomation({rules}:{rules:Rule[]}) {
         return;
       }
       setSettings(result.data);
+      setUpgrade(!!result.data.upgrade);
+      setAutoSync(!!result.data.auto_sync);
       setScope(result.data.scope);
       setLimit(String(result.data.daily_limit));
       setReview(undefined);
@@ -67,12 +71,16 @@ export function SubtitleAutomation({rules}:{rules:Rule[]}) {
             <Input type="number" min={1} max={100} value={limit} onChange={e=>setLimit(e.target.value)}/>
           </label>
         </div>
+        <label className="check-label"><input type="checkbox" checked={upgrade} onChange={e=>setUpgrade(e.target.checked)}/>Upgrade provider tracks to exact release matches</label>
+        <label className="check-label"><input type="checkbox" checked={autoSync} onChange={e=>setAutoSync(e.target.checked)}/>Sync new dialogue tracks to local audio</label>
         {!valid && <small>Choose 1 to 100 searches per day.</small>}
       </>}
       {review ? <div className="sq-summary">
         <strong>{scopes[review.scope]}</strong>
         {review.rules.map(r=><p key={r.language+r.kind}>{ruleName(r)}</p>)}
-        <p>This replaces the library rule. Cask will send TMDB IDs, episode numbers and subtitle filters to OpenSubtitles for up to {review.daily_limit} missing tracks per UTC day. Each unique exact release match can use one download from your quota.</p>
+        <p>This replaces the library rule. Cask will send TMDB IDs, episode numbers and subtitle filters to OpenSubtitles for up to {review.daily_limit} searches per UTC day. Each unique exact release match can use one download from your quota.</p>
+        {review.upgrade && <p>Replace a non-exact OpenSubtitles download only with a unique exact match in the same language and track type. Uploaded, embedded and sidecar tracks stay untouched.</p>}
+        {review.auto_sync && <p>Cask estimates a single timing correction of up to 10 seconds from the first eight minutes of audio. Uncertain matches keep their original timing.</p>}
         <p>Downloads are shared with viewers in Cask. This continues after you close the browser. Editing a profile later leaves the saved rule unchanged.</p>
         <div className="actions">
           <Button variant="secondary" disabled={busy} onClick={()=>setReview(undefined)}>Back</Button>
@@ -80,10 +88,10 @@ export function SubtitleAutomation({rules}:{rules:Rule[]}) {
         </div>
       </div> : <div className="actions">
         {settings.available && <Button disabled={busy||!valid||!rules.length} onClick={()=>setReview({
-          revision:settings.revision,enabled:true,scope,daily_limit:daily,rules,
+          revision:settings.revision,enabled:true,scope,daily_limit:daily,rules,upgrade,auto_sync:autoSync,
         })}>Review library rule</Button>}
         {settings.enabled && <Button variant="secondary" disabled={busy} onClick={()=>void sync({
-          revision:settings.revision,enabled:false,scope:settings.scope,daily_limit:settings.daily_limit,rules:settings.rules,
+          revision:settings.revision,enabled:false,upgrade:settings.upgrade,auto_sync:settings.auto_sync,scope:settings.scope,daily_limit:settings.daily_limit,rules:settings.rules,
         })}>Stop library rule</Button>}
       </div>}
       {settings.enabled && <small>Stopping prevents future searches and downloads. Requests already sent can finish. Individual schedules stay active.</small>}

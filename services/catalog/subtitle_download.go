@@ -109,7 +109,7 @@ func (s *Service) downloadSubtitle(ctx context.Context, transport http.RoundTrip
 		return none, errSelection
 	}
 	f.Close()
-	return s.saveSubtitle(ctx, video, upload, in.Selection)
+	return s.saveSubtitleJob(ctx, video, upload, in.Selection, "", "", subtitleOrigin{video: v, candidate: c})
 }
 
 func fetchSubtitle(ctx context.Context, transport http.RoundTripper, key string, file int) (string, error) {
