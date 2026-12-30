@@ -85,7 +85,7 @@ Open **Movie quality** or **Series quality** when staging titles. Choose **Read 
 - **Use quality order** copies the displayed groups into the draft. This is a snapshot. Subsequent manager edits and disconnections do not affect saved rules.
 - A group can include several sources and resolutions. Cask filters out ineligible releases first, then chooses the first group with a match. Within a group, local scores and the usual tie breakers apply. A bare WEB label qualifies only when WEB-DL and WEBRip share a group at that resolution.
 - The preview counts omitted enabled qualities. Cask recognizes HDTV, WEB-DL, WEBRip and Blu-ray at 720p, 1080p and 2160p, plus Remux at 1080p and 2160p. Missing or conflicting source labels fail the search rule. Review local scores, custom formats, language and size limits before staging.
-- Cask copies the cutoff if it maps to an enabled quality or group in the preview. Otherwise the first group becomes the default target. Review **Edit sources and upgrade cutoff** and save the order. Staging alone leaves upgrades off. Enable upgrades on a new Wanted monitor or an approval rule to follow the [quality cutoff](../README.md#quality-profiles). Manager upgrade permissions and custom format scores stay separate.
+- Cask copies the cutoff if it maps to an enabled quality or group in the preview. Otherwise the first group becomes the default target. Review **Edit sources and upgrade cutoff** and save the order. Staging alone leaves upgrades off. Enable upgrades on a new Wanted monitor or an approval rule to follow the [quality cutoff](quality.md#quality-profiles). Manager upgrade permissions and custom format scores stay separate.
 - A source-based upgrade needs the original search result. Cask does not infer a group from a library file or a manually assigned Deluge transfer. Use resolution-only profiles for those workflows.
 
 Update Catalog, Discovery, Acquisition and the web application together in a split installation.
@@ -129,4 +129,4 @@ The first hybrid workflow is implemented: administrators can opt into a single R
 
 An administrator can authorize resolution upgrades for one verified local file through Wanted. Cask requires its exact canonical path, a supported video stream and fresh manager checks. The monitor records reversible same-extension swaps. Existing manager records, other files and transfers stay untouched.
 
-Persistent identity reconciliation, shadow policy evaluation, per-library ownership claims, takeover/cutover and rollback remain planned. See the README for the supported configuration.
+Persistent identity reconciliation, shadow policy evaluation, per-library ownership claims, takeover/cutover and rollback remain planned. See [Connect an existing media stack](connections.md) for the supported configuration.

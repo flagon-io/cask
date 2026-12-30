@@ -1,0 +1,89 @@
+# Use Deluge with Cask
+
+[Quick start](../README.md#quick-start) · [Connect a client](clients.md) · [Download approvals](automation.md) · [Tested workflows](replacement.md#deluge-replacement-progress)
+
+- [Find Wanted movies and episodes in Deluge](#find-wanted-movies-and-episodes-in-deluge)
+- [Import a torrent already in Deluge](#import-a-torrent-already-in-deluge)
+- [Import a movie or season from a Deluge archive](#import-a-movie-or-season-from-a-deluge-archive)
+- [Cross-seed an existing Deluge transfer](#cross-seed-an-existing-deluge-transfer)
+- [Deluge seeding goals](#deluge-seeding-goals)
+
+## Find Wanted movies and episodes in Deluge
+
+An administrator can fulfill an approved movie request from a finished Deluge torrent without an indexer, a Wanted monitor or a new download.
+
+1. Set up the download mapping and library imports. Check **Read-only Deluge queue** on the connection to block new submissions and cross-seeding. Existing connections keep their previous permissions. Editing a connection changes its binding, so check any existing rules before saving.
+2. Approve the movie in **Requests** with automatic downloads and delegation off. Choose **Find in Deluge**. Look for **approved movie request** beside a match and verify the file, year and quality.
+3. Confirm the selection and choose **Queue imports**. Follow progress in **Requests**. The member can play the imported movie if they have playback access.
+
+Movies must have a known year and be released, unblocked and free of existing jobs, monitors and manager conflicts. Requests can match any enabled Deluge connection. A paused job still owns its request.
+
+For an approved season or series, choose **Find in Deluge** in **Requests** and select the **requested episode** entries you want. A season request covers only that season. A whole series excludes specials. Cask checks each numbered video against the season listing and skips unknown dates and unaired episodes. A transfer can cover up to 12 matching seasons and 50 candidate videos.
+
+A file such as `Show.S02E01-E02.mkv` can cover two to eight consecutive episodes in one regular season. Every episode must have aired and be free of conflicts. When a torrent contains both the combined video and separate copies, **Select unique matches** leaves those alternatives unchecked. Choose the combined video or the individual files. Cask imports the combined video once and counts each episode separately in Requests.
+
+Each selected video gets a Wanted entry for import and recovery from the original download. Unselected files stay in Deluge for a later review. Members see progress for the tracked episodes in Requests. This does not subscribe to future releases or start indexer searches. Existing episode monitors keep their own quality and client settings. A paused follow still owns its scope.
+
+For monitored movies and episodes, use **Wanted > Find in Deluge** to review completed downloads across multiple torrents. First create individual monitors with library imports enabled on the corresponding Deluge client. Choose **Start paused** to avoid starting a new download during review.
+
+Cask checks active and paused monitors across all Wanted pages, regardless of the current filters. It looks for completed, seeding or paused torrents whose names begin with the monitored title. Each page inspects up to six potential transfers. **Check more transfers** keeps earlier matches. Each client reports up to 5,000 transfers. The review warns about unavailable clients and truncated queues. Use **Activity > Transfers > Import to Wanted** for a differently named torrent.
+
+Check the client, torrent, file, measured resolution and size. **Select unique matches** selects the first 12 requests or monitors with only one candidate in the loaded results. For multiple copies, select a specific file. An episode such as `The.Show.S02.COMPLETE/S02E03.mkv` can use the title from its immediate season folder inside the torrent. A conflicting title or season cannot supply a match.
+
+Confirm and queue up to 12 videos from any combination of transfers. Cask verifies every selected file and its monitor or request before saving the batch together. If a selection changed, review again. After queueing, each import runs independently with its own status and retry in Wanted or Requests. Deluge keeps the originals.
+
+## Import a torrent already in Deluge
+
+An administrator can bring a completed movie or selected episodes into the library while Deluge keeps seeding. Configure the Deluge download mapping and library imports first.
+
+1. Open **Activity > Transfers** and choose **Import to Wanted** on a finished torrent. Cask checks for eligible requests and Wanted entries. If the title is new, choose **Import a new title**. Select **Movie** or **Series**, optionally choose a movie edition, then search by name or enter a TMDB ID such as `#1234`. Check the title and year before choosing a result.
+2. Check each filename, movie year or episode number, measured resolution and size. Select up to 12 files, one per movie or episode. Confirm the matches and choose **Queue imports**.
+3. Check progress or retry a failed import in **Wanted**. Once imported, open the title in **Library** for playback.
+
+**Import a new title** works with a read-only Deluge connection, without an indexer, request or prior monitor. Each confirmed video gets a one-time Wanted entry for import and recovery. It does not start searches or follow future episodes. A numbered special can be imported directly. Cask checks the release date, current ownership, blocklist and selected files again at confirmation.
+
+For a movie or episode already covered by a request or monitor, use **Check existing requests and Wanted**. Existing monitors need the same Deluge connection and library imports enabled. Unselected paused monitors stay paused. Existing automatic upgrade rules can start searching after import.
+
+**If labels are missing**, choose **Assign video** on the individual transfer. For example, `The.Show.S02.COMPLETE/amber.mkv` can be assigned to an aired episode of season two. The immediate folder must identify the show and season. For a movie, the filename or folder must identify the title and year. Choose the cut when selecting a new movie or use an existing edition monitor. Check the actual video or release listing yourself. Cask cannot verify the cut or episode from the video content. It leaves the choices blank, excludes assignments from **Select unique matches**, and keeps unassigned videos in Deluge.
+
+Indexer search filters such as seeders and scores do not select the file. The measured resolution must be allowed by the monitor. Cask rechecks ownership and the selected download before publication. A changed client, stale review, missing file or competing manager can stop an import. Sources stay in place. This action supports completed MKV, WebM, MP4 and M4V videos in torrents with up to 50 candidate videos. It excludes archives and incomplete files.
+
+## Import a movie or season from a Deluge archive
+
+In **Settings → Sources & clients**, edit Deluge and set **Maximum unpacked video size (GiB)** before creating a download rule. Zero keeps unpacking off. A value from 1 to 128 enables unpacking and limits each video separately. Saving a client changes its revision, so review existing rules before changing this setting.
+
+When Deluge finishes a torrent with one ZIP or one RAR set and no matching loose video, Cask checks the filenames inside. A movie needs its title and year. Each requested episode needs the series name and episode label. Cask skips samples and extras, unpacks only a unique match into a temporary library file, and verifies resolution and audio before publishing. If the library copy goes missing, Cask can use the original archive for recovery while Deluge keeps seeding.
+
+Allow free library space for the unpacked video. A separate copy or conversion also needs space for its output. Cask accepts single-volume RARs and consecutive sets of up to 901 parts in the same folder, including `.rar` with `.r00`, `.r01` and numbered `.part01.rar` sets. Deluge must report every part complete. Keep the whole set for recovery. If any volume changes or goes missing while others remain, Cask stops automatic recovery for review. Archives are limited to 4,096 entries. Review a failed import in Activity and keep the original download for troubleshooting.
+
+**Solid RAR seasons.** Files share compression data, so each episode import can read the entire set. Cask decodes the members in order, checks their integrity and writes only the selected video. Each pass is limited to 128 GiB of uncompressed data, a 64 MiB dictionary and two hours. The configured per-video size and free space checks still apply. A damaged member can block import of another episode in the same set.
+
+**Password-protected RARs.** Use the torrent's 40-character lowercase info hash from Deluge as the filename under `/config/discovery/archive-passwords/` (beside the discovery state file if customized). Use a regular file readable only by discovery, with the exact password on a single UTF-8 line of up to 128 bytes. Keep the directory private and protect configuration backups. Cask reads only that torrent's file during import and recovery. It never saves the password in job history. After adding or correcting the file, retry the original import in **Activity**. Removing the file prevents future recovery of the protected archive. Encrypted ZIPs, nested extraction and automatic archive repair remain unsupported.
+
+## Cross-seed an existing Deluge transfer
+
+Cross-seeding is off by default. An administrator can inspect a different private tracker for an existing seeding torrent, choose a match and have Cask verify every piece before creating a second Deluge torrent. Check both trackers' rules before using this feature. A tracker can count a metainfo request as a download.
+
+1. Give Acquisition read access to the existing download mount with the same client paths as imports. In split installations, configure storage on Acquisition too. Keep the existing media and download folders separate from staging.
+2. Create a dedicated, empty staging directory accessible to Cask and Deluge under the same Linux user. For example, mount the same folder at `/seeds` in both containers. Set `CASK_CROSS_SEED_DIR=/seeds` on Cask and `CASK_CROSS_SEED_ROOT=/seeds` on Cask for the path as seen by Deluge. These must point to the **same storage**. Mismatched paths can cause a new download in Deluge. The staging mount needs write access. This workflow needs Linux with `openat2` support.
+3. Configure a separate enabled Torznab or Torrent RSS source with a pinned HTTPS private tracker origin. In **Activity**, choose **Cross-seed** on a seeding Deluge transfer. Select that source, edit the search text and choose **Find matches**. Matching uses the files in the entire torrent, including extras. Searching and confirming each inspect up to eight torrent files on the first page, subject to source limits.
+4. Choose **Verify and seed** to recheck the selection. Cask creates a private folder for this job, uses copy-on-write clones when available and otherwise makes independent copies. Allow space for the entire torrent. Verification reads every staged byte in torrent order. Only after a successful check and another Deluge queue check can a new torrent be added. Existing transfers and the library remain unchanged.
+
+**Activity ? Cross-seeding jobs** shows the last 100 jobs and the staging folder ID. Keep the folder while Deluge uses it. After an interrupted or unconfirmed add, check the queue and that folder before taking further action. Cask cannot reclaim a submitted folder automatically. A new instance must use the same Acquisition state volume.
+
+This supports private BitTorrent v1 target files and complete seeding jobs with HTTPS trackers or no trackers. Deluge queues are limited to 5,000 entries. One verification runs at a time, up to 4,096 files, 256 GiB and two hours. Renamed files need an unambiguous match by relative path, filename or size. Magnet-only targets, partial file sets and automatic background discovery are outside this workflow.
+
+## Deluge seeding goals
+
+In **Activity**, open **Transfers** and choose **Seeding goals**. Add the HTTPS tracker origin, such as `https://tracker.example.org:8443`. Leave out the announce path, query and passkey. Enter the minimum seeding hours, share ratio or both. Zero disables that minimum. For a torrent with several matching trackers, Cask uses the highest time and ratio requirements. These settings apply across Deluge connections.
+
+- **Seeding goal pending** means the torrent still needs time, uploads or completion. Filter with `goal:pending`.
+- **Seeding at risk** flags a paused or failed transfer or a ratio rule that could stop it early. Choose **Seeding risks** or use `goal:risk` to investigate.
+- **Seeding goal met** requires a completed transfer and both configured minimums. Use `goal:met` to see matches.
+- **Goal data unavailable** means Deluge did not report enough information to confirm progress. Use `goal:unknown` to review these torrents.
+
+Cask uses the client's cumulative seeding time and share ratio. It cannot verify tracker-side credit. Refresh the queue for a new observation. History retains changes in goal status, including after rules are edited. Tracker paths and passkeys stay out of the queue and its history.
+
+**Keep new matching private torrents seeding past Deluge limits** disables ratio stops and automatic removal when Cask adds a verified private torrent file from the selected origin. This can use disk space and upload bandwidth indefinitely. Reaching a goal never stops or removes a transfer. Changing the setting leaves existing torrents and daemon defaults alone. Magnets and torrents without a verified private origin use the connection setting.
+
+By default, new torrents inherit Deluge's seeding policy. In the Deluge connection editor, enable **Keep new torrents seeding past the ratio limit** to turn off ratio stops and removals on new magnets and torrent files submitted by Cask. Existing torrents and global defaults stay unchanged. This can increase disk and bandwidth use. Verify **No ratio stop** in Activity and check any external cleanup rules separately. A tracker can have additional requirements for seed time or availability.
