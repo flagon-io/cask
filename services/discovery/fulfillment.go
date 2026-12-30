@@ -483,6 +483,9 @@ func (s *Service) queueFulfillment(id string, revision int) (contract.Request, e
 func (s *Service) claimFulfillment(now time.Time) (contract.Request, fulfillmentJob, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.startPackUpgradesLocked(); err != nil {
+		return contract.Request{}, fulfillmentJob{}, false, err
+	}
 	for r := range s.state.work() {
 		j, ok := s.state.Jobs[r.ID]
 		if !ok || j.Display.Status == "monitoring" || !pendingJob(j) || j.NextAttempt.After(now) {
@@ -694,7 +697,7 @@ func validFulfillmentState(st state) bool {
 		if j.PackTrialSize != 0 && (j.PackTrial == "" || j.PackTrialSize < 2 || j.PackTrialSize > 100) {
 			return false
 		}
-		if j.PackTrial != "" && (!ident.ValidV7(j.PackTrial) || !j.Independent || j.PackGroup != "" || j.Route.Kind != "series" || j.Rule == nil || !j.Rule.CopyToLibrary || j.Upgrade || j.Selection != nil || j.AutoReplace && j.PackTrialSize != 0) {
+		if j.PackTrial != "" && (!ident.ValidV7(j.PackTrial) || !j.Independent || j.PackGroup != "" || j.Route.Kind != "series" || j.Rule == nil || !j.Rule.CopyToLibrary || j.Selection != nil || (j.Upgrade || j.AutoReplace) && j.PackTrialSize != 0) {
 			return false
 		}
 		if j.PackGroup != "" && (!ident.ValidV7(j.PackGroup) || !j.Independent || j.Route.Kind != "series") {
@@ -704,7 +707,7 @@ func validFulfillmentState(st state) bool {
 			return false
 		}
 		if j.Upgrade {
-			if !j.Independent || j.PackGroup != "" || !validUpgrade(j.Rule, j.UpgradeScore) || j.Installed != nil && j.Rule.Rank(j.Installed.Quality) < 0 {
+			if !j.Independent || j.PackGroup != "" && j.Installed != nil || !validUpgrade(j.Rule, j.UpgradeScore) || j.Installed != nil && j.Rule.Rank(j.Installed.Quality) < 0 {
 				return false
 			}
 		} else if j.Installed != nil || j.UpgradeScore != 0 {

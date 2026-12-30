@@ -23,6 +23,8 @@ func TestSubscriptionPackPreference(t *testing.T) {
 		present, packs, singles int
 	}{
 		{"series", true, true, false, 1, 1, 0},
+		{"upgrade season", false, true, false, 1, 1, 0},
+		{"upgrade singles", true, false, false, 1, 1, 2},
 		{"retry series", true, true, false, 1, 1, 0},
 		{"retry singles", false, false, false, 1, 1, 2},
 		{"reviewed subset", false, true, true, 1, 1, 0},
@@ -123,6 +125,12 @@ func TestSubscriptionPackPreference(t *testing.T) {
 			}
 			s := open()
 			in := contract.MonitorInput{Kind: "series", TMDBID: 43, AutoReplace: strings.HasPrefix(tc.name, "retry "), PreferPacks: !tc.reviewed, FollowSeries: tc.whole, Rule: *rule}
+			if strings.HasPrefix(tc.name, "upgrade ") || tc.name == "retry series" {
+				in.Upgrade = true
+				in.Rule.Fallback = "720p"
+				rule.Fallback = "720p"
+				in.AutoExtension = true
+			}
 			if !tc.whole {
 				in.Season = 1
 				in.Episodes = []int{1, 2, 3}
@@ -235,6 +243,9 @@ func TestSubscriptionPackPreference(t *testing.T) {
 			}
 			for _, m := range s.state.Monitors {
 				j := s.state.Jobs[m.ID]
+				if j.Upgrade != in.Upgrade || j.AutoExtension != in.AutoExtension {
+					t.Fatal("lost subscription upgrades")
+				}
 				if j.AutoReplace != in.AutoReplace {
 					t.Fatal("lost replacement policy")
 				}
@@ -281,6 +292,9 @@ func TestSubscriptionPackPreference(t *testing.T) {
 							t.Fatal("retried an existing episode")
 						}
 						continue
+					}
+					if !j.Upgrade || !j.AutoExtension {
+						t.Fatal("replacement pack lost upgrade policy")
 					}
 					if j.PackRetries != 1 || j.PackGroup == "" || j.PackGroup == group || j.Display.Status != "monitoring" {
 						t.Fatal("lost retry", j.Display)

@@ -141,7 +141,8 @@ const stalledListings=stall?[bad]:null;
 const libraryEpisode=process.argv.includes("--library-episode");
 const episodeListing=libraryEpisode?{title:episodeTitle,tmdb:2000,query:"Fixture Discovery Series S02E01",...torrent(episodeTitle+".webm",[{bytes:video}])}:null;
 const existingDeluge=process.argv.includes("--existing-deluge");
-const adoptionListings=existingDeluge?[]:libraryEpisode?[episodeListing]:process.argv.includes("--library-upgrade")?[movie]:null;
+const packUpgrades=process.argv.includes("--auto-pack-upgrade");
+const adoptionListings=packUpgrades?[pack]:existingDeluge?[]:libraryEpisode?[episodeListing]:process.argv.includes("--library-upgrade")?[movie]:null;
 const server=fallback?await indexer(listings,listen,8120,()=>{
   if(listings.length===1&&!process.argv.includes("--restore-fallback"))listings.push(movie);
 }):await indexer(adoptionListings??(box?[incomplete,pack]:stall?stalledListings:partial?[replacement]:subscription?[pack,nextPack]:household?householdListings:staging?[movie,pack]:rejected?[rejected,pack]:replacement?[pack,replacement]:failedPack?[failedPack,pack]:[bad??pack??movie]),listen);
@@ -477,7 +478,7 @@ async function checkPack(app,member,daemon){
     assert.equal(pack.fetches,0);
     console.log("PASS: selected only aired gaps in the empty Cask library without submitting a torrent");
   }else await button(dialog,"Select all").click();
-  if(followRetry){
+  if(followRetry||packUpgrades){
     await dialog.getByLabel(/Follow new episodes announced/).check();
   }else{
     if(!failedPack&&!household)await dialog.getByRole("checkbox",{name:/Unselected/}).uncheck();
@@ -487,6 +488,84 @@ async function checkPack(app,member,daemon){
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
   if(process.argv.includes("--rss"))await dialog.getByLabel("Require an exact TMDB ID").uncheck();
   if(replacement)await choose(dialog.getByRole("combobox",{name:"Fallback",exact:true}),"720p");
+  if(packUpgrades){
+    await dialog.getByLabel("Prefer season packs").check();
+    await dialog.getByLabel(/Automatically upgrade each episode/).check();
+    const [created]=await Promise.all([
+      owner.waitForResponse(r=>r.url().endsWith("/monitors")&&r.request().method()==="POST"),
+      button(dialog,"Start monitoring").click(),
+    ]);
+    assert.equal(created.status(),200);
+    const body=created.request().postDataJSON();
+    assert.ok(body.prefer_packs&&body.upgrade&&body.follow_season);
+    await waitForTorrent(pack,120);
+    peer=await seed(pack);
+    peer.finish();
+    const original=async n=>{
+      const file=episodes[n-1];
+      const src=downloadRoot+"/"+packTitle+"/"+file.name;
+      assert.equal((await stat(destination(n),{bigint:true})).ino,(await stat(src,{bigint:true})).ino);
+      assert.ok(file.bytes.equals(await readFile(src)));
+    };
+    for(const n of [1,2,3]){
+      await button(monitor(n),"Search now").waitFor({timeout:85000});
+      await original(n);
+    }
+    peer.close();
+    assert.equal((await transfers()).length,1);
+    console.log("PASS: a preferred 720p pack became three independent upgrade monitors");
+    app=await restart(app);
+    await owner.reload();
+    await button(monitor(2),"Search now").waitFor();
+    // Only remove the disposable library link, never a seeding file.
+    await unlink(destination(2));
+    await button(owner,"Check files").click();
+    await button(monitor(2),"Restore file").click();
+    await button(monitor(2),"Confirm restore").click();
+    await button(monitor(2),"Search now").waitFor({timeout:85000});
+    await original(2);
+    assert.equal(pack.fetches,1);
+    console.log("PASS: restored the exact episode from the seeding fallback pack after restart");
+    // Bring the three saved 30-minute deadlines forward in the offline
+    // fixture. Leave file identities, revisions and job state unchanged.
+    const stopped=once(app,"exit",{signal:AbortSignal.timeout(15000)});
+    app.kill("SIGTERM");
+    assert.deepEqual(await stopped,[0,null]);
+    const state="/config/discovery/state.json";
+    let raw=await readFile(state,"utf8");
+    const watching=Object.values(JSON.parse(raw).fulfillment_jobs).filter(j=>j.upgrade&&j.installed);
+    assert.equal(watching.length,3);
+    for(const j of watching){
+      assert.equal(j.display.status,"monitoring");
+      assert.ok(Date.parse(j.next_attempt)>Date.now());
+      const next='"next_attempt":"'+j.next_attempt+'"';
+      assert.ok(raw.includes(next));
+      raw=raw.replace(next,'"next_attempt":"'+new Date(Date.now()-1000).toISOString()+'"');
+    }
+    await writeFile(state,raw);
+    adoptionListings.push(replacement);
+    app=await startCask();
+    await owner.reload();
+    await waitForTorrent(replacement,120);
+    await original(1);
+    peer=await seed(replacement);
+    peer.finish();
+    await monitor(1).getByText(/Target reached/).first().waitFor({timeout:85000});
+    peer.close();
+    await restart(app);
+    await owner.reload();
+    await button(monitor(1),"Versions").waitFor();
+    assert.ok(video.equals(await readFile(destination(1))));
+    for(const n of [2,3])await original(n);
+    const jobs=await transfers();
+    assert.equal(jobs.length,2);
+    for(const item of [pack,replacement]){
+      assert.equal(item.fetches,1);
+      assert.ok(await readBack(item)>0);
+    }
+    console.log("PASS: a 1080p release replaced just episode one and both Deluge torrents kept seeding");
+    return;
+  }
   if(followRetry){
     await dialog.getByLabel("Prefer season packs").check();
     const retry=dialog.getByLabel(/Try up to two other packs or individual releases/);

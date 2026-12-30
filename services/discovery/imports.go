@@ -610,7 +610,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		return fail("The library could not swap files atomically. Original retained.")
 	case nil:
 		s.catalog.invalidateInventory(ctx)
-		j.Published = &publication{Library: receipt, Download: source, MovieFolderInode: folderInode, Usenet: file.Usenet}
+		j.Published = &publication{SeasonPack: j.fromSeasonPack(), Library: receipt, Download: source, MovieFolderInode: folderInode, Usenet: file.Usenet}
 		j.Restoring = false
 		if j.ReacquireFolder != 0 {
 			j.ReacquireFolder = 0
@@ -621,6 +621,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 					j.Versions[i].Release.Extension = filepath.Ext(m.Restore.Path)
 				}
 			}
+		}
+		if j.Upgrade && j.PackGroup != "" {
+			return s.saveImport(r.ID, &j, "imported", "Verified episode. Waiting for other monitors to attach to the pack before starting upgrades.")
 		}
 		if j.Upgrade {
 			if backup.Inode != 0 {
@@ -728,6 +731,12 @@ func (j fulfillmentJob) extensionChange() string {
 	return strings.TrimPrefix(ext, ".")
 }
 
+// A detached fallback still needs the episode coordinates to restore its
+// original file from the season torrent. New downloads remain individual.
+func (j fulfillmentJob) fromSeasonPack() bool {
+	return j.PackGroup != "" || j.Restoring && j.Published != nil && j.Published.SeasonPack
+}
+
 func importTransfer(r contract.Request, j fulfillmentJob) acquisition.TransferLookup {
 	lookup := acquisition.TransferLookup{ClientBinding: j.ClientBinding, Hash: j.Hash, ClientID: j.Selection.ClientID, ClientRevision: j.Selection.ClientRevision}
 	// Manual reviews bind to the original list of files. Do not narrow
@@ -735,7 +744,7 @@ func importTransfer(r contract.Request, j fulfillmentJob) acquisition.TransferLo
 	if r.Media.Kind == "movie" && j.ManualSource == nil {
 		lookup.MovieEdition, lookup.MovieTitle, lookup.MovieYear = r.Media.MovieEdition, r.Media.Title, r.Media.Year
 	}
-	if j.PackGroup != "" {
+	if j.fromSeasonPack() {
 		lookup.Season = r.Media.SeasonNumber
 		lookup.Episode = r.Media.EpisodeNumber
 		if r.Media.AbsolutePackEnd > 0 {

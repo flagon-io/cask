@@ -26,6 +26,7 @@ type fallbackTransfer struct {
 // Private evidence from the original import. Paths and file identities
 // never cross the discovery API.
 type publication struct {
+	SeasonPack       bool                 `json:"season_pack,omitempty"`
 	Fallback         *fallbackTransfer    `json:"fallback,omitempty"`
 	Usenet           bool                 `json:"usenet,omitempty"`
 	MovieFolderInode uint64               `json:"movie_folder_inode,omitempty"`

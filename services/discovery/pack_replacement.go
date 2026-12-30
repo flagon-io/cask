@@ -325,6 +325,7 @@ func (s *Service) startPackReplacement(ctx context.Context, id string, in contra
 			return none, err
 		}
 		j.Independent, j.Display.Native, j.Rule, j.PackGroup = true, true, prior.Rule, group
+		j.Upgrade, j.UpgradeScore, j.AutoExtension = prior.Upgrade, prior.UpgradeScore, prior.AutoExtension
 		j.Display.Revision = prior.Display.Revision
 		schedule(&j, m.Media, now)
 		if automatic {

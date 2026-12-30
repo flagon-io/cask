@@ -33,7 +33,7 @@ func policyFor(in contract.MonitorInput) monitorPolicy {
 }
 
 func (p monitorPolicy) valid() bool {
-	if p.PreferPacks && (!p.Rule.CopyToLibrary || p.Upgrade) {
+	if p.PreferPacks && !p.Rule.CopyToLibrary {
 		return false
 	}
 	if !validRule(&p.Rule) || p.AutoReplace && !p.Rule.CopyToLibrary {

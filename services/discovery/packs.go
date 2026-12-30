@@ -81,6 +81,9 @@ func usePack(j *fulfillmentJob, peer fulfillmentJob) {
 	j.PackOwner, j.ReleaseKey, j.ReleaseTitle = peer.PackOwner, peer.ReleaseKey, peer.ReleaseTitle
 	j.ExpectedBytes, j.Usenet = peer.ExpectedBytes, peer.Usenet
 	j.Selection = peer.Selection
+	if j.Upgrade {
+		j.SelectedScore = peer.SelectedScore
+	}
 	j.Hash = peer.Hash
 	j.ClientBinding = peer.ClientBinding
 	j.NextAttempt = time.Time{}
