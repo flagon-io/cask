@@ -10,6 +10,10 @@ type S = components["schemas"];
 type Transfer = S["AcquisitionTransfer"];
 type Option = S["DelugeImportOption"] | S["WantedDelugeOption"];
 
+function coveredIDs(option: Option) {
+  return [option.id, ...(option.additional_episodes ?? [])];
+}
+
 export function FindInDeluge({ disabled, refresh }: { disabled: boolean; refresh: () => void }) {
   const [open, setOpen] = useState(false);
   return <>
@@ -125,14 +129,14 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
         with library imports enabled and this Deluge client. Check the title, year or episode number,
         resolution, download mapping and release date. Files already in the library are ineligible.</p>}
       {!!options?.length && <>
-        <p>Choose up to 12 videos, one per movie or episode. Selected episodes from approved requests will appear in Wanted. Cask will verify library ownership, then
+        <p>Choose up to 12 videos, one per movie or episode. A combined video covers every episode in its range. Selected episodes from approved requests will appear in Wanted. Cask will verify library ownership, then
           hardlink or copy the selected files. Deluge keeps the original files and seeding settings.</p>
         {!transfer && <div className="actions">
           <Button variant="secondary" size="sm" disabled={busy || reading}
             onClick={() => {
               const counts = new Map<string, number>();
-              for (const v of options) counts.set(v.id, (counts.get(v.id) ?? 0) + 1);
-              setChosen(options.filter(v => counts.get(v.id) === 1).slice(0,12));
+              for (const v of options) for (const id of coveredIDs(v)) counts.set(id, (counts.get(id) ?? 0) + 1);
+              setChosen(options.filter(v => coveredIDs(v).every(id => counts.get(id) === 1)).slice(0,12));
               setConfirmed(false);
             }}>Select unique matches</Button>
           <Button variant="secondary" size="sm" disabled={busy || !chosen.length}
@@ -142,7 +146,7 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
           const checked = chosen.includes(option);
           return <label key={option.key} className="monitor-check">
             <input type="checkbox" checked={checked}
-              disabled={busy || (!checked && (chosen.length >= 12 || chosen.some((v) => v.id === option.id)))}
+              disabled={busy || (!checked && (chosen.length >= 12 || chosen.some(v => coveredIDs(v).some(id => coveredIDs(option).includes(id)))))}
               onChange={() => {
                 setConfirmed(false);
                 setChosen(checked ? chosen.filter((v) => v !== option) : [...chosen, option]);

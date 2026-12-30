@@ -819,7 +819,9 @@ Movies must have a known year and be released, unblocked and free of existing jo
 
 For an approved season or series, choose **Find in Deluge** in **Requests** and select the **requested episode** entries you want. A season request covers only that season. A whole series excludes specials. Cask checks each numbered video against the season listing and skips unknown dates and unaired episodes. A transfer can cover up to 12 matching seasons and 50 candidate videos.
 
-Each selected episode gets a Wanted entry for import and recovery from the original download. Unselected files stay in Deluge for a later review. Members see progress for the tracked episodes in Requests. This does not subscribe to future releases or start indexer searches. Existing episode monitors keep their own quality and client settings. A paused follow still owns its scope.
+A file such as `Show.S02E01-E02.mkv` can cover two to eight consecutive episodes in one regular season. Every episode must have aired and be free of conflicts. When a torrent contains both the combined video and separate copies, **Select unique matches** leaves those alternatives unchecked. Choose the combined video or the individual files. Cask imports the combined video once and counts each episode separately in Requests.
+
+Each selected video gets a Wanted entry for import and recovery from the original download. Unselected files stay in Deluge for a later review. Members see progress for the tracked episodes in Requests. This does not subscribe to future releases or start indexer searches. Existing episode monitors keep their own quality and client settings. A paused follow still owns its scope.
 
 For monitored movies and episodes, use **Wanted > Find in Deluge** to review completed downloads across multiple torrents. First create individual monitors with library imports enabled on the corresponding Deluge client. Choose **Start paused** to avoid starting a new download during review.
 

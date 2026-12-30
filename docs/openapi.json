@@ -3078,6 +3078,17 @@
       "DelugeImportOption": {
         "additionalProperties": false,
         "properties": {
+          "additional_episodes": {
+            "description": "Other episode review IDs covered by this file. Do not also select separate copies of these episodes.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 7,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "approved_request": {
             "description": "Fulfills an approved request without starting another download.",
             "type": "boolean"
@@ -3103,7 +3114,7 @@
             "type": "string"
           },
           "requested_episode": {
-            "description": "Creates a monitor for one reviewed episode within an approved request.",
+            "description": "Creates one monitor for a reviewed video within an approved request.",
             "type": "boolean"
           },
           "revision": {
@@ -13493,6 +13504,17 @@
       "WantedDelugeOption": {
         "additionalProperties": false,
         "properties": {
+          "additional_episodes": {
+            "description": "Other episode review IDs covered by this file. Do not also select separate copies of these episodes.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 7,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "approved_request": {
             "description": "Fulfills an approved request without starting another download.",
             "type": "boolean"
@@ -13525,7 +13547,7 @@
             "type": "string"
           },
           "requested_episode": {
-            "description": "Creates a monitor for one reviewed episode within an approved request.",
+            "description": "Creates one monitor for a reviewed video within an approved request.",
             "type": "boolean"
           },
           "revision": {

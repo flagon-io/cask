@@ -12,13 +12,14 @@ type DelugeTarget struct {
 
 type DelugeImportOption struct {
 	DelugeTarget
-	RequestedEpisode bool   `json:"requested_episode,omitempty" doc:"Creates a monitor for one reviewed episode within an approved request."`
-	ApprovedRequest  bool   `json:"approved_request,omitempty" doc:"Fulfills an approved request without starting another download."`
-	Key              string `json:"key" pattern:"^[a-f0-9]{64}$"`
-	Title            string `json:"title"`
-	Name             string `json:"name"`
-	Quality          string `json:"quality" enum:"720p,1080p,2160p"`
-	Size             int64  `json:"size"`
+	RequestedEpisode   bool     `json:"requested_episode,omitempty" doc:"Creates one monitor for a reviewed video within an approved request."`
+	AdditionalEpisodes []string `json:"additional_episodes,omitempty" maxItems:"7" doc:"Other episode review IDs covered by this file. Do not also select separate copies of these episodes."`
+	ApprovedRequest    bool     `json:"approved_request,omitempty" doc:"Fulfills an approved request without starting another download."`
+	Key                string   `json:"key" pattern:"^[a-f0-9]{64}$"`
+	Title              string   `json:"title"`
+	Name               string   `json:"name"`
+	Quality            string   `json:"quality" enum:"720p,1080p,2160p"`
+	Size               int64    `json:"size"`
 }
 
 type DelugeImportReview struct {
