@@ -84,6 +84,7 @@ type SearchResult struct {
 	TotalPages int     `json:"totalPages"`
 }
 type Settings struct {
+	FourKPolicy          string `json:"four_k_policy,omitempty" enum:"approval_required,auto_approve,disabled" doc:"Current viewer's 4K permission when separate request qualities are enabled."`
 	ManagedByEnvironment bool   `json:"managed_by_environment,omitempty"`
 	Configured           bool   `json:"configured"`
 	RequestPolicy        string `json:"requestPolicy,omitempty" enum:"approval_required,auto_approve,disabled"`
@@ -93,6 +94,7 @@ type SettingsInput struct {
 	Token string `json:"token" maxLength:"4096" writeOnly:"true" doc:"TMDB API Read Access Token; empty clears the saved token"`
 }
 type SeasonBatchInput struct {
+	RequestQuality       string                `json:"request_quality,omitempty" enum:"standard,4k" doc:"Standard permits 720p and 1080p. 4K requires 2160p. Omitted legacy requests keep the original automation rule."`
 	SubtitleRequirements []SubtitleRequirement `json:"subtitle_requirements,omitempty" nullable:"false" maxItems:"5" uniqueItems:"true" doc:"Optional subtitle requirements for every selected season."`
 	TMDBID               int                   `json:"tmdb_id" minimum:"1" maximum:"2147483647"`
 	Seasons              []int                 `json:"seasons" nullable:"false" minItems:"1" maxItems:"20" uniqueItems:"true" doc:"Listed season numbers, including zero only for specials."`
@@ -102,6 +104,7 @@ type SeasonBatchResult struct {
 }
 
 type RequestInput struct {
+	RequestQuality       string                `json:"request_quality,omitempty" enum:"standard,4k" doc:"Standard permits 720p and 1080p. 4K requires 2160p. Omitted legacy requests keep the original automation rule."`
 	SubtitleRequirements []SubtitleRequirement `json:"subtitle_requirements,omitempty" nullable:"false" maxItems:"5" uniqueItems:"true" doc:"Optional subtitle requirements for the requested title or season."`
 	Season               *int                  `json:"season,omitempty" minimum:"0" maximum:"999" doc:"One listed season. Zero selects specials. Omit for a whole title."`
 	Kind                 string                `json:"kind" enum:"movie,series"`
@@ -119,6 +122,7 @@ type EpisodeProgress struct {
 	Following bool `json:"following"`
 }
 type Request struct {
+	RequestQuality       string                `json:"request_quality,omitempty" enum:"standard,4k" doc:"Standard permits 720p and 1080p. 4K requires 2160p. Omitted legacy requests keep the original automation rule."`
 	SubtitleRequirements []SubtitleRequirement `json:"subtitle_requirements,omitempty" nullable:"false" maxItems:"5" uniqueItems:"true" doc:"Subtitle tracks requested by the member. Availability depends on the selected local file."`
 	EpisodeProgress      *EpisodeProgress      `json:"episode_progress,omitempty"`
 	Season               *int                  `json:"season,omitempty" minimum:"0" maximum:"999" doc:"One listed season. Zero selects specials. Omit for a whole title."`
@@ -160,11 +164,13 @@ type RequestQuota struct {
 	Series int `json:"series" minimum:"0" maximum:"5000" doc:"Series requests per member. Zero is unlimited."`
 }
 type RequestGrant struct {
-	Quota   *RequestQuota `json:"quota,omitempty" doc:"Override both default limits. Omit to inherit."`
-	Subject string        `json:"subject" minLength:"1" maxLength:"256"`
-	Policy  string        `json:"policy" enum:"approval_required,auto_approve,disabled"`
+	FourKPolicy string        `json:"four_k_policy,omitempty" enum:"approval_required,auto_approve,disabled" doc:"Override the 4K permission for this member. Omit to inherit."`
+	Quota       *RequestQuota `json:"quota,omitempty" doc:"Override both default limits. Omit to inherit."`
+	Subject     string        `json:"subject" minLength:"1" maxLength:"256"`
+	Policy      string        `json:"policy" enum:"approval_required,auto_approve,disabled"`
 }
 type RequestPolicy struct {
+	FourKPolicy      string         `json:"four_k_policy,omitempty" enum:"approval_required,auto_approve,disabled" doc:"Enable separate standard and 4K requests by setting the member 4K policy. Omit for legacy automation."`
 	Quota            *RequestQuota  `json:"quota,omitempty" doc:"Default limits per member. Administrators are exempt."`
 	MemberDefault    string         `json:"memberDefault" enum:"approval_required,auto_approve,disabled"`
 	AdminAutoApprove bool           `json:"adminAutoApprove"`
@@ -193,6 +199,7 @@ type CollectionMovie struct {
 	Monitored bool  `json:"monitored,omitempty"`
 }
 type CollectionSelection struct {
+	RequestQuality       string                `json:"request_quality,omitempty" enum:"standard,4k" doc:"Standard permits 720p and 1080p. 4K requires 2160p. Omitted legacy requests keep the original automation rule."`
 	SubtitleRequirements []SubtitleRequirement `json:"subtitle_requirements,omitempty" nullable:"false" maxItems:"5" uniqueItems:"true" doc:"Optional subtitle requirements for each newly requested movie."`
 	MovieIDs             []int                 `json:"movie_ids" minItems:"1" maxItems:"500" uniqueItems:"true"`
 }

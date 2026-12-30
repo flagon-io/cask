@@ -297,8 +297,11 @@ func attachSearch(st *state, r *contract.Request) error {
 	if err != nil {
 		return err
 	}
-	j.Rule = st.Automation.Rule
-	if st.Automation.Upgrade {
+	j.Rule = requestRule(st.Automation.Rule, r.RequestQuality)
+	if j.Rule == nil {
+		return qualityConflict()
+	}
+	if st.Automation.Upgrade && validUpgrade(j.Rule, st.Automation.UpgradeScore) {
 		pinned := st.Automation.ApprovalUpgrades
 		j.AfterImport = &pinned
 	}

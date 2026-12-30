@@ -102,7 +102,11 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState<number>();
   const [requested, setRequested] = useState<Record<string,string>>({});
-  const [policy,setPolicy]=useState<RequestMode>();
+  const [standard,setPolicy]=useState<RequestMode>();
+  const [fourK,setFourK]=useState<RequestMode>();
+  const [uhd,chooseUHD]=useState(false);
+  const requestQuality = fourK ? (uhd || standard==="disabled" ? "4k" : "standard") : undefined;
+  const policy = requestQuality==="4k" ? fourK : standard;
   const [collection,setCollection]=useState<Media>();
   const [trail, setTrail] = useState<{ media: Media; page: RelatedPage }[]>([]);
   const [initialPage, setInitialPage] = useState<RelatedPage>();
@@ -119,7 +123,7 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
     const node=dialog.current;
     if(node&&!node.open)node.showModal();
     const controller=new AbortController();
-    setSubtitles([]);setBatch(undefined);setSeason(undefined);setDetail(selected);setDetailLoading(true);setDetailError("");
+    chooseUHD(false);setSubtitles([]);setBatch(undefined);setSeason(undefined);setDetail(selected);setDetailLoading(true);setDetailError("");
     void (async()=>{
       try {
         const c=await authenticatedApiClient();
@@ -134,7 +138,7 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
   useEffect(() => {
     let active = true;
     authenticatedApiClient().then(c => c.GET("/api/v1/discovery/settings",{cache:"no-store"}))
-      .then(({data}) => { if(active) {if(data) {setConfigured(data.configured);setPolicy(data.requestPolicy);} else setSettingsError("Could not load metadata settings.");} })
+      .then(({data}) => { if(active) {if(data) {setConfigured(data.configured);setPolicy(data.requestPolicy);setFourK(data.four_k_policy);} else setSettingsError("Could not load metadata settings.");} })
       .catch(()=>{if(active)setSettingsError("Could not reach discovery.");});
     return ()=>{active=false;};
   },[]);
@@ -144,7 +148,7 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
       const c=await authenticatedApiClient();
       const {data,error}=await c.PUT("/api/v1/discovery/settings",{body:{token:value}});
       if(!data){setSettingsError(error?.detail??"Could not save metadata settings.");return;}
-      setConfigured(data.configured);setPolicy(data.requestPolicy);setToken("");
+      setConfigured(data.configured);setPolicy(data.requestPolicy);setFourK(data.four_k_policy);setToken("");
     } catch {setSettingsError("Could not reach discovery.");}
     finally {setSaving(false);}
   }
@@ -154,14 +158,14 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
     try {
       const c=await authenticatedApiClient();
       if(batch){
-        const {data,error}=await c.POST("/api/v1/requests/seasons",{body:{tmdb_id:media.tmdbId,seasons:batch,subtitle_requirements:subtitles.length?subtitles:undefined}});
+        const {data,error}=await c.POST("/api/v1/requests/seasons",{body:{request_quality:requestQuality,tmdb_id:media.tmdbId,seasons:batch,subtitle_requirements:subtitles.length?subtitles:undefined}});
         if(!data){setDetailError(error?.detail??"Could not submit seasons. Check Requests before retrying.");return;}
         const count=data.created.length;
         setNotice(media.title+" · "+count+(count===1?" season":" seasons")+(data.created[0]?.status==="approved"?" automatically approved.":" requested."));
         setSelected(undefined);
         return;
       }
-      const {data,error,response}=await c.POST("/api/v1/requests",{body:{kind:media.kind,tmdbId:media.tmdbId,season,subtitle_requirements:subtitles.length?subtitles:undefined}});
+      const {data,error,response}=await c.POST("/api/v1/requests",{body:{request_quality:requestQuality,kind:media.kind,tmdbId:media.tmdbId,season,subtitle_requirements:subtitles.length?subtitles:undefined}});
       if(data){
         if(data.season===undefined)setRequested(prev=>({...prev,[mediaKey(media)]:data.status}));
         const title=media.title+(data.season===undefined?"":" · "+seasonName(data.season));
@@ -210,7 +214,7 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
     {monitor&&<MonitorDialog media={monitor} onSaved={onWanted} onSources={onSources} onClose={()=>setMonitor(undefined)}/>}
     {selection && <MonitorDialog selection={selection} media={{...selection.sample,date_region:region}}
       onSaved={onWanted} onSources={onSources} onClose={()=>setSelection(undefined)}/>}
-    {collection?.collection_id&&<CollectionPicker onMonitorMovies={onMonitorMovies} subject={viewer.subject} id={collection.collection_id} name={collection.collection_name||"Movie collection"} policy={policy}
+    {collection?.collection_id&&<CollectionPicker requestQuality={requestQuality} onMonitorMovies={onMonitorMovies} subject={viewer.subject} id={collection.collection_id} name={collection.collection_name||"Movie collection"} policy={policy}
       back={()=>{setSelected(collection);setCollection(undefined)}}
       close={()=>setCollection(undefined)}
       onRequested={({created,skipped})=>{
@@ -240,6 +244,13 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
         {detailLoading&&<Lines label="Loading title details"/>}
         <p>{detail?.overview??selected.overview??"No synopsis available."}</p>
         {detailError&&<p role="alert" className="notice error">{detailError}</p>}
+        {fourK && !activeRequest && !movieAvailable && !detail?.request_blocked && (fourK!=="disabled" || standard!=="disabled") &&
+          <Label>Request quality
+            <SelectField aria-label="Request quality" value={requestQuality ?? "standard"} disabled={pending!==undefined} onValueChange={v=>chooseUHD(v==="4k")}>
+              {standard!=="disabled" && <SelectItem value="standard">Standard (720p or 1080p)</SelectItem>}
+              {fourK!=="disabled" && <SelectItem value="4k">4K (2160p)</SelectItem>}
+            </SelectField>
+          </Label>}
         {selected.kind==="series"&&!activeRequest&&policy&&policy!=="disabled"&&(seasons.length>0||detail?.has_specials)&&
           <div className="request-scope">
             <SelectField aria-label="Request scope" value={batch?"batch":season??"all"} disabled={detailLoading||pending!==undefined}
@@ -500,7 +511,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
     <BrowserAlerts key={subject}/>
     {list && <section className="surface table-section"><div className="table-toolbar"><h2>{admin?"All requests":"Your requests"}</h2><Label className="status-filter">Status<SelectField value={status} onValueChange={next=>{setStatus(next as typeof status);setPage(undefined);setLinks({});}}><SelectItem value="">All</SelectItem><SelectItem value="replies">Needs reply</SelectItem><SelectItem value="issues">Open issues</SelectItem><SelectItem value="pending">Pending review</SelectItem><SelectItem value="approved">Approved</SelectItem><SelectItem value="declined">Declined</SelectItem><SelectItem value="cancelled">Cancelled</SelectItem></SelectField></Label></div>
       {list.items?.length?<div className="request-list">{(list.items ?? []).map(item=><article key={item.id} className="request-row">
-        <div className="request-info"><Poster media={item.media}/><div><h3>{item.media.title}{item.season!==undefined&&" · "+seasonName(item.season)}</h3><small>{item.media.kind==="movie"?"Movie":"Series"} · {item.media.year ?? "Unknown year"} · {new Date(item.createdAt).toLocaleDateString()}</small>{admin&&<small className="requester">Requested by {item.requestedBy === subject ? "you" : item.requestedBy}</small>}<Availability media={item.media}/>{item.approvalMode==="automatic"&&<small className="requester">Automatically approved</small>}
+        <div className="request-info"><Poster media={item.media}/><div><h3>{item.media.title}{item.season!==undefined&&" · "+seasonName(item.season)}</h3><small>{item.media.kind==="movie"?"Movie":"Series"} · {item.media.year ?? "Unknown year"} · {new Date(item.createdAt).toLocaleDateString()}</small>{admin&&<small className="requester">Requested by {item.requestedBy === subject ? "you" : item.requestedBy}</small>}{item.request_quality && <small>{item.request_quality==="4k"?"4K (2160p)":"Standard (720p or 1080p)"}</small>}<Availability media={item.media}/>{item.approvalMode==="automatic"&&<small className="requester">Automatically approved</small>}
           {item.fulfillment&&<div className="fulfillment-state"><Badge className={`${item.fulfillment.space_hold?"warn":["delegated","already_managed","imported"].includes(item.fulfillment.status)?"good":["blocked","needs_review","import_failed"].includes(item.fulfillment.status)?"warn":""}`}>{item.fulfillment.release_hold?"Awaiting release":item.fulfillment.space_hold?"Low space":({available:"Available",monitoring:"Searching",waiting:"Waiting for download",importing:"Importing",imported:"Imported",import_failed:"Import failed",queued:"Queued",submitted:"Submitted",dispatching:item.fulfillment.is_native?"Checking release":"Checking managers",retrying:"Retry scheduled",reconciling:"Reconciling",delegated:"Delegated",already_managed:"Already managed",blocked:"Blocked",needs_review:"Needs review",cancelled:"Cancelled"})[item.fulfillment.status]}</Badge><small>{item.fulfillment.message}</small>{(item.fulfillment.space_hold||!!item.fulfillment.transfer_checks_failed)&&item.fulfillment.next_poll&&<small>Next check {new Date(item.fulfillment.next_poll).toLocaleString()}</small>}{item.fulfillment.next_search_at&&<small className="muted">Next check {new Date(item.fulfillment.next_search_at).toLocaleString()}</small>}</div>}
           {item.fulfillment?.status==="waiting" && item.fulfillment.progress!==undefined &&
             <small>Download progress · {Math.floor(item.fulfillment.progress*100)}%</small>}

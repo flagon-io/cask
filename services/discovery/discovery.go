@@ -256,7 +256,7 @@ func (s *Service) create(ctx context.Context, a actor, input contract.RequestInp
 	if input.Season != nil {
 		seasons = []int{*input.Season}
 	}
-	items, err := s.createTitle(ctx, a, input.Kind, input.TMDBID, seasons, input.SubtitleRequirements)
+	items, err := s.createTitle(ctx, a, input.Kind, input.TMDBID, seasons, input.SubtitleRequirements, input.RequestQuality)
 	if err != nil {
 		return contract.Request{}, err
 	}
@@ -269,14 +269,14 @@ func (s *Service) requestSeasons(ctx context.Context, a actor, in contract.Seaso
 	if len(seasons) < 1 || len(seasons) > 20 || len(slices.Compact(seasons)) != len(in.Seasons) {
 		return contract.SeasonBatchResult{}, failure(400, "Choose 1 to 20 distinct seasons")
 	}
-	created, err := s.createTitle(ctx, a, "series", in.TMDBID, seasons, in.SubtitleRequirements)
+	created, err := s.createTitle(ctx, a, "series", in.TMDBID, seasons, in.SubtitleRequirements, in.RequestQuality)
 	return contract.SeasonBatchResult{Created: created}, err
 }
 
 // An empty selection is reserved for whole-title requests. Validate metadata
 // once, then stage all quota checks, notifications and approvals atomically.
-func (s *Service) createTitle(ctx context.Context, a actor, kind string, id int, seasons []int, subtitles []contract.SubtitleRequirement) ([]contract.Request, error) {
-	if s.policy(a) == requestsDisabled {
+func (s *Service) createTitle(ctx context.Context, a actor, kind string, id int, seasons []int, subtitles []contract.SubtitleRequirement, quality string) ([]contract.Request, error) {
+	if !s.canRequestQuality(a, quality) {
 		return nil, failure(403, "This account is not permitted to request media")
 	}
 	if !validSubtitleRequirements(subtitles) {
@@ -300,7 +300,7 @@ func (s *Service) createTitle(ctx context.Context, a actor, kind string, id int,
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	policy := s.policyLocked(a)
+	policy, quality := s.qualityPolicyLocked(a, quality)
 	if policy == requestsDisabled {
 		return nil, failure(403, "This account is not permitted to request media")
 	}
@@ -322,7 +322,7 @@ func (s *Service) createTitle(ctx context.Context, a actor, kind string, id int,
 		if len(seasons) > 0 {
 			season = &seasons[i]
 		}
-		item, err := stageRequest(&next, a, media, policy, season, subtitles)
+		item, err := stageRequest(&next, a, media, policy, season, subtitles, quality)
 		if err != nil {
 			return nil, err
 		}
@@ -334,7 +334,7 @@ func (s *Service) createTitle(ctx context.Context, a actor, kind string, id int,
 	return created, nil
 }
 
-func stageRequest(next *state, a actor, media contract.Media, policy string, season *int, subtitles []contract.SubtitleRequirement) (contract.Request, error) {
+func stageRequest(next *state, a actor, media contract.Media, policy string, season *int, subtitles []contract.SubtitleRequirement, quality string) (contract.Request, error) {
 	if next.blocks(media) {
 		return contract.Request{}, failure(409, "This title is blocked for requests")
 	}
@@ -358,7 +358,7 @@ func stageRequest(next *state, a actor, media contract.Media, policy string, sea
 	now := at.Format(time.RFC3339Nano)
 	// Keep the canonical title and image, not the full provider synopsis.
 	media.Overview = ""
-	item := contract.Request{Season: season, ID: hex.EncodeToString(raw[:]), Media: media, RequestedBy: a.subject, Status: "pending", CreatedAt: now, UpdatedAt: now}
+	item := contract.Request{RequestQuality: quality, Season: season, ID: hex.EncodeToString(raw[:]), Media: media, RequestedBy: a.subject, Status: "pending", CreatedAt: now, UpdatedAt: now}
 	item.SubtitleRequirements = slices.Clone(subtitles)
 	if policy == autoApprove {
 		item.Status = "approved"
@@ -643,7 +643,7 @@ func (s *Service) Handler(token string) http.Handler {
 	})
 	register("GET /v1/settings", false, func(w http.ResponseWriter, r *http.Request, a actor) {
 		v := s.Settings()
-		v.RequestPolicy = s.policy(a)
+		v.RequestPolicy, v.FourKPolicy = s.viewerPolicies(a)
 		if a.admin {
 			n := s.notificationBacklog()
 			v.NotificationBacklog = &n
@@ -657,7 +657,7 @@ func (s *Service) Handler(token string) http.Handler {
 			return
 		}
 		v, err := s.configure(r.Context(), in.Token)
-		v.RequestPolicy = s.policy(a)
+		v.RequestPolicy, v.FourKPolicy = s.viewerPolicies(a)
 		response(w, v, err)
 	})
 	register("GET /v1/watch-providers", false, func(w http.ResponseWriter, r *http.Request, a actor) {

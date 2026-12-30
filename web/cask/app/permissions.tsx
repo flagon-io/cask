@@ -89,9 +89,11 @@ export default function Permissions({
       const { data, error } = await c.PUT("/api/v1/requests/policy", {
         body: {
           memberDefault: policy.memberDefault,
+          four_k_policy: policy.four_k_policy,
           adminAutoApprove: policy.adminAutoApprove,
           quota: policy.quota,
-          grants: (policy.grants ?? []).map(({ subject, policy, quota }) => ({
+          grants: (policy.grants ?? []).map(({ subject, policy, quota, four_k_policy }) => ({
+            four_k_policy,
             subject,
             policy,
             quota,
@@ -132,7 +134,7 @@ export default function Permissions({
           <section className="surface editor">
             <h2>Default request permissions</h2>
             <Label>
-              Members
+              {policy.four_k_policy ? "Members / Standard" : "Members"}
               <Mode
                 label="Default member permissions"
                 value={policy.memberDefault}
@@ -141,6 +143,19 @@ export default function Permissions({
                 }
               />
             </Label>
+            <Label className="check-label">
+              <input type="checkbox" checked={!!policy.four_k_policy}
+                onChange={e => change({...policy, four_k_policy:e.target.checked ? "approval_required" : undefined,
+                  grants:e.target.checked ? grants : grants.map(g => ({...g, four_k_policy:undefined}))})}/>
+              Separate standard and 4K requests
+            </Label>
+            {policy.four_k_policy && <>
+              <Label>Members / 4K
+                <Mode label="Default 4K permissions" value={policy.four_k_policy}
+                  onChange={four_k_policy => change({...policy,four_k_policy})}/>
+              </Label>
+              <p>Standard allows 720p and 1080p. 4K requires 2160p. Native downloads use only resolutions enabled in the movie or series rule. Both share the same quota and title history. Manager delegation cannot fulfill these requests.</p>
+            </>}
             <LimitFields
               value={policy.quota}
               change={(quota) => change({ ...policy, quota })}
@@ -183,6 +198,12 @@ export default function Permissions({
                     })
                   }
                 />
+                {policy.four_k_policy && <SelectField aria-label={"4K permissions for "+grant.subject}
+                  value={grant.four_k_policy ?? "inherit"} onValueChange={next => change({...policy,
+                    grants:grants.map((g,j) => j===i ? {...g,four_k_policy:next==="inherit" ? undefined : next as RequestMode} : g)})}>
+                  <SelectItem value="inherit">4K household default</SelectItem>
+                  {choices.map(c=><SelectItem key={c.value} value={c.value}>4K / {c.label}</SelectItem>)}
+                </SelectField>}
                 <Button
                   variant="secondary"
                   onClick={() =>

@@ -7,6 +7,7 @@
 - [Review household access](#review-household-access)
 - [Sign in with Jellyfin or Emby](#sign-in-with-jellyfin-or-emby)
 - [Request permissions](#request-permissions)
+- [Standard and 4K requests](#standard-and-4k-requests)
 
 ## Plex sign-in and server setup
 
@@ -52,3 +53,23 @@ Open **Permissions** as an administrator. New members require approval by defaul
 In **Settings → Permissions**, enable **Set limits per member** to cap movies and series over a rolling window of 1–365 days. Zero is unlimited. An account override inherits both limits unless you enable **Customize request limits**. Administrators are exempt. Pending and approved titles count from the time of the original request. Cancellation or decline frees a slot. Collections skip existing titles and require enough room for all remaining movies. Members can check usage and the next available slot in **Requests**.
 
 Use exact Better Auth account IDs to add member-specific overrides, either from the member's Requests page or directly from the administrator review queue. Overrides do not grant administrator or catalog access. Changes are enforced by Go on every request and affect new submissions, not existing request decisions. Review the queue by status; automatic approvals are explicitly labeled.
+
+## Standard and 4K requests
+
+1. In **Settings → Permissions**, enable **Separate standard and 4K requests**. Choose the default for each and save. For example, allow automatic approval for standard and disable 4K by default.
+2. In **Members**, open a member and choose **Approval required** for 4K to let that person ask for it. Saving an individual 4K override also saves the current standard setting. Choose **Use default** under standard to clear both overrides.
+3. In **Discover**, choose the request quality on a movie or series. The choice also applies to a collection or batch of seasons. Check **Requests** for the quality before approving.
+4. For automatic downloads, enable the resolutions you want in the [movie or series rule](automation.md). Cask limits the rule to 720p and 1080p for standard or 2160p for 4K. If the rule contains no eligible resolution, review the rule before approving. These requests require native fulfillment. Disable delegation for that media type before using them.
+
+Each member shares one set of limits across both qualities. The existing duplicate checks still apply, so this setting does not create two copies of a title. Requests submitted before enabling the split keep their original behavior. Older clients that omit the quality submit standard requests while the split is enabled. Disabling the split clears the 4K overrides for future submissions.
+
+### Test with a disposable installation
+
+Build the local image and run the isolated browser test from the repository root.
+
+```sh
+docker build -t cask:local .
+docker build --output=type=cacheonly --target deluge-household-quality -f tests/transfer-browser.Dockerfile .
+```
+
+The test uses two accounts, a fixture indexer, a local Deluge daemon and generated videos. It checks the denied request, member override, owner approval, transfer recovery after a restart, and 2160p playback when a more popular 1080p release is also available.
