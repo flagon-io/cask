@@ -3787,6 +3787,10 @@
           },
           "series_monitored": {
             "type": "boolean"
+          },
+          "subscription": {
+            "$ref": "#/components/schemas/SonarrSubscription",
+            "description": "Available when Sonarr reports a complete monitoring policy."
           }
         },
         "required": [
@@ -7196,6 +7200,9 @@
           "count": {
             "format": "int64",
             "type": "integer"
+          },
+          "subscription_added": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -11533,6 +11540,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "sonarr": {
+            "$ref": "#/components/schemas/SonarrSubscription"
+          },
           "source_binding": {
             "type": "string"
           },
@@ -12127,11 +12137,11 @@
         "additionalProperties": false,
         "properties": {
           "episodes": {
+            "description": "Choose at least one gap unless staging a subscription.",
             "items": {
               "$ref": "#/components/schemas/WantedEpisode"
             },
             "maxItems": 250,
-            "minItems": 1,
             "type": [
               "array",
               "null"
@@ -12145,12 +12155,54 @@
           },
           "series": {
             "$ref": "#/components/schemas/WantedIdentity"
+          },
+          "subscription": {
+            "$ref": "#/components/schemas/SonarrSubscription",
+            "description": "Stage the reviewed subscription paused alongside the selected gaps. Omit to stage gaps only."
           }
         },
         "required": [
           "series",
           "season",
           "episodes"
+        ],
+        "type": "object"
+      },
+      "SonarrSubscription": {
+        "additionalProperties": false,
+        "properties": {
+          "new_seasons": {
+            "description": "Monitor subsequently announced regular seasons above through.",
+            "type": "boolean"
+          },
+          "seasons": {
+            "description": "Monitored seasons at review. Zero denotes specials.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "snapshot": {
+            "description": "Binds the policy and episode inventory to the reviewed Sonarr series.",
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "through": {
+            "description": "Highest season number present in Sonarr at review.",
+            "format": "int64",
+            "maximum": 999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seasons",
+          "through",
+          "new_seasons",
+          "snapshot"
         ],
         "type": "object"
       },
@@ -27465,7 +27517,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Stage selected missing monitored episodes across seasons of one Sonarr series as paused monitors",
+        "summary": "Stage selected Sonarr gaps and an optional subscription for new episodes, all paused",
         "tags": [
           "Monitoring"
         ]

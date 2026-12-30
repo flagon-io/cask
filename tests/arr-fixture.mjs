@@ -456,6 +456,15 @@ createServer(async (req,res) => {
     else if (path === "/tv/2000/season/0") body={season_number:0,episodes:[{season_number:0,episode_number:1,name:"Behind the scenes",air_date:"2024-01-01"}]};
     else if (path === "/tv/2001") body=librarySeries;
     else if (path === "/tv/2002") body=newSeries;
+    if(path==="/tv/2000/season/2" && existsSync("/tmp/sonarr-next")){
+      body.episodes.push({season_number:2,episode_number:4,id:9015,name:"After handoff",air_date:"2025-01-22"});
+    }
+    if(path==="/tv/2000/season/3" && existsSync("/tmp/sonarr-batch")){
+      for(let n=3;n<=252;n++){
+        const date=new Date(Date.UTC(2030,0,n)).toISOString().slice(0,10);
+        body.episodes.push({season_number:3,episode_number:n,name:"Episode "+n,air_date:date});
+      }
+    }
     if(!body){res.writeHead(404);return res.end();}
     res.writeHead(200,{"Content-Type":"application/json"});return res.end(JSON.stringify(body));
   }

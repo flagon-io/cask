@@ -276,6 +276,7 @@ type Monitor struct {
 	Fulfillment           Fulfillment            `json:"fulfillment"`
 }
 type SeasonFollow struct {
+	Sonarr            *catalog.SonarrSubscription    `json:"sonarr,omitempty"`
 	FromManager       bool                           `json:"from_manager,omitempty" doc:"Originally staged from Sonarr."`
 	FromApproval      bool                           `json:"from_approval,omitempty" doc:"Created automatically when a series or season request was approved."`
 	AutoExtension     bool                           `json:"auto_extension,omitempty" doc:"Allow verified upgrades to change the video extension and retain the original as a backup. Requires upgrades. Missing-file recovery still requires approval."`
@@ -333,7 +334,8 @@ type MonitorWrite struct {
 	Revision int `json:"revision"`
 }
 type MonitorResult struct {
-	Count int `json:"count"`
+	SubscriptionAdded bool `json:"subscription_added,omitempty"`
+	Count             int  `json:"count"`
 }
 
 type AnnouncementRule struct {

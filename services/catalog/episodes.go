@@ -24,6 +24,10 @@ func (s *Service) probeEpisodes(ctx context.Context, cfg Config, data snapshot, 
 			tv[v.TVDBID] = true
 		}
 	}
+	s.probeSeriesEpisodes(ctx, cfg, data, want, tv)
+}
+
+func (s *Service) probeSeriesEpisodes(ctx context.Context, cfg Config, data snapshot, want, tv map[int]bool) {
 	if len(want) == 0 {
 		return
 	}

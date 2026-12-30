@@ -1,4 +1,6 @@
 "use client";
+
+import { sonarrScope } from "./sonarr-scope";
 import { ImportUpgradeFields, useImportUpgrades } from "./import-upgrades";
 import { IndexerPreferences, validSources, type Preferences } from "./indexer-preferences";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -411,7 +413,8 @@ function describe(m: Monitor) {
 
 type Follow = Schema["SeasonFollow"];
 
-export function followScope(follow: Pick<Follow, "from_season" | "start_at" | "follow_series" | "season">) {
+export function followScope(follow: Pick<Follow, "from_season" | "start_at" | "follow_series" | "season" | "sonarr">) {
+  if (follow.sonarr) return "New episodes only / "+sonarrScope(follow.sonarr);
   if (follow.from_season) return "Season " + follow.from_season + " onward";
   const from = follow.start_at;
   if (from) return "From S" + String(from.season).padStart(2, "0") + "E" + String(from.episode).padStart(2, "0");

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"reflect"
+	"slices"
 	"time"
 
 	"github.com/flagon-io/cask/services/catalog/contract"
@@ -81,7 +83,7 @@ func selectedGaps(rows []contract.EpisodeObservation, q contract.SonarrSelection
 func (s *Service) verifySonarrEpisodes(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	var q contract.SonarrCheck
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&q) != nil || len(q.Episodes) < 1 || len(q.Episodes) > 250 {
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&q) != nil || q.ResolvedTMDBID < 1 || q.Series.TVDBID < 1 || len(q.Episodes) == 0 && q.Subscription == nil || len(q.Episodes) > 250 {
 		w.WriteHeader(400)
 		return
 	}
@@ -91,20 +93,32 @@ func (s *Service) verifySonarrEpisodes(w http.ResponseWriter, r *http.Request) {
 	cfg, generation, publications := s.config, s.generation, s.publications
 	s.mu.Unlock()
 	data := s.scan(ctx, cfg)
-	s.probeEpisodes(ctx, cfg, data, contract.AvailabilityQuery{Items: []contract.MediaIdentity{{Kind: "series", TMDBID: q.ResolvedTMDBID, TVDBID: q.Series.TVDBID, Season: q.Episodes[0].SeasonNumber(q.Season), Episode: q.Episodes[0].Episode}}})
-	verified := false
+	s.probeSeriesEpisodes(ctx, cfg, data, map[int]bool{q.ResolvedTMDBID: true}, map[int]bool{q.Series.TVDBID: true})
+	out := contract.SonarrVerified{EpisodeSeasonsChecked: true}
 	if show, ok := sonarrCandidate(data, q); ok {
 		for _, src := range cfg.Sources {
 			if src.ID != show.SourceID || src.Kind != "sonarr" {
 				continue
 			}
-			raw, monitored, status := s.sonarrEpisodes(ctx, src, show)
+			raw, detail, status := s.sonarrEpisodes(ctx, src, show)
 			if status == 503 {
 				w.WriteHeader(503)
 				return
 			}
 			rows, valid := episodeRows(raw, show.ExternalID, nil)
-			verified = status == 200 && monitored && valid && selectedGaps(rows, q.SonarrSelection)
+			out.Verified = status == 200 && *detail.Monitored && valid && (len(q.Episodes) == 0 || selectedGaps(rows, q.SonarrSelection))
+			if out.Verified && q.Subscription != nil {
+				out.SubscriptionVerified = reflect.DeepEqual(detail.subscription(show, rows), q.Subscription)
+				out.Verified = out.SubscriptionVerified
+				if out.Verified {
+					out.Known = map[int][]int{}
+					for _, row := range rows {
+						if _, ok := slices.BinarySearch(q.Subscription.Seasons, row.Season); ok {
+							out.Known[row.Season] = append(out.Known[row.Season], row.Episode)
+						}
+					}
+				}
+			}
 			break
 		}
 	}
@@ -116,5 +130,5 @@ func (s *Service) verifySonarrEpisodes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(contract.SonarrVerified{Verified: verified, EpisodeSeasonsChecked: true})
+	json.NewEncoder(w).Encode(out)
 }

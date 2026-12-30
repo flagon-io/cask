@@ -70,6 +70,14 @@ Both the show and each selected episode must be monitored in Sonarr. The list om
 
 Choose the source, client, quality limits and whether to import completed files. In a split installation, update Catalog and Discovery together before staging multiple seasons. Staging creates paused individual monitors. It leaves other episodes and existing monitors alone. It creates no subscription or season pack. Keep the monitors paused until the ownership handoff. In Wanted, filter by **Paused from Radarr or Sonarr** to find the staged monitors. Review each **Resume** individually or select up to 100 monitors under **Bulk actions** and choose **Resume monitoring**.
 
+### Continue a Sonarr subscription
+
+Under **Check episodes** leave **All seasons** selected. In **Stage episodes in Wanted**, check **Follow newly announced episodes**. Review the listed seasons, specials and whether higher-numbered seasons will be included. Cask shows this choice when Sonarr supplies a complete episode count, season flags and a supported new-season policy. It checks the reviewed settings and episode list again before saving. If they have changed, refresh the comparison.
+
+Stage the subscription by itself for an up-to-date library, or include selected gaps in the same submission. The subscription remembers episode numbers already listed by either Sonarr or TMDB in its scope. This keeps unmonitored episodes and skipped gaps out of automatic searches. Select any existing dated episodes you want to acquire explicitly. Cask supports up to 5,000 known episodes per subscription and 2,000 per season. Check numbering before handoff.
+
+Both the subscription and selected gaps start paused. After retiring the corresponding manager rule, choose **Resume discovery** on the subscription in **Wanted**. Resume any selected gaps separately. Cask uses the chosen Cask quality settings and checks TMDB for additions, including episodes announced while paused. Later changes in Sonarr do not sync.
+
 ## Stage a wanted list in Cask
 
 Connect a media server or index at least one local file so the comparison includes a library. On an installation configured for native downloads, open **Compare libraries** and expand **Stage in Wanted**. Cask offers individual monitored Radarr movies and Sonarr series with zero reported files and no matching library entry. Comparisons with unavailable sources, conflicting IDs, duplicates or unknown file counts are excluded. Use **Check episodes** for a partially filled series.
