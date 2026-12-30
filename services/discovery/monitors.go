@@ -389,7 +389,7 @@ func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) 
 		return nil, failure(400, "Select a valid movie release window")
 	}
 	if in.PreferPacks && (!(in.FollowSeason || in.FollowSeries) || !policyFor(in).valid()) {
-		return nil, failure(400, "Pack preference requires a subscription with imports and no automatic upgrades.")
+		return nil, failure(400, "Pack preference requires a subscription with library imports.")
 	}
 	if in.Combined && (in.Kind != "series" || in.Season < 1 || in.FollowSeason || in.FollowSeries || in.SeasonPack || in.Specials || len(in.Episodes) < 2 || len(in.Episodes) > 8) {
 		return nil, failure(400, "Select two to eight consecutive aired episodes from one regular season")

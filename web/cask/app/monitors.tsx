@@ -350,7 +350,7 @@ export function MonitorDialog({
   const subscription = whole || (series && season > 0 && following && !usePack && !useCombined);
   const canManageImports = !existing && settings?.can_import && copy && !usePack;
   const prefer = !absolute && !daily && !timed && !automaticTime && !!canManageImports && !!subscription && preferPacks;
-  const canUpgrade = canManageImports && !prefer;
+  const canUpgrade = canManageImports;
   const target = Number(score);
   const enabled = !!canUpgrade && upgrade;
   const validTarget =
@@ -1255,10 +1255,7 @@ export function MonitorDialog({
                     <input
                       type="checkbox"
                       checked={prefer}
-                      onChange={e => {
-                        setPreferPacks(e.target.checked);
-                        setUpgrade(false);
-                      }}
+                      onChange={e => setPreferPacks(e.target.checked)}
                     />
                     Prefer season packs
                   </Label>
@@ -1266,7 +1263,7 @@ export function MonitorDialog({
                     <p className="muted">
                       For a newly monitored, fully aired season with at least two missing episodes,
                       try one pack first. Size limits apply to the entire pack. If none matches,
-                      search episode by episode. Automatic upgrades are off. If you enable retries, a pack is replaced only when the client reports failure for every attached episode.
+                      search episode by episode. Automatic upgrades look for individual episodes after the pack imports. If you enable retries, a pack is replaced only when the client reports failure for every attached episode.
                     </p>
                   )}
                 </>

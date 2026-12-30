@@ -211,9 +211,13 @@ RUN --network=none timeout 360s node transmission.mjs --deluge --upgrade --polic
 FROM deluge-fallback AS deluge-restore
 RUN --network=none timeout 360s node transmission.mjs --deluge --upgrade --restore-fallback && touch /tmp/deluge-restore.ok
 
-FROM deluge-fallback AS deluge-episode-upgrade
+FROM deluge-fallback AS deluge-episode-fixture
 RUN --network=none for n in 1 2 3; do ffmpeg -y -nostdin -loglevel error -i /tmp/fallback.webm \
     -c copy -metadata title="Episode $n" "/tmp/episode$n.webm" || exit 1; done
+FROM deluge-episode-fixture AS deluge-pack-upgrade
+RUN --network=none timeout 360s node transmission.mjs --deluge --series --upgrade-episode --auto-pack-upgrade && touch /tmp/deluge-pack-upgrade.ok
+
+FROM deluge-episode-fixture AS deluge-episode-upgrade
 RUN --network=none timeout 360s node transmission.mjs --deluge --series --upgrade-episode && touch /tmp/deluge-episode-upgrade.ok
 
 FROM deluge AS deluge-archive
@@ -334,6 +338,7 @@ COPY --from=deluge-series-rule /tmp/deluge-series-rule.ok /
 COPY --from=deluge-subscription /tmp/deluge-subscription.ok /
 COPY --from=deluge-multi /tmp/deluge-multi.ok /
 COPY --from=deluge-extension /tmp/deluge-extension.ok /
+COPY --from=deluge-pack-upgrade /tmp/deluge-pack-upgrade.ok /
 COPY --from=deluge-episode-upgrade /tmp/deluge-episode-upgrade.ok /
 COPY --from=deluge-scan /tmp/deluge-scan.ok /
 COPY --from=deluge-existing /tmp/deluge-existing.ok /
