@@ -1102,8 +1102,12 @@ try{
   }
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"wanted fits mobile");
   const feeds=page.locator("details.release-feeds");
-  await feeds.locator("summary").click({timeout:45000});
-  await feeds.getByText("Movie source · Movies",{exact:true}).waitFor();
+  // The series feed may appear and disappear before the movie poll.
+  // Expand the panel only after the expected row is mounted.
+  const movieFeed=feeds.getByText("Movie source · Movies",{exact:true});
+  await movieFeed.waitFor({state:"attached",timeout:45000});
+  await feeds.locator("summary").click();
+  await movieFeed.waitFor();
   await feeds.getByText("1 new · 1 search triggered",{exact:true}).waitFor();
   assert.equal(await future.getByRole("button",{name:"Search now"}).count(),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"release feed fits phone");
@@ -1422,10 +1426,13 @@ try{
     const preferPacks=entire.getByLabel("Prefer season packs",{exact:true});
     assert.equal(await preferPacks.isChecked(),false);
     await preferPacks.check();
-    assert.equal(await entire.getByLabel("Automatically upgrade each episode’s imports").count(),0);
+    const episodeUpgrades=entire.getByLabel("Automatically upgrade each episode’s imports");
+    assert.equal(await episodeUpgrades.isChecked(),false);
+    await episodeUpgrades.check();
+    assert.ok(await preferPacks.isChecked());
     assert.equal(await entire.getByLabel(/Try up to two other releases/).count(),0);
     await preferPacks.uncheck();
-    await entire.getByLabel("Automatically upgrade each episode’s imports").check();
+    assert.ok(await episodeUpgrades.isChecked());
     await entire.getByLabel(/Try up to two other releases/).check();
     await choose(entire.getByRole("combobox",{name:"Fallback",exact:true}),"720p");
   }
