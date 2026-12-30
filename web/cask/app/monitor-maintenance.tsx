@@ -1191,7 +1191,10 @@ export function UpgradeFilename({ file }: { file: Schema["FileVersion"] }) {
   if (!file.filename) return null;
   return (
     <small style={{ overflowWrap: "anywhere" }}>
-      Keep filename <strong>{file.filename}</strong>
+      {file.replacement_stem ? <>
+        Current file <strong>{file.filename}</strong>. The upgrade will use <strong>{file.replacement_stem}</strong> plus the video extension.
+        The original stays in Versions. Switching back keeps the new name. Separate subtitle files keep their old names.
+      </> : <>Keep filename <strong>{file.filename}</strong></>}
       {file.loose_movie && <> · Keep directly in the movies root.</>}
       {file.linked_movie && <> · Upgrades require this movie to stay linked in Library.</>}
       {file.linked_series && <> · Upgrades require this series to stay linked in Library.</>}
@@ -1273,7 +1276,7 @@ function BatchUpgrades({
   for (const { id, revision, file, problem } of report?.items ?? []) {
     const target = targets[id];
     if (file && !problem && (target === "1080p" || target === "2160p" || target === "2160p_via_1080p")) {
-      choices.push({ id, revision, version_id: file.id, target, upgrade_score: Number(scores[id] ?? "") });
+      choices.push({ id, revision, version_id: file.id, replacement_stem: file.replacement_stem, target, upgrade_score: Number(scores[id] ?? "") });
     }
   }
   const validScores = choices.every((c) => validUpgradeScore(rows.find((row) => row.id === c.id)?.rule, c.upgrade_score ?? 0));

@@ -11,6 +11,7 @@ type EmbeddedTrack struct {
 }
 
 type FileVersion struct {
+	ReplacementStem   string          `json:"replacement_stem,omitempty" doc:"Reviewed basename without the extension for upgrades that remove old release tags."`
 	ProtectedOriginal bool            `json:"protected_original,omitempty" doc:"Adopted or legacy version excluded from automatic backup removal."`
 	CanRecover        bool            `json:"can_recover,omitempty" doc:"This verified backup can become the active video at a vacant path."`
 	Trashed           bool            `json:"trashed,omitempty" doc:"Set aside without removing the file. Restore before switching."`
@@ -62,6 +63,7 @@ type FileVersions struct {
 	Adoption    bool          `json:"adoption"`
 }
 type VersionAction struct {
+	ReplacementStem  string `json:"replacement_stem,omitempty" maxLength:"220" doc:"For adoption, confirm the exact reviewed filename without the extension or old release tags. Omit for an unchanged stem."`
 	UpgradeScore     int    `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone."`
 	KeepBackups      int    `json:"keep_backups,omitempty" minimum:"0" maximum:"19" doc:"Retention only. Use active as the version ID. Zero disables automatic removal. Enabling requires explicit confirmation and a limit at least as high as the current backup count."`
 	ConfirmRotation  bool   `json:"confirm_rotation,omitempty" doc:"Authorize permanent removal of the oldest eligible backup after future upgrades."`
@@ -88,7 +90,8 @@ type UpgradeReport struct {
 	Items []UpgradeCandidate `json:"items" nullable:"false"`
 }
 type UpgradeChoice struct {
-	UpgradeScore int `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone."`
+	ReplacementStem string `json:"replacement_stem,omitempty" maxLength:"220" doc:"For adoption, confirm the exact reviewed filename without the extension or old release tags. Omit for an unchanged stem."`
+	UpgradeScore    int    `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone."`
 	MonitorTarget
 	VersionID string `json:"version_id" pattern:"^[a-f0-9]{64}$" doc:"Verified file ID from the upgrade review."`
 	Target    string `json:"target" enum:"1080p,2160p,2160p_via_1080p" doc:"Strictly higher resolution. The intermediate 1080p option requires a 720p file."`

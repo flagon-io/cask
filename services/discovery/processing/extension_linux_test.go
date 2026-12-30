@@ -6,8 +6,14 @@ import (
 )
 
 func TestExtensionInterruption(t *testing.T) {
+	for _, pair := range [][2]string{{"Film.mkv", "Film.mp4"}, {"Film (2025) [720p].mkv", "Film (2025).mkv"}, {"Series - S01E04 [WEBDL-720p][x264].webm", "Series - S01E04.mkv"}} {
+		t.Run(pair[0], func(t *testing.T) { checkInterruptedRename(t, pair[0], pair[1]) })
+	}
+}
+
+func checkInterruptedRename(t *testing.T, old, next string) {
 	dir := t.TempDir()
-	old, next, hidden := "Film.mkv", "Film.mp4", ".cask-018f955a-3dac-7000-8000-000000000000.previous"
+	hidden := ".cask-018f955a-3dac-7000-8000-000000000000.previous"
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -24,7 +30,13 @@ func TestExtensionInterruption(t *testing.T) {
 		must(root.WriteFile(name, []byte(data), 0600))
 		info, e := root.Stat(name)
 		must(e)
-		return receipt(name, info)
+		r := receipt(name, info)
+		f, e := root.Open(name)
+		must(e)
+		defer f.Close()
+		r.Sample, e = sampleFile(f, info.Size())
+		must(e)
+		return r
 	}
 	original := put(old, "original")
 	saved := original

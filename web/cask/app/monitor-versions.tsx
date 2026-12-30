@@ -99,6 +99,7 @@ function VersionsDialog({
           upgrade_score: Number(score) || undefined,
           target: choice as Schema["VersionAction"]["target"],
           version_id: info.active.id,
+          replacement_stem: info.active.replacement_stem,
         }
       : choice === "retention"
         ? { action:"retention", version_id:"active", keep_backups:Number(keep), confirm_rotation:Number(keep)>0 }

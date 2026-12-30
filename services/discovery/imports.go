@@ -269,7 +269,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	if j.Display.Status == "importing" {
 		if p := j.ExtensionPending; p != nil {
 			if !p.Swap.Recover(s.roots.library) {
-				return fail("Extension change interrupted. Inspect both filenames and hidden backups before retrying the original transfer.")
+				return fail("Filename change interrupted. Inspect both filenames and hidden backups before retrying the original transfer.")
 			}
 			s.catalog.invalidateInventory(ctx)
 			j.archive(p.Swap.Backup)
@@ -519,6 +519,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		}
 	}
 	if m.Previous != nil && j.Independent && j.Upgrade {
+		m.NormalizeRelease = j.Adopted
 		if j.ExtensionApproved {
 			m.ApprovedSource = j.ExtensionSource
 		}
@@ -528,7 +529,8 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 				return false
 			}
 			pending := j
-			if m.AutoExtension && source.Sample != "" {
+			sameExtension := filepath.Ext(swap.Current.Path) == filepath.Ext(swap.Incoming.Path)
+			if (m.AutoExtension || m.NormalizeRelease && sameExtension && !j.ExtensionApproved) && source.Sample != "" {
 				// Persist the same exact source and swap journal as a reviewed change.
 				pending.ExtensionApproved = true
 				pending.ExtensionSource = &source
@@ -536,7 +538,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 				return false
 			}
 			pending.ExtensionPending = &pendingExtension{Swap: swap, Folder: folderInode}
-			saved, err := s.saveImport(r.ID, &pending, "importing", "Changing the video extension and retaining the original")
+			saved, err := s.saveImport(r.ID, &pending, "importing", "Publishing the new filename and retaining the original")
 			if err != nil || !saved {
 				return false
 			}

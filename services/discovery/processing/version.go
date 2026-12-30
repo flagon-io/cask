@@ -36,6 +36,7 @@ type videoInfo struct {
 type LocalFile struct {
 	LinkedSeries     bool
 	DetectedTemplate string
+	ReplacementStem  string
 	File             Receipt
 	videoInfo
 }
@@ -328,6 +329,7 @@ func Inspect(ctx context.Context, library string, m Movie) (LocalFile, error) {
 	if err != nil || len(entries) > 10000 {
 		return out, ErrSource
 	}
+	var taggedQuality string
 	for _, entry := range entries {
 		name := entry.Name()
 		if strings.HasPrefix(name, ".") {
@@ -357,7 +359,12 @@ func Inspect(ctx context.Context, library string, m Movie) (LocalFile, error) {
 			return LocalFile{}, ErrSource
 		}
 		if name != stem+ext || (m.LinkedSeries || m.LinkedMovie) && m.FilenameTemplate == "" {
-			pattern, ok := m.inferTemplate(strings.TrimSuffix(name, ext))
+			base := strings.TrimSuffix(name, ext)
+			pattern, ok := m.inferTemplate(base)
+			if !ok && !loose && m.FilenameTemplate == "" {
+				out.ReplacementStem, taggedQuality = releaseStem(base)
+				pattern, ok = m.inferTemplate(out.ReplacementStem)
+			}
 			if !ok {
 				return LocalFile{}, ErrSource
 			}
@@ -389,6 +396,9 @@ func Inspect(ctx context.Context, library string, m Movie) (LocalFile, error) {
 	out.videoInfo, err = probeVideo(ctx, f)
 	if err != nil {
 		return LocalFile{}, err
+	}
+	if taggedQuality != "" && taggedQuality != out.Quality {
+		return LocalFile{}, ErrBaseline
 	}
 	if out.File.Health(library) != "verified" {
 		return LocalFile{}, ErrChanged

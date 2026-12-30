@@ -174,7 +174,7 @@ func (s *Service) adoptBatch(ctx context.Context, in contract.UpgradeBatch) (con
 		if v.Problem != "" {
 			return none, failure(409, v.Problem)
 		}
-		if v.File == nil || v.File.ID != t.VersionID || !active[i].File.Matches(s.roots.library) {
+		if v.File == nil || v.File.ID != t.VersionID || v.File.ReplacementStem != t.ReplacementStem || !active[i].File.Matches(s.roots.library) {
 			return none, failure(412, "A video changed. Review the selected files again.")
 		}
 	}

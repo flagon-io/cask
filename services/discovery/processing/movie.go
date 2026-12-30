@@ -26,6 +26,7 @@ type Movie struct {
 	ReacquireFolder             uint64
 	ApprovedSource              *Receipt
 	AutoExtension               bool
+	NormalizeRelease            bool
 	ChangeReady                 func(ExtensionSwap) bool
 	LinkedSeries                bool
 	LinkedMovie                 bool
@@ -308,13 +309,19 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 		}
 		if originalName != final {
 			oldExt := filepath.Ext(originalName)
-			if !VideoExtension(oldExt) || originalName != name+oldExt || m.ChangeReady == nil || m.VerifiedQuality == "" || m.Backup == nil || m.BeforePublish == nil {
+			if originalName != name+oldExt {
+				stem, quality := releaseStem(strings.TrimSuffix(originalName, oldExt))
+				if !m.NormalizeRelease || stem != name || quality != m.PreviousQuality || m.Previous.Sample == "" || input.Sample == "" {
+					return ErrChanged
+				}
+			}
+			if !VideoExtension(oldExt) || m.ChangeReady == nil || m.VerifiedQuality == "" || m.Backup == nil || m.BeforePublish == nil {
 				return ErrChanged
 			}
 			if _, e := root.Lstat(final); !os.IsNotExist(e) {
 				return ErrExists
 			}
-			if m.ApprovedSource != nil && *m.ApprovedSource != source || m.ApprovedSource == nil && (!m.AutoExtension || input.Sample == "") {
+			if m.ApprovedSource != nil && *m.ApprovedSource != source || oldExt != ext && m.ApprovedSource == nil && (!m.AutoExtension || input.Sample == "") {
 				return ErrExtension
 			}
 		}

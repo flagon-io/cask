@@ -223,7 +223,7 @@ func (s *Service) adoptLibraryVideos(ctx context.Context, in contract.LibraryUpg
 		if problem := next.libraryUpgradeConflict(review.records[i].Media); problem != "" {
 			return none, failure(409, problem)
 		}
-		if v.File == nil || v.File.ID != in.Targets[i].VersionID || !review.active[i].File.Matches(s.roots.library) {
+		if v.File == nil || v.File.ID != in.Targets[i].VersionID || v.File.ReplacementStem != in.Targets[i].ReplacementStem || !review.active[i].File.Matches(s.roots.library) {
 			return none, failure(412, "A video changed. Review the selected files again.")
 		}
 	}

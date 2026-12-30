@@ -1539,6 +1539,7 @@ const libraryUpgrade=process.argv.includes("--library-upgrade");
 const libraryName="Fixture Automatic Movie (2024) {tmdb-1003}";
 const libraryDir="/data/media/movies/"+libraryName;
 const libraryFile=libraryDir+"/"+libraryName+".webm";
+const taggedMovie=libraryDir+"/"+libraryName+" [WEBDL-720p][VP9]-Archive.webm";
 
 async function checkReporting(app,member){
   const base="http://127.0.0.1:8080";
@@ -1631,6 +1632,7 @@ async function checkReporting(app,member){
 const showName="Fixture Discovery Series (2024) {tmdb-2000}";
 const seasonDir="/data/media/tv/"+showName+"/Season 02";
 const episodeFile=seasonDir+"/"+showName+" - S02E01.webm";
+const taggedEpisode=seasonDir+"/"+showName+" - S02E01.720p.WEB-DL.VP9-Archive.webm";
 const siblingFile=seasonDir+"/"+showName+" - S02E02-E03.webm";
 
 const preMovieDir=mapping&&"/data/torrents/"+mapping.local+"/"+mapping.movies;
@@ -1910,7 +1912,7 @@ async function checkExistingDeluge(app,member){
 }
 
 async function checkLibraryEpisode(app,member){
-  const original=await stat(episodeFile,{bigint:true});
+  const original=await stat(taggedEpisode,{bigint:true});
   const sibling=await stat(siblingFile,{bigint:true});
   await owner.bringToFront();
   await owner.goto("http://127.0.0.1:8080/#library");
@@ -1925,6 +1927,8 @@ async function checkLibraryEpisode(app,member){
   const first=dialog.getByRole("combobox",{name:"Upgrade target for Fixture Discovery Series S02E01"});
   const second=dialog.getByRole("combobox",{name:"Upgrade target for Fixture Discovery Series S02E02-E03"});
   await second.waitFor();
+  await dialog.getByText(taggedEpisode.split("/").pop(),{exact:true}).waitFor();
+  await dialog.getByText(showName+" - S02E01",{exact:true}).waitFor();
   assert.equal((await transfers()).length,0);
   await choose(first,"1080p");
   await dialog.getByText("Release filters and profiles").click();
@@ -1936,6 +1940,7 @@ async function checkLibraryEpisode(app,member){
   assert.equal(result.status(),200);
   const data=result.request().postDataJSON();
   assert.deepEqual(data.targets.map(p=>[p.season,p.episode]),[[2,1]]);
+  assert.equal(data.targets[0].replacement_stem,showName+" - S02E01");
   const {token}=await (await member.request.get("http://127.0.0.1:8080/api/auth/token")).json();
   assert.equal((await member.request.put(result.url(),{headers:{Authorization:"Bearer "+token},data})).status(),403);
   await dialog.getByRole("link",{name:"Open Wanted"}).click();
@@ -1948,6 +1953,7 @@ async function checkLibraryEpisode(app,member){
   const download=downloadRoot+"/"+episodeTitle+".webm";
   const source=await stat(download,{bigint:true});
   assert.equal((await stat(episodeFile,{bigint:true})).ino,source.ino);
+  await assert.rejects(stat(taggedEpisode),{code:"ENOENT"});
   assert.equal((await stat(siblingFile,{bigint:true})).ino,sibling.ino);
   app=await restart(app);
   await owner.reload();
@@ -1970,7 +1976,7 @@ async function checkLibraryEpisode(app,member){
 }
 
 async function checkLibraryUpgrade(app,member){
-  const original=await stat(libraryFile,{bigint:true});
+  const original=await stat(taggedMovie,{bigint:true});
   const verifyOriginal=async path=>{
     assert.equal((await stat(path,{bigint:true})).ino,original.ino);
     assert.deepEqual(await readFile(path),await readFile("/tmp/fallback.webm"));
@@ -1984,6 +1990,8 @@ async function checkLibraryUpgrade(app,member){
   await button(dialog,"Inspect selected (1)").click();
   await dialog.getByText(/720p/).first().waitFor();
   assert.equal((await transfers()).length,0);
+  await dialog.getByText(taggedMovie.split("/").pop(),{exact:true}).waitFor();
+  await dialog.getByText(libraryName,{exact:true}).waitFor();
   await choose(dialog.getByRole("combobox",{name:"Upgrade target for Fixture Automatic Movie"}),"2160p_via_1080p");
   await dialog.getByText("Release filters and profiles").click();
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
@@ -2006,7 +2014,9 @@ async function checkLibraryUpgrade(app,member){
   assert.equal((await member.request.put(result.url(),{headers:{Authorization:"Bearer "+token},data})).status(),403);
   await dialog.getByRole("link",{name:"Open Wanted"}).click();
   await waitForTorrent(movie,120);
-  await verifyOriginal(libraryFile);
+  assert.equal(data.targets[0].replacement_stem,libraryName);
+  await verifyOriginal(taggedMovie);
+  await assert.rejects(stat(libraryFile),{code:"ENOENT"});
   peer=await seed(movie);
   peer.finish();
   const monitor=owner.locator("article.monitor-row").filter({hasText:"Fixture Automatic Movie"});
@@ -2015,6 +2025,7 @@ async function checkLibraryUpgrade(app,member){
   const download=downloadRoot+"/"+movie.title+".webm";
   const source=await stat(download,{bigint:true});
   assert.equal((await stat(libraryFile,{bigint:true})).ino,source.ino);
+  await assert.rejects(stat(taggedMovie),{code:"ENOENT"});
   const backups=(await readdir(libraryDir)).filter(n=>n.endsWith(".previous"));
   assert.equal(backups.length,1);
   const backup=libraryDir+"/"+backups[0];
@@ -2252,11 +2263,11 @@ async function test(){
   }
   if(libraryEpisode){
     await mkdir(seasonDir,{recursive:true});
-    for(const path of [episodeFile,siblingFile])await writeFile(path,await readFile("/tmp/fallback.webm"),{flag:"wx"});
+    for(const path of [taggedEpisode,siblingFile])await writeFile(path,await readFile("/tmp/fallback.webm"),{flag:"wx"});
   }
   if(libraryUpgrade){
     await mkdir(libraryDir,{recursive:true});
-    await writeFile(libraryFile,await readFile("/tmp/fallback.webm"),{flag:"wx"});
+    await writeFile(taggedMovie,await readFile("/tmp/fallback.webm"),{flag:"wx"});
   }
   let app=await startCask();
   browser=await chromium.launch({executablePath:"/usr/bin/chromium"});

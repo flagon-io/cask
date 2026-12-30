@@ -3922,6 +3922,8 @@ export interface components {
             /** @description Removal interrupted. Review and confirm again to finish. */
             purging?: boolean;
             quality: string;
+            /** @description Reviewed basename without the extension for upgrades that remove old release tags. */
+            replacement_stem?: string;
             /** Format: int64 */
             score: number;
             /** @description Embedded audio and subtitle streams from the local file inspection */
@@ -4380,6 +4382,8 @@ export interface components {
             episode_end?: number;
             item_id: string;
             movie_edition?: string;
+            /** @description For adoption, confirm the exact reviewed filename without the extension or old release tags. Omit for an unchanged stem. */
+            replacement_stem?: string;
             /** Format: int64 */
             season?: number;
             /**
@@ -7306,6 +7310,8 @@ export interface components {
         UpgradeChoice: {
             /** Format: uuid */
             id: string;
+            /** @description For adoption, confirm the exact reviewed filename without the extension or old release tags. Omit for an unchanged stem. */
+            replacement_stem?: string;
             /** Format: int64 */
             revision: number;
             /**
@@ -7368,6 +7374,8 @@ export interface components {
              * @description Compatible copies only. Output byte limit as a percentage of the verified original. Zero disables this limit.
              */
             max_source_percent?: number;
+            /** @description For adoption, confirm the exact reviewed filename without the extension or old release tags. Omit for an unchanged stem. */
+            replacement_stem?: string;
             /**
              * @description Adoption only. The intermediate 1080p option requires an existing 720p video.
              * @enum {string}
