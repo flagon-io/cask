@@ -24,6 +24,37 @@ const title = "Upgrade library videos";
 
 type PickedVideo = S["LibraryMovie"];
 
+const selectionLimit = 100;
+const batchSize = 12;
+
+function overlaps(a: PickedVideo, b: PickedVideo) {
+  if (a.tmdb_id !== b.tmdb_id) return false;
+  if (!a.episode || !b.episode) return !a.episode && !b.episode;
+  return a.season === b.season && a.episode <= (b.episode_end ?? b.episode)
+    && b.episode <= (a.episode_end ?? a.episode);
+}
+
+// Require a manual pick when two local copies cover the same title or episode.
+function BulkPick({ rows, picked, change, busy, label }: {
+  rows: PickedVideo[];
+  picked: PickedVideo[];
+  change: (picks: PickedVideo[]) => void;
+  busy: boolean;
+  label: string;
+}) {
+  const unique = rows.filter(row => !rows.some(other => row !== other && overlaps(row, other)));
+  const available = unique.filter(row => !picked.some(p => overlaps(row, p)));
+  const next = available.slice(0, selectionLimit - picked.length);
+  return <div className="match-tabs">
+    <Button variant="secondary" disabled={busy || !next.length}
+      onClick={() => change([...picked, ...next])}>
+      {label} ({next.length})
+    </Button>
+    {unique.length < rows.length && <small>Choose overlapping files or editions individually.</small>}
+    {next.length < available.length && <small>Selection limited to the first {selectionLimit} videos.</small>}
+  </div>;
+}
+
 function videoKey(row: PickedVideo) {
   return row.track_id ?? row.item_id;
 }
@@ -73,6 +104,8 @@ function SeriesVideos({ item, picked, change, busy }: {
     return () => ctrl.abort();
   }, [open, item.id, item.tmdbId]);
   const seasons = Array.from(new Set(videos?.map((v) => v.season ?? 0)));
+  const visible = videos?.filter(v => v.season === season) ?? [];
+  const eligible = visible.filter(v => !v.episode_end || (season && v.episode_end - v.episode! < 8));
   const count = picked.filter((p) => p.item_id === item.id).length;
   return (
     <div className="match-origin">
@@ -91,12 +124,13 @@ function SeriesVideos({ item, picked, change, busy }: {
                 {n === 0 ? "Specials" : "Season " + n}
               </SelectItem>)}
             </SelectField>
-            {videos.filter((v) => v.season === season).map((v) => {
+            <BulkPick rows={eligible} picked={picked} change={change} busy={busy} label="Select season" />
+            {visible.map((v) => {
               const checked = picked.some((p) => p.track_id === v.track_id);
-              const unsupported = !!v.episode_end && (!season || v.episode_end - v.episode! >= 8);
+              const unsupported = !eligible.includes(v);
               return <label key={v.track_id} className="monitor-check">
                 <input type="checkbox" checked={checked}
-                  disabled={busy || unsupported || (!checked && picked.length >= 12)}
+                  disabled={busy || unsupported || (!checked && (picked.length >= selectionLimit || picked.some(p => overlaps(p, v))))}
                   onChange={() => change(checked ? picked.filter((p) => p.track_id !== v.track_id) : [...picked, v])} />
                 {item.title}{episodeLabel(v)}{unsupported && " (unsupported range)"}
               </label>;
@@ -146,12 +180,20 @@ function UpgradePanel({ close }: { close: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [added, setAdded] = useState(0);
+  const [processed, setProcessed] = useState(0);
+  const [between, setBetween] = useState(false);
+  const batch = picked.slice(0, batchSize);
+  const remaining = picked.length - batch.length;
+  const movies = series ? [] : items?.flatMap(item => item.tmdbId ?
+    (item.movie_editions?.length ? item.movie_editions : [""]).map(cut => ({
+      item_id: item.id, tmdb_id: item.tmdbId!, movie_edition: cut || undefined,
+    })) : []) ?? [];
 
   useEffect(() => {
     panel.current?.showModal();
   }, []);
   useEffect(() => {
-    if (review) return;
+    if (review || between) return;
     const controller = new AbortController();
     const signal = controller.signal;
     const timer = setTimeout(
@@ -195,7 +237,7 @@ function UpgradePanel({ close }: { close: () => void }) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, page, review, series]);
+  }, [query, page, review, series, between]);
 
   function browse(q: string, link?: string) {
     setItems(undefined);
@@ -212,7 +254,7 @@ function UpgradePanel({ close }: { close: () => void }) {
       const api = await authenticatedApiClient();
       const [{ data, error }, { data: setup }] = await Promise.all([
         api.POST("/api/v1/monitors/library-upgrades/review", {
-          body: { targets: picked },
+          body: { targets: batch },
         }),
         api.GET("/api/v1/movie-automation", { cache: "no-store" }),
       ]);
@@ -224,12 +266,12 @@ function UpgradePanel({ close }: { close: () => void }) {
         setError("Check download connections and import folders in Settings.");
         return;
       }
-      const first = setup.endpoints.sources?.[0];
+      const first = setup.endpoints.sources?.find(s => s.binding === source)
+        ?? setup.endpoints.sources?.[0];
+      const compatible = setup.endpoints.clients?.filter(c => c.protocol === first?.protocol);
       setSource(first?.binding ?? "");
-      setClient(
-        setup.endpoints.clients?.find((c) => c.protocol === first?.protocol)
-          ?.binding ?? "",
-      );
+      setClient(compatible?.find(c => c.binding === client)?.binding ?? compatible?.[0]?.binding ?? "");
+      setBetween(false);
       setSettings(setup);
       setTargets({});
       setConfirmed(false);
@@ -270,6 +312,17 @@ function UpgradePanel({ close }: { close: () => void }) {
     clients.some((c) => c.binding === client) &&
     validUpgradeScore(limits, Number(score)) &&
     validLimits(limits);
+  function advance(count: number) {
+    setAdded(added + count);
+    setProcessed(processed + batch.length);
+    setPicked(picked.slice(batch.length));
+    setConfirmed(false);
+    setTargets({});
+    setError("");
+    setBetween(true);
+    setReview(undefined);
+  }
+
   async function save() {
     if (!ready || busy) return;
     setBusy(true);
@@ -297,7 +350,7 @@ function UpgradePanel({ close }: { close: () => void }) {
         );
         return;
       }
-      setAdded(data.count);
+      advance(data.count);
     } catch {
       setError("Could not confirm the change. Check Wanted before retrying.");
     } finally {
@@ -330,21 +383,30 @@ function UpgradePanel({ close }: { close: () => void }) {
       </div>
       <div
         className="panel-body"
-        key={added ? "done" : review ? "review" : "pick"}
+        key={between ? "done" : review ? "review" : "pick"}
       >
-        {added ? (
-          <p role="status">
-            Monitoring {added} {added === 1 ? "video" : "videos"} for upgrades.{" "}
-            <a href="#wanted" onClick={close}>
-              Open Wanted
-            </a>
-          </p>
+        {between ? (
+          <>
+            <p role="status">
+              Monitoring {added} {added === 1 ? "video" : "videos"} for upgrades.
+              {" "}{processed - added} skipped.{" "}
+              <a href="#wanted" onClick={close}>Open Wanted</a>
+            </p>
+            {picked.length > 0 && <>
+              <p>{picked.length} remaining. Closing this window clears the remaining selection.</p>
+              <div className="match-tabs">
+                <Button disabled={busy} onClick={inspect}>Inspect next ({batch.length})</Button>
+                <Button disabled={busy} variant="secondary" onClick={() => {
+                  setError(""); setItems(undefined); setBetween(false);
+                }}>Edit remaining selection</Button>
+              </div>
+            </>}
+          </>
         ) : !review ? (
           <>
             <p>
-              Choose up to 12 local movies or episode files. Match untagged titles in Library
-              first. Inspection checks files and connected managers without
-              starting downloads.
+              Choose up to {selectionLimit} matched movies or episode files across pages.
+              Inspect and approve up to {batchSize} at a time. Inspection starts no downloads.
             </p>
             <div className="match-tabs">
               <Button variant={series ? "secondary" : "default"} aria-pressed={!series} disabled={busy}
@@ -365,6 +427,7 @@ function UpgradePanel({ close }: { close: () => void }) {
             />
             {!items && !error && <p role="status">Loading {category}...</p>}
             {items?.length === 0 && <p>No matched {category} found.</p>}
+            {movies.length > 0 && <BulkPick rows={movies} picked={picked} change={setPicked} busy={busy} label="Select movie page" />}
             {items?.map((item) => series ? (
               <SeriesVideos key={item.id} item={item} picked={picked} change={setPicked} busy={busy} />
             ) :
@@ -389,7 +452,7 @@ function UpgradePanel({ close }: { close: () => void }) {
                         disabled={
                           busy ||
                           !item.tmdbId ||
-                          (!checked && (picked.length >= 12 || !!selected))
+                          (!checked && (picked.length >= selectionLimit || !!selected))
                         }
                         onChange={() =>
                           setPicked(
@@ -427,7 +490,7 @@ function UpgradePanel({ close }: { close: () => void }) {
               <Button disabled={busy || !picked.length} onClick={inspect}>
                 {busy
                   ? "Inspecting..."
-                  : "Inspect selected (" + picked.length + ")"}
+                  : (remaining ? "Inspect first " : "Inspect selected ") + "(" + batch.length + ")"}
               </Button>
             </div>
           </>
@@ -437,6 +500,28 @@ function UpgradePanel({ close }: { close: () => void }) {
               Choose a higher resolution for each video you want Cask to manage.
               Skipped files stay unchanged.
             </p>
+            {remaining > 0 && <p>{remaining} more selected for later review.</p>}
+            {review.length > 1 && <div className="match-tabs">
+              <SelectField aria-label="Set targets for this batch" value="" disabled={busy}
+                onValueChange={value => {
+                  if (!value) return;
+                  const next: Record<string, Target> = {};
+                  for (const row of review) {
+                    if (!row.file || row.problem || value === "skip") continue;
+                    if (row.file.quality === "720p") next[videoKey(row)] = value as Target;
+                    else if (row.file.quality === "1080p" && value !== "1080p") next[videoKey(row)] = "2160p";
+                  }
+                  setTargets(next);
+                  setConfirmed(false);
+                }}>
+                <SelectItem value="">Set targets for this batch</SelectItem>
+                <SelectItem value="1080p">1080p for all 720p videos</SelectItem>
+                <SelectItem value="2160p">2160p for all eligible videos</SelectItem>
+                <SelectItem value="2160p_via_1080p">2160p, accept 1080p while waiting</SelectItem>
+                <SelectItem value="skip">Skip all</SelectItem>
+              </SelectField>
+              <small>Replaces choices in this batch. Videos already at the target are skipped.</small>
+            </div>}
             {review.map((row) => (
               <div key={videoKey(row)} className="match-origin">
                 <strong>
@@ -570,6 +655,8 @@ function UpgradePanel({ close }: { close: () => void }) {
               >
                 Change selection
               </Button>
+              {!!remaining && !choices.length && <Button variant="secondary" disabled={busy}
+                onClick={() => advance(0)}>Skip this batch</Button>}
               <Button disabled={busy || !ready} onClick={save}>
                 Start upgrades ({choices.length})
               </Button>

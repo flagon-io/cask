@@ -1958,15 +1958,23 @@ async function checkLibraryEpisode(app,member){
   const dialog=owner.getByRole("dialog",{name:"Upgrade library videos"});
   await button(dialog,"Episodes").click();
   await dialog.getByRole("button",{name:/Fixture Discovery Series/}).click();
-  await dialog.getByRole("checkbox",{name:/S02E01/}).check();
-  await dialog.getByRole("checkbox",{name:/S02E02-E03/}).check();
-  await button(dialog,"Inspect selected (2)").click();
+  await button(dialog,"Select season (13)").click();
+  await button(dialog,"Inspect first (12)").click();
   const first=dialog.getByRole("combobox",{name:"Upgrade target for Fixture Discovery Series S02E01"});
   const second=dialog.getByRole("combobox",{name:"Upgrade target for Fixture Discovery Series S02E02-E03"});
   await second.waitFor();
   await dialog.getByText(taggedEpisode.split("/").pop(),{exact:true}).waitFor();
   await dialog.getByText(showName+" - S02E01",{exact:true}).waitFor();
   assert.equal((await transfers()).length,0);
+  const batch=dialog.getByRole("combobox",{name:"Set targets for this batch"});
+  await choose(batch,"1080p");
+  await button(dialog,"Start upgrades (12)").waitFor();
+  const consent=dialog.getByLabel(/Allow Cask to download upgrades/);
+  await consent.check();
+  await choose(batch,"2160p");
+  assert.ok(!await consent.isChecked());
+  await choose(batch,"skip");
+  await button(dialog,"Start upgrades (0)").waitFor();
   await choose(first,"1080p");
   await dialog.getByText("Release filters and profiles").click();
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
@@ -1980,7 +1988,13 @@ async function checkLibraryEpisode(app,member){
   assert.equal(data.targets[0].replacement_stem,showName+" - S02E01");
   const {token}=await (await member.request.get("http://127.0.0.1:8080/api/auth/token")).json();
   assert.equal((await member.request.put(result.url(),{headers:{Authorization:"Bearer "+token},data})).status(),403);
-  await dialog.getByRole("link",{name:"Open Wanted"}).click();
+  await dialog.getByText(/11 skipped/).waitFor();
+  await button(dialog,"Inspect next (1)").click();
+  await dialog.getByRole("combobox",{name:"Upgrade target for Fixture Discovery Series S02E14"}).waitFor();
+  await button(dialog,"Start upgrades (0)").waitFor();
+  await button(dialog,"Close").click();
+  await owner.goto("http://127.0.0.1:8080/#wanted");
+  console.log("PASS: selected 13 files, reset batch consent, enrolled only the confirmed episode and inspected the remaining file separately");
   await waitForTorrent(episodeListing,120);
   peer=await seed(episodeListing);
   peer.finish();
@@ -2023,7 +2037,7 @@ async function checkLibraryUpgrade(app,member){
   await owner.reload();
   await button(owner,"Upgrade library videos").click();
   const dialog=owner.getByRole("dialog",{name:"Upgrade library videos"});
-  await dialog.getByRole("checkbox",{name:/Fixture Automatic Movie/}).check();
+  await button(dialog,"Select movie page (1)").click();
   await button(dialog,"Inspect selected (1)").click();
   await dialog.getByText(/720p/).first().waitFor();
   assert.equal((await transfers()).length,0);
@@ -2288,7 +2302,7 @@ const autoSubtitles=process.argv.includes("--auto-subtitles")?await (await impor
 let managerFixture;
 async function test(){
   if(staging)managerFixture=await (await import("./stage-wanted.mjs")).managers(partial);
-  run("node",["arr-fixture.mjs"],lateBatch?{CASK_FIXTURE_ORDER:"irregular",CASK_FIXTURE_REORDER:"1",CASK_FIXTURE_LATE_BATCH:"1"}:multi?{CASK_FIXTURE_MULTI:"1"}:{});
+  run("node",["arr-fixture.mjs"],libraryEpisode?{CASK_FIXTURE_LIBRARY_BATCH:"1"}:lateBatch?{CASK_FIXTURE_ORDER:"irregular",CASK_FIXTURE_REORDER:"1",CASK_FIXTURE_LATE_BATCH:"1"}:multi?{CASK_FIXTURE_MULTI:"1"}:{});
   const daemon=await setupDaemon();
   if(existingDeluge){
     await mkdir(preMovieDir,{recursive:true});
@@ -2300,7 +2314,8 @@ async function test(){
   }
   if(libraryEpisode){
     await mkdir(seasonDir,{recursive:true});
-    for(const path of [taggedEpisode,siblingFile])await writeFile(path,await readFile("/tmp/fallback.webm"),{flag:"wx"});
+    const rest=Array.from({length:11},(_,i)=>seasonDir+"/"+showName+" - S02E"+String(i+4).padStart(2,"0")+".webm");
+    for(const path of [taggedEpisode,siblingFile,...rest])await writeFile(path,await readFile("/tmp/fallback.webm"),{flag:"wx"});
   }
   if(libraryUpgrade){
     await mkdir(libraryDir,{recursive:true});
