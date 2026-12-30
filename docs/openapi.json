@@ -873,7 +873,7 @@
             "type": "boolean"
           },
           "can_import_deluge": {
-            "description": "Deluge reports this transfer complete. An administrator can check for matching Wanted monitors and approved movie requests.",
+            "description": "Deluge reports this transfer complete. An administrator can check for matching Wanted monitors and approved requests.",
             "type": "boolean"
           },
           "connection_id": {
@@ -2968,7 +2968,7 @@
         "additionalProperties": false,
         "properties": {
           "id": {
-            "description": "Wanted monitor UUID or approved movie request ID.",
+            "description": "Wanted monitor UUID, movie request ID or opaque requested episode token.",
             "pattern": "^([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
             "type": "string"
           },
@@ -2998,11 +2998,11 @@
         "additionalProperties": false,
         "properties": {
           "approved_request": {
-            "description": "Fulfills an approved movie request without a separate monitor or download.",
+            "description": "Fulfills an approved request without starting another download.",
             "type": "boolean"
           },
           "id": {
-            "description": "Wanted monitor UUID or approved movie request ID.",
+            "description": "Wanted monitor UUID, movie request ID or opaque requested episode token.",
             "pattern": "^([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
             "type": "string"
           },
@@ -3020,6 +3020,10 @@
               "2160p"
             ],
             "type": "string"
+          },
+          "requested_episode": {
+            "description": "Creates a monitor for one reviewed episode within an approved request.",
+            "type": "boolean"
           },
           "revision": {
             "format": "int64",
@@ -13330,7 +13334,7 @@
             "type": "string"
           },
           "id": {
-            "description": "Wanted monitor UUID or approved movie request ID.",
+            "description": "Wanted monitor UUID, movie request ID or opaque requested episode token.",
             "pattern": "^([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
             "type": "string"
           },
@@ -13366,7 +13370,7 @@
         "additionalProperties": false,
         "properties": {
           "approved_request": {
-            "description": "Fulfills an approved movie request without a separate monitor or download.",
+            "description": "Fulfills an approved request without starting another download.",
             "type": "boolean"
           },
           "client": {
@@ -13377,7 +13381,7 @@
             "type": "string"
           },
           "id": {
-            "description": "Wanted monitor UUID or approved movie request ID.",
+            "description": "Wanted monitor UUID, movie request ID or opaque requested episode token.",
             "pattern": "^([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
             "type": "string"
           },
@@ -13395,6 +13399,10 @@
               "2160p"
             ],
             "type": "string"
+          },
+          "requested_episode": {
+            "description": "Creates a monitor for one reviewed episode within an approved request.",
+            "type": "boolean"
           },
           "revision": {
             "format": "int64",
@@ -25159,7 +25167,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Match completed Deluge videos to Wanted monitors and approved movies",
+        "summary": "Match completed Deluge videos to Wanted monitors and approved requests",
         "tags": [
           "Monitoring"
         ]
@@ -25302,7 +25310,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Scan completed Deluge transfers for Wanted monitors and approved movies",
+        "summary": "Scan completed Deluge transfers for Wanted monitors and approved requests",
         "tags": [
           "Monitoring"
         ]

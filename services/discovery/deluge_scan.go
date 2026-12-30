@@ -41,7 +41,7 @@ func (s *Service) scanTitles() acquisition.DelugeScan {
 	}
 	scan := acquisition.DelugeScan{Titles: titles}
 	for _, r := range st.Requests {
-		if st.acceptsDelugeRequest(r, now) {
+		if st.acceptsDelugeRequest(r, now) || st.seriesApproval(r) {
 			scan.RequestTitles = append(scan.RequestTitles, medianame.Words(r.Media.Title))
 		}
 	}

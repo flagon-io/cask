@@ -1100,7 +1100,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Match completed Deluge videos to Wanted monitors and approved movies */
+        /** Match completed Deluge videos to Wanted monitors and approved requests */
         post: operations["review-deluge-import"];
         delete?: never;
         options?: never;
@@ -1118,7 +1118,7 @@ export interface paths {
         get?: never;
         /** Queue reviewed videos from multiple completed Deluge transfers */
         put: operations["queue-wanted-from-deluge"];
-        /** Scan completed Deluge transfers for Wanted monitors and approved movies */
+        /** Scan completed Deluge transfers for Wanted monitors and approved requests */
         post: operations["find-wanted-in-deluge"];
         delete?: never;
         options?: never;
@@ -2651,7 +2651,7 @@ export interface components {
              */
             added_at?: string;
             can_cross_seed?: boolean;
-            /** @description Deluge reports this transfer complete. An administrator can check for matching Wanted monitors and approved movie requests. */
+            /** @description Deluge reports this transfer complete. An administrator can check for matching Wanted monitors and approved requests. */
             can_import_deluge?: boolean;
             /** Format: uuid */
             connection_id: string;
@@ -3385,7 +3385,7 @@ export interface components {
             transfer_id: string;
         };
         DelugeImportChoice: {
-            /** @description Wanted monitor UUID or approved movie request ID. */
+            /** @description Wanted monitor UUID, movie request ID or opaque requested episode token. */
             id: string;
             key: string;
             /** Format: int64 */
@@ -3394,14 +3394,16 @@ export interface components {
             tag_revision?: number;
         };
         DelugeImportOption: {
-            /** @description Fulfills an approved movie request without a separate monitor or download. */
+            /** @description Fulfills an approved request without starting another download. */
             approved_request?: boolean;
-            /** @description Wanted monitor UUID or approved movie request ID. */
+            /** @description Wanted monitor UUID, movie request ID or opaque requested episode token. */
             id: string;
             key: string;
             name: string;
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
+            /** @description Creates a monitor for one reviewed episode within an approved request. */
+            requested_episode?: boolean;
             /** Format: int64 */
             revision: number;
             /** Format: int64 */
@@ -7304,7 +7306,7 @@ export interface components {
         WantedDelugeChoice: {
             /** Format: uuid */
             client_id: string;
-            /** @description Wanted monitor UUID or approved movie request ID. */
+            /** @description Wanted monitor UUID, movie request ID or opaque requested episode token. */
             id: string;
             key: string;
             /** Format: int64 */
@@ -7314,17 +7316,19 @@ export interface components {
             transfer_id: string;
         };
         WantedDelugeOption: {
-            /** @description Fulfills an approved movie request without a separate monitor or download. */
+            /** @description Fulfills an approved request without starting another download. */
             approved_request?: boolean;
             client: string;
             /** Format: uuid */
             client_id: string;
-            /** @description Wanted monitor UUID or approved movie request ID. */
+            /** @description Wanted monitor UUID, movie request ID or opaque requested episode token. */
             id: string;
             key: string;
             name: string;
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
+            /** @description Creates a monitor for one reviewed episode within an approved request. */
+            requested_episode?: boolean;
             /** Format: int64 */
             revision: number;
             /** Format: int64 */

@@ -47,7 +47,7 @@ func (st state) canReacquireEpisode(j fulfillmentJob) bool {
 }
 
 func (j fulfillmentJob) missingForSearch() bool {
-	if !j.Independent || j.Rule == nil || !j.Rule.CopyToLibrary || j.PackTrial != "" || j.ReacquireFolder != 0 || j.conversion() || j.Published == nil || j.Published.Health != "missing" || j.Published.Library.Sample == "" || j.StageID != "" || j.SwitchID != "" {
+	if !j.Independent || j.Rule == nil || j.Rule.SourceBinding == j.Rule.ClientBinding || !j.Rule.CopyToLibrary || j.PackTrial != "" || j.ReacquireFolder != 0 || j.conversion() || j.Published == nil || j.Published.Health != "missing" || j.Published.Library.Sample == "" || j.StageID != "" || j.SwitchID != "" {
 		return false
 	}
 	if j.Restoring {
