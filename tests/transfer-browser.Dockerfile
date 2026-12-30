@@ -184,6 +184,9 @@ COPY tools/browser/deluge.mjs ./
 
 FROM deluge AS deluge-fallback
 RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -vf scale=1280:720 -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -threads 2 -b:v 1400k -c:a copy /tmp/fallback.webm
+FROM deluge AS deluge-request-import
+RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --request-import && touch /tmp/deluge-request-import.ok
+
 FROM deluge AS deluge-scan
 RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --scan-deluge && touch /tmp/deluge-scan.ok
 
@@ -350,6 +353,7 @@ COPY --from=deluge-subscription /tmp/deluge-subscription.ok /
 COPY --from=deluge-multi /tmp/deluge-multi.ok /
 
 FROM scratch AS deluge-library-checks
+COPY --from=deluge-request-import /tmp/deluge-request-import.ok /
 COPY --from=deluge-movie-rule-upgrade /tmp/deluge-movie-rule-upgrade.ok /
 COPY --from=deluge-extension /tmp/deluge-extension.ok /
 COPY --from=deluge-pack-upgrade /tmp/deluge-pack-upgrade.ok /

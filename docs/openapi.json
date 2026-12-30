@@ -375,6 +375,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "read_only_deluge": {
+            "description": "Deluge queue observation and reviewed imports only.",
+            "type": "boolean"
+          },
           "remote_download_root": {
             "description": "Absolute Unix path reported by this client. Omit to use the deployment default.",
             "maxLength": 1024,
@@ -581,6 +585,10 @@
           },
           "protect_seeding": {
             "description": "Deluge only. Disable ratio stops and removals on newly submitted torrents. Omit to retain the previous setting.",
+            "type": "boolean"
+          },
+          "read_only_deluge": {
+            "description": "Allow queue observation and reviewed imports only. Blocks new downloads and cross-seeding. Omit to retain the current setting.",
             "type": "boolean"
           },
           "remote_download_root": {
@@ -865,7 +873,7 @@
             "type": "boolean"
           },
           "can_import_deluge": {
-            "description": "Deluge reports this transfer complete. An administrator can check for matching Wanted monitors.",
+            "description": "Deluge reports this transfer complete. An administrator can check for matching Wanted monitors and approved movie requests.",
             "type": "boolean"
           },
           "connection_id": {
@@ -2960,7 +2968,8 @@
         "additionalProperties": false,
         "properties": {
           "id": {
-            "format": "uuid",
+            "description": "Wanted monitor UUID or approved movie request ID.",
+            "pattern": "^([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
             "type": "string"
           },
           "key": {
@@ -2973,7 +2982,6 @@
             "type": "integer"
           },
           "tag_revision": {
-            "description": "Reviewed tag revision for add_tag, remove_tag and route_tags. Defaults to zero for a never-tagged monitor.",
             "format": "int64",
             "minimum": 0,
             "type": "integer"
@@ -2989,8 +2997,13 @@
       "DelugeImportOption": {
         "additionalProperties": false,
         "properties": {
+          "approved_request": {
+            "description": "Fulfills an approved movie request without a separate monitor or download.",
+            "type": "boolean"
+          },
           "id": {
-            "format": "uuid",
+            "description": "Wanted monitor UUID or approved movie request ID.",
+            "pattern": "^([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
             "type": "string"
           },
           "key": {
@@ -3018,7 +3031,6 @@
             "type": "integer"
           },
           "tag_revision": {
-            "description": "Reviewed tag revision for add_tag, remove_tag and route_tags. Defaults to zero for a never-tagged monitor.",
             "format": "int64",
             "minimum": 0,
             "type": "integer"
@@ -13318,7 +13330,8 @@
             "type": "string"
           },
           "id": {
-            "format": "uuid",
+            "description": "Wanted monitor UUID or approved movie request ID.",
+            "pattern": "^([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
             "type": "string"
           },
           "key": {
@@ -13331,7 +13344,6 @@
             "type": "integer"
           },
           "tag_revision": {
-            "description": "Reviewed tag revision for add_tag, remove_tag and route_tags. Defaults to zero for a never-tagged monitor.",
             "format": "int64",
             "minimum": 0,
             "type": "integer"
@@ -13353,6 +13365,10 @@
       "WantedDelugeOption": {
         "additionalProperties": false,
         "properties": {
+          "approved_request": {
+            "description": "Fulfills an approved movie request without a separate monitor or download.",
+            "type": "boolean"
+          },
           "client": {
             "type": "string"
           },
@@ -13361,7 +13377,8 @@
             "type": "string"
           },
           "id": {
-            "format": "uuid",
+            "description": "Wanted monitor UUID or approved movie request ID.",
+            "pattern": "^([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
             "type": "string"
           },
           "key": {
@@ -13389,7 +13406,6 @@
             "type": "integer"
           },
           "tag_revision": {
-            "description": "Reviewed tag revision for add_tag, remove_tag and route_tags. Defaults to zero for a never-tagged monitor.",
             "format": "int64",
             "minimum": 0,
             "type": "integer"
@@ -25143,7 +25159,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Match completed Deluge videos to existing Wanted monitors",
+        "summary": "Match completed Deluge videos to Wanted monitors and approved movies",
         "tags": [
           "Monitoring"
         ]
@@ -25286,7 +25302,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Scan completed Deluge transfers for matches across Wanted",
+        "summary": "Scan completed Deluge transfers for Wanted monitors and approved movies",
         "tags": [
           "Monitoring"
         ]

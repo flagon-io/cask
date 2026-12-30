@@ -1628,6 +1628,49 @@ const siblingFile=seasonDir+"/"+showName+" - S02E02-E03.webm";
 
 const preMovieDir=mapping&&"/data/torrents/"+mapping.local+"/"+mapping.movies;
 const prePackDir=mapping&&"/data/torrents/"+mapping.local+"/"+mapping.tv;
+async function checkRequestedDelugeMovie(app,member){
+  await request(owner,member);
+  await button(row(owner),"Approve").click();
+  await row(owner).getByText("approved",{exact:true}).waitFor();
+  assert.equal(await button(member,"Find in Deluge").count(),0);
+  const endpoint="/api/v1/monitors/deluge-imports/scan";
+  const [response]=await Promise.all([
+    owner.waitForResponse(r=>r.url().endsWith(endpoint)&&r.request().method()==="POST"),
+    button(owner,"Find in Deluge").click(),
+  ]);
+  assert.equal(response.status(),200);
+  const page=await response.json();
+  assert.equal(page.options.length,1);
+  assert.ok(page.options[0].approved_request);
+  for(const secret of [movie.hash,mapping.remote,"/data/"])assert.ok(!JSON.stringify(page).includes(secret));
+  const dialog=owner.getByRole("dialog",{name:"Import from Deluge"});
+  await dialog.getByRole("checkbox",{name:/approved movie request/}).check();
+  await dialog.getByLabel(/I verified these matches/).check();
+  const [saved]=await Promise.all([
+    owner.waitForResponse(r=>r.url().endsWith(endpoint)&&r.request().method()==="PUT"),
+    button(dialog,"Queue imports (1)").click(),
+  ]);
+  assert.equal(saved.status(),200);
+  const {token}=await (await member.request.get("http://127.0.0.1:8080/api/auth/token")).json();
+  const data=saved.request().postDataJSON();
+  assert.equal((await member.request.put(response.url(),{headers:{Authorization:"Bearer "+token},data})).status(),403);
+  await button(dialog,"Done").click();
+  await row(owner).getByText("Imported",{exact:true}).waitFor({timeout:85000});
+  await restart(app);
+  await member.reload();
+  await row(member).getByText("Imported",{exact:true}).waitFor();
+  const before=await stat(preMovieDir+"/"+movie.title+".webm",{bigint:true});
+  const savedFile=await stat(libraryFile,{bigint:true});
+  assert.equal(savedFile.ino,before.ino);
+  assert.equal(savedFile.dev,before.dev);
+  assert.equal(movie.fetches,0);
+  assert.ok(await readBack(movie)>0);
+  assert.equal((await transfers()).length,2);
+  console.log("PASS: approved movie imported from a read-only Deluge connection without an indexer, monitor or submission");
+  await playback(member);
+  console.log("PASS: member played and resumed the fulfilled request after restart");
+}
+
 async function checkExistingDeluge(app,member){
   const before=await transfers();
   assert.equal(before.length,2);
@@ -2152,6 +2195,7 @@ async function test(){
   }
   if(staging)return (await import("./stage-wanted.mjs")).stageWanted({app,owner,member,fixture:managerFixture,chooseFile:chooseEpisode?chooseTorrentVideo:null,gap:partial?replacement:null,movie,pack,transfers,waitForTorrent});
   if(process.argv.includes("--reporting"))return checkReporting(app,member);
+  if(process.argv.includes("--request-import"))return checkRequestedDelugeMovie(app,member);
   if(existingDeluge)return checkExistingDeluge(app,member);
   if(libraryEpisode)return checkLibraryEpisode(app,member);
   if(libraryUpgrade)return checkLibraryUpgrade(app,member);

@@ -944,7 +944,10 @@ func (s *Service) transferFile(ctx context.Context, in contract.TransferLookup) 
 	c, ok := s.connection(in.ClientID)
 	driver, _, _ := s.registry.Get(c.Kind)
 	reader, canRead := driver.(adapter.CompletedFileReader)
-	if !ok || !s.canSubmit(c) || c.Revision != in.ClientRevision || !canRead || in.ClientBinding != "" && c.binding() != in.ClientBinding {
+	// Inspecting an existing Deluge file needs only a read-only queue.
+	// Its exact saved connection must still match. Dispatch remains opt-in.
+	readDeluge := c.Enabled && c.Kind == "deluge" && in.ClientBinding != "" && c.binding() == in.ClientBinding
+	if !ok || (!readDeluge && !s.canSubmit(c)) || c.Revision != in.ClientRevision || !canRead || in.ClientBinding != "" && c.binding() != in.ClientBinding {
 		return contract.TransferFile{Status: "changed"}
 	}
 	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)

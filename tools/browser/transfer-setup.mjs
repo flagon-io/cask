@@ -97,6 +97,7 @@ async function configure(page,client,mapping){
     [client,client==="deluge"?"Local Deluge":torrent?"Local Transmission":"Local NZBGet",source+(client==="deluge"?(process.argv.includes("--lose-client-reply")?":9093":":8112"):torrent?":9091/transmission/rpc":":6789")],
   ]){
     const indexer=kind==="torznab"||kind==="newznab"||kind==="torrent_rss";
+    if(indexer&&process.argv.includes("--request-import"))continue;
     await button(page,indexer?"Add search source":"Add download client").click();
     await choose(page.getByLabel("Type",{exact:true}),kind);
     await page.getByLabel("Name",{exact:true}).fill(name);
@@ -129,6 +130,7 @@ async function configure(page,client,mapping){
       }
     }else if(kind==="deluge"){
       await page.getByLabel("Password",{exact:true}).fill("deluge");
+      if(process.argv.includes("--request-import"))await page.getByLabel("Read-only Deluge queue").check();
       const protect=page.getByLabel("Keep new torrents seeding past the ratio limit");
       assert.equal(await protect.isChecked(),false);
       if(process.argv.includes("--protect-seeding"))await protect.check();
@@ -180,6 +182,12 @@ async function configure(page,client,mapping){
       await button(page,"Save connection").click();
       await page.getByRole("dialog",{name:"Edit connection"}).waitFor({state:"hidden"});
     }
+  }
+  if(process.argv.includes("--request-import")){
+    await page.getByText("Read-only queue and reviewed imports",{exact:true}).waitFor();
+    await page.goto(base+"/");
+    await page.reload();
+    return;
   }
   await page.goto(base+"/#automation");
   await page.reload();

@@ -723,7 +723,7 @@ func validFulfillmentState(st state) bool {
 		if j.DispatchID != "" && (!ident.ValidV7(j.DispatchID) || j.Selection == nil || j.Display.Status != "dispatching") {
 			return false
 		}
-		if j.ManualSource != nil && (!j.Independent || j.Rule == nil || !j.Rule.CopyToLibrary || j.Usenet || j.Selection == nil || !validTorrentHash.MatchString(j.Hash) || j.ManualSource.Sample == "" || j.ImportMode != "copy" || j.PackGroup != "") {
+		if j.ManualSource != nil && (j.Independent && (j.Rule == nil || !j.Rule.CopyToLibrary) || !j.Independent && (j.Rule != nil || requests[id] != "movie" || !validBinding.MatchString(j.ClientBinding)) || j.Usenet || j.Selection == nil || !validTorrentHash.MatchString(j.Hash) || j.ManualSource.Sample == "" || j.ImportMode != "copy" || j.PackGroup != "") {
 			return false
 		}
 		if j.VideoKey != "" && !validBinding.MatchString(j.VideoKey) {

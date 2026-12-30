@@ -3,9 +3,10 @@ package contract
 // DelugeScan is private. A review narrows observations by normalized title
 // prefixes per client binding. Confirmation resolves just the opaque IDs.
 type DelugeScan struct {
-	Titles   map[string][]string `json:"titles,omitempty"`
-	After    string              `json:"after,omitempty"`
-	Selected []ExistingTransfer  `json:"selected,omitempty"`
+	RequestTitles []string            `json:"request_titles,omitempty"`
+	Titles        map[string][]string `json:"titles,omitempty"`
+	After         string              `json:"after,omitempty"`
+	Selected      []ExistingTransfer  `json:"selected,omitempty"`
 }
 
 type DelugeSource struct {

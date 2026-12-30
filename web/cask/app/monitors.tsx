@@ -1770,7 +1770,7 @@ export function Wanted({
             <FileCheck2 size={16} />
             Check files
           </Button>
-          {!!count && <FindInDeluge disabled={busy || bulk.active} refresh={refresh} />}
+          <FindInDeluge disabled={busy || bulk.active} refresh={refresh} />
           <FileSchedule checks={checks} busy={busy} refresh={refresh} />
           <FulfillmentHistory />
           <Button

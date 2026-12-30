@@ -241,13 +241,13 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		u.RawQuery = q.Encode()
 		return paged(discoveryCall[contract.Monitors](ctx, cfg, verifier, client, &u, "GET", i.Authorization, nil, true))
 	})
-	huma.Register(hapi, op("find-wanted-in-deluge", "POST", "monitors/deluge-imports/scan", "Scan completed Deluge transfers for matches across Wanted"), func(ctx context.Context, i *WantedDelugeScanInput) (*connectionOutput[contract.WantedDelugePage], error) {
+	huma.Register(hapi, op("find-wanted-in-deluge", "POST", "monitors/deluge-imports/scan", "Scan completed Deluge transfers for Wanted monitors and approved movies"), func(ctx context.Context, i *WantedDelugeScanInput) (*connectionOutput[contract.WantedDelugePage], error) {
 		return discoveryCall[contract.WantedDelugePage](ctx, cfg, verifier, client, monitors.JoinPath("deluge-imports", "scan"), "POST", i.Authorization, i.Body, true)
 	})
 	huma.Register(hapi, op("queue-wanted-from-deluge", "PUT", "monitors/deluge-imports/scan", "Queue reviewed videos from multiple completed Deluge transfers"), func(ctx context.Context, i *WantedDelugeBatchInput) (*connectionOutput[contract.MonitorResult], error) {
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath("deluge-imports", "scan"), "PUT", i.Authorization, i.Body, true)
 	})
-	huma.Register(hapi, op("review-deluge-import", "POST", "monitors/deluge-imports/review", "Match completed Deluge videos to existing Wanted monitors"), func(ctx context.Context, i *DelugeReviewInput) (*connectionOutput[contract.DelugeImportReview], error) {
+	huma.Register(hapi, op("review-deluge-import", "POST", "monitors/deluge-imports/review", "Match completed Deluge videos to Wanted monitors and approved movies"), func(ctx context.Context, i *DelugeReviewInput) (*connectionOutput[contract.DelugeImportReview], error) {
 		return discoveryCall[contract.DelugeImportReview](ctx, cfg, verifier, client, monitors.JoinPath("deluge-imports", "review"), "POST", i.Authorization, i.Body, true)
 	})
 	huma.Register(hapi, op("queue-deluge-import", "PUT", "monitors/deluge-imports", "Queue reviewed Deluge files for import without submitting a new transfer"), func(ctx context.Context, i *DelugeBatchInput) (*connectionOutput[contract.MonitorResult], error) {

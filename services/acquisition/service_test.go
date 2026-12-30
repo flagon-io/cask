@@ -28,6 +28,43 @@ func put(t *testing.T, s *Service, kind, endpoint, username, secret string) cont
 	}
 	return c
 }
+func TestDelugeReadOnlyPermission(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := put(t, s, "deluge", "http://fixture", "", "fixture")
+	if len(s.movieEndpoints().Clients) != 1 {
+		t.Fatal("existing Deluge connection lost submission access")
+	}
+	readOnly := true
+	in := contract.AcquisitionConnectionWrite{Revision: c.Revision, AcquisitionConnectionConfig: contract.AcquisitionConnectionConfig{Name: c.Name, URL: c.URL, Kind: c.Kind, Enabled: true, ReadOnlyDeluge: &readOnly}}
+	c, err = s.Put(c.ID, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Editing with a client that predates this field must not restore writes.
+	in.Revision, in.Name, in.ReadOnlyDeluge = c.Revision, "renamed", nil
+	c, err = s.Put(c.ID, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, ok := s.connection(c.ID)
+	if !ok || !cfg.Enabled || !cfg.ReadOnlyDeluge || s.canSubmit(cfg) || len(s.movieEndpoints().Clients) != 0 {
+		t.Fatal("read-only queue available for submission")
+	}
+	readOnly = false
+	in.Revision, in.ReadOnlyDeluge = c.Revision, &readOnly
+	if _, err := s.Put(c.ID, in); err != nil || len(s.movieEndpoints().Clients) != 1 {
+		t.Fatal("explicit submission permission", err)
+	}
+}
+
 func TestArchiveLimit(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	s, err := Open(path)
