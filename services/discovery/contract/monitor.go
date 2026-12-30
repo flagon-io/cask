@@ -112,7 +112,7 @@ type MovieMonitorSelection struct {
 	Follow           bool                  `json:"follow,omitempty" doc:"Monitor new movies added to this source daily. Pass an empty movie_ids array for future additions only."`
 	Source           string                `json:"source" enum:"list,collection"`
 	SourceID         int                   `json:"source_id" minimum:"1" maximum:"2147483647"`
-	MovieIDs         []int                 `json:"movie_ids" nullable:"false" maxItems:"1000" uniqueItems:"true"`
+	MovieIDs         []int                 `json:"movie_ids" nullable:"false" maxItems:"5000" uniqueItems:"true"`
 	Rule             acquisition.MovieRule `json:"rule"`
 	FilenameTemplate string                `json:"filename_template,omitempty" maxLength:"96"`
 	MovieWindow      *MovieWindow          `json:"movie_window,omitempty"`

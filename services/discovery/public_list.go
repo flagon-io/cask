@@ -15,8 +15,11 @@ func keyOf(m contract.Media) contract.WatchlistKey {
 	return contract.WatchlistKey{Kind: m.Kind, TMDBID: m.TMDBID}
 }
 
-const maxCollectionSize = 500
-const maxListSize = 1000
+// Public sources can fill the same number of slots as an empty Wanted queue.
+// Private account watchlists use a separate per-kind provider limit.
+const maxListSize = maxRequests
+const maxSourcePages = 250
+const maxAccountListSize = 1000
 
 type publicListPage struct {
 	ID    json.Number
@@ -31,7 +34,7 @@ func (s *Service) publicList(ctx context.Context, id int) (contract.ListPreview,
 	if id < 1 || id > 2147483647 {
 		return none, failure(400, "Enter a valid TMDB list ID")
 	}
-	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 38*time.Second)
 	defer cancel()
 	token := s.token()
 	number := strconv.Itoa(id)
@@ -55,7 +58,7 @@ func (s *Service) publicList(ctx context.Context, id int) (contract.ListPreview,
 	}
 	total, size := *first.Count, len(first.Items)
 	if total > maxListSize {
-		return none, failure(400, "Choose a TMDB list with up to 1,000 entries")
+		return none, failure(400, "Choose a TMDB list with up to 5,000 entries")
 	}
 	incomplete := failure(503, "Incomplete or changing TMDB list. Preview again.")
 	out := contract.ListPreview{ListID: id, Name: shorten(strings.TrimSpace(first.Name), 150), Items: []contract.Media{}}
@@ -66,8 +69,8 @@ func (s *Service) publicList(ctx context.Context, id int) (contract.ListPreview,
 		return none, incomplete
 	}
 	pages := (total + size - 1) / size
-	if pages > 50 {
-		return none, incomplete
+	if pages > maxSourcePages {
+		return none, failure(400, "Choose a TMDB list with up to 250 pages")
 	}
 
 	// Count provider rows before filtering. A repeated boundary can indicate

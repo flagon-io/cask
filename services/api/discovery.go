@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/flagon-io/cask/pkg/auth"
@@ -156,6 +157,12 @@ type RequestPolicyInput struct {
 	Body          contract.RequestPolicy
 }
 
+// Large public lists require several rounds of provider reads. Keep the
+// longer deadline scoped to calls that fetch the source before committing.
+func movieSourceClient(client *http.Client) *http.Client {
+	return &http.Client{Transport: client.Transport, CheckRedirect: client.CheckRedirect, Timeout: 48 * time.Second}
+}
+
 func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.Verifier, client *http.Client) {
 	registerMonitors(hapi, cfg, base, verifier, client)
 	registerMembers(hapi, cfg, base, verifier, client)
@@ -211,13 +218,13 @@ func registerDiscovery(hapi huma.API, cfg Config, base *url.URL, verifier *auth.
 		return discoveryCall[contract.Watchlist](ctx, cfg, verifier, client, watchlist, "PUT", i.Authorization, i.Body, false)
 	})
 	huma.Register(hapi, op("follow-watchlist", "PUT", "/api/v1/discovery/watchlist/follow", "Follow future TMDB list additions daily or use zero to stop", "Discovery"), func(ctx context.Context, i *WatchlistFollowInput) (*connectionOutput[contract.Watchlist], error) {
-		return discoveryCall[contract.Watchlist](ctx, cfg, verifier, client, watchlist.JoinPath("follow"), "PUT", i.Authorization, i.Body, false)
+		return discoveryCall[contract.Watchlist](ctx, cfg, verifier, movieSourceClient(client), watchlist.JoinPath("follow"), "PUT", i.Authorization, i.Body, false)
 	})
 	huma.Register(hapi, op("import-watchlist", "PUT", "/api/v1/discovery/watchlist/import", "Add selected list titles to your watchlist", "Discovery"), func(ctx context.Context, i *WatchlistImportInput) (*connectionOutput[contract.Watchlist], error) {
-		return discoveryCall[contract.Watchlist](ctx, cfg, verifier, client, watchlist.JoinPath("import"), "PUT", i.Authorization, i.Body, false)
+		return discoveryCall[contract.Watchlist](ctx, cfg, verifier, movieSourceClient(client), watchlist.JoinPath("import"), "PUT", i.Authorization, i.Body, false)
 	})
 	huma.Register(hapi, op("preview-watchlist", "POST", "/api/v1/discovery/watchlist/preview", "Preview a public TMDB list", "Discovery"), func(ctx context.Context, i *ListSourceInput) (*connectionOutput[contract.ListPreview], error) {
-		return discoveryCall[contract.ListPreview](ctx, cfg, verifier, client, watchlist.JoinPath("preview"), "POST", i.Authorization, i.Body, false)
+		return discoveryCall[contract.ListPreview](ctx, cfg, verifier, movieSourceClient(client), watchlist.JoinPath("preview"), "POST", i.Authorization, i.Body, false)
 	})
 	huma.Register(hapi, op("trending", "GET", "/api/v1/discovery/trending", "Get movies and series trending today or this week", "Discovery"), func(ctx context.Context, i *TrendingInput) (*connectionOutput[contract.SearchResult], error) {
 		target := base.JoinPath("v1", "trending")

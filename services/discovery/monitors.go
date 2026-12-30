@@ -846,13 +846,20 @@ func appendTargets(next *state, targets []monitorRecord, policy monitorPolicy, p
 	if next.Jobs == nil {
 		next.Jobs = map[string]fulfillmentJob{}
 	}
+	var movies movieEditions
 	for _, m := range targets {
-		if m.Media.Kind == "movie" && slices.ContainsFunc(next.Monitors, func(old monitorRecord) bool {
-			return overlapsTitle(old.Media, m.Media) && old.Media.MovieEdition != m.Media.MovieEdition
-		}) {
-			return contract.MonitorResult{}, failure(409, "Any edition overlaps a specific cut in Wanted. Review the existing monitor first.")
-		}
-		if slices.ContainsFunc(next.Monitors, func(old monitorRecord) bool {
+		if m.Media.Kind == "movie" {
+			if movies == nil {
+				movies = next.movieEditions()
+			}
+			if edition, exists := movies.overlap(m.Media); exists {
+				if edition != m.Media.MovieEdition {
+					return contract.MonitorResult{}, failure(409, "Any edition overlaps a specific cut in Wanted. Review the existing monitor first.")
+				}
+				continue
+			}
+			movies[m.Media.TMDBID] = append(movies[m.Media.TMDBID], m.Media.MovieEdition)
+		} else if slices.ContainsFunc(next.Monitors, func(old monitorRecord) bool {
 			return overlapsTitle(m.Media, old.Media) && m.Media.SeasonNumber == old.Media.SeasonNumber && (covers(old.Media, m.Media.EpisodeNumber) || covers(m.Media, old.Media.EpisodeNumber))
 		}) {
 			continue

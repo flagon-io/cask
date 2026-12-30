@@ -326,7 +326,7 @@ createServer(async (req,res) => {
     else if(path==="/list/44") body={id:44,name:"Weekend picks",item_count:3,items:[archive,automated,{id:9002,name:"Weekly Feature",media_type:"tv",first_air_date:"2020-05-01"}]};
     else if(path==="/list/45" || path==="/list/46"){
       const follow=path==="/list/45";
-      const items=Array.from({length:follow?997:1000},(_,i)=>({
+      const items=Array.from({length:follow?1997:2500},(_,i)=>({
         id:2000000000+i,title:"Festival film "+(i+1),release_date:"2099-05-01",media_type:"movie"
       }));
       if(follow){
@@ -379,6 +379,12 @@ createServer(async (req,res) => {
         body.episodes.push({season_number,episode_number:2,name:"Return home",air_date:"2099-02-01"});
       }
     }
+    else if (path === "/movie/1001" && process.env.CASK_FIXTURE_LARGE_LIST) body={...other,belongs_to_collection:{id:78,name:"Fixture retrospective"}};
+    else if (path === "/collection/78" && process.env.CASK_FIXTURE_LARGE_LIST) body={
+      id:78,name:"Fixture retrospective",parts:Array.from({length:1101},(_,i)=>({
+        id:1900000000+i,title:"Retrospective film "+(i+1),release_date:"1999-01-01",overview:"Film ".repeat(400)
+      }))
+    };
     else if (path === "/movie/1001") body=other;
     else if (path === "/movie/1002") body=available;
     else if (path === "/movie/1003"){

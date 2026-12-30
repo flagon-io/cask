@@ -17,11 +17,11 @@ import (
 )
 
 func TestMovieSelectionBodyLimit(t *testing.T) {
-	for _, size := range []int{9000, 65536} {
+	for _, size := range []int{9000, 65536, 128<<10 - 2, 128<<10 - 1} {
 		body := strings.Repeat(" ", size) + "{}"
 		req := httptest.NewRequest(http.MethodPost, "/v1/monitors/movie-selection", strings.NewReader(body))
 		err := decode(httptest.NewRecorder(), req, &contract.MovieMonitorSelection{})
-		if (err != nil) != (len(body) > 65536) {
+		if (err != nil) != (len(body) > 128<<10) {
 			t.Fatalf("selection body %d bytes: %v", len(body), err)
 		}
 	}
@@ -43,6 +43,11 @@ func TestMovieFollowLifecycle(t *testing.T) {
 			case 0:
 				add(1, "2001-01-01")
 				add(2, "2002-01-01")
+				// A full baseline must still accept future additions as older films
+				// rotate off the source, without forgetting exclusions.
+				for id := 10; id < 5008; id++ {
+					add(id, "2020-01-01")
+				}
 			case 1:
 				http.Error(w, "private provider failure", 503)
 				return
@@ -156,7 +161,7 @@ func TestMovieFollowLifecycle(t *testing.T) {
 	}
 	stage.Store(3)
 	f = run(f.Next)
-	if f.Added != 1 || f.Skipped != 3 || f.Waiting != 1 || f.Problem != "" || len(s.state.Monitors) != 2 || f.Next.Sub(f.Checked) != 24*time.Hour {
+	if len(f.Known) != 5004 || f.Added != 1 || f.Skipped != 3 || f.Waiting != 1 || f.Problem != "" || len(s.state.Monitors) != 2 || f.Next.Sub(f.Checked) != 24*time.Hour {
 		t.Fatalf("bad additions: %v", f.display())
 	}
 	for _, m := range s.state.Monitors {

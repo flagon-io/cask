@@ -34,7 +34,7 @@ type watchApproval struct {
 
 func (s *Service) validWatchAccounts() bool {
 	for owner, c := range s.state.Accounts {
-		if owner == "" || len(owner) > 256 || !ident.ValidV7(c.ID) || c.Base == "" || !watchAccountID.MatchString(c.AccountID) || !validToken(c.Token) || c.Token == "" || len(c.Items) > 2*maxListSize || c.Next.IsZero() {
+		if owner == "" || len(owner) > 256 || !ident.ValidV7(c.ID) || c.Base == "" || !watchAccountID.MatchString(c.AccountID) || !validToken(c.Token) || c.Token == "" || len(c.Items) > 2*maxAccountListSize || c.Next.IsZero() {
 			return false
 		}
 		for _, m := range c.Items {
@@ -68,7 +68,7 @@ func (s *Service) accountPage(ctx context.Context, a actor, offset int) (contrac
 	s.mu.Lock()
 	c := s.state.Accounts[a.subject]
 	s.mu.Unlock()
-	if offset < 0 || offset > 2*maxListSize {
+	if offset < 0 || offset > 2*maxAccountListSize {
 		return out, failure(400, "Invalid watchlist offset")
 	}
 	out.LinkID, out.Problem = c.ID, c.Problem

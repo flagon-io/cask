@@ -125,19 +125,17 @@ func (s *Service) movieCandidates(ctx context.Context, in contract.MovieMonitorS
 // skipped and continues with other eligible additions.
 func (st *state) addMovieCandidates(candidates []movieCandidate, in contract.MovieMonitorSelection, scheduled bool) (contract.MonitorResult, error) {
 	var targets []monitorRecord
+	existing := st.movieEditions()
+	status := st.activeMovies()
 	for _, candidate := range candidates {
 		m := candidate.record.Media
-		if monitorsTitle(*st, m) {
-			if !scheduled {
-				for _, old := range st.Monitors {
-					if overlapsTitle(old.Media, m) && old.Media.MovieEdition != m.MovieEdition {
-						return contract.MonitorResult{}, failure(409, "A selected movie has a different edition in Wanted.")
-					}
-				}
+		if edition, exists := existing.overlap(m); exists {
+			if !scheduled && edition != m.MovieEdition {
+				return contract.MonitorResult{}, failure(409, "A selected movie has a different edition in Wanted.")
 			}
 			continue
 		}
-		if candidate.covered || st.blocks(m) || movieStatus(*st, m) != "" {
+		if candidate.covered || st.blocks(m) || status[m.TMDBID] != "" {
 			if scheduled {
 				continue
 			}
@@ -159,8 +157,8 @@ func (s *Service) monitorMovies(ctx context.Context, in contract.MovieMonitorSel
 	if !validMovieSelection(in) {
 		return none, failure(400, "Check the movie rule, release window and filename template")
 	}
-	if len(in.MovieIDs) == 0 && !in.Follow || len(in.MovieIDs) > maxListSize || in.Source == "collection" && len(in.MovieIDs) > maxCollectionSize {
-		return none, failure(400, "Choose up to 1,000 list movies or 500 collection movies, or follow future additions")
+	if len(in.MovieIDs) == 0 && !in.Follow || len(in.MovieIDs) > maxListSize {
+		return none, failure(400, "Choose up to 5,000 movies, or follow future additions")
 	}
 	wanted := map[int]bool{}
 	for _, id := range in.MovieIDs {

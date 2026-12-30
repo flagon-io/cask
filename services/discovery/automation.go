@@ -293,6 +293,11 @@ func (s *Service) previewRule(ctx context.Context, in contract.MoviePreviewInput
 }
 
 func attachSearch(st *state, r *contract.Request) error {
+	st.Jobs = maps.Clone(st.Jobs)
+	return stageSearch(st, r)
+}
+
+func stageSearch(st *state, r *contract.Request) error {
 	j, err := newJob(contract.FulfillmentRoute{Kind: "movie", Revision: st.Automation.Revision})
 	if err != nil {
 		return err
@@ -316,7 +321,7 @@ func attachSearch(st *state, r *contract.Request) error {
 	if !movieYear.MatchString(r.Media.Year) {
 		updateJob(&j, "blocked", "A release year is required for automatic matching.")
 	}
-	putJob(st, r.ID, j)
+	storeJob(st, r.ID, j)
 	r.Fulfillment = &j.Display
 	return nil
 }

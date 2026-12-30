@@ -486,7 +486,7 @@ async function checkMovieFollow(app,member){
   await list.getByLabel("TMDB list ID").fill("45");
   await button(list,"Preview").click();
   await button(list,"Set up movie monitoring").click();
-  await button(list,"Show more titles (50 of 998)").waitFor();
+  await button(list,"Show more titles (50 of 1998)").waitFor();
   await button(list,"Follow future movies").click();
   const review=owner.locator("dialog").filter({has:owner.locator(".movie-selection")});
   assert.ok(await review.getByLabel("Monitor future movies daily").isChecked());
@@ -739,7 +739,7 @@ async function checkCollections(app,member){
   assert.equal(await choices.getByRole("checkbox").count(),50);
   await choices.evaluate(el=>{el.scrollTop=el.scrollHeight;});
   await choices.getByRole("checkbox",{name:/Festival film 51 /}).waitFor();
-  await filter.fill("Festival film 1000");
+  await filter.fill("Festival film 2500");
   await button(list,"Select shown").click();
   await filter.fill("Festival film 999");
   await button(list,"Select shown").click();
@@ -747,15 +747,15 @@ async function checkCollections(app,member){
   await filter.clear();
   await button(list,"Clear all").click();
   await button(list,"Select all").click();
-  await list.getByText("1000 selected",{exact:true}).waitFor();
+  await list.getByText("2500 selected",{exact:true}).waitFor();
   assert.ok(await list.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await button(list,"Monitor selected").click();
-  await review.getByText("1000 movies selected").waitFor();
+  await review.getByText("2500 movies selected").waitFor();
   const result=owner.waitForResponse(r=>r.url().endsWith("/monitors/movie-selection")&&r.request().method()==="POST");
   await button(review,"Start monitoring").click();
   const saved=await result;
   assert.equal(saved.status(),200);
-  assert.equal((await saved.json()).count,1000);
+  assert.equal((await saved.json()).count,2500);
   await rows.filter({hasText:"Festival film 1"}).first().waitFor();
   assert.equal(fixture.stats.fetches,1);
   await restart(afterImport);
@@ -768,7 +768,7 @@ async function checkCollections(app,member){
   assert.equal(replay.status(),200);
   assert.equal((await replay.json()).count,0);
   assert.equal(fixture.stats.fetches,1);
-  console.log("PASS: filtered selections across 50 TMDB pages, 1000 future monitors, restart and replay without premature downloads");
+  console.log("PASS: filtered selections across 125 TMDB pages, 2500 future monitors, restart and replay without premature downloads");
 }
 
 async function checkContinuing(app){
