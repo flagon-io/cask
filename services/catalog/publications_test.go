@@ -25,7 +25,7 @@ func TestPublicationCalendar(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return publicationReport(watches, nil, now).Items[0]
+		return publicationReport("magazines", watches, nil, now).Items[0]
 	}
 	if got := check("2024-02-28"); got.Missing != 1 || got.NextIssue != 13 || got.NextDate != "2024-02-29" {
 		t.Fatal(got)
@@ -155,5 +155,108 @@ func TestPublicationMonitoring(t *testing.T) {
 	}
 	if p = get("books"); p.Total != 3 || len(p.Watches.Items) != 0 {
 		t.Fatal(p)
+	}
+}
+
+func TestMusicReleaseAndGroupWatches(t *testing.T) {
+	const group = "00000000-0000-4000-8000-000000000012"
+	const release = "00000000-0000-4000-8000-000000000001"
+	artist := contract.PublicationWatch{Author: "North", RequireLossless: true}
+	exact := contract.PublicationWatch{Title: "Album", Author: "North", Identifier: release, FirstDate: "2020-01-01", RequireLossless: true}
+	anyEdition := exact
+	anyEdition.Identifier = group
+	anyEdition.ReleaseGroup = true
+	watches := contract.PublicationSettings{Watches: []contract.PublicationWatch{artist, exact, anyEdition}}
+	if !validWatches("music", watches) || validWatches("books", watches) || validWatches("comics", watches) {
+		t.Fatal("music namespace")
+	}
+	today := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+	report := func(items ...contract.CollectionEntry) []contract.PublicationStatus {
+		return publicationReport("music", watches, items, today).Items
+	}
+	album := func(id string, codecs ...string) contract.CollectionEntry {
+		return contract.CollectionEntry{Creator: "North", ProviderID: "mbid:" + id, State: "complete", Metadata: &contract.CollectionMetadata{ReleaseGroup: group, Creator: "North", Codecs: codecs}}
+	}
+	first := album(release, "flac", "mp3")
+	second := album("00000000-0000-4000-8000-000000000002", "alac")
+	r := report(first, second)
+	if r[0].Lossy != 1 || r[0].Present != 1 || r[1].Lossy != 1 || r[2].Present != 1 || r[2].Lossy != 0 {
+		t.Fatal(r)
+	}
+	r = report(second)
+	if r[1].Missing != 1 || r[2].Present != 1 {
+		t.Fatal(r)
+	}
+	second.Metadata.Pending = 1
+	if report(second)[2].Conflicts != 1 {
+		t.Fatal("pending tags counted as lossless")
+	}
+	second.Metadata.Pending = 0
+	second.Metadata.Unreadable = 1
+	if report(second)[2].Conflicts != 1 {
+		t.Fatal("unreadable files counted as lossless")
+	}
+	first.State = "incomplete"
+	first.Gaps = []string{"2.4"}
+	r = report(first)
+	if r[1].Incomplete != 1 || len(r[1].Gaps) != 1 || r[1].Gaps[0] != "2.4" {
+		t.Fatal(r)
+	}
+	watches.Watches = append(watches.Watches, exact)
+	if validWatches("music", watches) {
+		t.Fatal("duplicate release")
+	}
+}
+
+func TestIndependentEditionAndVolumeChecks(t *testing.T) {
+	root := t.TempDir()
+	config := filepath.Join(t.TempDir(), "catalog.json")
+	s := &Service{library: root, configPath: config}
+	ctx := t.Context()
+	post := func(kind string, w contract.PublicationWatch) int {
+		b, _ := json.Marshal(contract.PublicationSettings{Watches: []contract.PublicationWatch{w}})
+		r := httptest.NewRequest("PUT", "/v1/collections/watches?kind="+kind, bytes.NewReader(b))
+		r.Header.Set("Authorization", "Bearer "+token)
+		r.Header.Set("X-Cask-Admin", "true")
+		r.Header.Set("X-Cask-Viewer", "owner")
+		res := httptest.NewRecorder()
+		s.Handler(token).ServeHTTP(res, r)
+		return res.Code
+	}
+	novel := contract.PublicationWatch{Author: "Author", Title: "Sun", Identifier: "9780306406157", FirstDate: "2020-01-01"}
+	volume := contract.PublicationWatch{Author: "Series", Title: "Sun", Identifier: "123", FirstDate: "2020-01-01"}
+	if post("books", novel) != 200 || post("audiobooks", novel) != 200 || post("audiobooks", novel) != 412 || post("comics", volume) != 200 || post("music", volume) != 422 {
+		t.Fatal("wrong shelf")
+	}
+	if err := s.progressDB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s = &Service{library: root, configPath: config}
+	defer func() { s.progressDB.Close() }()
+	collectionFile(t, root, "books/Author/Sun {isbn-9780306406157}.pdf")
+	collectionFile(t, root, "audiobooks/Author/Sun {isbn-9780306406157} [chapters-2]/01.mp3")
+	collectionFile(t, root, "comics/Series/Volume {comicvine-123} [issues-2]/#2.cbz")
+	check := func(kind string) contract.PublicationStatus {
+		t.Helper()
+		if err := s.checkPublications(ctx, kind); err != nil {
+			t.Fatal(err)
+		}
+		out, err := s.collection(ctx, kind, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		settings, failed, err := readWatches(ctx, s.progressDB, kind)
+		if err != nil || failed || settings.Revision != 1 {
+			t.Fatal(settings, failed, err)
+		}
+		return publicationReport(kind, settings, out.Items, time.Now().UTC()).Items[0]
+	}
+	if check("books").Present != 1 || check("audiobooks").Incomplete != 1 || check("comics").Incomplete != 1 {
+		t.Fatal("combined independent shelves")
+	}
+	collectionFile(t, root, "audiobooks/Author/Sun {isbn-9780306406157} [chapters-2]/02.mp3")
+	collectionFile(t, root, "comics/Series/Volume {comicvine-123} [issues-2]/#1.cbz")
+	if check("audiobooks").Present != 1 || check("comics").Present != 1 {
+		t.Fatal("missed new files")
 	}
 }

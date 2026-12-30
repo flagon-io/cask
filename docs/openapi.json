@@ -9692,6 +9692,14 @@
               "null"
             ]
           },
+          "incomplete": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lossy": {
+            "format": "int64",
+            "type": "integer"
+          },
           "missing": {
             "format": "int64",
             "type": "integer"
@@ -9747,9 +9755,17 @@
             "type": "string"
           },
           "identifier": {
-            "description": "ISBN for an edition or ISSN for a periodical.",
-            "maxLength": 24,
+            "description": "ISBN, ISSN, MusicBrainz release or release group UUID, or numeric Comic Vine volume ID.",
+            "maxLength": 36,
             "type": "string"
+          },
+          "release_group": {
+            "description": "Match any edition of this MusicBrainz release group.",
+            "type": "boolean"
+          },
+          "require_lossless": {
+            "description": "Flag music encoded in a lossy format.",
+            "type": "boolean"
           },
           "title": {
             "maxLength": 160,
@@ -17757,6 +17773,9 @@
             "schema": {
               "enum": [
                 "books",
+                "audiobooks",
+                "music",
+                "comics",
                 "magazines"
               ],
               "type": "string"
@@ -17857,7 +17876,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Set author, edition or magazine watches for local scans",
+        "summary": "Set local music, book, audiobook, comic and magazine watches",
         "tags": [
           "Catalog"
         ]

@@ -145,7 +145,7 @@ function CollectionBrowser({ initial, close }: { initial: Kind; close: () => voi
         }}>Read remaining tags</Button>}
     </div>}
     {error && <p role="alert">{error}</p>}
-    {data?.watches && (kind==="books" || kind==="magazines") &&
+    {data?.watches &&
       <PublicationWatches key={kind} kind={kind} report={data.watches} scanned={!!latest}
         busy={busy} reload={()=>reload(v=>v+1)} />}
     {data && latest && <>
