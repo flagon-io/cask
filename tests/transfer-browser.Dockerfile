@@ -372,22 +372,28 @@ COPY --from=deluge-series-rule /tmp/deluge-series-rule.ok /
 COPY --from=deluge-subscription /tmp/deluge-subscription.ok /
 COPY --from=deluge-multi /tmp/deluge-multi.ok /
 
-FROM scratch AS deluge-library-checks
+FROM scratch AS deluge-import-checks
 COPY --from=deluge-combined-request /tmp/deluge-combined-request.ok /
 COPY --from=deluge-request-import /tmp/deluge-request-import.ok /
-COPY --from=deluge-movie-rule-upgrade /tmp/deluge-movie-rule-upgrade.ok /
-COPY --from=deluge-extension /tmp/deluge-extension.ok /
-COPY --from=deluge-pack-upgrade /tmp/deluge-pack-upgrade.ok /
-COPY --from=deluge-episode-upgrade /tmp/deluge-episode-upgrade.ok /
 COPY --from=deluge-scan /tmp/deluge-scan.ok /
 COPY --from=deluge-existing /tmp/deluge-existing.ok /
-COPY --from=deluge-import-upgrades /tmp/deluge-import-upgrades.ok /
 COPY --from=deluge-direct /tmp/deluge-direct.ok /
 COPY --from=deluge-direct-assignments /tmp/deluge-direct-assignments.ok /
 COPY --from=deluge-assignments /tmp/deluge-assignments.ok /
 COPY --from=deluge-library-episode /tmp/deluge-library-episode.ok /
+
+FROM scratch AS deluge-upgrade-checks
+COPY --from=deluge-movie-rule-upgrade /tmp/deluge-movie-rule-upgrade.ok /
+COPY --from=deluge-extension /tmp/deluge-extension.ok /
+COPY --from=deluge-pack-upgrade /tmp/deluge-pack-upgrade.ok /
+COPY --from=deluge-episode-upgrade /tmp/deluge-episode-upgrade.ok /
+COPY --from=deluge-import-upgrades /tmp/deluge-import-upgrades.ok /
 COPY --from=deluge-adopt /tmp/deluge-adopt.ok /
 COPY --from=deluge-upgrade /tmp/deluge-upgrade.ok /
+
+FROM scratch AS deluge-library-checks
+COPY --from=deluge-import-checks / /
+COPY --from=deluge-upgrade-checks / /
 
 FROM scratch AS deluge-source-checks
 COPY --from=deluge-box /tmp/deluge-box.ok /
