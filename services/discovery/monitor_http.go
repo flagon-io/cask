@@ -30,6 +30,24 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 		options, err := s.seriesSearchOptions(r.Context(), id, r.URL.Query().Get("group_id"))
 		response(w, options, err)
 	})
+	register("POST /v1/monitors/deluge-imports/scan", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.WantedDelugeScan
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		out, err := s.reviewWantedDeluge(r.Context(), in)
+		response(w, out, err)
+	})
+	register("PUT /v1/monitors/deluge-imports/scan", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.WantedDelugeBatch
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		out, err := s.queueWantedDeluge(r.Context(), in)
+		response(w, out, err)
+	})
 	register("POST /v1/monitors/deluge-imports/review", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.DelugeTransfer
 		if err := decode(w, r, &in); err != nil {

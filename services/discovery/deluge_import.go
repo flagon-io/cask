@@ -4,9 +4,15 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"path"
+	"regexp"
+	"strconv"
+	"strings"
+
 	"time"
 
 	"github.com/flagon-io/cask/pkg/ident"
+	"github.com/flagon-io/cask/pkg/medianame"
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 	"github.com/flagon-io/cask/services/discovery/processing"
@@ -41,6 +47,45 @@ func (s *Service) delugeMatches(ctx context.Context, in contract.DelugeTransfer)
 	if err := s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("existing-deluge"), "POST", in, &row); err != nil {
 		return nil, failure(409, "Cannot verify the completed transfer. Refresh Activity and check Deluge.")
 	}
+	return s.matchDelugeFiles(ctx, in, row)
+}
+
+var delugeSeasonFolder = regexp.MustCompile(`^(.*) (?:s|season )([0-9]{1,3})(?: |$)`)
+
+// An episode with no title of its own can use the torrent's immediate
+// season folder. Never infer a show from a client mapping or save path.
+func delugeEpisodeFolder(file string) string {
+	base := path.Base(file)
+	if medianame.EpisodePrefix(base) != "" {
+		return ""
+	}
+	season, _, _, exact := medianame.Episode(base)
+	if !exact {
+		return ""
+	}
+	parts := delugeSeasonFolder.FindStringSubmatch(medianame.Words(path.Base(path.Dir(file))))
+	if parts == nil {
+		return ""
+	}
+	n, err := strconv.Atoi(parts[2])
+	if err != nil || n != season {
+		return ""
+	}
+	return parts[1]
+}
+
+func delugeFileMatch(r contract.Request, relative, folder string) bool {
+	if archiveMatch(r, relative) {
+		return true
+	}
+	if folder == "" || r.Media.Kind != "series" || r.Media.AbsoluteStart > 0 || r.Media.Daily || r.Media.DailyTitle != "" || importConflict(r, relative) != "" {
+		return false
+	}
+	title := medianame.Words(indexerTitle(r.Media))
+	return title != "" && (folder == title || folder == title+" "+r.Media.Year)
+}
+
+func (s *Service) matchDelugeFiles(ctx context.Context, in contract.DelugeTransfer, row acquisition.DelugeSnapshot) ([]delugeMatch, error) {
 	lookup, file := row.Lookup, row.File
 	if lookup.ClientID != in.ClientID || lookup.ClientRevision < 1 || !validBinding.MatchString(lookup.ClientBinding) || !validTorrentHash.MatchString(lookup.Hash) || acquisition.ObservationID(in.ClientID, lookup.Hash) != in.TransferID || file.Usenet {
 		return nil, failure(409, "The client or transfer changed. Refresh Activity.")
@@ -55,12 +100,19 @@ func (s *Service) delugeMatches(ctx context.Context, in contract.DelugeTransfer)
 	st := s.state
 	s.mu.Unlock()
 	now := time.Now().UTC()
-	var monitors []contract.Request
+	// Avoid probing every episode against every monitor in a large library.
+	type candidate struct {
+		request contract.Request
+		title   string
+	}
+	var monitors []candidate
 	for _, m := range st.Monitors {
-		r := contract.Request{ID: m.ID, Media: m.Media, Status: "approved"}
-		if st.acceptsDeluge(r, st.Jobs[r.ID], lookup.ClientBinding, now) {
-			monitors = append(monitors, r)
+		j := st.Jobs[m.ID]
+		if j.Rule == nil || j.Rule.ClientFor(false) != lookup.ClientBinding {
+			continue
 		}
+		r := contract.Request{ID: m.ID, Media: m.Media, Status: "approved"}
+		monitors = append(monitors, candidate{r, medianame.Words(indexerTitle(m.Media)) + " "})
 	}
 	var out []delugeMatch
 	for _, v := range videos {
@@ -71,11 +123,17 @@ func (s *Service) delugeMatches(ctx context.Context, in contract.DelugeTransfer)
 			continue
 		}
 		var local processing.LocalFile
-		for _, r := range monitors {
+		folder := delugeEpisodeFolder(v.Path)
+		label := medianame.Words(path.Base(v.Path)) + " "
+		for _, candidate := range monitors {
+			r := candidate.request
+			if !strings.HasPrefix(label, candidate.title) && !strings.HasPrefix(folder+" ", candidate.title) && !r.Media.Daily && r.Media.AbsoluteStart == 0 {
+				continue
+			}
 			if ctx.Err() != nil {
 				return nil, failure(503, "Transfer inspection timed out.")
 			}
-			if !archiveMatch(r, relative) {
+			if !delugeFileMatch(r, relative, folder) || !st.acceptsDeluge(r, st.Jobs[r.ID], lookup.ClientBinding, now) {
 				continue
 			}
 			if local.File.Path == "" {
@@ -150,9 +208,14 @@ func (s *Service) queueDeluge(ctx context.Context, in contract.DelugeImportBatch
 	if err != nil {
 		return none, err
 	}
+	return s.commitDeluge(ctx, matches, in.Choices)
+}
+
+func (s *Service) commitDeluge(ctx context.Context, matches []delugeMatch, choices []contract.DelugeImportChoice) (contract.MonitorResult, error) {
+	var none contract.MonitorResult
 	selected := map[string]delugeMatch{}
 	sources := map[string]bool{}
-	for _, choice := range in.Choices {
+	for _, choice := range choices {
 		if _, ok := selected[choice.ID]; ok {
 			return none, failure(400, "Select one file per monitor.")
 		}

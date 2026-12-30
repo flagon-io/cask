@@ -28,6 +28,8 @@ func respond(w http.ResponseWriter, value any, err error) {
 func decode(w http.ResponseWriter, r *http.Request, out any) error {
 	limit := int64(16384)
 	switch out.(type) {
+	case *contract.DelugeScan:
+		limit = 2 << 20
 	case *contract.FormatSample, *contract.MovieDispatch:
 		limit = 65536
 	}

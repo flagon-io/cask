@@ -34,15 +34,19 @@ func (s *Service) existingDeluge(ctx context.Context, in contract.ExistingTransf
 		if row.Progress == nil || *row.Progress != 1 || (row.Status != "seeding" && row.Status != "paused") {
 			break
 		}
-		lookup := contract.TransferLookup{ClientID: c.ID, ClientRevision: c.Revision, ClientBinding: c.binding(), Hash: row.Identity}
-		file := s.transferFile(ctx, lookup)
-		switch {
-		case file.Status == "ready":
-			return contract.DelugeSnapshot{Lookup: lookup, File: file, Filename: adapter.CleanTitle(c.driverConnection(), path.Base(file.Path))}, nil
-		case file.Status == "ambiguous" && len(file.Videos) > 1:
-			return contract.DelugeSnapshot{Lookup: lookup, File: file}, nil
-		}
-		break
+		return s.delugeSnapshot(ctx, c, row.Identity)
 	}
 	return none, fail(409, "Select a complete Deluge transfer with identifiable video files.")
+}
+
+func (s *Service) delugeSnapshot(ctx context.Context, c savedConnection, hash string) (contract.DelugeSnapshot, error) {
+	lookup := contract.TransferLookup{ClientID: c.ID, ClientRevision: c.Revision, ClientBinding: c.binding(), Hash: hash}
+	file := s.transferFile(ctx, lookup)
+	switch {
+	case file.Status == "ready":
+		return contract.DelugeSnapshot{Lookup: lookup, File: file, Filename: adapter.CleanTitle(c.driverConnection(), path.Base(file.Path))}, nil
+	case file.Status == "ambiguous" && len(file.Videos) > 1:
+		return contract.DelugeSnapshot{Lookup: lookup, File: file}, nil
+	}
+	return contract.DelugeSnapshot{}, fail(409, "Select a complete Deluge transfer with identifiable video files.")
 }
