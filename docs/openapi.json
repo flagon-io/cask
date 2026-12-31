@@ -1584,6 +1584,13 @@
             "minimum": 0,
             "type": "integer"
           },
+          "library_replacements": {
+            "description": "Maximum Deluge searches per scheduled check for missing videos explicitly enrolled for recovery in Library. Zero disables these searches.",
+            "format": "int64",
+            "maximum": 20,
+            "minimum": 0,
+            "type": "integer"
+          },
           "restore_torrents": {
             "description": "On scheduled checks, queue missing original-quality torrent imports for restoration from verified downloads. Includes approved movie requests.",
             "type": "boolean"
@@ -4382,6 +4389,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "library_searches": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "library_skipped": {
+            "format": "int64",
+            "type": "integer"
+          },
           "missing": {
             "format": "int64",
             "type": "integer"
@@ -5829,12 +5844,12 @@
             "type": "string"
           },
           "confirm": {
-            "description": "Explicitly allow automatic replacement of these reviewed files and retention of their originals.",
+            "description": "Confirm the selected upgrades or recovery watches. Scheduled recovery requires separate permission.",
             "type": "boolean"
           },
           "rule": {
             "$ref": "#/components/schemas/MovieRule",
-            "description": "Shared source, client and filters. Apply the shared source order or select higher resolutions individually."
+            "description": "Shared source, client and filters. Apply the shared source order or choose upgrades or recovery per video."
           },
           "targets": {
             "items": {
@@ -5961,12 +5976,13 @@
             "type": "integer"
           },
           "target": {
-            "description": "Use source_order with a preferred source order and a confirmed current source. The intermediate 1080p option requires a 720p file.",
+            "description": "Use recover to watch for loss at the verified resolution with Deluge. Use source_order with a preferred source order and a confirmed current source. The intermediate 1080p option requires a 720p file.",
             "enum": [
               "1080p",
               "2160p",
               "2160p_via_1080p",
-              "source_order"
+              "source_order",
+              "recover"
             ],
             "type": "string"
           },
@@ -6901,6 +6917,10 @@
           },
           "reacquiring": {
             "description": "This search or transfer is for a missing file.",
+            "type": "boolean"
+          },
+          "recovery_only": {
+            "description": "Protect a reviewed library video at its current resolution without searching for upgrades.",
             "type": "boolean"
           },
           "replace_stall": {

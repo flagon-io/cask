@@ -1522,6 +1522,8 @@ function controls(item: Monitor): Action[] {
     case "cancelled":
       return ["resume", "remove"];
     case "available":
+      if (item.recovery_only) return ["remove"];
+      // fall through
     case "blocked":
     case "import_failed":
       if (item.can_split_pack) return ["retry", "split_pack", "remove"];
@@ -2145,6 +2147,7 @@ export function Wanted({
                   {!!m.media.absolute_start && " · Absolute " + (m.media.absolute_position ?? (m.media.absolute_start + m.media.episode_number! - 1))}
                   {m.media.absolute_group && " · TMDB order"}
                   {m.media.use_linked_series && " · Linked folder"}
+                  {m.recovery_only && !m.reacquiring && " / Watching for loss"}
                   {m.reacquiring && " · Replacement for missing video"}
                   {m.media.daily && " · Daily"}
                   {m.media.daily_title && " · Match by title"}

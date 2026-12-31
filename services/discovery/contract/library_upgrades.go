@@ -32,10 +32,10 @@ type LibraryUpgradeChoice struct {
 	UpgradeScore    int    `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone."`
 	LibraryMovie
 	VersionID string `json:"version_id" pattern:"^[a-f0-9]{64}$"`
-	Target    string `json:"target" enum:"1080p,2160p,2160p_via_1080p,source_order" doc:"Use source_order with a preferred source order and a confirmed current source. The intermediate 1080p option requires a 720p file."`
+	Target    string `json:"target" enum:"1080p,2160p,2160p_via_1080p,source_order,recover" doc:"Use recover to watch for loss at the verified resolution with Deluge. Use source_order with a preferred source order and a confirmed current source. The intermediate 1080p option requires a 720p file."`
 }
 type LibraryUpgradeBatch struct {
 	Targets []LibraryUpgradeChoice `json:"targets" minItems:"1" maxItems:"12" nullable:"false"`
-	Rule    acquisition.MovieRule  `json:"rule" doc:"Shared source, client and filters. Apply the shared source order or select higher resolutions individually."`
-	Confirm bool                   `json:"confirm" doc:"Explicitly allow automatic replacement of these reviewed files and retention of their originals."`
+	Rule    acquisition.MovieRule  `json:"rule" doc:"Shared source, client and filters. Apply the shared source order or choose upgrades or recovery per video."`
+	Confirm bool                   `json:"confirm" doc:"Confirm the selected upgrades or recovery watches. Scheduled recovery requires separate permission."`
 }

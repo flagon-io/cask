@@ -36,6 +36,12 @@ Select aired episodes with a known date and unambiguous numbering. Combined file
 
 **Automatic upgrades after a season pack.** You can use this with a subscription, a single season pack, a multi-season release or an absolute-number batch. For one-time packs, select all episodes you want before starting. Once individual searches take over, **Add from pack** is no longer available on those monitors. Cask verifies the resolution of each imported file and waits for all selected monitors to attach to the same transfer. Each episode below your target then searches independently. For example, a 720p season can pick up one 1080p release while the remaining episodes stay at 720p. The shared torrent stays in place. If a fallback file disappears, use **Check files** and **Restore file** to recover it from the original pack while it is still available.
 
+### Watch for loss without upgrading
+
+Choose **Recover if missing** for a movie or episode to keep its current resolution, including 2160p. You can also choose **Watch eligible files for loss** for the batch. Review the selections, choose a torrent source and a writable Deluge client, then confirm **Start monitoring**. You can mix these watches with resolution upgrades. Only the upgrade selections search immediately.
+
+Recovery requires a TMDB-tagged movie or series folder and a recognized filename without release tags. A linked folder, loose movie or release suffix needs review. Use [file checks in Wanted](recovery.md#schedule-file-checks-and-deluge-recovery) to report losses or opt into automatic downloads.
+
 ### Upgrade by source
 
 For example, you can replace a 1080p HDTV recording with a 1080p WEB release while keeping the recording as a protected backup.

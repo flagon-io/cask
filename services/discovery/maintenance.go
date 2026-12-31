@@ -26,6 +26,7 @@ type fallbackTransfer struct {
 // Private evidence from the original import. Paths and file identities
 // never cross the discovery API.
 type publication struct {
+	RecoveryOnly     bool                 `json:"recovery_only,omitempty"`
 	ManualIdentity   string               `json:"manual_identity,omitempty"`
 	SeasonPack       bool                 `json:"season_pack,omitempty"`
 	Fallback         *fallbackTransfer    `json:"fallback,omitempty"`
@@ -37,6 +38,10 @@ type publication struct {
 	Library          processing.Receipt   `json:"library"`
 	Download         processing.Receipt   `json:"download"`
 	Health           string               `json:"health,omitempty"`
+}
+
+func (j fulfillmentJob) recoveryOnly() bool {
+	return j.Published != nil && j.Published.RecoveryOnly
 }
 
 func (j fulfillmentJob) canReacquire() bool {
@@ -81,6 +86,8 @@ func (j fulfillmentJob) checkableFile() bool {
 		return false
 	}
 	switch j.Display.Status {
+	case "available":
+		return j.Independent && j.recoveryOnly()
 	case "imported":
 		return true
 	case "cancelled", "monitoring", "blocked", "import_failed":
@@ -143,6 +150,8 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 	defer func() { s.mu.Lock(); s.checking = false; s.mu.Unlock() }()
 	pending := make(map[string]fulfillmentJob)
 	restore := scheduled && settings.Schedule.RestoreTorrents
+	recoverLibrary := scheduled && settings.Schedule.LibraryReplacements > 0
+	watches := make(map[string]contract.Media)
 	type restoreTarget struct {
 		requestID    string
 		requestMovie bool
@@ -163,7 +172,9 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 		j := s.state.Jobs[m.ID]
 		if j.checkableFile() {
 			pending[m.ID] = j
-			if restore && !m.Media.UseLinkedSeries {
+			if recoverLibrary && j.recoveryOnly() && !m.Media.UseLinkedSeries {
+				watches[m.ID] = m.Media
+			} else if restore && !m.Media.UseLinkedSeries {
 				targets[m.ID] = &restoreTarget{requestID: m.RequestID}
 			}
 		} else if j.Display.Status == "imported" && j.Published == nil {
@@ -179,6 +190,9 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 		p := j.Published
 		results[id] = p.Library.Health(s.roots.library)
 		if results[id] == "missing" && p.MovieFolderInode != 0 && p.Library.VacantFolder(s.roots.library) != p.MovieFolderInode {
+			results[id] = "unavailable"
+		}
+		if _, watch := watches[id]; watch && results[id] == "missing" && (s.roots.remote == "" || s.sharedOffline(j)) {
 			results[id] = "unavailable"
 		}
 		if target := targets[id]; target != nil && results[id] == "missing" {
@@ -297,6 +311,19 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 			j.Published = &updated
 			next.Jobs[id] = j
 		}
+		if media, watch := watches[id]; watch && health == "missing" && next.Checks.Revision == settings.Revision {
+			if report.LibrarySearches < settings.Schedule.LibraryReplacements && j.canReacquire() &&
+				!getRoute(next, media.Kind).Enabled && !next.blocks(media) && movieStatus(next, media) == "" {
+				j.ReacquireFolder = j.Published.MovieFolderInode
+				j.AutoReplace = false
+				schedule(&j, media, now)
+				next.Jobs[id] = j
+				report.LibrarySearches++
+			} else {
+				report.LibrarySkipped++
+			}
+			continue
+		}
 		if target == nil || approved == nil || target.requestID != "" && !approved[target.requestID] {
 			continue
 		}
@@ -332,6 +359,9 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 // The zero value is a pre-schedule installation. Never opt an existing
 // installation into background filesystem reads during migration.
 func validSchedule(p contract.CheckSchedule) bool {
+	if p.LibraryReplacements < 0 || p.LibraryReplacements > 20 || p.Frequency == "manual" && p.LibraryReplacements != 0 {
+		return false
+	}
 	if p.DelugeReplacements < 0 || p.DelugeReplacements > 20 || p.DelugeReplacements != 0 && !p.RestoreTorrents {
 		return false
 	}

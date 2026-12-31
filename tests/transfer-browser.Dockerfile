@@ -218,6 +218,12 @@ RUN --network=none timeout 300s node transmission.mjs --deluge --series --existi
 FROM deluge AS deluge-existing
 RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge && touch /tmp/deluge-existing.ok
 
+FROM deluge AS deluge-library-recovery
+RUN --network=none timeout 300s node transmission.mjs --deluge --library-upgrade --recover-library && touch /tmp/deluge-library-recovery.ok
+
+FROM deluge AS deluge-episode-recovery
+RUN --network=none timeout 300s node transmission.mjs --deluge --library-episode --recover-library && touch /tmp/deluge-episode-recovery.ok
+
 FROM deluge-fallback AS deluge-library-episode
 RUN --network=none timeout 300s node transmission.mjs --deluge --library-episode && touch /tmp/deluge-library-episode.ok
 
@@ -432,6 +438,8 @@ FROM scratch AS deluge-import-b-checks
 COPY --from=deluge-direct /tmp/deluge-direct.ok /
 COPY --from=deluge-direct-assignments /tmp/deluge-direct-assignments.ok /
 COPY --from=deluge-assignments /tmp/deluge-assignments.ok /
+COPY --from=deluge-library-recovery /tmp/deluge-library-recovery.ok /
+COPY --from=deluge-episode-recovery /tmp/deluge-episode-recovery.ok /
 COPY --from=deluge-library-episode /tmp/deluge-library-episode.ok /
 
 FROM scratch AS deluge-import-checks

@@ -185,6 +185,7 @@ const householdListings=household?[movie,pack]:null;
 const listings=fallback?[fallback]:null;
 // The upgrade only appears once Cask polls recent releases.
 const stalledListings=stall?[bad]:null;
+const libraryRecovery=process.argv.includes("--recover-library");
 const libraryEpisode=process.argv.includes("--library-episode");
 const episodeListing=libraryEpisode||upgradeImport?{title:episodeTitle,tmdb:2000,query:"Fixture Discovery Series S02E01",...torrent(episodeTitle+".webm",[{bytes:video}])}:null;
 const existingDeluge=process.argv.includes("--existing-deluge");
@@ -2201,6 +2202,69 @@ async function upgradeImportedVideos(app,member,monitor,files){
   console.log("PASS: selected upgrade sources after one-time movie and season imports, verified two new 1080p hardlinks and protected backups after restart with originals seeding");
 }
 
+async function checkLibraryRecovery(app){
+  const file=libraryEpisode?episodeFile:libraryFile;
+  const release=libraryEpisode?episodeListing:movie;
+  const original=await stat(file,{bigint:true});
+  await owner.bringToFront();
+  await owner.goto("http://127.0.0.1:8080/#library");
+  await owner.reload();
+  await button(owner,"Upgrade library videos").click();
+  const dialog=owner.getByRole("dialog",{name:"Upgrade library videos"});
+  if(libraryEpisode){
+    await button(dialog,"Episodes").click();
+    await dialog.getByRole("button",{name:/Fixture Discovery Series/}).click();
+    await button(dialog,"Select season (1)").click();
+  }else await button(dialog,"Select movie page (1)").click();
+  await button(dialog,"Inspect selected (1)").click();
+  await choose(dialog.getByRole("combobox",{name:/Upgrade target for Fixture/}),"recover");
+  await dialog.getByText("Release filters and profiles").click();
+  await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
+  await dialog.getByLabel(/Watch recovery selections/).check();
+  const saved=owner.waitForResponse(r=>r.url().endsWith("/monitors/library-upgrades")&&r.request().method()==="PUT");
+  await button(dialog,"Start monitoring (1)").click();
+  assert.equal((await saved).status(),200);
+  await dialog.getByRole("link",{name:"Open Wanted"}).click();
+  await owner.getByText(/Watching for loss/).waitFor();
+  await button(owner,"File check schedule").click();
+  const schedule=owner.getByRole("dialog",{name:"File check schedule"});
+  await choose(schedule.getByLabel("Frequency"),"daily");
+  const allow=schedule.getByLabel("Recover missing videos watched from Library");
+  assert.equal(await allow.isChecked(),false);
+  await allow.check();
+  await button(schedule,"Save schedule").click();
+  await owner.getByText(/Next file check/).waitFor();
+  assert.equal((await transfers()).length,0);
+  const stopped=once(app,"exit",{signal:AbortSignal.timeout(15000)});
+  app.kill("SIGTERM");
+  assert.deepEqual(await stopped,[0,null]);
+  const path="/config/discovery/state.json";
+  const raw=await readFile(path,"utf8");
+  const checks=JSON.parse(raw).file_checks;
+  assert.equal(checks.schedule.library_replacements,1);
+  assert.ok(!checks.schedule.restore_torrents);
+  const deadline='"next":"'+checks.next+'"';
+  assert.equal(raw.split(deadline).length,2);
+  await rename(file,"/data/original.webm");
+  await writeFile(path,raw.replace(deadline,'"next":"2020-01-01T00:00:00Z"'));
+  app=await startCask();
+  await owner.reload();
+  await waitForTorrent(release,120);
+  peer=await seed(release);
+  peer.finish();
+  for(let i=0;i<160&&!await stat(file).catch(()=>null);i++)await sleep(500);
+  const source=await stat(downloadRoot+"/"+release.title+".webm",{bigint:true});
+  assert.equal((await stat(file,{bigint:true})).ino,source.ino);
+  assert.deepEqual(await readFile(file),video);
+  assert.equal((await stat("/data/original.webm",{bigint:true})).ino,original.ino);
+  assert.equal(JSON.parse(await readFile(path,"utf8")).file_checks.report.library_searches,1);
+  peer.close();
+  app=await restart(app);
+  assert.equal((await transfers()).length,1);
+  assert.ok(await readBack(release)>0);
+  console.log("PASS: recovered a missing library "+(libraryEpisode?"episode":"movie")+" at the same resolution after restart and verified the seeding hardlink");
+}
+
 async function checkLibraryEpisode(app,member){
   const original=await stat(taggedEpisode,{bigint:true});
   const sibling=await stat(siblingFile,{bigint:true});
@@ -2728,12 +2792,15 @@ async function test(){
     await observe.addExisting(movie,mapping.remote+"/"+mapping.movies);
     if(!process.argv.includes("--watch-queue"))await observe.addExisting(pack,mapping.remote+"/"+mapping.tv);
   }
-  if(libraryEpisode){
+  if(libraryRecovery){
+    await mkdir(libraryEpisode?seasonDir:libraryDir,{recursive:true});
+    await writeFile(libraryEpisode?episodeFile:libraryFile,video,{flag:"wx"});
+  }else if(libraryEpisode){
     await mkdir(seasonDir,{recursive:true});
     const rest=Array.from({length:11},(_,i)=>seasonDir+"/"+showName+" - S02E"+String(i+4).padStart(2,"0")+".webm");
     for(const path of [taggedEpisode,siblingFile,...rest])await writeFile(path,await readFile("/tmp/fallback.webm"),{flag:"wx"});
   }
-  if(libraryUpgrade){
+  if(libraryUpgrade&&!libraryRecovery){
     await mkdir(libraryDir,{recursive:true});
     await writeFile(taggedMovie,await readFile("/tmp/fallback.webm"),{flag:"wx"});
     await writeFile(taggedSidecar,originalCaption,{flag:"wx"});
@@ -2794,6 +2861,7 @@ async function test(){
   if(process.argv.includes("--reporting"))return checkReporting(app,member);
   if(process.argv.includes("--request-import"))return checkRequestedDelugeImports(app,member);
   if(existingDeluge)return checkExistingDeluge(app,member);
+  if(libraryRecovery)return checkLibraryRecovery(app);
   if(libraryEpisode)return checkLibraryEpisode(app,member);
   if(libraryUpgrade)return checkLibraryUpgrade(app,member);
   if(fallback)return checkMovieUpgrade(app,member);

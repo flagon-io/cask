@@ -90,10 +90,13 @@ export function Review({
 }
 
 export function RestoreSummary({ report }: { report: Schema["FileReport"] }) {
-  if (!report.restores_queued && !report.request_movies && !report.replacement_searches && !report.replacement_skipped) return null;
+  if (!report.library_searches && !report.library_skipped && !report.restores_queued && !report.request_movies && !report.replacement_searches && !report.replacement_skipped) return null;
   return <span>
     {report.restores_queued ?? 0} queued for restoration from torrents.
     {!!report.request_movies && <> Checks included {report.request_movies} requested {report.request_movies === 1 ? "movie" : "movies"}.</>}
+    {!!(report.library_searches || report.library_skipped) && <>
+      {" "}Library recovery searches started {report.library_searches ?? 0}. Deferred {report.library_skipped ?? 0}.
+    </>}
     {!!(report.replacement_searches || report.replacement_skipped) && <>
       {" "}New Deluge searches started {report.replacement_searches ?? 0}. Left for review or a later check {report.replacement_skipped ?? 0}.
     </>}
@@ -173,6 +176,7 @@ function ScheduleForm({
   const [hour, setHour] = useState(
     original.schedule.frequency === "manual" ? 4 : original.schedule.hour,
   );
+  const [libraryLimit, setLibraryLimit] = useState(original.schedule.library_replacements ?? 0);
   const [replacements, setReplacements] = useState(original.schedule.deluge_replacements ?? 0);
   const [restore, setRestore] = useState(!!original.schedule.restore_torrents);
   const [streams, setStreams] = useState(!!original.schedule.streams);
@@ -190,6 +194,7 @@ function ScheduleForm({
           params: { header: { "If-Match": '"rev-' + original.revision + '"' } },
           body: {
             frequency: freq,
+            library_replacements: freq !== "manual" ? libraryLimit : 0,
             deluge_replacements: freq !== "manual" && restore ? replacements : 0,
             restore_torrents: freq !== "manual" && restore,
             streams: freq !== "manual" && streams,
@@ -293,6 +298,16 @@ function ScheduleForm({
               <p>Turning this off prevents new searches on later checks. Stop existing searches in Wanted or Requests.</p>
             </>}
           </>}
+          <label className="monitor-check version-confirm">
+            <input type="checkbox" checked={libraryLimit > 0} onChange={e => setLibraryLimit(e.target.checked ? 1 : 0)} />
+            Recover missing videos watched from Library
+          </label>
+          <p>Allow new Deluge downloads at the reviewed resolution for files marked Recover if missing. Remove the watch before deleting a file on purpose.</p>
+          {libraryLimit > 0 && <label>Library searches per check
+            <SelectField aria-label="Library searches per check" value={String(libraryLimit)} onValueChange={v => setLibraryLimit(Number(v))}>
+              {Array.from({length:20},(_,i) => <SelectItem key={i} value={String(i+1)}>{i+1}</SelectItem>)}
+            </SelectField>
+          </label>}
           <label className="monitor-check version-confirm">
             <input type="checkbox" checked={streams} onChange={(e) => setStreams(e.target.checked)} />
             Inspect video and audio streams
