@@ -6349,6 +6349,13 @@
             ],
             "type": "string"
           },
+          "part_count": {
+            "description": "Confirm all discs in a numbered movie set.",
+            "format": "int64",
+            "maximum": 12,
+            "minimum": 2,
+            "type": "integer"
+          },
           "season": {
             "format": "int64",
             "maximum": 999,
@@ -6372,6 +6379,27 @@
           "tmdb_id",
           "season",
           "episode"
+        ],
+        "type": "object"
+      },
+      "LocalImportDisc": {
+        "additionalProperties": false,
+        "properties": {
+          "destination": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "destination",
+          "size"
         ],
         "type": "object"
       },
@@ -6421,6 +6449,16 @@
           },
           "name": {
             "type": "string"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/LocalImportDisc"
+            },
+            "maxItems": 12,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "quality": {
             "type": "string"
@@ -6542,6 +6580,16 @@
           "name": {
             "type": "string"
           },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/LocalImportDisc"
+            },
+            "maxItems": 12,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "quality": {
             "type": "string"
           },
@@ -6640,6 +6688,21 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "parts": {
+            "description": "Ordered names of the files in a complete split movie.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "problem": {
+            "description": "Why this video cannot be selected until the folder is corrected and rescanned.",
             "type": "string"
           },
           "season": {

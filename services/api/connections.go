@@ -148,6 +148,9 @@ func requestService[T any](ctx context.Context, client *http.Client, cfg Config,
 	limit := 2 << 20
 	if res.StatusCode == http.StatusOK {
 		switch any((*T)(nil)).(type) {
+		case *discovery.LocalImportJobs:
+			// Up to 200 jobs, each with 12 source and destination paths.
+			limit = 16 << 20
 		case *discovery.Collection, *discovery.CollectionResult, *discovery.ListPreview:
 			limit = discovery.MaxMovieSourceBytes
 		}

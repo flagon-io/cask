@@ -3,7 +3,6 @@ package discovery
 import (
 	"context"
 	"path"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -131,7 +130,7 @@ func (s *Service) findIntakeTitle(ctx context.Context, l intakeLabel) (int, stri
 func (s *Service) matchLocalImports(ctx context.Context, in contract.LocalImportMatchInput) (contract.LocalImportMatches, error) {
 	var out contract.LocalImportMatches
 	if len(in.SourceKeys) < 1 || len(in.SourceKeys) > 24 {
-		return out, failure(400, "Choose one to 24 videos.")
+		return out, failure(400, "Choose one to 24 videos or complete movie sets.")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -159,7 +158,8 @@ func (s *Service) matchLocalImports(ctx context.Context, in contract.LocalImport
 	for _, key := range in.SourceKeys {
 		src := sources[key]
 		item := contract.LocalImportSuggestion{SourceKey: key}
-		label, c, ok := parseIntakeLabel(filepath.ToSlash(src.Path))
+		label, c, ok := parseIntakeLabel(src.matchName())
+		c.PartCount = len(src.Parts)
 		c.SourceKey = key
 		if !ok {
 			item.Reason = "Check the title, year and episode or edition labels. Match manually."
@@ -177,7 +177,7 @@ func (s *Service) matchLocalImports(ctx context.Context, in contract.LocalImport
 				item.Reason = "Could not verify the title or release. Check TMDB and match manually."
 			} else {
 				item.Choice, item.Title, item.Year, item.EpisodeTitle = &c, m.Title, m.Year, ep.title()
-				candidates[len(out.Items)] = localPlan{Choice: c, Source: src}
+				candidates[len(out.Items)] = localPlan{Choice: c, intakeSource: src}
 			}
 		}
 		out.Items = append(out.Items, item)
@@ -185,7 +185,7 @@ func (s *Service) matchLocalImports(ctx context.Context, in contract.LocalImport
 	// Keep every candidate for comparison even after marking a collision.
 	for i, a := range candidates {
 		for j, b := range candidates {
-			if i >= j || !sameIntake(a, b.Choice, b.Source) {
+			if i >= j || !sameIntake(a, b.Choice, b.intakeSource) {
 				continue
 			}
 			const duplicate = "Multiple files share this source or destination. Choose one manually."

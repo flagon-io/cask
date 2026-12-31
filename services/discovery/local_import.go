@@ -40,7 +40,7 @@ func (s *Service) localImportFiles(ctx context.Context) (contract.LocalImportFil
 	return files, nil
 }
 
-func (s *Service) scanIntake(ctx context.Context) (contract.LocalImportFiles, map[string]processing.Receipt, error) {
+func (s *Service) scanIntake(ctx context.Context) (contract.LocalImportFiles, map[string]intakeSource, error) {
 	out := contract.LocalImportFiles{Shared: s.roots.shared, Files: []contract.LocalImportSource{}}
 	unavailable := failure(409, "Create the imports folder under completed downloads and check read access.")
 	if s.roots.remote == "" || !processing.RootsAvailable(s.roots.downloads, s.roots.library) {
@@ -54,7 +54,7 @@ func (s *Service) scanIntake(ctx context.Context) (contract.LocalImportFiles, ma
 	if st, err := root.Lstat(intakeDir); err != nil || !st.IsDir() {
 		return out, nil, unavailable
 	}
-	sources := map[string]processing.Receipt{}
+	sources := map[string]intakeSource{}
 	entries := 0
 	err = fs.WalkDir(root.FS(), intakeDir, func(name string, d fs.DirEntry, err error) error {
 		if err != nil || ctx.Err() != nil {
@@ -93,7 +93,7 @@ func (s *Service) scanIntake(ctx context.Context) (contract.LocalImportFiles, ma
 			return unavailable
 		}
 		key := assignmentDigest(src)
-		sources[key] = src
+		sources[key] = intakeSource{Source: src}
 		season, episode, end, _ := intakeNumbers(path.Base(name))
 		out.Files = append(out.Files, contract.LocalImportSource{SourceKey: key, Name: strings.TrimPrefix(name, intakeDir+"/"), Size: src.Size, Season: season, Episode: episode, EpisodeEnd: end})
 		return nil
@@ -101,6 +101,7 @@ func (s *Service) scanIntake(ctx context.Context) (contract.LocalImportFiles, ma
 	if err != nil {
 		return contract.LocalImportFiles{}, nil, err
 	}
+	out.Files = groupIntakeDiscs(out.Files, sources)
 	return out, sources, nil
 }
 
@@ -147,14 +148,14 @@ func (eps intakeEpisodes) identity(m contract.Media) string {
 }
 
 type localPlan struct {
-	Media       contract.Media             `json:"media"`
-	RetryOf     string                     `json:"retry_of,omitempty"`
-	Choice      contract.LocalImportChoice `json:"choice"`
-	Source      processing.Receipt         `json:"source"`
-	Identity    string                     `json:"identity"`
-	Destination string                     `json:"destination"`
-	Quality     string                     `json:"quality"`
-	Roots       string                     `json:"roots"`
+	Media   contract.Media             `json:"media"`
+	RetryOf string                     `json:"retry_of,omitempty"`
+	Choice  contract.LocalImportChoice `json:"choice"`
+	intakeSource
+	Identity    string `json:"identity"`
+	Destination string `json:"destination"`
+	Quality     string `json:"quality"`
+	Roots       string `json:"roots"`
 }
 
 func (s *Service) intakeRoots() string {
@@ -171,10 +172,13 @@ type intakeMetadata struct {
 	seasons delugeSeasons
 }
 
-func (s *Service) intakeTarget(ctx context.Context, cache *intakeMetadata, choice contract.LocalImportChoice, src processing.Receipt) (contract.Media, intakeEpisodes, error) {
+func (s *Service) intakeTarget(ctx context.Context, cache *intakeMetadata, choice contract.LocalImportChoice, src intakeSource) (contract.Media, intakeEpisodes, error) {
 	var m contract.Media
 	var ep intakeEpisodes
 	conflict := failure(409, "Check the title, episode number, filename and release date.")
+	if len(src.Parts) != choice.PartCount || len(src.Parts) > 0 && (choice.Kind != "movie" || choice.MovieEdition != "") {
+		return m, ep, failure(409, "Confirm every part as one movie without a separate edition.")
+	}
 	if !validKind(choice.Kind) || !medianame.ValidEdition(choice.Kind, choice.MovieEdition) || choice.TMDBID < 1 || choice.TMDBID > 2147483647 ||
 		choice.Season < 0 || choice.Season > 999 || choice.Episode < 0 || choice.Episode > 9999 ||
 		choice.Kind == "movie" && (choice.Season != 0 || choice.Episode != 0 || choice.EpisodeEnd != 0) || choice.Kind == "series" && choice.Episode == 0 {
@@ -198,7 +202,13 @@ func (s *Service) intakeTarget(ctx context.Context, cache *intakeMetadata, choic
 		cache.titles[key] = m
 	}
 	m.MovieEdition = choice.MovieEdition
-	rel := filepath.ToSlash(src.Path)
+	rel := src.matchName()
+	if len(src.Parts) > 0 {
+		label, _, ok := parseIntakeLabel(rel)
+		if !ok || !label.matches(m) {
+			return m, ep, conflict
+		}
+	}
 	if m.Kind == "movie" && !medianame.UnlabelledEdition(rel, m.Title, m.Year) && !medianame.EditionPath(rel, m.Title, m.Year, m.MovieEdition) {
 		return m, ep, failure(409, "Check the movie edition and part labels before importing.")
 	}
@@ -235,8 +245,9 @@ func (s *Service) intakeTarget(ctx context.Context, cache *intakeMetadata, choic
 	return m, ep, nil
 }
 
-func (s *Service) intakeMovie(m contract.Media, p localPlan) processing.Movie {
-	return processing.Movie{ReviewedSource: &p.Source, MovieEdition: m.MovieEdition, AssignedEdition: m.MovieEdition != "", Title: m.Title, Year: m.Year, TMDBID: m.TMDBID, Season: m.SeasonNumber, Episode: m.EpisodeNumber, EpisodeEnd: m.EpisodeEnd, Path: p.Source.Path, Size: p.Source.Size, Shared: s.roots.shared, VerifiedQuality: p.Quality}
+func (p localPlan) movie(shared bool) processing.Movie {
+	m := p.Media
+	return processing.Movie{ReviewedSource: &p.Source, MovieEdition: m.MovieEdition, AssignedEdition: m.MovieEdition != "", Title: m.Title, Year: m.Year, TMDBID: m.TMDBID, Season: m.SeasonNumber, Episode: m.EpisodeNumber, EpisodeEnd: m.EpisodeEnd, Path: p.Source.Path, Size: p.Source.Size, Shared: shared, VerifiedQuality: p.Quality}
 }
 
 func (s *Service) reviewLocalImports(ctx context.Context, in contract.LocalImportSelection) (contract.LocalImportReview, error) {
@@ -247,7 +258,7 @@ func (s *Service) reviewLocalImports(ctx context.Context, in contract.LocalImpor
 func (s *Service) planLocalImports(ctx context.Context, in contract.LocalImportSelection) (contract.LocalImportReview, []localPlan, error) {
 	var none contract.LocalImportReview
 	if len(in.Choices) < 1 || len(in.Choices) > 24 {
-		return none, nil, failure(400, "Choose one to 24 videos.")
+		return none, nil, failure(400, "Choose one to 24 videos or complete movie sets.")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 35*time.Second)
 	defer cancel()
@@ -273,28 +284,29 @@ func (s *Service) planLocalImports(ctx context.Context, in contract.LocalImportS
 		if !st.acceptsLocalImport(m, src, "") || s.monitorAvailability(ctx, m, fulfillmentJob{}) != "no_match" {
 			return none, nil, failure(409, fmt.Sprintf("File %d conflicts with another import, request, library or manager. Check ownership and connections.", i+1))
 		}
-		info, err := src.InspectStreams(ctx, s.roots.downloads)
-		if err != nil || !validQuality(info.Quality) {
-			return none, nil, failure(409, fmt.Sprintf("File %d needs a readable 720p, 1080p or 2160p video stream.", i+1))
+		quality := src.quality(ctx, s.roots.downloads)
+		if quality == "" {
+			return none, nil, failure(409, fmt.Sprintf("Selection %d needs readable videos at one resolution (720p, 1080p or 2160p).", i+1))
 		}
-		p := localPlan{Media: m, Choice: c, Source: src, Identity: ep.identity(m), Quality: info.Quality, Roots: s.intakeRoots()}
+		p := localPlan{Media: m, Choice: c, intakeSource: src, Identity: ep.identity(m), Quality: quality, Roots: s.intakeRoots()}
 		for _, old := range st.LocalImports {
 			if !old.active() && old.Plan.Choice.SourceKey == c.SourceKey {
 				p.RetryOf = old.Job.ID
 			}
 		}
-		dir, stem, err := s.intakeMovie(m, p).PreviewName()
+		preview, err := src.preview(p.movie(s.roots.shared))
 		if err != nil {
 			return none, nil, failure(409, "Cannot prepare this library name.")
 		}
-		p.Destination = path.Join(dir, stem+strings.ToLower(filepath.Ext(src.Path)))
+		p.Destination = preview.Destination
+		preview.EpisodeTitle = ep.title()
 		for _, other := range plans {
 			if sameIntake(other, c, src) || strings.EqualFold(p.Destination, other.Destination) {
 				return none, nil, failure(409, "Choose each source and destination only once.")
 			}
 		}
 		plans = append(plans, p)
-		out.Items = append(out.Items, contract.LocalImportPreview{Name: strings.TrimPrefix(filepath.ToSlash(src.Path), intakeDir+"/"), Destination: p.Destination, Size: src.Size, Quality: p.Quality, EpisodeTitle: ep.title()})
+		out.Items = append(out.Items, preview)
 	}
 	out.ReviewKey = assignmentDigest(plans)
 	return out, plans, nil
