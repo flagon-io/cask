@@ -16,6 +16,7 @@ import { authenticatedApiClient } from "@/lib/api-client";
 import { DelugeImport } from "./deluge-import";
 import { CrossSeed } from "./cross-seed";
 import { GoalStatus, SeedingGoals } from "./seeding-goals";
+import { SourceDefinition } from "./source-definition";
 import { SourceHealth } from "./source-health";
 import { ClientPaths, SourceOptions, downloadPathProblem, validCategoryLists } from "./source-options";
 import { uuidV7 } from "@/lib/uuid";
@@ -152,6 +153,16 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
     actions={<Button disabled={busy||detecting||!valid}>{busy?"Saving…":"Save connection"}</Button>}
   >
     <div className="form-grid">
+      {source && !existing && <SourceDefinition disabled={busy || detecting} apply={draft => {
+        const next = adapters.find(a => a.id === draft.kind && a.capabilities.includes("search"));
+        if (!next) return setError("This provider type is unavailable.");
+        setMode(authenticationMode(next));
+        setSuggested({});
+        setDetection("");
+        setError("");
+        setTagText(draft.source_tags?.join(", ") ?? "");
+        setBody(draft);
+      }}/>}
       <Label>Name<Input value={body.name} required maxLength={100} onChange={e=>setBody({...body,name:e.target.value})}/></Label>
       <Label>Type<SelectField aria-label="Type" value={body.kind} onValueChange={next=>changeAdapter(next)}>{adapters.map(a=><SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}</SelectField></Label>
       <Label className="span-two">Endpoint URL<Input type="url" value={body.url} required maxLength={2048} placeholder={adapter.endpoint_example} onChange={e=>updateSource({...body,allow_submissions:undefined,url:e.target.value})}/><small>{adapter.endpoint_help}</small></Label>

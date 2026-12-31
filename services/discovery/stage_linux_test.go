@@ -212,6 +212,12 @@ func TestStageAndRestoreMKV(t *testing.T) {
 	if _, err := os.Stat(marker); err != nil {
 		t.Fatal("short fixture did not reach full decode", err)
 	}
+	// The video still runs to the end while the audio ends early.
+	cmd = exec.CommandContext(ctx, encoder, "-v", "error", "-y", "-i", input, "-af", "atrim=duration=0.2", "-c:v", "libx264", "-threads", "1", "-c:a", "aac", bad)
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatal(err, string(b))
+	}
+	checkFailure("failed verification")
 	t.Setenv("PATH", oldPath)
 	in.MaxSourcePercent = 100
 	in.Revision = s.state.Jobs[id].Display.Revision
