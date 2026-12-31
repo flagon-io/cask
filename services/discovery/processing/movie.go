@@ -533,6 +533,14 @@ func importVideo(ctx context.Context, downloads, library string, m Movie, stage,
 				return ErrSpace
 			}
 			limit.remaining = *free - m.ReserveBytes
+			limit.available = func() uint64 {
+				free := freeBytes(root)
+				if free == nil || *free <= m.ReserveBytes {
+					return 0
+				}
+				return *free - m.ReserveBytes
+			}
+			limit.window = min(limit.remaining, 64<<20)
 		}
 		// Whichever constraint is reached first determines recovery. A
 		// per-movie limit requires a new decision, not an automatic space retry.
@@ -561,7 +569,8 @@ func importVideo(ctx context.Context, downloads, library string, m Movie, stage,
 		if err == nil && m.KeepSubtitles && !sameSubtitles(source.Streams, converted.Streams) {
 			return ErrSubtitleCopy
 		}
-		if err != nil || !validConversion(source.Streams, converted.Streams, m.KeepSubtitles) || !decodesCleanly(ctx, out, positiveNumber(source.Format.Duration)) {
+		if err != nil || !validConversion(source.Streams, converted.Streams, m.KeepSubtitles) || !decodesCleanly(ctx, out, positiveNumber(source.Format.Duration)) ||
+			!tracksComplete(ctx, file, out, source.Streams, converted.Streams) {
 			return ErrConversionCheck
 		}
 	} else {
@@ -812,12 +821,28 @@ type limitedOutput struct {
 	file      io.Writer
 	remaining uint64
 	full      bool
+	available func() uint64
+	window    uint64
 }
 
 func (l *limitedOutput) Write(p []byte) (int, error) {
 	if uint64(len(p)) > l.remaining {
 		l.full = true
 		return 0, ErrSpace
+	}
+	// A second import or an external writer can consume space while a
+	// long encode runs. Recheck the mounted filesystem at least every
+	// 64 MiB and sooner when approaching the configured reserve.
+	if l.available != nil {
+		if uint64(len(p)) > l.window {
+			free := l.available()
+			if uint64(len(p)) > free {
+				l.noSpace = true
+				return 0, ErrSpace
+			}
+			l.window = min(free, max(uint64(len(p)), 64<<20))
+		}
+		l.window -= uint64(len(p))
 	}
 	n, err := l.file.Write(p)
 	l.noSpace = errors.Is(err, syscall.ENOSPC)
