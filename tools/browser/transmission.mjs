@@ -1,7 +1,7 @@
 import {crc32} from "node:zlib";
 import {execFileSync} from "node:child_process";
 import assert from "node:assert/strict";
-import {mkdir,readFile,readdir,rename,stat,symlink,unlink,writeFile} from "node:fs/promises";
+import {link,mkdir,readFile,readdir,rename,stat,symlink,unlink,writeFile} from "node:fs/promises";
 import {chromium} from "playwright";
 import {chooseUpgradeOrder,split,video,run,startCask,button,row,session,configure,request,restart,reopen,playback,shutdown,interruptSubmission} from "./transfer-setup.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
@@ -1922,6 +1922,12 @@ async function watchApprovedQueue(app,member,season){
   console.log("PASS: an administrator watched a read-only Deluge queue and imported a movie without a search or a second torrent");
 
   app=await restart(app);
+  const earlier=process.argv.includes("--large-watch")?65:0;
+  for(let n=1;n<=earlier;n++){
+    const title="Fixture.Discovery.Series.S01E"+String(n).padStart(2,"0")+".webm";
+    await link("/tmp/episode1.webm",prePackDir+"/"+title);
+    await observe.addExisting({title,...torrent(title,[{bytes:episodes[0].bytes}])},mapping.remote+"/"+mapping.tv);
+  }
   await observe.addExisting(pack,mapping.remote+"/"+mapping.tv);
   await owner.reload();
   await button(season(owner),"Manage Deluge watch").click();
@@ -1958,7 +1964,13 @@ async function watchApprovedQueue(app,member,season){
     assert.equal((await stat(dst,{bigint:true})).ino,(await stat(prePackDir+"/"+pack.title+"/"+ep.name,{bigint:true})).ino);
   }
   assert.equal(movie.fetches+pack.fetches,0);
-  assert.equal((await transfers()).length,2);
+  const jobs=await transfers();
+  assert.equal(jobs.length,earlier+2);
+  if(earlier){
+    assert.ok(jobs.every(j=>j.status===6&&j.percentDone===1));
+    assert.deepEqual(await readdir("/data/media/tv/"+showName),["Season 02"]);
+    console.log("PASS: the season watch scanned 66 completed series torrents and left 65 prior episodes seeding outside Library");
+  }
   for(const release of [movie,pack])assert.ok(await readBack(release)>0);
   await member.bringToFront();
   await button(season(member),"Playback").click();

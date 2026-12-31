@@ -17,31 +17,34 @@ func (s *Service) existingDeluge(ctx context.Context, in contract.ExistingTransf
 		return none, fail(409, "Check the selected Deluge connection.")
 	}
 	driver, _, _ := s.registry.Get(c.Kind)
-	reader, ok := driver.(adapter.Observer)
+	reader, ok := driver.(adapter.DelugeQueueReader)
 	if !ok {
 		return none, fail(409, "Cannot read this queue.")
 	}
 	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
 	defer cancel()
-	rows, _, err := reader.Observe(ctx, c.driverConnection())
+	rows, err := reader.CompletedQueue(ctx, c.driverConnection())
 	if err != nil {
 		return none, fail(503, "Cannot read the Deluge queue.")
 	}
-	for _, row := range rows {
-		if adapter.OpaqueID(c.ID, row.Identity) != in.TransferID {
-			continue
+	for hash := range rows {
+		if adapter.OpaqueID(c.ID, hash) == in.TransferID {
+			return s.delugeSnapshot(ctx, c, hash)
 		}
-		if row.Progress == nil || *row.Progress != 1 || (row.Status != "seeding" && row.Status != "paused") {
-			break
-		}
-		return s.delugeSnapshot(ctx, c, row.Identity)
 	}
 	return none, fail(409, "Select a complete Deluge transfer with identifiable video files.")
 }
 
 func (s *Service) delugeSnapshot(ctx context.Context, c savedConnection, hash string) (contract.DelugeSnapshot, error) {
-	lookup := contract.TransferLookup{SelectedDeluge: true, ClientID: c.ID, ClientRevision: c.Revision, ClientBinding: c.binding(), Hash: hash}
-	file := s.transferFile(ctx, lookup)
+	lookup := delugeLookup(c, hash)
+	return delugeVideoSnapshot(c, lookup, s.transferFile(ctx, lookup))
+}
+
+func delugeLookup(c savedConnection, hash string) contract.TransferLookup {
+	return contract.TransferLookup{SelectedDeluge: true, ClientID: c.ID, ClientRevision: c.Revision, ClientBinding: c.binding(), Hash: hash}
+}
+
+func delugeVideoSnapshot(c savedConnection, lookup contract.TransferLookup, file contract.TransferFile) (contract.DelugeSnapshot, error) {
 	switch {
 	case file.Status == "ready":
 		return contract.DelugeSnapshot{Lookup: lookup, File: file, Filename: adapter.CleanTitle(c.driverConnection(), path.Base(file.Path))}, nil

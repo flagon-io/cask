@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -65,6 +66,17 @@ func TestDelugeFollow(t *testing.T) {
 			Snapshot:         acquisition.DelugeSnapshot{Lookup: acquisition.TransferLookup{ClientID: client, ClientBinding: binding, ClientRevision: 1, Hash: hash}, Filename: name, File: acquisition.TransferFile{Status: "ready", Directory: "/done", Path: name, Size: info.Size()}},
 		}
 	}
+	// Each continuation must be checked, even beyond the old ten-page
+	// limit. Only the first and last transfer identify the requested year.
+	var pages []acquisition.DelugeSource
+	for _, digit := range "0123456789ab" {
+		pages = append(pages, source(string(digit)))
+	}
+	slices.SortFunc(pages, func(a, b acquisition.DelugeSource) int { return strings.Compare(a.TransferID, b.TransferID) })
+	for i := 1; i < len(pages)-1; i++ {
+		pages[i].Snapshot.File.Path = "Film.2021.webm"
+		pages[i].Snapshot.Filename = "Film.2021.webm"
+	}
 	var reads atomic.Int32
 	var mode atomic.Value
 	mode.Store("offline")
@@ -78,11 +90,11 @@ func TestDelugeFollow(t *testing.T) {
 			json.NewEncoder(w).Encode(acquisition.MovieEndpoints{DelugeQueues: []acquisition.MovieEndpoint{{Name: "Queue", Binding: binding}}})
 		case "/v1/movie/deluge-scan":
 			var in acquisition.DelugeScan
-			if json.NewDecoder(r.Body).Decode(&in) != nil || len(in.Titles) != 1 || len(in.Titles[binding]) != 1 || in.Titles[binding][0] != "film" || len(in.RequestTitles)+len(in.Selected) != 0 {
+			if json.NewDecoder(r.Body).Decode(&in) != nil || !in.Watch || len(in.Titles) != 1 || len(in.Titles[binding]) != 1 || in.Titles[binding][0] != "film" || len(in.RequestTitles)+len(in.Selected) != 0 {
 				t.Error("widened scope")
 			}
 			n := reads.Add(1)
-			p := acquisition.DelugePage{Observed: 1, Sources: []acquisition.DelugeSource{source("f")}}
+			p := acquisition.DelugePage{Observed: 1, QueueKey: strings.Repeat("0", 64), Sources: []acquisition.DelugeSource{source("f")}}
 			switch mode.Load() {
 			case "offline":
 				p.Observed = 0
@@ -107,11 +119,23 @@ func TestDelugeFollow(t *testing.T) {
 					}
 				}
 				p.Sources = append(p.Sources, other)
-			case "duplicate":
+			case "changed page":
 				if in.After == "" {
-					p.Next = strings.Repeat("c", 64)
+					p.Next = p.Sources[0].TransferID
 				} else {
-					p.Sources[0] = source("d")
+					p.QueueKey = strings.Repeat("1", 64)
+					p.Sources = nil
+				}
+			case "duplicate":
+				i := int(n) - 1
+				if i >= len(pages) || i > 0 && in.After != pages[i-1].TransferID {
+					t.Error("invalid continuation")
+					http.Error(w, "cursor", 409)
+					return
+				}
+				p.Sources = pages[i : i+1]
+				if i+1 < len(pages) {
+					p.Next = pages[i].TransferID
 				}
 			case "stop":
 				if n == 2 {
@@ -153,13 +177,16 @@ func TestDelugeFollow(t *testing.T) {
 	}
 	s = open()
 	now := time.Now().UTC()
-	for _, m := range []string{"offline", "truncated", "skipped", "duplicate", "owned", "changed", "set and single", "no total", "missing after scan"} {
+	for _, m := range []string{"offline", "truncated", "skipped", "duplicate", "owned", "changed", "set and single", "no total", "missing after scan", "changed page"} {
 		reads.Store(0)
 		mode.Store(m)
 		if err := s.checkDelugeFollow(ctx, now); err != nil || reads.Load() == 0 || len(s.state.Jobs) != 0 || s.state.DelugeFollows[id].Message == "" {
 			t.Fatal(m, reads.Load(), err)
 		}
 		n := reads.Load()
+		if m == "duplicate" && (int(n) != len(pages) || !strings.Contains(s.state.DelugeFollows[id].Message, "Multiple copies")) {
+			t.Fatal("missed later duplicate", n, s.state.DelugeFollows[id].Message)
+		}
 		if err := s.checkDelugeFollow(ctx, now.Add(time.Minute)); err != nil || reads.Load() != n {
 			t.Fatal("retried before deadline", m)
 		}

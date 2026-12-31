@@ -46,6 +46,7 @@ export async function deluge(){
   await connect();
   const ratioLimit=process.argv.includes("--protect-seeding")||process.argv.includes("--tracker-goals")?1/1024:process.argv.includes("--inherit-ratio")?10:0;
   await rpc("core.set_config",{...(ratioLimit?{stop_seed_at_ratio:true,stop_seed_ratio:ratioLimit,remove_seed_at_ratio:true}:{}),download_location:"/data/torrents",random_port:false,
+    ...(process.argv.includes("--large-watch")?{max_active_seeding:128,max_active_limit:128}:{}),
     move_completed:!process.argv.includes("--series"),move_completed_path:"/data/torrents/default",
     ...(process.argv.includes("--private-tracker")?{enc_out_policy:2}:{}),
     listen_ports:[51413,51413],dht:false,utpex:false,lsd:false,upnp:false,natpmp:false});

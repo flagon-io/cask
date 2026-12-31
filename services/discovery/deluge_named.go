@@ -84,7 +84,7 @@ func (s *Service) namedDelugeEpisode(ctx context.Context, seasons delugeSeasons,
 	if n == 0 || candidate.newJob && st.direct == nil && !seasonRequested(r, n) || !candidate.newJob && r.Media.SeasonNumber != n {
 		return r, none, nil
 	}
-	list, err := s.delugeSeason(ctx, seasons, r.Media.TMDBID, n)
+	list, err := s.delugeSeason(ctx, seasons, st.watchSeasons, r.Media.TMDBID, n)
 	if err != nil {
 		return r, none, err
 	}

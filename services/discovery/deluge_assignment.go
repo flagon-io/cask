@@ -155,7 +155,7 @@ func (s *Service) verifyAssignment(ctx context.Context, m contract.Media, stamp,
 			}
 			if d.season == 0 && stamp == delugeDateIdentity(m, ep, true) {
 				seasons := delugeSeasons{{m.TMDBID, m.SeasonNumber}: season}
-				found, err := s.datedLineup(ctx, seasons, map[int][]int{}, m, d.date)
+				found, err := s.datedLineup(ctx, seasons, nil, map[int][]int{}, m, d.date)
 				return err == nil && found.Number == m.SeasonNumber
 			}
 		}
@@ -225,7 +225,7 @@ func (s *Service) assignmentTargets(ctx context.Context, st delugeScope, cache d
 		if !ok || approval && st.direct == nil && !seasonRequested(r, n) || !approval && n != m.SeasonNumber {
 			return nil
 		}
-		list, err := s.delugeSeason(ctx, cache, m.TMDBID, n)
+		list, err := s.delugeSeason(ctx, cache, nil, m.TMDBID, n)
 		if err != nil {
 			return err
 		}

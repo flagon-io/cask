@@ -991,6 +991,10 @@ func (s *Service) transferFile(ctx context.Context, in contract.TransferLookup) 
 	} else {
 		file = reader.CompletedFile(ctx, c.driverConnection(), in.Hash)
 	}
+	return mappedTransfer(c, file)
+}
+
+func mappedTransfer(c savedConnection, file contract.TransferFile) contract.TransferFile {
 	for i, v := range file.Videos {
 		file.Videos[i].Name = adapter.CleanTitle(c.driverConnection(), path.Base(v.Path))
 	}
