@@ -18,6 +18,7 @@ export function DelugeRequestWatch({ item, refresh }: { item: S["Request"]; refr
   const follow = item.deluge_follow;
   const [open, setOpen] = useState(false);
   const [queues, setQueues] = useState<S["MovieEndpoint"][]>();
+  const [matchDates, setMatchDates] = useState(false);
   const [matchTitles, setMatchTitles] = useState(false);
   const [binding, setBinding] = useState("");
   const [error, setError] = useState("");
@@ -50,7 +51,7 @@ export function DelugeRequestWatch({ item, refresh }: { item: S["Request"]; refr
     try {
       const api = await authenticatedApiClient();
       const { data, error } = await api.PUT("/api/v1/monitors/deluge-imports/follow", {
-        body: { action, match_titles: action === "start" && matchTitles || undefined, request_id: item.id, revision: follow?.revision ?? 0, binding: action === "start" ? binding : undefined },
+        body: { action, match_dates: action === "start" && matchDates || undefined, match_titles: action === "start" && matchTitles || undefined, request_id: item.id, revision: follow?.revision ?? 0, binding: action === "start" ? binding : undefined },
       });
       if (!data) return setError(error?.detail ?? "Could not change the watch.");
       setOpen(false);
@@ -60,7 +61,7 @@ export function DelugeRequestWatch({ item, refresh }: { item: S["Request"]; refr
   }
 
   return <>
-    <Button variant="secondary" onClick={() => { setMatchTitles(false); setBinding(""); setQueues(undefined); setError(""); setOpen(true); }}>
+    <Button variant="secondary" onClick={() => { setMatchDates(false); setMatchTitles(false); setBinding(""); setQueues(undefined); setError(""); setOpen(true); }}>
       {follow?.binding ? "Manage Deluge watch" : "Watch Deluge"}
     </Button>
     {open && <Review title="Watch Deluge" busy={busy} error={error} close={() => setOpen(false)}
@@ -69,6 +70,7 @@ export function DelugeRequestWatch({ item, refresh }: { item: S["Request"]; refr
       <p><strong>{item.media.title}</strong> {item.season !== undefined && (item.season === 0 ? "Specials" : "Season " + item.season)}</p>
       {follow?.binding ? <>
         <p>Watching {follow.client}. {follow.message || "Check pending."}</p>
+        {follow.match_dates && <p>Matching episodes by air date.</p>}
         {follow.match_titles && <p>Matching unique episode titles in season folders.</p>}
         <p>Stopping leaves queued imports, files and torrents in place.</p>
         <Button variant="secondary" disabled={busy} onClick={() => void save("check")}>Check queue now</Button>
@@ -81,6 +83,11 @@ export function DelugeRequestWatch({ item, refresh }: { item: S["Request"]; refr
             Match episode titles in season folders
           </label>
           <p>Also accept a filename like Departure.mkv when its folder identifies the series and season and only one episode has that title.</p>
+          <label className="monitor-check">
+            <input type="checkbox" checked={matchDates} onChange={e => setMatchDates(e.target.checked)} />
+            Match episodes by air date
+          </label>
+          <p>Accept files like Show.2025.01.08.mkv. When episodes share a date, include the matching title or part number. For series over 12 seasons, use a season folder or a season request.</p>
         </>}
         {!queues && !error && <p>Loading queues...</p>}
         {!!queues?.length && <><p>Deluge queue</p><SelectField aria-label="Deluge queue" value={binding} onValueChange={setBinding}>
@@ -331,7 +338,7 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
                 setConfirmed(false);
                 setChosen(checked ? chosen.filter((v) => v !== option) : [...chosen, option]);
               }}/>
-            <span style={{minWidth:0,overflowWrap:"anywhere"}}><strong>{option.title}</strong>{option.requested_episode ? " (requested episode)" : option.approved_request && " (approved movie request)"}<br/>{option.episode_title && <>Matched by episode title &middot; {option.episode_title}<br/></>}{option.name}<br/>
+            <span style={{minWidth:0,overflowWrap:"anywhere"}}><strong>{option.title}</strong>{option.requested_episode ? " (requested episode)" : option.approved_request && " (approved movie request)"}<br/>{option.air_date && <>Matched by air date &middot; {option.air_date}<br/></>}{option.episode_title && <>Matched by episode title &middot; {option.episode_title}<br/></>}{option.name}<br/>
               {option.parts?.map((name, i) => <span key={i} style={{display:"block"}}>Part {i+1} - <bdi>{name}</bdi></span>)}
               {option.parts?.length && <small>Check the order and final disc before importing the entire set.<br/></small>}
               {"transfer_title" in option && <small>{option.client} / {option.transfer_title}<br/></small>}

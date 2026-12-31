@@ -12,10 +12,7 @@ import (
 
 // Only use directories inside this torrent. The configured save path is
 // shared by unrelated shows and cannot establish an episode's identity.
-func delugeNamedSeason(m contract.Media, file, relative string) (int, string) {
-	if m.Kind != "series" || m.Daily || m.DailyTitle != "" || m.AbsoluteStart != 0 || m.EpisodeEnd != 0 || m.PackSpan != nil || !movieYear.MatchString(m.Year) || conflictingDownload(relative, m) || medianame.AncillaryVideo(file) {
-		return 0, ""
-	}
+func delugeSeasonFolderNumber(m contract.Media, file string) int {
 	parts := strings.Split(file, "/")
 	var season int
 	var ok bool
@@ -25,11 +22,22 @@ func delugeNamedSeason(m contract.Media, file, relative string) (int, string) {
 	case 3:
 		root, title := medianame.Words(parts[0]), medianame.Words(m.Title)
 		if title == "" || root != title && root != title+" "+m.Year {
-			return 0, ""
+			return 0
 		}
 		season, ok = medianame.BoxSeason(parts[1])
 	}
 	if !ok || season < 1 || m.SeasonNumber != 0 && season != m.SeasonNumber {
+		return 0
+	}
+	return season
+}
+
+func delugeNamedSeason(m contract.Media, file, relative string) (int, string) {
+	if m.Kind != "series" || m.Daily || m.DailyTitle != "" || m.AbsoluteStart != 0 || m.EpisodeEnd != 0 || m.PackSpan != nil || !movieYear.MatchString(m.Year) || conflictingDownload(relative, m) || medianame.AncillaryVideo(file) {
+		return 0, ""
+	}
+	season := delugeSeasonFolderNumber(m, file)
+	if season == 0 {
 		return 0, ""
 	}
 	base := path.Base(file)
@@ -93,19 +101,27 @@ func (s *Service) namedDelugeEpisode(ctx context.Context, seasons delugeSeasons,
 		}
 	}
 	ep := index[key]
-	if ep.Number == 0 {
+	matched, ok := st.matchProviderEpisode(candidate, n, ep, now)
+	if !ok {
 		return r, none, nil
+	}
+	return matched, ep, nil
+}
+
+// A provider lookup never expands the approval scope or replaces an
+// existing monitor's assigned episode, date or release restrictions.
+func (st delugeScope) matchProviderEpisode(candidate delugeCandidate, n int, ep contract.Episode, now time.Time) (contract.Request, bool) {
+	r := candidate.request
+	if ep.Number < 1 || n < 1 {
+		return r, false
 	}
 	if candidate.newJob {
 		r.Media.SeasonNumber, r.Media.EpisodeNumber, r.Media.ReleaseDate = n, ep.Number, ep.AirDate
 		if st.direct == nil && !st.untrackedEpisode(r, r.Media) || st.direct != nil && !st.canAddDelugeVideo(r.Media, now) {
-			return r, none, nil
+			return r, false
 		}
-	} else if r.Media.EpisodeNumber != ep.Number || r.Media.ReleaseDate != ep.AirDate {
-		return r, none, nil
+	} else if r.Media.SeasonNumber != n || r.Media.EpisodeNumber != ep.Number || r.Media.ReleaseDate != ep.AirDate {
+		return r, false
 	}
-	if !released(r.Media, now) || !validMonitor(monitorRecord{Media: r.Media}) {
-		return r, none, nil
-	}
-	return r, ep, nil
+	return r, released(r.Media, now) && validMonitor(monitorRecord{Media: r.Media})
 }

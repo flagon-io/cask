@@ -1,6 +1,7 @@
 package contract
 
 type DelugeFollowWrite struct {
+	MatchDates  bool   `json:"match_dates,omitempty" doc:"Also match verified episode air dates for regular seasons. Off by default."`
 	MatchTitles bool   `json:"match_titles,omitempty" doc:"Also match unique episode titles in regular season folders. Off by default."`
 	RequestID   string `json:"request_id" pattern:"^[a-f0-9]{32}$"`
 	Revision    int    `json:"revision" minimum:"0"`
@@ -9,6 +10,7 @@ type DelugeFollowWrite struct {
 }
 
 type DelugeFollow struct {
+	MatchDates  bool   `json:"match_dates,omitempty" doc:"Also match verified episode air dates for regular seasons. Off by default."`
 	MatchTitles bool   `json:"match_titles,omitempty" doc:"Also match unique episode titles in regular season folders. Off by default."`
 	Revision    int    `json:"revision" minimum:"1"`
 	Binding     string `json:"binding,omitempty"`

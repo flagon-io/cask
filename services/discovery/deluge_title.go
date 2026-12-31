@@ -14,6 +14,7 @@ type delugeScope struct {
 	automatic     bool
 	namedEpisodes map[[2]int]map[string]contract.Episode
 	matchTitles   bool
+	matchDates    bool
 	state
 	direct *contract.Media
 	// One snapshot can cover many rows on the same Deluge connection.

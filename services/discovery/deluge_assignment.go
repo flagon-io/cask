@@ -119,7 +119,8 @@ func (j fulfillmentJob) videoConflict(r contract.Request, file, relative string)
 		return importConflict(r, relative)
 	}
 	_, titleKey := delugeNamedSeason(r.Media, file, relative)
-	if src == nil || src.Sample == "" || src.Path != relative || titleKey == "" && !assignableFile(r.Media, file, relative) {
+	_, dated := delugeAirDate(r.Media, file, relative)
+	if src == nil || src.Sample == "" || src.Path != relative || titleKey == "" && !dated && !assignableFile(r.Media, file, relative) {
 		return "The assigned file or its labels changed. Review the transfer again."
 	}
 	return ""
@@ -132,6 +133,18 @@ func (s *Service) verifyAssignment(ctx context.Context, m contract.Media, stamp,
 	season, err := s.season(ctx, m.TMDBID, m.SeasonNumber)
 	if err != nil {
 		return false
+	}
+	if d, dated := delugeAirDate(m, file, relative); dated && d.date == m.ReleaseDate && released(m, time.Now()) {
+		if ep, ok := d.episode(season, m); ok && ep.Number == m.EpisodeNumber {
+			if stamp == delugeDateIdentity(m, ep, false) {
+				return true
+			}
+			if d.season == 0 && stamp == delugeDateIdentity(m, ep, true) {
+				seasons := delugeSeasons{{m.TMDBID, m.SeasonNumber}: season}
+				found, err := s.datedLineup(ctx, seasons, map[int][]int{}, m, d.date)
+				return err == nil && found.Number == m.SeasonNumber
+			}
+		}
 	}
 	if _, key := delugeNamedSeason(m, file, relative); key != "" {
 		if ep := delugeTitleIndex(season)[key]; ep.Number > 0 && ep.Number == m.EpisodeNumber && ep.AirDate == m.ReleaseDate && released(m, time.Now()) && stamp == delugeTitleIdentity(m, ep) {
@@ -248,7 +261,9 @@ func (s *Service) assignDeluge(ctx context.Context, st delugeScope, in contract.
 		if ctx.Err() != nil {
 			return nil, failure(503, "Transfer inspection timed out.")
 		}
-		if slices.ContainsFunc(known, func(m delugeMatch) bool { return m.option.EpisodeTitle != "" && m.file.Path == v.Path }) {
+		if slices.ContainsFunc(known, func(m delugeMatch) bool {
+			return (m.option.EpisodeTitle != "" || m.option.AirDate != "") && m.file.Path == v.Path
+		}) {
 			continue
 		}
 		if _, _, labelled, _ := medianame.Episode(path.Base(v.Path)); labelled || v.Name == "" || v.Size < 1 {

@@ -3594,6 +3594,8 @@ export interface components {
             client?: string;
             /** Format: date-time */
             last_check?: string;
+            /** @description Also match verified episode air dates for regular seasons. Off by default. */
+            match_dates?: boolean;
             /** @description Also match unique episode titles in regular season folders. Off by default. */
             match_titles?: boolean;
             message?: string;
@@ -3613,6 +3615,8 @@ export interface components {
             action: "start" | "stop" | "check";
             /** @description Current Deluge queue binding. Required to start. */
             binding?: string;
+            /** @description Also match verified episode air dates for regular seasons. Off by default. */
+            match_dates?: boolean;
             /** @description Also match unique episode titles in regular season folders. Off by default. */
             match_titles?: boolean;
             request_id: string;
@@ -3649,6 +3653,8 @@ export interface components {
         DelugeImportOption: {
             /** @description Other episode review IDs covered by this file. Do not also select separate copies of these episodes. */
             additional_episodes?: string[] | null;
+            /** @description Verified broadcast date used to identify this episode instead of a numbered filename. */
+            air_date?: string;
             /** @description Fulfills an approved request without starting another download. */
             approved_request?: boolean;
             /** @description Unique episode title matched in a regular season folder instead of a numbered filename. */
@@ -7988,6 +7994,8 @@ export interface components {
         WantedDelugeOption: {
             /** @description Other episode review IDs covered by this file. Do not also select separate copies of these episodes. */
             additional_episodes?: string[] | null;
+            /** @description Verified broadcast date used to identify this episode instead of a numbered filename. */
+            air_date?: string;
             /** @description Fulfills an approved request without starting another download. */
             approved_request?: boolean;
             client: string;

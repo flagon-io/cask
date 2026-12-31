@@ -3267,6 +3267,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "match_dates": {
+            "description": "Also match verified episode air dates for regular seasons. Off by default.",
+            "type": "boolean"
+          },
           "match_titles": {
             "description": "Also match unique episode titles in regular season folders. Off by default.",
             "type": "boolean"
@@ -3313,6 +3317,10 @@
             "description": "Current Deluge queue binding. Required to start.",
             "pattern": "^[a-f0-9]{64}$",
             "type": "string"
+          },
+          "match_dates": {
+            "description": "Also match verified episode air dates for regular seasons. Off by default.",
+            "type": "boolean"
           },
           "match_titles": {
             "description": "Also match unique episode titles in regular season folders. Off by default.",
@@ -3428,6 +3436,10 @@
               "array",
               "null"
             ]
+          },
+          "air_date": {
+            "description": "Verified broadcast date used to identify this episode instead of a numbered filename.",
+            "type": "string"
           },
           "approved_request": {
             "description": "Fulfills an approved request without starting another download.",
@@ -14806,6 +14818,10 @@
               "array",
               "null"
             ]
+          },
+          "air_date": {
+            "description": "Verified broadcast date used to identify this episode instead of a numbered filename.",
+            "type": "string"
           },
           "approved_request": {
             "description": "Fulfills an approved request without starting another download.",
